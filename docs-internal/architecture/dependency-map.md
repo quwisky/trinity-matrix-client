@@ -2,7 +2,7 @@
 
 <!-- Generated internally by `pnpm architecture:map`; do not edit by hand. -->
 
-This snapshot contains **83 Nx projects** and **335 dependencies**. No project cycles detected.
+This snapshot contains **84 Nx projects** and **335 dependencies**. No project cycles detected.
 
 ## Target dependency direction
 
@@ -187,6 +187,7 @@ The contract is in the `contracted` phase. Classification exceptions, secondary 
 | `runtime-preferences`               | `libs/runtime/preferences`               | role:kernel; capability:preferences             |                   0 |
 | `scripts`                           | `scripts`                                | unmanaged tooling/test                          |                  10 |
 | `select`                            | `libs/spartan/select`                    | role:design-system; capability:design-system    |                   1 |
+| `site`                              | `apps/site`                              | unmanaged tooling/test                          |                   0 |
 | `sonner`                            | `libs/spartan/sonner`                    | role:design-system; capability:design-system    |                   2 |
 | `spartan-tests`                     | `libs/spartan/tests`                     | role:design-system; capability:design-system    |                   4 |
 | `spinner`                           | `libs/spartan/spinner`                   | role:design-system; capability:design-system    |                   1 |
