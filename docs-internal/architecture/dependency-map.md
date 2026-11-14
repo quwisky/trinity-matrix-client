@@ -2,7 +2,7 @@
 
 <!-- Generated internally by `pnpm architecture:map`; do not edit by hand. -->
 
-This snapshot contains **84 Nx projects** and **335 dependencies**. No project cycles detected.
+This snapshot contains **85 Nx projects** and **340 dependencies**. No project cycles detected.
 
 ## Target dependency direction
 
@@ -206,6 +206,7 @@ The contract is in the `contracted` phase. Classification exceptions, secondary 
 | `trinity-e2e-support`               | `e2e/support`                            | unmanaged tooling/test                          |                   1 |
 | `trinity-e2e-web`                   | `e2e/web`                                | unmanaged tooling/test                          |                   6 |
 | `trinity-ios`                       | `ios`                                    | role:app; capability:composition                |                   5 |
+| `trinity-site-shots`                | `e2e/site-shots`                         | unmanaged tooling/test                          |                   5 |
 | `trinity-web-container`             | `container`                              | role:app; capability:composition                |                   1 |
 | `util-matrix`                       | `libs/util/matrix`                       | role:kernel; capability:shared                  |                   1 |
 | `util-ui`                           | `libs/util/ui`                           | role:design-system; capability:design-system    |                   1 |
