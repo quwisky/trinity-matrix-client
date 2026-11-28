@@ -115,7 +115,7 @@ public class StoreKeysTest {
         assertEquals(StoreKeys.Status.ABSENT, keys(wrapping).status(dir, AAD));
         keys(wrapping).getOrCreate(dir, AAD);
         assertEquals(StoreKeys.Status.PRESENT, keys(wrapping).status(dir, AAD));
-        assertEquals(StoreKeys.Status.UNREACHABLE, keystore(new java.security.KeyStoreException("busy")).status(dir, AAD));
+        assertEquals(StoreKeys.Status.UNAVAILABLE, keystore(new java.security.KeyStoreException("busy")).status(dir, AAD));
         assertEquals(StoreKeys.Status.LOST, keys(aes()).status(dir, AAD));
         assertTrue(new File(dir, CryptoStores.DATABASE_FILE).createNewFile());
         assertTrue(new File(dir, CryptoStores.KEY_FILE).delete());

@@ -54,11 +54,17 @@ public class TrinityCryptoPlugin extends Plugin {
         thread.setDaemon(true);
         return thread;
     });
+    private KeystoreWrappingKey wrappingKey;
     private StoreKeys storeKeys;
 
     @Override
     public void load() {
-        storeKeys = new StoreKeys(new KeystoreWrappingKey(), new SecureRandom());
+        wrappingKey = new KeystoreWrappingKey(
+            CryptoStores.root(getContext().getNoBackupFilesDir()),
+            new KeystoreWrappingKey.AndroidKeystore(),
+            KeystoreWrappingKey.CONFIRM_DELAY_MS
+        );
+        storeKeys = new StoreKeys(wrappingKey, new SecureRandom());
     }
 
     @PluginMethod
@@ -91,7 +97,7 @@ public class TrinityCryptoPlugin extends Plugin {
             return;
         }
         File directory = CryptoStores.directory(getContext().getNoBackupFilesDir(), userId, deviceId);
-        MAINTENANCE.execute(() -> {
+        maintain(call, () -> {
             boolean[] deleted = { false };
             boolean retired = retire(() -> EXECUTORS.retire(userId, deviceId, () -> {
                 close(userId, deviceId);
@@ -125,8 +131,15 @@ public class TrinityCryptoPlugin extends Plugin {
         }
         File directory = CryptoStores.directory(getContext().getNoBackupFilesDir(), userId, deviceId);
         MAINTENANCE.execute(() -> {
+            StoreKeys.Status status;
+            try {
+                status = storeKeys.status(directory, CryptoStores.associatedData(userId, deviceId));
+            } catch (Throwable error) {
+                // Unanswered, the sign-in page would stay busy; nothing here proves the key gone.
+                status = StoreKeys.Status.UNAVAILABLE;
+            }
             JSObject result = new JSObject();
-            result.put("status", storeKeys.status(directory, CryptoStores.associatedData(userId, deviceId)).name().toLowerCase(java.util.Locale.ROOT));
+            result.put("status", status.name().toLowerCase(java.util.Locale.ROOT));
             call.resolve(result);
         });
     }
@@ -150,7 +163,7 @@ public class TrinityCryptoPlugin extends Plugin {
             return;
         }
         File root = CryptoStores.root(getContext().getNoBackupFilesDir());
-        MAINTENANCE.execute(() -> {
+        maintain(call, () -> {
             if (CryptoStores.sweep(root, keep, EXECUTORS)) {
                 call.resolve();
             } else {
@@ -167,12 +180,12 @@ public class TrinityCryptoPlugin extends Plugin {
     @PluginMethod
     public void wipeAll(PluginCall call) {
         File root = CryptoStores.root(getContext().getNoBackupFilesDir());
-        MAINTENANCE.execute(() -> {
+        maintain(call, () -> {
             boolean closed = retire(() -> EXECUTORS.retireAll(TrinityCryptoPlugin::close, CLOSE_WAIT_MS));
             boolean deleted;
             try {
                 CryptoStores.delete(root);
-                KeystoreWrappingKey.delete();
+                wrappingKey.delete();
                 deleted = true;
             } catch (IOException | java.security.GeneralSecurityException error) {
                 deleted = false;
@@ -181,6 +194,17 @@ public class TrinityCryptoPlugin extends Plugin {
                 call.resolve();
             } else {
                 call.reject("native crypto could not be erased completely", STORE_UNAVAILABLE);
+            }
+        });
+    }
+
+    /** Runs `task` on the maintenance thread; one that throws rejects the call instead of leaving it unanswered. */
+    private static void maintain(PluginCall call, Runnable task) {
+        MAINTENANCE.execute(() -> {
+            try {
+                task.run();
+            } catch (Throwable error) {
+                call.reject("native crypto maintenance failed", STORE_UNAVAILABLE);
             }
         });
     }

@@ -44,13 +44,13 @@ final class StoreKeys {
         }
     }
 
-    enum Status { PRESENT, ABSENT, LOST, UNREACHABLE }
+    enum Status { PRESENT, ABSENT, LOST, UNAVAILABLE }
 
     interface WrappingKey {
         /**
-         * The wrapping key; made first only when `create` (a new store's key). Without `create`,
-         * a missing key throws {@link java.security.UnrecoverableKeyException}: a wrapped key
-         * exists, so a new wrapping key could never open it.
+         * The wrapping key; made first only when `create` (a new store's key) and no wrapping key
+         * ever existed. A key confirmed missing throws {@link java.security.UnrecoverableKeyException}:
+         * a new wrapping key could never open the wrapped keys made with the old one.
          */
         SecretKey get(boolean create) throws GeneralSecurityException;
     }
@@ -99,7 +99,7 @@ final class StoreKeys {
         } catch (KeyUnavailable error) {
             return Status.LOST;
         } catch (KeystoreUnreachable | IOException error) {
-            return Status.UNREACHABLE;
+            return Status.UNAVAILABLE;
         }
     }
 
@@ -120,6 +120,9 @@ final class StoreKeys {
         } catch (GeneralSecurityException error) {
             if (lost(error)) throw new KeyUnavailable("the store key could not be wrapped");
             throw new KeystoreUnreachable("the store key could not be wrapped");
+        } catch (RuntimeException error) {
+            // A Keystore that is down or restarting throws ProviderException or IllegalStateException.
+            throw new KeystoreUnreachable("the store key could not be wrapped");
         }
     }
 
@@ -136,6 +139,8 @@ final class StoreKeys {
             throw new KeyUnavailable("the store key does not unwrap");
         } catch (GeneralSecurityException error) {
             if (lost(error)) throw new KeyUnavailable("the store key could not be unwrapped");
+            throw new KeystoreUnreachable("the store key could not be unwrapped");
+        } catch (RuntimeException error) {
             throw new KeystoreUnreachable("the store key could not be unwrapped");
         }
     }
@@ -157,20 +162,20 @@ final class StoreKeys {
         }
     }
 
-    /** Written beside the store, then renamed, so a crash never leaves half a key. */
-    private static void write(File keyFile, byte[] blob) throws IOException {
-        File directory = keyFile.getParentFile();
+    /** Written beside `file`, then renamed, so a crash never leaves half a file. */
+    static void write(File file, byte[] blob) throws IOException {
+        File directory = file.getParentFile();
         if (directory != null && !directory.isDirectory() && !directory.mkdirs()) {
             throw new IOException("could not create the store directory");
         }
-        File partial = new File(directory, CryptoStores.KEY_FILE + ".partial");
+        File partial = new File(directory, file.getName() + ".partial");
         try (FileOutputStream out = new FileOutputStream(partial)) {
             out.write(blob);
             out.getFD().sync();
         }
-        if (!partial.renameTo(keyFile)) {
+        if (!partial.renameTo(file)) {
             partial.delete();
-            throw new IOException("could not save the wrapped store key");
+            throw new IOException("could not save " + file.getName());
         }
     }
 }
