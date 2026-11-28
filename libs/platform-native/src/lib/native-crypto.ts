@@ -16,10 +16,10 @@ export interface NativeCryptoHost {
   /** Closes the device's machine and deletes its store and its key (Android Keystore, iOS Keychain); nothing there is success. */
   deleteStore(machine: Machine): Promise<void>;
   /**
-   * Whether the device's store exists but its key is gone for good (the Keystore key or Keychain item lost or
-   * invalidated, a wrapped key that does not unwrap, or no key file). False when the key is
-   * there, when there is no store, and when the key store cannot be reached right now or does
-   * not answer within a few seconds.
+   * Whether the device's store can never be opened again: its key is gone for good (the
+   * Keystore key or Keychain item lost or invalidated, a wrapped key that does not unwrap, or
+   * no key file), or the store itself is missing. False when the key is there, and when the key
+   * store cannot be reached right now or does not answer within a few seconds.
    */
   keyLost(machine: Machine): Promise<boolean>;
   /**

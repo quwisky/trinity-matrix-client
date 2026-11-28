@@ -79,7 +79,11 @@ export async function connect(): Promise<NativeCryptoHost | null> {
       Promise.race([
         plugin
           .keyStatus({ userId, deviceId })
-          .then(({ status }) => status === 'lost'),
+          // No store at all counts too: only a session that already ran natively is asked,
+          // so its store went missing (a restore to another phone brings the account list
+          // but neither store nor key). An empty store under the old device ID would publish
+          // new keys for a device other clients already know.
+          .then(({ status }) => status === 'lost' || status === 'absent'),
         new Promise<false>((done) =>
           setTimeout(done, KEY_STATUS_BUDGET_MS, false),
         ),
