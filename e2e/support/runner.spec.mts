@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { prepareWebBundle, runPlaywright } from './run-playwright.mts';
 import { recoverResourceLock, resourceLockFiles } from './recover-lock.mts';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import {
   acquireHomeserverLease,
   homeserverLockFile,
@@ -15,19 +15,19 @@ describe('E2E runner boundaries', () => {
 
   it('rejects an unknown homeserver kind before taking the lease', async () => {
     vi.stubEnv('TRINITY_E2E_HOMESERVER', 'dendrite');
-    // Compare, not assume: a harness running elsewhere may legitimately hold the lease.
-    const before = existsSync(homeserverLockFile)
-      ? readFileSync(homeserverLockFile, 'utf8')
-      : null;
     try {
       await expect(acquireHomeserverLease()).rejects.toThrow(
         /expected one of: tuwunel, synapse/,
       );
-      expect(
-        existsSync(homeserverLockFile)
-          ? readFileSync(homeserverLockFile, 'utf8')
-          : null,
-      ).toBe(before);
+      // Another harness, or lease.spec.mts in a parallel worker, may hold the lease: only
+      // one written by this process would mean the selection was checked too late.
+      let holder: string | null = null;
+      try {
+        holder = readFileSync(homeserverLockFile, 'utf8');
+      } catch {
+        // No lease is held.
+      }
+      expect(holder ?? '').not.toContain(`"pid":${process.pid},`);
     } finally {
       vi.unstubAllEnvs();
     }
