@@ -100,4 +100,16 @@ public class StoreKeysTest {
         }
         return -1;
     }
+
+    @Test
+    public void readsAWholeFileLongerThanOneBuffer() throws Exception {
+        File file = new File(folder.getRoot(), "long");
+        byte[] bytes = new byte[1000];
+        new SecureRandom().nextBytes(bytes);
+        Files.write(file.toPath(), bytes);
+        assertArrayEquals(bytes, StoreKeys.read(file));
+        File empty = new File(folder.getRoot(), "empty");
+        assertTrue(empty.createNewFile());
+        assertEquals(0, StoreKeys.read(empty).length);
+    }
 }

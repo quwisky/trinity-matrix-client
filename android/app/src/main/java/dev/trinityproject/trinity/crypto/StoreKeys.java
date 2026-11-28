@@ -1,9 +1,11 @@
 package dev.trinityproject.trinity.crypto;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
-import java.nio.file.Files;
+import java.io.InputStream;
 import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
 import java.util.Arrays;
@@ -48,7 +50,7 @@ final class StoreKeys {
     byte[] getOrCreate(File directory, byte[] associatedData) throws KeyUnavailable, IOException {
         File keyFile = new File(directory, CryptoStores.KEY_FILE);
         if (keyFile.exists()) {
-            return unwrap(Files.readAllBytes(keyFile.toPath()), associatedData);
+            return unwrap(read(keyFile), associatedData);
         }
         if (new File(directory, CryptoStores.DATABASE_FILE).exists()) {
             throw new KeyUnavailable("the store exists without its key");
@@ -94,6 +96,16 @@ final class StoreKeys {
             return cipher.doFinal(blob, 1 + IV_LENGTH, blob.length - 1 - IV_LENGTH);
         } catch (GeneralSecurityException error) {
             throw new KeyUnavailable("the store key could not be unwrapped");
+        }
+    }
+
+    /** The whole file; minSdk 24 has no java.nio.file, so a stream, not `Files.readAllBytes`. */
+    static byte[] read(File file) throws IOException {
+        try (InputStream in = new FileInputStream(file)) {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            byte[] buffer = new byte[256];
+            for (int n; (n = in.read(buffer)) != -1; ) bytes.write(buffer, 0, n);
+            return bytes.toByteArray();
         }
     }
 

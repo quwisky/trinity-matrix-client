@@ -20,7 +20,41 @@ final class CryptoStores {
     private CryptoStores() {}
 
     static File directory(File noBackupDir, String userId, String deviceId) {
-        return new File(new File(new File(noBackupDir, "crypto"), sha256(userId)), sha256(deviceId));
+        return new File(root(noBackupDir), MachineExecutors.key(userId, deviceId));
+    }
+
+    /** Every store lives below this directory. */
+    static File root(File noBackupDir) {
+        return new File(noBackupDir, "crypto");
+    }
+
+    /**
+     * Deletes each store below `root` whose key (`<user hash>/<device hash>`) `keep` lacks and
+     * `idle` lets go, then the user directories left empty. False when a deletion failed.
+     */
+    static boolean sweep(File root, java.util.Set<String> keep, MachineExecutors idle) {
+        boolean ok = true;
+        File[] users = root.listFiles(File::isDirectory);
+        if (users == null) return true;
+        for (File user : users) {
+            File[] devices = user.listFiles(File::isDirectory);
+            for (File device : devices == null ? new File[0] : devices) {
+                String key = user.getName() + "/" + device.getName();
+                if (keep.contains(key)) continue;
+                boolean[] deleted = { true };
+                idle.ifIdle(key, () -> {
+                    try {
+                        delete(device);
+                    } catch (IOException error) {
+                        deleted[0] = false;
+                    }
+                });
+                ok &= deleted[0];
+            }
+            String[] left = user.list();
+            if (left != null && left.length == 0) user.delete();
+        }
+        return ok;
     }
 
     /** Binds a wrapped key to its device: the store's path below `no_backup`. */

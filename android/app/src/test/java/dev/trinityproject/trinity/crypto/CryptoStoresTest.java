@@ -1,12 +1,20 @@
 package dev.trinityproject.trinity.crypto;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertTrue;
 
 import java.io.File;
+import java.util.Set;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
 public class CryptoStoresTest {
+
+    @Rule
+    public TemporaryFolder folder = new TemporaryFolder();
 
     @Test
     public void theStoreLivesUnderNoBackupByHashedUserAndDevice() {
@@ -24,5 +32,29 @@ public class CryptoStoresTest {
         File root = new File("/r");
         assertNotEquals(CryptoStores.directory(root, "@a:x", "D1"), CryptoStores.directory(root, "@a:x", "D2"));
         assertNotEquals(CryptoStores.directory(root, "@a:x", "D1"), CryptoStores.directory(root, "@b:x", "D1"));
+    }
+
+    @Test
+    public void theSweepDeletesOnlyStoresNoAccountNamesAndNoMachineHasOpen() throws Exception {
+        File noBackup = folder.getRoot();
+        File kept = store(noBackup, "@kept:x", "D");
+        File open = store(noBackup, "@open:x", "D");
+        File orphan = store(noBackup, "@gone:x", "D");
+        MachineExecutors executors = new MachineExecutors(8, 8);
+        executors.submit("@open:x", "D", () -> {});
+
+        assertTrue(CryptoStores.sweep(CryptoStores.root(noBackup), Set.of(MachineExecutors.key("@kept:x", "D")), executors));
+
+        assertTrue(kept.isDirectory());
+        assertTrue("a sign-in in progress keeps its store", open.isDirectory());
+        assertFalse(orphan.exists());
+        assertFalse("its empty user directory goes too", orphan.getParentFile().exists());
+    }
+
+    private static File store(File noBackup, String userId, String deviceId) throws Exception {
+        File dir = CryptoStores.directory(noBackup, userId, deviceId);
+        assertTrue(dir.mkdirs());
+        assertTrue(new File(dir, CryptoStores.DATABASE_FILE).createNewFile());
+        return dir;
     }
 }

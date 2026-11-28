@@ -6,9 +6,16 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.File;
+import java.io.IOException;
 import java.security.SecureRandom;
 import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.regex.Pattern;
+import org.json.JSONArray;
+import org.json.JSONException;
 
 /**
  * The native crypto crate for the app's JavaScript shim. `call` and `callBatch` take one
@@ -24,6 +31,10 @@ public class TrinityCryptoPlugin extends Plugin {
     static final String KEY_UNAVAILABLE = "KeyUnavailable";
     static final String STORE_UNAVAILABLE = "StoreUnavailable";
     static final String NATIVE_ERROR = "NativeError";
+    static final String TOO_MANY_MACHINES = "TooManyMachines";
+
+    /** How long a deletion waits for the machine's earlier calls before it reports failure. */
+    private static final long CLOSE_WAIT_MS = 5000;
 
     /**
      * Requests that may hold an `init`, which needs the store key. Only a hint to skip unwrapping
@@ -31,7 +42,16 @@ public class TrinityCryptoPlugin extends Plugin {
      */
     private static final Pattern INIT = Pattern.compile("\"method\"\\s*:\\s*\"init\"");
 
-    private static final MachineExecutors EXECUTORS = new MachineExecutors(MachineExecutors.QUEUE_CAPACITY);
+    private static final MachineExecutors EXECUTORS = new MachineExecutors(
+        MachineExecutors.QUEUE_CAPACITY,
+        MachineExecutors.MAX_MACHINES
+    );
+    /** Deletions wait for a machine's thread here, never on the main thread or the machine's own. */
+    private static final ExecutorService MAINTENANCE = Executors.newSingleThreadExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "trinity-crypto-maintenance");
+        thread.setDaemon(true);
+        return thread;
+    });
     private StoreKeys storeKeys;
 
     @Override
@@ -56,7 +76,10 @@ public class TrinityCryptoPlugin extends Plugin {
         run(call, "requests");
     }
 
-    /** Closes the machine, then deletes its store and wrapped key; nothing there is success. */
+    /**
+     * Closes the machine after its earlier calls, then deletes its store and wrapped key; nothing
+     * there is success. Fails when a call of that machine does not return in time.
+     */
     @PluginMethod
     public void deleteStore(PluginCall call) {
         String userId = call.getString("userId");
@@ -66,22 +89,100 @@ public class TrinityCryptoPlugin extends Plugin {
             return;
         }
         File directory = CryptoStores.directory(getContext().getNoBackupFilesDir(), userId, deviceId);
-        submit(call, userId, deviceId, () -> {
-            if (TrinityCryptoNative.LOADED) {
+        MAINTENANCE.execute(() -> {
+            boolean[] deleted = { false };
+            boolean retired = retire(() -> EXECUTORS.retire(userId, deviceId, () -> {
+                close(userId, deviceId);
                 try {
-                    TrinityCryptoNative.call(userId, deviceId, closeRequest(userId, deviceId), null, null);
-                } catch (Throwable ignored) {
-                    // The files go anyway; a machine left open on them fails its next call.
+                    CryptoStores.delete(directory);
+                    deleted[0] = true;
+                } catch (IOException ignored) {
+                    // Reported below.
                 }
-            }
-            try {
-                CryptoStores.delete(directory);
-            } catch (java.io.IOException error) {
+            }, CLOSE_WAIT_MS));
+            if (retired && deleted[0]) {
+                call.resolve();
+            } else {
                 call.reject("the store could not be deleted", STORE_UNAVAILABLE);
-                return;
             }
-            call.resolve();
         });
+    }
+
+    /**
+     * Deletes every store below `crypto/` that no `[userId, deviceId]` of `keep` (a JSON array)
+     * names, sparing any whose machine is open; then the user directories left empty.
+     */
+    @PluginMethod
+    public void sweep(PluginCall call) {
+        String keepJson = call.getString("keep");
+        Set<String> keep = new HashSet<>();
+        try {
+            JSONArray machines = new JSONArray(keepJson == null ? "" : keepJson);
+            for (int i = 0; i < machines.length(); i++) {
+                JSONArray machine = machines.getJSONArray(i);
+                keep.add(MachineExecutors.key(machine.getString(0), machine.getString(1)));
+            }
+        } catch (JSONException error) {
+            call.reject("keep must be a JSON array of [userId, deviceId]", INVALID_ARGUMENTS);
+            return;
+        }
+        File root = CryptoStores.root(getContext().getNoBackupFilesDir());
+        MAINTENANCE.execute(() -> {
+            if (CryptoStores.sweep(root, keep, EXECUTORS)) {
+                call.resolve();
+            } else {
+                call.reject("a store could not be deleted", STORE_UNAVAILABLE);
+            }
+        });
+    }
+
+    /**
+     * Closes every machine, then deletes every store and the Keystore wrapping key: an erase of
+     * all data. Everything is deleted even when a machine did not close in time, but that is
+     * then reported as a failure.
+     */
+    @PluginMethod
+    public void wipeAll(PluginCall call) {
+        File root = CryptoStores.root(getContext().getNoBackupFilesDir());
+        MAINTENANCE.execute(() -> {
+            boolean closed = retire(() -> EXECUTORS.retireAll(TrinityCryptoPlugin::close, CLOSE_WAIT_MS));
+            boolean deleted;
+            try {
+                CryptoStores.delete(root);
+                KeystoreWrappingKey.delete();
+                deleted = true;
+            } catch (IOException | java.security.GeneralSecurityException error) {
+                deleted = false;
+            }
+            if (closed && deleted) {
+                call.resolve();
+            } else {
+                call.reject("native crypto could not be erased completely", STORE_UNAVAILABLE);
+            }
+        });
+    }
+
+    private interface Retirement {
+        boolean run() throws InterruptedException;
+    }
+
+    private static boolean retire(Retirement retirement) {
+        try {
+            return retirement.run();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
+    /** Closes the machine in the crate; the files go anyway, and a machine left open fails its next call. */
+    private static void close(String userId, String deviceId) {
+        if (!TrinityCryptoNative.LOADED) return;
+        try {
+            TrinityCryptoNative.call(userId, deviceId, closeRequest(userId, deviceId), null, null);
+        } catch (Throwable ignored) {
+            // As above.
+        }
     }
 
     private void run(PluginCall call, String argument) {
@@ -121,8 +222,15 @@ public class TrinityCryptoPlugin extends Plugin {
     }
 
     private static void submit(PluginCall call, String userId, String deviceId, Runnable task) {
-        if (!EXECUTORS.submit(userId, deviceId, task)) {
-            call.reject("too many calls are waiting for this machine", QUEUE_FULL);
+        switch (EXECUTORS.submit(userId, deviceId, task)) {
+            case QUEUE_FULL:
+                call.reject("too many calls are waiting for this machine", QUEUE_FULL);
+                break;
+            case TOO_MANY_MACHINES:
+                call.reject("too many machines are open", TOO_MANY_MACHINES);
+                break;
+            default:
+                break;
         }
     }
 

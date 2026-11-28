@@ -16,15 +16,39 @@ import javax.crypto.SecretKey;
 final class KeystoreWrappingKey implements StoreKeys.WrappingKey {
     private static final String PROVIDER = "AndroidKeyStore";
     private static final String ALIAS = "trinity-crypto-store-wrap";
+    /**
+     * Process-wide, not per instance: a recreated activity loads a second plugin instance, and two
+     * that both found no alias would each generate one, the second replacing the first.
+     */
+    private static final Object LOCK = new Object();
 
     @Override
-    public synchronized SecretKey get() throws GeneralSecurityException {
+    public SecretKey get() throws GeneralSecurityException {
+        synchronized (LOCK) {
+            return getOrGenerate();
+        }
+    }
+
+    /** Deletes the key, which leaves every wrapped store key unreadable; nothing there is success. */
+    static void delete() throws GeneralSecurityException {
+        synchronized (LOCK) {
+            KeyStore keyStore = load();
+            if (keyStore.containsAlias(ALIAS)) keyStore.deleteEntry(ALIAS);
+        }
+    }
+
+    private static KeyStore load() throws GeneralSecurityException {
         KeyStore keyStore = KeyStore.getInstance(PROVIDER);
         try {
             keyStore.load(null);
         } catch (java.io.IOException error) {
             throw new GeneralSecurityException("the keystore could not be loaded");
         }
+        return keyStore;
+    }
+
+    private static SecretKey getOrGenerate() throws GeneralSecurityException {
+        KeyStore keyStore = load();
         KeyStore.Entry entry = keyStore.getEntry(ALIAS, null);
         if (entry instanceof KeyStore.SecretKeyEntry) {
             return ((KeyStore.SecretKeyEntry) entry).getSecretKey();
