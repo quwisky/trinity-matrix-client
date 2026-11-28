@@ -162,7 +162,7 @@ No Mac and no iPhone were available when this was written; every Apple build and
 - CI proves that the Swift rules pass their tests on macOS against a fake Keychain, that the simulator app compiles and links with the crate and without it, and that the crate's symbols are in the first and not the second.
 - Nothing has executed the crate on an Apple target: not on a simulator, not on an iPhone. The installed-app suite (`pnpm e2e:mobile:ios`) builds this app, and its first run on native crypto is still to come.
 - Not checked on a device: the real Keychain (the item's attributes in use, the status before the first unlock after a restart, a restore onto another phone), file protection and the backup exclusion, a suspended app holding an open store, the size the App Store reports, and TestFlight signing with the static library.
-- The crate bundles its own SQLite, whose symbols are global in the static library. The app links no second static copy, but the `iOS Native Build` summary shows whether its other users of SQLite (Firebase Messaging) are bound to the system library or to the bundled copy.
+- The crate bundles its own SQLite, whose symbols are global in the static library. Nothing else in the app uses SQLite today: the build without the crate has no `sqlite3_open` symbol at all, and the build with it has the bundled one only. The `iOS Native Build` summary prints that line, so a plugin that later brings or links another SQLite shows there.
 
 ## The crypto backend facade {#facade}
 
