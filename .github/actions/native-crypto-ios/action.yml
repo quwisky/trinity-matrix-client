@@ -2,7 +2,7 @@ name: Native crypto framework for iOS
 description: Puts native/crypto/dist/TrinityCryptoFFI.xcframework in place for an iOS app build, from the cache or built here.
 
 # For ci.yml's `native-crypto-ios` job, whose artifact `ios-native-build` downloads, and for the
-# workflows that build ios/App outside ci.yml (the nightly iOS E2E and TestFlight), which cannot
+# nightly iOS E2E, which builds ios/App outside ci.yml and cannot
 # download it. One cache, keyed on the crate's sources, the Rust toolchain and Xcode (its clang
 # compiles the bundled SQLite): a crate built on main costs a restore, another one the build
 # (about 13 minutes). The toolchain is RUSTUP_TOOLCHAIN when the job sets it, else the one

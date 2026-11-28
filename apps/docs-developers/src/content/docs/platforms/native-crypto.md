@@ -127,7 +127,7 @@ The iOS app links the crate as a static library and reaches it through its own `
 
 `native/crypto/Package.swift` offers that framework to Swift as the package `TrinityCryptoFFI`. Build it before Xcode builds the app: without `native/crypto/dist/TrinityCryptoFFI.xcframework` Xcode cannot resolve the app's packages and the build fails, so no build leaves native crypto out by accident.
 
-CI builds the framework in the `Native crypto (iOS framework)` job on macOS, writes each slice's size to the job summary, links a Swift caller against both slices and uploads the framework as an artifact, which `iOS Native Build` downloads. The nightly iOS suite and the TestFlight workflow restore the same framework from that job's cache, or build it, through `.github/actions/native-crypto-ios`; TestFlight does so in a job of its own, away from the signing key. The CodeQL Swift job compiles only `TrinityCryptoCore`, which does not link the crate.
+CI builds the framework in the `Native crypto (iOS framework)` job on macOS, writes each slice's size to the job summary, links a Swift caller against both slices and uploads the framework as an artifact, which `iOS Native Build` downloads. The nightly iOS suite restores the same framework from that job's cache, or builds it, through `.github/actions/native-crypto-ios`. The TestFlight workflow always builds it from the release commit, never from a cache, in a job of its own, away from the signing key. The CodeQL Swift job compiles only `TrinityCryptoCore`, which does not link the crate.
 
 ### The plugin {#ios-plugin}
 

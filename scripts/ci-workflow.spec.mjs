@@ -1778,7 +1778,7 @@ describe('Native crypto on Android', () => {
       );
   });
 
-  it('restores or builds the same framework for the iOS builds outside ci.yml', () => {
+  it('puts the framework in place for the iOS builds outside ci.yml', () => {
     const USES = './.github/actions/native-crypto-ios';
     const nightly = loadWorkflow('e2e-ios-nightly.yml').jobs.ios.steps;
     expect(nightly.findIndex(({ uses }) => uses === USES)).toBeGreaterThan(-1);
@@ -1786,13 +1786,16 @@ describe('Native crypto on Android', () => {
       nightly.findIndex(({ id }) => id === 'mobile'),
     );
 
-    // TestFlight builds it away from the key and hands it over as an artifact.
+    // TestFlight builds it away from the key, without a cache, and hands it over as an artifact.
     const { jobs } = loadWorkflow('testflight.yml');
     const built = jobs['native-crypto'];
     expect(built.environment).toBeUndefined();
     expect(JSON.stringify(built)).not.toContain('secrets.');
     expect(built.steps[0].with.ref).toBe('${{ needs.renderer.outputs.sha }}');
-    expect(built.steps[1].uses).toBe(USES);
+    expect(built.steps[1].run).toBe('native/crypto/build-ios.sh');
+    expect(JSON.stringify(built)).not.toMatch(
+      /actions\/cache|native-crypto-ios/,
+    );
     expect(built.steps[2].with).toMatchObject({
       name: 'testflight-native-crypto',
       path: 'native/crypto/dist',
