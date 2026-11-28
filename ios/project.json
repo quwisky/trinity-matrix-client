@@ -8,7 +8,8 @@
     "trinity",
     "native-capacitor-push-ios",
     "native-capacitor-app-lock-ios",
-    "native-capacitor-auth-session-ios"
+    "native-capacitor-auth-session-ios",
+    "native-capacitor-crypto-ios"
   ],
   "targets": {
     "sync": {
@@ -102,9 +103,18 @@
         "cwd": "{workspaceRoot}"
       }
     },
+    "test-crypto": {
+      "//": "XCTest for the TrinityCryptoCore package of @trinity/capacitor-crypto: where a native crypto store lives, its Keychain key against a fake, the per-machine queues, sweep and erase. Needs Xcode but neither the crate nor its framework, so it runs before the native builds, like test-push.",
+      "cache": false,
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "swift test --package-path libs/native/capacitor-crypto/ios/TrinityCryptoCore",
+        "cwd": "{workspaceRoot}"
+      }
+    },
     "verify-native": {
       "cache": false,
-      "dependsOn": ["sync", "test-push", "test-app-lock"],
+      "dependsOn": ["sync", "test-push", "test-app-lock", "test-crypto"],
       "executor": "nx:run-commands",
       "options": {
         "command": "xcodebuild -project App/App.xcodeproj -scheme App -sdk iphonesimulator -configuration Debug build CODE_SIGNING_ALLOWED=NO",
@@ -113,7 +123,7 @@
     },
     "build-prebuilt": {
       "cache": false,
-      "dependsOn": ["sync-prebuilt", "test-push", "test-app-lock"],
+      "dependsOn": ["sync-prebuilt", "test-push", "test-app-lock", "test-crypto"],
       "executor": "nx:run-commands",
       "options": {
         "command": "mkdir -p ../dist/ios-native && xcodebuild -project App/App.xcodeproj -scheme App -sdk iphonesimulator -configuration Debug -derivedDataPath ../dist/ios-native/DerivedData -resultBundlePath \"$(mktemp -d ../dist/ios-native/run.XXXXXX)/build.xcresult\" build CODE_SIGNING_ALLOWED=NO",

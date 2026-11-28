@@ -312,6 +312,9 @@ importers:
       '@trinity/capacitor-auth-session':
         specifier: workspace:*
         version: link:libs/native/capacitor-auth-session
+      '@trinity/capacitor-crypto':
+        specifier: workspace:*
+        version: link:libs/native/capacitor-crypto
       '@trinity/capacitor-push':
         specifier: workspace:*
         version: link:libs/native/capacitor-push
@@ -560,6 +563,8 @@ importers:
   libs/native/capacitor-app-lock: {}
 
   libs/native/capacitor-auth-session: {}
+
+  libs/native/capacitor-crypto: {}
 
   libs/native/capacitor-push: {}
 

@@ -85,6 +85,7 @@ const iosPluginMarkers = [
   'CapawesomeCapacitorBadge',
   'TrinityCapacitorAppLock',
   'TrinityCapacitorAuthSession',
+  'TrinityCapacitorCrypto',
   'TrinityCapacitorPush',
 ];
 
@@ -430,6 +431,20 @@ export function validateNativeHostContract(input, errors, selectedHosts) {
       'iOS TrinityAuthSession plugin must be discoverable by cap sync',
     );
   }
+  // @trinity/capacitor-crypto too (iOS only; Android's TrinityCrypto is registered by the
+  // activity). A plugin cap sync misses answers no `available()`, so iOS would run on WASM
+  // and refuse every native session.
+  const iosCryptoPlugin = withoutComments(input.iosCryptoPlugin, true);
+  if (
+    input.iosCryptoPlugin.match(/@objc\(([A-Za-z0-9_-]+)\)/u)?.[1] !==
+      'TrinityCryptoPlugin' ||
+    !/@objc\(TrinityCryptoPlugin\)\s+public\s+class\s+TrinityCryptoPlugin\s*:\s*CAPPlugin\s*,\s*CAPBridgedPlugin\b/u.test(
+      iosCryptoPlugin,
+    ) ||
+    !/public\s+let\s+jsName\s*=\s*"TrinityCrypto"/u.test(iosCryptoPlugin)
+  ) {
+    errors.push('iOS TrinityCrypto plugin must be discoverable by cap sync');
+  }
   // The library cannot reference the app's resources; the host overrides its aliases with
   // the icon and accent its FCM meta-data names.
   const pushAppearance = withoutXmlComments(input.androidPushAppearance);
@@ -554,6 +569,9 @@ export function validateCurrentNativeHosts(selectedHosts) {
       ),
       iosAuthSessionPlugin: read(
         'libs/native/capacitor-auth-session/ios/Sources/AuthSessionPlugin/AuthSessionPlugin.swift',
+      ),
+      iosCryptoPlugin: read(
+        'libs/native/capacitor-crypto/ios/Sources/TrinityCryptoPlugin/TrinityCryptoPlugin.swift',
       ),
       androidPushLibraryManifest: read(
         'libs/native/capacitor-push/android/src/main/AndroidManifest.xml',

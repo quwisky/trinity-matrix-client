@@ -30,6 +30,7 @@ let package = Package(
         .package(name: "CapawesomeCapacitorBadge", path: "../../../node_modules/.pnpm/@capawesome+capacitor-badge@8.0.4_@capacitor+core@8.6.2/node_modules/@capawesome/capacitor-badge"),
         .package(name: "TrinityCapacitorAppLock", path: "../../../libs/native/capacitor-app-lock"),
         .package(name: "TrinityCapacitorAuthSession", path: "../../../libs/native/capacitor-auth-session"),
+        .package(name: "TrinityCapacitorCrypto", path: "../../../libs/native/capacitor-crypto"),
         .package(name: "TrinityCapacitorPush", path: "../../../libs/native/capacitor-push")
     ],
     targets: [
@@ -56,6 +57,7 @@ let package = Package(
                 .product(name: "CapawesomeCapacitorBadge", package: "CapawesomeCapacitorBadge"),
                 .product(name: "TrinityCapacitorAppLock", package: "TrinityCapacitorAppLock"),
                 .product(name: "TrinityCapacitorAuthSession", package: "TrinityCapacitorAuthSession"),
+                .product(name: "TrinityCapacitorCrypto", package: "TrinityCapacitorCrypto"),
                 .product(name: "TrinityCapacitorPush", package: "TrinityCapacitorPush")
             ]
         )

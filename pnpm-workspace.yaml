@@ -11,8 +11,9 @@
 #     `node_modules`, and `cap sync` wires its Android module and Swift package into the
 #     hosts. Its TypeScript is still imported through its `@trinity/*` alias, and it
 #     declares no dependencies, so it adds nothing to the install tree.
-#     `libs/native/capacitor-app-lock` (name `@trinity/capacitor-app-lock`) and
-#     `libs/native/capacitor-auth-session` (name `@trinity/capacitor-auth-session`) join for
+#     `libs/native/capacitor-app-lock` (name `@trinity/capacitor-app-lock`),
+#     `libs/native/capacitor-auth-session` (name `@trinity/capacitor-auth-session`) and
+#     `libs/native/capacitor-crypto` (name `@trinity/capacitor-crypto`, Swift only) join for
 #     the same reason.
 #   - `libs/native/crypto-backend` (name `@trinity/crypto-backend`) is a member so that the
 #     `overrides` entry below can link it in place of `@matrix-org/matrix-sdk-crypto-wasm`
@@ -34,6 +35,7 @@ packages:
   - libs/native/capacitor-push
   - libs/native/capacitor-app-lock
   - libs/native/capacitor-auth-session
+  - libs/native/capacitor-crypto
   - libs/native/crypto-backend
 minimumReleaseAge: 1440
 

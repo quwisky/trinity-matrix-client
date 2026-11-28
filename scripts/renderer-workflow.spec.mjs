@@ -266,11 +266,11 @@ describe('prebuilt host target contracts', () => {
         `node scripts/web-bundle-manifest.mjs verify-with-extras dist/web-bundle-manifest.json ${copied} cordova.js cordova_plugins.js`,
       ]);
       // The prebuilt build consumes the verified copy, never the renderer build. iOS also
-      // runs its TrinityPush and TrinityAppLockCore package tests first; they have no
+      // runs its TrinityPush, TrinityAppLockCore and TrinityCryptoCore package tests first; they have no
       // renderer dependency.
       expect(targets['build-prebuilt'].dependsOn).toEqual(
         host === 'ios'
-          ? ['sync-prebuilt', 'test-push', 'test-app-lock']
+          ? ['sync-prebuilt', 'test-push', 'test-app-lock', 'test-crypto']
           : ['sync-prebuilt'],
       );
       expect(targets['test-push']?.dependsOn ?? []).toEqual([]);
