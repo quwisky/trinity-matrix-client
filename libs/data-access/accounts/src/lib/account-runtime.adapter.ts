@@ -7,6 +7,7 @@ import type {
   AccountEstablishmentFailureDetail,
   AccountEstablishmentIntent,
   AccountRestoreFailure,
+  AccountRestoreOutcome,
   AccountRestoreRole,
   AccountSignOutOutcome,
   AccountSwitchFailure,
@@ -44,7 +45,7 @@ export interface AccountRuntimeAdapter {
    */
   readonly newDevices: Observable<NewDeviceEstablishment>;
   /** Accounts whose native crypto stopped mid-session (their client is stopped). Hot. */
-  readonly cryptoLost?: Observable<string>;
+  readonly cryptoLost?: Observable<AccountRestoreOutcome>;
   sweepOrphanedStores(): Observable<void>;
   /** Errors, removing nothing, when the saved Accounts can't be read. */
   sweepNativeTokens(): Observable<void>;

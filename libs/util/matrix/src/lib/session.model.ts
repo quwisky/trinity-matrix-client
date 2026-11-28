@@ -43,7 +43,8 @@ export interface MatrixSession {
    * Set when this device's crypto store was created by the native crypto crate (the Android
    * app with its library), whose store and key live in native code: such a session has no
    * {@link cryptoStoreKeyed} key. Absent for a store created on WASM. A session is only ever
-   * opened by the backend that created it; see {@link cryptoBackendFor}. Non-secret.
+   * opened by the backend that created it; see `cryptoBackendFor` in
+   * the matrix-client library. Non-secret.
    */
   cryptoBackend?: 'native';
   /**
@@ -107,20 +108,4 @@ export interface OidcIdTokenClaims {
   exp: number;
   iat: number;
   [claim: string]: unknown;
-}
-
-/**
- * Which crypto backend opens a session's store. A new device's store is native whenever the
- * host has native crypto. An existing store opens only on the backend that created it: the
- * other kind is refused, never opened, and the account has to be signed in again on this build.
- * There is no migration between them (the mobile apps have no released users).
- */
-export function cryptoBackendFor(input: {
-  readonly nativeAvailable: boolean;
-  readonly mark: MatrixSession['cryptoBackend'];
-  readonly newDevice: boolean;
-}): 'native' | 'wasm' | 'refuse' {
-  if (input.newDevice) return input.nativeAvailable ? 'native' : 'wasm';
-  if ((input.mark === 'native') !== input.nativeAvailable) return 'refuse';
-  return input.nativeAvailable ? 'native' : 'wasm';
 }

@@ -125,16 +125,11 @@ export class AccountRuntimeService {
 
   constructor() {
     // A lost native crypto machine stopped the client: report it as a failed restore, which
-    // the Account health surface shows with "Retry Account" (a retry starts it again).
+    // the Account health surface shows with "Retry Account" (a retry starts it again in its
+    // role).
     this.adapter.cryptoLost
       ?.pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((accountId) => {
-        const outcome = {
-          accountId,
-          role: 'inactive',
-          kind: 'failed',
-          failure: 'crypto-failure',
-        } as const satisfies AccountRestoreOutcome;
+      .subscribe((outcome) => {
         this.publishInactiveOutcome(outcome);
         this.lateInactiveOutcomes.next(outcome);
       });
@@ -423,7 +418,7 @@ export class AccountRuntimeService {
       (result.kind !== 'restored-with-inactive-failures' &&
         result.kind !== 'restored') ||
       // A lost native crypto machine can stop the Active Account too; it stays the active
-      // one in the result, and the outcome only drives its health report and retry.
+      // one in the result, and its outcome only drives its health report and retry.
       outcome.accountId === result.activeAccountId
     ) {
       return;

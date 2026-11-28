@@ -18,8 +18,13 @@ import {
 } from './session-storage.service';
 import { SecureStorageService } from './secure-storage.service';
 import { CryptoStoreKeyService } from './crypto-store-key.service';
-import { NativeCryptoService } from './native-crypto.service';
+import { deleteNativeCryptoStore, nativeCryptoHost } from './native-crypto';
 import { MatrixSession } from '@trinity/util/matrix';
+
+vi.mock('./native-crypto', () => ({
+  nativeCryptoHost: vi.fn(),
+  deleteNativeCryptoStore: vi.fn(),
+}));
 
 // In-memory @capacitor/preferences (hoisted so the vi.mock factory can see it).
 const { prefs } = vi.hoisted(() => ({ prefs: new Map<string, string>() }));
@@ -117,20 +122,23 @@ function setup(
   const store = new Map<string, string>();
   const storeKeys = new Map<string, Uint8Array>();
   const nativeStoresDeleted: string[] = [];
+  vi.mocked(nativeCryptoHost).mockResolvedValue(
+    options.nativeCrypto
+      ? ({} as Awaited<ReturnType<typeof nativeCryptoHost>>)
+      : null,
+  );
+  vi.mocked(deleteNativeCryptoStore).mockImplementation(
+    async ({ userId, deviceId }) => {
+      // Like the real one: a no-op where crypto is not native.
+      if (options.nativeCrypto)
+        nativeStoresDeleted.push(`${userId}|${deviceId}`);
+    },
+  );
   TestBed.configureTestingModule({
     providers: [
       SessionStorageService,
       MockProvider(SecureStorageService),
       MockProvider(CryptoStoreKeyService),
-      MockProvider(NativeCryptoService, {
-        host: async () =>
-          options.nativeCrypto
-            ? ({} as Awaited<ReturnType<NativeCryptoService['host']>>)
-            : null,
-        deleteStore: async (userId, deviceId) => {
-          nativeStoresDeleted.push(`${userId}|${deviceId}`);
-        },
-      }),
       ...(options.nativeBridge ? [MockProvider(PushHandoffBridge)] : []),
     ],
   });
@@ -2312,6 +2320,25 @@ describe('SessionStorageService', () => {
       vi.stubGlobal('indexedDB', { databases, deleteDatabase });
       return deleteDatabase;
     }
+
+    it('asks a native host to sweep the native stores no saved account names', async () => {
+      const { svc } = setup({ nativeBridge: true, nativeCrypto: true });
+      await firstValueFrom(save(svc, ALICE));
+      const sweep = vi.fn(async () => undefined);
+      vi.mocked(nativeCryptoHost).mockResolvedValue({
+        sweep,
+      } as unknown as Awaited<ReturnType<typeof nativeCryptoHost>>);
+      stubIndexedDbWith([]);
+
+      await firstValueFrom(svc.sweepOrphanedCryptoStores());
+
+      expect(sweep).toHaveBeenCalledWith([
+        expect.objectContaining({
+          userId: ALICE.userId,
+          deviceId: ALICE.deviceId,
+        }),
+      ]);
+    });
 
     it('deletes a crypto store no signed-in account owns (a pre-fix orphan)', async () => {
       const { svc } = setup();

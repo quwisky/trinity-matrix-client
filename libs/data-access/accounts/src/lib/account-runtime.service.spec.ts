@@ -24,6 +24,7 @@ import {
 import { AuthenticatedAccountGrant } from './authenticated-account-grant';
 import type {
   AccountEstablishmentIntent,
+  AccountRestoreOutcome,
   AccountRestoreRole,
   AccountSignOutOutcome,
   InstallationResetOutcome,
@@ -163,33 +164,50 @@ describe('AccountRuntimeService', () => {
     vi.useRealTimers();
   });
 
-  it('reports an Account whose native crypto was lost as a failed restore it can retry', async () => {
-    const test = testAdapter({
-      kind: 'available',
-      activeAccountId: '@me:hs',
-      accountIds: ['@me:hs'],
-    });
-    const cryptoLost = new Subject<string>();
-    const runtime = setup({
-      ...test,
-      adapter: { ...test.adapter, cryptoLost: cryptoLost.asObservable() },
-    });
-    await firstValueFrom(runtime.restoreSavedAccounts());
-    const late = vi.fn();
-    runtime.inactiveRestoreOutcomes.subscribe(late);
+  it.each([
+    ['the active Account', '@me:hs', 'active'],
+    ['an inactive Account', '@other:hs', 'inactive'],
+  ] as const)(
+    'reports %s whose native crypto was lost as needing attention, and a retry restarts it in its role',
+    async (_case, accountId, role) => {
+      const test = testAdapter({
+        kind: 'available',
+        activeAccountId: '@me:hs',
+        accountIds: ['@me:hs', '@other:hs'],
+      });
+      const cryptoLost = new Subject<AccountRestoreOutcome>();
+      const runtime = setup({
+        ...test,
+        adapter: { ...test.adapter, cryptoLost: cryptoLost.asObservable() },
+      });
+      await firstValueFrom(runtime.restoreSavedAccounts());
+      await vi.waitFor(() =>
+        expect(runtime.restoringAccountIds().size).toBe(0),
+      );
+      const late = vi.fn();
+      runtime.inactiveRestoreOutcomes.subscribe(late);
 
-    cryptoLost.next('@me:hs');
+      const outcome = {
+        accountId,
+        role,
+        kind: 'failed',
+        failure: 'crypto-failure',
+      } as const;
+      cryptoLost.next(outcome);
 
-    expect(late).toHaveBeenCalledExactlyOnceWith({
-      accountId: '@me:hs',
-      role: 'inactive',
-      kind: 'failed',
-      failure: 'crypto-failure',
-    });
-    test.restoreAccount.mockClear();
-    await firstValueFrom(runtime.retryInactiveAccount('@me:hs'));
-    expect(test.restoreAccount).toHaveBeenCalledWith('@me:hs', 'inactive');
-  });
+      expect(late).toHaveBeenCalledExactlyOnceWith(outcome);
+      // The active one stays the active one of the start's result.
+      expect(runtime.state()).toMatchObject({
+        phase: 'settled',
+        result: { activeAccountId: '@me:hs' },
+      });
+      test.restoreAccount.mockClear();
+      await expect(
+        firstValueFrom(runtime.retryInactiveAccount(accountId)),
+      ).resolves.toMatchObject({ accountId, role, kind: 'ready' });
+      expect(test.restoreAccount).toHaveBeenCalledWith(accountId, role);
+    },
+  );
 
   it('signs out an explicit Account and reports the coherent surviving Account set', async () => {
     const test = testAdapter({

@@ -6,12 +6,30 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   CryptoStoreKeyService,
   type NativeCryptoHost,
-  NativeCryptoService,
   SessionStorageService,
+  nativeCryptoHost,
 } from '@trinity/platform-native';
 import type { MatrixSession } from '@trinity/util/matrix';
-import { MatrixClientService } from './matrix-client.service';
+import {
+  type CryptoLostOutcome,
+  MatrixClientService,
+} from './matrix-client.service';
 import { SESSION, fakeClient } from './matrix-client.spec-harness';
+
+vi.mock('@trinity/platform-native', async (importOriginal) => {
+  const host = vi.fn(async (): Promise<NativeCryptoHost | null> => null);
+  return {
+    ...(await importOriginal<typeof import('@trinity/platform-native')>()),
+    nativeCryptoHost: host,
+    deleteNativeCryptoStore: async ({
+      userId,
+      deviceId,
+    }: {
+      userId: string;
+      deviceId: string;
+    }) => (await host())?.deleteStore(userId, deviceId),
+  };
+});
 
 const storeMock = vi.hoisted(() => ({ startup: vi.fn(), destroy: vi.fn() }));
 
@@ -53,7 +71,8 @@ function fakeHost() {
       },
     ),
     deleteStore: vi.fn(async () => undefined),
-    deleteStores: vi.fn(async () => undefined),
+    sweep: vi.fn(async () => undefined),
+    wipeAll: vi.fn(async () => 'deleted' as const),
   } satisfies NativeCryptoHost;
   return { host, lost };
 }
@@ -68,8 +87,7 @@ function setup(host: NativeCryptoHost | null) {
       MockProvider(CryptoStoreKeyService),
     ],
   });
-  const native = TestBed.inject(NativeCryptoService);
-  vi.spyOn(native, 'host').mockResolvedValue(host);
+  vi.mocked(nativeCryptoHost).mockResolvedValue(host);
   const storage = TestBed.inject(SessionStorageService);
   vi.mocked(storage.load).mockReturnValue(of(null));
   vi.mocked(storage.record).mockReturnValue(of(null));
@@ -117,15 +135,22 @@ describe('MatrixClientService on native crypto', () => {
   it('stops the client and reports the account when its machine is lost', async () => {
     const { host, lost } = fakeHost();
     const { svc, client } = setup(host);
-    const reported: string[] = [];
-    svc.cryptoLost.subscribe((id) => reported.push(id));
+    const reported: CryptoLostOutcome[] = [];
+    svc.cryptoLost.subscribe((outcome) => reported.push(outcome));
     await firstValueFrom(svc.restorePersisted(NATIVE, 'activate'));
     client.stopClient.mockClear();
 
     lost.get(`${NATIVE.userId}|${NATIVE.deviceId}`)!();
 
     expect(client.stopClient).toHaveBeenCalledTimes(1);
-    expect(reported).toEqual([NATIVE.userId]);
+    expect(reported).toEqual([
+      {
+        accountId: NATIVE.userId,
+        role: 'active',
+        kind: 'failed',
+        failure: 'crypto-failure',
+      },
+    ]);
   });
 
   it('deletes the native store on sign-out, after the client stopped, and stops listening', async () => {
@@ -145,6 +170,22 @@ describe('MatrixClientService on native crypto', () => {
       host.deleteStore.mock.invocationCallOrder[0],
     );
     expect(lost.size).toBe(0);
+  });
+
+  it('deletes the native store on sign-out while clearStores is still blocked', async () => {
+    const { host } = fakeHost();
+    const { svc, client } = setup(host);
+    await firstValueFrom(svc.restorePersisted(NATIVE, 'activate'));
+    client.clearStores.mockReturnValue(new Promise(() => undefined));
+
+    await firstValueFrom(svc.remove(NATIVE.userId));
+
+    await vi.waitFor(() =>
+      expect(host.deleteStore).toHaveBeenCalledWith(
+        NATIVE.userId,
+        NATIVE.deviceId,
+      ),
+    );
   });
 
   it('deletes the native store of a signed-out account that is not running', async () => {

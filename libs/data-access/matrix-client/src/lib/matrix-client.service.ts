@@ -41,15 +41,14 @@ import {
   timeout,
 } from 'rxjs';
 import {
-  CryptoBackendMismatchError,
   CryptoStoreKeyService,
   HostNetworkPolicyService,
   NATIVE_REFRESH_MARKER,
-  type NativeCryptoHost,
-  NativeCryptoService,
   NativeTokenBridge,
   SessionStorageService,
   deleteDatabase,
+  deleteNativeCryptoStore,
+  nativeCryptoHost,
 } from '@trinity/platform-native';
 import {
   ProjectionRuntime,
@@ -85,8 +84,10 @@ import {
   isRecord,
   type PersistedAccountStartOutcome,
 } from './account-start-failure';
+import type { CryptoLostOutcome } from './native-crypto-start';
 
 export type { PersistedAccountStartOutcome } from './account-start-failure';
+export type { CryptoLostOutcome } from './native-crypto-start';
 
 /**
  * Default deadline for ordinary Matrix HTTP requests made by an account client. The
@@ -158,11 +159,8 @@ interface AccountClient {
   readonly cryptoPrefix: string | undefined;
   /** Whether its crypto store is keyed (false for a store created before store keys). */
   readonly cryptoStoreEncrypted: boolean;
-  /** Its device ID and whether its crypto store is native (deleted through the plugin). */
+  /** Names its native crypto store, where crypto is native. */
   readonly deviceId: string;
-  readonly nativeCrypto: boolean;
-  /** Ends its {@link NativeCryptoHost.onMachineLost} registration. */
-  readonly stopMachineLostListener: () => void;
   /** The account's persistent sync store, retained so its IndexedDB can be closed. */
   readonly syncStore: IndexedDBStore | null;
   /** This account's coarse sync state (null until its first sync transition). */
@@ -250,7 +248,6 @@ export class MatrixClientService {
   private readonly projections = inject(ProjectionRuntime);
   private readonly hostNetworkPolicy = inject(HostNetworkPolicyService);
   private readonly nativeTokens = inject(NativeTokenBridge);
-  private readonly nativeCrypto = inject(NativeCryptoService);
 
   private readonly clients = new Map<string, AccountClient>();
   private readonly logoutHolds = new Map<string, LogoutHoldState>();
@@ -311,13 +308,14 @@ export class MatrixClientService {
    */
   readonly reauthTargets = this._reauthTargets.asReadonly();
 
-  private readonly _cryptoLost = new Subject<string>();
+  private readonly _cryptoLost = new Subject<CryptoLostOutcome>();
   /**
    * Accounts whose native crypto machine was lost (the bridge failed or the crate could not
-   * reload it). Each one's client is stopped first, so its sync cannot move past to-device
+   * reload it), each as its failed restore. Each one's client is stopped first, so its sync cannot move past to-device
    * events the machine never processed; starting it again reloads the machine.
    */
-  readonly cryptoLost: Observable<string> = this._cryptoLost.asObservable();
+  readonly cryptoLost: Observable<CryptoLostOutcome> =
+    this._cryptoLost.asObservable();
 
   private readonly _accessTokenRotations = new Subject<AccessTokenRotation>();
   /**
@@ -354,7 +352,7 @@ export class MatrixClientService {
    * IndexedDB names repeat across a same-account re-login, so opening either before the
    * pending delete finishes would block (or race) it.
    */
-  private readonly wipes = new Map<string, Promise<void>>();
+  private readonly wipes = new Map<string, Promise<unknown>>();
 
   /**
    * Starts that have not finished yet, keyed by user id; see {@link start} for why a second
@@ -994,8 +992,6 @@ export class MatrixClientService {
       // can't read or overwrite another account's key.
       const holder = new SecretStorageKeyHolder();
       let stopClientTrackers = (): void => undefined;
-      let nativeHost: NativeCryptoHost | null = null;
-      let stopMachineLostListener = (): void => undefined;
       /**
        * Undo whatever this attempt managed to do. Driven from `finalize`, so it covers the
        * error path AND the cancelled one: an unsubscribed start still reaches the end, and
@@ -1013,7 +1009,6 @@ export class MatrixClientService {
         created?.off(HttpApiEvent.SessionLoggedOut, onLoggedOut);
         created?.off(RoomEvent.LocalEchoUpdated, onLocalEchoUpdated);
         stopClientTrackers();
-        stopMachineLostListener();
         created?.stopClient();
         holder.clear();
         this.forgetOAuthTokens(session.userId, created);
@@ -1066,40 +1061,27 @@ export class MatrixClientService {
           );
         }),
         switchMap(() =>
-          preloadCryptoWasm().pipe(catchError(classifyCryptoStartupFailure)),
-        ),
-        switchMap(() =>
-          from(
-            this.nativeCrypto.prepare(session.cryptoBackend).then((host) => {
-              nativeHost = host;
-              stopMachineLostListener =
-                host?.onMachineLost(session.userId, session.deviceId, () =>
-                  this.handleCryptoLost(session.userId, created),
-                ) ?? stopMachineLostListener;
-              return pendingStorageKey;
-            }),
-          ).pipe(
-            catchError((error: unknown) =>
-              error instanceof MatrixClientStartupError
-                ? throwError(() => error)
-                : error instanceof CryptoBackendMismatchError
-                  ? throwError(
-                      () =>
-                        new MatrixClientStartupError(
-                          'crypto-backend-mismatch',
-                          error,
-                        ),
-                    )
-                  : classifyCryptoStartupFailure(error),
-            ),
+          preloadCryptoWasm().pipe(
+            switchMap(() => import('./native-crypto-start')),
+            catchError(classifyCryptoStartupFailure),
           ),
         ),
-        switchMap((storageKey) =>
-          // An unset prefix (migrated legacy account) means the SDK default store, which
-          // keeps its existing keys.
-          from(
-            this.initializeCrypto(created!, session.cryptoPrefix, storageKey),
-          ).pipe(catchError(classifyCryptoStartupFailure)),
+        switchMap(({ startCrypto }) =>
+          startCrypto(
+            MatrixClientStartupError,
+            nativeCryptoHost,
+            session,
+            () => created,
+            this.clients,
+            this._cryptoLost,
+            this._activeUserId,
+            (stop) => (stopClientTrackers = stop),
+            pendingStorageKey,
+            // An unset prefix (migrated legacy account) means the SDK default store, which
+            // keeps its existing keys.
+            (storageKey) =>
+              this.initializeCrypto(created!, session.cryptoPrefix, storageKey),
+          ),
         ),
         tap(() => {
           const client = created!;
@@ -1177,7 +1159,10 @@ export class MatrixClientService {
           created!.on(RoomEvent.LocalEchoUpdated, onLocalEchoUpdated);
           const stopNonMessages = trackEncryptedNonMessages(created!);
           const stopMembershipRepair = repairStaleMembership(created!);
+          // Until now it only ends the native machine-lost listener, if there is one.
+          const stopMachineLost = stopClientTrackers;
           stopClientTrackers = () => {
+            stopMachineLost();
             stopNonMessages();
             stopMembershipRepair();
           };
@@ -1216,8 +1201,6 @@ export class MatrixClientService {
             cryptoPrefix: session.cryptoPrefix,
             cryptoStoreEncrypted: session.cryptoStoreKeyed === true,
             deviceId: session.deviceId,
-            nativeCrypto: nativeHost !== null,
-            stopMachineLostListener,
             syncStore: store,
             syncState,
             waitingCount,
@@ -1481,18 +1464,6 @@ export class MatrixClientService {
         );
   }
 
-  /** Stops a client whose native machine is lost and reports it; see {@link cryptoLost}. */
-  private handleCryptoLost(userId: string, client: MatrixClient | null): void {
-    const account = this.clients.get(userId);
-    if (!account || account.client !== client) {
-      // Still starting: its crypto calls reject, which fails the start.
-      client?.stopClient();
-      return;
-    }
-    account.client.stopClient();
-    this._cryptoLost.next(userId);
-  }
-
   /**
    * Open the account's Rust crypto store, with its store key when it has one. A store
    * created without a key is opened without one: the crypto WASM refuses to open an
@@ -1527,7 +1498,6 @@ export class MatrixClientService {
         account.onLocalEchoUpdated,
       );
       account.stopClientTrackers();
-      account.stopMachineLostListener();
       account.client.stopClient();
       account.holder.clear();
       this.closeStore(account.syncStore);
@@ -1568,7 +1538,6 @@ export class MatrixClientService {
     account.client.off(HttpApiEvent.SessionLoggedOut, account.onLoggedOut);
     account.client.off(RoomEvent.LocalEchoUpdated, account.onLocalEchoUpdated);
     account.stopClientTrackers();
-    account.stopMachineLostListener();
     account.client.stopClient(); // clearStores must run with the client stopped
     account.holder.clear();
     this.clients.delete(userId);
@@ -1585,17 +1554,16 @@ export class MatrixClientService {
       // so it is a tracked BACKGROUND wipe; a re-add of the same account awaits it.
       // Best-effort: a failure still leaves the client removed.
       const store = account.syncStore;
+      // A live account's store is native exactly where the host is: the other kind never starts.
+      // Deleted alongside clearStores, which a blocked database can hold up indefinitely.
       this.trackWipe(
         userId,
-        account.client
-          .clearStores({ cryptoDatabasePrefix: account.cryptoPrefix })
-          .catch(() => undefined)
-          .then(() =>
-            account.nativeCrypto
-              ? this.nativeCrypto.deleteStore(userId, account.deviceId)
-              : undefined,
-          )
-          .finally(() => this.closeStore(store)),
+        Promise.all([
+          account.client
+            .clearStores({ cryptoDatabasePrefix: account.cryptoPrefix })
+            .catch(() => undefined),
+          deleteNativeCryptoStore(account),
+        ]).finally(() => this.closeStore(store)),
       );
     } else {
       this.closeStore(account.syncStore);
@@ -1620,9 +1588,9 @@ export class MatrixClientService {
     const wipeDone = firstValueFrom(this.storage.record(userId))
       .then(async (record) => {
         const names = [syncStoreIndexedDbName(userId)];
-        if (record?.cryptoBackend === 'native') {
-          await this.nativeCrypto.deleteStore(record.userId, record.deviceId);
-        } else if (record) {
+        if (record) {
+          // Only one of the two exists: the native store, where crypto is native.
+          await deleteNativeCryptoStore(record);
           names.push(...rustCryptoStoreDbNames(record.cryptoPrefix));
         }
         await Promise.all(names.map((name) => deleteDatabase(idb, name)));
@@ -1635,7 +1603,7 @@ export class MatrixClientService {
    * Track an in-flight store wipe, pruning the entry once it settles (unless a newer wipe
    * replaced it) so the map doesn't grow across logout/login cycles.
    */
-  private trackWipe(userId: string, wipeDone: Promise<void>): void {
+  private trackWipe(userId: string, wipeDone: Promise<unknown>): void {
     this.wipes.set(userId, wipeDone);
     void wipeDone.finally(() => {
       if (this.wipes.get(userId) === wipeDone) {

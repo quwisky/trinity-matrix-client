@@ -32,23 +32,39 @@ The static verifier checks host contracts. Native verification runs Android unit
 
 The release target creates an AAB but remains unsigned unless external signing is configured. Build it after the release is published, with the release notes the app bundles: `TRINITY_RELEASE_NOTES=required GITHUB_TOKEN=$(gh auth token) pnpm android:build:release`. Keep credentials and publishing procedure out of public documentation.
 
+## Supported architectures {#architectures}
+
+A release for distribution ships 64-bit ARM (`arm64-v8a`) only: Android phones of the last
+years. 32-bit ARM (`armeabi-v7a`) and `x86` are not built, so a phone that runs only 32-bit apps
+cannot install Trinity. Development builds (debug and the mobile E2E builds) add `x86_64` for
+the emulator. The minimum Android version stays 7.0 (API 24), but few 64-bit-only devices run
+anything that old.
+
+One build setting, `-PtrinityAndroidAbis` or `TRINITY_ANDROID_ABIS` (comma-separated), sets the
+ABIs: it picks the native crypto libraries that are built and packaged, and it sets
+`ndk.abiFilters`, so the package declares only those ABIs and the native libraries other
+plugins bring are filtered the same way. That is also why a device whose ABI has no library
+never ends up on WASM with a native-marked account: it cannot install the app at all. Defaults:
+`arm64-v8a` for release, `arm64-v8a,x86_64` for debug. The mobile E2E run sets
+`arm64-v8a,x86_64` and CI's emulator jobs `x86_64`; neither of those builds is published.
+
 ## Native crypto toolchain {#native-crypto-toolchain}
 
-The Android app runs end-to-end encryption on the native crypto crate (`native/crypto`), not on WASM; see [Native crypto](../native-crypto/#android). Every Android build, debug and release, cross-builds the crate's `libtrinity_crypto.so` for the four ABIs the app ships (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`) in the Gradle task `buildNativeCrypto`, which Gradle skips while the crate's sources are unchanged. It needs:
+The Android app runs end-to-end encryption on the native crypto crate (`native/crypto`), not on WASM; see [Native crypto](../native-crypto/#android). Every Android build, debug and release, cross-builds the crate's `libtrinity_crypto.so` for the ABIs of its build type in the Gradle task `buildNativeCrypto<Variant>`, which Gradle skips while the crate's sources are unchanged. It needs:
 
-- Rust 1.99.1 (the version CI pins) with the Android targets: `rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android`;
+- Rust 1.99.1, pinned by `native/crypto/rust-toolchain.toml` (CI uses the same version), with the Android targets: `rustup target add aarch64-linux-android x86_64-linux-android`;
 - `cargo install cargo-ndk --locked --version 4.1.2`;
 - the NDK `28.2.13676358` (`sdkmanager "ndk;28.2.13676358"`), found through `ANDROID_NDK_HOME` or under `$ANDROID_HOME/ndk`.
 
-Without them the build fails and says what is missing; it never produces an app without native crypto by accident. The first build of each ABI takes a few minutes. Gradle properties, or the environment variables beside them, change what is built:
+Without them the build fails and says what is missing; it never produces an app without native crypto by accident. The release profile is built for size (fat LTO, one codegen unit, `opt-level = "s"` with the cryptography and JSON crates at 3; see `native/crypto/Cargo.toml`): a cold build of both ABIs takes about four minutes on a 16-thread machine. The packaged arm64 library is about 12 MB. Gradle properties, or the environment variables beside them, change what is built:
 
-| Property                              | Environment                            | Effect                                                                                                                                               |
-| ------------------------------------- | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `-PtrinityNativeCrypto=false`         | `TRINITY_NATIVE_CRYPTO=0`              | No library: the app runs crypto on WASM, as web and desktop do. Accounts signed in on the other kind of build refuse to start until signed in again. |
-| `-PtrinityNativeCryptoAbis=x86_64`    | `TRINITY_NATIVE_CRYPTO_ABIS=x86_64`    | Builds only those ABIs, for an emulator. A release needs all four.                                                                                   |
-| `-PtrinityNativeCryptoPrebuilt=<dir>` | `TRINITY_NATIVE_CRYPTO_PREBUILT=<dir>` | Packages `<dir>/<abi>/libtrinity_crypto.so` instead of building (what CI does).                                                                      |
+| Property                              | Environment                            | Effect                                                                                                                                                                                                           |
+| ------------------------------------- | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `-PtrinityNativeCrypto=false`         | `TRINITY_NATIVE_CRYPTO=0`              | No library: the app runs crypto on WASM, as web and desktop do. Accounts signed in on the other kind of build refuse to start until signed in again.                                                             |
+| `-PtrinityAndroidAbis=x86_64`         | `TRINITY_ANDROID_ABIS=x86_64`          | The ABIs the app ships, for every build type; see [Supported architectures](#architectures).                                                                                                                     |
+| `-PtrinityNativeCryptoPrebuilt=<dir>` | `TRINITY_NATIVE_CRYPTO_PREBUILT=<dir>` | Packages `<dir>/<abi>/libtrinity_crypto.so` instead of building (what CI does). The build fails unless `<dir>/crate-sources.sha256`, which `native/crypto/build-android.sh` writes, matches the crate's sources. |
 
-`pnpm android:build:release` checks the bundle with `scripts/android-release-isolation.mjs`: the library for every ABI and the `TrinityCrypto` plugin, or with `TRINITY_NATIVE_CRYPTO=0` no library at all, and never debug-only crypto code.
+`pnpm android:build:release` checks the bundle with `scripts/android-release-isolation.mjs`: native code for `arm64-v8a` only (or the ABIs `TRINITY_ANDROID_ABIS` sets), with the library for each and the `TrinityCrypto` plugin, or with `TRINITY_NATIVE_CRYPTO=0` no library at all, and never debug-only crypto code. A release build also stops on a call above the minimum API level (Android lint's `NewApi`, fatal for the release lint run).
 
 ## Push rendering {#push-rendering}
 

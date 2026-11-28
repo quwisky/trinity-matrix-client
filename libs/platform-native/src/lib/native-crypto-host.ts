@@ -1,6 +1,6 @@
 import { registerPlugin } from '@capacitor/core';
 import type { NativeCryptoBridge } from '@trinity/crypto-backend';
-import type { NativeCryptoHost } from './native-crypto.service';
+import type { NativeCryptoHost } from './native-crypto';
 
 interface Machine {
   readonly userId: string;
@@ -15,10 +15,13 @@ interface TrinityCryptoPlugin {
     options: Machine & { requests: string },
   ): Promise<{ response: string }>;
   deleteStore(options: Machine): Promise<void>;
+  /** `keep` is a JSON array of `[userId, deviceId]`. */
+  sweep(options: { keep: string }): Promise<void>;
+  wipeAll(): Promise<void>;
 }
 
-/** How long an erase waits for the native stores to be deleted. */
-const DELETE_BUDGET_MS = 5000;
+/** How long an erase waits for the native stores to be deleted before it counts as failed. */
+const WIPE_BUDGET_MS = 10_000;
 
 const plugin = registerPlugin<TrinityCryptoPlugin>('TrinityCrypto');
 const key = ({ userId, deviceId }: Machine) =>
@@ -62,17 +65,21 @@ export async function connect(): Promise<NativeCryptoHost | null> {
       };
     },
     deleteStore: (userId, deviceId) => plugin.deleteStore({ userId, deviceId }),
-    deleteStores: async (records) => {
-      await Promise.race([
-        Promise.allSettled(
-          records
-            .filter((record) => record.cryptoBackend === 'native')
-            .map(({ userId, deviceId }) =>
-              plugin.deleteStore({ userId, deviceId }),
-            ),
+    sweep: (keep) =>
+      plugin.sweep({
+        keep: JSON.stringify(
+          keep.map(({ userId, deviceId }) => [userId, deviceId]),
         ),
-        new Promise((done) => setTimeout(done, DELETE_BUDGET_MS)),
-      ]);
-    },
+      }),
+    wipeAll: () =>
+      Promise.race([
+        plugin.wipeAll().then(
+          () => 'deleted' as const,
+          () => 'failed' as const,
+        ),
+        new Promise<'failed'>((done) =>
+          setTimeout(done, WIPE_BUDGET_MS, 'failed'),
+        ),
+      ]),
   };
 }

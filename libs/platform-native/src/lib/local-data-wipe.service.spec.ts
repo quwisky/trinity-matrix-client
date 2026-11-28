@@ -1,10 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { HostUserPresenceService } from '@trinity/runtime/host';
 import { MockProvider } from 'ng-mocks';
-import {
-  type NativeCryptoHost,
-  NativeCryptoService,
-} from './native-crypto.service';
+import { type NativeCryptoHost, nativeCryptoHost } from './native-crypto';
 import { EMPTY, of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -27,6 +24,8 @@ vi.mock('@capacitor/preferences', () => ({
     keys: async () => ({ keys: [...prefs.keys()] }),
   },
 }));
+
+vi.mock('./native-crypto', () => ({ nativeCryptoHost: vi.fn() }));
 
 vi.mock('@capacitor/filesystem', () => ({
   Filesystem: { rmdir: vi.fn(), stat: vi.fn() },
@@ -64,12 +63,9 @@ function fakeIdb(names?: string[]) {
 }
 
 function setup(native?: NativeCryptoHost) {
+  vi.mocked(nativeCryptoHost).mockResolvedValue(native ?? null);
   TestBed.configureTestingModule({
-    providers: [
-      LocalDataWipeService,
-      MockProvider(SecureStorageService),
-      MockProvider(NativeCryptoService, { host: async () => native ?? null }),
-    ],
+    providers: [LocalDataWipeService, MockProvider(SecureStorageService)],
   });
   return TestBed.inject(LocalDataWipeService);
 }
@@ -80,20 +76,45 @@ describe('LocalDataWipeService', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   describe('beginIndexedDbWipe', () => {
-    it('deletes the native crypto stores of the records before the databases', async () => {
-      const { factory, deleted } = fakeIdb();
+    it('deletes the whole native crypto tree and reports it as one attempt', async () => {
+      const { factory } = fakeIdb();
       vi.stubGlobal('indexedDB', factory);
-      const order: string[] = [];
-      const deleteStores = vi.fn(async () => {
-        order.push(`native:${deleted.length}`);
-      });
-      const native = { deleteStores } as unknown as NativeCryptoHost;
-      const records = [{ ...ALICE, cryptoBackend: 'native' as const }];
+      const wipeAll = vi.fn(async () => 'deleted' as const);
+      const native = { wipeAll } as unknown as NativeCryptoHost;
 
-      await setup(native).beginIndexedDbWipe(records).observation;
+      // No records: the retry path, which must still reach the native stores.
+      const report = await setup(native).beginIndexedDbWipe([]).settlement;
 
-      expect(deleteStores).toHaveBeenCalledWith(records);
-      expect(order).toEqual(['native:0']);
+      expect(wipeAll).toHaveBeenCalledTimes(1);
+      expect(report.failed).toEqual([]);
+    });
+
+    it.each([
+      ['fails', async () => 'failed' as const],
+      ['cannot be reached', async () => 'failed' as const],
+    ])(
+      'reports the native stores as failed when their deletion %s',
+      async (_case, wipeAll) => {
+        vi.stubGlobal('indexedDB', fakeIdb().factory);
+        const native = { wipeAll } as unknown as NativeCryptoHost;
+
+        const wipe = setup(native).beginIndexedDbWipe([ALICE]);
+
+        expect((await wipe.observation).failed).toEqual(['native-crypto']);
+        expect((await wipe.settlement).failed).toEqual(['native-crypto']);
+      },
+    );
+
+    it('reports a failed native deletion even without IndexedDB', async () => {
+      vi.stubGlobal('indexedDB', undefined);
+      const native = {
+        wipeAll: async () => 'failed' as const,
+      } as unknown as NativeCryptoHost;
+
+      const report = await setup(native).beginIndexedDbWipe([ALICE])
+        .observation;
+
+      expect(report.failed).toEqual(['native-crypto']);
     });
 
     it('deletes the sync store under its REAL name, not the one the app passes', async () => {

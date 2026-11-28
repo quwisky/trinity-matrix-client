@@ -24,7 +24,7 @@ import {
   SecureStorageService,
 } from './secure-storage.service';
 import { CryptoStoreKeyService } from './crypto-store-key.service';
-import { NativeCryptoService } from './native-crypto.service';
+import { deleteNativeCryptoStore, nativeCryptoHost } from './native-crypto';
 
 /**
  * Non-secret per-account record. Both credentials (access token and OIDC refresh token)
@@ -122,7 +122,6 @@ const CRYPTO_PREFIX = 'trinity-crypto:';
 export class SessionStorageService {
   private readonly secure = inject(SecureStorageService);
   private readonly storeKeys = inject(CryptoStoreKeyService);
-  private readonly nativeCrypto = inject(NativeCryptoService);
   private readonly handoff = inject(PushHandoffBridge);
 
   /**
@@ -463,7 +462,20 @@ export class SessionStorageService {
    * `indexedDB.databases()` is unavailable (e.g. Firefox) or off-browser.
    */
   sweepOrphanedCryptoStores(): Observable<void> {
-    return defer(() => from(this.sweepOrphans()));
+    return defer(() =>
+      import('./crypto-store-sweep').then(({ sweepOrphans }) =>
+        sweepOrphans(
+          () => this.readRegistry(),
+          (write) => this.serialize(write),
+          this.storeKeys,
+          nativeCryptoHost,
+          rustCryptoStoreDbNames,
+          isRustCryptoStoreDbName,
+          syncStoreIndexedDbName,
+          isSyncStoreDbName,
+        ),
+      ),
+    );
   }
 
   private async nativeVault(call: Observable<unknown>): Promise<void> {
@@ -515,7 +527,7 @@ export class SessionStorageService {
     const createsKey = !existing || deviceChanged;
     // A new device's store is native where the host has native crypto: its key never enters
     // JavaScript, so there is no store key to create here.
-    const native = createsKey && (await this.nativeCrypto.host()) !== null;
+    const native = createsKey && (await nativeCryptoHost()) !== null;
     const record: AccountRecord =
       existing && !deviceChanged
         ? // Same-device re-login: reuse the exact crypto store (including a migrated
@@ -656,10 +668,8 @@ export class SessionStorageService {
    * An undefined prefix is a migrated legacy account on the SDK default store.
    */
   private reclaimCryptoStore(record: AccountRecord): void {
-    if (record.cryptoBackend === 'native') {
-      void this.nativeCrypto.deleteStore(record.userId, record.deviceId);
-      return;
-    }
+    // Its native store, if crypto is native here; a no-op for a WASM record.
+    void deleteNativeCryptoStore(record);
     const idb = globalThis.indexedDB;
     if (typeof idb === 'undefined') {
       return;
@@ -669,60 +679,6 @@ export class SessionStorageService {
         idb.deleteDatabase(dbName);
       } catch {
         // Best-effort: a failed delete leaves the store for a later sweep.
-      }
-    }
-  }
-
-  private async sweepOrphans(): Promise<void> {
-    const idb = globalThis.indexedDB;
-    if (typeof idb === 'undefined' || typeof idb.databases !== 'function') {
-      return;
-    }
-    const [databases, registry] = await Promise.all([
-      idb.databases().catch(() => []),
-      this.readRegistry(),
-    ]);
-    // Databases a registered account owns (crypto stores and sync store): never delete.
-    const owned = new Set<string>();
-    const orphanedStores = new Set<string>();
-    for (const account of registry.accounts) {
-      for (const dbName of rustCryptoStoreDbNames(account.cryptoPrefix)) {
-        owned.add(dbName);
-      }
-      owned.add(syncStoreIndexedDbName(account.userId));
-    }
-    for (const { name } of databases) {
-      // Sync stores are swept too: the factory reset can leave one behind when a second
-      // tab holds it open, and the next cold start has no connection to it yet.
-      const orphaned =
-        !!name &&
-        !owned.has(name) &&
-        (isRustCryptoStoreDbName(name) || isSyncStoreDbName(name));
-      if (orphaned) {
-        try {
-          idb.deleteDatabase(name);
-        } catch {
-          // Best-effort: leave what we can't delete for a later run.
-        }
-        if (isRustCryptoStoreDbName(name)) {
-          orphanedStores.add(name.slice(0, name.lastIndexOf('::')));
-        }
-      }
-    }
-    if (orphanedStores.size > 0) {
-      await this.serialize(() => this.removeOrphanedStoreKeys(orphanedStores));
-    }
-  }
-
-  /**
-   * Delete the keys of swept stores. Serialized and re-reading the registry, so a
-   * sign-in that binds one of these prefixes meanwhile keeps the key it just created.
-   */
-  private async removeOrphanedStoreKeys(prefixes: Set<string>): Promise<void> {
-    const registry = await this.readRegistry();
-    for (const prefix of prefixes) {
-      if (!registry.accounts.some((a) => a.cryptoPrefix === prefix)) {
-        await this.storeKeys.remove(prefix).catch(() => undefined);
       }
     }
   }

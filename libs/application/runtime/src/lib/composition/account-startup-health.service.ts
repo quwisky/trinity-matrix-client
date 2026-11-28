@@ -22,10 +22,13 @@ export class AccountStartupHealthService {
   private readonly generations = new Map<string, number>();
 
   constructor() {
-    // Inactive Accounts restore after the start settles, so their failures arrive late.
+    // Inactive Accounts restore after the start settles, so their failures arrive late; so
+    // does an active one whose native crypto was lost.
     this.accounts.inactiveRestoreOutcomes
       .pipe(takeUntilDestroyed())
-      .subscribe((outcome) => this.report([outcome]));
+      .subscribe(
+        (outcome) => outcome.kind !== 'ready' && this.reportOne(outcome),
+      );
   }
 
   report(outcomes: readonly AccountRestoreOutcome[]): void {

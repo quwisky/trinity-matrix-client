@@ -9,7 +9,7 @@ import { WRAPPING_KEY_DB_NAME } from './crypto-store-wrapping-keys';
 import { FileSaveService } from './host-media/file-save.service';
 import { RETIRED_DIAGNOSTIC_LOG_DB_NAME } from './retired-diagnostic-log';
 import { MENTION_INDEX_DB_NAME } from './mention-index-db-name';
-import { NativeCryptoService } from './native-crypto.service';
+import { nativeCryptoHost } from './native-crypto';
 import { firstValueFrom } from 'rxjs';
 import { beginDatabaseDeletion, listDatabaseNames } from './indexed-db-wipe';
 import { SecureStorageService } from './secure-storage.service';
@@ -46,7 +46,6 @@ export class LocalDataWipeService {
   private readonly secure = inject(SecureStorageService);
   private readonly presence = inject(HostUserPresenceService);
   private readonly files = inject(FileSaveService);
-  private readonly nativeCrypto = inject(NativeCryptoService);
 
   /**
    * Delete every IndexedDB database this app could own: start deletion and retain queued
@@ -81,15 +80,18 @@ export class LocalDataWipeService {
   }
 
   private async startIndexedDbWipe(records: readonly AccountRecord[]) {
-    // The native crypto stores and their wrapped keys, while the records still name them.
-    await (
-      await this.nativeCrypto.host().catch(() => null)
-    )
-      ?.deleteStores(records)
-      .catch(() => undefined);
+    // The whole native crypto tree and its Keystore key, reported like a database.
+    const deleted = nativeCryptoHost().then(
+      (host) => host?.wipeAll() ?? ('deleted' as const),
+      () => 'failed' as const,
+    );
+    const native = {
+      name: 'native-crypto',
+      attempt: { observation: deleted, settlement: deleted },
+    };
     const idb = globalThis.indexedDB;
     if (typeof idb === 'undefined') {
-      return { attempts: [], enumerated: false };
+      return { attempts: [native], enumerated: false };
     }
 
     const names = new Set<string>();
@@ -122,10 +124,13 @@ export class LocalDataWipeService {
     // Deletes run concurrently and none aborts the others, so stopping on `blocked`
     // would stop AFTER the rest are already gone.
     return {
-      attempts: [...names].map((name) => ({
-        name,
-        attempt: beginDatabaseDeletion(idb, name),
-      })),
+      attempts: [
+        native,
+        ...[...names].map((name) => ({
+          name,
+          attempt: beginDatabaseDeletion(idb, name),
+        })),
+      ],
       enumerated: enumerated !== null,
     };
   }

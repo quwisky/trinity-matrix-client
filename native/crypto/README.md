@@ -372,12 +372,20 @@ value is wiped; the decrypted event upstream returns is not.
 
 ## Android
 
-`native/crypto/build-android.sh <output dir> [abi …]` (default: the four ABIs the app ships)
-cross-builds `libtrinity_crypto.so` with the `jni` feature into `<output dir>/<abi>/`. The app's
-Gradle build runs it (task `buildNativeCrypto`) for every Android build; it needs an Android
-NDK (28.2.13676358, the Android Gradle Plugin's default), `rustup target add <target>` per ABI
-and `cargo install cargo-ndk --locked --version 4.1.2`, and says which is missing.
-`-PtrinityNativeCrypto=false` builds the app without it.
+`native/crypto/build-android.sh <output dir> [abi …]` (default: `arm64-v8a` and `x86_64`, every
+ABI any build of the app ships) cross-builds `libtrinity_crypto.so` with the `jni` feature into
+`<output dir>/<abi>/`, and records the crate's sources in `<output dir>/crate-sources.sha256`. The
+app's Gradle build runs it (task `buildNativeCrypto<Variant>`) for every Android build, or packages
+a prebuilt set whose `crate-sources.sha256` matches; it needs an Android NDK (28.2.13676358, the
+Android Gradle Plugin's default), the toolchain `rust-toolchain.toml` pins with
+`rustup target add <target>` per ABI, and `cargo install cargo-ndk --locked --version 4.1.2`,
+and says which is missing. `-PtrinityNativeCrypto=false` builds the app without it.
+
+The release profile is for size: fat LTO, one codegen unit and `opt-level = "s"`, with the
+cryptography and JSON crates at `opt-level = 3`. Measured on the emulator against the former
+plain `--release` build, decrypt and encrypt were at most 7% slower and the arm64 library went
+from 19.1 to 12.2 MB; all `"s"` was 10% slower and `"z"` 20%. The library is not stripped here:
+the Android build strips the packaged copy and keeps the symbol table for Play's crash reports.
 
 The plugin is `TrinityCrypto` in `android/app/src/main/java/dev/trinityproject/trinity/crypto`;
 its interface, store path and key handling are on the developer page (Platforms → Native
