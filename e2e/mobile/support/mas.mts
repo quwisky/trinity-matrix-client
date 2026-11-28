@@ -2,6 +2,11 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { browser, expect } from '@wdio/globals';
 import type { MasAccount } from '../../support/mas-account.mts';
 import {
+  nativeCryptoStoresCommand,
+  parseNativeCryptoStores,
+} from './android-shell.mts';
+import { pluginCall } from './push-handoff.mts';
+import {
   APP_PACKAGE,
   keyboardShown,
   native,
@@ -26,6 +31,8 @@ export interface StoredAccount {
   readonly clientId: string;
   readonly tokenEndpoint: string;
   readonly revocationEndpoint: string;
+  /** `native` when the device's crypto store is the native crate's, not in IndexedDB. */
+  readonly cryptoBackend?: string;
 }
 
 /** The vault's answer. The access token stays on the device: only its digest comes back. */
@@ -95,6 +102,7 @@ export async function storedAccount(): Promise<StoredAccount> {
             StoredAccount,
             'clientId' | 'tokenEndpoint' | 'revocationEndpoint'
           > & {
+            cryptoBackend?: string;
             oidc: Pick<
               StoredAccount,
               'clientId' | 'tokenEndpoint' | 'revocationEndpoint'
@@ -111,6 +119,9 @@ export async function storedAccount(): Promise<StoredAccount> {
             clientId: record.oidc.clientId,
             tokenEndpoint: record.oidc.tokenEndpoint,
             revocationEndpoint: record.oidc.revocationEndpoint,
+            ...(record.cryptoBackend
+              ? { cryptoBackend: record.cryptoBackend }
+              : {}),
           }
         : null;
     },
@@ -368,6 +379,59 @@ export function accountDatabases(userId: string): Promise<string[]> {
   }, userId);
 }
 
+/** Whether this build runs end-to-end encryption on the native crate (its library loaded). */
+export async function nativeCryptoBuild(): Promise<boolean> {
+  const { available } = (await pluginCall(
+    'TrinityCrypto',
+    'available',
+    {},
+  )) as {
+    available: boolean;
+  };
+  return available;
+}
+
+/** The native plugin's `keyStatus` for the device's store: `present`, `absent`, `lost` or `unavailable`. */
+export async function nativeKeyStatus(
+  account: Pick<StoredAccount, 'userId' | 'deviceId'>,
+): Promise<string> {
+  const { status } = (await pluginCall('TrinityCrypto', 'keyStatus', {
+    userId: account.userId,
+    deviceId: account.deviceId,
+  })) as { status: string };
+  return status;
+}
+
+const sha256Hex = (value: string): string =>
+  createHash('sha256').update(value).digest('hex');
+
+/**
+ * What holds the device's crypto store, by name: its IndexedDB databases, and the files of its
+ * native store (`native:<file>`) where crypto is native. SQLite's `-wal`, `-shm` and `-journal`
+ * files come and go with its connection, so they are left out.
+ */
+export async function deviceCryptoStore(
+  account: Pick<StoredAccount, 'userId' | 'deviceId'>,
+): Promise<string[]> {
+  const directory = `${sha256Hex(account.userId)}/${sha256Hex(account.deviceId)}/`;
+  const files = parseNativeCryptoStores(
+    await shell(nativeCryptoStoresCommand(APP_PACKAGE)),
+  )
+    .filter((file) => file.startsWith(directory))
+    .map((file) => file.slice(directory.length))
+    .filter((file) => !/-(?:wal|shm|journal)$/u.test(file));
+  const databases = (await accountDatabases(account.userId)).filter((name) =>
+    name.includes(`${account.userId}:${account.deviceId}::`),
+  );
+  return [...databases, ...files.map((file) => `native:${file}`)].sort();
+}
+
+/** A native store's database and its Keystore-wrapped key, as {@link deviceCryptoStore} names them. */
+export const NATIVE_CRYPTO_STORE = [
+  'native:matrix-sdk-crypto.sqlite3',
+  'native:store-key.wrapped',
+];
+
 const PROVIDER_CONTINUE =
   '//android.widget.Button[@text="Continue" or @content-desc="Continue"]';
 
@@ -603,14 +667,19 @@ export async function masTokenPair(account: MasAccount): Promise<MasTokenPair> {
 
 /**
  * Write what a build older than the vault left behind, through the plugins it wrote them with:
- * the registry record as SessionStorageService saved it, both tokens and the crypto store's key
- * in the secure store, and no vault record. Answers the record's lineage once it is on disk,
- * because both stores write with `SharedPreferences.apply()`. Run in the WebView context, with
- * the app on the sign-in page, so no client is running.
+ * the registry record as SessionStorageService saved it, both tokens in the secure store, and no
+ * vault record. `crypto` is the store the record names, none of which exists yet: `wasm`, an
+ * IndexedDB store with its key in the secure store (what such a build wrote), or `native`, a
+ * native store marked on the record, so a native build opens the session. MAS made the device
+ * at the code exchange and nothing uploaded its keys, so either backend's first start can.
+ * Answers the record's lineage once it is on disk, because both stores write with
+ * `SharedPreferences.apply()`. Run in the WebView context, with the app on the sign-in page, so
+ * no client is running.
  */
 export async function seedAccountFromOlderBuild(
   account: MasAccount,
   pair: MasTokenPair,
+  crypto: 'wasm' | 'native',
 ): Promise<string> {
   const userId = `@${account.user}:${account.serverName}`;
   const lineage = randomUUID();
@@ -618,8 +687,12 @@ export async function seedAccountFromOlderBuild(
   const secrets = {
     [`matrix.accessToken:${userId}`]: pair.accessToken,
     [refreshTokenKey(userId)]: pair.refreshToken,
-    [`matrix.cryptoStoreKey:${cryptoPrefix}`]:
-      randomBytes(32).toString('base64'),
+    ...(crypto === 'wasm'
+      ? {
+          [`matrix.cryptoStoreKey:${cryptoPrefix}`]:
+            randomBytes(32).toString('base64'),
+        }
+      : {}),
   };
   const registry = {
     activeUserId: userId,
@@ -637,7 +710,9 @@ export async function seedAccountFromOlderBuild(
           revocationEndpoint: pair.revocationEndpoint,
         },
         cryptoPrefix,
-        cryptoStoreKeyed: true,
+        ...(crypto === 'wasm'
+          ? { cryptoStoreKeyed: true }
+          : { cryptoBackend: 'native' }),
         lineage,
       },
     ],
