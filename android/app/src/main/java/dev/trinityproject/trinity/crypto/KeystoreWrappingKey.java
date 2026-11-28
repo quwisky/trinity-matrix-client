@@ -8,110 +8,119 @@ import java.security.GeneralSecurityException;
 import java.security.KeyStore;
 import java.security.KeyStoreException;
 import java.security.UnrecoverableKeyException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.locks.ReentrantLock;
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 
 /**
- * The Android Keystore AES key that wraps every store key: non-exportable, and usable without
- * user authentication so a background sync can open a store. It never leaves the device, so a
- * wrapped key restored elsewhere cannot be opened (the manifest also excludes all app data from
- * backup and device transfer).
+ * The Android Keystore AES keys that wrap the store keys, one per store: non-exportable, and
+ * usable without user authentication so a background sync can open a store. A store's alias is
+ * named like its directory, so one store's loss never touches another's key. They never leave
+ * the device (the manifest also excludes all app data from backup and device transfer).
  *
  * Android can answer a failed lookup as "no such alias" (API 24–30 logs and swallows Keystore
- * errors), so a missing alias is believed only after {@link #CONFIRMATIONS} lookups. A new key
- * under the shared alias would orphan every wrapped key, so none is generated while any wrapped
- * key exists: at once when the marker shows none was ever made, else once confirmed missing.
+ * errors), so a missing alias is believed only after {@link #CONFIRMATIONS} lookups.
  */
-final class KeystoreWrappingKey implements StoreKeys.WrappingKey {
-    /** Written below `crypto/` when the key is generated; erased with the tree by `wipeAll`. */
-    static final String MARKER = "wrapping-key.created";
+final class KeystoreWrappingKey {
+    static final String PREFIX = "trinity-crypto-store-wrap";
     static final int CONFIRMATIONS = 3;
     static final long CONFIRM_DELAY_MS = 200;
     /**
-     * Process-wide, not per instance: a recreated activity loads a second plugin instance, and two
-     * that both found no alias would each generate one, the second replacing the first. Held
-     * through a new store's wrap and key file write too (see {@link StoreKeys.WrappingKey#lock}).
+     * Process-wide, not per store or per instance (a recreated activity loads a second plugin):
+     * held from getting or generating a store's alias until its wrapped key is on disk, and by
+     * deletions, so an erase or sweep never runs between the two.
      */
-    private static final Object LOCK = new Object();
+    private static final ReentrantLock LOCK = new ReentrantLock();
 
     /** The Keystore operations, swappable in tests. */
     interface Keystore {
         /** The key, or null when the Keystore says there is none; throws when it failed visibly. */
-        SecretKey find() throws GeneralSecurityException;
+        SecretKey find(String alias) throws GeneralSecurityException;
 
-        SecretKey generate() throws GeneralSecurityException;
+        /** Makes the key, replacing any under `alias`. */
+        SecretKey generate(String alias) throws GeneralSecurityException;
 
-        void delete() throws GeneralSecurityException;
+        /** Nothing there is success. */
+        void delete(String alias) throws GeneralSecurityException;
+
+        List<String> aliases() throws GeneralSecurityException;
     }
 
-    private final File root;
     private final Keystore keystore;
     private final long confirmDelayMs;
 
-    KeystoreWrappingKey(File root, Keystore keystore, long confirmDelayMs) {
-        this.root = root;
+    KeystoreWrappingKey(Keystore keystore, long confirmDelayMs) {
         this.keystore = keystore;
         this.confirmDelayMs = confirmDelayMs;
     }
 
-    /**
-     * Never call on the main thread: a missing alias is looked up again after pauses. Gone after
-     * every lookup (each one answered, none failed) throws {@link UnrecoverableKeyException}.
-     */
-    @Override
-    public SecretKey get(boolean create) throws GeneralSecurityException {
-        synchronized (LOCK) {
-            for (int lookup = 1; ; lookup++) {
-                SecretKey key = keystore.find();
-                if (key != null) return key;
-                // No wrapped key depends on it: at once on a fresh install, once confirmed after one.
-                if (create && !wrappedKeyExists() && (lookup == CONFIRMATIONS || !new File(root, MARKER).exists())) {
-                    return generate();
-                }
-                if (lookup == CONFIRMATIONS) throw new UnrecoverableKeyException("the wrapping key is gone");
-                pause();
-            }
-        }
-    }
-
-    @Override
-    public Object lock() {
+    ReentrantLock lock() {
         return LOCK;
     }
 
-    /** Deletes the key and its marker, which leaves every wrapped store key unreadable; nothing there is success. */
-    void delete() throws GeneralSecurityException {
-        synchronized (LOCK) {
-            keystore.delete();
-            File marker = new File(root, MARKER);
-            if (!marker.delete() && marker.exists()) throw new KeyStoreException("the marker could not be deleted");
-        }
+    /** The store's alias: `<prefix>.<user hash>.<device hash>`, from its directory. */
+    static String alias(File store) {
+        return PREFIX + "." + store.getParentFile().getName() + "." + store.getName();
     }
 
-    private SecretKey generate() throws GeneralSecurityException {
-        SecretKey key = keystore.generate();
+    /**
+     * The store's wrapping key. Never call on the main thread: a missing alias is looked up again
+     * after pauses. Gone after every lookup (each answered, none failed) throws
+     * {@link UnrecoverableKeyException}.
+     */
+    SecretKey get(File store) throws GeneralSecurityException {
+        LOCK.lock();
         try {
-            StoreKeys.write(new File(root, MARKER), new byte[] { 1 });
-        } catch (IOException error) {
-            // Retryable: the next lookup finds the key, and no store depends on it yet.
-            throw new KeyStoreException("the wrapping key could not be marked");
+            for (int lookup = 1; ; lookup++) {
+                SecretKey key = keystore.find(alias(store));
+                if (key != null) return key;
+                if (lookup == CONFIRMATIONS) throw new UnrecoverableKeyException("the wrapping key is gone");
+                pause();
+            }
+        } finally {
+            LOCK.unlock();
         }
-        return key;
     }
 
-    /** Whether any store's wrapped key is on disk; a store directory without one does not count. */
-    private boolean wrappedKeyExists() {
-        File[] users = root.listFiles(File::isDirectory);
-        // An unreadable tree proves nothing, so only a missing one counts as fresh.
-        if (users == null) return root.exists();
-        for (File user : users) {
-            File[] devices = user.listFiles(File::isDirectory);
-            if (devices == null) return true;
-            for (File device : devices) {
-                if (new File(device, CryptoStores.KEY_FILE).exists()) return true;
-            }
+    /** A new wrapping key for a store with no wrapped key yet; whatever was under its alias goes. */
+    SecretKey generate(File store) throws GeneralSecurityException {
+        LOCK.lock();
+        try {
+            return keystore.generate(alias(store));
+        } finally {
+            LOCK.unlock();
         }
-        return false;
+    }
+
+    void delete(File store) throws GeneralSecurityException {
+        LOCK.lock();
+        try {
+            keystore.delete(alias(store));
+        } finally {
+            LOCK.unlock();
+        }
+    }
+
+    /**
+     * Deletes every store alias whose directory below `root` is gone (all of them for a missing
+     * root). Throws when the aliases cannot be listed or one cannot be deleted.
+     */
+    void deleteOrphans(File root) throws GeneralSecurityException {
+        LOCK.lock();
+        try {
+            for (String alias : keystore.aliases()) {
+                if (!alias.startsWith(PREFIX)) continue;
+                String[] parts = alias.split("\\.");
+                // Anything else under the prefix (an earlier shared key) has no store.
+                boolean orphan = parts.length != 3 || !new File(new File(root, parts[1]), parts[2]).isDirectory();
+                if (orphan) keystore.delete(alias);
+            }
+        } finally {
+            LOCK.unlock();
+        }
     }
 
     private void pause() throws KeyStoreException {
@@ -125,16 +134,15 @@ final class KeystoreWrappingKey implements StoreKeys.WrappingKey {
 
     static final class AndroidKeystore implements Keystore {
         private static final String PROVIDER = "AndroidKeyStore";
-        private static final String ALIAS = "trinity-crypto-store-wrap";
 
         /**
          * `getKey`, not `getEntry`: `getEntry` asks `containsAlias` first, which answers false
          * for any Keystore failure on every API level.
          */
         @Override
-        public SecretKey find() throws GeneralSecurityException {
+        public SecretKey find(String alias) throws GeneralSecurityException {
             try {
-                return (SecretKey) load().getKey(ALIAS, null);
+                return (SecretKey) load().getKey(alias, null);
             } catch (UnrecoverableKeyException error) {
                 // AOSP's provider wraps every Keystore failure but invalidation with a cause.
                 if (error.getCause() != null) throw new KeyStoreException("the keystore failed", error);
@@ -143,10 +151,10 @@ final class KeystoreWrappingKey implements StoreKeys.WrappingKey {
         }
 
         @Override
-        public SecretKey generate() throws GeneralSecurityException {
+        public SecretKey generate(String alias) throws GeneralSecurityException {
             KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, PROVIDER);
             generator.init(
-                new KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+                new KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
                     .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                     .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
                     .setKeySize(256)
@@ -159,8 +167,14 @@ final class KeystoreWrappingKey implements StoreKeys.WrappingKey {
 
         /** `deleteEntry` passes over a missing alias and throws on a failure; `containsAlias` would hide one. */
         @Override
-        public void delete() throws GeneralSecurityException {
-            load().deleteEntry(ALIAS);
+        public void delete(String alias) throws GeneralSecurityException {
+            load().deleteEntry(alias);
+        }
+
+        /** API 31+ logs a failed listing and answers an empty one, so a listing proves no absence. */
+        @Override
+        public List<String> aliases() throws GeneralSecurityException {
+            return new ArrayList<>(Collections.list(load().aliases()));
         }
 
         private static KeyStore load() throws GeneralSecurityException {

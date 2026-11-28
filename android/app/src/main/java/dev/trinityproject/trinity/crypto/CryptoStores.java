@@ -57,6 +57,17 @@ final class CryptoStores {
         return ok;
     }
 
+    /** Every store directory below `root`. */
+    static java.util.List<File> stores(File root) {
+        java.util.List<File> stores = new java.util.ArrayList<>();
+        File[] users = root.listFiles(File::isDirectory);
+        for (File user : users == null ? new File[0] : users) {
+            File[] devices = user.listFiles(File::isDirectory);
+            if (devices != null) stores.addAll(java.util.Arrays.asList(devices));
+        }
+        return stores;
+    }
+
     /** Binds a wrapped key to its device: the store's path below `no_backup`. */
     static byte[] associatedData(String userId, String deviceId) {
         return ("trinity-crypto-store-key/v1/" + sha256(userId) + "/" + sha256(deviceId)).getBytes(StandardCharsets.UTF_8);

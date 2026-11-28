@@ -54,17 +54,21 @@ public class TrinityCryptoPlugin extends Plugin {
         thread.setDaemon(true);
         return thread;
     });
-    private KeystoreWrappingKey wrappingKey;
+    /** Key checks wait on the Keystore here, so one that hangs holds up no deletion or erase. */
+    private static final ExecutorService STATUS = Executors.newSingleThreadExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "trinity-crypto-status");
+        thread.setDaemon(true);
+        return thread;
+    });
     private StoreKeys storeKeys;
 
     @Override
     public void load() {
-        wrappingKey = new KeystoreWrappingKey(
-            CryptoStores.root(getContext().getNoBackupFilesDir()),
-            new KeystoreWrappingKey.AndroidKeystore(),
-            KeystoreWrappingKey.CONFIRM_DELAY_MS
+        storeKeys = new StoreKeys(
+            new KeystoreWrappingKey(new KeystoreWrappingKey.AndroidKeystore(), KeystoreWrappingKey.CONFIRM_DELAY_MS),
+            new SecureRandom(),
+            StoreKeys::fsync
         );
-        storeKeys = new StoreKeys(wrappingKey, new SecureRandom());
     }
 
     @PluginMethod
@@ -85,8 +89,8 @@ public class TrinityCryptoPlugin extends Plugin {
     }
 
     /**
-     * Closes the machine after its earlier calls, then deletes its store and wrapped key; nothing
-     * there is success. Fails when a call of that machine does not return in time.
+     * Closes the machine after its earlier calls, then deletes its store and its Keystore wrapping
+     * key; nothing there is success. Fails when a call of that machine does not return in time.
      */
     @PluginMethod
     public void deleteStore(PluginCall call) {
@@ -102,10 +106,12 @@ public class TrinityCryptoPlugin extends Plugin {
             boolean retired = retire(() -> EXECUTORS.retire(userId, deviceId, () -> {
                 close(userId, deviceId);
                 try {
-                    CryptoStores.delete(directory);
+                    storeKeys.delete(directory, CLOSE_WAIT_MS);
                     deleted[0] = true;
-                } catch (IOException ignored) {
+                } catch (IOException | java.security.GeneralSecurityException ignored) {
                     // Reported below.
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
                 }
             }, CLOSE_WAIT_MS));
             if (retired && deleted[0]) {
@@ -130,7 +136,7 @@ public class TrinityCryptoPlugin extends Plugin {
             return;
         }
         File directory = CryptoStores.directory(getContext().getNoBackupFilesDir(), userId, deviceId);
-        MAINTENANCE.execute(() -> {
+        STATUS.execute(() -> {
             StoreKeys.Status status;
             try {
                 status = storeKeys.status(directory, CryptoStores.associatedData(userId, deviceId));
@@ -146,7 +152,8 @@ public class TrinityCryptoPlugin extends Plugin {
 
     /**
      * Deletes every store below `crypto/` that no `[userId, deviceId]` of `keep` (a JSON array)
-     * names, sparing any whose machine is open; then the user directories left empty.
+     * names, sparing any whose machine is open; then the user directories left empty, and the
+     * wrapping keys of stores that are gone.
      */
     @PluginMethod
     public void sweep(PluginCall call) {
@@ -164,7 +171,16 @@ public class TrinityCryptoPlugin extends Plugin {
         }
         File root = CryptoStores.root(getContext().getNoBackupFilesDir());
         maintain(call, () -> {
-            if (CryptoStores.sweep(root, keep, EXECUTORS)) {
+            boolean swept = CryptoStores.sweep(root, keep, EXECUTORS);
+            try {
+                storeKeys.deleteOrphanKeys(root, CLOSE_WAIT_MS);
+            } catch (IOException | java.security.GeneralSecurityException error) {
+                swept = false;
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                swept = false;
+            }
+            if (swept) {
                 call.resolve();
             } else {
                 call.reject("a store could not be deleted", STORE_UNAVAILABLE);
@@ -173,9 +189,9 @@ public class TrinityCryptoPlugin extends Plugin {
     }
 
     /**
-     * Closes every machine, then deletes every store and the Keystore wrapping key: an erase of
-     * all data. Everything is deleted even when a machine did not close in time, but that is
-     * then reported as a failure.
+     * Closes every machine, then deletes every store and every store's Keystore wrapping key: an
+     * erase of all data. Everything is deleted even when a machine did not close in time, but
+     * that is then reported as a failure; so is a Keystore that stays busy.
      */
     @PluginMethod
     public void wipeAll(PluginCall call) {
@@ -184,10 +200,12 @@ public class TrinityCryptoPlugin extends Plugin {
             boolean closed = retire(() -> EXECUTORS.retireAll(TrinityCryptoPlugin::close, CLOSE_WAIT_MS));
             boolean deleted;
             try {
-                CryptoStores.delete(root);
-                wrappingKey.delete();
+                storeKeys.wipe(root, CLOSE_WAIT_MS);
                 deleted = true;
             } catch (IOException | java.security.GeneralSecurityException error) {
+                deleted = false;
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
                 deleted = false;
             }
             if (closed && deleted) {

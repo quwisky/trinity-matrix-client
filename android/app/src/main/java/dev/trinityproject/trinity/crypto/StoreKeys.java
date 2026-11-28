@@ -1,25 +1,33 @@
 package dev.trinityproject.trinity.crypto;
 
+import android.security.keystore.KeyPermanentlyInvalidatedException;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.system.OsConstants;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileDescriptor;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import android.security.keystore.KeyPermanentlyInvalidatedException;
 import java.security.GeneralSecurityException;
-import java.security.UnrecoverableKeyException;
 import java.security.SecureRandom;
+import java.security.UnrecoverableKeyException;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
 import javax.crypto.AEADBadTagException;
 import javax.crypto.Cipher;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 
 /**
- * A store's raw 32-byte key, kept only wrapped: AES-GCM under a wrapping key (on a phone a
- * non-exportable Android Keystore key), bound to its device by associated data. The raw key is
- * made on the store's first open and never leaves native code; callers wipe what they get.
+ * A store's raw 32-byte key, kept only wrapped: AES-GCM under the store's own wrapping key (on a
+ * phone a non-exportable Android Keystore key), bound to its device by associated data. The raw
+ * key is made on the store's first open and never leaves native code; callers wipe what they get.
  */
 final class StoreKeys {
     static final int KEY_LENGTH = 32;
@@ -28,8 +36,9 @@ final class StoreKeys {
     private static final int TAG_BITS = 128;
 
     /**
-     * The key is gone for good: the wrapping key is lost or invalidated, a wrapped key does not
-     * unwrap, or a store exists without its key. Only a new device can sign back in.
+     * The key is gone for good: the store's wrapping key is confirmed missing or invalidated, its
+     * wrapped key does not unwrap, or the store exists without its key. Only a new device (a new
+     * store) can sign back in.
      */
     static final class KeyUnavailable extends Exception {
         KeyUnavailable(String message) {
@@ -46,52 +55,50 @@ final class StoreKeys {
 
     enum Status { PRESENT, ABSENT, LOST, UNAVAILABLE }
 
-    interface WrappingKey {
-        /**
-         * The wrapping key; made first only when `create` (a new store's key) and no wrapping key
-         * ever existed. A key confirmed missing throws {@link java.security.UnrecoverableKeyException}:
-         * a new wrapping key could never open the wrapped keys made with the old one.
-         */
-        SecretKey get(boolean create) throws GeneralSecurityException;
-
-        /** Held from getting the key until a new store's wrapped key is on disk. */
-        default Object lock() {
-            return this;
-        }
+    /** Makes a directory's entries durable; `fsync` on a phone. */
+    interface DirectorySync {
+        void sync(File directory) throws IOException;
     }
 
-    private final WrappingKey wrappingKey;
+    private final KeystoreWrappingKey wrappingKeys;
     private final SecureRandom random;
+    private final DirectorySync directorySync;
 
-    StoreKeys(WrappingKey wrappingKey, SecureRandom random) {
-        this.wrappingKey = wrappingKey;
+    StoreKeys(KeystoreWrappingKey wrappingKeys, SecureRandom random, DirectorySync directorySync) {
+        this.wrappingKeys = wrappingKeys;
         this.random = random;
+        this.directorySync = directorySync;
     }
 
     /**
-     * The key of the store in `directory`, made and saved first when the store is new. An
-     * existing store without its key is refused: a new key would not open it.
+     * The key of the store in `directory`, made and saved first when the store is new, with a new
+     * wrapping key of its own. An existing store without its key is refused: a new key would not
+     * open it. A new key is never made while the store's wrapped key exists.
      */
     byte[] getOrCreate(File directory, byte[] associatedData)
         throws KeyUnavailable, KeystoreUnreachable, IOException {
-        File keyFile = new File(directory, CryptoStores.KEY_FILE);
-        if (keyFile.exists()) {
-            return unwrap(read(keyFile), associatedData);
-        }
-        if (new File(directory, CryptoStores.DATABASE_FILE).exists()) {
-            throw new KeyUnavailable("the store exists without its key");
-        }
-        byte[] key = new byte[KEY_LENGTH];
-        random.nextBytes(key);
+        ReentrantLock lock = wrappingKeys.lock();
+        // An erase or sweep never runs between a new alias and its wrapped key reaching the disk.
+        lock.lock();
         try {
-            // Another store's confirmation lookups must find this key file once the key is handed out.
-            synchronized (wrappingKey.lock()) {
-                write(keyFile, wrap(key, associatedData));
+            File keyFile = new File(directory, CryptoStores.KEY_FILE);
+            if (keyFile.exists()) {
+                return unwrap(directory, read(keyFile), associatedData);
             }
-            return key;
-        } catch (KeyUnavailable | KeystoreUnreachable | IOException | RuntimeException error) {
-            Arrays.fill(key, (byte) 0);
-            throw error;
+            if (new File(directory, CryptoStores.DATABASE_FILE).exists()) {
+                throw new KeyUnavailable("the store exists without its key");
+            }
+            byte[] key = new byte[KEY_LENGTH];
+            random.nextBytes(key);
+            try {
+                write(keyFile, wrap(directory, key, associatedData));
+                return key;
+            } catch (KeystoreUnreachable | IOException | RuntimeException error) {
+                Arrays.fill(key, (byte) 0);
+                throw error;
+            }
+        } finally {
+            lock.unlock();
         }
     }
 
@@ -102,7 +109,7 @@ final class StoreKeys {
             return new File(directory, CryptoStores.DATABASE_FILE).exists() ? Status.LOST : Status.ABSENT;
         }
         try {
-            Arrays.fill(unwrap(read(keyFile), associatedData), (byte) 0);
+            Arrays.fill(unwrap(directory, read(keyFile), associatedData), (byte) 0);
             return Status.PRESENT;
         } catch (KeyUnavailable error) {
             return Status.LOST;
@@ -111,36 +118,76 @@ final class StoreKeys {
         }
     }
 
-    byte[] wrap(byte[] key, byte[] associatedData) throws KeyUnavailable, KeystoreUnreachable {
+    /** Deletes the store's directory and wrapping key; nothing there is success. */
+    void delete(File directory, long timeoutMs) throws IOException, GeneralSecurityException, InterruptedException {
+        ReentrantLock lock = locked(timeoutMs);
+        try {
+            CryptoStores.delete(directory);
+            wrappingKeys.delete(directory);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * Deletes every store below `root` and every store wrapping key: each store's by name, so an
+     * alias listing that fails silently still misses none of them, then any left by the listing.
+     */
+    void wipe(File root, long timeoutMs) throws IOException, GeneralSecurityException, InterruptedException {
+        ReentrantLock lock = locked(timeoutMs);
+        try {
+            for (File store : CryptoStores.stores(root)) wrappingKeys.delete(store);
+            CryptoStores.delete(root);
+            wrappingKeys.deleteOrphans(root);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** Deletes the wrapping keys of stores no longer below `root`. */
+    void deleteOrphanKeys(File root, long timeoutMs) throws GeneralSecurityException, InterruptedException, IOException {
+        ReentrantLock lock = locked(timeoutMs);
+        try {
+            wrappingKeys.deleteOrphans(root);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** The lock within `timeoutMs`: a Keystore call that never returns must not hold up an erase. */
+    private ReentrantLock locked(long timeoutMs) throws InterruptedException, IOException {
+        ReentrantLock lock = wrappingKeys.lock();
+        if (!lock.tryLock(timeoutMs, TimeUnit.MILLISECONDS)) throw new IOException("the keystore is busy");
+        return lock;
+    }
+
+    private byte[] wrap(File directory, byte[] key, byte[] associatedData) throws KeystoreUnreachable {
         try {
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             // The provider picks the IV (the Keystore requires it).
-            cipher.init(Cipher.ENCRYPT_MODE, wrappingKey.get(true));
+            cipher.init(Cipher.ENCRYPT_MODE, wrappingKeys.generate(directory));
             cipher.updateAAD(associatedData);
             byte[] iv = cipher.getIV();
             byte[] sealed = cipher.doFinal(key);
-            if (iv.length != IV_LENGTH) throw new KeyUnavailable("unexpected IV length");
+            if (iv.length != IV_LENGTH) throw new KeystoreUnreachable("unexpected IV length");
             byte[] blob = new byte[1 + IV_LENGTH + sealed.length];
             blob[0] = VERSION;
             System.arraycopy(iv, 0, blob, 1, IV_LENGTH);
             System.arraycopy(sealed, 0, blob, 1 + IV_LENGTH, sealed.length);
             return blob;
-        } catch (GeneralSecurityException error) {
-            if (lost(error)) throw new KeyUnavailable("the store key could not be wrapped");
-            throw new KeystoreUnreachable("the store key could not be wrapped");
-        } catch (RuntimeException error) {
-            // A Keystore that is down or restarting throws ProviderException or IllegalStateException.
+        } catch (GeneralSecurityException | RuntimeException error) {
+            // Nothing depends on a new store's key yet, so its failure is always retryable.
             throw new KeystoreUnreachable("the store key could not be wrapped");
         }
     }
 
-    byte[] unwrap(byte[] blob, byte[] associatedData) throws KeyUnavailable, KeystoreUnreachable {
+    private byte[] unwrap(File directory, byte[] blob, byte[] associatedData) throws KeyUnavailable, KeystoreUnreachable {
         if (blob.length != 1 + IV_LENGTH + KEY_LENGTH + TAG_BITS / 8 || blob[0] != VERSION) {
             throw new KeyUnavailable("the wrapped store key is malformed");
         }
         try {
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(Cipher.DECRYPT_MODE, wrappingKey.get(false), new GCMParameterSpec(TAG_BITS, blob, 1, IV_LENGTH));
+            cipher.init(Cipher.DECRYPT_MODE, wrappingKeys.get(directory), new GCMParameterSpec(TAG_BITS, blob, 1, IV_LENGTH));
             cipher.updateAAD(associatedData);
             return cipher.doFinal(blob, 1 + IV_LENGTH, blob.length - 1 - IV_LENGTH);
         } catch (AEADBadTagException error) {
@@ -149,11 +196,12 @@ final class StoreKeys {
             if (lost(error)) throw new KeyUnavailable("the store key could not be unwrapped");
             throw new KeystoreUnreachable("the store key could not be unwrapped");
         } catch (RuntimeException error) {
+            // A Keystore that is down or restarting throws ProviderException or IllegalStateException.
             throw new KeystoreUnreachable("the store key could not be unwrapped");
         }
     }
 
-    /** A lost or invalidated wrapping key is for good; any other Keystore failure may pass. */
+    /** A confirmed missing or invalidated wrapping key is for good; any other Keystore failure may pass. */
     private static boolean lost(GeneralSecurityException error) {
         return error instanceof UnrecoverableKeyException
             || error instanceof java.security.UnrecoverableEntryException
@@ -170,10 +218,19 @@ final class StoreKeys {
         }
     }
 
-    /** Written beside `file`, then renamed, so a crash never leaves half a file. */
-    static void write(File file, byte[] blob) throws IOException {
+    /**
+     * Written beside `file`, then renamed, so a crash never leaves half a file; then the directory
+     * (and each one made for it, and the one holding them) is synced, so a power cut cannot keep a
+     * store's database and lose its key file.
+     */
+    private void write(File file, byte[] blob) throws IOException {
         File directory = file.getParentFile();
-        if (directory != null && !directory.isDirectory() && !directory.mkdirs()) {
+        List<File> toSync = new ArrayList<>();
+        for (File d = directory; d != null; d = d.getParentFile()) {
+            toSync.add(d);
+            if (d.isDirectory()) break;
+        }
+        if (!directory.isDirectory() && !directory.mkdirs()) {
             throw new IOException("could not create the store directory");
         }
         File partial = new File(directory, file.getName() + ".partial");
@@ -184,6 +241,20 @@ final class StoreKeys {
         if (!partial.renameTo(file)) {
             partial.delete();
             throw new IOException("could not save " + file.getName());
+        }
+        for (File d : toSync) directorySync.sync(d);
+    }
+
+    static void fsync(File directory) throws IOException {
+        try {
+            FileDescriptor fd = Os.open(directory.getPath(), OsConstants.O_RDONLY, 0);
+            try {
+                Os.fsync(fd);
+            } finally {
+                Os.close(fd);
+            }
+        } catch (ErrnoException error) {
+            throw new IOException("could not sync the store directory");
         }
     }
 }
