@@ -3,12 +3,15 @@
 //! raw key in place of whatever the caller put there; without a store from the host it is
 //! refused, so a host machine never runs on a memory store.
 
+use std::ffi::{CStr, CString, c_char};
+use std::panic::{AssertUnwindSafe, catch_unwind};
+
 use base64::Engine as _;
 use serde_json::{Map, Value};
 use zeroize::Zeroizing;
 
 use crate::error::CallError;
-use crate::{call_value, respond};
+use crate::{call_value, error_response, panic_message, respond};
 
 /// A machine's store as the host opens it: a directory and a raw 32-byte key.
 pub(crate) struct HostStore<'a> {
@@ -92,11 +95,78 @@ fn run_one(
     call_value(item)
 }
 
+/// Reads a C string argument; null and text that is not UTF-8 are `None`.
+///
+/// # Safety
+///
+/// `text` is null or a valid NUL-terminated string that lives for `'a`.
+unsafe fn c_text<'a>(text: *const c_char) -> Option<&'a str> {
+    if text.is_null() {
+        return None;
+    }
+    // SAFETY: not null, so the caller's contract makes it a valid NUL-terminated string.
+    unsafe { CStr::from_ptr(text) }.to_str().ok()
+}
+
+/// C entry point for a host without a JVM (the iOS plugin): [`call_for_machine`] with the
+/// machine's store as a path and a raw key. `store_path` and `store_key` are the store `init`
+/// opens in place of any the request names; when either is null, or the path is not UTF-8,
+/// `init` is refused. The key is read during the call and not kept: the caller wipes its
+/// buffer. Blocks the calling thread. Free the result with [`crate::trinity_crypto_free`].
+///
+/// # Safety
+///
+/// - `user_id`, `device_id`, `request` and `store_path` are each null or a valid
+///   NUL-terminated string that is not changed during the call.
+/// - `store_key` is null or points to `store_key_len` readable bytes that are not changed
+///   during the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn trinity_crypto_call_for_machine(
+    user_id: *const c_char,
+    device_id: *const c_char,
+    request: *const c_char,
+    store_path: *const c_char,
+    store_key: *const u8,
+    store_key_len: usize,
+) -> *mut c_char {
+    // Everything unwinds into this: a panic that left an `extern "C"` function would abort.
+    let response = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the caller's contract, passed on unchanged for each string.
+        let (Some(user_id), Some(device_id), Some(request)) =
+            (unsafe { (c_text(user_id), c_text(device_id), c_text(request)) })
+        else {
+            return error_response("user ID, device ID and request must be UTF-8 strings");
+        };
+        // SAFETY: as above for the path; the key is not null here, so it is `store_key_len`
+        // readable bytes.
+        let store = unsafe {
+            match (c_text(store_path), store_key.is_null()) {
+                (Some(path), false) => Some(HostStore {
+                    path,
+                    key: std::slice::from_raw_parts(store_key, store_key_len),
+                }),
+                _ => None,
+            }
+        };
+        call_for_machine(user_id, device_id, request, store.as_ref())
+    }))
+    .unwrap_or_else(|payload| {
+        respond(Err(CallError::new("Panic", panic_message(&*payload)))).to_string()
+    });
+    // serde_json escapes NUL, so the response never contains one.
+    CString::new(response)
+        .expect("JSON has no NUL byte")
+        .into_raw()
+}
+
 #[cfg(test)]
 mod tests {
+    use std::ffi::{CStr, CString};
+    use std::ptr;
+
     use serde_json::{Value, json};
 
-    use super::{HostStore, call_for_machine};
+    use super::{HostStore, call_for_machine, trinity_crypto_call_for_machine};
     use crate::tests::unique_user;
 
     fn answer(user: &str, request: Value, store: Option<&HostStore<'_>>) -> Value {
@@ -182,6 +252,106 @@ mod tests {
             );
             assert_eq!(response["error"]["code"], "InvalidRequest", "{response}");
         }
+    }
+
+    /// Calls the C entry and frees its answer with the library's free function.
+    fn c_answer(
+        user: Option<&str>,
+        request: Option<&[u8]>,
+        path: Option<&str>,
+        key: Option<&[u8]>,
+    ) -> Value {
+        let text = |text: &[u8]| CString::new(text).unwrap();
+        let (user, device) = (user.map(|user| text(user.as_bytes())), text(b"HOST"));
+        let (request, path) = (request.map(text), path.map(|path| text(path.as_bytes())));
+        let pointer =
+            |text: &Option<CString>| text.as_ref().map_or(ptr::null(), |text| text.as_ptr());
+        // SAFETY: every pointer is null or a live NUL-terminated string, and the key pointer
+        // is null or `len` readable bytes.
+        let response = unsafe {
+            trinity_crypto_call_for_machine(
+                pointer(&user),
+                device.as_ptr(),
+                pointer(&request),
+                pointer(&path),
+                key.map_or(ptr::null(), <[u8]>::as_ptr),
+                key.map_or(0, <[u8]>::len),
+            )
+        };
+        assert!(!response.is_null());
+        // SAFETY: the entry returned a NUL-terminated string that is freed once, below.
+        let answer = serde_json::from_slice(unsafe { CStr::from_ptr(response) }.to_bytes());
+        unsafe { crate::trinity_crypto_free(response) };
+        answer.unwrap()
+    }
+
+    fn c_request(user: &str, method: &str) -> Vec<u8> {
+        request(user, method, Value::Null).to_string().into_bytes()
+    }
+
+    #[test]
+    fn the_c_entry_opens_the_callers_store() {
+        let user = unique_user("chost");
+        let dir = std::env::temp_dir().join(format!(
+            "trinity-c-host-{}-{}",
+            std::process::id(),
+            user.trim_start_matches('@').replace(':', "_")
+        ));
+        let init = request(&user, "init", json!({ "storePath": "/elsewhere" })).to_string();
+        let opened = c_answer(
+            Some(&user),
+            Some(init.as_bytes()),
+            dir.to_str(),
+            Some(&[7; 32]),
+        );
+        assert!(opened.get("error").is_none(), "{opened}");
+        assert!(dir.join("matrix-sdk-crypto.sqlite3").exists());
+        c_answer(Some(&user), Some(&c_request(&user, "close")), None, None);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn the_c_entry_refuses_init_without_both_a_path_and_a_key() {
+        let user = unique_user("chostnostore");
+        let init = c_request(&user, "init");
+        for (path, key) in [
+            (None, None),
+            (Some("/nonexistent"), None),
+            (None, Some(&[7u8; 32][..])),
+        ] {
+            let response = c_answer(Some(&user), Some(&init), path, key);
+            assert_eq!(response["error"]["code"], "StoreUnavailable", "{response}");
+        }
+    }
+
+    #[test]
+    fn the_c_entry_fails_a_request_for_another_machine_alone() {
+        let user = unique_user("chostother");
+        let batch = json!([
+            { "method": "identityKeys", "userId": "@someone:else", "deviceId": "HOST" },
+            request(&user, "pollEvents", Value::Null),
+        ])
+        .to_string();
+        let answers = c_answer(Some(&user), Some(batch.as_bytes()), None, None);
+        assert_eq!(answers[0]["error"]["code"], "InvalidRequest", "{answers}");
+        // The host's own machine got through to the crate, which has no such machine open.
+        assert_eq!(answers[1]["error"]["code"], "UnknownMachine", "{answers}");
+    }
+
+    #[test]
+    fn the_c_entry_answers_null_and_non_utf8_input_with_an_error() {
+        let user = unique_user("chostnull");
+        let poll = c_request(&user, "pollEvents");
+        for (user, request) in [
+            (None, Some(&poll[..])),
+            (Some(user.as_str()), None),
+            (Some(user.as_str()), Some(&[b'{', 0xff, b'}'][..])),
+        ] {
+            let response = c_answer(user, request, None, None);
+            assert_eq!(response["error"]["code"], "InvalidRequest", "{response}");
+        }
+        // SAFETY: freeing null is allowed and does nothing.
+        unsafe { crate::trinity_crypto_free(ptr::null_mut()) };
     }
 
     #[test]
