@@ -2,7 +2,7 @@
 
 Trinity's native end-to-end encryption for the Android and iOS apps: `matrix-sdk-crypto`
 behind one JSON call surface, so the phone apps can run the same crypto as the web app
-without WebAssembly. The Android app runs on it; iOS does not yet.
+without WebAssembly. The Android and iOS apps run on it.
 
 ## Build and test
 
@@ -401,7 +401,8 @@ JSON string, so the caller can wipe its copy; the crate wipes the copies it make
 
 ## iOS
 
-No iOS plugin uses the crate yet; this is the entry point and the library one will link.
+The iOS plugin (`libs/native/capacitor-crypto`) calls this entry point and links this library,
+through the Swift package `Package.swift` in this directory.
 
 The C entry for a host without a JVM is `trinity_crypto_call_for_machine` (`src/host.rs`,
 declared in `include/TrinityCryptoFFI/trinity_crypto.h`):
@@ -430,7 +431,8 @@ release profile above and without the `jni` feature, strips its debug informatio
 `native/crypto/dist/TrinityCryptoFFI.xcframework` (ignored by git) with the header and a module
 map, so Swift reads it as `import TrinityCryptoFFI`. There is no Intel simulator slice. It
 prints each slice's size. CI builds it in the `Native crypto (iOS framework)` job and links a
-Swift caller against both slices; nothing has run it on an iPhone or in the app.
+Swift caller against both slices, and the iOS app build links it; nothing has run it on an
+iPhone or a simulator yet.
 
 ## The pin rule
 

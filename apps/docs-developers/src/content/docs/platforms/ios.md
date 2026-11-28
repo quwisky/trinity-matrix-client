@@ -10,6 +10,17 @@ platforms: [ios]
 
 iOS packages the shared Angular renderer in a Capacitor WebView. Building or launching the native project requires macOS and Xcode; device work can also require signing.
 
+## Native crypto framework {#native-crypto-framework}
+
+The iOS app runs end-to-end encryption on the native crypto crate (`native/crypto`), not on WASM; see [Native crypto](../native-crypto/#ios). Xcode cannot resolve the app's Swift packages until the crate's framework exists, so build it once, and again when the crate changes:
+
+```bash
+cd native/crypto && rustup target add aarch64-apple-ios aarch64-apple-ios-sim && cd ../..
+native/crypto/build-ios.sh
+```
+
+`TRINITY_NATIVE_CRYPTO=0` in the environment of `xcodebuild` (for example `TRINITY_NATIVE_CRYPTO=0 pnpm nx run trinity-ios:verify-native`) builds an app without it, which needs no framework and runs crypto on WASM. Accounts signed in on the other kind of build refuse to start until signed in again.
+
 ## Synchronize and open {#sync-open}
 
 ```bash
@@ -26,6 +37,7 @@ Synchronization builds the shared production renderer, copies `www/`, and refres
 pnpm ios:verify
 pnpm nx run trinity-ios:verify-native
 pnpm nx run trinity-ios:test-push
+pnpm nx run trinity-ios:test-crypto
 pnpm ios:build
 ```
 

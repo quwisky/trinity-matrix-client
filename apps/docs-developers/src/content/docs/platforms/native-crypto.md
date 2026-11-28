@@ -1,14 +1,14 @@
 ---
 title: Native crypto
-description: Build and test the native end-to-end encryption crate that the Android app runs on, its plugin and its JavaScript shim.
+description: Build and test the native end-to-end encryption crate that the Android and iOS apps run on, its plugins and its JavaScript shim.
 audience: developer
 contentChannel: develop
 canonicalTopic: platform-native-crypto
 pageType: how-to
-platforms: [android]
+platforms: [android, ios]
 ---
 
-`native/crypto` is a Rust crate that runs the same `matrix-sdk-crypto` release as the WASM package behind one JSON call surface, for the phone apps. **Used by the Android app; iOS, web and desktop use WASM.** The crate's [README](https://github.com/quwisky/trinity-matrix-client/blob/main/native/crypto/README.md) is the reference for its call surface, store and key rules, and JNI wrapper.
+`native/crypto` is a Rust crate that runs the same `matrix-sdk-crypto` release as the WASM package behind one JSON call surface, for the phone apps. **Used by the Android and iOS apps; web and desktop use WASM.** Nothing has run the iOS app's native crypto on an iPhone yet: see [what is unverified](#ios-unverified). The crate's [README](https://github.com/quwisky/trinity-matrix-client/blob/main/native/crypto/README.md) is the reference for its call surface, store and key rules, and JNI wrapper.
 
 ## Build and test {#build-test}
 
@@ -48,7 +48,7 @@ The libolm migration (`Migration.*`) is not ported. matrix-js-sdk migrates only 
 
 ## The JavaScript shim {#shim}
 
-The shim lets matrix-js-sdk's own crypto layer (`initRustCrypto`) run on the crate. It lives in `libs/native/crypto-backend/src/native` and loads only through `installNativeCrypto` from `libs/native/crypto-backend/src/index.ts` (`@trinity/crypto-backend`), a dynamic `import()` that the app makes on Android, before the first account starts crypto (see [Run it on Android](#android)). `installNativeCrypto({ bridge, storeDirectory })` points the static factories of the real WASM classes (`StoreHandle.open` and `openWithKey`, `OlmMachine.initFromStore` and `initialize`, `Migration.*`) at the crate. Every other export stays the WASM package's own object. Install it before anything initialises crypto: a WASM machine made earlier stays on WASM. One process runs one backend: once installed, every account is native. It returns `uninstallForTests`, which puts the originals back for tests; after it, the next `initRustCrypto` runs on WASM beside the crate's machines, two backends in one process, which only the SDK test bed does.
+The shim lets matrix-js-sdk's own crypto layer (`initRustCrypto`) run on the crate. It lives in `libs/native/crypto-backend/src/native` and loads only through `installNativeCrypto` from `libs/native/crypto-backend/src/index.ts` (`@trinity/crypto-backend`), a dynamic `import()` that the phone apps make before the first account starts crypto (see [Run it on Android](#android) and [Run it on iOS](#ios)). `installNativeCrypto({ bridge, storeDirectory })` points the static factories of the real WASM classes (`StoreHandle.open` and `openWithKey`, `OlmMachine.initFromStore` and `initialize`, `Migration.*`) at the crate. Every other export stays the WASM package's own object. Install it before anything initialises crypto: a WASM machine made earlier stays on WASM. One process runs one backend: once installed, every account is native. It returns `uninstallForTests`, which puts the originals back for tests; after it, the next `initRustCrypto` runs on WASM beside the crate's machines, two backends in one process, which only the SDK test bed does.
 
 - A factory returns a stand-in for the WASM class: its prototype sits on a guard of the real prototype, so `instanceof` holds and every member the shim does not implement throws "… is not implemented on native crypto" instead of reaching wasm with no pointer. The stand-ins own no wasm memory; their `free()` releases nothing.
 - Values the crate returns become real WASM objects where JavaScript can construct the class (identifiers, every outgoing request class, `RoomSettings`), and guarded value objects of the class otherwise (`DecryptedRoomEvent`, `EncryptionInfo`, `MegolmDecryptionError`, …).
@@ -118,14 +118,51 @@ When the plugin reports available, a new sign-in's store is native and its sessi
 
 A lost machine (`onMachineLost`) stops that account's client and reports it like a failed restore in its role, active or inactive, on the account health surface; "Retry Account" starts it again, as the active account only if it still is one (a switch since the loss stays), which reloads the machine from its store.
 
-## The iOS entry point and framework {#ios}
+## Run it on iOS {#ios}
 
-**No iOS plugin uses this yet: the iOS app runs on WASM.** The crate has the two pieces a plugin needs.
+The iOS app links the crate as a static library and reaches it through its own `TrinityCrypto` plugin. The web layer is the Android one: the same bridge, shim, session mark and outcomes ([Which accounts are native](#android-accounts) holds for both), chosen at run time by asking the plugin. The crate gives the plugin two pieces.
 
 - A C entry, `trinity_crypto_call_for_machine(user_id, device_id, request, store_path, store_key, store_key_len)`, which returns a JSON string the caller frees with `trinity_crypto_free`. It shares its rules with Android's JNI entry: the caller's store path and key replace any the request names, `init` without both is refused (`StoreUnavailable`), and a request for another machine than the call's fails alone (`InvalidRequest`). Null or non-UTF-8 input is answered with an error. The crate's tests run it on the host.
 - `native/crypto/build-ios.sh`, which needs a Mac with Xcode and `rustup target add aarch64-apple-ios aarch64-apple-ios-sim` (run in `native/crypto`). It builds a static library for iPhones and the arm64 simulator and packs `native/crypto/dist/TrinityCryptoFFI.xcframework` (ignored by git) with a C header and module map, for `import TrinityCryptoFFI` in Swift. There is no Intel simulator slice.
 
-CI builds the framework in the `Native crypto (iOS framework)` job on macOS, writes each slice's size to the job summary, links a Swift caller against both slices and uploads the framework as an artifact. Nothing has run it on an iPhone or in the app.
+`native/crypto/Package.swift` offers that framework to Swift as the package `TrinityCryptoFFI`. Build it before Xcode builds the app: without `native/crypto/dist/TrinityCryptoFFI.xcframework` Xcode cannot resolve the app's packages and the build fails, so no build leaves native crypto out by accident.
+
+CI builds the framework in the `Native crypto (iOS framework)` job on macOS, writes each slice's size to the job summary, links a Swift caller against both slices and uploads the framework as an artifact, which `iOS Native Build` downloads. The nightly iOS suite and the TestFlight workflow restore the same framework from that job's cache, or build it, through `.github/actions/native-crypto-ios`; TestFlight does so in a job of its own, away from the signing key. The CodeQL Swift job compiles only `TrinityCryptoCore`, which does not link the crate.
+
+### The plugin {#ios-plugin}
+
+`TrinityCrypto` on iOS is the package `@trinity/capacitor-crypto` (`libs/native/capacitor-crypto`), which `cap sync ios` adds to `CapApp-SPM`. Its methods, arguments, answers and reject codes are those of [the Android plugin](#android-plugin), and so are its rules unless a line below says otherwise. `ios/Sources/TrinityCryptoPlugin` is the Capacitor class and the only code that calls the crate. `ios/TrinityCryptoCore` holds the rules (store paths, the Keychain key, the queues, sweep and erase) with no Capacitor and no crate, so `pnpm nx run trinity-ios:test-crypto` (`swift test`) runs them on a Mac against a fake Keychain; the unsigned simulator build runs it first.
+
+- **Store.** `Library/Application Support/crypto/<sha256(userId)>/<sha256(deviceId)>` in the app's own container. `crypto` is excluded from backup, and its directories are made with file protection "complete until first user authentication", so a background sync can open a store on a locked phone after its first unlock. It is not in the App Group container: the notification extension does not open stores.
+- **Key.** 32 random bytes (`SecRandomCopyBytes`) as a Keychain generic-password item per store: service `trinity-crypto-store`, account `<sha256(userId)>.<sha256(deviceId)>`, `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, not synchronisable, in the app's own access group (none is named, so it is the first the app is entitled to). There is no wrapped key file. The key is made only when the store's directory does not exist, saved before the directory is made, and replaces any item left under that name (Keychain items outlive an uninstall). The plugin overwrites its copy after the call; the key never reaches JavaScript, a log or an error message.
+- **Lost or unreachable.** With the directory there, only the Keychain answering "no such item" (`errSecItemNotFound`), or an item that is not 32 bytes, is a lost key: `KeyUnavailable` on a start and `lost` from `keyStatus`. Every other Keychain status (`errSecInteractionNotAllowed` before the first unlock after a restart, for one) rejects with `StoreUnavailable` and answers `unavailable`, and never makes a key. Whether the directory exists is decided by `lstat` answering `ENOENT` and nothing else; any other failure is `StoreUnavailable`.
+- **Queues.** One serial dispatch queue per machine, at most 64 calls waiting behind the running one (`QueueFull`) and 16 machines (`TooManyMachines`); never the main thread. Deletions wait on a maintenance queue and key checks on one of their own, as on Android.
+- **`deleteStore`, `sweep`, `wipeAll`.** As on Android, with the Keychain item in place of the Keystore key and the wrapped file: the same 5-second waits, the same guards on `sweep` (the `keep` set, `noSessions`, open machines, a directory that cannot be seen), and calls queued behind a deletion settled without running. `wipeAll` deletes each store's item by name, the `crypto` directory, and then every item of the service; all three are tried and any failure is reported.
+
+Where it differs from Android:
+
+| Android                                                                                  | iOS                                                                                                                    |
+| ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| The store key is wrapped by a Keystore key and kept in `store-key.wrapped` in the store. | The store key itself is a Keychain item; nothing about the key is in the store directory.                              |
+| A store is "there" when the key file or one of SQLite's files exists.                    | A store is "there" when its directory exists, also when it is empty.                                                   |
+| A missing Keystore key counts as lost after three lookups 200 ms apart.                  | One lookup: the Keychain tells "no such item" from a failure by its status.                                            |
+| A key cannot outlive an uninstall.                                                       | A Keychain item can: `sweep` removes those without a store, and a new store replaces one under its name.               |
+| `NativeError` covers an exception from the JNI call.                                     | Never raised: the C entry always returns an answer. A crate that panics answers a `Panic` error inside `{ response }`. |
+| `-PtrinityNativeCrypto=false` or `TRINITY_NATIVE_CRYPTO=0` leaves the library out.       | `TRINITY_NATIVE_CRYPTO=0` only, in the environment of `xcodebuild`.                                                    |
+| The plugin is a class of the app, registered by `MainActivity`.                          | The plugin is a package that `cap sync ios` registers.                                                                 |
+
+### Build without it {#ios-off}
+
+`TRINITY_NATIVE_CRYPTO=0` (or `false`) in the environment of `xcodebuild` builds the app without the crate: `libs/native/capacitor-crypto/Package.swift` then names no `TrinityCryptoFFI` package, the plugin compiles without its import, `available()` answers false and the app runs on WASM, as an Android build made with `-PtrinityNativeCrypto=false` does. SwiftPM reads the variable when Xcode resolves the packages, so it has no effect on a build started from the Xcode window, which always includes the crate. CI builds both (`iOS Native Build (native crypto on)` and `off`) and searches each app for the crate's two C symbols: there with it, absent without.
+
+### What is unverified {#ios-unverified}
+
+No Mac and no iPhone were available when this was written; every Apple build and test ran in CI.
+
+- CI proves that the Swift rules pass their tests on macOS against a fake Keychain, that the simulator app compiles and links with the crate and without it, and that the crate's symbols are in the first and not the second.
+- Nothing has executed the crate on an Apple target: not on a simulator, not on an iPhone. The installed-app suite (`pnpm e2e:mobile:ios`) builds this app, and its first run on native crypto is still to come.
+- Not checked on a device: the real Keychain (the item's attributes in use, the status before the first unlock after a restart, a restore onto another phone), file protection and the backup exclusion, a suspended app holding an open store, the size the App Store reports, and TestFlight signing with the static library.
+- The crate bundles its own SQLite, whose symbols are global in the static library. The app links no second static copy, but the `iOS Native Build` summary shows whether its other users of SQLite (Firebase Messaging) are bound to the system library or to the bundled copy.
 
 ## The crypto backend facade {#facade}
 
@@ -170,7 +207,7 @@ Done in milestone 3: native code builds the store path and the store key comes f
 - QR sign-in (`importLinkedSecrets` in `libs/data-access/auth`, `auth.service.ts`) is tried on the emulator: the SDK test bed covers its secrets bundle calls, not the rendezvous.
 - A verification in progress when the crate drops the machine ends there: the reloaded machine has none, the registry is emptied, and matrix-js-sdk's request objects see no further change. The user starts again.
 - A stuck native call holds up only its own machine on Android (one thread per machine). The CLI bridge still runs one call at a time.
-- iOS needs its own plugin with the same interface as [the Android plugin](#android-plugin) (Keychain in place of the Keystore).
+- Native crypto on iOS is run on a simulator and on an iPhone: nothing has executed the crate there yet (see [what is unverified](#ios-unverified)).
 - matrix-js-sdk 45 reads a dehydrated device's events with the older `GET` form of MSC3814, which Tuwunel does not serve, and loops on rehydration there, on either backend: the SDK test bed rewrites the request, the app does not yet.
 - A verification that occasionally never finished in the SDK test bed, with the shim device requesting, seen twice in about a dozen full runs and not reproduced since in several hundred flows under load and slid timing. The bed's diagnostics (below) dump the trace if it comes back.
 - The batch time limits are checked on a real phone (slice 6), with suspend in mind: a timer that fires on resume would count a suspended bridge call as stuck and lose a healthy machine.
