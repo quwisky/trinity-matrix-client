@@ -1,12 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import { prepareWebBundle, runPlaywright } from './run-playwright.mts';
 import { recoverResourceLock, resourceLockFiles } from './recover-lock.mts';
-import { existsSync, readFileSync } from 'node:fs';
+import { acquireProcessLock } from './process-lock.mts';
 import {
   acquireHomeserverLease,
   homeserverLockFile,
   homeserverPortLockFile,
 } from './homeserver/lease.mts';
+
+// Spied, not read from disk: lease.spec.mts takes the same lock file in a parallel worker.
+vi.mock('./process-lock.mts', { spy: true });
 
 describe('E2E runner boundaries', () => {
   it('rejects malformed runner arguments before acquiring resources', async () => {
@@ -15,19 +18,12 @@ describe('E2E runner boundaries', () => {
 
   it('rejects an unknown homeserver kind before taking the lease', async () => {
     vi.stubEnv('TRINITY_E2E_HOMESERVER', 'dendrite');
-    // Compare, not assume: a harness running elsewhere may legitimately hold the lease.
-    const before = existsSync(homeserverLockFile)
-      ? readFileSync(homeserverLockFile, 'utf8')
-      : null;
+    vi.mocked(acquireProcessLock).mockClear();
     try {
       await expect(acquireHomeserverLease()).rejects.toThrow(
         /expected one of: tuwunel, synapse/,
       );
-      expect(
-        existsSync(homeserverLockFile)
-          ? readFileSync(homeserverLockFile, 'utf8')
-          : null,
-      ).toBe(before);
+      expect(acquireProcessLock).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllEnvs();
     }
