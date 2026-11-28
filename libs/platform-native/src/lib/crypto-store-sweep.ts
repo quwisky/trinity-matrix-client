@@ -1,37 +1,39 @@
+import type { PreferencesPlugin } from '@capacitor/preferences';
 import type * as matrix from '@trinity/util/matrix';
-import type { CryptoStoreKeyService } from './crypto-store-key.service';
 import type { nativeCryptoHost } from './native-crypto';
-import type { AccountRecord } from './session-storage.service';
+import type { SessionStorageService } from './session-storage.service';
 
 /**
  * Delete every `…::matrix-sdk-crypto[-meta]` IndexedDB and every native crypto store not owned
  * by a registered account, then the keys of the swept IndexedDB stores. Loaded lazily from
- * {@link SessionStorageService.sweepOrphanedCryptoStores}, which passes its registry read, its
- * write queue, the native host and the store-name helpers: importing those here would split
- * them out of their startup chunks. Best-effort; the
+ * {@link SessionStorageService.sweepOrphanedCryptoStores}, which passes Preferences, itself (its
+ * registry read, write queue and store keys, private to everything else), the native host and
+ * the store-name helpers: importing those here would split them out of their startup chunks,
+ * and each closure passed instead would grow startup. Best-effort; the
  * IndexedDB part is a no-op where `indexedDB.databases()` is unavailable (e.g. Firefox) or
  * off-browser. The native part spares any store whose machine is open (a sign-in in progress).
  */
 export async function sweepOrphans(
-  readRegistry: () => Promise<{
-    readonly accounts: readonly AccountRecord[];
-  } | null>,
-  serialize: (write: () => Promise<void>) => Promise<void>,
-  storeKeys: CryptoStoreKeyService,
+  preferences: Pick<PreferencesPlugin, 'get'>,
+  service: SessionStorageService,
   host: typeof nativeCryptoHost,
   rustCryptoStoreDbNames: typeof matrix.rustCryptoStoreDbNames,
   isRustCryptoStoreDbName: typeof matrix.isRustCryptoStoreDbName,
   syncStoreIndexedDbName: typeof matrix.syncStoreIndexedDbName,
   isSyncStoreDbName: typeof matrix.isSyncStoreDbName,
 ): Promise<void> {
-  const [registry, native] = await Promise.all([
+  const readRegistry = () => service['readRegistry']();
+  const storeKeys = service['storeKeys'];
+  // `ACCOUNTS_KEY` (not imported: a value import from the service splits a startup chunk).
+  // Android reads an unreadable preferences file as missing values: only a stored list may
+  // delete native stores. No list is a fresh install (nothing to sweep) or such a file.
+  // Read before the registry, which writes one when it migrates a legacy session.
+  const stored = !!(await preferences.get({ key: 'matrix.accounts' })).value;
+  const [{ accounts }, native] = await Promise.all([
     readRegistry(),
     host().catch(() => null),
   ]);
-  const accounts = registry?.accounts ?? [];
-  // Only a stored list may delete native stores: no list is a fresh install or an unreadable
-  // file, and a fresh install has nothing to sweep.
-  if (registry) {
+  if (stored) {
     await native?.sweep(accounts, accounts.length === 0).catch(() => undefined);
   }
   const idb = globalThis.indexedDB;
@@ -69,10 +71,10 @@ export async function sweepOrphans(
   if (orphanedStores.size > 0) {
     // Serialized and re-reading the registry, so a sign-in that binds one of these prefixes
     // meanwhile keeps the key it just created.
-    await serialize(async () => {
-      const current = (await readRegistry())?.accounts ?? [];
+    await service['serialize'](async () => {
+      const registry = await readRegistry();
       for (const prefix of orphanedStores) {
-        if (!current.some((a) => a.cryptoPrefix === prefix)) {
+        if (!registry.accounts.some((a) => a.cryptoPrefix === prefix)) {
           await storeKeys.remove(prefix).catch(() => undefined);
         }
       }

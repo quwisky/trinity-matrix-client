@@ -465,9 +465,8 @@ export class SessionStorageService {
     return defer(() =>
       import('./crypto-store-sweep').then(({ sweepOrphans }) =>
         sweepOrphans(
-          () => this.storedRegistry(),
-          (write) => this.serialize(write),
-          this.storeKeys,
+          Preferences,
+          this,
           nativeCryptoHost,
           rustCryptoStoreDbNames,
           isRustCryptoStoreDbName,
@@ -551,8 +550,9 @@ export class SessionStorageService {
             accessTokenExpiresAt: incoming.accessTokenExpiresAt,
             oidc: incoming.oidc,
             cryptoPrefix: newPrefix,
-            cryptoStoreKeyed: native ? undefined : true,
-            cryptoBackend: native ? 'native' : undefined,
+            ...(native
+              ? { cryptoBackend: 'native' as const }
+              : { cryptoStoreKeyed: true }),
             lineage,
           };
     registry.accounts = [
@@ -824,19 +824,11 @@ export class SessionStorageService {
    * so callers may mutate it safely.
    */
   private async readRegistry(): Promise<AccountRegistry> {
-    return (
-      (await this.storedRegistry()) ?? { activeUserId: null, accounts: [] }
-    );
-  }
-
-  /** The registry, or null when none is stored: a fresh install, or a file Android could not read. */
-  private async storedRegistry(): Promise<AccountRegistry | null> {
     const { value } = await Preferences.get({ key: ACCOUNTS_KEY });
     if (value) {
       return parseRegistry(value);
     }
-    const migrated = await this.migrateLegacy();
-    return migrated.accounts.length > 0 ? migrated : null;
+    return this.migrateLegacy();
   }
 
   /**
