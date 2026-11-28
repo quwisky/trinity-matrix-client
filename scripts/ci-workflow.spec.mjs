@@ -1752,10 +1752,15 @@ describe('Native crypto on Android', () => {
     expect(
       readFileSync(resolve(root, 'native/crypto/Package.swift'), 'utf8'),
     ).toContain('path: "dist/TrinityCryptoFFI.xcframework"');
-    expect(
-      JSON.parse(readFileSync(resolve(root, 'ios/project.json'), 'utf8'))
-        .targets['build-prebuilt'].dependsOn,
-    ).toContain('test-crypto');
+    const targets = JSON.parse(
+      readFileSync(resolve(root, 'ios/project.json'), 'utf8'),
+    ).targets;
+    expect(targets['build-prebuilt'].dependsOn).toContain('test-crypto');
+    // The framework has no Intel simulator slice, so no simulator build may ask for one.
+    for (const target of ['verify-native', 'build-prebuilt', 'build-e2e'])
+      expect(targets[target].options.command).toContain(
+        'EXCLUDED_ARCHS=x86_64',
+      );
   });
 
   it('restores or builds the same framework for the iOS builds outside ci.yml', () => {

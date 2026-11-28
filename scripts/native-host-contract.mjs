@@ -33,7 +33,7 @@ const hosts = {
     runCommand: 'pnpm exec cap run ios',
     syncCommand: 'pnpm exec cap sync ios',
     verifyNativeCommand:
-      'xcodebuild -project App/App.xcodeproj -scheme App -sdk iphonesimulator -configuration Debug build CODE_SIGNING_ALLOWED=NO',
+      'xcodebuild -project App/App.xcodeproj -scheme App -sdk iphonesimulator -configuration Debug build CODE_SIGNING_ALLOWED=NO EXCLUDED_ARCHS=x86_64',
     packageScripts: {
       'ios:sync': 'nx run trinity-ios:sync',
       'ios:run': 'nx run trinity-ios:run',

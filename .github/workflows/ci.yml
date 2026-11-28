@@ -1426,7 +1426,7 @@ jobs:
             echo '```'
             echo "crate symbols: $crate"
             echo "app size (KiB): $(du -sk "$app" | cut -f1)"
-            grep -E ' _sqlite3_open$' <<< "$symbols" | sort | uniq -c || echo 'no sqlite3_open symbol'
+            grep -E ' _sqlite3_open( |$)' <<< "$symbols" | sort | uniq -c || echo 'no sqlite3_open symbol'
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
           if [ "$TRINITY_NATIVE_CRYPTO" = 1 ] && [ "$crate" -lt 2 ]; then
