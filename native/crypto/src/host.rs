@@ -67,12 +67,21 @@ fn run_one(
         if let Some(Value::String(key)) = params.remove("storeKey") {
             drop(Zeroizing::new(key));
         }
+        // Parsed before the host's key goes in: a request that failed to parse after that
+        // would drop the key's base64 copy unwiped.
+        if let Err(error) = serde_json::from_value::<crate::machine::Request>(item.clone()) {
+            return respond(Err(error.into()));
+        }
         let Some(store) = store else {
             return respond(Err(CallError::new(
                 "StoreUnavailable",
                 "the host opened no store for this device",
             )));
         };
+        let params = item
+            .get_mut("params")
+            .and_then(Value::as_object_mut)
+            .expect("init params were made an object above");
         params.insert("storePath".into(), Value::String(store.path.to_owned()));
         // Moved into the request: `init` takes it out and wipes it (`take_store_key`).
         params.insert(
@@ -154,6 +163,25 @@ mod tests {
         assert_eq!(answers[0]["error"]["code"], "StoreUnavailable");
         assert_eq!(answers[1]["error"]["code"], "InvalidRequest");
         assert_eq!(answers[2]["error"]["code"], "InvalidRequest");
+    }
+
+    #[test]
+    fn a_malformed_init_is_refused_before_the_store_key_goes_in() {
+        // Not a Matrix user ID: the request cannot parse, and that is found before the host's
+        // store is consulted (without one, a well-formed init gets StoreUnavailable).
+        let key = [7u8; 32];
+        let store = HostStore {
+            path: "/nonexistent",
+            key: &key,
+        };
+        for store in [None, Some(&store)] {
+            let response = answer(
+                "not-a-user",
+                request("not-a-user", "init", json!({})),
+                store,
+            );
+            assert_eq!(response["error"]["code"], "InvalidRequest", "{response}");
+        }
     }
 
     #[test]
