@@ -53,6 +53,11 @@ final class StoreKeys {
          * a new wrapping key could never open the wrapped keys made with the old one.
          */
         SecretKey get(boolean create) throws GeneralSecurityException;
+
+        /** Held from getting the key until a new store's wrapped key is on disk. */
+        default Object lock() {
+            return this;
+        }
     }
 
     private final WrappingKey wrappingKey;
@@ -79,7 +84,10 @@ final class StoreKeys {
         byte[] key = new byte[KEY_LENGTH];
         random.nextBytes(key);
         try {
-            write(keyFile, wrap(key, associatedData));
+            // Another store's confirmation lookups must find this key file once the key is handed out.
+            synchronized (wrappingKey.lock()) {
+                write(keyFile, wrap(key, associatedData));
+            }
             return key;
         } catch (KeyUnavailable | KeystoreUnreachable | IOException | RuntimeException error) {
             Arrays.fill(key, (byte) 0);

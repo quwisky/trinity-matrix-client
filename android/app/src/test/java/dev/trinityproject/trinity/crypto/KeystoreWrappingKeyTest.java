@@ -215,6 +215,55 @@ public class KeystoreWrappingKeyTest {
     }
 
     @Test
+    public void aStoreMidWrapHoldsOffAnotherStoresLookupsUntilItsKeyFileIsWritten() throws Exception {
+        FakeKeystore keystore = new FakeKeystore();
+        SecretKey real = aes();
+        CountDownLatch obtained = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        // Store A gets the key, then stops inside its wrap (the cipher reads the key bytes).
+        keystore.stored = new SecretKey() {
+            @Override
+            public String getAlgorithm() {
+                return real.getAlgorithm();
+            }
+
+            @Override
+            public String getFormat() {
+                return real.getFormat();
+            }
+
+            @Override
+            public byte[] getEncoded() {
+                obtained.countDown();
+                try {
+                    release.await();
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+                return real.getEncoded();
+            }
+        };
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        Future<?> a = pool.submit(() -> keys(keystore).getOrCreate(store("A"), CryptoStores.associatedData("@a:example.org", "A")));
+        assertTrue(obtained.await(10, TimeUnit.SECONDS));
+        int findsBefore = keystore.finds.get();
+        // Store B's lookups all miss: with no key file on disk it could generate at once.
+        keystore.answer(null, null, null);
+        Future<?> b = pool.submit(() -> keys(keystore).getOrCreate(store("B"), AAD));
+        Thread.sleep(300);
+        assertEquals("B looked up nothing while A was wrapping", findsBefore, keystore.finds.get());
+
+        release.countDown();
+        a.get(10, TimeUnit.SECONDS);
+        java.util.concurrent.ExecutionException failed = assertThrows(java.util.concurrent.ExecutionException.class, () -> b.get(10, TimeUnit.SECONDS));
+        // B then saw A's key file: confirmed missing with a wrapped key on disk is a loss, not a new key.
+        assertTrue(failed.getCause() instanceof StoreKeys.KeyUnavailable);
+        pool.shutdown();
+        assertEquals(0, keystore.generated.get());
+        assertTrue(new File(store("A"), CryptoStores.KEY_FILE).exists());
+    }
+
+    @Test
     public void concurrentFirstStoresGenerateExactlyOnce() throws Exception {
         FakeKeystore keystore = new FakeKeystore();
         int threads = 8;

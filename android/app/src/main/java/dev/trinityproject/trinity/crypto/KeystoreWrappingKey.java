@@ -29,7 +29,8 @@ final class KeystoreWrappingKey implements StoreKeys.WrappingKey {
     static final long CONFIRM_DELAY_MS = 200;
     /**
      * Process-wide, not per instance: a recreated activity loads a second plugin instance, and two
-     * that both found no alias would each generate one, the second replacing the first.
+     * that both found no alias would each generate one, the second replacing the first. Held
+     * through a new store's wrap and key file write too (see {@link StoreKeys.WrappingKey#lock}).
      */
     private static final Object LOCK = new Object();
 
@@ -71,6 +72,11 @@ final class KeystoreWrappingKey implements StoreKeys.WrappingKey {
                 pause();
             }
         }
+    }
+
+    @Override
+    public Object lock() {
+        return LOCK;
     }
 
     /** Deletes the key and its marker, which leaves every wrapped store key unreadable; nothing there is success. */
