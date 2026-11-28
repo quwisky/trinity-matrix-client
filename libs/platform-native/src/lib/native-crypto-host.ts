@@ -25,6 +25,8 @@ interface TrinityCryptoPlugin {
 
 /** How long an erase waits for the native stores to be deleted before it counts as failed. */
 const WIPE_BUDGET_MS = 10_000;
+/** A key check that has not answered by then counts as `unavailable`: the device is kept. */
+const KEY_STATUS_BUDGET_MS = 5_000;
 
 const plugin = registerPlugin<TrinityCryptoPlugin>('TrinityCrypto');
 const key = ({ userId, deviceId }: Machine) =>
@@ -70,8 +72,15 @@ export async function connect(): Promise<NativeCryptoHost | null> {
     // The ids only: a caller may pass its whole account record.
     deleteStore: ({ userId, deviceId }) =>
       plugin.deleteStore({ userId, deviceId }),
-    keyLost: async ({ userId, deviceId }) =>
-      (await plugin.keyStatus({ userId, deviceId })).status === 'lost',
+    keyLost: ({ userId, deviceId }) =>
+      Promise.race([
+        plugin
+          .keyStatus({ userId, deviceId })
+          .then(({ status }) => status === 'lost'),
+        new Promise<false>((done) =>
+          setTimeout(done, KEY_STATUS_BUDGET_MS, false),
+        ),
+      ]),
     sweep: (keep) =>
       plugin.sweep({
         keep: JSON.stringify(

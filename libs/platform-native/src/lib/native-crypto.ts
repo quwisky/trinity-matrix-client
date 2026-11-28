@@ -13,18 +13,19 @@ export interface NativeCryptoHost {
     deviceId: string,
     listener: () => void,
   ): () => void;
-  /** Closes the device's machine and deletes its store and wrapped key; nothing there is success. */
+  /** Closes the device's machine and deletes its store and its Keystore key; nothing there is success. */
   deleteStore(machine: Machine): Promise<void>;
   /**
    * Whether the device's store exists but its key is gone for good (the Keystore key lost or
    * invalidated, a wrapped key that does not unwrap, or no key file). False when the key is
-   * there, when there is no store, and when the Keystore cannot be reached right now.
+   * there, when there is no store, and when the Keystore cannot be reached right now or does
+   * not answer within a few seconds.
    */
   keyLost(machine: Machine): Promise<boolean>;
   /** Deletes the stores of no machine in `keep` that are not open; best-effort. */
   sweep(keep: readonly Machine[]): Promise<void>;
   /**
-   * Deletes every native store and the Keystore wrapping key, closing every machine first.
+   * Deletes every native store and their Keystore keys, closing every machine first.
    * Resolves `failed` when that failed or did not finish in time; never rejects.
    */
   wipeAll(): Promise<'deleted' | 'failed'>;
