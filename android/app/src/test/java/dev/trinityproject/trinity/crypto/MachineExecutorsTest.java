@@ -18,13 +18,13 @@ public class MachineExecutorsTest {
         MachineExecutors executors = new MachineExecutors(2, 8);
         CountDownLatch release = new CountDownLatch(1);
         CountDownLatch other = new CountDownLatch(1);
-        assertEquals(MachineExecutors.Submitted.OK, executors.submit("@a:x", "D", () -> await(release)));
+        assertEquals(MachineExecutors.Submitted.OK, executors.submit("@a:x", "D", true, () -> await(release)));
         // Running one, two waiting: the third is refused.
-        assertEquals(MachineExecutors.Submitted.OK, executors.submit("@a:x", "D", () -> {}));
-        assertEquals(MachineExecutors.Submitted.OK, executors.submit("@a:x", "D", () -> {}));
-        assertEquals(MachineExecutors.Submitted.QUEUE_FULL, executors.submit("@a:x", "D", () -> {}));
+        assertEquals(MachineExecutors.Submitted.OK, executors.submit("@a:x", "D", true, () -> {}));
+        assertEquals(MachineExecutors.Submitted.OK, executors.submit("@a:x", "D", true, () -> {}));
+        assertEquals(MachineExecutors.Submitted.QUEUE_FULL, executors.submit("@a:x", "D", true, () -> {}));
         // Another machine (here the same user's other device) runs meanwhile.
-        assertEquals(MachineExecutors.Submitted.OK, executors.submit("@a:x", "E", other::countDown));
+        assertEquals(MachineExecutors.Submitted.OK, executors.submit("@a:x", "E", true, other::countDown));
         assertTrue(other.await(5, TimeUnit.SECONDS));
         release.countDown();
     }
@@ -36,9 +36,9 @@ public class MachineExecutorsTest {
         CountDownLatch done = new CountDownLatch(1);
         for (int i = 0; i < 5; i++) {
             int n = i;
-            executors.submit("@a:x", "D", () -> order.append(n));
+            executors.submit("@a:x", "D", true, () -> order.append(n));
         }
-        executors.submit("@a:x", "D", done::countDown);
+        executors.submit("@a:x", "D", true, done::countDown);
         assertTrue(done.await(5, TimeUnit.SECONDS));
         assertEquals("01234", order.toString());
     }
@@ -46,19 +46,33 @@ public class MachineExecutorsTest {
     @Test
     public void theNumberOfMachinesIsCappedAndARetiredMachineFreesItsPlace() throws Exception {
         MachineExecutors executors = new MachineExecutors(8, 2);
-        assertEquals(MachineExecutors.Submitted.OK, executors.submit("@a:x", "D", () -> {}));
-        assertEquals(MachineExecutors.Submitted.OK, executors.submit("@b:x", "D", () -> {}));
-        assertEquals(MachineExecutors.Submitted.TOO_MANY_MACHINES, executors.submit("@c:x", "D", () -> {}));
+        assertEquals(MachineExecutors.Submitted.OK, executors.submit("@a:x", "D", true, () -> {}));
+        assertEquals(MachineExecutors.Submitted.OK, executors.submit("@b:x", "D", true, () -> {}));
+        assertEquals(MachineExecutors.Submitted.TOO_MANY_MACHINES, executors.submit("@c:x", "D", true, () -> {}));
         assertTrue(executors.retire("@a:x", "D", () -> {}, 5000));
         assertFalse(executors.isOpen(MachineExecutors.key("@a:x", "D")));
-        assertEquals(MachineExecutors.Submitted.OK, executors.submit("@c:x", "D", () -> {}));
+        assertEquals(MachineExecutors.Submitted.OK, executors.submit("@c:x", "D", true, () -> {}));
+    }
+
+    @Test
+    public void onlyAnInitOpensAMachineSoALateCallCannotBringOneBack() throws Exception {
+        MachineExecutors executors = new MachineExecutors(8, 1);
+        AtomicBoolean ran = new AtomicBoolean();
+        assertEquals(MachineExecutors.Submitted.NOT_OPEN, executors.submit("@a:x", "D", false, () -> ran.set(true)));
+        assertFalse(executors.isOpen(MachineExecutors.key("@a:x", "D")));
+        assertEquals(MachineExecutors.Submitted.OK, executors.submit("@a:x", "D", true, () -> {}));
+        assertTrue(executors.retire("@a:x", "D", () -> {}, 5000));
+        // A late poll for the deleted machine: refused, and the one place stays free.
+        assertEquals(MachineExecutors.Submitted.NOT_OPEN, executors.submit("@a:x", "D", false, () -> ran.set(true)));
+        assertEquals(MachineExecutors.Submitted.OK, executors.submit("@b:x", "D", true, () -> {}));
+        assertFalse(ran.get());
     }
 
     @Test
     public void retiringWaitsForEarlierCallsAndReportsAStuckOne() throws Exception {
         MachineExecutors executors = new MachineExecutors(8, 8);
         CountDownLatch release = new CountDownLatch(1);
-        executors.submit("@a:x", "D", () -> await(release));
+        executors.submit("@a:x", "D", true, () -> await(release));
         AtomicBoolean deleted = new AtomicBoolean();
         // The stuck call never finishes in time: the retirement reports failure and keeps the machine.
         assertFalse(executors.retire("@a:x", "D", () -> deleted.set(true), 100));
@@ -73,7 +87,7 @@ public class MachineExecutorsTest {
     @Test
     public void onlyAnIdleStoreIsHandedToTheSweep() throws Exception {
         MachineExecutors executors = new MachineExecutors(8, 8);
-        executors.submit("@a:x", "D", () -> {});
+        executors.submit("@a:x", "D", true, () -> {});
         List<String> swept = new ArrayList<>();
         assertFalse(executors.ifIdle(MachineExecutors.key("@a:x", "D"), () -> swept.add("a")));
         assertTrue(executors.ifIdle(MachineExecutors.key("@b:x", "D"), () -> swept.add("b")));
@@ -83,8 +97,8 @@ public class MachineExecutorsTest {
     @Test
     public void retiringAllClosesEveryMachineAndForgetsThem() throws Exception {
         MachineExecutors executors = new MachineExecutors(8, 8);
-        executors.submit("@a:x", "D", () -> {});
-        executors.submit("@b:x", "E", () -> {});
+        executors.submit("@a:x", "D", true, () -> {});
+        executors.submit("@b:x", "E", true, () -> {});
         List<String> closed = new ArrayList<>();
         assertTrue(executors.retireAll((userId, deviceId) -> {
             synchronized (closed) {

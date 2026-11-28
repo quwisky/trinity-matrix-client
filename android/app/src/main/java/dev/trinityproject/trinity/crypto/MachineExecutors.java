@@ -24,7 +24,7 @@ final class MachineExecutors {
     static final int MAX_MACHINES = 16;
     private static final long IDLE_SECONDS = 60;
 
-    enum Submitted { OK, QUEUE_FULL, TOO_MANY_MACHINES }
+    enum Submitted { OK, QUEUE_FULL, TOO_MANY_MACHINES, NOT_OPEN }
 
     interface Close {
         void close(String userId, String deviceId);
@@ -56,11 +56,16 @@ final class MachineExecutors {
         return CryptoStores.sha256(userId) + "/" + CryptoStores.sha256(deviceId);
     }
 
-    /** Runs `task` after the machine's earlier tasks. */
-    synchronized Submitted submit(String userId, String deviceId, Runnable task) {
+    /**
+     * Runs `task` after the machine's earlier tasks. Only a task that `opens` the machine (an
+     * `init`) starts a thread for one that is not open: a late call after a deletion must not
+     * bring a forgotten machine back and use up a place.
+     */
+    synchronized Submitted submit(String userId, String deviceId, boolean opens, Runnable task) {
         String key = key(userId, deviceId);
         Machine machine = machines.get(key);
         if (machine == null) {
+            if (!opens) return Submitted.NOT_OPEN;
             if (machines.size() >= maxMachines) return Submitted.TOO_MANY_MACHINES;
             ThreadPoolExecutor executor = new ThreadPoolExecutor(
                 1,

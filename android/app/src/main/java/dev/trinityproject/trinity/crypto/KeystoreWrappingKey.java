@@ -23,9 +23,9 @@ final class KeystoreWrappingKey implements StoreKeys.WrappingKey {
     private static final Object LOCK = new Object();
 
     @Override
-    public SecretKey get() throws GeneralSecurityException {
+    public SecretKey get(boolean create) throws GeneralSecurityException {
         synchronized (LOCK) {
-            return getOrGenerate();
+            return getOrGenerate(create);
         }
     }
 
@@ -47,12 +47,13 @@ final class KeystoreWrappingKey implements StoreKeys.WrappingKey {
         return keyStore;
     }
 
-    private static SecretKey getOrGenerate() throws GeneralSecurityException {
+    private static SecretKey getOrGenerate(boolean create) throws GeneralSecurityException {
         KeyStore keyStore = load();
         KeyStore.Entry entry = keyStore.getEntry(ALIAS, null);
         if (entry instanceof KeyStore.SecretKeyEntry) {
             return ((KeyStore.SecretKeyEntry) entry).getSecretKey();
         }
+        if (!create) throw new java.security.UnrecoverableKeyException("the wrapping key is gone");
         KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, PROVIDER);
         generator.init(
             new KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)

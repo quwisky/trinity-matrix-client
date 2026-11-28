@@ -32,6 +32,8 @@ public class TrinityCryptoPlugin extends Plugin {
     static final String STORE_UNAVAILABLE = "StoreUnavailable";
     static final String NATIVE_ERROR = "NativeError";
     static final String TOO_MANY_MACHINES = "TooManyMachines";
+    /** A call other than `init` for a machine that is not open (a late poll after a deletion). */
+    static final String UNKNOWN_MACHINE = "UnknownMachine";
 
     /** How long a deletion waits for the machine's earlier calls before it reports failure. */
     private static final long CLOSE_WAIT_MS = 5000;
@@ -105,6 +107,27 @@ public class TrinityCryptoPlugin extends Plugin {
             } else {
                 call.reject("the store could not be deleted", STORE_UNAVAILABLE);
             }
+        });
+    }
+
+    /**
+     * Whether the device's store can open, without making or changing anything: `present`,
+     * `absent` (no store), `lost` (its key is gone for good, so only a new device can sign back
+     * in) or `unavailable` (the Keystore cannot be reached right now).
+     */
+    @PluginMethod
+    public void keyStatus(PluginCall call) {
+        String userId = call.getString("userId");
+        String deviceId = call.getString("deviceId");
+        if (userId == null || deviceId == null) {
+            call.reject("userId and deviceId are required", INVALID_ARGUMENTS);
+            return;
+        }
+        File directory = CryptoStores.directory(getContext().getNoBackupFilesDir(), userId, deviceId);
+        MAINTENANCE.execute(() -> {
+            JSObject result = new JSObject();
+            result.put("status", storeKeys.status(directory, CryptoStores.associatedData(userId, deviceId)).name().toLowerCase(java.util.Locale.ROOT));
+            call.resolve(result);
         });
     }
 
@@ -198,10 +221,11 @@ public class TrinityCryptoPlugin extends Plugin {
             return;
         }
         File directory = CryptoStores.directory(getContext().getNoBackupFilesDir(), userId, deviceId);
-        submit(call, userId, deviceId, () -> {
+        boolean init = INIT.matcher(request).find();
+        submit(call, userId, deviceId, init, () -> {
             byte[] key = null;
             try {
-                if (INIT.matcher(request).find()) {
+                if (init) {
                     key = storeKeys.getOrCreate(directory, CryptoStores.associatedData(userId, deviceId));
                 }
                 String response = TrinityCryptoNative.call(userId, deviceId, request, directory.getPath(), key);
@@ -210,6 +234,8 @@ public class TrinityCryptoPlugin extends Plugin {
                 call.resolve(result);
             } catch (StoreKeys.KeyUnavailable error) {
                 call.reject("the store key is unavailable", KEY_UNAVAILABLE);
+            } catch (StoreKeys.KeystoreUnreachable error) {
+                call.reject("the keystore cannot be reached", STORE_UNAVAILABLE);
             } catch (java.io.IOException error) {
                 call.reject("the store could not be opened", STORE_UNAVAILABLE);
             } catch (Throwable error) {
@@ -221,13 +247,16 @@ public class TrinityCryptoPlugin extends Plugin {
         });
     }
 
-    private static void submit(PluginCall call, String userId, String deviceId, Runnable task) {
-        switch (EXECUTORS.submit(userId, deviceId, task)) {
+    private static void submit(PluginCall call, String userId, String deviceId, boolean opens, Runnable task) {
+        switch (EXECUTORS.submit(userId, deviceId, opens, task)) {
             case QUEUE_FULL:
                 call.reject("too many calls are waiting for this machine", QUEUE_FULL);
                 break;
             case TOO_MANY_MACHINES:
                 call.reject("too many machines are open", TOO_MANY_MACHINES);
+                break;
+            case NOT_OPEN:
+                call.reject("the machine is not open", UNKNOWN_MACHINE);
                 break;
             default:
                 break;

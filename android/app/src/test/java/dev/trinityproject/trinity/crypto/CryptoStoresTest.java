@@ -41,7 +41,7 @@ public class CryptoStoresTest {
         File open = store(noBackup, "@open:x", "D");
         File orphan = store(noBackup, "@gone:x", "D");
         MachineExecutors executors = new MachineExecutors(8, 8);
-        executors.submit("@open:x", "D", () -> {});
+        executors.submit("@open:x", "D", true, () -> {});
 
         assertTrue(CryptoStores.sweep(CryptoStores.root(noBackup), Set.of(MachineExecutors.key("@kept:x", "D")), executors));
 

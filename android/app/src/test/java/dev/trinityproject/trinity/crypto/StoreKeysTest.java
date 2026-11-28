@@ -22,7 +22,7 @@ public class StoreKeysTest {
     public TemporaryFolder folder = new TemporaryFolder();
 
     private static StoreKeys keys(SecretKey wrapping) {
-        return new StoreKeys(() -> wrapping, new SecureRandom());
+        return new StoreKeys(create -> wrapping, new SecureRandom());
     }
 
     private static SecretKey aes() throws Exception {
@@ -74,11 +74,56 @@ public class StoreKeysTest {
     }
 
     @Test
-    public void anUnreachableWrappingKeyCreatesNothing() throws Exception {
+    public void anUnreachableKeystoreIsRetryableAndCreatesNothing() throws Exception {
         File dir = new File(folder.getRoot(), "store");
-        StoreKeys broken = new StoreKeys(() -> { throw new java.security.KeyStoreException("locked"); }, new SecureRandom());
-        assertThrows(StoreKeys.KeyUnavailable.class, () -> broken.getOrCreate(dir, AAD));
+        StoreKeys broken = keystore(new java.security.KeyStoreException("locked"));
+        assertThrows(StoreKeys.KeystoreUnreachable.class, () -> broken.getOrCreate(dir, AAD));
         assertFalse(new File(dir, CryptoStores.KEY_FILE).exists());
+    }
+
+    @Test
+    public void onlyARealLossOfTheKeyIsKeyUnavailable() throws Exception {
+        File dir = new File(folder.getRoot(), "store");
+        keys(aes()).getOrCreate(dir, AAD);
+        // The Keystore cannot be loaded right now: a retry may work.
+        assertThrows(StoreKeys.KeystoreUnreachable.class, () -> keystore(new java.security.KeyStoreException("busy")).getOrCreate(dir, AAD));
+        assertThrows(StoreKeys.KeystoreUnreachable.class, () -> keystore(new java.security.NoSuchProviderException("gone")).getOrCreate(dir, AAD));
+        // The wrapping key is gone or unusable for good, or the wrapped key does not unwrap.
+        assertThrows(StoreKeys.KeyUnavailable.class, () -> keystore(new java.security.UnrecoverableKeyException("lost")).getOrCreate(dir, AAD));
+        assertThrows(StoreKeys.KeyUnavailable.class, () -> keys(aes()).getOrCreate(dir, AAD));
+    }
+
+    @Test
+    public void anExistingWrappedKeyNeverMakesANewWrappingKey() throws Exception {
+        File dir = new File(folder.getRoot(), "store");
+        keys(aes()).getOrCreate(dir, AAD);
+        boolean[] created = { false };
+        SecretKey fresh = aes();
+        StoreKeys noAlias = new StoreKeys(create -> {
+            if (!create) throw new java.security.UnrecoverableKeyException("no wrapping key");
+            created[0] = true;
+            return fresh;
+        }, new SecureRandom());
+        assertThrows(StoreKeys.KeyUnavailable.class, () -> noAlias.getOrCreate(dir, AAD));
+        assertFalse(created[0]);
+    }
+
+    @Test
+    public void theStatusTellsALostKeyFromAMissingStoreAndAnUnreachableKeystore() throws Exception {
+        SecretKey wrapping = aes();
+        File dir = new File(folder.getRoot(), "store");
+        assertEquals(StoreKeys.Status.ABSENT, keys(wrapping).status(dir, AAD));
+        keys(wrapping).getOrCreate(dir, AAD);
+        assertEquals(StoreKeys.Status.PRESENT, keys(wrapping).status(dir, AAD));
+        assertEquals(StoreKeys.Status.UNREACHABLE, keystore(new java.security.KeyStoreException("busy")).status(dir, AAD));
+        assertEquals(StoreKeys.Status.LOST, keys(aes()).status(dir, AAD));
+        assertTrue(new File(dir, CryptoStores.DATABASE_FILE).createNewFile());
+        assertTrue(new File(dir, CryptoStores.KEY_FILE).delete());
+        assertEquals(StoreKeys.Status.LOST, keys(wrapping).status(dir, AAD));
+    }
+
+    private static StoreKeys keystore(java.security.GeneralSecurityException failure) {
+        return new StoreKeys(create -> { throw failure; }, new SecureRandom());
     }
 
     @Test

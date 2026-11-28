@@ -6,9 +6,12 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import android.security.keystore.KeyPermanentlyInvalidatedException;
 import java.security.GeneralSecurityException;
+import java.security.UnrecoverableKeyException;
 import java.security.SecureRandom;
 import java.util.Arrays;
+import javax.crypto.AEADBadTagException;
 import javax.crypto.Cipher;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
@@ -24,15 +27,32 @@ final class StoreKeys {
     private static final int IV_LENGTH = 12;
     private static final int TAG_BITS = 128;
 
-    /** The wrapping key could not be reached, or a wrapped key did not unwrap. */
+    /**
+     * The key is gone for good: the wrapping key is lost or invalidated, a wrapped key does not
+     * unwrap, or a store exists without its key. Only a new device can sign back in.
+     */
     static final class KeyUnavailable extends Exception {
         KeyUnavailable(String message) {
             super(message);
         }
     }
 
+    /** The Keystore cannot be reached right now (it did not load, a provider failed); retryable. */
+    static final class KeystoreUnreachable extends Exception {
+        KeystoreUnreachable(String message) {
+            super(message);
+        }
+    }
+
+    enum Status { PRESENT, ABSENT, LOST, UNREACHABLE }
+
     interface WrappingKey {
-        SecretKey get() throws GeneralSecurityException;
+        /**
+         * The wrapping key; made first only when `create` (a new store's key). Without `create`,
+         * a missing key throws {@link java.security.UnrecoverableKeyException}: a wrapped key
+         * exists, so a new wrapping key could never open it.
+         */
+        SecretKey get(boolean create) throws GeneralSecurityException;
     }
 
     private final WrappingKey wrappingKey;
@@ -47,7 +67,8 @@ final class StoreKeys {
      * The key of the store in `directory`, made and saved first when the store is new. An
      * existing store without its key is refused: a new key would not open it.
      */
-    byte[] getOrCreate(File directory, byte[] associatedData) throws KeyUnavailable, IOException {
+    byte[] getOrCreate(File directory, byte[] associatedData)
+        throws KeyUnavailable, KeystoreUnreachable, IOException {
         File keyFile = new File(directory, CryptoStores.KEY_FILE);
         if (keyFile.exists()) {
             return unwrap(read(keyFile), associatedData);
@@ -60,17 +81,33 @@ final class StoreKeys {
         try {
             write(keyFile, wrap(key, associatedData));
             return key;
-        } catch (KeyUnavailable | IOException | RuntimeException error) {
+        } catch (KeyUnavailable | KeystoreUnreachable | IOException | RuntimeException error) {
             Arrays.fill(key, (byte) 0);
             throw error;
         }
     }
 
-    byte[] wrap(byte[] key, byte[] associatedData) throws KeyUnavailable {
+    /** Whether the store in `directory` can open: never makes or changes anything. */
+    Status status(File directory, byte[] associatedData) {
+        File keyFile = new File(directory, CryptoStores.KEY_FILE);
+        if (!keyFile.exists()) {
+            return new File(directory, CryptoStores.DATABASE_FILE).exists() ? Status.LOST : Status.ABSENT;
+        }
+        try {
+            Arrays.fill(unwrap(read(keyFile), associatedData), (byte) 0);
+            return Status.PRESENT;
+        } catch (KeyUnavailable error) {
+            return Status.LOST;
+        } catch (KeystoreUnreachable | IOException error) {
+            return Status.UNREACHABLE;
+        }
+    }
+
+    byte[] wrap(byte[] key, byte[] associatedData) throws KeyUnavailable, KeystoreUnreachable {
         try {
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             // The provider picks the IV (the Keystore requires it).
-            cipher.init(Cipher.ENCRYPT_MODE, wrappingKey.get());
+            cipher.init(Cipher.ENCRYPT_MODE, wrappingKey.get(true));
             cipher.updateAAD(associatedData);
             byte[] iv = cipher.getIV();
             byte[] sealed = cipher.doFinal(key);
@@ -81,22 +118,33 @@ final class StoreKeys {
             System.arraycopy(sealed, 0, blob, 1 + IV_LENGTH, sealed.length);
             return blob;
         } catch (GeneralSecurityException error) {
-            throw new KeyUnavailable("the store key could not be wrapped");
+            if (lost(error)) throw new KeyUnavailable("the store key could not be wrapped");
+            throw new KeystoreUnreachable("the store key could not be wrapped");
         }
     }
 
-    byte[] unwrap(byte[] blob, byte[] associatedData) throws KeyUnavailable {
+    byte[] unwrap(byte[] blob, byte[] associatedData) throws KeyUnavailable, KeystoreUnreachable {
         if (blob.length != 1 + IV_LENGTH + KEY_LENGTH + TAG_BITS / 8 || blob[0] != VERSION) {
             throw new KeyUnavailable("the wrapped store key is malformed");
         }
         try {
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(Cipher.DECRYPT_MODE, wrappingKey.get(), new GCMParameterSpec(TAG_BITS, blob, 1, IV_LENGTH));
+            cipher.init(Cipher.DECRYPT_MODE, wrappingKey.get(false), new GCMParameterSpec(TAG_BITS, blob, 1, IV_LENGTH));
             cipher.updateAAD(associatedData);
             return cipher.doFinal(blob, 1 + IV_LENGTH, blob.length - 1 - IV_LENGTH);
+        } catch (AEADBadTagException error) {
+            throw new KeyUnavailable("the store key does not unwrap");
         } catch (GeneralSecurityException error) {
-            throw new KeyUnavailable("the store key could not be unwrapped");
+            if (lost(error)) throw new KeyUnavailable("the store key could not be unwrapped");
+            throw new KeystoreUnreachable("the store key could not be unwrapped");
         }
+    }
+
+    /** A lost or invalidated wrapping key is for good; any other Keystore failure may pass. */
+    private static boolean lost(GeneralSecurityException error) {
+        return error instanceof UnrecoverableKeyException
+            || error instanceof java.security.UnrecoverableEntryException
+            || error instanceof KeyPermanentlyInvalidatedException;
     }
 
     /** The whole file; minSdk 24 has no java.nio.file, so a stream, not `Files.readAllBytes`. */
