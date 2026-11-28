@@ -292,11 +292,18 @@ public class TrinityCryptoPlugin extends Plugin {
             } finally {
                 if (key != null) Arrays.fill(key, (byte) 0);
             }
+        }, () -> {
+            // Queued behind a deletion: the machine it was for is closed and its store gone.
+            if (init) {
+                call.reject("the store was deleted; open it again", STORE_UNAVAILABLE);
+            } else {
+                call.reject("the machine is not open", UNKNOWN_MACHINE);
+            }
         });
     }
 
-    private static void submit(PluginCall call, String userId, String deviceId, boolean opens, Runnable task) {
-        switch (EXECUTORS.submit(userId, deviceId, opens, task)) {
+    private static void submit(PluginCall call, String userId, String deviceId, boolean opens, Runnable task, Runnable retired) {
+        switch (EXECUTORS.submit(userId, deviceId, opens, task, retired)) {
             case QUEUE_FULL:
                 call.reject("too many calls are waiting for this machine", QUEUE_FULL);
                 break;

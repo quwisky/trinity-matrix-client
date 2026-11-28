@@ -2,6 +2,7 @@ package dev.trinityproject.trinity.crypto;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
@@ -9,6 +10,7 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.Test;
 
 public class MachineExecutorsTest {
@@ -134,13 +136,15 @@ public class MachineExecutorsTest {
         submitting.join(2000);
         assertFalse("submit returned while the deletion is stuck", submitting.isAlive());
         assertTrue(other.await(5, TimeUnit.SECONDS));
-        // A call for the machine being deleted waits behind the deletion instead of opening a store.
-        CountDownLatch after = new CountDownLatch(1);
-        assertEquals(MachineExecutors.Submitted.OK, executors.submit("@n:x", "D", true, after::countDown));
-        assertEquals(1, after.getCount());
+        // A call for the machine being deleted waits behind the deletion, then is settled
+        // without running: its store is gone.
+        AtomicBoolean ran = new AtomicBoolean();
+        CountDownLatch settled = new CountDownLatch(1);
+        assertEquals(MachineExecutors.Submitted.OK, executors.submit("@n:x", "D", true, () -> ran.set(true), settled::countDown));
         release.countDown();
         retiring.join(5000);
-        assertTrue(after.await(5, TimeUnit.SECONDS));
+        assertTrue(settled.await(5, TimeUnit.SECONDS));
+        assertFalse(ran.get());
     }
 
     @Test
@@ -188,6 +192,115 @@ public class MachineExecutorsTest {
         sweeping.join(5000);
         assertTrue(swept[0]);
         assertEquals(MachineExecutors.Submitted.OK, executors.submit("@n:x", "D", true, () -> {}));
+    }
+
+    @Test
+    public void callsQueuedBehindARetirementAreSettledWithoutRunningAndANewInitGetsAFreshThread() throws Exception {
+        MachineExecutors executors = new MachineExecutors(16, 8);
+        CountDownLatch hold = new CountDownLatch(1);
+        AtomicBoolean deleted = new AtomicBoolean();
+        Thread[] old = new Thread[1];
+        assertEquals(MachineExecutors.Submitted.OK, executors.submit("@a:x", "D", true, () -> {
+            old[0] = Thread.currentThread();
+            await(hold);
+        }));
+        Thread retiring = new Thread(() -> {
+            try {
+                executors.retire("@a:x", "D", () -> deleted.set(true), 10_000);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        retiring.start();
+        while (!executors.queued(MachineExecutors.key("@a:x", "D"), 1)) Thread.sleep(5);
+        AtomicInteger ranAfter = new AtomicInteger();
+        CountDownLatch settled = new CountDownLatch(10);
+        for (int i = 0; i < 10; i++) {
+            assertEquals(MachineExecutors.Submitted.OK, executors.submit("@a:x", "D", i == 0, () -> ranAfter.incrementAndGet(), settled::countDown));
+        }
+        hold.countDown();
+        retiring.join(5000);
+        assertTrue(settled.await(5, TimeUnit.SECONDS));
+        assertEquals("nothing queued behind the deletion ran", 0, ranAfter.get());
+        assertTrue(deleted.get());
+
+        // An init after the retirement: a fresh thread, after the deletion and every settled call.
+        CountDownLatch init = new CountDownLatch(1);
+        Thread[] fresh = new Thread[1];
+        assertEquals(MachineExecutors.Submitted.OK, executors.submit("@a:x", "D", true, () -> {
+            fresh[0] = Thread.currentThread();
+            init.countDown();
+        }));
+        assertTrue(init.await(5, TimeUnit.SECONDS));
+        assertNotSame(old[0], fresh[0]);
+    }
+
+    @Test
+    public void deletionsOfClosedStoresDoNotCountAgainstTheCapAndInitsCannotPassIt() throws Exception {
+        MachineExecutors executors = new MachineExecutors(8, 2);
+        assertEquals(MachineExecutors.Submitted.OK, executors.submit("@a:x", "D", true, () -> {}));
+        assertEquals(MachineExecutors.Submitted.OK, executors.submit("@b:x", "D", true, () -> {}));
+        // At the cap, a deletion of a never-opened store still runs.
+        AtomicBoolean ran = new AtomicBoolean();
+        assertTrue(executors.retire("@n:x", "D", () -> ran.set(true), 5000));
+        assertTrue(ran.get());
+        // Stuck deletions occupy no place either.
+        CountDownLatch release = new CountDownLatch(1);
+        for (int i = 0; i < 5; i++) assertFalse(executors.retire("@s:x", "D" + i, () -> await(release), 10));
+        assertEquals(MachineExecutors.Submitted.TOO_MANY_MACHINES, executors.submit("@c:x", "D", true, () -> {}));
+        assertTrue(executors.retire("@a:x", "D", () -> {}, 5000));
+        assertEquals(MachineExecutors.Submitted.OK, executors.submit("@c:x", "D", true, () -> {}));
+        assertEquals(MachineExecutors.Submitted.TOO_MANY_MACHINES, executors.submit("@d:x", "D", true, () -> {}));
+        release.countDown();
+    }
+
+    @Test
+    public void noTwoThreadsEverWorkOnTheSameStore() throws Exception {
+        MachineExecutors executors = new MachineExecutors(64, 8);
+        String[] users = { "@a:x", "@b:x", "@c:x" };
+        java.util.Map<String, AtomicInteger> inFlight = new java.util.concurrent.ConcurrentHashMap<>();
+        AtomicBoolean overlap = new AtomicBoolean();
+        java.util.Random random = new java.util.Random(7);
+        java.util.concurrent.ExecutorService drivers = java.util.concurrent.Executors.newFixedThreadPool(6);
+        List<java.util.concurrent.Future<?>> done = new ArrayList<>();
+        for (int round = 0; round < 200; round++) {
+            String user = users[random.nextInt(users.length)];
+            String key = MachineExecutors.key(user, "D");
+            int op = random.nextInt(4);
+            long sleep = random.nextInt(3);
+            Runnable work = () -> {
+                AtomicInteger count = inFlight.computeIfAbsent(key, k -> new AtomicInteger());
+                if (count.incrementAndGet() > 1) overlap.set(true);
+                try {
+                    Thread.sleep(sleep);
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                }
+                count.decrementAndGet();
+            };
+            done.add(drivers.submit(() -> {
+                switch (op) {
+                    case 0:
+                    case 1:
+                        executors.submit(user, "D", op == 0, work);
+                        break;
+                    case 2:
+                        try {
+                            executors.retire(user, "D", work, 2000);
+                        } catch (InterruptedException ignored) {
+                            Thread.currentThread().interrupt();
+                        }
+                        break;
+                    default:
+                        executors.ifIdle(key, work);
+                }
+            }));
+        }
+        for (java.util.concurrent.Future<?> future : done) future.get(30, TimeUnit.SECONDS);
+        drivers.shutdown();
+        // Let queued work finish.
+        for (String user : users) executors.retire(user, "D", () -> {}, 5000);
+        assertFalse("two threads worked on one store at once", overlap.get());
     }
 
     private static void await(CountDownLatch latch) {
