@@ -127,3 +127,28 @@ export function parseSecureWindow(output: string): boolean {
   }
   return Number(count) > 0;
 }
+
+/**
+ * Every file of the app's native crypto stores, listed as the app (`run-as`, so a debuggable
+ * build): one `./<sha256(userId)>/<sha256(deviceId)>/<file>` line each, nothing when there is
+ * no store. Their Keystore aliases cannot be listed from a shell.
+ */
+export const nativeCryptoStoresCommand = (appPackage: string): string =>
+  `run-as ${appPackage} sh -c 'cd no_backup/crypto 2>/dev/null || exit 0; find . -type f'`;
+
+/** `<user hash>/<device hash>/<file>` for each line of {@link nativeCryptoStoresCommand}. */
+export function parseNativeCryptoStores(output: string): string[] {
+  return output
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '')
+    .map((line) => {
+      const match = /^\.\/([0-9a-f]{64}\/[0-9a-f]{64}\/[^/]+)$/u.exec(line);
+      if (!match?.[1]) {
+        throw new Error(
+          `Unreadable native crypto store listing: ${JSON.stringify(output)}`,
+        );
+      }
+      return match[1];
+    });
+}

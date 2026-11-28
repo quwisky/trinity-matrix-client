@@ -53,9 +53,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LoginPage } from './login.page';
 
 const platform = vi.hoisted(() => ({ android: false }));
+const nativeKey = vi.hoisted(() => ({
+  lost: null as null | (() => Promise<boolean>),
+}));
 vi.mock('@trinity/platform-native', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@trinity/platform-native')>()),
   isNativeAndroid: () => platform.android,
+  nativeCryptoHost: async () =>
+    nativeKey.lost ? { keyLost: nativeKey.lost } : null,
 }));
 import { ConnectionError, MatrixError } from '@trinity/util/matrix';
 
@@ -744,6 +749,79 @@ describe('LoginPage', () => {
       '@bob:hs',
       undefined,
     );
+  });
+
+  describe('a native account', () => {
+    afterEach(() => {
+      nativeKey.lost = null;
+    });
+
+    async function reauthNative(
+      lost: () => Promise<boolean>,
+      loginWithPassword: ReturnType<typeof vi.fn> = vi.fn(() =>
+        of(READY_OUTCOME),
+      ),
+      attempts = 1,
+    ) {
+      nativeKey.lost = vi.fn(lost);
+      const { cmp } = await renderLogin(
+        {
+          loginWithPassword,
+          getSupportedFlows: vi.fn(() => of(['m.login.password'])),
+          getDelegatedAuthConfig: vi.fn(() => of(null)),
+        } as unknown as Partial<AuthService>,
+        {
+          reauth: '@bob:hs',
+          record: {
+            baseUrl: 'https://hs.example',
+            userId: '@bob:hs',
+            deviceId: 'OLDDEV',
+            cryptoPrefix: 'trinity-crypto:@bob:hs:OLDDEV',
+            cryptoBackend: 'native',
+          },
+        },
+      );
+      cmp.credentialsForm.password().value.set('hunter2');
+      for (let i = 0; i < attempts; i++) cmp.loginPassword();
+      return loginWithPassword.mock.calls.map((call) => call[4]);
+    }
+
+    it('signs in as a new device when its native store key is gone for good', async () => {
+      // Reusing the device would reopen the same store, whose key is gone: a loop of sign-ins.
+      expect(await reauthNative(async () => true)).toEqual([undefined]);
+      expect(nativeKey.lost).toHaveBeenCalledWith(
+        expect.objectContaining({ userId: '@bob:hs', deviceId: 'OLDDEV' }),
+      );
+    });
+
+    it.each([
+      ['the key is there', async () => false],
+      [
+        'the key cannot be checked right now',
+        () => Promise.reject(new Error('keystore busy')),
+      ],
+    ])('keeps its device when %s', async (_case, lost) => {
+      expect(await reauthNative(lost)).toEqual(['OLDDEV']);
+    });
+
+    it('moves to a new device when the kept device then fails with its key lost', async () => {
+      // The check could not prove the key gone, but opening the store did: retrying the same
+      // device would fail the same way until the person left the page.
+      const loginWithPassword = vi.fn(() =>
+        of({
+          kind: 'failed' as const,
+          accountId: '@bob:hs',
+          placement: 'active' as const,
+          failure: 'crypto-store-key-lost' as const,
+        }),
+      );
+      const deviceIds = await reauthNative(
+        async () => false,
+        loginWithPassword,
+        2,
+      );
+      expect(deviceIds).toEqual(['OLDDEV', undefined]);
+    });
   });
 
   it('re-auth asked to replace the store signs in as a new device', async () => {

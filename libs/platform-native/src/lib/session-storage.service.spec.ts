@@ -18,7 +18,13 @@ import {
 } from './session-storage.service';
 import { SecureStorageService } from './secure-storage.service';
 import { CryptoStoreKeyService } from './crypto-store-key.service';
+import { deleteNativeCryptoStore, nativeCryptoHost } from './native-crypto';
 import { MatrixSession } from '@trinity/util/matrix';
+
+vi.mock('./native-crypto', () => ({
+  nativeCryptoHost: vi.fn(),
+  deleteNativeCryptoStore: vi.fn(),
+}));
 
 // In-memory @capacitor/preferences (hoisted so the vi.mock factory can see it).
 const { prefs } = vi.hoisted(() => ({ prefs: new Map<string, string>() }));
@@ -108,9 +114,26 @@ function save(
  * so the keychain stand-in round-trips like the real thing; `secure.store` exposes
  * that map for assertions.
  */
-function setup(options: { nativeBridge?: boolean } = { nativeBridge: true }) {
+function setup(
+  options: { nativeBridge?: boolean; nativeCrypto?: boolean } = {
+    nativeBridge: true,
+  },
+) {
   const store = new Map<string, string>();
   const storeKeys = new Map<string, Uint8Array>();
+  const nativeStoresDeleted: string[] = [];
+  vi.mocked(nativeCryptoHost).mockResolvedValue(
+    options.nativeCrypto
+      ? ({} as Awaited<ReturnType<typeof nativeCryptoHost>>)
+      : null,
+  );
+  vi.mocked(deleteNativeCryptoStore).mockImplementation(
+    async ({ userId, deviceId }) => {
+      // Like the real one: a no-op where crypto is not native.
+      if (options.nativeCrypto)
+        nativeStoresDeleted.push(`${userId}|${deviceId}`);
+    },
+  );
   TestBed.configureTestingModule({
     providers: [
       SessionStorageService,
@@ -159,6 +182,7 @@ function setup(options: { nativeBridge?: boolean } = { nativeBridge: true }) {
     svc: TestBed.inject(SessionStorageService),
     bridge: bridge as NonNullable<typeof bridge>,
     removals: vi.mocked(secure.remove),
+    nativeStoresDeleted,
     secure: { store },
     keys: {
       store: storeKeys,
@@ -260,6 +284,56 @@ describe('SessionStorageService', () => {
           lineage: expect.any(String),
         },
       ],
+    });
+  });
+
+  describe('on a host with native crypto', () => {
+    it('marks a new device native and creates no JavaScript store key', async () => {
+      const { svc, keys } = setup({ nativeBridge: true, nativeCrypto: true });
+      const stored = await firstValueFrom(save(svc, ALICE));
+      expect(stored).toEqual({
+        ...ALICE,
+        cryptoPrefix: 'trinity-crypto:@alice:hs:DEV1',
+        cryptoBackend: 'native',
+        lineage: expect.any(String),
+      });
+      expect(stored.cryptoStoreKeyed).toBeUndefined();
+      expect(keys.create).not.toHaveBeenCalled();
+      expect(
+        JSON.parse(prefs.get('matrix.accounts') ?? '').accounts[0],
+      ).toMatchObject({ cryptoBackend: 'native' });
+    });
+
+    it('keeps the mark on a same-device sign-in and deletes the old native store on a device change', async () => {
+      const { svc, nativeStoresDeleted } = setup({
+        nativeBridge: true,
+        nativeCrypto: true,
+      });
+      await firstValueFrom(save(svc, ALICE));
+      const again = await firstValueFrom(save(svc, ALICE));
+      expect(again.cryptoBackend).toBe('native');
+      expect(nativeStoresDeleted).toEqual([]);
+      const moved = await firstValueFrom(
+        save(svc, { ...ALICE, deviceId: 'DEV9' }),
+      );
+      expect(moved).toMatchObject({
+        deviceId: 'DEV9',
+        cryptoBackend: 'native',
+      });
+      await vi.waitFor(() =>
+        expect(nativeStoresDeleted).toEqual(['@alice:hs|DEV1']),
+      );
+    });
+
+    it('keeps an existing WASM record unmarked on a same-device sign-in', async () => {
+      const wasm = setup();
+      await firstValueFrom(save(wasm.svc, ALICE));
+      TestBed.resetTestingModule();
+      const { svc, keys } = setup({ nativeBridge: true, nativeCrypto: true });
+      const again = await firstValueFrom(save(svc, ALICE));
+      expect(again.cryptoBackend).toBeUndefined();
+      expect(again.cryptoStoreKeyed).toBe(true);
+      expect(keys.create).not.toHaveBeenCalled();
     });
   });
 
@@ -2246,6 +2320,64 @@ describe('SessionStorageService', () => {
       vi.stubGlobal('indexedDB', { databases, deleteDatabase });
       return deleteDatabase;
     }
+
+    it('asks a native host to sweep the native stores no saved account names', async () => {
+      const { svc } = setup({ nativeBridge: true, nativeCrypto: true });
+      await firstValueFrom(save(svc, ALICE));
+      const sweep = vi.fn(async () => undefined);
+      vi.mocked(nativeCryptoHost).mockResolvedValue({
+        sweep,
+      } as unknown as Awaited<ReturnType<typeof nativeCryptoHost>>);
+      stubIndexedDbWith([]);
+
+      await firstValueFrom(svc.sweepOrphanedCryptoStores());
+
+      expect(sweep).toHaveBeenCalledWith(
+        [
+          expect.objectContaining({
+            userId: ALICE.userId,
+            deviceId: ALICE.deviceId,
+          }),
+        ],
+        false,
+      );
+    });
+
+    it('never sweeps native stores when no saved session list was read', async () => {
+      // Android loads an unreadable or corrupt preferences file as empty, without an error:
+      // that must not read as "no sessions" and delete every native store.
+      const { svc } = setup({ nativeBridge: true, nativeCrypto: true });
+      const sweep = vi.fn(async () => undefined);
+      vi.mocked(nativeCryptoHost).mockResolvedValue({
+        sweep,
+      } as unknown as Awaited<ReturnType<typeof nativeCryptoHost>>);
+      stubIndexedDbWith([]);
+
+      await firstValueFrom(svc.sweepOrphanedCryptoStores());
+
+      expect(sweep).not.toHaveBeenCalled();
+    });
+
+    it('sweeps every native store only after reading a saved, empty session list', async () => {
+      const { svc } = setup({ nativeBridge: true, nativeCrypto: true });
+      await firstValueFrom(save(svc, ALICE));
+      await firstValueFrom(svc.clear());
+      // Written empty, not removed, only where crypto is native: a missing value is what an
+      // unreadable Android preferences file reads as.
+      expect(JSON.parse(prefs.get('matrix.accounts') ?? '')).toEqual({
+        activeUserId: null,
+        accounts: [],
+      });
+      const sweep = vi.fn(async () => undefined);
+      vi.mocked(nativeCryptoHost).mockResolvedValue({
+        sweep,
+      } as unknown as Awaited<ReturnType<typeof nativeCryptoHost>>);
+      stubIndexedDbWith([]);
+
+      await firstValueFrom(svc.sweepOrphanedCryptoStores());
+
+      expect(sweep).toHaveBeenCalledWith([], true);
+    });
 
     it('deletes a crypto store no signed-in account owns (a pre-fix orphan)', async () => {
       const { svc } = setup();

@@ -1,0 +1,55 @@
+import type { MatrixSession } from '@trinity/util/matrix';
+import { isNativeAndroid } from './mobile-os';
+
+type Machine = Pick<MatrixSession, 'userId' | 'deviceId'>;
+
+/** Native end-to-end encryption on this host (see `native-crypto-host.ts`). */
+export interface NativeCryptoHost {
+  /** Puts every crypto start of this process on the native crate; later calls share it. */
+  install(): Promise<void>;
+  /** Calls `listener` when this device's machine is lost; returns its removal. */
+  onMachineLost(
+    userId: string,
+    deviceId: string,
+    listener: () => void,
+  ): () => void;
+  /** Closes the device's machine and deletes its store and its Keystore key; nothing there is success. */
+  deleteStore(machine: Machine): Promise<void>;
+  /**
+   * Whether the device's store exists but its key is gone for good (the Keystore key lost or
+   * invalidated, a wrapped key that does not unwrap, or no key file). False when the key is
+   * there, when there is no store, and when the Keystore cannot be reached right now or does
+   * not answer within a few seconds.
+   */
+  keyLost(machine: Machine): Promise<boolean>;
+  /**
+   * Deletes the stores of no machine in `keep` that are not open; best-effort. An empty `keep`
+   * deletes only with `noSessions`: the caller read a saved, empty session list.
+   */
+  sweep(keep: readonly Machine[], noSessions: boolean): Promise<void>;
+  /**
+   * Deletes every native store and their Keystore keys, closing every machine first.
+   * Resolves `failed` when that failed or did not finish in time; never rejects.
+   */
+  wipeAll(): Promise<'deleted' | 'failed'>;
+}
+
+let connection: Promise<NativeCryptoHost | null> | undefined;
+
+/**
+ * The host when crypto runs natively here: on Android when the build carries the crate's
+ * library. Everywhere else (web, Electron, iOS for now, an Android build without the library)
+ * it is null and crypto runs on WASM. The plugin and the shim load lazily; one per process.
+ */
+export function nativeCryptoHost(): Promise<NativeCryptoHost | null> {
+  return (connection ??= isNativeAndroid()
+    ? import('./native-crypto-host').then((host) => host.connect())
+    : Promise.resolve(null));
+}
+
+/** {@link NativeCryptoHost.deleteStore} where crypto is native; best-effort, never rejects. */
+export function deleteNativeCryptoStore(machine: Machine): Promise<void> {
+  return nativeCryptoHost()
+    .then((host) => host?.deleteStore(machine))
+    .catch(() => undefined);
+}

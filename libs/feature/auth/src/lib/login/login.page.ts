@@ -64,6 +64,7 @@ import {
   BUG_REPORT_LAUNCHER,
   SessionStorageService,
   isNativeAndroid,
+  nativeCryptoHost,
 } from '@trinity/platform-native';
 import { TrnAlertService } from '@trinity/components/overlay';
 import {
@@ -289,7 +290,17 @@ export class LoginPage {
             // then only a new device, with a new store and key, can sign back in.
             const reusable = this.reauthAsNewDevice()
               ? of(null)
-              : this.storage.reusableDeviceId(record);
+              : this.storage.reusableDeviceId(record).pipe(
+                  // A native store's key lives in the plugin's Keystore. Gone for good, the same
+                  // device would reopen the same store and fail again: a loop of sign-ins.
+                  switchMap((deviceId) =>
+                    deviceId !== null && record.cryptoBackend === 'native'
+                      ? nativeCryptoHost().then(async (host) =>
+                          (await host?.keyLost(record)) ? null : deviceId,
+                        )
+                      : of(deviceId),
+                  ),
+                );
             return reusable.pipe(
               // A read that fails proves nothing, so the device is kept, as an unreachable
               // key is: only a key known to be gone moves the account to a new device.
@@ -540,6 +551,15 @@ export class LoginPage {
       const error = accountEstablishmentError(outcome);
       if (error) {
         this.credentialsError.set(error);
+        // The key check kept the device, but its store proved the key gone: retry as a new one.
+        if (
+          outcome.kind === 'failed' &&
+          outcome.failure === 'crypto-store-key-lost' &&
+          this.reauthDeviceId
+        ) {
+          this.reauthDeviceId = null;
+          this.reauthMovesDevice.set(true);
+        }
         return;
       }
       if (outcome.kind === 'new-device-required') {

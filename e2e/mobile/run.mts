@@ -635,6 +635,9 @@ async function main(): Promise<void> {
   await validateAndWaitForBoot();
   await suppressSystemErrorDialogs();
   const reusePrebuiltBundle = process.env['TRINITY_E2E_PREBUILT_WWW'] === '1';
+  // Test builds carry the emulator ABIs (x86_64 on a PC, arm64-v8a on an Apple silicon Mac) and
+  // are never published; CI narrows this to its emulator's ABI.
+  process.env['TRINITY_ANDROID_ABIS'] ??= 'arm64-v8a,x86_64';
   if (reusePrebuiltBundle) {
     await run(process.execPath, [
       'scripts/web-bundle-manifest.mjs',

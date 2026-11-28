@@ -1,0 +1,44 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const keyStatus = vi.fn();
+
+vi.mock('@capacitor/core', () => ({
+  registerPlugin: () => ({
+    available: async () => ({ available: true }),
+    keyStatus,
+  }),
+}));
+
+const machine = { userId: '@a:hs', deviceId: 'D' };
+
+async function host() {
+  const { connect } = await import('./native-crypto-host');
+  const connected = await connect();
+  if (!connected) throw new Error('no host');
+  return connected;
+}
+
+describe('native crypto host key check', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    keyStatus.mockReset();
+  });
+
+  it('reports only a lost key as lost', async () => {
+    keyStatus.mockResolvedValueOnce({ status: 'lost' });
+    expect(await (await host()).keyLost(machine)).toBe(true);
+    for (const status of ['present', 'absent', 'unavailable']) {
+      keyStatus.mockResolvedValueOnce({ status });
+      expect(await (await host()).keyLost(machine)).toBe(false);
+    }
+  });
+
+  it('counts a Keystore that does not answer in time as unavailable, keeping the device', async () => {
+    vi.useFakeTimers();
+    keyStatus.mockReturnValue(new Promise(() => undefined));
+    const connected = await host();
+    const lost = connected.keyLost(machine);
+    await vi.advanceTimersByTimeAsync(5_000);
+    await expect(lost).resolves.toBe(false);
+  });
+});

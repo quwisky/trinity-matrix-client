@@ -40,6 +40,14 @@ export interface MatrixSession {
    */
   cryptoStoreKeyed?: true;
   /**
+   * Set when this device's crypto store was created by the native crypto crate (the Android
+   * app with its library), whose store and key live in native code: such a session has no
+   * {@link cryptoStoreKeyed} key. Absent for a store created on WASM. A session is only ever
+   * opened by the backend that created it; see `cryptoBackendFor` in
+   * the matrix-client library. Non-secret.
+   */
+  cryptoBackend?: 'native';
+  /**
    * Names the sign-in whose tokens the stored record holds. Storage mints a new one on each
    * save and a token refresh keeps it, so a refresh never overwrites a newer sign-in's
    * tokens for the same account. Non-secret. Absent for sessions saved before it existed.

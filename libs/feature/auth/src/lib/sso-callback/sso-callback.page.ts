@@ -18,6 +18,7 @@ import {
   SignInRedirectService,
   SsoStateStore,
   type OidcGrantContext,
+  type SignInOutcome,
 } from '@trinity/data-access/auth';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { AuthCardComponent } from '../auth-card/auth-card.component';
@@ -62,6 +63,8 @@ export class SsoCallbackPage implements OnInit {
   private claimed = false;
   /** Tail of the serialized handler chain; see the comment in {@link ngOnInit}. */
   private inFlight: Promise<void> = Promise.resolve();
+  /** The account whose reused device proved its store key lost: Back signs it in anew. */
+  private newDeviceFor: string | null = null;
 
   ngOnInit(): void {
     this.route.queryParamMap
@@ -143,16 +146,7 @@ export class SsoCallbackPage implements OnInit {
       )
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (outcome) => {
-          const error = accountEstablishmentError(outcome);
-          if (error) {
-            this.error.set(error);
-            return;
-          }
-          void this.router.navigateByUrl(signInDestination(outcome), {
-            replaceUrl: true,
-          });
-        },
+        next: (outcome) => this.finish(outcome),
         error: (err) =>
           this.error.set(err instanceof Error ? err.message : String(err)),
       });
@@ -222,16 +216,7 @@ export class SsoCallbackPage implements OnInit {
       .completeOidcLogin(code, context, stash.mode, stash.expectedUserId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (outcome) => {
-          const error = accountEstablishmentError(outcome);
-          if (error) {
-            this.error.set(error);
-            return;
-          }
-          void this.router.navigateByUrl(signInDestination(outcome), {
-            replaceUrl: true,
-          });
-        },
+        next: (outcome) => this.finish(outcome),
         error: (err) => {
           // A provider that pruned our dynamic registration fails with invalid_client
           // forever; forget the cached client id so the next attempt re-registers.
@@ -268,6 +253,24 @@ export class SsoCallbackPage implements OnInit {
       });
   }
 
+  private finish(outcome: SignInOutcome): void {
+    const error = accountEstablishmentError(outcome);
+    if (!error) {
+      void this.router.navigateByUrl(signInDestination(outcome), {
+        replaceUrl: true,
+      });
+      return;
+    }
+    this.error.set(error);
+    // The key check kept the device, but its store proved the key gone: the same device fails again.
+    if (
+      outcome.kind === 'failed' &&
+      outcome.failure === 'crypto-store-key-lost'
+    ) {
+      this.newDeviceFor = outcome.accountId;
+    }
+  }
+
   private messageOf(err: unknown): string {
     return err instanceof Error ? err.message : String(err);
   }
@@ -277,7 +280,9 @@ export class SsoCallbackPage implements OnInit {
     // account's re-auth.
     const target = this.matrix.reauthTargets()[0];
     let url = '/login';
-    if (this.matrix.activeUserId()) url = '/login?add';
+    if (this.newDeviceFor) {
+      url = `/login?reauth=${encodeURIComponent(this.newDeviceFor)}&device=new`;
+    } else if (this.matrix.activeUserId()) url = '/login?add';
     else if (target) url = `/login?reauth=${encodeURIComponent(target)}`;
     this.router.navigateByUrl(url, { replaceUrl: true });
   }

@@ -47,6 +47,8 @@ import {
   NativeTokenBridge,
   SessionStorageService,
   deleteDatabase,
+  deleteNativeCryptoStore,
+  nativeCryptoHost,
 } from '@trinity/platform-native';
 import {
   ProjectionRuntime,
@@ -82,8 +84,10 @@ import {
   isRecord,
   type PersistedAccountStartOutcome,
 } from './account-start-failure';
+import type { CryptoLostOutcome } from './native-crypto-start';
 
 export type { PersistedAccountStartOutcome } from './account-start-failure';
+export type { CryptoLostOutcome } from './native-crypto-start';
 
 /**
  * Default deadline for ordinary Matrix HTTP requests made by an account client. The
@@ -155,6 +159,8 @@ interface AccountClient {
   readonly cryptoPrefix: string | undefined;
   /** Whether its crypto store is keyed (false for a store created before store keys). */
   readonly cryptoStoreEncrypted: boolean;
+  /** Names its native crypto store, where crypto is native. */
+  readonly deviceId: string;
   /** The account's persistent sync store, retained so its IndexedDB can be closed. */
   readonly syncStore: IndexedDBStore | null;
   /** This account's coarse sync state (null until its first sync transition). */
@@ -302,6 +308,15 @@ export class MatrixClientService {
    */
   readonly reauthTargets = this._reauthTargets.asReadonly();
 
+  private readonly _cryptoLost = new Subject<CryptoLostOutcome>();
+  /**
+   * Accounts whose native crypto machine was lost (the bridge failed or the crate could not
+   * reload it), each as its failed restore. Each one's client is stopped first, so its sync cannot move past to-device
+   * events the machine never processed; starting it again reloads the machine.
+   */
+  readonly cryptoLost: Observable<CryptoLostOutcome> =
+    this._cryptoLost.asObservable();
+
   private readonly _accessTokenRotations = new Subject<AccessTokenRotation>();
   /**
    * Access tokens the SDK refreshed (OAuth sessions only), each published once storage has
@@ -337,7 +352,7 @@ export class MatrixClientService {
    * IndexedDB names repeat across a same-account re-login, so opening either before the
    * pending delete finishes would block (or race) it.
    */
-  private readonly wipes = new Map<string, Promise<void>>();
+  private readonly wipes = new Map<string, Promise<unknown>>();
 
   /**
    * Starts that have not finished yet, keyed by user id; see {@link start} for why a second
@@ -1046,15 +1061,27 @@ export class MatrixClientService {
           );
         }),
         switchMap(() =>
-          preloadCryptoWasm().pipe(catchError(classifyCryptoStartupFailure)),
+          preloadCryptoWasm().pipe(
+            switchMap(() => import('./native-crypto-start')),
+            catchError(classifyCryptoStartupFailure),
+          ),
         ),
-        switchMap(() => from(pendingStorageKey)),
-        switchMap((storageKey) =>
-          // An unset prefix (migrated legacy account) means the SDK default store, which
-          // keeps its existing keys.
-          from(
-            this.initializeCrypto(created!, session.cryptoPrefix, storageKey),
-          ).pipe(catchError(classifyCryptoStartupFailure)),
+        switchMap(({ startCrypto }) =>
+          startCrypto(
+            MatrixClientStartupError,
+            nativeCryptoHost,
+            session,
+            () => created,
+            this.clients,
+            this._cryptoLost,
+            this._activeUserId,
+            (stop) => (stopClientTrackers = stop),
+            pendingStorageKey,
+            // An unset prefix (migrated legacy account) means the SDK default store, which
+            // keeps its existing keys.
+            (storageKey) =>
+              this.initializeCrypto(created!, session.cryptoPrefix, storageKey),
+          ),
         ),
         tap(() => {
           const client = created!;
@@ -1132,7 +1159,10 @@ export class MatrixClientService {
           created!.on(RoomEvent.LocalEchoUpdated, onLocalEchoUpdated);
           const stopNonMessages = trackEncryptedNonMessages(created!);
           const stopMembershipRepair = repairStaleMembership(created!);
+          // Until now it only ends the native machine-lost listener, if there is one.
+          const stopMachineLost = stopClientTrackers;
           stopClientTrackers = () => {
+            stopMachineLost();
             stopNonMessages();
             stopMembershipRepair();
           };
@@ -1170,6 +1200,7 @@ export class MatrixClientService {
             client: created!,
             cryptoPrefix: session.cryptoPrefix,
             cryptoStoreEncrypted: session.cryptoStoreKeyed === true,
+            deviceId: session.deviceId,
             syncStore: store,
             syncState,
             waitingCount,
@@ -1523,12 +1554,16 @@ export class MatrixClientService {
       // so it is a tracked BACKGROUND wipe; a re-add of the same account awaits it.
       // Best-effort: a failure still leaves the client removed.
       const store = account.syncStore;
+      // A live account's store is native exactly where the host is: the other kind never starts.
+      // Deleted alongside clearStores, which a blocked database can hold up indefinitely.
       this.trackWipe(
         userId,
-        account.client
-          .clearStores({ cryptoDatabasePrefix: account.cryptoPrefix })
-          .catch(() => undefined)
-          .finally(() => this.closeStore(store)),
+        Promise.all([
+          account.client
+            .clearStores({ cryptoDatabasePrefix: account.cryptoPrefix })
+            .catch(() => undefined),
+          deleteNativeCryptoStore(account),
+        ]).finally(() => this.closeStore(store)),
       );
     } else {
       this.closeStore(account.syncStore);
@@ -1554,6 +1589,8 @@ export class MatrixClientService {
       .then(async (record) => {
         const names = [syncStoreIndexedDbName(userId)];
         if (record) {
+          // Only one of the two exists: the native store, where crypto is native.
+          await deleteNativeCryptoStore(record);
           names.push(...rustCryptoStoreDbNames(record.cryptoPrefix));
         }
         await Promise.all(names.map((name) => deleteDatabase(idb, name)));
@@ -1566,7 +1603,7 @@ export class MatrixClientService {
    * Track an in-flight store wipe, pruning the entry once it settles (unless a newer wipe
    * replaced it) so the map doesn't grow across logout/login cycles.
    */
-  private trackWipe(userId: string, wipeDone: Promise<void>): void {
+  private trackWipe(userId: string, wipeDone: Promise<unknown>): void {
     this.wipes.set(userId, wipeDone);
     void wipeDone.finally(() => {
       if (this.wipes.get(userId) === wipeDone) {

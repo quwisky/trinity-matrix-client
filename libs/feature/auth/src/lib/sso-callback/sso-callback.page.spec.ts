@@ -215,6 +215,64 @@ describe('SsoCallbackPage', () => {
       });
     });
 
+    const KEY_LOST = {
+      kind: 'failed' as const,
+      accountId: '@me:hs',
+      placement: 'active' as const,
+      failure: 'crypto-store-key-lost' as const,
+    };
+
+    it('sends a reused device whose store key proved lost to a new device (SSO)', async () => {
+      // Re-probing the same device could keep it again and fail the same way, a loop.
+      const { cmp, navigateByUrl } = await renderPage({
+        auth: { completeSsoLogin: vi.fn(() => of(KEY_LOST)) },
+        params: { loginToken: 't', sso_state: 's' },
+        ssoStash: {
+          state: 's',
+          baseUrl: 'https://hs',
+          mode: 'add',
+          deviceId: 'OLDDEV',
+          expectedUserId: '@me:hs',
+        },
+        reauthTargets: ['@other:hs'],
+      });
+      expect(cmp.error()).toMatch(/new session/);
+
+      cmp.back();
+
+      expect(navigateByUrl).toHaveBeenCalledExactlyOnceWith(
+        '/login?reauth=%40me%3Ahs&device=new',
+        { replaceUrl: true },
+      );
+    });
+
+    it('sends a reused device whose store key proved lost to a new device (OIDC)', async () => {
+      const { cmp, navigateByUrl } = await renderPage({
+        auth: { completeOidcLogin: vi.fn(() => of(KEY_LOST)) },
+        params: { code: 'c', state: 's' },
+        oidcStash: {
+          state: 's',
+          baseUrl: 'https://hs',
+          mode: 'add',
+          redirectUri: 'https://app/cb',
+          issuer: 'https://op',
+          authorizationEndpoint: 'https://op/authorize',
+          tokenEndpoint: 'https://op/token',
+          clientId: 'c1',
+          deviceId: 'OLDDEV',
+          codeVerifier: 'v',
+          expectedUserId: '@me:hs',
+        },
+      });
+
+      cmp.back();
+
+      expect(navigateByUrl).toHaveBeenCalledExactlyOnceWith(
+        '/login?reauth=%40me%3Ahs&device=new',
+        { replaceUrl: true },
+      );
+    });
+
     it('goes to the blank login with no such account', async () => {
       const { cmp, navigateByUrl } = await renderPage({ auth: {} });
 
