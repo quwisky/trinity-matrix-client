@@ -31,7 +31,7 @@ for abi in "$@"; do
     *) missing "unknown ABI $abi" ;;
   esac
   rustup target list --installed 2> /dev/null | grep -qx "$triple" ||
-    missing "the Rust target $triple is not installed (rustup target add $triple)"
+    missing "the Rust target $triple is not installed for $(rustc --version) (rustup target add $triple, run in native/crypto so it goes to the toolchain rust-toolchain.toml pins)"
   targets="$targets -t $abi"
 done
 # shellcheck disable=SC2086 # one -t flag per ABI

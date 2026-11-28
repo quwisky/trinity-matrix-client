@@ -3,3 +3,5 @@
 # scripts/ci-workflow.spec.mjs fails when they differ.
 [toolchain]
 channel = "1.99.1"
+# The Android ABIs the app ships, so rustup installs them with the pinned toolchain.
+targets = ["aarch64-linux-android", "x86_64-linux-android"]

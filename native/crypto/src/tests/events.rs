@@ -136,21 +136,35 @@ fn events_from_concurrent_calls_are_neither_lost_nor_repeated() {
             })
         })
         .collect();
+    // The test queue holds 8 events, so a poller that falls behind sees some dropped (and
+    // counted); none may be lost without being counted, and none may come twice.
     let mut seen = Vec::new();
+    let mut dropped = 0;
+    let mut drain = |seen: &mut Vec<String>| {
+        let polled = poll(&target, "T");
+        dropped += polled["dropped"].as_u64().unwrap();
+        seen.extend(received_sessions(&polled));
+    };
     while importers.iter().any(|importer| !importer.is_finished()) {
-        seen.extend(received_sessions(&poll(&target, "T")));
+        drain(&mut seen);
     }
     for importer in importers {
         importer.join().unwrap();
     }
-    seen.extend(received_sessions(&poll(&target, "T")));
+    drain(&mut seen);
 
     let expected: BTreeSet<_> = keys
         .iter()
         .map(|key| key["session_id"].as_str().unwrap().to_owned())
         .collect();
-    assert_eq!(seen.len(), expected.len(), "no event twice: {seen:?}");
-    assert_eq!(seen.into_iter().collect::<BTreeSet<_>>(), expected);
+    let unique: BTreeSet<_> = seen.iter().cloned().collect();
+    assert_eq!(unique.len(), seen.len(), "no event twice: {seen:?}");
+    assert!(unique.is_subset(&expected), "{seen:?}");
+    assert_eq!(
+        seen.len() as u64 + dropped,
+        expected.len() as u64,
+        "{seen:?}"
+    );
 }
 
 #[test]
