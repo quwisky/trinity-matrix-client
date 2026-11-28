@@ -84,7 +84,8 @@ JavaScript shim with this CLI as the bridge, against the disposable homeserver.
 
 `call(request_json) -> response_json` runs one request, `call_batch` runs a JSON array of
 them in order. The C functions `trinity_crypto_call`, `trinity_crypto_call_batch` and
-`trinity_crypto_free` wrap them.
+`trinity_crypto_free` wrap them. `trinity_crypto_call_for_machine` is the entry for a phone host that
+names the store itself (see "iOS").
 
 ```json
 { "method": "encryptRoomEvent", "userId": "@alice:example.org", "deviceId": "ABC", "params": { … } }
@@ -397,6 +398,39 @@ place of whatever the request named, and is refused with `StoreUnavailable` when
 null, so a host machine never runs in memory. The key arrives as a byte array, not inside the
 JSON string, so the caller can wipe its copy; the crate wipes the copies it makes.
 `scripts/android-release-isolation.mjs` checks release bundles.
+
+## iOS
+
+No iOS plugin uses the crate yet; this is the entry point and the library one will link.
+
+The C entry for a host without a JVM is `trinity_crypto_call_for_machine` (`src/host.rs`,
+declared in `include/TrinityCryptoFFI/trinity_crypto.h`):
+
+```c
+char *trinity_crypto_call_for_machine(const char *user_id, const char *device_id,
+                                      const char *request, const char *store_path,
+                                      const uint8_t *store_key, size_t store_key_len);
+void trinity_crypto_free(char *response);
+```
+
+It follows the JNI entry's rules through the same code (`src/host.rs`): `request` is one
+request or a JSON array of them for that user and device (another fails alone with
+`InvalidRequest`); `init` opens `store_path` with the raw `store_key` in place of whatever the
+request named, and is refused with `StoreUnavailable` when either is null. Strings are
+NUL-terminated UTF-8; a null or non-UTF-8 user ID, device ID or request is answered with
+`InvalidRequest`. The answer is a JSON string the caller frees once with `trinity_crypto_free`.
+Nothing passed in is kept, so the caller wipes its key buffer after the call. A panic comes
+back as a `Panic` error. The call blocks its thread. The header leaves out
+`trinity_crypto_call` and `trinity_crypto_call_batch`, which take the store from the request.
+
+`native/crypto/build-ios.sh` (on a Mac with Xcode and the toolchain `rust-toolchain.toml` pins,
+with `rustup target add aarch64-apple-ios aarch64-apple-ios-sim`) builds the crate as a static
+library for iPhones and the arm64 simulator with `cargo rustc --crate-type staticlib`, in the
+release profile above and without the `jni` feature, strips its debug information, and packs
+`native/crypto/dist/TrinityCryptoFFI.xcframework` (ignored by git) with the header and a module
+map, so Swift reads it as `import TrinityCryptoFFI`. There is no Intel simulator slice. It
+prints each slice's size. CI builds it in the `Native crypto (iOS framework)` job and links a
+Swift caller against both slices; nothing has run it on an iPhone or in the app.
 
 ## The pin rule
 
