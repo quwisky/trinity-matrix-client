@@ -1300,8 +1300,7 @@ jobs:
 
   # The native crypto crate as TrinityCryptoFFI.xcframework: a static library for iPhones and
   # the arm64 simulator with its C header and module map (native/crypto/build-ios.sh), which
-  # `ios-native-build` downloads. Restored from a cache keyed on the crate's sources and
-  # toolchain when they are unchanged; a Swift caller is linked against both slices either way.
+  # `ios-native-build` downloads. A Swift caller is linked against both slices.
   native-crypto-ios:
     needs: classify
     if: ${{ !cancelled() && github.event_name != 'schedule' && needs.classify.outputs.mode != 'docs' }}
@@ -1317,29 +1316,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Xcode's clang compiles the bundled SQLite, so a new Xcode builds a new framework.
-      - id: xcode
-        run: echo "version=$(xcodebuild -version | tr -s '\n ' '--')" >> "$GITHUB_OUTPUT"
-      - id: framework
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: native/crypto/dist
-          key: native-crypto-ios-${{ runner.os }}-${{ steps.xcode.outputs.version }}-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('native/crypto/Cargo.toml', 'native/crypto/Cargo.lock', 'native/crypto/build-ios.sh', 'native/crypto/rust-toolchain.toml', 'native/crypto/include/**', 'native/crypto/src/**') }}
-      - name: Install Rust and the iOS targets
-        if: steps.framework.outputs.cache-hit != 'true'
-        run: |
-          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal \
-            --target aarch64-apple-ios --target aarch64-apple-ios-sim
-      - name: Build the XCFramework
-        if: steps.framework.outputs.cache-hit != 'true'
-        env:
-          CARGO_INCREMENTAL: '0'
-        run: native/crypto/build-ios.sh
-      - if: steps.framework.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: native/crypto/dist
-          key: ${{ steps.framework.outputs.cache-primary-key }}
+      # From the cache when the crate, toolchain and Xcode are unchanged, else built: the steps
+      # the nightly iOS suite and TestFlight run too.
+      - uses: ./.github/actions/native-crypto-ios
       - run: ls -l "$FRAMEWORK"/*/libtrinity_crypto.a | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Link a Swift caller against each slice
         run: |

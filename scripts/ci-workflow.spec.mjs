@@ -1670,19 +1670,31 @@ describe('Native crypto on Android', () => {
     expect(framework['runs-on']).toBe('macos-26');
     expect(framework.if).toBe(libraries.if);
     expect(framework.env.RUSTUP_TOOLCHAIN).toBe(libraries.env.RUSTUP_TOOLCHAIN);
-    const cache = framework.steps.find(({ id }) => id === 'framework');
+    // The cache and the build are the action's, which other workflows run too.
+    const action = yaml('.github/actions/native-crypto-ios/action.yml').runs
+      .steps;
+    expect(framework.steps[1].uses).toBe('./.github/actions/native-crypto-ios');
+    const cache = action.find(({ id }) => id === 'framework');
     for (const input of [
       'native/crypto/Cargo.toml',
       'native/crypto/Cargo.lock',
       'native/crypto/src/**',
       'native/crypto/build-ios.sh',
-      'steps.xcode.outputs.version',
+      'steps.key.outputs.xcode',
       'native/crypto/include/**',
       'native/crypto/rust-toolchain.toml',
-      'env.RUSTUP_TOOLCHAIN',
+      'steps.key.outputs.toolchain',
     ])
       expect(cache.with.key).toContain(input);
-    const runs = framework.steps.map(({ run }) => run ?? '').join('\n');
+    const key = action.find(({ id }) => id === 'key').run;
+    expect(key).toContain('xcode=$(xcodebuild -version');
+    // The job's toolchain, or the pinned file's where a workflow sets none.
+    expect(key).toContain(
+      'toolchain=${RUSTUP_TOOLCHAIN:-$(sed -n \'s/^channel = "\\(.*\\)"$/\\1/p\' native/crypto/rust-toolchain.toml)}',
+    );
+    const runs = [...framework.steps, ...action]
+      .map(({ run }) => run ?? '')
+      .join('\n');
     expect(runs).toContain('native/crypto/build-ios.sh');
     expect(runs).toContain('tee -a "$GITHUB_STEP_SUMMARY"');
     expect(runs).toContain('import TrinityCryptoFFI');
@@ -1764,24 +1776,6 @@ describe('Native crypto on Android', () => {
   });
 
   it('restores or builds the same framework for the iOS builds outside ci.yml', () => {
-    const action = yaml('.github/actions/native-crypto-ios/action.yml');
-    const key = (steps) => steps.find(({ id }) => id === 'framework').with.key;
-    expect(
-      key(action.runs.steps)
-        .replace('steps.key.outputs.xcode', 'steps.xcode.outputs.version')
-        .replace('steps.key.outputs.toolchain', 'env.RUSTUP_TOOLCHAIN'),
-    ).toBe(key(workflow.jobs['native-crypto-ios'].steps));
-    const prepare = action.runs.steps.find(({ id }) => id === 'key').run;
-    expect(prepare).toContain(
-      workflow.jobs['native-crypto-ios'].steps
-        .find(({ id }) => id === 'xcode')
-        .run.match(/\$\(xcodebuild.*\)/)[0],
-    );
-    expect(prepare).toContain('native/crypto/rust-toolchain.toml');
-    expect(action.runs.steps.map(({ run }) => run ?? '').join('\n')).toContain(
-      'native/crypto/build-ios.sh',
-    );
-
     const USES = './.github/actions/native-crypto-ios';
     const nightly = loadWorkflow('e2e-ios-nightly.yml').jobs.ios.steps;
     expect(nightly.findIndex(({ uses }) => uses === USES)).toBeGreaterThan(-1);

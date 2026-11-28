@@ -1,10 +1,12 @@
 name: Native crypto framework for iOS
 description: Puts native/crypto/dist/TrinityCryptoFFI.xcframework in place for an iOS app build, from the cache or built here.
 
-# For the workflows that build ios/App outside ci.yml (the nightly iOS E2E and TestFlight),
-# which cannot download the artifact of ci.yml's `native-crypto-ios` job. The cache key is that
-# job's, so a crate that job has built on main costs a restore here, and one it has not costs
-# the build (about 13 minutes). scripts/ci-workflow.spec.mjs fails when the two keys differ.
+# For ci.yml's `native-crypto-ios` job, whose artifact `ios-native-build` downloads, and for the
+# workflows that build ios/App outside ci.yml (the nightly iOS E2E and TestFlight), which cannot
+# download it. One cache, keyed on the crate's sources, the Rust toolchain and Xcode (its clang
+# compiles the bundled SQLite): a crate built on main costs a restore, another one the build
+# (about 13 minutes). The toolchain is RUSTUP_TOOLCHAIN when the job sets it, else the one
+# native/crypto/rust-toolchain.toml pins; scripts/ci-workflow.spec.mjs keeps them the same.
 # Needs a macOS runner and a checkout. A build without the framework does not resolve its Swift
 # packages, so a failure here is never an app without native crypto.
 runs:
@@ -14,7 +16,7 @@ runs:
       shell: bash
       run: |
         echo "xcode=$(xcodebuild -version | tr -s '\n ' '--')" >> "$GITHUB_OUTPUT"
-        echo "toolchain=$(sed -n 's/^channel = "\(.*\)"$/\1/p' native/crypto/rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
+        echo "toolchain=${RUSTUP_TOOLCHAIN:-$(sed -n 's/^channel = "\(.*\)"$/\1/p' native/crypto/rust-toolchain.toml)}" >> "$GITHUB_OUTPUT"
     - id: framework
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
