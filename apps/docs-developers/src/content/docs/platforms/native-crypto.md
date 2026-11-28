@@ -118,6 +118,15 @@ When the plugin reports available, a new sign-in's store is native and its sessi
 
 A lost machine (`onMachineLost`) stops that account's client and reports it like a failed restore in its role, active or inactive, on the account health surface; "Retry Account" starts it again, as the active account only if it still is one (a switch since the loss stays), which reloads the machine from its store.
 
+## The iOS entry point and framework {#ios}
+
+**No iOS plugin uses this yet: the iOS app runs on WASM.** The crate has the two pieces a plugin needs.
+
+- A C entry, `trinity_crypto_call_for_machine(user_id, device_id, request, store_path, store_key, store_key_len)`, which returns a JSON string the caller frees with `trinity_crypto_free`. It shares its rules with Android's JNI entry: the caller's store path and key replace any the request names, `init` without both is refused (`StoreUnavailable`), and a request for another machine than the call's fails alone (`InvalidRequest`). Null or non-UTF-8 input is answered with an error. The crate's tests run it on the host.
+- `native/crypto/build-ios.sh`, which needs a Mac with Xcode and `rustup target add aarch64-apple-ios aarch64-apple-ios-sim` (run in `native/crypto`). It builds a static library for iPhones and the arm64 simulator and packs `native/crypto/dist/TrinityCryptoFFI.xcframework` (ignored by git) with a C header and module map, for `import TrinityCryptoFFI` in Swift. There is no Intel simulator slice.
+
+CI builds the framework in the `Native crypto (iOS framework)` job on macOS, writes each slice's size to the job summary, links a Swift caller against both slices and uploads the framework as an artifact. Nothing has run it on an iPhone or in the app.
+
 ## The crypto backend facade {#facade}
 
 `@matrix-org/matrix-sdk-crypto-wasm` resolves to `libs/native/crypto-backend`, everywhere: Trinity's libs, the E2E support code and matrix-js-sdk's own imports. An `overrides` entry in `pnpm-workspace.yaml` links the facade in place of the package, and the facade installs the real package under the alias `@matrix-org/matrix-sdk-crypto-wasm-real` and re-exports all of it with `export *` (ESM and types) or as the same `module.exports` object (CommonJS). This is where a native backend can later slot in under matrix-js-sdk.

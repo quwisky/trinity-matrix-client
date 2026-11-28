@@ -15,7 +15,6 @@ mod dehydrated;
 mod devices;
 mod error;
 mod events;
-#[cfg(any(feature = "jni", test))]
 mod host;
 #[cfg(feature = "jni")]
 mod jni;
@@ -88,6 +87,9 @@ fn error_response(message: &str) -> String {
     respond(Err(CallError::invalid(message))).to_string()
 }
 
+// The iOS library leaves these out: they take the store from the request, and the iOS
+// plugin's store comes only from the host (`host::trinity_crypto_call_for_machine`).
+#[cfg(not(target_os = "ios"))]
 fn call_c(request: *const c_char, run: fn(&str) -> String) -> *mut c_char {
     let response = if request.is_null() {
         error_response("request is null")
@@ -109,6 +111,7 @@ fn call_c(request: *const c_char, run: fn(&str) -> String) -> *mut c_char {
 /// # Safety
 ///
 /// `request` is null or a valid NUL-terminated string that outlives the call.
+#[cfg(not(target_os = "ios"))]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn trinity_crypto_call(request: *const c_char) -> *mut c_char {
     call_c(request, call)
@@ -119,6 +122,7 @@ pub unsafe extern "C" fn trinity_crypto_call(request: *const c_char) -> *mut c_c
 /// # Safety
 ///
 /// `requests` is null or a valid NUL-terminated string that outlives the call.
+#[cfg(not(target_os = "ios"))]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn trinity_crypto_call_batch(requests: *const c_char) -> *mut c_char {
     call_c(requests, call_batch)

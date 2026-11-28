@@ -1,0 +1,4 @@
+module TrinityCryptoFFI {
+    header "trinity_crypto.h"
+    export *
+}

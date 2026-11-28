@@ -1661,6 +1661,55 @@ describe('Native crypto on Android', () => {
     );
   });
 
+  it('builds the iOS framework on macOS with the same toolchain, inputs-keyed, and links a caller', () => {
+    const framework = workflow.jobs['native-crypto-ios'];
+    expect(framework['runs-on']).toBe('macos-26');
+    expect(framework.if).toBe(libraries.if);
+    expect(framework.env.RUSTUP_TOOLCHAIN).toBe(libraries.env.RUSTUP_TOOLCHAIN);
+    const cache = framework.steps.find(({ id }) => id === 'framework');
+    for (const input of [
+      'native/crypto/Cargo.toml',
+      'native/crypto/Cargo.lock',
+      'native/crypto/src/**',
+      'native/crypto/build-ios.sh',
+      'steps.xcode.outputs.version',
+      'native/crypto/include/**',
+      'native/crypto/rust-toolchain.toml',
+      'env.RUSTUP_TOOLCHAIN',
+    ])
+      expect(cache.with.key).toContain(input);
+    const runs = framework.steps.map(({ run }) => run ?? '').join('\n');
+    expect(runs).toContain('native/crypto/build-ios.sh');
+    expect(runs).toContain('tee -a "$GITHUB_STEP_SUMMARY"');
+    expect(runs).toContain('import TrinityCryptoFFI');
+    const script = readFileSync(
+      resolve(root, 'native/crypto/build-ios.sh'),
+      'utf8',
+    );
+    const toolchain = readFileSync(
+      resolve(root, 'native/crypto/rust-toolchain.toml'),
+      'utf8',
+    );
+    // An iPhone and the arm64 simulator: no Intel simulator slice.
+    for (const target of ['aarch64-apple-ios', 'aarch64-apple-ios-sim']) {
+      // A boundary after the name: the device target is a prefix of the simulator's.
+      expect(runs).toMatch(new RegExp(`--target ${target}(\\s|$)`, 'm'));
+      expect(toolchain).toContain(`"${target}"`);
+    }
+    expect(script).toContain(
+      'for target in aarch64-apple-ios aarch64-apple-ios-sim; do',
+    );
+    for (const text of [runs, script, toolchain])
+      expect(text).not.toContain('x86_64-apple-ios');
+    const upload = framework.steps.find(({ uses }) =>
+      uses?.startsWith('actions/upload-artifact@'),
+    );
+    expect(upload.with).toMatchObject({
+      name: 'native-crypto-ios-${{ github.run_id }}-${{ github.run_attempt }}',
+      path: 'native/crypto/dist',
+    });
+  });
+
   it('builds the emulator test apps for the emulator ABI and the release for arm64 only', () => {
     for (const id of ['mobile-e2e', 'mobile-mas-e2e'])
       expect(workflow.jobs[id].env.TRINITY_ANDROID_ABIS).toBe(
