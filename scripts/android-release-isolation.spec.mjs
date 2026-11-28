@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  abisFromEnv,
   cryptoPackageProblems,
   nativeCryptoFromEnv,
 } from './android-release-isolation.mjs';
@@ -44,10 +45,10 @@ const crate = (prefix, abis) =>
   Object.fromEntries(
     abis.map((abi) => [`${prefix}lib/${abi}/libtrinity_crypto.so`, 'elf']),
   );
-const ABIS = ['arm64-v8a', 'armeabi-v7a', 'x86', 'x86_64'];
+const ABIS = ['arm64-v8a'];
 
 describe('android release isolation', () => {
-  it('accepts native crypto for every ABI with its plugin, in an APK or an AAB', () => {
+  it('accepts native crypto for exactly the shipped ABIs with its plugin, in an APK or an AAB', () => {
     expect(
       cryptoPackageProblems(
         pack({
@@ -72,24 +73,53 @@ describe('android release isolation', () => {
   });
 
   it('refuses a native build missing the library for an ABI, or the plugin', () => {
+    const two = { ...on, abis: ['arm64-v8a', 'x86_64'] };
     expect(
       cryptoPackageProblems(
         pack({
           'base/dex/classes.dex': MAIN_DEX,
-          ...androidx('base/', ABIS),
+          ...androidx('base/', ['arm64-v8a', 'x86_64']),
           ...crate('base/', ['x86_64']),
         }),
-        on,
+        two,
       ),
     ).toEqual([
       'no libtrinity_crypto.so for arm64-v8a',
-      'no libtrinity_crypto.so for armeabi-v7a',
-      'no libtrinity_crypto.so for x86',
       'no TrinityCrypto plugin in any dex file',
     ]);
     expect(
       cryptoPackageProblems(pack({ 'classes.dex': PLUGIN_DEX }), on),
-    ).toEqual(['no native libraries at all']);
+    ).toEqual([
+      'no native code for arm64-v8a',
+      'no libtrinity_crypto.so for arm64-v8a',
+    ]);
+  });
+
+  it('refuses native code for an ABI that is not shipped, in both modes', () => {
+    const extra = ['armeabi-v7a', 'x86', 'x86_64'];
+    expect(
+      cryptoPackageProblems(
+        pack({
+          'classes.dex': PLUGIN_DEX,
+          ...androidx('', ['arm64-v8a', ...extra]),
+          ...crate('', ['arm64-v8a', ...extra]),
+        }),
+        on,
+      ),
+    ).toEqual([
+      'native code for armeabi-v7a, which is not shipped',
+      'native code for x86, which is not shipped',
+      'native code for x86_64, which is not shipped',
+    ]);
+    expect(
+      cryptoPackageProblems(
+        pack({
+          'classes.dex': MAIN_DEX,
+          ...androidx('', ['arm64-v8a', 'x86']),
+        }),
+        off,
+      ),
+    ).toEqual(['native code for x86, which is not shipped']);
   });
 
   it('refuses the library in a build without native crypto', () => {
@@ -101,11 +131,11 @@ describe('android release isolation', () => {
     ).toEqual([]);
     expect(
       cryptoPackageProblems(
-        pack({ 'classes.dex': MAIN_DEX, ...crate('', ['x86_64']) }),
+        pack({ 'classes.dex': MAIN_DEX, ...crate('', ['arm64-v8a']) }),
         off,
       ),
     ).toEqual([
-      'libtrinity_crypto.so for x86_64 in a build without native crypto',
+      'libtrinity_crypto.so for arm64-v8a in a build without native crypto',
     ]);
   });
 
@@ -130,6 +160,13 @@ describe('android release isolation', () => {
     expect(() =>
       cryptoPackageProblems(pack({ 'README.md': 'hi' }), on),
     ).toThrow(/no dex file/);
+  });
+
+  it('reads the ABIs as the Gradle build does: arm64-v8a unless set', () => {
+    expect(abisFromEnv({})).toEqual(['arm64-v8a']);
+    expect(
+      abisFromEnv({ TRINITY_ANDROID_ABIS: ' arm64-v8a, x86_64 ' }),
+    ).toEqual(['arm64-v8a', 'x86_64']);
   });
 
   it('reads the mode as the Gradle build does', () => {

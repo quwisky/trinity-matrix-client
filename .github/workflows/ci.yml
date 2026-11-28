@@ -842,13 +842,12 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: dist/native-crypto-android
-          key: native-crypto-android-${{ runner.os }}-${{ env.RUSTUP_TOOLCHAIN }}-ndk${{ env.ANDROID_NDK_VERSION }}-${{ hashFiles('native/crypto/Cargo.toml', 'native/crypto/Cargo.lock', 'native/crypto/build-android.sh', 'native/crypto/src/**') }}
+          key: native-crypto-android-${{ runner.os }}-${{ env.RUSTUP_TOOLCHAIN }}-ndk${{ env.ANDROID_NDK_VERSION }}-cargo-ndk${{ env.CARGO_NDK_VERSION }}-${{ hashFiles('native/crypto/Cargo.toml', 'native/crypto/Cargo.lock', 'native/crypto/build-android.sh', 'native/crypto/rust-toolchain.toml', 'native/crypto/src/**') }}
       - name: Install Rust, the Android targets, cargo-ndk and the NDK
         if: steps.libraries.outputs.cache-hit != 'true'
         run: |
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal \
-            --target aarch64-linux-android --target armv7-linux-androideabi \
-            --target i686-linux-android --target x86_64-linux-android
+            --target aarch64-linux-android --target x86_64-linux-android
           cargo install cargo-ndk --locked --version "$CARGO_NDK_VERSION"
           { yes || :; } | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ANDROID_NDK_VERSION" > /dev/null
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION" >> "$GITHUB_ENV"
@@ -889,8 +888,9 @@ jobs:
           retention-days: 7
 
   # A release bundle and APK from the verified renderer, with native crypto (the default) and
-  # without it (the escape hatch), each checked by scripts/android-release-isolation.mjs: the
-  # library for every shipped ABI and the plugin, or no library at all; never debug-only code.
+  # without it (the escape hatch), each checked by scripts/android-release-isolation.mjs: native
+  # code for arm64-v8a only, with the library and the plugin, or no library at all; never
+  # debug-only code.
   # Sizes per ABI go to the step summary.
   android-release:
     needs: [classify, renderer, native-crypto-android]
@@ -908,6 +908,8 @@ jobs:
     env:
       TRINITY_NATIVE_CRYPTO: ${{ matrix.native-crypto == 'on' && '1' || '0' }}
       TRINITY_NATIVE_CRYPTO_PREBUILT: ${{ github.workspace }}/dist/native-crypto-android
+      # No TRINITY_ANDROID_ABIS: the release default, arm64-v8a only, which the isolation check
+      # also expects by default.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -973,6 +975,8 @@ jobs:
       TRINITY_EMULATOR_ARCH: x86_64
       # Every Android build packages native crypto; these are the libraries built above.
       TRINITY_NATIVE_CRYPTO_PREBUILT: ${{ github.workspace }}/dist/native-crypto-android
+      # The emulator's ABI, which the test builds must carry; never a build for distribution.
+      TRINITY_ANDROID_ABIS: x86_64
     strategy:
       fail-fast: false
       matrix:
@@ -1263,6 +1267,8 @@ jobs:
       TRINITY_EMULATOR_TARGET: google_apis
       TRINITY_EMULATOR_ARCH: x86_64
       TRINITY_NATIVE_CRYPTO_PREBUILT: ${{ github.workspace }}/dist/native-crypto-android
+      # The emulator's ABI, which the test builds must carry; never a build for distribution.
+      TRINITY_ANDROID_ABIS: x86_64
       TRINITY_E2E_MAS: '1'
     strategy:
       matrix:

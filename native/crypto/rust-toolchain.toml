@@ -1,0 +1,5 @@
+# The toolchain CI builds the Android libraries with (ci.yml, native-crypto-android, which sets
+# RUSTUP_TOOLCHAIN to the same version), so a local build matches CI's. Change both together;
+# scripts/ci-workflow.spec.mjs fails when they differ.
+[toolchain]
+channel = "1.99.1"

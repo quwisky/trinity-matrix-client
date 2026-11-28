@@ -1,7 +1,10 @@
 #!/bin/sh
 # Builds libtrinity_crypto.so for the Android app. The app's Gradle build runs this (task
 # buildNativeCrypto); run it by hand only to check a cross-build.
-# Usage: native/crypto/build-android.sh <output dir> [abi ...]   default ABIs: the four the app ships.
+# Usage: native/crypto/build-android.sh <output dir> [abi ...]
+# Default ABIs: arm64-v8a (phones) and x86_64 (emulators), every ABI any build of the app ships.
+# Writes <output dir>/crate-sources.sha256, which a build from these libraries as a prebuilt set
+# (trinityNativeCryptoPrebuilt) checks against the crate it builds with.
 # Needs: Rust with `rustup target add <target>` per ABI, `cargo install cargo-ndk`, and an NDK
 # (ANDROID_NDK_HOME, or one under $ANDROID_HOME/ndk). See platforms/android.md.
 set -eu
@@ -10,7 +13,7 @@ out=$1
 shift
 case "$out" in /*) ;; *) out="$(pwd)/$out" ;; esac
 cd "$(dirname "$0")"
-[ $# -gt 0 ] || set -- arm64-v8a armeabi-v7a x86 x86_64
+[ $# -gt 0 ] || set -- arm64-v8a x86_64
 missing() {
   echo "native crypto: $1" >&2
   echo 'Native end-to-end encryption is on by default for Android builds. Install the toolchain' >&2
@@ -24,8 +27,6 @@ targets=""
 for abi in "$@"; do
   case "$abi" in
     arm64-v8a) triple=aarch64-linux-android ;;
-    armeabi-v7a) triple=armv7-linux-androideabi ;;
-    x86) triple=i686-linux-android ;;
     x86_64) triple=x86_64-linux-android ;;
     *) missing "unknown ABI $abi" ;;
   esac
@@ -35,3 +36,8 @@ for abi in "$@"; do
 done
 # shellcheck disable=SC2086 # one -t flag per ABI
 cargo ndk $targets -P 24 -o "$out" build --release --locked --lib --features jni
+# The same hash as the app's Gradle build computes (crateSourcesHash in android/app/build.gradle).
+{ printf '%s\n' Cargo.toml Cargo.lock build-android.sh rust-toolchain.toml; find src -type f; } |
+  LC_ALL=C sort |
+  while IFS= read -r file; do printf '%s %s\n' "$(sha256sum "$file" | cut -d' ' -f1)" "$file"; done |
+  sha256sum | cut -d' ' -f1 > "$out/crate-sources.sha256"

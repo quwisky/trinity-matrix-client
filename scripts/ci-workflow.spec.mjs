@@ -1625,21 +1625,21 @@ describe('Native crypto on Android', () => {
       'native/crypto/Cargo.lock',
       'native/crypto/src/**',
       'native/crypto/build-android.sh',
+      'native/crypto/rust-toolchain.toml',
       'env.RUSTUP_TOOLCHAIN',
       'env.ANDROID_NDK_VERSION',
+      'env.CARGO_NDK_VERSION',
     ])
       expect(cache.with.key).toContain(input);
     const runs = libraries.steps.map(({ run }) => run ?? '').join('\n');
     expect(runs).toContain(
       'native/crypto/build-android.sh dist/native-crypto-android',
     );
-    for (const target of [
-      'aarch64-linux-android',
-      'armv7-linux-androideabi',
-      'i686-linux-android',
-      'x86_64-linux-android',
-    ])
+    // arm64-v8a for phones, x86_64 for emulators: no 32-bit ABI is shipped.
+    for (const target of ['aarch64-linux-android', 'x86_64-linux-android'])
       expect(runs).toContain(target);
+    for (const target of ['armv7-linux-androideabi', 'i686-linux-android'])
+      expect(runs).not.toContain(target);
     expect(runs).toContain(
       'cargo install cargo-ndk --locked --version "$CARGO_NDK_VERSION"',
     );
@@ -1647,6 +1647,24 @@ describe('Native crypto on Android', () => {
       uses?.startsWith('actions/upload-artifact@'),
     );
     expect(upload.with.name).toBe(ARTIFACT);
+  });
+
+  it('pins the toolchain the crate builds with locally to the one CI uses', () => {
+    const toolchain = readFileSync(
+      resolve(root, 'native/crypto/rust-toolchain.toml'),
+      'utf8',
+    );
+    expect(toolchain).toContain(
+      `channel = "${libraries.env.RUSTUP_TOOLCHAIN}"`,
+    );
+  });
+
+  it('builds the emulator test apps for the emulator ABI and the release for arm64 only', () => {
+    for (const id of ['mobile-e2e', 'mobile-mas-e2e'])
+      expect(workflow.jobs[id].env.TRINITY_ANDROID_ABIS).toBe(
+        workflow.jobs[id].env.TRINITY_EMULATOR_ARCH,
+      );
+    expect(release.env.TRINITY_ANDROID_ABIS).toBeUndefined();
   });
 
   it('hands the libraries to every Android build, which then needs no Rust', () => {
