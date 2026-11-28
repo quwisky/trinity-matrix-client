@@ -798,9 +798,12 @@ export class SessionStorageService {
         }
       }
     }
-    // Written empty, not removed: Android reads an unreadable preferences file as missing
-    // values, so only a stored empty list may mean "no sessions" (the native store sweep).
-    await this.writeRegistry({ activeUserId: null, accounts: [] });
+    // Where crypto is native, written empty, not removed: Android reads an unreadable
+    // preferences file as missing values, so only a stored empty list may mean "no sessions"
+    // to the native store sweep.
+    await ((await nativeCryptoHost())
+      ? this.writeRegistry({ activeUserId: null, accounts: [] })
+      : Preferences.remove({ key: ACCOUNTS_KEY }));
     // Retire any legacy single-slot residue too.
     await Preferences.remove({ key: LEGACY_SESSION_KEY });
     await this.secure.remove(LEGACY_TOKEN_KEY);
