@@ -1130,11 +1130,15 @@ describe('TestFlight upload workflow', () => {
 
   it('builds without an environment or secret, then signs in release-mobile', () => {
     const { jobs, permissions, concurrency } = testflight();
-    expect(Object.keys(jobs)).toEqual(['renderer', 'testflight']);
+    expect(Object.keys(jobs)).toEqual([
+      'renderer',
+      'native-crypto',
+      'testflight',
+    ]);
     expect(build().environment).toBeUndefined();
     expect(JSON.stringify(build())).not.toContain('secrets.');
     expect(upload().environment).toBe('release-mobile');
-    expect(upload().needs).toEqual(['renderer']);
+    expect(upload().needs).toEqual(['renderer', 'native-crypto']);
     expect(upload()['runs-on']).toBe('macos-26');
     expect(permissions).toEqual({ contents: 'read' });
     expect(concurrency['cancel-in-progress']).toBe(false);
@@ -1708,6 +1712,108 @@ describe('Native crypto on Android', () => {
       name: 'native-crypto-ios-${{ github.run_id }}-${{ github.run_attempt }}',
       path: 'native/crypto/dist',
     });
+  });
+
+  it('hands the framework to the iOS build, and builds the app without it too', () => {
+    const job = workflow.jobs['ios-native-build'];
+    expect(job.needs).toContain('native-crypto-ios');
+    expect(job.if).toContain("needs.native-crypto-ios.result == 'success'");
+    expect(job.strategy.matrix['native-crypto']).toEqual(['on', 'off']);
+    expect(job.env.TRINITY_NATIVE_CRYPTO).toBe(
+      "${{ matrix.native-crypto == 'on' && '1' || '0' }}",
+    );
+    const download = job.steps.find(({ uses }) =>
+      uses?.startsWith('actions/download-artifact@'),
+    );
+    // Only the leg that wants the crate: the other must build with no framework on disk.
+    expect(download.if).toBe("matrix.native-crypto == 'on'");
+    expect(download.with).toEqual({
+      name: 'native-crypto-ios-${{ github.run_id }}-${{ github.run_attempt }}',
+      path: 'native/crypto/dist',
+    });
+    const build = job.steps.findIndex(({ id }) => id === 'ios');
+    expect(job.steps.indexOf(download)).toBeLessThan(build);
+    const check = job.steps[build + 1];
+    expect(check.if).toBeUndefined();
+    expect(check.run).toContain('_trinity_crypto_(call_for_machine|free)$');
+    expect(check.run).toContain(
+      '"$TRINITY_NATIVE_CRYPTO" = 1 ] && [ "$crate" -lt 2 ]',
+    );
+    expect(check.run).toContain(
+      '"$TRINITY_NATIVE_CRYPTO" = 0 ] && [ "$crate" -ne 0 ]',
+    );
+    // Where the plugin's package looks for the framework, and what turns it off.
+    const manifest = readFileSync(
+      resolve(root, 'libs/native/capacitor-crypto/Package.swift'),
+      'utf8',
+    );
+    expect(manifest).toContain('environment["TRINITY_NATIVE_CRYPTO"]');
+    expect(manifest).toContain('path: "../../../native/crypto"');
+    expect(
+      readFileSync(resolve(root, 'native/crypto/Package.swift'), 'utf8'),
+    ).toContain('path: "dist/TrinityCryptoFFI.xcframework"');
+    expect(
+      JSON.parse(readFileSync(resolve(root, 'ios/project.json'), 'utf8'))
+        .targets['build-prebuilt'].dependsOn,
+    ).toContain('test-crypto');
+  });
+
+  it('restores or builds the same framework for the iOS builds outside ci.yml', () => {
+    const action = yaml('.github/actions/native-crypto-ios/action.yml');
+    const key = (steps) => steps.find(({ id }) => id === 'framework').with.key;
+    expect(
+      key(action.runs.steps)
+        .replace('steps.key.outputs.xcode', 'steps.xcode.outputs.version')
+        .replace('steps.key.outputs.toolchain', 'env.RUSTUP_TOOLCHAIN'),
+    ).toBe(key(workflow.jobs['native-crypto-ios'].steps));
+    const prepare = action.runs.steps.find(({ id }) => id === 'key').run;
+    expect(prepare).toContain(
+      workflow.jobs['native-crypto-ios'].steps
+        .find(({ id }) => id === 'xcode')
+        .run.match(/\$\(xcodebuild.*\)/)[0],
+    );
+    expect(prepare).toContain('native/crypto/rust-toolchain.toml');
+    expect(action.runs.steps.map(({ run }) => run ?? '').join('\n')).toContain(
+      'native/crypto/build-ios.sh',
+    );
+
+    const USES = './.github/actions/native-crypto-ios';
+    const nightly = loadWorkflow('e2e-ios-nightly.yml').jobs.ios.steps;
+    expect(nightly.findIndex(({ uses }) => uses === USES)).toBeGreaterThan(-1);
+    expect(nightly.findIndex(({ uses }) => uses === USES)).toBeLessThan(
+      nightly.findIndex(({ id }) => id === 'mobile'),
+    );
+
+    // TestFlight builds it away from the key and hands it over as an artifact.
+    const { jobs } = loadWorkflow('testflight.yml');
+    const built = jobs['native-crypto'];
+    expect(built.environment).toBeUndefined();
+    expect(JSON.stringify(built)).not.toContain('secrets.');
+    expect(built.steps[0].with.ref).toBe('${{ needs.renderer.outputs.sha }}');
+    expect(built.steps[1].uses).toBe(USES);
+    expect(built.steps[2].with).toMatchObject({
+      name: 'testflight-native-crypto',
+      path: 'native/crypto/dist',
+      'if-no-files-found': 'error',
+    });
+    const signing = jobs.testflight.steps;
+    const download = signing.findIndex(
+      ({ uses, with: w }) =>
+        uses?.startsWith('actions/download-artifact@') &&
+        w.name === 'testflight-native-crypto',
+    );
+    expect(signing[download].with.path).toBe('native/crypto/dist');
+    expect(download).toBeLessThan(
+      signing.findIndex(({ name }) => name === 'Archive'),
+    );
+    expect(JSON.stringify(signing)).not.toMatch(/cargo|rustup|build-ios/);
+
+    // CodeQL compiles only the plugin's rules, which do not link the crate.
+    const codeql = loadWorkflow('codeql.yml').jobs.swift.steps;
+    expect(codeql.map(({ run }) => run ?? '')).toContain(
+      'swift build --package-path libs/native/capacitor-crypto/ios/TrinityCryptoCore',
+    );
+    expect(JSON.stringify(codeql)).not.toContain('native-crypto-ios');
   });
 
   it('builds the emulator test apps for the emulator ABI and the release for arm64 only', () => {

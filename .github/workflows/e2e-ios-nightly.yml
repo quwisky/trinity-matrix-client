@@ -92,6 +92,8 @@ jobs:
         run: |
           brew install dexidp
           dex version | tee -a "$GITHUB_STEP_SUMMARY"
+      # The app runs its encryption on the native crate, which the suite's app build links.
+      - uses: ./.github/actions/native-crypto-ios
       # No renderer job in this workflow: build the production renderer here and record it.
       - run: pnpm nx build trinity --configuration=production --skipNxCache
       - run: node scripts/web-bundle-manifest.mjs write www

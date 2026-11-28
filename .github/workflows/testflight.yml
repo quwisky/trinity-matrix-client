@@ -99,6 +99,16 @@ jobs:
             echo "::error::$TAG predates ios/App/App/PrivacyInfo.xcprivacy, which an upload needs. Use a -next tag released after the TestFlight workflow merged."
             exit 1
           fi
+      # The app links the native crypto crate, which the next job builds with files that
+      # tags from before the iOS plugin do not have.
+      - name: Tagged commit has the iOS native crypto plugin
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          if [ ! -f libs/native/capacitor-crypto/Package.swift ] || [ ! -f .github/actions/native-crypto-ios/action.yml ]; then
+            echo "::error::$TAG predates native crypto on iOS, which this workflow builds. Use a -next tag released after it merged."
+            exit 1
+          fi
       - id: commit
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/setup
@@ -123,6 +133,29 @@ jobs:
           retention-days: 30
           overwrite: true
 
+  # The native crypto crate as an XCFramework for the signing job, from the cache ci.yml fills
+  # or built here, without a secret: no Rust toolchain and no cargo build runs on the runner
+  # that holds the App Store Connect key. Built from the commit the first job verified.
+  native-crypto:
+    name: Build the native crypto framework
+    needs: [renderer]
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.renderer.outputs.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/native-crypto-ios
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: testflight-native-crypto
+          path: native/crypto/dist
+          if-no-files-found: error
+          # As long as the renderer: the signing job may be approved days later.
+          retention-days: 30
+          overwrite: true
+
   # The only job that can read the mobile secrets, which live in the release-mobile
   # environment (limited to `main` and `release/**`, with a required reviewer); no other
   # workflow references them. It installs with --ignore-scripts and runs no Nx and no build.
@@ -133,7 +166,7 @@ jobs:
   # `cap sync` could read the key once it exists, and the archive builds code from node_modules.
   testflight:
     name: Archive and upload to TestFlight
-    needs: [renderer]
+    needs: [renderer, native-crypto]
     environment: release-mobile
     runs-on: macos-26
     timeout-minutes: 60
@@ -205,6 +238,13 @@ jobs:
           node scripts/web-bundle-manifest.mjs verify dist/web-bundle-manifest.json www
           pnpm exec cap sync ios
           node scripts/web-bundle-manifest.mjs verify-with-extras dist/web-bundle-manifest.json ios/App/App/public cordova.js cordova_plugins.js
+      # Where libs/native/capacitor-crypto looks for it (native/crypto/Package.swift); git
+      # ignores the directory and the install does not write there. Without it the archive
+      # fails when Xcode resolves the packages.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: testflight-native-crypto
+          path: native/crypto/dist
       - name: Record selected Xcode
         run: xcodebuild -version | tee -a "$GITHUB_STEP_SUMMARY"
       # macOS base64 --decode exits 0 on input that is not base64 (a raw PEM pasted in place of
