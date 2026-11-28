@@ -172,10 +172,36 @@ public class KeystoreWrappingKeyTest {
         keystore.keys.put(KeystoreWrappingKey.PREFIX + ".dead.beef", FakeKeystore.aes());
 
         String keep = MachineExecutors.key("@a:example.org", "A");
-        assertTrue(CryptoStores.sweep(root(), Collections.singleton(keep), new MachineExecutors(1, 1)));
-        keys(keystore).deleteOrphanKeys(root(), WAIT_MS);
+        assertTrue(CryptoStores.sweep(root(), Collections.singleton(keep), false, new MachineExecutors(1, 1)));
+        keys(keystore).deleteOrphanKeys(root(), Collections.singleton(keep), new MachineExecutors(1, 1), WAIT_MS);
         assertFalse(orphan.exists());
         assertEquals(Collections.singleton(KeystoreWrappingKey.alias(kept)), keystore.keys.keySet());
+    }
+
+    @Test
+    public void theSweepNeverDeletesTheAliasOfAKeptOpenOrUnseenStore() throws Exception {
+        FakeKeystore keystore = new FakeKeystore();
+        File kept = store("@a:example.org", "A");
+        File open = store("@b:example.org", "B");
+        File unseen = store("@c:example.org", "C");
+        for (File store : new File[] { kept, open, unseen }) {
+            keys(keystore).getOrCreate(store, CryptoStores.associatedData("@x", store.getName()));
+        }
+        // Their folders cannot be seen right now (a stat fails, or another process moved them).
+        CryptoStores.delete(kept);
+        CryptoStores.delete(open);
+        TestDisk disk = new TestDisk();
+        disk.failing.add(unseen);
+        MachineExecutors executors = new MachineExecutors(1, 1);
+        assertEquals(MachineExecutors.Submitted.OK, executors.submit("@b:example.org", "B", true, () -> {}));
+
+        StoreKeysTest.keys(keystore, disk).deleteOrphanKeys(
+            root(),
+            Collections.singleton(MachineExecutors.key("@a:example.org", "A")),
+            executors,
+            WAIT_MS
+        );
+        assertEquals(3, keystore.keys.size());
     }
 
     @Test
@@ -220,7 +246,7 @@ public class KeystoreWrappingKeyTest {
         assertTrue(holding.await(10, TimeUnit.SECONDS));
         assertThrows(IOException.class, () -> keys(keystore).wipe(root(), 100));
         assertThrows(IOException.class, () -> keys(keystore).delete(store("@a:example.org", "A"), 100));
-        assertThrows(IOException.class, () -> keys(keystore).deleteOrphanKeys(root(), 100));
+        assertThrows(IOException.class, () -> keys(keystore).deleteOrphanKeys(root(), Collections.emptySet(), new MachineExecutors(1, 1), 100));
         release.countDown();
         hung.get(10, TimeUnit.SECONDS);
         pool.shutdown();

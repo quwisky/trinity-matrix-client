@@ -1,6 +1,10 @@
 package dev.trinityproject.trinity.crypto;
 
+import android.system.ErrnoException;
+import android.system.Os;
+import android.system.OsConstants;
 import java.io.File;
+import java.io.FileDescriptor;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -17,6 +21,46 @@ final class CryptoStores {
     /** The file SQLite creates in the store directory (matrix-sdk-sqlite's crypto store). */
     static final String DATABASE_FILE = "matrix-sdk-crypto.sqlite3";
 
+    /** The file system calls that decide a store's fate, swappable in tests. */
+    interface Disk {
+        /**
+         * Whether `file` is there. Only "no such file" is false: `File.exists()` also answers
+         * false when the stat fails (EIO, EACCES, an SELinux denial), and a key file taken for
+         * absent gets its store a new key, or its account a new device.
+         */
+        boolean exists(File file) throws IOException;
+
+        /** Makes a directory's entries durable. */
+        void sync(File directory) throws IOException;
+    }
+
+    static final Disk ANDROID_DISK = new Disk() {
+        @Override
+        public boolean exists(File file) throws IOException {
+            try {
+                Os.lstat(file.getPath());
+                return true;
+            } catch (ErrnoException error) {
+                if (error.errno == OsConstants.ENOENT) return false;
+                throw new IOException("could not stat a store file");
+            }
+        }
+
+        @Override
+        public void sync(File directory) throws IOException {
+            try {
+                FileDescriptor fd = Os.open(directory.getPath(), OsConstants.O_RDONLY, 0);
+                try {
+                    Os.fsync(fd);
+                } finally {
+                    Os.close(fd);
+                }
+            } catch (ErrnoException error) {
+                throw new IOException("could not sync the store directory");
+            }
+        }
+    };
+
     private CryptoStores() {}
 
     static File directory(File noBackupDir, String userId, String deviceId) {
@@ -30,9 +74,12 @@ final class CryptoStores {
 
     /**
      * Deletes each store below `root` whose key (`<user hash>/<device hash>`) `keep` lacks and
-     * `idle` lets go, then the user directories left empty. False when a deletion failed.
+     * `idle` lets go, then the user directories left empty. False when a deletion failed, and
+     * when `keep` is empty while stores exist without `noSessions`: an unreadable session
+     * registry reads as empty, and must not delete every store.
      */
-    static boolean sweep(File root, java.util.Set<String> keep, MachineExecutors idle) {
+    static boolean sweep(File root, java.util.Set<String> keep, boolean noSessions, MachineExecutors idle) {
+        if (keep.isEmpty() && !noSessions && !stores(root).isEmpty()) return false;
         boolean ok = true;
         File[] users = root.listFiles(File::isDirectory);
         if (users == null) return true;

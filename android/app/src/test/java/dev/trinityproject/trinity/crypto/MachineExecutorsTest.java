@@ -110,6 +110,39 @@ public class MachineExecutorsTest {
         assertFalse(executors.isOpen(MachineExecutors.key("@a:x", "D")));
     }
 
+    @Test
+    public void aStuckDeletionOfAClosedMachineHoldsUpNoOtherMachine() throws Exception {
+        MachineExecutors executors = new MachineExecutors(8, 8);
+        CountDownLatch deleting = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        // No machine open: the deletion (a hung Keystore) still must not run under the monitor.
+        Thread retiring = new Thread(() -> {
+            try {
+                executors.retire("@n:x", "D", () -> {
+                    deleting.countDown();
+                    await(release);
+                }, 10_000);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        retiring.start();
+        assertTrue(deleting.await(5, TimeUnit.SECONDS));
+        CountDownLatch other = new CountDownLatch(1);
+        Thread submitting = new Thread(() -> executors.submit("@b:x", "E", true, other::countDown));
+        submitting.start();
+        submitting.join(2000);
+        assertFalse("submit returned while the deletion is stuck", submitting.isAlive());
+        assertTrue(other.await(5, TimeUnit.SECONDS));
+        // A call for the machine being deleted waits behind the deletion instead of opening a store.
+        CountDownLatch after = new CountDownLatch(1);
+        assertEquals(MachineExecutors.Submitted.OK, executors.submit("@n:x", "D", true, after::countDown));
+        assertEquals(1, after.getCount());
+        release.countDown();
+        retiring.join(5000);
+        assertTrue(after.await(5, TimeUnit.SECONDS));
+    }
+
     private static void await(CountDownLatch latch) {
         try {
             latch.await(5, TimeUnit.SECONDS);

@@ -104,19 +104,23 @@ final class KeystoreWrappingKey {
         }
     }
 
+    /** Which stores (`<user hash>/<device hash>`) keep their alias. */
+    interface Keep {
+        boolean keep(String store);
+    }
+
     /**
-     * Deletes every store alias whose directory below `root` is gone (all of them for a missing
-     * root). Throws when the aliases cannot be listed or one cannot be deleted.
+     * Deletes every store alias that `keep` lets go. Throws when the aliases cannot be listed or
+     * one cannot be deleted.
      */
-    void deleteOrphans(File root) throws GeneralSecurityException {
+    void deleteOrphans(Keep keep) throws GeneralSecurityException {
         LOCK.lock();
         try {
             for (String alias : keystore.aliases()) {
                 if (!alias.startsWith(PREFIX)) continue;
                 String[] parts = alias.split("\\.");
                 // Anything else under the prefix (an earlier shared key) has no store.
-                boolean orphan = parts.length != 3 || !new File(new File(root, parts[1]), parts[2]).isDirectory();
-                if (orphan) keystore.delete(alias);
+                if (parts.length != 3 || !keep.keep(parts[1] + "/" + parts[2])) keystore.delete(alias);
             }
         } finally {
             LOCK.unlock();
@@ -144,10 +148,13 @@ final class KeystoreWrappingKey {
             try {
                 return (SecretKey) load().getKey(alias, null);
             } catch (UnrecoverableKeyException error) {
-                // AOSP's provider wraps every Keystore failure but invalidation with a cause.
-                if (error.getCause() != null) throw new KeyStoreException("the keystore failed", error);
-                throw error;
+                throw mapped(error);
             }
+        }
+
+        /** AOSP's provider wraps every Keystore failure but invalidation with a cause: those may pass. */
+        static GeneralSecurityException mapped(UnrecoverableKeyException error) {
+            return error.getCause() != null ? new KeyStoreException("the keystore failed", error) : error;
         }
 
         @Override

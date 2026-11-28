@@ -23,7 +23,11 @@ public class StoreKeysTest {
     public TemporaryFolder folder = new TemporaryFolder();
 
     static StoreKeys keys(FakeKeystore keystore) {
-        return new StoreKeys(new KeystoreWrappingKey(keystore, 0), new SecureRandom(), directory -> {});
+        return keys(keystore, new TestDisk());
+    }
+
+    static StoreKeys keys(FakeKeystore keystore, CryptoStores.Disk disk) {
+        return new StoreKeys(new KeystoreWrappingKey(keystore, 0), new SecureRandom(), disk);
     }
 
     private static final byte[] AAD = CryptoStores.associatedData("@a:example.org", "DEVICE");
@@ -50,9 +54,17 @@ public class StoreKeysTest {
     public void theKeyFileAndEveryDirectoryMadeForItAreSyncedAfterTheRename() throws Exception {
         File dir = store();
         List<File> synced = new ArrayList<>();
-        StoreKeys keys = new StoreKeys(new KeystoreWrappingKey(new FakeKeystore(), 0), new SecureRandom(), directory -> {
-            assertTrue("synced after the rename", new File(dir, CryptoStores.KEY_FILE).exists());
-            synced.add(directory);
+        StoreKeys keys = keys(new FakeKeystore(), new CryptoStores.Disk() {
+            @Override
+            public boolean exists(File file) {
+                return file.exists();
+            }
+
+            @Override
+            public void sync(File directory) {
+                assertTrue("synced after the rename", new File(dir, CryptoStores.KEY_FILE).exists());
+                synced.add(directory);
+            }
         });
         keys.getOrCreate(dir, AAD);
         // The store, its user directory and `crypto/` were made; the folder holding them existed.
@@ -141,6 +153,44 @@ public class StoreKeysTest {
         keystore.answer(new KeyStoreException("busy"));
         assertEquals(StoreKeys.Status.UNAVAILABLE, keys(keystore).status(dir, AAD));
         keystore.keys.clear();
+        assertEquals(StoreKeys.Status.LOST, keys(keystore).status(dir, AAD));
+    }
+
+    @Test
+    public void aKeyFileThatCannotBeStattedIsNeverReplacedAndNeverLost() throws Exception {
+        FakeKeystore keystore = new FakeKeystore();
+        File dir = store();
+        byte[] key = keys(keystore).getOrCreate(dir, AAD);
+        assertTrue(new File(dir, CryptoStores.DATABASE_FILE).createNewFile());
+        TestDisk disk = new TestDisk();
+        File keyFile = new File(dir, CryptoStores.KEY_FILE);
+        disk.failing.add(keyFile);
+
+        // File.exists() says false on EIO; only "no such file" may mean absent.
+        assertThrows(java.io.IOException.class, () -> keys(keystore, disk).getOrCreate(dir, AAD));
+        assertEquals(StoreKeys.Status.UNAVAILABLE, keys(keystore, disk).status(dir, AAD));
+        assertEquals(1, keystore.generated.get());
+        // An unseen database beside a missing key file is not a store without its key either.
+        disk.failing.clear();
+        assertTrue(keyFile.delete());
+        disk.failing.add(new File(dir, CryptoStores.DATABASE_FILE));
+        assertThrows(java.io.IOException.class, () -> keys(keystore, disk).getOrCreate(dir, AAD));
+        assertEquals(StoreKeys.Status.UNAVAILABLE, keys(keystore, disk).status(dir, AAD));
+        assertEquals(1, keystore.generated.get());
+        assertEquals(32, key.length);
+    }
+
+    @Test
+    public void theAndroidAdapterMapsOnlyACauselessUnrecoverableKeyToLoss() throws Exception {
+        FakeKeystore keystore = new FakeKeystore();
+        File dir = store();
+        keys(keystore).getOrCreate(dir, AAD);
+        // AOSP wraps every Keystore failure but invalidation with the failure as its cause.
+        UnrecoverableKeyException failed = new UnrecoverableKeyException("Failed to obtain information about key");
+        failed.initCause(new Exception("SYSTEM_ERROR"));
+        keystore.answer(KeystoreWrappingKey.AndroidKeystore.mapped(failed));
+        assertEquals(StoreKeys.Status.UNAVAILABLE, keys(keystore).status(dir, AAD));
+        keystore.answer(KeystoreWrappingKey.AndroidKeystore.mapped(new UnrecoverableKeyException("invalidated")));
         assertEquals(StoreKeys.Status.LOST, keys(keystore).status(dir, AAD));
     }
 

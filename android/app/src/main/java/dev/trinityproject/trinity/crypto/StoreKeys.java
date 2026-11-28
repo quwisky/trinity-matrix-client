@@ -1,12 +1,8 @@
 package dev.trinityproject.trinity.crypto;
 
 import android.security.keystore.KeyPermanentlyInvalidatedException;
-import android.system.ErrnoException;
-import android.system.Os;
-import android.system.OsConstants;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.FileDescriptor;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -17,6 +13,7 @@ import java.security.UnrecoverableKeyException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 import javax.crypto.AEADBadTagException;
@@ -55,19 +52,14 @@ final class StoreKeys {
 
     enum Status { PRESENT, ABSENT, LOST, UNAVAILABLE }
 
-    /** Makes a directory's entries durable; `fsync` on a phone. */
-    interface DirectorySync {
-        void sync(File directory) throws IOException;
-    }
-
     private final KeystoreWrappingKey wrappingKeys;
     private final SecureRandom random;
-    private final DirectorySync directorySync;
+    private final CryptoStores.Disk disk;
 
-    StoreKeys(KeystoreWrappingKey wrappingKeys, SecureRandom random, DirectorySync directorySync) {
+    StoreKeys(KeystoreWrappingKey wrappingKeys, SecureRandom random, CryptoStores.Disk disk) {
         this.wrappingKeys = wrappingKeys;
         this.random = random;
-        this.directorySync = directorySync;
+        this.disk = disk;
     }
 
     /**
@@ -82,10 +74,10 @@ final class StoreKeys {
         lock.lock();
         try {
             File keyFile = new File(directory, CryptoStores.KEY_FILE);
-            if (keyFile.exists()) {
+            if (disk.exists(keyFile)) {
                 return unwrap(directory, read(keyFile), associatedData);
             }
-            if (new File(directory, CryptoStores.DATABASE_FILE).exists()) {
+            if (disk.exists(new File(directory, CryptoStores.DATABASE_FILE))) {
                 throw new KeyUnavailable("the store exists without its key");
             }
             byte[] key = new byte[KEY_LENGTH];
@@ -105,10 +97,10 @@ final class StoreKeys {
     /** Whether the store in `directory` can open: never makes or changes anything. */
     Status status(File directory, byte[] associatedData) {
         File keyFile = new File(directory, CryptoStores.KEY_FILE);
-        if (!keyFile.exists()) {
-            return new File(directory, CryptoStores.DATABASE_FILE).exists() ? Status.LOST : Status.ABSENT;
-        }
         try {
+            if (!disk.exists(keyFile)) {
+                return disk.exists(new File(directory, CryptoStores.DATABASE_FILE)) ? Status.LOST : Status.ABSENT;
+            }
             Arrays.fill(unwrap(directory, read(keyFile), associatedData), (byte) 0);
             return Status.PRESENT;
         } catch (KeyUnavailable error) {
@@ -138,17 +130,28 @@ final class StoreKeys {
         try {
             for (File store : CryptoStores.stores(root)) wrappingKeys.delete(store);
             CryptoStores.delete(root);
-            wrappingKeys.deleteOrphans(root);
+            wrappingKeys.deleteOrphans(store -> false);
         } finally {
             lock.unlock();
         }
     }
 
-    /** Deletes the wrapping keys of stores no longer below `root`. */
-    void deleteOrphanKeys(File root, long timeoutMs) throws GeneralSecurityException, InterruptedException, IOException {
+    /**
+     * Deletes the wrapping keys of stores gone from below `root`: never one that `keep` names or
+     * `open` has open, nor one whose directory cannot be seen right now.
+     */
+    void deleteOrphanKeys(File root, Set<String> keep, MachineExecutors open, long timeoutMs)
+        throws GeneralSecurityException, InterruptedException, IOException {
         ReentrantLock lock = locked(timeoutMs);
         try {
-            wrappingKeys.deleteOrphans(root);
+            wrappingKeys.deleteOrphans(store -> {
+                if (keep.contains(store) || open.isOpen(store)) return true;
+                try {
+                    return disk.exists(new File(root, store));
+                } catch (IOException unseen) {
+                    return true;
+                }
+            });
         } finally {
             lock.unlock();
         }
@@ -242,19 +245,6 @@ final class StoreKeys {
             partial.delete();
             throw new IOException("could not save " + file.getName());
         }
-        for (File d : toSync) directorySync.sync(d);
-    }
-
-    static void fsync(File directory) throws IOException {
-        try {
-            FileDescriptor fd = Os.open(directory.getPath(), OsConstants.O_RDONLY, 0);
-            try {
-                Os.fsync(fd);
-            } finally {
-                Os.close(fd);
-            }
-        } catch (ErrnoException error) {
-            throw new IOException("could not sync the store directory");
-        }
+        for (File d : toSync) disk.sync(d);
     }
 }

@@ -43,12 +43,24 @@ public class CryptoStoresTest {
         MachineExecutors executors = new MachineExecutors(8, 8);
         executors.submit("@open:x", "D", true, () -> {});
 
-        assertTrue(CryptoStores.sweep(CryptoStores.root(noBackup), Set.of(MachineExecutors.key("@kept:x", "D")), executors));
+        assertTrue(CryptoStores.sweep(CryptoStores.root(noBackup), Set.of(MachineExecutors.key("@kept:x", "D")), false, executors));
 
         assertTrue(kept.isDirectory());
         assertTrue("a sign-in in progress keeps its store", open.isDirectory());
         assertFalse(orphan.exists());
         assertFalse("its empty user directory goes too", orphan.getParentFile().exists());
+    }
+
+    @Test
+    public void anEmptyKeepListDeletesNothingUnlessTheCallerReadThatNoSessionExists() throws Exception {
+        File noBackup = folder.getRoot();
+        File only = store(noBackup, "@a:x", "D");
+        MachineExecutors executors = new MachineExecutors(8, 8);
+        // An unreadable session registry reads as empty: that must not erase every store.
+        assertFalse(CryptoStores.sweep(CryptoStores.root(noBackup), Set.of(), false, executors));
+        assertTrue(only.isDirectory());
+        assertTrue(CryptoStores.sweep(CryptoStores.root(noBackup), Set.of(), true, executors));
+        assertFalse(only.exists());
     }
 
     private static File store(File noBackup, String userId, String deviceId) throws Exception {

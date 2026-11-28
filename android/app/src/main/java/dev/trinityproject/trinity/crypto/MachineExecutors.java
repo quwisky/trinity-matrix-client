@@ -67,21 +67,7 @@ final class MachineExecutors {
         if (machine == null) {
             if (!opens) return Submitted.NOT_OPEN;
             if (machines.size() >= maxMachines) return Submitted.TOO_MANY_MACHINES;
-            ThreadPoolExecutor executor = new ThreadPoolExecutor(
-                1,
-                1,
-                IDLE_SECONDS,
-                TimeUnit.SECONDS,
-                new ArrayBlockingQueue<>(capacity),
-                runnable -> {
-                    Thread thread = new Thread(runnable, "trinity-crypto-machine");
-                    thread.setDaemon(true);
-                    return thread;
-                }
-            );
-            executor.allowCoreThreadTimeOut(true);
-            machine = new Machine(userId, deviceId, executor);
-            machines.put(key, machine);
+            machine = open(key, userId, deviceId);
         }
         try {
             machine.executor.execute(task);
@@ -91,15 +77,35 @@ final class MachineExecutors {
         }
     }
 
+    private Machine open(String key, String userId, String deviceId) {
+        ThreadPoolExecutor executor = new ThreadPoolExecutor(
+            1,
+            1,
+            IDLE_SECONDS,
+            TimeUnit.SECONDS,
+            new ArrayBlockingQueue<>(capacity),
+            runnable -> {
+                Thread thread = new Thread(runnable, "trinity-crypto-machine");
+                thread.setDaemon(true);
+                return thread;
+            }
+        );
+        executor.allowCoreThreadTimeOut(true);
+        Machine machine = new Machine(userId, deviceId, executor);
+        machines.put(key, machine);
+        return machine;
+    }
+
     synchronized boolean isOpen(String key) {
         return machines.containsKey(key);
     }
 
     /**
      * Runs `task` (closing the machine and deleting its store) after the machine's earlier calls,
-     * then forgets the machine. With no machine open it runs at once. False when the task did not
-     * finish within `timeoutMs` (a call that never returns): it then still runs once that call
-     * does, and the machine stays.
+     * then forgets the machine. With no machine open it runs on a thread opened for it, never
+     * under this monitor (it may wait on the Keystore), and an `init` meanwhile waits behind it.
+     * False when the task did not finish within `timeoutMs` (a call that never returns): it then
+     * still runs once that call does, and the machine stays.
      */
     boolean retire(String userId, String deviceId, Runnable task, long timeoutMs) throws InterruptedException {
         String key = key(userId, deviceId);
@@ -107,10 +113,7 @@ final class MachineExecutors {
         Machine machine;
         synchronized (this) {
             machine = machines.get(key);
-            if (machine == null) {
-                retirement.run();
-                return finished(retirement, 0);
-            }
+            if (machine == null) machine = open(key, userId, deviceId);
             try {
                 machine.executor.execute(retirement);
             } catch (RejectedExecutionException full) {

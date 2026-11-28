@@ -67,7 +67,7 @@ public class TrinityCryptoPlugin extends Plugin {
         storeKeys = new StoreKeys(
             new KeystoreWrappingKey(new KeystoreWrappingKey.AndroidKeystore(), KeystoreWrappingKey.CONFIRM_DELAY_MS),
             new SecureRandom(),
-            StoreKeys::fsync
+            CryptoStores.ANDROID_DISK
         );
     }
 
@@ -153,11 +153,13 @@ public class TrinityCryptoPlugin extends Plugin {
     /**
      * Deletes every store below `crypto/` that no `[userId, deviceId]` of `keep` (a JSON array)
      * names, sparing any whose machine is open; then the user directories left empty, and the
-     * wrapping keys of stores that are gone.
+     * wrapping keys of stores that are gone. An empty `keep` deletes stores only with
+     * `noSessions` (the caller read a saved, empty session list); otherwise it rejects.
      */
     @PluginMethod
     public void sweep(PluginCall call) {
         String keepJson = call.getString("keep");
+        boolean noSessions = Boolean.TRUE.equals(call.getBoolean("noSessions", false));
         Set<String> keep = new HashSet<>();
         try {
             JSONArray machines = new JSONArray(keepJson == null ? "" : keepJson);
@@ -171,9 +173,13 @@ public class TrinityCryptoPlugin extends Plugin {
         }
         File root = CryptoStores.root(getContext().getNoBackupFilesDir());
         maintain(call, () -> {
-            boolean swept = CryptoStores.sweep(root, keep, EXECUTORS);
+            if (!CryptoStores.sweep(root, keep, noSessions, EXECUTORS)) {
+                call.reject("a store could not be deleted", STORE_UNAVAILABLE);
+                return;
+            }
+            boolean swept = true;
             try {
-                storeKeys.deleteOrphanKeys(root, CLOSE_WAIT_MS);
+                storeKeys.deleteOrphanKeys(root, keep, EXECUTORS, CLOSE_WAIT_MS);
             } catch (IOException | java.security.GeneralSecurityException error) {
                 swept = false;
             } catch (InterruptedException interrupted) {
