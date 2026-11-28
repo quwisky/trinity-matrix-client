@@ -154,17 +154,49 @@ public class KeystoreWrappingKeyTest {
         assertEquals(1, keystore.generated.get());
     }
 
-    @Test
-    public void theMarkerAloneStopsGenerationAndEverythingIsLost() throws Exception {
+    /** Every account removed (sweep), the marker left, then the alias goes missing. */
+    private FakeKeystore markerWithoutWrappedKeys() throws Exception {
         FakeKeystore keystore = new FakeKeystore();
         keys(keystore).getOrCreate(store("DEVICE"), AAD);
-        // Every account removed (sweep), the alias left: then it goes missing.
         CryptoStores.delete(store("DEVICE").getParentFile());
         keystore.stored = null;
+        keystore.finds.set(0);
+        return keystore;
+    }
 
-        assertThrows(StoreKeys.KeyUnavailable.class, () -> keys(keystore).getOrCreate(store("NEW"), AAD));
+    @Test
+    public void withNoWrappedKeyAConfirmedMissingKeyIsGeneratedAgain() throws Exception {
+        FakeKeystore keystore = markerWithoutWrappedKeys();
+        keys(keystore).getOrCreate(store("NEW"), AAD);
+        assertEquals(KeystoreWrappingKey.CONFIRMATIONS, keystore.finds.get());
+        assertEquals(2, keystore.generated.get());
+        assertTrue(new File(root(), KeystoreWrappingKey.MARKER).exists());
+    }
+
+    @Test
+    public void withNoWrappedKeyAFailingLookupGeneratesNothing() throws Exception {
+        FakeKeystore keystore = markerWithoutWrappedKeys();
+        keystore.answer(null, new KeyStoreException("busy"));
+        assertThrows(StoreKeys.KeystoreUnreachable.class, () -> keys(keystore).getOrCreate(store("NEW"), AAD));
         assertEquals(1, keystore.generated.get());
         assertFalse(new File(store("NEW"), CryptoStores.KEY_FILE).exists());
+    }
+
+    @Test
+    public void aStoreWithoutItsKeyIsLostButDoesNotBlockANewWrappingKey() throws Exception {
+        FakeKeystore keystore = markerWithoutWrappedKeys();
+        File orphan = store("ORPHAN");
+        assertTrue(orphan.mkdirs());
+        assertTrue(new File(orphan, CryptoStores.DATABASE_FILE).createNewFile());
+
+        keys(keystore).getOrCreate(store("NEW"), AAD);
+        assertEquals(2, keystore.generated.get());
+        assertEquals(StoreKeys.Status.LOST, keys(keystore).status(orphan, AAD));
+        // The sweep, keeping only the live account, removes the orphan.
+        String live = MachineExecutors.key("@a:example.org", "NEW");
+        assertTrue(CryptoStores.sweep(root(), java.util.Collections.singleton(live), new MachineExecutors(1, 1)));
+        assertFalse(orphan.exists());
+        assertTrue(store("NEW").exists());
     }
 
     @Test

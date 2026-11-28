@@ -18,9 +18,9 @@ import javax.crypto.SecretKey;
  * backup and device transfer).
  *
  * Android can answer a failed lookup as "no such alias" (API 24–30 logs and swallows Keystore
- * errors), so a missing alias is believed only after {@link #CONFIRMATIONS} lookups, and a new
- * key is generated only when nothing shows one ever existed: no marker, no wrapped key. A new
- * key under the shared alias would orphan every wrapped key.
+ * errors), so a missing alias is believed only after {@link #CONFIRMATIONS} lookups. A new key
+ * under the shared alias would orphan every wrapped key, so none is generated while any wrapped
+ * key exists: at once when the marker shows none was ever made, else once confirmed missing.
  */
 final class KeystoreWrappingKey implements StoreKeys.WrappingKey {
     /** Written below `crypto/` when the key is generated; erased with the tree by `wipeAll`. */
@@ -63,7 +63,10 @@ final class KeystoreWrappingKey implements StoreKeys.WrappingKey {
             for (int lookup = 1; ; lookup++) {
                 SecretKey key = keystore.find();
                 if (key != null) return key;
-                if (create && !existed()) return generate();
+                // No wrapped key depends on it: at once on a fresh install, once confirmed after one.
+                if (create && !wrappedKeyExists() && (lookup == CONFIRMATIONS || !new File(root, MARKER).exists())) {
+                    return generate();
+                }
                 if (lookup == CONFIRMATIONS) throw new UnrecoverableKeyException("the wrapping key is gone");
                 pause();
             }
@@ -90,9 +93,8 @@ final class KeystoreWrappingKey implements StoreKeys.WrappingKey {
         return key;
     }
 
-    /** Whether a wrapping key was ever made here: its marker or any store's wrapped key. */
-    private boolean existed() {
-        if (new File(root, MARKER).exists()) return true;
+    /** Whether any store's wrapped key is on disk; a store directory without one does not count. */
+    private boolean wrappedKeyExists() {
         File[] users = root.listFiles(File::isDirectory);
         // An unreadable tree proves nothing, so only a missing one counts as fresh.
         if (users == null) return root.exists();
