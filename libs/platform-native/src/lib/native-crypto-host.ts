@@ -15,6 +15,9 @@ interface TrinityCryptoPlugin {
     options: Machine & { requests: string },
   ): Promise<{ response: string }>;
   deleteStore(options: Machine): Promise<void>;
+  keyStatus(
+    options: Machine,
+  ): Promise<{ status: 'present' | 'absent' | 'lost' | 'unavailable' }>;
   /** `keep` is a JSON array of `[userId, deviceId]`. */
   sweep(options: { keep: string }): Promise<void>;
   wipeAll(): Promise<void>;
@@ -64,7 +67,11 @@ export async function connect(): Promise<NativeCryptoHost | null> {
         if (listeners.get(machine) === listener) listeners.delete(machine);
       };
     },
-    deleteStore: (userId, deviceId) => plugin.deleteStore({ userId, deviceId }),
+    // The ids only: a caller may pass its whole account record.
+    deleteStore: ({ userId, deviceId }) =>
+      plugin.deleteStore({ userId, deviceId }),
+    keyLost: async ({ userId, deviceId }) =>
+      (await plugin.keyStatus({ userId, deviceId })).status === 'lost',
     sweep: (keep) =>
       plugin.sweep({
         keep: JSON.stringify(

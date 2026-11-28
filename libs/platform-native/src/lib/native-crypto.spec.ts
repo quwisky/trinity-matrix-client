@@ -27,7 +27,10 @@ describe('native crypto host', () => {
     await expect(
       fresh.deleteNativeCryptoStore({ userId: '@a:hs', deviceId: 'D' }),
     ).resolves.toBeUndefined();
-    expect(deleteStore).toHaveBeenCalledWith('@a:hs', 'D');
+    expect(deleteStore).toHaveBeenCalledWith({
+      userId: '@a:hs',
+      deviceId: 'D',
+    });
     vi.doUnmock('@capacitor/core');
     vi.doUnmock('./native-crypto-host');
   });

@@ -1,5 +1,5 @@
-import { Capacitor } from '@capacitor/core';
 import type { MatrixSession } from '@trinity/util/matrix';
+import { isNativeAndroid } from './mobile-os';
 
 type Machine = Pick<MatrixSession, 'userId' | 'deviceId'>;
 
@@ -14,7 +14,13 @@ export interface NativeCryptoHost {
     listener: () => void,
   ): () => void;
   /** Closes the device's machine and deletes its store and wrapped key; nothing there is success. */
-  deleteStore(userId: string, deviceId: string): Promise<void>;
+  deleteStore(machine: Machine): Promise<void>;
+  /**
+   * Whether the device's store exists but its key is gone for good (the Keystore key lost or
+   * invalidated, a wrapped key that does not unwrap, or no key file). False when the key is
+   * there, when there is no store, and when the Keystore cannot be reached right now.
+   */
+  keyLost(machine: Machine): Promise<boolean>;
   /** Deletes the stores of no machine in `keep` that are not open; best-effort. */
   sweep(keep: readonly Machine[]): Promise<void>;
   /**
@@ -32,18 +38,14 @@ let connection: Promise<NativeCryptoHost | null> | undefined;
  * it is null and crypto runs on WASM. The plugin and the shim load lazily; one per process.
  */
 export function nativeCryptoHost(): Promise<NativeCryptoHost | null> {
-  return (connection ??=
-    Capacitor.getPlatform() === 'android'
-      ? import('./native-crypto-host').then((host) => host.connect())
-      : Promise.resolve(null));
+  return (connection ??= isNativeAndroid()
+    ? import('./native-crypto-host').then((host) => host.connect())
+    : Promise.resolve(null));
 }
 
 /** {@link NativeCryptoHost.deleteStore} where crypto is native; best-effort, never rejects. */
-export function deleteNativeCryptoStore({
-  userId,
-  deviceId,
-}: Machine): Promise<void> {
+export function deleteNativeCryptoStore(machine: Machine): Promise<void> {
   return nativeCryptoHost()
-    .then((host) => host?.deleteStore(userId, deviceId))
+    .then((host) => host?.deleteStore(machine))
     .catch(() => undefined);
 }

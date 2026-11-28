@@ -21,13 +21,10 @@ vi.mock('@trinity/platform-native', async (importOriginal) => {
   return {
     ...(await importOriginal<typeof import('@trinity/platform-native')>()),
     nativeCryptoHost: host,
-    deleteNativeCryptoStore: async ({
-      userId,
-      deviceId,
-    }: {
+    deleteNativeCryptoStore: async (machine: {
       userId: string;
       deviceId: string;
-    }) => (await host())?.deleteStore(userId, deviceId),
+    }) => (await host())?.deleteStore(machine),
   };
 });
 
@@ -70,7 +67,8 @@ function fakeHost() {
         return () => lost.delete(`${userId}|${deviceId}`);
       },
     ),
-    deleteStore: vi.fn(async () => undefined),
+    deleteStore: vi.fn(async (_machine: unknown) => undefined),
+    keyLost: vi.fn(async () => false),
     sweep: vi.fn(async () => undefined),
     wipeAll: vi.fn(async () => 'deleted' as const),
   } satisfies NativeCryptoHost;
@@ -162,8 +160,10 @@ describe('MatrixClientService on native crypto', () => {
 
     await vi.waitFor(() =>
       expect(host.deleteStore).toHaveBeenCalledWith(
-        NATIVE.userId,
-        NATIVE.deviceId,
+        expect.objectContaining({
+          userId: NATIVE.userId,
+          deviceId: NATIVE.deviceId,
+        }),
       ),
     );
     expect(client.stopClient.mock.invocationCallOrder[0]).toBeLessThan(
@@ -182,8 +182,10 @@ describe('MatrixClientService on native crypto', () => {
 
     await vi.waitFor(() =>
       expect(host.deleteStore).toHaveBeenCalledWith(
-        NATIVE.userId,
-        NATIVE.deviceId,
+        expect.objectContaining({
+          userId: NATIVE.userId,
+          deviceId: NATIVE.deviceId,
+        }),
       ),
     );
   });
@@ -198,8 +200,10 @@ describe('MatrixClientService on native crypto', () => {
 
     await vi.waitFor(() =>
       expect(host.deleteStore).toHaveBeenCalledWith(
-        NATIVE.userId,
-        NATIVE.deviceId,
+        expect.objectContaining({
+          userId: NATIVE.userId,
+          deviceId: NATIVE.deviceId,
+        }),
       ),
     );
   });

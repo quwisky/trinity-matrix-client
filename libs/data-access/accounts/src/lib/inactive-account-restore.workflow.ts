@@ -40,7 +40,8 @@ export class InactiveAccountRestoreWorkflow {
       this.adapter,
       this.policy,
       accountId,
-      previous.role,
+      // Restarted as the active one only while it still is: a switch since must stay.
+      this.adapter.activeAccountId() === accountId ? 'active' : 'inactive',
     ).pipe(
       map((outcome) => {
         publish(outcome);

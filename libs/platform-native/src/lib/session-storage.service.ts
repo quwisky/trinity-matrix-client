@@ -551,9 +551,8 @@ export class SessionStorageService {
             accessTokenExpiresAt: incoming.accessTokenExpiresAt,
             oidc: incoming.oidc,
             cryptoPrefix: newPrefix,
-            ...(native
-              ? { cryptoBackend: 'native' as const }
-              : { cryptoStoreKeyed: true as const }),
+            cryptoStoreKeyed: native ? undefined : true,
+            cryptoBackend: native ? 'native' : undefined,
             lineage,
           };
     registry.accounts = [
