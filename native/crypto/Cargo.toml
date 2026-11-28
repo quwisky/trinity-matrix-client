@@ -21,6 +21,38 @@ crate-type = ["cdylib", "rlib"]
 # The JNI entry point for the Android plugin.
 jni = ["dep:jni", "dep:simd_cesu8"]
 
+# The Android libraries (build-android.sh builds `--release`; the CLI and the tests build in the
+# dev profile). Size first: fat LTO, one codegen unit and opt-level "s" take the arm64 library
+# from about 19 MB to about 12 MB. The crates that do the cryptography and the JSON stay at
+# opt-level 3, which keeps decrypt and encrypt within 7% of an all-opt-level-3 build; all "s"
+# was 10% slower, "z" 20%. `panic` stays "unwind": the boundary catches panics (README.md). No
+# `strip`: the Android build strips the packaged library and keeps its symbol table in the bundle
+# for Play's crash reports.
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "unwind"
+
+[profile.release.package.vodozemac]
+opt-level = 3
+[profile.release.package.aes]
+opt-level = 3
+[profile.release.package.cbc]
+opt-level = 3
+[profile.release.package.hmac]
+opt-level = 3
+[profile.release.package.sha2]
+opt-level = 3
+[profile.release.package.ed25519-dalek]
+opt-level = 3
+[profile.release.package.curve25519-dalek]
+opt-level = 3
+[profile.release.package.serde_json]
+opt-level = 3
+[profile.release.package.matrix-sdk-crypto]
+opt-level = 3
+
 [[bin]]
 name = "trinity-crypto-cli"
 path = "src/bin/trinity-crypto-cli.rs"
