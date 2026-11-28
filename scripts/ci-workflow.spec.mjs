@@ -1672,6 +1672,7 @@ describe('Native crypto on Android', () => {
       'native/crypto/Cargo.lock',
       'native/crypto/src/**',
       'native/crypto/build-ios.sh',
+      'steps.xcode.outputs.version',
       'native/crypto/include/**',
       'native/crypto/rust-toolchain.toml',
       'env.RUSTUP_TOOLCHAIN',
@@ -1691,10 +1692,13 @@ describe('Native crypto on Android', () => {
     );
     // An iPhone and the arm64 simulator: no Intel simulator slice.
     for (const target of ['aarch64-apple-ios', 'aarch64-apple-ios-sim']) {
-      expect(runs).toContain(`--target ${target}`);
-      expect(script).toContain(target);
+      // A boundary after the name: the device target is a prefix of the simulator's.
+      expect(runs).toMatch(new RegExp(`--target ${target}(\\s|$)`, 'm'));
       expect(toolchain).toContain(`"${target}"`);
     }
+    expect(script).toContain(
+      'for target in aarch64-apple-ios aarch64-apple-ios-sim; do',
+    );
     for (const text of [runs, script, toolchain])
       expect(text).not.toContain('x86_64-apple-ios');
     const upload = framework.steps.find(({ uses }) =>

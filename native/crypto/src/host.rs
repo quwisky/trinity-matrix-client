@@ -108,10 +108,13 @@ unsafe fn c_text<'a>(text: *const c_char) -> Option<&'a str> {
     unsafe { CStr::from_ptr(text) }.to_str().ok()
 }
 
+/// A store key's length in bytes.
+const STORE_KEY_LEN: usize = 32;
+
 /// C entry point for a host without a JVM (the iOS plugin): [`call_for_machine`] with the
 /// machine's store as a path and a raw key. `store_path` and `store_key` are the store `init`
-/// opens in place of any the request names; when either is null, or the path is not UTF-8,
-/// `init` is refused. The key is read during the call and not kept: the caller wipes its
+/// opens in place of any the request names; when either is null, the path is not UTF-8 or
+/// the key is not 32 bytes, `init` is refused. The key is read during the call and not kept: the caller wipes its
 /// buffer. Blocks the calling thread. Free the result with [`crate::trinity_crypto_free`].
 ///
 /// # Safety
@@ -138,10 +141,10 @@ pub unsafe extern "C" fn trinity_crypto_call_for_machine(
             return error_response("user ID, device ID and request must be UTF-8 strings");
         };
         // SAFETY: as above for the path; the key is not null here, so it is `store_key_len`
-        // readable bytes.
+        // readable bytes. Only a store key's length is read: no other can open a store.
         let store = unsafe {
             match (c_text(store_path), store_key.is_null()) {
-                (Some(path), false) => Some(HostStore {
+                (Some(path), false) if store_key_len == STORE_KEY_LEN => Some(HostStore {
                     path,
                     key: std::slice::from_raw_parts(store_key, store_key_len),
                 }),
@@ -318,6 +321,8 @@ mod tests {
             (None, None),
             (Some("/nonexistent"), None),
             (None, Some(&[7u8; 32][..])),
+            (Some("/nonexistent"), Some(&[7u8; 31][..])),
+            (Some("/nonexistent"), Some(&[][..])),
         ] {
             let response = c_answer(Some(&user), Some(&init), path, key);
             assert_eq!(response["error"]["code"], "StoreUnavailable", "{response}");
