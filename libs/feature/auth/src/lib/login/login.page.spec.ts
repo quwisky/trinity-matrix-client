@@ -756,9 +756,14 @@ describe('LoginPage', () => {
       nativeKey.lost = null;
     });
 
-    async function reauthNative(lost: () => Promise<boolean>) {
+    async function reauthNative(
+      lost: () => Promise<boolean>,
+      loginWithPassword: ReturnType<typeof vi.fn> = vi.fn(() =>
+        of(READY_OUTCOME),
+      ),
+      attempts = 1,
+    ) {
       nativeKey.lost = vi.fn(lost);
-      const loginWithPassword = vi.fn(() => of(READY_OUTCOME));
       const { cmp } = await renderLogin(
         {
           loginWithPassword,
@@ -777,13 +782,13 @@ describe('LoginPage', () => {
         },
       );
       cmp.credentialsForm.password().value.set('hunter2');
-      cmp.loginPassword();
-      return (loginWithPassword.mock.calls[0] as unknown[])[4];
+      for (let i = 0; i < attempts; i++) cmp.loginPassword();
+      return loginWithPassword.mock.calls.map((call) => call[4]);
     }
 
     it('signs in as a new device when its native store key is gone for good', async () => {
       // Reusing the device would reopen the same store, whose key is gone: a loop of sign-ins.
-      expect(await reauthNative(async () => true)).toBeUndefined();
+      expect(await reauthNative(async () => true)).toEqual([undefined]);
       expect(nativeKey.lost).toHaveBeenCalledWith(
         expect.objectContaining({ userId: '@bob:hs', deviceId: 'OLDDEV' }),
       );
@@ -796,7 +801,26 @@ describe('LoginPage', () => {
         () => Promise.reject(new Error('keystore busy')),
       ],
     ])('keeps its device when %s', async (_case, lost) => {
-      expect(await reauthNative(lost)).toBe('OLDDEV');
+      expect(await reauthNative(lost)).toEqual(['OLDDEV']);
+    });
+
+    it('moves to a new device when the kept device then fails with its key lost', async () => {
+      // The check could not prove the key gone, but opening the store did: retrying the same
+      // device would fail the same way until the person left the page.
+      const loginWithPassword = vi.fn(() =>
+        of({
+          kind: 'failed' as const,
+          accountId: '@bob:hs',
+          placement: 'active' as const,
+          failure: 'crypto-store-key-lost' as const,
+        }),
+      );
+      const deviceIds = await reauthNative(
+        async () => false,
+        loginWithPassword,
+        2,
+      );
+      expect(deviceIds).toEqual(['OLDDEV', undefined]);
     });
   });
 

@@ -551,6 +551,15 @@ export class LoginPage {
       const error = accountEstablishmentError(outcome);
       if (error) {
         this.credentialsError.set(error);
+        // The key check kept the device, but its store proved the key gone: retry as a new one.
+        if (
+          outcome.kind === 'failed' &&
+          outcome.failure === 'crypto-store-key-lost' &&
+          this.reauthDeviceId
+        ) {
+          this.reauthDeviceId = null;
+          this.reauthMovesDevice.set(true);
+        }
         return;
       }
       if (outcome.kind === 'new-device-required') {
