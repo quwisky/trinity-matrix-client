@@ -204,6 +204,8 @@ function provideRooms(
   matrix: MatrixClientService;
   activeUserId: WritableSignal<string | null>;
 } {
+  // Stopping a projection removes its listeners; a fake that never needed `off` gets one.
+  if (!('off' in client)) Object.assign(client, { off: () => {} });
   const activeUserId = signal<string | null>(null);
   TestBed.configureTestingModule({
     providers: [
@@ -227,18 +229,12 @@ function provideRooms(
   return { svc, matrix, activeUserId };
 }
 
-// A projection left running keeps real timers (the coalescing window, a call's expiry) that
-// fire inside a later test and, when that test has fake timers installed, add to its count.
+// A projection left running keeps a real coalescing timer. When it fires inside a later test
+// that has fake timers installed, the rebuild arms a fake call-expiry timer that test counts.
 const running: { unsubscribe(): void }[] = [];
 
 afterEach(() => {
-  for (const projection of running.splice(0)) {
-    try {
-      projection.unsubscribe();
-    } catch {
-      // Most fake clients have no `off`, so removing listeners throws; the timers are gone.
-    }
-  }
+  for (const projection of running.splice(0)) projection.unsubscribe();
   vi.useRealTimers();
 });
 
@@ -3027,6 +3023,7 @@ describe('RoomLibraryService typing, per room', () => {
     // announces themselves.
     ngMocks.stubMember(matrix, 'accountIds', signal(['@me:hs']).asReadonly());
     const lifetime = svc.runProjection().subscribe();
+    running.push(lifetime);
 
     /**
      * Flip a member's typing flag and fire the event the SDK would.
