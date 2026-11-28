@@ -46,8 +46,9 @@ log.txt
 /electron/native/windows-hello/build/
 /electron/build/windows-hello.node
 
-# Rust build output of the native crypto crate
+# Rust build output of the native crypto crate, and the XCFramework build-ios.sh packs
 /native/crypto/target/
+/native/crypto/dist/
 
 # Node. Unanchored on purpose: pnpm and Vite create nested package dirs — `vitest` writes a
 # cache into `libs/<lib>/node_modules/.vite/`, and an anchored `/node_modules` left those
