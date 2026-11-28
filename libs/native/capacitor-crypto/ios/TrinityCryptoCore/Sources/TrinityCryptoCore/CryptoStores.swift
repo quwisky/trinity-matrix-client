@@ -92,9 +92,8 @@ public enum CryptoStores {
                     }
                 }
             }
-            if let left = try? FileManager.default.contentsOfDirectory(atPath: user.path), left.isEmpty {
-                try? FileManager.default.removeItem(at: user)
-            }
+            // rmdir, not removeItem: it refuses a directory an `init` has just filled.
+            _ = rmdir(user.path)
         }
         return swept
     }

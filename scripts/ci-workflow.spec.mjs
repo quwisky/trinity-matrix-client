@@ -1019,7 +1019,7 @@ describe('iOS nightly E2E workflow', () => {
       TRINITY_E2E_HOMESERVER_RUNTIME: 'native',
     });
     expect(ios.jobs.ios['runs-on']).toBe('macos-26');
-    expect(ios.jobs.ios['timeout-minutes']).toBe(100);
+    expect(ios.jobs.ios['timeout-minutes']).toBe(115);
     const mobile = steps.find((step) => step.id === 'mobile');
     expect(mobile.run).toContain('pnpm e2e:mobile:ios');
     // Above the suite's own 80-minute limit, so that fires first and names the suite.
@@ -1139,6 +1139,9 @@ describe('TestFlight upload workflow', () => {
     expect(JSON.stringify(build())).not.toContain('secrets.');
     expect(upload().environment).toBe('release-mobile');
     expect(upload().needs).toEqual(['renderer', 'native-crypto']);
+    expect(
+      upload().steps.find(({ name }) => name === 'Archive').env,
+    ).toMatchObject({ TRINITY_NATIVE_CRYPTO: '1' });
     expect(upload()['runs-on']).toBe('macos-26');
     expect(permissions).toEqual({ contents: 'read' });
     expect(concurrency['cancel-in-progress']).toBe(false);

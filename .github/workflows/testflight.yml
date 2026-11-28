@@ -270,6 +270,8 @@ jobs:
       # requires.
       - name: Archive
         env:
+          # Said here so nothing inherited can switch the crate off in an uploaded build.
+          TRINITY_NATIVE_CRYPTO: '1'
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
