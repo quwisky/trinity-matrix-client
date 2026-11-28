@@ -283,6 +283,11 @@ jobs:
         working-directory: native/crypto
       - run: cargo test --locked --all-features
         working-directory: native/crypto
+      # Again in the release profile the Android libraries ship with (fat LTO, opt-level "s"),
+      # on the host: nothing else runs that profile's code; the arm64 library itself runs only
+      # on a real device.
+      - run: cargo test --locked --release --all-features
+        working-directory: native/crypto
       - run: pnpm nx run scripts:native-crypto-interop
       - run: pnpm nx run scripts:native-crypto-sdk
 
@@ -817,8 +822,8 @@ jobs:
   # E2E cannot substitute for native Back, process relaunch, Android TLS policy, or the
   # packaged application itself. See e2e/README.md.
   #
-  # The native crypto crate's Android libraries (libtrinity_crypto.so for the four ABIs the app
-  # ships), which every Android build packages by default. Built once per run and handed to
+  # The native crypto crate's Android libraries (libtrinity_crypto.so for arm64-v8a, which a
+  # release ships, and x86_64 for the emulators), which every Android build packages by default. Built once per run and handed to
   # the Android jobs as an artifact, so they need no Rust; restored from a cache keyed on the
   # crate's sources, toolchain and NDK when the crate is unchanged. The toolchain, cargo-ndk
   # and NDK versions are pinned here and in the developer docs (platforms/android.md).

@@ -1515,6 +1515,8 @@ describe('native crypto job', () => {
       'cargo fmt --check',
       'cargo clippy --locked --all-targets --all-features -- -D warnings',
       'cargo test --locked --all-features',
+      // The profile the Android libraries ship with, which nothing else runs.
+      'cargo test --locked --release --all-features',
       'pnpm nx run scripts:native-crypto-interop',
       'pnpm nx run scripts:native-crypto-sdk',
     ]);
