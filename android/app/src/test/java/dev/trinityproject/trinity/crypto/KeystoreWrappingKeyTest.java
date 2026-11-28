@@ -172,7 +172,7 @@ public class KeystoreWrappingKeyTest {
         keystore.keys.put(KeystoreWrappingKey.PREFIX + ".dead.beef", FakeKeystore.aes());
 
         String keep = MachineExecutors.key("@a:example.org", "A");
-        assertTrue(CryptoStores.sweep(root(), Collections.singleton(keep), false, new MachineExecutors(1, 1)));
+        assertTrue(CryptoStores.sweep(root(), Collections.singleton(keep), false, new MachineExecutors(1, 1), new TestDisk()));
         keys(keystore).deleteOrphanKeys(root(), Collections.singleton(keep), new MachineExecutors(1, 1), WAIT_MS);
         assertFalse(orphan.exists());
         assertEquals(Collections.singleton(KeystoreWrappingKey.alias(kept)), keystore.keys.keySet());
@@ -188,8 +188,8 @@ public class KeystoreWrappingKeyTest {
             keys(keystore).getOrCreate(store, CryptoStores.associatedData("@x", store.getName()));
         }
         // Their folders cannot be seen right now (a stat fails, or another process moved them).
-        CryptoStores.delete(kept);
-        CryptoStores.delete(open);
+        CryptoStores.delete(kept, new TestDisk());
+        CryptoStores.delete(open, new TestDisk());
         TestDisk disk = new TestDisk();
         disk.failing.add(unseen);
         MachineExecutors executors = new MachineExecutors(1, 1);

@@ -181,6 +181,20 @@ public class StoreKeysTest {
     }
 
     @Test
+    public void sqliteFilesLeftWithoutTheirKeyMakeALostStoreNeverAFreshKey() throws Exception {
+        for (String leftover : new String[] { "-wal", "-journal", "-shm" }) {
+            File dir = CryptoStores.directory(folder.getRoot(), "@a:example.org", "D" + leftover);
+            assertTrue(dir.mkdirs());
+            assertTrue(new File(dir, CryptoStores.DATABASE_FILE + leftover).createNewFile());
+            FakeKeystore keystore = new FakeKeystore();
+            byte[] aad = CryptoStores.associatedData("@a:example.org", "D" + leftover);
+            assertThrows(StoreKeys.KeyUnavailable.class, () -> keys(keystore).getOrCreate(dir, aad));
+            assertEquals(StoreKeys.Status.LOST, keys(keystore).status(dir, aad));
+            assertEquals(0, keystore.generated.get());
+        }
+    }
+
+    @Test
     public void theAndroidAdapterMapsOnlyACauselessUnrecoverableKeyToLoss() throws Exception {
         FakeKeystore keystore = new FakeKeystore();
         File dir = store();
@@ -200,9 +214,9 @@ public class StoreKeysTest {
         keys(new FakeKeystore()).getOrCreate(dir, AAD);
         assertTrue(new File(dir, "nested").mkdir());
         assertTrue(new File(dir, CryptoStores.DATABASE_FILE).createNewFile());
-        CryptoStores.delete(dir);
+        CryptoStores.delete(dir, new TestDisk());
         assertFalse(dir.exists());
-        CryptoStores.delete(dir);
+        CryptoStores.delete(dir, new TestDisk());
     }
 
     private static int indexOf(byte[] haystack, byte[] needle) {

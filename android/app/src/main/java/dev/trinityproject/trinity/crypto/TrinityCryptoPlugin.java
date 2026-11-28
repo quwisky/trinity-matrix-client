@@ -108,8 +108,8 @@ public class TrinityCryptoPlugin extends Plugin {
                 try {
                     storeKeys.delete(directory, CLOSE_WAIT_MS);
                     deleted[0] = true;
-                } catch (IOException | java.security.GeneralSecurityException ignored) {
-                    // Reported below.
+                } catch (IOException | java.security.GeneralSecurityException | RuntimeException ignored) {
+                    // Reported below (a SecurityException from a file, a ProviderException from the Keystore).
                 } catch (InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
                 }
@@ -173,7 +173,7 @@ public class TrinityCryptoPlugin extends Plugin {
         }
         File root = CryptoStores.root(getContext().getNoBackupFilesDir());
         maintain(call, () -> {
-            if (!CryptoStores.sweep(root, keep, noSessions, EXECUTORS)) {
+            if (!CryptoStores.sweep(root, keep, noSessions, EXECUTORS, CryptoStores.ANDROID_DISK)) {
                 call.reject("a store could not be deleted", STORE_UNAVAILABLE);
                 return;
             }
@@ -305,6 +305,9 @@ public class TrinityCryptoPlugin extends Plugin {
                 break;
             case NOT_OPEN:
                 call.reject("the machine is not open", UNKNOWN_MACHINE);
+                break;
+            case DELETING:
+                call.reject("the store is being deleted", STORE_UNAVAILABLE);
                 break;
             default:
                 break;

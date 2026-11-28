@@ -77,7 +77,7 @@ final class StoreKeys {
             if (disk.exists(keyFile)) {
                 return unwrap(directory, read(keyFile), associatedData);
             }
-            if (disk.exists(new File(directory, CryptoStores.DATABASE_FILE))) {
+            if (databaseExists(directory)) {
                 throw new KeyUnavailable("the store exists without its key");
             }
             byte[] key = new byte[KEY_LENGTH];
@@ -99,7 +99,7 @@ final class StoreKeys {
         File keyFile = new File(directory, CryptoStores.KEY_FILE);
         try {
             if (!disk.exists(keyFile)) {
-                return disk.exists(new File(directory, CryptoStores.DATABASE_FILE)) ? Status.LOST : Status.ABSENT;
+                return databaseExists(directory) ? Status.LOST : Status.ABSENT;
             }
             Arrays.fill(unwrap(directory, read(keyFile), associatedData), (byte) 0);
             return Status.PRESENT;
@@ -110,11 +110,19 @@ final class StoreKeys {
         }
     }
 
+    /** Any of SQLite's files: a half-deleted store is a store, never one to give a fresh key. */
+    private boolean databaseExists(File directory) throws IOException {
+        for (String suffix : new String[] { "", "-wal", "-journal", "-shm" }) {
+            if (disk.exists(new File(directory, CryptoStores.DATABASE_FILE + suffix))) return true;
+        }
+        return false;
+    }
+
     /** Deletes the store's directory and wrapping key; nothing there is success. */
     void delete(File directory, long timeoutMs) throws IOException, GeneralSecurityException, InterruptedException {
         ReentrantLock lock = locked(timeoutMs);
         try {
-            CryptoStores.delete(directory);
+            CryptoStores.delete(directory, disk);
             wrappingKeys.delete(directory);
         } finally {
             lock.unlock();
@@ -129,7 +137,7 @@ final class StoreKeys {
         ReentrantLock lock = locked(timeoutMs);
         try {
             for (File store : CryptoStores.stores(root)) wrappingKeys.delete(store);
-            CryptoStores.delete(root);
+            CryptoStores.delete(root, disk);
             wrappingKeys.deleteOrphans(store -> false);
         } finally {
             lock.unlock();

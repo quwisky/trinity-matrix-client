@@ -43,7 +43,7 @@ public class CryptoStoresTest {
         MachineExecutors executors = new MachineExecutors(8, 8);
         executors.submit("@open:x", "D", true, () -> {});
 
-        assertTrue(CryptoStores.sweep(CryptoStores.root(noBackup), Set.of(MachineExecutors.key("@kept:x", "D")), false, executors));
+        assertTrue(CryptoStores.sweep(CryptoStores.root(noBackup), Set.of(MachineExecutors.key("@kept:x", "D")), false, executors, new TestDisk()));
 
         assertTrue(kept.isDirectory());
         assertTrue("a sign-in in progress keeps its store", open.isDirectory());
@@ -57,10 +57,35 @@ public class CryptoStoresTest {
         File only = store(noBackup, "@a:x", "D");
         MachineExecutors executors = new MachineExecutors(8, 8);
         // An unreadable session registry reads as empty: that must not erase every store.
-        assertFalse(CryptoStores.sweep(CryptoStores.root(noBackup), Set.of(), false, executors));
+        assertFalse(CryptoStores.sweep(CryptoStores.root(noBackup), Set.of(), false, executors, new TestDisk()));
         assertTrue(only.isDirectory());
-        assertTrue(CryptoStores.sweep(CryptoStores.root(noBackup), Set.of(), true, executors));
+        assertTrue(CryptoStores.sweep(CryptoStores.root(noBackup), Set.of(), true, executors, new TestDisk()));
         assertFalse(only.exists());
+        // Refused before looking at the disk: a listing that fails would show no stores.
+        assertFalse(CryptoStores.sweep(new File(noBackup, "missing"), Set.of(), false, executors, new TestDisk()));
+    }
+
+    @Test
+    public void aDeletionThatLeavesAnythingBehindFails() throws Exception {
+        File dir = store(folder.getRoot(), "@a:x", "D");
+        // A file that cannot be deleted (its directory is read-only) is reported, not ignored.
+        assertTrue(dir.setWritable(false));
+        try {
+            org.junit.Assert.assertThrows(java.io.IOException.class, () -> CryptoStores.delete(dir, new TestDisk()));
+        } finally {
+            assertTrue(dir.setWritable(true));
+        }
+        // So is one whose presence cannot be checked after a failed delete.
+        assertTrue(dir.setWritable(false));
+        TestDisk disk = new TestDisk();
+        disk.failing.add(new File(dir, CryptoStores.DATABASE_FILE));
+        try {
+            org.junit.Assert.assertThrows(java.io.IOException.class, () -> CryptoStores.delete(dir, disk));
+        } finally {
+            assertTrue(dir.setWritable(true));
+        }
+        CryptoStores.delete(dir, new TestDisk());
+        assertFalse(dir.exists());
     }
 
     private static File store(File noBackup, String userId, String deviceId) throws Exception {

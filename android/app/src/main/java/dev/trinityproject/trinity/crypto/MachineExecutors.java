@@ -24,7 +24,7 @@ final class MachineExecutors {
     static final int MAX_MACHINES = 16;
     private static final long IDLE_SECONDS = 60;
 
-    enum Submitted { OK, QUEUE_FULL, TOO_MANY_MACHINES, NOT_OPEN }
+    enum Submitted { OK, QUEUE_FULL, TOO_MANY_MACHINES, NOT_OPEN, DELETING }
 
     interface Close {
         void close(String userId, String deviceId);
@@ -43,6 +43,8 @@ final class MachineExecutors {
     }
 
     private final Map<String, Machine> machines = new HashMap<>();
+    /** Stores the sweep is deleting with no machine open: none may open until it is done. */
+    private final java.util.Set<String> sweeping = new java.util.HashSet<>();
     private final int capacity;
     private final int maxMachines;
 
@@ -66,6 +68,7 @@ final class MachineExecutors {
         Machine machine = machines.get(key);
         if (machine == null) {
             if (!opens) return Submitted.NOT_OPEN;
+            if (sweeping.contains(key)) return Submitted.DELETING;
             if (machines.size() >= maxMachines) return Submitted.TOO_MANY_MACHINES;
             machine = open(key, userId, deviceId);
         }
@@ -102,27 +105,32 @@ final class MachineExecutors {
 
     /**
      * Runs `task` (closing the machine and deleting its store) after the machine's earlier calls,
-     * then forgets the machine. With no machine open it runs on a thread opened for it, never
-     * under this monitor (it may wait on the Keystore), and an `init` meanwhile waits behind it.
-     * False when the task did not finish within `timeoutMs` (a call that never returns): it then
-     * still runs once that call does, and the machine stays.
+     * then forgets the machine once it has run, whether it worked or threw. With no machine open
+     * it runs on a thread opened for it, never under this monitor (it may wait on the Keystore),
+     * and an `init` meanwhile waits behind it. False when the task threw or did not finish within
+     * `timeoutMs` (a call that never returns): it then still runs once that call does.
      */
     boolean retire(String userId, String deviceId, Runnable task, long timeoutMs) throws InterruptedException {
         String key = key(userId, deviceId);
-        FutureTask<Void> retirement = new FutureTask<>(task, null);
-        Machine machine;
+        FutureTask<Void> retirement;
         synchronized (this) {
-            machine = machines.get(key);
+            Machine machine = machines.get(key);
             if (machine == null) machine = open(key, userId, deviceId);
+            Machine retired = machine;
+            retirement = new FutureTask<>(() -> {
+                try {
+                    task.run();
+                } finally {
+                    forget(key, retired);
+                }
+            }, null);
             try {
                 machine.executor.execute(retirement);
             } catch (RejectedExecutionException full) {
                 return false;
             }
         }
-        if (!finished(retirement, timeoutMs)) return false;
-        forget(key, machine);
-        return true;
+        return finished(retirement, timeoutMs);
     }
 
     /**
@@ -154,11 +162,22 @@ final class MachineExecutors {
         return closed;
     }
 
-    /** Runs `delete` for a store with no machine open, while no machine can open; false otherwise. */
-    synchronized boolean ifIdle(String key, Runnable delete) {
-        if (machines.containsKey(key)) return false;
-        delete.run();
-        return true;
+    /**
+     * Runs `delete` for a store with no machine open, while no machine can open; false otherwise.
+     * It runs outside this monitor, so a disk that hangs holds up no other machine's calls.
+     */
+    boolean ifIdle(String key, Runnable delete) {
+        synchronized (this) {
+            if (machines.containsKey(key) || !sweeping.add(key)) return false;
+        }
+        try {
+            delete.run();
+            return true;
+        } finally {
+            synchronized (this) {
+                sweeping.remove(key);
+            }
+        }
     }
 
     private synchronized void forget(String key, Machine machine) {

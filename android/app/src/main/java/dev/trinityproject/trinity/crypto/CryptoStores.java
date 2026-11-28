@@ -75,11 +75,11 @@ final class CryptoStores {
     /**
      * Deletes each store below `root` whose key (`<user hash>/<device hash>`) `keep` lacks and
      * `idle` lets go, then the user directories left empty. False when a deletion failed, and
-     * when `keep` is empty while stores exist without `noSessions`: an unreadable session
-     * registry reads as empty, and must not delete every store.
+     * when `keep` is empty without `noSessions`: an unreadable session registry reads as empty,
+     * and must not delete every store.
      */
-    static boolean sweep(File root, java.util.Set<String> keep, boolean noSessions, MachineExecutors idle) {
-        if (keep.isEmpty() && !noSessions && !stores(root).isEmpty()) return false;
+    static boolean sweep(File root, java.util.Set<String> keep, boolean noSessions, MachineExecutors idle, Disk disk) {
+        if (keep.isEmpty() && !noSessions) return false;
         boolean ok = true;
         File[] users = root.listFiles(File::isDirectory);
         if (users == null) return true;
@@ -91,7 +91,7 @@ final class CryptoStores {
                 boolean[] deleted = { true };
                 idle.ifIdle(key, () -> {
                     try {
-                        delete(device);
+                        delete(device, disk);
                     } catch (IOException error) {
                         deleted[0] = false;
                     }
@@ -120,19 +120,22 @@ final class CryptoStores {
         return ("trinity-crypto-store-key/v1/" + sha256(userId) + "/" + sha256(deviceId)).getBytes(StandardCharsets.UTF_8);
     }
 
-    /** Deletes a store directory and everything in it; nothing there is not an error. */
-    static void delete(File directory) throws IOException {
+    /**
+     * Deletes a store directory and everything in it; nothing there is not an error. Anything
+     * left, or that cannot be checked, is: only ENOENT shows a failed delete left nothing.
+     */
+    static void delete(File directory, Disk disk) throws IOException {
         File[] children = directory.listFiles();
         if (children != null) {
             for (File child : children) {
                 if (child.isDirectory()) {
-                    delete(child);
-                } else if (!child.delete() && child.exists()) {
+                    delete(child, disk);
+                } else if (!child.delete() && disk.exists(child)) {
                     throw new IOException("could not delete a store file");
                 }
             }
         }
-        if (!directory.delete() && directory.exists()) {
+        if (!directory.delete() && disk.exists(directory)) {
             throw new IOException("could not delete the store directory");
         }
     }

@@ -143,6 +143,53 @@ public class MachineExecutorsTest {
         assertTrue(after.await(5, TimeUnit.SECONDS));
     }
 
+    @Test
+    public void failedOrSlowDeletionsOfClosedMachinesNeverUseUpThePlaces() throws Exception {
+        MachineExecutors executors = new MachineExecutors(8, 16);
+        for (int i = 0; i < 20; i++) {
+            // A SecurityException from a file call, a ProviderException from the Keystore.
+            assertFalse(executors.retire("@n:x", "D" + i, () -> {
+                throw new SecurityException("denied");
+            }, 5000));
+        }
+        // A deletion that outlasts the wait is forgotten once it does finish.
+        CountDownLatch slow = new CountDownLatch(1);
+        assertFalse(executors.retire("@slow:x", "D", () -> await(slow), 50));
+        slow.countDown();
+        for (int i = 0; i < 100 && executors.isOpen(MachineExecutors.key("@slow:x", "D")); i++) Thread.sleep(20);
+        assertFalse(executors.isOpen(MachineExecutors.key("@slow:x", "D")));
+        CountDownLatch ran = new CountDownLatch(1);
+        assertEquals(MachineExecutors.Submitted.OK, executors.submit("@a:x", "D", true, ran::countDown));
+        assertTrue(ran.await(5, TimeUnit.SECONDS));
+    }
+
+    @Test
+    public void aStuckSweepDeletionHoldsUpNoSubmitAndKeepsItsStoreFromOpening() throws Exception {
+        MachineExecutors executors = new MachineExecutors(8, 8);
+        String key = MachineExecutors.key("@n:x", "D");
+        CountDownLatch deleting = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        boolean[] swept = { false };
+        Thread sweeping = new Thread(() -> swept[0] = executors.ifIdle(key, () -> {
+            deleting.countDown();
+            await(release);
+        }));
+        sweeping.start();
+        assertTrue(deleting.await(5, TimeUnit.SECONDS));
+        CountDownLatch other = new CountDownLatch(1);
+        Thread submitting = new Thread(() -> executors.submit("@b:x", "E", true, other::countDown));
+        submitting.start();
+        submitting.join(2000);
+        assertFalse("submit returned while the sweep is stuck", submitting.isAlive());
+        assertTrue(other.await(5, TimeUnit.SECONDS));
+        assertEquals(MachineExecutors.Submitted.DELETING, executors.submit("@n:x", "D", true, () -> {}));
+        assertFalse("one sweep at a time per store", executors.ifIdle(key, () -> {}));
+        release.countDown();
+        sweeping.join(5000);
+        assertTrue(swept[0]);
+        assertEquals(MachineExecutors.Submitted.OK, executors.submit("@n:x", "D", true, () -> {}));
+    }
+
     private static void await(CountDownLatch latch) {
         try {
             latch.await(5, TimeUnit.SECONDS);
