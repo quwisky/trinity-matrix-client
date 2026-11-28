@@ -58,6 +58,7 @@ describe('mobile smoke', () => {
     const native = process.env['TRINITY_NATIVE_CRYPTO'] !== '0';
     expect(await nativeCryptoBuild()).toBe(native);
     if (!native) return;
+    // Read here because `storedAccount` expects the OIDC fields a password account lacks.
     const account = await browser.execute(async (key: string) => {
       const { Preferences } = (
         window as unknown as {

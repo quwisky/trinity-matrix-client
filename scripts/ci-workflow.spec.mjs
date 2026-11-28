@@ -1792,7 +1792,9 @@ describe('Native crypto on Android', () => {
     expect(built.environment).toBeUndefined();
     expect(JSON.stringify(built)).not.toContain('secrets.');
     expect(built.steps[0].with.ref).toBe('${{ needs.renderer.outputs.sha }}');
-    expect(built.steps[1].run).toBe('native/crypto/build-ios.sh');
+    expect(built.steps[1].run).toBe(
+      '(cd native/crypto && rustup toolchain install)\nnative/crypto/build-ios.sh\n',
+    );
     expect(JSON.stringify(built)).not.toMatch(
       /actions\/cache|native-crypto-ios/,
     );

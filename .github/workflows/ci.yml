@@ -1317,7 +1317,7 @@ jobs:
         with:
           persist-credentials: false
       # From the cache when the crate, toolchain and Xcode are unchanged, else built: the steps
-      # the nightly iOS suite and TestFlight run too.
+      # the nightly iOS suite runs too.
       - uses: ./.github/actions/native-crypto-ios
       - run: ls -l "$FRAMEWORK"/*/libtrinity_crypto.a | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Link a Swift caller against each slice

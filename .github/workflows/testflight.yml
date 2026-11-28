@@ -105,7 +105,7 @@ jobs:
         env:
           TAG: ${{ steps.tag.outputs.tag }}
         run: |
-          if [ ! -f libs/native/capacitor-crypto/Package.swift ] || [ ! -f .github/actions/native-crypto-ios/action.yml ]; then
+          if [ ! -f libs/native/capacitor-crypto/Package.swift ] || [ ! -f native/crypto/build-ios.sh ]; then
             echo "::error::$TAG predates native crypto on iOS, which this workflow builds. Use a -next tag released after it merged."
             exit 1
           fi
@@ -136,8 +136,8 @@ jobs:
   # The native crypto crate as an XCFramework for the signing job, built here without a secret:
   # no Rust toolchain and no cargo build runs on the runner that holds the App Store Connect
   # key. Built from the commit the first job verified and never taken from a cache, so a
-  # release ships only what that commit compiles to (about 13 minutes). rustup installs the
-  # toolchain and targets native/crypto/rust-toolchain.toml pins.
+  # release ships only what that commit compiles to (about 13 minutes), with the toolchain and
+  # targets native/crypto/rust-toolchain.toml pins.
   native-crypto:
     name: Build the native crypto framework
     needs: [renderer]
@@ -151,7 +151,10 @@ jobs:
       - name: Build the XCFramework
         env:
           CARGO_INCREMENTAL: '0'
-        run: native/crypto/build-ios.sh
+        # rustup's install-on-first-use is deprecated: install what the file pins by name.
+        run: |
+          (cd native/crypto && rustup toolchain install)
+          native/crypto/build-ios.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: testflight-native-crypto
