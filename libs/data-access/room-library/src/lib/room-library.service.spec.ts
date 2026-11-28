@@ -204,6 +204,8 @@ function provideRooms(
   matrix: MatrixClientService;
   activeUserId: WritableSignal<string | null>;
 } {
+  // Stopping a projection removes its listeners; a fake that never needed `off` gets one.
+  if (!('off' in client)) Object.assign(client, { off: () => {} });
   const activeUserId = signal<string | null>(null);
   TestBed.configureTestingModule({
     providers: [
@@ -227,7 +229,14 @@ function provideRooms(
   return { svc, matrix, activeUserId };
 }
 
-afterEach(() => vi.useRealTimers());
+// A projection left running keeps a real coalescing timer. When it fires inside a later test
+// that has fake timers installed, the rebuild arms a fake call-expiry timer that test counts.
+const running: { unsubscribe(): void }[] = [];
+
+afterEach(() => {
+  for (const projection of running.splice(0)) projection.unsubscribe();
+  vi.useRealTimers();
+});
 
 // Synapse's v12 defaults with the private_chat preset.
 const SERVER_POWER_LEVELS = {
@@ -252,7 +261,7 @@ describe('RoomLibraryService', () => {
       on: () => {},
     };
     const { svc } = provideRooms(client);
-    svc.runProjection().subscribe();
+    running.push(svc.runProjection().subscribe());
     return svc;
   }
 
@@ -286,7 +295,7 @@ describe('RoomLibraryService', () => {
       on: () => {},
     };
     const { svc } = provideRooms(client);
-    svc.runProjection().subscribe();
+    running.push(svc.runProjection().subscribe());
 
     const byId = new Map(svc.rooms().map((r) => [r.id, r] as const));
     expect(byId.get('!dm:hs')?.directUserId).toBe('@bob:hs');
@@ -323,7 +332,7 @@ describe('RoomLibraryService', () => {
       on: () => {},
     };
     const { svc } = provideRooms(client);
-    svc.runProjection().subscribe();
+    running.push(svc.runProjection().subscribe());
 
     const byId = new Map(svc.rooms().map((r) => [r.id, r] as const));
     expect(byId.get('!dm:hs')?.avatarMxc).toBe('mxc://hs/bob');
@@ -362,7 +371,7 @@ describe('RoomLibraryService', () => {
       },
     };
     const { svc } = provideRooms(client);
-    svc.runProjection().subscribe();
+    running.push(svc.runProjection().subscribe());
     expect(svc.rooms()[0].avatarMxc).toBeNull();
 
     // A member event for someone we have no DM with must NOT rebuild the whole list.
@@ -393,7 +402,7 @@ describe('RoomLibraryService', () => {
         },
       };
       const { svc } = provideRooms(client);
-      svc.runProjection().subscribe();
+      running.push(svc.runProjection().subscribe());
       const sync = async () => {
         handlers.get(ClientEvent.Sync)?.();
         await Promise.resolve(); // the rebuild is coalesced into a microtask
@@ -478,7 +487,7 @@ describe('RoomLibraryService', () => {
         off: vi.fn(),
       };
       const { svc } = provideRooms(client);
-      svc.runProjection().subscribe();
+      running.push(svc.runProjection().subscribe());
       const emit = (event: string, ...args: unknown[]) =>
         handlers.get(event)?.(...args);
       const room = (id: string) => rooms.find((r) => r.roomId === id);
@@ -676,7 +685,7 @@ describe('RoomLibraryService', () => {
       },
     };
     const { svc } = provideRooms(client);
-    svc.runProjection().subscribe();
+    running.push(svc.runProjection().subscribe());
     const preview = () => svc.rooms()[0].lastMessage;
     const pageIn = async () => {
       handlers.get(RoomEvent.Timeline)?.({}, room, true);
@@ -786,7 +795,7 @@ describe('RoomLibraryService', () => {
         off: () => {},
       };
       const { svc } = provideRooms(client);
-      svc.runProjection().subscribe();
+      running.push(svc.runProjection().subscribe());
       await windowEnds();
       expect(vi.getTimerCount()).toBe(1);
 
@@ -870,7 +879,7 @@ describe('RoomLibraryService', () => {
       const { svc, matrix } = provideRooms(client);
       ngMocks.stubMember(matrix, 'accountIds', signal(['@me:hs']).asReadonly());
       ngMocks.stubMember(matrix, 'clientFor', (() => client) as never);
-      svc.runProjection().subscribe();
+      running.push(svc.runProjection().subscribe());
       return { svc, client, setRoomAccountData, handlers };
     }
 
@@ -963,7 +972,7 @@ describe('RoomLibraryService', () => {
         on: () => {},
       };
       const { svc } = provideRooms(client);
-      svc.runProjection().subscribe();
+      running.push(svc.runProjection().subscribe());
 
       await firstValueFrom(svc.markRead('!r:hs'));
 
@@ -1011,7 +1020,7 @@ describe('RoomLibraryService', () => {
         'clientFor',
         ((id: string) => clients[id]) as never,
       );
-      svc.runProjection().subscribe();
+      running.push(svc.runProjection().subscribe());
 
       await firstValueFrom(svc.clearMarkedUnread('!r:hs'));
 
@@ -1066,7 +1075,7 @@ describe('RoomLibraryService', () => {
       };
       const { svc, matrix } = provideRooms(client);
       ngMocks.stubMember(matrix, 'clientFor', (() => null) as never);
-      svc.runProjection().subscribe();
+      running.push(svc.runProjection().subscribe());
 
       await expect(
         firstValueFrom(svc.setMarkedUnread('!r:hs', true, '@nobody:hs')),
@@ -1165,7 +1174,7 @@ describe('RoomLibraryService', () => {
         on: () => {},
       };
       const { svc } = provideRooms(client);
-      svc.runProjection().subscribe();
+      running.push(svc.runProjection().subscribe());
 
       await firstValueFrom(svc.markRead('!r:hs'));
 
@@ -1191,7 +1200,7 @@ describe('RoomLibraryService', () => {
         },
       };
       const { svc } = provideRooms(client);
-      svc.runProjection().subscribe();
+      running.push(svc.runProjection().subscribe());
       expect(svc.rooms()[0].markedUnread).toBe(false);
 
       room.getAccountData = (type: string) =>
@@ -1307,7 +1316,7 @@ describe('RoomLibraryService', () => {
         off: vi.fn(),
       };
       const { svc } = provideRooms(client);
-      svc.runProjection().subscribe();
+      running.push(svc.runProjection().subscribe());
       expect(svc.rooms().map((r) => r.id)).toEqual(['!a:hs', '!b:hs']);
 
       // The SDK files the reply into B's thread while it processes the sync response (the
@@ -1502,7 +1511,7 @@ describe('RoomLibraryService', () => {
     };
     const { svc, matrix, activeUserId } = provideRooms(clientA);
     activeUserId.set('@a:hs');
-    svc.runProjection().subscribe(); // wired to account A
+    running.push(svc.runProjection().subscribe()); // wired to account A
     TestBed.inject(ApplicationRef).tick(); // effect's first run: still A → no-op
     expect(svc.rooms().map((r) => r.id)).toEqual(['!a:hs']);
     clientA.off.mockClear();
@@ -1707,7 +1716,7 @@ describe('RoomLibraryService', () => {
       getCrypto: () => ({ isEncryptionEnabledInRoom }),
       on: () => {},
     });
-    svc.runProjection().subscribe();
+    running.push(svc.runProjection().subscribe());
     const room = (id: string) => svc.rooms().find((r) => r.id === id);
 
     expect(room('!c:hs')?.lastMessage).toBe('');
@@ -1745,7 +1754,7 @@ describe('RoomLibraryService', () => {
       }),
       on: () => {},
     });
-    svc.runProjection().subscribe();
+    running.push(svc.runProjection().subscribe());
     const initial = getRooms.mock.calls.length;
 
     // Answers land one at a time, each after the previous rebuild could have run.
@@ -1777,7 +1786,7 @@ describe('RoomLibraryService', () => {
       }),
       on: () => {},
     });
-    svc.runProjection().subscribe();
+    running.push(svc.runProjection().subscribe());
     const initial = getRooms.mock.calls.length;
 
     await vi.advanceTimersByTimeAsync(1600);
@@ -1806,7 +1815,7 @@ describe('RoomLibraryService', () => {
     };
     const { svc, matrix, activeUserId } = provideRooms(clientA);
     activeUserId.set('@a:hs');
-    svc.runProjection().subscribe();
+    running.push(svc.runProjection().subscribe());
     TestBed.inject(ApplicationRef).tick();
     const getRoomsB = vi.fn(() => []);
     ngMocks.stubMember(
@@ -1841,7 +1850,7 @@ describe('RoomLibraryService', () => {
       ],
       on: () => {},
     });
-    svc.runProjection().subscribe();
+    running.push(svc.runProjection().subscribe());
 
     expect(svc.rooms()[0]?.lastMessage).toBe('hello');
     expect(svc.rooms()[0]?.lastMessageMark).toBe('unencrypted');
@@ -1879,7 +1888,7 @@ describe('RoomLibraryService', () => {
       on: () => {},
     };
     const { svc } = provideRooms(client);
-    svc.runProjection().subscribe();
+    running.push(svc.runProjection().subscribe());
 
     await vi.waitFor(() =>
       expect(svc.rooms().find((r) => r.id === '!e:hs')?.encrypted).toBe(true),
@@ -1905,7 +1914,7 @@ describe('RoomLibraryService', () => {
       getCrypto: () => ({ isEncryptionEnabledInRoom }),
       on: () => {},
     });
-    svc.runProjection().subscribe();
+    running.push(svc.runProjection().subscribe());
     const builds = getRooms.mock.calls.length;
 
     await vi.waitFor(() =>
@@ -1939,7 +1948,7 @@ describe('RoomLibraryService', () => {
         }),
         on: () => {},
       });
-      svc.runProjection().subscribe();
+      running.push(svc.runProjection().subscribe());
       const initial = getRooms.mock.calls.length;
       await vi.advanceTimersByTimeAsync(100);
       expect(
@@ -2015,12 +2024,12 @@ describe('RoomLibraryService', () => {
     const clientB = makeClient([fakeRoom({ roomId: '!b:hs', name: 'B' })]);
     const { svc, matrix } = provideRooms(clientA);
 
-    svc.runProjection().subscribe();
+    running.push(svc.runProjection().subscribe());
     expect(svc.rooms().map((r) => r.id)).toEqual(['!a:hs']);
 
     // Simulate logout→login: MatrixClientService swaps in a fresh client.
     ngMocks.stubMember(matrix, 'instance', asClient(clientB));
-    svc.runProjection().subscribe();
+    running.push(svc.runProjection().subscribe());
 
     expect(svc.rooms().map((r) => r.id)).toEqual(['!b:hs']); // not frozen on A
     expect(clientA.off).toHaveBeenCalled(); // old listeners detached
@@ -2042,7 +2051,7 @@ describe('RoomLibraryService', () => {
       off: vi.fn(),
     };
     const { svc } = provideRooms(client);
-    svc.runProjection().subscribe();
+    running.push(svc.runProjection().subscribe());
     expect(svc.rooms()[0]?.unreadCount).toBe(2);
 
     unread.count = 9; // e.g. a new message arrives
@@ -2070,7 +2079,7 @@ describe('RoomLibraryService', () => {
       off: vi.fn(),
     };
     const { svc } = provideRooms(client);
-    svc.runProjection().subscribe();
+    running.push(svc.runProjection().subscribe());
     expect(svc.rooms()[0]?.unreadCount).toBe(0);
 
     // The count only settles once the ciphertext decrypts, which fires Decrypted
@@ -2109,7 +2118,7 @@ describe('RoomLibraryService', () => {
         off: vi.fn(),
       };
       const { svc } = provideRooms(client);
-      svc.runProjection().subscribe();
+      running.push(svc.runProjection().subscribe());
       const decrypt = async (
         id: string,
         thread?: { threadRootId: string; isThreadRoot: boolean },
@@ -2184,7 +2193,7 @@ describe('RoomLibraryService', () => {
       off: vi.fn(),
     };
     const { svc } = provideRooms(client);
-    svc.runProjection().subscribe();
+    running.push(svc.runProjection().subscribe());
     await vi.waitFor(() =>
       expect(svc.rooms()[0]?.lastMessage).toBe('* refused text'),
     );
@@ -2207,7 +2216,7 @@ describe('RoomLibraryService', () => {
       off: vi.fn(),
     };
     const { svc } = provideRooms(client);
-    svc.runProjection().subscribe();
+    running.push(svc.runProjection().subscribe());
     expect(svc.rooms()[0]?.unreadCount).toBe(2);
 
     currentRooms = [
@@ -2232,9 +2241,9 @@ describe('RoomLibraryService', () => {
     };
     const { svc } = provideRooms(client);
 
-    svc.runProjection().subscribe();
+    running.push(svc.runProjection().subscribe());
     const wiredCalls = client.on.mock.calls.length;
-    svc.runProjection().subscribe();
+    running.push(svc.runProjection().subscribe());
 
     expect(client.on.mock.calls.length).toBe(wiredCalls); // no double-wiring
   });
@@ -2685,7 +2694,7 @@ describe('RoomLibraryService directRoomIds', () => {
       off: vi.fn(),
     };
     const { svc } = provideRooms(client);
-    svc.runProjection().subscribe();
+    running.push(svc.runProjection().subscribe());
     return svc;
   }
 
@@ -2730,7 +2739,7 @@ describe('RoomLibraryService setFavourite', () => {
       off: vi.fn(),
     };
     const { svc } = provideRooms(client);
-    svc.runProjection().subscribe();
+    running.push(svc.runProjection().subscribe());
     return {
       svc,
       setRoomTag,
@@ -3014,6 +3023,7 @@ describe('RoomLibraryService typing, per room', () => {
     // announces themselves.
     ngMocks.stubMember(matrix, 'accountIds', signal(['@me:hs']).asReadonly());
     const lifetime = svc.runProjection().subscribe();
+    running.push(lifetime);
 
     /**
      * Flip a member's typing flag and fire the event the SDK would.
