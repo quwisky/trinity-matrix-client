@@ -395,6 +395,10 @@ export class CallQueue {
             `native crypto ${request.method}: the bridge ${what}${detail}`,
             kind,
             debug ? { cause } : undefined,
+            // The code only, like the crate's: the bridge's message is never repeated.
+            typeof cause === 'object' && cause !== null && 'code' in cause
+              ? safeCode(cause.code, 'BridgeFailed')
+              : undefined,
           ),
         );
       }

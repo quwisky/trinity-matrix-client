@@ -531,6 +531,30 @@ describe('CallQueue', () => {
     },
   );
 
+  it('carries the code of a bridge that rejects with one, and only the code', async () => {
+    const failing = () =>
+      Promise.reject(
+        Object.assign(new Error('key for {"secret":1} unavailable'), {
+          code: 'KeyUnavailable',
+        }),
+      );
+    const queue = new CallQueue({ call: failing, callBatch: failing });
+    const reason = (await call(queue, 'init', 'secret').catch(
+      (caught: unknown) => caught,
+    )) as NativeBridgeError;
+    expect(reason).toBeInstanceOf(NativeBridgeError);
+    expect(reason.code).toBe('KeyUnavailable');
+    expect(reason.message).not.toMatch(/secret/);
+
+    const odd = () =>
+      Promise.reject(Object.assign(new Error('x'), { code: 'not a code {}' }));
+    const other = new CallQueue({ call: odd, callBatch: odd });
+    const replaced = (await call(other, 'trackedUsers').catch(
+      (caught: unknown) => caught,
+    )) as NativeBridgeError;
+    expect(replaced.code).toBe('BridgeFailed');
+  });
+
   it.each([...QUIET_METHODS].filter((method) => method !== 'init'))(
     'lets go of the parameters of %s once the batch is with the bridge',
     async (method) => {

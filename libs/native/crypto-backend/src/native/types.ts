@@ -114,12 +114,16 @@ export class NativeCryptoError extends Error {
 /** Why a bridge-level failure happened; its text never carries the bridge's own words. */
 export type NativeBridgeFailure = 'failed' | 'timedOut' | 'malformed';
 
-/** The bridge failed, timed out or answered something that is not an answer. */
+/**
+ * The bridge failed, timed out or answered something that is not an answer. `code` is the
+ * bridge's own error code when it rejected with one (a plugin's `KeyUnavailable`, say).
+ */
 export class NativeBridgeError extends Error {
   public constructor(
     message: string,
     public readonly kind: NativeBridgeFailure = 'failed',
     options?: ErrorOptions,
+    public readonly code?: string,
   ) {
     super(message, options);
     this.name = 'NativeBridgeError';
