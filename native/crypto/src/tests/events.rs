@@ -160,6 +160,8 @@ fn events_from_concurrent_calls_are_neither_lost_nor_repeated() {
     let unique: BTreeSet<_> = seen.iter().cloned().collect();
     assert_eq!(unique.len(), seen.len(), "no event twice: {seen:?}");
     assert!(unique.is_subset(&expected), "{seen:?}");
+    // A full queue drops only what comes after it, so it always hands over a full queue's worth.
+    assert!(seen.len() >= CAPACITY.min(expected.len()), "{seen:?}");
     assert_eq!(
         seen.len() as u64 + dropped,
         expected.len() as u64,
