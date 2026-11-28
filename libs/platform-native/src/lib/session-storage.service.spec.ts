@@ -1020,7 +1020,11 @@ describe('SessionStorageService', () => {
       expect(cleared.find((a) => a.userId === '@carol:hs')?.cryptoPrefix).toBe(
         'trinity-crypto:@carol:hs:DEVC',
       );
-      expect(prefs.get('matrix.accounts')).toBeUndefined();
+      // Written empty, not removed: a missing value is what an unreadable file reads as.
+      expect(JSON.parse(prefs.get('matrix.accounts') ?? '')).toEqual({
+        activeUserId: null,
+        accounts: [],
+      });
       expect(secure.store.get('matrix.accessToken:@alice:hs')).toBeUndefined();
       expect(secure.store.get('matrix.refreshToken:@carol:hs')).toBeUndefined();
       // The straggler wrote nothing: updateTokensInternal bails when the record is gone.
@@ -1736,7 +1740,7 @@ describe('SessionStorageService', () => {
 
     await firstValueFrom(svc.clear());
 
-    expect(prefs.get('matrix.accounts')).toBeUndefined();
+    expect(JSON.parse(prefs.get('matrix.accounts') ?? '').accounts).toEqual([]);
     expect(secure.store.get('matrix.accessToken:@alice:hs')).toBeUndefined();
     expect(secure.store.get('matrix.accessToken:@bob:other')).toBeUndefined();
     expect(await firstValueFrom(svc.load())).toBeNull();
@@ -1761,8 +1765,8 @@ describe('SessionStorageService', () => {
 
     await firstValueFrom(svc.clear());
 
-    // Registry + per-account tokens gone…
-    expect(prefs.get('matrix.accounts')).toBeUndefined();
+    // Registry emptied + per-account tokens gone…
+    expect(JSON.parse(prefs.get('matrix.accounts') ?? '').accounts).toEqual([]);
     expect(secure.store.get('matrix.accessToken:@alice:hs')).toBeUndefined();
     expect(secure.store.get('matrix.accessToken:@bob:other')).toBeUndefined();
     // …AND the legacy residue, so the next fresh start can't re-migrate and
@@ -2332,12 +2336,45 @@ describe('SessionStorageService', () => {
 
       await firstValueFrom(svc.sweepOrphanedCryptoStores());
 
-      expect(sweep).toHaveBeenCalledWith([
-        expect.objectContaining({
-          userId: ALICE.userId,
-          deviceId: ALICE.deviceId,
-        }),
-      ]);
+      expect(sweep).toHaveBeenCalledWith(
+        [
+          expect.objectContaining({
+            userId: ALICE.userId,
+            deviceId: ALICE.deviceId,
+          }),
+        ],
+        false,
+      );
+    });
+
+    it('never sweeps native stores when no saved session list was read', async () => {
+      // Android loads an unreadable or corrupt preferences file as empty, without an error:
+      // that must not read as "no sessions" and delete every native store.
+      const { svc } = setup({ nativeBridge: true, nativeCrypto: true });
+      const sweep = vi.fn(async () => undefined);
+      vi.mocked(nativeCryptoHost).mockResolvedValue({
+        sweep,
+      } as unknown as Awaited<ReturnType<typeof nativeCryptoHost>>);
+      stubIndexedDbWith([]);
+
+      await firstValueFrom(svc.sweepOrphanedCryptoStores());
+
+      expect(sweep).not.toHaveBeenCalled();
+    });
+
+    it('sweeps every native store only after reading a saved, empty session list', async () => {
+      const { svc } = setup({ nativeBridge: true, nativeCrypto: true });
+      await firstValueFrom(save(svc, ALICE));
+      await firstValueFrom(svc.clear());
+      const sweep = vi.fn(async () => undefined);
+      vi.mocked(nativeCryptoHost).mockResolvedValue({
+        sweep,
+      } as unknown as Awaited<ReturnType<typeof nativeCryptoHost>>);
+      stubIndexedDbWith([]);
+
+      await firstValueFrom(svc.sweepOrphanedCryptoStores());
+
+      expect(sweep).toHaveBeenCalledWith([], true);
     });
 
     it('deletes a crypto store no signed-in account owns (a pre-fix orphan)', async () => {

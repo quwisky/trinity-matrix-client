@@ -13,7 +13,9 @@ import type { AccountRecord } from './session-storage.service';
  * off-browser. The native part spares any store whose machine is open (a sign-in in progress).
  */
 export async function sweepOrphans(
-  readRegistry: () => Promise<{ readonly accounts: readonly AccountRecord[] }>,
+  readRegistry: () => Promise<{
+    readonly accounts: readonly AccountRecord[];
+  } | null>,
   serialize: (write: () => Promise<void>) => Promise<void>,
   storeKeys: CryptoStoreKeyService,
   host: typeof nativeCryptoHost,
@@ -22,11 +24,16 @@ export async function sweepOrphans(
   syncStoreIndexedDbName: typeof matrix.syncStoreIndexedDbName,
   isSyncStoreDbName: typeof matrix.isSyncStoreDbName,
 ): Promise<void> {
-  const [{ accounts }, native] = await Promise.all([
+  const [registry, native] = await Promise.all([
     readRegistry(),
     host().catch(() => null),
   ]);
-  await native?.sweep(accounts).catch(() => undefined);
+  const accounts = registry?.accounts ?? [];
+  // Only a stored list may delete native stores: no list is a fresh install or an unreadable
+  // file, and a fresh install has nothing to sweep.
+  if (registry) {
+    await native?.sweep(accounts, accounts.length === 0).catch(() => undefined);
+  }
   const idb = globalThis.indexedDB;
   if (typeof idb === 'undefined' || typeof idb.databases !== 'function') {
     return;
@@ -63,9 +70,9 @@ export async function sweepOrphans(
     // Serialized and re-reading the registry, so a sign-in that binds one of these prefixes
     // meanwhile keeps the key it just created.
     await serialize(async () => {
-      const registry = await readRegistry();
+      const current = (await readRegistry())?.accounts ?? [];
       for (const prefix of orphanedStores) {
-        if (!registry.accounts.some((a) => a.cryptoPrefix === prefix)) {
+        if (!current.some((a) => a.cryptoPrefix === prefix)) {
           await storeKeys.remove(prefix).catch(() => undefined);
         }
       }

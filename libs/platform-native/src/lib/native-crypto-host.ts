@@ -18,8 +18,8 @@ interface TrinityCryptoPlugin {
   keyStatus(
     options: Machine,
   ): Promise<{ status: 'present' | 'absent' | 'lost' | 'unavailable' }>;
-  /** `keep` is a JSON array of `[userId, deviceId]`. */
-  sweep(options: { keep: string }): Promise<void>;
+  /** `keep` is a JSON array of `[userId, deviceId]`; an empty one deletes only with `noSessions`. */
+  sweep(options: { keep: string; noSessions: boolean }): Promise<void>;
   wipeAll(): Promise<void>;
 }
 
@@ -81,11 +81,12 @@ export async function connect(): Promise<NativeCryptoHost | null> {
           setTimeout(done, KEY_STATUS_BUDGET_MS, false),
         ),
       ]),
-    sweep: (keep) =>
+    sweep: (keep, noSessions) =>
       plugin.sweep({
         keep: JSON.stringify(
           keep.map(({ userId, deviceId }) => [userId, deviceId]),
         ),
+        noSessions,
       }),
     wipeAll: () =>
       Promise.race([

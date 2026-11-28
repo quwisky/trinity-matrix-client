@@ -465,7 +465,7 @@ export class SessionStorageService {
     return defer(() =>
       import('./crypto-store-sweep').then(({ sweepOrphans }) =>
         sweepOrphans(
-          () => this.readRegistry(),
+          () => this.storedRegistry(),
           (write) => this.serialize(write),
           this.storeKeys,
           nativeCryptoHost,
@@ -798,7 +798,9 @@ export class SessionStorageService {
         }
       }
     }
-    await Preferences.remove({ key: ACCOUNTS_KEY });
+    // Written empty, not removed: Android reads an unreadable preferences file as missing
+    // values, so only a stored empty list may mean "no sessions" (the native store sweep).
+    await this.writeRegistry({ activeUserId: null, accounts: [] });
     // Retire any legacy single-slot residue too.
     await Preferences.remove({ key: LEGACY_SESSION_KEY });
     await this.secure.remove(LEGACY_TOKEN_KEY);
@@ -822,11 +824,19 @@ export class SessionStorageService {
    * so callers may mutate it safely.
    */
   private async readRegistry(): Promise<AccountRegistry> {
+    return (
+      (await this.storedRegistry()) ?? { activeUserId: null, accounts: [] }
+    );
+  }
+
+  /** The registry, or null when none is stored: a fresh install, or a file Android could not read. */
+  private async storedRegistry(): Promise<AccountRegistry | null> {
     const { value } = await Preferences.get({ key: ACCOUNTS_KEY });
     if (value) {
       return parseRegistry(value);
     }
-    return this.migrateLegacy();
+    const migrated = await this.migrateLegacy();
+    return migrated.accounts.length > 0 ? migrated : null;
   }
 
   /**

@@ -22,8 +22,11 @@ export interface NativeCryptoHost {
    * not answer within a few seconds.
    */
   keyLost(machine: Machine): Promise<boolean>;
-  /** Deletes the stores of no machine in `keep` that are not open; best-effort. */
-  sweep(keep: readonly Machine[]): Promise<void>;
+  /**
+   * Deletes the stores of no machine in `keep` that are not open; best-effort. An empty `keep`
+   * deletes only with `noSessions`: the caller read a saved, empty session list.
+   */
+  sweep(keep: readonly Machine[], noSessions: boolean): Promise<void>;
   /**
    * Deletes every native store and their Keystore keys, closing every machine first.
    * Resolves `failed` when that failed or did not finish in time; never rejects.
