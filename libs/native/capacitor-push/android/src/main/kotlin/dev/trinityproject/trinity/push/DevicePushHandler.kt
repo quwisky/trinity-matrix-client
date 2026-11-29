@@ -42,7 +42,12 @@ fun presentationFor(store: HandoffReader, accountId: String?): DevicePresentatio
 class DevicePushHandler(
     private val context: Context,
     private val handoff: HandoffReader = PushHandoffStore(context),
-    private val resolver: BoundedPushResolver = BoundedPushResolver(handoff, HttpMatrixApi(), TokenRefresher.fromContext(context)),
+    private val resolver: BoundedPushResolver = BoundedPushResolver(
+        handoff,
+        HttpMatrixApi(),
+        TokenRefresher.fromContext(context),
+        decryptor = NativePushDecryptor(context),
+    ),
 ) {
     fun handle(data: Map<String, String>, messageId: String?) {
         val compat = NotificationManagerCompat.from(context)

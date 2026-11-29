@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "cases": [
     {
       "name": "text message in a named room",
@@ -922,6 +922,100 @@
         "name": "Team",
         "direct": false,
         "encrypted": false
+      },
+      "stateRoomName": null,
+      "senderName": "Alice",
+      "expected": {
+        "title": "",
+        "subtitle": "",
+        "body": "New message"
+      }
+    },
+    {
+      "name": "decrypted text in an encrypted room shows the text",
+      "decrypted": true,
+      "event": {
+        "type": "m.room.message",
+        "sender": "@alice:hs",
+        "content": {
+          "msgtype": "m.text",
+          "body": "see you at 8"
+        }
+      },
+      "storedRoom": {
+        "name": "Team",
+        "direct": false,
+        "encrypted": true
+      },
+      "stateRoomName": null,
+      "senderName": "Alice",
+      "expected": {
+        "title": "Team",
+        "subtitle": "Alice",
+        "body": "see you at 8"
+      }
+    },
+    {
+      "name": "a decrypted image says what was sent",
+      "decrypted": true,
+      "event": {
+        "type": "m.room.message",
+        "sender": "@alice:hs",
+        "content": {
+          "msgtype": "m.image",
+          "body": "cat.png"
+        }
+      },
+      "storedRoom": {
+        "name": "Bob",
+        "direct": true,
+        "encrypted": true
+      },
+      "stateRoomName": null,
+      "senderName": "Bob",
+      "expected": {
+        "title": "Bob",
+        "subtitle": "",
+        "body": "sent an image"
+      }
+    },
+    {
+      "name": "a decrypted event of another type shows the generic body",
+      "decrypted": true,
+      "event": {
+        "type": "m.reaction",
+        "sender": "@alice:hs",
+        "content": {}
+      },
+      "storedRoom": {
+        "name": "Team",
+        "direct": false,
+        "encrypted": true
+      },
+      "stateRoomName": null,
+      "senderName": "Alice",
+      "expected": {
+        "title": "Team",
+        "subtitle": "Alice",
+        "body": "New message"
+      }
+    },
+    {
+      "name": "always hide: a decrypted event says only New message",
+      "mode": "always-hide",
+      "decrypted": true,
+      "event": {
+        "type": "m.room.message",
+        "sender": "@alice:hs",
+        "content": {
+          "msgtype": "m.text",
+          "body": "secret"
+        }
+      },
+      "storedRoom": {
+        "name": "Team",
+        "direct": false,
+        "encrypted": true
       },
       "stateRoomName": null,
       "senderName": "Alice",

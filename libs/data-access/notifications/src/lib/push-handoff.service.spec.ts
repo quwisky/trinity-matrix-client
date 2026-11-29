@@ -142,6 +142,9 @@ function setup(opts: { available?: boolean; clients?: FakeClient[] } = {}) {
   const refreshable = vi.fn((_userId: string): boolean => true);
   const adoptNativeTokens = vi.fn((): Observable<void> => of(void 0));
   const nativeOwned = vi.fn((_userId: string): boolean => false);
+  const nativeDevice = vi.fn(
+    (_userId: string): string | undefined => undefined,
+  );
   TestBed.configureTestingModule({
     providers: [
       PushHandoffService,
@@ -154,6 +157,7 @@ function setup(opts: { available?: boolean; clients?: FakeClient[] } = {}) {
         canRefreshAccessToken: refreshable,
         adoptNativeTokens,
         nativeOwned,
+        nativeDevice,
       }),
       { provide: PushHandoffBridge, useValue: bridge },
       { provide: NotificationSoundService, useValue: sound },
@@ -171,6 +175,7 @@ function setup(opts: { available?: boolean; clients?: FakeClient[] } = {}) {
     refreshable,
     adoptNativeTokens,
     nativeOwned,
+    nativeDevice,
   };
 }
 
@@ -326,6 +331,32 @@ describe('PushHandoffService', () => {
       sound: true,
       accessTokenExpiresAt: 1_800_000_000_000,
     });
+  });
+
+  it('writes the crypto device of an account on the native crypto backend', async () => {
+    const h = setup();
+    h.nativeDevice.mockReturnValue('DEVICE');
+    await start(h);
+
+    expect(h.nativeDevice).toHaveBeenCalledWith('@me:hs');
+    expect(h.bridge.setAccount).toHaveBeenCalledWith({
+      userId: '@me:hs',
+      homeserverUrl: 'https://hs.example',
+      accessToken: 'token-@me:hs',
+      sound: true,
+      cryptoDeviceId: 'DEVICE',
+    });
+  });
+
+  it('writes no crypto device for an account on the WASM backend', async () => {
+    const h = setup();
+    await start(h);
+
+    const written = h.bridge.setAccount.mock.calls.map((call) => call[0]);
+    expect(written.length).toBeGreaterThan(0);
+    for (const account of written) {
+      expect(account).not.toHaveProperty('cryptoDeviceId');
+    }
   });
 
   it('rewrites the account with the refreshed access token', async () => {

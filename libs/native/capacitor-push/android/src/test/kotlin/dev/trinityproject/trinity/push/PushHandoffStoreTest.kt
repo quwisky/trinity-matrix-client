@@ -117,6 +117,22 @@ class PushHandoffStoreTest {
 
         assertEquals(account, stored)
         assertNull(stored?.accessTokenExpiresAt)
+        assertNull(stored?.cryptoDeviceId)
+    }
+
+    @Test
+    fun theCryptoDeviceRoundTripsAndAnAccountWithoutOneStoresNoKey() {
+        val preferences = MemoryPreferences()
+        val crypto = FakeCrypto()
+        val store = handoffStore(preferences, crypto)
+        val native = account.copy(cryptoDeviceId = "DEVICE")
+
+        assertTrue(store.setAccount("@a:hs", native))
+        assertTrue(store.setAccount("@b:hs", account))
+
+        assertEquals(native, store.account("@a:hs"))
+        assertEquals(account, store.account("@b:hs"))
+        assertFalse(JSONObject(crypto.decrypt(preferences.values.getValue("account:@b:hs"))).has("cryptoDeviceId"))
     }
 
     @Test

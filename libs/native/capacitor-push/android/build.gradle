@@ -21,6 +21,8 @@ dependencies {
     // TrinityMessagingService extends the push plugin's FirebaseMessagingService subclass;
     // the plugin declares Firebase as `implementation`, so this module names it itself.
     implementation project(':capacitor-push-notifications')
+    // The crypto plugin's machines, to read an encrypted event's text (PushDecryptor).
+    implementation project(':trinity-capacitor-crypto')
     implementation "com.google.firebase:firebase-messaging:${rootProject.ext.firebaseMessagingVersion}"
     implementation "androidx.core:core:${rootProject.ext.androidxCoreVersion}"
     testImplementation "junit:junit:${rootProject.ext.junitVersion}"

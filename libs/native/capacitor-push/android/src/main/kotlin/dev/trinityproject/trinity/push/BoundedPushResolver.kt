@@ -23,9 +23,10 @@ class BoundedPushResolver(
     tokens: PushTokenRefreshing? = null,
     private val budgetMillis: Long = Deadline.BUDGET_MILLIS,
     private val wallClock: WallClock = WallClock.SYSTEM,
+    decryptor: PushDecryptor? = null,
 ) {
     private val store: HandoffReader = FaultTolerantReader(store)
-    private val resolver = PushResolver(this.store, api, wallClock, tokens)
+    private val resolver = PushResolver(this.store, api, wallClock, tokens, decryptor)
 
     fun resolve(data: Map<String, String>): PushOutcome {
         val deadline = Deadline(monotonicMillis() + budgetMillis, ::monotonicMillis)

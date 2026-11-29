@@ -90,7 +90,8 @@ interface HandoffBinding {
 /**
  * Keeps the native push handoff store current for every signed-in account, so the
  * closed-app renderers can fetch and title a notification without the app running.
- * Writes each account's homeserver URL, access token and sound choice, plus room names
+ * Writes each account's homeserver URL, access token, sound choice and, on the native crypto
+ * backend, its crypto device ID, plus room names
  * (DM names included), DM flags and encryption flags for rooms that changed. Active only where
  * {@link PushHandoffBridge.available}: native iOS and Android.
  *
@@ -377,12 +378,14 @@ export class PushHandoffService {
     const expiresAt = owned
       ? undefined
       : this.matrix.accessTokenExpiry(userId, token);
+    const cryptoDeviceId = this.matrix.nativeDevice(userId);
     const account: PushHandoffAccount = {
       userId,
       homeserverUrl: binding.client.getHomeserverUrl(),
       sound: this.sound.isOn(userId),
       ...(owned ? {} : { accessToken: token }),
       ...(expiresAt === undefined ? {} : { accessTokenExpiresAt: expiresAt }),
+      ...(cryptoDeviceId ? { cryptoDeviceId } : {}),
     };
     void this.schedule(() => this.bridge.setAccount(account)).catch(
       () => undefined,

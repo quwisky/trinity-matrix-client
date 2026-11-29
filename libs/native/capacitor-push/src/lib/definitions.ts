@@ -16,6 +16,11 @@ export interface PushHandoffAccount {
    * to a log.
    */
   readonly accessTokenExpiresAt?: number;
+  /**
+   * The Matrix device ID that names the account's native crypto store. Present only for an
+   * account on the native crypto backend: the Android renderer may then decrypt on that device.
+   */
+  readonly cryptoDeviceId?: string;
 }
 
 /**

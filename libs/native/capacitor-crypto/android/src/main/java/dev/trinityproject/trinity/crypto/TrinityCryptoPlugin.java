@@ -44,7 +44,8 @@ public class TrinityCryptoPlugin extends Plugin {
      */
     private static final Pattern INIT = Pattern.compile("\"method\"\\s*:\\s*\"init\"");
 
-    private static final MachineExecutors EXECUTORS = new MachineExecutors(
+    /** Process-wide, and shared with {@link PushDecryption}: one thread per machine, whoever calls. */
+    static final MachineExecutors EXECUTORS = new MachineExecutors(
         MachineExecutors.QUEUE_CAPACITY,
         MachineExecutors.MAX_MACHINES
     );
@@ -64,7 +65,11 @@ public class TrinityCryptoPlugin extends Plugin {
 
     @Override
     public void load() {
-        storeKeys = new StoreKeys(
+        storeKeys = storeKeys();
+    }
+
+    static StoreKeys storeKeys() {
+        return new StoreKeys(
             new KeystoreWrappingKey(new KeystoreWrappingKey.AndroidKeystore(), KeystoreWrappingKey.CONFIRM_DELAY_MS),
             new SecureRandom(),
             CryptoStores.ANDROID_DISK

@@ -94,6 +94,18 @@ final class StoreKeys {
         }
     }
 
+    /**
+     * The key of a store that is there, for a caller that must never make one: without the key
+     * file or the database it is refused, so neither a key nor (by `init`) a store is made.
+     */
+    byte[] existing(File directory, byte[] associatedData) throws KeyUnavailable, KeystoreUnreachable, IOException {
+        File keyFile = new File(directory, CryptoStores.KEY_FILE);
+        if (!disk.exists(keyFile) || !databaseExists(directory)) {
+            throw new KeyUnavailable("there is no store");
+        }
+        return unwrap(directory, read(keyFile), associatedData);
+    }
+
     /** Whether the store in `directory` can open: never makes or changes anything. */
     Status status(File directory, byte[] associatedData) {
         File keyFile = new File(directory, CryptoStores.KEY_FILE);

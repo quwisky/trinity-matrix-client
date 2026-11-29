@@ -29,9 +29,10 @@ object NotificationTextMode {
 
 /**
  * The push handoff store: per account its homeserver URL, access token (with its expiry,
- * when it has one) and sound choice, its room names and DM flags, and App lock's
- * Notification text; an OAuth account's token and expiry come from the token vault instead. Written by
- * PushHandoffPlugin, read by TrinityMessagingService while the app is closed.
+ * when it has one), sound choice and native crypto device ID (never a key), its room names
+ * and DM flags, and App lock's Notification text; an OAuth account's token and expiry come
+ * from the token vault instead. Written by PushHandoffPlugin, read by TrinityMessagingService
+ * while the app is closed.
  *
  * Every value is AES-256-GCM encrypted with a non-exportable Android Keystore key before it
  * reaches the private SharedPreferences file. Writes report failure as `false` and never
@@ -55,7 +56,8 @@ class PushHandoffStore internal constructor(
             .put("homeserverUrl", account.homeserverUrl)
             .put("accessToken", account.accessToken)
             .put("sound", account.sound)
-            .apply { account.accessTokenExpiresAt?.let { put("accessTokenExpiresAt", it) } },
+            .apply { account.accessTokenExpiresAt?.let { put("accessTokenExpiresAt", it) } }
+            .apply { account.cryptoDeviceId?.let { put("cryptoDeviceId", it) } },
     )
 
     /** Upserts the given rooms; rooms not listed keep their entries. */
@@ -105,6 +107,7 @@ class PushHandoffStore internal constructor(
             accessToken,
             json.optBoolean("sound", true),
             accessTokenExpiryFrom(json.opt("accessTokenExpiresAt")),
+            PushRenderRules.stringOrNull(json, "cryptoDeviceId"),
         ).overlaidBy(tokens.read(userId))
     }
 

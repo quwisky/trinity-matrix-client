@@ -33,7 +33,8 @@ final class PushRenderRulesTests: XCTestCase {
                 mode: try XCTUnwrap(
                     NotificationTextMode(rawValue: testCase["mode"] as? String ?? "show"),
                     "\(name): unknown mode"
-                )
+                ),
+                decrypted: testCase["decrypted"] as? Bool ?? false
             )
             XCTAssertEqual(
                 actual,

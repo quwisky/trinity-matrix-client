@@ -160,6 +160,20 @@ export async function sendFormattedMessage(
   return response['event_id'] as string;
 }
 
+/** One event as the homeserver stores it: still encrypted, if it was sent encrypted. */
+export async function roomEvent(
+  token: string,
+  roomId: string,
+  eventId: string,
+): Promise<Record<string, unknown>> {
+  return json(
+    await fetch(
+      `${HOMESERVER_HTTP}/_matrix/client/v3/rooms/${encodeURIComponent(roomId)}/event/${encodeURIComponent(eventId)}`,
+      { headers: { authorization: `Bearer ${token}` } },
+    ),
+  );
+}
+
 /** A client-server API call as the token's user; throws unless it succeeds. */
 async function clientRequest(
   token: string,

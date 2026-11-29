@@ -105,14 +105,23 @@ const STUB_ROTATED_ACCESS_TOKEN = 'e2e-stub-rotated-access';
 
 /**
  * A provider that spends its refresh token on receipt, and a homeserver that takes only the token
- * it rotated to and answers every event read with `text`. Plain HTTP on loopback: Android's native
- * code does not trust the run's Caddy CA, and reaches this port by ADB reverse (`run.mts`) under a
- * debug-only network security config. The Simulator shares the host's loopback.
+ * it rotated to and answers every event read with `event`: a text message with that body, or the
+ * event given. Plain HTTP on loopback: Android's native code does not trust the run's Caddy CA, and
+ * reaches this port by ADB reverse (`run.mts`) under a debug-only network security config. The
+ * Simulator shares the host's loopback.
  */
 export async function startPushStub(
-  text: string,
+  event: string | Readonly<Record<string, unknown>>,
   sender: string,
 ): Promise<PushStub> {
+  const served =
+    typeof event === 'string'
+      ? {
+          type: 'm.room.message',
+          sender: '@stub-sender:unknown.invalid',
+          content: { msgtype: 'm.text', body: event },
+        }
+      : event;
   const counts = { grants: 0, spentSends: 0, staleBearers: 0 };
   let refreshToken: string | null = STUB_REFRESH_TOKEN;
   const answer = (
@@ -149,11 +158,7 @@ export async function startPushStub(
       } else if (request.url?.includes('/state/m.room.member/')) {
         answer(response, 200, { displayname: sender });
       } else {
-        answer(response, 200, {
-          type: 'm.room.message',
-          sender: '@stub-sender:unknown.invalid',
-          content: { msgtype: 'm.text', body: text },
-        });
+        answer(response, 200, served);
       }
     });
   });
@@ -170,6 +175,26 @@ export async function startPushStub(
         server.closeAllConnections();
       }),
   };
+}
+
+/**
+ * Replace a signed-in password account's handoff entry with one that reads from `stub`, on the
+ * device whose native crypto store may decrypt. The entry cannot be read back, so the device ID
+ * the app mirrored is written again. Nothing writes the entry after sign-in but a token rotation
+ * or a sound-setting change, and this account has neither. Run in the WebView context.
+ */
+export async function storeStubPushAccount(
+  stub: PushStub,
+  userId: string,
+  cryptoDeviceId: string,
+): Promise<void> {
+  await pluginCall('PushHandoff', 'setAccount', {
+    userId,
+    homeserverUrl: stub.url,
+    accessToken: STUB_ROTATED_ACCESS_TOKEN,
+    sound: true,
+    cryptoDeviceId,
+  });
 }
 
 /**

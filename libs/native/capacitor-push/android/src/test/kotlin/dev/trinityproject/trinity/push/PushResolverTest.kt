@@ -505,4 +505,92 @@ class PushResolverTest {
         assertEquals(RenderedNotification("Trinity", "", "New message"), outcome.notification)
         assertTrue(api.remainingAtRoomName.isEmpty())
     }
+
+    private val onNative = alice.copy(cryptoDeviceId = "DEVICE")
+    private val encryptedTeam = mapOf(("@alice:hs" to "!r:hs") to HandoffRoom("Team", false))
+    private fun encrypted() = JSONObject()
+        .put("type", "m.room.encrypted")
+        .put("sender", "@carol:hs")
+        .put("content", JSONObject().put("algorithm", "m.megolm.v1.aes-sha2").put("ciphertext", "AwgA"))
+
+    /** Answers [payload] and records what it was asked. */
+    private class FakeDecryptor(private val payload: JSONObject?) : PushDecryptor {
+        val asked = mutableListOf<List<String>>()
+
+        override fun decrypt(accountId: String, deviceId: String, roomId: String, event: JSONObject, deadline: Deadline): JSONObject? {
+            asked += listOf(accountId, deviceId, roomId, event.getString("type"))
+            return payload
+        }
+    }
+
+    private fun resolveEncrypted(
+        decryptor: PushDecryptor?,
+        account: HandoffAccount = onNative,
+        mode: String = NotificationTextMode.SHOW,
+        event: JSONObject = encrypted(),
+    ): RenderedNotification {
+        val store = FakeStore(mapOf("@alice:hs" to account), encryptedTeam, mode)
+        val api = FakeApi(event = event, memberName = "Carol")
+        return post(PushResolver(store, api, decryptor = decryptor).resolve(push())).notification
+    }
+
+    @Test
+    fun anEncryptedEventTheDeviceCanReadShowsItsText() {
+        val decryptor = FakeDecryptor(message(body = "see you at 8"))
+
+        assertEquals(RenderedNotification("Team", "Carol", "see you at 8"), resolveEncrypted(decryptor))
+        assertEquals(listOf(listOf("@alice:hs", "DEVICE", "!r:hs", "m.room.encrypted")), decryptor.asked)
+    }
+
+    @Test
+    fun theSenderShownIsTheOuterEventsNotThePayloads() {
+        val store = FakeStore(mapOf("@alice:hs" to onNative), encryptedTeam)
+        val api = FakeApi(event = encrypted())
+        val decryptor = FakeDecryptor(message(sender = "@mallory:hs", body = "hi"))
+
+        val shown = post(PushResolver(store, api, decryptor = decryptor).resolve(push())).notification
+
+        assertEquals(RenderedNotification("Team", "@carol:hs", "hi"), shown)
+    }
+
+    @Test
+    fun anEventTheDeviceCannotReadStaysEncryptedMessage() {
+        assertEquals("Encrypted message", resolveEncrypted(FakeDecryptor(null)).body)
+        assertEquals("Encrypted message", resolveEncrypted(null).body)
+    }
+
+    @Test
+    fun anAccountWithoutACryptoDeviceIsNotDecrypted() {
+        val decryptor = FakeDecryptor(message())
+
+        assertEquals("Encrypted message", resolveEncrypted(decryptor, account = alice).body)
+        assertTrue(decryptor.asked.isEmpty())
+    }
+
+    @Test
+    fun alwaysHideDecryptsNothing() {
+        val decryptor = FakeDecryptor(message())
+
+        resolveEncrypted(decryptor, mode = NotificationTextMode.ALWAYS_HIDE)
+
+        assertTrue(decryptor.asked.isEmpty())
+    }
+
+    @Test
+    fun clearTextInAnEncryptedRoomIsStillHidden() {
+        val decryptor = FakeDecryptor(message())
+        val store = FakeStore(mapOf("@alice:hs" to onNative), encryptedTeam)
+
+        val shown = post(PushResolver(store, FakeApi(event = message()), decryptor = decryptor).resolve(push())).notification
+
+        assertEquals("New message", shown.body)
+        assertTrue(decryptor.asked.isEmpty())
+    }
+
+    @Test
+    fun aDecryptorThatThrowsShowsEncryptedMessage() {
+        val failing = PushDecryptor { _, _, _, _, _ -> throw IllegalStateException("boom") }
+
+        assertEquals("Encrypted message", resolveEncrypted(failing).body)
+    }
 }

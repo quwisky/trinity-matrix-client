@@ -6,12 +6,14 @@ import org.json.JSONObject
  * One account's credentials as the app stored them; never a refresh token.
  * [accessTokenExpiresAt] is when the token stops working (epoch ms), for an OAuth account
  * whose server gave it a lifetime; null when it does not expire on a schedule.
+ * [cryptoDeviceId] names the account's native crypto store; null for an account without one.
  */
 data class HandoffAccount(
     val homeserverUrl: String,
     val accessToken: String,
     val sound: Boolean,
     val accessTokenExpiresAt: Long? = null,
+    val cryptoDeviceId: String? = null,
 ) {
     /** Whether the token had expired at [nowMillis]. A token without an expiry never has. */
     fun tokenExpired(nowMillis: Long): Boolean = accessTokenExpiresAt != null && nowMillis >= accessTokenExpiresAt
@@ -121,6 +123,7 @@ class PushResolver(
     private val api: MatrixApi,
     private val wallClock: WallClock = WallClock.SYSTEM,
     private val tokens: PushTokenRefreshing? = null,
+    private val decryptor: PushDecryptor? = null,
     /** Monotonic milliseconds for the read budget. Last, so a trailing lambda still sets it. */
     private val clock: () -> Long = ::monotonicMillis,
 ) {
@@ -167,11 +170,12 @@ class PushResolver(
         val senderName = event
             ?.let { PushRenderRules.stringOrNull(it, "sender") }
             ?.let { api.memberDisplayName(account, roomId, it, deadline) }
+        val readable = event?.let { decrypted(it, account, accountId, roomId, deadline) }
         return PushOutcome.Post(
             accountId,
             roomId,
             eventId,
-            PushRenderRules.render(event, storedRoom, stateRoomName, senderName),
+            PushRenderRules.render(readable ?: event, storedRoom, stateRoomName, senderName, decrypted = readable != null),
             direct = storedRoom?.direct == true,
             sound = account.sound,
         )
@@ -188,6 +192,29 @@ class PushResolver(
             is TokenRefreshResult.Rotated -> account.with(answer.record)
             else -> null
         }
+    }
+
+    /**
+     * [event] with the type and content its sender encrypted, when the account's crypto device
+     * can read it; null otherwise, and under Always hide, which shows no text.
+     */
+    private fun decrypted(
+        event: JSONObject,
+        account: HandoffAccount,
+        accountId: String,
+        roomId: String,
+        deadline: Deadline,
+    ): JSONObject? {
+        if (decryptor == null || PushRenderRules.stringOrNull(event, "type") != "m.room.encrypted") return null
+        val deviceId = account.cryptoDeviceId ?: return null
+        if (store.notificationText() == NotificationTextMode.ALWAYS_HIDE) return null
+        val payload = try {
+            decryptor.decrypt(accountId, deviceId, roomId, event, deadline)
+        } catch (error: Exception) {
+            null
+        } ?: return null
+        // Who sent it stays the homeserver's word: the payload's own sender is not checked here.
+        return JSONObject(event.toString()).put("type", payload.opt("type")).put("content", payload.opt("content"))
     }
 
     /** The notification from what the store holds alone, without reading anything. */

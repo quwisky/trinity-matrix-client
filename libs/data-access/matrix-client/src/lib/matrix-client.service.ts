@@ -161,6 +161,8 @@ interface AccountClient {
   readonly cryptoStoreEncrypted: boolean;
   /** Names its native crypto store, where crypto is native. */
   readonly deviceId: string;
+  /** `deviceId` when the native crate created its crypto store (`MatrixSession.cryptoBackend`). */
+  readonly nativeDevice: string | undefined;
   /** The account's persistent sync store, retained so its IndexedDB can be closed. */
   readonly syncStore: IndexedDBStore | null;
   /** This account's coarse sync state (null until its first sync transition). */
@@ -458,6 +460,11 @@ export class MatrixClientService {
   /** Whether the account's refresh token lives in the native vault, so the push handoff holds no token. */
   nativeOwned(userId: string): boolean {
     return !!this.clients.get(userId)?.client.http.opts.tokenHost;
+  }
+
+  /** The device whose native crypto store the account's live client runs on; undefined on WASM. */
+  nativeDevice(userId: string): string | undefined {
+    return this.clients.get(userId)?.nativeDevice;
   }
 
   /**
@@ -1201,6 +1208,7 @@ export class MatrixClientService {
             cryptoPrefix: session.cryptoPrefix,
             cryptoStoreEncrypted: session.cryptoStoreKeyed === true,
             deviceId: session.deviceId,
+            nativeDevice: session.cryptoBackend && session.deviceId,
             syncStore: store,
             syncState,
             waitingCount,
