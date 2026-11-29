@@ -270,7 +270,7 @@ open for the life of the process. The push path still never calls `/sync`, `/key
 `/room_keys/` or `sendToDevice`: it gives the machine no sync data and sends none of its
 outgoing requests. A message whose room key arrived after the app was closed is therefore not
 readable from the push and shows "Encrypted message"; a to-device catch-up for that case is not
-built. So does a message of an account on WASM crypto (its store is in the WebView's IndexedDB),
+built. A message that decrypts with a red shield (a device its owner did not sign, a sender its session does not belong to) shows "Encrypted message" too: the app shows a warning there, and a notification has none. The machine's room key requests are switched off first, so a missing key asks nothing of the user's other devices. So does a message of an account on WASM crypto (its store is in the WebView's IndexedDB),
 a build without the library (`TRINITY_NATIVE_CRYPTO=0`), a store that is absent or being
 deleted, a store key that does not unwrap, and a decryption that does not finish in what
 is left of the 8 s budget. Nothing is decrypted under Always hide. Neither the key nor the
