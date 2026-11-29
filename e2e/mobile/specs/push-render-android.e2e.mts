@@ -594,8 +594,9 @@ describe('device-rendered push on Android', () => {
                 `new UiSelector().resourceId("android:id/message_text").textContains("${text}")`,
               ),
             ).toBeDisplayed({ wait: 30_000 });
-            // Back closes the notification shade.
-            await browser.pressKeyCode(4);
+            // Clearing closes the shade, and keeps the next round's notifications few enough
+            // that Android does not fold them into a group, which hides the text.
+            await uiSelector('new UiSelector().text("Clear all")').click();
             texts.push(text);
           }
           const syncs = stub.syncQueries();
