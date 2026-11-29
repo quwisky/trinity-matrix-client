@@ -183,6 +183,13 @@ public final class StoreKeys {
         }
     }
 
+    /// The key of the store in `directory`, or nil when the store or its key is not there or
+    /// cannot be read: never makes or changes anything.
+    public func existing(_ directory: URL) -> [UInt8]? {
+        guard (try? exists(directory)) == true else { return nil }
+        return try? read(Self.account(directory))
+    }
+
     /// Whether the store in `directory` can open: never makes or changes anything.
     public func status(_ directory: URL) -> Status {
         do {

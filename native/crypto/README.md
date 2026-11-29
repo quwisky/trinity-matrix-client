@@ -431,8 +431,9 @@ JSON string, so the caller can wipe its copy; the crate wipes the copies it make
 
 ## iOS
 
-The iOS plugin (`libs/native/capacitor-crypto`) calls this entry point and links this library,
-through the Swift package `Package.swift` in this directory.
+The iOS plugin and the notification extension call this entry point and link this library,
+both through `TrinityCryptoHost` in `libs/native/capacitor-crypto` and the Swift package
+`Package.swift` in this directory. They are the two holders of a shared store: `app` and `nse`.
 
 The C entry for a host without a JVM is `trinity_crypto_call_for_machine` (`src/host.rs`,
 declared in `include/TrinityCryptoFFI/trinity_crypto.h`):

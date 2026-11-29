@@ -1,4 +1,7 @@
 import Capacitor
+#if DEBUG
+import TrinityCryptoHost
+#endif
 import TrinityPush
 import UIKit
 import UserNotifications
@@ -414,7 +417,8 @@ public class PushHandoffPlugin: CAPPlugin, CAPBridgedPlugin {
     /// Debug builds only, for the installed-app e2e suite: renders `payload`, shaped like the
     /// gateway's APNs push, through the NotificationService extension's path (PushRender over
     /// this store and URLSessionMatrixPushAPI) and resolves what it would show. The Simulator
-    /// does not run the extension for `xcrun simctl push`, so the suite calls this instead.
+    /// does not run the extension for `xcrun simctl push`, so the suite calls this instead. An
+    /// encrypted event is read on the app's own machine, beside the crypto plugin's queue.
     /// A push the extension leaves alone resolves the gateway's own alert.
     @objc func renderProbe(_ call: CAPPluginCall) {
         guard let payload = call.getObject("payload") else {
@@ -427,7 +431,9 @@ public class PushHandoffPlugin: CAPPlugin, CAPBridgedPlugin {
             call.resolve(probe.result)
         }
         guard PushRenderRules.rendersMessage(store: store),
-              let render = PushRender(userInfo: userInfo, store: store, api: URLSessionMatrixPushAPI(), tokens: tokens)
+              let render = PushRender(
+                  userInfo: userInfo, store: store, api: URLSessionMatrixPushAPI(), tokens: tokens,
+                  decryptor: ProbeDecryptor())
         else {
             let aps = payload["aps"] as? JSObject
             let alert = aps?["alert"] as? JSObject
@@ -455,6 +461,18 @@ public class PushHandoffPlugin: CAPPlugin, CAPBridgedPlugin {
 }
 
 #if DEBUG
+/// The extension's decryptor, as the holder the crypto plugin opened the store with: the crate
+/// keeps one machine per device in a process.
+private struct ProbeDecryptor: PushDecryptor {
+    private static let reader = PushEventReader(holder: "app")
+
+    func read(accountId: String, deviceId: String, roomId: String, eventJson: String) async -> PushReading {
+        let reading = await Self.reader.read(
+            userId: accountId, deviceId: deviceId, roomId: roomId, eventJson: eventJson)
+        return PushReading(event: reading.event, missingKey: reading.missingKey)
+    }
+}
+
 /// What the render probe answers, after the same presentation step as the extension.
 private final class ProbeContent: PushTextContent {
     var title: String
