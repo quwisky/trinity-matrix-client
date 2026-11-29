@@ -587,7 +587,10 @@ describe('device-rendered push on Android', () => {
 
             await browser.execute('mobile: openNotifications');
             await expect(
-              uiSelector(`new UiSelector().textContains("${text}")`),
+              // Behind Home the app, which has no push registration here, posts one of its own too.
+              uiSelector(
+                `new UiSelector().textContains("${text}").instance(0)`,
+              ),
             ).toBeDisplayed({ wait: 30_000 });
             // Back closes the notification shade.
             await browser.pressKeyCode(4);
