@@ -119,7 +119,7 @@ public final class PushDecryption {
         for (int i = 0; i < 4; i++) if (answers.getJSONObject(i).has("error")) return null;
         JSONObject result = answers.getJSONObject(2).getJSONObject("result");
         JSONObject shield = result.getJSONObject("shieldState").getJSONObject("lax");
-        boolean ownerCannotSign = shield.optInt("code", -1) == UNSIGNED_DEVICE && answers.getJSONObject(3).isNull("result");
+        boolean ownerCannotSign = shield.optInt("code", -1) == UNSIGNED_DEVICE && answers.getJSONObject(3).get("result") == JSONObject.NULL;
         if (shield.getInt("color") == RED && !ownerCannotSign) return null;
         return result.getString("event");
     }

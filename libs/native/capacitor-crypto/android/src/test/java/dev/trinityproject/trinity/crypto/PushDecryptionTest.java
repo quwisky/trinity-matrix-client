@@ -186,6 +186,35 @@ public class PushDecryptionTest {
     }
 
     @Test
+    public void aShieldWithoutACodeIsRead() throws Exception {
+        store();
+        // The crate's None shield, as for a verified sender.
+        crate.answer = FakeNative.shielded(2).replace(",\"code\":5", "");
+        assertEquals(DECRYPTED, decrypt(5000));
+    }
+
+    @Test
+    public void anErrorInAnyAnswerOrAShortAnswerGivesNull() throws Exception {
+        store();
+        String identityFailed = FakeNative.answers(FakeNative.shieldedEvent(0, 2), "null")
+            .replace("{\"result\":null}]", "{\"error\":{\"code\":\"StoreError\"}}]");
+        assertTrue(identityFailed.endsWith("{\"error\":{\"code\":\"StoreError\"}}]"));
+        crate.answer = identityFailed;
+        assertNull(decrypt(5000));
+        crate.answer = FakeNative.shielded(2).replace("{\"result\":false}", "{\"error\":{\"code\":\"Refused\"}}");
+        assertNull(decrypt(5000));
+        crate.answer = "[{\"result\":{}},{\"result\":false}," + FakeNative.shieldedEvent(2, 5) + "]";
+        assertNull(decrypt(5000));
+    }
+
+    @Test
+    public void anEventWithoutASenderIsNotSent() throws Exception {
+        store();
+        assertNull(decryption().decrypt(USER, DEVICE, ROOM, "{\"type\":\"m.room.encrypted\"}", 5000));
+        assertTrue(crate.requests.isEmpty());
+    }
+
+    @Test
     public void anAnswerWithoutAShieldGivesNull() throws Exception {
         store();
         crate.answer = FakeNative.answers("{\"result\":{\"event\":" + JSONObject.quote(DECRYPTED) + "}}");
