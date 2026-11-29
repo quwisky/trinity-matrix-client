@@ -1656,6 +1656,9 @@ describe('Native crypto on Android', () => {
       uses?.startsWith('actions/upload-artifact@'),
     );
     expect(upload.with.name).toBe(ARTIFACT);
+    // Read by the jobs that download it: a job run again alone is a later attempt, and would
+    // look for a name no job of that attempt uploaded.
+    expect(libraries.outputs).toEqual({ artifact: ARTIFACT });
   });
 
   it('pins the toolchain the crate builds with locally to the one CI uses', () => {
@@ -1850,7 +1853,7 @@ describe('Native crypto on Android', () => {
         uses?.startsWith('actions/download-artifact@'),
       );
       expect(download.with).toEqual({
-        name: ARTIFACT,
+        name: '${{ needs.native-crypto-android.outputs.artifact }}',
         path: 'dist/native-crypto-android',
       });
     }

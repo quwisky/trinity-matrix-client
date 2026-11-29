@@ -835,6 +835,10 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
+    # The artifact's name, for the jobs that download it. A job run again alone is a later
+    # attempt, but still reads this from the attempt that uploaded.
+    outputs:
+      artifact: native-crypto-android-${{ github.run_id }}-${{ github.run_attempt }}
     env:
       RUSTUP_TOOLCHAIN: 1.99.1
       CARGO_NDK_VERSION: 4.1.2
@@ -934,7 +938,7 @@ jobs:
           destination: dist/renderer-download
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: native-crypto-android-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ${{ needs.native-crypto-android.outputs.artifact }}
           path: dist/native-crypto-android
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -1031,7 +1035,7 @@ jobs:
           destination: dist/renderer-download
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: native-crypto-android-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ${{ needs.native-crypto-android.outputs.artifact }}
           path: dist/native-crypto-android
 
       # Restored here and saved at the end of a successful run on main only; other refs
