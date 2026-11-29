@@ -36,6 +36,7 @@ class PushRenderRulesTest {
                 case.opt("senderName") as? String,
                 case.optBoolean("tokenExpired", false),
                 mode,
+                case.optBoolean("decrypted", false),
             )
             assertEquals(
                 case.getString("name"),
