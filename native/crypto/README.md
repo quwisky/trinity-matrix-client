@@ -440,14 +440,17 @@ declared in `include/TrinityCryptoFFI/trinity_crypto.h`):
 ```c
 char *trinity_crypto_call_for_machine(const char *user_id, const char *device_id,
                                       const char *request, const char *store_path,
-                                      const uint8_t *store_key, size_t store_key_len);
+                                      const uint8_t *store_key, size_t store_key_len,
+                                      const char *shared_as);
 void trinity_crypto_free(char *response);
 ```
 
 It follows the JNI entry's rules through the same code (`src/host.rs`): `request` is one
 request or a JSON array of them for that user and device (another fails alone with
 `InvalidRequest`); `init` opens `store_path` with the raw `store_key` in place of whatever the
-request named, and is refused with `StoreUnavailable` when either is null. Strings are
+request named, and is refused with `StoreUnavailable` when either is null. `shared_as` is the
+host's holder name for a store another process opens too, again in place of any `sharedAs` the
+request named; null opens the store unshared, as the JNI entry always does. Strings are
 NUL-terminated UTF-8; a null or non-UTF-8 user ID, device ID or request is answered with
 `InvalidRequest`. The answer is a JSON string the caller frees once with `trinity_crypto_free`.
 Nothing passed in is kept, so the caller wipes its key buffer after the call. A panic comes

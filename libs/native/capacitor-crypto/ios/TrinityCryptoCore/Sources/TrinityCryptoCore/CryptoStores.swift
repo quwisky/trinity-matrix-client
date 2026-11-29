@@ -31,10 +31,33 @@ public struct SystemDisk: StoreDisk {
     }
 }
 
-/// Where a machine's store lives: `<Application Support>/crypto/<sha256(userId)>/<sha256(deviceId)>`
-/// in the app's own container, the layout the Rust engine expects. `crypto` is excluded from
-/// backup and its files are readable after the first unlock, so a background sync can open a
-/// store on a locked phone. The store key is not here: see ``StoreKeys``.
+/// Where every store lives, and whether the notification extension can reach it.
+public struct StoreLocation: Equatable {
+    public let root: URL
+    /// The Keychain access group of the store keys; nil for the app's own.
+    public let keychainGroup: String?
+
+    /// Whether the stores are in the App Group container with their keys in the shared
+    /// Keychain group, so a second process may open them (`init` with `sharedAs`).
+    public var shared: Bool { keychainGroup != nil }
+
+    /// The App Group container with the shared Keychain group when the build has both;
+    /// otherwise (a build without the entitlement) the app's own Application Support and
+    /// Keychain group, which no other process opens.
+    public static func choose(
+        appGroupContainer: URL?, keychainGroup: String?, applicationSupport: URL
+    ) -> StoreLocation {
+        guard let appGroupContainer, let keychainGroup, !keychainGroup.isEmpty else {
+            return StoreLocation(root: CryptoStores.root(applicationSupport), keychainGroup: nil)
+        }
+        return StoreLocation(root: CryptoStores.root(appGroupContainer), keychainGroup: keychainGroup)
+    }
+}
+
+/// Where a machine's store lives: `<container>/crypto/<sha256(userId)>/<sha256(deviceId)>`, the
+/// layout the Rust engine expects; ``StoreLocation`` picks the container. `crypto` is excluded
+/// from backup and its files are readable after the first unlock, so a background sync can open
+/// a store on a locked phone. The store key is not here: see ``StoreKeys``.
 public enum CryptoStores {
     static let directoryAttributes: [FileAttributeKey: Any] = [
         .protectionKey: FileProtectionType.completeUntilFirstUserAuthentication
@@ -50,8 +73,8 @@ public enum CryptoStores {
     }
 
     /// Every store lives below this directory.
-    public static func root(_ applicationSupport: URL) -> URL {
-        applicationSupport.appendingPathComponent("crypto", isDirectory: true)
+    public static func root(_ container: URL) -> URL {
+        container.appendingPathComponent("crypto", isDirectory: true)
     }
 
     public static func directory(_ root: URL, _ userId: String, _ deviceId: String) -> URL {

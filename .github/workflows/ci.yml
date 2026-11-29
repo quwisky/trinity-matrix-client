@@ -1329,7 +1329,7 @@ jobs:
           cat > "$RUNNER_TEMP/main.swift" << 'SWIFT'
           import TrinityCryptoFFI
 
-          let answer = trinity_crypto_call_for_machine(nil, nil, nil, nil, nil, 0)
+          let answer = trinity_crypto_call_for_machine(nil, nil, nil, nil, nil, 0, nil)
           print(String(cString: answer))
           trinity_crypto_free(answer)
           SWIFT

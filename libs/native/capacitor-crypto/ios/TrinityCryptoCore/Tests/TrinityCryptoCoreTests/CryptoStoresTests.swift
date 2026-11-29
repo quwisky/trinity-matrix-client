@@ -18,6 +18,28 @@ final class CryptoStoresTests: StoreTestCase {
             CryptoStores.sha256("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
     }
 
+    func testTheStoresAreSharedOnlyWhenTheBuildHasTheAppGroupAndTheSharedKeychainGroup() {
+        let container = URL(fileURLWithPath: "/shared/AppGroup")
+        let applicationSupport = URL(fileURLWithPath: "/data/Library/Application Support")
+        let sandbox = StoreLocation(root: CryptoStores.root(applicationSupport), keychainGroup: nil)
+
+        let shared = StoreLocation.choose(
+            appGroupContainer: container, keychainGroup: "TEAM.shared", applicationSupport: applicationSupport)
+        XCTAssertEqual(shared.root.path, "/shared/AppGroup/crypto")
+        XCTAssertEqual(shared.keychainGroup, "TEAM.shared")
+        XCTAssertTrue(shared.shared)
+
+        // Half of it is none of it: a store the extension reaches with a key it cannot read,
+        // or the reverse, would only fail there.
+        let incomplete: [(URL?, String?)] = [(nil, "TEAM.shared"), (container, nil), (container, ""), (nil, nil)]
+        for (appGroup, group) in incomplete {
+            let location = StoreLocation.choose(
+                appGroupContainer: appGroup, keychainGroup: group, applicationSupport: applicationSupport)
+            XCTAssertEqual(location, sandbox)
+            XCTAssertFalse(location.shared)
+        }
+    }
+
     func testDevicesAndUsersNeverShareAStore() {
         XCTAssertNotEqual(path("@a:x", "D1"), path("@a:x", "D2"))
         XCTAssertNotEqual(path("@a:x", "D1"), path("@b:x", "D1"))

@@ -6,7 +6,8 @@ import UserNotifications
 /**
  * Writes the push handoff store the NotificationService extension reads: each account's
  * homeserver, sound choice and, for a password account, access token (with its expiry, when it
- * has one), and its room names; an OAuth account's token lives in the token vault.
+ * has one), the device ID of its native crypto store when it has one, and its room names; an
+ * OAuth account's token lives in the token vault.
  * PushHandoffService in data-access/notifications is the only caller of those (debug
  * builds add renderProbe for the e2e suite), and it also holds background run time through it
  * while a token refresh reaches the store. Also exposes the native token refresher, whose calls
@@ -109,7 +110,9 @@ public class PushHandoffPlugin: CAPPlugin, CAPBridgedPlugin {
                     homeserverUrl: homeserverUrl,
                     accessToken: accessToken,
                     sound: sound,
-                    accessTokenExpiresAt: expiresAt
+                    accessTokenExpiresAt: expiresAt,
+                    // Only an account on the native crypto backend sends one.
+                    cryptoDeviceId: call.getString("cryptoDeviceId")
                 ),
                 for: userId
             )

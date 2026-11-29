@@ -55,6 +55,23 @@ final class StoreKeysTests: StoreTestCase {
         XCTAssertEqual(all[kSecAttrService as String] as? String, "trinity-crypto-store")
         XCTAssertEqual(all[kSecReturnAttributes as String] as? Bool, true)
         XCTAssertNil(all[kSecReturnData as String], "and no secret")
+        XCTAssertNil(all[kSecAttrAccessGroup as String])
+    }
+
+    func testEveryQueryOfASharedStoreNamesTheSharedGroupAndTheItemIsOtherwiseTheSame() {
+        let own = SystemKeychain.query("a.b").merging(SystemKeychain.attributes([1, 2])) { $1 }
+        let shared = SystemKeychain.query("a.b", group: "TEAM.shared").merging(SystemKeychain.attributes([1, 2])) { $1 }
+
+        XCTAssertEqual(shared[kSecAttrAccessGroup as String] as? String, "TEAM.shared")
+        XCTAssertEqual(
+            shared[kSecAttrAccessible as String] as? String,
+            kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly as String)
+        XCTAssertEqual(shared[kSecAttrSynchronizable as String] as? Bool, false)
+        XCTAssertEqual(Set(shared.keys), Set(own.keys).union([kSecAttrAccessGroup as String]))
+        // The erase and the listing take every store's item of that group, and of no other.
+        XCTAssertEqual(SystemKeychain.query(nil, group: "TEAM.shared")[kSecAttrAccessGroup as String] as? String, "TEAM.shared")
+        XCTAssertEqual(
+            SystemKeychain.accountsQuery(group: "TEAM.shared")[kSecAttrAccessGroup as String] as? String, "TEAM.shared")
     }
 
     func testOverwritingAKeyLeavesOnlyZeros() {

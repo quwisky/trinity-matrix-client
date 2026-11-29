@@ -247,8 +247,10 @@ out-of-repo setup and the device checks, and #1211 (part B) the checks for OAuth
 package it links fetch one `event_id_only` event (and the room's name and sender's member state)
 with the account's token. They decrypt nothing and never call `/sync`, `/keys/` or
 `sendToDevice`, and they hold no crypto keys: the crypto store, the sync store and the to-device
-stream stay with the app's single `MatrixClient`, in the WebView's IndexedDB or, for an account
-on native crypto, in the app's own container; the extension can reach neither. The only state the
+stream stay with the app's single `MatrixClient`, in the WebView's IndexedDB, which the extension
+cannot reach, or, for an account on native crypto, in the App Group container with the store's key
+in the shared keychain group. The extension could reach those two, but it links no crypto code and
+opens no store. The only state the
 two processes share and both write is an OAuth account's token
 vault record and its lease. [`scripts/push-extension-boundary.spec.mjs`](../../scripts/push-extension-boundary.spec.mjs)
 fails if either target imports anything beyond Foundation, Security, CryptoKit (for the lease's
@@ -348,18 +350,18 @@ OAuth 2.0 and its server gave the token a lifetime (MAS defaults to five minutes
 `MatrixClientService.accessTokenExpiry` hands it over only with the token it belongs to), the
 notification-sound choice and, only for an account on the native crypto backend, its Matrix
 device ID (`cryptoDeviceId`, from `MatrixClientService.nativeDevice`), which names that
-account's native crypto store: Android stores it and decrypts only for an entry that has one,
-iOS's plugin does not store it. The store also holds App lock's effective Notification text (`setNotificationText`;
+account's native crypto store: both platforms store it. Android decrypts only for an entry that
+has one; iOS's extension does not read it yet. The store also holds App lock's effective Notification text (`setNotificationText`;
 iOS app-group `push-handoff/settings.json`, Android `settings:notification-text`; missing reads as
 Show and unreadable as Always hide), room display names, DM flags and whether each room counts
 as encrypted (`RoomEncryptionFlags`; unknown until the crypto store answers, which counts as
-encrypted) written in one batch per sync or rename. An OAuth account moved to the vault has an entry holding only its homeserver URL, sound choice and, on Android, that device ID. Its tokens are in the token
+encrypted) written in one batch per sync or rename. An OAuth account moved to the vault has an entry holding only its homeserver URL, sound choice and that device ID. Its tokens are in the token
 vault beside the store (iOS keychain service `dev.trinityproject.trinity.push-tokens`, Android the
 preferences file `trinity_push_tokens`), readable after first unlock, and native code overlays
 them on the entry at every read. The entry never holds a refresh token: the vault does. Neither holds crypto
 keys or message history: the device ID is an identifier the homeserver already knows, and a
 native crypto store's key stays wrapped under the crypto plugin's own Keystore key, in that
-store's directory. An account's
+store's directory (iOS: a Keychain item of the crypto plugin's own service). An account's
 entry is removed as the first step of its sign-out, together with that account's delivered
 pushes; a push still rendering for it checks the entry again at hand-over and shows the
 generic "New message" notification. Its vault record goes later, at the registry step of the sign-out, after the token
