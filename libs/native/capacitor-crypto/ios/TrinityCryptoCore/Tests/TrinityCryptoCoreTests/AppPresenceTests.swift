@@ -35,15 +35,18 @@ final class AppPresenceTests: XCTestCase {
         XCTAssertFalse(other.isPresent)
     }
 
-    func testClearingEndsThePresenceAndTheNextCallMarksItAgain() {
+    func testNoMarkIsWrittenBetweenLeavingTheForegroundAndComingBack() {
         let app = presence()
         app.mark()
 
         app.clear()
-
         XCTAssertFalse(presence().isPresent)
-        // Within the ten seconds of the last write: a cleared mark is written all the same.
+        app.mark()
+        XCTAssertFalse(presence().isPresent)
+
+        // Within the ten seconds of the last write: back in the foreground it is written anyway.
         time += 1
+        app.resume()
         app.mark()
         XCTAssertTrue(presence().isPresent)
     }

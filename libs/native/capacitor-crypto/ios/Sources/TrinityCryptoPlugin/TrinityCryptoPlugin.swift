@@ -47,19 +47,27 @@ public class TrinityCryptoPlugin: CAPPlugin, CAPBridgedPlugin {
         ProcessInfo.processInfo.performExpiringActivity(withReason: reason, using: block)
     }
     private static let presence = AppPresence(root: root)
-    private var backgrounded: NSObjectProtocol?
+    private var observers: [NSObjectProtocol] = []
 
     override public func load() {
         guard Self.location.shared else { return }
-        backgrounded = NotificationCenter.default.addObserver(
-            forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil
-        ) { _ in
-            Self.presence.clear()
-        }
+        let center = NotificationCenter.default
+        observers = [
+            center.addObserver(
+                forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil
+            ) { _ in
+                Self.presence.clear()
+            },
+            center.addObserver(
+                forName: UIApplication.willEnterForegroundNotification, object: nil, queue: nil
+            ) { _ in
+                Self.presence.resume()
+            },
+        ]
     }
 
     deinit {
-        if let backgrounded { NotificationCenter.default.removeObserver(backgrounded) }
+        observers.forEach { NotificationCenter.default.removeObserver($0) }
     }
 
     /// Deletions wait for a machine's queue here, never on the machine's own.

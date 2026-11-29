@@ -541,9 +541,8 @@ that stay "Encrypted message" are listed under "Render pushes on the device"). T
 content by the rules for an unencrypted room, whatever the room's stored flag, with the sender
 of the outer event, the one the homeserver named. Only an event the machine decrypted counts:
 clear text sent into a room held as encrypted still shows "New message". The fixture's
-`decrypted` key carries this. iOS's read of the store has no budget of its own: it comes on top
-of the 22 s, which waits up to 3 s for the store's lease and has no limit of its own after that, and is not
-measured. Password and SSO tokens carry no expiry and are always read. The renderers
+`decrypted` key carries this. iOS's read of the store has no budget of its own and is not measured: it comes on top of
+the 22 s, waits up to 3 s for the store's lease, and has no limit after that. Password and SSO tokens carry no expiry and are always read. The renderers
 never log tokens, expiries, IDs, room names or message text. Android posts
 one `MessagingStyle` notification per room on `messages` and cancels it when a push without
 `event_id` arrives for that room. What shows depends on App lock's Notification text, which
