@@ -285,6 +285,20 @@ function incomingRequest(
   }
 }
 
+/** How long a session claim waits for a user's key query: the crate's `KEYS_QUERY_WAIT_TIME`. */
+const KEYS_QUERY_WAIT_MS = 5_000;
+
+/** The users a `/keys/query` body names; none when it does not parse. */
+function queriedUsers(body: string): ReadonlySet<string> {
+  try {
+    const keys: unknown = (JSON.parse(body) as { device_keys?: unknown })
+      .device_keys;
+    return new Set(isObject(keys) ? Object.keys(keys) : []);
+  } catch {
+    return new Set();
+  }
+}
+
 const isShield = (value: unknown) =>
   isObject(value) && typeof value['color'] === 'number';
 const isEncryptionInfo = (value: unknown) =>
@@ -345,6 +359,11 @@ export class NativeOlmMachine {
   #waiting = 0;
   #lost = false;
   #closed = false;
+  /** Key queries matrix-js-sdk holds and has not answered: request id to the users named. */
+  #keysQueries = new Map<string, ReadonlySet<string>>();
+  /** `outgoingRequests` calls not yet answered: their queries are not known yet. */
+  #requestFetches = 0;
+  readonly #keysQueryWaiters: (() => void)[] = [];
   /** How the device and identity stand-ins call: through this machine's reload and loss rules. */
   readonly #objectCall: MachineCall = (method, params) =>
     this.#call(method, params);
@@ -917,9 +936,20 @@ export class NativeOlmMachine {
   }
 
   public async outgoingRequests(): Promise<OutgoingRequest[]> {
-    return ((await this.#call('outgoingRequests')) as RequestJson[]).map(
-      toRequest,
-    );
+    this.#requestFetches++;
+    try {
+      const requests = (await this.#call('outgoingRequests')) as RequestJson[];
+      // A query never answered (its HTTP request failed) comes again here, under a new id.
+      this.#keysQueries = new Map(
+        requests
+          .filter(({ type }) => type === RequestType.KeysQuery)
+          .map(({ id, body }) => [id ?? '', queriedUsers(body)]),
+      );
+      return requests.map(toRequest);
+    } finally {
+      this.#requestFetches--;
+      this.#keysQueriesChanged();
+    }
   }
 
   public async markRequestAsSent(
@@ -927,11 +957,46 @@ export class NativeOlmMachine {
     requestType: RequestType,
     response: string,
   ): Promise<true> {
-    return (await this.#call('markRequestAsSent', {
-      requestId,
-      requestType,
-      response,
-    })) as true;
+    try {
+      return (await this.#call('markRequestAsSent', {
+        requestId,
+        requestType,
+        response,
+      })) as true;
+    } finally {
+      if (this.#keysQueries.delete(requestId)) this.#keysQueriesChanged();
+    }
+  }
+
+  #keysQueriesChanged(): void {
+    for (const done of this.#keysQueryWaiters.splice(0)) done();
+  }
+
+  /**
+   * Resolves once matrix-js-sdk holds no key query naming one of `users`, or after
+   * `KEYS_QUERY_WAIT_MS`. The crate waits for such a query inside `getMissingSessions`, and WASM
+   * answers it meanwhile; here a machine's calls run one at a time, so the `markRequestAsSent`
+   * that ends the wait would queue behind the claim. The crate waits only for a user with no
+   * known device; a user's key query is not known here, so this waits for any user named.
+   * shortcut: a query still unanswered at the limit costs the crate's wait on top, and a user
+   * marked for a query matrix-js-sdk has not fetched yet is not seen; ask the crate which users
+   * wait for a query if either shows up.
+   */
+  async #keyQueriesAnswered(users: readonly string[]): Promise<void> {
+    const waiting = () =>
+      this.#requestFetches > 0 ||
+      [...this.#keysQueries.values()].some((queried) =>
+        users.some((user) => queried.has(user)),
+      );
+    const deadline = Date.now() + KEYS_QUERY_WAIT_MS;
+    while (waiting() && Date.now() < deadline) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await new Promise<void>((done) => {
+        this.#keysQueryWaiters.push(done);
+        timer = setTimeout(done, deadline - Date.now());
+      });
+      clearTimeout(timer);
+    }
   }
 
   public async updateTrackedUsers(users: UserId[]): Promise<void> {
@@ -962,9 +1027,11 @@ export class NativeOlmMachine {
   public async getMissingSessions(
     users: UserId[],
   ): Promise<KeysClaimRequest | undefined> {
+    const names = users.map(String);
+    await this.#keyQueriesAnswered(names);
     const request = checked<RequestJson | null>(
       'getMissingSessions',
-      await this.#call('getMissingSessions', { users: users.map(String) }),
+      await this.#call('getMissingSessions', { users: names }),
       (value) =>
         value === null ||
         (isObject(value) &&

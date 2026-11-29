@@ -119,6 +119,10 @@ Methods, parameter names and result shapes follow the
 - `getDevice`, `getUserDevices` and `getIdentity` never wait for the user's key query in
   flight, where WASM waits up to `timeoutSecs` (a second for an identity): a machine's calls
   run one at a time, so the `markRequestAsSent` that would end the wait cannot run during it.
+- `getMissingSessions` still waits up to five seconds for the key query of a user with no known
+  device (the wait is inside matrix-sdk-crypto), and nothing can answer that query meanwhile.
+  The shim therefore sends the call only once matrix-js-sdk holds no key query naming one of
+  its users (`libs/native/crypto-backend/src/native/machine.ts`); another host must do the same.
   `timeoutSecs` is still checked. Ask again after `devicesUpdated` or `userIdentityUpdated`.
 - Objects with identity are not handles. `getDevice` and `getUserDevices` return `Device`
   snapshots: every getter matrix-js-sdk reads (`userId`, `deviceId`, `displayName` when set,

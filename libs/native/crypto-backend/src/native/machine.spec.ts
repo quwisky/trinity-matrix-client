@@ -472,3 +472,78 @@ describe('order and loss', () => {
     ]);
   });
 });
+
+describe('session claims and key queries', () => {
+  const bob = '@bob:example.org';
+  const query = (id: string, user: string) => ({
+    type: real.RequestType.KeysQuery,
+    id,
+    body: JSON.stringify({ device_keys: { [user]: [] } }),
+  });
+  const methods = (requests: NativeRequest[]) =>
+    requests
+      .map(({ method }) => method)
+      .filter((method) =>
+        [
+          'outgoingRequests',
+          'markRequestAsSent',
+          'getMissingSessions',
+        ].includes(method),
+      );
+  const claim = (machine: real.OlmMachine) =>
+    machine.getMissingSessions([new real.UserId(bob)]);
+
+  it('claims only after the key query naming the user is answered', async () => {
+    const { machine, crate } = await open();
+    crate.answers['outgoingRequests'] = [query('q1', bob)];
+    // As matrix-js-sdk does when it sends: the fetch is still on its way when the claim starts.
+    const fetched = machine.outgoingRequests();
+    const claimed = claim(machine);
+    await fetched;
+    expect(await settled(claimed)).toBe(pending);
+    expect(methods(crate.requests)).toEqual(['outgoingRequests']);
+
+    await machine.markRequestAsSent('q1', real.RequestType.KeysQuery, '{}');
+    await claimed;
+    expect(methods(crate.requests)).toEqual([
+      'outgoingRequests',
+      'markRequestAsSent',
+      'getMissingSessions',
+    ]);
+  });
+
+  it('does not wait for a key query naming other users', async () => {
+    const { machine, crate } = await open();
+    crate.answers['outgoingRequests'] = [query('q1', '@carol:example.org')];
+    await machine.outgoingRequests();
+    await claim(machine);
+    expect(methods(crate.requests)).toContain('getMissingSessions');
+  });
+
+  it('forgets a key query the next fetch no longer holds', async () => {
+    const { machine, crate } = await open();
+    crate.answers['outgoingRequests'] = [query('q1', bob)];
+    await machine.outgoingRequests();
+    crate.answers['outgoingRequests'] = [];
+    await machine.outgoingRequests();
+    await claim(machine);
+    expect(methods(crate.requests)).toContain('getMissingSessions');
+  });
+
+  it('claims after five seconds without an answer', async () => {
+    const { machine, crate } = await open();
+    crate.answers['outgoingRequests'] = [query('q1', bob)];
+    await machine.outgoingRequests();
+    vi.useFakeTimers();
+    try {
+      const claimed = claim(machine);
+      await vi.advanceTimersByTimeAsync(4_900);
+      expect(methods(crate.requests)).not.toContain('getMissingSessions');
+      await vi.advanceTimersByTimeAsync(200);
+      await claimed;
+      expect(methods(crate.requests)).toContain('getMissingSessions');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
