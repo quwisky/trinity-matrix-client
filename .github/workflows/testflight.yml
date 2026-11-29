@@ -151,9 +151,11 @@ jobs:
       - name: Build the XCFramework
         env:
           CARGO_INCREMENTAL: '0'
-        # rustup's install-on-first-use is deprecated: install what the file pins by name.
+        # The install ci.yml's framework job runs, with the toolchain the crate pins.
         run: |
-          (cd native/crypto && rustup toolchain install)
+          toolchain=$(sed -n 's/^channel = "\(.*\)"$/\1/p' native/crypto/rust-toolchain.toml)
+          rustup toolchain install "$toolchain" --profile minimal \
+            --target aarch64-apple-ios --target aarch64-apple-ios-sim
           native/crypto/build-ios.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

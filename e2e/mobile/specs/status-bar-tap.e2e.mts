@@ -52,43 +52,40 @@ const frontPane = (): Promise<{ name: string; top: number } | null> =>
  * and wait for the top.
  */
 async function expectStatusTapScrollsToTop(minScroll = 200): Promise<void> {
-  const scrollDown = (): Promise<void> =>
-    browser.execute(() => {
-      // As the adapter does: the topmost open sheet's centre, since a half-height sheet's top
-      // edge is the screen centre.
-      const front = [
-        ...document.querySelectorAll('.cdk-overlay-container [role="dialog"]'),
-      ].at(-1);
-      const box = front?.getBoundingClientRect();
-      let el = box
-        ? document.elementFromPoint(
-            box.left + box.width / 2,
-            box.top + box.height / 2,
-          )
-        : document.elementFromPoint(
-            window.innerWidth / 2,
-            window.innerHeight / 2,
-          );
-      while (el) {
-        const { overflowY } = getComputedStyle(el);
-        if (
-          el.scrollHeight > el.clientHeight &&
-          (overflowY === 'auto' || overflowY === 'scroll')
-        ) {
-          el.scrollTop = el.scrollHeight;
-          (window as TapProbe).tapPane = el;
-          return;
-        }
-        el = el.parentElement;
+  await browser.execute(() => {
+    // As the adapter does: the topmost open sheet's centre, since a half-height sheet's top
+    // edge is the screen centre.
+    const front = [
+      ...document.querySelectorAll('.cdk-overlay-container [role="dialog"]'),
+    ].at(-1);
+    const box = front?.getBoundingClientRect();
+    let el = box
+      ? document.elementFromPoint(
+          box.left + box.width / 2,
+          box.top + box.height / 2,
+        )
+      : document.elementFromPoint(
+          window.innerWidth / 2,
+          window.innerHeight / 2,
+        );
+    while (el) {
+      const { overflowY } = getComputedStyle(el);
+      if (
+        el.scrollHeight > el.clientHeight &&
+        (overflowY === 'auto' || overflowY === 'scroll')
+      ) {
+        el.scrollTop = el.scrollHeight;
+        (window as TapProbe).tapPane = el;
+        return;
       }
-    });
-  // Scrolled on every poll: a list still filling from the first sync is too short to scroll.
+      el = el.parentElement;
+    }
+  });
   await browser.waitUntil(
-    async () => {
-      await scrollDown();
-      return ((await frontPane())?.top ?? 0) > minScroll;
+    async () => ((await frontPane())?.top ?? 0) > minScroll,
+    {
+      timeoutMsg: 'the pane never scrolled down',
     },
-    { timeoutMsg: 'the pane never scrolled down' },
   );
 
   // A timeline that reaches its top loads older history and keeps the reader's row, so its
@@ -144,6 +141,14 @@ describe('status bar tap', function () {
     await login(user, pass);
     await waitForRooms();
     await tap('[data-testid="rail-rooms"]');
+    // The list fills from the first sync after the route is reached, and is too short to
+    // scroll until it has.
+    const listed = Date.now();
+    await browser.waitUntil(
+      async () => (await $$('button[class*="channel"]').length) > 20,
+      { timeout: 60_000, timeoutMsg: 'the room list never filled' },
+    );
+    console.log(`room list filled ${Date.now() - listed} ms after the route`);
     await expectStatusTapScrollsToTop();
 
     await tap('[data-testid="open-settings"]');

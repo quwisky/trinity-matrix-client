@@ -947,7 +947,8 @@ renderer build or Rust build runs on the runner that holds the App Store Connect
   `TRINITY_RELEASE_NOTES=required`, so the app bundles its What's New notes from the published
   releases, writes the web bundle manifest and uploads `www` with it.
 - `native-crypto` has no environment and no secret either. On macOS it builds the native
-  crypto framework from that commit (about 13 minutes), never from a cache, and uploads it. Without the framework the archive fails when Xcode resolves the
+  crypto framework from that commit (about 13 minutes), never from a cache, and uploads
+  it. Without the framework the archive fails when Xcode resolves the
   app's packages; it cannot produce an app without native crypto.
 - `testflight` runs in the `release-mobile` environment, limited to `main` and `release/**`,
   which waits for the maintainer's approval. It installs with `--ignore-scripts`, downloads the
