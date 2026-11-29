@@ -5,3 +5,6 @@
 # swift test output of the TrinityCryptoCore package
 /ios/TrinityCryptoCore/.build/
 /ios/TrinityCryptoCore/.swiftpm/
+
+# Gradle output of the :trinity-capacitor-crypto module
+/android/build/

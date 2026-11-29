@@ -387,7 +387,7 @@ value is wiped; the decrypted event upstream returns is not.
 `native/crypto/build-android.sh <output dir> [abi …]` (default: `arm64-v8a` and `x86_64`, every
 ABI any build of the app ships) cross-builds `libtrinity_crypto.so` with the `jni` feature into
 `<output dir>/<abi>/`, and records the crate's sources in `<output dir>/crate-sources.sha256`. The
-app's Gradle build runs it (task `buildNativeCrypto<Variant>`) for every Android build, or packages
+plugin's Gradle module runs it (task `buildNativeCrypto<Variant>`) for every Android build, or packages
 a prebuilt set whose `crate-sources.sha256` matches; it needs an Android NDK (28.2.13676358, the
 Android Gradle Plugin's default), the toolchain `rust-toolchain.toml` pins with
 `rustup target add <target>` per ABI, and `cargo install cargo-ndk --locked --version 4.1.2`,
@@ -399,7 +399,7 @@ plain `--release` build, decrypt and encrypt were at most 7% slower and the arm6
 from 19.1 to 12.2 MB; all `"s"` was 10% slower and `"z"` 20%. The library is not stripped here:
 the Android build strips the packaged copy and keeps the symbol table for Play's crash reports.
 
-The plugin is `TrinityCrypto` in `android/app/src/main/java/dev/trinityproject/trinity/crypto`;
+The plugin is `TrinityCrypto` in `libs/native/capacitor-crypto/android`;
 its interface, store path and key handling are on the developer page (Platforms → Native
 crypto → Run it on Android). Its JNI entry is `TrinityCryptoNative.call(userId, deviceId,
 request, storePath, storeKey)` (`src/jni.rs`, `src/host.rs`): `request` is one request or a

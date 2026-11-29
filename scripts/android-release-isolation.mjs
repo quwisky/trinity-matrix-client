@@ -24,10 +24,10 @@ function unzip(args, encoding) {
   return execFileSync('unzip', args, { encoding, maxBuffer: MAX_ENTRY_BYTES });
 }
 
-/** The ABIs a release for distribution ships (android/app/build.gradle). */
+/** The ABIs a release for distribution ships (android/variables.gradle). */
 export const DISTRIBUTION_ABIS = ['arm64-v8a'];
 
-/** The ABIs a release build with this environment ships, as android/app/build.gradle reads them. */
+/** The ABIs a release build with this environment ships, as android/variables.gradle reads them. */
 export function abisFromEnv(env = process.env) {
   const abis = (env['TRINITY_ANDROID_ABIS'] ?? '')
     .split(',')

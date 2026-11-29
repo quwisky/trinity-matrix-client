@@ -26,6 +26,7 @@ dependencies {
     implementation project(':capacitor-status-bar')
     implementation project(':capawesome-capacitor-badge')
     implementation project(':trinity-capacitor-app-lock')
+    implementation project(':trinity-capacitor-crypto')
     implementation project(':trinity-capacitor-push')
 
 }

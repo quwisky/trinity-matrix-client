@@ -1,0 +1,12 @@
+{
+  "name": "native-capacitor-crypto-android",
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "//": "The TrinityCrypto plugin's Java module, which also builds and packages the native crypto library, split from native-capacitor-crypto-ios so that Nx maps these files here (the deepest project root owns a file). trinity-android names this project as an implicit dependency, so an edit here marks the Android host and its targets.",
+  "projectType": "library",
+  "tags": [
+    "type:platform",
+    "scope:shared",
+    "role:adapter",
+    "capability:host"
+  ]
+}

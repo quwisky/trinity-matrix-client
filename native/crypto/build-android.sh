@@ -1,6 +1,6 @@
 #!/bin/sh
-# Builds libtrinity_crypto.so for the Android app. The app's Gradle build runs this (task
-# buildNativeCrypto); run it by hand only to check a cross-build.
+# Builds libtrinity_crypto.so for the Android app. The crypto plugin's Gradle build runs this
+# (task buildNativeCrypto in libs/native/capacitor-crypto/android/build.gradle); run it by hand only to check a cross-build.
 # Usage: native/crypto/build-android.sh <output dir> [abi ...]
 # Default ABIs: arm64-v8a (phones) and x86_64 (emulators), every ABI any build of the app ships.
 # Writes <output dir>/crate-sources.sha256, which a build from these libraries as a prebuilt set
@@ -36,7 +36,7 @@ for abi in "$@"; do
 done
 # shellcheck disable=SC2086 # one -t flag per ABI
 cargo ndk $targets -P 24 -o "$out" build --release --locked --lib --features jni
-# The same hash as the app's Gradle build computes (crateSourcesHash in android/app/build.gradle).
+# The same hash as the Gradle build computes (crateSourcesHash in the plugin's build.gradle).
 { printf '%s\n' Cargo.toml Cargo.lock build-android.sh rust-toolchain.toml; find src -type f; } |
   LC_ALL=C sort |
   while IFS= read -r file; do printf '%s %s\n' "$(sha256sum "$file" | cut -d' ' -f1)" "$file"; done |

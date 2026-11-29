@@ -800,10 +800,12 @@ describe('Android E2E split', () => {
   it.each([
     ['libs/platform-native/src/lib/native-token-bridge.service.ts', 'true'],
     ['libs/native/capacitor-push/android/build.gradle', 'true'],
+    ['libs/native/capacitor-crypto/android/build.gradle', 'true'],
     ['e2e/mobile/specs/mas-native-tokens.e2e.mts', 'true'],
     ['e2e/mobile/run.mts', 'true'],
     ['capacitor.config.ts', 'true'],
     ['android/app/build.gradle', 'true'],
+    ['android/variables.gradle', 'true'],
     ['package.json', 'true', '"@capacitor/android": "^8.1.0"\n'],
     ['package.json', 'true', '"@aparajita/capacitor-secure-storage": "^8"\n'],
     ['pnpm-lock.yaml', 'true', "'@capacitor/core@8.1.0':\n"],

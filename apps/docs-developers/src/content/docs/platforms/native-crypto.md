@@ -91,7 +91,7 @@ Every Android build packages `libtrinity_crypto.so` for the ABIs its build type 
 
 ### The plugin {#android-plugin}
 
-`TrinityCrypto` (`android/app/src/main/java/dev/trinityproject/trinity/crypto`, registered by `MainActivity`) is the shim's bridge (`libs/platform-native/src/lib/native-crypto-host.ts`). It never echoes request or answer text in an error or a log line; a failure is a fixed message and a code.
+`TrinityCrypto` is the Android module of the package `@trinity/capacitor-crypto` (`libs/native/capacitor-crypto/android`), which `cap sync android` adds to the Gradle build as `:trinity-capacitor-crypto` and registers; the module also builds and packages the library. It is the shim's bridge (`libs/platform-native/src/lib/native-crypto-host.ts`). It never echoes request or answer text in an error or a log line; a failure is a fixed message and a code.
 
 | Method             | Arguments                                                   | Resolves                                                   | Rejects with                                                                                                        |
 | ------------------ | ----------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
@@ -149,7 +149,6 @@ Where it differs from Android:
 | A key cannot outlive an uninstall.                                                       | A Keychain item can: `sweep` removes those without a store, and a new store replaces one under its name.               |
 | `NativeError` covers an exception from the JNI call.                                     | Never raised: the C entry always returns an answer. A crate that panics answers a `Panic` error inside `{ response }`. |
 | `-PtrinityNativeCrypto=false` or `TRINITY_NATIVE_CRYPTO=0` leaves the library out.       | `TRINITY_NATIVE_CRYPTO=0` only, in the environment of `xcodebuild`.                                                    |
-| The plugin is a class of the app, registered by `MainActivity`.                          | The plugin is a package that `cap sync ios` registers.                                                                 |
 
 ### Build without it {#ios-off}
 
