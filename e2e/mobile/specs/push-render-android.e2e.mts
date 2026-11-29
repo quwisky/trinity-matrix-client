@@ -523,8 +523,9 @@ describe('device-rendered push on Android', () => {
     );
   });
 
-  // The gate of push decryption: whatever state a push finds the app in, no room key is lost.
+  // The gate of push decryption: no room key is lost in any of these states.
   it('keeps every message readable across pushes with the app closed, in the background and restarted', async function (this: Mocha.Context) {
+    // Six pushes, each with a wait for its notification, and two app starts.
     this.timeout(600_000);
     await withSenderInEncryptedRoom(
       this,
@@ -587,24 +588,26 @@ describe('device-rendered push on Android', () => {
 
             await browser.execute('mobile: openNotifications');
             await expect(
-              // Behind Home the app, which has no push registration here, posts one of its own too.
+              // The renderer's conversation layout: behind Home the app, which has no push
+              // registration here, posts a plain notification with the same text too.
               uiSelector(
-                `new UiSelector().textContains("${text}").instance(0)`,
+                `new UiSelector().resourceId("android:id/message_text").textContains("${text}")`,
               ),
             ).toBeDisplayed({ wait: 30_000 });
             // Back closes the notification shade.
             await browser.pressKeyCode(4);
             texts.push(text);
           }
-          expect(stub.syncQueries().every((query) => !query.has('since'))).toBe(
-            true,
-          );
+          const syncs = stub.syncQueries();
+          // Each of the four pushes that found the app closed had to catch up.
+          expect(syncs.length).toBeGreaterThanOrEqual(4);
+          expect(syncs.every((query) => !query.has('since'))).toBe(true);
         } finally {
           await stub.close();
         }
 
         await restartApp();
-        await waitForRooms();
+        await waitForRooms(90_000);
         await openRoom(roomName);
         for (const text of [first, ...texts]) {
           await expect(messageRow(text)).toBeDisplayed({ wait: 30_000 });
