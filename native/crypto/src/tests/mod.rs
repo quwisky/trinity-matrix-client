@@ -374,6 +374,60 @@ fn a_replayed_room_key_is_not_decrypted_twice() {
     assert!(replayed[0]["utdInfo"]["reason"].is_u64());
 }
 
+/// A closed-app push feeds the machine key messages that the app's own sync delivers again.
+#[test]
+fn a_room_key_delivered_again_changes_nothing() {
+    let (alice, bob, room) = (unique_user("alice"), unique_user("bob"), "!again:localhost");
+    let mut server = Homeserver::default();
+    two_devices_sharing_a_room(&mut server, &alice, &bob, room);
+    let inbox = format!("{bob}|BOB");
+    let copy = server.inbox[&inbox].clone();
+
+    assert_eq!(server.sync(&bob, "BOB")[0]["type"], json!(0));
+    for _ in 0..3 {
+        server.inbox.insert(inbox.clone(), copy.clone());
+        let again = server.sync(&bob, "BOB");
+        assert_eq!(again[0]["type"], json!(1), "delivered again: {again}");
+        assert_eq!(ok(&bob, "BOB", "outgoingRequests", json!({})), json!([]));
+        assert_eq!(
+            ok(
+                &bob,
+                "BOB",
+                "getMissingSessions",
+                json!({ "users": [alice] })
+            ),
+            Value::Null
+        );
+    }
+
+    let encrypted = ok(
+        &alice,
+        "ALICE",
+        "encryptRoomEvent",
+        json!({ "roomId": room, "eventType": "m.room.message", "content": "{}" }),
+    );
+    let event = room_event(&alice, room, encrypted.as_str().unwrap());
+    let decrypted = invoke(
+        &bob,
+        "BOB",
+        "decryptRoomEvent",
+        json!({ "event": event, "roomId": room, "decryptionSettings": { "sender_device_trust_requirement": 0 } }),
+    );
+    assert!(decrypted["result"]["event"].is_string(), "{decrypted}");
+
+    // A later key on the same Olm session still arrives.
+    let shares = ok(
+        &alice,
+        "ALICE",
+        "shareRoomKey",
+        json!({ "roomId": "!second:localhost", "users": [alice, bob], "encryptionSettings": {} }),
+    );
+    for share in shares.as_array().unwrap() {
+        server.send(&alice, "ALICE", share);
+    }
+    assert_eq!(server.sync(&bob, "BOB")[0]["type"], json!(0));
+}
+
 #[test]
 fn decrypting_without_the_room_key_returns_a_megolm_error() {
     let (alice, bob, room) = (unique_user("alice"), unique_user("bob"), "!utd:localhost");

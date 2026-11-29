@@ -12,6 +12,6 @@ fun interface PushDecryptor {
 /** The machine the app's crypto plugin uses: keys already stored, no sync, nothing created. */
 class NativePushDecryptor(private val context: Context) : PushDecryptor {
     override fun decrypt(accountId: String, deviceId: String, roomId: String, event: JSONObject, deadline: Deadline): JSONObject? =
-        PushDecryption.decrypt(context, accountId, deviceId, roomId, event.toString(), deadline.remainingMillis())
-            ?.let(::JSONObject)
+        PushDecryption.read(context, accountId, deviceId, roomId, event.toString(), deadline.remainingMillis())
+            .event?.let(::JSONObject)
 }
