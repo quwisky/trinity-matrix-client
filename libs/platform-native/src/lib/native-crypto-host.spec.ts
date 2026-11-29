@@ -24,10 +24,12 @@ describe('native crypto host key check', () => {
     keyStatus.mockReset();
   });
 
-  it('reports only a lost key as lost', async () => {
-    keyStatus.mockResolvedValueOnce({ status: 'lost' });
-    expect(await (await host()).keyLost(machine)).toBe(true);
-    for (const status of ['present', 'absent', 'unavailable']) {
+  it('reports a lost key and a missing store as lost, and nothing else', async () => {
+    for (const status of ['lost', 'absent']) {
+      keyStatus.mockResolvedValueOnce({ status });
+      expect(await (await host()).keyLost(machine)).toBe(true);
+    }
+    for (const status of ['present', 'unavailable']) {
       keyStatus.mockResolvedValueOnce({ status });
       expect(await (await host()).keyLost(machine)).toBe(false);
     }

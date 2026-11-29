@@ -1,0 +1,7 @@
+# SwiftPM output of the TrinityCapacitorCrypto package
+/.build/
+/.swiftpm/
+
+# swift test output of the TrinityCryptoCore package
+/ios/TrinityCryptoCore/.build/
+/ios/TrinityCryptoCore/.swiftpm/

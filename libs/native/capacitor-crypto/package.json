@@ -1,0 +1,13 @@
+{
+  "name": "@trinity/capacitor-crypto",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Trinity's local Capacitor plugin: the native end-to-end encryption crate (native/crypto) for the iOS app.",
+  "license": "MIT",
+  "capacitor": {
+    "ios": {
+      "src": "ios"
+    }
+  }
+}

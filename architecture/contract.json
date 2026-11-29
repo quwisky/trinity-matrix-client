@@ -132,6 +132,10 @@
     {
       "project": "native-capacitor-auth-session-ios",
       "reason": "The authentication session plugin's Swift sources, reached by the iOS host through Capacitor sync, not through a TypeScript import."
+    },
+    {
+      "project": "native-capacitor-crypto-ios",
+      "reason": "The native crypto plugin's Swift package, which has no TypeScript: the iOS host reaches it through Capacitor sync, and the web layer through registerPlugin in platform-native."
     }
   ],
   "secondaryEntrypoints": [],

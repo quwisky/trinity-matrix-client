@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds native/crypto/dist/TrinityCryptoFFI.xcframework: the crate as a static library for
 # iPhones (aarch64-apple-ios) and the arm64 simulator (aarch64-apple-ios-sim), with the C header
-# and module map in include/ (Swift: `import TrinityCryptoFFI`). No iOS plugin uses it yet.
+# and module map in include/ (Swift: `import TrinityCryptoFFI`), for the iOS plugin in libs/native/capacitor-crypto.
 # Usage: native/crypto/build-ios.sh
 # Needs: a Mac with Xcode, and Rust with both targets (`rustup target add`, run in native/crypto
 # so they go to the toolchain rust-toolchain.toml pins).

@@ -7,6 +7,11 @@ import {
   uniqueId,
 } from '../support/matrix.mts';
 import { login } from '../support/app.mts';
+import {
+  nativeCryptoBuild,
+  nativeKeyStatus,
+  REGISTRY_KEY,
+} from '../support/mas.mts';
 
 describe('mobile smoke', () => {
   beforeEach(resetApp);
@@ -16,7 +21,8 @@ describe('mobile smoke', () => {
     const pass = 'smoke-pass-123';
     await registerUser(user, pass);
     const roomName = `Smoke ${user}`;
-    await createRoom(await accessToken(user, pass), roomName);
+    // Encrypted, so the send below goes through the build's crypto engine.
+    await createRoom(await accessToken(user, pass), roomName, true);
 
     await login(user, pass);
     await $('[data-testid="rail-rooms"]').click();
@@ -47,5 +53,36 @@ describe('mobile smoke', () => {
       async () => ((await row.getAttribute('data-mid')) ?? '').startsWith('$'),
       { timeout: 20_000, timeoutMsg: 'message never reached the homeserver' },
     );
+
+    // Every phone build is native unless it was built with the off switch.
+    const native = process.env['TRINITY_NATIVE_CRYPTO'] !== '0';
+    expect(await nativeCryptoBuild()).toBe(native);
+    if (!native) return;
+    // Read here because `storedAccount` expects the OIDC fields a password account lacks.
+    const account = await browser.execute(async (key: string) => {
+      const { Preferences } = (
+        window as unknown as {
+          Capacitor: {
+            Plugins: {
+              Preferences: {
+                get(options: { key: string }): Promise<{ value: string }>;
+              };
+            };
+          };
+        }
+      ).Capacitor.Plugins;
+      const { value } = await Preferences.get({ key });
+      return (
+        JSON.parse(value) as {
+          accounts: {
+            userId: string;
+            deviceId: string;
+            cryptoBackend?: string;
+          }[];
+        }
+      ).accounts[0];
+    }, REGISTRY_KEY);
+    expect(account?.cryptoBackend).toBe('native');
+    expect(account && (await nativeKeyStatus(account))).toBe('present');
   });
 });

@@ -18,7 +18,7 @@ import {
 const REDIRECT_URI = 'dev.trinityproject.trinity:/sso-callback';
 /** The default key prefix of @aparajita/capacitor-secure-storage. */
 const SECURE_KEY_PREFIX = 'capacitor-storage_';
-const REGISTRY_KEY = 'matrix.accounts';
+export const REGISTRY_KEY = 'matrix.accounts';
 const refreshTokenKey = (userId: string): string =>
   `matrix.refreshToken:${userId}`;
 

@@ -1,0 +1,41 @@
+name: Native crypto framework for iOS
+description: Puts native/crypto/dist/TrinityCryptoFFI.xcframework in place for an iOS app build, from the cache or built here.
+
+# For ci.yml's `native-crypto-ios` job, whose artifact `ios-native-build` downloads, and for the
+# nightly iOS E2E, which builds ios/App outside ci.yml and cannot
+# download it. One cache, keyed on the crate's sources, the Rust toolchain and Xcode (its clang
+# compiles the bundled SQLite): a crate built on main costs a restore, another one the build
+# (about 13 minutes). The toolchain is RUSTUP_TOOLCHAIN when the job sets it, else the one
+# native/crypto/rust-toolchain.toml pins; scripts/ci-workflow.spec.mjs keeps them the same.
+# Needs a macOS runner and a checkout. A build without the framework does not resolve its Swift
+# packages, so a failure here is never an app without native crypto.
+runs:
+  using: composite
+  steps:
+    - id: key
+      shell: bash
+      run: |
+        echo "xcode=$(xcodebuild -version | tr -s '\n ' '--')" >> "$GITHUB_OUTPUT"
+        echo "toolchain=${RUSTUP_TOOLCHAIN:-$(sed -n 's/^channel = "\(.*\)"$/\1/p' native/crypto/rust-toolchain.toml)}" >> "$GITHUB_OUTPUT"
+    - id: framework
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: native/crypto/dist
+        key: native-crypto-ios-${{ runner.os }}-${{ steps.key.outputs.xcode }}-${{ steps.key.outputs.toolchain }}-${{ hashFiles('native/crypto/Cargo.toml', 'native/crypto/Cargo.lock', 'native/crypto/build-ios.sh', 'native/crypto/rust-toolchain.toml', 'native/crypto/include/**', 'native/crypto/src/**') }}
+    - name: Build the XCFramework
+      if: steps.framework.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        RUSTUP_TOOLCHAIN: ${{ steps.key.outputs.toolchain }}
+        CARGO_INCREMENTAL: '0'
+      run: |
+        rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal \
+          --target aarch64-apple-ios --target aarch64-apple-ios-sim
+        native/crypto/build-ios.sh
+    - if: steps.framework.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: native/crypto/dist
+        key: ${{ steps.framework.outputs.cache-primary-key }}
+    - shell: bash
+      run: ls -l native/crypto/dist/TrinityCryptoFFI.xcframework/*/libtrinity_crypto.a

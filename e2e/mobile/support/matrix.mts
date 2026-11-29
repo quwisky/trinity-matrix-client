@@ -58,7 +58,11 @@ export async function accessToken(
   return body['access_token'] as string;
 }
 
-export async function createRoom(token: string, name: string): Promise<string> {
+export async function createRoom(
+  token: string,
+  name: string,
+  encrypted = false,
+): Promise<string> {
   const body = await json(
     await fetch(`${HOMESERVER_HTTP}/_matrix/client/v3/createRoom`, {
       method: 'POST',
@@ -66,7 +70,20 @@ export async function createRoom(token: string, name: string): Promise<string> {
         'content-type': 'application/json',
         authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({ name, preset: 'private_chat' }),
+      body: JSON.stringify({
+        name,
+        preset: 'private_chat',
+        ...(encrypted
+          ? {
+              initial_state: [
+                {
+                  type: 'm.room.encryption',
+                  content: { algorithm: 'm.megolm.v1.aes-sha2' },
+                },
+              ],
+            }
+          : {}),
+      }),
     }),
   );
   return body['room_id'] as string;

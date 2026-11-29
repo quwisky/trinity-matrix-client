@@ -1299,10 +1299,8 @@ jobs:
           echo "$NEEDS" | jq -e 'all(.[]; .result == "success")' > /dev/null
 
   # The native crypto crate as TrinityCryptoFFI.xcframework: a static library for iPhones and
-  # the arm64 simulator with its C header and module map (native/crypto/build-ios.sh). No iOS
-  # build uses it yet, so nothing waits for this job. Restored from a cache keyed on the
-  # crate's sources and toolchain when they are unchanged; a Swift caller is linked against
-  # both slices either way, which is all that checks the header and the module map.
+  # the arm64 simulator with its C header and module map (native/crypto/build-ios.sh), which
+  # `ios-native-build` downloads. A Swift caller is linked against both slices.
   native-crypto-ios:
     needs: classify
     if: ${{ !cancelled() && github.event_name != 'schedule' && needs.classify.outputs.mode != 'docs' }}
@@ -1318,29 +1316,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Xcode's clang compiles the bundled SQLite, so a new Xcode builds a new framework.
-      - id: xcode
-        run: echo "version=$(xcodebuild -version | tr -s '\n ' '--')" >> "$GITHUB_OUTPUT"
-      - id: framework
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: native/crypto/dist
-          key: native-crypto-ios-${{ runner.os }}-${{ steps.xcode.outputs.version }}-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('native/crypto/Cargo.toml', 'native/crypto/Cargo.lock', 'native/crypto/build-ios.sh', 'native/crypto/rust-toolchain.toml', 'native/crypto/include/**', 'native/crypto/src/**') }}
-      - name: Install Rust and the iOS targets
-        if: steps.framework.outputs.cache-hit != 'true'
-        run: |
-          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal \
-            --target aarch64-apple-ios --target aarch64-apple-ios-sim
-      - name: Build the XCFramework
-        if: steps.framework.outputs.cache-hit != 'true'
-        env:
-          CARGO_INCREMENTAL: '0'
-        run: native/crypto/build-ios.sh
-      - if: steps.framework.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: native/crypto/dist
-          key: ${{ steps.framework.outputs.cache-primary-key }}
+      # From the cache when the crate, toolchain and Xcode are unchanged, else built: the steps
+      # the nightly iOS suite runs too.
+      - uses: ./.github/actions/native-crypto-ios
       - run: ls -l "$FRAMEWORK"/*/libtrinity_crypto.a | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Link a Swift caller against each slice
         run: |
@@ -1364,15 +1342,25 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # The simulator app with the native crypto crate, as it ships, and without it
+  # (TRINITY_NATIVE_CRYPTO=0, read by libs/native/capacitor-crypto/Package.swift). The off leg
+  # downloads no framework, so its build also shows that nothing else needs one. Each leg's
+  # app is then searched for the crate's two C symbols: there with it, absent without.
   ios-native-build:
-    name: iOS Native Build
-    needs: [classify, renderer]
-    if: ${{ !cancelled() && github.event_name != 'schedule' && needs.classify.outputs.mode != 'docs' && needs.renderer.result == 'success' }}
+    name: iOS Native Build (native crypto ${{ matrix.native-crypto }})
+    needs: [classify, renderer, native-crypto-ios]
+    if: ${{ !cancelled() && github.event_name != 'schedule' && needs.classify.outputs.mode != 'docs' && needs.renderer.result == 'success' && needs.native-crypto-ios.result == 'success' }}
     runs-on: macos-26
     timeout-minutes: 30
     permissions:
       contents: read
       actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        native-crypto: ['on', 'off']
+    env:
+      TRINITY_NATIVE_CRYPTO: ${{ matrix.native-crypto == 'on' && '1' || '0' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1386,6 +1374,11 @@ jobs:
           artifact-name: ${{ needs.renderer.outputs.artifact-name }}
           manifest-digest: ${{ needs.renderer.outputs.manifest-digest }}
           destination: dist/renderer-download
+      - if: matrix.native-crypto == 'on'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: native-crypto-ios-${{ github.run_id }}-${{ github.run_attempt }}
+          path: native/crypto/dist
       - name: Record selected Xcode and simulator SDK
         run: |
           xcodebuild -version | tee -a "$GITHUB_STEP_SUMMARY"
@@ -1398,11 +1391,36 @@ jobs:
           echo 'started=true' >> "$GITHUB_OUTPUT"
           set -o pipefail
           pnpm nx run trinity-ios:build-prebuilt 2>&1 | tee dist/ios-native/xcodebuild.log
+      # Every Mach-O file in the app, the NotificationService extension included. A Debug
+      # build keeps its symbol names. The SQLite line shows whether the app's other users of
+      # SQLite are bound to the system library or to the copy the crate bundles.
+      - name: Check the app for the native crypto crate
+        run: |
+          app=dist/ios-native/DerivedData/Build/Products/Debug-iphonesimulator/App.app
+          test -d "$app"
+          symbols=$(find "$app" -type f -exec nm -m {} + 2> /dev/null || true)
+          crate=$(grep -cE ' _trinity_crypto_(call_for_machine|free)$' <<< "$symbols" || true)
+          {
+            echo "### iOS simulator app, native crypto $TRINITY_NATIVE_CRYPTO"
+            echo '```'
+            echo "crate symbols: $crate"
+            echo "app size (KiB): $(du -sk "$app" | cut -f1)"
+            grep -E ' _sqlite3_open( |$)' <<< "$symbols" | sort | uniq -c || echo 'no sqlite3_open symbol'
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$TRINITY_NATIVE_CRYPTO" = 1 ] && [ "$crate" -lt 2 ]; then
+            echo '::error::The app was built for native crypto but does not contain the crate.'
+            exit 1
+          fi
+          if [ "$TRINITY_NATIVE_CRYPTO" = 0 ] && [ "$crate" -ne 0 ]; then
+            echo '::error::The app was built without native crypto but contains the crate.'
+            exit 1
+          fi
       - name: Retain Xcode diagnostics
         if: ${{ !cancelled() && steps.ios.outputs.started == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ios-native-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
+          name: ios-native-${{ matrix.native-crypto }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
           path: |
             dist/ios-native/xcodebuild.log
             dist/ios-native/run.*/build.xcresult/

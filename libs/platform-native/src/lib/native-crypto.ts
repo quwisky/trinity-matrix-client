@@ -1,5 +1,5 @@
 import type { MatrixSession } from '@trinity/util/matrix';
-import { isNativeAndroid } from './mobile-os';
+import { isInstalledNativePlatform } from './mobile-os';
 
 type Machine = Pick<MatrixSession, 'userId' | 'deviceId'>;
 
@@ -13,13 +13,13 @@ export interface NativeCryptoHost {
     deviceId: string,
     listener: () => void,
   ): () => void;
-  /** Closes the device's machine and deletes its store and its Keystore key; nothing there is success. */
+  /** Closes the device's machine and deletes its store and its key (Android Keystore, iOS Keychain); nothing there is success. */
   deleteStore(machine: Machine): Promise<void>;
   /**
-   * Whether the device's store exists but its key is gone for good (the Keystore key lost or
-   * invalidated, a wrapped key that does not unwrap, or no key file). False when the key is
-   * there, when there is no store, and when the Keystore cannot be reached right now or does
-   * not answer within a few seconds.
+   * Whether the device's store can never be opened again: its key is gone for good (the
+   * Keystore key or Keychain item lost or invalidated, a wrapped key that does not unwrap, or
+   * no key file), or the store itself is missing. False when the key is there, and when the key
+   * store cannot be reached right now or does not answer within a few seconds.
    */
   keyLost(machine: Machine): Promise<boolean>;
   /**
@@ -28,7 +28,7 @@ export interface NativeCryptoHost {
    */
   sweep(keep: readonly Machine[], noSessions: boolean): Promise<void>;
   /**
-   * Deletes every native store and their Keystore keys, closing every machine first.
+   * Deletes every native store and their keys, closing every machine first.
    * Resolves `failed` when that failed or did not finish in time; never rejects.
    */
   wipeAll(): Promise<'deleted' | 'failed'>;
@@ -37,12 +37,12 @@ export interface NativeCryptoHost {
 let connection: Promise<NativeCryptoHost | null> | undefined;
 
 /**
- * The host when crypto runs natively here: on Android when the build carries the crate's
- * library. Everywhere else (web, Electron, iOS for now, an Android build without the library)
- * it is null and crypto runs on WASM. The plugin and the shim load lazily; one per process.
+ * The host when crypto runs natively here: in the Android and iOS apps when the build carries
+ * the crate's library. Everywhere else (web, Electron, a phone build without the library) it
+ * is null and crypto runs on WASM. The plugin and the shim load lazily; one per process.
  */
 export function nativeCryptoHost(): Promise<NativeCryptoHost | null> {
-  return (connection ??= isNativeAndroid()
+  return (connection ??= isInstalledNativePlatform()
     ? import('./native-crypto-host').then((host) => host.connect())
     : Promise.resolve(null));
 }

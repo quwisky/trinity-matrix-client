@@ -131,6 +131,7 @@
     "@spartan-ng/brain": "1.9.0",
     "@trinity/capacitor-app-lock": "workspace:*",
     "@trinity/capacitor-auth-session": "workspace:*",
+    "@trinity/capacitor-crypto": "workspace:*",
     "@trinity/capacitor-push": "workspace:*",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

@@ -116,10 +116,13 @@ jobs:
   # (libs/native/capacitor-push/ios/TrinityPush, Foundation, Security and CryptoKit only), the
   # push rendering shared by the plugin and the NotificationService extension; and the
   # TrinityAppLockCore package (libs/native/capacitor-app-lock/ios/TrinityAppLockCore,
-  # Foundation, Security and CommonCrypto only), the App lock PIN verifier.
+  # Foundation, Security and CommonCrypto only), the App lock PIN verifier; and the
+  # TrinityCryptoCore package (libs/native/capacitor-crypto/ios/TrinityCryptoCore, Foundation,
+  # Security and CryptoKit only), the store, key and queue rules of the TrinityCrypto plugin.
+  # None of them links the native crypto crate, so this job needs no framework.
   #
   # Not covered:
-  # - The PushHandoff and AppLock plugins (libs/native/capacitor-*/ios/Sources). Their packages
+  # - The PushHandoff, AppLock and TrinityCrypto plugins (libs/native/capacitor-*/ios/Sources). Their packages
   #   depend on capacitor-swift-pm's Capacitor product alone, and Capacitor's headers import
   #   Cordova, so they compile only inside the app, where CapApp-SPM also links Cordova.
   # - ios/App: the app target and the NotificationService extension. Building them needs the
@@ -152,6 +155,8 @@ jobs:
         run: swift build --package-path libs/native/capacitor-push/ios/TrinityPush
       - name: Build TrinityAppLockCore
         run: swift build --package-path libs/native/capacitor-app-lock/ios/TrinityAppLockCore
+      - name: Build TrinityCryptoCore
+        run: swift build --package-path libs/native/capacitor-crypto/ios/TrinityCryptoCore
       - uses: github/codeql-action/analyze@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
         with:
           category: /language:swift
