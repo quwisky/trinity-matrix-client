@@ -116,6 +116,10 @@ Methods, parameter names and result shapes follow the
 - An invalid backup decryption key fails with code `CryptoError` and a fixed message, where
   WASM's decoder message names a character of the key and its offset. So does an invalid
   private key in `importCrossSigningKeys` (`Error while importing <secret name>: invalid key`).
+- `getDevice`, `getUserDevices` and `getIdentity` never wait for the user's key query in
+  flight, where WASM waits up to `timeoutSecs` (a second for an identity): a machine's calls
+  run one at a time, so the `markRequestAsSent` that would end the wait cannot run during it.
+  `timeoutSecs` is still checked. Ask again after `devicesUpdated` or `userIdentityUpdated`.
 - Objects with identity are not handles. `getDevice` and `getUserDevices` return `Device`
   snapshots: every getter matrix-js-sdk reads (`userId`, `deviceId`, `displayName` when set,
   `keys` as key ID to base64, `algorithms`, `signatures` as signer to key ID to

@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 
-use super::{Homeserver, invoke, ok, unique_user};
+use super::{Homeserver, KEYS_QUERY, body, invoke, ok, unique_user};
 
 fn error_code(response: &Value) -> &str {
     response["error"]["code"].as_str().unwrap()
@@ -317,5 +317,49 @@ fn an_identity_the_host_did_not_see_is_refused_and_left_unchanged() {
     assert_eq!(
         ok(&alice, "ALICE", "getIdentity", user)["identityNeedsUserApproval"],
         json!(false)
+    );
+}
+
+#[test]
+fn a_lookup_does_not_wait_for_a_key_query_in_flight() {
+    let user = unique_user("wait");
+    ok(&user, "WAIT", "init", json!({}));
+    // Tracked and never queried: the user's key query is pending.
+    ok(
+        &user,
+        "WAIT",
+        "updateTrackedUsers",
+        json!({ "users": [user] }),
+    );
+
+    let started = std::time::Instant::now();
+    ok(&user, "WAIT", "getIdentity", json!({ "userId": user }));
+    ok(
+        &user,
+        "WAIT",
+        "getDevice",
+        json!({ "userId": user, "deviceId": "OTHER", "timeoutSecs": 5 }),
+    );
+    ok(
+        &user,
+        "WAIT",
+        "getUserDevices",
+        json!({ "userId": user, "timeoutSecs": 5 }),
+    );
+    assert!(
+        started.elapsed() < std::time::Duration::from_millis(900),
+        "{:?}",
+        started.elapsed()
+    );
+
+    // Asked last: the query was still to be sent while the lookups ran.
+    let pending = ok(&user, "WAIT", "outgoingRequests", json!({}));
+    assert!(
+        pending
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["type"] == json!(KEYS_QUERY) && body(r)["device_keys"][&user].is_array()),
+        "{pending}"
     );
 }
