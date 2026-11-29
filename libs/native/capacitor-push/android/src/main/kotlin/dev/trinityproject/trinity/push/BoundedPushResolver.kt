@@ -77,6 +77,8 @@ class BoundedPushResolver(
         override fun memberDisplayName(account: HandoffAccount, roomId: String, userId: String, deadline: Deadline): String? = null
 
         override fun roomName(account: HandoffAccount, roomId: String, deadline: Deadline): String? = null
+
+        override fun pendingToDevice(account: HandoffAccount, deadline: Deadline): PendingToDevice? = null
     }
 
     private companion object {

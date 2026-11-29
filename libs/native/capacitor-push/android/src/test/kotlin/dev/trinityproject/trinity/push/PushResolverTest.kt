@@ -52,6 +52,8 @@ class PushResolverTest {
             remainingAtRoomName += deadline.remainingMillis()
             return roomName
         }
+
+        override fun pendingToDevice(account: HandoffAccount, deadline: Deadline): PendingToDevice? = null
     }
 
     private class FakeTokens(
@@ -403,6 +405,8 @@ class PushResolverTest {
             override fun memberDisplayName(account: HandoffAccount, roomId: String, userId: String, deadline: Deadline) = "Carol"
 
             override fun roomName(account: HandoffAccount, roomId: String, deadline: Deadline): String? = null
+
+            override fun pendingToDevice(account: HandoffAccount, deadline: Deadline): PendingToDevice? = null
         }
         val resolver = PushResolver(store, api, { 2_000L }, refresher)
 

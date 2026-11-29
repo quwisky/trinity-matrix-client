@@ -28,6 +28,15 @@ class HttpMatrixApi : MatrixApi {
     override fun roomName(account: HandoffAccount, roomId: String, deadline: Deadline): String? =
         name(get(account, "${room(roomId)}/state/m.room.name", deadline), "name")
 
+    // The query is a constant, so no caller can add a `since`, which would acknowledge the messages.
+    override fun pendingToDevice(account: HandoffAccount, deadline: Deadline): PendingToDevice? =
+        (get(account, SYNC_PATH, deadline, MAX_SYNC_BODY_BYTES) as? PushEventRead.Event)?.json?.let {
+            PendingToDevice(
+                it.optJSONObject("to_device")?.optJSONArray("events")?.toString() ?: "[]",
+                it.optJSONObject("device_one_time_keys_count")?.toString() ?: "{}",
+            )
+        }
+
     private fun name(read: PushEventRead, key: String): String? =
         (read as? PushEventRead.Event)?.json
             ?.let { PushRenderRules.stringOrNull(it, key) }
@@ -35,7 +44,12 @@ class HttpMatrixApi : MatrixApi {
 
     private fun room(roomId: String) = "/_matrix/client/v3/rooms/${encodePathSegment(roomId)}"
 
-    private fun get(account: HandoffAccount, path: String, deadline: Deadline): PushEventRead {
+    private fun get(
+        account: HandoffAccount,
+        path: String,
+        deadline: Deadline,
+        maxBodyBytes: Int = MAX_BODY_BYTES,
+    ): PushEventRead {
         val remaining = deadline.remainingMillis()
         if (remaining <= 0) return PushEventRead.Failed
         val connection = try {
@@ -55,7 +69,7 @@ class HttpMatrixApi : MatrixApi {
             when (connection.responseCode) {
                 HttpURLConnection.HTTP_UNAUTHORIZED -> PushEventRead.Unauthorized
                 HttpURLConnection.HTTP_OK ->
-                    connection.inputStream.use { readCapped(it, deadline) }
+                    connection.inputStream.use { readCapped(it, deadline, maxBodyBytes) }
                         ?.let { PushEventRead.Event(JSONObject(it)) }
                         ?: PushEventRead.Failed
                 else -> PushEventRead.Failed
@@ -73,13 +87,13 @@ class HttpMatrixApi : MatrixApi {
      * Null past the cap or the deadline. `readTimeout` bounds one socket read only, so a homeserver
      * dripping bytes would otherwise hold this thread and a growing buffer after the push moved on.
      */
-    private fun readCapped(stream: InputStream, deadline: Deadline): String? {
+    private fun readCapped(stream: InputStream, deadline: Deadline, maxBytes: Int): String? {
         val bytes = ByteArrayOutputStream()
         val chunk = ByteArray(READ_CHUNK_BYTES)
         while (true) {
             val read = stream.read(chunk)
             if (read < 0) return bytes.toString(Charsets.UTF_8.name())
-            if (bytes.size() + read > MAX_BODY_BYTES) return null
+            if (bytes.size() + read > maxBytes) return null
             bytes.write(chunk, 0, read)
             if (deadline.remainingMillis() <= 0) return null
         }
@@ -87,6 +101,14 @@ class HttpMatrixApi : MatrixApi {
 
     internal companion object {
         const val MAX_BODY_BYTES = 256 * 1024
+
+        /** A page of to-device messages is larger than any event or state read. */
+        const val MAX_SYNC_BODY_BYTES = 2 * 1024 * 1024
+
+        /** Drops rooms, presence and account data: what is left is to-device and the key counts. */
+        const val FILTER = """{"room":{"rooms":[]},"presence":{"types":[]},"account_data":{"types":[]}}"""
+        private val SYNC_PATH =
+            "/_matrix/client/v3/sync?timeout=0&filter=" + URLEncoder.encode(FILTER, Charsets.UTF_8.name())
         private const val READ_CHUNK_BYTES = 8 * 1024
     }
 }

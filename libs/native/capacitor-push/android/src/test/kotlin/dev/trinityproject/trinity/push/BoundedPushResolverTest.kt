@@ -35,6 +35,8 @@ class BoundedPushResolverTest {
         override fun memberDisplayName(account: HandoffAccount, roomId: String, userId: String, deadline: Deadline): String? = null
 
         override fun roomName(account: HandoffAccount, roomId: String, deadline: Deadline): String? = null
+
+        override fun pendingToDevice(account: HandoffAccount, deadline: Deadline): PendingToDevice? = null
     }
 
     private class HelloApi : MatrixApi {
@@ -53,6 +55,8 @@ class BoundedPushResolverTest {
         override fun memberDisplayName(account: HandoffAccount, roomId: String, userId: String, deadline: Deadline): String = "Carol"
 
         override fun roomName(account: HandoffAccount, roomId: String, deadline: Deadline): String? = null
+
+        override fun pendingToDevice(account: HandoffAccount, deadline: Deadline): PendingToDevice? = null
     }
 
     private val expired = object : HandoffReader {
@@ -109,6 +113,8 @@ class BoundedPushResolverTest {
             override fun memberDisplayName(account: HandoffAccount, roomId: String, userId: String, deadline: Deadline): String? = null
 
             override fun roomName(account: HandoffAccount, roomId: String, deadline: Deadline): String? = null
+
+            override fun pendingToDevice(account: HandoffAccount, deadline: Deadline): PendingToDevice? = null
         }
 
         val outcome = BoundedPushResolver(store, api).resolve(push) as PushOutcome.Post
@@ -213,6 +219,8 @@ class BoundedPushResolverTest {
             override fun memberDisplayName(account: HandoffAccount, roomId: String, userId: String, deadline: Deadline): String? = null
 
             override fun roomName(account: HandoffAccount, roomId: String, deadline: Deadline): String? = null
+
+            override fun pendingToDevice(account: HandoffAccount, deadline: Deadline): PendingToDevice? = null
         }
 
         val outcome = BoundedPushResolver(store, api).resolve(push) as PushOutcome.Post

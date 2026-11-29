@@ -60,6 +60,15 @@ interface MatrixApi {
     fun event(account: HandoffAccount, roomId: String, eventId: String, deadline: Deadline): PushEventRead
     fun memberDisplayName(account: HandoffAccount, roomId: String, userId: String, deadline: Deadline): String?
     fun roomName(account: HandoffAccount, roomId: String, deadline: Deadline): String?
+
+    /** The device's pending to-device messages; null when the read failed. Acknowledges nothing. */
+    fun pendingToDevice(account: HandoffAccount, deadline: Deadline): PendingToDevice?
+}
+
+/** What a sync without `since` says is waiting for this device. Both are JSON text, passed on unread. */
+data class PendingToDevice(val events: String, val oneTimeKeyCounts: String) {
+    // Never the content: a log line or an assertion message must not carry key material.
+    override fun toString(): String = "PendingToDevice"
 }
 
 fun monotonicMillis(): Long = System.nanoTime() / 1_000_000
