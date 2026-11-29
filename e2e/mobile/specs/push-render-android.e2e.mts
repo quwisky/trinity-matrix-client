@@ -559,6 +559,12 @@ describe('device-rendered push on Android', () => {
                 await browser.activateApp(APP_PACKAGE);
                 await webview();
                 await waitForRooms(90_000);
+                // Each app start mirrors the real homeserver into the entry again.
+                await storeStubPushAccount(
+                  stub,
+                  account.userId,
+                  account.deviceId,
+                );
                 running = true;
               }
               await native();
