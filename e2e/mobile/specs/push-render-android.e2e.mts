@@ -1,6 +1,15 @@
 import { browser, expect } from '@wdio/globals';
 import { login, signInPageShown, tap } from '../support/app.mts';
-import { roomWithSender, sendMessage, uniqueId } from '../support/matrix.mts';
+import {
+  accessToken,
+  createRoom,
+  registerUser,
+  roomEvent,
+  roomWithSender,
+  sendMessage,
+  uniqueId,
+} from '../support/matrix.mts';
+import { nativeCryptoBuild, REGISTRY_KEY } from '../support/mas.mts';
 import {
   APP_PACKAGE,
   native,
@@ -10,9 +19,11 @@ import {
 } from '../support/session.mts';
 import { onlyOn } from '../support/platform.mts';
 import {
+  pluginCall,
   startPushStub,
   storeExpiredOAuthAccount,
   storeExpiredPushAccount,
+  storeStubPushAccount,
   tokenAnswersForUnknownAccount,
   tokenRoundTrip,
 } from '../support/push-handoff.mts';
@@ -30,6 +41,120 @@ const quoted = (value: string): string => `'${value}'`;
 
 const roomButton = (name: string) =>
   $(`//button[contains(@class,"channel")][contains(.,"${name}")]`);
+
+type MatrixEventJson = Readonly<Record<string, unknown>>;
+
+/**
+ * Send `text` from the app into a new encrypted room, close the app, and deliver a push for
+ * that event, which the stub homeserver answers with `served(event)`. Expects `shown` in the
+ * notification. Skips the test on a build without native crypto.
+ */
+async function closedAppPushShows(
+  test: Mocha.Context,
+  text: string,
+  served: (event: MatrixEventJson) => MatrixEventJson,
+  shown: string,
+): Promise<void> {
+  await signInPageShown();
+  if (!(await nativeCryptoBuild())) {
+    console.log(
+      `[mobile] skipped: ${test.test?.fullTitle() ?? ''} — the build has no native crypto, so a push decrypts nothing`,
+    );
+    test.skip();
+  }
+  const user = uniqueId('android-push-e2ee');
+  const pass = `${user}-pass`;
+  const roomName = `Room ${user}`;
+  await registerUser(user, pass);
+  const token = await accessToken(user, pass);
+  const roomId = await createRoom(token, roomName, true);
+
+  await login(user, pass);
+  await tap('[data-testid="rail-rooms"]');
+  await expect(roomButton(roomName)).toBeDisplayed({ wait: 30_000 });
+  await roomButton(roomName).click();
+  // The app's own message is the pushed event: this suite has no second encrypting client, and
+  // sending it leaves the room key in the device's native store.
+  const composer = $('[data-testid="composer-input"]');
+  await expect(composer).toBeDisplayed();
+  await composer.click();
+  await browser.keys(text);
+  await $('[data-testid="composer-send"]').click();
+  const row = $(
+    `//*[contains(@class,"scroll")]//*[contains(concat(" ",normalize-space(@class)," ")," msg ")][contains(.,"${text}")]`,
+  );
+  await expect(row).toBeDisplayed({ wait: 20_000 });
+  let eventId = '';
+  await browser.waitUntil(
+    async () => {
+      eventId = (await row.getAttribute('data-mid')) ?? '';
+      return eventId.startsWith('$');
+    },
+    { timeout: 20_000, timeoutMsg: 'message never reached the homeserver' },
+  );
+  const event = await roomEvent(token, roomId, eventId);
+  expect(event['type']).toBe('m.room.encrypted');
+
+  const { value } = (await pluginCall('Preferences', 'get', {
+    key: REGISTRY_KEY,
+  })) as { value: string };
+  const account = (
+    JSON.parse(value) as {
+      accounts: { userId: string; deviceId: string; cryptoBackend?: string }[];
+    }
+  ).accounts[0];
+  if (!account) throw new Error('the app has no stored account');
+  expect(account.cryptoBackend).toBe('native');
+  await browser.waitUntil(
+    async () =>
+      (
+        await shell('run-as', [
+          APP_PACKAGE,
+          'cat',
+          'shared_prefs/trinity_push_handoff.xml',
+        ])
+      ).includes(`rooms:${account.userId}`),
+    {
+      timeout: 30_000,
+      timeoutMsg: 'the app never wrote the room to the push handoff store',
+    },
+  );
+
+  const stub = await startPushStub(served(event), user);
+  try {
+    await storeStubPushAccount(stub, account.userId, account.deviceId);
+    await native();
+    await browser.terminateApp(APP_PACKAGE);
+    const sent = await shell('am', [
+      'broadcast',
+      '--include-stopped-packages',
+      '-n',
+      PROBE,
+      '--es',
+      'trinity_user_id',
+      quoted(account.userId),
+      '--es',
+      'room_id',
+      quoted(roomId),
+      '--es',
+      'event_id',
+      quoted(eventId),
+    ]);
+    expect(sent).toContain('Broadcast completed');
+
+    await browser.execute('mobile: openNotifications');
+    await expect(
+      uiSelector(`new UiSelector().textContains("${shown}")`),
+    ).toBeDisplayed({ wait: 30_000 });
+    expect(stub.counts()).toEqual({
+      grants: 0,
+      spentSends: 0,
+      staleBearers: 0,
+    });
+  } finally {
+    await stub.close();
+  }
+}
 
 describe('device-rendered push on Android', () => {
   before(
@@ -224,6 +349,26 @@ describe('device-rendered push on Android', () => {
     } finally {
       await stub.close();
     }
+  });
+
+  it('shows the text of an encrypted message with the app closed', async function (this: Mocha.Context) {
+    const text = `see you at 8 ${uniqueId('msg')}`;
+    await closedAppPushShows(this, text, (event) => event, text);
+  });
+
+  it('an encrypted message the device has no key for stays Encrypted message', async function (this: Mocha.Context) {
+    await closedAppPushShows(
+      this,
+      `no key ${uniqueId('msg')}`,
+      (event) => ({
+        ...event,
+        content: {
+          ...(event['content'] as MatrixEventJson),
+          session_id: 'no-such-session',
+        },
+      }),
+      'Encrypted message',
+    );
   });
 
   it('answers the token calls for an account with no tokens through the installed plugin', async () => {
