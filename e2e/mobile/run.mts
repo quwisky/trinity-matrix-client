@@ -403,11 +403,16 @@ async function configureReverse(): Promise<void> {
 
 /** Restart adbd as root or as the shell user; adb reverse mappings don't survive it. */
 async function restartAdbd(command: 'root' | 'unroot'): Promise<void> {
-  await adbRun(command);
   const uid = command === 'root' ? '0' : '2000';
+  // adbd drops its connections to restart, so the command that asked can fail ("unable to
+  // connect for unroot: closed") though it worked. Asked again until the uid is the one wanted.
   await waitUntil(
     `adbd to run as uid ${uid}`,
-    async () => (await adbRun('shell', 'id', '-u')) === uid,
+    async () => {
+      if ((await adbRun('shell', 'id', '-u')) === uid) return true;
+      await adbRun(command);
+      return false;
+    },
     60_000,
   );
 }
