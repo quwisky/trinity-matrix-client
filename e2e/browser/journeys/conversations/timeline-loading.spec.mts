@@ -420,9 +420,11 @@ test.describe('Timeline loading states', () => {
       `/rooms/${segment}?account=${encodeURIComponent(account)}&view=rooms`,
     );
 
+    // "At once" is the first live sync after the reload, not the long-poll after it (30 s).
+    // Tuwunel answers that first sync (`timeout=0`, nothing new) only after about 5 s.
     await expect(
       page.getByText("This room isn't available on this account yet."),
-    ).toBeVisible({ timeout: 5_000 });
+    ).toBeVisible({ timeout: 15_000 });
     await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible();
     expect(page.url()).toContain(`/rooms/${segment}`);
   });
