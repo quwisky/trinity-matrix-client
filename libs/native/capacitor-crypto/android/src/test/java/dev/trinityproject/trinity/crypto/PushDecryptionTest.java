@@ -1,0 +1,272 @@
+package dev.trinityproject.trinity.crypto;
+
+import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import java.io.File;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+
+public class PushDecryptionTest {
+    private static final String USER = "@a:example.org";
+    private static final String DEVICE = "DEVICE";
+    private static final String ROOM = "!room:example.org";
+    private static final String EVENT = "{\"type\":\"m.room.encrypted\",\"content\":{\"ciphertext\":\"…\"}}";
+    private static final String DECRYPTED = "{\"type\":\"m.room.message\",\"content\":{}}";
+    private static final byte[] AAD = CryptoStores.associatedData(USER, DEVICE);
+
+    @Rule
+    public TemporaryFolder folder = new TemporaryFolder();
+
+    private final FakeKeystore keystore = new FakeKeystore();
+    private final StoreKeys keys = StoreKeysTest.keys(keystore);
+    private final MachineExecutors executors = new MachineExecutors(8, 8);
+    private final FakeNative crate = new FakeNative();
+
+    /** The crate as the push sees it: records what it was called with and answers `answer`. */
+    private static final class FakeNative implements PushDecryption.NativeCall {
+        final List<String> requests = new CopyOnWriteArrayList<>();
+        final CountDownLatch entered = new CountDownLatch(1);
+        volatile String answer = answers("{\"result\":{\"event\":" + JSONObject.quote(DECRYPTED) + "}}");
+        volatile CountDownLatch release;
+        volatile RuntimeException failure;
+        volatile String thread;
+        volatile String storePath;
+        /** The array itself, to see it wiped, and what it held during the call. */
+        volatile byte[] key;
+        volatile byte[] keyDuringCall;
+
+        static String answers(String decrypt) {
+            return "[{\"result\":{}}," + decrypt + "]";
+        }
+
+        @Override
+        public String call(String userId, String deviceId, String request, String path, byte[] storeKey) {
+            requests.add(request);
+            thread = Thread.currentThread().getName();
+            storePath = path;
+            key = storeKey;
+            keyDuringCall = storeKey == null ? null : storeKey.clone();
+            entered.countDown();
+            if (release != null) await(release);
+            if (failure != null) throw failure;
+            return answer;
+        }
+    }
+
+    private File directory() {
+        return CryptoStores.directory(folder.getRoot(), USER, DEVICE);
+    }
+
+    /** A store as the app left it: its wrapped key and its database. */
+    private byte[] store() throws Exception {
+        byte[] key = keys.getOrCreate(directory(), AAD);
+        assertTrue(new File(directory(), CryptoStores.DATABASE_FILE).createNewFile());
+        return key;
+    }
+
+    private PushDecryption decryption() {
+        return new PushDecryption(executors, keys, folder.getRoot(), crate);
+    }
+
+    private String decrypt(long timeoutMs) {
+        return decryption().decrypt(USER, DEVICE, ROOM, EVENT, timeoutMs);
+    }
+
+    private boolean machineOpen() {
+        return executors.isOpen(MachineExecutors.key(USER, DEVICE));
+    }
+
+    /** Waits until the machine's thread has finished what it was doing. */
+    private void machineIdle() throws Exception {
+        CountDownLatch idle = new CountDownLatch(1);
+        assertEquals(MachineExecutors.Submitted.OK, executors.submit(USER, DEVICE, false, idle::countDown));
+        assertTrue(idle.await(5, TimeUnit.SECONDS));
+    }
+
+    @Test
+    public void aDeviceWithoutAStoreIsNeverOpened() {
+        assertNull(decrypt(5000));
+        assertTrue("native never called", crate.requests.isEmpty());
+        assertFalse(machineOpen());
+        assertEquals("no file created", 0, folder.getRoot().list().length);
+        assertEquals(0, keystore.generated.get());
+    }
+
+    @Test
+    public void aKeyWithoutADatabaseIsNotOpenedSoInitCannotMakeTheStore() throws Exception {
+        keys.getOrCreate(directory(), AAD);
+        assertNull(decrypt(5000));
+        assertTrue("native never called", crate.requests.isEmpty());
+        assertArrayEquals(new String[] { CryptoStores.KEY_FILE }, directory().list());
+    }
+
+    @Test
+    public void decryptsThroughTheMachinesOwnExecutor() throws Exception {
+        byte[] key = store();
+        assertEquals(DECRYPTED, decrypt(5000));
+        assertEquals("trinity-crypto-machine", crate.thread);
+        assertEquals(directory().getPath(), crate.storePath);
+        assertEquals(32, crate.keyDuringCall.length);
+        assertArrayEquals(key, crate.keyDuringCall);
+
+        assertEquals(1, crate.requests.size());
+        JSONArray batch = new JSONArray(crate.requests.get(0));
+        assertEquals(2, batch.length());
+        JSONObject init = batch.getJSONObject(0);
+        assertEquals("init", init.getString("method"));
+        assertEquals(USER, init.getString("userId"));
+        assertEquals(DEVICE, init.getString("deviceId"));
+        JSONObject decrypt = batch.getJSONObject(1);
+        assertEquals("decryptRoomEvent", decrypt.getString("method"));
+        assertEquals(USER, decrypt.getString("userId"));
+        assertEquals(DEVICE, decrypt.getString("deviceId"));
+        JSONObject params = decrypt.getJSONObject("params");
+        assertEquals("the event stays a JSON string", EVENT, params.get("event"));
+        assertEquals(ROOM, params.getString("roomId"));
+        // The crate's spelling (settings.rs), untrusted as matrix-js-sdk uses for the timeline.
+        assertEquals("{\"sender_device_trust_requirement\":0}", params.getJSONObject("decryptionSettings").toString());
+    }
+
+    @Test
+    public void aMissingKeyGivesNull() throws Exception {
+        store();
+        crate.answer = FakeNative.answers("{\"error\":{\"code\":\"MegolmDecryptionError\"}}");
+        assertNull(decrypt(5000));
+        assertEquals(1, crate.requests.size());
+    }
+
+    @Test
+    public void aStoreThatDidNotOpenOrACallThatThrowsGivesNull() throws Exception {
+        store();
+        // The decrypt answer alone would read as success.
+        crate.answer = "[{\"error\":{\"code\":\"StoreUnavailable\"}},{\"result\":{\"event\":\"{}\"}}]";
+        assertNull(decrypt(5000));
+        crate.answer = "not JSON";
+        assertNull(decrypt(5000));
+        crate.failure = new IllegalStateException("stale library");
+        assertNull(decrypt(5000));
+        machineIdle();
+        assertArrayEquals(new byte[32], crate.key);
+    }
+
+    @Test
+    public void aStoreBeingDeletedGivesNull() throws Exception {
+        store();
+        CountDownLatch deleting = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        Thread sweeping = new Thread(() -> executors.ifIdle(MachineExecutors.key(USER, DEVICE), () -> {
+            deleting.countDown();
+            await(release);
+        }));
+        sweeping.start();
+        assertTrue(deleting.await(5, TimeUnit.SECONDS));
+        assertEquals(MachineExecutors.Submitted.DELETING, executors.submit(USER, DEVICE, true, () -> {}));
+        assertNull(decrypt(5000));
+        assertTrue("native never called", crate.requests.isEmpty());
+        assertFalse(machineOpen());
+        release.countDown();
+        sweeping.join(5000);
+    }
+
+    @Test
+    public void aStoreDeletedBeforeTheMachineRunsIsNotMadeAgain() throws Exception {
+        store();
+        // The machine is busy, so the decryption waits in its queue while the store goes.
+        CountDownLatch busy = new CountDownLatch(1);
+        assertEquals(MachineExecutors.Submitted.OK, executors.submit(USER, DEVICE, true, () -> await(busy)));
+        String[] result = { "unset" };
+        Thread push = new Thread(() -> result[0] = decrypt(5000));
+        push.start();
+        for (int i = 0; i < 1000 && !executors.queued(MachineExecutors.key(USER, DEVICE), 1); i++) Thread.sleep(5);
+        assertTrue(executors.queued(MachineExecutors.key(USER, DEVICE), 1));
+        CryptoStores.delete(directory(), new TestDisk());
+        busy.countDown();
+        push.join(5000);
+
+        assertNull(result[0]);
+        assertTrue("native never called", crate.requests.isEmpty());
+        assertFalse("no store made", directory().exists());
+        assertEquals("no key made", 1, keystore.generated.get());
+    }
+
+    @Test
+    public void aCallSettledByADeletionGivesNullAtOnce() throws Exception {
+        store();
+        CountDownLatch busy = new CountDownLatch(1);
+        assertEquals(MachineExecutors.Submitted.OK, executors.submit(USER, DEVICE, true, () -> await(busy)));
+        Thread retiring = new Thread(() -> {
+            try {
+                executors.retire(USER, DEVICE, () -> {}, 10_000);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        retiring.start();
+        String key = MachineExecutors.key(USER, DEVICE);
+        for (int i = 0; i < 1000 && !executors.queued(key, 1); i++) Thread.sleep(5);
+        String[] result = { "unset" };
+        Thread push = new Thread(() -> result[0] = decrypt(60_000));
+        push.start();
+        for (int i = 0; i < 1000 && !executors.queued(key, 2); i++) Thread.sleep(5);
+        assertTrue(executors.queued(key, 2));
+        busy.countDown();
+        push.join(5000);
+
+        assertFalse("did not wait for the timeout", push.isAlive());
+        assertNull(result[0]);
+        assertTrue("native never called", crate.requests.isEmpty());
+    }
+
+    @Test
+    public void aSlowMachineGivesNullAtTheTimeout() throws Exception {
+        store();
+        crate.release = new CountDownLatch(1);
+        long started = System.nanoTime();
+        assertNull(decrypt(200));
+        long waited = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
+        assertTrue("waited " + waited + " ms", waited >= 200 && waited < 4000);
+        assertTrue(crate.entered.await(5, TimeUnit.SECONDS));
+        assertFalse("the call still holds the key", java.util.Arrays.equals(new byte[32], crate.key));
+
+        crate.release.countDown();
+        machineIdle();
+        assertArrayEquals(new byte[32], crate.key);
+    }
+
+    @Test
+    public void theKeyIsWipedAfterTheCall() throws Exception {
+        byte[] key = store();
+        assertEquals(DECRYPTED, decrypt(5000));
+        assertArrayEquals("the call saw the key", key, crate.keyDuringCall);
+        machineIdle();
+        assertArrayEquals(new byte[32], crate.key);
+    }
+
+    @Test
+    public void aBuildWithoutTheLibraryGivesNullWithoutSubmitting() throws Exception {
+        store();
+        PushDecryption withoutLibrary = new PushDecryption(executors, keys, folder.getRoot(), null);
+        assertNull(withoutLibrary.decrypt(USER, DEVICE, ROOM, EVENT, 5000));
+        assertFalse(machineOpen());
+        assertEquals(0, keystore.finds.get());
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            latch.await(5, TimeUnit.SECONDS);
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        }
+    }
+}

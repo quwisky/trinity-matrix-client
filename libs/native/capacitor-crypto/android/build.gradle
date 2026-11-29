@@ -23,6 +23,8 @@ android {
 dependencies {
     implementation project(':capacitor-android')
     testImplementation "junit:junit:${rootProject.ext.junitVersion}"
+    // org.json is an Android framework API; JVM unit tests need a real implementation.
+    testImplementation "org.json:json:${rootProject.ext.orgJsonVersion}"
 }
 
 // Native end-to-end encryption (native/crypto): the crate's libtrinity_crypto.so for every ABI
