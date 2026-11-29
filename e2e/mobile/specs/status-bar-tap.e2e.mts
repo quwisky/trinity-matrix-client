@@ -145,10 +145,12 @@ describe('status bar tap', function () {
     // scroll until it has.
     const listed = Date.now();
     await browser.waitUntil(
-      async () => (await $$('button[class*="channel"]').length) > 20,
+      async () => (await $$('button.channel').length) > 20,
       { timeout: 60_000, timeoutMsg: 'the room list never filled' },
     );
-    console.log(`room list filled ${Date.now() - listed} ms after the route`);
+    console.log(
+      `[mobile] room list filled ${Date.now() - listed} ms after the route`,
+    );
     await expectStatusTapScrollsToTop();
 
     await tap('[data-testid="open-settings"]');

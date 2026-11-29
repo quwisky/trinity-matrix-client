@@ -1792,8 +1792,15 @@ describe('Native crypto on Android', () => {
     expect(built.environment).toBeUndefined();
     expect(JSON.stringify(built)).not.toContain('secrets.');
     expect(built.steps[0].with.ref).toBe('${{ needs.renderer.outputs.sha }}');
-    expect(built.steps[1].run).toMatch(
-      /rustup toolchain install "\$toolchain" --profile minimal[^]*native\/crypto\/build-ios\.sh\n$/,
+    expect(built.steps[1].run).toBe(
+      [
+        `RUSTUP_TOOLCHAIN=$(sed -n 's/^channel = "\\(.*\\)"$/\\1/p' native/crypto/rust-toolchain.toml)`,
+        'export RUSTUP_TOOLCHAIN',
+        'rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal \\',
+        '  --target aarch64-apple-ios --target aarch64-apple-ios-sim',
+        'native/crypto/build-ios.sh',
+        '',
+      ].join('\n'),
     );
     expect(JSON.stringify(built)).not.toMatch(
       /actions\/cache|native-crypto-ios/,

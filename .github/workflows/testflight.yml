@@ -136,8 +136,8 @@ jobs:
   # The native crypto crate as an XCFramework for the signing job, built here without a secret:
   # no Rust toolchain and no cargo build runs on the runner that holds the App Store Connect
   # key. Built from the commit the first job verified and never taken from a cache, so a
-  # release ships only what that commit compiles to (about 13 minutes), with the toolchain and
-  # targets native/crypto/rust-toolchain.toml pins.
+  # release ships only what that commit compiles to (about 13 minutes), with the toolchain
+  # native/crypto/rust-toolchain.toml pins.
   native-crypto:
     name: Build the native crypto framework
     needs: [renderer]
@@ -151,10 +151,12 @@ jobs:
       - name: Build the XCFramework
         env:
           CARGO_INCREMENTAL: '0'
-        # The install ci.yml's framework job runs, with the toolchain the crate pins.
+        # The install ci.yml's framework job runs, with the toolchain the crate pins. Exported
+        # so cargo uses it as installed, without the Android targets the file also lists.
         run: |
-          toolchain=$(sed -n 's/^channel = "\(.*\)"$/\1/p' native/crypto/rust-toolchain.toml)
-          rustup toolchain install "$toolchain" --profile minimal \
+          RUSTUP_TOOLCHAIN=$(sed -n 's/^channel = "\(.*\)"$/\1/p' native/crypto/rust-toolchain.toml)
+          export RUSTUP_TOOLCHAIN
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal \
             --target aarch64-apple-ios --target aarch64-apple-ios-sim
           native/crypto/build-ios.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
