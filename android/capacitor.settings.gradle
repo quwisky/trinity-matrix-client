@@ -53,5 +53,8 @@ project(':capawesome-capacitor-badge').projectDir = new File('../node_modules/.p
 include ':trinity-capacitor-app-lock'
 project(':trinity-capacitor-app-lock').projectDir = new File('../libs/native/capacitor-app-lock/android')
 
+include ':trinity-capacitor-crypto'
+project(':trinity-capacitor-crypto').projectDir = new File('../libs/native/capacitor-crypto/android')
+
 include ':trinity-capacitor-push'
 project(':trinity-capacitor-push').projectDir = new File('../libs/native/capacitor-push/android')

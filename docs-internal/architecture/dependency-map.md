@@ -2,7 +2,7 @@
 
 <!-- Generated internally by `pnpm architecture:map`; do not edit by hand. -->
 
-This snapshot contains **82 Nx projects** and **333 dependencies**. No project cycles detected.
+This snapshot contains **83 Nx projects** and **334 dependencies**. No project cycles detected.
 
 ## Target dependency direction
 
@@ -35,7 +35,7 @@ Capability-to-capability dependencies are valid only inside the same named capab
 | `role:application`   |        8 | `role:application`, `role:capability`, `role:kernel`, `role:adapter`, `role:design-system`             |
 | `role:capability`    |       18 | `role:capability`, `role:kernel`, `role:adapter`, `role:design-system`                                 |
 | `role:kernel`        |        6 | `role:kernel`                                                                                          |
-| `role:adapter`       |       12 | `role:adapter`, `role:kernel`                                                                          |
+| `role:adapter`       |       13 | `role:adapter`, `role:kernel`                                                                          |
 | `role:design-system` |       19 | `role:design-system`, `role:kernel`, `role:adapter`                                                    |
 
 ## Frozen dependency exceptions
@@ -174,6 +174,7 @@ The contract is in the `contracted` phase. Classification exceptions, secondary 
 | `native-capacitor-app-lock-ios`     | `libs/native/capacitor-app-lock/ios`     | role:adapter; capability:host                   |                   0 |
 | `native-capacitor-auth-session`     | `libs/native/capacitor-auth-session`     | role:adapter; capability:host                   |                   0 |
 | `native-capacitor-auth-session-ios` | `libs/native/capacitor-auth-session/ios` | role:adapter; capability:host                   |                   0 |
+| `native-capacitor-crypto-android`   | `libs/native/capacitor-crypto/android`   | role:adapter; capability:host                   |                   0 |
 | `native-capacitor-crypto-ios`       | `libs/native/capacitor-crypto`           | role:adapter; capability:host                   |                   0 |
 | `native-capacitor-push`             | `libs/native/capacitor-push`             | role:adapter; capability:host                   |                   0 |
 | `native-capacitor-push-android`     | `libs/native/capacitor-push/android`     | role:adapter; capability:host                   |                   0 |
@@ -193,7 +194,7 @@ The contract is in the `contracted` phase. Classification exceptions, secondary 
 | `theme-foundation`                  | `libs/theme-foundation`                  | role:kernel; capability:design-system           |                   0 |
 | `tooltip`                           | `libs/spartan/tooltip`                   | role:design-system; capability:design-system    |                   1 |
 | `trinity`                           | `apps/trinity`                           | role:app; capability:composition                |                  10 |
-| `trinity-android`                   | `android`                                | role:app; capability:composition                |                   3 |
+| `trinity-android`                   | `android`                                | role:app; capability:composition                |                   4 |
 | `trinity-desktop`                   | `electron`                               | role:app; capability:composition                |                   1 |
 | `trinity-e2e`                       | `e2e`                                    | unmanaged tooling/test                          |                   2 |
 | `trinity-e2e-browser`               | `e2e/browser`                            | unmanaged tooling/test                          |                   6 |

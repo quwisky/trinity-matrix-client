@@ -16,3 +16,16 @@ ext {
     firebaseMessagingVersion = '25.0.1'
     orgJsonVersion = '20250517'
 }
+
+// The ABIs the app ships. They filter every native library (ndk.abiFilters in app/build.gradle)
+// and pick the native crypto libraries :trinity-capacitor-crypto builds and packages, so the
+// package declares only ABIs it fully supports and a device with another ABI cannot install
+// it. -PtrinityAndroidAbis or
+// TRINITY_ANDROID_ABIS (comma-separated) sets them for every build type; by default a release
+// for distribution ships 64-bit ARM only, and debug builds add x86_64 for the emulator.
+// See platforms/android.md.
+def abiOverride = (findProperty('trinityAndroidAbis') ?: System.getenv('TRINITY_ANDROID_ABIS'))
+    ?.toString()?.split(',')?.collect { it.trim() }?.findAll { it }
+def releaseAbis = abiOverride ?: ['arm64-v8a']
+def debugAbis = abiOverride ?: ['arm64-v8a', 'x86_64']
+ext.trinityAbisFor = { String buildType -> buildType == 'release' ? releaseAbis : debugAbis }

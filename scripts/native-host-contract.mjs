@@ -69,6 +69,7 @@ const androidPluginMarkers = [
   ':capacitor-status-bar',
   ':capawesome-capacitor-badge',
   ':trinity-capacitor-app-lock',
+  ':trinity-capacitor-crypto',
   ':trinity-capacitor-push',
 ];
 
@@ -431,9 +432,17 @@ export function validateNativeHostContract(input, errors, selectedHosts) {
       'iOS TrinityAuthSession plugin must be discoverable by cap sync',
     );
   }
-  // @trinity/capacitor-crypto too (iOS only; Android's TrinityCrypto is registered by the
-  // activity). A plugin cap sync misses answers no `available()`, so iOS would run on WASM
-  // and refuse every native session.
+  // @trinity/capacitor-crypto too. A plugin cap sync misses answers no `available()`, so the
+  // host would run on WASM and refuse every native session.
+  if (
+    !/^@CapacitorPlugin\(\s*name\s*=\s*"TrinityCrypto"\s*\)\s+public\s+class TrinityCryptoPlugin\s+extends\s+Plugin\b/mu.test(
+      withoutComments(input.androidCryptoPlugin, true),
+    )
+  ) {
+    errors.push(
+      'Android TrinityCrypto plugin must be discoverable by cap sync',
+    );
+  }
   const iosCryptoPlugin = withoutComments(input.iosCryptoPlugin, true);
   if (
     input.iosCryptoPlugin.match(/@objc\(([A-Za-z0-9_-]+)\)/u)?.[1] !==
@@ -569,6 +578,9 @@ export function validateCurrentNativeHosts(selectedHosts) {
       ),
       iosAuthSessionPlugin: read(
         'libs/native/capacitor-auth-session/ios/Sources/AuthSessionPlugin/AuthSessionPlugin.swift',
+      ),
+      androidCryptoPlugin: read(
+        'libs/native/capacitor-crypto/android/src/main/java/dev/trinityproject/trinity/crypto/TrinityCryptoPlugin.java',
       ),
       iosCryptoPlugin: read(
         'libs/native/capacitor-crypto/ios/Sources/TrinityCryptoPlugin/TrinityCryptoPlugin.swift',
