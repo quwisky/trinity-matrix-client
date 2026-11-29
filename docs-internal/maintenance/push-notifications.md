@@ -258,23 +258,26 @@ or `OTHER_LDFLAGS` link anything else, or if either reaches `/sync`, `/keys/`, `
 `sendToDevice`; comments are not scanned. It scans Swift only: nothing scans the Android renderer.
 
 **Android decrypts with keys the device already holds.** Android's renderer is
-`TrinityMessagingService`, in the app's own process. For an `m.room.encrypted` event of an
-account on the [native crypto backend](../../apps/docs-developers/src/content/docs/platforms/native-crypto.md)
-it asks the crypto plugin's module (`PushDecryption` in `:trinity-capacitor-crypto`) to decrypt
-that one event on the account's machine, with the room keys already in that device's crypto
-store. The call runs on the plugin's per-machine executors, so the WebView's plugin and the push
-are never in one machine at the same time. When the app has not opened the machine, the push
-opens it with `init`, and only for a store whose wrapped key file and database are both on disk:
-it never creates a store or a key, and it never closes a machine, so one the push opened stays
-open for the life of the process. The push path still never calls `/sync`, `/keys/`,
-`/room_keys/` or `sendToDevice`: it gives the machine no sync data and sends none of its
-outgoing requests. A message whose room key arrived after the app was closed is therefore not
-readable from the push and shows "Encrypted message"; a to-device catch-up for that case is not
-built. A message that decrypts with a red shield (a device its owner did not sign, a sender its session does not belong to) shows "Encrypted message" too: the app shows a warning there, and a notification has none. The machine's room key requests are switched off first, so a missing key asks nothing of the user's other devices. So does a message of an account on WASM crypto (its store is in the WebView's IndexedDB),
-a build without the library (`TRINITY_NATIVE_CRYPTO=0`), a store that is absent or being
-deleted, a store key that does not unwrap, and a decryption that does not finish in what
-is left of the 8 s budget. Nothing is decrypted under Always hide. Neither the key nor the
-decrypted text reaches a log or an error message.
+`TrinityMessagingService`, in the app's own process. For an `m.room.encrypted` event of an account
+on the [native crypto
+backend](../../apps/docs-developers/src/content/docs/platforms/native-crypto.md) it asks the crypto
+plugin's module (`PushDecryption` in `:trinity-capacitor-crypto`) to decrypt that one event on the
+account's machine, with the room keys already in that device's crypto store. The call runs on the
+plugin's per-machine executors, so the WebView's plugin and the push are never in one machine at the
+same time. When the app has not opened the machine, the push opens it with `init`, and only for a
+store whose wrapped key file and database are both on disk: it never creates a store or a key, and
+it never closes a machine, so one the push opened stays open for the life of the process. The push
+path still never calls `/sync`, `/keys/`, `/room_keys/` or `sendToDevice`: it gives the machine no
+sync data and sends none of its outgoing requests. A message whose room key arrived after the app
+was closed is therefore not readable from the push and shows "Encrypted message"; a to-device
+catch-up for that case is not built. So does a message of an account on WASM crypto (its store is in
+the WebView's IndexedDB), a build without the library (`TRINITY_NATIVE_CRYPTO=0`), a store that is
+absent or being deleted, a store key that does not unwrap, and a decryption that does not finish in
+what is left of the 8 s budget. Nothing is decrypted under Always hide. A message that decrypts with
+a red shield (a device its owner did not sign, a sender its session does not belong to) shows
+"Encrypted message" too: the app shows a warning there, and a notification has none. The machine's
+room key requests are switched off first, so a missing key asks nothing of the user's other devices.
+Neither the key nor the decrypted text reaches a log or an error message.
 
 **Where the code lives.** The native half is one local Capacitor plugin, the pnpm workspace
 package `@trinity/capacitor-push` in [`libs/native/capacitor-push`](../../libs/native/capacitor-push/package.json):
