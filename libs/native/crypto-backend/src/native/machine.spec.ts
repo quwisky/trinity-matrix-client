@@ -34,6 +34,8 @@ function fakeCrate() {
     requests,
     open: false,
     panicOn: new Set<string>(),
+    /** The next call of a method answers an error and leaves the machine open. */
+    failOn: new Set<string>(),
     failInit: false,
     answers: {
       receiveSyncChanges: [],
@@ -70,6 +72,8 @@ function fakeCrate() {
       crate.open = false;
       return { error: { code: 'Panic', message: 'panic in the crypto call' } };
     }
+    if (crate.failOn.delete(request.method))
+      return { error: { code: 'StoreError', message: 'busy' } };
     if (request.method === 'roomKeyRequestsEnabled') {
       return { result: request.params?.['enabled'] ?? true };
     }
@@ -548,6 +552,31 @@ describe('session claims and key queries', () => {
     await machine.outgoingRequests();
     await claiming;
     expect(claimed(crate.requests)).toEqual({ users: [bob] });
+  });
+
+  it('still waits after a fetch that failed', async () => {
+    const { machine, crate } = await withQuery();
+    await machine.updateTrackedUsers([new real.UserId(bob)]);
+    crate.failOn.add('outgoingRequests');
+    await expect(machine.outgoingRequests()).rejects.toThrow();
+    const claiming = claim(machine);
+    expect(await settled(claiming)).toBe(pending);
+    crate.answers['outgoingRequests'] = [];
+    await machine.outgoingRequests();
+    await claiming;
+  });
+
+  it('still waits for a key query whose answer the crate refused', async () => {
+    const { machine, crate } = await withQuery();
+    await machine.outgoingRequests();
+    const claiming = claim(machine);
+    crate.failOn.add('markRequestAsSent');
+    const mark = () =>
+      machine.markRequestAsSent('q1', real.RequestType.KeysQuery, '{}');
+    await expect(mark()).rejects.toThrow();
+    expect(await settled(claiming)).toBe(pending);
+    await mark();
+    await claiming;
   });
 
   it('does not suspect a user tracked before, who gets no new key query', async () => {

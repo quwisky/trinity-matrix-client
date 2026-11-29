@@ -1033,11 +1033,10 @@ export class NativeOlmMachine {
 
   public async updateTrackedUsers(users: UserId[]): Promise<void> {
     const names = users.map(String);
-    for (const user of names) {
+    for (const user of names)
       if (!this.#tracked.has(user)) this.#dirtiedSinceFetch.add(user);
-      this.#tracked.add(user);
-    }
     await this.#call('updateTrackedUsers', { users: names });
+    for (const user of names) this.#tracked.add(user);
   }
 
   public async trackedUsers(): Promise<Set<UserId>> {
