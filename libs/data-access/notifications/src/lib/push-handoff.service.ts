@@ -378,14 +378,14 @@ export class PushHandoffService {
     const expiresAt = owned
       ? undefined
       : this.matrix.accessTokenExpiry(userId, token);
-    const cryptoDeviceId = this.matrix.nativeCryptoDeviceId(userId);
+    const cryptoDeviceId = this.matrix.nativeDevice(userId);
     const account: PushHandoffAccount = {
       userId,
       homeserverUrl: binding.client.getHomeserverUrl(),
       sound: this.sound.isOn(userId),
       ...(owned ? {} : { accessToken: token }),
       ...(expiresAt === undefined ? {} : { accessTokenExpiresAt: expiresAt }),
-      ...(cryptoDeviceId === undefined ? {} : { cryptoDeviceId }),
+      ...(cryptoDeviceId ? { cryptoDeviceId } : {}),
     };
     void this.schedule(() => this.bridge.setAccount(account)).catch(
       () => undefined,

@@ -294,7 +294,7 @@ the homeserver URL, the access token (rewritten when the SDK refreshes it; an OA
 OAuth 2.0 and its server gave the token a lifetime (MAS defaults to five minutes;
 `MatrixClientService.accessTokenExpiry` hands it over only with the token it belongs to), the
 notification-sound choice and, only for an account on the native crypto backend, its Matrix
-device ID (`cryptoDeviceId`, from `MatrixClientService.nativeCryptoDeviceId`), which names that
+device ID (`cryptoDeviceId`, from `MatrixClientService.nativeDevice`), which names that
 account's native crypto store: Android stores it and decrypts only for an entry that has one,
 iOS's plugin does not store it. The store also holds App lock's effective Notification text (`setNotificationText`;
 iOS app-group `push-handoff/settings.json`, Android `settings:notification-text`; missing reads as

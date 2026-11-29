@@ -142,7 +142,7 @@ function setup(opts: { available?: boolean; clients?: FakeClient[] } = {}) {
   const refreshable = vi.fn((_userId: string): boolean => true);
   const adoptNativeTokens = vi.fn((): Observable<void> => of(void 0));
   const nativeOwned = vi.fn((_userId: string): boolean => false);
-  const nativeCryptoDeviceId = vi.fn(
+  const nativeDevice = vi.fn(
     (_userId: string): string | undefined => undefined,
   );
   TestBed.configureTestingModule({
@@ -157,7 +157,7 @@ function setup(opts: { available?: boolean; clients?: FakeClient[] } = {}) {
         canRefreshAccessToken: refreshable,
         adoptNativeTokens,
         nativeOwned,
-        nativeCryptoDeviceId,
+        nativeDevice,
       }),
       { provide: PushHandoffBridge, useValue: bridge },
       { provide: NotificationSoundService, useValue: sound },
@@ -175,7 +175,7 @@ function setup(opts: { available?: boolean; clients?: FakeClient[] } = {}) {
     refreshable,
     adoptNativeTokens,
     nativeOwned,
-    nativeCryptoDeviceId,
+    nativeDevice,
   };
 }
 
@@ -335,10 +335,10 @@ describe('PushHandoffService', () => {
 
   it('writes the crypto device of an account on the native crypto backend', async () => {
     const h = setup();
-    h.nativeCryptoDeviceId.mockReturnValue('DEVICE');
+    h.nativeDevice.mockReturnValue('DEVICE');
     await start(h);
 
-    expect(h.nativeCryptoDeviceId).toHaveBeenCalledWith('@me:hs');
+    expect(h.nativeDevice).toHaveBeenCalledWith('@me:hs');
     expect(h.bridge.setAccount).toHaveBeenCalledWith({
       userId: '@me:hs',
       homeserverUrl: 'https://hs.example',
