@@ -1,8 +1,13 @@
 import { browser, expect } from '@wdio/globals';
-import { login, signInPageShown, tap } from '../support/app.mts';
+import { SERVER_NAME } from '../../support/homeserver/start.mjs';
+import { login, signInPageShown, tap, waitForRooms } from '../support/app.mts';
+import { startEncryptingUser } from '../support/encrypting-user.mts';
 import {
   accessToken,
   createRoom,
+  inviteUser,
+  joinRoom,
+  pendingToDeviceSync,
   registerUser,
   roomEvent,
   roomWithSender,
@@ -14,11 +19,13 @@ import {
   APP_PACKAGE,
   native,
   resetApp,
+  restartApp,
   shell,
   webview,
 } from '../support/session.mts';
 import { onlyOn } from '../support/platform.mts';
 import {
+  passwordAccountToken,
   pluginCall,
   startPushStub,
   storeExpiredOAuthAccount,
@@ -44,6 +51,87 @@ const roomButton = (name: string) =>
 
 type MatrixEventJson = Readonly<Record<string, unknown>>;
 
+/** The message row (class token `msg`) showing `text` in the open room's timeline. */
+const messageRow = (text: string) =>
+  $(
+    `//*[contains(@class,"scroll")]//*[contains(concat(" ",normalize-space(@class)," ")," msg ")][contains(.,"${text}")]`,
+  );
+
+async function openRoom(name: string): Promise<void> {
+  await tap('[data-testid="rail-rooms"]');
+  await expect(roomButton(name)).toBeDisplayed({ wait: 30_000 });
+  await roomButton(name).click();
+}
+
+/**
+ * The store's keys are plain text (its values are Keystore-encrypted), so the account's rooms
+ * key shows the first room batch landed; debug builds allow run-as.
+ */
+async function handoffHoldsRooms(userId: string): Promise<void> {
+  await browser.waitUntil(
+    async () =>
+      (
+        await shell('run-as', [
+          APP_PACKAGE,
+          'cat',
+          'shared_prefs/trinity_push_handoff.xml',
+        ])
+      ).includes(`rooms:${userId}`),
+    {
+      timeout: 30_000,
+      timeoutMsg: 'the app never wrote the room to the push handoff store',
+    },
+  );
+}
+
+/** Hand the renderer a push for the event through its probe receiver, as FCM would. */
+async function deliverPush(
+  userId: string,
+  roomId: string,
+  eventId: string,
+): Promise<void> {
+  const sent = await shell('am', [
+    'broadcast',
+    '--include-stopped-packages',
+    '-n',
+    PROBE,
+    '--es',
+    'trinity_user_id',
+    quoted(userId),
+    '--es',
+    'room_id',
+    quoted(roomId),
+    '--es',
+    'event_id',
+    quoted(eventId),
+  ]);
+  expect(sent).toContain('Broadcast completed');
+}
+
+/** Skips the test on a build without native crypto. Run once the sign-in page shows. */
+async function skipWithoutNativeCrypto(test: Mocha.Context): Promise<void> {
+  if (await nativeCryptoBuild()) return;
+  console.log(
+    `[mobile] skipped: ${test.test?.fullTitle() ?? ''} — the build has no native crypto, so a push decrypts nothing`,
+  );
+  test.skip();
+}
+
+/** The signed-in account, whose device must keep its crypto store in the native crate. */
+async function nativeAccount(): Promise<{ userId: string; deviceId: string }> {
+  const { value } = (await pluginCall('Preferences', 'get', {
+    key: REGISTRY_KEY,
+  })) as { value: string };
+  const account = (
+    JSON.parse(value) as {
+      accounts: { userId: string; deviceId: string; cryptoBackend?: string }[];
+    }
+  ).accounts[0];
+  if (!account) throw new Error('the app has no stored account');
+  expect(account.cryptoBackend).toBe('native');
+  return account;
+}
+
 /**
  * Send `text` from the app into a new encrypted room, close the app, and deliver a push for
  * that event, which the stub homeserver answers with `served(event)`. Expects `shown` in the
@@ -56,12 +144,7 @@ async function closedAppPushShows(
   shown: string,
 ): Promise<void> {
   await signInPageShown();
-  if (!(await nativeCryptoBuild())) {
-    console.log(
-      `[mobile] skipped: ${test.test?.fullTitle() ?? ''} — the build has no native crypto, so a push decrypts nothing`,
-    );
-    test.skip();
-  }
+  await skipWithoutNativeCrypto(test);
   const user = uniqueId('android-push-e2ee');
   const pass = `${user}-pass`;
   const roomName = `Room ${user}`;
@@ -70,19 +153,15 @@ async function closedAppPushShows(
   const roomId = await createRoom(token, roomName, true);
 
   await login(user, pass);
-  await tap('[data-testid="rail-rooms"]');
-  await expect(roomButton(roomName)).toBeDisplayed({ wait: 30_000 });
-  await roomButton(roomName).click();
-  // The app's own message is the pushed event: this suite has no second encrypting client, and
-  // sending it leaves the room key in the device's native store.
+  await openRoom(roomName);
+  // The app's own message is the pushed event: sending it leaves the room key in the device's
+  // native store.
   const composer = $('[data-testid="composer-input"]');
   await expect(composer).toBeDisplayed();
   await composer.click();
   await browser.keys(text);
   await $('[data-testid="composer-send"]').click();
-  const row = $(
-    `//*[contains(@class,"scroll")]//*[contains(concat(" ",normalize-space(@class)," ")," msg ")][contains(.,"${text}")]`,
-  );
+  const row = messageRow(text);
   await expect(row).toBeDisplayed({ wait: 20_000 });
   let eventId = '';
   await browser.waitUntil(
@@ -95,52 +174,15 @@ async function closedAppPushShows(
   const event = await roomEvent(token, roomId, eventId);
   expect(event['type']).toBe('m.room.encrypted');
 
-  const { value } = (await pluginCall('Preferences', 'get', {
-    key: REGISTRY_KEY,
-  })) as { value: string };
-  const account = (
-    JSON.parse(value) as {
-      accounts: { userId: string; deviceId: string; cryptoBackend?: string }[];
-    }
-  ).accounts[0];
-  if (!account) throw new Error('the app has no stored account');
-  expect(account.cryptoBackend).toBe('native');
-  await browser.waitUntil(
-    async () =>
-      (
-        await shell('run-as', [
-          APP_PACKAGE,
-          'cat',
-          'shared_prefs/trinity_push_handoff.xml',
-        ])
-      ).includes(`rooms:${account.userId}`),
-    {
-      timeout: 30_000,
-      timeoutMsg: 'the app never wrote the room to the push handoff store',
-    },
-  );
+  const account = await nativeAccount();
+  await handoffHoldsRooms(account.userId);
 
   const stub = await startPushStub(served(event), user);
   try {
     await storeStubPushAccount(stub, account.userId, account.deviceId);
     await native();
     await browser.terminateApp(APP_PACKAGE);
-    const sent = await shell('am', [
-      'broadcast',
-      '--include-stopped-packages',
-      '-n',
-      PROBE,
-      '--es',
-      'trinity_user_id',
-      quoted(account.userId),
-      '--es',
-      'room_id',
-      quoted(roomId),
-      '--es',
-      'event_id',
-      quoted(eventId),
-    ]);
-    expect(sent).toContain('Broadcast completed');
+    await deliverPush(account.userId, roomId, eventId);
 
     await browser.execute('mobile: openNotifications');
     await expect(
@@ -171,22 +213,7 @@ describe('device-rendered push on Android', () => {
     await login(room.user, room.pass);
     await tap('[data-testid="rail-rooms"]');
     await expect(roomButton(room.roomName)).toBeDisplayed({ wait: 30_000 });
-    // The store's keys are plain text (its values are Keystore-encrypted), so the account's
-    // rooms key shows the first room batch landed; debug builds allow run-as.
-    await browser.waitUntil(
-      async () =>
-        (
-          await shell('run-as', [
-            APP_PACKAGE,
-            'cat',
-            'shared_prefs/trinity_push_handoff.xml',
-          ])
-        ).includes(`rooms:${room.userId}`),
-      {
-        timeout: 30_000,
-        timeoutMsg: 'the app never wrote the room to the push handoff store',
-      },
-    );
+    await handoffHoldsRooms(room.userId);
 
     await native();
     await browser.terminateApp(APP_PACKAGE);
@@ -195,22 +222,7 @@ describe('device-rendered push on Android', () => {
       room.roomId,
       `closed ${uniqueId('msg')}`,
     );
-    const sent = await shell('am', [
-      'broadcast',
-      '--include-stopped-packages',
-      '-n',
-      PROBE,
-      '--es',
-      'trinity_user_id',
-      quoted(room.userId),
-      '--es',
-      'room_id',
-      quoted(room.roomId),
-      '--es',
-      'event_id',
-      quoted(eventId),
-    ]);
-    expect(sent).toContain('Broadcast completed');
+    await deliverPush(room.userId, room.roomId, eventId);
 
     await browser.execute('mobile: openNotifications');
     // Native code does not trust this run's Caddy CA, so the fetch fails and the renderer
@@ -249,20 +261,7 @@ describe('device-rendered push on Android', () => {
     await login(room.user, room.pass);
     await tap('[data-testid="rail-rooms"]');
     await expect(roomButton(room.roomName)).toBeDisplayed({ wait: 30_000 });
-    await browser.waitUntil(
-      async () =>
-        (
-          await shell('run-as', [
-            APP_PACKAGE,
-            'cat',
-            'shared_prefs/trinity_push_handoff.xml',
-          ])
-        ).includes(`rooms:${room.userId}`),
-      {
-        timeout: 30_000,
-        timeoutMsg: 'the app never wrote the room to the push handoff store',
-      },
-    );
+    await handoffHoldsRooms(room.userId);
     await storeExpiredPushAccount(room.userId);
 
     await native();
@@ -272,22 +271,7 @@ describe('device-rendered push on Android', () => {
       room.roomId,
       `expired ${uniqueId('msg')}`,
     );
-    const sent = await shell('am', [
-      'broadcast',
-      '--include-stopped-packages',
-      '-n',
-      PROBE,
-      '--es',
-      'trinity_user_id',
-      quoted(room.userId),
-      '--es',
-      'room_id',
-      quoted(room.roomId),
-      '--es',
-      'event_id',
-      quoted(eventId),
-    ]);
-    expect(sent).toContain('Broadcast completed');
+    await deliverPush(room.userId, room.roomId, eventId);
 
     await browser.execute('mobile: openNotifications');
     // No network is involved, so unlike the test above this needs no trusted CA. The title
@@ -320,22 +304,7 @@ describe('device-rendered push on Android', () => {
 
       await native();
       await browser.terminateApp(APP_PACKAGE);
-      const sent = await shell('am', [
-        'broadcast',
-        '--include-stopped-packages',
-        '-n',
-        PROBE,
-        '--es',
-        'trinity_user_id',
-        quoted(userId),
-        '--es',
-        'room_id',
-        quoted(room.roomId),
-        '--es',
-        'event_id',
-        quoted('$stub-event'),
-      ]);
-      expect(sent).toContain('Broadcast completed');
+      await deliverPush(userId, room.roomId, '$stub-event');
 
       await browser.execute('mobile: openNotifications');
       await expect(
@@ -369,6 +338,119 @@ describe('device-rendered push on Android', () => {
       }),
       'Encrypted message',
     );
+  });
+
+  it('shows the text of a message whose key arrived after the app closed', async function (this: Mocha.Context) {
+    // A second sign-in device, a relaunch and the room read again: past the default budget on
+    // a slow emulator.
+    this.timeout(300_000);
+    await signInPageShown();
+    await skipWithoutNativeCrypto(this);
+    const user = uniqueId('android-push-late-key');
+    const pass = `${user}-pass`;
+    const sender = uniqueId('android-push-late-key-sender');
+    const senderPass = `${sender}-pass`;
+    const roomName = `Room ${user}`;
+    await registerUser(user, pass);
+    await registerUser(sender, senderPass);
+    const senderToken = await accessToken(sender, senderPass);
+    const roomId = await createRoom(senderToken, roomName, true);
+    await inviteUser(senderToken, roomId, `@${user}:${SERVER_NAME}`);
+    await joinRoom(await accessToken(user, pass), roomId);
+
+    // The app's user is in the room before either client starts, so both first syncs hold it.
+    const client = await startEncryptingUser(senderToken);
+    try {
+      await login(user, pass);
+      await openRoom(roomName);
+      const account = await nativeAccount();
+      const token = await passwordAccountToken(account.userId);
+      await handoffHoldsRooms(account.userId);
+
+      const crypto = client.getCrypto();
+      if (!crypto) throw new Error('the sender has no crypto');
+      // A message sent before the sender knows the app's device carries no room key for it.
+      await browser.waitUntil(
+        async () =>
+          client.getRoom(roomId)?.getMember(account.userId)?.membership ===
+            'join' &&
+          (await crypto.isEncryptionEnabledInRoom(roomId)) &&
+          ((await crypto.getUserDeviceInfo([account.userId], true))
+            .get(account.userId)
+            ?.has(account.deviceId) ??
+            false),
+        {
+          timeout: 30_000,
+          timeoutMsg:
+            'the sender never saw the app user joined with its device',
+        },
+      );
+      const first = `before you left ${uniqueId('msg')}`;
+      await client.sendTextMessage(roomId, first);
+      await expect(messageRow(first)).toBeDisplayed({ wait: 30_000 });
+
+      const text = `after you left ${uniqueId('msg')}`;
+      // The handoff entry is written from the running app, before the pushed event exists.
+      const stub = await startPushStub('not the pushed event', sender);
+      try {
+        await storeStubPushAccount(stub, account.userId, account.deviceId);
+        await native();
+        await browser.terminateApp(APP_PACKAGE);
+
+        // A new session: its key waits on the homeserver as a to-device message for the app.
+        await crypto.forceDiscardSession(roomId);
+        const { event_id: eventId } = await client.sendTextMessage(
+          roomId,
+          text,
+        );
+        const event = await roomEvent(token, roomId, eventId);
+        expect(event['type']).toBe('m.room.encrypted');
+        const pending = await pendingToDeviceSync(token);
+        const toDevice =
+          (pending['to_device'] as { events?: unknown[] } | undefined)
+            ?.events ?? [];
+        expect(toDevice.length).toBeGreaterThan(0);
+        stub.serve(event, {
+          toDevice,
+          oneTimeKeyCounts: pending['device_one_time_keys_count'] ?? {},
+        });
+        await deliverPush(account.userId, roomId, eventId);
+
+        await browser.execute('mobile: openNotifications');
+        await expect(
+          uiSelector(`new UiSelector().textContains("${text}")`),
+        ).toBeDisplayed({ wait: 30_000 });
+        expect(stub.counts()).toEqual({
+          grants: 0,
+          spentSends: 0,
+          staleBearers: 0,
+        });
+        const syncs = stub.syncQueries();
+        expect(syncs).toHaveLength(1);
+        expect(syncs[0]?.has('since')).toBe(false);
+        expect(syncs[0]?.get('timeout')).toBe('0');
+        expect(syncs[0]?.get('set_presence')).toBe('offline');
+        // A read of that shape acknowledged nothing: the homeserver still holds the messages.
+        const still = await pendingToDeviceSync(token);
+        expect(
+          (still['to_device'] as { events?: unknown[] } | undefined)?.events
+            ?.length ?? 0,
+        ).toBeGreaterThanOrEqual(toDevice.length);
+        // Back closes the notification shade.
+        await browser.pressKeyCode(4);
+      } finally {
+        await stub.close();
+      }
+
+      // The app's own sync now delivers the same to-device messages a second time.
+      await restartApp();
+      await waitForRooms();
+      await openRoom(roomName);
+      await expect(messageRow(first)).toBeDisplayed({ wait: 30_000 });
+      await expect(messageRow(text)).toBeDisplayed({ wait: 30_000 });
+    } finally {
+      client.stopClient();
+    }
   });
 
   it('answers the token calls for an account with no tokens through the installed plugin', async () => {

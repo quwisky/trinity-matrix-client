@@ -60,6 +60,15 @@ interface MatrixApi {
     fun event(account: HandoffAccount, roomId: String, eventId: String, deadline: Deadline): PushEventRead
     fun memberDisplayName(account: HandoffAccount, roomId: String, userId: String, deadline: Deadline): String?
     fun roomName(account: HandoffAccount, roomId: String, deadline: Deadline): String?
+
+    /** The device's pending to-device messages; null when the read failed. Acknowledges nothing. */
+    fun pendingToDevice(account: HandoffAccount, deadline: Deadline): PendingToDevice?
+}
+
+/** What a sync without `since` says is waiting for this device. Both are JSON text, passed on unread. */
+data class PendingToDevice(val events: String, val oneTimeKeyCounts: String) {
+    // Never the content: a log line or an assertion message must not carry key material.
+    override fun toString(): String = "PendingToDevice"
 }
 
 fun monotonicMillis(): Long = System.nanoTime() / 1_000_000
@@ -108,6 +117,9 @@ sealed interface PushOutcome {
 
     data object Ignore : PushOutcome
 }
+
+/** A to-device catch-up starts only with this much of the budget left. */
+const val CATCH_UP_FLOOR_MILLIS = 2_000L
 
 /**
  * Turns a gateway push (`event_id`, `room_id`, `trinity_user_id`, `unread`) into what to
@@ -209,12 +221,35 @@ class PushResolver(
         val deviceId = account.cryptoDeviceId ?: return null
         if (store.notificationText() == NotificationTextMode.ALWAYS_HIDE) return null
         val payload = try {
-            decryptor.decrypt(accountId, deviceId, roomId, event, deadline)
+            var reading = decryptor.read(accountId, deviceId, roomId, event, deadline)
+            if (reading.missingKey && caughtUp(decryptor, account, accountId, deviceId, deadline)) {
+                reading = decryptor.read(accountId, deviceId, roomId, event, deadline)
+            }
+            reading.event
         } catch (error: Exception) {
             null
         } ?: return null
         // Who sent it stays the homeserver's word: the payload's own sender is not checked here.
         return JSONObject(event.toString()).put("type", payload.opt("type")).put("content", payload.opt("content"))
+    }
+
+    /**
+     * Whether the machine took the device's pending to-device messages, where the room key of a
+     * message sent after the app closed is waiting. Once per push, and not with too little time
+     * left to read the event again. The read acknowledges nothing: the app's sync gets them too.
+     * A push never gets here while a call's foreground service runs: see [appInForeground]. A
+     * call's media keys are for the app's client alone.
+     */
+    private fun caughtUp(
+        decryptor: PushDecryptor,
+        account: HandoffAccount,
+        accountId: String,
+        deviceId: String,
+        deadline: Deadline,
+    ): Boolean {
+        if (deadline.remainingMillis() < CATCH_UP_FLOOR_MILLIS) return false
+        val pending = api.pendingToDevice(account, deadline) ?: return false
+        return pending.events != "[]" && decryptor.receive(accountId, deviceId, pending, deadline)
     }
 
     /** The notification from what the store holds alone, without reading anything. */

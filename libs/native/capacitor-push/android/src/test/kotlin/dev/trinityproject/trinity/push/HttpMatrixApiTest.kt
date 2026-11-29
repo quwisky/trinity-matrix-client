@@ -2,10 +2,13 @@ package dev.trinityproject.trinity.push
 
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
+import java.net.URLDecoder
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -15,6 +18,7 @@ import org.junit.Test
 class HttpMatrixApiTest {
     private lateinit var server: HttpServer
     private val paths = mutableListOf<String>()
+    private val queries = mutableListOf<String?>()
     private val authorizations = mutableListOf<String?>()
 
     @Before
@@ -33,6 +37,7 @@ class HttpMatrixApiTest {
     private fun respond(status: Int, body: String, delayMillis: Long = 0) {
         server.createContext("/") { exchange ->
             paths += exchange.requestURI.rawPath
+            queries += exchange.requestURI.rawQuery
             authorizations += exchange.requestHeaders.getFirst("Authorization")
             Thread.sleep(delayMillis)
             val bytes = body.toByteArray()
@@ -141,6 +146,7 @@ class HttpMatrixApiTest {
         respond(200, """{"name":"Lobby"}""")
 
         assertNull(HttpMatrixApi().roomName(account(), "!r:hs", Deadline(0, { 1L })))
+        assertNull(HttpMatrixApi().pendingToDevice(account(), Deadline(0, { 1L })))
         assertTrue(paths.isEmpty())
     }
 
@@ -176,5 +182,73 @@ class HttpMatrixApiTest {
         } finally {
             target.stop(0)
         }
+    }
+
+    @Test
+    fun pendingToDeviceAsksWithoutSinceAndWithTheFilterThatDropsRooms() {
+        respond(200, "{}")
+
+        HttpMatrixApi().pendingToDevice(account(), Deadline.start())
+
+        assertEquals(listOf("/_matrix/client/v3/sync"), paths)
+        assertEquals(listOf<String?>("Bearer secret"), authorizations)
+        val query = queries.single()!!
+        assertFalse(query.contains("since"))
+        val parameters = query.split("&").associate { it.substringBefore("=") to it.substringAfter("=") }
+        assertEquals(setOf("timeout", "set_presence", "filter"), parameters.keys)
+        assertEquals("0", parameters["timeout"])
+        assertEquals("offline", parameters["set_presence"])
+        assertEquals(HttpMatrixApi.FILTER, URLDecoder.decode(parameters["filter"], Charsets.UTF_8.name()))
+        assertEquals("""{"room":{"rooms":[]},"presence":{"types":[]},"account_data":{"types":[]}}""", HttpMatrixApi.FILTER)
+    }
+
+    @Test
+    fun pendingToDeviceReturnsTheEventsAndCountsAsText() {
+        respond(
+            200,
+            """{"next_batch":"s1","to_device":{"events":[{"type":"m.room.encrypted","sender":"@a:hs"}]},""" +
+                """"device_one_time_keys_count":{"signed_curve25519":50}}""",
+        )
+
+        val pending = HttpMatrixApi().pendingToDevice(account(), Deadline.start())!!
+
+        // Parsed, because the JVM's org.json does not keep key order as Android's does.
+        val events = JSONArray(pending.events)
+        assertEquals(1, events.length())
+        assertEquals("m.room.encrypted", events.getJSONObject(0).getString("type"))
+        assertEquals("@a:hs", events.getJSONObject(0).getString("sender"))
+        assertEquals("""{"signed_curve25519":50}""", pending.oneTimeKeyCounts)
+        assertFalse(pending.toString().contains("encrypted"))
+    }
+
+    @Test
+    fun pendingToDeviceIsEmptyWhenTheServerNamesNoEvents() {
+        fun pendingOf(body: String): PendingToDevice? {
+            respond(200, body)
+            return HttpMatrixApi().pendingToDevice(account(), Deadline.start()).also { server.removeContext("/") }
+        }
+
+        assertEquals(PendingToDevice("[]", "{}"), pendingOf("""{"next_batch":"s1"}"""))
+        assertEquals(PendingToDevice("[]", "{}"), pendingOf("""{"to_device":{}}"""))
+        assertEquals(PendingToDevice("[]", "{}"), pendingOf("""{"to_device":{"events":{}},"device_one_time_keys_count":[]}"""))
+        assertEquals(PendingToDevice("[]", "{}"), pendingOf("""{"to_device":[],"device_one_time_keys_count":3}"""))
+    }
+
+    @Test
+    fun pendingToDeviceIsNullOnAnErrorAnOversizedBodyOrBadJson() {
+        fun pendingOf(status: Int, body: String): PendingToDevice? {
+            respond(status, body)
+            return HttpMatrixApi().pendingToDevice(account(), Deadline.start()).also { server.removeContext("/") }
+        }
+        fun bodyOf(size: Int): String {
+            val wrapper = """{"to_device":{"events":[""]}}"""
+            return wrapper.replace("[\"\"]", "[\"${"x".repeat(size - wrapper.length)}\"]")
+        }
+
+        for (status in listOf(401, 403, 404, 429, 500)) assertNull(pendingOf(status, """{"to_device":{"events":[]}}"""))
+        assertNull(pendingOf(200, "<html>captive portal</html>"))
+        assertNull(pendingOf(200, """[{"type":"m.room.encrypted"}]"""))
+        assertNotNull(pendingOf(200, bodyOf(HttpMatrixApi.MAX_SYNC_BODY_BYTES)))
+        assertNull(pendingOf(200, bodyOf(HttpMatrixApi.MAX_SYNC_BODY_BYTES + 1)))
     }
 }

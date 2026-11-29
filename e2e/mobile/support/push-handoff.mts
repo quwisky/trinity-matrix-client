@@ -96,6 +96,19 @@ export interface PushStubCounts {
 export interface PushStub {
   readonly url: string;
   counts(): PushStubCounts;
+  /**
+   * Answer event reads with `event` from now on, and `/sync` with these pending to-device
+   * messages and one-time key counts.
+   */
+  serve(
+    event: Readonly<Record<string, unknown>>,
+    pending: {
+      readonly toDevice: readonly unknown[];
+      readonly oneTimeKeyCounts: unknown;
+    },
+  ): void;
+  /** The query of each `/sync` request the homeserver answered, oldest first. */
+  syncQueries(): readonly URLSearchParams[];
   close(): Promise<void>;
 }
 
@@ -106,7 +119,8 @@ const STUB_ROTATED_ACCESS_TOKEN = 'e2e-stub-rotated-access';
 /**
  * A provider that spends its refresh token on receipt, and a homeserver that takes only the token
  * it rotated to and answers every event read with `event`: a text message with that body, or the
- * event given. Plain HTTP on loopback: Android's native code does not trust the run's Caddy CA, and
+ * event given. A `/sync` gets that answer too, which holds no to-device message, until
+ * {@link PushStub.serve} sets one. Plain HTTP on loopback: Android's native code does not trust the run's Caddy CA, and
  * reaches this port by ADB reverse (`run.mts`) under a debug-only network security config. The
  * Simulator shares the host's loopback.
  */
@@ -114,7 +128,7 @@ export async function startPushStub(
   event: string | Readonly<Record<string, unknown>>,
   sender: string,
 ): Promise<PushStub> {
-  const served =
+  let served: unknown =
     typeof event === 'string'
       ? {
           type: 'm.room.message',
@@ -122,6 +136,8 @@ export async function startPushStub(
           content: { msgtype: 'm.text', body: event },
         }
       : event;
+  let sync: unknown;
+  const syncQueries: URLSearchParams[] = [];
   const counts = { grants: 0, spentSends: 0, staleBearers: 0 };
   let refreshToken: string | null = STUB_REFRESH_TOKEN;
   const answer = (
@@ -157,6 +173,9 @@ export async function startPushStub(
         answer(response, 401, { errcode: 'M_UNKNOWN_TOKEN' });
       } else if (request.url?.includes('/state/m.room.member/')) {
         answer(response, 200, { displayname: sender });
+      } else if (request.url?.startsWith('/_matrix/client/v3/sync')) {
+        syncQueries.push(new URL(request.url, 'http://stub').searchParams);
+        answer(response, 200, sync ?? served);
       } else {
         answer(response, 200, served);
       }
@@ -169,6 +188,14 @@ export async function startPushStub(
   return {
     url: `http://127.0.0.1:${STUB_PORT}`,
     counts: () => ({ ...counts }),
+    serve: (next, pending) => {
+      served = next;
+      sync = {
+        to_device: { events: pending.toDevice },
+        device_one_time_keys_count: pending.oneTimeKeyCounts,
+      };
+    },
+    syncQueries: () => [...syncQueries],
     close: () =>
       new Promise((resolve) => {
         server.close(() => resolve());
@@ -195,6 +222,35 @@ export async function storeStubPushAccount(
     sound: true,
     cryptoDeviceId,
   });
+}
+
+/**
+ * A signed-in password account's access token, which is its device's: only it reads that
+ * device's to-device messages. Run in the WebView context.
+ */
+export async function passwordAccountToken(userId: string): Promise<string> {
+  const token = await browser.execute(
+    (key: string): Promise<unknown> =>
+      (
+        window as typeof window & {
+          Capacitor: {
+            Plugins: {
+              SecureStorage: {
+                get(
+                  key: string,
+                  convertDate: boolean,
+                  sync: boolean,
+                ): Promise<unknown>;
+              };
+            };
+          };
+        }
+      ).Capacitor.Plugins.SecureStorage.get(key, false, false),
+    `matrix.accessToken:${userId}`,
+  );
+  if (typeof token !== 'string' || !token)
+    throw new Error('the app stored no access token for the account');
+  return token;
 }
 
 /**

@@ -174,6 +174,33 @@ export async function roomEvent(
   );
 }
 
+/**
+ * The filter of the push path's `/sync`: no rooms, presence or account data, which leaves the
+ * to-device messages and the key counts.
+ */
+const TO_DEVICE_ONLY_FILTER =
+  '{"room":{"rooms":[]},"presence":{"types":[]},"account_data":{"types":[]}}';
+
+/**
+ * The `/sync` answer a closed-app push reads for the token's device: its pending to-device
+ * messages. The request has no `since`, so it acknowledges nothing and the device's own sync
+ * still receives every one of them.
+ */
+export async function pendingToDeviceSync(
+  token: string,
+): Promise<Record<string, unknown>> {
+  const query = new URLSearchParams({
+    timeout: '0',
+    set_presence: 'offline',
+    filter: TO_DEVICE_ONLY_FILTER,
+  });
+  return json(
+    await fetch(`${HOMESERVER_HTTP}/_matrix/client/v3/sync?${query}`, {
+      headers: { authorization: `Bearer ${token}` },
+    }),
+  );
+}
+
 /** A client-server API call as the token's user; throws unless it succeeds. */
 async function clientRequest(
   token: string,

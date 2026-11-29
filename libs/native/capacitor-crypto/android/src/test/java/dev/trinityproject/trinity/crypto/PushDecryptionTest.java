@@ -23,6 +23,10 @@ public class PushDecryptionTest {
     private static final String ROOM = "!room:example.org";
     private static final String EVENT = "{\"type\":\"m.room.encrypted\",\"sender\":\"@carol:example.org\",\"content\":{\"ciphertext\":\"…\"}}";
     private static final String DECRYPTED = "{\"type\":\"m.room.message\",\"content\":{}}";
+    /** Spaced as no serialiser would write it, to see it passed on untouched. */
+    private static final String TO_DEVICE = "[ {\"type\":\"m.room.encrypted\",\"sender\":\"@carol:example.org\",\"content\":{}} ]";
+    private static final String COUNTS = "{\"signed_curve25519\":50}";
+    private static final String RECEIVED = "[{\"result\":{}},{\"result\":false},{\"result\":[{\"type\":0}]}]";
     private static final byte[] AAD = CryptoStores.associatedData(USER, DEVICE);
 
     @Rule
@@ -94,8 +98,20 @@ public class PushDecryptionTest {
         return new PushDecryption(executors, keys, folder.getRoot(), crate);
     }
 
+    private PushDecryption.Reading read(long timeoutMs) {
+        return decryption().read(USER, DEVICE, ROOM, EVENT, timeoutMs);
+    }
+
     private String decrypt(long timeoutMs) {
-        return decryption().decrypt(USER, DEVICE, ROOM, EVENT, timeoutMs);
+        return read(timeoutMs).event;
+    }
+
+    private boolean receive(String counts, long timeoutMs) {
+        return decryption().receiveToDevice(USER, DEVICE, TO_DEVICE, counts, timeoutMs);
+    }
+
+    private static String megolmError(int detail) {
+        return FakeNative.answers("{\"error\":{\"code\":\"MegolmDecryptionError\",\"details\":{\"code\":" + detail + "}}}");
     }
 
     private boolean machineOpen() {
@@ -210,7 +226,7 @@ public class PushDecryptionTest {
     @Test
     public void anEventWithoutASenderIsNotSent() throws Exception {
         store();
-        assertNull(decryption().decrypt(USER, DEVICE, ROOM, "{\"type\":\"m.room.encrypted\"}", 5000));
+        assertNull(decryption().read(USER, DEVICE, ROOM, "{\"type\":\"m.room.encrypted\"}", 5000).event);
         assertTrue(crate.requests.isEmpty());
     }
 
@@ -349,9 +365,150 @@ public class PushDecryptionTest {
     public void aBuildWithoutTheLibraryGivesNullWithoutSubmitting() throws Exception {
         store();
         PushDecryption withoutLibrary = new PushDecryption(executors, keys, folder.getRoot(), null);
-        assertNull(withoutLibrary.decrypt(USER, DEVICE, ROOM, EVENT, 5000));
+        assertNull(withoutLibrary.read(USER, DEVICE, ROOM, EVENT, 5000).event);
+        assertFalse(withoutLibrary.receiveToDevice(USER, DEVICE, TO_DEVICE, COUNTS, 5000));
         assertFalse(machineOpen());
         assertEquals(0, keystore.finds.get());
+    }
+
+    @Test
+    public void aMissingKeyIsReportedAsSuch() throws Exception {
+        store();
+        for (int detail : new int[] { 0, 1 }) {
+            crate.answer = megolmError(detail);
+            PushDecryption.Reading reading = read(5000);
+            assertNull(reading.event);
+            assertTrue("details.code " + detail, reading.missingKey);
+        }
+    }
+
+    @Test
+    public void anotherDecryptionErrorIsNotAMissingKey() throws Exception {
+        store();
+        String[] others = {
+            megolmError(3),
+            megolmError(6),
+            FakeNative.answers("{\"error\":{\"code\":\"MegolmDecryptionError\"}}"),
+            FakeNative.answers("{\"error\":{\"code\":\"StoreError\",\"details\":{\"code\":0}}}"),
+            // Another answer failed too: the machine is not in a state a catch-up would mend.
+            megolmError(0).replace("{\"result\":{}}", "{\"error\":{\"code\":\"StoreUnavailable\"}}"),
+            megolmError(0).replace("{\"result\":{\"masterKey\":\"{}\"}}", "{\"error\":{\"code\":\"StoreError\"}}"),
+            FakeNative.shielded(0),
+            "not JSON",
+        };
+        for (String other : others) {
+            crate.answer = other;
+            PushDecryption.Reading reading = read(5000);
+            assertNull(other, reading.event);
+            assertFalse(other, reading.missingKey);
+        }
+        assertEquals(others.length, crate.requests.size());
+    }
+
+    @Test
+    public void aReadableEventIsNotAMissingKey() throws Exception {
+        store();
+        PushDecryption.Reading reading = read(5000);
+        assertEquals(DECRYPTED, reading.event);
+        assertFalse(reading.missingKey);
+    }
+
+    @Test
+    public void nothingReadIsNotAMissingKey() throws Exception {
+        assertFalse("no store", read(5000).missingKey);
+        store();
+        assertFalse("no time", read(0).missingKey);
+        crate.release = new CountDownLatch(1);
+        crate.answer = megolmError(0);
+        assertFalse("timeout", read(100).missingKey);
+        crate.release.countDown();
+        machineIdle();
+    }
+
+    @Test
+    public void toDeviceEventsGoToTheMachineAsText() throws Exception {
+        byte[] key = store();
+        crate.answer = RECEIVED;
+        assertTrue(receive(COUNTS, 5000));
+        assertEquals("trinity-crypto-machine", crate.thread);
+        assertEquals(directory().getPath(), crate.storePath);
+        assertArrayEquals(key, crate.keyDuringCall);
+        machineIdle();
+        assertArrayEquals(new byte[32], crate.key);
+
+        assertEquals(1, crate.requests.size());
+        JSONArray batch = new JSONArray(crate.requests.get(0));
+        assertEquals("nothing that sends", 3, batch.length());
+        assertEquals("init", batch.getJSONObject(0).getString("method"));
+        assertEquals("roomKeyRequestsEnabled", batch.getJSONObject(1).getString("method"));
+        assertEquals("{\"enabled\":false}", batch.getJSONObject(1).getJSONObject("params").toString());
+        JSONObject receive = batch.getJSONObject(2);
+        assertEquals("receiveSyncChanges", receive.getString("method"));
+        for (int i = 0; i < 3; i++) {
+            assertEquals(USER, batch.getJSONObject(i).getString("userId"));
+            assertEquals(DEVICE, batch.getJSONObject(i).getString("deviceId"));
+        }
+        JSONObject params = receive.getJSONObject("params");
+        // The crate refuses a field it does not know.
+        assertEquals(3, params.length());
+        assertEquals("the events stay the string they came as", TO_DEVICE, params.get("toDeviceEvents"));
+        JSONObject changed = params.getJSONObject("changedDevices");
+        assertEquals(2, changed.length());
+        assertEquals("[]", changed.getJSONArray("changed").toString());
+        assertEquals("[]", changed.getJSONArray("left").toString());
+        assertEquals(50, params.getJSONObject("oneTimeKeysCounts").getInt("signed_curve25519"));
+    }
+
+    @Test
+    public void toDeviceWithoutAStoreOrWithAnErrorIsRefused() throws Exception {
+        crate.answer = RECEIVED;
+        assertFalse(receive(COUNTS, 5000));
+        assertTrue("native never called", crate.requests.isEmpty());
+        assertFalse(machineOpen());
+        assertEquals("no file created", 0, folder.getRoot().list().length);
+
+        store();
+        for (int i = 0; i < 3; i++) {
+            JSONArray answers = new JSONArray(RECEIVED);
+            answers.put(i, new JSONObject().put("error", new JSONObject().put("code", "StoreError")));
+            crate.answer = answers.toString();
+            assertFalse("answer " + i, receive(COUNTS, 5000));
+        }
+        crate.answer = "[{\"result\":{}},{\"result\":false}]";
+        assertFalse("short answer", receive(COUNTS, 5000));
+        crate.answer = "not JSON";
+        assertFalse(receive(COUNTS, 5000));
+        crate.failure = new IllegalStateException("stale library");
+        assertFalse(receive(COUNTS, 5000));
+        assertEquals(6, crate.requests.size());
+    }
+
+    @Test
+    public void toDeviceCountsThatAreNotAnObjectAreNotSent() throws Exception {
+        store();
+        crate.answer = RECEIVED;
+        for (String counts : new String[] { "[]", "5", "null", "", "{", null }) assertFalse(String.valueOf(counts), receive(counts, 5000));
+        assertFalse(decryption().receiveToDevice(USER, DEVICE, null, COUNTS, 5000));
+        assertTrue("native never called", crate.requests.isEmpty());
+        assertFalse(machineOpen());
+    }
+
+    @Test
+    public void toDeviceObeysTheTimeout() throws Exception {
+        store();
+        crate.answer = RECEIVED;
+        assertFalse(receive(COUNTS, 0));
+        assertTrue("native never called", crate.requests.isEmpty());
+        assertFalse(machineOpen());
+
+        crate.release = new CountDownLatch(1);
+        long started = System.nanoTime();
+        assertFalse(receive(COUNTS, 200));
+        long waited = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
+        assertTrue("waited " + waited + " ms", waited >= 200 && waited < 4000);
+        crate.release.countDown();
+        machineIdle();
+        assertArrayEquals(new byte[32], crate.key);
     }
 
     private static void await(CountDownLatch latch) {
