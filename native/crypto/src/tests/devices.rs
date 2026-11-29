@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 
-use super::{Homeserver, invoke, ok, unique_user};
+use super::{Homeserver, KEYS_QUERY, body, invoke, ok, unique_user};
 
 fn error_code(response: &Value) -> &str {
     response["error"]["code"].as_str().unwrap()
@@ -350,5 +350,16 @@ fn a_lookup_does_not_wait_for_a_key_query_in_flight() {
         started.elapsed() < std::time::Duration::from_millis(900),
         "{:?}",
         started.elapsed()
+    );
+
+    // Asked last: the query was still to be sent while the lookups ran.
+    let pending = ok(&user, "WAIT", "outgoingRequests", json!({}));
+    assert!(
+        pending
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["type"] == json!(KEYS_QUERY) && body(r)["device_keys"][&user].is_array()),
+        "{pending}"
     );
 }

@@ -123,7 +123,8 @@ fn identity(identity: &UserIdentity) -> CallResult {
 
 /// How long a lookup waits for the user's key query in flight: never. WASM waits (`timeoutSecs`,
 /// and a second for an identity), but a machine's calls run one at a time, so the
-/// `markRequestAsSent` that would end the wait is queued behind the call that is waiting.
+/// `markRequestAsSent` that would end the wait is queued behind the call that is waiting (the
+/// mutex of `machine::Device`, held for a whole call).
 const NO_WAIT: Option<Duration> = None;
 
 /// `timeoutSecs` is still checked, so a caller's mistake is not hidden.
