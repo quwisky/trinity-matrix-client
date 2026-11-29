@@ -274,10 +274,11 @@ catch-up for that case is not built. So does a message of an account on WASM cry
 the WebView's IndexedDB), a build without the library (`TRINITY_NATIVE_CRYPTO=0`), a store that is
 absent or being deleted, a store key that does not unwrap, and a decryption that does not finish in
 what is left of the 8 s budget. Nothing is decrypted under Always hide. A message that decrypts with
-a red shield (a device its owner did not sign, a sender its session does not belong to) shows
-"Encrypted message" too: the app shows a warning there, and a notification has none. The machine's
-room key requests are switched off first, so a missing key asks nothing of the user's other devices.
-Neither the key nor the decrypted text reaches a log or an error message.
+a red shield (a device its cross-signing owner did not sign, a sender its session does not belong
+to, a changed identity; not a device of an owner with no cross-signing identity, which has nothing
+to be signed with) shows "Encrypted message" too: the app shows a warning there, and a notification
+has none. The machine's room key requests are switched off first, so a missing key asks nothing of
+the user's other devices. Neither the key nor the decrypted text reaches a log or an error message.
 
 **Where the code lives.** The native half is one local Capacitor plugin, the pnpm workspace
 package `@trinity/capacitor-push` in [`libs/native/capacitor-push`](../../libs/native/capacitor-push/package.json):
