@@ -9,6 +9,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import * as wasm from '@matrix-org/matrix-sdk-crypto-wasm';
+import { RoomMemberEvent } from 'matrix-js-sdk';
 import { DecryptionFailureCode } from 'matrix-js-sdk/lib/crypto-api/index.js';
 import {
   api,
@@ -196,6 +197,54 @@ describe.skipIf(missing)('matrix-js-sdk on the native crypto shim', () => {
               expect(event.getClearContent().body).toBe(`rotated by ${sender}`);
             }
           }
+        });
+
+        // The sender has no device of the newcomer yet: the room key reaches them only if the
+        // session claim waits for their key query, which on the shim must not block its answer.
+        it('shares the key of a message sent the moment a stranger joins', async () => {
+          const sender = parties[hasNative ? nativeName : 'alice'];
+          const { room_id: publicRoom } = await sender.client.createRoom({
+            preset: 'public_chat',
+            initial_state: [
+              {
+                type: 'm.room.encryption',
+                state_key: '',
+                content: { algorithm: 'm.megolm.v1.aes-sha2' },
+              },
+            ],
+          });
+          await until(
+            () => sender.client.getRoom(publicRoom)?.hasEncryptionStateEvent(),
+            'the sender to see the room encrypted',
+          );
+          await send(sender, publicRoom, 'before anyone joined');
+          const dave = (parties.dave = await startClient(
+            'wasm',
+            await registerAndLogin('dave'),
+          ));
+          const welcomed = new Promise((resolve, reject) => {
+            const onMembership = (_event, member) => {
+              if (
+                member.roomId !== publicRoom ||
+                member.userId !== dave.account.userId ||
+                member.membership !== 'join'
+              )
+                return;
+              sender.client.off(RoomMemberEvent.Membership, onMembership);
+              const started = Date.now();
+              send(sender, publicRoom, 'welcome').then(
+                (eventId) => resolve({ eventId, ms: Date.now() - started }),
+                reject,
+              );
+            };
+            sender.client.on(RoomMemberEvent.Membership, onMembership);
+          });
+          await dave.client.joinRoom(publicRoom);
+          const { eventId, ms } = await welcomed;
+          const event = await decrypted(dave, publicRoom, eventId, 'welcome');
+          expect(event.getClearContent().body).toBe('welcome');
+          // The crate's wait for a key query is five seconds.
+          expect(ms).toBeLessThan(4_000);
         });
 
         it('decrypts a message whose room key arrives after it', async () => {
