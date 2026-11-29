@@ -475,75 +475,125 @@ describe('order and loss', () => {
 
 describe('session claims and key queries', () => {
   const bob = '@bob:example.org';
+  const carol = '@carol:example.org';
   const query = (id: string, user: string) => ({
     type: real.RequestType.KeysQuery,
     id,
     body: JSON.stringify({ device_keys: { [user]: [] } }),
   });
+  const CALLS = [
+    'updateTrackedUsers',
+    'outgoingRequests',
+    'markRequestAsSent',
+    'usersWithoutDevices',
+    'getMissingSessions',
+  ];
   const methods = (requests: NativeRequest[]) =>
     requests
       .map(({ method }) => method)
-      .filter((method) =>
-        [
-          'outgoingRequests',
-          'markRequestAsSent',
-          'getMissingSessions',
-        ].includes(method),
-      );
-  const claim = (machine: real.OlmMachine) =>
-    machine.getMissingSessions([new real.UserId(bob)]);
+      .filter((method) => CALLS.includes(method));
+  const claim = (machine: real.OlmMachine, users = [bob]) =>
+    machine.getMissingSessions(users.map((user) => new real.UserId(user)));
+  const claimed = (requests: NativeRequest[]) =>
+    requests.find(({ method }) => method === 'getMissingSessions')?.params;
+  /** A machine holding the unanswered key query `q1` for Bob, who has no known device. */
+  const withQuery = async () => {
+    const bed = await open();
+    bed.crate.answers['outgoingRequests'] = [query('q1', bob)];
+    bed.crate.answers['usersWithoutDevices'] = [bob];
+    return bed;
+  };
 
-  it('claims only after the key query naming the user is answered', async () => {
-    const { machine, crate } = await open();
-    crate.answers['outgoingRequests'] = [query('q1', bob)];
+  it('claims only after the key query of a user without devices is answered', async () => {
+    const { machine, crate } = await withQuery();
     // As matrix-js-sdk does when it sends: the fetch is still on its way when the claim starts.
     const fetched = machine.outgoingRequests();
-    const claimed = claim(machine);
+    const claiming = claim(machine, [bob, carol]);
     await fetched;
-    expect(await settled(claimed)).toBe(pending);
-    expect(methods(crate.requests)).toEqual(['outgoingRequests']);
-
-    await machine.markRequestAsSent('q1', real.RequestType.KeysQuery, '{}');
-    await claimed;
+    expect(await settled(claiming)).toBe(pending);
     expect(methods(crate.requests)).toEqual([
       'outgoingRequests',
+      'usersWithoutDevices',
+    ]);
+    expect(crate.requests.at(-2)?.params).toEqual({ users: [bob] });
+
+    await machine.markRequestAsSent('q1', real.RequestType.KeysQuery, '{}');
+    await claiming;
+    expect(methods(crate.requests).slice(2)).toEqual([
       'markRequestAsSent',
+      'getMissingSessions',
+    ]);
+    expect(claimed(crate.requests)).toEqual({ users: [bob, carol] });
+  });
+
+  it('waits for the fetch that will hold the query of a user just tracked', async () => {
+    const { machine, crate } = await withQuery();
+    await machine.updateTrackedUsers([new real.UserId(bob)]);
+    const claiming = claim(machine);
+    expect(await settled(claiming)).toBe(pending);
+    await machine.outgoingRequests();
+    expect(await settled(claiming)).toBe(pending);
+    await machine.markRequestAsSent('q1', real.RequestType.KeysQuery, '{}');
+    await claiming;
+    expect(methods(crate.requests).at(-1)).toBe('getMissingSessions');
+  });
+
+  it('does not wait for a user whose devices are known', async () => {
+    const { machine, crate } = await withQuery();
+    crate.answers['usersWithoutDevices'] = [];
+    await machine.outgoingRequests();
+    await claim(machine);
+    expect(claimed(crate.requests)).toEqual({ users: [bob] });
+  });
+
+  it('does not ask about users no key query is on its way for', async () => {
+    const { machine, crate } = await withQuery();
+    await machine.outgoingRequests();
+    await claim(machine, [carol]);
+    expect(methods(crate.requests)).toEqual([
+      'outgoingRequests',
       'getMissingSessions',
     ]);
   });
 
-  it('does not wait for a key query naming other users', async () => {
-    const { machine, crate } = await open();
-    crate.answers['outgoingRequests'] = [query('q1', '@carol:example.org')];
-    await machine.outgoingRequests();
-    await claim(machine);
-    expect(methods(crate.requests)).toContain('getMissingSessions');
-  });
-
   it('forgets a key query the next fetch no longer holds', async () => {
-    const { machine, crate } = await open();
-    crate.answers['outgoingRequests'] = [query('q1', bob)];
+    const { machine, crate } = await withQuery();
     await machine.outgoingRequests();
     crate.answers['outgoingRequests'] = [];
     await machine.outgoingRequests();
     await claim(machine);
-    expect(methods(crate.requests)).toContain('getMissingSessions');
+    expect(methods(crate.requests)).not.toContain('usersWithoutDevices');
   });
 
-  it('claims after five seconds without an answer', async () => {
-    const { machine, crate } = await open();
-    crate.answers['outgoingRequests'] = [query('q1', bob)];
+  it('claims without the user after five seconds without an answer', async () => {
+    const { machine, crate } = await withQuery();
     await machine.outgoingRequests();
     vi.useFakeTimers();
     try {
-      const claimed = claim(machine);
+      const claiming = claim(machine, [bob, carol]);
       await vi.advanceTimersByTimeAsync(4_900);
-      expect(methods(crate.requests)).not.toContain('getMissingSessions');
+      expect(claimed(crate.requests)).toBeUndefined();
       await vi.advanceTimersByTimeAsync(200);
-      await claimed;
-      expect(methods(crate.requests)).toContain('getMissingSessions');
+      await claiming;
+      expect(claimed(crate.requests)).toEqual({ users: [carol] });
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('does not wait on a closed machine', async () => {
+    const { machine } = await withQuery();
+    await machine.outgoingRequests();
+    const claiming = claim(machine);
+    expect(await settled(claiming)).toBe(pending);
+    await machine.close();
+    await machine
+      .markRequestAsSent('q1', real.RequestType.KeysQuery, '{}')
+      .catch(() => undefined);
+    expect(await settled(claiming)).toMatchObject({
+      error: expect.objectContaining({
+        message: expect.stringMatching(/the machine is closed/),
+      }),
+    });
   });
 });

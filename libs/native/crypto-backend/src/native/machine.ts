@@ -185,6 +185,7 @@ const REPLAYABLE = new Set([
   'trackedUsers',
   'markAllTrackedUsersAsDirty',
   'getMissingSessions',
+  'usersWithoutDevices',
   'queryKeysForUsers',
   'decryptRoomEvent',
   'getRoomEventEncryptionInfo',
@@ -363,6 +364,8 @@ export class NativeOlmMachine {
   #keysQueries = new Map<string, ReadonlySet<string>>();
   /** `outgoingRequests` calls not yet answered: their queries are not known yet. */
   #requestFetches = 0;
+  /** Users tracked since the last `outgoingRequests` call: no fetch has had their query yet. */
+  #trackedSinceFetch = new Set<string>();
   readonly #keysQueryWaiters: (() => void)[] = [];
   /** How the device and identity stand-ins call: through this machine's reload and loss rules. */
   readonly #objectCall: MachineCall = (method, params) =>
@@ -937,6 +940,7 @@ export class NativeOlmMachine {
 
   public async outgoingRequests(): Promise<OutgoingRequest[]> {
     this.#requestFetches++;
+    this.#trackedSinceFetch = new Set();
     try {
       const requests = (await this.#call('outgoingRequests')) as RequestJson[];
       // A query never answered (its HTTP request failed) comes again here, under a new id.
@@ -973,34 +977,47 @@ export class NativeOlmMachine {
   }
 
   /**
-   * Resolves once matrix-js-sdk holds no key query naming one of `users`, or after
-   * `KEYS_QUERY_WAIT_MS`. The crate waits for such a query inside `getMissingSessions`, and WASM
-   * answers it meanwhile; here a machine's calls run one at a time, so the `markRequestAsSent`
-   * that ends the wait would queue behind the claim. The crate waits only for a user with no
-   * known device; a user's key query is not known here, so this waits for any user named.
-   * shortcut: a query still unanswered at the limit costs the crate's wait on top, and a user
-   * marked for a query matrix-js-sdk has not fetched yet is not seen; ask the crate which users
-   * wait for a query if either shows up.
+   * Waits for the key queries a session claim for `users` depends on, and resolves to the users
+   * still without an answer after `KEYS_QUERY_WAIT_MS`, for the claim to leave out. The crate
+   * waits inside `getMissingSessions` for the key query of a user with no known device, and
+   * WASM answers that query meanwhile; here a machine's calls run one at a time, so the
+   * `markRequestAsSent` that ends the wait would queue behind the claim. A query may be on its
+   * way for a user tracked since the last fetch, while a fetch runs, and until its answer.
    */
-  async #keyQueriesAnswered(users: readonly string[]): Promise<void> {
-    const waiting = () =>
-      this.#requestFetches > 0 ||
-      [...this.#keysQueries.values()].some((queried) =>
-        users.some((user) => queried.has(user)),
-      );
+  async #awaitingKeyQuery(users: readonly string[]): Promise<Set<string>> {
     const deadline = Date.now() + KEYS_QUERY_WAIT_MS;
-    while (waiting() && Date.now() < deadline) {
+    const changed = async (): Promise<boolean> => {
+      if (this.#lost || this.#closed || Date.now() >= deadline) return false;
       let timer: ReturnType<typeof setTimeout> | undefined;
       await new Promise<void>((done) => {
         this.#keysQueryWaiters.push(done);
         timer = setTimeout(done, deadline - Date.now());
       });
       clearTimeout(timer);
+      return true;
+    };
+    const queried = (user: string) =>
+      this.#trackedSinceFetch.has(user) ||
+      [...this.#keysQueries.values()].some((named) => named.has(user));
+    while (this.#requestFetches > 0 && (await changed()));
+    const suspects = users.filter(queried);
+    if (suspects.length === 0) return new Set();
+    let waiting = checked<string[]>(
+      'usersWithoutDevices',
+      await this.#call('usersWithoutDevices', { users: suspects }),
+      (value) =>
+        Array.isArray(value) && value.every((user) => typeof user === 'string'),
+    );
+    for (;;) {
+      if (this.#requestFetches === 0) waiting = waiting.filter(queried);
+      if (waiting.length === 0 || !(await changed())) return new Set(waiting);
     }
   }
 
   public async updateTrackedUsers(users: UserId[]): Promise<void> {
-    await this.#call('updateTrackedUsers', { users: users.map(String) });
+    const names = users.map(String);
+    for (const user of names) this.#trackedSinceFetch.add(user);
+    await this.#call('updateTrackedUsers', { users: names });
   }
 
   public async trackedUsers(): Promise<Set<UserId>> {
@@ -1028,10 +1045,12 @@ export class NativeOlmMachine {
     users: UserId[],
   ): Promise<KeysClaimRequest | undefined> {
     const names = users.map(String);
-    await this.#keyQueriesAnswered(names);
+    const unanswered = await this.#awaitingKeyQuery(names);
     const request = checked<RequestJson | null>(
       'getMissingSessions',
-      await this.#call('getMissingSessions', { users: names }),
+      await this.#call('getMissingSessions', {
+        users: names.filter((user) => !unanswered.has(user)),
+      }),
       (value) =>
         value === null ||
         (isObject(value) &&

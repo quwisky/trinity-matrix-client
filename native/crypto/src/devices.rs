@@ -168,6 +168,23 @@ pub async fn get_user_devices(machine: &OlmMachine, params: UserParams) -> CallR
     ))
 }
 
+/// Those of `users` with no known device but this one: the users whose key query
+/// `getMissingSessions` waits for (README, "The call surface").
+pub async fn users_without_devices(machine: &OlmMachine, params: UsersParams) -> CallResult {
+    let mut without = Vec::new();
+    for user in params.users {
+        let own = user == machine.user_id();
+        let devices = machine.get_user_devices(&user, NO_WAIT).await?;
+        if devices
+            .devices()
+            .all(|it| own && it.device_id() == machine.device_id())
+        {
+            without.push(Value::String(user.into()));
+        }
+    }
+    Ok(Value::Array(without))
+}
+
 /// The identity snapshot, or `null` when the user has no known cross-signing identity.
 pub async fn get_identity(machine: &OlmMachine, params: IdentityParams) -> CallResult {
     match machine.get_identity(&params.user_id, NO_WAIT).await? {
