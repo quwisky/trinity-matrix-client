@@ -37,7 +37,7 @@ public class PushDecryptionTest {
     private static final class FakeNative implements PushDecryption.NativeCall {
         final List<String> requests = new CopyOnWriteArrayList<>();
         final CountDownLatch entered = new CountDownLatch(1);
-        volatile String answer = answers("{\"result\":{\"event\":" + JSONObject.quote(DECRYPTED) + "}}");
+        volatile String answer = shielded(2);
         volatile CountDownLatch release;
         volatile RuntimeException failure;
         volatile String thread;
@@ -47,7 +47,13 @@ public class PushDecryptionTest {
         volatile byte[] keyDuringCall;
 
         static String answers(String decrypt) {
-            return "[{\"result\":{}}," + decrypt + "]";
+            return "[{\"result\":{}},{\"result\":false}," + decrypt + "]";
+        }
+
+        /** A decrypted event whose lax shield has `color` (0 red, 1 grey, 2 none). */
+        static String shielded(int color) {
+            return answers("{\"result\":{\"event\":" + JSONObject.quote(DECRYPTED)
+                + ",\"shieldState\":{\"lax\":{\"color\":" + color + "},\"strict\":{\"color\":0}}}}");
         }
 
         @Override
@@ -122,12 +128,16 @@ public class PushDecryptionTest {
 
         assertEquals(1, crate.requests.size());
         JSONArray batch = new JSONArray(crate.requests.get(0));
-        assertEquals(2, batch.length());
+        assertEquals(3, batch.length());
         JSONObject init = batch.getJSONObject(0);
         assertEquals("init", init.getString("method"));
         assertEquals(USER, init.getString("userId"));
         assertEquals(DEVICE, init.getString("deviceId"));
-        JSONObject decrypt = batch.getJSONObject(1);
+        // matrix-js-sdk switches them off after its own init; a machine the push opened must not ask either.
+        JSONObject requests = batch.getJSONObject(1);
+        assertEquals("roomKeyRequestsEnabled", requests.getString("method"));
+        assertEquals("{\"enabled\":false}", requests.getJSONObject("params").toString());
+        JSONObject decrypt = batch.getJSONObject(2);
         assertEquals("decryptRoomEvent", decrypt.getString("method"));
         assertEquals(USER, decrypt.getString("userId"));
         assertEquals(DEVICE, decrypt.getString("deviceId"));
@@ -136,6 +146,31 @@ public class PushDecryptionTest {
         assertEquals(ROOM, params.getString("roomId"));
         // The crate's spelling (settings.rs), untrusted as matrix-js-sdk uses for the timeline.
         assertEquals("{\"sender_device_trust_requirement\":0}", params.getJSONObject("decryptionSettings").toString());
+    }
+
+    @Test
+    public void aRedShieldGivesNull() throws Exception {
+        store();
+        // A device its owner did not sign, or a sender the session does not belong to.
+        crate.answer = FakeNative.shielded(0);
+        assertNull(decrypt(5000));
+        crate.answer = FakeNative.shielded(1);
+        assertEquals(DECRYPTED, decrypt(5000));
+    }
+
+    @Test
+    public void anAnswerWithoutAShieldGivesNull() throws Exception {
+        store();
+        crate.answer = FakeNative.answers("{\"result\":{\"event\":" + JSONObject.quote(DECRYPTED) + "}}");
+        assertNull(decrypt(5000));
+    }
+
+    @Test
+    public void noTimeLeftOpensNothing() throws Exception {
+        store();
+        assertNull(decrypt(0));
+        assertTrue(crate.requests.isEmpty());
+        assertFalse(machineOpen());
     }
 
     @Test
@@ -150,7 +185,8 @@ public class PushDecryptionTest {
     public void aStoreThatDidNotOpenOrACallThatThrowsGivesNull() throws Exception {
         store();
         // The decrypt answer alone would read as success.
-        crate.answer = "[{\"error\":{\"code\":\"StoreUnavailable\"}},{\"result\":{\"event\":\"{}\"}}]";
+        crate.answer = FakeNative.shielded(2).replaceFirst("\\{\"result\":\\{\\}\\}", "{\"error\":{\"code\":\"StoreUnavailable\"}}");
+        assertTrue(crate.answer.startsWith("[{\"error\""));
         assertNull(decrypt(5000));
         crate.answer = "not JSON";
         assertNull(decrypt(5000));

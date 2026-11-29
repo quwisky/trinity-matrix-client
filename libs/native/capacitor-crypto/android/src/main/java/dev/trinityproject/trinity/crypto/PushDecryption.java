@@ -17,6 +17,9 @@ public final class PushDecryption {
         String call(String userId, String deviceId, String request, String storePath, byte[] storeKey);
     }
 
+    /** WASM `ShieldColor.Red`. */
+    private static final int RED = 0;
+
     private final MachineExecutors executors;
     private final StoreKeys storeKeys;
     private final File noBackupDir;
@@ -45,7 +48,7 @@ public final class PushDecryption {
     }
 
     String decrypt(String userId, String deviceId, String roomId, String eventJson, long timeoutMs) {
-        if (nativeCall == null) return null;
+        if (nativeCall == null || timeoutMs <= 0) return null;
         long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs);
         try {
             File directory = CryptoStores.directory(noBackupDir, userId, deviceId);
@@ -79,7 +82,10 @@ public final class PushDecryption {
         }
     }
 
-    /** `init` first: the machine may not be open, and for an open one it changes nothing. */
+    /**
+     * `init` first: the machine may not be open. Then no room key requests, which matrix-js-sdk
+     * switches off after its own `init`: a key this device lacks must not be asked of the others.
+     */
     private static String request(String userId, String deviceId, String roomId, String eventJson) throws JSONException {
         JSONObject params = new JSONObject()
             .put("event", eventJson)
@@ -87,14 +93,23 @@ public final class PushDecryption {
             .put("decryptionSettings", new JSONObject().put("sender_device_trust_requirement", 0));
         return new JSONArray()
             .put(new JSONObject().put("method", "init").put("userId", userId).put("deviceId", deviceId))
+            .put(new JSONObject().put("method", "roomKeyRequestsEnabled").put("userId", userId).put("deviceId", deviceId)
+                .put("params", new JSONObject().put("enabled", false)))
             .put(new JSONObject().put("method", "decryptRoomEvent").put("userId", userId).put("deviceId", deviceId).put("params", params))
             .toString();
     }
 
-    /** The event of the batch's second answer, when neither answer is an error. */
+    /**
+     * The event of the batch's last answer, when no answer is an error and its shield is not red.
+     * Untrusted decryption reads an event from a device its owner did not sign, or under a sender
+     * its session does not belong to, and says so only in the shield: the app shows a warning, a
+     * notification has none, so it shows no text.
+     */
     private static String decrypted(String response) throws JSONException {
         JSONArray answers = new JSONArray(response);
-        if (answers.getJSONObject(0).has("error") || answers.getJSONObject(1).has("error")) return null;
-        return answers.getJSONObject(1).getJSONObject("result").getString("event");
+        for (int i = 0; i < 3; i++) if (answers.getJSONObject(i).has("error")) return null;
+        JSONObject result = answers.getJSONObject(2).getJSONObject("result");
+        if (result.getJSONObject("shieldState").getJSONObject("lax").getInt("color") == RED) return null;
+        return result.getString("event");
     }
 }
