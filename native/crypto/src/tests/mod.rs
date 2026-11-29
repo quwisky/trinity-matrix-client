@@ -832,10 +832,18 @@ mod shared {
         let params = json!({ "storePath": dir, "storeKey": key, "sharedAs": "app" });
         ok(&user, "B", "init", params.clone());
 
-        let _other = other_holder(&dir, 8, 60_000);
+        let other = other_holder(&dir, 8, 60_000);
 
         let response = invoke(&user, "B", "trackedUsers", json!({}));
         assert_eq!(response["error"]["code"], json!("StoreBusy"), "{response}");
+        // A call after that one waits again: the other holder is gone in a moment.
+        crate::RUNTIME.block_on(async {
+            other
+                .try_take_leased_lock(300, "trinity-crypto", "nse")
+                .await
+                .unwrap();
+        });
+        assert_eq!(ok(&user, "B", "trackedUsers", json!({})), json!([]));
         // The open machine is still the one `init` answers with, under the same holder only.
         ok(&user, "B", "init", params);
         let renamed = json!({ "storePath": dir, "storeKey": key, "sharedAs": "nse" });
@@ -851,6 +859,14 @@ mod shared {
     fn shared_as_needs_a_sqlite_store() {
         let user = unique_user("sharedmemory");
         let response = invoke(&user, "M", "init", json!({ "sharedAs": "app" }));
+        assert_eq!(
+            response["error"]["code"],
+            json!("InvalidRequest"),
+            "{response}"
+        );
+        let (dir, key) = temp_store("sharedunnamed", 9);
+        let unnamed = json!({ "storePath": dir, "storeKey": key, "sharedAs": "" });
+        let response = invoke(&user, "M", "init", unnamed);
         assert_eq!(
             response["error"]["code"],
             json!("InvalidRequest"),

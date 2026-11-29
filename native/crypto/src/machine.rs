@@ -5,7 +5,9 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock};
+use std::time::{Duration, Instant};
 
 use base64::Engine as _;
 use matrix_sdk_common::cross_process_lock::{
@@ -16,6 +18,7 @@ use matrix_sdk_common::ruma::{
     OneTimeKeyAlgorithm, OwnedDeviceId, OwnedRoomId, OwnedTransactionId, OwnedUserId, UInt,
     api::client::sync::sync_events::DeviceLists, serde::Raw,
 };
+use matrix_sdk_common::sleep::sleep;
 use matrix_sdk_crypto::CryptoStoreError;
 use matrix_sdk_crypto::store::CryptoStore as _;
 use matrix_sdk_crypto::{
@@ -81,9 +84,21 @@ struct Shared {
 }
 
 const STORE_LOCK_KEY: &str = "trinity-crypto";
+/// How long a call waits for another holder, which keeps the lease for one call and loses it
+/// half a second after it stops renewing (suspended or killed).
+const LEASE_WAIT: Duration = Duration::from_secs(3);
+const LEASE_RETRY: Duration = Duration::from_millis(20);
+static OPENED: AtomicU64 = AtomicU64::new(0);
 
 impl Shared {
     fn new(store: SqliteCryptoStore, holder: &str) -> Self {
+        // A name of its own for every open: the renewal task of a machine closed a moment ago
+        // gives up the lease of its name, which must not be the one this lock holds.
+        let holder = format!(
+            "{holder}-{}-{}",
+            std::process::id(),
+            OPENED.fetch_add(1, Ordering::Relaxed)
+        );
         let lock = CrossProcessLock::new(
             StoreLocker(store.clone()),
             STORE_LOCK_KEY.to_owned(),
@@ -92,16 +107,21 @@ impl Shared {
         Self { store, lock }
     }
 
-    /// Waits a few seconds at most: the other holder keeps the lease only for a call, and
-    /// loses it half a second after it stops renewing (suspended or killed).
+    // Not upstream's `spin_lock`: after one timeout it stops waiting until a call finds the
+    // lease free.
     async fn lease(&self) -> CallResult<CrossProcessLockState> {
-        match self.lock.spin_lock(None).await {
-            Ok(Ok(state)) => Ok(state),
-            Ok(Err(_)) => Err(CallError::new(
-                "StoreBusy",
-                "another process holds the store",
-            )),
-            Err(error) => Err(error.into()),
+        let waited = Instant::now();
+        loop {
+            match self.lock.try_lock_once().await? {
+                Ok(state) => return Ok(state),
+                Err(_) if waited.elapsed() < LEASE_WAIT => sleep(LEASE_RETRY).await,
+                Err(_) => {
+                    return Err(CallError::new(
+                        "StoreBusy",
+                        "another process holds the store",
+                    ));
+                }
+            }
         }
     }
 }
@@ -584,8 +604,14 @@ async fn init(key: MachineKey, mut raw: Value) -> CallResult {
             "storePath and storeKey go together: both for SQLite, neither for memory",
         ));
     }
-    if params.shared_as.is_some() && params.store_path.is_none() {
-        return Err(CallError::invalid("sharedAs needs a SQLite store"));
+    if params
+        .shared_as
+        .as_ref()
+        .is_some_and(|holder| holder.is_empty() || params.store_path.is_none())
+    {
+        return Err(CallError::invalid(
+            "sharedAs is a name, and needs a SQLite store",
+        ));
     }
     let identity = StoreIdentity {
         key_hash: store_key
@@ -655,7 +681,6 @@ async fn open(
     // Under the lease from the first read on: nothing the machine loads is older than it.
     let _lease = shared.lease().await?.into_guard();
     let machine = build(key, Some(store)).await?;
-    shared.lock.clear_dirty();
     Ok((machine, Some(shared)))
 }
 
