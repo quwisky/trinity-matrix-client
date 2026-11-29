@@ -336,6 +336,18 @@ the crate does not stop them, and their machines would overwrite each other's ac
 that panics drops its machine too, so the next call needs `init`, which reloads the account
 from the store.
 
+Two processes may open one device's store when both pass `sharedAs`, each its own holder name
+(iOS: the app and its notification extension; SQLite only). Every call of such a machine first
+takes the store's lease (upstream's `CrossProcessLock`, a row in the store: 500 ms, renewed
+while the call runs, gone half a second after its holder stops, also when the holder is
+suspended or killed). A call that waited about two seconds for another holder fails with
+`StoreBusy` and changed nothing. A call that finds another holder had the lease since its last
+one rebuilds the machine on the same store before it runs, because the other's writes (Olm
+sessions, room keys, tracked users) made its memory stale; a dehydrated device being
+rehydrated and the verification objects of the old machine are dropped then. `init` again with
+another holder name fails with `AlreadyOpen`. Without `sharedAs` nothing takes a lease, and a
+second process on that store would corrupt it.
+
 The crate wipes its own copies of the key, but it cannot wipe the request string, the serde
 buffers the key passed through on the way in, or on Android the JVM's own string and the
 buffer the JVM hands to native code. Pass the key only in `init`, and drop the
