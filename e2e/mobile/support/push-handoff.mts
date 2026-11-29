@@ -207,8 +207,8 @@ export async function startPushStub(
 /**
  * Replace a signed-in password account's handoff entry with one that reads from `stub`, on the
  * device whose native crypto store may decrypt. The entry cannot be read back, so the device ID
- * the app mirrored is written again. Nothing writes the entry after sign-in but a token rotation
- * or a sound-setting change, and this account has neither. Run in the WebView context.
+ * the app mirrored is written again. After sign-in only an app start, a token rotation or a
+ * sound-setting change writes the entry again; a case that starts the app again stores it again. Run in the WebView context.
  */
 export async function storeStubPushAccount(
   stub: PushStub,
