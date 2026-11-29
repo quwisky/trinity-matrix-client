@@ -6,12 +6,14 @@ import org.json.JSONObject
  * One account's credentials as the app stored them; never a refresh token.
  * [accessTokenExpiresAt] is when the token stops working (epoch ms), for an OAuth account
  * whose server gave it a lifetime; null when it does not expire on a schedule.
+ * [cryptoDeviceId] names the account's native crypto store; null for an account without one.
  */
 data class HandoffAccount(
     val homeserverUrl: String,
     val accessToken: String,
     val sound: Boolean,
     val accessTokenExpiresAt: Long? = null,
+    val cryptoDeviceId: String? = null,
 ) {
     /** Whether the token had expired at [nowMillis]. A token without an expiry never has. */
     fun tokenExpired(nowMillis: Long): Boolean = accessTokenExpiresAt != null && nowMillis >= accessTokenExpiresAt

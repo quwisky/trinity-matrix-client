@@ -116,6 +116,20 @@ describe('MatrixClientService on native crypto', () => {
     });
   });
 
+  it('names the crypto device of a native session only', async () => {
+    const native = setup(fakeHost().host);
+    await firstValueFrom(native.svc.restorePersisted(NATIVE, 'activate'));
+    expect(native.svc.nativeCryptoDeviceId(NATIVE.userId)).toBe(
+      NATIVE.deviceId,
+    );
+    expect(native.svc.nativeCryptoDeviceId('@nobody:hs')).toBeUndefined();
+
+    TestBed.resetTestingModule();
+    const wasm = setup(null);
+    await firstValueFrom(wasm.svc.restorePersisted(SESSION, 'activate'));
+    expect(wasm.svc.nativeCryptoDeviceId(SESSION.userId)).toBeUndefined();
+  });
+
   it.each([
     ['an unmarked session on a native host', fakeHost().host, SESSION],
     ['a native session where crypto is not native', null, NATIVE],
