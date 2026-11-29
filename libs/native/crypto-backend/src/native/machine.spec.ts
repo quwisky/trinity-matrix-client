@@ -538,6 +538,28 @@ describe('session claims and key queries', () => {
     expect(methods(crate.requests).at(-1)).toBe('getMissingSessions');
   });
 
+  it('waits for the fetch after a sync that changed the device list of a user', async () => {
+    const { machine, crate } = await withQuery();
+    const lists = new real.DeviceLists([new real.UserId(bob)]);
+    await machine.receiveSyncChanges('[]', lists, new Map(), new Set());
+    const claiming = claim(machine);
+    expect(await settled(claiming)).toBe(pending);
+    crate.answers['outgoingRequests'] = [];
+    await machine.outgoingRequests();
+    await claiming;
+    expect(claimed(crate.requests)).toEqual({ users: [bob] });
+  });
+
+  it('does not suspect a user tracked before, who gets no new key query', async () => {
+    const { machine, crate } = await withQuery();
+    await machine.updateTrackedUsers([new real.UserId(bob)]);
+    crate.answers['outgoingRequests'] = [];
+    await machine.outgoingRequests();
+    await machine.updateTrackedUsers([new real.UserId(bob)]);
+    await claim(machine);
+    expect(methods(crate.requests)).not.toContain('usersWithoutDevices');
+  });
+
   it('does not wait for a user whose devices are known', async () => {
     const { machine, crate } = await withQuery();
     crate.answers['usersWithoutDevices'] = [];
@@ -586,10 +608,7 @@ describe('session claims and key queries', () => {
     await machine.outgoingRequests();
     const claiming = claim(machine);
     expect(await settled(claiming)).toBe(pending);
-    await machine.close();
-    await machine
-      .markRequestAsSent('q1', real.RequestType.KeysQuery, '{}')
-      .catch(() => undefined);
+    machine.close();
     expect(await settled(claiming)).toMatchObject({
       error: expect.objectContaining({
         message: expect.stringMatching(/the machine is closed/),

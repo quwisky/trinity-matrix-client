@@ -364,8 +364,15 @@ export class NativeOlmMachine {
   #keysQueries = new Map<string, ReadonlySet<string>>();
   /** `outgoingRequests` calls not yet answered: their queries are not known yet. */
   #requestFetches = 0;
-  /** Users tracked since the last `outgoingRequests` call: no fetch has had their query yet. */
-  #trackedSinceFetch = new Set<string>();
+  /**
+   * Users who may have got a key query to make since the last `outgoingRequests` call, which no
+   * fetch has held yet: first tracked here, or with a changed device list in a sync.
+   */
+  #dirtiedSinceFetch = new Set<string>();
+  /** As `#dirtiedSinceFetch`, for every user: `markAllTrackedUsersAsDirty` since that call. */
+  #allDirtiedSinceFetch = false;
+  /** Every user `updateTrackedUsers` was given: the crate only makes a query for a new one. */
+  readonly #tracked = new Set<string>();
   readonly #keysQueryWaiters: (() => void)[] = [];
   /** How the device and identity stand-ins call: through this machine's reload and loss rules. */
   readonly #objectCall: MachineCall = (method, params) =>
@@ -557,6 +564,7 @@ export class NativeOlmMachine {
   #lose(reason: string): void {
     if (this.#lost || this.#closed) return;
     this.#lost = true;
+    this.#keysQueriesChanged();
     this.#store = undefined;
     this.#verifications.clear();
     this.#context.queue.unlisten(this.#description);
@@ -893,6 +901,8 @@ export class NativeOlmMachine {
   ): Promise<ProcessedToDeviceEvent[]> {
     // Upstream collects the flows that are over at the start of a sync input.
     const collectable = this.#verifications.collectable();
+    for (const user of changedDevices.changed)
+      this.#dirtiedSinceFetch.add(String(user));
     let answer: unknown;
     try {
       answer = await this.#call(method, {
@@ -940,7 +950,10 @@ export class NativeOlmMachine {
 
   public async outgoingRequests(): Promise<OutgoingRequest[]> {
     this.#requestFetches++;
-    this.#trackedSinceFetch = new Set();
+    const dirtied = this.#dirtiedSinceFetch;
+    const allDirtied = this.#allDirtiedSinceFetch;
+    this.#dirtiedSinceFetch = new Set();
+    this.#allDirtiedSinceFetch = false;
     try {
       const requests = (await this.#call('outgoingRequests')) as RequestJson[];
       // A query never answered (its HTTP request failed) comes again here, under a new id.
@@ -950,6 +963,11 @@ export class NativeOlmMachine {
           .map(({ id, body }) => [id ?? '', queriedUsers(body)]),
       );
       return requests.map(toRequest);
+    } catch (error) {
+      // No fetch has held their queries after all.
+      for (const user of dirtied) this.#dirtiedSinceFetch.add(user);
+      this.#allDirtiedSinceFetch ||= allDirtied;
+      throw error;
     } finally {
       this.#requestFetches--;
       this.#keysQueriesChanged();
@@ -961,15 +979,13 @@ export class NativeOlmMachine {
     requestType: RequestType,
     response: string,
   ): Promise<true> {
-    try {
-      return (await this.#call('markRequestAsSent', {
-        requestId,
-        requestType,
-        response,
-      })) as true;
-    } finally {
-      if (this.#keysQueries.delete(requestId)) this.#keysQueriesChanged();
-    }
+    const sent = (await this.#call('markRequestAsSent', {
+      requestId,
+      requestType,
+      response,
+    })) as true;
+    if (this.#keysQueries.delete(requestId)) this.#keysQueriesChanged();
+    return sent;
   }
 
   #keysQueriesChanged(): void {
@@ -982,7 +998,7 @@ export class NativeOlmMachine {
    * waits inside `getMissingSessions` for the key query of a user with no known device, and
    * WASM answers that query meanwhile; here a machine's calls run one at a time, so the
    * `markRequestAsSent` that ends the wait would queue behind the claim. A query may be on its
-   * way for a user tracked since the last fetch, while a fetch runs, and until its answer.
+   * way for a user dirtied since the last fetch, while a fetch runs, and until its answer.
    */
   async #awaitingKeyQuery(users: readonly string[]): Promise<Set<string>> {
     const deadline = Date.now() + KEYS_QUERY_WAIT_MS;
@@ -997,7 +1013,8 @@ export class NativeOlmMachine {
       return true;
     };
     const queried = (user: string) =>
-      this.#trackedSinceFetch.has(user) ||
+      this.#allDirtiedSinceFetch ||
+      this.#dirtiedSinceFetch.has(user) ||
       [...this.#keysQueries.values()].some((named) => named.has(user));
     while (this.#requestFetches > 0 && (await changed()));
     const suspects = users.filter(queried);
@@ -1016,7 +1033,10 @@ export class NativeOlmMachine {
 
   public async updateTrackedUsers(users: UserId[]): Promise<void> {
     const names = users.map(String);
-    for (const user of names) this.#trackedSinceFetch.add(user);
+    for (const user of names) {
+      if (!this.#tracked.has(user)) this.#dirtiedSinceFetch.add(user);
+      this.#tracked.add(user);
+    }
     await this.#call('updateTrackedUsers', { users: names });
   }
 
@@ -1038,6 +1058,7 @@ export class NativeOlmMachine {
   }
 
   public async markAllTrackedUsersAsDirty(): Promise<void> {
+    this.#allDirtiedSinceFetch = true;
     await this.#call('markAllTrackedUsersAsDirty');
   }
 
@@ -1670,6 +1691,7 @@ export class NativeOlmMachine {
   public close(): void {
     if (this.#closed) return;
     this.#closed = true;
+    this.#keysQueriesChanged();
     this.#store = undefined;
     this.#verifications.clear();
     if (this.#lost) return;
