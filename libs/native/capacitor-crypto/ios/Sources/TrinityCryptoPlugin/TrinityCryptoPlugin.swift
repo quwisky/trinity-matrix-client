@@ -13,8 +13,8 @@ import TrinityCryptoFFI
  * Errors carry a fixed message and a code, never request or answer text, and nothing is logged.
  *
  * The stores are in the App Group container (see `StoreLocation`), where the notification
- * extension can reach them, so each crate call keeps the process from being suspended
- * until it returns (see `native`).
+ * extension can reach them, so crate calls keep the process from being suspended (see
+ * `StoreActivity`).
  *
  * `cap sync` registers this class from the @trinity/capacitor-crypto package, so it is a public
  * CAPPlugin: Capacitor's automatic registration skips CAPInstancePlugin subclasses.
@@ -53,6 +53,9 @@ public class TrinityCryptoPlugin: CAPPlugin, CAPBridgedPlugin {
         applicationSupport: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0])
     private static let root = location.root
     private static let storeKeys = StoreKeys(keychain: SystemKeychain(group: location.keychainGroup))
+    private static let activity = StoreActivity { reason, block in
+        ProcessInfo.processInfo.performExpiringActivity(withReason: reason, using: block)
+    }
 
     /// Deletions wait for a machine's queue here, never on the machine's own.
     private static let maintenance = DispatchQueue(label: "dev.trinityproject.trinity.crypto.maintenance")
@@ -236,20 +239,13 @@ public class TrinityCryptoPlugin: CAPPlugin, CAPBridgedPlugin {
     ) -> String {
         #if TRINITY_NATIVE_CRYPTO
         let holder: String? = location.shared ? "app" : nil
-        // iOS kills a process suspended while it holds a file lock in the shared container
-        // (0xdead10cc), and SQLite takes one for every transaction: the activity keeps the
-        // process running until this call has returned.
-        let returned = DispatchSemaphore(value: 0)
-        if location.shared {
-            ProcessInfo.processInfo.performExpiringActivity(withReason: "Trinity crypto call") { expired in
-                if !expired { returned.wait() }
-            }
+        let call = { () -> String in
+            let answer = trinity_crypto_call_for_machine(
+                userId, deviceId, request, path, key?.baseAddress, key?.count ?? 0, holder)
+            defer { trinity_crypto_free(answer) }
+            return String(cString: answer)
         }
-        defer { returned.signal() }
-        let answer = trinity_crypto_call_for_machine(
-            userId, deviceId, request, path, key?.baseAddress, key?.count ?? 0, holder)
-        defer { trinity_crypto_free(answer) }
-        return String(cString: answer)
+        return location.shared ? activity.run(call) : call()
         #else
         return ""
         #endif
