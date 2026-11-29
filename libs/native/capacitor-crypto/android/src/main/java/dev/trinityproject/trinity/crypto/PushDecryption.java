@@ -69,21 +69,11 @@ public final class PushDecryption {
     }
 
     /**
-     * Whether the app's own client exists in this process, visible or not. It then owns the
-     * to-device stream: the machine would decrypt messages only that client reads (call media
-     * keys), and the client's own copy would be a replay it cannot read.
-     */
-    public static boolean appRuns() {
-        return TrinityCryptoPlugin.appRuns();
-    }
-
-    /**
      * Gives the machine to-device events a sync returned (`toDeviceEvents`: the JSON array as text;
      * `oneTimeKeyCounts`: the sync's `device_one_time_keys_count` object as text). True when it
      * took them. Sends nothing. Same rules as `read`: only an existing store, never closes.
      */
     public static boolean receiveToDevice(Context context, String userId, String deviceId, String toDeviceEvents, String oneTimeKeyCounts, long timeoutMs) {
-        if (appRuns()) return false;
         return ofThePlugin(context).receiveToDevice(userId, deviceId, toDeviceEvents, oneTimeKeyCounts, timeoutMs);
     }
 

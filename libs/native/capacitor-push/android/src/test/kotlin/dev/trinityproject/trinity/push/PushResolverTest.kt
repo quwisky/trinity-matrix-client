@@ -527,11 +527,7 @@ class PushResolverTest {
     private val someKeys = PendingToDevice("[{\"type\":\"m.room.encrypted\"}]", "{\"signed_curve25519\":50}")
 
     /** Answers each read in turn from [readings] (then keeps giving the last) and records what it was asked. */
-    private class FakeDecryptor(
-        vararg readings: PushReading,
-        private val takes: Boolean = true,
-        private val appRuns: Boolean = false,
-    ) : PushDecryptor {
+    private class FakeDecryptor(vararg readings: PushReading, private val takes: Boolean = true) : PushDecryptor {
         constructor(payload: JSONObject?) : this(PushReading(payload))
 
         private val readings = ArrayDeque(readings.toList())
@@ -542,8 +538,6 @@ class PushResolverTest {
             asked += listOf(accountId, deviceId, roomId, event.getString("type"))
             return if (readings.size > 1) readings.removeFirst() else readings.first()
         }
-
-        override fun mayCatchUp(): Boolean = !appRuns
 
         override fun receive(accountId: String, deviceId: String, pending: PendingToDevice, deadline: Deadline): Boolean {
             received += pending
@@ -635,8 +629,6 @@ class PushResolverTest {
             override fun read(accountId: String, deviceId: String, roomId: String, event: JSONObject, deadline: Deadline): PushReading =
                 throw IllegalStateException("boom")
 
-            override fun mayCatchUp(): Boolean = true
-
             override fun receive(accountId: String, deviceId: String, pending: PendingToDevice, deadline: Deadline): Boolean =
                 throw IllegalStateException("boom")
         }
@@ -721,17 +713,6 @@ class PushResolverTest {
 
         assertEquals("Encrypted message", caught.shown.body)
         assertEquals(0, caught.api.pendingReads)
-    }
-
-    @Test
-    fun noCatchUpWhileTheAppsOwnClientRuns() {
-        val decryptor = FakeDecryptor(missingKey, PushReading(message()), appRuns = true)
-
-        val caught = catchUp(decryptor)
-
-        assertEquals("Encrypted message", caught.shown.body)
-        assertEquals(0, caught.api.pendingReads)
-        assertTrue(decryptor.received.isEmpty())
     }
 
     @Test

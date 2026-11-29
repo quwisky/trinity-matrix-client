@@ -299,10 +299,13 @@ Olm-encrypted to-device message that only the app's client reads, not the machin
 decrypts it during the catch-up, and the client's own copy is then a replay it cannot read. The
 known case is a call's media key (`io.element.call.encryption_keys`); room keys, forwarded keys,
 withheld codes and sent secrets are the machine's own and are stored by the first delivery. The
-catch-up therefore runs only while no `TrinityCrypto` plugin instance is loaded in the process
-(`PushDecryption.appRuns()`): a backgrounded app with a live WebView keeps its to-device stream, and
-its pushes show "Encrypted message" for a missing key as before. A call key caught up while the app
-was closed is of no use to the app anyway: keys are sent again when its device joins the call. The
+loss costs nothing outside a call: keys are sent again when the app's device joins one. While a
+call's foreground service runs no push reaches the catch-up, because
+`TrinityMessagingService.appInForeground()` is true for a visible activity and for that service, and
+the push then goes to the plugin. Narrowing `appInForeground()` to real visibility would remove that
+cover. A call without the service (`CallSession.begin` answered `started: false`, or the 15 s
+hang-up fallback stopped it) is not covered: a media key caught up then stays unreadable to the app
+until the next rotation. A backgrounded app with a live WebView is caught up like a closed one. The
 machine refuses the second copy as a replay: it answers "unable to decrypt" for it, queues no
 request, and the Olm session keeps working, which the crate test
 `a_room_key_delivered_again_changes_nothing` pins. The catch-up runs at most once per push, only
