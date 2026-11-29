@@ -464,7 +464,7 @@ public class PushHandoffPlugin: CAPPlugin, CAPBridgedPlugin {
 /// The extension's decryptor, as the holder the crypto plugin opened the store with: the crate
 /// keeps one machine per device in a process.
 private struct ProbeDecryptor: PushDecryptor {
-    private static let reader = PushEventReader(holder: "app")
+    private static let reader = PushEventReader(holder: "app", yieldingToApp: false)
 
     func read(accountId: String, deviceId: String, roomId: String, eventJson: String) async -> PushReading {
         let reading = await Self.reader.read(

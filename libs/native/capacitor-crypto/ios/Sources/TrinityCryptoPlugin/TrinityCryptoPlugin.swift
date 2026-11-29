@@ -2,6 +2,7 @@ import Capacitor
 import Foundation
 import TrinityCryptoCore
 import TrinityCryptoHost
+import UIKit
 
 /**
  * The native crypto crate for the app's JavaScript shim, with the interface of the Android
@@ -44,6 +45,21 @@ public class TrinityCryptoPlugin: CAPPlugin, CAPBridgedPlugin {
     private static let storeKeys = StoreKeys(keychain: SystemKeychain(group: location.keychainGroup))
     private static let activity = StoreActivity { reason, block in
         ProcessInfo.processInfo.performExpiringActivity(withReason: reason, using: block)
+    }
+    private static let presence = AppPresence(root: root)
+    private var backgrounded: NSObjectProtocol?
+
+    override public func load() {
+        guard Self.location.shared else { return }
+        backgrounded = NotificationCenter.default.addObserver(
+            forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil
+        ) { _ in
+            Self.presence.clear()
+        }
+    }
+
+    deinit {
+        if let backgrounded { NotificationCenter.default.removeObserver(backgrounded) }
     }
 
     /// Deletions wait for a machine's queue here, never on the machine's own.
@@ -218,13 +234,16 @@ public class TrinityCryptoPlugin: CAPPlugin, CAPBridgedPlugin {
         _ = native(userId, deviceId, json, CryptoStores.directory(root, userId, deviceId).path, nil)
     }
 
-    /// `NativeCrypto.call`: in the shared location as the holder `app`, under the activity.
+    /// `NativeCrypto.call`: in the shared location as the holder `app`, under the activity, and
+    /// marking the app present so that the extension leaves the stores alone.
     private static func native(
         _ userId: String, _ deviceId: String, _ request: String, _ path: String,
         _ key: UnsafeBufferPointer<UInt8>?
     ) -> String {
         let holder: String? = location.shared ? "app" : nil
         let call = { NativeCrypto.call(userId, deviceId, request, path, key, sharedAs: holder) }
-        return location.shared ? activity.run(call) : call()
+        guard location.shared else { return call() }
+        presence.mark()
+        return activity.run(call)
     }
 }

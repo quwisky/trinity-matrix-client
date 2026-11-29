@@ -2,8 +2,8 @@ import Foundation
 import TrinityCryptoCore
 
 /// Reads room events for the push renderer from the device's stores (`PushDecryption`), as the
-/// process `holder` names: `nse` in the notification extension. Sends nothing, makes no store
-/// and logs nothing.
+/// process `holder` names: `nse` in the notification extension, which reads nothing while the
+/// app is using the stores (`AppPresence`). Sends nothing, makes no store and logs nothing.
 public final class PushEventReader {
     private let decryption: PushDecryption
     // The extension can be suspended in the middle of a call too.
@@ -13,8 +13,11 @@ public final class PushEventReader {
     /// One read at a time, off the caller's thread: a call can wait 3 s for the store's lease.
     private let queue = DispatchQueue(label: "dev.trinityproject.trinity.crypto.push")
 
-    public init(holder: String) {
+    private let appPresence: AppPresence?
+
+    public init(holder: String, yieldingToApp: Bool) {
         let location = NativeCrypto.location
+        appPresence = yieldingToApp && location.shared ? AppPresence(root: location.root) : nil
         let sharedAs = location.shared ? holder : nil
         var nativeCall: PushDecryption.NativeCall?
         if NativeCrypto.built {
@@ -35,6 +38,10 @@ public final class PushEventReader {
     ) async -> (event: String?, missingKey: Bool) {
         await withCheckedContinuation { continuation in
             queue.async {
+                if self.appPresence?.isPresent == true {
+                    continuation.resume(returning: (event: nil, missingKey: false))
+                    return
+                }
                 let reading = self.activity.run {
                     self.decryption.read(userId: userId, deviceId: deviceId, roomId: roomId, eventJson: eventJson)
                 }

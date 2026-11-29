@@ -64,7 +64,7 @@ extension UNMutableNotificationContent: @retroactive PushTextContent {}
 
 /// The account's native crypto store, opened as the holder `nse` beside the app's `app`.
 private struct StoredKeys: PushDecryptor {
-    private static let reader = PushEventReader(holder: "nse")
+    private static let reader = PushEventReader(holder: "nse", yieldingToApp: true)
 
     func read(accountId: String, deviceId: String, roomId: String, eventJson: String) async -> PushReading {
         let reading = await Self.reader.read(
