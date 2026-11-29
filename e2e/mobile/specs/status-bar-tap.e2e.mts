@@ -52,40 +52,43 @@ const frontPane = (): Promise<{ name: string; top: number } | null> =>
  * and wait for the top.
  */
 async function expectStatusTapScrollsToTop(minScroll = 200): Promise<void> {
-  await browser.execute(() => {
-    // As the adapter does: the topmost open sheet's centre, since a half-height sheet's top
-    // edge is the screen centre.
-    const front = [
-      ...document.querySelectorAll('.cdk-overlay-container [role="dialog"]'),
-    ].at(-1);
-    const box = front?.getBoundingClientRect();
-    let el = box
-      ? document.elementFromPoint(
-          box.left + box.width / 2,
-          box.top + box.height / 2,
-        )
-      : document.elementFromPoint(
-          window.innerWidth / 2,
-          window.innerHeight / 2,
-        );
-    while (el) {
-      const { overflowY } = getComputedStyle(el);
-      if (
-        el.scrollHeight > el.clientHeight &&
-        (overflowY === 'auto' || overflowY === 'scroll')
-      ) {
-        el.scrollTop = el.scrollHeight;
-        (window as TapProbe).tapPane = el;
-        return;
+  const scrollDown = (): Promise<void> =>
+    browser.execute(() => {
+      // As the adapter does: the topmost open sheet's centre, since a half-height sheet's top
+      // edge is the screen centre.
+      const front = [
+        ...document.querySelectorAll('.cdk-overlay-container [role="dialog"]'),
+      ].at(-1);
+      const box = front?.getBoundingClientRect();
+      let el = box
+        ? document.elementFromPoint(
+            box.left + box.width / 2,
+            box.top + box.height / 2,
+          )
+        : document.elementFromPoint(
+            window.innerWidth / 2,
+            window.innerHeight / 2,
+          );
+      while (el) {
+        const { overflowY } = getComputedStyle(el);
+        if (
+          el.scrollHeight > el.clientHeight &&
+          (overflowY === 'auto' || overflowY === 'scroll')
+        ) {
+          el.scrollTop = el.scrollHeight;
+          (window as TapProbe).tapPane = el;
+          return;
+        }
+        el = el.parentElement;
       }
-      el = el.parentElement;
-    }
-  });
+    });
+  // Scrolled on every poll: a list still filling from the first sync is too short to scroll.
   await browser.waitUntil(
-    async () => ((await frontPane())?.top ?? 0) > minScroll,
-    {
-      timeoutMsg: 'the pane never scrolled down',
+    async () => {
+      await scrollDown();
+      return ((await frontPane())?.top ?? 0) > minScroll;
     },
+    { timeoutMsg: 'the pane never scrolled down' },
   );
 
   // A timeline that reaches its top loads older history and keeps the reader's row, so its
