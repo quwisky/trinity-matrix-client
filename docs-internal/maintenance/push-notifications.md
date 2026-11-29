@@ -257,29 +257,65 @@ gains a package dependency or linker settings, if the extension target's build p
 or `OTHER_LDFLAGS` link anything else, or if either reaches `/sync`, `/keys/`, `/room_keys/` or
 `sendToDevice`; comments are not scanned. It scans Swift only: nothing scans the Android renderer.
 
-**Android decrypts with keys the device already holds.** Android's renderer is
+**Android decrypts on the account's machine.** Android's renderer is
 `TrinityMessagingService`, in the app's own process. For an `m.room.encrypted` event of an account
 on the [native crypto
 backend](../../apps/docs-developers/src/content/docs/platforms/native-crypto.md) it asks the crypto
 plugin's module (`PushDecryption` in `:trinity-capacitor-crypto`) to decrypt that one event on the
-account's machine, with the room keys already in that device's crypto store. The call runs on the
+account's machine, with the room keys in that device's crypto store. The call runs on the
 plugin's per-machine executors, so the WebView's plugin and the push are never in one machine at the
 same time. When the app has not opened the machine, the push opens it with `init`, and only for a
 store whose wrapped key file and database are both on disk: it never creates a store or a key, and
 it never closes a machine, so one the push opened stays open for the life of the process. The push
-path still never calls `/sync`, `/keys/`, `/room_keys/` or `sendToDevice`: it gives the machine no
-sync data and sends none of its outgoing requests. A message whose room key arrived after the app
-was closed is therefore not readable from the push and shows "Encrypted message"; a to-device
-catch-up for that case is not built. So does a message of an account on WASM crypto (its store is in
-the WebView's IndexedDB), a build without the library (`TRINITY_NATIVE_CRYPTO=0`), a store that is
-absent or being deleted, a store key that does not unwrap, and a decryption that does not finish in
-what is left of the 8 s budget. Nothing is decrypted under Always hide. A message that decrypts with
+path never calls `/keys/`, `/room_keys/` or `sendToDevice` and sends none of the machine's outgoing
+requests. It calls `/sync` in one form only, which reads and acknowledges nothing: the to-device
+catch-up of the next paragraph, for a message whose room key arrived after the app was closed. Such
+a message shows "Encrypted message" when the catch-up does not run or does not bring its key. So
+does a message of an account on WASM crypto (its store is in the WebView's IndexedDB), a build
+without the library (`TRINITY_NATIVE_CRYPTO=0`), a store that is absent or being deleted, a store
+key that does not unwrap, and a decryption that does not finish in what is left of the 8 s budget.
+Nothing is decrypted under Always hide. A message that decrypts with
 a red shield (a device this phone does not know, a device its cross-signing owner did not sign, a
 sender its session does not belong to, an identity that changed after it was verified; not a device
 of an owner for whom this phone holds no cross-signing identity, which has nothing to be signed
 with) shows "Encrypted message" too: the app shows a warning there, and a notification has none. The
 machine's room key requests are switched off first, so a missing key asks nothing of the user's
 other devices. Neither the key nor the decrypted text reaches a log or an error message.
+
+**Android's to-device catch-up reads once and acknowledges nothing.** The room key of a message
+sent after the app closed waits on the homeserver as a to-device message. When the machine answers
+that it lacks the key (`PushDecryption.read` reports `missingKey`: a `MegolmDecryptionError` with
+code 0, `MissingRoomKey`, or 1, `UnknownMessageIndex`), the push makes one request with the
+account's token: `GET /_matrix/client/v3/sync` with the query `timeout=0` and
+`filter={"room":{"rooms":[]},"presence":{"types":[]},"account_data":{"types":[]}}` (URL-encoded),
+and no `since` (`HttpMatrixApi.pendingToDevice`; the query is a constant, so no caller can add
+one). It gives the answer's `to_device.events` and `device_one_time_keys_count` to the machine as
+text it does not read (`PushDecryption.receiveToDevice`: one batch of `init`,
+`roomKeyRequestsEnabled` with `enabled: false` and `receiveSyncChanges`, with no changed devices)
+and reads the event once more (`PushResolver.caughtUp`). A request without `since` acknowledges
+nothing, so the app's own sync still receives every one of those messages. The machine refuses the
+second copy as a replay: it answers "unable to decrypt" for it, queues no request, and the Olm
+session keeps working, which the crate test `a_room_key_delivered_again_changes_nothing` pins. The
+catch-up runs at most once per push, only after a missing-key answer (not after another decryption
+error, a red shield or a call that did not answer), only with at least 2 s of the 8 s budget left
+(`CATCH_UP_FLOOR_MILLIS`), and never under Always hide. Its answer may be 2 MiB
+(`MAX_SYNC_BODY_BYTES`), where every other read ends at 256 KiB. The push sends nothing: no
+`since`, no `/keys/`, no `/room_keys/`, no `sendToDevice` and none of the machine's outgoing
+requests, so a one-time-key upload the machine may want after the catch-up waits for the app. The
+to-device messages are not written to the handoff store, and `PendingToDevice` prints as its name
+only, so they reach no log. The message stays "Encrypted message" when the read fails (anything
+but a 200 with a JSON body inside the cap and the deadline; a 401 starts no token refresh here),
+when the answer holds no to-device events, when the machine does not take the batch, and when the
+key is still missing afterwards. It reads one page only: a server returns about 100 pending
+to-device messages per sync, and a second page would need a `since`, which would acknowledge the
+first, so with more pending the newest key may not be reached and the push shows "Encrypted
+message". Measured once, in a spike on local servers with an account in 150 rooms: the request took
+23 ms and 139 bytes on Synapse 1.164.1 and 2 ms and 5 KB on Tuwunel 1.9.4, returned the same
+pending messages twice in a row, and the app's sync from its own token returned them again
+afterwards. Synapse deletes acknowledged to-device messages at once; Tuwunel keeps them until the
+device's next sync that sees a newer one, so on such a server a push can read again the last batch
+the app already processed, which is only a replay. Not measured: an account with thousands of
+rooms, a remote server, more than one page of pending messages, and a real FCM push on a phone.
 
 **Where the code lives.** The native half is one local Capacitor plugin, the pnpm workspace
 package `@trinity/capacitor-push` in [`libs/native/capacitor-push`](../../libs/native/capacitor-push/package.json):
@@ -454,12 +490,14 @@ roughly 30 s limit. The 8 s leaves room for a provider's ordinary answer, and th
 there because a grant cut off after it was sent costs the session, while a `transient` answer
 costs one push's text. Both are reasoned, not measured on a device. When time does run out,
 `serviceExtensionTimeWillExpire` delivers what the push holds: the fallback applied at once (room
-name and "New message", or the expired-token text). Android gives the refresh, the
-reads and the decryption 8 s together. Android enforces the budget with a watchdog that falls
-back without the network; a decryption still running then is left to finish and its answer is
-dropped. iOS shares one deadline across each set of reads and also answers
-`serviceExtensionTimeWillExpire`. Android also ends a Matrix read that passes 256 KiB or its
-deadline and treats it as failed. Swift has no byte cap on Matrix reads: URLSession's timeouts,
+name and "New message", or the expired-token text). Android gives the refresh, the reads, the
+decryption and the to-device catch-up (its `/sync` read, the batch for the machine and the second
+decryption) 8 s together; the catch-up starts only with at least 2 s of them left. Android enforces
+the budget with a watchdog that falls back without the network; a decryption still running then is
+left to finish and its answer is dropped. iOS shares one deadline across each set of reads and also
+answers `serviceExtensionTimeWillExpire`. Android also ends a Matrix read that passes 256 KiB (2 MiB
+for the catch-up's `/sync` answer) or its deadline and treats it as failed.
+Swift has no byte cap on Matrix reads: URLSession's timeouts,
 set from the deadline, are its only bound. Redirects are refused, so the
 token never follows one. Both apply the shared text rules (including the 200 code point
 limit and Unicode `White_Space` trimming) pinned by
@@ -470,7 +508,8 @@ when they need one, through the native refresher the app uses, and the table bel
 each answer shows. A message that arrived unencrypted shows "New message" unless the store holds
 its room as not encrypted: a room missing from the store, or stored without the flag, counts as
 encrypted. An `m.room.encrypted` event shows "Encrypted message" on iOS always, and on Android
-unless the account's machine decrypted it (above). Android then shows the decrypted type and
+unless the account's machine decrypted it, at once or after the one to-device catch-up (the cases
+that stay "Encrypted message" are listed under "Render pushes on the device"). Android then shows the decrypted type and
 content by the rules for an unencrypted room, whatever the room's stored flag, with the sender
 of the outer event, the one the homeserver named. Only an event the machine decrypted counts:
 clear text sent into a room held as encrypted still shows "New message". The fixture's
@@ -598,7 +637,31 @@ Nothing here has run on a device or against matrix.org; the suites above use loc
   message into an encrypted room and is terminated, a stub homeserver serves that event, and the
   notification must show its text; served under a session ID the device has no key for, it must
   stay "Encrypted message". Both cases are skipped on a build without native crypto.
-  Not checked on a device: a real FCM push for an encrypted message on a phone, Doze and
+- The to-device catch-up has its own Android unit tests. `PushResolverTest`: a missing key is
+  caught up and the event read; an event read the first time, and another failure, ask for no
+  to-device messages; nothing pending means no second read; a failed `/sync` read or a batch the
+  machine did not take stays "Encrypted message"; a key still missing afterwards is not tried
+  again; no catch-up with less than 2 s left or under Always hide. `HttpMatrixApiTest`, the
+  `pendingToDevice…` cases: the URL has `timeout=0`, the filter above and no `since`; the events
+  and the key counts come back as text; an answer without events is empty; an error status, a body
+  over 2 MiB or bad JSON is a failed read. `PushDecryptionTest`: `read` reports a missing key only
+  for those two error codes; `receiveToDevice` passes the events to `receiveSyncChanges` as text,
+  refuses without a store, on an error answer and for key counts that are not an object, and obeys
+  its timeout. These stand in for the homeserver and the crate. The crate test
+  `a_room_key_delivered_again_changes_nothing` (`native/crypto`, real `matrix-sdk-crypto`, a
+  stand-in homeserver) feeds a machine the same room key message four times: the first decrypts,
+  each repeat answers "unable to decrypt" with no outgoing request and no missing session, a room
+  event still decrypts, and a later key on the same Olm session arrives.
+  `push-render-android.e2e.mts` gains the emulator case "shows the text of a message whose key
+  arrived after the app closed" (skipped on a build without native crypto): a second user with
+  WASM crypto, run in the test's Node process, sends into an encrypted room once while the app is
+  open, then, with the app terminated, discards its session and sends again; a stub homeserver
+  serves that event and, for `/sync`, the app user's pending to-device messages, which the test
+  read with the same request without `since`; the notification must show the second message's
+  text, and the app, started again, must read both messages after its own sync delivers the same
+  to-device messages a second time. No test covers more than one page of pending messages or many
+  pushes and app starts interleaved.
+- Not checked on a device: a real FCM push for an encrypted message on a phone, Doze and
   background limits, a phone before its first unlock, and the memory an open machine holds.
 - `pnpm nx test scripts` runs `native-token-logging`, which fails when a token source logs or
   `NativeTokenResult` gains a `refreshToken`. It does not see a logging call hidden in a
