@@ -319,3 +319,36 @@ fn an_identity_the_host_did_not_see_is_refused_and_left_unchanged() {
         json!(false)
     );
 }
+
+#[test]
+fn a_lookup_does_not_wait_for_a_key_query_in_flight() {
+    let user = unique_user("wait");
+    ok(&user, "WAIT", "init", json!({}));
+    // Tracked and never queried: the user's key query is pending.
+    ok(
+        &user,
+        "WAIT",
+        "updateTrackedUsers",
+        json!({ "users": [user] }),
+    );
+
+    let started = std::time::Instant::now();
+    ok(&user, "WAIT", "getIdentity", json!({ "userId": user }));
+    ok(
+        &user,
+        "WAIT",
+        "getDevice",
+        json!({ "userId": user, "deviceId": "OTHER", "timeoutSecs": 5 }),
+    );
+    ok(
+        &user,
+        "WAIT",
+        "getUserDevices",
+        json!({ "userId": user, "timeoutSecs": 5 }),
+    );
+    assert!(
+        started.elapsed() < std::time::Duration::from_millis(900),
+        "{:?}",
+        started.elapsed()
+    );
+}

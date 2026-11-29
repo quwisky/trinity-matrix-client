@@ -22,9 +22,6 @@ use crate::machine::UsersParams;
 use crate::requests;
 use crate::settings::collect_strategy;
 
-/// How long `getIdentity` waits for a key query in flight, as WASM does.
-const IDENTITY_TIMEOUT: Duration = Duration::from_secs(1);
-
 /// WASM `LocalTrust`.
 fn local_trust(trust: LocalTrust) -> u8 {
     match trust {
@@ -124,11 +121,17 @@ fn identity(identity: &UserIdentity) -> CallResult {
     Ok(snapshot)
 }
 
-fn timeout(secs: Option<f64>) -> CallResult<Option<Duration>> {
-    secs.map(|secs| {
-        Duration::try_from_secs_f64(secs).map_err(|_| CallError::invalid("invalid timeoutSecs"))
-    })
-    .transpose()
+/// How long a lookup waits for the user's key query in flight: never. WASM waits (`timeoutSecs`,
+/// and a second for an identity), but a machine's calls run one at a time, so the
+/// `markRequestAsSent` that would end the wait is queued behind the call that is waiting.
+const NO_WAIT: Option<Duration> = None;
+
+/// `timeoutSecs` is still checked, so a caller's mistake is not hidden.
+fn check_timeout(secs: Option<f64>) -> CallResult<()> {
+    secs.map(Duration::try_from_secs_f64)
+        .transpose()
+        .map(drop)
+        .map_err(|_| CallError::invalid("invalid timeoutSecs"))
 }
 
 #[derive(Deserialize)]
@@ -141,12 +144,9 @@ pub struct DeviceParams {
 
 /// The device snapshot, or `null` when the device is unknown.
 pub async fn get_device(machine: &OlmMachine, params: DeviceParams) -> CallResult {
+    check_timeout(params.timeout_secs)?;
     let found = machine
-        .get_device(
-            &params.user_id,
-            &params.device_id,
-            timeout(params.timeout_secs)?,
-        )
+        .get_device(&params.user_id, &params.device_id, NO_WAIT)
         .await?;
     Ok(found.as_ref().map_or(Value::Null, device))
 }
@@ -160,9 +160,8 @@ pub struct UserParams {
 
 /// WASM `UserDevices.devices()`: the device snapshots, in no particular order.
 pub async fn get_user_devices(machine: &OlmMachine, params: UserParams) -> CallResult {
-    let devices = machine
-        .get_user_devices(&params.user_id, timeout(params.timeout_secs)?)
-        .await?;
+    check_timeout(params.timeout_secs)?;
+    let devices = machine.get_user_devices(&params.user_id, NO_WAIT).await?;
     Ok(Value::Array(
         devices.devices().map(|it| device(&it)).collect(),
     ))
@@ -170,10 +169,7 @@ pub async fn get_user_devices(machine: &OlmMachine, params: UserParams) -> CallR
 
 /// The identity snapshot, or `null` when the user has no known cross-signing identity.
 pub async fn get_identity(machine: &OlmMachine, params: IdentityParams) -> CallResult {
-    match machine
-        .get_identity(&params.user_id, Some(IDENTITY_TIMEOUT))
-        .await?
-    {
+    match machine.get_identity(&params.user_id, NO_WAIT).await? {
         Some(found) => identity(&found),
         None => Ok(Value::Null),
     }
