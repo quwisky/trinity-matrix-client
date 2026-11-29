@@ -53,7 +53,13 @@ class PushResolverTest {
             return roomName
         }
 
-        override fun pendingToDevice(account: HandoffAccount, deadline: Deadline): PendingToDevice? = null
+        var pending: PendingToDevice? = null
+        var pendingReads = 0
+
+        override fun pendingToDevice(account: HandoffAccount, deadline: Deadline): PendingToDevice? {
+            pendingReads++
+            return pending
+        }
     }
 
     private class FakeTokens(
@@ -517,14 +523,40 @@ class PushResolverTest {
         .put("sender", "@carol:hs")
         .put("content", JSONObject().put("algorithm", "m.megolm.v1.aes-sha2").put("ciphertext", "AwgA"))
 
-    /** Answers [payload] and records what it was asked. */
-    private class FakeDecryptor(private val payload: JSONObject?) : PushDecryptor {
-        val asked = mutableListOf<List<String>>()
+    private val missingKey = PushReading(null, missingKey = true)
+    private val someKeys = PendingToDevice("[{\"type\":\"m.room.encrypted\"}]", "{\"signed_curve25519\":50}")
 
-        override fun decrypt(accountId: String, deviceId: String, roomId: String, event: JSONObject, deadline: Deadline): JSONObject? {
+    /** Answers each read in turn from [readings] (then keeps giving the last) and records what it was asked. */
+    private class FakeDecryptor(vararg readings: PushReading, private val takes: Boolean = true) : PushDecryptor {
+        constructor(payload: JSONObject?) : this(PushReading(payload))
+
+        private val readings = ArrayDeque(readings.toList())
+        val asked = mutableListOf<List<String>>()
+        val received = mutableListOf<PendingToDevice>()
+
+        override fun read(accountId: String, deviceId: String, roomId: String, event: JSONObject, deadline: Deadline): PushReading {
             asked += listOf(accountId, deviceId, roomId, event.getString("type"))
-            return payload
+            return if (readings.size > 1) readings.removeFirst() else readings.first()
         }
+
+        override fun receive(accountId: String, deviceId: String, pending: PendingToDevice, deadline: Deadline): Boolean {
+            received += pending
+            return takes
+        }
+    }
+
+    private class CaughtUp(val shown: RenderedNotification, val api: FakeApi)
+
+    private fun catchUp(
+        decryptor: FakeDecryptor,
+        pending: PendingToDevice? = someKeys,
+        mode: String = NotificationTextMode.SHOW,
+        clock: () -> Long = ::monotonicMillis,
+    ): CaughtUp {
+        val store = FakeStore(mapOf("@alice:hs" to onNative), encryptedTeam, mode)
+        val api = FakeApi(event = encrypted(), memberName = "Carol").also { it.pending = pending }
+        val shown = post(PushResolver(store, api, decryptor = decryptor, clock = clock).resolve(push())).notification
+        return CaughtUp(shown, api)
     }
 
     private fun resolveEncrypted(
@@ -593,8 +625,103 @@ class PushResolverTest {
 
     @Test
     fun aDecryptorThatThrowsShowsEncryptedMessage() {
-        val failing = PushDecryptor { _, _, _, _, _ -> throw IllegalStateException("boom") }
+        val failing = object : PushDecryptor {
+            override fun read(accountId: String, deviceId: String, roomId: String, event: JSONObject, deadline: Deadline): PushReading =
+                throw IllegalStateException("boom")
+
+            override fun receive(accountId: String, deviceId: String, pending: PendingToDevice, deadline: Deadline): Boolean =
+                throw IllegalStateException("boom")
+        }
 
         assertEquals("Encrypted message", resolveEncrypted(failing).body)
+    }
+
+    @Test
+    fun aMissingKeyIsCaughtUpFromThePendingToDeviceMessagesAndRead() {
+        val decryptor = FakeDecryptor(missingKey, PushReading(message(body = "after you left")))
+
+        val caught = catchUp(decryptor)
+
+        assertEquals(RenderedNotification("Team", "Carol", "after you left"), caught.shown)
+        assertEquals(1, caught.api.pendingReads)
+        assertEquals(listOf(someKeys), decryptor.received)
+        assertEquals(2, decryptor.asked.size)
+    }
+
+    @Test
+    fun anEventReadTheFirstTimeAsksForNoToDeviceMessages() {
+        val decryptor = FakeDecryptor(message(body = "hello"))
+
+        val caught = catchUp(decryptor)
+
+        assertEquals("hello", caught.shown.body)
+        assertEquals(0, caught.api.pendingReads)
+    }
+
+    @Test
+    fun anotherFailureAsksForNoToDeviceMessages() {
+        val decryptor = FakeDecryptor(PushReading(null))
+
+        val caught = catchUp(decryptor)
+
+        assertEquals("Encrypted message", caught.shown.body)
+        assertEquals(0, caught.api.pendingReads)
+    }
+
+    @Test
+    fun nothingPendingMeansNoSecondRead() {
+        val decryptor = FakeDecryptor(missingKey)
+
+        val caught = catchUp(decryptor, pending = PendingToDevice("[]", "{}"))
+
+        assertEquals("Encrypted message", caught.shown.body)
+        assertEquals(1, caught.api.pendingReads)
+        assertTrue(decryptor.received.isEmpty())
+        assertEquals(1, decryptor.asked.size)
+    }
+
+    @Test
+    fun aFailedSyncOrARefusedBatchStaysEncryptedMessage() {
+        val unread = FakeDecryptor(missingKey)
+        assertEquals("Encrypted message", catchUp(unread, pending = null).shown.body)
+        assertEquals(1, unread.asked.size)
+
+        val refused = FakeDecryptor(missingKey, PushReading(message()), takes = false)
+        assertEquals("Encrypted message", catchUp(refused).shown.body)
+        assertEquals(1, refused.asked.size)
+    }
+
+    @Test
+    fun aKeyStillMissingAfterTheCatchUpIsNotTriedAgain() {
+        val decryptor = FakeDecryptor(missingKey)
+
+        val caught = catchUp(decryptor)
+
+        assertEquals("Encrypted message", caught.shown.body)
+        assertEquals(1, caught.api.pendingReads)
+        assertEquals(2, decryptor.asked.size)
+    }
+
+    @Test
+    fun noCatchUpWithLessThanTwoSecondsLeft() {
+        val decryptor = FakeDecryptor(missingKey, PushReading(message()))
+        // The budget is 8 s from the first clock read; every later read is 6.5 s on.
+        var reads = 0
+        val clock = { if (reads++ == 0) 0L else 6_500L }
+
+        val caught = catchUp(decryptor, clock = clock)
+
+        assertEquals("Encrypted message", caught.shown.body)
+        assertEquals(0, caught.api.pendingReads)
+    }
+
+    @Test
+    fun alwaysHideCatchesNothingUp() {
+        val decryptor = FakeDecryptor(missingKey, PushReading(message()))
+
+        val caught = catchUp(decryptor, mode = NotificationTextMode.ALWAYS_HIDE)
+
+        assertEquals(0, caught.api.pendingReads)
+        assertTrue(decryptor.asked.isEmpty())
     }
 }
