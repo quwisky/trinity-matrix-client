@@ -55,7 +55,9 @@ describe('mobile smoke', () => {
     );
 
     // Every phone build is native unless it was built with the off switch.
-    const native = process.env['TRINITY_NATIVE_CRYPTO'] !== '0';
+    const native = !['0', 'false'].includes(
+      process.env['TRINITY_NATIVE_CRYPTO'] ?? '',
+    );
     expect(await nativeCryptoBuild()).toBe(native);
     if (!native) return;
     // Read here because `storedAccount` expects the OIDC fields a password account lacks.
