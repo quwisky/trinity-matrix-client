@@ -11,6 +11,9 @@ data class PushReading(val event: JSONObject?, val missingKey: Boolean = false)
 interface PushDecryptor {
     fun read(accountId: String, deviceId: String, roomId: String, event: JSONObject, deadline: Deadline): PushReading
 
+    /** False while the app's own client runs in this process: its sync reads the to-device messages. */
+    fun mayCatchUp(): Boolean
+
     /** Gives the machine pending to-device messages; false when it did not take them. */
     fun receive(accountId: String, deviceId: String, pending: PendingToDevice, deadline: Deadline): Boolean
 }
@@ -21,6 +24,8 @@ class NativePushDecryptor(private val context: Context) : PushDecryptor {
         val reading = PushDecryption.read(context, accountId, deviceId, roomId, event.toString(), deadline.remainingMillis())
         return PushReading(reading.event?.let(::JSONObject), reading.missingKey)
     }
+
+    override fun mayCatchUp(): Boolean = !PushDecryption.appRuns()
 
     override fun receive(accountId: String, deviceId: String, pending: PendingToDevice, deadline: Deadline): Boolean =
         PushDecryption.receiveToDevice(

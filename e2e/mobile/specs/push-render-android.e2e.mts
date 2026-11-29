@@ -429,6 +429,13 @@ describe('device-rendered push on Android', () => {
         expect(syncs).toHaveLength(1);
         expect(syncs[0]?.has('since')).toBe(false);
         expect(syncs[0]?.get('timeout')).toBe('0');
+        expect(syncs[0]?.get('set_presence')).toBe('offline');
+        // A read of that shape acknowledged nothing: the homeserver still holds the messages.
+        const still = await pendingToDeviceSync(token);
+        expect(
+          (still['to_device'] as { events?: unknown[] } | undefined)?.events
+            ?.length ?? 0,
+        ).toBeGreaterThanOrEqual(toDevice.length);
         // Back closes the notification shade.
         await browser.pressKeyCode(4);
       } finally {

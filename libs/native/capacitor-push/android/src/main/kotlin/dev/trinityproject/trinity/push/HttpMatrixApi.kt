@@ -108,7 +108,9 @@ class HttpMatrixApi : MatrixApi {
         /** Drops rooms, presence and account data: what is left is to-device and the key counts. */
         const val FILTER = """{"room":{"rooms":[]},"presence":{"types":[]},"account_data":{"types":[]}}"""
         private val SYNC_PATH =
-            "/_matrix/client/v3/sync?timeout=0&filter=" + URLEncoder.encode(FILTER, Charsets.UTF_8.name())
+            // set_presence: a sync without it marks the user online, whatever they chose.
+            "/_matrix/client/v3/sync?timeout=0&set_presence=offline&filter=" +
+                URLEncoder.encode(FILTER, Charsets.UTF_8.name())
         private const val READ_CHUNK_BYTES = 8 * 1024
     }
 }

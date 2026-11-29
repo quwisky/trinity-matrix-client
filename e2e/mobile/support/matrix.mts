@@ -191,6 +191,7 @@ export async function pendingToDeviceSync(
 ): Promise<Record<string, unknown>> {
   const query = new URLSearchParams({
     timeout: '0',
+    set_presence: 'offline',
     filter: TO_DEVICE_ONLY_FILTER,
   });
   return json(

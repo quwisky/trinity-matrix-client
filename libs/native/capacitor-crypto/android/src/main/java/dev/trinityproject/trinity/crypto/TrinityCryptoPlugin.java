@@ -13,6 +13,7 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -63,9 +64,23 @@ public class TrinityCryptoPlugin extends Plugin {
     });
     private StoreKeys storeKeys;
 
+    /** Plugin instances loaded and not destroyed: each is a WebView whose client syncs this account. */
+    private static final AtomicInteger BRIDGES = new AtomicInteger();
+
     @Override
     public void load() {
         storeKeys = storeKeys();
+        BRIDGES.incrementAndGet();
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        BRIDGES.decrementAndGet();
+    }
+
+    /** Whether the app's own client exists in this process, visible or not. */
+    static boolean appRuns() {
+        return BRIDGES.get() > 0;
     }
 
     static StoreKeys storeKeys() {

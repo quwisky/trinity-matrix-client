@@ -282,40 +282,49 @@ with) shows "Encrypted message" too: the app shows a warning there, and a notifi
 machine's room key requests are switched off first, so a missing key asks nothing of the user's
 other devices. Neither the key nor the decrypted text reaches a log or an error message.
 
-**Android's to-device catch-up reads once and acknowledges nothing.** The room key of a message
-sent after the app closed waits on the homeserver as a to-device message. When the machine answers
-that it lacks the key (`PushDecryption.read` reports `missingKey`: a `MegolmDecryptionError` with
-code 0, `MissingRoomKey`, or 1, `UnknownMessageIndex`), the push makes one request with the
-account's token: `GET /_matrix/client/v3/sync` with the query `timeout=0` and
+**Android's to-device catch-up reads once and acknowledges nothing.** The room key of a message sent
+after the app closed waits on the homeserver as a to-device message. When the machine answers that
+it lacks the key (`PushDecryption.read` reports `missingKey`: a `MegolmDecryptionError` with code 0,
+`MissingRoomKey`, or 1, `UnknownMessageIndex`), the push makes one request with the account's token:
+`GET /_matrix/client/v3/sync` with the query `timeout=0`, `set_presence=offline` (a sync without it
+marks the user online) and
 `filter={"room":{"rooms":[]},"presence":{"types":[]},"account_data":{"types":[]}}` (URL-encoded),
-and no `since` (`HttpMatrixApi.pendingToDevice`; the query is a constant, so no caller can add
-one). It gives the answer's `to_device.events` and `device_one_time_keys_count` to the machine as
-text it does not read (`PushDecryption.receiveToDevice`: one batch of `init`,
-`roomKeyRequestsEnabled` with `enabled: false` and `receiveSyncChanges`, with no changed devices)
-and reads the event once more (`PushResolver.caughtUp`). A request without `since` acknowledges
-nothing, so the app's own sync still receives every one of those messages. The machine refuses the
-second copy as a replay: it answers "unable to decrypt" for it, queues no request, and the Olm
-session keeps working, which the crate test `a_room_key_delivered_again_changes_nothing` pins. The
-catch-up runs at most once per push, only after a missing-key answer (not after another decryption
-error, a red shield or a call that did not answer), only with at least 2 s of the 8 s budget left
-(`CATCH_UP_FLOOR_MILLIS`), and never under Always hide. Its answer may be 2 MiB
-(`MAX_SYNC_BODY_BYTES`), where every other read ends at 256 KiB. The push sends nothing: no
-`since`, no `/keys/`, no `/room_keys/`, no `sendToDevice` and none of the machine's outgoing
-requests, so a one-time-key upload the machine may want after the catch-up waits for the app. The
-to-device messages are not written to the handoff store, and `PendingToDevice` prints as its name
-only, so they reach no log. The message stays "Encrypted message" when the read fails (anything
-but a 200 with a JSON body inside the cap and the deadline; a 401 starts no token refresh here),
-when the answer holds no to-device events, when the machine does not take the batch, and when the
-key is still missing afterwards. It reads one page only: a server returns about 100 pending
-to-device messages per sync, and a second page would need a `since`, which would acknowledge the
-first, so with more pending the newest key may not be reached and the push shows "Encrypted
-message". Measured once, in a spike on local servers with an account in 150 rooms: the request took
-23 ms and 139 bytes on Synapse 1.164.1 and 2 ms and 5 KB on Tuwunel 1.9.4, returned the same
-pending messages twice in a row, and the app's sync from its own token returned them again
+and no `since` (`HttpMatrixApi.pendingToDevice`; the query is a constant, so no caller can add one).
+It gives the answer's `to_device.events` and `device_one_time_keys_count` to the machine as text it
+does not read (`PushDecryption.receiveToDevice`: one batch of `init`, `roomKeyRequestsEnabled` with
+`enabled: false` and `receiveSyncChanges`, with no changed devices) and reads the event once more
+(`PushResolver.caughtUp`). A request without `since` acknowledges nothing, so the app's own sync
+still receives every one of those messages. One kind is lost to the app all the same: an
+Olm-encrypted to-device message that only the app's client reads, not the machine. The machine
+decrypts it during the catch-up, and the client's own copy is then a replay it cannot read. The
+known case is a call's media key (`io.element.call.encryption_keys`); room keys, forwarded keys,
+withheld codes and sent secrets are the machine's own and are stored by the first delivery. The
+catch-up therefore runs only while no `TrinityCrypto` plugin instance is loaded in the process
+(`PushDecryption.appRuns()`): a backgrounded app with a live WebView keeps its to-device stream, and
+its pushes show "Encrypted message" for a missing key as before. A call key caught up while the app
+was closed is of no use to the app anyway: keys are sent again when its device joins the call. The
+machine refuses the second copy as a replay: it answers "unable to decrypt" for it, queues no
+request, and the Olm session keeps working, which the crate test
+`a_room_key_delivered_again_changes_nothing` pins. The catch-up runs at most once per push, only
+after a missing-key answer (not after another decryption error, a red shield or a call that did not
+answer), only with at least 2 s of the 8 s budget left (`CATCH_UP_FLOOR_MILLIS`), and never under
+Always hide. Its answer may be 2 MiB (`MAX_SYNC_BODY_BYTES`), where every other read ends at 256
+KiB. The push sends nothing: no `since`, no `/keys/`, no `/room_keys/`, no `sendToDevice` and none
+of the machine's outgoing requests, so a one-time-key upload the machine may want after the catch-up
+waits for the app. The to-device messages are not written to the handoff store, and
+`PendingToDevice` prints as its name only, so they reach no log. The message stays "Encrypted
+message" when the read fails (anything but a 200 with a JSON body inside the cap and the deadline; a
+401 starts no token refresh here), when the answer holds no to-device events, when the machine does
+not take the batch, and when the key is still missing afterwards. It reads one page only: a server
+returns about 100 pending to-device messages per sync, and a second page would need a `since`, which
+would acknowledge the first, so with more pending the newest key may not be reached and the push
+shows "Encrypted message". Measured once, in a spike on local servers with an account in 150 rooms:
+the request took 23 ms and 139 bytes on Synapse 1.164.1 and 2 ms and 5 KB on Tuwunel 1.9.4, returned
+the same pending messages twice in a row, and the app's sync from its own token returned them again
 afterwards. Synapse deletes acknowledged to-device messages at once; Tuwunel keeps them until the
 device's next sync that sees a newer one, so on such a server a push can read again the last batch
-the app already processed, which is only a replay. Not measured: an account with thousands of
-rooms, a remote server, more than one page of pending messages, and a real FCM push on a phone.
+the app already processed, which is only a replay. Not measured: an account with thousands of rooms,
+a remote server, more than one page of pending messages, and a real FCM push on a phone.
 
 **Where the code lives.** The native half is one local Capacitor plugin, the pnpm workspace
 package `@trinity/capacitor-push` in [`libs/native/capacitor-push`](../../libs/native/capacitor-push/package.json):
@@ -642,7 +651,7 @@ Nothing here has run on a device or against matrix.org; the suites above use loc
   to-device messages; nothing pending means no second read; a failed `/sync` read or a batch the
   machine did not take stays "Encrypted message"; a key still missing afterwards is not tried
   again; no catch-up with less than 2 s left or under Always hide. `HttpMatrixApiTest`, the
-  `pendingToDevice…` cases: the URL has `timeout=0`, the filter above and no `since`; the events
+  `pendingToDevice…` cases: the URL has `timeout=0`, `set_presence=offline`, the filter above and no `since`; the events
   and the key counts come back as text; an answer without events is empty; an error status, a body
   over 2 MiB or bad JSON is a failed read. `PushDecryptionTest`: `read` reports a missing key only
   for those two error codes; `receiveToDevice` passes the events to `receiveSyncChanges` as text,

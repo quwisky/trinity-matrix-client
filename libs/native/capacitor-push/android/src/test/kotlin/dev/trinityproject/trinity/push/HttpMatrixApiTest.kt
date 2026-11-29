@@ -195,8 +195,9 @@ class HttpMatrixApiTest {
         val query = queries.single()!!
         assertFalse(query.contains("since"))
         val parameters = query.split("&").associate { it.substringBefore("=") to it.substringAfter("=") }
-        assertEquals(setOf("timeout", "filter"), parameters.keys)
+        assertEquals(setOf("timeout", "set_presence", "filter"), parameters.keys)
         assertEquals("0", parameters["timeout"])
+        assertEquals("offline", parameters["set_presence"])
         assertEquals(HttpMatrixApi.FILTER, URLDecoder.decode(parameters["filter"], Charsets.UTF_8.name()))
         assertEquals("""{"room":{"rooms":[]},"presence":{"types":[]},"account_data":{"types":[]}}""", HttpMatrixApi.FILTER)
     }
