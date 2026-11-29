@@ -25,6 +25,7 @@ const HEAVY_METHODS = new Set([
   'shareRoomKey',
   'markRequestAsSent',
   'getMissingSessions',
+  'usersWithoutDevices',
 ]);
 /** Calls whose work grows with all of the user's data. */
 export const DEFAULT_SLOW_TIMEOUT_MS = 600_000;

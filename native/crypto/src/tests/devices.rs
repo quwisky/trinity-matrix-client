@@ -363,3 +363,29 @@ fn a_lookup_does_not_wait_for_a_key_query_in_flight() {
         "{pending}"
     );
 }
+
+#[test]
+fn users_without_devices_are_those_a_session_claim_would_wait_for() {
+    let mut server = Homeserver::default();
+    let (alice, bob, carol) = (
+        unique_user("nodeva"),
+        unique_user("nodevb"),
+        unique_user("nodevc"),
+    );
+    ok(&alice, "ALICE", "init", json!({}));
+    ok(&bob, "BOB", "init", json!({}));
+    server.send_outgoing(&alice, "ALICE");
+    server.send_outgoing(&bob, "BOB");
+    query(&mut server, &alice, &bob);
+
+    // Bob's device is known; Carol was never queried; Alice has no device but this one.
+    assert_eq!(
+        ok(
+            &alice,
+            "ALICE",
+            "usersWithoutDevices",
+            json!({ "users": [bob, carol, alice] }),
+        ),
+        json!([carol, alice])
+    );
+}
