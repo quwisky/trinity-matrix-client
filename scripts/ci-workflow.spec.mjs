@@ -805,6 +805,7 @@ describe('Android E2E split', () => {
     ['e2e/mobile/run.mts', 'true'],
     ['capacitor.config.ts', 'true'],
     ['android/app/build.gradle', 'true'],
+    ['android/variables.gradle', 'true'],
     ['package.json', 'true', '"@capacitor/android": "^8.1.0"\n'],
     ['package.json', 'true', '"@aparajita/capacitor-secure-storage": "^8"\n'],
     ['pnpm-lock.yaml', 'true', "'@capacitor/core@8.1.0':\n"],
