@@ -13,7 +13,7 @@
 #     declares no dependencies, so it adds nothing to the install tree.
 #     `libs/native/capacitor-app-lock` (name `@trinity/capacitor-app-lock`),
 #     `libs/native/capacitor-auth-session` (name `@trinity/capacitor-auth-session`) and
-#     `libs/native/capacitor-crypto` (name `@trinity/capacitor-crypto`, Swift only) join for
+#     `libs/native/capacitor-crypto` (name `@trinity/capacitor-crypto`, no TypeScript) join for
 #     the same reason.
 #   - `libs/native/crypto-backend` (name `@trinity/crypto-backend`) is a member so that the
 #     `overrides` entry below can link it in place of `@matrix-org/matrix-sdk-crypto-wasm`

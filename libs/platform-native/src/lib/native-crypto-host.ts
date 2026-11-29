@@ -8,8 +8,7 @@ interface Machine {
 }
 
 /**
- * The plugin: android/app/src/main/java/dev/trinityproject/trinity/crypto on Android,
- * libs/native/capacitor-crypto on iOS.
+ * The plugin: libs/native/capacitor-crypto, on Android and iOS.
  */
 interface TrinityCryptoPlugin {
   available(): Promise<{ available: boolean }>;

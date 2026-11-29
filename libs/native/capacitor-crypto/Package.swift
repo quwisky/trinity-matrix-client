@@ -3,8 +3,8 @@ import Foundation
 import PackageDescription
 
 // The TrinityCrypto Capacitor plugin. `cap sync ios` adds this package to CapApp-SPM as
-// TrinityCapacitorCrypto, the name Capacitor derives from @trinity/capacitor-crypto. iOS only:
-// Android's plugin lives in the app (android/app/src/main/java/.../crypto). The store, key and
+// TrinityCapacitorCrypto, the name Capacitor derives from @trinity/capacitor-crypto. Android's
+// plugin is the Gradle module in android/. The store, key and
 // queue rules are the TrinityCryptoCore package in ios/TrinityCryptoCore, which has no Capacitor
 // dependency so `swift test` runs it on the macOS host.
 //
