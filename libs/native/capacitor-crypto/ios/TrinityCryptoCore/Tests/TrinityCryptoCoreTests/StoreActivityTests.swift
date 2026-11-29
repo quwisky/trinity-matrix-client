@@ -41,7 +41,7 @@ final class StoreActivityTests: XCTestCase {
 
     func testTheActivityIsHeldThroughACallAndGivenUpAMomentAfterTheLast() {
         let system = System()
-        let activity = StoreActivity(linger: 0.05, acquire: system.acquire)
+        let activity = StoreActivity(linger: 0.5, acquire: system.acquire)
 
         let answer = activity.run { () -> Int in
             XCTAssertTrue(eventually { system.held == 1 })

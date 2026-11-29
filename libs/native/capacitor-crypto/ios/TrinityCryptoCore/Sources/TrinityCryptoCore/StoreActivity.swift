@@ -32,13 +32,8 @@ public final class StoreActivity {
     }
 
     private func begin() {
-        lock.lock()
-        defer { lock.unlock() }
-        calls += 1
-        began += 1
-        guard held == nil else { return }
-        let released = DispatchSemaphore(value: 0)
-        held = released
+        guard let released = startsHolding() else { return }
+        // Asked outside the lock: `release` takes it from the callback.
         acquire("Trinity crypto call") { expired in
             if expired {
                 // Taken back, or never given: the next call asks again.
@@ -47,6 +42,18 @@ public final class StoreActivity {
                 released.wait()
             }
         }
+    }
+
+    /// Counts the call in, and answers the semaphore of a new activity when none is held.
+    private func startsHolding() -> DispatchSemaphore? {
+        lock.lock()
+        defer { lock.unlock() }
+        calls += 1
+        began += 1
+        guard held == nil else { return nil }
+        let released = DispatchSemaphore(value: 0)
+        held = released
+        return released
     }
 
     private func end() {
