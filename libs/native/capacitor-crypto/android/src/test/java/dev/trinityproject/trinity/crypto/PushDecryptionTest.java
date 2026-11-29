@@ -21,7 +21,7 @@ public class PushDecryptionTest {
     private static final String USER = "@a:example.org";
     private static final String DEVICE = "DEVICE";
     private static final String ROOM = "!room:example.org";
-    private static final String EVENT = "{\"type\":\"m.room.encrypted\",\"content\":{\"ciphertext\":\"…\"}}";
+    private static final String EVENT = "{\"type\":\"m.room.encrypted\",\"sender\":\"@carol:example.org\",\"content\":{\"ciphertext\":\"…\"}}";
     private static final String DECRYPTED = "{\"type\":\"m.room.message\",\"content\":{}}";
     private static final byte[] AAD = CryptoStores.associatedData(USER, DEVICE);
 
@@ -46,14 +46,23 @@ public class PushDecryptionTest {
         volatile byte[] key;
         volatile byte[] keyDuringCall;
 
+        /** The batch's answers: `decrypt`, then the sender's identity (known here). */
         static String answers(String decrypt) {
-            return "[{\"result\":{}},{\"result\":false}," + decrypt + "]";
+            return answers(decrypt, "{\"masterKey\":\"{}\"}");
+        }
+
+        static String answers(String decrypt, String identity) {
+            return "[{\"result\":{}},{\"result\":false}," + decrypt + ",{\"result\":" + identity + "}]";
         }
 
         /** A decrypted event whose lax shield has `color` (0 red, 1 grey, 2 none). */
         static String shielded(int color) {
-            return answers("{\"result\":{\"event\":" + JSONObject.quote(DECRYPTED)
-                + ",\"shieldState\":{\"lax\":{\"color\":" + color + "},\"strict\":{\"color\":0}}}}");
+            return answers(shieldedEvent(color, 5));
+        }
+
+        static String shieldedEvent(int color, int code) {
+            return "{\"result\":{\"event\":" + JSONObject.quote(DECRYPTED) + ",\"shieldState\":{\"lax\":{\"color\":"
+                + color + ",\"code\":" + code + "},\"strict\":{\"color\":0}}}}";
         }
 
         @Override
@@ -128,7 +137,10 @@ public class PushDecryptionTest {
 
         assertEquals(1, crate.requests.size());
         JSONArray batch = new JSONArray(crate.requests.get(0));
-        assertEquals(3, batch.length());
+        assertEquals(4, batch.length());
+        JSONObject identity = batch.getJSONObject(3);
+        assertEquals("getIdentity", identity.getString("method"));
+        assertEquals("{\"userId\":\"@carol:example.org\"}", identity.getJSONObject("params").toString());
         JSONObject init = batch.getJSONObject(0);
         assertEquals("init", init.getString("method"));
         assertEquals(USER, init.getString("userId"));
@@ -156,6 +168,21 @@ public class PushDecryptionTest {
         assertNull(decrypt(5000));
         crate.answer = FakeNative.shielded(1);
         assertEquals(DECRYPTED, decrypt(5000));
+    }
+
+    @Test
+    public void anUnsignedDeviceIsReadOnlyWhenItsOwnerHasNoIdentityToSignWith() throws Exception {
+        store();
+        String unsigned = FakeNative.shieldedEvent(0, 2);
+        // No cross-signing: nothing the device could have been signed with, as in the app.
+        crate.answer = FakeNative.answers(unsigned, "null");
+        assertEquals(DECRYPTED, decrypt(5000));
+        // Its owner cross-signs: a device they did not sign may be one a server added.
+        crate.answer = FakeNative.answers(unsigned);
+        assertNull(decrypt(5000));
+        // Another red shield (a sender the session does not belong to) is never read.
+        crate.answer = FakeNative.answers(FakeNative.shieldedEvent(0, 5), "null");
+        assertNull(decrypt(5000));
     }
 
     @Test

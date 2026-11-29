@@ -19,6 +19,8 @@ public final class PushDecryption {
 
     /** WASM `ShieldColor.Red`. */
     private static final int RED = 0;
+    /** WASM `ShieldStateCode.UnsignedDevice`: the device is not signed by its owner. */
+    private static final int UNSIGNED_DEVICE = 2;
 
     private final MachineExecutors executors;
     private final StoreKeys storeKeys;
@@ -85,31 +87,40 @@ public final class PushDecryption {
     /**
      * `init` first: the machine may not be open. Then no room key requests, which matrix-js-sdk
      * switches off after its own `init`: a key this device lacks must not be asked of the others.
+     * Last the sender's identity, which decides what an unsigned device means ({@link #decrypted}).
      */
     private static String request(String userId, String deviceId, String roomId, String eventJson) throws JSONException {
         JSONObject params = new JSONObject()
             .put("event", eventJson)
             .put("roomId", roomId)
             .put("decryptionSettings", new JSONObject().put("sender_device_trust_requirement", 0));
+        String sender = new JSONObject(eventJson).getString("sender");
         return new JSONArray()
             .put(new JSONObject().put("method", "init").put("userId", userId).put("deviceId", deviceId))
             .put(new JSONObject().put("method", "roomKeyRequestsEnabled").put("userId", userId).put("deviceId", deviceId)
                 .put("params", new JSONObject().put("enabled", false)))
             .put(new JSONObject().put("method", "decryptRoomEvent").put("userId", userId).put("deviceId", deviceId).put("params", params))
+            .put(new JSONObject().put("method", "getIdentity").put("userId", userId).put("deviceId", deviceId)
+                .put("params", new JSONObject().put("userId", sender)))
             .toString();
     }
 
     /**
-     * The event of the batch's last answer, when no answer is an error and its shield is not red.
-     * Untrusted decryption reads an event from a device its owner did not sign, or under a sender
-     * its session does not belong to, and says so only in the shield: the app shows a warning, a
-     * notification has none, so it shows no text.
+     * The decrypted event, when no answer of the batch is an error and its shield allows it.
+     * Untrusted decryption reads any event it has the key for and reports what is wrong with its
+     * sender only in the shield: the app shows a warning there, a notification has none. A red
+     * shield therefore shows no text (a sender the session does not belong to, a changed
+     * identity, a device its cross-signing owner did not sign, which a server may have added).
+     * The exception is a device of an owner with no cross-signing identity: there is nothing it
+     * could be signed with, and no stronger claim to protect.
      */
     private static String decrypted(String response) throws JSONException {
         JSONArray answers = new JSONArray(response);
-        for (int i = 0; i < 3; i++) if (answers.getJSONObject(i).has("error")) return null;
+        for (int i = 0; i < 4; i++) if (answers.getJSONObject(i).has("error")) return null;
         JSONObject result = answers.getJSONObject(2).getJSONObject("result");
-        if (result.getJSONObject("shieldState").getJSONObject("lax").getInt("color") == RED) return null;
+        JSONObject shield = result.getJSONObject("shieldState").getJSONObject("lax");
+        boolean ownerCannotSign = shield.optInt("code", -1) == UNSIGNED_DEVICE && answers.getJSONObject(3).isNull("result");
+        if (shield.getInt("color") == RED && !ownerCannotSign) return null;
         return result.getString("event");
     }
 }
