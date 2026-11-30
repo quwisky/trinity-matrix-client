@@ -349,7 +349,11 @@ suspended or killed). A call that waited 3 seconds for another holder fails with
 before it starts, so it changed nothing and can be sent again as it was. In a batch only its
 first such call waits: once one has failed, the batch's later calls try the lease once and fail
 the same way at once, until one of them finds it free, so a held lease costs a batch 3 seconds
-and not 3 per call. A call that finds another holder had the lease since its last one rebuilds
+and not 3 per call. The sync inputs (`receiveSyncChanges`, `receiveSyncChangesMsc4186`) and
+`init` still wait their own 3 seconds, since the shim gives up on the machine when one of them
+stays busy. A batch's timeout counts for every machine it names: `call_batch` (the CLI, tests)
+may mix machines, so one machine's busy store can cut another's wait; a phone host's batch names
+one machine. A call that finds another holder had the lease since its last one rebuilds
 the machine on the same store before it runs, because the other's writes (Olm sessions, room
 keys, tracked users) made its memory stale. The rebuilt machine keeps what the caller set that
 upstream holds in memory only: `roomKeyRequestsEnabled`, and the backup of the last

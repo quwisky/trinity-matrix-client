@@ -932,6 +932,47 @@ mod shared {
     }
 
     #[test]
+    fn a_sync_input_and_init_in_a_batch_still_wait_for_the_lease() {
+        let _runtime = crate::RUNTIME.enter();
+        let user = unique_user("patient");
+        let (dir, key) = temp_store("patient", 15);
+        let params = json!({ "storePath": dir, "storeKey": key, "sharedAs": "app" });
+        ok(&user, "P", "init", params);
+        let starting = unique_user("patientinit");
+        let (start_dir, start_key) = temp_store("patientinit", 16);
+        let busy =
+            json!({ "method": "trackedUsers", "userId": user, "deviceId": "P", "params": {} });
+        let batch = |second: Value| -> Value {
+            let items = json!([busy, second]).to_string();
+            serde_json::from_str(&crate::call_batch(&items)).unwrap()
+        };
+
+        // Both leases outlast the first call's wait and end within the second's.
+        let _held = other_holder(&dir, 15, 4_500);
+        let _held_start = other_holder(&start_dir, 16, 4_500);
+        let init = json!({
+            "method": "init", "userId": starting, "deviceId": "P",
+            "params": { "storePath": start_dir, "storeKey": start_key, "sharedAs": "app" },
+        });
+        let answers = batch(init);
+        assert_eq!(answers[0]["error"]["code"], json!("StoreBusy"), "{answers}");
+        assert!(answers[1].get("error").is_none(), "{answers}");
+
+        let _held = other_holder(&dir, 15, 4_500);
+        let sync = json!({
+            "method": "receiveSyncChanges", "userId": user, "deviceId": "P",
+            "params": {
+                "toDeviceEvents": "[]",
+                "changedDevices": { "changed": [], "left": [] },
+                "oneTimeKeysCounts": { "signed_curve25519": 50 },
+            },
+        });
+        let answers = batch(sync);
+        assert_eq!(answers[0]["error"]["code"], json!("StoreBusy"), "{answers}");
+        assert!(answers[1].get("error").is_none(), "{answers}");
+    }
+
+    #[test]
     fn the_rebuild_comes_before_the_events_of_the_call_that_rebuilt() {
         let _runtime = crate::RUNTIME.enter();
         let (_, bob) = super::backup::bob_with_a_room_key();

@@ -109,10 +109,11 @@ impl Shared {
     }
 
     // Not upstream's `spin_lock`: after one timeout in a batch, the batch's later calls stop
-    // waiting until one of them finds the lease free.
-    async fn lease(&self) -> CallResult<CrossProcessLockState> {
+    // waiting until one of them finds the lease free, except `patient` ones: a sync input or
+    // `init` that fails busy stops the account's client, so each waits its own `LEASE_WAIT`.
+    async fn lease(&self, patient: bool) -> CallResult<CrossProcessLockState> {
         let waited = Instant::now();
-        let gave_up = BATCH_GAVE_UP.get() == Some(true);
+        let gave_up = !patient && BATCH_GAVE_UP.get() == Some(true);
         loop {
             match self.lock.try_lock_once().await? {
                 Ok(state) => {
@@ -147,6 +148,9 @@ pub(crate) fn in_batch<T>(run: impl FnOnce() -> T) -> T {
     result
 }
 
+/// The calls that wait for the lease even after another call of their batch gave up.
+const PATIENT_METHODS: &[&str] = &["receiveSyncChanges", "receiveSyncChangesMsc4186"];
+
 /// The backup the caller last set, `None` for a disabled one. Upstream keeps it in memory only
 /// and a rebuild would restore whatever the store says (nothing for a public key alone).
 type Backup = Option<Value>;
@@ -167,11 +171,12 @@ impl OpenMachine {
         &mut self,
         key: &MachineKey,
         slot: &Slot,
+        patient: bool,
     ) -> CallResult<Option<CrossProcessLockGuard>> {
         let Some(shared) = &self.shared else {
             return Ok(None);
         };
-        let state = shared.lease().await?;
+        let state = shared.lease(patient).await?;
         if matches!(state, CrossProcessLockState::Dirty(_)) {
             let machine = build(key, Some(shared.store.clone())).await?;
             // The state the caller set that upstream keeps in memory only. Lost: verifications
@@ -382,7 +387,9 @@ pub async fn dispatch(request: Request) -> CallResult {
     }
     let mut guard = DropOnPanic(lock_slot(&key, &slot).await, &slot);
     let open = guard.0.as_mut().ok_or_else(unknown_machine)?;
-    let _lease = open.enter(&key, &slot).await?;
+    let _lease = open
+        .enter(&key, &slot, PATIENT_METHODS.contains(&method))
+        .await?;
     let mut found = verification::Found::default();
     let enabled = (method == "enableBackupV1").then(|| request.params.clone());
     let result = run(
@@ -727,7 +734,7 @@ async fn open(
     };
     let shared = Shared::new(store.clone(), holder);
     // Under the lease from the first read on: nothing the machine loads is older than it.
-    let _lease = shared.lease().await?.into_guard();
+    let _lease = shared.lease(true).await?.into_guard();
     let machine = build(key, Some(store)).await?;
     Ok((machine, Some(shared)))
 }
