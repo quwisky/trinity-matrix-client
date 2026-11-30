@@ -102,7 +102,8 @@ public struct URLSessionMatrixPushAPI: MatrixPushAPI {
               let url = URL(string: base + path),
               let session = session(timeout: remaining)
         else { return .failed }
-        defer { session.finishTasksAndInvalidate() }
+        // Cancel: a body dropped at its cap, or behind a status nobody reads, must not go on loading.
+        defer { session.invalidateAndCancel() }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: remaining)
         request.setValue("Bearer \(account.accessToken)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Accept")

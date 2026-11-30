@@ -51,6 +51,8 @@ public class TrinityCryptoPlugin: CAPPlugin, CAPBridgedPlugin {
 
     override public func load() {
         guard Self.location.shared else { return }
+        // A process iOS started in the background is not in front of the user.
+        if UIApplication.shared.applicationState == .background { Self.presence.clear() }
         Self.presence.start()
         let center = NotificationCenter.default
         observers = [

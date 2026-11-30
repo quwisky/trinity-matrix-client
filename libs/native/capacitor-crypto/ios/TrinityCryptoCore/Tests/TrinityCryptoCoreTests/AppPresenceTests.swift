@@ -65,7 +65,7 @@ final class AppPresenceTests: XCTestCase {
             }
             written.fulfill()
         }
-        wait(for: [written], timeout: 5)
+        withExtendedLifetime(app) { wait(for: [written], timeout: 5) }
     }
 
     func testAMarkFromTheFutureOrUnreadableIsNoPresence() throws {

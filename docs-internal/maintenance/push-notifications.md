@@ -674,7 +674,9 @@ after each step.
    Home gesture, have the third participant join, then have a message sent to an encrypted room.
    The audio of the participant who joined stays audible: the push took no media key.
 7. **Verification in progress**: start a device verification, leave the app for a few seconds
-   while a message arrives, come back. The verification still completes.
+   while a message arrives, come back. The extension read the message, so the app's machine is
+   rebuilt and the verification may be gone (a known limit): it must fail cleanly and a new one
+   must complete. Repeat without leaving the app: the verification completes.
 8. **Locked phone after a restart**: restart the phone, do not unlock, send a message. "Encrypted
    message" or the gateway's text is expected (the store's key is not readable before the first
    unlock); no crash report.

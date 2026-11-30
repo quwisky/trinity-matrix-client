@@ -28,7 +28,7 @@ public final class AppPresence {
 
     /// Writes the marks now and every five seconds for as long as the process runs.
     public func start() {
-        let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
+        let timer = DispatchSource.makeTimerSource(queue: .global())
         timer.schedule(deadline: .now(), repeating: Self.beatEvery)
         timer.setEventHandler { [weak self] in self?.beat() }
         lock.lock()
