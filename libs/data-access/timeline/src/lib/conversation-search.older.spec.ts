@@ -1,4 +1,9 @@
-import { computed, signal } from '@angular/core';
+import {
+  EnvironmentInjector,
+  computed,
+  createEnvironmentInjector,
+  signal,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import {
   INSTALLATION_PREFERENCE_CONTEXT,
@@ -401,6 +406,51 @@ describe('ConversationSearchController older messages', () => {
       state: 'idle',
       hits: [],
     });
+  });
+
+  it('hands the scan to the store after the conversation closed, when the store loads late', async () => {
+    const conversation = createEnvironmentInjector(
+      [],
+      TestBed.inject(EnvironmentInjector),
+    );
+    const service = conversation.runInContext(
+      () => new ConversationSearchController(),
+    );
+    service.attach(KEY, client);
+    service.startOlderSearch();
+    await flush();
+    FakeScan.instances[0].records.set([record({ eventId: '$1' })]);
+    await setMode('session');
+
+    // As the timeline factory releases a conversation: its injector goes at once.
+    service.release();
+    conversation.destroy();
+    await flush();
+
+    expect(store.hold).toHaveBeenCalledWith(ME, KEY.roomId, {
+      records: [expect.objectContaining({ eventId: '$1' })],
+      resumeToken: 't9',
+      done: false,
+      unreadable: 0,
+    });
+  });
+
+  it('builds the scan on a later start when the room was missing as it loaded', async () => {
+    const load = scanLoads();
+    const service = setup();
+    service.attach(KEY, client);
+    service.startOlderSearch();
+    rooms.delete(KEY.roomId);
+    load.resolve();
+    await flush();
+    expect(FakeScan.instances).toEqual([]);
+
+    rooms.set(KEY.roomId, room(KEY.roomId));
+    service.startOlderSearch();
+    await flush();
+
+    expect(FakeScan.instances).toHaveLength(1);
+    expect(FakeScan.instances[0].start).toHaveBeenCalledOnce();
   });
 
   it('does not load the store to release a scan in the room-open mode', async () => {

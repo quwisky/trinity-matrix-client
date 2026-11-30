@@ -1,4 +1,4 @@
-import { Injector, inject, signal, untracked } from '@angular/core';
+import { ApplicationRef, inject, signal, untracked } from '@angular/core';
 import {
   INSTALLATION_PREFERENCE_CONTEXT,
   PreferenceStoreService,
@@ -16,7 +16,8 @@ import { SEARCH_MEMORY_PREFERENCE } from './search-memory.preference';
  * text, so both load on demand; what is still loading at a release or re-attach lands nowhere.
  */
 export class OlderMessageScan {
-  private readonly injector = inject(Injector);
+  // The root one: a released conversation's injector is destroyed before the store loads.
+  private readonly injector = inject(ApplicationRef).injector;
   private readonly mode = inject(PreferenceStoreService).stateFor(
     SEARCH_MEMORY_PREFERENCE,
     INSTALLATION_PREFERENCE_CONTEXT,
@@ -60,7 +61,9 @@ export class OlderMessageScan {
       )
       .catch(() => null);
     void this.held.then((held) => {
-      if (held) this.create().catch(() => undefined);
+      if (held && generation === this.generation) {
+        this.create().catch(() => undefined);
+      }
     });
   }
 
@@ -117,7 +120,10 @@ export class OlderMessageScan {
         if (generation !== this.generation) return;
         this.waitingSignal.set('idle');
         const room = client.getRoom(key.roomId);
-        if (!room) return;
+        if (!room) {
+          this.created = null;
+          return;
+        }
         const scan = new HistoryScan(client, room, held ?? undefined);
         this.scanSignal.set(scan);
         if (this.wantStart) scan.start();
