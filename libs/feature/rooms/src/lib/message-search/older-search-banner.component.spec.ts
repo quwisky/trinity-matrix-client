@@ -11,11 +11,13 @@ interface BannerInputs {
   scanned?: number;
   unreadable?: number;
   loaded?: number;
+  room?: string;
 }
 
-function inputsOf({ loaded = 0, ...scan }: BannerInputs) {
+function inputsOf({ loaded = 0, room = '!r:hs', ...scan }: BannerInputs) {
   return {
     loaded,
+    room,
     scan: { reachedTs: null, scanned: 0, unreadable: 0, ...scan },
   };
 }
@@ -150,12 +152,71 @@ describe('OlderSearchBannerComponent', () => {
     );
   });
 
-  it('is a polite status line that is not focusable', async () => {
+  it('is a polite status line out of the tab order', async () => {
     const { status } = await build({ state: 'idle', loaded: 3 });
 
     expect(status().getAttribute('role')).toBe('status');
-    expect(status().hasAttribute('tabindex')).toBe(false);
-    expect(status().tabIndex).toBe(-1);
+    expect(status().getAttribute('tabindex')).toBe('-1');
+  });
+
+  it('keeps the idle count while more messages load, until the state or room changes', async () => {
+    const { status, update } = await build({ state: 'idle', loaded: 20 });
+    const line = status().firstChild;
+
+    update({ loaded: 40 });
+    update({ loaded: 60 });
+    expect(status().firstChild).toBe(line);
+    expect(status().textContent).toBe(
+      'Encrypted room — searching the 20 loaded messages only.',
+    );
+
+    update({ state: 'failed' });
+    update({ state: 'idle' });
+    expect(status().textContent).toBe(
+      'Encrypted room — searching the 60 loaded messages only.',
+    );
+
+    update({ room: '!other:hs', loaded: 5 });
+    expect(status().textContent).toBe(
+      'Encrypted room — searching the 5 loaded messages only.',
+    );
+  });
+
+  it('moves focus to the status line when the focused button goes as the scan ends', async () => {
+    const { status, action, update } = await build({
+      state: 'scanning',
+      reachedTs: REACHED,
+      scanned: 10,
+    });
+    action()!.focus();
+    expect(document.activeElement).toBe(action());
+
+    update({ state: 'done', scanned: 20 });
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(action()).toBeNull();
+    expect(document.activeElement).toBe(status());
+  });
+
+  it('leaves focus alone when the button that goes was not focused', async () => {
+    const elsewhere = document.createElement('input');
+    document.body.append(elsewhere);
+    try {
+      const { action, update } = await build({
+        state: 'scanning',
+        reachedTs: REACHED,
+        scanned: 10,
+      });
+      elsewhere.focus();
+
+      update({ state: 'done', scanned: 20 });
+      await new Promise((resolve) => setTimeout(resolve));
+
+      expect(action()).toBeNull();
+      expect(document.activeElement).toBe(elsewhere);
+    } finally {
+      elsewhere.remove();
+    }
   });
 
   it('changes its text only on a state change and once per 1,000 scanned messages', async () => {

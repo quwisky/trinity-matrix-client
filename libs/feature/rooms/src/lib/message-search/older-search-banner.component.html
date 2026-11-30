@@ -1,14 +1,20 @@
 <trn-banner variant="neutral" data-testid="e2ee-note">
   <trn-icon trnBannerIcon name="lock" />
-  <span class="block" role="status" data-testid="older-search-status">{{
-    status()
-  }}</span>
+  <span
+    #statusLine
+    class="block"
+    role="status"
+    tabindex="-1"
+    data-testid="older-search-status"
+    >{{ status() }}</span
+  >
   @if (unreadableLine(); as line) {
     <span class="block" data-testid="older-search-unreadable">{{ line }}</span>
   }
   @if (action(); as label) {
     <span trnBannerActions>
       <button
+        #actionButton
         trnBtn
         type="button"
         variant="secondary"

@@ -1,12 +1,18 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
+  Injector,
   LOCALE_ID,
+  afterNextRender,
   computed,
+  effect,
   inject,
   input,
   linkedSignal,
   output,
+  untracked,
+  viewChild,
 } from '@angular/core';
 import { formatNumber } from '@angular/common';
 import type {
@@ -20,6 +26,12 @@ import { TrnIconComponent } from '@trinity/components/foundations';
 
 /** While scanning, the status line moves on once per this many messages read. */
 const ANNOUNCE_STEP = 1_000;
+
+/** What the status line shows, held so a live region is not re-read on every change. */
+type Shown = Omit<OlderMessageSearch, 'hits'> & {
+  readonly loaded: number;
+  readonly room: string;
+};
 
 const ACTION_LABELS: Record<ScanState, string | null> = {
   idle: 'Search older messages',
@@ -42,34 +54,44 @@ const ACTION_LABELS: Record<ScanState, string | null> = {
 export class OlderSearchBannerComponent {
   private readonly fmt = inject(DateTimeFormatService);
   private readonly locale = inject(LOCALE_ID);
+  private readonly injector = inject(Injector);
+  private readonly actionButton =
+    viewChild<ElementRef<HTMLButtonElement>>('actionButton');
+  private readonly statusLine =
+    viewChild.required<ElementRef<HTMLElement>>('statusLine');
 
   /**
    * The progress the status line shows. A live region reads every text change aloud, so
-   * a running scan updates it on a new step, not on every page.
+   * a running scan updates it on a new step, not on every page, and idle keeps the count
+   * it had on entering idle in this room.
    */
-  private readonly shown = linkedSignal<
-    Omit<OlderMessageSearch, 'hits'>,
-    Omit<OlderMessageSearch, 'hits'>
-  >({
-    source: () => this.scan(),
+  private readonly shown = linkedSignal<Shown, Shown>({
+    source: () => ({
+      ...this.scan(),
+      loaded: this.loaded(),
+      room: this.room(),
+    }),
     computation: (next, previous) => {
       const held = previous?.value;
+      if (held?.room !== next.room || held.state !== next.state) {
+        return next;
+      }
       const sameStep =
-        held?.state === 'scanning' &&
-        next.state === 'scanning' &&
-        // The first page gives the line its date; it does not wait for a step.
-        (held.reachedTs === null) === (next.reachedTs === null) &&
-        Math.floor(held.scanned / ANNOUNCE_STEP) ===
-          Math.floor(next.scanned / ANNOUNCE_STEP);
+        next.state === 'idle' ||
+        (next.state === 'scanning' &&
+          // The first page gives the line its date; it does not wait for a step.
+          (held.reachedTs === null) === (next.reachedTs === null) &&
+          Math.floor(held.scanned / ANNOUNCE_STEP) ===
+            Math.floor(next.scanned / ANNOUNCE_STEP));
       return sameStep ? held : next;
     },
   });
 
   protected readonly status = computed(() => {
-    const { state, reachedTs, scanned } = this.shown();
+    const { state, reachedTs, scanned, loaded } = this.shown();
     switch (state) {
       case 'idle':
-        return `Encrypted room — searching the ${this.messages(this.loaded(), ' loaded')} only.`;
+        return `Encrypted room — searching the ${this.messages(loaded, ' loaded')} only.`;
       case 'failed':
         return 'Could not read older messages.';
       case 'done':
@@ -94,9 +116,24 @@ export class OlderSearchBannerComponent {
   readonly scan = input.required<Omit<OlderMessageSearch, 'hits'>>();
   /** How many messages the room has loaded, searched before any scan. */
   readonly loaded = input(0);
+  /** The room searched; a new room takes its own idle count. */
+  readonly room = input('');
 
   readonly start = output<void>();
   readonly stop = output<void>();
+
+  constructor() {
+    // Runs before the view drops the button, so whether it held focus is still readable.
+    effect(() => {
+      if (this.action()) return;
+      const button = untracked(this.actionButton)?.nativeElement;
+      if (button && button === document.activeElement) {
+        afterNextRender(() => this.statusLine().nativeElement.focus(), {
+          injector: this.injector,
+        });
+      }
+    });
+  }
 
   protected act(): void {
     if (this.scan().state === 'scanning') {
