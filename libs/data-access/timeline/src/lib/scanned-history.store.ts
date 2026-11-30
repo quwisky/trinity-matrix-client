@@ -4,7 +4,7 @@ import {
   INSTALLATION_PREFERENCE_CONTEXT,
   PreferenceStoreService,
 } from '@trinity/runtime/preferences';
-import type { MatrixClient } from 'matrix-js-sdk';
+import { RoomEvent, type MatrixClient, type MatrixEvent } from 'matrix-js-sdk';
 // Through the barrel, as `conversation-context.controller` does: importing startup modules
 // directly splits the startup chunks, which grows the startup bundle.
 import { SEARCH_MEMORY_LOCKED, SEARCH_MEMORY_PREFERENCE } from '../index';
@@ -14,6 +14,8 @@ interface AccountScans {
   /** The client the scans were read with: another one for the account drops them. */
   readonly client: MatrixClient;
   readonly rooms: Map<string, HeldScan>;
+  /** Drops a held message once it is redacted; listens while the account holds a scan. */
+  readonly onTimeline: (event: MatrixEvent) => void;
 }
 
 /**
@@ -60,7 +62,10 @@ export class ScannedHistoryStore {
     }
     let account = this.accounts.get(accountId);
     if (account?.client !== client) {
-      account = { client, rooms: new Map() };
+      this.clearAccount(accountId);
+      const rooms = new Map<string, HeldScan>();
+      account = { client, rooms, onTimeline: (event) => forget(rooms, event) };
+      client.on(RoomEvent.Timeline, account.onTimeline);
       this.accounts.set(accountId, account);
     }
     account.rooms.set(roomId, scan);
@@ -72,14 +77,30 @@ export class ScannedHistoryStore {
     const rooms = this.accounts.get(accountId)?.rooms;
     const scan = rooms?.get(roomId) ?? null;
     rooms?.delete(roomId);
+    if (rooms?.size === 0) this.clearAccount(accountId);
     return scan;
   }
 
   clearAccount(accountId: string): void {
+    const account = this.accounts.get(accountId);
+    account?.client.off(RoomEvent.Timeline, account.onTimeline);
     this.accounts.delete(accountId);
   }
 
   clearAll(): void {
-    this.accounts.clear();
+    for (const accountId of [...this.accounts.keys()]) {
+      this.clearAccount(accountId);
+    }
+  }
+}
+
+function forget(rooms: Map<string, HeldScan>, event: MatrixEvent): void {
+  const redacted = event.isRedaction() ? event.getAssociatedId() : undefined;
+  const roomId = event.getRoomId();
+  const held = roomId ? rooms.get(roomId) : undefined;
+  if (!redacted || !roomId || !held) return;
+  const records = held.records.filter((record) => record.eventId !== redacted);
+  if (records.length < held.records.length) {
+    rooms.set(roomId, { ...held, records });
   }
 }
