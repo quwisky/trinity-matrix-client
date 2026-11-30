@@ -2,8 +2,8 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
-  Injector,
   ElementRef,
+  Injector,
   afterNextRender,
   computed,
   effect,
@@ -111,6 +111,9 @@ export class MessageSearchComponent {
     viewChild<ElementRef<HTMLInputElement>>('queryField');
   private readonly senderChip =
     viewChild<ElementRef<HTMLButtonElement>>('senderChip');
+  private contextRow: HTMLElement | null = null;
+  /** The unloaded hit shown in context; the results stay mounted, hidden, underneath. */
+  protected readonly contextFor = signal<string | null>(null);
 
   constructor() {
     // Closed or replaced after a press or key inside it, the panel would otherwise stay in
@@ -344,10 +347,6 @@ export class MessageSearchComponent {
       destroyRef: this.destroyRef,
     }).subscribe();
   }
-
-  /** The unloaded hit shown in context; the results stay mounted, hidden, underneath. */
-  protected readonly contextFor = signal<string | null>(null);
-  private contextRow: HTMLElement | null = null;
 
   select(hit: MessageHit, row?: HTMLElement): void {
     this.selectedId.set(hit.eventId);
