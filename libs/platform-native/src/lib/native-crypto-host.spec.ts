@@ -3,7 +3,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const keyStatus = vi.fn();
 const installNativeCrypto = vi.fn(async () => undefined);
 
-vi.mock('@trinity/crypto-backend', () => ({ installNativeCrypto }));
+vi.mock('@trinity/crypto-backend', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@trinity/crypto-backend')>()),
+  installNativeCrypto,
+}));
 
 const plugin = vi.hoisted(() => ({ present: true }));
 const available = vi.fn(async () => ({ available: true }));
@@ -47,6 +50,36 @@ describe('native crypto host key check', () => {
     const connected = await host();
     const lost = connected.keyLost(machine);
     await vi.advanceTimersByTimeAsync(5_000);
+    await expect(lost).resolves.toBeNull();
+  });
+});
+
+describe('native crypto host key check at start', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    keyStatus.mockReset();
+  });
+
+  it('waits for a slow Keystore as long as opening the store would', async () => {
+    vi.useFakeTimers();
+    keyStatus.mockReturnValue(
+      new Promise((done) => setTimeout(done, 6_000, { status: 'present' })),
+    );
+    const lost = (await host()).keyLost(machine, 'start');
+    await vi.advanceTimersByTimeAsync(6_000);
+    await expect(lost).resolves.toBe(false);
+  });
+
+  it('cannot tell once the open’s budget has passed, creating nothing', async () => {
+    const { DEFAULT_SLOW_TIMEOUT_MS } = await import('@trinity/crypto-backend');
+    vi.useFakeTimers();
+    keyStatus.mockReturnValue(new Promise(() => undefined));
+    const lost = (await host()).keyLost(machine, 'start');
+    let settled = false;
+    void lost.then(() => (settled = true));
+    await vi.advanceTimersByTimeAsync(DEFAULT_SLOW_TIMEOUT_MS - 1);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
     await expect(lost).resolves.toBeNull();
   });
 });

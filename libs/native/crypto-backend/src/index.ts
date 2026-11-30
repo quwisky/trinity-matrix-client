@@ -1,6 +1,7 @@
 import type { NativeCryptoInstallation } from './native/install';
 import type { NativeCryptoOptions } from './native/types';
 
+export { DEFAULT_SLOW_TIMEOUT_MS } from './native/call-queue';
 export type { NativeCryptoInstallation } from './native/install';
 export type {
   NativeCryptoBridge,

@@ -27,7 +27,10 @@ interface TrinityCryptoPlugin {
 
 /** How long an erase waits for the native stores to be deleted before it counts as failed. */
 const WIPE_BUDGET_MS = 10_000;
-/** A key check that has not answered by then counts as `unavailable`. */
+/**
+ * A key check on the sign-in page that has not answered by then counts as `unavailable`. At start
+ * it guards the store's open (`init`), so it waits as long as the open may.
+ */
 const KEY_STATUS_BUDGET_MS = 5_000;
 
 const plugin = registerPlugin<TrinityCryptoPlugin>('TrinityCrypto');
@@ -80,7 +83,7 @@ export async function connect(): Promise<NativeCryptoHost | null> {
     // The ids only: a caller may pass its whole account record.
     deleteStore: ({ userId, deviceId }) =>
       plugin.deleteStore({ userId, deviceId }),
-    keyLost: ({ userId, deviceId }) =>
+    keyLost: ({ userId, deviceId }, wait = 'sign-in') =>
       Promise.race([
         plugin
           .keyStatus({ userId, deviceId })
@@ -95,8 +98,15 @@ export async function connect(): Promise<NativeCryptoHost | null> {
                 : status === 'lost' || status === 'absent',
             () => null,
           ),
-        new Promise<null>((done) =>
-          setTimeout(done, KEY_STATUS_BUDGET_MS, null),
+        (wait === 'start'
+          ? import('@trinity/crypto-backend').then(
+              ({ DEFAULT_SLOW_TIMEOUT_MS }) => DEFAULT_SLOW_TIMEOUT_MS,
+            )
+          : Promise.resolve(KEY_STATUS_BUDGET_MS)
+        ).then(
+          (budget) =>
+            new Promise<null>((done) => setTimeout(done, budget, null)),
+          () => null,
         ),
       ]),
     sweep: (keep, noSessions) =>

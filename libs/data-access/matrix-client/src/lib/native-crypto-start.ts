@@ -111,7 +111,7 @@ export async function startCrypto(
     // The plugin makes a store and key for a missing one, so an existing device's store is
     // checked first: an empty store would publish new keys for a device others know.
     if (native && !newDevice) {
-      const lost = await native.keyLost(session);
+      const lost = await native.keyLost(session, 'start');
       if (lost !== false) {
         throw new Failure(
           lost ? 'crypto-store-key-lost' : 'crypto-store-unavailable',

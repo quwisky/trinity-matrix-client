@@ -212,8 +212,10 @@ describe('startCrypto', () => {
     await expect(
       start(host, { ...SESSION, cryptoBackend: 'native' }, open),
     ).rejects.toMatchObject({ failure: 'crypto-store-key-lost' });
+    // The start waits for the check as long as for the open it guards.
     expect(host.keyLost).toHaveBeenCalledWith(
       expect.objectContaining({ userId: '@a:hs', deviceId: 'D' }),
+      'start',
     );
     expect(host.install).not.toHaveBeenCalled();
     expect(open).not.toHaveBeenCalled();
