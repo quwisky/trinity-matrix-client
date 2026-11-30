@@ -43,16 +43,17 @@ async function build(
 ) {
   const messages = signal<readonly MessageView[]>([]);
   const targetId = signal<string | null>(null);
+  const canLoadNewer = signal(false);
   const context = {
     open: vi.fn<(eventId: string) => Observable<ContextOutcome>>(),
     close: vi.fn(),
     messages: messages.asReadonly(),
     targetId: targetId.asReadonly(),
     canLoadOlder: signal(false).asReadonly(),
-    canLoadNewer: signal(false).asReadonly(),
+    canLoadNewer: canLoadNewer.asReadonly(),
     loading: signal(false).asReadonly(),
     loadOlder: vi.fn(() => of(undefined)),
-    loadNewer: vi.fn(() => of(undefined)),
+    loadNewer: vi.fn((): Observable<void> => of(undefined)),
   };
   // An opened window fills the projection the way the controller does.
   context.open.mockImplementation((eventId: string) => {
@@ -90,7 +91,7 @@ async function build(
   rendered.fixture.componentInstance.back.subscribe(back);
   rendered.fixture.componentInstance.openInRoom.subscribe(openInRoom);
   await rendered.fixture.whenStable();
-  return { ...rendered, context, back, openInRoom };
+  return { ...rendered, context, canLoadNewer, back, openInRoom };
 }
 
 describe('MessageContextComponent', () => {
@@ -202,6 +203,27 @@ describe('MessageContextComponent', () => {
 
     expect(context.loadOlder).toHaveBeenCalledTimes(2);
     expect(getByText('before')).toBeTruthy();
+  });
+
+  it('loads newer messages while there are more, one page at a time', async () => {
+    const { fixture, context, canLoadNewer, queryByRole, getByRole } =
+      await build();
+    expect(queryByRole('button', { name: 'Load newer messages' })).toBeNull();
+
+    canLoadNewer.set(true);
+    await fixture.whenStable();
+    const page = new Subject<void>();
+    context.loadNewer.mockReturnValue(page);
+    const button = getByRole('button', { name: 'Load newer messages' });
+    button.click();
+    await fixture.whenStable();
+
+    expect(context.loadNewer).toHaveBeenCalledTimes(1);
+    expect(button.hasAttribute('disabled')).toBe(true);
+
+    page.complete();
+    await fixture.whenStable();
+    expect(button.hasAttribute('disabled')).toBe(false);
   });
 
   it('shows the panel loading state while the message opens', async () => {
