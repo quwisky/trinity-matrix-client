@@ -57,7 +57,8 @@ export class OlderSearchBannerComponent {
 
   /**
    * The progress the status line shows. A live region reads every text change aloud, so
-   * a running scan updates it on a new step, not on every page.
+   * a running scan updates it on a new step, not on every page, and a settled one only on
+   * a new state: new messages still join it, and its count may lag by a few.
    */
   private readonly shown = linkedSignal<Shown, Shown>({
     source: () => ({ ...this.scan(), room: this.room() }),
@@ -65,12 +66,12 @@ export class OlderSearchBannerComponent {
       const held = previous?.value;
       const sameStep =
         held?.room === next.room &&
-        held.state === 'scanning' &&
-        next.state === 'scanning' &&
-        // The first page gives the line its date; it does not wait for a step.
-        (held.reachedTs === null) === (next.reachedTs === null) &&
-        Math.floor(held.scanned / ANNOUNCE_STEP) ===
-          Math.floor(next.scanned / ANNOUNCE_STEP);
+        held.state === next.state &&
+        (next.state !== 'scanning' ||
+          // The first page gives the line its date; it does not wait for a step.
+          ((held.reachedTs === null) === (next.reachedTs === null) &&
+            Math.floor(held.scanned / ANNOUNCE_STEP) ===
+              Math.floor(next.scanned / ANNOUNCE_STEP)));
       return sameStep ? held : next;
     },
   });

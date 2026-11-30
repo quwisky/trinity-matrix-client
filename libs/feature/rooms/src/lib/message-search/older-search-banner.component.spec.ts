@@ -214,6 +214,25 @@ describe('OlderSearchBannerComponent', () => {
     }
   });
 
+  it.each(['done', 'stopped', 'failed'] as const)(
+    'keeps a %s line as new messages join the scan',
+    async (state) => {
+      const { status, update } = await build({
+        state,
+        reachedTs: REACHED,
+        scanned: 500,
+      });
+      const line = status().firstChild;
+      const text = status().textContent;
+
+      update({ scanned: 501 });
+      update({ scanned: 502 });
+
+      expect(status().firstChild).toBe(line);
+      expect(status().textContent).toBe(text);
+    },
+  );
+
   it('changes its text only on a state change and once per 1,000 scanned messages', async () => {
     const { status, update } = await build({
       state: 'scanning',
