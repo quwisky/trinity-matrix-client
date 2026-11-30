@@ -599,6 +599,40 @@ describe('a store another process holds', () => {
   });
 });
 
+describe('a machine rebuilt after another process wrote to its store', () => {
+  it('retries the sessions that failed to decrypt', async () => {
+    const logger = { warn: vi.fn() };
+    const { machine, crate, lost } = await open({ logger });
+    const retried = vi.fn();
+    machine.registerRoomKeyUpdatedCallback(retried);
+    crate.script['decryptRoomEvent'] = [
+      {
+        error: {
+          code: 'MegolmDecryptionError',
+          message: 'missing key',
+          details: { code: 0, description: 'missing' },
+        },
+      },
+    ];
+    await expect(
+      machine.decryptRoomEvent(
+        JSON.stringify({ content: { session_id: 'session-1' } }),
+        room,
+        new real.DecryptionSettings(real.TrustRequirement.Untrusted),
+      ),
+    ).rejects.toBeInstanceOf(real.MegolmDecryptionError);
+    crate.events.push({ type: 'machineRebuilt' });
+    await machine.isBackupEnabled().catch(() => undefined);
+    expect(retried).toHaveBeenCalledTimes(1);
+    const [[keys]] = retried.mock.calls as [[real.RoomKeyInfo[]]];
+    expect(keys.map((key) => key.sessionId)).toEqual(['session-1']);
+    expect(logger.warn).not.toHaveBeenCalledWith(
+      expect.stringMatching(/no handler/),
+    );
+    expect(lost).not.toHaveBeenCalled();
+  });
+});
+
 describe('session claims and key queries', () => {
   const bob = '@bob:example.org';
   const carol = '@carol:example.org';

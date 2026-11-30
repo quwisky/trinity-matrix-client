@@ -109,7 +109,7 @@ impl Queue {
         });
     }
 
-    fn push(&mut self, event: Value) {
+    pub(crate) fn push(&mut self, event: Value) {
         if self.events.len() < CAPACITY {
             self.events.push_back(event);
         } else {

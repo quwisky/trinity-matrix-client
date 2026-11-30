@@ -726,6 +726,10 @@ export class NativeOlmMachine {
           run: () => this.#invoke('secretReceived', name, ''),
         };
       }
+      case 'machineRebuilt':
+        // Another process wrote to the store (iOS: the notification extension) and its room
+        // keys raised no event here. The crate kept the machine's settings.
+        return { apply: none, run: () => this.#resync() };
       case 'verificationRequestChanged': {
         const json = checked<RequestSnapshot>(
           'pollEvents',

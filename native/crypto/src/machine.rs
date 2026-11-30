@@ -148,8 +148,15 @@ impl OpenMachine {
         if matches!(state, CrossProcessLockState::Dirty(_)) {
             let machine = build(key, Some(shared.store.clone())).await?;
             shared.lock.clear_dirty();
-            // Subscribing drops the watches too: they hold the old machine's objects.
-            events(slot).subscribe(&machine);
+            // The one setting the crate changes that lives in memory only.
+            machine.set_room_key_requests_enabled(self.machine.are_room_key_requests_enabled());
+            {
+                let mut queue = events(slot);
+                // Subscribing drops the watches too: they hold the old machine's objects.
+                queue.subscribe(&machine);
+                // The other holder's writes raised no event here: the host checks again.
+                queue.push(json!({ "type": "machineRebuilt" }));
+            }
             self.machine = machine;
             self.rehydration = None;
         }
@@ -950,7 +957,7 @@ struct RoomKeyRequestsParams {
 }
 
 /// WASM's `roomKeyRequestsEnabled` getter, and its setter when `enabled` is given. Held in
-/// memory only, as upstream: after an `init` it is the default again.
+/// memory only, as upstream: after an `init` it is the default again; a rebuild keeps it.
 fn room_key_requests_enabled(machine: &OlmMachine, params: RoomKeyRequestsParams) -> Value {
     if let Some(enabled) = params.enabled {
         machine.set_room_key_requests_enabled(enabled);

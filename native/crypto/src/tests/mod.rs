@@ -824,6 +824,32 @@ mod shared {
     }
 
     #[test]
+    fn a_rebuilt_machine_keeps_its_settings_and_reports_the_rebuild() {
+        let _runtime = crate::RUNTIME.enter();
+        let user = unique_user("rebuilt");
+        let (dir, key) = temp_store("rebuilt", 10);
+        let params = json!({ "storePath": dir, "storeKey": key, "sharedAs": "app" });
+        ok(&user, "R", "init", params);
+        let disabled = json!({ "enabled": false });
+        assert_eq!(
+            ok(&user, "R", "roomKeyRequestsEnabled", disabled),
+            json!(false)
+        );
+        let rebuilt = json!({ "type": "machineRebuilt" });
+        let polled = ok(&user, "R", "pollEvents", json!({}));
+        assert!(!polled["events"].as_array().unwrap().contains(&rebuilt));
+
+        let _other = other_holder(&dir, 10, 1);
+
+        assert_eq!(
+            ok(&user, "R", "roomKeyRequestsEnabled", json!({})),
+            json!(false)
+        );
+        let polled = ok(&user, "R", "pollEvents", json!({}));
+        assert_eq!(polled["events"], json!([rebuilt]), "{polled}");
+    }
+
+    #[test]
     fn a_call_answers_store_busy_while_another_holder_keeps_the_lease() {
         // The other holder's store needs the runtime when it is dropped too.
         let _runtime = crate::RUNTIME.enter();
