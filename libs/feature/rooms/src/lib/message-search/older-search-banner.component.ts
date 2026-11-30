@@ -3,7 +3,6 @@ import {
   Component,
   ElementRef,
   Injector,
-  LOCALE_ID,
   afterNextRender,
   computed,
   effect,
@@ -14,7 +13,6 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { formatNumber } from '@angular/common';
 import type {
   OlderMessageSearch,
   ScanState,
@@ -53,7 +51,6 @@ const ACTION_LABELS: Record<ScanState, string | null> = {
 })
 export class OlderSearchBannerComponent {
   private readonly fmt = inject(DateTimeFormatService);
-  private readonly locale = inject(LOCALE_ID);
   private readonly injector = inject(Injector);
   private readonly actionButton =
     viewChild<ElementRef<HTMLButtonElement>>('actionButton');
@@ -145,6 +142,9 @@ export class OlderSearchBannerComponent {
 
   private messages(count: number, adjective = ''): string {
     const noun = count === 1 ? 'message' : 'messages';
-    return `${formatNumber(count, this.locale)}${adjective} ${noun}`;
+    const number = new Intl.NumberFormat(
+      this.fmt.prefs().locales as string[] | undefined,
+    ).format(count);
+    return `${number}${adjective} ${noun}`;
   }
 }
