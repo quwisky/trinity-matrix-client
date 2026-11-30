@@ -208,7 +208,7 @@ describe('readHistoryPage', () => {
 
   it('turns a message into a record and keeps the next token', async () => {
     const s = historyServer();
-    s.pages.set('t0', page([encrypted('$m', 5)], 't1'));
+    s.pages.set('b:t0', page([encrypted('$m', 5)], 't1'));
 
     const result = await read(s);
 
@@ -241,7 +241,7 @@ describe('readHistoryPage', () => {
       },
     });
     s.pages.set(
-      't0',
+      'b:t0',
       page(
         [
           {
@@ -273,7 +273,7 @@ describe('readHistoryPage', () => {
   it('skips an event the room already has loaded', async () => {
     const s = historyServer();
     await loadIntoRoom(s, [text('$loaded', 5)]);
-    s.pages.set('t0', page([text('$loaded', 5), text('$old', 4)], 't1'));
+    s.pages.set('b:t0', page([text('$loaded', 5), text('$old', 4)], 't1'));
 
     const result = await read(s);
 
@@ -283,7 +283,7 @@ describe('readHistoryPage', () => {
   it('holds an undecryptable event as pending instead of a record', async () => {
     const s = historyServer();
     lock(s, '$locked');
-    s.pages.set('t0', page([encrypted('$locked', 5)], 't1'));
+    s.pages.set('b:t0', page([encrypted('$locked', 5)], 't1'));
 
     const result = await read(s);
 
@@ -296,7 +296,7 @@ describe('readHistoryPage', () => {
     const older = edit('$e1', 10, '$orig', 'first');
     const newer = edit('$e2', 20, '$orig', 'second');
     s.clear.set('$e1', older.clear).set('$e2', newer.clear);
-    s.pages.set('t0', page([older.wire, newer.wire], 't1'));
+    s.pages.set('b:t0', page([older.wire, newer.wire], 't1'));
 
     const result = await read(s);
 
@@ -312,7 +312,7 @@ describe('readHistoryPage', () => {
     s.clear.set('$e', bundled.clear);
     s.slow.add('$e');
     s.pages.set(
-      't0',
+      'b:t0',
       page(
         [
           {
@@ -333,7 +333,7 @@ describe('readHistoryPage', () => {
   it('names the thread of a thread reply', async () => {
     const s = historyServer();
     s.pages.set(
-      't0',
+      'b:t0',
       page(
         [
           encrypted('$reply', 5, {
@@ -362,7 +362,10 @@ describe('readHistoryPage', () => {
         content: { algorithm: 'm.megolm.v1.aes-sha2' },
       }),
     ]);
-    s.pages.set('t0', page([text('$plain', 5), encrypted('$sealed', 4)], 't1'));
+    s.pages.set(
+      'b:t0',
+      page([text('$plain', 5), encrypted('$sealed', 4)], 't1'),
+    );
 
     const shields = (await read(s)).records.map((r) => r.shield);
 

@@ -1,5 +1,6 @@
-// A real SDK client and Room in front of a fake homeserver for the history page and scan
-// specs: events are mapped and decrypted by the SDK, as `/messages` pages are in the app.
+// A real SDK client and Room in front of a fake homeserver, shared by the history page, scan
+// and message context specs: events are mapped and decrypted by the SDK, as `/messages` and
+// `/context` responses are in the app.
 import {
   EventTimeline,
   MatrixEvent,
@@ -59,6 +60,9 @@ export function json(body: unknown, status = 200): Promise<Response> {
   );
 }
 
+export const refusal = (status: number, errcode: string) => () =>
+  json({ errcode, error: 'refused' }, status);
+
 /** A `/messages` answer: `chunk` newest first, as the server lists a backward page. */
 export const page =
   (chunk: readonly IRoomEvent[], end?: string) => (): Promise<Response> =>
@@ -97,9 +101,10 @@ export function historyServer() {
       };
     },
   } as unknown as Crypto;
-  /** `/messages` answers by `from` token. */
+  /** `/context` answers by event id; `/messages` by `<dir>:<from>`. */
+  const contexts = new Map<string, () => Promise<Response>>();
   const pages = new Map<string, () => Promise<Response>>();
-  /** The `from` token of every `/messages` request, in order. */
+  /** Path and query of every request, in order. */
   const requests: string[] = [];
   let inFlight = 0;
   let maxInFlight = 0;
@@ -108,17 +113,19 @@ export function historyServer() {
     userId: ME,
     fetchFn: async (input) => {
       const url = new URL(String(input));
-      const from = url.searchParams.get('from') ?? '';
-      requests.push(from);
-      const route = url.pathname.endsWith('/messages')
-        ? pages.get(from)
-        : undefined;
+      const context = /\/context\/([^/]+)$/.exec(url.pathname);
+      const route = context
+        ? contexts.get(decodeURIComponent(context[1]))
+        : url.pathname.endsWith('/messages')
+          ? pages.get(
+              `${url.searchParams.get('dir')}:${url.searchParams.get('from')}`,
+            )
+          : undefined;
+      requests.push(url.pathname + url.search);
       inFlight++;
       maxInFlight = Math.max(maxInFlight, inFlight);
       try {
-        return await (route
-          ? route()
-          : json({ errcode: 'M_UNRECOGNIZED', error: 'refused' }, 404));
+        return await (route ? route() : refusal(404, 'M_UNRECOGNIZED')());
       } finally {
         inFlight--;
       }
@@ -133,6 +140,19 @@ export function historyServer() {
     return event.getDecryptionPromise() ?? Promise.resolve();
   });
   const room = new Room(ROOM, client, ME);
+  room
+    .getLiveTimeline()
+    .getState(EventTimeline.FORWARDS)
+    ?.setStateEvents([
+      new MatrixEvent({
+        event_id: '$alice-joined',
+        room_id: ROOM,
+        type: 'm.room.member',
+        state_key: ALICE,
+        sender: ALICE,
+        content: { membership: 'join', displayname: 'Alice' },
+      }),
+    ]);
   client.store.storeRoom(room);
   room.getLiveTimeline().setPaginationToken('t0', EventTimeline.BACKWARDS);
   return {
@@ -142,8 +162,15 @@ export function historyServer() {
     locked,
     clear,
     slow,
+    contexts,
     pages,
     requests,
+    /** The `from` token of every backward `/messages` request, in order. */
+    backwardFroms: () =>
+      requests
+        .map((request) => new URL(request, 'https://hs').searchParams)
+        .filter((query) => query.get('dir') === 'b')
+        .map((query) => query.get('from')),
     mapped,
     maxInFlight: () => maxInFlight,
   };
@@ -152,7 +179,7 @@ export function historyServer() {
 export type HistoryServer = ReturnType<typeof historyServer>;
 
 /** Withholds the key for `eventId`; the SDK warns about each failure it then meets. */
-export function lock(s: HistoryServer, eventId: string): void {
+export function lock(s: Pick<HistoryServer, 'locked'>, eventId: string): void {
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   s.locked.add(eventId);
 }
