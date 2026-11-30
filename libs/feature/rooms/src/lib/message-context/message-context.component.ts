@@ -78,7 +78,6 @@ export class MessageContextComponent {
 
   readonly roomId = input.required<string>();
   readonly eventId = input.required<string>();
-  readonly accountId = input<string | null>(null);
   readonly back = output<void>();
   readonly openInRoom = output<string>();
 

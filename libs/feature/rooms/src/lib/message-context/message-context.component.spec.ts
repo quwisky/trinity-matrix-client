@@ -73,7 +73,7 @@ async function build(
   });
   const compose = new ConversationComposeStub();
   const rendered = await render(MessageContextComponent, {
-    inputs: { roomId: '!r:hs', eventId: '$target', accountId: '@me:hs' },
+    inputs: { roomId: '!r:hs', eventId: '$target' },
     providers: [
       {
         provide: ConversationRuntime,
