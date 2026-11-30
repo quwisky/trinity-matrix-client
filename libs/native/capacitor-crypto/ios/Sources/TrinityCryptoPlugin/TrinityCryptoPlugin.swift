@@ -51,6 +51,7 @@ public class TrinityCryptoPlugin: CAPPlugin, CAPBridgedPlugin {
 
     override public func load() {
         guard Self.location.shared else { return }
+        Self.presence.start()
         let center = NotificationCenter.default
         observers = [
             center.addObserver(
@@ -242,8 +243,7 @@ public class TrinityCryptoPlugin: CAPPlugin, CAPBridgedPlugin {
         _ = native(userId, deviceId, json, CryptoStores.directory(root, userId, deviceId).path, nil)
     }
 
-    /// `NativeCrypto.call`: in the shared location as the holder `app`, under the activity, and
-    /// marking the app present so that the extension leaves the stores alone.
+    /// `NativeCrypto.call`: in the shared location as the holder `app`, under the activity.
     private static func native(
         _ userId: String, _ deviceId: String, _ request: String, _ path: String,
         _ key: UnsafeBufferPointer<UInt8>?
@@ -251,7 +251,6 @@ public class TrinityCryptoPlugin: CAPPlugin, CAPBridgedPlugin {
         let holder: String? = location.shared ? "app" : nil
         let call = { NativeCrypto.call(userId, deviceId, request, path, key, sharedAs: holder) }
         guard location.shared else { return call() }
-        presence.mark()
         return activity.run(call)
     }
 }

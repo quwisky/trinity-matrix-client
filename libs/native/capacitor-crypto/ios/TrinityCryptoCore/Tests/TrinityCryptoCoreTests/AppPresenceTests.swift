@@ -21,62 +21,51 @@ final class AppPresenceTests: XCTestCase {
         AppPresence(root: root) { self.time }
     }
 
-    func testTheAppIsPresentForTheWindowAfterItsLastCall() {
+    func testTheAppIsPresentAndRunningForTheWindowAfterItsLastBeat() {
         let app = presence()
         let other = presence()
         XCTAssertFalse(other.isPresent)
+        XCTAssertFalse(other.isRunning)
 
-        app.mark()
+        app.beat()
 
         XCTAssertTrue(other.isPresent)
+        XCTAssertTrue(other.isRunning)
         time += AppPresence.window - 1
         XCTAssertTrue(other.isPresent)
+        XCTAssertTrue(other.isRunning)
         time += 1
         XCTAssertFalse(other.isPresent)
+        XCTAssertFalse(other.isRunning)
     }
 
-    func testNoMarkIsWrittenBetweenLeavingTheForegroundAndComingBack() {
+    func testInTheBackgroundTheAppIsRunningAndNotPresent() {
         let app = presence()
-        app.mark()
+        app.beat()
 
         app.clear()
         XCTAssertFalse(presence().isPresent)
-        app.mark()
+        app.beat()
         XCTAssertFalse(presence().isPresent)
+        XCTAssertTrue(presence().isRunning)
 
-        // Within the ten seconds of the last write: back in the foreground it is written anyway.
-        time += 1
+        // Coming back writes the mark at once, without waiting for the next beat.
         app.resume()
-        app.mark()
         XCTAssertTrue(presence().isPresent)
     }
 
-    func testTheAppIsRunningForTheWindowAfterItsLastCallInTheBackgroundToo() {
-        let app = presence()
-        XCTAssertFalse(presence().isRunning)
+    func testAStartedPresenceWritesItsMarksWithoutACall() {
+        let app = AppPresence(root: root)
+        app.start()
 
-        app.clear()
-        app.mark()
-
-        XCTAssertFalse(presence().isPresent)
-        XCTAssertTrue(presence().isRunning)
-        time += AppPresence.window
-        XCTAssertFalse(presence().isRunning)
-    }
-
-    func testCallsCloseTogetherWriteTheMarkOnce() throws {
-        let app = presence()
-        let file = app.file
-        app.mark()
-        let first = try String(contentsOf: file, encoding: .utf8)
-
-        time += AppPresence.writeEvery - 1
-        app.mark()
-        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), first)
-
-        time += 1
-        app.mark()
-        XCTAssertNotEqual(try String(contentsOf: file, encoding: .utf8), first)
+        let written = expectation(description: "marks written")
+        DispatchQueue.global().async {
+            while !(AppPresence(root: self.root).isPresent && AppPresence(root: self.root).isRunning) {
+                usleep(10_000)
+            }
+            written.fulfill()
+        }
+        wait(for: [written], timeout: 5)
     }
 
     func testAMarkFromTheFutureOrUnreadableIsNoPresence() throws {

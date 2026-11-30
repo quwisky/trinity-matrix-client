@@ -106,14 +106,23 @@ public struct URLSessionMatrixPushAPI: MatrixPushAPI {
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: remaining)
         request.setValue("Bearer \(account.accessToken)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        guard let (data, response) = try? await session.data(for: request, delegate: RefusingRedirects()),
+        guard let (bytes, response) = try? await session.bytes(for: request, delegate: RefusingRedirects()),
               let status = (response as? HTTPURLResponse)?.statusCode
         else { return .failed }
         if status == 401 { return .unauthorized }
+        guard status == 200, response.expectedContentLength <= Int64(maxBodyBytes) else { return .failed }
+        // Read as a stream, so a body past the cap is dropped before it is held in memory.
+        var data = Data()
+        do {
+            for try await byte in bytes {
+                if data.count == maxBodyBytes { return .failed }
+                data.append(byte)
+            }
+        } catch {
+            return .failed
+        }
         // Event JSON comes from any room member: see `isSafeToParse`.
-        // shortcut: the body is checked after it was loaded, so a homeserver can still make the
-        // extension load more; read it as a stream if one ever does.
-        guard status == 200, data.count <= maxBodyBytes, isSafeToParse(data),
+        guard isSafeToParse(data),
               let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         else { return .failed }
         return .event(object)

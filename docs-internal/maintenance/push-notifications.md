@@ -259,9 +259,10 @@ hide, and neither the key nor the text in a log or an error. `PushDecryption` in
 [native crypto guide](../../apps/docs-developers/src/content/docs/platforms/native-crypto.md)
 describes both. For an event whose key the store lacks the extension runs Android's to-device
 catch-up (below) once: the same `/sync` without `since`, an answer of 1 MB at most, and the
-messages given to the machine unless the app made a crate call in the last minute (its
-`crypto-app-running` mark), because iOS has no foreground service to keep a call's media keys
-from the push. A message whose key arrives in the minute after the app was suspended therefore
+messages given to the machine unless the app's process ran in the last 15 seconds (its
+`crypto-app-running` mark, written every five seconds), because iOS has no foreground service to
+keep a call's media keys from the push; no `/sync` is made then either. A message whose key
+arrives in the 15 seconds after the app was suspended therefore
 shows "Encrypted message" until the app has synced. So does every message of an
 account on WASM crypto, a build without the crate, and a read that waited 3 s for the app to give
 up the store's lease. The state the two processes share and both write is an OAuth account's

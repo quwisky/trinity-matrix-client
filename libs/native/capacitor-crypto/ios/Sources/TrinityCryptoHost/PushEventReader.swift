@@ -33,7 +33,7 @@ public final class PushEventReader {
     }
 
     /// The decrypted event as JSON, or nil for every failure; `missingKey` when the store has
-    /// no key for it.
+    /// no key for it and the app is not running.
     public func read(
         userId: String, deviceId: String, roomId: String, eventJson: String
     ) async -> (event: String?, missingKey: Bool) {
@@ -46,7 +46,9 @@ public final class PushEventReader {
                 let reading = self.activity.run {
                     self.decryption.read(userId: userId, deviceId: deviceId, roomId: roomId, eventJson: eventJson)
                 }
-                continuation.resume(returning: (event: reading.event, missingKey: reading.missingKey))
+                // A key missing while the app runs is the app's to fetch: no sync is made for it.
+                let fetchable = reading.missingKey && self.appPresence?.isRunning != true
+                continuation.resume(returning: (event: reading.event, missingKey: fetchable))
             }
         }
     }
