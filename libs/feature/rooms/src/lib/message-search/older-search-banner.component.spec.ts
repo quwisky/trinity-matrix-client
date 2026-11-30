@@ -45,6 +45,8 @@ describe('OlderSearchBannerComponent', () => {
       container.querySelector<HTMLElement>(
         '[data-testid="older-search-status"]',
       )!;
+    const idle = () =>
+      container.querySelector<HTMLElement>('[data-testid="older-search-idle"]');
     const unreadable = () =>
       container.querySelector('[data-testid="older-search-unreadable"]');
     const action = () =>
@@ -59,15 +61,15 @@ describe('OlderSearchBannerComponent', () => {
       }
       fixture.detectChanges();
     };
-    return { status, unreadable, action, update };
+    return { status, idle, unreadable, action, update };
   }
 
   const day = () => TestBed.inject(DateTimeFormatService).dateOnly(REACHED);
 
   it('says only the loaded messages are searched, and offers to search older ones', async () => {
-    const { status, action } = await build({ state: 'idle', loaded: 1_250 });
+    const { idle, action } = await build({ state: 'idle', loaded: 1_250 });
 
-    expect(status().textContent).toBe(
+    expect(idle()?.textContent).toBe(
       'Encrypted room — searching the 1,250 loaded messages only.',
     );
     expect(action()?.textContent?.trim()).toBe('Search older messages');
@@ -159,27 +161,20 @@ describe('OlderSearchBannerComponent', () => {
     expect(status().getAttribute('tabindex')).toBe('-1');
   });
 
-  it('keeps the idle count while more messages load, until the state or room changes', async () => {
-    const { status, update } = await build({ state: 'idle', loaded: 20 });
-    const line = status().firstChild;
+  it('follows the loaded count outside the live region, so it is not read aloud', async () => {
+    const { status, idle, update } = await build({ state: 'idle', loaded: 0 });
+    expect(status().textContent).toBe('');
 
     update({ loaded: 40 });
-    update({ loaded: 60 });
-    expect(status().firstChild).toBe(line);
-    expect(status().textContent).toBe(
-      'Encrypted room — searching the 20 loaded messages only.',
+    expect(idle()?.textContent).toBe(
+      'Encrypted room — searching the 40 loaded messages only.',
     );
+    expect(idle()?.closest('[role="status"], [aria-live]')).toBeNull();
+    expect(status().textContent).toBe('');
 
-    update({ state: 'failed' });
-    update({ state: 'idle' });
-    expect(status().textContent).toBe(
-      'Encrypted room — searching the 60 loaded messages only.',
-    );
-
-    update({ room: '!other:hs', loaded: 5 });
-    expect(status().textContent).toBe(
-      'Encrypted room — searching the 5 loaded messages only.',
-    );
+    update({ state: 'scanning' });
+    expect(idle()).toBeNull();
+    expect(status().textContent).toBe('Searching older messages…');
   });
 
   it('moves focus to the status line when the focused button goes as the scan ends', async () => {

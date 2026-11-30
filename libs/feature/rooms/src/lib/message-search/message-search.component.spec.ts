@@ -293,8 +293,7 @@ describe('MessageSearchComponent', () => {
     fixture.detectChanges();
 
     expect(
-      container.querySelector('[data-testid="older-search-status"]')
-        ?.textContent,
+      container.querySelector('[data-testid="older-search-idle"]')?.textContent,
     ).toBe('Encrypted room — searching the 7 loaded messages only.');
     // The full-history server search is never offered for an encrypted room.
     expect(container.querySelector('[data-testid="search-server"]')).toBeNull();

@@ -26,10 +26,7 @@ import { TrnIconComponent } from '@trinity/components/foundations';
 const ANNOUNCE_STEP = 1_000;
 
 /** What the status line shows, held so a live region is not re-read on every change. */
-type Shown = Omit<OlderMessageSearch, 'hits'> & {
-  readonly loaded: number;
-  readonly room: string;
-};
+type Shown = Omit<OlderMessageSearch, 'hits'> & { readonly room: string };
 
 const ACTION_LABELS: Record<ScanState, string | null> = {
   idle: 'Search older messages',
@@ -59,36 +56,36 @@ export class OlderSearchBannerComponent {
 
   /**
    * The progress the status line shows. A live region reads every text change aloud, so
-   * a running scan updates it on a new step, not on every page, and idle keeps the count
-   * it had on entering idle in this room.
+   * a running scan updates it on a new step, not on every page.
    */
   private readonly shown = linkedSignal<Shown, Shown>({
-    source: () => ({
-      ...this.scan(),
-      loaded: this.loaded(),
-      room: this.room(),
-    }),
+    source: () => ({ ...this.scan(), room: this.room() }),
     computation: (next, previous) => {
       const held = previous?.value;
-      if (held?.room !== next.room || held.state !== next.state) {
-        return next;
-      }
       const sameStep =
-        next.state === 'idle' ||
-        (next.state === 'scanning' &&
-          // The first page gives the line its date; it does not wait for a step.
-          (held.reachedTs === null) === (next.reachedTs === null) &&
-          Math.floor(held.scanned / ANNOUNCE_STEP) ===
-            Math.floor(next.scanned / ANNOUNCE_STEP));
+        held?.room === next.room &&
+        held.state === 'scanning' &&
+        next.state === 'scanning' &&
+        // The first page gives the line its date; it does not wait for a step.
+        (held.reachedTs === null) === (next.reachedTs === null) &&
+        Math.floor(held.scanned / ANNOUNCE_STEP) ===
+          Math.floor(next.scanned / ANNOUNCE_STEP);
       return sameStep ? held : next;
     },
   });
 
+  /** Kept out of the live region: it follows the loaded count without being read aloud. */
+  protected readonly idleLine = computed(() =>
+    this.scan().state === 'idle'
+      ? `Encrypted room — searching the ${this.messages(this.loaded(), ' loaded')} only.`
+      : null,
+  );
+
   protected readonly status = computed(() => {
-    const { state, reachedTs, scanned, loaded } = this.shown();
+    const { state, reachedTs, scanned } = this.shown();
     switch (state) {
       case 'idle':
-        return `Encrypted room — searching the ${this.messages(loaded, ' loaded')} only.`;
+        return '';
       case 'failed':
         return 'Could not read older messages.';
       case 'done':
@@ -113,7 +110,7 @@ export class OlderSearchBannerComponent {
   readonly scan = input.required<Omit<OlderMessageSearch, 'hits'>>();
   /** How many messages the room has loaded, searched before any scan. */
   readonly loaded = input(0);
-  /** The room searched; a new room takes its own idle count. */
+  /** The room searched; a scan in another room does not wait for this one's next step. */
   readonly room = input('');
 
   readonly start = output<void>();

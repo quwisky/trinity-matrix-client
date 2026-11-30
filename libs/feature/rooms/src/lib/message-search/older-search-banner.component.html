@@ -1,5 +1,8 @@
 <trn-banner variant="neutral" data-testid="e2ee-note">
   <trn-icon trnBannerIcon name="lock" />
+  @if (idleLine(); as line) {
+    <span class="block" data-testid="older-search-idle">{{ line }}</span>
+  }
   <span
     #statusLine
     class="block"

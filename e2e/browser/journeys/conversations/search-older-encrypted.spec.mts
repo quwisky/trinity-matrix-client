@@ -109,8 +109,7 @@ test.describe('Searching older messages in an encrypted room', () => {
     const query = page.getByPlaceholder('Search this conversation');
     await expect(query).toHaveValue(needle, { timeout: 15_000 });
 
-    const status = page.getByTestId('older-search-status');
-    await expect(status).toHaveText(
+    await expect(page.getByTestId('older-search-idle')).toHaveText(
       /^Encrypted room — searching the [\d,]+ loaded messages only\.$/,
       { timeout: 15_000 },
     );
@@ -119,6 +118,7 @@ test.describe('Searching older messages in an encrypted room', () => {
     await expect(page.getByText('No results')).toBeVisible();
 
     await page.getByRole('button', { name: 'Search older messages' }).click();
+    const status = page.getByTestId('older-search-status');
     await expect(status).toHaveText(
       /^Searched the whole room · [\d,]+ messages\.$/,
       { timeout: 90_000 },
