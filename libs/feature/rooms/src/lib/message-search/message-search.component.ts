@@ -121,9 +121,12 @@ export class MessageSearchComponent {
     effect(() => {
       this.query();
       this.sender();
+      this.roomId();
       untracked(() => {
         this.server.reset();
         this.selectedId.set(null);
+        this.contextFor.set(null);
+        this.contextRow = null;
       });
     });
     // Across rooms only the homeserver can answer, so ask it once typing pauses.

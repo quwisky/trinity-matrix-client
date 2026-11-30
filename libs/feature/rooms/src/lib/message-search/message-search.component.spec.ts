@@ -369,6 +369,24 @@ describe('MessageSearchComponent', () => {
       expect(panel.style.display).toBe('none');
     });
 
+    it('closes the view when the query changes', async () => {
+      const { fixture, c } = await openFar();
+
+      setQuery('other', c);
+      fixture.detectChanges();
+
+      expect(contextView(fixture)).toBeNull();
+    });
+
+    it('closes the view when the room changes', async () => {
+      const { fixture } = await openFar();
+
+      fixture.componentRef.setInput('roomId', '!other:hs');
+      fixture.detectChanges();
+
+      expect(contextView(fixture)).toBeNull();
+    });
+
     it('opens in the room from the view', async () => {
       const { fixture } = await openFar();
 
