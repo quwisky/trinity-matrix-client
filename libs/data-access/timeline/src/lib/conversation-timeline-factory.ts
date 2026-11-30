@@ -16,6 +16,10 @@ import { ThreadsService } from './threads.service';
 import { ConversationPinsController } from './conversation-pins.controller';
 import { ConversationSearchController } from './conversation-search.service';
 import {
+  ConversationContextController,
+  type ConversationContext,
+} from './conversation-context.controller';
+import {
   TRIM_CEILING,
   TRIM_HIGH_WATER,
   trimLiveTimeline,
@@ -42,6 +46,7 @@ export type ConversationTimeline = Pick<
   | 'rawEvent'
   | 'roomVia'
   | 'reactionDetails'
+  | 'hasEvent'
   | 'loadState'
   | 'retryLoad'
   | 'setLiveView'
@@ -64,6 +69,7 @@ export interface ConversationTimelineController {
   readonly threads: ThreadsService;
   readonly pins: ConversationPinsController;
   readonly search: ConversationSearch;
+  readonly context: ConversationContext;
   setVisible(visible: boolean): void;
   release(): void;
   /**
@@ -113,6 +119,7 @@ class AngularConversationTimelineFactory implements ConversationTimelineFactory 
         ThreadsService,
         ConversationPinsController,
         ConversationSearchController,
+        ConversationContextController,
       ],
       this.parentInjector,
     );
@@ -121,16 +128,19 @@ class AngularConversationTimelineFactory implements ConversationTimelineFactory 
     let threads: ThreadsService;
     let pins: ConversationPinsController;
     let search: ConversationSearchController;
+    let context: ConversationContextController;
     try {
       timeline = injector.get(TimelineService);
       readiness = injector.get(ConversationTimelineReadiness);
       threads = injector.get(ThreadsService);
       pins = injector.get(ConversationPinsController);
       search = injector.get(ConversationSearchController);
+      context = injector.get(ConversationContextController);
       readiness.start(key.roomId, client, timeline);
       threads.attach(key, client);
       pins.attach(key, client);
       search.attach(key, client);
+      context.attach(key, client);
     } catch (error: unknown) {
       injector.destroy();
       throw error;
@@ -142,6 +152,7 @@ class AngularConversationTimelineFactory implements ConversationTimelineFactory 
       threads,
       pins,
       search,
+      context,
       refill: (depth) => timeline.refill(depth),
       clientStatus: () => {
         const current = this.matrix.clientFor(key.accountId);
@@ -159,6 +170,7 @@ class AngularConversationTimelineFactory implements ConversationTimelineFactory 
           threads.attach(key, client);
           pins.attach(key, client);
           search.attach(key, client);
+          context.attach(key, client);
           this.actionContext.bind(resolveActionContext);
         } else {
           this.actionContext.clear(resolveActionContext);
@@ -166,6 +178,7 @@ class AngularConversationTimelineFactory implements ConversationTimelineFactory 
           threads.close();
           pins.release();
           search.release();
+          context.release();
         }
       },
       resources: () => {
@@ -193,6 +206,7 @@ class AngularConversationTimelineFactory implements ConversationTimelineFactory 
           threads.close();
           pins.release();
           search.release();
+          context.release();
           timeline.close();
         } finally {
           injector.destroy();

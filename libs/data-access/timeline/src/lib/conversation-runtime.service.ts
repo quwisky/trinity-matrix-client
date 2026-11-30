@@ -52,6 +52,7 @@ import {
   type ConversationTimeline,
   type ConversationTimelineController,
 } from './conversation-timeline-factory';
+import type { ConversationContext } from './conversation-context.controller';
 import { conversationDraftKey } from './conversation-draft-key';
 import { appendDraft } from './draft-text';
 
@@ -70,6 +71,7 @@ export interface ConversationHandle {
   readonly state: Signal<ConversationState>;
   readonly timeline: ConversationTimeline;
   readonly search: ConversationSearch;
+  readonly context: ConversationContext;
   readonly compose: ConversationCompose;
   readonly messages: ConversationMessages;
   readonly media: ConversationMedia;
@@ -182,6 +184,7 @@ export class ConversationRuntime {
   });
   readonly timeline = this.focusedTimeline();
   readonly search = this.focusedSearch();
+  readonly context = this.focusedContext();
   readonly compose = this.focusedCompose();
   readonly messages = this.focusedMessages();
   readonly media = this.focusedMedia();
@@ -608,6 +611,7 @@ export class ConversationRuntime {
       state: state.asReadonly(),
       timeline: controller.timeline,
       search: controller.search,
+      context: controller.context,
       compose: composeController.compose,
       messages,
       media: Object.freeze({
@@ -731,6 +735,7 @@ export class ConversationRuntime {
         focused()?.timeline.roomVia(roomId) ?? roomVia(roomId),
       reactionDetails: (eventId) =>
         focused()?.timeline.reactionDetails(eventId) ?? [],
+      hasEvent: (eventId) => focused()?.timeline.hasEvent(eventId) ?? false,
     };
   }
 
@@ -754,6 +759,25 @@ export class ConversationRuntime {
         ),
       loadOlder: (count) =>
         defer(() => focused()?.search.loadOlder(count) ?? of(0)),
+    };
+  }
+
+  private focusedContext(): ConversationContext {
+    const focused = this.focusedHandle.asReadonly();
+    return {
+      messages: computed(() => focused()?.context.messages() ?? []),
+      targetId: computed(() => focused()?.context.targetId() ?? null),
+      canLoadOlder: computed(() => focused()?.context.canLoadOlder() ?? false),
+      canLoadNewer: computed(() => focused()?.context.canLoadNewer() ?? false),
+      loading: computed(() => focused()?.context.loading() ?? false),
+      open: (eventId) =>
+        defer(
+          () =>
+            focused()?.context.open(eventId) ?? of({ kind: 'failed' as const }),
+        ),
+      close: () => focused()?.context.close(),
+      loadOlder: () => defer(() => focused()?.context.loadOlder() ?? EMPTY),
+      loadNewer: () => defer(() => focused()?.context.loadNewer() ?? EMPTY),
     };
   }
 

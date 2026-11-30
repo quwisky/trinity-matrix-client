@@ -12,7 +12,7 @@ function fakeClient(over: {
     getRoom: () => ({ addEventsToTimeline }),
     getEventMapper: vi.fn(() => mapper),
     createMessagesRequest: vi.fn(async () => over.messages),
-    decryptEventIfNeeded: vi.fn(async () => undefined),
+    decryptEventIfNeeded: vi.fn(async (): Promise<void> => undefined),
     http: { authedRequest: vi.fn(over.request ?? (async () => ({}))) },
   };
   return { client, addEventsToTimeline };

@@ -51,6 +51,10 @@ export type {
   ConversationState,
 } from './lib/conversation-runtime.service';
 export type {
+  ContextOutcome,
+  ConversationContext,
+} from './lib/conversation-context.controller';
+export type {
   ConversationResources,
   ConversationSearch,
   ConversationTimeline,
