@@ -3,10 +3,10 @@ import { readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 
 // Measured 2026-11-30 on the search-older-messages branch: 2,421,397 bytes in 35 files,
-// rounded up to the next 10 kB. The search-memory setting is read from the settings list
-// built at startup, and its clear-on-lock hook is wired in the application layer. Lower it
-// when a reduction lands; raise it only in the pull request that grows the closure, with the
-// reason.
+// rounded up to the next 10 kB. Part of the growth is the history scan's chunk split; the
+// rest is the search-memory setting, read from the settings list built at startup, and its
+// clear-on-lock hook, wired in the application layer. Lower it when a reduction lands; raise
+// it only in the pull request that grows the closure, with the reason.
 export const CEILING_BYTES = 2_430_000;
 
 const SCRIPT_TAG = /<script\b[^>]*\bsrc=["']([^"']+\.js)["']/g;

@@ -169,6 +169,30 @@ describe('ScannedHistoryStore', () => {
     expect(store.take('@other:hs', '!r')).not.toBeNull();
   });
 
+  it('holds nothing for an account whose client is already gone', async () => {
+    const { store, ready, clients, accountIds } = setup();
+    await ready;
+    TestBed.tick();
+    clients.delete('@me:hs');
+    accountIds.set(['@other:hs']);
+    TestBed.tick();
+
+    store.hold('@me:hs', '!r', scan('a'));
+
+    expect(store.take('@me:hs', '!r')).toBeNull();
+  });
+
+  it('gives nothing back once locked, before the store has emptied', async () => {
+    const { store, ready, locked } = setup();
+    await ready;
+    TestBed.tick();
+    store.hold('@me:hs', '!r', scan('a'));
+
+    locked.set(true);
+
+    expect(store.take('@me:hs', '!r')).toBeNull();
+  });
+
   it('keeps what it holds out of browser storage', async () => {
     const indexedDB = { open: vi.fn() };
     vi.stubGlobal('indexedDB', indexedDB);

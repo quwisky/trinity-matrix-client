@@ -75,6 +75,31 @@ function testPreference(
   });
 }
 
+/** A stand-in for the search-memory select: hydrated with the set, read elsewhere. */
+const TEST_SEARCH_MEMORY = definePreference({
+  id: 'conversations.test.search-memory',
+  owner: 'conversations',
+  section: 'privacy',
+  order: 0,
+  scope: 'installation',
+  defaultValue: 'room-open',
+  sensitivity: 'private',
+  storage: 'device-preferences',
+  export: 'excluded',
+  editor: { kind: 'none' },
+  persistence: {
+    key: 'trinity.privacy.search-memory',
+    migration: {
+      currentVersion: 1,
+      migrate: () => ({ kind: 'accepted', value: 'room-open' }),
+    },
+  },
+  validate: (value) =>
+    value === 'room-open' || value === 'session'
+      ? { kind: 'accepted', value }
+      : { kind: 'rejected', diagnostic: { code: 'invalid-test-mode' } },
+} satisfies PreferenceDescriptor<'room-open' | 'session'>);
+
 const TEST_PRIVACY_PREFERENCES: PrivacyPreferenceSet = {
   sendReadReceipts: testPreference(
     'conversations.test.send-read-receipts',
@@ -101,6 +126,7 @@ const TEST_PRIVACY_PREFERENCES: PrivacyPreferenceSet = {
     KEEP_PHOTO_METADATA_KEY,
     false,
   ),
+  searchMemory: TEST_SEARCH_MEMORY,
 };
 
 describe('PrivacySettingsService preference facade', () => {
@@ -140,7 +166,7 @@ describe('PrivacySettingsService preference facade', () => {
     expect(svc.keepPhotoMetadata()).toBe(false);
   });
 
-  it('hydrates all five preferences through one finite command', async () => {
+  it('hydrates all six preferences through one finite command', async () => {
     values.set(READ_RECEIPTS_KEY, 'false');
     values.set(LINK_PREVIEWS_KEY, 'false');
     values.set(ENCRYPTED_PREVIEWS_KEY, 'true');
@@ -150,14 +176,14 @@ describe('PrivacySettingsService preference facade', () => {
 
     await expect(firstValueFrom(svc.init())).resolves.toEqual({
       kind: 'ready',
-      hydrated: 5,
+      hydrated: 6,
     });
     expect(svc.sendReadReceipts()).toBe(false);
     expect(svc.linkPreviews()).toBe(false);
     expect(svc.linkPreviewsInEncrypted()).toBe(true);
     expect(svc.saveCapturesToGallery()).toBe(true);
     expect(svc.keepPhotoMetadata()).toBe(true);
-    expect(get).toHaveBeenCalledTimes(5);
+    expect(get).toHaveBeenCalledTimes(6);
   });
 
   it('migrates legacy booleans into versioned envelopes', async () => {

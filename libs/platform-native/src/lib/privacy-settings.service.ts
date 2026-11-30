@@ -24,7 +24,7 @@ export interface PrivacyPreferenceSet {
   readonly saveCapturesToGallery: PreferenceDescriptor<boolean>;
   readonly keepPhotoMetadata: PreferenceDescriptor<boolean>;
   /** Hydrated with the rest for Settings; the scanned-history store reads it. */
-  readonly searchMemory?: PreferenceDescriptor<string>;
+  readonly searchMemory: PreferenceDescriptor<'room-open' | 'session'>;
 }
 
 const PRIVACY_PREFERENCE_SET = new InjectionToken<PrivacyPreferenceSet>(

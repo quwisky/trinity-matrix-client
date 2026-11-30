@@ -12,7 +12,7 @@ import type { HeldScan } from './history-scan';
 
 interface AccountScans {
   /** The client the scans were read with: another one for the account drops them. */
-  readonly client: MatrixClient | null;
+  readonly client: MatrixClient;
   readonly rooms: Map<string, HeldScan>;
 }
 
@@ -27,12 +27,12 @@ export class ScannedHistoryStore {
     SEARCH_MEMORY_PREFERENCE,
     INSTALLATION_PREFERENCE_CONTEXT,
   );
-  private readonly locked = inject(SEARCH_MEMORY_LOCKED, { optional: true });
+  private readonly locked = inject(SEARCH_MEMORY_LOCKED);
   private readonly accounts = new Map<string, AccountScans>();
 
   constructor() {
     effect(() => {
-      if (this.mode().value === 'room-open' || this.locked?.()) {
+      if (this.mode().value === 'room-open' || this.locked()) {
         this.clearAll();
       }
     });
@@ -49,25 +49,26 @@ export class ScannedHistoryStore {
   }
 
   hold(accountId: string, roomId: string, scan: HeldScan): void {
+    const client = this.matrix.clientFor(accountId);
+    // Without a client the account is gone, and no later change would clear it.
     if (
+      !client ||
       untracked(this.mode).value !== 'session' ||
-      untracked(() => this.locked?.())
+      untracked(this.locked)
     ) {
       return;
     }
     let account = this.accounts.get(accountId);
-    if (!account) {
-      account = {
-        client: this.matrix.clientFor(accountId),
-        rooms: new Map(),
-      };
+    if (account?.client !== client) {
+      account = { client, rooms: new Map() };
       this.accounts.set(accountId, account);
     }
     account.rooms.set(roomId, scan);
   }
 
-  /** The held scan, handed over once. */
+  /** The held scan, handed over once; nothing while locked. */
   take(accountId: string, roomId: string): HeldScan | null {
+    if (untracked(this.locked)) return null;
     const rooms = this.accounts.get(accountId)?.rooms;
     const scan = rooms?.get(roomId) ?? null;
     rooms?.delete(roomId);
