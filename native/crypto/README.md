@@ -93,7 +93,8 @@ names the store itself (see "iOS").
 
 The response is `{ "result": … }` or `{ "error": { "code", "message", "details"? } }`. A panic
 inside a call comes back as the error code `Panic`; one failing item in a batch does not stop
-the others.
+the others. A store that fails to read or write (a full disk) is `StoreError`, also inside the
+sync inputs, whose other failures are `CryptoError`; such a call may have stopped halfway.
 
 Methods, parameter names and result shapes follow the
 [matrix-sdk-crypto-wasm](https://github.com/matrix-org/matrix-sdk-crypto-wasm) bindings:
@@ -341,7 +342,7 @@ Two processes may open one device's store when both pass `sharedAs`, each its ow
 takes the store's lease (upstream's `CrossProcessLock`, a row in the store: 500 ms, renewed
 while the call runs, gone half a second after its holder stops, also when the holder is
 suspended or killed). A call that waited 3 seconds for another holder fails with `StoreBusy`
-and changed nothing. A call that finds another holder had the lease since its last one rebuilds
+before it starts, so it changed nothing and can be sent again as it was. A call that finds another holder had the lease since its last one rebuilds
 the machine on the same store before it runs, because the other's writes (Olm sessions, room
 keys, tracked users) made its memory stale; a dehydrated device being rehydrated and the
 verification objects of the old machine are dropped then, and `markRequestAsSent` for a

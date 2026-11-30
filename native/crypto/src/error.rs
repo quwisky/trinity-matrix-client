@@ -43,7 +43,10 @@ impl From<matrix_sdk_crypto::CryptoStoreError> for CallError {
 
 impl From<matrix_sdk_crypto::OlmError> for CallError {
     fn from(error: matrix_sdk_crypto::OlmError) -> Self {
-        Self::crypto(error)
+        match error {
+            matrix_sdk_crypto::OlmError::Store(error) => error.into(),
+            error => Self::crypto(error),
+        }
     }
 }
 
@@ -54,3 +57,19 @@ impl From<matrix_sdk_crypto::MegolmError> for CallError {
 }
 
 pub type CallResult<T = Value> = Result<T, CallError>;
+
+#[cfg(test)]
+mod tests {
+    use matrix_sdk_crypto::{CryptoStoreError, OlmError};
+
+    use super::CallError;
+
+    /// A sync input fails only on the store; the shim must tell that from a refused input.
+    #[test]
+    fn a_store_failure_inside_an_olm_call_is_a_store_error() {
+        let error = CallError::from(OlmError::Store(CryptoStoreError::AccountUnset));
+        assert_eq!(error.code, "StoreError");
+        let error = CallError::from(OlmError::MissingSession);
+        assert_eq!(error.code, "CryptoError");
+    }
+}
