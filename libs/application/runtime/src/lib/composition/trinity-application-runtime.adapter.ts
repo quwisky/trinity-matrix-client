@@ -244,8 +244,9 @@ export class TrinityApplicationRuntimeAdapter implements ApplicationRuntimeAdapt
           case 'restored-with-inactive-failures':
             return ready();
           case 'active-account-unavailable':
-            // A locked keychain or a failed storage read is an outage: a retry may open the
-            // Account. Offering only removal there would delete a store that is fine.
+            // A locked keychain, a failed storage read or a native store that is busy or
+            // unreachable is an outage: a retry may open the Account. Offering only removal
+            // there would delete a store that is fine.
             // Removal stays reachable as a confirmed second choice: a key that is truly
             // gone but reads as unavailable (no keyring, a replaced one, an invalidated
             // Keystore) would otherwise leave only retries. It is never run on its own.
@@ -258,6 +259,7 @@ export class TrinityApplicationRuntimeAdapter implements ApplicationRuntimeAdapt
                   diagnostic: { code: 'account-secure-storage-unavailable' },
                 } as const;
               case 'corrupt-local-state':
+              case 'crypto-store-unavailable':
                 return {
                   kind: 'blocked',
                   recovery: 'retry-startup',

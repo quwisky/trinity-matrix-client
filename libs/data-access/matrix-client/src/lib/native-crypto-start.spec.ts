@@ -129,4 +129,53 @@ describe('startCrypto', () => {
       start(null, SESSION, undefined, Promise.reject(keyLost)),
     ).rejects.toBe(keyLost);
   });
+
+  it.each([
+    ['StoreUnavailable'],
+    ['StoreBusy'],
+    ['QueueFull'],
+    ['TooManyMachines'],
+    ['UnknownMachine'],
+  ])(
+    'reports the plugin’s temporary %s as a store that cannot be opened right now',
+    async (code) => {
+      await expect(
+        start(nativeHost(), { ...SESSION, cryptoBackend: 'native' }, () =>
+          Promise.reject(Object.assign(new Error('bridge'), { code })),
+        ),
+      ).rejects.toMatchObject({ failure: 'crypto-store-unavailable' });
+    },
+  );
+
+  it('reports a bridge timeout and a machine lost during the start as temporary', async () => {
+    for (const error of [
+      Object.assign(new Error('timed out'), {
+        name: 'NativeBridgeError',
+        kind: 'timedOut',
+      }),
+      Object.assign(new Error('lost'), { name: 'NativeMachineLostError' }),
+    ]) {
+      await expect(
+        start(nativeHost(), { ...SESSION, cryptoBackend: 'native' }, () =>
+          Promise.reject(error),
+        ),
+      ).rejects.toMatchObject({ failure: 'crypto-store-unavailable' });
+    }
+  });
+
+  it('reports a shim that could not be installed as temporary', async () => {
+    const host = nativeHost();
+    host.install.mockRejectedValueOnce(new Error('chunk failed to load'));
+    await expect(
+      start(host, { ...SESSION, cryptoBackend: 'native' }),
+    ).rejects.toMatchObject({ failure: 'crypto-store-unavailable' });
+  });
+
+  it('keeps a native store error that is not temporary a crypto failure', async () => {
+    await expect(
+      start(nativeHost(), { ...SESSION, cryptoBackend: 'native' }, () =>
+        Promise.reject(Object.assign(new Error('db'), { code: 'StoreError' })),
+      ),
+    ).rejects.toMatchObject({ failure: 'crypto-failure' });
+  });
 });

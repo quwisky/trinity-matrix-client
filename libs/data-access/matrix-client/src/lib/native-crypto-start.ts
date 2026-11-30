@@ -19,6 +19,15 @@ export function cryptoBackendFor(input: {
   return input.nativeAvailable ? 'native' : 'wasm';
 }
 
+/** Plugin and crate codes of a native store that may open on a later try. */
+const TEMPORARY_CODES = new Set([
+  'StoreUnavailable',
+  'StoreBusy',
+  'QueueFull',
+  'TooManyMachines',
+  'UnknownMachine',
+]);
+
 /** A running account whose native crypto machine was lost, as its failed restore. */
 export interface CryptoLostOutcome {
   readonly accountId: string;
@@ -60,15 +69,27 @@ export async function startCrypto(
 ): Promise<void> {
   // The plugin's KeyUnavailable (its Keystore key or a store's wrapped key is gone, or a store
   // exists without one) leaves only a sign-in as a new session, like a lost WASM store key.
-  const cryptoFailure = (error: unknown) =>
-    error instanceof Failure
-      ? error
-      : new Failure(
-          (error as { code?: unknown } | null)?.code === 'KeyUnavailable'
-            ? 'crypto-store-key-lost'
-            : 'crypto-failure',
-          error,
-        );
+  // An outage (a key store that cannot be reached, a store another process holds, a full
+  // queue, a call that timed out) is retried: removing the account would delete a sound store.
+  const cryptoFailure = (error: unknown) => {
+    if (error instanceof Failure) return error;
+    const { code, kind, name } = (error ?? {}) as {
+      code?: unknown;
+      kind?: unknown;
+      name?: unknown;
+    };
+    if (code === 'KeyUnavailable') {
+      return new Failure('crypto-store-key-lost', error);
+    }
+    const temporary =
+      TEMPORARY_CODES.has(code as string) ||
+      (name === 'NativeBridgeError' && kind === 'timedOut') ||
+      name === 'NativeMachineLostError';
+    return new Failure(
+      temporary ? 'crypto-store-unavailable' : 'crypto-failure',
+      error,
+    );
+  };
   try {
     const native = await host();
     if (
@@ -83,7 +104,9 @@ export async function startCrypto(
         new CryptoBackendMismatchError(),
       );
     }
-    await native?.install();
+    await native?.install().catch((error: unknown) => {
+      throw new Failure('crypto-store-unavailable', error);
+    });
     const stop = native?.onMachineLost(session.userId, session.deviceId, () => {
       const client = starting();
       const account = clients.get(session.userId);

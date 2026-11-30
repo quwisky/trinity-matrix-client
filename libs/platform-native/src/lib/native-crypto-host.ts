@@ -54,16 +54,20 @@ export async function connect(): Promise<NativeCryptoHost | null> {
   let installed: Promise<void> | undefined;
   return {
     install: () =>
-      (installed ??= import('@trinity/crypto-backend').then(
-        async ({ installNativeCrypto }) => {
+      (installed ??= import('@trinity/crypto-backend')
+        .then(async ({ installNativeCrypto }) => {
           await installNativeCrypto({
             bridge: pluginBridge,
             logger: console,
             onMachineLost: (_reason, machine) =>
               listeners.get(key(machine))?.(),
           });
-        },
-      )),
+        })
+        .catch((error: unknown) => {
+          // A chunk that failed to load is tried again by the next start.
+          installed = undefined;
+          throw error;
+        })),
     onMachineLost: (userId, deviceId, listener) => {
       const machine = key({ userId, deviceId });
       listeners.set(machine, listener);

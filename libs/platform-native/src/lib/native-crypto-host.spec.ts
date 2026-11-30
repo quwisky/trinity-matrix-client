@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const keyStatus = vi.fn();
+const installNativeCrypto = vi.fn(async () => undefined);
+
+vi.mock('@trinity/crypto-backend', () => ({ installNativeCrypto }));
 
 vi.mock('@capacitor/core', () => ({
   registerPlugin: () => ({
@@ -42,5 +45,15 @@ describe('native crypto host key check', () => {
     const lost = connected.keyLost(machine);
     await vi.advanceTimersByTimeAsync(5_000);
     await expect(lost).resolves.toBe(false);
+  });
+});
+
+describe('native crypto host install', () => {
+  it('tries the install again after one that failed', async () => {
+    installNativeCrypto.mockRejectedValueOnce(new Error('chunk failed'));
+    const connected = await host();
+    await expect(connected.install()).rejects.toThrow('chunk failed');
+    await expect(connected.install()).resolves.toBeUndefined();
+    expect(installNativeCrypto).toHaveBeenCalledTimes(2);
   });
 });
