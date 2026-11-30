@@ -5,13 +5,22 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock};
+use std::time::{Duration, Instant};
 
 use base64::Engine as _;
+use matrix_sdk_common::cross_process_lock::{
+    CrossProcessLock, CrossProcessLockConfig, CrossProcessLockGeneration, CrossProcessLockGuard,
+    CrossProcessLockState, TryLock,
+};
 use matrix_sdk_common::ruma::{
     OneTimeKeyAlgorithm, OwnedDeviceId, OwnedRoomId, OwnedTransactionId, OwnedUserId, UInt,
     api::client::sync::sync_events::DeviceLists, serde::Raw,
 };
+use matrix_sdk_common::sleep::sleep;
+use matrix_sdk_crypto::CryptoStoreError;
+use matrix_sdk_crypto::store::CryptoStore as _;
 use matrix_sdk_crypto::{
     DecryptionSettings, EncryptionSettings, EncryptionSyncChanges, OlmMachine, OlmMachineBuilder,
     TrustRequirement,
@@ -43,6 +52,78 @@ pub(crate) type MachineKey = (OwnedUserId, OwnedDeviceId);
 struct StoreIdentity {
     path: Option<PathBuf>,
     key_hash: Option<[u8; 32]>,
+    shared_as: Option<String>,
+}
+
+/// The store's own lease, as the lock of a store another process opens too.
+#[derive(Clone)]
+struct StoreLocker(SqliteCryptoStore);
+
+impl TryLock for StoreLocker {
+    type LockError = CryptoStoreError;
+
+    async fn try_lock(
+        &self,
+        lease_duration_ms: u32,
+        key: &str,
+        holder: &str,
+    ) -> Result<Option<CrossProcessLockGeneration>, CryptoStoreError> {
+        Ok(self
+            .0
+            .try_take_leased_lock(lease_duration_ms, key, holder)
+            .await?)
+    }
+}
+
+/// A store another process opens too (iOS: the app and its notification extension). Every call
+/// holds the lease; one that finds another holder had it since rebuilds the machine first,
+/// because that holder's writes made this machine's memory stale.
+struct Shared {
+    store: SqliteCryptoStore,
+    lock: CrossProcessLock<StoreLocker>,
+}
+
+const STORE_LOCK_KEY: &str = "trinity-crypto";
+/// How long a call waits for another holder, which keeps the lease for one call and loses it
+/// half a second after it stops renewing (suspended or killed).
+const LEASE_WAIT: Duration = Duration::from_secs(3);
+const LEASE_RETRY: Duration = Duration::from_millis(20);
+static OPENED: AtomicU64 = AtomicU64::new(0);
+
+impl Shared {
+    fn new(store: SqliteCryptoStore, holder: &str) -> Self {
+        // A name of its own for every open: the renewal task of a machine closed a moment ago
+        // gives up the lease of its name, which must not be the one this lock holds.
+        let holder = format!(
+            "{holder}-{}-{}",
+            std::process::id(),
+            OPENED.fetch_add(1, Ordering::Relaxed)
+        );
+        let lock = CrossProcessLock::new(
+            StoreLocker(store.clone()),
+            STORE_LOCK_KEY.to_owned(),
+            CrossProcessLockConfig::multi_process(holder),
+        );
+        Self { store, lock }
+    }
+
+    // Not upstream's `spin_lock`: after one timeout it stops waiting until a call finds the
+    // lease free.
+    async fn lease(&self) -> CallResult<CrossProcessLockState> {
+        let waited = Instant::now();
+        loop {
+            match self.lock.try_lock_once().await? {
+                Ok(state) => return Ok(state),
+                Err(_) if waited.elapsed() < LEASE_WAIT => sleep(LEASE_RETRY).await,
+                Err(_) => {
+                    return Err(CallError::new(
+                        "StoreBusy",
+                        "another process holds the store",
+                    ));
+                }
+            }
+        }
+    }
 }
 
 struct OpenMachine {
@@ -50,6 +131,30 @@ struct OpenMachine {
     store: StoreIdentity,
     /// Goes with the machine; `init` drops it too.
     rehydration: Rehydration,
+    shared: Option<Shared>,
+}
+
+impl OpenMachine {
+    /// The lease for one call, none for a store of this process alone.
+    async fn enter(
+        &mut self,
+        key: &MachineKey,
+        slot: &Slot,
+    ) -> CallResult<Option<CrossProcessLockGuard>> {
+        let Some(shared) = &self.shared else {
+            return Ok(None);
+        };
+        let state = shared.lease().await?;
+        if matches!(state, CrossProcessLockState::Dirty(_)) {
+            let machine = build(key, Some(shared.store.clone())).await?;
+            shared.lock.clear_dirty();
+            // Subscribing drops the watches too: they hold the old machine's objects.
+            events(slot).subscribe(&machine);
+            self.machine = machine;
+            self.rehydration = None;
+        }
+        Ok(Some(state.into_guard()))
+    }
 }
 
 /// A device's slot. The machine mutex is held for a whole call, so calls for one device
@@ -234,6 +339,7 @@ pub async fn dispatch(request: Request) -> CallResult {
     }
     let mut guard = DropOnPanic(lock_slot(&key, &slot).await, &slot);
     let open = guard.0.as_mut().ok_or_else(unknown_machine)?;
+    let _lease = open.enter(&key, &slot).await?;
     let mut found = verification::Found::default();
     let result = run(
         &open.machine,
@@ -416,6 +522,8 @@ async fn run(
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct InitParams {
     store_path: Option<PathBuf>,
+    /// This process's name as a holder of a store another process opens too.
+    shared_as: Option<String>,
 }
 
 const STORE_KEY_ERROR: &str = "storeKey must be 32 bytes, base64-encoded";
@@ -496,11 +604,21 @@ async fn init(key: MachineKey, mut raw: Value) -> CallResult {
             "storePath and storeKey go together: both for SQLite, neither for memory",
         ));
     }
+    if params
+        .shared_as
+        .as_ref()
+        .is_some_and(|holder| holder.is_empty() || params.store_path.is_none())
+    {
+        return Err(CallError::invalid(
+            "sharedAs is a name, and needs a SQLite store",
+        ));
+    }
     let identity = StoreIdentity {
         key_hash: store_key
             .as_ref()
             .map(|key| Sha256::digest(key.as_slice()).into()),
         path: params.store_path,
+        shared_as: params.shared_as,
     };
     loop {
         let slot = slot(&key).await;
@@ -524,15 +642,16 @@ async fn init(key: MachineKey, mut raw: Value) -> CallResult {
         {
             continue;
         }
-        let opened = open(&key, identity.path.as_deref(), store_key.as_deref()).await;
+        let opened = open(&key, &identity, store_key.as_deref()).await;
         return match opened {
-            Ok(machine) => {
+            Ok((machine, shared)) => {
                 events(&slot).subscribe(&machine);
                 let description = describe(&machine);
                 *guard = Some(OpenMachine {
                     machine,
                     store: identity,
                     rehydration: None,
+                    shared,
                 });
                 Ok(description)
             }
@@ -546,18 +665,30 @@ async fn init(key: MachineKey, mut raw: Value) -> CallResult {
 
 async fn open(
     key: &MachineKey,
-    path: Option<&std::path::Path>,
+    identity: &StoreIdentity,
     store_key: Option<&Vec<u8>>,
-) -> CallResult<OlmMachine> {
+) -> CallResult<(OlmMachine, Option<Shared>)> {
+    let (Some(path), Some(store_key)) = (&identity.path, store_key) else {
+        return Ok((build(key, None).await?, None));
+    };
+    let store = SqliteCryptoStore::open_with_key(path, Some(store_key))
+        .await
+        .map_err(|error| CallError::new("StoreError", error))?;
+    let Some(holder) = &identity.shared_as else {
+        return Ok((build(key, Some(store)).await?, None));
+    };
+    let shared = Shared::new(store.clone(), holder);
+    // Under the lease from the first read on: nothing the machine loads is older than it.
+    let _lease = shared.lease().await?.into_guard();
+    let machine = build(key, Some(store)).await?;
+    Ok((machine, Some(shared)))
+}
+
+async fn build(key: &MachineKey, store: Option<SqliteCryptoStore>) -> CallResult<OlmMachine> {
     let builder = OlmMachineBuilder::new(&key.0, &key.1);
-    let builder = match (path, store_key) {
-        (Some(path), Some(store_key)) => {
-            let store = SqliteCryptoStore::open_with_key(path, Some(store_key))
-                .await
-                .map_err(|error| CallError::new("StoreError", error))?;
-            builder.with_crypto_store(store)
-        }
-        _ => builder,
+    let builder = match store {
+        Some(store) => builder.with_crypto_store(store),
+        None => builder,
     };
     Ok(builder.build().await?)
 }

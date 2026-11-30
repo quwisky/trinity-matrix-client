@@ -766,3 +766,111 @@ fn the_c_abi_round_trips_and_rejects_null() {
         crate::trinity_crypto_free(response);
     }
 }
+
+mod shared {
+    use std::time::Duration;
+
+    use matrix_sdk_common::ruma::user_id;
+    use matrix_sdk_crypto::store::CryptoStore as _;
+    use matrix_sdk_sqlite::SqliteCryptoStore;
+    use serde_json::json;
+
+    use super::{invoke, ok, temp_store, unique_user};
+
+    /// The store as a second process holds it: its own connection, and the lease under `holder`
+    /// for `lease_ms`, taken once the machine's last lease has run out.
+    fn other_holder(dir: &std::path::Path, key_byte: u8, lease_ms: u32) -> SqliteCryptoStore {
+        crate::RUNTIME.block_on(async {
+            let store = SqliteCryptoStore::open_with_key(dir, Some(&[key_byte; 32]))
+                .await
+                .unwrap();
+            for _ in 0..200 {
+                let taken = store
+                    .try_take_leased_lock(lease_ms, "trinity-crypto", "nse")
+                    .await
+                    .unwrap();
+                if taken.is_some() {
+                    return store;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            panic!("the machine never let its lease go");
+        })
+    }
+
+    #[test]
+    fn a_shared_machine_reloads_what_another_holder_wrote() {
+        // The other holder's store needs the runtime when it is dropped too.
+        let _runtime = crate::RUNTIME.enter();
+        let user = unique_user("shared");
+        let (dir, key) = temp_store("shared", 7);
+        let params = json!({ "storePath": dir, "storeKey": key, "sharedAs": "app" });
+        ok(&user, "S", "init", params);
+        // Loads the machine's own copy of the list.
+        assert_eq!(ok(&user, "S", "trackedUsers", json!({})), json!([]));
+
+        let other = other_holder(&dir, 7, 1);
+        crate::RUNTIME.block_on(async {
+            other
+                .save_tracked_users(&[(user_id!("@elsewhere:localhost"), false)])
+                .await
+                .unwrap();
+        });
+
+        assert_eq!(
+            ok(&user, "S", "trackedUsers", json!({})),
+            json!(["@elsewhere:localhost"])
+        );
+    }
+
+    #[test]
+    fn a_call_answers_store_busy_while_another_holder_keeps_the_lease() {
+        // The other holder's store needs the runtime when it is dropped too.
+        let _runtime = crate::RUNTIME.enter();
+        let user = unique_user("busy");
+        let (dir, key) = temp_store("busy", 8);
+        let params = json!({ "storePath": dir, "storeKey": key, "sharedAs": "app" });
+        ok(&user, "B", "init", params.clone());
+
+        let other = other_holder(&dir, 8, 60_000);
+
+        let response = invoke(&user, "B", "trackedUsers", json!({}));
+        assert_eq!(response["error"]["code"], json!("StoreBusy"), "{response}");
+        // A call after that one waits again: the other holder is gone in a moment.
+        crate::RUNTIME.block_on(async {
+            other
+                .try_take_leased_lock(300, "trinity-crypto", "nse")
+                .await
+                .unwrap();
+        });
+        assert_eq!(ok(&user, "B", "trackedUsers", json!({})), json!([]));
+        // The open machine is still the one `init` answers with, under the same holder only.
+        ok(&user, "B", "init", params);
+        let renamed = json!({ "storePath": dir, "storeKey": key, "sharedAs": "nse" });
+        let response = invoke(&user, "B", "init", renamed);
+        assert_eq!(
+            response["error"]["code"],
+            json!("AlreadyOpen"),
+            "{response}"
+        );
+    }
+
+    #[test]
+    fn shared_as_needs_a_sqlite_store() {
+        let user = unique_user("sharedmemory");
+        let response = invoke(&user, "M", "init", json!({ "sharedAs": "app" }));
+        assert_eq!(
+            response["error"]["code"],
+            json!("InvalidRequest"),
+            "{response}"
+        );
+        let (dir, key) = temp_store("sharedunnamed", 9);
+        let unnamed = json!({ "storePath": dir, "storeKey": key, "sharedAs": "" });
+        let response = invoke(&user, "M", "init", unnamed);
+        assert_eq!(
+            response["error"]["code"],
+            json!("InvalidRequest"),
+            "{response}"
+        );
+    }
+}
