@@ -19,6 +19,7 @@ import type { HeldScan, HistoryScan, ScanState } from './history-scan';
 import { loadHistoryScan } from './load-history-scan';
 import { loadScannedHistoryStore } from './load-scanned-history-store';
 import type { ScannedHistoryStore } from './scanned-history.store';
+import { SEARCH_MEMORY_LOCKED } from './search-memory-locked.token';
 import {
   SEARCH_MEMORY_PREFERENCE,
   type SearchMemoryMode,
@@ -112,6 +113,7 @@ describe('ConversationSearchController older messages', () => {
     getCrypto: () => undefined,
     search,
   } as unknown as MatrixClient;
+  const locked = signal(false);
   const store = {
     take: vi.fn<ScannedHistoryStore['take']>(() => null),
     hold: vi.fn<ScannedHistoryStore['hold']>(),
@@ -172,8 +174,10 @@ describe('ConversationSearchController older messages', () => {
           },
         },
         { provide: FakeStoreToken, useValue: store },
+        { provide: SEARCH_MEMORY_LOCKED, useValue: locked.asReadonly() },
       ],
     });
+    locked.set(false);
   });
 
   it('is idle with no hits before a scan exists, and loads nothing on attach', () => {
@@ -338,6 +342,25 @@ describe('ConversationSearchController older messages', () => {
     await flush();
     expect(loadHistoryScan).toHaveBeenCalledTimes(2);
     expect(FakeScan.instances[0].start).toHaveBeenCalledOnce();
+  });
+
+  it('stops the scan when App lock locks and keeps what it read', async () => {
+    const service = setup();
+    service.attach(KEY, client);
+    service.startOlderSearch();
+    await flush();
+    const [scan] = FakeScan.instances;
+    scan.records.set([record({ eventId: '$1', body: 'kept' })]);
+    TestBed.tick();
+
+    locked.set(true);
+    TestBed.tick();
+
+    expect(scan.stop).toHaveBeenCalledOnce();
+    expect(service.searchOlder('kept')).toMatchObject({
+      state: 'stopped',
+      hits: [expect.objectContaining({ eventId: '$1' })],
+    });
   });
 
   it('stops the scan, and a stop while it loads keeps it from starting', async () => {

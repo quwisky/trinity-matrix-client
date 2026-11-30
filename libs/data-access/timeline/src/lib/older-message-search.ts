@@ -1,4 +1,10 @@
-import { ApplicationRef, inject, signal, untracked } from '@angular/core';
+import {
+  ApplicationRef,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
 import {
   INSTALLATION_PREFERENCE_CONTEXT,
   PreferenceStoreService,
@@ -9,6 +15,7 @@ import type { HeldScan, HistoryScan } from './history-scan';
 import { loadHistoryScan } from './load-history-scan';
 import { loadScannedHistoryStore } from './load-scanned-history-store';
 import type { ScannedHistoryStore } from './scanned-history.store';
+import { SEARCH_MEMORY_LOCKED } from './search-memory-locked.token';
 import { SEARCH_MEMORY_PREFERENCE } from './search-memory.preference';
 
 /**
@@ -39,6 +46,14 @@ export class OlderMessageScan {
   readonly scan = this.scanSignal.asReadonly();
   /** The state before a scan exists: `scanning` while its code loads after a start. */
   readonly waiting = this.waitingSignal.asReadonly();
+
+  constructor() {
+    // Optional: only the application provides it, and it reads App lock.
+    const locked = inject(SEARCH_MEMORY_LOCKED, { optional: true });
+    effect(() => {
+      if (locked?.()) untracked(() => this.stop());
+    });
+  }
 
   attach(key: ConversationKey, client: MatrixClient): void {
     if (
