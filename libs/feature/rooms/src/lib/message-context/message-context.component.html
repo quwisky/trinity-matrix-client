@@ -1,0 +1,84 @@
+<trn-side-panel
+  data-testid="message-context"
+  heading="Message in context"
+  [subtitle]="date()"
+  icon="message-square"
+  closeLabel="Back to search"
+  [focusClose]="true"
+  [scroll]="false"
+  [loading]="opening()"
+  loadingLabel="Loading message"
+  (closed)="goBack()"
+>
+  @if (failure(); as failure) {
+    <trn-side-panel-empty
+      icon="message-square"
+      [heading]="failureCopy[failure]"
+      body=""
+      data-testid="message-context-failure"
+    />
+    @if (failure === 'failed') {
+      <div class="message-context__retry">
+        <button
+          trnBtn
+          type="button"
+          variant="secondary"
+          presentation="outline"
+          size="sm"
+          (click)="retry()"
+        >
+          Try again
+        </button>
+      </div>
+    }
+  } @else if (opened()) {
+    <trn-message-list
+      [messages]="messages()"
+      [loadingOlder]="loadingOlder()"
+      [canLoadOlder]="canLoadOlder()"
+      [oldestEventId]="oldestId()"
+      [roomId]="roomId()"
+      [resetKey]="eventId()"
+      [accountId]="accountId()"
+      [readOnly]="true"
+      [canRedactOthers]="false"
+      [composerEnabled]="false"
+      [showTyping]="false"
+      [canThread]="false"
+      [canPin]="false"
+      [pinnedIds]="[]"
+      [firstUnreadId]="null"
+      [threadSummaries]="{}"
+      [jumpToId]="eventId()"
+      (loadOlder)="loadOlder()"
+    />
+  }
+
+  @if (opened()) {
+    <div class="message-context__footer" sidePanelFooter>
+      @if (canLoadNewer()) {
+        <button
+          trnBtn
+          type="button"
+          variant="secondary"
+          presentation="ghost"
+          size="sm"
+          [disabled]="loadingNewer()"
+          (click)="loadNewer()"
+        >
+          Load newer messages
+        </button>
+      }
+      <button
+        trnBtn
+        type="button"
+        variant="secondary"
+        presentation="outline"
+        size="sm"
+        (click)="openInRoom.emit(eventId())"
+      >
+        Open in room
+      </button>
+    </div>
+  }
+</trn-side-panel>

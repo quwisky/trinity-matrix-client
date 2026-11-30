@@ -118,6 +118,7 @@ const COMPONENT_STYLESHEET_LEDGER = [
   'libs/feature/rooms/src/lib/message-composer/composer-suggestions/composer-suggestions.component.scss',
   'libs/feature/rooms/src/lib/message-composer/composer-voice-bar/composer-voice-bar.component.scss',
   'libs/feature/rooms/src/lib/message-composer/message-composer.component.scss',
+  'libs/feature/rooms/src/lib/message-context/message-context.component.scss',
   'libs/feature/rooms/src/lib/message-list/drop-overlay/drop-overlay.component.scss',
   'libs/feature/rooms/src/lib/message-list/message-list.component.scss',
   'libs/feature/rooms/src/lib/message-list/timeline-divider/timeline-divider.component.scss',

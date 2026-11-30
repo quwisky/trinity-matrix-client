@@ -63,6 +63,8 @@ function reactorsHint(reaction: ReactionView): string {
 })
 export class MessageReactionsComponent {
   readonly reactions = input<readonly ReactionView[]>([]);
+  /** The pills show the counts but cannot toggle. */
+  readonly readOnly = input(false);
   readonly toggleReaction = output<string>();
   /** Show everyone who reacted (the trailing chip). */
   readonly showReactors = output<void>();

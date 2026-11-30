@@ -68,6 +68,7 @@ export interface RowCapsPolicy {
   readonly canAddToEmoji: (message: MessageView) => boolean;
   /** Whether a failed message can go back into this host's composer. */
   readonly canEditUnsent?: boolean;
+  readonly readOnly?: boolean;
 }
 
 /** Text the composer wrote and can take back; media, stickers and voice it cannot. */
@@ -99,7 +100,7 @@ export function buildRowCaps(
     canForward: isForwardableMessage(message),
     addToEmoji: !unsent && policy.canAddToEmoji(message),
     isOwn: message.isOwn,
-    readOnly: false,
+    readOnly: !!policy.readOnly,
     toComposer:
       !!policy.canEditUnsent &&
       message.isOwn &&

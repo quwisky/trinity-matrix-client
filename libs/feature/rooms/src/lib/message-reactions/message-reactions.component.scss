@@ -26,14 +26,18 @@
       color var(--trinity-duration-fast) var(--trinity-ease-standard);
 
     @media (hover: hover) {
-      &:hover {
+      &:hover:enabled {
         border-color: var(--trinity-border-strong);
         background: var(--trinity-state-hover-surface);
       }
     }
 
-    &:active {
+    &:active:enabled {
       background: var(--trinity-state-pressed-surface);
+    }
+
+    &:disabled {
+      cursor: default;
     }
 
     &:focus-visible {

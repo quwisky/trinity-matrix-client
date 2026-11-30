@@ -143,8 +143,8 @@
         @if (r.poll; as poll) {
           <trn-poll
             [poll]="poll"
-            [canEnd]="r.isOwn"
-            [pending]="!!r.status"
+            [canEnd]="r.isOwn && !caps().readOnly"
+            [pending]="!!r.status || caps().readOnly"
             (vote)="pollVote.emit({ pollId: poll.id, answerIds: $event })"
             (end)="pollEnd.emit(poll.id)"
           />
@@ -231,6 +231,7 @@
         @if (r.reactions.length) {
           <trn-message-reactions
             [reactions]="r.reactions"
+            [readOnly]="caps().readOnly"
             (toggleReaction)="action.emit({ type: 'react', key: $event })"
             (showReactors)="action.emit({ type: 'reactors' })"
           />
