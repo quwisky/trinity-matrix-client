@@ -674,7 +674,8 @@ export class ThreadsService {
         this.summariesRoom === room
           ? room.createThread(
               rootEventId,
-              // The client's mapper decrypts it and re-emits its decryption.
+              // The default mapper, not `preventReEmit`: the root joins the room's thread, whose
+              // views need its decryption re-emitted.
               client.getEventMapper()(raw),
               [],
               false,
