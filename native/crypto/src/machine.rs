@@ -3,6 +3,7 @@
 //! The calls are ported from matrix-sdk-crypto-wasm v18.9.0 `src/machine.rs` and
 //! `src/store.rs` (Apache-2.0, see `LICENSE-APACHE`); argument names are the WASM ones.
 
+use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -107,15 +108,20 @@ impl Shared {
         Self { store, lock }
     }
 
-    // Not upstream's `spin_lock`: after one timeout it stops waiting until a call finds the
-    // lease free.
+    // Not upstream's `spin_lock`: after one timeout in a batch, the batch's later calls stop
+    // waiting until one of them finds the lease free.
     async fn lease(&self) -> CallResult<CrossProcessLockState> {
         let waited = Instant::now();
+        let gave_up = BATCH_GAVE_UP.get() == Some(true);
         loop {
             match self.lock.try_lock_once().await? {
-                Ok(state) => return Ok(state),
-                Err(_) if waited.elapsed() < LEASE_WAIT => sleep(LEASE_RETRY).await,
+                Ok(state) => {
+                    BATCH_GAVE_UP.set(BATCH_GAVE_UP.get().map(|_| false));
+                    return Ok(state);
+                }
+                Err(_) if !gave_up && waited.elapsed() < LEASE_WAIT => sleep(LEASE_RETRY).await,
                 Err(_) => {
+                    BATCH_GAVE_UP.set(BATCH_GAVE_UP.get().map(|_| true));
                     return Err(CallError::new(
                         "StoreBusy",
                         "another process holds the store",
@@ -124,6 +130,21 @@ impl Shared {
             }
         }
     }
+}
+
+thread_local! {
+    /// Inside a batch (`Some`): whether a call of it timed out on the lease. Calls run on the
+    /// thread that blocks on them, one after another.
+    static BATCH_GAVE_UP: Cell<Option<bool>> = const { Cell::new(None) };
+}
+
+/// Runs a batch's calls: after one of them waited `LEASE_WAIT` in vain, the others do not wait
+/// again, so a held lease costs a batch 3 seconds and not 3 per call.
+pub(crate) fn in_batch<T>(run: impl FnOnce() -> T) -> T {
+    BATCH_GAVE_UP.set(Some(false));
+    let result = run();
+    BATCH_GAVE_UP.set(None);
+    result
 }
 
 /// The backup the caller last set, `None` for a disabled one. Upstream keeps it in memory only

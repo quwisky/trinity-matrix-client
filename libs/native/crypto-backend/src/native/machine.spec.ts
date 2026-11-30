@@ -8,6 +8,7 @@ import {
   NativeBridgeError,
   NativeCryptoError,
   type NativeCryptoOptions,
+  NativeMachineClosedError,
   NativeMachineLostError,
   type NativeRequest,
   type NativeResponse,
@@ -579,6 +580,32 @@ describe('a store another process holds', () => {
     await vi.advanceTimersByTimeAsync(10_000);
     expect(await encrypting).toBe('{"ciphertext":"x"}');
     expect(sent(crate.requests, 'encryptRoomEvent')).toBe(2);
+  });
+
+  it('stops sending a busy call again once the machine is lost or closed', async () => {
+    for (const end of ['lost', 'closed'] as const) {
+      const { machine, crate, lost } = await open();
+      vi.useFakeTimers();
+      crate.script['encryptRoomEvent'] = Array.from({ length: 20 }, () => busy);
+      const encrypting = machine
+        .encryptRoomEvent(room, 'm.room.message', '{}')
+        .catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(50);
+      if (end === 'lost') {
+        crate.dead = true;
+        void sync(machine);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(lost).toHaveBeenCalledTimes(1);
+      } else {
+        machine.close();
+      }
+      await vi.advanceTimersByTimeAsync(10_000);
+      vi.useRealTimers();
+      expect(await encrypting).toBeInstanceOf(
+        end === 'lost' ? NativeMachineLostError : NativeMachineClosedError,
+      );
+      expect(sent(crate.requests, 'encryptRoomEvent')).toBe(1);
+    }
   });
 
   it('retries a decryption the busy store failed once events may have been missed', async () => {

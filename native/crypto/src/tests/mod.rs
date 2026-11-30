@@ -774,7 +774,7 @@ mod shared {
     use matrix_sdk_crypto::store::CryptoStore as _;
     use matrix_sdk_crypto::store::types::BackupDecryptionKey;
     use matrix_sdk_sqlite::SqliteCryptoStore;
-    use serde_json::json;
+    use serde_json::{Value, json};
 
     use super::{invoke, ok, temp_store, unique_user};
 
@@ -898,6 +898,63 @@ mod shared {
 
         assert_eq!(ok(&user, "K", "isBackupEnabled", json!({})), json!(false));
         assert_eq!(ok(&user, "K", "backupRoomKeys", json!({})), json!(null));
+    }
+
+    #[test]
+    fn a_batch_stops_waiting_for_the_lease_after_one_call_timed_out() {
+        let _runtime = crate::RUNTIME.enter();
+        let user = unique_user("busybatch");
+        let (dir, key) = temp_store("busybatch", 13);
+        let params = json!({ "storePath": dir, "storeKey": key, "sharedAs": "app" });
+        ok(&user, "Q", "init", params);
+
+        let _other = other_holder(&dir, 13, 60_000);
+
+        let item =
+            json!({ "method": "trackedUsers", "userId": user, "deviceId": "Q", "params": {} });
+        let started = std::time::Instant::now();
+        let answers: Value =
+            serde_json::from_str(&crate::call_batch(&json!([item, item, item]).to_string()))
+                .unwrap();
+        for answer in answers.as_array().unwrap() {
+            assert_eq!(answer["error"]["code"], json!("StoreBusy"), "{answers}");
+        }
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "{:?}",
+            started.elapsed()
+        );
+        // A single call waits again: the timeout of a batch ends with it.
+        let started = std::time::Instant::now();
+        let response = invoke(&user, "Q", "trackedUsers", json!({}));
+        assert_eq!(response["error"]["code"], json!("StoreBusy"), "{response}");
+        assert!(started.elapsed() >= Duration::from_secs(3));
+    }
+
+    #[test]
+    fn the_rebuild_comes_before_the_events_of_the_call_that_rebuilt() {
+        let _runtime = crate::RUNTIME.enter();
+        let (_, bob) = super::backup::bob_with_a_room_key();
+        let exported = ok(&bob, "BOB", "exportRoomKeys", json!({}));
+        let user = unique_user("rebuildorder");
+        let (dir, key) = temp_store("rebuildorder", 14);
+        let params = json!({ "storePath": dir, "storeKey": key, "sharedAs": "app" });
+        ok(&user, "O", "init", params);
+        ok(&user, "O", "pollEvents", json!({}));
+
+        let _other = other_holder(&dir, 14, 1);
+
+        let imported = json!({ "exportedRoomKeys": exported });
+        ok(&user, "O", "importExportedRoomKeys", imported);
+        let polled = ok(&user, "O", "pollEvents", json!({}));
+        let types: Vec<&str> = polled["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|event| event["type"].as_str())
+            .collect();
+        assert_eq!(types.first(), Some(&"machineRebuilt"), "{polled}");
+        assert!(types.contains(&"roomKeysReceived"), "{polled}");
     }
 
     #[test]
