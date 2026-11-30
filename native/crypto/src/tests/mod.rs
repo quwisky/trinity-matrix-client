@@ -973,6 +973,54 @@ mod shared {
     }
 
     #[test]
+    fn a_host_batch_stops_waiting_for_the_lease_after_one_call_timed_out() {
+        let _runtime = crate::RUNTIME.enter();
+        let user = unique_user("hostbusybatch");
+        let (dir, _) = temp_store("hostbusybatch", 17);
+        let path = dir.to_str().unwrap().to_owned();
+        let store = crate::host::HostStore {
+            path: &path,
+            key: &[17; 32],
+            shared_as: Some("app"),
+        };
+        let run = |request: Value| -> Value {
+            let answer =
+                crate::host::call_for_machine(&user, "H", &request.to_string(), Some(&store));
+            serde_json::from_str(&answer).unwrap()
+        };
+        let init = run(json!({ "method": "init", "userId": user, "deviceId": "H", "params": {} }));
+        assert!(init.get("error").is_none(), "{init}");
+
+        let _other = other_holder(&dir, 17, 60_000);
+
+        let item =
+            json!({ "method": "trackedUsers", "userId": user, "deviceId": "H", "params": {} });
+        let started = std::time::Instant::now();
+        let answers = run(json!([item, item, item]));
+        for answer in answers.as_array().unwrap() {
+            assert_eq!(answer["error"]["code"], json!("StoreBusy"), "{answers}");
+        }
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "{:?}",
+            started.elapsed()
+        );
+    }
+
+    #[test]
+    fn a_rebuilt_machine_keeps_the_backup_upstream_restores_when_the_caller_set_none() {
+        let _runtime = crate::RUNTIME.enter();
+        let (user, dir) = shared_with_a_room_key("backupunset", 18);
+        let key = BackupDecryptionKey::new();
+        let saved = json!({ "decryptionKeyBase64": key.to_base64(), "version": "1" });
+        ok(&user, "K", "saveBackupDecryptionKey", saved);
+
+        let _other = other_holder(&dir, 18, 1);
+
+        assert_eq!(ok(&user, "K", "isBackupEnabled", json!({})), json!(true));
+    }
+
+    #[test]
     fn the_rebuild_comes_before_the_events_of_the_call_that_rebuilt() {
         let _runtime = crate::RUNTIME.enter();
         let (_, bob) = super::backup::bob_with_a_room_key();

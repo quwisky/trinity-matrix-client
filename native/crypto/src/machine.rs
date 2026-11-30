@@ -142,10 +142,15 @@ thread_local! {
 /// Runs a batch's calls: after one of them waited `LEASE_WAIT` in vain, the others do not wait
 /// again, so a held lease costs a batch 3 seconds and not 3 per call.
 pub(crate) fn in_batch<T>(run: impl FnOnce() -> T) -> T {
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            BATCH_GAVE_UP.set(None);
+        }
+    }
     BATCH_GAVE_UP.set(Some(false));
-    let result = run();
-    BATCH_GAVE_UP.set(None);
-    result
+    let _reset = Reset;
+    run()
 }
 
 /// The calls that wait for the lease even after another call of their batch gave up.
@@ -186,7 +191,11 @@ impl OpenMachine {
                 Some(Some(enabled)) => {
                     backup::enable_backup_v1(&machine, params(enabled.clone())?).await?;
                 }
-                Some(None) => machine.backup_machine().disable_backup().await?,
+                // Disabling resets every room key's backup flag: not again for nothing.
+                Some(None) if machine.backup_machine().enabled().await => {
+                    machine.backup_machine().disable_backup().await?;
+                }
+                Some(None) => {}
                 None => {}
             }
             // Only now: a failure above leaves the store dirty, so the next call rebuilds.
