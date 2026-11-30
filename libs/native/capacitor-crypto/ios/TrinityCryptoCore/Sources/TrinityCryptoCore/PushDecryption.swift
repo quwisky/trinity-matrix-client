@@ -42,21 +42,68 @@ public struct PushDecryption {
     /// no native library, no store for this device, no key for the store or for the event.
     /// Blocks the calling thread.
     public func read(userId: String, deviceId: String, roomId: String, eventJson: String) -> Reading {
-        guard let nativeCall, let request = Self.request(userId, deviceId, roomId, eventJson) else {
-            return .nothing
-        }
+        guard let request = Self.request(userId, deviceId, roomId, eventJson),
+              let response = answers(userId, deviceId, request)
+        else { return .nothing }
+        return Self.reading(response)
+    }
+
+    /// Gives the machine to-device events a sync returned (`toDeviceEvents`: the JSON array as
+    /// text; `oneTimeKeyCounts`: the sync's `device_one_time_keys_count` object as text). True
+    /// when it took them. Sends nothing. Same rules as `read`: only an existing store.
+    public func receiveToDevice(
+        userId: String, deviceId: String, toDeviceEvents: String, oneTimeKeyCounts: String
+    ) -> Bool {
+        guard let counts = (try? JSONSerialization.jsonObject(with: Data(oneTimeKeyCounts.utf8))) as? [String: Any]
+        else { return false }
+        // The events stay text, as the crate takes them: nothing here reads a to-device message.
+        let params: [String: Any] = [
+            "toDeviceEvents": toDeviceEvents,
+            "changedDevices": ["changed": [String](), "left": [String]()],
+            "oneTimeKeysCounts": counts,
+        ]
+        let batch = Self.opening(userId, deviceId)
+            + [Self.call("receiveSyncChanges", userId, deviceId, params)]
+        guard let request = Self.text(batch), let response = answers(userId, deviceId, request),
+              let taken = (try? JSONSerialization.jsonObject(with: Data(response.utf8))) as? [[String: Any]],
+              taken.count >= 3
+        else { return false }
+        return !taken.prefix(3).contains { $0["error"] != nil }
+    }
+
+    /// The crate's answers to the batch `request`, or nil: the rules both entry points share.
+    private func answers(_ userId: String, _ deviceId: String, _ request: String) -> String? {
+        guard let nativeCall else { return nil }
         let directory = CryptoStores.directory(root, userId, deviceId)
-        guard var key = storeKeys.existing(directory) else { return .nothing }
+        guard var key = storeKeys.existing(directory) else { return nil }
         defer { StoreKeys.zero(&key) }
-        let answers = key.withUnsafeBufferPointer {
+        return key.withUnsafeBufferPointer {
             nativeCall(userId, deviceId, request, directory.path, $0)
         }
-        return Self.reading(answers)
+    }
+
+    private static func call(
+        _ method: String, _ userId: String, _ deviceId: String, _ params: [String: Any]
+    ) -> [String: Any] {
+        ["method": method, "userId": userId, "deviceId": deviceId, "params": params]
+    }
+
+    private static func text(_ batch: [[String: Any]]) -> String? {
+        guard let data = try? JSONSerialization.data(withJSONObject: batch) else { return nil }
+        return String(data: data, encoding: .utf8)
     }
 
     /// `init` first: the machine may not be open. Then no room key requests, which
     /// matrix-js-sdk switches off after its own `init`: a key this device lacks must not be
-    /// asked of the others. Then the event, and its sender's identity, which decides what an
+    /// asked of the others.
+    private static func opening(_ userId: String, _ deviceId: String) -> [[String: Any]] {
+        [
+            ["method": "init", "userId": userId, "deviceId": deviceId],
+            call("roomKeyRequestsEnabled", userId, deviceId, ["enabled": false]),
+        ]
+    }
+
+    /// After ``opening(_:_:)``: the event, then its sender's identity, which decides what an
     /// unsigned device means (``reading(_:)``). Nil for an event without a sender.
     private static func request(
         _ userId: String, _ deviceId: String, _ roomId: String, _ eventJson: String
@@ -64,22 +111,15 @@ public struct PushDecryption {
         guard let event = (try? JSONSerialization.jsonObject(with: Data(eventJson.utf8))) as? [String: Any],
               let sender = event["sender"] as? String
         else { return nil }
-        func call(_ method: String, _ params: [String: Any]) -> [String: Any] {
-            ["method": method, "userId": userId, "deviceId": deviceId, "params": params]
-        }
         let decrypt: [String: Any] = [
             "event": eventJson,
             "roomId": roomId,
             "decryptionSettings": ["sender_device_trust_requirement": 0],
         ]
-        let batch: [[String: Any]] = [
-            ["method": "init", "userId": userId, "deviceId": deviceId],
-            call("roomKeyRequestsEnabled", ["enabled": false]),
-            call("decryptRoomEvent", decrypt),
-            call("getIdentity", ["userId": sender]),
-        ]
-        guard let data = try? JSONSerialization.data(withJSONObject: batch) else { return nil }
-        return String(data: data, encoding: .utf8)
+        return text(opening(userId, deviceId) + [
+            call("decryptRoomEvent", userId, deviceId, decrypt),
+            call("getIdentity", userId, deviceId, ["userId": sender]),
+        ])
     }
 
     /// The decrypted event, when no answer of the batch is an error and its shield allows it.

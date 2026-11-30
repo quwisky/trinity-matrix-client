@@ -56,8 +56,7 @@ private final class FakeNative {
 }
 
 /// Android's PushDecryptionTest, without what iOS has no part in: the app's machine queue (the
-/// extension is a process of its own), a timeout (the crate bounds the wait for the lease) and
-/// to-device messages.
+/// extension is a process of its own) and a timeout (the crate bounds the wait for the lease).
 final class PushDecryptionTests: StoreTestCase {
     private let keychain = FakeKeychain()
     private lazy var keys = StoreKeys(keychain: keychain, disk: TestDisk())
@@ -135,6 +134,39 @@ final class PushDecryptionTests: StoreTestCase {
         // The crate's spelling (settings.rs), untrusted as matrix-js-sdk uses for the timeline.
         XCTAssertEqual(params["decryptionSettings"] as? [String: Int], ["sender_device_trust_requirement": 0])
         XCTAssertEqual(batch[3]["params"] as? [String: String], ["userId": "@carol:example.org"])
+    }
+
+    private func receive(_ events: String = #"[{"type":"m.room.encrypted"}]"#, counts: String = #"{"signed_curve25519":50}"#) -> Bool {
+        PushDecryption(storeKeys: keys, root: root, nativeCall: crate.call)
+            .receiveToDevice(userId: user, deviceId: device, toDeviceEvents: events, oneTimeKeyCounts: counts)
+    }
+
+    func testGivesTheMachineToDeviceMessagesAsTextAndSendsNothing() throws {
+        try appStore()
+        crate.answer = json([["result": [String: Any]()], ["result": false], ["result": [String: Any]()]])
+
+        XCTAssertTrue(receive())
+
+        let batch = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(crate.requests[0].utf8)) as? [[String: Any]])
+        XCTAssertEqual(
+            batch.map { $0["method"] as? String }, ["init", "roomKeyRequestsEnabled", "receiveSyncChanges"])
+        let params = try XCTUnwrap(batch[2]["params"] as? [String: Any])
+        XCTAssertEqual(params["toDeviceEvents"] as? String, #"[{"type":"m.room.encrypted"}]"#)
+        XCTAssertEqual(params["oneTimeKeysCounts"] as? [String: Int], ["signed_curve25519": 50])
+        XCTAssertEqual(params["changedDevices"] as? [String: [String]], ["changed": [], "left": []])
+    }
+
+    func testToDeviceMessagesAreNotTakenWithoutAStoreOrWhenTheCrateFails() throws {
+        XCTAssertFalse(receive())
+        XCTAssertTrue(crate.requests.isEmpty, "native never called")
+
+        try appStore()
+        crate.answer = json([["result": [String: Any]()], ["result": false], failed])
+        XCTAssertFalse(receive())
+        crate.answer = "not JSON"
+        XCTAssertFalse(receive())
+        XCTAssertFalse(receive(counts: "not JSON"))
+        XCTAssertFalse(receive(counts: "[]"))
     }
 
     func testARedShieldGivesNothing() throws {

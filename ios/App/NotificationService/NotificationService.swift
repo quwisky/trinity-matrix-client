@@ -6,7 +6,8 @@ import UserNotifications
 /// Rewrites Trinity's device-render pushes (`mutable-content: 1`) with the room name, the
 /// sender and the message text, read through the push handoff store the app keeps, refreshing an
 /// OAuth account's token when it has expired or is rejected. An encrypted message shows its text
-/// when the account's native crypto store already holds its key. It edits a copy of the delivered
+/// when the account's native crypto store holds its key, or gets it from the to-device messages
+/// one sync returns. It edits a copy of the delivered
 /// content, so the gateway's badge and `trinity_user_id` (which `PushHandoff.clearRoom` matches
 /// on) stay. Each request has its own delivery, since iOS may hand one instance overlapping
 /// requests. Logs nothing.
@@ -70,5 +71,11 @@ private struct StoredKeys: PushDecryptor {
         let reading = await Self.reader.read(
             userId: accountId, deviceId: deviceId, roomId: roomId, eventJson: eventJson)
         return PushReading(event: reading.event, missingKey: reading.missingKey)
+    }
+
+    func receive(accountId: String, deviceId: String, pending: PendingToDevice) async -> Bool {
+        await Self.reader.receive(
+            userId: accountId, deviceId: deviceId, toDeviceEvents: pending.events,
+            oneTimeKeyCounts: pending.oneTimeKeyCounts)
     }
 }

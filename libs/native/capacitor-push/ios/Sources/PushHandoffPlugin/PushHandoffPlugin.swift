@@ -471,6 +471,11 @@ private struct ProbeDecryptor: PushDecryptor {
             userId: accountId, deviceId: deviceId, roomId: roomId, eventJson: eventJson)
         return PushReading(event: reading.event, missingKey: reading.missingKey)
     }
+
+    /// The probe runs inside the app, whose client must be the one to read a to-device message.
+    func receive(accountId: String, deviceId: String, pending: PendingToDevice) async -> Bool {
+        false
+    }
 }
 
 /// What the render probe answers, after the same presentation step as the extension.

@@ -4,9 +4,10 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 // The iOS notification extension sends nothing but reads: an `event_id_only` push, one event
-// fetched with the account's token, no /sync, no keys, no to-device. It decrypts that event with
-// the keys the account's native crypto store already holds, through TrinityCryptoHost (the crate's
-// only caller) and TrinityCryptoCore, the one code it links beyond TrinityPush. See
+// fetched with the account's token, no keys, no sent to-device, and one fixed /sync without
+// `since` for the device's pending to-device messages. It decrypts that event with the keys the
+// account's native crypto store holds, through TrinityCryptoHost (the crate's only caller) and
+// TrinityCryptoCore, the one code it links beyond TrinityPush. See
 // docs-internal/maintenance/push-notifications.md.
 // iOS only: Android's renderer decrypts on the app's crypto machine, and nothing here scans it.
 
@@ -50,6 +51,16 @@ const files = [
 
 /** The one Matrix path prefix the extension builds on: the event, member and name reads. */
 const allowedMatrixPath = '/_matrix/client/v3/rooms/';
+
+/**
+ * The one sync: no `since`, so it acknowledges nothing; no long poll; no presence; and a filter
+ * that leaves only to-device messages and the key counts. Any other spelling is refused.
+ */
+const allowedSync =
+  '/_matrix/client/v3/sync?timeout=0&set_presence=offline&filter=' +
+  encodeURIComponent(
+    '{"room":{"rooms":[]},"presence":{"types":[]},"account_data":{"types":[]}}',
+  );
 
 /** Path segments of the endpoints that move crypto, sync or to-device state. */
 const forbiddenSegments = new Set([
@@ -106,6 +117,9 @@ function sourceViolations(source, allowed = allowedImports) {
     if (!allowed.has(module)) found.push(`import ${module}`);
   }
   for (const text of literals) {
+    // No literal names the parameter that would acknowledge: none can be joined to the sync.
+    if (/since/i.test(text)) found.push('since');
+    if (text === allowedSync) continue;
     if (
       text.includes('_matrix') &&
       !text.trim().startsWith(allowedMatrixPath)
@@ -225,7 +239,7 @@ describe('notification extension boundary', () => {
   });
 
   it.each(files)(
-    '%s imports only its own modules and reaches no sync, keys or to-device endpoint',
+    '%s imports only its own modules and reaches no keys, to-device or other sync endpoint',
     (file, allowed) => {
       expect(sourceViolations(readFileSync(file, 'utf8'), allowed)).toEqual([]);
     },
@@ -249,6 +263,16 @@ describe('notification extension boundary', () => {
         readFileSync(join(packageRoot, 'Package.swift'), 'utf8'),
       ),
     ).toEqual([]);
+  });
+
+  it('allows the one sync that acknowledges nothing, in exactly its spelling', () => {
+    expect(sourceViolations(`let path = "${allowedSync}"`)).toEqual([]);
+    expect(sourceViolations(`let path = "${allowedSync}&since=s1"`)).toContain(
+      'segment sync',
+    );
+    expect(
+      sourceViolations('let path = Self.syncPath + "&since=" + token'),
+    ).toEqual(['since']);
   });
 
   it.each([
