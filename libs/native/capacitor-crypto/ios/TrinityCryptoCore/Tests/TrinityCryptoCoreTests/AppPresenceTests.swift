@@ -51,6 +51,19 @@ final class AppPresenceTests: XCTestCase {
         XCTAssertTrue(presence().isPresent)
     }
 
+    func testTheAppIsRunningForTheWindowAfterItsLastCallInTheBackgroundToo() {
+        let app = presence()
+        XCTAssertFalse(presence().isRunning)
+
+        app.clear()
+        app.mark()
+
+        XCTAssertFalse(presence().isPresent)
+        XCTAssertTrue(presence().isRunning)
+        time += AppPresence.window
+        XCTAssertFalse(presence().isRunning)
+    }
+
     func testCallsCloseTogetherWriteTheMarkOnce() throws {
         let app = presence()
         let file = app.file

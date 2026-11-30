@@ -11,9 +11,14 @@ public enum PushResolution: Equatable {
 /// the expired-token text when an expired token could not be refreshed. Any other failed read
 /// shows "New message". Worst case 5 s + 8 s + 3 s grace + 1 s retake + 5 s = 22 s, and a refresh
 /// that starts late gets only what is left before ``TokenBudgets/serviceRefreshEnd``. Reading an
-/// encrypted event on the account's crypto device comes on top and has no budget here. The
-/// extension's fallback still covers running out of its roughly 30 s.
+/// encrypted event on the account's crypto device comes on top and has no budget here; the sync
+/// for a missing key runs inside the reads' 5 s. The extension's fallback still covers running
+/// out of its roughly 30 s.
 public struct PushContentResolver {
+    /// A to-device catch-up starts only with this much of the reads' budget left.
+    static let catchUpFloor: TimeInterval = 2
+
+
     private let store: HandoffReading
     private let api: MatrixPushAPI
     private let tokens: PushTokenRefreshing?
@@ -86,7 +91,7 @@ public struct PushContentResolver {
         if let sender = event?["sender"] as? String {
             senderName = await api.memberDisplayName(account: account, roomId: payload.roomId, userId: sender, deadline: deadline)
         }
-        let readable = await decrypted(event, account, payload)
+        let readable = await decrypted(event, account, payload, deadline)
         let rendered = PushRenderRules.render(
             event: readable ?? event,
             storedRoom: storedRoom,
@@ -100,7 +105,7 @@ public struct PushContentResolver {
     /// `event` with the type and content its sender encrypted, when the account's crypto
     /// device can read it; nil otherwise, and under Always hide, which shows no text.
     private func decrypted(
-        _ event: [String: Any]?, _ account: HandoffAccount, _ payload: PushPayload
+        _ event: [String: Any]?, _ account: HandoffAccount, _ payload: PushPayload, _ deadline: Date
     ) async -> [String: Any]? {
         guard let decryptor, let event, (event["type"] as? String) == "m.room.encrypted",
               let deviceId = account.cryptoDeviceId,
@@ -108,9 +113,19 @@ public struct PushContentResolver {
               JSONSerialization.isValidJSONObject(event),
               let json = try? JSONSerialization.data(withJSONObject: event)
         else { return nil }
-        let reading = await decryptor.read(
-            accountId: payload.accountId, deviceId: deviceId, roomId: payload.roomId,
-            eventJson: String(decoding: json, as: UTF8.self))
+        let eventJson = String(decoding: json, as: UTF8.self)
+        func read() async -> PushReading {
+            await decryptor.read(
+                accountId: payload.accountId, deviceId: deviceId, roomId: payload.roomId, eventJson: eventJson)
+        }
+        var reading = await read()
+        // Once per push, and not with too little time left to fetch the messages.
+        if reading.missingKey, deadline.timeIntervalSince(Date()) >= Self.catchUpFloor,
+           let pending = await api.pendingToDevice(account: account, deadline: deadline),
+           pending.events != "[]",
+           await decryptor.receive(accountId: payload.accountId, deviceId: deviceId, pending: pending) {
+            reading = await read()
+        }
         guard let text = reading.event,
               let clear = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any]
         else { return nil }

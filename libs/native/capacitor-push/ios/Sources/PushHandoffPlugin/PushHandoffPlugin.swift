@@ -471,6 +471,12 @@ private struct ProbeDecryptor: PushDecryptor {
             userId: accountId, deviceId: deviceId, roomId: roomId, eventJson: eventJson)
         return PushReading(event: reading.event, missingKey: reading.missingKey)
     }
+
+    func receive(accountId: String, deviceId: String, pending: PendingToDevice) async -> Bool {
+        await Self.reader.receive(
+            userId: accountId, deviceId: deviceId, toDeviceEvents: pending.events,
+            oneTimeKeyCounts: pending.oneTimeKeyCounts)
+    }
 }
 
 /// What the render probe answers, after the same presentation step as the extension.

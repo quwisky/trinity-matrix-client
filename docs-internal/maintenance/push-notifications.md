@@ -245,8 +245,9 @@ out-of-repo setup and the device checks, and #1211 (part B) the checks for OAuth
 
 **The iOS extension sends nothing but reads.** The iOS `NotificationService` extension and the
 `TrinityPush` package it links fetch one `event_id_only` event (and the room's name and sender's
-member state) with the account's token. They never call `/sync`, `/keys/` or `sendToDevice`. The
-sync store and the to-device stream stay with the app's single `MatrixClient`. An account on WASM
+member state) with the account's token. They never call `/keys/` or `sendToDevice`, and `/sync`
+only as the one fixed request of the catch-up below. The sync store and the to-device stream stay
+with the app's single `MatrixClient`. An account on WASM
 crypto keeps its crypto store in the WebView's IndexedDB, which the extension cannot reach. An
 account on native crypto keeps it in the App Group container with the store's key in the shared
 keychain group, and for an `m.room.encrypted` event of such an account the extension opens that
@@ -256,8 +257,12 @@ Keychain holds, room key requests switched off, no text for a red shield, nothin
 hide, and neither the key nor the text in a log or an error. `PushDecryption` in
 `TrinityCryptoCore` holds those rules and `TrinityCryptoHost` calls the crate; the
 [native crypto guide](../../apps/docs-developers/src/content/docs/platforms/native-crypto.md)
-describes both. The extension has no to-device catch-up: a message whose room key arrived after
-the app last ran shows "Encrypted message" until the app has synced. So does every message of an
+describes both. For an event whose key the store lacks the extension runs Android's to-device
+catch-up (below) once: the same `/sync` without `since`, an answer of 1 MB at most, and the
+messages given to the machine unless the app made a crate call in the last minute (its
+`crypto-app-running` mark), because iOS has no foreground service to keep a call's media keys
+from the push. A message whose key arrives in the minute after the app was suspended therefore
+shows "Encrypted message" until the app has synced. So does every message of an
 account on WASM crypto, a build without the crate, and a read that waited 3 s for the app to give
 up the store's lease. The state the two processes share and both write is an OAuth account's
 token vault record and its lease, and now the crypto store: a read writes the lease and whatever
@@ -268,7 +273,8 @@ fails if the extension or `TrinityPush` imports anything beyond Foundation, Secu
 system modules, each other and the crate, if the extension links a package other than
 `TrinityPush` and `TrinityCryptoHost`, if `TrinityPush` gains a package dependency or linker
 settings, if the extension target's build phases (by type) or `OTHER_LDFLAGS` link anything else,
-or if any of the four reaches `/sync`, `/keys/`, `/room_keys/` or `sendToDevice`; comments are not
+or if any of the four reaches `/keys/`, `/room_keys/`, `sendToDevice` or a `/sync` other than the
+catch-up's exact string; comments are not
 scanned. It scans Swift only: nothing scans the Android renderer or the crate.
 
 **Android decrypts on the account's machine.** Android's renderer is
@@ -535,8 +541,7 @@ when they need one, through the native refresher the app uses, and the table bel
 each answer shows. A message that arrived unencrypted shows "New message" unless the store holds
 its room as not encrypted: a room missing from the store, or stored without the flag, counts as
 encrypted. An `m.room.encrypted` event shows "Encrypted message" unless the account's machine decrypted
-it: on Android at once or after the one to-device catch-up, on iOS only with a key the store
-already held (the cases
+it, at once or after the one to-device catch-up (the cases
 that stay "Encrypted message" are listed under "Render pushes on the device"). The renderer then shows the decrypted type and
 content by the rules for an unencrypted room, whatever the room's stored flag, with the sender
 of the outer event, the one the homeserver named. Only an event the machine decrypted counts:
@@ -679,6 +684,10 @@ Nothing here has run on a device or against matrix.org; the suites above use loc
   the rules and the crate, not the extension: `NotificationService.swift`, the extension's link
   of the crate, the second holder `nse` and the lease between two processes are compiled by CI
   and run by nothing.
+  iOS's catch-up has unit tests only, the Swift twins of the Android ones in the next item
+  (`PushContentResolverTests`, `URLSessionMatrixPushAPITests`, `PushDecryptionTests`), and
+  `AppPresenceTests` for the running mark. No installed-app case: the probe needs a running app,
+  whose own sync has the key first.
 - The to-device catch-up has its own Android unit tests. `PushResolverTest`: a missing key is
   caught up and the event read; an event read the first time, and another failure, ask for no
   to-device messages; nothing pending means no second read; a failed `/sync` read or a batch the
