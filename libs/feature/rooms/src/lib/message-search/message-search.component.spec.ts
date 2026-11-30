@@ -30,6 +30,7 @@ function hit(over: Partial<MessageHit> = {}): MessageHit {
     ts: 1000,
     snippet: 'hello world',
     shield: null,
+    threadRootId: null,
     ...over,
   };
 }
@@ -51,7 +52,6 @@ describe('MessageSearchComponent', () => {
   let dismissals: number;
   let searchLoadedMessages: Mock;
   let searchServerMessages: Mock;
-  let loadMoreHistory: Mock;
   let rawEvent: Mock;
 
   async function build(
@@ -100,7 +100,6 @@ describe('MessageSearchComponent', () => {
             search: {
               searchLoaded: searchLoadedMessages,
               searchServer: searchServerMessages,
-              loadOlder: loadMoreHistory,
             },
           }),
         },
@@ -121,7 +120,6 @@ describe('MessageSearchComponent', () => {
     searchServerMessages = vi.fn(() =>
       of<ServerMessageSearch>({ hits: [], count: 0, nextBatch: null }),
     );
-    loadMoreHistory = vi.fn(() => of(0));
     rawEvent = vi.fn(() => ({}));
   });
 
@@ -275,7 +273,6 @@ describe('MessageSearchComponent', () => {
     expect(note?.textContent?.toLowerCase()).toContain('loaded');
     // The full-history server search is never offered for an encrypted room.
     expect(container.querySelector('[data-testid="search-server"]')).toBeNull();
-    expect(container.querySelector('[data-testid="load-older"]')).toBeTruthy();
   });
 
   it('offers the server search for an unencrypted room with a query', async () => {
@@ -433,17 +430,6 @@ describe('MessageSearchComponent', () => {
 
     expect(dismissals).toBe(1);
     expect(selected).toEqual([]);
-  });
-
-  it('"load older messages" pages in history via the service', async () => {
-    loadMoreHistory.mockReturnValue(of(40));
-    const { c } = await build(
-      loaded({ encrypted: true, serverAvailable: false }),
-    );
-
-    c.loadOlderHistory();
-
-    expect(loadMoreHistory).toHaveBeenCalledWith();
   });
 
   it('runs the server search and shows its paged results', async () => {

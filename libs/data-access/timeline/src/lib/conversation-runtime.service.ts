@@ -743,6 +743,13 @@ export class ConversationRuntime {
       serverAvailable: false,
     } as const;
     const emptyServer = { hits: [], count: 0, nextBatch: null } as const;
+    const emptyOlder = {
+      state: 'idle',
+      reachedTs: null,
+      scanned: 0,
+      unreadable: 0,
+      hits: [],
+    } as const;
     return {
       searchLoaded: (query, sender) =>
         focused()?.search.searchLoaded(query, sender) ?? emptyLoaded,
@@ -752,8 +759,10 @@ export class ConversationRuntime {
             focused()?.search.searchServer(term, nextBatch, filter) ??
             of(emptyServer),
         ),
-      loadOlder: (count) =>
-        defer(() => focused()?.search.loadOlder(count) ?? of(0)),
+      searchOlder: (query, sender) =>
+        focused()?.search.searchOlder(query, sender) ?? emptyOlder,
+      startOlderSearch: () => focused()?.search.startOlderSearch(),
+      stopOlderSearch: () => focused()?.search.stopOlderSearch(),
     };
   }
 

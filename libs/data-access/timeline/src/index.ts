@@ -70,6 +70,7 @@ export * from './lib/privacy-preferences';
 export * from './lib/search-memory.preference';
 export { SEARCH_MEMORY_LOCKED } from './lib/search-memory-locked.token';
 export type { ScannedHistoryStore } from './lib/scanned-history.store';
+export type { ScanState } from './lib/history-scan';
 export { loadScannedHistoryStore } from './lib/load-scanned-history-store';
 export * from './lib/appearance-preferences';
 export * from './lib/timeline-avatar-presence.preference';

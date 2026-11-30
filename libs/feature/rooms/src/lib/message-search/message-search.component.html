@@ -83,22 +83,6 @@
         <trn-icon trnBannerIcon name="lock" />
         Encrypted room — searching the {{ scanned() }} loaded
         {{ scanned() === 1 ? 'message' : 'messages' }} only.
-        <span trnBannerActions>
-          <button
-            trnBtn
-            variant="secondary"
-            presentation="outline"
-            size="sm"
-            [disabled]="loadingHistory()"
-            (click)="loadOlderHistory()"
-            data-testid="load-older"
-          >
-            @if (loadingHistory()) {
-              <trn-spinner />
-            }
-            Load older messages
-          </button>
-        </span>
       </trn-banner>
     } @else if (query().trim() && !server.error()) {
       @if (serverMode()) {

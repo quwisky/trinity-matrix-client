@@ -28,7 +28,6 @@ import {
 } from '@trinity/data-access/timeline';
 import { RoomMembersService } from '@trinity/data-access/room-administration';
 import { initialOf, startOfNextLocalDay } from '@trinity/util/matrix';
-import { runWithBusy } from '@trinity/util/ui';
 import { BannerComponent } from '@trinity/components/generic-content';
 import { AvatarComponent } from '@trinity/components/generic-content';
 import { TrnButton } from '@trinity/components/controls';
@@ -229,8 +228,6 @@ export class MessageSearchComponent {
   readonly serverNextBatch = this.server.nextBatch;
   readonly serverCount = this.server.count;
   readonly searching = this.server.searching;
-  readonly loadingHistory = signal(false);
-  private readonly historyError = signal<string | null>(null);
 
   /** The From picker is open under the chips. */
   protected readonly pickingSender = signal(false);
@@ -341,14 +338,6 @@ export class MessageSearchComponent {
 
   loadMoreServer(): void {
     this.server.more();
-  }
-
-  loadOlderHistory(): void {
-    runWithBusy(this.search.loadOlder(), {
-      busy: this.loadingHistory,
-      error: this.historyError,
-      destroyRef: this.destroyRef,
-    }).subscribe();
   }
 
   select(hit: MessageHit, row?: HTMLElement): void {
