@@ -54,9 +54,17 @@ export function nativeCryptoHost(): Promise<NativeCryptoHost | null> {
     : Promise.resolve(null));
 }
 
-/** {@link NativeCryptoHost.deleteStore} where crypto is native; best-effort, never rejects. */
-export function deleteNativeCryptoStore(machine: Machine): Promise<void> {
+/**
+ * {@link NativeCryptoHost.deleteStore} where crypto is native. Resolves `failed` when that
+ * failed; never rejects.
+ */
+export function deleteNativeCryptoStore(
+  machine: Machine,
+): Promise<'deleted' | 'failed'> {
   return nativeCryptoHost()
     .then((host) => host?.deleteStore(machine))
-    .catch(() => undefined);
+    .then(
+      () => 'deleted' as const,
+      () => 'failed' as const,
+    );
 }

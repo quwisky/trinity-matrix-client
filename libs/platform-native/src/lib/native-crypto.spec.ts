@@ -42,10 +42,10 @@ describe('native crypto host', () => {
   it('deletes a store as a no-op where crypto is not native, never rejecting', async () => {
     await expect(
       deleteNativeCryptoStore({ userId: '@a:hs', deviceId: 'D' }),
-    ).resolves.toBeUndefined();
+    ).resolves.toBe('deleted');
   });
 
-  it('deletes a store best-effort where crypto is native', async () => {
+  it('reports a store it could not delete where crypto is native, never rejecting', async () => {
     vi.resetModules();
     vi.doMock('@capacitor/core', () => ({
       Capacitor: { isNativePlatform: () => true },
@@ -59,7 +59,7 @@ describe('native crypto host', () => {
     const fresh = await import('./native-crypto');
     await expect(
       fresh.deleteNativeCryptoStore({ userId: '@a:hs', deviceId: 'D' }),
-    ).resolves.toBeUndefined();
+    ).resolves.toBe('failed');
     expect(deleteStore).toHaveBeenCalledWith({
       userId: '@a:hs',
       deviceId: 'D',

@@ -771,12 +771,20 @@ export class MatrixClientService {
     });
   }
 
-  /** Sign one account out: stop it + wipe its stores; repoint active if needed. */
+  /**
+   * Sign one account out: stop it + wipe its stores; repoint active if needed. Errors, once
+   * the account is removed, when its native crypto store could not be deleted.
+   */
   remove(userId: string): Observable<void> {
-    return defer(() => {
-      this.removeInternal(userId, true);
-      return of(void 0);
-    });
+    return defer(() => this.removeInternal(userId, true)).pipe(
+      map((native) => {
+        if (native === 'failed') {
+          throw new Error(
+            'The native crypto store could not be deleted; the next start sweeps it.',
+          );
+        }
+      }),
+    );
   }
 
   /**
@@ -1532,9 +1540,13 @@ export class MatrixClientService {
 
   /**
    * Remove one account: stop it, drop it from the map, repoint active if it was
-   * active, and either wipe (logout) or just close (switch-away) its stores.
+   * active, and either wipe (logout) or just close (switch-away) its stores. Resolves with
+   * the native crypto store's deletion, which the rest of the wipe does not wait for.
    */
-  private removeInternal(userId: string, wipe: boolean): void {
+  private removeInternal(
+    userId: string,
+    wipe: boolean,
+  ): ReturnType<typeof deleteNativeCryptoStore> {
     this.clearSoftLoggedOut(userId);
     if (wipe) {
       this.logoutHolds.delete(userId);
@@ -1547,9 +1559,9 @@ export class MatrixClientService {
         // Must still wipe when there is nothing to stop (a soft-logged-out account, or one
         // whose background warm-up failed): the caller deletes the registry record moments
         // later, and that record is the only thing naming this account's crypto store.
-        this.wipeStoresByName(userId);
+        return this.wipeStoresByName(userId);
       }
-      return;
+      return Promise.resolve('deleted');
     }
     account.syncProjection.release();
     account.client.off(HttpApiEvent.SessionLoggedOut, account.onLoggedOut);
@@ -1573,18 +1585,20 @@ export class MatrixClientService {
       const store = account.syncStore;
       // A live account's store is native exactly where the host is: the other kind never starts.
       // Deleted alongside clearStores, which a blocked database can hold up indefinitely.
+      const native = deleteNativeCryptoStore(account);
       this.trackWipe(
         userId,
         Promise.all([
           account.client
             .clearStores({ cryptoDatabasePrefix: account.cryptoPrefix })
             .catch(() => undefined),
-          deleteNativeCryptoStore(account),
+          native,
         ]).finally(() => this.closeStore(store)),
       );
-    } else {
-      this.closeStore(account.syncStore);
+      return native;
     }
+    this.closeStore(account.syncStore);
+    return Promise.resolve('deleted');
   }
 
   /**
@@ -1597,23 +1611,31 @@ export class MatrixClientService {
    * Best-effort and bounded (`deleteDatabase` settles even when a connection blocks it),
    * and tracked like the live wipe so a re-add awaits it.
    */
-  private wipeStoresByName(userId: string): void {
+  private wipeStoresByName(
+    userId: string,
+  ): ReturnType<typeof deleteNativeCryptoStore> {
     const idb = globalThis.indexedDB;
     if (typeof idb === 'undefined') {
-      return;
+      return Promise.resolve('deleted');
     }
-    const wipeDone = firstValueFrom(this.storage.record(userId))
-      .then(async (record) => {
+    const record = firstValueFrom(this.storage.record(userId));
+    // Only one of the two exists: the native store, where crypto is native.
+    const native = record.then(
+      (found) => (found ? deleteNativeCryptoStore(found) : 'deleted'),
+      () => 'deleted' as const,
+    );
+    const wipeDone = record
+      .then(async (found) => {
         const names = [syncStoreIndexedDbName(userId)];
-        if (record) {
-          // Only one of the two exists: the native store, where crypto is native.
-          await deleteNativeCryptoStore(record);
-          names.push(...rustCryptoStoreDbNames(record.cryptoPrefix));
+        if (found) {
+          await native;
+          names.push(...rustCryptoStoreDbNames(found.cryptoPrefix));
         }
         await Promise.all(names.map((name) => deleteDatabase(idb, name)));
       })
       .catch(() => undefined);
     this.trackWipe(userId, wipeDone);
+    return native;
   }
 
   /**
