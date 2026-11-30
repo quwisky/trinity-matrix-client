@@ -117,6 +117,8 @@ function sourceViolations(source, allowed = allowedImports) {
     if (!allowed.has(module)) found.push(`import ${module}`);
   }
   for (const text of literals) {
+    // No literal names the parameter that would acknowledge: none can be joined to the sync.
+    if (/since/i.test(text)) found.push('since');
     if (text === allowedSync) continue;
     if (
       text.includes('_matrix') &&
@@ -268,6 +270,9 @@ describe('notification extension boundary', () => {
     expect(sourceViolations(`let path = "${allowedSync}&since=s1"`)).toContain(
       'segment sync',
     );
+    expect(
+      sourceViolations('let path = Self.syncPath + "&since=" + token'),
+    ).toEqual(['since']);
   });
 
   it.each([

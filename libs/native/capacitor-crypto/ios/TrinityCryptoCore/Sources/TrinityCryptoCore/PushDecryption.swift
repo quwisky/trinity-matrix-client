@@ -43,9 +43,9 @@ public struct PushDecryption {
     /// Blocks the calling thread.
     public func read(userId: String, deviceId: String, roomId: String, eventJson: String) -> Reading {
         guard let request = Self.request(userId, deviceId, roomId, eventJson),
-              let answers = answers(userId, deviceId, request)
+              let response = answers(userId, deviceId, request)
         else { return .nothing }
-        return Self.reading(answers)
+        return Self.reading(response)
     }
 
     /// Gives the machine to-device events a sync returned (`toDeviceEvents`: the JSON array as
@@ -54,9 +54,8 @@ public struct PushDecryption {
     public func receiveToDevice(
         userId: String, deviceId: String, toDeviceEvents: String, oneTimeKeyCounts: String
     ) -> Bool {
-        guard let counts = try? JSONSerialization.jsonObject(with: Data(oneTimeKeyCounts.utf8)) else {
-            return false
-        }
+        guard let counts = (try? JSONSerialization.jsonObject(with: Data(oneTimeKeyCounts.utf8))) as? [String: Any]
+        else { return false }
         // The events stay text, as the crate takes them: nothing here reads a to-device message.
         let params: [String: Any] = [
             "toDeviceEvents": toDeviceEvents,
@@ -66,10 +65,10 @@ public struct PushDecryption {
         let batch = Self.opening(userId, deviceId)
             + [Self.call("receiveSyncChanges", userId, deviceId, params)]
         guard let request = Self.text(batch), let response = answers(userId, deviceId, request),
-              let answers = (try? JSONSerialization.jsonObject(with: Data(response.utf8))) as? [[String: Any]],
-              answers.count >= 3
+              let taken = (try? JSONSerialization.jsonObject(with: Data(response.utf8))) as? [[String: Any]],
+              taken.count >= 3
         else { return false }
-        return !answers.prefix(3).contains { $0["error"] != nil }
+        return !taken.prefix(3).contains { $0["error"] != nil }
     }
 
     /// The crate's answers to the batch `request`, or nil: the rules both entry points share.

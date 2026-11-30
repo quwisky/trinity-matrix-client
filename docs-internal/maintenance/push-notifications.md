@@ -648,6 +648,36 @@ Nothing here has run on a device or against matrix.org; the suites above use loc
 - A grant in flight after Android's fallback fires keeps running without an interrupt; if the
   process dies before it stores the answer, the token is spent and the next refresh is refused.
 
+## Device checks for encrypted pushes on iOS
+
+Nothing of the extension's decryption has run on an iPhone, and the Simulator never starts the
+extension. These need a signed build with native crypto on, an account on native crypto in an
+encrypted room, and a second account to send from. Watch the device in Console.app (filter
+`NotificationService`) and read Settings, Privacy & Security, Analytics Data for new reports
+after each step.
+
+1. **App closed** (swiped away): send a message. The notification shows its text. No report
+   named `NotificationService` (a `jetsam` report or `EXC_RESOURCE` is the memory limit).
+2. **Memory**: attach Xcode to the `NotificationService` process (Debug, Attach to Process by
+   Name, then send a push) and read its peak in the memory gauge, once for a message whose key
+   the store holds and once for step 4. The limit is about 24 MB.
+3. **App suspended**: leave the app with the Home gesture, wait two minutes, send a message. Text
+   shown; no report with the code `0xdead10cc` for the app or the extension.
+4. **Catch-up**: with the app suspended for two minutes or closed, send from a device of the
+   sender that has never sent in the room (a new session), so the key arrives after the app last
+   ran. Text shown. Open the app: the message reads there too, and a verification started
+   afterwards completes.
+5. **App in the foreground**: send a message while the app is open in another room. The app's own
+   notification shows the text and none reads "Encrypted message".
+6. **Call in the background**: join a call with a third participant ready, leave the app with the
+   Home gesture, have the third participant join, then have a message sent to an encrypted room.
+   The audio of the participant who joined stays audible: the push took no media key.
+7. **Verification in progress**: start a device verification, leave the app for a few seconds
+   while a message arrives, come back. The verification still completes.
+8. **Locked phone after a restart**: restart the phone, do not unlock, send a message. "Encrypted
+   message" or the gateway's text is expected (the store's key is not readable before the first
+   unlock); no crash report.
+
 ## Verify the boundary you changed
 
 - Use notification and push-service unit tests for rule translation,

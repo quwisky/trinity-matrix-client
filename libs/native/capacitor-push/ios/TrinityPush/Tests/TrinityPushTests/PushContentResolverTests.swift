@@ -293,10 +293,12 @@ final class PushContentResolverTests: XCTestCase {
 
     func testAnEncryptedEventTheDeviceCanReadShowsItsText() async {
         let decryptor = FakeDecryptor(message(body: "see you at 8"))
+        var api: FakeAPI?
 
-        let shown = await resolveEncrypted(decryptor)
+        let shown = await resolveEncrypted(decryptor, pending: roomKey) { api = $0 }
 
         XCTAssertEqual(shown, RenderedNotification(title: "Team", subtitle: "Carol", body: "see you at 8"))
+        XCTAssertEqual(api?.syncs, 0)
         XCTAssertEqual(decryptor.asked, [["@alice:hs", "DEVICE", "!r:hs", "m.room.encrypted"]])
     }
 
@@ -379,9 +381,12 @@ final class PushContentResolverTests: XCTestCase {
     func testAlwaysHideDecryptsNothing() async {
         let decryptor = FakeDecryptor(message())
 
-        _ = await resolveEncrypted(decryptor, mode: .alwaysHide)
+        var api: FakeAPI?
+
+        _ = await resolveEncrypted(decryptor, mode: .alwaysHide, pending: roomKey) { api = $0 }
 
         XCTAssertTrue(decryptor.asked.isEmpty)
+        XCTAssertEqual(api?.syncs, 0)
     }
 
     func testClearTextInAnEncryptedRoomIsStillHidden() async {

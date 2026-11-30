@@ -472,10 +472,9 @@ private struct ProbeDecryptor: PushDecryptor {
         return PushReading(event: reading.event, missingKey: reading.missingKey)
     }
 
+    /// The probe runs inside the app, whose client must be the one to read a to-device message.
     func receive(accountId: String, deviceId: String, pending: PendingToDevice) async -> Bool {
-        await Self.reader.receive(
-            userId: accountId, deviceId: deviceId, toDeviceEvents: pending.events,
-            oneTimeKeyCounts: pending.oneTimeKeyCounts)
+        false
     }
 }
 

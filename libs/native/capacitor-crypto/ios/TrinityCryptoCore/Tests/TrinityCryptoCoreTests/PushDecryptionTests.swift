@@ -166,6 +166,7 @@ final class PushDecryptionTests: StoreTestCase {
         crate.answer = "not JSON"
         XCTAssertFalse(receive())
         XCTAssertFalse(receive(counts: "not JSON"))
+        XCTAssertFalse(receive(counts: "[]"))
     }
 
     func testARedShieldGivesNothing() throws {

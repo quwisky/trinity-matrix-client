@@ -11,13 +11,13 @@ public enum PushResolution: Equatable {
 /// the expired-token text when an expired token could not be refreshed. Any other failed read
 /// shows "New message". Worst case 5 s + 8 s + 3 s grace + 1 s retake + 5 s = 22 s, and a refresh
 /// that starts late gets only what is left before ``TokenBudgets/serviceRefreshEnd``. Reading an
-/// encrypted event on the account's crypto device comes on top and has no budget here; the sync
-/// for a missing key runs inside the reads' 5 s. The extension's fallback still covers running
+/// encrypted event on the account's crypto device comes on top and has no budget here (up to three
+/// calls with a missing key, each of which can wait 3 s for the app to give up the store); the
+/// sync for a missing key runs inside the reads' 5 s. The extension's fallback still covers running
 /// out of its roughly 30 s.
 public struct PushContentResolver {
     /// A to-device catch-up starts only with this much of the reads' budget left.
     static let catchUpFloor: TimeInterval = 2
-
 
     private let store: HandoffReading
     private let api: MatrixPushAPI
