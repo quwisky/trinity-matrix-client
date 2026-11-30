@@ -1,6 +1,13 @@
 @layer components {
+  // Fills the search panel's column in place of the hidden results, so its own panel can
+  // scroll and keep the footer on screen.
   :host {
     --room-pane-surface: var(--trinity-surface-sidebar);
+
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
   }
 
   .message-context__retry {

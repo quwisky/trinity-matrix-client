@@ -10,13 +10,14 @@ import { sendWithRetry } from '../../support/cs-api.mts';
 import { createRoom } from '../../support/space-journey.mts';
 
 // A homeserver search hit the room has not loaded opens in "Message in context", a read-only
-// snapshot from /context, instead of paging the live timeline back to it. The hit is the
-// oldest of 700 messages, beyond the ~600 the room's own jump would page back through, so
-// only the context view can show it.
+// snapshot from /context, instead of paging the live timeline back to it. The hit sits under
+// 700 newer messages, beyond the ~600 the room's own jump would page back through, so only
+// the context view can show it. Older messages above it make the panel scroll to it.
 //
-// Needs a Synapse homeserver (Docker) and self-skips otherwise.
+// Needs a Docker homeserver and self-skips otherwise.
 const session = homeserverSession();
 const FILLERS = 699;
+const EARLIER = 5;
 // The e2e Synapse allows 100 messages a second per user (burst 100).
 const BATCH = 50;
 // The room's own timeline, not the context panel's read-only list.
@@ -24,13 +25,13 @@ const ROOM_MSG =
   'trn-message-list:not(trn-message-context trn-message-list) .scroll .msg';
 
 test.describe('Message in context', () => {
-  test.skip(!session.available, 'needs a Synapse homeserver (Docker)');
+  test.skip(!session.available, 'needs a Docker homeserver');
 
   test('opens a search hit too far back to load, and returns to the results', async ({
     page,
     request,
   }) => {
-    test.slow(); // seeds 700 messages over the API
+    test.slow(); // seeds 705 messages over the API
 
     const hs = session.hs as string;
     const runId = `${testResourceId('run')}c`;
@@ -66,7 +67,10 @@ test.describe('Message in context', () => {
           { headers, data: { msgtype: 'm.text', body } },
         ),
       );
-    // The marker is awaited alone so every filler lands after it.
+    // Sent one at a time so they land in order around the marker.
+    for (let n = 0; n < EARLIER; n++) {
+      await send(`earlier ${n} ${runId}`, `${runId}-e${n}`);
+    }
     await send(marker, `${runId}-marker`);
     for (let batch = 0; batch < FILLERS; batch += BATCH) {
       await Promise.all(
@@ -101,10 +105,11 @@ test.describe('Message in context', () => {
     await expect(
       context.getByRole('heading', { name: 'Message in context' }),
     ).toBeVisible({ timeout: 15_000 });
-    await expect(context.getByText(marker)).toBeVisible({ timeout: 30_000 });
+    await expect(context.getByText(marker)).toBeInViewport({ timeout: 30_000 });
+    await expect(context.getByText(`earlier 0 ${runId}`)).toBeAttached();
     await expect(
       context.getByRole('button', { name: 'Open in room' }),
-    ).toBeVisible();
+    ).toBeInViewport();
     // The live timeline never paged back to it.
     await expect(page.locator(ROOM_MSG, { hasText: marker })).toHaveCount(0);
 
@@ -113,5 +118,6 @@ test.describe('Message in context', () => {
     await expect(query).toBeVisible();
     await expect(query).toHaveValue(needle);
     await expect(hit).toHaveCount(1);
+    await expect(hit).toBeFocused();
   });
 });
