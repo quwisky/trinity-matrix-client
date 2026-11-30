@@ -100,7 +100,6 @@ test.describe('Searching older messages in an encrypted room', () => {
       timeout: 30_000,
     });
     await expect(live.filter({ hasText: marker })).toHaveCount(0);
-    const liveRows = await live.count();
 
     await page.keyboard.press('ControlOrMeta+f');
     const header = page.getByTestId('header-search');
@@ -117,6 +116,8 @@ test.describe('Searching older messages in an encrypted room', () => {
     await expect(hit).toHaveCount(0);
     await expect(page.getByText('No results')).toBeVisible();
 
+    // Counted now, not on arrival: the view may still have been filling then.
+    const liveRows = await live.count();
     await page.getByRole('button', { name: 'Search older messages' }).click();
     const status = page.getByTestId('older-search-status');
     await expect(status).toHaveText(
