@@ -181,6 +181,37 @@ describe('a machine the crate dropped', () => {
     expect(sets.at(-1)?.params).toEqual({ enabled: false });
   });
 
+  it('sets the backup again after the re-init, as last set', async () => {
+    const after = (requests: NativeRequest[]) =>
+      requests
+        .slice(requests.lastIndexOf(inits(requests)[1]))
+        .filter(({ method }) => /Backup/.test(method));
+    const never = await open();
+    never.crate.open = false;
+    await sync(never.machine);
+    expect(after(never.crate.requests)).toEqual([]);
+
+    const enabled = await open();
+    await enabled.machine.enableBackupV1('public-key', '1');
+    enabled.crate.open = false;
+    await sync(enabled.machine);
+    expect(after(enabled.crate.requests)).toMatchObject([
+      {
+        method: 'enableBackupV1',
+        params: { publicKeyBase64: 'public-key', version: '1' },
+      },
+    ]);
+
+    const disabled = await open();
+    await disabled.machine.enableBackupV1('public-key', '1');
+    await disabled.machine.disableBackup();
+    disabled.crate.open = false;
+    await sync(disabled.machine);
+    expect(after(disabled.crate.requests)).toMatchObject([
+      { method: 'disableBackup' },
+    ]);
+  });
+
   it('re-runs init but does not replay a call with effects', async () => {
     const { machine, crate, lost } = await open();
     crate.panicOn.add('encryptRoomEvent');

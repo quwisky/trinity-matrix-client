@@ -368,6 +368,11 @@ export class NativeOlmMachine {
   /** The `init` parameters for a reload, store key included, until the machine is closed or lost. */
   #store: Record<string, string> | undefined;
   #roomKeyRequestsEnabled: boolean;
+  /**
+   * The backup last set, which the crate keeps in memory only: the public key and version, `null`
+   * once disabled, `undefined` until either call succeeds.
+   */
+  #backup: { publicKeyBase64: string; version: string } | null | undefined;
   readonly #callbacks = new Map<string, Callback>();
   #recovery: Promise<void> | undefined;
   /** Calls waiting on `#recovery` that have not enqueued yet. */
@@ -575,6 +580,13 @@ export class NativeOlmMachine {
           this.#send('roomKeyRequestsEnabled', {
             enabled: this.#roomKeyRequestsEnabled,
           }),
+          ...(this.#backup === undefined
+            ? []
+            : [
+                this.#backup
+                  ? this.#send('enableBackupV1', this.#backup)
+                  : this.#send('disableBackup'),
+              ]),
         ]);
         const keys = checked<MachineDescription>(
           'init',
@@ -1500,10 +1512,12 @@ export class NativeOlmMachine {
     version: string,
   ): Promise<void> {
     await this.#call('enableBackupV1', { publicKeyBase64, version });
+    this.#backup = { publicKeyBase64, version };
   }
 
   public async disableBackup(): Promise<void> {
     await this.#call('disableBackup');
+    this.#backup = null;
   }
 
   public async verifyBackup(
