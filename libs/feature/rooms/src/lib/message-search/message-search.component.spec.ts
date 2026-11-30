@@ -446,6 +446,77 @@ describe('MessageSearchComponent', () => {
       ).not.toBeNull();
     });
 
+    describe('a long result list', () => {
+      const many = (count: number) =>
+        Array.from({ length: count }, (_, i) =>
+          hit({ eventId: `$${i}`, ts: 100_000 - i, snippet: `hello ${i}` }),
+        );
+
+      async function buildLong(state: OlderMessageSearch['state'] = 'done') {
+        const built = await buildEncrypted();
+        built.show(older({ state, scanned: 450, hits: many(450) }));
+        const more = () =>
+          built.container.querySelector<HTMLButtonElement>(
+            '[data-testid="show-more-results"]',
+          );
+        const rowEls = () =>
+          built.container.querySelectorAll<HTMLElement>(
+            '[data-testid="result"]',
+          );
+        return { ...built, more, rowEls };
+      }
+
+      it('renders the newest 200 and counts them all', async () => {
+        const { rowEls, subtitle, more } = await buildLong();
+
+        expect(rowEls()).toHaveLength(200);
+        expect(rowEls()[0].textContent).toContain('hello 0');
+        expect(rowEls()[199].textContent).toContain('hello 199');
+        expect(subtitle()).toBe('450 results');
+        expect(more()?.textContent?.trim()).toBe('Show more');
+      });
+
+      it('keeps the "+" on the count of an unfinished search', async () => {
+        const { rowEls, subtitle } = await buildLong('stopped');
+
+        expect(rowEls()).toHaveLength(200);
+        expect(subtitle()).toBe('450+ results');
+      });
+
+      it('shows 200 more on each press and focuses the first one it adds', async () => {
+        const { fixture, rowEls, more } = await buildLong();
+
+        fireEvent.click(more()!);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(rowEls()).toHaveLength(400);
+        expect(document.activeElement).toBe(rowEls()[200]);
+
+        fireEvent.click(more()!);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(rowEls()).toHaveLength(450);
+        expect(document.activeElement).toBe(rowEls()[400]);
+        expect(more()).toBeNull();
+      });
+
+      it('goes back to 200 when the query or the room changes', async () => {
+        const { fixture, c, rowEls, more } = await buildLong();
+        fireEvent.click(more()!);
+        fixture.detectChanges();
+        expect(rowEls()).toHaveLength(400);
+
+        setQuery('hell', c);
+        fixture.detectChanges();
+        expect(rowEls()).toHaveLength(200);
+
+        fireEvent.click(more()!);
+        fixture.componentRef.setInput('roomId', '!other:hs');
+        fixture.detectChanges();
+        expect(rowEls()).toHaveLength(200);
+      });
+    });
+
     it('has no "load older" button any more', async () => {
       const { container } = await buildEncrypted();
       expect(container.querySelector('[data-testid="load-older"]')).toBeNull();

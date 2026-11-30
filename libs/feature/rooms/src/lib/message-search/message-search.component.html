@@ -196,6 +196,21 @@
     }
   }
 
+  @if (hasMore()) {
+    <div class="ms-more">
+      <button
+        trnBtn
+        variant="secondary"
+        presentation="ghost"
+        size="sm"
+        (click)="showMore()"
+        data-testid="show-more-results"
+      >
+        Show more
+      </button>
+    </div>
+  }
+
   @if (serverMode() && serverNextBatch()) {
     <div class="ms-more">
       <button

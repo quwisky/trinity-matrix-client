@@ -9,11 +9,13 @@ import {
   effect,
   inject,
   input,
+  linkedSignal,
   model,
   output,
   signal,
   untracked,
   viewChild,
+  viewChildren,
 } from '@angular/core';
 import type { MatrixLinkClick } from '../matrix-link/matrix-link.directive';
 import { MessageContextComponent } from '../message-context/message-context.component';
@@ -59,6 +61,8 @@ interface HighlightPart {
 const ALL_ROOMS_DEBOUNCE_MS = 400;
 /** The count is announced once it holds this long, not once per keystroke. */
 const COUNT_ANNOUNCE_MS = 1_000;
+/** Rows rendered at first and added per "Show more": a scanned room can match thousands. */
+const RESULT_PAGE = 200;
 
 /**
  * In-room message search for the rooms shell's right-hand panel slot, scoped to the
@@ -114,6 +118,7 @@ export class MessageSearchComponent {
     viewChild<ElementRef<HTMLInputElement>>('queryField');
   private readonly senderChip =
     viewChild<ElementRef<HTMLButtonElement>>('senderChip');
+  private readonly rows = viewChildren<ElementRef<HTMLElement>>('row');
   private contextRow: HTMLElement | null = null;
   /** The unloaded hit shown in context; the results stay mounted, hidden, underneath. */
   protected readonly contextFor = signal<string | null>(null);
@@ -293,6 +298,24 @@ export class MessageSearchComponent {
     () => (this.searching() || this.pending()) && !this.results().length,
   );
 
+  /** How many results are rendered; a new search starts again from one page. */
+  private readonly shownCount = linkedSignal(() => {
+    this.query();
+    this.sender();
+    this.scope();
+    this.roomId();
+    return RESULT_PAGE;
+  });
+
+  /** The newest {@link shownCount} results, the ones rendered. */
+  private readonly shown = computed(() =>
+    [...this.results()].sort((a, b) => b.ts - a.ts).slice(0, this.shownCount()),
+  );
+
+  protected readonly hasMore = computed(
+    () => this.results().length > this.shownCount(),
+  );
+
   /** "7 results" in the header, once there is a query and an answer for it. */
   protected readonly resultCount = computed(() => {
     if (!this.query().trim() || this.loading()) {
@@ -316,7 +339,7 @@ export class MessageSearchComponent {
 
   /** The results by when they were sent: today, yesterday, the last week, then by month. */
   protected readonly groups = computed<readonly ResultGroup<MessageHit>[]>(() =>
-    groupResultsByDay(this.results(), this.now(), (ts, withYear) =>
+    groupResultsByDay(this.shown(), this.now(), (ts, withYear) =>
       this.fmt.month(ts, withYear),
     ),
   );
@@ -373,6 +396,15 @@ export class MessageSearchComponent {
 
   loadMoreServer(): void {
     this.server.more();
+  }
+
+  /** Renders the next page of results and moves focus to the first of them. */
+  showMore(): void {
+    const first = this.shownCount();
+    this.shownCount.set(first + RESULT_PAGE);
+    afterNextRender(() => this.rows()[first]?.nativeElement.focus(), {
+      injector: this.injector,
+    });
   }
 
   startOlderSearch(): void {
