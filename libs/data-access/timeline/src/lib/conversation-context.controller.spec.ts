@@ -306,6 +306,53 @@ describe('ConversationContextController', () => {
     expect(ids(s)).toEqual(['$target']);
   });
 
+  it('leaves out edits, thread replies and removed reactions, as the room does', async () => {
+    const s = setup();
+    const relatesTo = (relation: Record<string, unknown>) => ({
+      msgtype: 'm.text',
+      body: '* new text',
+      'm.relates_to': relation,
+    });
+    s.contexts.set('$target', () =>
+      json({
+        event: text('$target', 10),
+        events_before: [
+          {
+            ...text('$edit', 9),
+            content: {
+              ...relatesTo({ rel_type: 'm.replace', event_id: '$target' }),
+              'm.new_content': { msgtype: 'm.text', body: 'new text' },
+            },
+          },
+          {
+            ...text('$thread-reply', 8),
+            content: relatesTo({ rel_type: 'm.thread', event_id: '$root' }),
+          },
+          {
+            ...text('$removed-reaction', 7),
+            type: 'm.reaction',
+            content: {},
+            unsigned: {
+              redacted_because: {
+                event_id: '$redaction',
+                type: 'm.room.redaction',
+                sender: ALICE,
+                origin_server_ts: 8,
+                content: {},
+                redacts: '$removed-reaction',
+              },
+            },
+          },
+        ],
+        events_after: [],
+      }),
+    );
+
+    await open(s);
+
+    expect(ids(s)).toEqual(['$target']);
+  });
+
   it('pages older messages in front from the start token until none are left', async () => {
     const s = setup();
     serveTarget(s);

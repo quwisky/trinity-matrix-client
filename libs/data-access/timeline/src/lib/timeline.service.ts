@@ -68,7 +68,7 @@ import {
   unencryptedShieldFor,
 } from './shields';
 import { projectMessage } from './project-message';
-import { isPresentableSystemEvent } from './normalize-timeline-event';
+import { isRoomTimelineRow, isThreadReply } from './normalize-timeline-event';
 import { scrollbackLive } from './live-scrollback';
 import type { TrimGuard } from './live-timeline-trim';
 import { CONVERSATION_ATTENTION } from './conversation-attention.port';
@@ -1204,18 +1204,11 @@ export class TimelineService {
     let newestMessageView = -1;
     for (let i = 0; i < events.length; i++) {
       const e = events[i];
-      // Edits (m.replace) are aggregated onto their target, so hidden. Threaded replies are
-      // projected by ThreadsService; the SDK keeps them out of the live timeline when thread
-      // support is on, but guard in case any leak. Membership/room-state changes ride along
-      // as system lines.
-      if (isThreadReply(e)) {
+      if (!isRoomTimelineRow(e)) {
         continue;
       }
       const id = e.getId() ?? '';
       if (!isDisplayableMessage(e)) {
-        if (!isPresentableSystemEvent(e)) {
-          continue;
-        }
         const view = this.systemRow(client, room, e, id);
         // Dropped when there is nothing to say (a no-op change) or the user hid this category,
         // collapsing the row entirely. The row stays cached, so re-showing the category
@@ -1567,13 +1560,4 @@ export class TimelineService {
     const eventId = content?.['event_id'];
     return typeof eventId === 'string' ? eventId : null;
   }
-}
-
-/**
- * True for a threaded reply that lives only in its thread: it carries a thread root id but
- * is not itself the root. (A plain `m.in_reply_to` reply has no `threadRootId` and stays in
- * the timeline.)
- */
-function isThreadReply(event: MatrixEvent): boolean {
-  return event.threadRootId !== undefined && !event.isThreadRoot;
 }

@@ -22,6 +22,7 @@ import { latestGuard, type LatestToken } from '@trinity/util/ui';
 import type { ConversationKey } from './conversation-messages';
 import { fetchContextEvents, fetchHistoryEvents } from './history-pages';
 import type { MessageView } from './message-presentation';
+import { isRoomTimelineRow } from './normalize-timeline-event';
 import { projectMessage } from './project-message';
 
 export type ContextOutcome =
@@ -178,7 +179,7 @@ export class ConversationContextController {
     room: Room,
     events: readonly MatrixEvent[],
   ): ContextRow[] {
-    return events.map((event) => {
+    return events.filter(isRoomTimelineRow).map((event) => {
       if (event.isDecryptionFailure()) this.watch(client, room, event);
       return this.row(client, room, event);
     });
