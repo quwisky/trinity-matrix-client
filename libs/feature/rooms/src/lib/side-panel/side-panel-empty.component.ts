@@ -4,7 +4,7 @@ import {
   type TrnIconName,
 } from '@trinity/components/foundations';
 
-/** What a room panel shows when it has no rows: the panel's icon, a title and one line. */
+/** What a room panel shows when it has no rows: the panel's icon, a title and, if it has one, a line. */
 @Component({
   selector: 'trn-side-panel-empty',
   imports: [TrnIconComponent],
@@ -17,5 +17,5 @@ export class SidePanelEmptyComponent {
   readonly icon = input.required<TrnIconName>();
   /** Not `title`: a static `title` attribute is also a native tooltip. */
   readonly heading = input.required<string>();
-  readonly body = input.required<string>();
+  readonly body = input('');
 }

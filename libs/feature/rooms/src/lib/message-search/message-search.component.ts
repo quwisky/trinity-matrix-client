@@ -3,6 +3,7 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  Injector,
   afterNextRender,
   computed,
   effect,
@@ -14,6 +15,8 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import type { MatrixLinkClick } from '../matrix-link/matrix-link.directive';
+import { MessageContextComponent } from '../message-context/message-context.component';
 import { SidePanelComponent } from '../side-panel/side-panel.component';
 import { SidePanelEmptyComponent } from '../side-panel/side-panel-empty.component';
 import { DateTimeFormatService } from '@trinity/platform-native';
@@ -83,6 +86,7 @@ const COUNT_ANNOUNCE_MS = 1_000;
   imports: [
     UnencryptedMarkComponent,
     SidePanelComponent,
+    MessageContextComponent,
     BannerComponent,
     SidePanelEmptyComponent,
     TrnIconComponent,
@@ -103,10 +107,14 @@ export class MessageSearchComponent {
   private readonly timeline = this.conversations.timeline;
   private readonly roomMembers = inject(RoomMembersService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
   private readonly queryField =
     viewChild<ElementRef<HTMLInputElement>>('queryField');
   private readonly senderChip =
     viewChild<ElementRef<HTMLButtonElement>>('senderChip');
+  private contextRow: HTMLElement | null = null;
+  /** The unloaded hit shown in context; the results stay mounted, hidden, underneath. */
+  protected readonly contextFor = signal<string | null>(null);
 
   constructor() {
     // Closed or replaced after a press or key inside it, the panel would otherwise stay in
@@ -117,9 +125,12 @@ export class MessageSearchComponent {
     effect(() => {
       this.query();
       this.sender();
+      this.roomId();
       untracked(() => {
         this.server.reset();
         this.selectedId.set(null);
+        this.contextFor.set(null);
+        this.contextRow = null;
       });
     });
     // Across rooms only the homeserver can answer, so ask it once typing pauses.
@@ -188,6 +199,8 @@ export class MessageSearchComponent {
   /** A result from another room: the host opens that room at the message. */
   readonly selectedElsewhere = output<{ roomId: string; eventId: string }>();
   readonly dismissed = output<void>();
+  /** A `matrix.to` permalink or mention clicked in the context view, for the page to route. */
+  readonly matrixLink = output<MatrixLinkClick>();
 
   readonly query = model('');
 
@@ -338,13 +351,22 @@ export class MessageSearchComponent {
     }).subscribe();
   }
 
-  select(hit: MessageHit): void {
+  select(hit: MessageHit, row?: HTMLElement): void {
     this.selectedId.set(hit.eventId);
-    if (hit.roomId === this.roomId()) {
+    if (hit.roomId !== this.roomId()) {
+      this.selectedElsewhere.emit({ roomId: hit.roomId, eventId: hit.eventId });
+    } else if (this.timeline.rawEvent(hit.roomId, hit.eventId)) {
       this.selected.emit(hit.eventId);
     } else {
-      this.selectedElsewhere.emit({ roomId: hit.roomId, eventId: hit.eventId });
+      this.contextRow = row ?? null;
+      this.contextFor.set(hit.eventId);
     }
+  }
+
+  closeContext(): void {
+    this.contextFor.set(null);
+    const row = this.contextRow;
+    afterNextRender(() => row?.focus(), { injector: this.injector });
   }
 
   setScope(scope: 'room' | 'all-rooms'): void {

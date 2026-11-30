@@ -128,6 +128,8 @@ export abstract class MessageListBase {
   readonly canThread = input(true);
   /** Offer Edit on a failed message, raised as {@link editUnsent}. */
   readonly canEditUnsent = input(false);
+  /** No row actions, reaction toggles or poll votes: a view with nowhere to send them. */
+  readonly readOnly = input(false);
   /** The summaries rows show: none while {@link canThread} is off. */
   protected readonly shownThreadSummaries = computed(() =>
     this.canThread() ? this.threadSummaries() : NO_THREAD_SUMMARIES,
@@ -701,6 +703,7 @@ export abstract class MessageListBase {
         canPin: this.canPin(),
         canThread: this.canThread(),
         canEditUnsent: this.canEditUnsent(),
+        readOnly: this.readOnly(),
         pinnedIds: this.pinnedIds(),
         canAddToEmoji: addableImages(
           this.addToEmoji,

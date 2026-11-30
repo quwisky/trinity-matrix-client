@@ -2,4 +2,6 @@
   <trn-icon [name]="icon()" size="xl" />
 </span>
 <h3 class="side-panel-empty__title">{{ heading() }}</h3>
-<p class="side-panel-empty__body">{{ body() }}</p>
+@if (body()) {
+  <p class="side-panel-empty__body">{{ body() }}</p>
+}

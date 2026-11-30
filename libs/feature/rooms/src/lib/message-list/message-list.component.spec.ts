@@ -2634,4 +2634,50 @@ describe('MessageListComponent', () => {
       expect(cmp.rowCaps(cmp.rows()[0]).canThread).toBe(true);
     });
   });
+
+  describe('readOnly', () => {
+    it('offers no row actions, reactions or poll votes', async () => {
+      const { fixture, container } = await render(MessageListComponent, {
+        inputs: {
+          readOnly: true,
+          messages: [
+            msg('$0', '@a:hs', 'A', 1000),
+            {
+              ...msg('$1', '@a:hs', 'A', 2000),
+              isOwn: true,
+              status: 'failed' as const,
+              reactions: [
+                { key: '👍', count: 1, reacted: false, reactors: ['@b:hs'] },
+              ],
+            },
+            {
+              ...msg('$2', '@a:hs', 'A', 3000),
+              isOwn: true,
+              poll: {
+                id: '$2',
+                question: 'Best fruit?',
+                ended: false,
+                totalVotes: 0,
+                maxSelections: 1,
+                options: [{ id: 'a0', text: 'Apple', votes: 0, chosen: false }],
+              },
+            },
+          ],
+        },
+        imports: [MockComponent(MessageComposerComponent)],
+      });
+      const cmp = fixture.componentInstance;
+
+      expect(cmp.rowCaps(cmp.rows()[0]).readOnly).toBe(true);
+      expect(container.querySelector('[tabindex="0"].msg')).toBeNull();
+      expect(container.textContent).not.toContain('Failed to send');
+      const pill = container.querySelector<HTMLButtonElement>('.reaction');
+      expect(pill?.disabled).toBe(true);
+      const option = [...container.querySelectorAll('button')].find((b) =>
+        b.textContent?.includes('Apple'),
+      );
+      expect(option?.disabled).toBe(true);
+      expect(container.textContent).not.toContain('End poll');
+    });
+  });
 });
