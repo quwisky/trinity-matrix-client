@@ -114,7 +114,7 @@ describe('HistoryScan', () => {
   it('starts from the loaded messages and never holds an id twice', async () => {
     const s = historyServer();
     await loadIntoRoom(s, [text('$new', 50)]);
-    s.pages.set('b:t0', page([encrypted('$m2', 20)], 't1'));
+    s.pages.set('b:t0', page([text('$new', 50), encrypted('$m2', 20)], 't1'));
     s.pages.set('b:t1', page([encrypted('$m2', 20), encrypted('$m1', 10)]));
     const scan = new HistoryScan(s.client, s.room);
 
@@ -145,6 +145,7 @@ describe('HistoryScan', () => {
       records: scan.records(),
       resumeToken: 't1',
       done: false,
+      unreadable: 0,
     });
 
     scan.start();
@@ -251,12 +252,21 @@ describe('HistoryScan', () => {
   it('adds an unreadable message once its key arrives', async () => {
     const s = historyServer();
     lock(s, '$x');
-    s.pages.set('b:t0', page([encrypted('$m', 20), encrypted('$x', 10)]));
+    lock(s, '$e');
+    s.pages.set(
+      'b:t0',
+      page([
+        encrypted('$m', 20),
+        edit('$e', 15, '$m', 'unread edit').wire,
+        encrypted('$x', 10),
+      ]),
+    );
     const scan = new HistoryScan(s.client, s.room);
 
     scan.start();
     await finish(scan);
     expect(ids(scan)).toEqual(['$m']);
+    // The edit is held for later but is not an unreadable message.
     expect(scan.unreadable()).toBe(1);
 
     await s.mapped.get('$x')?.attemptDecryption(s.crypto, { isRetry: true });
@@ -293,6 +303,84 @@ describe('HistoryScan', () => {
     ]);
 
     expect(ids(scan)).toEqual(['$k']);
+  });
+
+  it('forgets an unreadable message the room hears is redacted', async () => {
+    const s = historyServer();
+    lock(s, '$m');
+    s.pages.set('b:t0', page([encrypted('$m', 20), encrypted('$k', 10)]));
+    const scan = new HistoryScan(s.client, s.room);
+    scan.start();
+    await finish(scan);
+    expect(scan.unreadable()).toBe(1);
+
+    await loadIntoRoom(s, [
+      {
+        event_id: '$red',
+        room_id: ROOM,
+        type: 'm.room.redaction',
+        sender: ALICE,
+        origin_server_ts: 60,
+        redacts: '$m',
+        content: { redacts: '$m' },
+      } as IRoomEvent,
+    ]);
+    expect(scan.unreadable()).toBe(0);
+    expect(s.mapped.get('$m')?.listenerCount(MatrixEventEvent.Decrypted)).toBe(
+      0,
+    );
+
+    await unlock(s, '$m');
+    expect(ids(scan)).toEqual(['$k']);
+  });
+
+  it('keeps an unencrypted edit from replacing an encrypted original', async () => {
+    const s = historyServer();
+    const forged = edit('$e', 20, '$orig', 'in the clear');
+    s.pages.set(
+      'b:t0',
+      page(
+        [
+          {
+            ...forged.wire,
+            type: 'm.room.message',
+            content: {
+              ...forged.clear.content,
+              'm.relates_to': { rel_type: 'm.replace', event_id: '$orig' },
+            },
+          },
+        ],
+        't1',
+      ),
+    );
+    s.pages.set('b:t1', page([encrypted('$orig', 5)]));
+    const scan = new HistoryScan(s.client, s.room);
+
+    scan.start();
+    await finish(scan);
+
+    expect(scan.records().map((r) => r.body)).toEqual(['secret $orig']);
+  });
+
+  it('is done when a stop lands while the last page is in flight', async () => {
+    const s = historyServer();
+    const last = held();
+    s.pages.set('b:t0', last.answer);
+    const scan = new HistoryScan(s.client, s.room);
+
+    scan.start();
+    await settle();
+    scan.stop();
+    last.send({ chunk: [encrypted('$m', 5)] });
+    await settle();
+
+    expect(scan.state()).toBe('done');
+    expect(scan.held()).toEqual({
+      records: scan.records(),
+      resumeToken: null,
+      done: true,
+      unreadable: 0,
+    });
   });
 
   it('takes nothing from a page that lands after dispose and leaves no listener', async () => {
@@ -337,10 +425,12 @@ describe('HistoryScan', () => {
     expect(s.mapped.get('$x')?.listenerCount(MatrixEventEvent.Decrypted)).toBe(
       0,
     );
+    expect(scan.unreadable()).toBe(1);
     expect(scan.held()).toEqual({
       records: scan.records(),
       resumeToken: null,
       done: true,
+      unreadable: 1,
     });
   });
 
@@ -350,6 +440,7 @@ describe('HistoryScan', () => {
       records: [record('$old', 5)],
       resumeToken: null,
       done: true,
+      unreadable: 0,
     };
     const scan = new HistoryScan(s.client, s.room, seed);
     expect(ids(scan)).toEqual(['$old']);
@@ -364,15 +455,23 @@ describe('HistoryScan', () => {
 
   it('resumes a seed from its token', async () => {
     const s = historyServer();
-    s.pages.set('b:t5', page([encrypted('$old', 5), encrypted('$older', 4)]));
+    lock(s, '$x');
+    s.pages.set(
+      'b:t5',
+      page([encrypted('$old', 5), encrypted('$older', 4), encrypted('$x', 3)]),
+    );
     const scan = new HistoryScan(s.client, s.room, {
       records: [record('$old', 5)],
       resumeToken: 't5',
       done: false,
+      unreadable: 2,
     });
+    expect(scan.unreadable()).toBe(2);
 
     scan.start();
     await finish(scan);
+
+    expect(scan.unreadable()).toBe(3);
 
     expect(s.backwardFroms()).toEqual(['t5']);
     expect(ids(scan)).toEqual(['$old', '$older']);

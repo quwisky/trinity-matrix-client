@@ -8,11 +8,7 @@ import {
   type MatrixEvent,
   type Room,
 } from 'matrix-js-sdk';
-import {
-  displayContent,
-  isDisplayableMessage,
-  validReplacement,
-} from '@trinity/util/matrix';
+import { isDisplayableMessage, validReplacement } from '@trinity/util/matrix';
 import type { MessageShield } from './message-presentation';
 import { unencryptedShieldFor } from './shields';
 
@@ -36,20 +32,15 @@ export interface HistoryRecord {
   readonly threadRootId: string | null;
 }
 
-export interface HistoryEdit {
-  readonly sender: string;
-  readonly ts: number;
-  readonly body: string;
-}
+/** Edits by the id of the message they replace. */
+export type HistoryEdits = ReadonlyMap<string, MatrixEvent>;
 
 export interface HistoryPage {
   readonly records: readonly HistoryRecord[];
-  /** Failed to decrypt; may decrypt later. */
+  /** Failed to decrypt, may decrypt later; reactions are left out. */
   readonly pending: readonly MatrixEvent[];
-  /** Edits seen in this page: target id → newest edit. */
-  readonly edits: ReadonlyMap<string, HistoryEdit>;
-  /** Ids of records whose body already is their bundled edit's. */
-  readonly bundled: ReadonlySet<string>;
+  /** Edits seen in this page, the newest per message. */
+  readonly edits: HistoryEdits;
   readonly nextToken: string | null;
 }
 
@@ -105,8 +96,15 @@ export async function fetchHistoryEvents(
   return { events, nextToken: exhausted ? null : end };
 }
 
-/** The record search keeps for `event`, read as `searchLoaded` reads a loaded message. */
-export function recordOf(room: Room, event: MatrixEvent): HistoryRecord | null {
+/**
+ * The record search keeps for `event`, read as `searchLoaded` reads a loaded message. `edit`
+ * is a later edit found apart from it; a valid bundled edit wins over it.
+ */
+export function recordOf(
+  room: Room,
+  event: MatrixEvent,
+  edit?: MatrixEvent,
+): HistoryRecord | null {
   if (
     !isDisplayableMessage(event) ||
     event.isRedacted() ||
@@ -114,7 +112,15 @@ export function recordOf(room: Room, event: MatrixEvent): HistoryRecord | null {
   ) {
     return null;
   }
-  const body = displayContent(event)['body'];
+  const replacement =
+    validReplacement(event) ?? (edit && validReplacement(event, edit));
+  const content = replacement
+    ? (replacement.getOriginalContent()['m.new_content'] as Record<
+        string,
+        unknown
+      >)
+    : event.getOriginalContent();
+  const body = content['body'];
   const root = event.threadRootId;
   return {
     eventId: event.getId() ?? '',
@@ -126,29 +132,43 @@ export function recordOf(room: Room, event: MatrixEvent): HistoryRecord | null {
   };
 }
 
-function editOf(event: MatrixEvent): [string, HistoryEdit] | null {
-  const target = event.getRelation();
-  const content: unknown = event.getOriginalContent()['m.new_content'];
-  const body =
-    content && typeof content === 'object'
-      ? (content as Record<string, unknown>)['body']
-      : undefined;
-  return target?.rel_type === RelationType.Replace &&
-    target.event_id &&
-    !event.isRedacted() &&
-    typeof body === 'string'
-    ? [
-        target.event_id,
-        { sender: event.getSender() ?? '', ts: event.getTs(), body },
-      ]
-    : null;
+/** The id of the message `event` edits; for an undecryptable one, read from the wire. */
+export function editTarget(event: MatrixEvent): string | undefined {
+  const relation = event.getWireContent()['m.relates_to'] as
+    { rel_type?: unknown; event_id?: unknown } | undefined;
+  return relation?.rel_type === RelationType.Replace &&
+    typeof relation.event_id === 'string' &&
+    !event.isRedacted()
+    ? relation.event_id
+    : undefined;
 }
 
-/** One backward `/messages` page of `room` as records, never added to the room. */
+/** Keeps `edit` for its target unless `edits` holds a newer one. */
+export function keepNewer(
+  edits: Map<string, MatrixEvent>,
+  edit: MatrixEvent,
+): void {
+  const target = editTarget(edit);
+  if (!target) return;
+  const known = edits.get(target);
+  if (!known || known.getTs() < edit.getTs()) edits.set(target, edit);
+}
+
+function isReaction(event: MatrixEvent): boolean {
+  const relation = event.getWireContent()['m.relates_to'] as
+    { rel_type?: unknown } | undefined;
+  return relation?.rel_type === RelationType.Annotation;
+}
+
+/**
+ * One backward `/messages` page of `room` as records, never added to the room. `newer` are
+ * edits from pages read before, applied to their originals here.
+ */
 export async function readHistoryPage(
   client: MatrixClient,
   room: Room,
   fromToken: string,
+  newer: HistoryEdits = new Map(),
 ): Promise<HistoryPage> {
   const { events, nextToken } = await fetchHistoryEvents(
     client,
@@ -156,38 +176,31 @@ export async function readHistoryPage(
     fromToken,
     Direction.Backward,
   );
-  // The mapper returns the room's own event for an id it holds; those are searched loaded.
-  const fresh = events.filter(
-    (event) => !room.findEventById(event.getId() ?? ''),
-  );
   // The mapper starts a bundled edit's decryption but does not wait for it.
   await Promise.all(
-    fresh.map((event) => {
+    events.map((event) => {
       const edit = event.replacingEvent();
       return edit && client.decryptEventIfNeeded(edit).catch(() => undefined);
     }),
   );
-  const records: HistoryRecord[] = [];
   const pending: MatrixEvent[] = [];
-  const edits = new Map<string, HistoryEdit>();
-  const bundled = new Set<string>();
-  for (const event of fresh) {
+  const edits = new Map<string, MatrixEvent>();
+  const messages: MatrixEvent[] = [];
+  for (const event of events) {
     if (event.isDecryptionFailure()) {
-      pending.push(event);
-      continue;
+      if (!isReaction(event)) pending.push(event);
+    } else if (editTarget(event)) {
+      keepNewer(edits, event);
+    } else {
+      messages.push(event);
     }
-    const edit = editOf(event);
-    if (edit) {
-      const known = edits.get(edit[0]);
-      if (!known || known.ts < edit[1].ts) edits.set(...edit);
-      continue;
-    }
-    const record = recordOf(room, event);
-    if (!record) continue;
-    records.push(record);
-    if (validReplacement(event)) bundled.add(record.eventId);
   }
-  return { records, pending, edits, bundled, nextToken };
+  const known = new Map(newer);
+  for (const edit of edits.values()) keepNewer(known, edit);
+  const records = messages
+    .map((event) => recordOf(room, event, known.get(event.getId() ?? '')))
+    .filter((record): record is HistoryRecord => record !== null);
+  return { records, pending, edits, nextToken };
 }
 
 function failureFor(error: unknown): ContextFailure {

@@ -270,20 +270,36 @@ describe('readHistoryPage', () => {
     expect(result.pending).toEqual([]);
   });
 
-  it('skips an event the room already has loaded', async () => {
+  it('records a page event the room also holds, once', async () => {
     const s = historyServer();
     await loadIntoRoom(s, [text('$loaded', 5)]);
     s.pages.set('b:t0', page([text('$loaded', 5), text('$old', 4)], 't1'));
 
     const result = await read(s);
 
-    expect(result.records.map((r) => r.eventId)).toEqual(['$old']);
+    expect(result.records.map((r) => r.eventId)).toEqual(['$loaded', '$old']);
   });
 
   it('holds an undecryptable event as pending instead of a record', async () => {
     const s = historyServer();
     lock(s, '$locked');
-    s.pages.set('b:t0', page([encrypted('$locked', 5)], 't1'));
+    lock(s, '$reaction');
+    s.pages.set(
+      'b:t0',
+      page(
+        [
+          encrypted('$locked', 5),
+          encrypted('$reaction', 4, {
+            'm.relates_to': {
+              rel_type: 'm.annotation',
+              event_id: '$locked',
+              key: 'y',
+            },
+          }),
+        ],
+        't1',
+      ),
+    );
 
     const result = await read(s);
 
@@ -301,9 +317,9 @@ describe('readHistoryPage', () => {
     const result = await read(s);
 
     expect(result.records).toEqual([]);
-    expect([...result.edits]).toEqual([
-      ['$orig', { sender: ALICE, ts: 20, body: 'second' }],
-    ]);
+    expect([...result.edits].map(([target, e]) => [target, e.getId()])).toEqual(
+      [['$orig', '$e2']],
+    );
   });
 
   it('reads the body of a bundled encrypted edit once it has decrypted', async () => {
@@ -327,7 +343,6 @@ describe('readHistoryPage', () => {
     const result = await read(s);
 
     expect(result.records.map((r) => r.body)).toEqual(['edited']);
-    expect([...result.bundled]).toEqual(['$orig']);
   });
 
   it('names the thread of a thread reply', async () => {

@@ -8,9 +8,10 @@ import {
   type Room,
 } from 'matrix-js-sdk';
 import {
+  editTarget,
+  keepNewer,
   readHistoryPage,
   recordOf,
-  type HistoryEdit,
   type HistoryPage,
   type HistoryRecord,
 } from './history-pages';
@@ -22,7 +23,10 @@ export interface HeldScan {
   readonly records: readonly HistoryRecord[];
   /** Null when done or never started. */
   readonly resumeToken: string | null;
+  /** Reached the room's start. */
   readonly done: boolean;
+  /** Messages read that could not be decrypted. */
+  readonly unreadable: number;
 }
 
 /**
@@ -33,11 +37,14 @@ export class HistoryScan {
   private readonly stateSignal = signal<ScanState>('idle');
   private readonly recordsSignal = signal<readonly HistoryRecord[]>([]);
   private readonly unreadableSignal = signal(0);
+  private readonly reachedSignal = signal<number | null>(null);
   private readonly ids = new Set<string>();
   /** Edits whose original is not read yet, by original id. */
-  private readonly edits = new Map<string, HistoryEdit>();
+  private readonly edits = new Map<string, MatrixEvent>();
   private readonly pending = new Set<MatrixEvent>();
-  /** Undefined until the first start reads the live timeline's backward token. */
+  /** Unreadable messages a seed counted; their events are no longer held. */
+  private readonly seedUnreadable: number;
+  /** Undefined until the first start reads the live timeline's backward token; null at the room's start. */
   private token: string | null | undefined;
   /** Bumped by stop and dispose, so a superseded loop ends. */
   private run = 0;
@@ -47,23 +54,18 @@ export class HistoryScan {
   readonly state = this.stateSignal.asReadonly();
   readonly records = this.recordsSignal.asReadonly();
   readonly unreadable = this.unreadableSignal.asReadonly();
+  readonly reachedTs = this.reachedSignal.asReadonly();
   readonly scanned: Signal<number> = computed(() => this.records().length);
-  readonly reachedTs: Signal<number | null> = computed(() =>
-    this.records().reduce<number | null>(
-      (oldest, record) =>
-        oldest === null ? record.ts : Math.min(oldest, record.ts),
-      null,
-    ),
-  );
 
   constructor(
     private readonly client: MatrixClient,
     private readonly room: Room,
     seed?: HeldScan,
   ) {
+    this.seedUnreadable = seed?.unreadable ?? 0;
+    this.unreadableSignal.set(this.seedUnreadable);
     if (seed) {
-      this.recordsSignal.set(seed.records);
-      for (const record of seed.records) this.ids.add(record.eventId);
+      this.add(seed.records);
       this.token = seed.done ? null : (seed.resumeToken ?? undefined);
       if (seed.done) this.stateSignal.set('done');
     }
@@ -104,15 +106,14 @@ export class HistoryScan {
     }
     this.pending.clear();
     this.edits.clear();
-    this.unreadableSignal.set(0);
   }
 
   held(): HeldScan {
-    const done = this.state() === 'done';
     return {
       records: this.records(),
-      resumeToken: done ? null : (this.token ?? null),
-      done,
+      resumeToken: this.token ?? null,
+      done: this.token === null,
+      unreadable: this.unreadable(),
     };
   }
 
@@ -133,27 +134,30 @@ export class HistoryScan {
   private async readPage(token: string): Promise<boolean> {
     let page: HistoryPage;
     try {
-      page = await readHistoryPage(this.client, this.room, token);
+      page = await readHistoryPage(this.client, this.room, token, this.edits);
     } catch {
       return false;
     }
     if (this.disposed) return true;
     this.token = page.nextToken;
-    for (const [target, edit] of page.edits) {
-      const known = this.edits.get(target);
-      if (!known || known.ts < edit.ts) this.edits.set(target, edit);
-    }
-    this.add(
-      page.records.map((record) =>
-        page.bundled.has(record.eventId) ? record : this.edited(record),
-      ),
-    );
+    // A stop() that lands while the last page is in flight still ends the scan.
+    if (this.token === null) this.stateSignal.set('done');
+    for (const edit of page.edits.values()) keepNewer(this.edits, edit);
+    for (const record of page.records) this.edits.delete(record.eventId);
+    this.add(page.records);
     for (const event of page.pending) {
       this.pending.add(event);
       event.on(MatrixEventEvent.Decrypted, this.onDecrypted);
     }
-    this.unreadableSignal.set(this.pending.size);
+    this.countUnreadable();
     return true;
+  }
+
+  /** Undecryptable edits are held for later but are not unreadable messages. */
+  private countUnreadable(): void {
+    let messages = 0;
+    for (const event of this.pending) if (!editTarget(event)) messages++;
+    this.unreadableSignal.set(this.seedUnreadable + messages);
   }
 
   /** Appends the records whose id is new, as one new array. */
@@ -163,33 +167,42 @@ export class HistoryScan {
         record !== null && !this.ids.has(record.eventId),
     );
     if (!fresh.length) return;
-    for (const record of fresh) this.ids.add(record.eventId);
+    let oldest = this.reachedSignal() ?? Infinity;
+    for (const record of fresh) {
+      this.ids.add(record.eventId);
+      oldest = Math.min(oldest, record.ts);
+    }
+    this.reachedSignal.set(oldest);
     this.recordsSignal.update((held) => [...held, ...fresh]);
   }
 
-  private edited(record: HistoryRecord): HistoryRecord {
-    const edit = this.edits.get(record.eventId);
-    this.edits.delete(record.eventId);
-    // Only the sender may edit a message.
-    return edit && edit.sender === record.sender
-      ? { ...record, body: edit.body }
-      : record;
+  private release(event: MatrixEvent): void {
+    this.pending.delete(event);
+    event.off(MatrixEventEvent.Decrypted, this.onDecrypted);
+    this.countUnreadable();
   }
 
   private readonly onDecrypted = (event: MatrixEvent): void => {
-    if (event.isDecryptionFailure() || !this.pending.delete(event)) return;
-    event.off(MatrixEventEvent.Decrypted, this.onDecrypted);
-    this.unreadableSignal.set(this.pending.size);
-    const record = recordOf(this.room, event);
-    this.add([
-      record && (event.replacingEvent() ? record : this.edited(record)),
-    ]);
+    if (event.isDecryptionFailure() || !this.pending.has(event)) return;
+    this.release(event);
+    if (editTarget(event)) {
+      keepNewer(this.edits, event);
+      return;
+    }
+    const id = event.getId() ?? '';
+    const edit = this.edits.get(id);
+    this.edits.delete(id);
+    this.add([recordOf(this.room, event, edit)]);
   };
 
   // The room emits RoomEvent.Redaction only for an event it holds; scanned ones it does not.
   private readonly onTimeline = (event: MatrixEvent): void => {
     const redacted = event.isRedaction() ? event.getAssociatedId() : undefined;
-    if (!redacted || !this.ids.delete(redacted)) return;
+    if (!redacted) return;
+    for (const held of this.pending) {
+      if (held.getId() === redacted) this.release(held);
+    }
+    if (!this.ids.delete(redacted)) return;
     this.recordsSignal.update((held) =>
       held.filter((record) => record.eventId !== redacted),
     );
