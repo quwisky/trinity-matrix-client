@@ -11,9 +11,11 @@ import {
 import { AvatarComponent } from '@trinity/components/generic-content';
 import { RoomMembersService } from '@trinity/data-access/room-administration';
 import { MockComponent, MockProvider } from 'ng-mocks';
+import { By } from '@angular/platform-browser';
 import { of, Subject, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 import { MessageSearchComponent } from './message-search.component';
+import { MessageContextComponent } from '../message-context/message-context.component';
 import { ConversationTimelineStub } from '../testing/conversation-timeline.stub';
 
 function hit(over: Partial<MessageHit> = {}): MessageHit {
@@ -50,6 +52,7 @@ describe('MessageSearchComponent', () => {
   let searchLoadedMessages: Mock;
   let searchServerMessages: Mock;
   let loadMoreHistory: Mock;
+  let hasEvent: Mock;
 
   async function build(
     state: LoadedMessageSearch,
@@ -60,6 +63,11 @@ describe('MessageSearchComponent', () => {
     c: MessageSearchComponent;
   }> {
     searchLoadedMessages.mockReturnValue(state);
+    // The view has its own spec; here only its inputs and outputs matter.
+    TestBed.overrideComponent(MessageSearchComponent, {
+      remove: { imports: [MessageContextComponent] },
+      add: { imports: [MockComponent(MessageContextComponent)] },
+    });
     const { fixture, container } = await render(MessageSearchComponent, {
       inputs: { roomId: '!r:hs', ...extraInputs },
       on: {
@@ -72,7 +80,10 @@ describe('MessageSearchComponent', () => {
       },
       imports: [MockComponent(AvatarComponent)],
       providers: [
-        MockProvider(ConversationTimelineStub, { messages: signal([]) }),
+        MockProvider(ConversationTimelineStub, {
+          messages: signal([]),
+          hasEvent,
+        }),
         MockProvider(RoomMembersService, {
           membersFor: () =>
             signal([
@@ -111,6 +122,7 @@ describe('MessageSearchComponent', () => {
       of<ServerMessageSearch>({ hits: [], count: 0, nextBatch: null }),
     );
     loadMoreHistory = vi.fn(() => of(0));
+    hasEvent = vi.fn(() => true);
   });
 
   // Closing the panel or replacing it with another destroys it; the CDK's input-modality
@@ -293,6 +305,79 @@ describe('MessageSearchComponent', () => {
     expect(selected).toEqual(['$jump']);
     // A pick is a pick, not a bare close: the host distinguishes the two.
     expect(dismissals).toBe(0);
+  });
+
+  describe('a hit the room has not loaded', () => {
+    const farHit = hit({ eventId: '$far' });
+
+    function contextView(fixture: ComponentFixture<MessageSearchComponent>) {
+      return fixture.debugElement.query(By.directive(MessageContextComponent));
+    }
+
+    async function openFar() {
+      hasEvent.mockReturnValue(false);
+      const built = await build(loaded({ hits: [farHit] }), { query: 'hello' });
+      const row = built.container.querySelector<HTMLButtonElement>(
+        '[data-testid="result"]',
+      )!;
+      fireEvent.click(row);
+      built.fixture.detectChanges();
+      return { ...built, row };
+    }
+
+    it('opens a loaded hit in the room, with no context view', async () => {
+      const { container, fixture } = await build(loaded({ hits: [farHit] }));
+
+      fireEvent.click(
+        container.querySelector<HTMLButtonElement>('[data-testid="result"]')!,
+      );
+      fixture.detectChanges();
+
+      expect(hasEvent).toHaveBeenCalledWith('$far');
+      expect(selected).toEqual(['$far']);
+      expect(contextView(fixture)).toBeNull();
+    });
+
+    it('opens an unloaded hit in the context view and emits nothing', async () => {
+      const { fixture } = await openFar();
+
+      expect(contextView(fixture).componentInstance.eventId()).toBe('$far');
+      expect(contextView(fixture).componentInstance.roomId()).toBe('!r:hs');
+      expect(selected).toEqual([]);
+    });
+
+    it('returns to the same results with the hit row focused on back', async () => {
+      const { fixture, container, row } = await openFar();
+      const field =
+        container.querySelector<HTMLInputElement>('[data-autofocus]')!;
+      expect(field.value).toBe('hello');
+
+      contextView(fixture).componentInstance.back.emit();
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(contextView(fixture)).toBeNull();
+      expect(container.querySelector('[data-testid="result"]')).toBe(row);
+      expect(field.value).toBe('hello');
+      expect(document.activeElement).toBe(row);
+    });
+
+    it('keeps the results mounted but hidden while the view shows', async () => {
+      const { container } = await openFar();
+
+      const panel = container.querySelector<HTMLElement>('trn-side-panel')!;
+      expect(panel.style.display).toBe('none');
+    });
+
+    it('opens in the room from the view', async () => {
+      const { fixture } = await openFar();
+
+      contextView(fixture).componentInstance.openInRoom.emit('$far');
+      fixture.detectChanges();
+
+      expect(selected).toEqual(['$far']);
+      expect(contextView(fixture)).toBeNull();
+    });
   });
 
   it('cancel emits dismissed, with nothing selected', async () => {

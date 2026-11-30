@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  Injector,
   ElementRef,
   afterNextRender,
   computed,
@@ -14,6 +15,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { MessageContextComponent } from '../message-context/message-context.component';
 import { SidePanelComponent } from '../side-panel/side-panel.component';
 import { SidePanelEmptyComponent } from '../side-panel/side-panel-empty.component';
 import { DateTimeFormatService } from '@trinity/platform-native';
@@ -83,6 +85,7 @@ const COUNT_ANNOUNCE_MS = 1_000;
   imports: [
     UnencryptedMarkComponent,
     SidePanelComponent,
+    MessageContextComponent,
     BannerComponent,
     SidePanelEmptyComponent,
     TrnIconComponent,
@@ -103,6 +106,7 @@ export class MessageSearchComponent {
   private readonly timeline = this.conversations.timeline;
   private readonly roomMembers = inject(RoomMembersService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
   private readonly queryField =
     viewChild<ElementRef<HTMLInputElement>>('queryField');
   private readonly senderChip =
@@ -338,13 +342,31 @@ export class MessageSearchComponent {
     }).subscribe();
   }
 
-  select(hit: MessageHit): void {
+  /** The unloaded hit shown in context; the results stay mounted, hidden, underneath. */
+  protected readonly contextFor = signal<string | null>(null);
+  private contextRow: HTMLElement | null = null;
+
+  select(hit: MessageHit, row?: HTMLElement): void {
     this.selectedId.set(hit.eventId);
-    if (hit.roomId === this.roomId()) {
+    if (hit.roomId !== this.roomId()) {
+      this.selectedElsewhere.emit({ roomId: hit.roomId, eventId: hit.eventId });
+    } else if (this.timeline.hasEvent(hit.eventId)) {
       this.selected.emit(hit.eventId);
     } else {
-      this.selectedElsewhere.emit({ roomId: hit.roomId, eventId: hit.eventId });
+      this.contextRow = row ?? null;
+      this.contextFor.set(hit.eventId);
     }
+  }
+
+  closeContext(): void {
+    this.contextFor.set(null);
+    const row = this.contextRow;
+    afterNextRender(() => row?.focus(), { injector: this.injector });
+  }
+
+  openFromContext(eventId: string): void {
+    this.contextFor.set(null);
+    this.selected.emit(eventId);
   }
 
   setScope(scope: 'room' | 'all-rooms'): void {
