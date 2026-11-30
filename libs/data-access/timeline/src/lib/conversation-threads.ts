@@ -66,6 +66,9 @@ export type ConversationThreadOutcome =
       readonly retryable: boolean;
     };
 
+/** A root the room has not loaded is fetched first; one the server won't give is unavailable. */
+export type ThreadRootState = 'ready' | 'loading' | 'unavailable';
+
 export interface ConversationThreadMedia {
   send(
     media: StagedMediaReference,
@@ -81,6 +84,7 @@ export interface ConversationThread {
   readonly canLoadOlder: Signal<boolean>;
   /** The oldest raw event loaded, hidden ones included: moves with every page that lands. */
   readonly oldestEventId: Signal<string | null>;
+  readonly rootState: Signal<ThreadRootState>;
   readonly media: ConversationThreadMedia;
   loadOlder(): Observable<ConversationThreadOutcome>;
   send(
