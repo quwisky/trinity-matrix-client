@@ -1,0 +1,410 @@
+import {
+  EventTimeline,
+  MatrixEventEvent,
+  RoomEvent,
+  type IRoomEvent,
+} from 'matrix-js-sdk';
+import { inspect } from 'node:util';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { HistoryScan, type HeldScan } from './history-scan';
+import {
+  ALICE,
+  ROOM,
+  edit,
+  encrypted,
+  held,
+  historyServer,
+  json,
+  loadIntoRoom,
+  lock,
+  page,
+  settle,
+  text,
+  unlock,
+  type HistoryServer,
+} from './history.spec-harness';
+import type { HistoryRecord } from './history-pages';
+
+const ids = (scan: HistoryScan) => scan.records().map((r) => r.eventId);
+
+async function finish(scan: HistoryScan): Promise<void> {
+  for (let i = 0; i < 50 && scan.state() === 'scanning'; i++) await settle();
+}
+
+function record(eventId: string, ts: number): HistoryRecord {
+  return {
+    eventId,
+    sender: ALICE,
+    ts,
+    body: `kept ${eventId}`,
+    shield: null,
+    threadRootId: null,
+  };
+}
+
+/** Two pages: `$m3, $m2` from `t0`, then `$m1` at the room's start. */
+function twoPages(s: HistoryServer): void {
+  s.pages.set('t0', page([encrypted('$m3', 30), encrypted('$m2', 20)], 't1'));
+  s.pages.set('t1', page([encrypted('$m1', 10)]));
+}
+
+afterEach(() => vi.restoreAllMocks());
+
+describe('HistoryScan', () => {
+  it('reads back from the live timeline to the room start, one page at a time', async () => {
+    const s = historyServer();
+    twoPages(s);
+    const scan = new HistoryScan(s.client, s.room);
+    expect(scan.state()).toBe('idle');
+
+    scan.start();
+    expect(scan.state()).toBe('scanning');
+    await finish(scan);
+
+    expect(scan.state()).toBe('done');
+    expect(s.requests).toEqual(['t0', 't1']);
+    expect(s.maxInFlight()).toBe(1);
+    expect(ids(scan)).toEqual(['$m3', '$m2', '$m1']);
+    expect(scan.records()[0].body).toBe('secret $m3');
+    expect(scan.reachedTs()).toBe(10);
+    expect(scan.scanned()).toBe(3);
+    expect(s.room.getLiveTimeline().getEvents()).toHaveLength(0);
+  });
+
+  it('asks for the next page only once the last one has arrived', async () => {
+    const s = historyServer();
+    const first = held();
+    s.pages.set('t0', first.answer);
+    s.pages.set('t1', page([]));
+    const scan = new HistoryScan(s.client, s.room);
+
+    scan.start();
+    await settle();
+    expect(s.requests).toEqual(['t0']);
+
+    first.send({ chunk: [encrypted('$m', 5)], end: 't1' });
+    await finish(scan);
+    expect(s.requests).toEqual(['t0', 't1']);
+  });
+
+  it('is done without a request when the room has no older history', async () => {
+    const s = historyServer();
+    s.room.getLiveTimeline().setPaginationToken(null, EventTimeline.BACKWARDS);
+    const scan = new HistoryScan(s.client, s.room);
+
+    scan.start();
+    await settle();
+
+    expect(scan.state()).toBe('done');
+    expect(s.requests).toEqual([]);
+  });
+
+  it('ends when the server hands back the token it was given', async () => {
+    const s = historyServer();
+    s.pages.set('t0', page([encrypted('$m', 5)], 't0'));
+    const scan = new HistoryScan(s.client, s.room);
+
+    scan.start();
+    await finish(scan);
+
+    expect(scan.state()).toBe('done');
+    expect(s.requests).toEqual(['t0']);
+  });
+
+  it('starts from the loaded messages and never holds an id twice', async () => {
+    const s = historyServer();
+    await loadIntoRoom(s, [text('$new', 50)]);
+    s.pages.set('t0', page([encrypted('$m2', 20)], 't1'));
+    s.pages.set('t1', page([encrypted('$m2', 20), encrypted('$m1', 10)]));
+    const scan = new HistoryScan(s.client, s.room);
+
+    scan.start();
+    expect(ids(scan)).toEqual(['$new']);
+    await finish(scan);
+
+    expect(ids(scan)).toEqual(['$new', '$m2', '$m1']);
+  });
+
+  it('keeps a page that lands after stop and resumes after it', async () => {
+    const s = historyServer();
+    const first = held();
+    s.pages.set('t0', first.answer);
+    s.pages.set('t1', page([encrypted('$m1', 10)]));
+    const scan = new HistoryScan(s.client, s.room);
+
+    scan.start();
+    await settle();
+    scan.stop();
+    expect(scan.state()).toBe('stopped');
+    first.send({ chunk: [encrypted('$m2', 20)], end: 't1' });
+    await settle();
+
+    expect(ids(scan)).toEqual(['$m2']);
+    expect(s.requests).toEqual(['t0']);
+    expect(scan.held()).toEqual({
+      records: scan.records(),
+      resumeToken: 't1',
+      done: false,
+    });
+
+    scan.start();
+    await finish(scan);
+    expect(s.requests).toEqual(['t0', 't1']);
+    expect(ids(scan)).toEqual(['$m2', '$m1']);
+    expect(scan.state()).toBe('done');
+  });
+
+  it('waits for a page stop left in flight before asking for another', async () => {
+    const s = historyServer();
+    const first = held();
+    s.pages.set('t0', first.answer);
+    s.pages.set('t1', page([encrypted('$m1', 10)]));
+    const scan = new HistoryScan(s.client, s.room);
+
+    scan.start();
+    await settle();
+    scan.stop();
+    scan.start();
+    await settle();
+    expect(s.requests).toEqual(['t0']);
+
+    first.send({ chunk: [encrypted('$m2', 20)], end: 't1' });
+    await finish(scan);
+    expect(s.requests).toEqual(['t0', 't1']);
+    expect(s.maxInFlight()).toBe(1);
+    expect(ids(scan)).toEqual(['$m2', '$m1']);
+  });
+
+  it('fails on a refused page and retries the same token on start', async () => {
+    const s = historyServer();
+    let refuse = true;
+    s.pages.set('t0', () =>
+      refuse
+        ? json({ errcode: 'M_UNKNOWN', error: 'down' }, 500)
+        : page([encrypted('$m', 5)])(),
+    );
+    const scan = new HistoryScan(s.client, s.room);
+
+    scan.start();
+    await finish(scan);
+    expect(scan.state()).toBe('failed');
+
+    refuse = false;
+    scan.start();
+    await finish(scan);
+    expect(s.requests).toEqual(['t0', 't0']);
+    expect(scan.state()).toBe('done');
+    expect(ids(scan)).toEqual(['$m']);
+  });
+
+  it('gives an original the newer edit seen before it', async () => {
+    const s = historyServer();
+    const newer = edit('$e', 20, '$orig', 'edited');
+    s.clear.set('$e', newer.clear);
+    s.pages.set('t0', page([newer.wire], 't1'));
+    s.pages.set('t1', page([encrypted('$orig', 5)]));
+    const scan = new HistoryScan(s.client, s.room);
+
+    scan.start();
+    await finish(scan);
+
+    expect(scan.records().map((r) => r.body)).toEqual(['edited']);
+  });
+
+  it('ignores an edit from someone other than the sender', async () => {
+    const s = historyServer();
+    const forged = edit('$e', 20, '$orig', 'forged', '@mallory:hs');
+    s.clear.set('$e', forged.clear);
+    s.pages.set('t0', page([forged.wire], 't1'));
+    s.pages.set('t1', page([encrypted('$orig', 5)]));
+    const scan = new HistoryScan(s.client, s.room);
+
+    scan.start();
+    await finish(scan);
+
+    expect(scan.records().map((r) => r.body)).toEqual(['secret $orig']);
+  });
+
+  it('keeps the bundled edit of an original over an edit seen before it', async () => {
+    const s = historyServer();
+    const seen = edit('$e2', 20, '$orig', 'seen');
+    const bundled = edit('$e1', 10, '$orig', 'bundled');
+    s.clear.set('$e2', seen.clear).set('$e1', bundled.clear);
+    s.pages.set('t0', page([seen.wire], 't1'));
+    s.pages.set(
+      't1',
+      page([
+        {
+          ...encrypted('$orig', 5),
+          unsigned: { 'm.relations': { 'm.replace': bundled.wire } },
+        } as IRoomEvent,
+      ]),
+    );
+    const scan = new HistoryScan(s.client, s.room);
+
+    scan.start();
+    await finish(scan);
+
+    expect(scan.records().map((r) => r.body)).toEqual(['bundled']);
+  });
+
+  it('adds an unreadable message once its key arrives', async () => {
+    const s = historyServer();
+    lock(s, '$x');
+    s.pages.set('t0', page([encrypted('$m', 20), encrypted('$x', 10)]));
+    const scan = new HistoryScan(s.client, s.room);
+
+    scan.start();
+    await finish(scan);
+    expect(ids(scan)).toEqual(['$m']);
+    expect(scan.unreadable()).toBe(1);
+
+    await s.mapped.get('$x')?.attemptDecryption(s.crypto, { isRetry: true });
+    expect(ids(scan)).toEqual(['$m']);
+    expect(scan.unreadable()).toBe(1);
+
+    await unlock(s, '$x');
+
+    expect(ids(scan)).toEqual(['$m', '$x']);
+    expect(scan.records()[1].body).toBe('secret $x');
+    expect(scan.unreadable()).toBe(0);
+    expect(s.mapped.get('$x')?.listenerCount(MatrixEventEvent.Decrypted)).toBe(
+      0,
+    );
+  });
+
+  it('drops a scanned message the room hears is redacted', async () => {
+    const s = historyServer();
+    s.pages.set('t0', page([encrypted('$m', 20), encrypted('$k', 10)]));
+    const scan = new HistoryScan(s.client, s.room);
+    scan.start();
+    await finish(scan);
+
+    await loadIntoRoom(s, [
+      {
+        event_id: '$red',
+        room_id: ROOM,
+        type: 'm.room.redaction',
+        sender: ALICE,
+        origin_server_ts: 60,
+        redacts: '$m',
+        content: { redacts: '$m' },
+      } as IRoomEvent,
+    ]);
+
+    expect(ids(scan)).toEqual(['$k']);
+  });
+
+  it('takes nothing from a page that lands after dispose and leaves no listener', async () => {
+    const s = historyServer();
+    lock(s, '$x');
+    const timelineListeners = s.room.listenerCount(RoomEvent.Timeline);
+    const first = held();
+    s.pages.set('t0', first.answer);
+    const scan = new HistoryScan(s.client, s.room);
+
+    scan.start();
+    await settle();
+    scan.dispose();
+    first.send({
+      chunk: [encrypted('$m', 20), encrypted('$x', 10)],
+      end: 't1',
+    });
+    await settle();
+    await settle();
+
+    expect(scan.records()).toEqual([]);
+    expect(scan.unreadable()).toBe(0);
+    expect(s.requests).toEqual(['t0']);
+    expect(s.room.listenerCount(RoomEvent.Timeline)).toBe(timelineListeners);
+    expect(s.mapped.get('$x')?.listenerCount(MatrixEventEvent.Decrypted)).toBe(
+      0,
+    );
+  });
+
+  it('lets go of unreadable messages on dispose and hands its records over', async () => {
+    const s = historyServer();
+    lock(s, '$x');
+    s.pages.set('t0', page([encrypted('$m', 20), encrypted('$x', 10)]));
+    const scan = new HistoryScan(s.client, s.room);
+    scan.start();
+    await finish(scan);
+
+    scan.dispose();
+    await unlock(s, '$x');
+
+    expect(ids(scan)).toEqual(['$m']);
+    expect(s.mapped.get('$x')?.listenerCount(MatrixEventEvent.Decrypted)).toBe(
+      0,
+    );
+    expect(scan.held()).toEqual({
+      records: scan.records(),
+      resumeToken: null,
+      done: true,
+    });
+  });
+
+  it('holds seed records before start and fetches nothing for a finished seed', async () => {
+    const s = historyServer();
+    const seed: HeldScan = {
+      records: [record('$old', 5)],
+      resumeToken: null,
+      done: true,
+    };
+    const scan = new HistoryScan(s.client, s.room, seed);
+    expect(ids(scan)).toEqual(['$old']);
+    expect(scan.state()).toBe('done');
+
+    scan.start();
+    await settle();
+
+    expect(s.requests).toEqual([]);
+    expect(ids(scan)).toEqual(['$old']);
+  });
+
+  it('resumes a seed from its token', async () => {
+    const s = historyServer();
+    s.pages.set('t5', page([encrypted('$old', 5), encrypted('$older', 4)]));
+    const scan = new HistoryScan(s.client, s.room, {
+      records: [record('$old', 5)],
+      resumeToken: 't5',
+      done: false,
+    });
+
+    scan.start();
+    await finish(scan);
+
+    expect(s.requests).toEqual(['t5']);
+    expect(ids(scan)).toEqual(['$old', '$older']);
+    expect(scan.records()[0].body).toBe('kept $old');
+  });
+
+  it('never logs a message body', async () => {
+    const s = historyServer();
+    const calls = (['log', 'info', 'warn', 'error', 'debug'] as const).map(
+      (level) => vi.spyOn(console, level).mockImplementation(() => undefined),
+    );
+    s.locked.add('$x');
+    const changed = edit('$e', 30, '$m', 'secret edit');
+    s.clear.set('$e', changed.clear);
+    s.pages.set(
+      't0',
+      page([changed.wire, encrypted('$m', 20), encrypted('$x', 10)], 't1'),
+    );
+    s.pages.set('t1', () => json({ errcode: 'M_UNKNOWN', error: 'down' }, 500));
+    const scan = new HistoryScan(s.client, s.room);
+
+    scan.start();
+    await finish(scan);
+    await unlock(s, '$x');
+
+    expect(scan.records().map((r) => r.body)).toEqual([
+      'secret edit',
+      'secret $x',
+    ]);
+    const logged = calls
+      .flatMap((spy) => spy.mock.calls)
+      .map((args) => inspect(args, { depth: 6 }));
+    expect(logged.filter((line) => line.includes('secret'))).toEqual([]);
+  });
+});
