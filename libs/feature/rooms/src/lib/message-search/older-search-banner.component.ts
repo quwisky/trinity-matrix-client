@@ -45,6 +45,7 @@ const ACTION_LABELS: Record<ScanState, string | null> = {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [BannerComponent, TrnButton, TrnIconComponent],
   templateUrl: './older-search-banner.component.html',
+  styleUrl: './older-search-banner.component.scss',
 })
 export class OlderSearchBannerComponent {
   private readonly fmt = inject(DateTimeFormatService);
