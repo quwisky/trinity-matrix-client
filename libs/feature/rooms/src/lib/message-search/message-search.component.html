@@ -237,5 +237,6 @@
     [eventId]="eventId"
     (back)="closeContext()"
     (openInRoom)="selected.emit($event)"
+    (matrixLink)="matrixLink.emit($event)"
   />
 }

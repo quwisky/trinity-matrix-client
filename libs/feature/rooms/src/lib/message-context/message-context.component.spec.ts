@@ -179,6 +179,19 @@ describe('MessageContextComponent', () => {
     expect(openInRoom).toHaveBeenCalledWith('$target');
   });
 
+  it('passes on a Matrix link followed in a message', async () => {
+    const { fixture } = await build();
+    const links: unknown[] = [];
+    fixture.componentInstance.matrixLink.subscribe((link) => links.push(link));
+    const list = fixture.debugElement.query(By.directive(MessageListComponent))
+      .componentInstance as MessageListComponent;
+    const link = { target: { kind: 'invalid' as const } };
+
+    list.matrixLink.emit(link);
+
+    expect(links).toEqual([link]);
+  });
+
   it('offers no composer and no row actions', async () => {
     const { container, getByRole } = await build();
 

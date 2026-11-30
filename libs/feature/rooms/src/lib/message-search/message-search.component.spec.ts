@@ -387,6 +387,19 @@ describe('MessageSearchComponent', () => {
       expect(contextView(fixture)).toBeNull();
     });
 
+    it('passes on a Matrix link followed in the view', async () => {
+      const { fixture } = await openFar();
+      const links: unknown[] = [];
+      fixture.componentInstance.matrixLink.subscribe((link) =>
+        links.push(link),
+      );
+      const link = { target: { kind: 'invalid' as const } };
+
+      contextView(fixture).componentInstance.matrixLink.emit(link);
+
+      expect(links).toEqual([link]);
+    });
+
     it('opens in the room from the view and keeps the view, as the jump may fail', async () => {
       const { fixture } = await openFar();
 

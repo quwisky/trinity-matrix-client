@@ -25,6 +25,7 @@ import {
   of,
   switchMap,
 } from 'rxjs';
+import type { MatrixLinkClick } from '../matrix-link/matrix-link.directive';
 import {
   MESSAGE_LIST_COMMANDS,
   type MessageListCommands,
@@ -80,6 +81,7 @@ export class MessageContextComponent {
   readonly eventId = input.required<string>();
   readonly back = output<void>();
   readonly openInRoom = output<string>();
+  readonly matrixLink = output<MatrixLinkClick>();
 
   protected readonly opening = computed(() => this.outcome() === null);
   protected readonly opened = computed(() => this.outcome() === 'opened');

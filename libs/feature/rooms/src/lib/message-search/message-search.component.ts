@@ -15,6 +15,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import type { MatrixLinkClick } from '../matrix-link/matrix-link.directive';
 import { MessageContextComponent } from '../message-context/message-context.component';
 import { SidePanelComponent } from '../side-panel/side-panel.component';
 import { SidePanelEmptyComponent } from '../side-panel/side-panel-empty.component';
@@ -198,6 +199,8 @@ export class MessageSearchComponent {
   /** A result from another room: the host opens that room at the message. */
   readonly selectedElsewhere = output<{ roomId: string; eventId: string }>();
   readonly dismissed = output<void>();
+  /** A `matrix.to` permalink or mention clicked in the context view, for the page to route. */
+  readonly matrixLink = output<MatrixLinkClick>();
 
   readonly query = model('');
 
