@@ -1,10 +1,12 @@
 import Foundation
+import TrinityCryptoHost
 import TrinityPush
 import UserNotifications
 
 /// Rewrites Trinity's device-render pushes (`mutable-content: 1`) with the room name, the
 /// sender and the message text, read through the push handoff store the app keeps, refreshing an
-/// OAuth account's token when it has expired or is rejected. It edits a copy of the delivered
+/// OAuth account's token when it has expired or is rejected. An encrypted message shows its text
+/// when the account's native crypto store already holds its key. It edits a copy of the delivered
 /// content, so the gateway's badge and `trinity_user_id` (which `PushHandoff.clearRoom` matches
 /// on) stay. Each request has its own delivery, since iOS may hand one instance overlapping
 /// requests. Logs nothing.
@@ -25,7 +27,7 @@ final class NotificationService: UNNotificationServiceExtension {
         guard PushRenderRules.rendersMessage(store: store),
               let render = PushRender(
                   userInfo: request.content.userInfo, store: store, api: URLSessionMatrixPushAPI(),
-                  tokens: TokenRefresher.fromMainBundle())
+                  tokens: TokenRefresher.fromMainBundle(), decryptor: StoredKeys())
         else {
             // Always hide (no fallback naming the room, no fetch), or an unknown account or
             // another kind of push: the gateway's alert, which carries no message text.
@@ -59,3 +61,14 @@ final class NotificationService: UNNotificationServiceExtension {
 }
 
 extension UNMutableNotificationContent: @retroactive PushTextContent {}
+
+/// The account's native crypto store, opened as the holder `nse` beside the app's `app`.
+private struct StoredKeys: PushDecryptor {
+    private static let reader = PushEventReader(holder: "nse", yieldingToApp: true)
+
+    func read(accountId: String, deviceId: String, roomId: String, eventJson: String) async -> PushReading {
+        let reading = await Self.reader.read(
+            userId: accountId, deviceId: deviceId, roomId: roomId, eventJson: eventJson)
+        return PushReading(event: reading.event, missingKey: reading.missingKey)
+    }
+}

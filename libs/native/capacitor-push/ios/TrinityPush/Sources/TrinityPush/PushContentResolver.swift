@@ -10,12 +10,14 @@ public enum PushResolution: Equatable {
 /// sent: it is refreshed first, and a 401 refreshes once too. The push shows the room name with
 /// the expired-token text when an expired token could not be refreshed. Any other failed read
 /// shows "New message". Worst case 5 s + 8 s + 3 s grace + 1 s retake + 5 s = 22 s, and a refresh
-/// that starts late gets only what is left before ``TokenBudgets/serviceRefreshEnd``. The
+/// that starts late gets only what is left before ``TokenBudgets/serviceRefreshEnd``. Reading an
+/// encrypted event on the account's crypto device comes on top and has no budget here. The
 /// extension's fallback still covers running out of its roughly 30 s.
 public struct PushContentResolver {
     private let store: HandoffReading
     private let api: MatrixPushAPI
     private let tokens: PushTokenRefreshing?
+    private let decryptor: PushDecryptor?
     private let budget: TimeInterval
     private let refreshBudget: TimeInterval
     private let now: () -> Date
@@ -25,6 +27,7 @@ public struct PushContentResolver {
         store: HandoffReading,
         api: MatrixPushAPI,
         tokens: PushTokenRefreshing? = nil,
+        decryptor: PushDecryptor? = nil,
         budget: TimeInterval = 5,
         refreshBudget: TimeInterval = TokenBudgets.serviceRefresh,
         now: @escaping () -> Date = Date.init
@@ -32,6 +35,7 @@ public struct PushContentResolver {
         self.store = store
         self.api = api
         self.tokens = tokens
+        self.decryptor = decryptor
         self.budget = budget
         self.refreshBudget = refreshBudget
         self.now = now
@@ -82,13 +86,39 @@ public struct PushContentResolver {
         if let sender = event?["sender"] as? String {
             senderName = await api.memberDisplayName(account: account, roomId: payload.roomId, userId: sender, deadline: deadline)
         }
+        let readable = await decrypted(event, account, payload)
         let rendered = PushRenderRules.render(
-            event: event,
+            event: readable ?? event,
             storedRoom: storedRoom,
             stateRoomName: stateRoomName,
-            senderName: senderName
+            senderName: senderName,
+            decrypted: readable != nil
         )
         return .rendered(rendered, sound: account.sound)
+    }
+
+    /// `event` with the type and content its sender encrypted, when the account's crypto
+    /// device can read it; nil otherwise, and under Always hide, which shows no text.
+    private func decrypted(
+        _ event: [String: Any]?, _ account: HandoffAccount, _ payload: PushPayload
+    ) async -> [String: Any]? {
+        guard let decryptor, let event, (event["type"] as? String) == "m.room.encrypted",
+              let deviceId = account.cryptoDeviceId,
+              store.notificationText() != .alwaysHide,
+              JSONSerialization.isValidJSONObject(event),
+              let json = try? JSONSerialization.data(withJSONObject: event)
+        else { return nil }
+        let reading = await decryptor.read(
+            accountId: payload.accountId, deviceId: deviceId, roomId: payload.roomId,
+            eventJson: String(decoding: json, as: UTF8.self))
+        guard let text = reading.event,
+              let clear = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any]
+        else { return nil }
+        // Who sent it stays the homeserver's word: the payload's own sender is not checked here.
+        var readable = event
+        readable["type"] = clear["type"]
+        readable["content"] = clear["content"]
+        return readable
     }
 
     /// The account with a usable token; nil for every other answer, which shows the fallback. Always

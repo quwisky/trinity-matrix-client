@@ -1,9 +1,8 @@
 import Capacitor
 import Foundation
 import TrinityCryptoCore
-#if TRINITY_NATIVE_CRYPTO
-import TrinityCryptoFFI
-#endif
+import TrinityCryptoHost
+import UIKit
 
 /**
  * The native crypto crate for the app's JavaScript shim, with the interface of the Android
@@ -33,12 +32,7 @@ public class TrinityCryptoPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "wipeAll", returnType: CAPPluginReturnPromise),
     ]
 
-    #if TRINITY_NATIVE_CRYPTO
-    private static let built = true
-    #else
-    /// A build made with TRINITY_NATIVE_CRYPTO=0: the crate is not in the app.
-    private static let built = false
-    #endif
+    private static let built = NativeCrypto.built
 
     /// How long a deletion waits for the machine's earlier calls before it reports failure.
     private static let closeWait: TimeInterval = 5
@@ -46,15 +40,34 @@ public class TrinityCryptoPlugin: CAPPlugin, CAPBridgedPlugin {
     // Process-wide, not per plugin instance: a second web view must not get a second queue
     // for the same store.
     private static let executors = MachineExecutors()
-    private static let location = StoreLocation.choose(
-        appGroupContainer: (Bundle.main.object(forInfoDictionaryKey: "TrinityAppGroup") as? String)
-            .flatMap { FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0) },
-        keychainGroup: Bundle.main.object(forInfoDictionaryKey: "TrinityKeychainGroup") as? String,
-        applicationSupport: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0])
+    private static let location = NativeCrypto.location
     private static let root = location.root
     private static let storeKeys = StoreKeys(keychain: SystemKeychain(group: location.keychainGroup))
     private static let activity = StoreActivity { reason, block in
         ProcessInfo.processInfo.performExpiringActivity(withReason: reason, using: block)
+    }
+    private static let presence = AppPresence(root: root)
+    private var observers: [NSObjectProtocol] = []
+
+    override public func load() {
+        guard Self.location.shared else { return }
+        let center = NotificationCenter.default
+        observers = [
+            center.addObserver(
+                forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil
+            ) { _ in
+                Self.presence.clear()
+            },
+            center.addObserver(
+                forName: UIApplication.willEnterForegroundNotification, object: nil, queue: nil
+            ) { _ in
+                Self.presence.resume()
+            },
+        ]
+    }
+
+    deinit {
+        observers.forEach { NotificationCenter.default.removeObserver($0) }
     }
 
     /// Deletions wait for a machine's queue here, never on the machine's own.
@@ -229,25 +242,16 @@ public class TrinityCryptoPlugin: CAPPlugin, CAPBridgedPlugin {
         _ = native(userId, deviceId, json, CryptoStores.directory(root, userId, deviceId).path, nil)
     }
 
-    /// Runs one JSON request, or a JSON array of them, for one machine; blocks until done.
-    /// `init` opens `path` with `key` (32 raw bytes) and is refused without it; in the shared
-    /// location it opens the store as the holder `app`. The crate keeps nothing it is passed,
-    /// and its answer is freed here, once.
+    /// `NativeCrypto.call`: in the shared location as the holder `app`, under the activity, and
+    /// marking the app present so that the extension leaves the stores alone.
     private static func native(
         _ userId: String, _ deviceId: String, _ request: String, _ path: String,
         _ key: UnsafeBufferPointer<UInt8>?
     ) -> String {
-        #if TRINITY_NATIVE_CRYPTO
         let holder: String? = location.shared ? "app" : nil
-        let call = { () -> String in
-            let answer = trinity_crypto_call_for_machine(
-                userId, deviceId, request, path, key?.baseAddress, key?.count ?? 0, holder)
-            defer { trinity_crypto_free(answer) }
-            return String(cString: answer)
-        }
-        return location.shared ? activity.run(call) : call()
-        #else
-        return ""
-        #endif
+        let call = { NativeCrypto.call(userId, deviceId, request, path, key, sharedAs: holder) }
+        guard location.shared else { return call() }
+        presence.mark()
+        return activity.run(call)
     }
 }

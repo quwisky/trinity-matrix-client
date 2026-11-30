@@ -41,12 +41,15 @@ public struct PushRender {
     /// Nil when the push does not name an account, a room and an event, when there is no
     /// store, or when the store does not know the account: the gateway's alert then shows as
     /// delivered.
-    public init?(userInfo: [AnyHashable: Any], store: HandoffReading?, api: MatrixPushAPI, tokens: PushTokenRefreshing? = nil) {
+    public init?(
+        userInfo: [AnyHashable: Any], store: HandoffReading?, api: MatrixPushAPI,
+        tokens: PushTokenRefreshing? = nil, decryptor: PushDecryptor? = nil
+    ) {
         guard let payload = PushPayload(userInfo: userInfo),
               let store,
               let account = store.account(payload.accountId)
         else { return nil }
-        let resolver = PushContentResolver(store: store, api: api, tokens: tokens)
+        let resolver = PushContentResolver(store: store, api: api, tokens: tokens, decryptor: decryptor)
         guard let fallback = resolver.fallback(for: payload) else { return nil }
         self.fallback = PushNotificationContent(fallback, threadIdentifier: payload.roomId, sound: account.sound)
         self.payload = payload

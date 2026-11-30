@@ -1,11 +1,16 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { browser, expect } from '@wdio/globals';
+import { SERVER_NAME } from '../../support/homeserver/start.mjs';
 import { login, signInPageShown } from '../support/app.mts';
+import { nativeCryptoBuild } from '../support/mas.mts';
 import {
+  accessToken,
   createRoom,
   inviteUser,
   joinRoom,
+  registerUser,
+  roomEvent,
   roomWithSender,
   sendMessage,
   setDirectRooms,
@@ -198,6 +203,64 @@ describe('device-rendered push on iOS', () => {
       body: 'Open Trinity to read this message',
       threadIdentifier: room.roomId,
     });
+  });
+
+  // The probe reads on the app's own machine. NotificationService.swift opens the store as a
+  // second process, which only a real push on a device runs.
+  it('shows the text of an encrypted message the device holds the key for', async function (this: Mocha.Context) {
+    await signInPageShown();
+    if (!(await nativeCryptoBuild())) this.skip();
+    const user = uniqueId('ios-push-e2ee');
+    const pass = `${user}-pass`;
+    const userId = `@${user}:${SERVER_NAME}`;
+    const roomName = `Room ${user}`;
+    await registerUser(user, pass);
+    const token = await accessToken(user, pass);
+    const roomId = await createRoom(token, roomName, true);
+
+    await login(user, pass);
+    await $('[data-testid="rail-rooms"]').click();
+    await $(
+      `//button[contains(@class,"channel")][contains(.,"${roomName}")]`,
+    ).click();
+    // The app's own message is the pushed event: sending it leaves the room key in the
+    // device's native store. Typed through atoms, as in the smoke spec.
+    const text = `see you at 8 ${uniqueId('msg')}`;
+    const composer = $('[data-testid="composer-input"]');
+    await expect(composer).toBeDisplayed();
+    await composer.addValue(text);
+    await $('[data-testid="composer-send"]').click();
+    const row = $(
+      `//*[contains(@class,"scroll")]//*[contains(concat(" ",normalize-space(@class)," ")," msg ")][contains(.,"${text}")]`,
+    );
+    await expect(row).toBeDisplayed({ wait: 20_000 });
+    let eventId = '';
+    await browser.waitUntil(
+      async () => {
+        eventId = (await row.getAttribute('data-mid')) ?? '';
+        return eventId.startsWith('$');
+      },
+      { timeout: 20_000, timeoutMsg: 'message never reached the homeserver' },
+    );
+    expect((await roomEvent(token, roomId, eventId))['type']).toBe(
+      'm.room.encrypted',
+    );
+    const rooms = join(
+      await iosAppGroupContainer(APP_GROUP),
+      'push-handoff',
+      'rooms.json',
+    );
+    await browser.waitUntil(
+      async () => (await storedRooms(rooms))[userId]?.[roomId] !== undefined,
+      {
+        timeout: 60_000,
+        timeoutMsg: 'the app never wrote the room to the push handoff store',
+      },
+    );
+
+    expect(
+      await renderProbe(gatewayPush(userId, roomId, eventId)),
+    ).toMatchObject({ title: roomName, body: text, threadIdentifier: roomId });
   });
 
   // Shows the plugin's probe refreshes. NotificationService.swift has its own wiring, which only a
