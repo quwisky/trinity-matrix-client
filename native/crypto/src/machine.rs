@@ -126,12 +126,18 @@ impl Shared {
     }
 }
 
+/// The backup the caller last set, `None` for a disabled one. Upstream keeps it in memory only
+/// and a rebuild would restore whatever the store says (nothing for a public key alone).
+type Backup = Option<Value>;
+
 struct OpenMachine {
     machine: OlmMachine,
     store: StoreIdentity,
     /// Goes with the machine; `init` drops it too.
     rehydration: Rehydration,
     shared: Option<Shared>,
+    /// Carried over a rebuild; unset until the caller enables or disables a backup.
+    backup: Option<Backup>,
 }
 
 impl OpenMachine {
@@ -147,9 +153,18 @@ impl OpenMachine {
         let state = shared.lease().await?;
         if matches!(state, CrossProcessLockState::Dirty(_)) {
             let machine = build(key, Some(shared.store.clone())).await?;
-            shared.lock.clear_dirty();
-            // The one setting the crate changes that lives in memory only.
+            // The state the caller set that upstream keeps in memory only. Lost: verifications
+            // in flight, a rehydration, and the ids of outgoing requests not marked as sent.
             machine.set_room_key_requests_enabled(self.machine.are_room_key_requests_enabled());
+            match &self.backup {
+                Some(Some(enabled)) => {
+                    backup::enable_backup_v1(&machine, params(enabled.clone())?).await?;
+                }
+                Some(None) => machine.backup_machine().disable_backup().await?,
+                None => {}
+            }
+            // Only now: a failure above leaves the store dirty, so the next call rebuilds.
+            shared.lock.clear_dirty();
             {
                 let mut queue = events(slot);
                 // Subscribing drops the watches too: they hold the old machine's objects.
@@ -348,6 +363,7 @@ pub async fn dispatch(request: Request) -> CallResult {
     let open = guard.0.as_mut().ok_or_else(unknown_machine)?;
     let _lease = open.enter(&key, &slot).await?;
     let mut found = verification::Found::default();
+    let enabled = (method == "enableBackupV1").then(|| request.params.clone());
     let result = run(
         &open.machine,
         &mut open.rehydration,
@@ -356,6 +372,9 @@ pub async fn dispatch(request: Request) -> CallResult {
         &mut found,
     )
     .await;
+    if result.is_ok() && matches!(method, "enableBackupV1" | "disableBackup") {
+        open.backup = Some(enabled);
+    }
     // Coop budgeting could make a ready event look pending; the drain must see everything.
     tokio::task::unconstrained(async {
         let mut queue = events(&slot);
@@ -659,6 +678,7 @@ async fn init(key: MachineKey, mut raw: Value) -> CallResult {
                     store: identity,
                     rehydration: None,
                     shared,
+                    backup: None,
                 });
                 Ok(description)
             }

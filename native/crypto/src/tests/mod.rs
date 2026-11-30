@@ -772,6 +772,7 @@ mod shared {
 
     use matrix_sdk_common::ruma::user_id;
     use matrix_sdk_crypto::store::CryptoStore as _;
+    use matrix_sdk_crypto::store::types::BackupDecryptionKey;
     use matrix_sdk_sqlite::SqliteCryptoStore;
     use serde_json::json;
 
@@ -847,6 +848,56 @@ mod shared {
         );
         let polled = ok(&user, "R", "pollEvents", json!({}));
         assert_eq!(polled["events"], json!([rebuilt]), "{polled}");
+    }
+
+    /// A shared machine holding one room key that is not backed up yet.
+    fn shared_with_a_room_key(name: &str, key_byte: u8) -> (String, std::path::PathBuf) {
+        let (_, bob) = super::backup::bob_with_a_room_key();
+        let exported = ok(&bob, "BOB", "exportRoomKeys", json!({}));
+        let user = unique_user(name);
+        let (dir, key) = temp_store(name, key_byte);
+        let params = json!({ "storePath": dir, "storeKey": key, "sharedAs": "app" });
+        ok(&user, "K", "init", params);
+        let imported = json!({ "exportedRoomKeys": exported });
+        ok(&user, "K", "importExportedRoomKeys", imported);
+        (user, dir)
+    }
+
+    #[test]
+    fn a_rebuilt_machine_keeps_uploading_to_a_backup_enabled_with_its_public_key() {
+        let _runtime = crate::RUNTIME.enter();
+        let (user, dir) = shared_with_a_room_key("backupon", 11);
+        let public = BackupDecryptionKey::new()
+            .megolm_v1_public_key()
+            .to_base64();
+        let enable = json!({ "publicKeyBase64": public, "version": "1" });
+        ok(&user, "K", "enableBackupV1", enable);
+
+        let _other = other_holder(&dir, 11, 1);
+
+        assert_eq!(ok(&user, "K", "isBackupEnabled", json!({})), json!(true));
+        let request = ok(&user, "K", "backupRoomKeys", json!({}));
+        assert_eq!(request["version"], json!("1"), "{request}");
+    }
+
+    #[test]
+    fn a_rebuilt_machine_keeps_a_disabled_backup_disabled() {
+        let _runtime = crate::RUNTIME.enter();
+        let (user, dir) = shared_with_a_room_key("backupoff", 12);
+        let key = BackupDecryptionKey::new();
+        let enable = json!({
+            "publicKeyBase64": key.megolm_v1_public_key().to_base64(),
+            "version": "1",
+        });
+        ok(&user, "K", "enableBackupV1", enable);
+        let saved = json!({ "decryptionKeyBase64": key.to_base64(), "version": "1" });
+        ok(&user, "K", "saveBackupDecryptionKey", saved);
+        ok(&user, "K", "disableBackup", json!({}));
+
+        let _other = other_holder(&dir, 12, 1);
+
+        assert_eq!(ok(&user, "K", "isBackupEnabled", json!({})), json!(false));
+        assert_eq!(ok(&user, "K", "backupRoomKeys", json!({})), json!(null));
     }
 
     #[test]

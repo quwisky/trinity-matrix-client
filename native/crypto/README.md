@@ -346,11 +346,14 @@ while the call runs, gone half a second after its holder stops, also when the ho
 suspended or killed). A call that waited 3 seconds for another holder fails with `StoreBusy`
 before it starts, so it changed nothing and can be sent again as it was. A call that finds another holder had the lease since its last one rebuilds
 the machine on the same store before it runs, because the other's writes (Olm sessions, room
-keys, tracked users) made its memory stale. The rebuilt machine keeps the old one's
-`roomKeyRequestsEnabled` (upstream's other in-memory setting, room key forwarding, has no call
-here and stays the default on both) and queues a `machineRebuilt` event; a dehydrated device
-being rehydrated and the verification objects of the old machine are dropped then, and `markRequestAsSent` for a
-request the old machine handed out does nothing. `init` again with another holder name fails
+keys, tracked users) made its memory stale. The rebuilt machine keeps what the caller set that
+upstream holds in memory only: `roomKeyRequestsEnabled`, and the backup of the last
+`enableBackupV1` or `disableBackup` (without them upstream restores a backup only from a stored
+decryption key and version, so a backup enabled with its public key alone would stop
+uploading, and a disabled one would come back). Room key forwarding has no call here and stays
+the default on both. It then queues a `machineRebuilt` event. Lost on a rebuild: a dehydrated
+device being rehydrated, the verification objects of the old machine (verifications in flight) and the ids of the
+requests it handed out (`markRequestAsSent` for one does nothing). `init` again with another holder name fails
 with `AlreadyOpen`. Without `sharedAs` nothing takes a lease, and a second process on that store
 would corrupt it.
 
