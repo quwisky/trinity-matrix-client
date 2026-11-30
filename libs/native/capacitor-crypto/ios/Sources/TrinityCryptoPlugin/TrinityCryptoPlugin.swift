@@ -12,6 +12,10 @@ import TrinityCryptoFFI
  * plugin opens that machine's store itself (path and Keychain key, never from or to JavaScript).
  * Errors carry a fixed message and a code, never request or answer text, and nothing is logged.
  *
+ * The stores are in the App Group container (see `StoreLocation`), where the notification
+ * extension can reach them, so crate calls keep the process from being suspended (see
+ * `StoreActivity`).
+ *
  * `cap sync` registers this class from the @trinity/capacitor-crypto package, so it is a public
  * CAPPlugin: Capacitor's automatic registration skips CAPInstancePlugin subclasses.
  */
@@ -42,14 +46,21 @@ public class TrinityCryptoPlugin: CAPPlugin, CAPBridgedPlugin {
     // Process-wide, not per plugin instance: a second web view must not get a second queue
     // for the same store.
     private static let executors = MachineExecutors()
-    private static let storeKeys = StoreKeys()
+    private static let location = StoreLocation.choose(
+        appGroupContainer: (Bundle.main.object(forInfoDictionaryKey: "TrinityAppGroup") as? String)
+            .flatMap { FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0) },
+        keychainGroup: Bundle.main.object(forInfoDictionaryKey: "TrinityKeychainGroup") as? String,
+        applicationSupport: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0])
+    private static let root = location.root
+    private static let storeKeys = StoreKeys(keychain: SystemKeychain(group: location.keychainGroup))
+    private static let activity = StoreActivity { reason, block in
+        ProcessInfo.processInfo.performExpiringActivity(withReason: reason, using: block)
+    }
+
     /// Deletions wait for a machine's queue here, never on the machine's own.
     private static let maintenance = DispatchQueue(label: "dev.trinityproject.trinity.crypto.maintenance")
     /// Key checks wait on the Keychain here, so one that hangs holds up no deletion or erase.
     private static let status = DispatchQueue(label: "dev.trinityproject.trinity.crypto.status")
-
-    private static let root = CryptoStores.root(
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0])
 
     @objc func available(_ call: CAPPluginCall) {
         call.resolve(["available": Self.built])
@@ -219,17 +230,22 @@ public class TrinityCryptoPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     /// Runs one JSON request, or a JSON array of them, for one machine; blocks until done.
-    /// `init` opens `path` with `key` (32 raw bytes) and is refused without it. The crate keeps
-    /// nothing it is passed, and its answer is freed here, once.
+    /// `init` opens `path` with `key` (32 raw bytes) and is refused without it; in the shared
+    /// location it opens the store as the holder `app`. The crate keeps nothing it is passed,
+    /// and its answer is freed here, once.
     private static func native(
         _ userId: String, _ deviceId: String, _ request: String, _ path: String,
         _ key: UnsafeBufferPointer<UInt8>?
     ) -> String {
         #if TRINITY_NATIVE_CRYPTO
-        let answer = trinity_crypto_call_for_machine(
-            userId, deviceId, request, path, key?.baseAddress, key?.count ?? 0)
-        defer { trinity_crypto_free(answer) }
-        return String(cString: answer)
+        let holder: String? = location.shared ? "app" : nil
+        let call = { () -> String in
+            let answer = trinity_crypto_call_for_machine(
+                userId, deviceId, request, path, key?.baseAddress, key?.count ?? 0, holder)
+            defer { trinity_crypto_free(answer) }
+            return String(cString: answer)
+        }
+        return location.shared ? activity.run(call) : call()
         #else
         return ""
         #endif

@@ -4,8 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 // The iOS notification extension only reads: an `event_id_only` push, one event fetched with the
-// account's token, no decryption, no /sync, no keys, no to-device. It shares no crypto or sync
-// state with the app, so none can be corrupted. See docs-internal/maintenance/push-notifications.md.
+// account's token, no decryption, no /sync, no keys, no to-device. It opens no crypto or sync
+// state of the app, so none can be corrupted. See docs-internal/maintenance/push-notifications.md.
 // iOS only: Android's renderer decrypts on the app's crypto machine, and nothing here scans it.
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');

@@ -20,22 +20,29 @@ public protocol StoreKeychain {
     func accounts() throws -> [String]
 }
 
-/// Generic-password items of the app's own keychain access group (the first the app is
-/// entitled to, where an item lands when none is named): readable after the first unlock, so a
-/// background sync can open a store on a locked phone; never synchronised, and never restored
-/// onto another device.
+/// Generic-password items of one keychain access group: `group`, the one the notification
+/// extension shares, or without it the app's own (the first the app is entitled to, where an
+/// item lands when none is named). Readable after the first unlock, so a background sync can
+/// open a store on a locked phone; never synchronised, and never restored onto another device.
 public struct SystemKeychain: StoreKeychain {
     static let service = "trinity-crypto-store"
 
-    public init() {}
+    private let group: String?
 
-    static func query(_ account: String?) -> [String: Any] {
+    public init(group: String? = nil) {
+        self.group = group
+    }
+
+    /// Every call goes through this query, so none reads or deletes in another group than
+    /// the one the items are saved in.
+    static func query(_ account: String?, group: String? = nil) -> [String: Any] {
         var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrSynchronizable as String: false,
         ]
         if let account { query[kSecAttrAccount as String] = account }
+        if let group { query[kSecAttrAccessGroup as String] = group }
         return query
     }
 
@@ -46,15 +53,15 @@ public struct SystemKeychain: StoreKeychain {
         ]
     }
 
-    static func accountsQuery() -> [String: Any] {
-        var query = Self.query(nil)
+    static func accountsQuery(group: String? = nil) -> [String: Any] {
+        var query = Self.query(nil, group: group)
         query[kSecReturnAttributes as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitAll
         return query
     }
 
     public func read(_ account: String) throws -> [UInt8]? {
-        var query = Self.query(account)
+        var query = Self.query(account, group: group)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: CFTypeRef?
@@ -65,7 +72,7 @@ public struct SystemKeychain: StoreKeychain {
     }
 
     public func save(_ account: String, _ key: [UInt8]) throws {
-        let query = Self.query(account)
+        let query = Self.query(account, group: group)
         let attributes = Self.attributes(key)
         var status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
         if status == errSecItemNotFound {
@@ -75,16 +82,16 @@ public struct SystemKeychain: StoreKeychain {
     }
 
     public func delete(_ account: String) throws {
-        try remove(Self.query(account))
+        try remove(Self.query(account, group: group))
     }
 
     public func deleteAll() throws {
-        try remove(Self.query(nil))
+        try remove(Self.query(nil, group: group))
     }
 
     public func accounts() throws -> [String] {
         var result: CFTypeRef?
-        let status = SecItemCopyMatching(Self.accountsQuery() as CFDictionary, &result)
+        let status = SecItemCopyMatching(Self.accountsQuery(group: group) as CFDictionary, &result)
         if status == errSecItemNotFound { return [] }
         guard status == errSecSuccess, let items = result as? [[String: Any]] else {
             throw StoreError.keychainUnreachable

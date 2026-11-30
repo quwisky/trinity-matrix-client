@@ -71,7 +71,12 @@ pub extern "system" fn Java_dev_trinityproject_trinity_crypto_TrinityCryptoNativ
                 .map(Cow::into_owned)
         };
         let store = match (&path, &key) {
-            (Some(path), Some(key)) => Some(HostStore { path, key }),
+            // One process opens a store on Android: never shared.
+            (Some(path), Some(key)) => Some(HostStore {
+                path,
+                key,
+                shared_as: None,
+            }),
             _ => None,
         };
         let response = respond(
