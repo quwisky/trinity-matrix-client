@@ -20,7 +20,6 @@ import { MediaPipeline } from '@trinity/data-access/media';
 import { RoomEncryptionFlags } from '@trinity/util/matrix';
 import { latestGuard, type LatestToken } from '@trinity/util/ui';
 import type { ConversationKey } from './conversation-messages';
-import { fetchContextEvents, fetchHistoryEvents } from './history-pages';
 import type { MessageView } from './message-presentation';
 import { isRoomTimelineRow } from './normalize-timeline-event';
 import { projectMessage } from './project-message';
@@ -28,6 +27,9 @@ import { projectMessage } from './project-message';
 export type ContextOutcome =
   | { readonly kind: 'opened' }
   | { readonly kind: 'not-found' | 'forbidden' | 'failed' | 'unreadable' };
+
+// Kept out of the startup bundle until a window first opens.
+const loadHistoryPages = () => import('./history-pages');
 
 interface ContextRow {
   readonly event: MatrixEvent;
@@ -90,9 +92,11 @@ export class ConversationContextController {
       const token = this.token;
       this.busy.set(true);
       return from(
-        fetchContextEvents(client, room.roomId, eventId).catch(
-          () => 'failed' as const,
-        ),
+        loadHistoryPages()
+          .then(({ fetchContextEvents }) =>
+            fetchContextEvents(client, room.roomId, eventId),
+          )
+          .catch(() => 'failed' as const),
       ).pipe(
         filter(() => this.windows.isCurrent(token)),
         map((result): ContextOutcome => {
@@ -150,7 +154,9 @@ export class ConversationContextController {
       const token = this.token;
       this.busy.set(true);
       return from(
-        fetchHistoryEvents(client, room.roomId, fromToken, direction),
+        loadHistoryPages().then(({ fetchHistoryEvents }) =>
+          fetchHistoryEvents(client, room.roomId, fromToken, direction),
+        ),
       ).pipe(
         filter(() => this.windows.isCurrent(token)),
         map(({ events, nextToken }) => {
