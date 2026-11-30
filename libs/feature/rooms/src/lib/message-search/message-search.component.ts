@@ -355,7 +355,7 @@ export class MessageSearchComponent {
     this.selectedId.set(hit.eventId);
     if (hit.roomId !== this.roomId()) {
       this.selectedElsewhere.emit({ roomId: hit.roomId, eventId: hit.eventId });
-    } else if (this.timeline.hasEvent(hit.eventId)) {
+    } else if (this.timeline.rawEvent(hit.roomId, hit.eventId)) {
       this.selected.emit(hit.eventId);
     } else {
       this.contextRow = row ?? null;

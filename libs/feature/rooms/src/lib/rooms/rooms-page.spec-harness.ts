@@ -305,17 +305,6 @@ export const SHARED_MOCKS: Provider[] = [
         searchServer: vi.fn(() => of({ hits: [], count: 0, nextBatch: null })),
         loadOlder: vi.fn(() => of(0)),
       };
-      const context = {
-        open: vi.fn(() => of({ kind: 'opened' as const })),
-        close: vi.fn(),
-        messages: signal([]).asReadonly(),
-        targetId: signal<string | null>(null).asReadonly(),
-        canLoadOlder: signal(false).asReadonly(),
-        canLoadNewer: signal(false).asReadonly(),
-        loading: signal(false).asReadonly(),
-        loadOlder: vi.fn(() => of(undefined)),
-        loadNewer: vi.fn(() => of(undefined)),
-      };
       const focused = signal<ConversationHandle | null>(null);
       const summaries = signal({});
       const threadList = signal([]);
@@ -348,7 +337,6 @@ export const SHARED_MOCKS: Provider[] = [
         compose,
         messages,
         search,
-        context,
         media,
         threads,
         pins,
@@ -363,7 +351,6 @@ export const SHARED_MOCKS: Provider[] = [
             compose,
             messages,
             search,
-            context,
             media,
             threads,
             pins,

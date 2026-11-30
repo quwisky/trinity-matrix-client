@@ -52,8 +52,9 @@ export type {
 } from './lib/conversation-runtime.service';
 export type {
   ContextOutcome,
-  ConversationContext,
+  ConversationContextController,
 } from './lib/conversation-context.controller';
+export { loadConversationContext } from './lib/load-conversation-context';
 export type {
   ConversationResources,
   ConversationSearch,

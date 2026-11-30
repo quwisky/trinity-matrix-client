@@ -2,17 +2,20 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  Injector,
   computed,
   inject,
   input,
   output,
+  runInInjectionContext,
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { TrnButton } from '@trinity/components/controls';
 import {
-  ConversationRuntime,
+  loadConversationContext,
   type ContextOutcome,
+  type ConversationContextController,
 } from '@trinity/data-access/timeline';
 import { DateTimeFormatService } from '@trinity/platform-native';
 import {
@@ -20,10 +23,12 @@ import {
   Subject,
   catchError,
   finalize,
+  from,
   map,
   merge,
   of,
   switchMap,
+  type Observable,
 } from 'rxjs';
 import type { MatrixLinkClick } from '../matrix-link/matrix-link.directive';
 import {
@@ -54,7 +59,7 @@ const NO_COMMANDS: MessageListCommands = {
   cancelReply: () => undefined,
 };
 
-/** One message with the messages around it, read-only, from the conversation's context window. */
+/** One message with the messages around it, read-only, from the focused conversation's history. */
 @Component({
   selector: 'trn-message-context',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -69,7 +74,9 @@ const NO_COMMANDS: MessageListCommands = {
   styleUrl: './message-context.component.scss',
 })
 export class MessageContextComponent {
-  private readonly context = inject(ConversationRuntime).context;
+  private readonly injector = inject(Injector);
+  /** Null until its code has loaded. */
+  private readonly context = signal<ConversationContextController | null>(null);
   private readonly fmt = inject(DateTimeFormatService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly retries = new Subject<void>();
@@ -90,14 +97,20 @@ export class MessageContextComponent {
     return outcome && outcome !== 'opened' ? outcome : null;
   });
   protected readonly failureCopy = FAILURE_COPY;
-  protected readonly messages = this.context.messages;
-  protected readonly canLoadOlder = this.context.canLoadOlder;
-  protected readonly canLoadNewer = this.context.canLoadNewer;
+  protected readonly messages = computed(
+    () => this.context()?.messages() ?? [],
+  );
+  protected readonly canLoadOlder = computed(
+    () => this.context()?.canLoadOlder() ?? false,
+  );
+  protected readonly canLoadNewer = computed(
+    () => this.context()?.canLoadNewer() ?? false,
+  );
   protected readonly loadingOlder = computed(() => this.paging() === 'older');
   protected readonly loadingNewer = computed(() => this.paging() === 'newer');
   protected readonly oldestId = computed(() => this.messages()[0]?.id ?? null);
   protected readonly date = computed(() => {
-    const id = this.context.targetId();
+    const id = this.context()?.targetId();
     const target = this.messages().find((message) => message.id === id);
     return target ? this.fmt.dateOnly(target.timestamp) : '';
   });
@@ -110,14 +123,14 @@ export class MessageContextComponent {
       .pipe(
         switchMap((eventId) => {
           this.outcome.set(null);
-          return this.context
-            .open(eventId)
-            .pipe(catchError(() => of({ kind: 'failed' } as const)));
+          return this.loaded().pipe(
+            switchMap((context) => context.open(eventId)),
+            catchError(() => of({ kind: 'failed' } as const)),
+          );
         }),
         takeUntilDestroyed(),
       )
       .subscribe(({ kind }) => this.outcome.set(kind));
-    this.destroyRef.onDestroy(() => this.context.close());
   }
 
   retry(): void {
@@ -125,7 +138,7 @@ export class MessageContextComponent {
   }
 
   goBack(): void {
-    this.context.close();
+    this.context()?.close();
     this.back.emit();
   }
 
@@ -138,12 +151,10 @@ export class MessageContextComponent {
   }
 
   private page(direction: 'older' | 'newer'): void {
-    if (this.paging()) return;
+    const context = this.context();
+    if (this.paging() || !context) return;
     this.paging.set(direction);
-    (direction === 'older'
-      ? this.context.loadOlder()
-      : this.context.loadNewer()
-    )
+    (direction === 'older' ? context.loadOlder() : context.loadNewer())
       .pipe(
         // The window stays as it was; paging again retries.
         catchError(() => EMPTY),
@@ -151,5 +162,18 @@ export class MessageContextComponent {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe();
+  }
+
+  /** Built once, in this view's injection context, so the window closes when the view goes. */
+  private loaded(): Observable<ConversationContextController> {
+    return from(loadConversationContext()).pipe(
+      map((Controller) => {
+        const context =
+          this.context() ??
+          runInInjectionContext(this.injector, () => new Controller());
+        this.context.set(context);
+        return context;
+      }),
+    );
   }
 }

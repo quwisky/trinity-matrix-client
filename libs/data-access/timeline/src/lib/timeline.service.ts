@@ -1135,11 +1135,6 @@ export class TimelineService {
     return event?.getEffectiveEvent() ?? null;
   }
 
-  /** Whether the open room has the event loaded, in its timeline or a thread's. */
-  hasEvent(eventId: string): boolean {
-    return this.room?.findEventById(eventId) !== undefined;
-  }
-
   /** Routing servers for a permalink to `roomId`; see {@link roomVia}. */
   roomVia(roomId: string): string[] {
     const room = this.connectedClient?.getRoom(roomId);

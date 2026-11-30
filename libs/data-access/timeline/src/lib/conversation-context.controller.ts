@@ -1,4 +1,11 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import {
+  DestroyRef,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
 import {
   Direction,
   MatrixEventEvent,
@@ -16,11 +23,18 @@ import {
   of,
   type Observable,
 } from 'rxjs';
+import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { MediaPipeline } from '@trinity/data-access/media';
-import { RoomEncryptionFlags } from '@trinity/util/matrix';
+import { SystemLineSettingsService } from '@trinity/platform-native';
+import {
+  RoomEncryptionFlags,
+  isDisplayableMessage,
+} from '@trinity/util/matrix';
 import { latestGuard, type LatestToken } from '@trinity/util/ui';
-import type { ConversationKey } from './conversation-messages';
-import type { MessageView } from './message-presentation';
+// Through the barrel, as lazy feature code imports it: this chunk then shares the startup
+// chunks whole rather than splitting them, which grew the startup bundle.
+import { ConversationRuntime, type ConversationHandle } from '../index';
+import type { MessageView, SystemLineCategory } from './message-presentation';
 import { isRoomTimelineRow } from './normalize-timeline-event';
 import { projectMessage } from './project-message';
 
@@ -37,16 +51,21 @@ interface ContextRow {
 }
 
 /**
- * One message with the messages around it, read from the server and never through the
- * room's live timeline. Read-only: the window lives until it is closed or replaced.
+ * One message of the focused Conversation with the messages around it, read from the server
+ * and never through the room's live timeline. Read-only: the window lives until it is closed
+ * or replaced, its injection context is destroyed, or another Conversation (or none) takes
+ * focus. Loaded by `loadConversationContext` and built in the showing view's injection
+ * context.
  */
-@Injectable()
 export class ConversationContextController {
+  private readonly runtime = inject(ConversationRuntime);
+  private readonly matrix = inject(MatrixClientService);
   private readonly mediaPipeline = inject(MediaPipeline);
+  private readonly systemLines = inject(SystemLineSettingsService);
   private readonly windows = latestGuard();
   private token = this.windows.next();
-  private key: ConversationKey | null = null;
-  private client: MatrixClient | null = null;
+  /** The Conversation the open window was read from. */
+  private handle: ConversationHandle | null = null;
   private encryption = new RoomEncryptionFlags();
   /** Stops following the open window's late decryptions. */
   private unwatch: (() => void)[] = [];
@@ -56,39 +75,43 @@ export class ConversationContextController {
   private readonly newerToken = signal<string | null>(null);
   private readonly busy = signal(false);
 
-  /** Oldest first. */
+  /** Oldest first, without the system lines the user hid in the room. */
   readonly messages = computed(() =>
-    this.rows().flatMap(({ view }) => (view ? [view] : [])),
+    this.rows().flatMap(({ event, view }) =>
+      view && (isDisplayableMessage(event) || this.shows(view.systemCategory))
+        ? [view]
+        : [],
+    ),
   );
   readonly targetId = this.target.asReadonly();
   readonly canLoadOlder = computed(() => this.olderToken() !== null);
   readonly canLoadNewer = computed(() => this.newerToken() !== null);
   readonly loading = this.busy.asReadonly();
 
-  attach(key: ConversationKey, client: MatrixClient): void {
-    this.key = Object.freeze({ ...key });
-    this.client = client;
-    this.encryption = new RoomEncryptionFlags();
-    void this.encryption.refresh(client.getCrypto?.(), key.roomId);
-  }
-
-  /** Retired handles fail closed rather than following the Active Account. */
-  release(): void {
-    this.close();
-    this.key = null;
-    this.client = null;
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.close());
+    // A room or account switch, sign-out and account removal all change or clear the focus.
+    effect(() => {
+      const focused = this.runtime.focused();
+      untracked(() => {
+        if (this.handle && focused !== this.handle) this.close();
+      });
+    });
   }
 
   /**
    * Cold. Replaces any open window. Completes without a value when another `open`,
-   * `close` or `release` replaces it first.
+   * `close`, the view's destruction or a focus change replaces it first.
    */
   open(eventId: string): Observable<ContextOutcome> {
     return defer(() => {
       this.close();
       const context = this.context();
       if (!context) return of({ kind: 'failed' } as const);
-      const { client, room } = context;
+      const { handle, client, room } = context;
+      this.handle = handle;
+      this.encryption = new RoomEncryptionFlags();
+      void this.encryption.refresh(client.getCrypto?.(), room.roomId);
       const token = this.token;
       this.busy.set(true);
       return from(
@@ -98,7 +121,7 @@ export class ConversationContextController {
           )
           .catch(() => 'failed' as const),
       ).pipe(
-        filter(() => this.windows.isCurrent(token)),
+        filter(() => this.current(token)),
         map((result): ContextOutcome => {
           if (typeof result === 'string') return { kind: result };
           const target = this.row(client, room, result.target);
@@ -126,6 +149,7 @@ export class ConversationContextController {
 
   close(): void {
     this.token = this.windows.next();
+    this.handle = null;
     for (const stop of this.unwatch) stop();
     this.unwatch = [];
     this.rows.set([]);
@@ -149,7 +173,13 @@ export class ConversationContextController {
       const older = direction === Direction.Backward;
       const fromToken = older ? this.olderToken() : this.newerToken();
       const context = this.context();
-      if (!context || !fromToken || this.busy()) return EMPTY;
+      if (
+        !context ||
+        context.handle !== this.handle ||
+        !fromToken ||
+        this.busy()
+      )
+        return EMPTY;
       const { client, room } = context;
       const token = this.token;
       this.busy.set(true);
@@ -158,7 +188,7 @@ export class ConversationContextController {
           fetchHistoryEvents(client, room.roomId, fromToken, direction),
         ),
       ).pipe(
-        filter(() => this.windows.isCurrent(token)),
+        filter(() => this.current(token)),
         map(({ events, nextToken }) => {
           // Backward pages arrive newest first.
           const page = this.project(
@@ -174,6 +204,29 @@ export class ConversationContextController {
         finalize(() => this.settle(token)),
       );
     });
+  }
+
+  /** Also false between a focus change and the effect that closes the window. */
+  private current(token: LatestToken): boolean {
+    return (
+      this.windows.isCurrent(token) && this.runtime.focused() === this.handle
+    );
+  }
+
+  private shows(category: SystemLineCategory | null | undefined): boolean {
+    switch (category) {
+      case 'membership':
+        return this.systemLines.showMembership();
+      case 'profile':
+        return this.systemLines.showProfile();
+      case 'room':
+        return this.systemLines.showRoomChanges();
+      case 'call':
+        return true;
+      default:
+        // No category: a no-op change, which the room drops as well.
+        return false;
+    }
   }
 
   private settle(token: LatestToken): void {
@@ -222,23 +275,13 @@ export class ConversationContextController {
   }
 
   private context(): {
+    readonly handle: ConversationHandle;
     readonly client: MatrixClient;
     readonly room: Room;
   } | null {
-    const room = this.key && this.client?.getRoom(this.key.roomId);
-    return this.client && room ? { client: this.client, room } : null;
+    const handle = this.runtime.focused();
+    const client = handle && this.matrix.clientFor(handle.key.accountId);
+    const room = client?.getRoom(handle?.key.roomId);
+    return handle && client && room ? { handle, client, room } : null;
   }
 }
-
-export type ConversationContext = Pick<
-  ConversationContextController,
-  | 'open'
-  | 'close'
-  | 'messages'
-  | 'targetId'
-  | 'canLoadOlder'
-  | 'canLoadNewer'
-  | 'loading'
-  | 'loadOlder'
-  | 'loadNewer'
->;

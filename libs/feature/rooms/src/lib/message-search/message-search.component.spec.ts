@@ -52,7 +52,7 @@ describe('MessageSearchComponent', () => {
   let searchLoadedMessages: Mock;
   let searchServerMessages: Mock;
   let loadMoreHistory: Mock;
-  let hasEvent: Mock;
+  let rawEvent: Mock;
 
   async function build(
     state: LoadedMessageSearch,
@@ -82,7 +82,7 @@ describe('MessageSearchComponent', () => {
       providers: [
         MockProvider(ConversationTimelineStub, {
           messages: signal([]),
-          hasEvent,
+          rawEvent,
         }),
         MockProvider(RoomMembersService, {
           membersFor: () =>
@@ -122,7 +122,7 @@ describe('MessageSearchComponent', () => {
       of<ServerMessageSearch>({ hits: [], count: 0, nextBatch: null }),
     );
     loadMoreHistory = vi.fn(() => of(0));
-    hasEvent = vi.fn(() => true);
+    rawEvent = vi.fn(() => ({}));
   });
 
   // Closing the panel or replacing it with another destroys it; the CDK's input-modality
@@ -315,7 +315,7 @@ describe('MessageSearchComponent', () => {
     }
 
     async function openFar() {
-      hasEvent.mockReturnValue(false);
+      rawEvent.mockReturnValue(null);
       const built = await build(loaded({ hits: [farHit] }), { query: 'hello' });
       const row = built.container.querySelector<HTMLButtonElement>(
         '[data-testid="result"]',
@@ -333,7 +333,7 @@ describe('MessageSearchComponent', () => {
       );
       fixture.detectChanges();
 
-      expect(hasEvent).toHaveBeenCalledWith('$far');
+      expect(rawEvent).toHaveBeenCalledWith(farHit.roomId, '$far');
       expect(selected).toEqual(['$far']);
       expect(contextView(fixture)).toBeNull();
     });

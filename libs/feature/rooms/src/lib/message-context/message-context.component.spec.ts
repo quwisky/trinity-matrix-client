@@ -18,6 +18,21 @@ import { messageView } from '../testing/message-view.fixture';
 import { MessageListComponent } from '../message-list/message-list.component';
 import { MessageContextComponent } from './message-context.component';
 
+/** What the loaded controller is in this spec: a stub the current test builds. */
+let controller: object;
+
+vi.mock('@trinity/data-access/timeline', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@trinity/data-access/timeline')>()),
+  loadConversationContext: () =>
+    Promise.resolve(
+      class {
+        constructor() {
+          return controller;
+        }
+      },
+    ),
+}));
+
 const TARGET_TS = Date.UTC(2024, 2, 5, 12);
 
 function window(): MessageView[] {
@@ -72,6 +87,8 @@ async function build(
     );
   });
   const compose = new ConversationComposeStub();
+  controller = context;
+
   const rendered = await render(MessageContextComponent, {
     inputs: { roomId: '!r:hs', eventId: '$target' },
     providers: [
@@ -81,7 +98,6 @@ async function build(
           compose,
           messages: new ConversationMessagesStub(compose),
           timeline: { rawEvent: vi.fn(() => null), roomVia: vi.fn(() => []) },
-          context,
         },
       },
     ],

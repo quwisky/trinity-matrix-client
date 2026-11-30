@@ -627,13 +627,6 @@ describe('TimelineService', () => {
     expect(svc.reactionDetails('$nope')).toEqual([]);
   });
 
-  it('knows whether an event is loaded in the open room', () => {
-    const svc = setup([fakeEvent({ id: '$1', sender: '@a:hs', body: 'hi' })]);
-
-    expect(svc.hasEvent('$1')).toBe(true);
-    expect(svc.hasEvent('$nope')).toBe(false);
-  });
-
   it('routes a room version 12 room through the servers of its joined members', () => {
     const roomId = '!LBOfzW0JkH06c0NE00RkPmr4WWaXuhduNwR58TTi1Yc';
     const room = {

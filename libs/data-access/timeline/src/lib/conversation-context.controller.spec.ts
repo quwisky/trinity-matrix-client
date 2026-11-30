@@ -6,6 +6,12 @@
 // members), timestamp, and its undecryptable state. What it does not: reactions and edits
 // (its relations are in no timeline set), a reply preview whose parent is not loaded, read
 // receipts, and the display name of a sender who has left (the user id shows instead).
+import {
+  EnvironmentInjector,
+  createEnvironmentInjector,
+  runInInjectionContext,
+  signal,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import {
   EventTimeline,
@@ -18,7 +24,13 @@ import {
 } from 'matrix-js-sdk';
 import { firstValueFrom, lastValueFrom, toArray } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { MediaPipeline } from '@trinity/data-access/media';
+import { SystemLineSettingsService } from '@trinity/platform-native';
+import {
+  ConversationRuntime,
+  type ConversationHandle,
+} from './conversation-runtime.service';
 import { projectMessage } from './project-message';
 import {
   ConversationContextController,
@@ -131,15 +143,46 @@ function setup() {
       }),
     ]);
   client.store.storeRoom(room);
+  const handle = (roomId: string, accountId = ME) =>
+    ({ key: { accountId, roomId } }) as ConversationHandle;
+  const focused = signal<ConversationHandle | null>(handle(ROOM));
+  const signedIn = new Set([ME]);
+  const showMembership = signal(true);
   TestBed.configureTestingModule({
     providers: [
-      ConversationContextController,
       { provide: MediaPipeline, useValue: { present: vi.fn() } },
+      { provide: ConversationRuntime, useValue: { focused } },
+      {
+        provide: MatrixClientService,
+        useValue: {
+          clientFor: (id: string) => (signedIn.has(id) ? client : null),
+        },
+      },
+      {
+        provide: SystemLineSettingsService,
+        useValue: {
+          showMembership,
+          showProfile: signal(true),
+          showRoomChanges: signal(true),
+        },
+      },
     ],
   });
-  const controller = TestBed.inject(ConversationContextController);
-  controller.attach({ accountId: ME, roomId: ROOM }, client);
+  // Stands in for the view that builds it: the controller lives as long as this injector.
+  const view = createEnvironmentInjector(
+    [],
+    TestBed.inject(EnvironmentInjector),
+  );
+  const controller = runInInjectionContext(
+    view,
+    () => new ConversationContextController(),
+  );
   return {
+    view,
+    handle,
+    focused,
+    signedIn,
+    showMembership,
     client,
     room,
     crypto,
@@ -425,7 +468,7 @@ describe('ConversationContextController', () => {
     expect(s.controller.loading()).toBe(false);
   });
 
-  it('empties the window on close and on release', async () => {
+  it('empties the window on close', async () => {
     const s = setup();
     serveTarget(s);
     await open(s);
@@ -436,12 +479,96 @@ describe('ConversationContextController', () => {
     expect(s.controller.targetId()).toBeNull();
     expect(s.controller.canLoadOlder()).toBe(false);
     expect(s.controller.canLoadNewer()).toBe(false);
+  });
 
+  it('empties the window and stops following decryptions when its view goes', async () => {
+    const s = setup();
+    serveTarget(s);
+    lock(s, '$a1');
     await open(s);
-    s.controller.release();
+    const event = s.mapped.get('$a1');
+
+    s.view.destroy();
 
     expect(s.controller.messages()).toEqual([]);
+    expect(event?.listenerCount(MatrixEventEvent.Decrypted)).toBe(0);
+  });
+
+  it('empties the window when another room takes focus, and drops its late page', async () => {
+    const s = setup();
+    serveTarget(s);
+    const page = held();
+    s.pages.set('b:start', page.answer);
+    await open(s);
+    const loading = lastValueFrom(s.controller.loadOlder(), {
+      defaultValue: undefined,
+    });
+    await settle();
+
+    s.focused.set(s.handle('!other:hs'));
+    page.send({ chunk: [encrypted('$o1', 7)], end: 'older' });
+    await loading;
+    expect(ids(s)).not.toContain('$o1');
+    TestBed.tick();
+
+    expect(s.controller.messages()).toEqual([]);
+    expect(s.controller.targetId()).toBeNull();
+    expect(s.controller.loading()).toBe(false);
+  });
+
+  it('empties the window when the same room of another account takes focus', async () => {
+    const s = setup();
+    serveTarget(s);
+    await open(s);
+
+    s.focused.set(s.handle(ROOM, '@other:hs'));
+    TestBed.tick();
+
+    expect(s.controller.messages()).toEqual([]);
+  });
+
+  it('drops an open that lands after sign-out or account removal', async () => {
+    const s = setup();
+    const slow = held();
+    s.contexts.set('$target', slow.answer);
+
+    const first = lastValueFrom(s.controller.open('$target').pipe(toArray()));
+    await settle();
+    // Both retire the account's Conversations, so none is focused.
+    s.focused.set(null);
+    s.signedIn.delete(ME);
+    slow.send({ event: encrypted('$target', 10) });
+
+    expect(await first).toEqual([]);
+    TestBed.tick();
+    expect(s.controller.messages()).toEqual([]);
+    expect(s.controller.loading()).toBe(false);
     expect(await open(s)).toEqual({ kind: 'failed' });
+  });
+
+  it('leaves out the system lines the user hid in the room', async () => {
+    const s = setup();
+    s.contexts.set('$target', () =>
+      json({
+        event: text('$target', 10),
+        events_before: [
+          {
+            ...text('$bob-joined', 9),
+            type: 'm.room.member',
+            state_key: '@bob:hs',
+            sender: '@bob:hs',
+            content: { membership: 'join', displayname: 'Bob' },
+          },
+        ],
+        events_after: [],
+      }),
+    );
+    await open(s);
+    expect(ids(s)).toEqual(['$bob-joined', '$target']);
+
+    s.showMembership.set(false);
+
+    expect(ids(s)).toEqual(['$target']);
   });
 
   it('drops a page that lands after close', async () => {
