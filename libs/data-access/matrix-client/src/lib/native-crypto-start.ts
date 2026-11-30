@@ -47,7 +47,8 @@ export class CryptoBackendMismatchError extends Error {
 
 /**
  * The crypto step of a stored session's start, loaded lazily so startup holds none of it:
- * picks the backend (refusing a store of the other one), installs the shim on a native host,
+ * picks the backend (refusing a store of the other one), refuses an existing device's native
+ * store that is missing or whose key is gone (`newDevice` creates one), installs the shim,
  * reacts to a lost machine, then opens the store with `open`. A lost machine stops this
  * start's client; a running account's client is also reported through `lost`, as the
  * failed restore the account runtime publishes (in its role, from `activeUserId`); `onStop`
@@ -59,6 +60,7 @@ export async function startCrypto(
   Failure: typeof MatrixClientStartupError,
   host: typeof nativeCryptoHost,
   session: MatrixSession,
+  newDevice: boolean,
   starting: () => MatrixClient | null,
   clients: ReadonlyMap<string, { readonly client: MatrixClient }>,
   lost: { next(outcome: CryptoLostOutcome): void },
@@ -103,6 +105,21 @@ export async function startCrypto(
         'crypto-backend-mismatch',
         new CryptoBackendMismatchError(),
       );
+    }
+    // The plugin makes a store and key for a missing one, so an existing device's store is
+    // checked first: an empty store would publish new keys for a device others know.
+    if (native && !newDevice) {
+      const lost = await native.keyLost(session);
+      if (lost !== false) {
+        throw new Failure(
+          lost ? 'crypto-store-key-lost' : 'crypto-store-unavailable',
+          new Error(
+            lost
+              ? 'The native crypto store or its key is missing on this device.'
+              : 'The native crypto store cannot be checked right now.',
+          ),
+        );
+      }
     }
     await native?.install().catch((error: unknown) => {
       throw new Failure('crypto-store-unavailable', error);

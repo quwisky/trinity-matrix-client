@@ -602,8 +602,9 @@ export class MatrixClientService {
   restorePersisted(
     session: MatrixSession,
     activation: PersistedAccountActivation,
+    newDevice = false,
   ): Observable<PersistedAccountStartOutcome> {
-    return this.start(session).pipe(
+    return this.start(session, newDevice).pipe(
       tap((account) => {
         if (activation === 'activate') {
           this._activeUserId.set(account.userId);
@@ -880,7 +881,10 @@ export class MatrixClientService {
    * It always runs to the end and, if nothing consumed its result, rolls itself back (see
    * `rollback` in {@link startNew}).
    */
-  private start(session: MatrixSession): Observable<AccountClient> {
+  private start(
+    session: MatrixSession,
+    newDevice: boolean,
+  ): Observable<AccountClient> {
     return defer(() => {
       const inFlight = this.starting.get(session.userId);
       if (inFlight) {
@@ -892,6 +896,7 @@ export class MatrixClientService {
       let delivered = false;
       const started: Observable<AccountClient> = this.startNew(
         session,
+        newDevice,
         () => delivered,
       ).pipe(
         finalize(() => {
@@ -920,6 +925,7 @@ export class MatrixClientService {
    */
   private startNew(
     session: MatrixSession,
+    newDevice: boolean,
     consumed: () => boolean,
   ): Observable<AccountClient> {
     return defer(() => {
@@ -940,7 +946,7 @@ export class MatrixClientService {
                   new Error('The provider refused this session.'),
                 ),
             )
-          : this.startPrepared(prepared.session, consumed),
+          : this.startPrepared(prepared.session, newDevice, consumed),
       ),
     );
   }
@@ -951,6 +957,7 @@ export class MatrixClientService {
    */
   private startPrepared(
     session: MatrixSession,
+    newDevice: boolean,
     consumed: () => boolean,
   ): Observable<AccountClient> {
     return defer(() => {
@@ -1078,6 +1085,7 @@ export class MatrixClientService {
             MatrixClientStartupError,
             nativeCryptoHost,
             session,
+            newDevice,
             () => created,
             this.clients,
             this._cryptoLost,

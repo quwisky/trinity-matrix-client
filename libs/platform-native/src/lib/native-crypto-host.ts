@@ -27,7 +27,7 @@ interface TrinityCryptoPlugin {
 
 /** How long an erase waits for the native stores to be deleted before it counts as failed. */
 const WIPE_BUDGET_MS = 10_000;
-/** A key check that has not answered by then counts as `unavailable`: the device is kept. */
+/** A key check that has not answered by then counts as `unavailable`. */
 const KEY_STATUS_BUDGET_MS = 5_000;
 
 const plugin = registerPlugin<TrinityCryptoPlugin>('TrinityCrypto');
@@ -86,9 +86,15 @@ export async function connect(): Promise<NativeCryptoHost | null> {
           // so its store went missing (a restore to another phone brings the account list
           // but neither store nor key). An empty store under the old device ID would publish
           // new keys for a device other clients already know.
-          .then(({ status }) => status === 'lost' || status === 'absent'),
-        new Promise<false>((done) =>
-          setTimeout(done, KEY_STATUS_BUDGET_MS, false),
+          .then(
+            ({ status }) =>
+              status === 'unavailable'
+                ? null
+                : status === 'lost' || status === 'absent',
+            () => null,
+          ),
+        new Promise<null>((done) =>
+          setTimeout(done, KEY_STATUS_BUDGET_MS, null),
         ),
       ]),
     sweep: (keep, noSessions) =>

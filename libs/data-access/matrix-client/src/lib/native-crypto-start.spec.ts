@@ -55,11 +55,13 @@ function start(
   session: MatrixSession,
   open: (key: Uint8Array | null) => Promise<void> = async () => undefined,
   storageKey: Promise<Uint8Array | null> = Promise.resolve(null),
+  newDevice = false,
 ) {
   return startCrypto(
     MatrixClientStartupError,
     async () => host,
     session,
+    newDevice,
     () => null,
     new Map<string, { client: MatrixClient }>(),
     { next: vi.fn() },
@@ -74,7 +76,11 @@ const nativeHost = () =>
   ({
     install: vi.fn(async () => undefined),
     onMachineLost: vi.fn(() => () => undefined),
-  }) as unknown as NativeCryptoHost & { install: ReturnType<typeof vi.fn> };
+    keyLost: vi.fn(async (): Promise<boolean | null> => false),
+  }) as unknown as NativeCryptoHost & {
+    install: ReturnType<typeof vi.fn>;
+    keyLost: ReturnType<typeof vi.fn>;
+  };
 
 describe('startCrypto', () => {
   it('installs the shim for a native session on a native host, then opens the store', async () => {
@@ -177,5 +183,44 @@ describe('startCrypto', () => {
         Promise.reject(Object.assign(new Error('db'), { code: 'StoreError' })),
       ),
     ).rejects.toMatchObject({ failure: 'crypto-failure' });
+  });
+
+  it('refuses a restored native store that is missing or whose key is gone, creating nothing', async () => {
+    const host = nativeHost();
+    host.keyLost.mockResolvedValueOnce(true);
+    const open = vi.fn(async () => undefined);
+    await expect(
+      start(host, { ...SESSION, cryptoBackend: 'native' }, open),
+    ).rejects.toMatchObject({ failure: 'crypto-store-key-lost' });
+    expect(host.keyLost).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: '@a:hs', deviceId: 'D' }),
+    );
+    expect(host.install).not.toHaveBeenCalled();
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('retries a restore whose store cannot be checked right now, creating nothing', async () => {
+    const host = nativeHost();
+    host.keyLost.mockResolvedValueOnce(null);
+    const open = vi.fn(async () => undefined);
+    await expect(
+      start(host, { ...SESSION, cryptoBackend: 'native' }, open),
+    ).rejects.toMatchObject({ failure: 'crypto-store-unavailable' });
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('creates a new device’s store without asking whether it exists', async () => {
+    const host = nativeHost();
+    host.keyLost.mockResolvedValue(true);
+    const open = vi.fn(async () => undefined);
+    await start(
+      host,
+      { ...SESSION, cryptoBackend: 'native' },
+      open,
+      undefined,
+      true,
+    );
+    expect(host.keyLost).not.toHaveBeenCalled();
+    expect(open).toHaveBeenCalledTimes(1);
   });
 });

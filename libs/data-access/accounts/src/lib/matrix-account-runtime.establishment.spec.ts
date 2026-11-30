@@ -122,7 +122,11 @@ it('persists, starts in the background, then commits Active placement', async ()
     session,
     'upsert',
   );
-  expect(matrix.restorePersisted).toHaveBeenCalledWith(session, 'background');
+  expect(matrix.restorePersisted).toHaveBeenCalledWith(
+    session,
+    'background',
+    false,
+  );
   expect(matrix.activateAccount).toHaveBeenCalledWith('@new:hs', 'replace');
 });
 
@@ -431,7 +435,11 @@ it('starts the account without placing it when placement is no longer wanted', a
     ),
   ).resolves.toEqual({ kind: 'ready' });
 
-  expect(matrix.restorePersisted).toHaveBeenCalledWith(session, 'background');
+  expect(matrix.restorePersisted).toHaveBeenCalledWith(
+    session,
+    'background',
+    false,
+  );
   expect(lifecycle.releaseSharedCaches).not.toHaveBeenCalled();
   expect(lifecycle.unregisterNotifications).not.toHaveBeenCalled();
   expect(lifecycle.registerNotifications).not.toHaveBeenCalled();
@@ -683,6 +691,36 @@ describe('replacing a stored device', () => {
       ),
     ).resolves.toEqual({ kind: 'ready' });
     expect(facts).toEqual([NEW_DEVICE]);
+  });
+
+  it('starts a new device as one whose crypto store is still to be created', async () => {
+    const test = setup();
+    saved(test, null);
+
+    await establish(test);
+    expect(test.matrix.restorePersisted).toHaveBeenCalledWith(
+      session,
+      'background',
+      true,
+    );
+  });
+
+  it('starts the same device, or one it cannot tell, as one whose store must exist', async () => {
+    for (const arrange of [
+      (test: AdapterTest) => saved(test, session),
+      unreadable,
+    ]) {
+      TestBed.resetTestingModule();
+      const test = setup();
+      arrange(test);
+
+      await establish(test);
+      expect(test.matrix.restorePersisted).toHaveBeenCalledWith(
+        session,
+        'background',
+        false,
+      );
+    }
   });
 
   it('does not guess when the saved record cannot be read', async () => {

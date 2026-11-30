@@ -18,10 +18,10 @@ export interface NativeCryptoHost {
   /**
    * Whether the device's store can never be opened again: its key is gone for good (the
    * Keystore key or Keychain item lost or invalidated, a wrapped key that does not unwrap, or
-   * no key file), or the store itself is missing. False when the key is there, and when the key
-   * store cannot be reached right now or does not answer within a few seconds.
+   * no key file), or the store itself is missing. False when the key is there; null when the
+   * key store cannot be reached right now or does not answer within a few seconds.
    */
-  keyLost(machine: Machine): Promise<boolean>;
+  keyLost(machine: Machine): Promise<boolean | null>;
   /**
    * Deletes the stores of no machine in `keep` that are not open; best-effort. An empty `keep`
    * deletes only with `noSessions`: the caller read a saved, empty session list.

@@ -32,19 +32,21 @@ describe('native crypto host key check', () => {
       keyStatus.mockResolvedValueOnce({ status });
       expect(await (await host()).keyLost(machine)).toBe(true);
     }
-    for (const status of ['present', 'unavailable']) {
-      keyStatus.mockResolvedValueOnce({ status });
-      expect(await (await host()).keyLost(machine)).toBe(false);
-    }
+    keyStatus.mockResolvedValueOnce({ status: 'present' });
+    expect(await (await host()).keyLost(machine)).toBe(false);
   });
 
-  it('counts a Keystore that does not answer in time as unavailable, keeping the device', async () => {
+  it('cannot tell when the key store is unreachable, refuses the check or does not answer in time', async () => {
+    keyStatus.mockResolvedValueOnce({ status: 'unavailable' });
+    expect(await (await host()).keyLost(machine)).toBeNull();
+    keyStatus.mockRejectedValueOnce(new Error('InvalidArguments'));
+    expect(await (await host()).keyLost(machine)).toBeNull();
     vi.useFakeTimers();
     keyStatus.mockReturnValue(new Promise(() => undefined));
     const connected = await host();
     const lost = connected.keyLost(machine);
     await vi.advanceTimersByTimeAsync(5_000);
-    await expect(lost).resolves.toBe(false);
+    await expect(lost).resolves.toBeNull();
   });
 });
 
