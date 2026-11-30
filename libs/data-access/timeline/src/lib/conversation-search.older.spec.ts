@@ -44,6 +44,7 @@ class FakeScan {
     records: this.records(),
     resumeToken: 't9',
     done: false,
+    gaps: [],
     unreadable: this.unreadable(),
   }));
 
@@ -363,6 +364,7 @@ describe('ConversationSearchController older messages', () => {
       records: [record({ eventId: '$held', body: 'kept text' })],
       resumeToken: 't1',
       done: false,
+      gaps: [],
       unreadable: 2,
     };
     store.take.mockReturnValueOnce(held);
@@ -400,6 +402,7 @@ describe('ConversationSearchController older messages', () => {
       records: [expect.objectContaining({ eventId: '$1' })],
       resumeToken: 't9',
       done: false,
+      gaps: [],
       unreadable: 0,
     });
     expect(service.searchOlder('one')).toMatchObject({
@@ -431,6 +434,7 @@ describe('ConversationSearchController older messages', () => {
       records: [expect.objectContaining({ eventId: '$1' })],
       resumeToken: 't9',
       done: false,
+      gaps: [],
       unreadable: 0,
     });
   });
@@ -520,6 +524,7 @@ describe('ConversationSearchController older messages', () => {
         records: [record({ eventId: '$held' })],
         resumeToken: 't1',
         done: false,
+        gaps: [],
         unreadable: 0,
       };
       store.take.mockReturnValueOnce(held);

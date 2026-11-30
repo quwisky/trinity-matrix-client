@@ -3,6 +3,8 @@ import {
   EventTimeline,
   MatrixEventEvent,
   RoomEvent,
+  type EventTimelineSet,
+  type IRoomTimelineData,
   type MatrixClient,
   type MatrixEvent,
   type Room,
@@ -25,13 +27,20 @@ export interface HeldScan {
   readonly resumeToken: string | null;
   /** Reached the room's start. */
   readonly done: boolean;
+  /**
+   * Back tokens of live timelines that replaced an earlier one: the messages between each and
+   * the scanned ones are still unread.
+   */
+  readonly gaps: readonly string[];
   /** Messages read that could not be decrypted. */
   readonly unreadable: number;
 }
 
 /**
  * Reads one room's history backward for search, a page at a time, without adding anything
- * to the room. Undecryptable messages join once their key arrives.
+ * to the room. Once started it also keeps every new live message, and reads back over the
+ * gap a replaced live timeline leaves, so a finished scan stays contiguous with the room.
+ * Undecryptable messages join once their key arrives.
  */
 export class HistoryScan {
   private readonly stateSignal = signal<ScanState>('idle');
@@ -46,6 +55,10 @@ export class HistoryScan {
   private readonly seedUnreadable: number;
   /** Undefined until the first start reads the live timeline's backward token; null at the room's start. */
   private token: string | null | undefined;
+  /** Read before {@link token}: each pages back until it meets a held message. */
+  private readonly gaps: string[] = [];
+  /** Live messages taken in together, so a burst replaces the records once. */
+  private arrivals: MatrixEvent[] = [];
   /** Bumped by stop and dispose, so a superseded loop ends. */
   private run = 0;
   private inFlight: Promise<boolean> = Promise.resolve(true);
@@ -64,28 +77,47 @@ export class HistoryScan {
   ) {
     this.seedUnreadable = seed?.unreadable ?? 0;
     this.unreadableSignal.set(this.seedUnreadable);
-    if (seed) {
-      this.add(seed.records);
-      this.token = seed.done ? null : (seed.resumeToken ?? undefined);
-      if (seed.done) this.stateSignal.set('done');
-    }
     room.on(RoomEvent.Timeline, this.onTimeline);
+    room.on(RoomEvent.TimelineReset, this.onReset);
+    room.on(RoomEvent.LocalEchoUpdated, this.onLocalEcho);
+    if (!seed) return;
+    this.add(seed.records);
+    this.token = seed.done ? null : (seed.resumeToken ?? undefined);
+    this.gaps.push(...seed.gaps);
+    if (this.token === undefined) return;
+    const live = room.getLiveTimeline();
+    const liveToken = live.getPaginationToken(EventTimeline.BACKWARDS);
+    // Held across a time away, the records may no longer reach the live timeline.
+    if (
+      liveToken &&
+      !live.getEvents().some((event) => this.ids.has(event.getId() ?? ''))
+    ) {
+      this.gaps.push(liveToken);
+    }
+    this.receive(live.getEvents());
+    if (!seed.done) {
+      this.stateSignal.set(seed.records.length ? 'stopped' : 'idle');
+    } else if (this.gaps.length) {
+      this.start();
+    } else {
+      this.stateSignal.set('done');
+    }
   }
 
   /** Starts, resumes after stop, or retries after a failure. */
   start(): void {
     const state = this.state();
-    if (this.disposed || state === 'scanning' || state === 'done') return;
+    if (
+      this.disposed ||
+      state === 'scanning' ||
+      (state === 'done' && !this.gaps.length)
+    ) {
+      return;
+    }
     if (this.token === undefined) {
-      this.token = this.room
-        .getLiveTimeline()
-        .getPaginationToken(EventTimeline.BACKWARDS);
-      this.add(
-        this.room
-          .getLiveTimeline()
-          .getEvents()
-          .map((event) => recordOf(this.room, event)),
-      );
+      const live = this.room.getLiveTimeline();
+      this.token = live.getPaginationToken(EventTimeline.BACKWARDS);
+      this.receive(live.getEvents());
     }
     void this.loop(++this.run);
   }
@@ -101,11 +133,14 @@ export class HistoryScan {
     this.stop();
     this.disposed = true;
     this.room.off(RoomEvent.Timeline, this.onTimeline);
+    this.room.off(RoomEvent.TimelineReset, this.onReset);
+    this.room.off(RoomEvent.LocalEchoUpdated, this.onLocalEcho);
     for (const event of this.pending) {
       event.off(MatrixEventEvent.Decrypted, this.onDecrypted);
     }
     this.pending.clear();
     this.edits.clear();
+    this.arrivals = [];
   }
 
   held(): HeldScan {
@@ -113,6 +148,7 @@ export class HistoryScan {
       records: this.records(),
       resumeToken: this.token ?? null,
       done: this.token === null,
+      gaps: [...this.gaps],
       unreadable: this.unreadable(),
     };
   }
@@ -121,8 +157,11 @@ export class HistoryScan {
     this.stateSignal.set('scanning');
     // One request at a time: a page that stop() left in flight lands first.
     await this.inFlight;
-    while (run === this.run && this.token) {
-      this.inFlight = this.readPage(this.token);
+    while (run === this.run) {
+      const gap = this.gaps[0];
+      const from = gap ?? this.token;
+      if (!from) break;
+      this.inFlight = this.readPage(from, gap !== undefined);
       if (!(await this.inFlight)) {
         if (run === this.run) this.stateSignal.set('failed');
         return;
@@ -131,32 +170,69 @@ export class HistoryScan {
     if (run === this.run) this.stateSignal.set('done');
   }
 
-  private async readPage(token: string): Promise<boolean> {
+  private async readPage(from: string, gap: boolean): Promise<boolean> {
     let page: HistoryPage;
     try {
-      page = await readHistoryPage(this.client, this.room, token, this.edits);
+      page = await readHistoryPage(this.client, this.room, from, this.edits);
     } catch {
       return false;
     }
     if (this.disposed) return true;
-    this.token = page.nextToken;
+    if (gap) {
+      const met = page.records.some((record) => this.ids.has(record.eventId));
+      const at = this.gaps.indexOf(from);
+      if (met || !page.nextToken) {
+        this.gaps.splice(at, 1);
+      } else {
+        this.gaps[at] = page.nextToken;
+      }
+    } else {
+      this.token = page.nextToken;
+    }
     // A stop() that lands while the last page is in flight still ends the scan.
-    if (this.token === null) this.stateSignal.set('done');
+    if (this.token === null && !this.gaps.length) {
+      this.stateSignal.set('done');
+    }
     for (const edit of page.edits.values()) keepNewer(this.edits, edit);
     for (const record of page.records) this.edits.delete(record.eventId);
     this.add(page.records);
-    for (const event of page.pending) {
-      this.pending.add(event);
-      event.on(MatrixEventEvent.Decrypted, this.onDecrypted);
-    }
+    for (const event of page.pending) this.wait(event);
     this.countUnreadable();
     return true;
+  }
+
+  /** Takes in live messages; one still decrypting or undecryptable waits for its key. */
+  private receive(events: readonly MatrixEvent[]): void {
+    const records: (HistoryRecord | null)[] = [];
+    for (const event of events) {
+      // A local echo carries a temporary id; it joins once the server has it.
+      if (event.status !== null || event.isRedacted()) continue;
+      if (
+        event.isBeingDecrypted() ||
+        event.shouldAttemptDecryption() ||
+        event.isDecryptionFailure()
+      ) {
+        this.wait(event);
+      } else {
+        records.push(recordOf(this.room, event));
+      }
+    }
+    this.add(records);
+    this.countUnreadable();
+  }
+
+  private wait(event: MatrixEvent): void {
+    if (this.pending.has(event)) return;
+    this.pending.add(event);
+    event.on(MatrixEventEvent.Decrypted, this.onDecrypted);
   }
 
   /** Undecryptable edits are held for later but are not unreadable messages. */
   private countUnreadable(): void {
     let messages = 0;
-    for (const event of this.pending) if (!editTarget(event)) messages++;
+    for (const event of this.pending) {
+      if (event.isDecryptionFailure() && !editTarget(event)) messages++;
+    }
     this.unreadableSignal.set(this.seedUnreadable + messages);
   }
 
@@ -182,8 +258,25 @@ export class HistoryScan {
     this.countUnreadable();
   }
 
+  /** Live messages arrive one event at a time; a sync burst is taken in as one. */
+  private arrive(event: MatrixEvent): void {
+    if (this.token === undefined || this.disposed) return;
+    if (!this.arrivals.length) {
+      queueMicrotask(() => {
+        const events = this.arrivals;
+        this.arrivals = [];
+        if (!this.disposed) this.receive(events);
+      });
+    }
+    this.arrivals.push(event);
+  }
+
   private readonly onDecrypted = (event: MatrixEvent): void => {
-    if (event.isDecryptionFailure() || !this.pending.has(event)) return;
+    if (!this.pending.has(event)) return;
+    if (event.isDecryptionFailure()) {
+      this.countUnreadable();
+      return;
+    }
     this.release(event);
     if (editTarget(event)) {
       keepNewer(this.edits, event);
@@ -196,8 +289,25 @@ export class HistoryScan {
   };
 
   // The room emits RoomEvent.Redaction only for an event it holds; scanned ones it does not.
-  private readonly onTimeline = (event: MatrixEvent): void => {
-    const redacted = event.isRedaction() ? event.getAssociatedId() : undefined;
+  private readonly onTimeline = (
+    event: MatrixEvent,
+    _room: Room | undefined,
+    toStartOfTimeline: boolean | undefined,
+    _removed: boolean,
+    data: IRoomTimelineData,
+  ): void => {
+    if (!event.isRedaction()) {
+      // Threads re-emit here too; their timelines also take in old replies as live.
+      if (
+        !toStartOfTimeline &&
+        data.liveEvent &&
+        data.timeline.getTimelineSet() === this.room.getUnfilteredTimelineSet()
+      ) {
+        this.arrive(event);
+      }
+      return;
+    }
+    const redacted = event.getAssociatedId();
     if (!redacted) return;
     for (const held of this.pending) {
       if (held.getId() === redacted) this.release(held);
@@ -206,5 +316,29 @@ export class HistoryScan {
     this.recordsSignal.update((held) =>
       held.filter((record) => record.eventId !== redacted),
     );
+  };
+
+  private readonly onLocalEcho = (event: MatrixEvent): void => {
+    if (event.status === null) this.arrive(event);
+  };
+
+  /** A gappy sync replaced the live timeline: what fell between it and the records is unread. */
+  private readonly onReset = (
+    _room: Room | undefined,
+    timelineSet: EventTimelineSet,
+  ): void => {
+    if (
+      this.token === undefined ||
+      this.disposed ||
+      timelineSet !== this.room.getUnfilteredTimelineSet()
+    ) {
+      return;
+    }
+    const live = this.room.getLiveTimeline();
+    const token = live.getPaginationToken(EventTimeline.BACKWARDS);
+    this.receive(live.getEvents());
+    if (!token) return;
+    this.gaps.push(token);
+    if (this.state() === 'done') this.start();
   };
 }

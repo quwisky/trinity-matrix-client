@@ -1,5 +1,7 @@
 import {
+  EventStatus,
   EventTimeline,
+  MatrixEvent,
   MatrixEventEvent,
   RoomEvent,
   type IRoomEvent,
@@ -9,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HistoryScan, type HeldScan } from './history-scan';
 import {
   ALICE,
+  ME,
   ROOM,
   edit,
   encrypted,
@@ -145,6 +148,7 @@ describe('HistoryScan', () => {
       records: scan.records(),
       resumeToken: 't1',
       done: false,
+      gaps: [],
       unreadable: 0,
     });
 
@@ -379,6 +383,7 @@ describe('HistoryScan', () => {
       records: scan.records(),
       resumeToken: null,
       done: true,
+      gaps: [],
       unreadable: 0,
     });
   });
@@ -430,16 +435,19 @@ describe('HistoryScan', () => {
       records: scan.records(),
       resumeToken: null,
       done: true,
+      gaps: [],
       unreadable: 1,
     });
   });
 
   it('holds seed records before start and fetches nothing for a finished seed', async () => {
     const s = historyServer();
+    await loadIntoRoom(s, [text('$old', 5)]);
     const seed: HeldScan = {
       records: [record('$old', 5)],
       resumeToken: null,
       done: true,
+      gaps: [],
       unreadable: 0,
     };
     const scan = new HistoryScan(s.client, s.room, seed);
@@ -455,6 +463,7 @@ describe('HistoryScan', () => {
 
   it('resumes a seed from its token', async () => {
     const s = historyServer();
+    await loadIntoRoom(s, [text('$old', 5)]);
     lock(s, '$x');
     s.pages.set(
       'b:t5',
@@ -464,9 +473,11 @@ describe('HistoryScan', () => {
       records: [record('$old', 5)],
       resumeToken: 't5',
       done: false,
+      gaps: [],
       unreadable: 2,
     });
     expect(scan.unreadable()).toBe(2);
+    expect(scan.state()).toBe('stopped');
 
     scan.start();
     await finish(scan);
@@ -507,5 +518,193 @@ describe('HistoryScan', () => {
       .flatMap((spy) => spy.mock.calls)
       .map((args) => inspect(args, { depth: 6 }));
     expect(logged.filter((line) => line.includes('secret'))).toEqual([]);
+  });
+  describe('as the room moves on', () => {
+    /** A finished scan of `$m2, $m1` from `t0`. */
+    async function finished(s: HistoryServer): Promise<HistoryScan> {
+      s.pages.set('b:t0', page([encrypted('$m2', 20), encrypted('$m1', 10)]));
+      const scan = new HistoryScan(s.client, s.room);
+      scan.start();
+      await finish(scan);
+      return scan;
+    }
+
+    it('keeps a message that arrives after the start once the live timeline lets it go', async () => {
+      const s = historyServer();
+      const scan = await finished(s);
+      const replace = vi.spyOn(scan['recordsSignal'], 'update');
+
+      await loadIntoRoom(s, [text('$a', 60), text('$b', 61), text('$c', 62)]);
+      await settle();
+      // The trim, or a gappy sync, takes it out of the live timeline.
+      s.room.getLiveTimeline().removeEvent('$a');
+
+      expect(ids(scan)).toEqual(['$m2', '$m1', '$a', '$b', '$c']);
+      expect(scan.state()).toBe('done');
+      // A sync burst replaces the records once, not once per message.
+      expect(replace).toHaveBeenCalledTimes(1);
+    });
+
+    it('takes in nothing before the scan starts', async () => {
+      const s = historyServer();
+      s.pages.set('b:t0', page([]));
+      const scan = new HistoryScan(s.client, s.room);
+
+      await loadIntoRoom(s, [text('$early', 60)]);
+      s.room.getLiveTimeline().removeEvent('$early');
+      await settle();
+
+      expect(ids(scan)).toEqual([]);
+    });
+
+    it('adds a live message that could not be decrypted once its key arrives', async () => {
+      const s = historyServer();
+      const scan = await finished(s);
+      lock(s, '$late');
+
+      await loadIntoRoom(s, [encrypted('$late', 60)]);
+      const late = s.room.findEventById('$late');
+      await late?.attemptDecryption(s.crypto);
+      await settle();
+      expect(ids(scan)).toEqual(['$m2', '$m1']);
+      expect(scan.unreadable()).toBe(1);
+
+      s.locked.delete('$late');
+      await late?.attemptDecryption(s.crypto, { isRetry: true });
+
+      expect(ids(scan)).toEqual(['$m2', '$m1', '$late']);
+      expect(scan.unreadable()).toBe(0);
+    });
+
+    it('takes in a message of its own once the server has it', async () => {
+      const s = historyServer();
+      const scan = await finished(s);
+      const echo = new MatrixEvent({
+        ...text('~local', 60),
+        sender: ME,
+        unsigned: { transaction_id: 'txn' },
+      });
+      echo.setStatus(EventStatus.SENDING);
+      s.room.addPendingEvent(echo, 'txn');
+      await settle();
+      expect(ids(scan)).toEqual(['$m2', '$m1']);
+
+      await loadIntoRoom(s, [
+        { ...text('$sent', 60, ME), unsigned: { transaction_id: 'txn' } },
+      ]);
+      await settle();
+
+      expect(ids(scan)).toEqual(['$m2', '$m1', '$sent']);
+    });
+
+    it('reads back over the gap a replaced live timeline leaves before it is done again', async () => {
+      const s = historyServer();
+      const scan = await finished(s);
+      const gap = held();
+      s.pages.set('b:g0', gap.answer);
+      s.pages.set(
+        'b:g1',
+        page([encrypted('$g1', 30), encrypted('$m2', 20)], 't-old'),
+      );
+
+      s.room.resetLiveTimeline('g0', undefined);
+      await loadIntoRoom(s, [text('$new', 90)]);
+      await settle();
+      expect(scan.state()).toBe('scanning');
+      expect(scan.held()).toMatchObject({ done: true, gaps: ['g0'] });
+
+      gap.send({ chunk: [encrypted('$g2', 40)], end: 'g1' });
+      await finish(scan);
+
+      expect(scan.state()).toBe('done');
+      expect(s.backwardFroms()).toEqual(['t0', 'g0', 'g1']);
+      expect(s.maxInFlight()).toBe(1);
+      expect(ids(scan)).toEqual(['$m2', '$m1', '$new', '$g2', '$g1']);
+      expect(scan.held().gaps).toEqual([]);
+    });
+
+    it('is not done while reading back over the gap fails', async () => {
+      const s = historyServer();
+      const scan = await finished(s);
+      s.pages.set('b:g0', () =>
+        json({ errcode: 'M_UNKNOWN', error: 'down' }, 500),
+      );
+
+      s.room.resetLiveTimeline('g0', undefined);
+      await finish(scan);
+      expect(scan.state()).toBe('failed');
+
+      s.pages.set('b:g0', page([encrypted('$g', 30), encrypted('$m2', 20)]));
+      scan.start();
+      await finish(scan);
+      expect(scan.state()).toBe('done');
+      expect(ids(scan)).toContain('$g');
+    });
+
+    it('reads the gap first when a stopped scan continues', async () => {
+      const s = historyServer();
+      const first = held();
+      s.pages.set('b:t0', first.answer);
+      s.pages.set(
+        'b:g0',
+        page([encrypted('$g', 30), encrypted('$m2', 20)], 'g1'),
+      );
+      s.pages.set('b:t1', page([encrypted('$m1', 10)]));
+      const scan = new HistoryScan(s.client, s.room);
+      scan.start();
+      await settle();
+      scan.stop();
+      first.send({ chunk: [encrypted('$m2', 20)], end: 't1' });
+      await settle();
+
+      s.room.resetLiveTimeline('g0', undefined);
+      expect(scan.state()).toBe('stopped');
+      expect(scan.held()).toMatchObject({ resumeToken: 't1', gaps: ['g0'] });
+
+      scan.start();
+      await finish(scan);
+      expect(s.backwardFroms()).toEqual(['t0', 'g0', 't1']);
+      expect(ids(scan)).toEqual(['$m2', '$g', '$m1']);
+    });
+
+    it('reads a finished seed back to the live timeline it no longer reaches', async () => {
+      const s = historyServer();
+      const gap = held();
+      s.pages.set('b:t0', gap.answer);
+      const scan = new HistoryScan(s.client, s.room, {
+        records: [record('$old', 5)],
+        resumeToken: null,
+        done: true,
+        gaps: [],
+        unreadable: 0,
+      });
+      await settle();
+      expect(scan.state()).toBe('scanning');
+
+      gap.send({ chunk: [encrypted('$new', 50), encrypted('$old', 5)] });
+      await finish(scan);
+
+      expect(scan.state()).toBe('done');
+      expect(s.backwardFroms()).toEqual(['t0']);
+      expect(ids(scan)).toEqual(['$old', '$new']);
+    });
+
+    it('reads a gap a held scan carried before it is done', async () => {
+      const s = historyServer();
+      await loadIntoRoom(s, [text('$old', 5)]);
+      s.pages.set('b:g0', page([encrypted('$g', 7), encrypted('$old', 5)]));
+      const scan = new HistoryScan(s.client, s.room, {
+        records: [record('$old', 5)],
+        resumeToken: null,
+        done: true,
+        gaps: ['g0'],
+        unreadable: 0,
+      });
+      await finish(scan);
+
+      expect(scan.state()).toBe('done');
+      expect(s.backwardFroms()).toEqual(['g0']);
+      expect(ids(scan)).toEqual(['$old', '$g']);
+    });
   });
 });
