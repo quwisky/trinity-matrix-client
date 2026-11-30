@@ -87,7 +87,7 @@ describe('card recipe adoption', () => {
 describe('banner recipe adoption', () => {
   it('shows the message-search notes as neutral banners', () => {
     const file =
-      'libs/feature/rooms/src/lib/message-search/message-search.component';
+      'libs/feature/rooms/src/lib/message-search/older-search-banner.component';
     const note = openingTag(`${file}.html`, 'data-testid="e2ee-note"');
     expect(note).toMatch(/^<trn-banner\b/u);
     expect(note).toMatch(/\bvariant="neutral"/u);

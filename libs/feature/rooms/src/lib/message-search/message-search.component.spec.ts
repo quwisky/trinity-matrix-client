@@ -5,6 +5,7 @@ import { fireEvent, render } from '@trinity/testing';
 import {
   type LoadedMessageSearch,
   type MessageHit,
+  type OlderMessageSearch,
   type ServerMessageSearch,
   ConversationRuntime,
 } from '@trinity/data-access/timeline';
@@ -45,9 +46,24 @@ function loaded(over: Partial<LoadedMessageSearch> = {}): LoadedMessageSearch {
   };
 }
 
+function older(over: Partial<OlderMessageSearch> = {}): OlderMessageSearch {
+  return {
+    state: 'idle',
+    reachedTs: null,
+    scanned: 0,
+    unreadable: 0,
+    hits: [],
+    ...over,
+  };
+}
+
 describe('MessageSearchComponent', () => {
   /** What the panel announced: it is presentational, so these ARE its contract. */
   let selected: string[];
+  let threads: { rootEventId: string; eventId: string }[];
+  let olderSearch: ReturnType<typeof signal<OlderMessageSearch>>;
+  let startOlderSearch: Mock;
+  let stopOlderSearch: Mock;
   let elsewhere: { roomId: string; eventId: string }[];
   let dismissals: number;
   let searchLoadedMessages: Mock;
@@ -72,6 +88,8 @@ describe('MessageSearchComponent', () => {
       inputs: { roomId: '!r:hs', ...extraInputs },
       on: {
         selected: (eventId: string) => selected.push(eventId),
+        selectedThread: (hit: { rootEventId: string; eventId: string }) =>
+          threads.push(hit),
         selectedElsewhere: (hit: { roomId: string; eventId: string }) =>
           elsewhere.push(hit),
         dismissed: () => {
@@ -100,6 +118,9 @@ describe('MessageSearchComponent', () => {
             search: {
               searchLoaded: searchLoadedMessages,
               searchServer: searchServerMessages,
+              searchOlder: () => olderSearch(),
+              startOlderSearch,
+              stopOlderSearch,
             },
           }),
         },
@@ -114,6 +135,10 @@ describe('MessageSearchComponent', () => {
 
   beforeEach(() => {
     selected = [];
+    threads = [];
+    olderSearch = signal(older());
+    startOlderSearch = vi.fn();
+    stopOlderSearch = vi.fn();
     elsewhere = [];
     dismissals = 0;
     searchLoadedMessages = vi.fn(() => loaded());
@@ -267,12 +292,165 @@ describe('MessageSearchComponent', () => {
     setQuery('hi', c);
     fixture.detectChanges();
 
-    const note = container.querySelector('[data-testid="e2ee-note"]');
-    expect(note).toBeTruthy();
-    expect(note?.textContent).toContain('7');
-    expect(note?.textContent?.toLowerCase()).toContain('loaded');
+    expect(
+      container.querySelector('[data-testid="older-search-status"]')
+        ?.textContent,
+    ).toBe('Encrypted room — searching the 7 loaded messages only.');
     // The full-history server search is never offered for an encrypted room.
     expect(container.querySelector('[data-testid="search-server"]')).toBeNull();
+  });
+
+  describe('older messages in an encrypted room', () => {
+    const encryptedRoom = (hits: MessageHit[] = []) =>
+      loaded({ encrypted: true, serverAvailable: false, scanned: 7, hits });
+
+    async function buildEncrypted(hits: MessageHit[] = []) {
+      const built = await build(encryptedRoom(hits), { query: 'hello' });
+      const action = () =>
+        built.container.querySelector<HTMLButtonElement>(
+          '[data-testid="older-search-action"]',
+        )!;
+      const rows = () =>
+        [
+          ...built.container.querySelectorAll<HTMLElement>(
+            '[data-testid="result"]',
+          ),
+        ].map((row) => row.textContent ?? '');
+      const subtitle = () =>
+        built.container.querySelector('.side-panel-header__subtitle')
+          ?.textContent;
+      const show = (next: OlderMessageSearch) => {
+        olderSearch.set(next);
+        built.fixture.detectChanges();
+      };
+      return { ...built, action, rows, subtitle, show };
+    }
+
+    it('starts the search from "Search older messages"', async () => {
+      const { action } = await buildEncrypted();
+      expect(action().textContent?.trim()).toBe('Search older messages');
+
+      fireEvent.click(action());
+
+      expect(startOlderSearch).toHaveBeenCalledTimes(1);
+    });
+
+    it('stops a running search from "Stop"', async () => {
+      const { action, show } = await buildEncrypted();
+      show(older({ state: 'scanning', reachedTs: 1000, scanned: 10 }));
+
+      fireEvent.click(action());
+
+      expect(stopOlderSearch).toHaveBeenCalledTimes(1);
+      expect(startOlderSearch).not.toHaveBeenCalled();
+    });
+
+    it('starts again from "Continue" and "Try again"', async () => {
+      const { action, show } = await buildEncrypted();
+      show(older({ state: 'stopped', reachedTs: 1000, scanned: 10 }));
+      expect(action().textContent?.trim()).toBe('Continue');
+      fireEvent.click(action());
+
+      show(older({ state: 'failed', reachedTs: 1000, scanned: 10 }));
+      expect(action().textContent?.trim()).toBe('Try again');
+      fireEvent.click(action());
+
+      expect(startOlderSearch).toHaveBeenCalledTimes(2);
+    });
+
+    it('merges loaded and older hits by event id, loaded first, newest first', async () => {
+      const { rows, show } = await buildEncrypted([
+        hit({ eventId: '$new', ts: 5000, snippet: 'hello newest' }),
+        hit({ eventId: '$both', ts: 3000, snippet: 'hello loaded copy' }),
+      ]);
+      show(
+        older({
+          state: 'done',
+          scanned: 20,
+          hits: [
+            hit({ eventId: '$both', ts: 3000, snippet: 'hello older copy' }),
+            hit({ eventId: '$old', ts: 1000, snippet: 'hello oldest' }),
+          ],
+        }),
+      );
+
+      const texts = rows();
+      expect(texts).toHaveLength(3);
+      expect(texts[0]).toContain('hello newest');
+      expect(texts[1]).toContain('hello loaded copy');
+      expect(texts[2]).toContain('hello oldest');
+      expect(texts.join()).not.toContain('older copy');
+    });
+
+    it('counts with a "+" while the search is running, stopped or failed', async () => {
+      const { subtitle, show } = await buildEncrypted([hit({ eventId: '$1' })]);
+      const two = [hit({ eventId: '$1' }), hit({ eventId: '$2' })];
+
+      for (const state of ['scanning', 'stopped', 'failed'] as const) {
+        show(older({ state, reachedTs: 1000, scanned: 5, hits: two }));
+        expect(subtitle()).toBe('2+ results');
+      }
+      show(older({ state: 'done', scanned: 5, hits: two }));
+      expect(subtitle()).toBe('2 results');
+    });
+
+    it('says "No matches yet" while searching or stopped with no hits', async () => {
+      const { container, show } = await buildEncrypted();
+      for (const state of ['scanning', 'stopped'] as const) {
+        show(older({ state, reachedTs: 1000, scanned: 5 }));
+        expect(container.textContent).toContain('No matches yet');
+        expect(container.textContent).toContain(
+          'None of the messages searched so far match.',
+        );
+      }
+    });
+
+    it('opens a hit in a thread through the host, and not in the room', async () => {
+      const { container, show } = await buildEncrypted();
+      show(
+        older({
+          state: 'done',
+          hits: [hit({ eventId: '$reply', threadRootId: '$root' })],
+        }),
+      );
+
+      fireEvent.click(
+        container.querySelector<HTMLButtonElement>('[data-testid="result"]')!,
+      );
+
+      expect(threads).toEqual([{ rootEventId: '$root', eventId: '$reply' }]);
+      expect(selected).toEqual([]);
+    });
+
+    it('shows no banner and no older hits for all rooms', async () => {
+      searchServerMessages.mockReturnValue(
+        of<ServerMessageSearch>({
+          hits: [hit({ eventId: '$s' })],
+          count: 1,
+          nextBatch: null,
+        }),
+      );
+      const { fixture, container, rows, show } = await buildEncrypted();
+      show(older({ state: 'done', hits: [hit({ eventId: '$old' })] }));
+      fireEvent.click(
+        container.querySelector<HTMLButtonElement>(
+          '[data-testid="search-scope-all"]',
+        )!,
+      );
+      fixture.componentInstance.searchServer();
+      fixture.detectChanges();
+
+      expect(container.querySelector('[data-testid="e2ee-note"]')).toBeNull();
+      expect(rows()).toHaveLength(1);
+      expect(
+        container.querySelector('[data-testid="all-rooms-note"]'),
+      ).not.toBeNull();
+    });
+
+    it('has no "load older" button any more', async () => {
+      const { container } = await buildEncrypted();
+      expect(container.querySelector('[data-testid="load-older"]')).toBeNull();
+    });
   });
 
   it('offers the server search for an unencrypted room with a query', async () => {
