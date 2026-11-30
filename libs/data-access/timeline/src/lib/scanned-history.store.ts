@@ -1,0 +1,84 @@
+import { Injectable, effect, inject, untracked } from '@angular/core';
+import { MatrixClientService } from '@trinity/data-access/matrix-client';
+import {
+  INSTALLATION_PREFERENCE_CONTEXT,
+  PreferenceStoreService,
+} from '@trinity/runtime/preferences';
+import type { MatrixClient } from 'matrix-js-sdk';
+// Through the barrel, as `conversation-context.controller` does: importing startup modules
+// directly splits the startup chunks, which grows the startup bundle.
+import { SEARCH_MEMORY_LOCKED, SEARCH_MEMORY_PREFERENCE } from '../index';
+import type { HeldScan } from './history-scan';
+
+interface AccountScans {
+  /** The client the scans were read with: another one for the account drops them. */
+  readonly client: MatrixClient | null;
+  readonly rooms: Map<string, HeldScan>;
+}
+
+/**
+ * Keeps released rooms' scanned history in memory when the user chose to, never on disk.
+ * Load it with `loadScannedHistoryStore`: it holds message text, so it stays out of startup.
+ */
+@Injectable({ providedIn: 'root' })
+export class ScannedHistoryStore {
+  private readonly matrix = inject(MatrixClientService);
+  private readonly mode = inject(PreferenceStoreService).stateFor(
+    SEARCH_MEMORY_PREFERENCE,
+    INSTALLATION_PREFERENCE_CONTEXT,
+  );
+  private readonly locked = inject(SEARCH_MEMORY_LOCKED, { optional: true });
+  private readonly accounts = new Map<string, AccountScans>();
+
+  constructor() {
+    effect(() => {
+      if (this.mode().value === 'room-open' || this.locked?.()) {
+        this.clearAll();
+      }
+    });
+    effect(() => {
+      this.matrix.accountIds();
+      untracked(() => {
+        for (const [accountId, { client }] of this.accounts) {
+          if (this.matrix.clientFor(accountId) !== client) {
+            this.clearAccount(accountId);
+          }
+        }
+      });
+    });
+  }
+
+  hold(accountId: string, roomId: string, scan: HeldScan): void {
+    if (
+      untracked(this.mode).value !== 'session' ||
+      untracked(() => this.locked?.())
+    ) {
+      return;
+    }
+    let account = this.accounts.get(accountId);
+    if (!account) {
+      account = {
+        client: this.matrix.clientFor(accountId),
+        rooms: new Map(),
+      };
+      this.accounts.set(accountId, account);
+    }
+    account.rooms.set(roomId, scan);
+  }
+
+  /** The held scan, handed over once. */
+  take(accountId: string, roomId: string): HeldScan | null {
+    const rooms = this.accounts.get(accountId)?.rooms;
+    const scan = rooms?.get(roomId) ?? null;
+    rooms?.delete(roomId);
+    return scan;
+  }
+
+  clearAccount(accountId: string): void {
+    this.accounts.delete(accountId);
+  }
+
+  clearAll(): void {
+    this.accounts.clear();
+  }
+}

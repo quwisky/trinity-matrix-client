@@ -23,6 +23,8 @@ export interface PrivacyPreferenceSet {
   readonly linkPreviewsInEncrypted: PreferenceDescriptor<boolean>;
   readonly saveCapturesToGallery: PreferenceDescriptor<boolean>;
   readonly keepPhotoMetadata: PreferenceDescriptor<boolean>;
+  /** Hydrated with the rest for Settings; the scanned-history store reads it. */
+  readonly searchMemory?: PreferenceDescriptor<string>;
 }
 
 const PRIVACY_PREFERENCE_SET = new InjectionToken<PrivacyPreferenceSet>(

@@ -1,0 +1,188 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { MatrixClientService } from '@trinity/data-access/matrix-client';
+import {
+  INSTALLATION_PREFERENCE_CONTEXT,
+  PREFERENCE_STORAGE_ADAPTER,
+  PreferenceStoreService,
+} from '@trinity/runtime/preferences';
+import type { MatrixClient } from 'matrix-js-sdk';
+import { firstValueFrom, of } from 'rxjs';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { HeldScan } from './history-scan';
+import { ScannedHistoryStore } from './scanned-history.store';
+import { SEARCH_MEMORY_LOCKED } from './search-memory-locked.token';
+import {
+  SEARCH_MEMORY_PREFERENCE,
+  type SearchMemoryMode,
+} from './search-memory.preference';
+
+const scan = (body: string): HeldScan => ({
+  records: [
+    {
+      eventId: `$${body}`,
+      sender: '@a:hs',
+      ts: 1,
+      body,
+      shield: null,
+      threadRootId: null,
+    },
+  ],
+  resumeToken: 't1',
+  done: false,
+  unreadable: 0,
+});
+
+function setup(mode: SearchMemoryMode = 'session') {
+  const clients = new Map<string, MatrixClient>([
+    ['@me:hs', {} as MatrixClient],
+    ['@other:hs', {} as MatrixClient],
+  ]);
+  const accountIds = signal<readonly string[]>([...clients.keys()]);
+  const locked = signal(false);
+  TestBed.resetTestingModule();
+  TestBed.configureTestingModule({
+    providers: [
+      {
+        provide: PREFERENCE_STORAGE_ADAPTER,
+        useValue: {
+          read: () => of({ kind: 'missing' }),
+          write: () => of({ kind: 'completed' }),
+        },
+      },
+      {
+        provide: MatrixClientService,
+        useValue: {
+          accountIds: accountIds.asReadonly(),
+          clientFor: (id: string) => clients.get(id) ?? null,
+        },
+      },
+      { provide: SEARCH_MEMORY_LOCKED, useValue: locked.asReadonly() },
+    ],
+  });
+  const preferences = TestBed.inject(PreferenceStoreService);
+  const setMode = (next: SearchMemoryMode) =>
+    firstValueFrom(
+      preferences.setPreference(
+        SEARCH_MEMORY_PREFERENCE,
+        INSTALLATION_PREFERENCE_CONTEXT,
+        next,
+      ),
+    );
+  return {
+    store: TestBed.inject(ScannedHistoryStore),
+    setMode,
+    ready: setMode(mode),
+    clients,
+    accountIds,
+    locked,
+  };
+}
+
+describe('ScannedHistoryStore', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('holds nothing while the room is open is the choice', async () => {
+    const { store, ready } = setup('room-open');
+    await ready;
+
+    store.hold('@me:hs', '!r', scan('a'));
+
+    expect(store.take('@me:hs', '!r')).toBeNull();
+  });
+
+  it('gives back a held scan once, in session mode', async () => {
+    const { store, ready } = setup();
+    await ready;
+    const held = scan('a');
+
+    store.hold('@me:hs', '!r', held);
+
+    expect(store.take('@me:hs', '!r')).toBe(held);
+    expect(store.take('@me:hs', '!r')).toBeNull();
+  });
+
+  it('clears one account and keeps the others', async () => {
+    const { store, ready } = setup();
+    await ready;
+    store.hold('@me:hs', '!r', scan('a'));
+    store.hold('@other:hs', '!r', scan('b'));
+
+    store.clearAccount('@me:hs');
+
+    expect(store.take('@me:hs', '!r')).toBeNull();
+    expect(store.take('@other:hs', '!r')).not.toBeNull();
+  });
+
+  it('empties when the choice turns to while the room is open', async () => {
+    const { store, ready, setMode } = setup();
+    await ready;
+    store.hold('@me:hs', '!r', scan('a'));
+
+    await setMode('room-open');
+    TestBed.tick();
+
+    expect(store.take('@me:hs', '!r')).toBeNull();
+  });
+
+  it('is empty once App lock locks', async () => {
+    const { store, ready, locked } = setup();
+    await ready;
+    TestBed.tick();
+    store.hold('@me:hs', '!r', scan('a'));
+    store.hold('@other:hs', '!r', scan('b'));
+
+    locked.set(true);
+    TestBed.tick();
+
+    expect(store.take('@me:hs', '!r')).toBeNull();
+    expect(store.take('@other:hs', '!r')).toBeNull();
+  });
+
+  it('drops a removed account and keeps the others', async () => {
+    const { store, ready, clients, accountIds } = setup();
+    await ready;
+    TestBed.tick();
+    store.hold('@me:hs', '!r', scan('a'));
+    store.hold('@other:hs', '!r', scan('b'));
+
+    clients.delete('@me:hs');
+    accountIds.set(['@other:hs']);
+    TestBed.tick();
+
+    expect(store.take('@me:hs', '!r')).toBeNull();
+    expect(store.take('@other:hs', '!r')).not.toBeNull();
+  });
+
+  it('drops an account whose client was replaced and keeps the others', async () => {
+    const { store, ready, clients, accountIds } = setup();
+    await ready;
+    TestBed.tick();
+    store.hold('@me:hs', '!r', scan('a'));
+    store.hold('@other:hs', '!r', scan('b'));
+
+    clients.set('@me:hs', {} as MatrixClient);
+    accountIds.set([...clients.keys()]);
+    TestBed.tick();
+
+    expect(store.take('@me:hs', '!r')).toBeNull();
+    expect(store.take('@other:hs', '!r')).not.toBeNull();
+  });
+
+  it('keeps what it holds out of browser storage', async () => {
+    const indexedDB = { open: vi.fn() };
+    vi.stubGlobal('indexedDB', indexedDB);
+    const setItem = vi.spyOn(Storage.prototype, 'setItem');
+    const { store, ready } = setup();
+    await ready;
+    setItem.mockClear();
+
+    store.hold('@me:hs', '!r', scan('secret body'));
+    store.take('@me:hs', '!r');
+    store.clearAll();
+
+    expect(setItem).not.toHaveBeenCalled();
+    expect(indexedDB.open).not.toHaveBeenCalled();
+    setItem.mockRestore();
+  });
+});

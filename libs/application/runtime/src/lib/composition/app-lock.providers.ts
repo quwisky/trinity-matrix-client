@@ -20,6 +20,7 @@ import {
 } from '@trinity/data-access/notifications';
 import {
   CONVERSATION_ATTENTION,
+  SEARCH_MEMORY_LOCKED,
   type ConversationAttention,
 } from '@trinity/data-access/timeline';
 import { HostCapabilitiesService } from '@trinity/runtime/host';
@@ -98,6 +99,11 @@ export function appLockProviders(): EnvironmentProviders {
     {
       // A lock only covers the screen: the camera must not keep running beneath it.
       provide: QR_SCANNER_SUSPENDED,
+      useFactory: () => inject(AppLockService).locked,
+    },
+    {
+      // Searched message text goes when the app locks.
+      provide: SEARCH_MEMORY_LOCKED,
       useFactory: () => inject(AppLockService).locked,
     },
     {
