@@ -671,8 +671,12 @@ after each step.
 5. **App in the foreground**: send a message while the app is open in another room. The app's own
    notification shows the text and none reads "Encrypted message".
 6. **Call in the background**: join a call with a third participant ready, leave the app with the
-   Home gesture, have the third participant join, then have a message sent to an encrypted room.
-   The audio of the participant who joined stays audible: the push took no media key.
+   Home gesture and wait a minute, so that iOS has had time to slow the app's timers. Have the
+   third participant join, then have a message sent to an encrypted room from a device that has
+   never sent there (step 4), so that its key is missing. The audio of the participant who joined
+   stays audible: the push took no media key. Lost audio means the `crypto-app-running` mark went
+   stale while the app ran (a beat more than 10 seconds late); the notification itself reads
+   "Encrypted message" either way.
 7. **Verification in progress**: start a device verification, leave the app for a few seconds
    while a message arrives, come back. The extension read the message, so the app's machine is
    rebuilt and the verification may be gone (a known limit): it must fail cleanly and a new one
