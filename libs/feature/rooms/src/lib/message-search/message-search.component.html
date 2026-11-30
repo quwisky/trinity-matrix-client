@@ -236,6 +236,6 @@
     [roomId]="roomId()"
     [eventId]="eventId"
     (back)="closeContext()"
-    (openInRoom)="openFromContext($event)"
+    (openInRoom)="selected.emit($event)"
   />
 }

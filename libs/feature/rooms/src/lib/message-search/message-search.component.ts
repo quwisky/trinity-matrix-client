@@ -367,11 +367,6 @@ export class MessageSearchComponent {
     afterNextRender(() => row?.focus(), { injector: this.injector });
   }
 
-  openFromContext(eventId: string): void {
-    this.contextFor.set(null);
-    this.selected.emit(eventId);
-  }
-
   setScope(scope: 'room' | 'all-rooms'): void {
     if (scope === this.scope()) {
       return;

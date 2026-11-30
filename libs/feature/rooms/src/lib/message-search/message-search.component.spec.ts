@@ -387,14 +387,14 @@ describe('MessageSearchComponent', () => {
       expect(contextView(fixture)).toBeNull();
     });
 
-    it('opens in the room from the view', async () => {
+    it('opens in the room from the view and keeps the view, as the jump may fail', async () => {
       const { fixture } = await openFar();
 
       contextView(fixture).componentInstance.openInRoom.emit('$far');
       fixture.detectChanges();
 
       expect(selected).toEqual(['$far']);
-      expect(contextView(fixture)).toBeNull();
+      expect(contextView(fixture).componentInstance.eventId()).toBe('$far');
     });
   });
 
