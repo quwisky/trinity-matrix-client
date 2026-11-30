@@ -728,8 +728,15 @@ export class NativeOlmMachine {
       }
       case 'machineRebuilt':
         // Another process wrote to the store (iOS: the notification extension) and its room
-        // keys raised no event here. The crate kept the machine's settings.
-        return { apply: none, run: () => this.#resync() };
+        // keys and secrets raised no event here. The crate kept the machine's settings.
+        return {
+          apply: none,
+          run: () => {
+            this.#resync();
+            // The one secret matrix-js-sdk takes from the inbox, as it checks it at start.
+            this.#invoke('secretReceived', 'm.megolm_backup.v1', '');
+          },
+        };
       case 'verificationRequestChanged': {
         const json = checked<RequestSnapshot>(
           'pollEvents',

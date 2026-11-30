@@ -358,8 +358,9 @@ Two limits, both upstream's as well. The lease does not protect a call that outl
 its process is suspended in the middle, or one write blocks the renewal for more than the
 lease, the other holder can take the store while that call finishes on stale memory (the next
 call rebuilds). And events do not cross processes: a room key the extension stored raises no
-`roomKeysReceived` in the app, only the `machineRebuilt` of its next call, on which the shim
-retries the events that failed to decrypt.
+`roomKeysReceived` in the app, and a secret it took into the inbox (the backup key) no
+`secretReceived`, only the `machineRebuilt` of its next call, on which the shim retries the
+events that failed to decrypt and has matrix-js-sdk read the inbox.
 
 The crate wipes its own copies of the key, but it cannot wipe the request string, the serde
 buffers the key passed through on the way in, or on Android the JVM's own string and the

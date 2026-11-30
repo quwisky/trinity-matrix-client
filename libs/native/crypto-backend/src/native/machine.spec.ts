@@ -631,6 +631,15 @@ describe('a machine rebuilt after another process wrote to its store', () => {
     );
     expect(lost).not.toHaveBeenCalled();
   });
+
+  it('has matrix-js-sdk read the backup key another process put in the secrets inbox', async () => {
+    const { machine, crate } = await open();
+    const secret = vi.fn();
+    machine.registerReceiveSecretCallback(secret);
+    crate.events.push({ type: 'machineRebuilt' });
+    await machine.isBackupEnabled().catch(() => undefined);
+    expect(secret).toHaveBeenCalledWith('m.megolm_backup.v1', '');
+  });
 });
 
 describe('session claims and key queries', () => {
