@@ -46,7 +46,7 @@ class FakeScan {
     resumeToken: 't9',
     done: false,
     gaps: [],
-    unreadable: this.unreadable(),
+    unreadableIds: [],
   }));
 
   constructor(
@@ -388,7 +388,7 @@ describe('ConversationSearchController older messages', () => {
       resumeToken: 't1',
       done: false,
       gaps: [],
-      unreadable: 2,
+      unreadableIds: ['$u1', '$u2'],
     };
     store.take.mockReturnValueOnce(held);
     const service = setup();
@@ -426,7 +426,7 @@ describe('ConversationSearchController older messages', () => {
       resumeToken: 't9',
       done: false,
       gaps: [],
-      unreadable: 0,
+      unreadableIds: [],
     });
     expect(service.searchOlder('one')).toMatchObject({
       state: 'idle',
@@ -458,7 +458,7 @@ describe('ConversationSearchController older messages', () => {
       resumeToken: 't9',
       done: false,
       gaps: [],
-      unreadable: 0,
+      unreadableIds: [],
     });
   });
 
@@ -548,7 +548,7 @@ describe('ConversationSearchController older messages', () => {
         resumeToken: 't1',
         done: false,
         gaps: [],
-        unreadable: 0,
+        unreadableIds: [],
       };
       store.take.mockReturnValueOnce(held);
       const load = scanLoads();

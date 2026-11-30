@@ -32,8 +32,8 @@ export interface HeldScan {
    * the scanned ones are still unread.
    */
   readonly gaps: readonly string[];
-  /** Messages read that could not be decrypted. */
-  readonly unreadable: number;
+  /** Ids of the messages read that could not be decrypted. */
+  readonly unreadableIds: readonly string[];
 }
 
 /**
@@ -51,8 +51,10 @@ export class HistoryScan {
   /** Edits whose original is not read yet, by original id. */
   private readonly edits = new Map<string, MatrixEvent>();
   private readonly pending = new Set<MatrixEvent>();
-  /** Unreadable messages a seed counted; their events are no longer held. */
-  private readonly seedUnreadable: number;
+  /** Ids of {@link pending}: a page or the live timeline can bring the same message again. */
+  private readonly pendingIds = new Set<string>();
+  /** Unreadable messages whose events are no longer held: a seed's, or those let go. */
+  private readonly heldUnreadable: Set<string>;
   /** Undefined until the first start reads the live timeline's backward token; null at the room's start. */
   private token: string | null | undefined;
   /** Read before {@link token}: each pages back until it meets a held message. */
@@ -75,8 +77,8 @@ export class HistoryScan {
     private readonly room: Room,
     seed?: HeldScan,
   ) {
-    this.seedUnreadable = seed?.unreadable ?? 0;
-    this.unreadableSignal.set(this.seedUnreadable);
+    this.heldUnreadable = new Set(seed?.unreadableIds);
+    this.unreadableSignal.set(this.heldUnreadable.size);
     room.on(RoomEvent.Timeline, this.onTimeline);
     room.on(RoomEvent.TimelineReset, this.onReset);
     room.on(RoomEvent.LocalEchoUpdated, this.onLocalEcho);
@@ -132,6 +134,7 @@ export class HistoryScan {
   dispose(): void {
     this.stop();
     this.disposed = true;
+    for (const id of this.unreadableIds()) this.heldUnreadable.add(id);
     this.room.off(RoomEvent.Timeline, this.onTimeline);
     this.room.off(RoomEvent.TimelineReset, this.onReset);
     this.room.off(RoomEvent.LocalEchoUpdated, this.onLocalEcho);
@@ -139,6 +142,7 @@ export class HistoryScan {
       event.off(MatrixEventEvent.Decrypted, this.onDecrypted);
     }
     this.pending.clear();
+    this.pendingIds.clear();
     this.edits.clear();
     this.arrivals = [];
   }
@@ -149,7 +153,7 @@ export class HistoryScan {
       resumeToken: this.token ?? null,
       done: this.token === null,
       gaps: [...this.gaps],
-      unreadable: this.unreadable(),
+      unreadableIds: [...this.unreadableIds()],
     };
   }
 
@@ -222,18 +226,28 @@ export class HistoryScan {
   }
 
   private wait(event: MatrixEvent): void {
-    if (this.pending.has(event)) return;
+    const id = event.getId() ?? '';
+    if (this.pendingIds.has(id) || this.ids.has(id)) return;
+    // Held as an event now, it is counted from there.
+    this.heldUnreadable.delete(id);
+    this.pendingIds.add(id);
     this.pending.add(event);
     event.on(MatrixEventEvent.Decrypted, this.onDecrypted);
   }
 
   /** Undecryptable edits are held for later but are not unreadable messages. */
   private countUnreadable(): void {
-    let messages = 0;
+    this.unreadableSignal.set(this.unreadableIds().size);
+  }
+
+  private unreadableIds(): Set<string> {
+    const ids = new Set(this.heldUnreadable);
     for (const event of this.pending) {
-      if (event.isDecryptionFailure() && !editTarget(event)) messages++;
+      if (event.isDecryptionFailure() && !editTarget(event)) {
+        ids.add(event.getId() ?? '');
+      }
     }
-    this.unreadableSignal.set(this.seedUnreadable + messages);
+    return ids;
   }
 
   /** Appends the records whose id is new, as one new array. */
@@ -244,16 +258,20 @@ export class HistoryScan {
     );
     if (!fresh.length) return;
     let oldest = this.reachedSignal() ?? Infinity;
+    let readable = false;
     for (const record of fresh) {
       this.ids.add(record.eventId);
+      readable = this.heldUnreadable.delete(record.eventId) || readable;
       oldest = Math.min(oldest, record.ts);
     }
+    if (readable) this.countUnreadable();
     this.reachedSignal.set(oldest);
     this.recordsSignal.update((held) => [...held, ...fresh]);
   }
 
   private release(event: MatrixEvent): void {
     this.pending.delete(event);
+    this.pendingIds.delete(event.getId() ?? '');
     event.off(MatrixEventEvent.Decrypted, this.onDecrypted);
     this.countUnreadable();
   }
@@ -312,6 +330,7 @@ export class HistoryScan {
     for (const held of this.pending) {
       if (held.getId() === redacted) this.release(held);
     }
+    if (this.heldUnreadable.delete(redacted)) this.countUnreadable();
     if (!this.ids.delete(redacted)) return;
     this.recordsSignal.update((held) =>
       held.filter((record) => record.eventId !== redacted),

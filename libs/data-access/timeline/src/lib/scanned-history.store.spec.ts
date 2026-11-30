@@ -37,7 +37,7 @@ const scan = (body: string): HeldScan => ({
   resumeToken: 't1',
   done: false,
   gaps: [],
-  unreadable: 0,
+  unreadableIds: [],
 });
 
 const newClient = () => createClient({ baseUrl: 'https://hs' });

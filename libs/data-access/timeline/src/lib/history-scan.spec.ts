@@ -149,7 +149,7 @@ describe('HistoryScan', () => {
       resumeToken: 't1',
       done: false,
       gaps: [],
-      unreadable: 0,
+      unreadableIds: [],
     });
 
     scan.start();
@@ -384,7 +384,7 @@ describe('HistoryScan', () => {
       resumeToken: null,
       done: true,
       gaps: [],
-      unreadable: 0,
+      unreadableIds: [],
     });
   });
 
@@ -436,7 +436,7 @@ describe('HistoryScan', () => {
       resumeToken: null,
       done: true,
       gaps: [],
-      unreadable: 1,
+      unreadableIds: ['$x'],
     });
   });
 
@@ -448,7 +448,7 @@ describe('HistoryScan', () => {
       resumeToken: null,
       done: true,
       gaps: [],
-      unreadable: 0,
+      unreadableIds: [],
     };
     const scan = new HistoryScan(s.client, s.room, seed);
     expect(ids(scan)).toEqual(['$old']);
@@ -474,7 +474,7 @@ describe('HistoryScan', () => {
       resumeToken: 't5',
       done: false,
       gaps: [],
-      unreadable: 2,
+      unreadableIds: ['$u1', '$u2'],
     });
     expect(scan.unreadable()).toBe(2);
     expect(scan.state()).toBe('stopped');
@@ -676,7 +676,7 @@ describe('HistoryScan', () => {
         resumeToken: null,
         done: true,
         gaps: [],
-        unreadable: 0,
+        unreadableIds: [],
       });
       await settle();
       expect(scan.state()).toBe('scanning');
@@ -689,6 +689,52 @@ describe('HistoryScan', () => {
       expect(ids(scan)).toEqual(['$old', '$new']);
     });
 
+    /** Puts `id` in the live timeline as a message this device has no key for. */
+    async function unreadableLive(s: HistoryServer, id: string, ts: number) {
+      lock(s, id);
+      await loadIntoRoom(s, [encrypted(id, ts)]);
+      await s.room.findEventById(id)?.attemptDecryption(s.crypto);
+      await settle();
+    }
+
+    it('counts an unreadable live message once however often the room reopens', async () => {
+      const s = historyServer();
+      await loadIntoRoom(s, [text('$t', 50)]);
+      await unreadableLive(s, '$u', 40);
+      s.pages.set('b:t0', page([encrypted('$m', 10)]));
+      let scan = new HistoryScan(s.client, s.room);
+      scan.start();
+      await finish(scan);
+      expect(scan.unreadable()).toBe(1);
+
+      for (let reopen = 0; reopen < 2; reopen++) {
+        scan.dispose();
+        scan = new HistoryScan(s.client, s.room, scan.held());
+        await settle();
+        expect(scan.state()).toBe('done');
+        expect(scan.unreadable()).toBe(1);
+      }
+      expect(scan.held().unreadableIds).toEqual(['$u']);
+      expect(s.backwardFroms()).toEqual(['t0']);
+    });
+
+    it('counts a message a gap page brings again once', async () => {
+      const s = historyServer();
+      const scan = await finished(s);
+      await unreadableLive(s, '$u', 40);
+      expect(scan.unreadable()).toBe(1);
+      s.pages.set(
+        'b:g0',
+        page([encrypted('$u', 40), encrypted('$g', 30), encrypted('$m2', 20)]),
+      );
+
+      s.room.resetLiveTimeline('g0', undefined);
+      await finish(scan);
+
+      expect(scan.state()).toBe('done');
+      expect(scan.unreadable()).toBe(1);
+    });
+
     it('reads a gap a held scan carried before it is done', async () => {
       const s = historyServer();
       await loadIntoRoom(s, [text('$old', 5)]);
@@ -698,7 +744,7 @@ describe('HistoryScan', () => {
         resumeToken: null,
         done: true,
         gaps: ['g0'],
-        unreadable: 0,
+        unreadableIds: [],
       });
       await finish(scan);
 
