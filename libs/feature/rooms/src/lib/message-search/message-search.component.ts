@@ -365,7 +365,7 @@ export class MessageSearchComponent {
       return null;
     }
     const scan = this.older()?.state;
-    if (scan === 'scanning' || scan === 'stopped') {
+    if (scan === 'scanning' || scan === 'stopped' || scan === 'failed') {
       return {
         title: 'No matches yet',
         body: 'None of the messages searched so far match.',

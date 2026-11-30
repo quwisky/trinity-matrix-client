@@ -393,9 +393,9 @@ describe('MessageSearchComponent', () => {
       expect(subtitle()).toBe('2 results');
     });
 
-    it('says "No matches yet" while searching or stopped with no hits', async () => {
+    it('says "No matches yet" while searching, stopped or failed with no hits', async () => {
       const { container, show } = await buildEncrypted();
-      for (const state of ['scanning', 'stopped'] as const) {
+      for (const state of ['scanning', 'stopped', 'failed'] as const) {
         show(older({ state, reachedTs: 1000, scanned: 5 }));
         expect(container.textContent).toContain('No matches yet');
         expect(container.textContent).toContain(
