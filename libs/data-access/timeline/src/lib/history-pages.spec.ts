@@ -45,6 +45,29 @@ describe('fetchHistoryEvents', () => {
     expect(addEventsToTimeline).not.toHaveBeenCalled();
   });
 
+  it('does not resolve until every decryption has finished', async () => {
+    const { client } = fakeClient({
+      messages: { chunk: [{ id: 'a' }, { id: 'b' }], end: 't2' },
+    });
+    let finishDecrypting!: () => void;
+    const slow = new Promise<void>((resolve) => (finishDecrypting = resolve));
+    client.decryptEventIfNeeded.mockReturnValue(slow);
+    let resolved = false;
+    const pending = fetchHistoryEvents(
+      asClient(client),
+      '!r',
+      't1',
+      Direction.Backward,
+    ).then((page) => {
+      resolved = true;
+      return page;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(resolved).toBe(false);
+    finishDecrypting();
+    expect((await pending).events).toHaveLength(2);
+  });
+
   it('keeps events whose decryption rejects', async () => {
     const { client } = fakeClient({
       messages: { chunk: [{ id: 'a' }], end: 't2' },
