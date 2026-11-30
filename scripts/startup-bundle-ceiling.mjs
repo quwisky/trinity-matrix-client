@@ -2,11 +2,12 @@
 import { readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 
-// Measured 2026-11-25 on the MatrixRTC calls branch: 2,410,421 bytes in 26 files, rounded
-// up to the next 10 kB. The call service and room call frame are wired into the rooms page
-// eagerly. Lower it when a reduction lands; raise it only in the pull request that grows the
-// closure, with the reason.
-export const CEILING_BYTES = 2_420_000;
+// Measured 2026-11-30 on the search-older-messages branch: 2,421,397 bytes in 35 files,
+// rounded up to the next 10 kB. The search-memory setting is read from the settings list
+// built at startup, and its clear-on-lock hook is wired in the application layer. Lower it
+// when a reduction lands; raise it only in the pull request that grows the closure, with the
+// reason.
+export const CEILING_BYTES = 2_430_000;
 
 const SCRIPT_TAG = /<script\b[^>]*\bsrc=["']([^"']+\.js)["']/g;
 // Static imports and re-exports only: `import("./x.js")` has a paren, so it never matches.
