@@ -689,6 +689,49 @@ describe('HistoryScan', () => {
       expect(ids(scan)).toEqual(['$old', '$new']);
     });
 
+    it('leaves a gap for Continue while it may not read on by itself', async () => {
+      const s = historyServer();
+      s.pages.set('b:t0', page([encrypted('$m2', 20), encrypted('$m1', 10)]));
+      s.pages.set('b:g0', page([encrypted('$g', 30), encrypted('$m2', 20)]));
+      let locked = false;
+      const scan = new HistoryScan(s.client, s.room, undefined, () => !locked);
+      scan.start();
+      await finish(scan);
+
+      locked = true;
+      s.room.resetLiveTimeline('g0', undefined);
+      await settle();
+      expect(scan.state()).toBe('stopped');
+      expect(s.backwardFroms()).toEqual(['t0']);
+
+      locked = false;
+      scan.start();
+      await finish(scan);
+      expect(scan.state()).toBe('done');
+      expect(s.backwardFroms()).toEqual(['t0', 'g0']);
+      expect(ids(scan)).toContain('$g');
+    });
+
+    it('leaves a held scan that no longer reaches the live timeline stopped while it may not read on', async () => {
+      const s = historyServer();
+      const scan = new HistoryScan(
+        s.client,
+        s.room,
+        {
+          records: [record('$old', 5)],
+          resumeToken: null,
+          done: true,
+          gaps: [],
+          unreadableIds: [],
+        },
+        () => false,
+      );
+      await settle();
+
+      expect(scan.state()).toBe('stopped');
+      expect(s.backwardFroms()).toEqual([]);
+    });
+
     /** Puts `id` in the live timeline as a message this device has no key for. */
     async function unreadableLive(s: HistoryServer, id: string, ts: number) {
       lock(s, id);

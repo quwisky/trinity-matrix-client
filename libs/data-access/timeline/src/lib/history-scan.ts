@@ -76,6 +76,8 @@ export class HistoryScan {
     private readonly client: MatrixClient,
     private readonly room: Room,
     seed?: HeldScan,
+    /** False while a scan must not read on by itself, as while the app is locked. */
+    private readonly mayResume: () => boolean = () => true,
   ) {
     this.heldUnreadable = new Set(seed?.unreadableIds);
     this.unreadableSignal.set(this.heldUnreadable.size);
@@ -100,7 +102,7 @@ export class HistoryScan {
     if (!seed.done) {
       this.stateSignal.set(seed.records.length ? 'stopped' : 'idle');
     } else if (this.gaps.length) {
-      this.start();
+      this.resume();
     } else {
       this.stateSignal.set('done');
     }
@@ -122,6 +124,15 @@ export class HistoryScan {
       this.receive(live.getEvents());
     }
     void this.loop(++this.run);
+  }
+
+  /** Reads a gap a finished scan gained, or leaves it for Continue when it may not. */
+  private resume(): void {
+    if (this.mayResume()) {
+      this.start();
+    } else {
+      this.stateSignal.set('stopped');
+    }
   }
 
   /** Asks for no further page; one already in flight is still kept. */
@@ -358,6 +369,6 @@ export class HistoryScan {
     this.receive(live.getEvents());
     if (!token) return;
     this.gaps.push(token);
-    if (this.state() === 'done') this.start();
+    if (this.state() === 'done') this.resume();
   };
 }

@@ -53,6 +53,7 @@ class FakeScan {
     readonly client: MatrixClient,
     readonly room: unknown,
     readonly seed?: HeldScan,
+    readonly mayResume?: () => boolean,
   ) {
     if (seed) this.records.set(seed.records);
     FakeScan.instances.push(this);
@@ -361,6 +362,38 @@ describe('ConversationSearchController older messages', () => {
       state: 'stopped',
       hits: [expect.objectContaining({ eventId: '$1' })],
     });
+  });
+
+  it('starts nothing while App lock is locked, and lets the scan read on by itself only when unlocked', async () => {
+    const service = setup();
+    service.attach(KEY, client);
+    service.startOlderSearch();
+    await flush();
+    const [scan] = FakeScan.instances;
+    expect(scan.mayResume?.()).toBe(true);
+    scan.state.set('stopped');
+
+    locked.set(true);
+    TestBed.tick();
+    expect(scan.mayResume?.()).toBe(false);
+    service.startOlderSearch();
+    expect(scan.start).toHaveBeenCalledOnce();
+
+    locked.set(false);
+    TestBed.tick();
+    service.startOlderSearch();
+    expect(scan.start).toHaveBeenCalledTimes(2);
+  });
+
+  it('builds no scan while App lock is locked', async () => {
+    locked.set(true);
+    const service = setup();
+    service.attach(KEY, client);
+    service.startOlderSearch();
+    await flush();
+
+    expect(loadHistoryScan).not.toHaveBeenCalled();
+    expect(service.searchOlder('x').state).toBe('idle');
   });
 
   it('stops the scan, and a stop while it loads keeps it from starting', async () => {

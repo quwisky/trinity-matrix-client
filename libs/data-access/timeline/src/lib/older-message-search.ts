@@ -29,6 +29,8 @@ export class OlderMessageScan {
     SEARCH_MEMORY_PREFERENCE,
     INSTALLATION_PREFERENCE_CONTEXT,
   );
+  // Optional: only the application provides it, and it reads App lock.
+  private readonly locked = inject(SEARCH_MEMORY_LOCKED, { optional: true });
   private readonly scanSignal = signal<HistoryScan | null>(null);
   private readonly waitingSignal = signal<'idle' | 'scanning' | 'failed'>(
     'idle',
@@ -48,10 +50,8 @@ export class OlderMessageScan {
   readonly waiting = this.waitingSignal.asReadonly();
 
   constructor() {
-    // Optional: only the application provides it, and it reads App lock.
-    const locked = inject(SEARCH_MEMORY_LOCKED, { optional: true });
     effect(() => {
-      if (locked?.()) untracked(() => this.stop());
+      if (this.locked?.()) untracked(() => this.stop());
     });
   }
 
@@ -83,6 +83,7 @@ export class OlderMessageScan {
   }
 
   start(): void {
+    if (this.isLocked()) return;
     const scan = this.scan();
     if (scan) {
       scan.start();
@@ -139,7 +140,12 @@ export class OlderMessageScan {
           this.created = null;
           return;
         }
-        const scan = new HistoryScan(client, room, held ?? undefined);
+        const scan = new HistoryScan(
+          client,
+          room,
+          held ?? undefined,
+          () => !this.isLocked(),
+        );
         this.scanSignal.set(scan);
         if (this.wantStart) scan.start();
       },
@@ -149,6 +155,10 @@ export class OlderMessageScan {
       },
     );
     return this.created;
+  }
+
+  private isLocked(): boolean {
+    return !!this.locked && untracked(this.locked);
   }
 
   private handOver(key: ConversationKey, held: HeldScan): void {
