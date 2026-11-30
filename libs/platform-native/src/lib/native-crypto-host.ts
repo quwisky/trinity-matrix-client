@@ -1,4 +1,4 @@
-import { registerPlugin } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import type { NativeCryptoBridge } from '@trinity/crypto-backend';
 import type { NativeCryptoHost } from './native-crypto';
 
@@ -44,11 +44,13 @@ export const pluginBridge: NativeCryptoBridge = {
     (await plugin.callBatch({ userId, deviceId, requests })).response,
 };
 
-/** The host when the plugin is there and its library loaded; null otherwise (WASM). */
+/**
+ * The host when the plugin is there and its library loaded; null otherwise (WASM). A check that
+ * fails rejects: it says nothing about this build, and a WASM answer would refuse its stores.
+ */
 export async function connect(): Promise<NativeCryptoHost | null> {
-  const { available } = await plugin
-    .available()
-    .catch(() => ({ available: false }));
+  if (!Capacitor.isPluginAvailable('TrinityCrypto')) return null;
+  const { available } = await plugin.available();
   if (!available) return null;
   const listeners = new Map<string, () => void>();
   let installed: Promise<void> | undefined;

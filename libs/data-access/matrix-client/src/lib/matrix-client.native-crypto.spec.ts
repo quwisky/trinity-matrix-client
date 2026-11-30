@@ -140,6 +140,8 @@ describe('MatrixClientService on native crypto', () => {
 
     expect(client.initRustCrypto).not.toHaveBeenCalled();
     if (host) expect(host.install).not.toHaveBeenCalled();
+    // Only a sign-in on this build helps, so the account asks for one.
+    expect(svc.softLoggedOut()).toEqual([session.userId]);
   });
 
   it('stops the client and reports the account when its machine is lost', async () => {

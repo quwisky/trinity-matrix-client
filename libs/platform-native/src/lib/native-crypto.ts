@@ -39,11 +39,18 @@ let connection: Promise<NativeCryptoHost | null> | undefined;
 /**
  * The host when crypto runs natively here: in the Android and iOS apps when the build carries
  * the crate's library. Everywhere else (web, Electron, a phone build without the library) it
- * is null and crypto runs on WASM. The plugin and the shim load lazily; one per process.
+ * is null and crypto runs on WASM. The plugin and the shim load lazily; one per process. Rejects
+ * when the plugin could not be asked; the next call asks again.
  */
 export function nativeCryptoHost(): Promise<NativeCryptoHost | null> {
   return (connection ??= isInstalledNativePlatform()
-    ? import('./native-crypto-host').then((host) => host.connect())
+    ? import('./native-crypto-host')
+        .then((host) => host.connect())
+        .catch((error: unknown) => {
+          // A check that failed is asked again by the next caller.
+          connection = undefined;
+          throw error;
+        })
     : Promise.resolve(null));
 }
 

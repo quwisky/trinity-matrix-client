@@ -5,11 +5,12 @@ const installNativeCrypto = vi.fn(async () => undefined);
 
 vi.mock('@trinity/crypto-backend', () => ({ installNativeCrypto }));
 
+const plugin = vi.hoisted(() => ({ present: true }));
+const available = vi.fn(async () => ({ available: true }));
+
 vi.mock('@capacitor/core', () => ({
-  registerPlugin: () => ({
-    available: async () => ({ available: true }),
-    keyStatus,
-  }),
+  Capacitor: { isPluginAvailable: () => plugin.present },
+  registerPlugin: () => ({ available, keyStatus }),
 }));
 
 const machine = { userId: '@a:hs', deviceId: 'D' };
@@ -57,5 +58,25 @@ describe('native crypto host install', () => {
     await expect(connected.install()).rejects.toThrow('chunk failed');
     await expect(connected.install()).resolves.toBeUndefined();
     expect(installNativeCrypto).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('native crypto host connection', () => {
+  afterEach(() => {
+    plugin.present = true;
+  });
+
+  it('is no host when the plugin is not in this build, or its library did not load', async () => {
+    const { connect } = await import('./native-crypto-host');
+    available.mockResolvedValueOnce({ available: false });
+    expect(await connect()).toBeNull();
+    plugin.present = false;
+    expect(await connect()).toBeNull();
+  });
+
+  it('passes on a check that failed, which proves nothing about this build', async () => {
+    const { connect } = await import('./native-crypto-host');
+    available.mockRejectedValueOnce(new Error('bridge'));
+    await expect(connect()).rejects.toThrow('bridge');
   });
 });

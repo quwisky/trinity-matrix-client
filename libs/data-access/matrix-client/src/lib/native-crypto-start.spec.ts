@@ -169,6 +169,26 @@ describe('startCrypto', () => {
     }
   });
 
+  it('reports a host check that failed as temporary, opening nothing', async () => {
+    const open = vi.fn(async () => undefined);
+    await expect(
+      startCrypto(
+        MatrixClientStartupError,
+        () => Promise.reject(new Error('bridge')),
+        { ...SESSION, cryptoBackend: 'native' },
+        false,
+        () => null,
+        new Map(),
+        { next: vi.fn() },
+        () => null,
+        vi.fn(),
+        Promise.resolve(null),
+        open,
+      ),
+    ).rejects.toMatchObject({ failure: 'crypto-store-unavailable' });
+    expect(open).not.toHaveBeenCalled();
+  });
+
   it('reports a shim that could not be installed as temporary', async () => {
     const host = nativeHost();
     host.install.mockRejectedValueOnce(new Error('chunk failed to load'));

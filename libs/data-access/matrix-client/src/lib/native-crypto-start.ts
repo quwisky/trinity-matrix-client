@@ -93,7 +93,9 @@ export async function startCrypto(
     );
   };
   try {
-    const native = await host();
+    const native = await host().catch((error: unknown) => {
+      throw new Failure('crypto-store-unavailable', error);
+    });
     if (
       cryptoBackendFor({
         nativeAvailable: native !== null,

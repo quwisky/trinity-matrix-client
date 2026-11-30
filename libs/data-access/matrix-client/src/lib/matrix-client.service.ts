@@ -614,11 +614,12 @@ export class MatrixClientService {
       catchError((error: unknown) =>
         error instanceof MatrixClientStartupError
           ? defer(() => {
-              // A lost store key also needs a sign-in as a new device, which the re-auth
-              // flow chooses when the key no longer reads back, so it is no target.
+              // A lost store key, or a store another build made, also needs a sign-in as a
+              // new device, which the re-auth flow chooses, so it is no target.
               if (
                 error.failure === 'reauthentication-required' ||
-                error.failure === 'crypto-store-key-lost'
+                error.failure === 'crypto-store-key-lost' ||
+                error.failure === 'crypto-backend-mismatch'
               ) {
                 this.requireReauthentication(
                   session.userId,
