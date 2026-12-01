@@ -1747,8 +1747,13 @@ describe('Native crypto on Android', () => {
     );
     // Only the leg that wants the crate: the other must build with no framework on disk.
     expect(download.if).toBe("matrix.native-crypto == 'on'");
+    // From the uploading attempt's output: a later attempt that runs this job alone (a
+    // re-run of one leg) would otherwise ask for a name the framework job never uploaded.
+    expect(workflow.jobs['native-crypto-ios'].outputs.artifact).toBe(
+      'native-crypto-ios-${{ github.run_id }}-${{ github.run_attempt }}',
+    );
     expect(download.with).toEqual({
-      name: 'native-crypto-ios-${{ github.run_id }}-${{ github.run_attempt }}',
+      name: '${{ needs.native-crypto-ios.outputs.artifact }}',
       path: 'native/crypto/dist',
     });
     const build = job.steps.findIndex(({ id }) => id === 'ios');
