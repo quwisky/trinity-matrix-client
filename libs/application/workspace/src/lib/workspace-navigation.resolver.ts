@@ -152,7 +152,18 @@ export function resolveWorkspaceNavigation(
           pane: intent.roomId ? 'conversation' : 'list',
           panel: null,
         },
-        options: { source: 'user', history: 'push' },
+        options: {
+          source: 'user',
+          history: 'push',
+          // As for a room tapped in the list: on a phone, a chat opened from a notification
+          // sits on the list, so Back pops to it and the iOS history swipe stays on.
+          ...(intent.roomId &&
+          history.compact &&
+          current.pane === 'list' &&
+          current.accountId === accountId
+            ? { overList: true }
+            : {}),
+        },
       };
     }
     case 'restoration':

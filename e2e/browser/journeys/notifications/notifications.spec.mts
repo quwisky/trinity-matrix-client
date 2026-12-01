@@ -2,6 +2,7 @@ import {
   testResourceId,
   test,
   expect,
+  devices,
   type APIRequestContext,
 } from '../../../fixtures.mts';
 import {
@@ -233,5 +234,82 @@ test.describe('Message notifications', () => {
           .length,
     );
     expect(after).toBe(before);
+  });
+
+  // iOS's back swipe is WebKit history, which the app enables only over a chat whose entry
+  // sits on the list. A chat opened from a notification must sit there too, as one tapped
+  // in the list does, or the swipe stays off.
+  test.describe('on a phone', () => {
+    const phone = devices['Pixel 5'];
+    test.use({
+      viewport: phone.viewport,
+      userAgent: phone.userAgent,
+      deviceScaleFactor: phone.deviceScaleFactor,
+      isMobile: phone.isMobile,
+      hasTouch: phone.hasTouch,
+    });
+
+    test('opens a tapped notification over the room list, so Back returns to it', async ({
+      page,
+      request,
+    }) => {
+      const hs = session.hs as string;
+      const runId = `${testResourceId('run')}p`;
+      const { reader, sender, roomId, roomName } = await seedNotifyRoom(
+        request,
+        hs,
+        runId,
+      );
+
+      await installLiveNotificationRecorder(page);
+      await login(page, reader);
+      await page.getByTestId('rail-rooms').click();
+      await expect(
+        page.locator('.channel', { hasText: roomName }).first(),
+      ).toBeVisible({ timeout: 15_000 });
+
+      const body = `tap to open ${runId}`;
+      await postMessageForId(request, hs, sender, roomId, `tap-${runId}`, body);
+      await page.waitForFunction(
+        (expected) =>
+          (
+            window as unknown as {
+              __notifications?: Array<{ options?: { body?: string } }>;
+            }
+          ).__notifications?.some((n) => n.options?.body === expected),
+        body,
+        { timeout: 20_000, polling: 300 },
+      );
+      await page.evaluate((expected) => {
+        (
+          window as unknown as {
+            __notifications: Array<{
+              options?: { body?: string };
+              instance?: { onclick: (() => void) | null };
+            }>;
+          }
+        ).__notifications
+          .find((n) => n.options?.body === expected)
+          ?.instance?.onclick?.();
+      }, body);
+      await expect(page.getByTestId('composer-input')).toBeVisible({
+        timeout: 20_000,
+      });
+
+      // The mark the iOS gesture policy reads to keep WebKit's swipe on.
+      expect(
+        await page.evaluate(
+          () =>
+            (history.state as Record<string, unknown> | null)?.[
+              'trinityListBelow'
+            ],
+        ),
+      ).toBe(true);
+      await page.goBack();
+      await expect(
+        page.locator('.channel', { hasText: roomName }).first(),
+      ).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByTestId('composer-input')).toBeHidden();
+    });
   });
 });

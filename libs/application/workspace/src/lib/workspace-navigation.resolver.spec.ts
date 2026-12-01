@@ -560,3 +560,35 @@ describe('resolveWorkspaceNavigation — the open panel', () => {
     ).toEqual(members);
   });
 });
+
+// A chat opened from a notification on a phone sits on the list like one tapped there, so
+// Back pops to the list and the iOS history swipe stays on.
+describe('resolveWorkspaceNavigation — a notification', () => {
+  const tap = (current: WorkspaceView, compact: boolean, accountId = '@a:hs') =>
+    resolveWorkspaceNavigation(
+      { kind: 'notification', accountId, roomId: '!chat:hs' },
+      current,
+      { listBelow: false, compact },
+    );
+
+  it('opens over the compact list page', () => {
+    expect(tap(view({ pane: 'list' }), true)?.options).toEqual({
+      source: 'user',
+      history: 'push',
+      overList: true,
+    });
+  });
+
+  it('does not claim a list below another conversation, the split view, or another account', () => {
+    expect(
+      tap(view({ pane: 'conversation', roomId: '!other:hs' }), true)?.options
+        .overList,
+    ).toBeUndefined();
+    expect(
+      tap(view({ pane: 'list' }), false)?.options.overList,
+    ).toBeUndefined();
+    expect(
+      tap(view({ pane: 'list' }), true, '@b:hs')?.options.overList,
+    ).toBeUndefined();
+  });
+});
