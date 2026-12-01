@@ -6,6 +6,7 @@ import {
   contentChild,
   inject,
   input,
+  output,
   signal,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
@@ -129,6 +130,10 @@ export class TrnDialogShellComponent {
    * `dismissGuard` like Escape does.
    */
   readonly closed = outputFromObservable(this.closeRequests);
+  /** Names a Back button that leads the header, as in settings; it shows only when set. */
+  readonly backLabel = input<string | null>(null);
+  /** Back was pressed; the host swaps the content back. */
+  readonly backRequested = output<void>();
 
   /** A hidden `trnDialogDismiss` hands its `data-autofocus` mark to the Cancel block. */
   autofocusCancel(): void {

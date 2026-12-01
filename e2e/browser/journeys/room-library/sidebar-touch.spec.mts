@@ -67,12 +67,13 @@ test.describe('Sidebar on a touch device', () => {
       coarsePointer: true,
     });
 
-    // The identity menu remains usable on the touch layout and keeps the same hierarchy as
-    // desktop. Escape must close it without leaving focus stranded in the overlay.
+    // On the touch layout the identity menu is a bottom sheet, like the rail's "+N" list.
+    // Escape must close it without leaving focus stranded in the overlay.
     await page.getByTestId('user-menu-trigger').click();
-    const accountMenu = page.getByRole('menu').last();
+    const accountMenu = page.getByRole('dialog', { name: 'Accounts' });
     await expect(accountMenu).toBeVisible();
-    await expect(accountMenu).toContainText('Switch account');
+    await expect(accountMenu.locator('trn-sheet-frame')).toBeVisible();
+    await expect(accountMenu.getByTestId('account-row')).toBeVisible();
     await expect(accountMenu.getByTestId('add-account')).toContainText(
       'Add account',
     );

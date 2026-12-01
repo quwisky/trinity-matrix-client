@@ -1,14 +1,5 @@
 <footer class="userbar">
-  <button
-    trnBtn
-    presentation="ghost"
-    class="userbar__trigger"
-    [trnDropdownMenuTrigger]="accountMenu"
-    side="top"
-    align="start"
-    [attr.aria-label]="accountSummaryLabel()"
-    data-testid="user-menu-trigger"
-  >
+  <ng-template #triggerBody>
     <trn-avatar
       [mxc]="user().avatarMxc"
       [initial]="userInitial()"
@@ -20,23 +11,66 @@
       <span class="userbar__name">{{ user().displayName }}</span>
       <span class="userbar__handle">{{ user().userId }}</span>
     </span>
-  </button>
-  @if (otherAccountCount() > 0) {
+  </ng-template>
+  <ng-template #chipBody>
+    <span trnBadge variant="neutral" size="sm">+{{ otherAccountCount() }}</span>
+  </ng-template>
+  @if (menuInSheet()) {
     <button
       trnBtn
       presentation="ghost"
-      size="sm"
-      class="userbar__accounts"
+      class="userbar__trigger"
+      aria-haspopup="dialog"
+      [attr.aria-expanded]="menuSheetOpen()"
+      (click)="openMenuSheet()"
+      [attr.aria-label]="accountSummaryLabel()"
+      data-testid="user-menu-trigger"
+    >
+      <ng-container [ngTemplateOutlet]="triggerBody" />
+    </button>
+    @if (otherAccountCount() > 0) {
+      <button
+        trnBtn
+        presentation="ghost"
+        size="sm"
+        class="userbar__accounts"
+        aria-haspopup="dialog"
+        [attr.aria-expanded]="menuSheetOpen()"
+        (click)="openMenuSheet()"
+        [attr.aria-label]="otherAccountsLabel()"
+        data-testid="account-stack-count"
+      >
+        <ng-container [ngTemplateOutlet]="chipBody" />
+      </button>
+    }
+  } @else {
+    <button
+      trnBtn
+      presentation="ghost"
+      class="userbar__trigger"
       [trnDropdownMenuTrigger]="accountMenu"
       side="top"
       align="start"
-      [attr.aria-label]="otherAccountsLabel()"
-      data-testid="account-stack-count"
+      [attr.aria-label]="accountSummaryLabel()"
+      data-testid="user-menu-trigger"
     >
-      <span trnBadge variant="neutral" size="sm"
-        >+{{ otherAccountCount() }}</span
-      >
+      <ng-container [ngTemplateOutlet]="triggerBody" />
     </button>
+    @if (otherAccountCount() > 0) {
+      <button
+        trnBtn
+        presentation="ghost"
+        size="sm"
+        class="userbar__accounts"
+        [trnDropdownMenuTrigger]="accountMenu"
+        side="top"
+        align="start"
+        [attr.aria-label]="otherAccountsLabel()"
+        data-testid="account-stack-count"
+      >
+        <ng-container [ngTemplateOutlet]="chipBody" />
+      </button>
+    }
   }
   @if (!(titleBar.active() && hasSystemStatusProblems())) {
     <button
@@ -167,30 +201,16 @@
     }
     @if (canPickAccounts()) {
       <div trnDropdownMenuSeparator></div>
-      @if (pickAccountsInDialog()) {
-        <!-- Narrow layout: a submenu would have nowhere to fly out to, so this opens a dialog instead.
-             Same testid, so the affordance is one thing to drive either way. -->
-        <button
-          class="menu-action"
-          trnDropdownMenuItem
-          (triggered)="openAccountPicker.emit()"
-          data-testid="show-accounts"
-        >
-          <trn-icon name="users" />
-          Accounts in view
-        </button>
-      } @else {
-        <button
-          class="menu-action"
-          trnDropdownMenuItem
-          [trnDropdownMenuSubTrigger]="showAccountsMenu"
-          data-testid="show-accounts"
-        >
-          <trn-icon name="users" />
-          Accounts in view
-          <trn-dropdown-menu-item-sub-indicator />
-        </button>
-      }
+      <button
+        class="menu-action"
+        trnDropdownMenuItem
+        [trnDropdownMenuSubTrigger]="showAccountsMenu"
+        data-testid="show-accounts"
+      >
+        <trn-icon name="users" />
+        Accounts in view
+        <trn-dropdown-menu-item-sub-indicator />
+      </button>
     }
     <div trnDropdownMenuSeparator></div>
     <button

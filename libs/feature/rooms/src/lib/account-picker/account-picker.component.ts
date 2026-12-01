@@ -1,4 +1,3 @@
-import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -9,10 +8,6 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
-  TrnDialogActions,
-  TrnDialogDismiss,
-  TrnDialogRef,
-  TrnDialogShellComponent,
   TrnInsetDividerComponent,
   TrnInsetGroup,
   TrnInsetRow,
@@ -25,13 +20,9 @@ import { AccountPickLabelComponent } from '../shared/account-pick-label/account-
 import { type AccountSummary } from '../channel-sidebar/sidebar-user-panel/sidebar-user-panel.component';
 
 /**
- * The mobile stand-in for the user panel's "Accounts in view" submenu. Below the `md`
- * breakpoint the user panel is a bar across the bottom of the viewport, so a flyout anchored
- * beside the account menu would land back on top of the menu.
- *
- * Writes through {@link SelectedRoomLibraryService} directly, like the other dialogs in this
- * feature: each tick applies immediately and the dialog stays open, matching the submenu,
- * rather than inventing a batch-and-commit contract. These writes do not pass through
+ * The "Accounts in view" page of the phone account sheet: the desktop submenu's rows as inset
+ * checkboxes. Writes through {@link SelectedRoomLibraryService} directly: each tick applies at
+ * once and the page stays open, as the submenu does. These writes do not pass through
  * `RoomsPage`, so they are invisible to anyone reading `rooms.page.html`.
  */
 @Component({
@@ -39,16 +30,13 @@ import { type AccountSummary } from '../channel-sidebar/sidebar-user-panel/sideb
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './account-picker.component.html',
   styleUrl: './account-picker.component.scss',
+  host: { 'data-testid': 'account-picker' },
   imports: [
     AccountPickLabelComponent,
-    NgTemplateOutlet,
     TrnActionAvailability,
     TrnButton,
     TrnIconComponent,
     TrnLockedSelectionDirective,
-    TrnDialogActions,
-    TrnDialogDismiss,
-    TrnDialogShellComponent,
     TrnInsetDividerComponent,
     TrnInsetGroup,
     TrnInsetRow,
@@ -56,11 +44,7 @@ import { type AccountSummary } from '../channel-sidebar/sidebar-user-panel/sideb
 })
 export class AccountPickerComponent {
   private readonly selected = inject(SelectedRoomLibraryService);
-  private readonly dialogRef = inject<TrnDialogRef<void>>(TrnDialogRef);
   private readonly destroyRef = inject(DestroyRef);
-
-  /** Cards are the sheet look; a desktop dialog keeps its plain rows. */
-  protected readonly sheet = this.dialogRef.presentation === 'sheet';
 
   readonly accounts = input<AccountSummary[]>([]);
 
@@ -100,9 +84,5 @@ export class AccountPickerComponent {
             console.error('Could not update the accounts shown', err),
         });
     }
-  }
-
-  close(): void {
-    this.dialogRef.close();
   }
 }

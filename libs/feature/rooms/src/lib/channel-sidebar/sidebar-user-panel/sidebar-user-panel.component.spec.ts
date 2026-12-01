@@ -8,12 +8,16 @@ import { TitleBarState } from '@trinity/application/workspace';
 import { TrnButton } from '@trinity/components/controls';
 import { By } from '@angular/platform-browser';
 import { TrnTooltip } from '@trinity/components/generic-content';
-import { render, screen } from '@trinity/testing';
+import { fireEvent, render, screen } from '@trinity/testing';
 import { SidebarUserPanelComponent } from './sidebar-user-panel.component';
 
-// The account-switcher dropdown (switch / add / sign out / re-auth rows) is
-// exercised end-to-end through the parent in channel-sidebar.component.spec.ts;
-// here we cover the always-visible footer trigger this component owns.
+// The footer trigger, the desktop account dropdown, and the phone sheet it opens instead.
+const platform = vi.hoisted(() => ({ mobile: false }));
+vi.mock('@trinity/platform-native', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@trinity/platform-native')>()),
+  isMobileOs: () => platform.mobile,
+}));
+
 const USER = { userId: '@alice:hs', displayName: 'Alice', avatarMxc: null };
 
 describe('SidebarUserPanelComponent', () => {
@@ -575,62 +579,167 @@ describe('SidebarUserPanelComponent', () => {
     expect(row('@bob:hs').getAttribute('aria-checked')).toBe('false');
   });
 
-  // Issue #28. Below the md breakpoint this panel is a bar across the bottom of a full-screen
-  // sidebar, so a submenu flying out beside the account menu has nowhere to go and lands back
-  // on top of it. The host decides; this component only renders the affordance it is told to.
-  describe('narrow layout', () => {
-    async function openMenu(pickAccountsInDialog: boolean) {
+  // Phones, tablets and anything below md get the account menu as a bottom sheet, like
+  // the rail's "+N" list; a menu would hang off a bar across the bottom of the screen.
+  describe('on a phone', () => {
+    beforeEach(() => {
+      platform.mobile = true;
+    });
+    afterEach(() => {
+      platform.mobile = false;
+    });
+
+    async function renderPanel(lockOn = false) {
+      const lockNow = vi.fn();
       const rendered = await render(SidebarUserPanelComponent, {
-        inputs: {
-          user: USER,
-          accounts: ACCOUNTS,
-          activeUserId: '@alice:hs',
-          shownAccountIds: new Set(['@alice:hs']),
-          pickAccountsInDialog,
-        },
+        inputs: { user: USER, accounts: ACCOUNTS, activeUserId: '@alice:hs' },
+        providers: [
+          MockProvider(AppLockService, {
+            enabled: signal(lockOn).asReadonly(),
+            appName: 'Trinity',
+            lockNow,
+          }),
+        ],
       });
-      rendered.container
-        .querySelector<HTMLElement>('.userbar__trigger')!
-        .click();
-      rendered.fixture.detectChanges();
-      return rendered;
+      const trigger =
+        rendered.container.querySelector<HTMLElement>('.userbar__trigger')!;
+      return { ...rendered, trigger, lockNow };
     }
 
-    it('raises a request for the dialog instead of opening a submenu', async () => {
-      const { fixture } = await openMenu(true);
-      const asked: number[] = [];
-      fixture.componentInstance.openAccountPicker.subscribe(() =>
-        asked.push(1),
+    async function choose(
+      fixture: { whenStable(): Promise<unknown> },
+      trigger: HTMLElement,
+      testId: string,
+    ) {
+      trigger.click();
+      await fixture.whenStable();
+      const rows = document.querySelectorAll<HTMLElement>(
+        `[data-testid="account-menu-sheet"] [data-testid="${testId}"]`,
       );
+      rows[rows.length - 1].click();
+      await fixture.whenStable();
+    }
 
-      document
-        .querySelector<HTMLElement>('[data-testid="show-accounts"]')!
+    it('opens the account menu as a bottom sheet', async () => {
+      const { fixture, trigger } = await renderPanel();
+      expect(trigger.getAttribute('aria-haspopup')).toBe('dialog');
+      expect(trigger.getAttribute('aria-expanded')).toBe('false');
+
+      trigger.click();
+      await fixture.whenStable();
+
+      expect(trigger.getAttribute('aria-expanded')).toBe('true');
+      const sheet = screen.getByRole('dialog', { name: 'Accounts' });
+      expect(sheet.querySelector('trn-sheet-frame')).toBeTruthy();
+      expect(document.querySelector('[role="menu"]')).toBeNull();
+    });
+
+    it('opens the same sheet from the +N chip', async () => {
+      const { fixture, container } = await renderPanel();
+      container
+        .querySelector<HTMLElement>('[data-testid="account-stack-count"]')!
         .click();
-      fixture.detectChanges();
+      await fixture.whenStable();
 
-      expect(asked).toHaveLength(1);
-      // Nothing flew out — that is the whole point on this layout.
+      expect(screen.getByRole('dialog', { name: 'Accounts' })).toBeTruthy();
+    });
+
+    it('maps each choice to the panel output', async () => {
+      const { fixture, trigger, lockNow } = await renderPanel(true);
+      const panel = fixture.componentInstance;
+      const seen: string[] = [];
+      panel.switchAccount.subscribe((id) => seen.push(`switch ${id}`));
+      panel.logout.subscribe((id) => seen.push(`logout ${id}`));
+      panel.addAccount.subscribe(() => seen.push('add'));
+      panel.reauthAccount.subscribe((id) => seen.push(`reauth ${id}`));
+
+      await choose(fixture, trigger, 'add-account');
+      await choose(fixture, trigger, 'logout');
+      await choose(fixture, trigger, 'lock-trinity');
+      fixture.componentRef.setInput('reauthAccounts', ['@carl:hs']);
+      await choose(fixture, trigger, 'reauth-row');
+      trigger.click();
+      await fixture.whenStable();
+      [...document.querySelectorAll<HTMLElement>('[data-testid="account-row"]')]
+        .find((row) => row.textContent?.includes('@bob:hs'))!
+        .click();
+      await fixture.whenStable();
+
+      expect(seen).toEqual([
+        'add',
+        'logout @alice:hs',
+        'reauth @carl:hs',
+        'switch @bob:hs',
+      ]);
+      expect(lockNow).toHaveBeenCalledTimes(1);
+    });
+
+    it('opens one sheet on a double tap', async () => {
+      const { fixture, trigger } = await renderPanel();
+      trigger.click();
+      trigger.click();
+      await fixture.whenStable();
+
       expect(
-        document.querySelector('[data-testid="show-account-@bob:hs"]'),
+        document.querySelectorAll('[data-testid="account-menu-sheet"]'),
+      ).toHaveLength(1);
+    });
+
+    it('emits nothing and refocuses the trigger on Escape', async () => {
+      const { fixture, trigger } = await renderPanel();
+      const seen: unknown[] = [];
+      fixture.componentInstance.addAccount.subscribe(() => seen.push(1));
+      fixture.componentInstance.switchAccount.subscribe(() => seen.push(1));
+      trigger.focus();
+      trigger.click();
+      await fixture.whenStable();
+
+      fireEvent.keyDown(
+        document.querySelector('[data-testid="add-account"]')!,
+        { key: 'Escape', keyCode: 27 },
+      );
+      await fixture.whenStable();
+
+      expect(
+        document.querySelector('[data-testid="account-menu-sheet"]'),
+      ).toBeNull();
+      expect(trigger.getAttribute('aria-expanded')).toBe('false');
+      expect(seen).toEqual([]);
+      expect(document.activeElement).toBe(trigger);
+    });
+
+    it('closes the sheet when the panel is destroyed', async () => {
+      const { fixture, trigger } = await renderPanel();
+      trigger.click();
+      await fixture.whenStable();
+
+      fixture.destroy();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(
+        document.querySelector('[data-testid="account-menu-sheet"]'),
       ).toBeNull();
     });
+  });
 
-    it('still opens the submenu on the wide layout', async () => {
-      const { fixture } = await openMenu(false);
-      const asked: number[] = [];
-      fixture.componentInstance.openAccountPicker.subscribe(() =>
-        asked.push(1),
-      );
-
-      document
-        .querySelector<HTMLElement>('[data-testid="show-accounts"]')!
-        .click();
-      fixture.detectChanges();
-
-      expect(asked).toHaveLength(0);
-      expect(
-        document.querySelector('[data-testid="show-account-@bob:hs"]'),
-      ).not.toBeNull();
+  it('opens the Accounts in view submenu from the desktop menu', async () => {
+    const rendered = await render(SidebarUserPanelComponent, {
+      inputs: {
+        user: USER,
+        accounts: ACCOUNTS,
+        activeUserId: '@alice:hs',
+        shownAccountIds: new Set(['@alice:hs']),
+      },
     });
+    rendered.container.querySelector<HTMLElement>('.userbar__trigger')!.click();
+    rendered.fixture.detectChanges();
+    document
+      .querySelector<HTMLElement>('[data-testid="show-accounts"]')!
+      .click();
+    rendered.fixture.detectChanges();
+
+    expect(
+      document.querySelector('[data-testid="show-account-@bob:hs"]'),
+    ).not.toBeNull();
   });
 });
