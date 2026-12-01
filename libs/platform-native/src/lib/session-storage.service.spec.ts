@@ -16,7 +16,10 @@ import {
   SessionStorageService,
   type AccountRecord,
 } from './session-storage.service';
-import { SecureStorageService } from './secure-storage.service';
+import {
+  SecureStorageService,
+  SecureStorageUnavailableError,
+} from './secure-storage.service';
 import { CryptoStoreKeyService } from './crypto-store-key.service';
 import { deleteNativeCryptoStore, nativeCryptoHost } from './native-crypto';
 import { MatrixSession } from '@trinity/util/matrix';
@@ -666,6 +669,19 @@ describe('SessionStorageService', () => {
       cryptoPrefix: 'trinity-crypto:@alice:hs:DEV1',
     });
     expect(await firstValueFrom(svc.record('@nobody:hs'))).toBeNull();
+  });
+
+  // A locked iPhone refuses a read of its when-unlocked items: that is not a signed-out
+  // account, so it must not come back as "no session" and ask for a sign-in.
+  it('rejects a load whose token the keychain cannot read right now', async () => {
+    const { svc } = setup();
+    await firstValueFrom(save(svc, ALICE));
+    const secure = TestBed.inject(SecureStorageService);
+    vi.mocked(secure.read).mockResolvedValue({ kind: 'unavailable' });
+
+    await expect(firstValueFrom(svc.load('@alice:hs'))).rejects.toBeInstanceOf(
+      SecureStorageUnavailableError,
+    );
   });
 
   it('invalidateToken drops the token but keeps the record (re-auth on same store)', async () => {

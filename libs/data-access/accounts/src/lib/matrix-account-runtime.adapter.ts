@@ -7,6 +7,7 @@ import {
   AccountAlreadyStoredError,
   AccountHomeserverMismatchError,
   NativeTokenBridge,
+  SecureStorageUnavailableError,
   SessionStorageService,
   sameHomeserver,
 } from '@trinity/platform-native';
@@ -99,10 +100,14 @@ export class MatrixAccountRuntimeAdapter implements AccountRuntimeAdapter {
   ): Observable<AdapterAccountRestoreOutcome> {
     return this.storage.load(accountId).pipe(
       map((session) => ({ kind: 'loaded' as const, session })),
-      catchError(() =>
+      catchError((error: unknown) =>
         of({
           kind: 'failed' as const,
-          failure: 'corrupt-local-state' as const,
+          // A locked keychain: unlock and retry. Anything else is unreadable local state.
+          failure:
+            error instanceof SecureStorageUnavailableError
+              ? ('secure-storage-unavailable' as const)
+              : ('corrupt-local-state' as const),
         }),
       ),
       switchMap((loaded) => {
