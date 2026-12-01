@@ -144,6 +144,7 @@ export function resolveWorkspaceNavigation(
     case 'notification': {
       const accountId = intent.accountId ?? current.accountId;
       if (!accountId) return null;
+      const onPhone = !!intent.roomId && history.compact;
       return {
         destination: {
           accountId,
@@ -152,7 +153,22 @@ export function resolveWorkspaceNavigation(
           pane: intent.roomId ? 'conversation' : 'list',
           panel: null,
         },
-        options: { source: 'user', history: 'push' },
+        // On a phone a chat opened from a notification sits on the list, as one tapped
+        // there does, so Back pops to it and the iOS history swipe stays on. Over this
+        // account's chat already on the list (no panel open) it takes that chat's place;
+        // over any other entry, that entry becomes the list.
+        options: {
+          source: 'user',
+          history:
+            onPhone &&
+            current.pane === 'conversation' &&
+            current.panel === null &&
+            current.accountId === accountId &&
+            history.listBelow
+              ? 'replace'
+              : 'push',
+          ...(onPhone ? { overList: true } : {}),
+        },
       };
     }
     case 'restoration':
