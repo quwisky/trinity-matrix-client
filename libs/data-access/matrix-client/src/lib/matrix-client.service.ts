@@ -157,7 +157,7 @@ interface AccountClient {
    * device id, same userId-derived prefix) reopens a store with a mismatched device id.
    */
   readonly cryptoPrefix: string | undefined;
-  /** Whether its crypto store is keyed (false for a store created before store keys). */
+  /** Whether its crypto store is keyed or native (false for a store created before store keys). */
   readonly cryptoStoreEncrypted: boolean;
   /** Names its native crypto store, where crypto is native. */
   readonly deviceId: string;
@@ -1206,7 +1206,9 @@ export class MatrixClientService {
             userId: session.userId,
             client: created!,
             cryptoPrefix: session.cryptoPrefix,
-            cryptoStoreEncrypted: session.cryptoStoreKeyed === true,
+            cryptoStoreEncrypted:
+              session.cryptoStoreKeyed === true ||
+              session.cryptoBackend === 'native',
             deviceId: session.deviceId,
             nativeDevice: session.cryptoBackend && session.deviceId,
             syncStore: store,

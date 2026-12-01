@@ -116,6 +116,14 @@ describe('MatrixClientService on native crypto', () => {
     });
   });
 
+  it('counts a native store as encrypted: its key is held in native code', async () => {
+    const { svc } = setup(fakeHost().host);
+
+    await firstValueFrom(svc.restorePersisted(NATIVE, 'activate'));
+
+    expect(svc.cryptoStoreEncrypted()).toBe(true);
+  });
+
   it('names the crypto device of a native session only', async () => {
     const native = setup(fakeHost().host);
     await firstValueFrom(native.svc.restorePersisted(NATIVE, 'activate'));
