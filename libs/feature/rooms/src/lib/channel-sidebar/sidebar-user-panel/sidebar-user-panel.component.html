@@ -39,15 +39,15 @@
       <ng-container [ngTemplateOutlet]="triggerBody" />
     </button>
   }
-  <!-- Information only: the account menu opens from the name beside it. -->
+  <!-- Information only: the account menu opens from the name beside it, whose
+       accessible name already says how many other accounts there are. -->
   @if (otherAccountCount() > 0) {
     <span
       trnBadge
       variant="neutral"
       size="sm"
       class="userbar__accounts"
-      role="img"
-      [attr.aria-label]="otherAccountsLabel()"
+      aria-hidden="true"
       data-testid="account-stack-count"
       >+{{ otherAccountCount() }}</span
     >

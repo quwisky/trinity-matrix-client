@@ -320,8 +320,8 @@ async function expectAccountMenuAboveDock(page: Page): Promise<void> {
   }
 
   // The floating panel is a padded surface around its controls, so the anchored overlay may
-  // sit over that padding and shadow. It must stay above the controls themselves (the
-  // identity trigger, and the "+N" chip when present) after its entrance motion settles.
+  // sit over that padding and shadow. It must stay above the identity trigger after its
+  // entrance motion settles.
   await expect
     .poll(async () => {
       const [menuBox, triggerBox] = await Promise.all([
