@@ -235,10 +235,21 @@ export class WorkspaceLocationAdapter {
   private rewriteListBelow(destination: WorkspaceDestination): boolean {
     const here = this.current(destination.accountId);
     if (here.kind !== 'workspace' || !here.parsed.destination) return false;
+    // A list sits on nothing of the Room's: the marks of a chat or panel rewritten here go.
+    const state = this.location.getState();
+    const {
+      [LIST_BELOW]: _list,
+      [PANEL_BELOW]: _panel,
+      [MEMBERS_BELOW]: _members,
+      ...kept
+    } = (typeof state === 'object' && state !== null ? state : {}) as Record<
+      string,
+      unknown
+    >;
     this.location.replaceState(
       this.urlOf(workspaceUrlOf({ ...destination, pane: 'list' })),
       '',
-      this.location.getState(),
+      kept,
     );
     return true;
   }

@@ -225,6 +225,28 @@ describe('WorkspaceLocationAdapter', () => {
     );
   });
 
+  it('drops the marks of the entry it rewrites into the list', async () => {
+    const test = setup('/');
+    test.moveTo(
+      urlOf({
+        ...conversation,
+        roomId: '!other:example.org',
+        panel: { kind: 'members' },
+      }),
+      { trinityPanelBelow: true, trinityMembersBelow: true, keep: 1 },
+    );
+
+    await firstValueFrom(
+      test.adapter.project(conversation, { history: 'push', overList: true }),
+    );
+
+    expect(test.location.replaceState).toHaveBeenCalledWith(
+      expect.any(String),
+      '',
+      { keep: 1 },
+    );
+  });
+
   it("rewrites another Account's list it leaves into this Account's", async () => {
     const BOB = '@bob:example.org';
     const test = setup('/');

@@ -596,6 +596,29 @@ describe('resolveWorkspaceNavigation — a notification', () => {
     ).toEqual({ source: 'user', history: 'replace', overList: true });
   });
 
+  // Replacing would keep a list mark that does not describe what lies below.
+  it('pushes rather than replaces over an open panel, or for another Account', () => {
+    const onList = { listBelow: true, compact: true };
+    expect(
+      resolveWorkspaceNavigation(
+        { kind: 'notification', accountId: '@a:hs', roomId: '!chat:hs' },
+        view({
+          pane: 'conversation',
+          roomId: '!other:hs',
+          panel: { kind: 'members' },
+        }),
+        onList,
+      )?.options,
+    ).toEqual({ source: 'user', history: 'push', overList: true });
+    expect(
+      resolveWorkspaceNavigation(
+        { kind: 'notification', accountId: '@b:hs', roomId: '!chat:hs' },
+        view({ pane: 'conversation', roomId: '!other:hs' }),
+        onList,
+      )?.options,
+    ).toEqual({ source: 'user', history: 'push', overList: true });
+  });
+
   it('pushes over a chat with no list below, which becomes the list', () => {
     expect(
       tap(view({ pane: 'conversation', roomId: '!other:hs' }), true)?.options,
