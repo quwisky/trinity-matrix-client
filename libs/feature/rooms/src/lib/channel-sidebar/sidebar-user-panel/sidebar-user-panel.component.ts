@@ -157,8 +157,6 @@ export class SidebarUserPanelComponent {
   readonly openSettings = output<void>();
   readonly hasSystemStatusProblems = input(false);
   readonly openSystemStatus = output<void>();
-  /** Show the account picker as a dialog — raised from the phone sheet. */
-  readonly openAccountPicker = output<void>();
 
   /** The user ticked/unticked an account in the "Accounts in view" picker. */
   readonly toggleAccountShown = output<string>();
@@ -207,8 +205,6 @@ export class SidebarUserPanelComponent {
         return this.switchAccount.emit(choice.userId);
       case 'reauth':
         return this.reauthAccount.emit(choice.userId);
-      case 'pick-accounts':
-        return this.openAccountPicker.emit();
       case 'add':
         return this.addAccount.emit();
       case 'logout':

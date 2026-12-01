@@ -649,13 +649,11 @@ describe('SidebarUserPanelComponent', () => {
       const panel = fixture.componentInstance;
       const seen: string[] = [];
       panel.switchAccount.subscribe((id) => seen.push(`switch ${id}`));
-      panel.openAccountPicker.subscribe(() => seen.push('picker'));
       panel.logout.subscribe((id) => seen.push(`logout ${id}`));
       panel.addAccount.subscribe(() => seen.push('add'));
       panel.reauthAccount.subscribe((id) => seen.push(`reauth ${id}`));
 
       await choose(fixture, trigger, 'add-account');
-      await choose(fixture, trigger, 'show-accounts');
       await choose(fixture, trigger, 'logout');
       await choose(fixture, trigger, 'lock-trinity');
       fixture.componentRef.setInput('reauthAccounts', ['@carl:hs']);
@@ -669,7 +667,6 @@ describe('SidebarUserPanelComponent', () => {
 
       expect(seen).toEqual([
         'add',
-        'picker',
         'logout @alice:hs',
         'reauth @carl:hs',
         'switch @bob:hs',
@@ -736,17 +733,11 @@ describe('SidebarUserPanelComponent', () => {
     });
     rendered.container.querySelector<HTMLElement>('.userbar__trigger')!.click();
     rendered.fixture.detectChanges();
-    const asked: number[] = [];
-    rendered.fixture.componentInstance.openAccountPicker.subscribe(() =>
-      asked.push(1),
-    );
-
     document
       .querySelector<HTMLElement>('[data-testid="show-accounts"]')!
       .click();
     rendered.fixture.detectChanges();
 
-    expect(asked).toHaveLength(0);
     expect(
       document.querySelector('[data-testid="show-account-@bob:hs"]'),
     ).not.toBeNull();

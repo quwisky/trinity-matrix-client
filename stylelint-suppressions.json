@@ -44,11 +44,6 @@
       "count": 3
     }
   },
-  "libs/feature/rooms/src/lib/account-picker/account-picker.component.scss": {
-    "declaration-property-value-disallowed-list": {
-      "count": 3
-    }
-  },
   "libs/feature/rooms/src/lib/add-to-space/add-to-space.component.scss": {
     "declaration-property-value-disallowed-list": {
       "count": 5

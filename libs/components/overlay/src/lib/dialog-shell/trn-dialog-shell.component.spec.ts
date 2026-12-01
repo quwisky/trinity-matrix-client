@@ -97,6 +97,18 @@ class HandledCloseHostComponent {
 })
 class NamedCloseHostComponent {}
 
+@Component({
+  imports: [TrnDialogShellComponent],
+  template: `<trn-dialog-shell
+    title="Accounts in view"
+    backLabel="Back to accounts"
+    (backRequested)="onBack()"
+  />`,
+})
+class BackHostComponent {
+  readonly onBack = vi.fn();
+}
+
 function refFor(
   presentation: TrnDialogPresentation,
   disableClose = false,
@@ -247,6 +259,29 @@ describe('TrnDialogShellComponent', () => {
     const heading = screen.getByRole('heading', { level: 2, name: 'Info' });
     expect(heading.closest('header')).toBeTruthy();
     expect(heading.classList).toContain('text-center');
+  });
+
+  it('leads the header with Back, beside a start-aligned title, and asks the host to go back', async () => {
+    const { close, providers } = refFor('sheet');
+    const { fixture } = await render(BackHostComponent, { providers });
+
+    const back = screen.getByRole('button', { name: 'Back to accounts' });
+    const heading = screen.getByRole('heading', { level: 2 });
+    expect(back.closest('header')).toBe(heading.closest('header'));
+    expect(
+      back.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(heading.classList).not.toContain('text-center');
+    expect(back.getAttribute('data-testid')).toBe('dialog-back');
+
+    back.click();
+    expect(fixture.componentInstance.onBack).toHaveBeenCalledTimes(1);
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it('shows no Back without a label', async () => {
+    await render(PlainHostComponent, { providers: refFor('sheet').providers });
+    expect(screen.queryByTestId('dialog-back')).toBeNull();
   });
 
   it('sheet shows a Cancel block wired to close', async () => {

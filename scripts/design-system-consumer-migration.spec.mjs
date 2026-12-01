@@ -220,14 +220,13 @@ describe('migrated application design-system consumers', () => {
       );
     }
 
-    // The account picker, the account menu sheet and the rail's "+N" sheet are the
-    // room-navigation dialogs; all build on the shared shell.
+    // The account menu sheet (with Accounts in view as its second page) and the rail's "+N"
+    // sheet are the room-navigation dialogs; both build on the shared shell.
     const roomNavigationShells = tagsFrom(
       roomNavigationTemplates,
       /<trn-dialog-shell\b[^>]*>/gu,
     );
     expect(roomNavigationShells.map(([file]) => file).sort()).toEqual([
-      'libs/feature/rooms/src/lib/account-picker/account-picker.component.html',
       'libs/feature/rooms/src/lib/channel-sidebar/account-menu-sheet/account-menu-sheet.component.html',
       'libs/feature/rooms/src/lib/server-rail/rail-unread-overflow-sheet/rail-unread-overflow-sheet.component.html',
     ]);

@@ -62,7 +62,6 @@ import { AddToMyEmojiService } from '../shared/add-to-my-emoji.service';
 import { ChannelSidebarComponent } from '../channel-sidebar/channel-sidebar.component';
 import { NotificationInboxComponent } from '../inbox/notification-inbox.component';
 import { SidebarUserPanelComponent } from '../channel-sidebar/sidebar-user-panel/sidebar-user-panel.component';
-import { AccountPickerService } from '../account-picker/account-picker.service';
 import { MemberListComponent } from '../member-list/member-list.component';
 import { ThreadsListComponent } from '../thread/threads-list.component';
 import { ThreadViewComponent } from '../thread/thread-view.component';
@@ -256,7 +255,6 @@ export class RoomsPage {
   readonly flags = inject(FeatureFlagsService);
   private readonly matrix = inject(MatrixClientService);
   private readonly sessionLock = inject(SessionLockService);
-  private readonly accountPicker = inject(AccountPickerService);
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
   private readonly inboundRoomLink = inject(InboundRoomLinkService);
@@ -386,14 +384,6 @@ export class RoomsPage {
     const userId = this.vm.activeAccountId();
     return userId ? this.presence.presenceFor(userId)() : null;
   });
-
-  /** Raised from the phone account sheet, where the desktop submenu has nowhere to fly out. */
-  protected onOpenAccountPicker(): void {
-    this.accountPicker.open({
-      accounts: this.vm.accounts(),
-      activeUserId: this.vm.activeAccountId(),
-    });
-  }
 
   readonly imagePacks = computed(() => {
     const roomId = this.store.activeRoomId();

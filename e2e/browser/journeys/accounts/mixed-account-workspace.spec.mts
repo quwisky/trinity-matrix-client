@@ -534,7 +534,7 @@ test.describe('Multiple accounts', () => {
       hasTouch: mobileProfile.hasTouch,
     });
 
-    test('narrow layout picks accounts in a dialog rather than a submenu', async ({
+    test('narrow layout picks accounts on a page of the account sheet, with Back', async ({
       page,
       request,
     }) => {
@@ -570,17 +570,29 @@ test.describe('Multiple accounts', () => {
       await page.getByTestId('user-menu-trigger').click();
       await page.getByTestId('show-accounts').click();
 
-      // A dialog, not a submenu: the account menu is gone by now.
-      const picker = page.getByTestId('account-picker');
-      await expect(picker).toBeVisible({ timeout: 15_000 });
+      // A page of the account sheet, not a submenu: the menu rows give way to the picker.
+      const picker = page.getByTestId('account-menu-sheet');
+      await expect(picker.getByTestId('account-picker')).toBeVisible({
+        timeout: 15_000,
+      });
+      await expect(picker.getByTestId('add-account')).toHaveCount(0);
       await expect(picker.getByTestId('dialog-surface')).toHaveCSS(
         'display',
         'flex',
       );
       await expect(
-        picker.getByText('Accounts in view', { exact: true }),
+        picker.getByRole('heading', { name: 'Accounts in view' }),
       ).toBeVisible();
       await expect(picker.locator('[data-autofocus]')).toBeFocused();
+
+      // Back returns to the menu, focused where it left; the menu leads back in again.
+      await picker.getByRole('button', { name: 'Back to accounts' }).click();
+      await expect(
+        picker.getByRole('heading', { name: 'Accounts', exact: true }),
+      ).toBeVisible();
+      await expect(picker.getByTestId('show-accounts')).toBeFocused();
+      await picker.getByTestId('show-accounts').click();
+      await expect(picker.getByTestId('account-picker')).toBeVisible();
       await expect(picker.locator('.dialog-shell__body')).toHaveCSS(
         'overflow-y',
         'auto',

@@ -1,4 +1,6 @@
-import { signal } from '@angular/core';
+import { computed, signal } from '@angular/core';
+import { of } from 'rxjs';
+import { SelectedRoomLibraryService } from '@trinity/data-access/room-library';
 import { render, screen } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
 import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
@@ -37,6 +39,10 @@ describe('AccountMenuSheetComponent', () => {
           appName: 'Trinity',
         }),
         { provide: TrnDialogRef, useValue: { close, presentation: 'sheet' } },
+        MockProvider(SelectedRoomLibraryService, {
+          view: computed(() => ({ accountIds: new Set(['@alice:hs']) })),
+          toggleAccount: vi.fn(() => of({ kind: 'completed' as const })),
+        } as never),
       ],
     });
   }
@@ -72,16 +78,14 @@ describe('AccountMenuSheetComponent', () => {
     expect(close).toHaveBeenCalledWith({ kind: 'switch', userId: '@bob:hs' });
   });
 
-  it('closes with reauth, pick-accounts, add and logout', async () => {
+  it('closes with reauth, add and logout', async () => {
     await renderSheet();
     byTestId('reauth-row')!.click();
-    byTestId('show-accounts')!.click();
     byTestId('add-account')!.click();
     byTestId('logout')!.click();
 
     expect(close.mock.calls.map(([choice]) => choice)).toEqual([
       { kind: 'reauth', userId: '@carl:hs' },
-      { kind: 'pick-accounts' },
       { kind: 'add' },
       { kind: 'logout' },
     ]);
@@ -93,6 +97,47 @@ describe('AccountMenuSheetComponent', () => {
     expect(row.querySelector('trn-avatar')?.textContent?.trim()).toBe('C');
     expect(row.textContent).toContain('Signed out');
     expect(row.textContent).toContain('@carl:hs');
+  });
+
+  it('opens Accounts in view in place, focused on the first account it can change', async () => {
+    const { fixture } = await renderSheet();
+    byTestId('show-accounts')!.click();
+    await fixture.whenStable();
+
+    expect(close).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Accounts in view' }),
+    ).toBeTruthy();
+    expect(byTestId('account-picker')).not.toBeNull();
+    expect(byTestId('add-account')).toBeNull();
+    expect(document.activeElement).toBe(byTestId('show-account-@bob:hs'));
+  });
+
+  it('goes Back to the menu, focused on Accounts in view', async () => {
+    const { fixture } = await renderSheet();
+    byTestId('show-accounts')!.click();
+    await fixture.whenStable();
+
+    screen.getByRole('button', { name: 'Back to accounts' }).click();
+    await fixture.whenStable();
+
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Accounts' }),
+    ).toBeTruthy();
+    expect(byTestId('account-picker')).toBeNull();
+    expect(document.activeElement).toBe(byTestId('show-accounts'));
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it('closes from Done on Accounts in view without a choice', async () => {
+    const { fixture } = await renderSheet();
+    byTestId('show-accounts')!.click();
+    await fixture.whenStable();
+
+    screen.getByRole('button', { name: 'Done' }).click();
+
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(close.mock.calls[0][0]).toBeUndefined();
   });
 
   it('hides Accounts in view with a single account', async () => {
