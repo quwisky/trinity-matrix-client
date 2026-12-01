@@ -115,6 +115,8 @@ export class AccountMenuSheetComponent {
         : '[data-testid="show-accounts"]';
     afterNextRender(
       () => {
+        // Under another dialog, stepping back must not pull focus out of it.
+        if (!this.surfaces.isTopmost(this.ref)) return;
         const host = this.host.nativeElement;
         (
           host.querySelector<HTMLElement>(target) ??

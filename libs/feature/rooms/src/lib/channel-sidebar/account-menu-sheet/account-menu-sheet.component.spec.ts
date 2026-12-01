@@ -18,9 +18,11 @@ const ACCOUNTS: AccountSummary[] = [
 
 describe('AccountMenuSheetComponent', () => {
   let close: Mock;
+  let topmost = true;
 
   beforeEach(() => {
     close = vi.fn();
+    topmost = true;
   });
 
   function renderSheet({
@@ -41,7 +43,7 @@ describe('AccountMenuSheetComponent', () => {
           appName: 'Trinity',
         }),
         { provide: TrnDialogRef, useValue: { close, presentation: 'sheet' } },
-        MockProvider(TrnSurfaceService, { isTopmost: () => true }),
+        MockProvider(TrnSurfaceService, { isTopmost: () => topmost }),
         MockProvider(SelectedRoomLibraryService, {
           view: computed(() => ({ accountIds: new Set(['@alice:hs']) })),
           toggleAccount: vi.fn(() => of({ kind: 'completed' as const })),
@@ -215,6 +217,23 @@ describe('AccountMenuSheetComponent', () => {
     fixture.destroy();
 
     expect(TestBed.inject(WorkspaceBackService).hasActive()).toBe(false);
+  });
+
+  it('leaves focus alone when it steps back under another dialog', async () => {
+    const accounts = signal(ACCOUNTS);
+    const { fixture } = await renderSheet({ accounts });
+    byTestId('show-accounts')!.click();
+    await fixture.whenStable();
+    const outside = document.body.appendChild(document.createElement('button'));
+    outside.focus();
+    topmost = false;
+
+    accounts.set(ACCOUNTS.slice(0, 1));
+    await fixture.whenStable();
+
+    expect(byTestId('account-picker')).toBeNull();
+    expect(document.activeElement).toBe(outside);
+    outside.remove();
   });
 
   it('hides Accounts in view with a single account', async () => {
