@@ -22,4 +22,19 @@ describe('sameWorkspaceApplicationSurface', () => {
       ),
     ).toBe(false);
   });
+
+  it('matches the account menu by kind alone', () => {
+    expect(
+      sameWorkspaceApplicationSurface(
+        { kind: 'account-menu' },
+        { kind: 'account-menu' },
+      ),
+    ).toBe(true);
+    expect(
+      sameWorkspaceApplicationSurface(
+        { kind: 'account-menu' },
+        { kind: 'system-status', section: 'overview' },
+      ),
+    ).toBe(false);
+  });
 });

@@ -14,6 +14,10 @@ export type WorkspaceApplicationSurface =
       /** System status, open at a section; the app root presents it, never the router. */
       readonly kind: 'system-status';
       readonly section: string;
+    }
+  | {
+      /** The phone account sheet on its Accounts in view page; the user panel presents it. */
+      readonly kind: 'account-menu';
     };
 
 /** Compare semantic application identities without leaking presentation details. */
@@ -28,11 +32,10 @@ export function sameWorkspaceApplicationSurface(
   if (left.kind === 'settings' && right.kind === 'settings') {
     return left.section === right.section;
   }
-  return (
-    left.kind === 'system-status' &&
-    right.kind === 'system-status' &&
-    left.section === right.section
-  );
+  if (left.kind === 'system-status' && right.kind === 'system-status') {
+    return left.section === right.section;
+  }
+  return left.kind === 'account-menu';
 }
 
 /** Presentation-neutral context carried with an application-surface intent. */

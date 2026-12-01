@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   Injector,
   afterNextRender,
@@ -13,9 +14,12 @@ import {
 import { TrnActionAvailability, TrnButton } from '@trinity/components/controls';
 import { TrnBadge } from '@trinity/components/generic-content';
 import { TrnIconComponent } from '@trinity/components/foundations';
+import { WorkspaceBackService } from '@trinity/application/workspace';
+import { of } from 'rxjs';
 import {
   TrnDialogRef,
   TrnDialogShellComponent,
+  TrnSurfaceService,
   TrnInsetDividerComponent,
   TrnInsetGroup,
   TrnInsetRow,
@@ -63,6 +67,7 @@ export class AccountMenuSheetComponent {
   private readonly appLock = inject(AppLockService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
+  private readonly surfaces = inject(TrnSurfaceService);
 
   protected readonly appLockOn = this.appLock.enabled;
   protected readonly appName = this.appLock.appName;
@@ -76,6 +81,19 @@ export class AccountMenuSheetComponent {
   readonly accountsRestoring = input.required<Signal<boolean>>();
 
   constructor() {
+    // Android Back and browser Back step back from Accounts in view, as in settings.
+    const unregister = inject(WorkspaceBackService).register({
+      surface: () =>
+        this.view() === 'accounts'
+          ? { layer: 'application', surface: { kind: 'account-menu' } }
+          : null,
+      dismiss: () => {
+        this.show('menu');
+        return of('dismissed' as const);
+      },
+      ownsTopmostOverlay: () => this.surfaces.isTopmost(this.ref),
+    });
+    inject(DestroyRef).onDestroy(unregister);
     // A soft logout can leave one account, which the page cannot change, so step back.
     effect(() => {
       if (this.view() === 'accounts' && this.accounts()().length < 2) {

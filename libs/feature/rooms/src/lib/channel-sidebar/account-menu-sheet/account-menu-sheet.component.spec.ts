@@ -1,10 +1,12 @@
 import { computed, signal } from '@angular/core';
-import { of } from 'rxjs';
+import { firstValueFrom, of } from 'rxjs';
+import { TestBed } from '@angular/core/testing';
+import { WorkspaceBackService } from '@trinity/application/workspace';
 import { SelectedRoomLibraryService } from '@trinity/data-access/room-library';
 import { fireEvent, render, screen } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
 import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
-import { TrnDialogRef } from '@trinity/components/overlay';
+import { TrnDialogRef, TrnSurfaceService } from '@trinity/components/overlay';
 import { AppLockService } from '@trinity/data-access/app-lock';
 import { AccountMenuSheetComponent } from './account-menu-sheet.component';
 import { type AccountSummary } from '../sidebar-user-panel/sidebar-user-panel.component';
@@ -39,6 +41,7 @@ describe('AccountMenuSheetComponent', () => {
           appName: 'Trinity',
         }),
         { provide: TrnDialogRef, useValue: { close, presentation: 'sheet' } },
+        MockProvider(TrnSurfaceService, { isTopmost: () => true }),
         MockProvider(SelectedRoomLibraryService, {
           view: computed(() => ({ accountIds: new Set(['@alice:hs']) })),
           toggleAccount: vi.fn(() => of({ kind: 'completed' as const })),
@@ -177,6 +180,41 @@ describe('AccountMenuSheetComponent', () => {
         .querySelector('[data-testid="account-menu-sheet"]')!
         .contains(document.activeElement),
     ).toBe(true);
+  });
+
+  // Android Back and browser Back reach the sheet through Workspace, as they do settings.
+  it('claims Back only on Accounts in view, and steps back to the menu on it', async () => {
+    const { fixture } = await renderSheet();
+    const back = TestBed.inject(WorkspaceBackService);
+    expect(back.hasActive()).toBe(false);
+
+    byTestId('show-accounts')!.click();
+    await fixture.whenStable();
+    expect(back.activeSurface()).toEqual({
+      layer: 'application',
+      surface: { kind: 'account-menu' },
+    });
+    expect(back.activeOwnsTopmostOverlay()).toBe(true);
+
+    expect(await firstValueFrom(back.back())).toMatchObject({
+      kind: 'dismissed',
+    });
+    await fixture.whenStable();
+
+    expect(byTestId('account-picker')).toBeNull();
+    expect(document.activeElement).toBe(byTestId('show-accounts'));
+    expect(back.hasActive()).toBe(false);
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it('stops claiming Back once the sheet is gone', async () => {
+    const { fixture } = await renderSheet();
+    byTestId('show-accounts')!.click();
+    await fixture.whenStable();
+
+    fixture.destroy();
+
+    expect(TestBed.inject(WorkspaceBackService).hasActive()).toBe(false);
   });
 
   it('hides Accounts in view with a single account', async () => {

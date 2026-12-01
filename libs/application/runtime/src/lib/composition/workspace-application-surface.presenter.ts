@@ -52,7 +52,8 @@ function routeFor(surface: WorkspaceApplicationSurface): string {
     case 'trust':
       return `/encryption/${surface.flow}`;
     case 'system-status':
-      // Not routed: the application root presents it over whatever route is showing.
+    case 'account-menu':
+      // Not routed: its owner presents it over whatever route is showing.
       return '/';
   }
 }
@@ -131,6 +132,7 @@ export class WorkspaceApplicationSurfacePresenterAdapter implements WorkspaceApp
     const { surface, context } = request;
     if (
       surface.kind === 'system-status' ||
+      surface.kind === 'account-menu' ||
       !this.ownerIsActive(request) ||
       !this.canPresentOverActive(request)
     ) {

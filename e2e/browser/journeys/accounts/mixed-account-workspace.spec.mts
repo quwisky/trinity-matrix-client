@@ -591,6 +591,18 @@ test.describe('Multiple accounts', () => {
         picker.getByRole('heading', { name: 'Accounts', exact: true }),
       ).toBeVisible();
       await expect(picker.getByTestId('show-accounts')).toBeFocused();
+
+      // Browser Back does the same, as in settings: one step, not the whole sheet.
+      await picker.getByTestId('show-accounts').click();
+      await expect(picker.getByTestId('account-picker')).toBeVisible();
+      const url = page.url();
+      await page.goBack();
+      await expect(
+        picker.getByRole('heading', { name: 'Accounts', exact: true }),
+      ).toBeVisible();
+      await expect(picker.getByTestId('add-account')).toBeVisible();
+      expect(page.url()).toBe(url);
+
       await picker.getByTestId('show-accounts').click();
       await expect(picker.getByTestId('account-picker')).toBeVisible();
       await expect(picker.locator('.dialog-shell__body')).toHaveCSS(
