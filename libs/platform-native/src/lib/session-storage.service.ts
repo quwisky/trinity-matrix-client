@@ -716,18 +716,15 @@ export class SessionStorageService {
     if (!record) {
       return null;
     }
-    const halves = await Promise.all([
-      this.secure.read(this.tokenKey(targetId)),
-      this.secure.read(this.refreshTokenKey(targetId)),
-    ]);
-    // A locked keychain is not a signed-out account: fail, to be retried, instead of
-    // reading as token-less (which asks for a sign-in).
-    if (halves.some((half) => half.kind === 'unavailable')) {
+    // `get`, not `read`: the keyring-less fallback reports any missing secret, such as a
+    // password login's refresh token, as unavailable. Only a refused read throws: a locked
+    // keychain is not a signed-out account, so it fails to be retried instead.
+    const [accessToken, refreshToken] = await Promise.all([
+      this.secure.get(this.tokenKey(targetId)),
+      this.secure.get(this.refreshTokenKey(targetId)),
+    ]).catch(() => {
       throw new SecureStorageUnavailableError();
-    }
-    const [accessToken, refreshToken] = halves.map((half) =>
-      half.kind === 'present' ? half.value : null,
-    );
+    });
     return accessToken
       ? { ...record, accessToken, ...(refreshToken ? { refreshToken } : {}) }
       : null;

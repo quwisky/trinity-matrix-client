@@ -673,15 +673,28 @@ describe('SessionStorageService', () => {
 
   // A locked iPhone refuses a read of its when-unlocked items: that is not a signed-out
   // account, so it must not come back as "no session" and ask for a sign-in.
-  it('rejects a load whose token the keychain cannot read right now', async () => {
+  it('rejects a load whose token the keychain refuses to read right now', async () => {
+    const { svc } = setup();
+    await firstValueFrom(save(svc, ALICE));
+    const secure = TestBed.inject(SecureStorageService);
+    vi.mocked(secure.get).mockRejectedValue(
+      new Error('errSecInteractionNotAllowed'),
+    );
+
+    await expect(firstValueFrom(svc.load('@alice:hs'))).rejects.toBeInstanceOf(
+      SecureStorageUnavailableError,
+    );
+  });
+
+  // The keyring-less desktop fallback reports any missing secret as unavailable, so a
+  // password login, which keeps no refresh token, must still load on what `get` finds.
+  it('loads an account whose missing refresh token only reads as unavailable', async () => {
     const { svc } = setup();
     await firstValueFrom(save(svc, ALICE));
     const secure = TestBed.inject(SecureStorageService);
     vi.mocked(secure.read).mockResolvedValue({ kind: 'unavailable' });
 
-    await expect(firstValueFrom(svc.load('@alice:hs'))).rejects.toBeInstanceOf(
-      SecureStorageUnavailableError,
-    );
+    expect(await firstValueFrom(svc.load('@alice:hs'))).toEqual(ALICE_STORED);
   });
 
   it('invalidateToken drops the token but keeps the record (re-auth on same store)', async () => {
