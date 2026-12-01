@@ -392,14 +392,15 @@ describe('SidebarUserPanelComponent', () => {
         '[data-testid="account-stack-count"]',
       )!;
       expect(chip.textContent?.trim()).toBe(text);
+      expect(chip.getAttribute('role')).toBe('img');
       expect(chip.getAttribute('aria-label')).toBe(
         `${count - 1} more accounts`,
       );
+      // Information only: the account menu opens from the name, not the count.
+      expect(chip.closest('button')).toBeNull();
       chip.click();
       fixture.detectChanges();
-      expect(
-        document.querySelectorAll('[data-testid="account-row"]'),
-      ).toHaveLength(count);
+      expect(document.querySelector('[data-testid="account-row"]')).toBeNull();
     },
   );
 
@@ -634,14 +635,14 @@ describe('SidebarUserPanelComponent', () => {
       expect(document.querySelector('[role="menu"]')).toBeNull();
     });
 
-    it('opens the same sheet from the +N chip', async () => {
+    it('opens nothing from the +N chip', async () => {
       const { fixture, container } = await renderPanel();
       container
         .querySelector<HTMLElement>('[data-testid="account-stack-count"]')!
         .click();
       await fixture.whenStable();
 
-      expect(screen.getByRole('dialog', { name: 'Accounts' })).toBeTruthy();
+      expect(screen.queryByRole('dialog')).toBeNull();
     });
 
     it('maps each choice to the panel output', async () => {
