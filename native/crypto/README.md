@@ -93,7 +93,10 @@ names the store itself (see "iOS").
 
 The response is `{ "result": … }` or `{ "error": { "code", "message", "details"? } }`. A panic
 inside a call comes back as the error code `Panic`; one failing item in a batch does not stop
-the others.
+the others. A store that fails to read or write (a full disk) is `StoreError`, also inside the
+sync inputs, whose other failures are `CryptoError`; such a call may have stopped halfway. One
+exception: a store failure while a room key is shared or an event encrypted (`shareRoomKey`,
+`encryptRoomEvent`) still comes back as `CryptoError`, as all of upstream's Megolm errors do.
 
 Methods, parameter names and result shapes follow the
 [matrix-sdk-crypto-wasm](https://github.com/matrix-org/matrix-sdk-crypto-wasm) bindings:
@@ -268,7 +271,7 @@ cancelledbyUs }`, the code as a string), `expiresAtMs` and, while the phase is T
   `getRoomSettings` / `setRoomSettings` (`roomSettings` with WASM's `RoomSettings` fields; a
   change to stored settings fails as an encryption downgrade, an unknown algorithm, where WASM
   panics, is `InvalidRequest`), `roomKeyRequestsEnabled` (`enabled` sets it; it answers the
-  value, kept in memory only) and `receiveSyncChangesMsc4186` (`receiveSyncChanges`'s
+  value, kept in memory only, and carried over when a shared store's machine is rebuilt) and `receiveSyncChangesMsc4186` (`receiveSyncChanges`'s
   parameters; a missing one-time key count means unchanged).
 - Not ported: the libolm migration (`Migration.*`). matrix-js-sdk runs it only from a legacy
   store holding data, and Trinity passes none; `scripts/native-crypto-surface.spec.mjs` fails if
@@ -285,7 +288,9 @@ device and read with `pollEvents` (no parameters), which answers
 callback per user); `devicesUpdated` carries `userIds`, sorted, once per store change (an empty
 list when only identities changed, as in WASM). `secretReceived` carries `name`, once per
 secret received from a verified own device: WASM's callback also gets the value, but
-matrix-js-sdk ignores it and reads the inbox, so no secret enters the queue. Verification
+matrix-js-sdk ignores it and reads the inbox, so no secret enters the queue. `machineRebuilt`
+(no fields) says that the machine of a shared store was rebuilt because another process wrote
+to the store (see below), whose changes raised none of these events here. Verification
 events are described under "Verification" above.
 
 - Every call moves the events it caused into the queue before it returns, so a poll right
@@ -341,11 +346,23 @@ Two processes may open one device's store when both pass `sharedAs`, each its ow
 takes the store's lease (upstream's `CrossProcessLock`, a row in the store: 500 ms, renewed
 while the call runs, gone half a second after its holder stops, also when the holder is
 suspended or killed). A call that waited 3 seconds for another holder fails with `StoreBusy`
-and changed nothing. A call that finds another holder had the lease since its last one rebuilds
+before it starts, so it changed nothing and can be sent again as it was. In a batch only its
+first such call waits: once one has failed, the batch's later calls try the lease once and fail
+the same way at once, until one of them finds it free, so a held lease costs a batch 3 seconds
+and not 3 per call. The sync inputs (`receiveSyncChanges`, `receiveSyncChangesMsc4186`) and
+`init` still wait their own 3 seconds, since the shim gives up on the machine when one of them
+stays busy. A batch's timeout counts for every machine it names: `call_batch` (the CLI, tests)
+may mix machines, so one machine's busy store can cut another's wait; a phone host's batch names
+one machine. A call that finds another holder had the lease since its last one rebuilds
 the machine on the same store before it runs, because the other's writes (Olm sessions, room
-keys, tracked users) made its memory stale; a dehydrated device being rehydrated and the
-verification objects of the old machine are dropped then, and `markRequestAsSent` for a
-request the old machine handed out does nothing. `init` again with another holder name fails
+keys, tracked users) made its memory stale. The rebuilt machine keeps what the caller set that
+upstream holds in memory only: `roomKeyRequestsEnabled`, and the backup of the last
+`enableBackupV1` or `disableBackup` (without them upstream restores a backup only from a stored
+decryption key and version, so a backup enabled with its public key alone would stop
+uploading, and a disabled one would come back). Room key forwarding has no call here and stays
+the default on both. It then queues a `machineRebuilt` event. Lost on a rebuild: a dehydrated
+device being rehydrated, the verification objects of the old machine (verifications in flight) and the ids of the
+requests it handed out (`markRequestAsSent` for one does nothing). `init` again with another holder name fails
 with `AlreadyOpen`. Without `sharedAs` nothing takes a lease, and a second process on that store
 would corrupt it.
 
@@ -353,7 +370,9 @@ Two limits, both upstream's as well. The lease does not protect a call that outl
 its process is suspended in the middle, or one write blocks the renewal for more than the
 lease, the other holder can take the store while that call finishes on stale memory (the next
 call rebuilds). And events do not cross processes: a room key the extension stored raises no
-`roomKeysReceived` in the app.
+`roomKeysReceived` in the app, and a secret it took into the inbox (the backup key) no
+`secretReceived`, only the `machineRebuilt` of its next call, on which the shim retries the
+events that failed to decrypt and has matrix-js-sdk read the inbox.
 
 The crate wipes its own copies of the key, but it cannot wipe the request string, the serde
 buffers the key passed through on the way in, or on Android the JVM's own string and the

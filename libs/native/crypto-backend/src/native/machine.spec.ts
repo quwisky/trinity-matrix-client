@@ -8,6 +8,7 @@ import {
   NativeBridgeError,
   NativeCryptoError,
   type NativeCryptoOptions,
+  NativeMachineClosedError,
   NativeMachineLostError,
   type NativeRequest,
   type NativeResponse,
@@ -37,6 +38,11 @@ function fakeCrate() {
     /** The next call of a method answers an error and leaves the machine open. */
     failOn: new Set<string>(),
     failInit: false,
+    /** Answers the next calls of a method get, in order, before its usual one. */
+    script: {} as Record<string, NativeResponse[]>,
+    /** What the next poll answers. */
+    events: [] as Record<string, unknown>[],
+    dropped: 0,
     answers: {
       receiveSyncChanges: [],
       receiveSyncChangesMsc4186: [],
@@ -44,6 +50,10 @@ function fakeCrate() {
     hang: false,
     dead: false,
     malformedPoll: false,
+    /** The crate closed the machine (not a panic): its polls answer `UnknownMachine` too. */
+    closed: false,
+    /** Holds every answer until it settles. */
+    gate: undefined as Promise<void> | undefined,
     /** Runs when a batch holding `init` arrives, before it is answered. */
     onInit: undefined as (() => void) | undefined,
   };
@@ -58,16 +68,21 @@ function fakeCrate() {
       if (crate.failInit)
         return { error: { code: 'StoreError', message: 'locked' } };
       crate.open = true;
+      crate.closed = false;
       return { result: description };
     }
-    if (request.method === 'pollEvents')
-      return {
-        result: crate.malformedPoll
-          ? { events: null }
-          : { events: [], dropped: 0 },
-      };
+    if (request.method === 'pollEvents') {
+      if (crate.malformedPoll) return { result: { events: null } };
+      if (crate.closed)
+        return { error: { code: 'UnknownMachine', message: 'call init' } };
+      const dropped = crate.dropped;
+      crate.dropped = 0;
+      return { result: { events: crate.events.splice(0), dropped } };
+    }
     if (!crate.open)
       return { error: { code: 'UnknownMachine', message: 'call init' } };
+    const scripted = crate.script[request.method]?.shift();
+    if (scripted) return scripted;
     if (crate.panicOn.delete(request.method)) {
       crate.open = false;
       return { error: { code: 'Panic', message: 'panic in the crypto call' } };
@@ -81,7 +96,11 @@ function fakeCrate() {
       return { result: crate.answers[request.method] };
     return { result: null };
   };
-  const run = (text: string): Promise<string> =>
+  const run = async (text: string): Promise<string> => {
+    await crate.gate;
+    return answerAll(text);
+  };
+  const answerAll = (text: string): Promise<string> =>
     crate.dead
       ? Promise.reject(new Error('process died'))
       : crate.hang
@@ -162,6 +181,25 @@ describe('a machine the crate dropped', () => {
     expect(lost).not.toHaveBeenCalled();
   });
 
+  it('reloads a closed machine whose polls failed in the batches already queued', async () => {
+    const { machine, crate, lost } = await open();
+    crate.open = false;
+    crate.closed = true;
+    let release = () => undefined as void;
+    crate.gate = new Promise<void>((done) => (release = done));
+    const calls: Promise<unknown>[] = [];
+    for (let batch = 0; batch < 3; batch++) {
+      calls.push(machine.outgoingRequests().catch(() => undefined));
+      await new Promise((done) => setTimeout(done, 0));
+    }
+    crate.gate = undefined;
+    release();
+    await Promise.all(calls);
+    expect(lost).not.toHaveBeenCalled();
+    expect(await sync(machine)).toEqual([]);
+    expect(inits(crate.requests)).toHaveLength(2);
+  });
+
   it('sets roomKeyRequestsEnabled again after the re-init', async () => {
     const { machine, crate } = await open();
     machine.roomKeyRequestsEnabled = false;
@@ -171,6 +209,37 @@ describe('a machine the crate dropped', () => {
       ({ method }) => method === 'roomKeyRequestsEnabled',
     );
     expect(sets.at(-1)?.params).toEqual({ enabled: false });
+  });
+
+  it('sets the backup again after the re-init, as last set', async () => {
+    const after = (requests: NativeRequest[]) =>
+      requests
+        .slice(requests.lastIndexOf(inits(requests)[1]))
+        .filter(({ method }) => /Backup/.test(method));
+    const never = await open();
+    never.crate.open = false;
+    await sync(never.machine);
+    expect(after(never.crate.requests)).toEqual([]);
+
+    const enabled = await open();
+    await enabled.machine.enableBackupV1('public-key', '1');
+    enabled.crate.open = false;
+    await sync(enabled.machine);
+    expect(after(enabled.crate.requests)).toMatchObject([
+      {
+        method: 'enableBackupV1',
+        params: { publicKeyBase64: 'public-key', version: '1' },
+      },
+    ]);
+
+    const disabled = await open();
+    await disabled.machine.enableBackupV1('public-key', '1');
+    await disabled.machine.disableBackup();
+    disabled.crate.open = false;
+    await sync(disabled.machine);
+    expect(after(disabled.crate.requests)).toMatchObject([
+      { method: 'disableBackup' },
+    ]);
   });
 
   it('re-runs init but does not replay a call with effects', async () => {
@@ -474,6 +543,190 @@ describe('order and loss', () => {
       'receiveSyncChanges',
       'trackedUsers',
     ]);
+  });
+});
+
+describe('a store another process holds', () => {
+  const busy: NativeResponse = {
+    error: { code: 'StoreBusy', message: 'another process holds the store' },
+  };
+  const sent = (requests: NativeRequest[], name: string) =>
+    requests.filter(({ method }) => method === name).length;
+  const decrypt = (machine: real.OlmMachine) =>
+    machine.decryptRoomEvent(
+      JSON.stringify({ content: { session_id: 'session-1' } }),
+      room,
+      new real.DecryptionSettings(real.TrustRequirement.Untrusted),
+    );
+  afterEach(() => vi.useRealTimers());
+
+  it('sends a sync input again until the store is free, and processes it once', async () => {
+    const { machine, crate, lost } = await open();
+    vi.useFakeTimers();
+    crate.script['receiveSyncChanges'] = [busy, busy];
+    const syncing = sync(machine);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await syncing).toEqual([]);
+    expect(sent(crate.requests, 'receiveSyncChanges')).toBe(3);
+    expect(lost).not.toHaveBeenCalled();
+  });
+
+  it('keeps a sync input pending and loses the machine when the store stays busy', async () => {
+    const { machine, crate, lost } = await open();
+    vi.useFakeTimers();
+    crate.script['receiveSyncChanges'] = Array.from({ length: 20 }, () => busy);
+    const syncing = sync(machine);
+    await vi.advanceTimersByTimeAsync(60_000);
+    vi.useRealTimers();
+    expect(await settled(syncing)).toBe(pending);
+    expect(lost).toHaveBeenCalledTimes(1);
+    expect(String(lost.mock.calls[0][0])).toMatch(/StoreBusy/);
+    const attempts = sent(crate.requests, 'receiveSyncChanges');
+    expect(attempts).toBeGreaterThan(1);
+    expect(attempts).toBeLessThan(20);
+  });
+
+  it('keeps a sync input pending and loses the machine when the store fails', async () => {
+    const { machine, crate, lost } = await open();
+    crate.script['receiveSyncChangesMsc4186'] = [
+      { error: { code: 'StoreError', message: 'disk full' } },
+    ];
+    const syncing = machine.receiveSyncChangesMsc4186(
+      '[]',
+      new real.DeviceLists(),
+      new Map(),
+      new Set(),
+    );
+    expect(await settled(syncing)).toBe(pending);
+    // The failed input may have changed the machine's memory: never sent again on it.
+    expect(sent(crate.requests, 'receiveSyncChangesMsc4186')).toBe(1);
+    expect(lost).toHaveBeenCalledTimes(1);
+  });
+
+  it('still rejects a sync input the crate refuses for good', async () => {
+    const { machine, crate, lost } = await open();
+    crate.script['receiveSyncChanges'] = [
+      { error: { code: 'InvalidRequest', message: 'bad input' } },
+    ];
+    await expect(sync(machine)).rejects.toMatchObject({
+      code: 'InvalidRequest',
+    });
+    expect(lost).not.toHaveBeenCalled();
+  });
+
+  it('decrypts once the store is free instead of failing the event', async () => {
+    const { machine, crate } = await open();
+    vi.useFakeTimers();
+    crate.script['decryptRoomEvent'] = [
+      busy,
+      {
+        error: {
+          code: 'MegolmDecryptionError',
+          message: 'missing key',
+          details: { code: 0, description: 'missing' },
+        },
+      },
+    ];
+    const decrypting = decrypt(machine).catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await decrypting).toBeInstanceOf(real.MegolmDecryptionError);
+  });
+
+  it('sends any other call again while the store is busy', async () => {
+    const { machine, crate } = await open();
+    vi.useFakeTimers();
+    crate.answers['encryptRoomEvent'] = '{"ciphertext":"x"}';
+    crate.script['encryptRoomEvent'] = [busy];
+    const encrypting = machine.encryptRoomEvent(room, 'm.room.message', '{}');
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await encrypting).toBe('{"ciphertext":"x"}');
+    expect(sent(crate.requests, 'encryptRoomEvent')).toBe(2);
+  });
+
+  it('stops sending a busy call again once the machine is lost or closed', async () => {
+    for (const end of ['lost', 'closed'] as const) {
+      const { machine, crate, lost } = await open();
+      vi.useFakeTimers();
+      crate.script['encryptRoomEvent'] = Array.from({ length: 20 }, () => busy);
+      const encrypting = machine
+        .encryptRoomEvent(room, 'm.room.message', '{}')
+        .catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(50);
+      if (end === 'lost') {
+        crate.dead = true;
+        void sync(machine);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(lost).toHaveBeenCalledTimes(1);
+      } else {
+        machine.close();
+      }
+      await vi.advanceTimersByTimeAsync(10_000);
+      vi.useRealTimers();
+      expect(await encrypting).toBeInstanceOf(
+        end === 'lost' ? NativeMachineLostError : NativeMachineClosedError,
+      );
+      expect(sent(crate.requests, 'encryptRoomEvent')).toBe(1);
+    }
+  });
+
+  it('retries a decryption the busy store failed once events may have been missed', async () => {
+    const { machine, crate } = await open();
+    const retried = vi.fn();
+    machine.registerRoomKeyUpdatedCallback(retried);
+    vi.useFakeTimers();
+    crate.script['decryptRoomEvent'] = Array.from({ length: 20 }, () => busy);
+    const decrypting = decrypt(machine).catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(60_000);
+    vi.useRealTimers();
+    expect(await decrypting).toMatchObject({ code: 'StoreBusy' });
+    expect(retried).not.toHaveBeenCalled();
+    // A poll that reports dropped events retries the session.
+    crate.dropped = 1;
+    await machine.isBackupEnabled().catch(() => undefined);
+    expect(retried).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a machine rebuilt after another process wrote to its store', () => {
+  it('retries the sessions that failed to decrypt', async () => {
+    const logger = { warn: vi.fn() };
+    const { machine, crate, lost } = await open({ logger });
+    const retried = vi.fn();
+    machine.registerRoomKeyUpdatedCallback(retried);
+    crate.script['decryptRoomEvent'] = [
+      {
+        error: {
+          code: 'MegolmDecryptionError',
+          message: 'missing key',
+          details: { code: 0, description: 'missing' },
+        },
+      },
+    ];
+    await expect(
+      machine.decryptRoomEvent(
+        JSON.stringify({ content: { session_id: 'session-1' } }),
+        room,
+        new real.DecryptionSettings(real.TrustRequirement.Untrusted),
+      ),
+    ).rejects.toBeInstanceOf(real.MegolmDecryptionError);
+    crate.events.push({ type: 'machineRebuilt' });
+    await machine.isBackupEnabled().catch(() => undefined);
+    expect(retried).toHaveBeenCalledTimes(1);
+    const [[keys]] = retried.mock.calls as [[real.RoomKeyInfo[]]];
+    expect(keys.map((key) => key.sessionId)).toEqual(['session-1']);
+    expect(logger.warn).not.toHaveBeenCalledWith(
+      expect.stringMatching(/no handler/),
+    );
+    expect(lost).not.toHaveBeenCalled();
+  });
+
+  it('has matrix-js-sdk read the backup key another process put in the secrets inbox', async () => {
+    const { machine, crate } = await open();
+    const secret = vi.fn();
+    machine.registerReceiveSecretCallback(secret);
+    crate.events.push({ type: 'machineRebuilt' });
+    await machine.isBackupEnabled().catch(() => undefined);
+    expect(secret).toHaveBeenCalledWith('m.megolm_backup.v1', '');
   });
 });
 

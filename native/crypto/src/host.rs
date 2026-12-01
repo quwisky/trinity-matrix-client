@@ -32,7 +32,9 @@ pub(crate) fn call_for_machine(
 ) -> String {
     let run = |item: Value| run_one(user_id, device_id, item, store);
     let response = match serde_json::from_str::<Value>(request) {
-        Ok(Value::Array(items)) => Value::Array(items.into_iter().map(run).collect()),
+        Ok(Value::Array(items)) => {
+            crate::machine::in_batch(|| Value::Array(items.into_iter().map(run).collect()))
+        }
         Ok(item @ Value::Object(_)) => run(item),
         Ok(_) => respond(Err(CallError::invalid(
             "a request is an object or an array of objects",

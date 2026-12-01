@@ -76,7 +76,9 @@ pub fn call(request_json: &str) -> String {
 /// Runs a JSON array of requests in order; one failing item does not stop the others.
 pub fn call_batch(requests_json: &str) -> String {
     let response = match serde_json::from_str::<Vec<Value>>(requests_json) {
-        Ok(requests) => Value::Array(requests.into_iter().map(call_value).collect()),
+        Ok(requests) => {
+            machine::in_batch(|| Value::Array(requests.into_iter().map(call_value).collect()))
+        }
         Err(error) => respond(Err(error.into())),
     };
     response.to_string()

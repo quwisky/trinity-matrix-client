@@ -738,6 +738,16 @@ describe.skipIf(missing)(
               // Dave logs in again under the same device ID, with new keys.
               await stopClient(dave);
               await deleteDevice(dave.account, deviceId);
+              // Upstream rejects new keys under a device ID it still holds: the viewer must see the
+              // device gone before it can take the new one.
+              await eventually(
+                viewer,
+                async () =>
+                  !(await crypto(viewer).getUserDeviceInfo([userId]))
+                    .get(userId)
+                    ?.has(deviceId),
+                "the viewer to see dave's device deleted",
+              );
               const daveAgain = await startParty(
                 'wasm',
                 await login(dave.account, deviceId),
