@@ -50,6 +50,10 @@ function fakeCrate() {
     hang: false,
     dead: false,
     malformedPoll: false,
+    /** The crate closed the machine (not a panic): its polls answer `UnknownMachine` too. */
+    closed: false,
+    /** Holds every answer until it settles. */
+    gate: undefined as Promise<void> | undefined,
     /** Runs when a batch holding `init` arrives, before it is answered. */
     onInit: undefined as (() => void) | undefined,
   };
@@ -64,10 +68,13 @@ function fakeCrate() {
       if (crate.failInit)
         return { error: { code: 'StoreError', message: 'locked' } };
       crate.open = true;
+      crate.closed = false;
       return { result: description };
     }
     if (request.method === 'pollEvents') {
       if (crate.malformedPoll) return { result: { events: null } };
+      if (crate.closed)
+        return { error: { code: 'UnknownMachine', message: 'call init' } };
       const dropped = crate.dropped;
       crate.dropped = 0;
       return { result: { events: crate.events.splice(0), dropped } };
@@ -89,7 +96,11 @@ function fakeCrate() {
       return { result: crate.answers[request.method] };
     return { result: null };
   };
-  const run = (text: string): Promise<string> =>
+  const run = async (text: string): Promise<string> => {
+    await crate.gate;
+    return answerAll(text);
+  };
+  const answerAll = (text: string): Promise<string> =>
     crate.dead
       ? Promise.reject(new Error('process died'))
       : crate.hang
@@ -168,6 +179,25 @@ describe('a machine the crate dropped', () => {
       crate.requests.filter(({ method }) => method === 'receiveSyncChanges'),
     ).toHaveLength(2);
     expect(lost).not.toHaveBeenCalled();
+  });
+
+  it('reloads a closed machine whose polls failed in the batches already queued', async () => {
+    const { machine, crate, lost } = await open();
+    crate.open = false;
+    crate.closed = true;
+    let release = () => undefined as void;
+    crate.gate = new Promise<void>((done) => (release = done));
+    const calls: Promise<unknown>[] = [];
+    for (let batch = 0; batch < 3; batch++) {
+      calls.push(machine.outgoingRequests().catch(() => undefined));
+      await new Promise((done) => setTimeout(done, 0));
+    }
+    crate.gate = undefined;
+    release();
+    await Promise.all(calls);
+    expect(lost).not.toHaveBeenCalled();
+    expect(await sync(machine)).toEqual([]);
+    expect(inits(crate.requests)).toHaveLength(2);
   });
 
   it('sets roomKeyRequestsEnabled again after the re-init', async () => {

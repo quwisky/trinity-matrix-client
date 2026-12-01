@@ -428,10 +428,13 @@ export class NativeOlmMachine {
         this.#pollFailures = 0;
         this.#deliver(events);
       },
-      (reason, malformed) => {
+      (reason, malformed, code) => {
         this.#context.logger?.warn(reason);
         this.#context.onEventsDropped?.(undefined);
         if (malformed) this.#lose(reason);
+        // The crate dropped the machine: the call beside the poll reloads it, and the batches
+        // queued before that reload fail their polls the same way.
+        else if (code !== undefined && DROPPED.has(code)) this.#resync();
         else if (++this.#pollFailures >= POLL_FAILURE_LIMIT)
           this.#lose(`pollEvents failed ${POLL_FAILURE_LIMIT} times in a row`);
         else this.#resync();

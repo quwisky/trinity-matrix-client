@@ -103,7 +103,8 @@ const POLL_RESERVE = 4096;
 
 type EventListener = (events: NativeEvents) => void;
 /** `malformed`: the answer was no event list, so nothing it says can be trusted. */
-type PollFailure = (reason: string, malformed: boolean) => void;
+/** `code` is the crate's error code when it answered the poll with an error. */
+type PollFailure = (reason: string, malformed: boolean, code?: string) => void;
 
 export interface CallQueueOptions {
   readonly maxBatchLength?: number;
@@ -439,6 +440,7 @@ export class CallQueue {
           listener?.failed?.(
             `native crypto pollEvents failed (${safeCode(answer.error.code, 'Refused')})`,
             false,
+            answer.error.code,
           );
         } else if (!isEvents(answer.result)) {
           listener?.failed?.(
