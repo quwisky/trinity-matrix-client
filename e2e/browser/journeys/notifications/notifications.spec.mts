@@ -4,6 +4,7 @@ import {
   expect,
   devices,
   type APIRequestContext,
+  type Page,
 } from '../../../fixtures.mts';
 import {
   login,
@@ -19,6 +20,8 @@ import { createRoom } from '../../support/space-journey.mts';
 import {
   installLiveNotificationRecorder,
   postMessageForId,
+  sitsOnList,
+  tapNotification,
 } from '../../support/notification-journey.mts';
 
 // Covers NotificationService's core rule end to end: a live message fires an OS
@@ -51,6 +54,7 @@ async function seedNotifyRoom(
   runId: string,
 ): Promise<{
   reader: HomeserverSession;
+  readerApi: ApiUser;
   readerUserId: string;
   sender: ApiUser;
   roomId: string;
@@ -89,6 +93,7 @@ async function seedNotifyRoom(
 
   return {
     reader: { available: true, hs, user: readerUser, pass: readerPass },
+    readerApi: reader,
     readerUserId: reader.userId,
     sender,
     roomId,
@@ -249,7 +254,9 @@ test.describe('Message notifications', () => {
       hasTouch: phone.hasTouch,
     });
 
-    test('opens a tapped notification over the room list, so Back returns to it', async ({
+    const historyLength = (page: Page) => page.evaluate(() => history.length);
+
+    test('opens a tapped notification over the room list, so Back pops back to it', async ({
       page,
       request,
     }) => {
@@ -264,52 +271,77 @@ test.describe('Message notifications', () => {
       await installLiveNotificationRecorder(page);
       await login(page, reader);
       await page.getByTestId('rail-rooms').click();
-      await expect(
-        page.locator('.channel', { hasText: roomName }).first(),
-      ).toBeVisible({ timeout: 15_000 });
+      const row = page.locator('.channel', { hasText: roomName }).first();
+      await expect(row).toBeVisible({ timeout: 15_000 });
+      const before = await historyLength(page);
 
       const body = `tap to open ${runId}`;
       await postMessageForId(request, hs, sender, roomId, `tap-${runId}`, body);
-      await page.waitForFunction(
-        (expected) =>
-          (
-            window as unknown as {
-              __notifications?: Array<{ options?: { body?: string } }>;
-            }
-          ).__notifications?.some((n) => n.options?.body === expected),
-        body,
-        { timeout: 20_000, polling: 300 },
-      );
-      await page.evaluate((expected) => {
-        (
-          window as unknown as {
-            __notifications: Array<{
-              options?: { body?: string };
-              instance?: { onclick: (() => void) | null };
-            }>;
-          }
-        ).__notifications
-          .find((n) => n.options?.body === expected)
-          ?.instance?.onclick?.();
-      }, body);
+      await tapNotification(page, body);
       await expect(page.getByTestId('composer-input')).toBeVisible({
         timeout: 20_000,
       });
+      expect(await sitsOnList(page)).toBe(true);
 
-      // The mark the iOS gesture policy reads to keep WebKit's swipe on.
-      expect(
-        await page.evaluate(
-          () =>
-            (history.state as Record<string, unknown> | null)?.[
-              'trinityListBelow'
-            ],
-        ),
-      ).toBe(true);
-      await page.goBack();
+      expect(await historyLength(page)).toBe(before + 1);
+
+      // The app's Back pops the chat's entry rather than writing the list over it, so
+      // WebKit's swipe and Back agree on where they go: Forward finds the chat above.
+      await page.getByTestId('back-to-rooms').click();
+      await expect(row).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByTestId('composer-input')).toBeHidden();
+      await page.goForward();
+      await expect(page.getByTestId('composer-input')).toBeVisible();
+    });
+
+    test("opens a notification tapped in another chat on the list, in that chat's place", async ({
+      page,
+      request,
+    }) => {
+      const hs = session.hs as string;
+      const runId = `${testResourceId('run')}q`;
+      const { reader, readerApi, sender, roomId, roomName } =
+        await seedNotifyRoom(request, hs, runId);
+      const otherName = `Notify Other ${runId}`;
+      await createRoom(request, hs, readerApi, otherName);
+
+      await installLiveNotificationRecorder(page);
+      await login(page, reader);
+      await page.getByTestId('rail-rooms').click();
+      await expect(
+        page.locator('.channel', { hasText: roomName }).first(),
+      ).toBeVisible({ timeout: 15_000 });
+      const before = await historyLength(page);
+      await page.locator('.channel', { hasText: otherName }).first().click();
+      await expect(page.getByTestId('composer-input')).toBeVisible({
+        timeout: 15_000,
+      });
+
+      const body = `tap from another chat ${runId}`;
+      await postMessageForId(
+        request,
+        hs,
+        sender,
+        roomId,
+        `tap-other-${runId}`,
+        body,
+      );
+      await tapNotification(page, body);
+      await expect(
+        page.locator('.scroll').getByText(body, { exact: true }),
+      ).toBeVisible({ timeout: 20_000 });
+      expect(await sitsOnList(page)).toBe(true);
+      expect(await historyLength(page)).toBe(before + 1);
+
+      await page.getByTestId('back-to-rooms').click();
       await expect(
         page.locator('.channel', { hasText: roomName }).first(),
       ).toBeVisible({ timeout: 15_000 });
       await expect(page.getByTestId('composer-input')).toBeHidden();
+      await page.goForward();
+      await expect(
+        page.locator('.scroll').getByText(body, { exact: true }),
+      ).toBeVisible();
     });
   });
 });

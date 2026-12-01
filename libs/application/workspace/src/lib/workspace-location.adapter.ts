@@ -177,9 +177,12 @@ export class WorkspaceLocationAdapter {
     // leaves or rewrites, so Back and a later close still find what lies below.
     const keepMarks =
       (!push || options.withinRoom === true) && this.inSameRoom(destination);
+    // Over the list: a push rewrites the entry it leaves, a replace keeps that entry's mark.
     const listBelow =
-      push && options.overList === true
-        ? this.rewriteListBelow(destination)
+      options.overList === true
+        ? push
+          ? this.rewriteListBelow(destination)
+          : this.readMark(LIST_BELOW)
         : keepMarks &&
           destination.pane === 'conversation' &&
           this.readMark(LIST_BELOW);
@@ -225,14 +228,13 @@ export class WorkspaceLocationAdapter {
   }
 
   /**
-   * Point the list entry being left at the list view Back returns to, with this Room still
-   * selected, so popping the Conversation lands exactly there. Only a Workspace list entry
-   * qualifies; anything else stays untouched and the Conversation goes unmarked.
+   * Point the Workspace entry being left (a list, or a chat a notification is opened over)
+   * at the list view Back returns to, with this Room selected, so popping the Conversation
+   * lands exactly there. Any other entry stays untouched and the Conversation goes unmarked.
    */
   private rewriteListBelow(destination: WorkspaceDestination): boolean {
     const here = this.current(destination.accountId);
-    if (here.kind !== 'workspace' || here.parsed.destination?.pane !== 'list')
-      return false;
+    if (here.kind !== 'workspace' || !here.parsed.destination) return false;
     this.location.replaceState(
       this.urlOf(workspaceUrlOf({ ...destination, pane: 'list' })),
       '',

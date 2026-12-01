@@ -197,6 +197,77 @@ describe('WorkspaceLocationAdapter', () => {
     );
   });
 
+  // A notification opens its chat on the list, even from another chat or Account.
+  const urlOf = (destination: Parameters<typeof workspaceUrlOf>[0]) => {
+    const router = TestBed.inject(Router);
+    const projection = workspaceUrlOf(destination);
+    return router.serializeUrl(
+      router.createUrlTree([...projection.commands], {
+        queryParams: { ...projection.queryParams },
+      }),
+    );
+  };
+  it('rewrites another chat it leaves into the list, and marks the one pushed over it', async () => {
+    const test = setup('/');
+    test.moveTo(urlOf({ ...conversation, roomId: '!other:example.org' }));
+
+    await firstValueFrom(
+      test.adapter.project(conversation, { history: 'push', overList: true }),
+    );
+
+    expect(test.location.replaceState).toHaveBeenCalledOnce();
+    expect(test.adapter.current(ALICE)).toMatchObject({
+      parsed: { destination: { roomId: ROOM, pane: 'list' } },
+    });
+    expect(test.navigate).toHaveBeenCalledWith(
+      expect.any(Array),
+      expect.objectContaining({ state: { trinityListBelow: true } }),
+    );
+  });
+
+  it("rewrites another Account's list it leaves into this Account's", async () => {
+    const BOB = '@bob:example.org';
+    const test = setup('/');
+    test.moveTo(
+      urlOf({ ...conversation, accountId: BOB, roomId: null, pane: 'list' }),
+    );
+
+    await firstValueFrom(
+      test.adapter.project(conversation, { history: 'push', overList: true }),
+    );
+
+    expect(test.adapter.current(ALICE)).toMatchObject({
+      parsed: { destination: { accountId: ALICE, roomId: ROOM, pane: 'list' } },
+    });
+    expect(test.navigate).toHaveBeenCalledWith(
+      expect.any(Array),
+      expect.objectContaining({ state: { trinityListBelow: true } }),
+    );
+  });
+
+  it('replaces a chat that sits on the list with another, keeping the list mark', async () => {
+    const test = setup('/');
+    test.moveTo(urlOf({ ...conversation, roomId: '!other:example.org' }), {
+      trinityListBelow: true,
+    });
+
+    await firstValueFrom(
+      test.adapter.project(conversation, {
+        history: 'replace',
+        overList: true,
+      }),
+    );
+
+    expect(test.location.replaceState).not.toHaveBeenCalled();
+    expect(test.navigate).toHaveBeenCalledWith(
+      expect.any(Array),
+      expect.objectContaining({
+        replaceUrl: true,
+        state: { trinityListBelow: true },
+      }),
+    );
+  });
+
   it('pops back onto the list below without writing history', async () => {
     const test = setup('/rooms');
     const list = { ...conversation, pane: 'list' } as const;

@@ -579,16 +579,39 @@ describe('resolveWorkspaceNavigation — a notification', () => {
     });
   });
 
-  it('does not claim a list below another conversation, the split view, or another account', () => {
+  it("opens over the list for another Account's notification too", () => {
+    expect(tap(view({ pane: 'list' }), true, '@b:hs')?.options).toMatchObject({
+      history: 'push',
+      overList: true,
+    });
+  });
+
+  it('replaces a chat that sits on the list, so the list stays one Back away', () => {
     expect(
-      tap(view({ pane: 'conversation', roomId: '!other:hs' }), true)?.options
-        .overList,
-    ).toBeUndefined();
+      resolveWorkspaceNavigation(
+        { kind: 'notification', accountId: '@a:hs', roomId: '!chat:hs' },
+        view({ pane: 'conversation', roomId: '!other:hs' }),
+        { listBelow: true, compact: true },
+      )?.options,
+    ).toEqual({ source: 'user', history: 'replace', overList: true });
+  });
+
+  it('pushes over a chat with no list below, which becomes the list', () => {
+    expect(
+      tap(view({ pane: 'conversation', roomId: '!other:hs' }), true)?.options,
+    ).toEqual({ source: 'user', history: 'push', overList: true });
+  });
+
+  it('claims no list in the split view, or for a notification without a room', () => {
     expect(
       tap(view({ pane: 'list' }), false)?.options.overList,
     ).toBeUndefined();
     expect(
-      tap(view({ pane: 'list' }), true, '@b:hs')?.options.overList,
+      resolveWorkspaceNavigation(
+        { kind: 'notification', accountId: '@a:hs' },
+        view({ pane: 'list' }),
+        { listBelow: false, compact: true },
+      )?.options.overList,
     ).toBeUndefined();
   });
 });

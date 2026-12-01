@@ -109,3 +109,40 @@ export async function installLiveNotificationRecorder(
   await page.addInitScript(install);
   await page.evaluate(install);
 }
+
+/** Tap a recorded notification by its body, once the app has raised it. */
+export async function tapNotification(page: Page, body: string): Promise<void> {
+  await page.waitForFunction(
+    (expected) =>
+      (
+        window as unknown as {
+          __notifications?: Array<{ options?: { body?: string } }>;
+        }
+      ).__notifications?.some((n) => n.options?.body === expected),
+    body,
+    { timeout: 20_000, polling: 300 },
+  );
+  await page.evaluate((expected) => {
+    (
+      window as unknown as {
+        __notifications: Array<{
+          options?: { body?: string };
+          instance?: { onclick: (() => void) | null };
+        }>;
+      }
+    ).__notifications
+      .find((n) => n.options?.body === expected)
+      ?.instance?.onclick?.();
+  }, body);
+}
+
+/**
+ * Whether the current history entry is a chat marked as sitting on its room list: the
+ * mark the iOS gesture policy reads to keep WebKit's back swipe on.
+ */
+export function sitsOnList(page: Page): Promise<unknown> {
+  return page.evaluate(
+    () =>
+      (history.state as Record<string, unknown> | null)?.['trinityListBelow'],
+  );
+}
