@@ -19,7 +19,10 @@ import {
 } from '@trinity/runtime/host';
 import { desktopBridgeFixture } from '@trinity/testing';
 import { PREFERENCE_STORAGE_ADAPTER } from '@trinity/runtime/preferences';
-import { CONVERSATION_ATTENTION } from '@trinity/data-access/timeline';
+import {
+  CONVERSATION_ATTENTION,
+  SEARCH_MEMORY_LOCKED,
+} from '@trinity/data-access/timeline';
 import { MockProvider } from 'ng-mocks';
 import { NEVER, Subject, firstValueFrom, of, tap, type Observable } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -278,6 +281,28 @@ describe('QR scanner suspension', () => {
     expect(suspended()).toBe(true);
     locked.set(false);
     expect(suspended()).toBe(false);
+  });
+});
+
+describe('search memory lock', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('tells the scanned-history store when the app locks, so it empties', () => {
+    const locked = signal(false);
+    TestBed.configureTestingModule({
+      providers: [
+        appLockProviders(),
+        MockProvider(AppLockService, {
+          hydrate: () => of(undefined),
+          locked: locked.asReadonly() as never,
+        }),
+        MockProvider(AppearanceEffects, { applySaved: () => of(undefined) }),
+      ],
+    });
+    const searchLocked = TestBed.inject(SEARCH_MEMORY_LOCKED);
+    expect(searchLocked()).toBe(false);
+    locked.set(true);
+    expect(searchLocked()).toBe(true);
   });
 });
 

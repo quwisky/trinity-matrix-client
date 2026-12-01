@@ -260,6 +260,7 @@ function setup(
     getRoom: () => room,
     getUserId: () => '@me:hs',
     makeTxnId: () => 'txn-1',
+    getEventMapper: () => (raw: object) => new MatrixEvent(raw),
     // Fetch a thread root that isn't in memory (raw IEvent, as the SDK returns).
     fetchRoomEvent: vi.fn((_rid: string, eventId: string) =>
       Promise.resolve({
@@ -873,9 +874,7 @@ describe('ThreadsService', () => {
 
   it('aborts the threaded send when the root cannot be fetched', async () => {
     const { svc, room, client, sent } = setup([]);
-    (client.fetchRoomEvent as Mock).mockRejectedValueOnce(
-      new Error('not found'),
-    );
+    (client.fetchRoomEvent as Mock).mockRejectedValue(new Error('not found'));
     svc.attachThreadRoot('$gone');
 
     // The send surfaces the fetch error instead of emitting a homeless echo.

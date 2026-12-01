@@ -1,6 +1,31 @@
-import { Direction, HTTPError, Method, type MatrixClient } from 'matrix-js-sdk';
-import { describe, expect, it, vi } from 'vitest';
-import { fetchContextEvents, fetchHistoryEvents } from './history-pages';
+import {
+  Direction,
+  HTTPError,
+  MatrixEvent,
+  Method,
+  type IRoomEvent,
+  type IStateEvent,
+  type MatrixClient,
+} from 'matrix-js-sdk';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  fetchContextEvents,
+  fetchHistoryEvents,
+  readHistoryPage,
+} from './history-pages';
+import {
+  ALICE,
+  ROOM,
+  edit,
+  encrypted,
+  historyServer,
+  loadIntoRoom,
+  lock,
+  page,
+  text,
+  type HistoryServer,
+} from './history.spec-harness';
+import { UNENCRYPTED_SHIELD } from './shields';
 
 function fakeClient(over: {
   messages?: { chunk: { id: string }[]; end?: string };
@@ -173,5 +198,192 @@ describe('fetchContextEvents', () => {
     expect(await fetchContextEvents(asClient(client), '!r', '$e')).toBe(
       'failed',
     );
+  });
+});
+
+describe('readHistoryPage', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const read = (s: HistoryServer) => readHistoryPage(s.client, s.room, 't0');
+
+  it('turns a message into a record and keeps the next token', async () => {
+    const s = historyServer();
+    s.pages.set('b:t0', page([encrypted('$m', 5)], 't1'));
+
+    const result = await read(s);
+
+    expect(result.records).toEqual([
+      {
+        eventId: '$m',
+        sender: ALICE,
+        ts: 5,
+        body: 'secret $m',
+        shield: null,
+        threadRootId: null,
+      },
+    ]);
+    expect(result.nextToken).toBe('t1');
+    expect(s.room.getLiveTimeline().getEvents()).toHaveLength(0);
+  });
+
+  it('gives no record for a redacted, non-message or state event', async () => {
+    const s = historyServer();
+    const topic: IStateEvent = {
+      ...text('$topic', 2),
+      type: 'm.room.topic',
+      state_key: '',
+      content: { topic: 'hi' },
+    };
+    s.clear.set('$reaction', {
+      type: 'm.reaction',
+      content: {
+        'm.relates_to': { rel_type: 'm.annotation', event_id: '$x', key: 'y' },
+      },
+    });
+    s.pages.set(
+      'b:t0',
+      page(
+        [
+          {
+            ...text('$gone', 4),
+            content: {},
+            unsigned: {
+              redacted_because: {
+                type: 'm.room.redaction',
+                event_id: '$red',
+                sender: ALICE,
+                origin_server_ts: 6,
+                content: {},
+              },
+            },
+          } as IRoomEvent,
+          encrypted('$reaction', 3),
+          topic,
+        ],
+        't1',
+      ),
+    );
+
+    const result = await read(s);
+
+    expect(result.records).toEqual([]);
+    expect(result.pending).toEqual([]);
+  });
+
+  it('records a page event the room also holds, once', async () => {
+    const s = historyServer();
+    await loadIntoRoom(s, [text('$loaded', 5)]);
+    s.pages.set('b:t0', page([text('$loaded', 5), text('$old', 4)], 't1'));
+
+    const result = await read(s);
+
+    expect(result.records.map((r) => r.eventId)).toEqual(['$loaded', '$old']);
+  });
+
+  it('holds an undecryptable event as pending instead of a record', async () => {
+    const s = historyServer();
+    lock(s, '$locked');
+    lock(s, '$reaction');
+    s.pages.set(
+      'b:t0',
+      page(
+        [
+          encrypted('$locked', 5),
+          encrypted('$reaction', 4, {
+            'm.relates_to': {
+              rel_type: 'm.annotation',
+              event_id: '$locked',
+              key: 'y',
+            },
+          }),
+        ],
+        't1',
+      ),
+    );
+
+    const result = await read(s);
+
+    expect(result.records).toEqual([]);
+    expect(result.pending.map((e) => e.getId())).toEqual(['$locked']);
+  });
+
+  it('collects edits apart from records, the newest per message', async () => {
+    const s = historyServer();
+    const older = edit('$e1', 10, '$orig', 'first');
+    const newer = edit('$e2', 20, '$orig', 'second');
+    s.clear.set('$e1', older.clear).set('$e2', newer.clear);
+    s.pages.set('b:t0', page([older.wire, newer.wire], 't1'));
+
+    const result = await read(s);
+
+    expect(result.records).toEqual([]);
+    expect([...result.edits].map(([target, e]) => [target, e.getId()])).toEqual(
+      [['$orig', '$e2']],
+    );
+  });
+
+  it('reads the body of a bundled encrypted edit once it has decrypted', async () => {
+    const s = historyServer();
+    const bundled = edit('$e', 9, '$orig', 'edited');
+    s.clear.set('$e', bundled.clear);
+    s.slow.add('$e');
+    s.pages.set(
+      'b:t0',
+      page(
+        [
+          {
+            ...encrypted('$orig', 5),
+            unsigned: { 'm.relations': { 'm.replace': bundled.wire } },
+          } as IRoomEvent,
+        ],
+        't1',
+      ),
+    );
+
+    const result = await read(s);
+
+    expect(result.records.map((r) => r.body)).toEqual(['edited']);
+  });
+
+  it('names the thread of a thread reply', async () => {
+    const s = historyServer();
+    s.pages.set(
+      'b:t0',
+      page(
+        [
+          encrypted('$reply', 5, {
+            'm.relates_to': { rel_type: 'm.thread', event_id: '$root' },
+          }),
+        ],
+        't1',
+      ),
+    );
+
+    const [record] = (await read(s)).records;
+
+    expect(record.threadRootId).toBe('$root');
+  });
+
+  it('marks a message sent in the clear into an encrypted room', async () => {
+    const s = historyServer();
+    s.room.currentState.setStateEvents([
+      new MatrixEvent({
+        event_id: '$enc',
+        room_id: ROOM,
+        type: 'm.room.encryption',
+        state_key: '',
+        sender: ALICE,
+        origin_server_ts: 1,
+        content: { algorithm: 'm.megolm.v1.aes-sha2' },
+      }),
+    ]);
+    s.pages.set(
+      'b:t0',
+      page([text('$plain', 5), encrypted('$sealed', 4)], 't1'),
+    );
+
+    const shields = (await read(s)).records.map((r) => r.shield);
+
+    expect(shields).toEqual([UNENCRYPTED_SHIELD, null]);
   });
 });

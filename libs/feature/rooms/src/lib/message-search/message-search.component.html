@@ -78,35 +78,19 @@
   </p>
 
   @if (scope() === 'room') {
-    @if (encrypted()) {
-      <trn-banner variant="neutral" data-testid="e2ee-note">
-        <trn-icon trnBannerIcon name="lock" />
-        Encrypted room — searching the {{ scanned() }} loaded
-        {{ scanned() === 1 ? 'message' : 'messages' }} only.
-        <span trnBannerActions>
-          <button
-            trnBtn
-            variant="secondary"
-            presentation="outline"
-            size="sm"
-            [disabled]="loadingHistory()"
-            (click)="loadOlderHistory()"
-            data-testid="load-older"
-          >
-            @if (loadingHistory()) {
-              <trn-spinner />
-            }
-            Load older messages
-          </button>
-        </span>
-      </trn-banner>
+    @if (older(); as scan) {
+      <trn-older-search-banner
+        [scan]="scan"
+        [loaded]="scanned()"
+        [room]="roomId()"
+        (start)="startOlderSearch()"
+        (stop)="stopOlderSearch()"
+      />
     } @else if (query().trim() && !server.error()) {
       @if (serverMode()) {
         @if (resultCount(); as count) {
-          <trn-banner variant="neutral">
-            <span data-testid="server-summary">
-              Showing {{ count }} from the full history.
-            </span>
+          <trn-banner variant="neutral" data-testid="server-summary">
+            Showing {{ count }} from the full history.
           </trn-banner>
         }
       } @else {
@@ -210,6 +194,21 @@
         [body]="empty.body"
       />
     }
+  }
+
+  @if (hasMore()) {
+    <div class="ms-more">
+      <button
+        trnBtn
+        variant="secondary"
+        presentation="ghost"
+        size="sm"
+        (click)="showMore()"
+        data-testid="show-more-results"
+      >
+        Show more
+      </button>
+    </div>
   }
 
   @if (serverMode() && serverNextBatch()) {

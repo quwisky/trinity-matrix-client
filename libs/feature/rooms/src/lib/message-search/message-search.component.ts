@@ -9,11 +9,13 @@ import {
   effect,
   inject,
   input,
+  linkedSignal,
   model,
   output,
   signal,
   untracked,
   viewChild,
+  viewChildren,
 } from '@angular/core';
 import type { MatrixLinkClick } from '../matrix-link/matrix-link.directive';
 import { MessageContextComponent } from '../message-context/message-context.component';
@@ -24,11 +26,11 @@ import {
   type LoadedMessageSearch,
   type MessageHit,
   type MessageSearchFilter,
+  type OlderMessageSearch,
   ConversationRuntime,
 } from '@trinity/data-access/timeline';
 import { RoomMembersService } from '@trinity/data-access/room-administration';
 import { initialOf, startOfNextLocalDay } from '@trinity/util/matrix';
-import { runWithBusy } from '@trinity/util/ui';
 import { BannerComponent } from '@trinity/components/generic-content';
 import { AvatarComponent } from '@trinity/components/generic-content';
 import { TrnButton } from '@trinity/components/controls';
@@ -43,6 +45,7 @@ import {
   type ResultGroup,
 } from './result-days';
 import { ServerSearch } from './server-search';
+import { OlderSearchBannerComponent } from './older-search-banner.component';
 import {
   SearchSenderPickerComponent,
   type SenderFilter,
@@ -58,6 +61,8 @@ interface HighlightPart {
 const ALL_ROOMS_DEBOUNCE_MS = 400;
 /** The count is announced once it holds this long, not once per keystroke. */
 const COUNT_ANNOUNCE_MS = 1_000;
+/** Rows rendered at first and added per "Show more": a scanned room can match thousands. */
+const RESULT_PAGE = 200;
 
 /**
  * In-room message search for the rooms shell's right-hand panel slot, scoped to the
@@ -68,8 +73,8 @@ const COUNT_ANNOUNCE_MS = 1_000;
  *  - Instant results come from the Conversation child's `searchLoaded`, over the
  *    already-loaded, *decrypted* timeline. Reading its `messages()` re-runs the search
  *    on decryption and scrollback.
- *  - An **encrypted** room has only that path: a lock banner states it covers the loaded
- *    messages only, with a "Load older messages" affordance to widen it.
+ *  - An **encrypted** room adds the Conversation child's `searchOlder`: a scan of older
+ *    history on this device, started, stopped and resumed from the room's lock banner.
  *  - An **unencrypted** room also gets "Search all messages", the homeserver full-text
  *    search over the whole history, paged via `next_batch`.
  *
@@ -95,6 +100,7 @@ const COUNT_ANNOUNCE_MS = 1_000;
     TrnButton,
     TrnInput,
     SearchSenderPickerComponent,
+    OlderSearchBannerComponent,
   ],
   templateUrl: './message-search.component.html',
   styleUrl: './message-search.component.scss',
@@ -112,6 +118,7 @@ export class MessageSearchComponent {
     viewChild<ElementRef<HTMLInputElement>>('queryField');
   private readonly senderChip =
     viewChild<ElementRef<HTMLButtonElement>>('senderChip');
+  private readonly rows = viewChildren<ElementRef<HTMLElement>>('row');
   private contextRow: HTMLElement | null = null;
   /** The unloaded hit shown in context; the results stay mounted, hidden, underneath. */
   protected readonly contextFor = signal<string | null>(null);
@@ -198,6 +205,8 @@ export class MessageSearchComponent {
   readonly selected = output<string>();
   /** A result from another room: the host opens that room at the message. */
   readonly selectedElsewhere = output<{ roomId: string; eventId: string }>();
+  /** A reply in a thread: the host opens the thread at it. */
+  readonly selectedThread = output<{ rootEventId: string; eventId: string }>();
   readonly dismissed = output<void>();
   /** A `matrix.to` permalink or mention clicked in the context view, for the page to route. */
   readonly matrixLink = output<MatrixLinkClick>();
@@ -229,8 +238,6 @@ export class MessageSearchComponent {
   readonly serverNextBatch = this.server.nextBatch;
   readonly serverCount = this.server.count;
   readonly searching = this.server.searching;
-  readonly loadingHistory = signal(false);
-  private readonly historyError = signal<string | null>(null);
 
   /** The From picker is open under the chips. */
   protected readonly pickingSender = signal(false);
@@ -256,16 +263,57 @@ export class MessageSearchComponent {
   );
   readonly scanned = computed(() => this.loaded().scanned);
 
+  /** The scan of older history on this device; only for an encrypted room's own search. */
+  protected readonly older = computed<OlderMessageSearch | null>(() =>
+    this.scope() === 'room' && this.encrypted()
+      ? this.search.searchOlder(this.query(), this.sender()?.id ?? null)
+      : null,
+  );
+
   readonly results = computed<readonly MessageHit[]>(() => {
     if (this.serverMode()) {
       return this.server.hits();
     }
-    return this.scope() === 'room' ? this.loaded().hits : [];
+    if (this.scope() !== 'room') {
+      return [];
+    }
+    const hits = this.loaded().hits;
+    const olderHits = this.older()?.hits ?? [];
+    if (!olderHits.length) {
+      return hits;
+    }
+    // The loaded copy wins: it carries the room's latest edits and decryption.
+    const ids = new Set(hits.map((hit) => hit.eventId));
+    return [...hits, ...olderHits.filter((hit) => !ids.has(hit.eventId))];
+  });
+
+  /** More may come: the scan has not read the whole room. */
+  private readonly olderUnfinished = computed(() => {
+    const state = this.older()?.state;
+    return state === 'scanning' || state === 'stopped' || state === 'failed';
   });
 
   /** Searching with nothing to show yet: the panel shows its skeleton rows. */
   protected readonly loading = computed(
     () => (this.searching() || this.pending()) && !this.results().length,
+  );
+
+  /** How many results are rendered; a new search starts again from one page. */
+  private readonly shownCount = linkedSignal(() => {
+    this.query();
+    this.sender();
+    this.scope();
+    this.roomId();
+    return RESULT_PAGE;
+  });
+
+  /** The newest {@link shownCount} results, the ones rendered. */
+  private readonly shown = computed(() =>
+    [...this.results()].sort((a, b) => b.ts - a.ts).slice(0, this.shownCount()),
+  );
+
+  protected readonly hasMore = computed(
+    () => this.results().length > this.shownCount(),
   );
 
   /** "7 results" in the header, once there is a query and an answer for it. */
@@ -277,7 +325,7 @@ export class MessageSearchComponent {
     const morePages = this.serverMode() && !!this.serverNextBatch();
     // The homeserver counts before it filters senders, so with "From:" set its count says
     // nothing: show what has loaded, and a "+" while pages remain.
-    if (morePages && this.sender()) {
+    if ((morePages && this.sender()) || this.olderUnfinished()) {
       // Nothing kept yet is not "0+": the empty state says to load more instead.
       return loaded ? `${loaded}+ results` : '';
     }
@@ -291,7 +339,7 @@ export class MessageSearchComponent {
 
   /** The results by when they were sent: today, yesterday, the last week, then by month. */
   protected readonly groups = computed<readonly ResultGroup<MessageHit>[]>(() =>
-    groupResultsByDay(this.results(), this.now(), (ts, withYear) =>
+    groupResultsByDay(this.shown(), this.now(), (ts, withYear) =>
       this.fmt.month(ts, withYear),
     ),
   );
@@ -315,6 +363,13 @@ export class MessageSearchComponent {
     }
     if (this.scope() === 'all-rooms' && !this.serverMode()) {
       return null;
+    }
+    const scan = this.older()?.state;
+    if (scan === 'scanning' || scan === 'stopped' || scan === 'failed') {
+      return {
+        title: 'No matches yet',
+        body: 'None of the messages searched so far match.',
+      };
     }
     if (this.serverMode() && this.serverNextBatch()) {
       return {
@@ -343,18 +398,32 @@ export class MessageSearchComponent {
     this.server.more();
   }
 
-  loadOlderHistory(): void {
-    runWithBusy(this.search.loadOlder(), {
-      busy: this.loadingHistory,
-      error: this.historyError,
-      destroyRef: this.destroyRef,
-    }).subscribe();
+  /** Renders the next page of results and moves focus to the first of them. */
+  showMore(): void {
+    const first = this.shownCount();
+    this.shownCount.set(first + RESULT_PAGE);
+    afterNextRender(() => this.rows()[first]?.nativeElement.focus(), {
+      injector: this.injector,
+    });
+  }
+
+  startOlderSearch(): void {
+    this.search.startOlderSearch();
+  }
+
+  stopOlderSearch(): void {
+    this.search.stopOlderSearch();
   }
 
   select(hit: MessageHit, row?: HTMLElement): void {
     this.selectedId.set(hit.eventId);
     if (hit.roomId !== this.roomId()) {
       this.selectedElsewhere.emit({ roomId: hit.roomId, eventId: hit.eventId });
+    } else if (hit.threadRootId) {
+      this.selectedThread.emit({
+        rootEventId: hit.threadRootId,
+        eventId: hit.eventId,
+      });
     } else if (this.timeline.rawEvent(hit.roomId, hit.eventId)) {
       this.selected.emit(hit.eventId);
     } else {

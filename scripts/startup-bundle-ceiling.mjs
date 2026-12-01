@@ -2,11 +2,14 @@
 import { readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 
-// Measured 2026-11-30 on the native key-store start checks branch: 2,420,284 bytes in 33 files,
-// rounded up to the next 10 kB. The native key-store start checks and their recovery routes
-// (retry for a store that cannot be opened now, sign-in for one another build made, the cleanup
-// report for a store not deleted) are part of startup. Lower it when a reduction lands; raise it
-// only in the pull request that grows the closure, with the reason.
+// Measured 2026-12-01 with both changes below on main: 2,425,680 bytes in 35 files, rounded up
+// to the next 10 kB. Two changes raised it from 2,420,000. The search-memory setting, read from
+// the settings list built at startup, its clear-on-lock hook, and the wiring for searching
+// older messages (the conversation search's helper, the banner, and the loaders that fetch the
+// scan and its store on demand). And the native key-store start checks with their recovery
+// routes (retry for a store that cannot be opened now, sign-in for one another build made, the
+// cleanup report for a store not deleted). Lower it when a reduction lands; raise it only in
+// the pull request that grows the closure, with the reason.
 export const CEILING_BYTES = 2_430_000;
 
 const SCRIPT_TAG = /<script\b[^>]*\bsrc=["']([^"']+\.js)["']/g;

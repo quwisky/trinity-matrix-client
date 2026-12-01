@@ -139,6 +139,7 @@ async function build(
   const loadingOlderThread = signal(state.loadingOlder ?? false);
   /** The thread's oldest raw event, hidden ones included; null before any has loaded. */
   const oldestThreadEvent = signal<string | null>(null);
+  const threadRootState = signal<'ready' | 'loading' | 'unavailable'>('ready');
   const openThread = vi.fn();
   const closeThread = vi.fn();
   const paginateOpenThread = vi.fn().mockReturnValue(of(void 0));
@@ -224,6 +225,7 @@ async function build(
                   canLoadOlder: canPaginateThread.asReadonly(),
                   loadingOlder: loadingOlderThread.asReadonly(),
                   oldestEventId: oldestThreadEvent.asReadonly(),
+                  rootState: threadRootState.asReadonly(),
                   media: { send: sendMediaToThread },
                   loadOlder: vi.fn(() => {
                     paginateOpenThread();
@@ -318,6 +320,7 @@ async function build(
     canPaginateThread,
     loadingOlderThread,
     oldestThreadEvent,
+    threadRootState,
     openThread,
     closeThread,
     paginateOpenThread,
@@ -933,6 +936,33 @@ describe('ThreadViewComponent', () => {
     fixture.detectChanges();
     expect(loadingState()).toBeNull();
     expect(openThread).toHaveBeenCalledWith('!r:hs', '$cold');
+  });
+
+  it('shows its loading state while the thread fetches a root the room has not loaded', async () => {
+    const { fixture, container, threadRootState } = await build();
+    threadRootState.set('loading');
+    fixture.detectChanges();
+
+    const loadingState = () =>
+      container.querySelector('[data-testid="side-panel-loading"]');
+    expect(loadingState()?.getAttribute('aria-label')).toBe('Loading thread');
+    expect(container.textContent).not.toContain('No replies yet');
+
+    threadRootState.set('ready');
+    fixture.detectChanges();
+    expect(loadingState()).toBeNull();
+  });
+
+  it('says it could not load, and closes, when the root is unavailable', async () => {
+    const { fixture, threadRootState, dismissals } = await build();
+    const failed = vi.fn();
+    fixture.componentInstance.revealFailed.subscribe(failed);
+
+    threadRootState.set('unavailable');
+    fixture.detectChanges();
+
+    expect(failed).toHaveBeenCalledTimes(1);
+    expect(dismissals()).toBe(1);
   });
 
   it('keeps a reply typed while the thread loads, sending nothing until it has', async () => {

@@ -6,11 +6,11 @@
   closeLabel="Close thread"
   [focusClose]="true"
   [scroll]="false"
-  [loading]="loading()"
+  [loading]="pending()"
   loadingLabel="Loading thread"
   (closed)="close()"
 >
-  @if (!loading()) {
+  @if (!pending()) {
     <trn-message-list
       [messages]="messages()"
       [loadingOlder]="loadingOlder()"
@@ -76,7 +76,7 @@
       [members]="members()"
       [richActions]="false"
       [postUnavailableReason]="postUnavailableReason()"
-      [sendBlocked]="loading()"
+      [sendBlocked]="pending()"
       [editing]="editingId() !== null"
       [editTargetId]="editingId()"
       [draft]="editingDraft()"
