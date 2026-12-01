@@ -49,7 +49,11 @@ export type ConversationTimeline = Pick<
 
 export type ConversationSearch = Pick<
   ConversationSearchController,
-  'searchLoaded' | 'searchServer' | 'loadOlder'
+  | 'searchLoaded'
+  | 'searchServer'
+  | 'searchOlder'
+  | 'startOlderSearch'
+  | 'stopOlderSearch'
 >;
 
 export interface ConversationResources {

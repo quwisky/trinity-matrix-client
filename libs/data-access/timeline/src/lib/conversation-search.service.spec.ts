@@ -7,13 +7,17 @@ import {
   type Room,
 } from 'matrix-js-sdk';
 import { computed } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
+import { TestBed } from '@angular/core/testing';
+import { PREFERENCE_STORAGE_ADAPTER } from '@trinity/runtime/preferences';
+import { firstValueFrom, of } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConversationSearchController } from './conversation-search.service';
-import { scrollbackLive } from './live-scrollback';
 
-// Paging itself is covered against the real SDK in live-scrollback.spec.
-vi.mock('./live-scrollback', () => ({ scrollbackLive: vi.fn() }));
+// The older-message search has its own spec; these keep its loaders out of the way.
+vi.mock('./load-history-scan', () => ({ loadHistoryScan: vi.fn() }));
+vi.mock('./load-scanned-history-store', () => ({
+  loadScannedHistoryStore: vi.fn(),
+}));
 
 function message(over: {
   id: string;
@@ -81,7 +85,21 @@ describe('ConversationSearchController', () => {
     vi.clearAllMocks();
     isEncryptionEnabledInRoom.mockResolvedValue(false);
     getCrypto.mockReturnValue({ isEncryptionEnabledInRoom });
-    service = new ConversationSearchController();
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: PREFERENCE_STORAGE_ADAPTER,
+          useValue: {
+            read: () => of({ kind: 'missing' }),
+            write: () => of({ kind: 'completed' }),
+          },
+        },
+      ],
+    });
+    service = TestBed.runInInjectionContext(
+      () => new ConversationSearchController(),
+    );
     service.attach({ accountId: '@me:hs', roomId: '!r:hs' }, {
       getRoom,
       search,
@@ -390,21 +408,6 @@ describe('ConversationSearchController', () => {
     ).toBe(SearchOrderBy.Recent);
     expect(result.nextBatch).toBe('next');
     expect(result.hits[0]?.senderName).toBe('Bob');
-  });
-
-  it('loads older history through a cold scrollback action', async () => {
-    const target = room({ events: [message({ id: '$1', body: 'one' })] });
-    getRoom.mockReturnValue(target);
-    vi.mocked(scrollbackLive).mockResolvedValue();
-
-    const loaded = service.loadOlder(20);
-    expect(scrollbackLive).not.toHaveBeenCalled();
-    await expect(firstValueFrom(loaded)).resolves.toBe(1);
-    expect(scrollbackLive).toHaveBeenCalledWith(
-      expect.objectContaining({ getRoom }),
-      target,
-      20,
-    );
   });
 
   it('fails closed after its exact Conversation handle retires', async () => {

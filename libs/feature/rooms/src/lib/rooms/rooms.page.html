@@ -408,6 +408,9 @@
                     [roomId]="room.id"
                     [(query)]="searchQuery"
                     (selected)="messageActions.onPanelJump($event)"
+                    (selectedThread)="
+                      messageActions.onSearchHitInThread($event)
+                    "
                     (selectedElsewhere)="
                       messageActions.onSearchHitElsewhere($event)
                     "

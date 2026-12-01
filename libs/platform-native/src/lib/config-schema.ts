@@ -96,6 +96,14 @@ export const CONFIG_KEY_LEDGER: readonly ConfigKeyRecord[] = [
       'The expression panel tab this device used last. It records how one device was ' +
       'used, not a setting, so another device must not inherit it.',
   },
+  {
+    disposition: 'excluded',
+    key: 'trinity.privacy.search-memory',
+    owner: 'data-access/timeline',
+    reason:
+      'How long this device keeps decrypted search text in memory. A device-local ' +
+      'privacy choice: an imported config must not lengthen it on another device.',
+  },
 
   // — read-only Appearance predecessor keys —
   {

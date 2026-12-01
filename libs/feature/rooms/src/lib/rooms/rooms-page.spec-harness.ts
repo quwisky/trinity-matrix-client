@@ -303,7 +303,15 @@ export const SHARED_MOCKS: Provider[] = [
           serverAvailable: true,
         })),
         searchServer: vi.fn(() => of({ hits: [], count: 0, nextBatch: null })),
-        loadOlder: vi.fn(() => of(0)),
+        searchOlder: vi.fn(() => ({
+          state: 'idle' as const,
+          reachedTs: null,
+          scanned: 0,
+          unreadable: 0,
+          hits: [],
+        })),
+        startOlderSearch: vi.fn(),
+        stopOlderSearch: vi.fn(),
       };
       const focused = signal<ConversationHandle | null>(null);
       const summaries = signal({});

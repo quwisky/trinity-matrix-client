@@ -222,6 +222,15 @@ export class MessageActionsService {
       });
   }
 
+  /** Open the thread a search result replied in, at that reply. */
+  onSearchHitInThread(hit: { rootEventId: string; eventId: string }): void {
+    this.roomSurfaces.transition({
+      kind: 'open-thread',
+      rootEventId: hit.rootEventId,
+      revealEventId: hit.eventId,
+    });
+  }
+
   /** Open the room an all-rooms search result came from, at that message. */
   onSearchHitElsewhere(hit: { roomId: string; eventId: string }): void {
     this.routing.openLinkedRoom(hit.roomId, hit.eventId, 'global-search');

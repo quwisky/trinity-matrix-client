@@ -13,15 +13,7 @@ import {
   signal,
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import {
-  EventTimeline,
-  MatrixEvent,
-  MatrixEventEvent,
-  Room,
-  createClient,
-  type IRoomEvent,
-  type MatrixClient,
-} from 'matrix-js-sdk';
+import { MatrixEventEvent, type IRoomEvent } from 'matrix-js-sdk';
 import { firstValueFrom, lastValueFrom, toArray } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
@@ -33,116 +25,26 @@ import {
 } from './conversation-runtime.service';
 import { projectMessage } from './project-message';
 import {
+  ALICE,
+  ME,
+  ROOM,
+  encrypted,
+  held,
+  historyServer,
+  json,
+  lock,
+  refusal,
+  settle,
+  text,
+} from './history.spec-harness';
+import {
   ConversationContextController,
   type ContextOutcome,
 } from './conversation-context.controller';
 
-const ME = '@me:hs';
-const ALICE = '@alice:hs';
-const ROOM = '!r:hs';
-
-type Crypto = Parameters<MatrixEvent['attemptDecryption']>[0];
-
-function encrypted(id: string, ts: number, sender = ALICE): IRoomEvent {
-  return {
-    event_id: id,
-    room_id: ROOM,
-    type: 'm.room.encrypted',
-    sender,
-    origin_server_ts: ts,
-    content: { algorithm: 'm.megolm.v1.aes-sha2', ciphertext: 'opaque' },
-    unsigned: {},
-  };
-}
-
-function text(id: string, ts: number, sender = ALICE): IRoomEvent {
-  return {
-    ...encrypted(id, ts, sender),
-    type: 'm.room.message',
-    content: { msgtype: 'm.text', body: `plain ${id}` },
-  };
-}
-
-function json(body: unknown, status = 200): Promise<Response> {
-  return Promise.resolve(
-    new Response(JSON.stringify(body), {
-      status,
-      headers: { 'Content-Type': 'application/json' },
-    }),
-  );
-}
-
-const refusal = (status: number, errcode: string) => () =>
-  json({ errcode, error: 'refused' }, status);
-
-/** A response the test answers later. */
-function held(): {
-  answer: () => Promise<Response>;
-  send: (body: unknown) => void;
-} {
-  let send!: (body: unknown) => void;
-  const pending = new Promise<unknown>((resolve) => (send = resolve));
-  return { answer: () => pending.then((body) => json(body)), send };
-}
-
 function setup() {
-  /** Event ids this device has no key for, until a test hands one over. */
-  const locked = new Set<string>();
-  const crypto = {
-    decryptEvent: async (event: MatrixEvent) => {
-      if (locked.has(event.getId() ?? '')) throw new Error('no key');
-      return {
-        clearEvent: {
-          type: 'm.room.message',
-          content: { msgtype: 'm.text', body: `secret ${event.getId()}` },
-        },
-      };
-    },
-  } as unknown as Crypto;
-  /** `/context` answers by event id; `/messages` by `<dir>:<from>`. */
-  const contexts = new Map<string, () => Promise<Response>>();
-  const pages = new Map<string, () => Promise<Response>>();
-  const requests: string[] = [];
-  const client: MatrixClient = createClient({
-    baseUrl: 'https://hs',
-    userId: ME,
-    fetchFn: (input) => {
-      const url = new URL(String(input));
-      const context = /\/context\/([^/]+)$/.exec(url.pathname);
-      const route = context
-        ? contexts.get(decodeURIComponent(context[1]))
-        : url.pathname.endsWith('/messages')
-          ? pages.get(
-              `${url.searchParams.get('dir')}:${url.searchParams.get('from')}`,
-            )
-          : undefined;
-      requests.push(url.pathname + url.search);
-      return route ? route() : refusal(404, 'M_UNRECOGNIZED')();
-    },
-  });
-  /** Every event the client was asked to decrypt, by id, so a test can retry one. */
-  const mapped = new Map<string, MatrixEvent>();
-  // As the SDK does with a crypto backend: the mapper starts decryption, later calls share it.
-  vi.spyOn(client, 'decryptEventIfNeeded').mockImplementation((event) => {
-    mapped.set(event.getId() ?? '', event);
-    if (event.shouldAttemptDecryption()) void event.attemptDecryption(crypto);
-    return event.getDecryptionPromise() ?? Promise.resolve();
-  });
-  const room = new Room(ROOM, client, ME);
-  room
-    .getLiveTimeline()
-    .getState(EventTimeline.FORWARDS)
-    ?.setStateEvents([
-      new MatrixEvent({
-        event_id: '$alice-joined',
-        room_id: ROOM,
-        type: 'm.room.member',
-        state_key: ALICE,
-        sender: ALICE,
-        content: { membership: 'join', displayname: 'Alice' },
-      }),
-    ]);
-  client.store.storeRoom(room);
+  const server = historyServer();
+  const { client } = server;
   const handle = (roomId: string, accountId = ME) =>
     ({ key: { accountId, roomId } }) as ConversationHandle;
   const focused = signal<ConversationHandle | null>(handle(ROOM));
@@ -178,19 +80,12 @@ function setup() {
     () => new ConversationContextController(),
   );
   return {
+    ...server,
     view,
     handle,
     focused,
     signedIn,
     showMembership,
-    client,
-    room,
-    crypto,
-    locked,
-    contexts,
-    pages,
-    requests,
-    mapped,
     controller,
   };
 }
@@ -217,13 +112,6 @@ function serveTarget(
 const ids = (s: Setup) => s.controller.messages().map((m) => m.id);
 const open = (s: Setup, eventId = '$target'): Promise<ContextOutcome> =>
   firstValueFrom(s.controller.open(eventId));
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
-
-/** Withholds the key for `eventId`; the SDK warns about each failure it then meets. */
-function lock(s: Setup, eventId: string): void {
-  vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-  s.locked.add(eventId);
-}
 
 afterEach(() => {
   vi.restoreAllMocks();

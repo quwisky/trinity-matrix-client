@@ -149,6 +149,9 @@ export function createConversationThreadChildren(
         oldestEventId: computed(() =>
           available() ? options.projection.oldestThreadEventId() : null,
         ),
+        rootState: computed(() =>
+          available() ? options.projection.threadRootState() : 'ready',
+        ),
         media: Object.freeze({
           send: (
             media: StagedMediaReference,

@@ -138,6 +138,20 @@ export class ThreadViewComponent implements OnDestroy {
     );
   });
 
+  /** Its root is loading, as the page says or while the thread fetches a root the room lacks. */
+  protected readonly pending = computed(
+    () => this.loading() || this.openedThread()?.rootState() === 'loading',
+  );
+
+  // A root the server won't give leaves nothing to show: say so and close, as a link does.
+  private readonly rootUnavailable = effect(() => {
+    if (this.openedThread()?.rootState() !== 'unavailable') return;
+    untracked(() => {
+      this.revealFailed.emit();
+      this.dismissed.emit();
+    });
+  });
+
   /** The thread's messages, root first, then replies. */
   readonly messages = computed(() => this.openedThread()?.messages() ?? []);
 

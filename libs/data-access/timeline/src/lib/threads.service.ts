@@ -9,7 +9,7 @@ import {
 import {
   Direction,
   EventType,
-  MatrixEvent,
+  type MatrixEvent,
   MatrixEventEvent,
   RoomEvent,
   RoomStateEvent,
@@ -62,7 +62,7 @@ import type { MessageShield, MessageView } from './message-presentation';
 import type { ConversationKey } from './conversation-messages';
 import { CONVERSATION_MESSAGE_ADAPTER } from './conversation-message-adapter.service';
 import { CONVERSATION_ATTENTION } from './conversation-attention.port';
-import type { ThreadSummary } from './conversation-threads';
+import type { ThreadRootState, ThreadSummary } from './conversation-threads';
 import { DraftStoreService } from '@trinity/platform-native';
 import { threadDraftKey } from './conversation-draft-key';
 import { sendEdit } from './edit-echo';
@@ -142,6 +142,10 @@ export class ThreadsService {
   /** The root event id of the currently opened thread, or null. */
   readonly openThreadRootId = this._openThreadRootId.asReadonly();
 
+  private readonly _threadRootState = signal<ThreadRootState>('ready');
+  /** Whether the opened thread's root, absent from the room, is still being fetched or failed. */
+  readonly threadRootState = this._threadRootState.asReadonly();
+
   private readonly _loadingOlderThread = signal(false);
   /** Whether an older-replies page is currently loading in the opened thread. */
   readonly loadingOlderThread = this._loadingOlderThread.asReadonly();
@@ -162,6 +166,7 @@ export class ThreadsService {
   // arriving while the thread is open mark read without re-sending on every refresh.
   private lastReadEventId: string | null = null;
   private threadReceiptSubscription: Subscription | null = null;
+  private threadRootLoad: Subscription | null = null;
   // The window regained focus with a thread open: send the receipt held back meanwhile.
   private readonly onThreadFocus = (): void => this.markThreadRead();
   private stopThreadFocusListener: (() => void) | null = null;
@@ -449,6 +454,18 @@ export class ThreadsService {
     const thread = room.getThread(rootEventId);
     if (thread) {
       this.attachThread(thread);
+    } else if (!room.findEventById(rootEventId)) {
+      // A thread the room never loaded (a search hit far back): the SDK Thread made from its
+      // fetched root pages in its own replies, and `ThreadEvent.New` attaches it.
+      this._threadRootState.set('loading');
+      this.threadRootLoad = this.findOrCreateThread(
+        client,
+        room,
+        rootEventId,
+      ).subscribe({
+        next: () => this._threadRootState.set('ready'),
+        error: () => this._threadRootState.set('unavailable'),
+      });
     }
     // New replies and reply-count changes arrive on the thread; the local echo's send-status
     // transitions arrive at the room level, so listen there too.
@@ -504,6 +521,9 @@ export class ThreadsService {
     this.threadRoomId = null;
     this.threadReceiptSubscription?.unsubscribe();
     this.threadReceiptSubscription = null;
+    this.threadRootLoad?.unsubscribe();
+    this.threadRootLoad = null;
+    this._threadRootState.set('ready');
     this.stopThreadFocusListener?.();
     this.stopThreadFocusListener = null;
     this.lastReadEventId = null;
@@ -652,7 +672,14 @@ export class ThreadsService {
     return from(client.fetchRoomEvent(room.roomId, rootEventId)).pipe(
       map((raw) =>
         this.summariesRoom === room
-          ? room.createThread(rootEventId, new MatrixEvent(raw), [], false)
+          ? room.createThread(
+              rootEventId,
+              // The default mapper, not `preventReEmit`: the root joins the room's thread, whose
+              // views need its decryption re-emitted.
+              client.getEventMapper()(raw),
+              [],
+              false,
+            )
           : null,
       ),
     );

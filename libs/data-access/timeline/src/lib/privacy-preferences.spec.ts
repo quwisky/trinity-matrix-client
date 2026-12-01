@@ -55,6 +55,13 @@ describe('privacy preference descriptors', () => {
         }),
       }),
       expect.objectContaining({
+        id: 'conversations.privacy.search-memory',
+        section: 'privacy',
+        order: 35,
+        export: 'excluded',
+        editor: expect.objectContaining({ kind: 'select' }),
+      }),
+      expect.objectContaining({
         id: 'conversations.privacy.save-captures-to-gallery',
         owner: 'conversations',
         section: 'privacy-capture',
@@ -98,6 +105,7 @@ describe('privacy preference descriptors', () => {
       'trinity.privacy.send-read-receipts',
       'trinity.privacy.link-previews',
       'trinity.privacy.link-previews-encrypted',
+      'trinity.privacy.search-memory',
       'trinity.privacy.save-captures-to-gallery',
       'trinity.privacy.keep-photo-metadata',
     ]);

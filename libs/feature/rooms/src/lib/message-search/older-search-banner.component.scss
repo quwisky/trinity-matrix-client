@@ -1,0 +1,9 @@
+@layer components {
+  // Focus lands here when the scan ends under the keyboard; it is not a control, so
+  // the global ring leaves it out.
+  .older-search-status:focus-visible {
+    outline: var(--trinity-focus-ring-width) solid var(--trinity-focus-ring);
+    outline-offset: var(--trinity-focus-ring-offset);
+    border-radius: var(--trinity-radius-sm);
+  }
+}

@@ -655,6 +655,19 @@ describe('MessageActionsService', () => {
       });
     });
 
+    it('opens a search hit in its thread, at the reply', () => {
+      const { actions, openRoom, surfaces } = build();
+      openRoom('!r:hs');
+
+      actions.onSearchHitInThread({ rootEventId: '$root', eventId: '$reply' });
+
+      expect(surfaces.renderedSurface()).toEqual({
+        kind: 'thread',
+        rootEventId: '$root',
+        revealEventId: '$reply',
+      });
+    });
+
     it('does nothing when no room is open', () => {
       const { actions, surfaces } = build();
 

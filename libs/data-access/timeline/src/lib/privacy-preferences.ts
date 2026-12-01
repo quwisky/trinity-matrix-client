@@ -5,6 +5,7 @@ import {
   type PreferenceValue,
 } from '@trinity/runtime/preferences';
 import { booleanMigration, validateBoolean } from './boolean-preference';
+import { SEARCH_MEMORY_PREFERENCE } from './search-memory.preference';
 
 export const SEND_READ_RECEIPTS_PREFERENCE = definePreference({
   id: 'conversations.privacy.send-read-receipts',
@@ -147,6 +148,7 @@ export const PRIVACY_PREFERENCE_DESCRIPTORS: readonly PreferenceDescriptor<Prefe
     SEND_READ_RECEIPTS_PREFERENCE,
     LINK_PREVIEWS_PREFERENCE,
     ENCRYPTED_LINK_PREVIEWS_PREFERENCE,
+    SEARCH_MEMORY_PREFERENCE,
     SAVE_CAPTURES_TO_GALLERY_PREFERENCE,
     KEEP_PHOTO_METADATA_PREFERENCE,
   ];
@@ -157,6 +159,7 @@ export const CONVERSATION_PRIVACY_PREFERENCES = {
   linkPreviewsInEncrypted: ENCRYPTED_LINK_PREVIEWS_PREFERENCE,
   saveCapturesToGallery: SAVE_CAPTURES_TO_GALLERY_PREFERENCE,
   keepPhotoMetadata: KEEP_PHOTO_METADATA_PREFERENCE,
+  searchMemory: SEARCH_MEMORY_PREFERENCE,
 } as const;
 
 /** Contributes Conversations-owned privacy policy to the application catalog. */

@@ -1,0 +1,33 @@
+<trn-banner variant="neutral" data-testid="e2ee-note">
+  <trn-icon trnBannerIcon name="lock" />
+  @if (idleLine(); as line) {
+    <span class="block" data-testid="older-search-idle">{{ line }}</span>
+  }
+  <span
+    #statusLine
+    class="older-search-status block"
+    role="status"
+    tabindex="-1"
+    data-testid="older-search-status"
+    >{{ status() }}</span
+  >
+  @if (unreadableLine(); as line) {
+    <span class="block" data-testid="older-search-unreadable">{{ line }}</span>
+  }
+  @if (action(); as label) {
+    <span trnBannerActions>
+      <button
+        #actionButton
+        trnBtn
+        type="button"
+        variant="secondary"
+        presentation="outline"
+        size="sm"
+        data-testid="older-search-action"
+        (click)="act()"
+      >
+        {{ label }}
+      </button>
+    </span>
+  }
+</trn-banner>
