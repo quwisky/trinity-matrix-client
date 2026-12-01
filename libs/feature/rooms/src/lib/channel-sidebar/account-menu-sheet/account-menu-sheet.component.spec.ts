@@ -1,7 +1,7 @@
 import { computed, signal } from '@angular/core';
 import { of } from 'rxjs';
 import { SelectedRoomLibraryService } from '@trinity/data-access/room-library';
-import { render, screen } from '@trinity/testing';
+import { fireEvent, render, screen } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
 import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 import { TrnDialogRef } from '@trinity/components/overlay';
@@ -23,12 +23,12 @@ describe('AccountMenuSheetComponent', () => {
 
   function renderSheet({
     lockOn = false,
-    accounts = ACCOUNTS,
+    accounts = signal(ACCOUNTS),
     restoring = signal(false),
   } = {}) {
     return render(AccountMenuSheetComponent, {
       inputs: {
-        accounts: signal(accounts),
+        accounts,
         activeUserId: signal('@alice:hs'),
         reauthAccounts: signal<readonly string[]>(['@carl:hs']),
         accountsRestoring: restoring,
@@ -140,8 +140,47 @@ describe('AccountMenuSheetComponent', () => {
     expect(close.mock.calls[0][0]).toBeUndefined();
   });
 
+  it('takes Escape on Accounts in view as Back, not as closing the sheet', async () => {
+    const { fixture } = await renderSheet();
+    byTestId('show-accounts')!.click();
+    await fixture.whenStable();
+
+    const escape = fireEvent.keyDown(byTestId('show-account-@bob:hs')!, {
+      key: 'Escape',
+    });
+    await fixture.whenStable();
+
+    expect(escape).toBe(false);
+    expect(byTestId('account-picker')).toBeNull();
+    expect(document.activeElement).toBe(byTestId('show-accounts'));
+  });
+
+  it('leaves Escape on the menu to the dialog, which closes the sheet', async () => {
+    await renderSheet();
+    expect(fireEvent.keyDown(byTestId('add-account')!, { key: 'Escape' })).toBe(
+      true,
+    );
+  });
+
+  it('returns to the menu, keeping focus inside, when Accounts in view runs out of choices', async () => {
+    const accounts = signal(ACCOUNTS);
+    const { fixture } = await renderSheet({ accounts });
+    byTestId('show-accounts')!.click();
+    await fixture.whenStable();
+
+    accounts.set(ACCOUNTS.slice(0, 1));
+    await fixture.whenStable();
+
+    expect(byTestId('account-picker')).toBeNull();
+    expect(
+      document
+        .querySelector('[data-testid="account-menu-sheet"]')!
+        .contains(document.activeElement),
+    ).toBe(true);
+  });
+
   it('hides Accounts in view with a single account', async () => {
-    await renderSheet({ accounts: ACCOUNTS.slice(0, 1) });
+    await renderSheet({ accounts: signal(ACCOUNTS.slice(0, 1)) });
     expect(byTestId('show-accounts')).toBeNull();
   });
 

@@ -4,6 +4,7 @@ import {
   ElementRef,
   Injector,
   afterNextRender,
+  effect,
   inject,
   input,
   signal,
@@ -55,6 +56,7 @@ export type AccountMenuChoice =
     TrnInsetRow,
   ],
   templateUrl: './account-menu-sheet.component.html',
+  host: { '(keydown.escape)': 'onEscape($event)' },
 })
 export class AccountMenuSheetComponent {
   private readonly ref = inject<TrnDialogRef<AccountMenuChoice>>(TrnDialogRef);
@@ -73,6 +75,15 @@ export class AccountMenuSheetComponent {
   readonly reauthAccounts = input.required<Signal<readonly string[]>>();
   readonly accountsRestoring = input.required<Signal<boolean>>();
 
+  constructor() {
+    // A soft logout can leave one account, which the page cannot change, so step back.
+    effect(() => {
+      if (this.view() === 'accounts' && this.accounts()().length < 2) {
+        this.show('menu');
+      }
+    });
+  }
+
   protected choose(choice: AccountMenuChoice): void {
     this.ref.close(choice);
   }
@@ -85,8 +96,28 @@ export class AccountMenuSheetComponent {
         ? '[data-testid="account-picker"] [data-autofocus]'
         : '[data-testid="show-accounts"]';
     afterNextRender(
-      () => this.host.nativeElement.querySelector<HTMLElement>(target)?.focus(),
+      () => {
+        const host = this.host.nativeElement;
+        (
+          host.querySelector<HTMLElement>(target) ??
+          host.querySelector<HTMLElement>('button:not([disabled])')
+        )?.focus();
+      },
       { injector: this.injector },
     );
+  }
+
+  /** As in settings: Escape on the second page goes Back; on the menu the dialog closes. */
+  protected onEscape(event: Event): void {
+    if (
+      event.defaultPrevented ||
+      (event.target as Element | null)?.closest?.('[aria-expanded="true"]') ||
+      this.view() !== 'accounts'
+    ) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    this.show('menu');
   }
 }

@@ -9,8 +9,8 @@ import { type IdentityProfile } from '@trinity/data-access/identity';
 import { initialOf } from '@trinity/util/matrix';
 
 /**
- * The avatar, name and Matrix ID of an account in an "Accounts in view" row. Shared by
- * the account-picker dialog and the user panel's submenu so both draw one account the same.
+ * The avatar, name and Matrix ID of an account row. Shared by the account sheet, its
+ * Accounts in view page and the user panel's submenu so all draw one account the same.
  */
 @Component({
   selector: 'trn-account-pick-label',

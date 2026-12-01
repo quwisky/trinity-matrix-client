@@ -671,13 +671,16 @@ test.describe('Multiple accounts', () => {
       await expect(picker).toHaveCount(0);
       await expect(page.getByTestId('user-menu-trigger')).toBeFocused();
 
-      // Reopening reflects the committed state, then Escape restores focus to the trigger too.
+      // Reopening reflects the committed state. Escape there goes Back, as in settings; a
+      // second Escape closes the sheet and restores focus to the trigger.
       await page.setViewportSize({ width: 390, height: 844 });
       await page.getByTestId('user-menu-trigger').click();
       await page.getByTestId('show-accounts').click();
       await expect(
         page.locator(`[data-testid^="show-account-@${userA}:"]`),
       ).toHaveAttribute('aria-checked', 'true');
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('show-accounts')).toBeFocused();
       await page.keyboard.press('Escape');
       await expect(page.getByTestId('user-menu-trigger')).toBeFocused();
 
