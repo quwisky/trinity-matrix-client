@@ -34,7 +34,9 @@ for reproducible invocation and check selection.
 The `initial` budget in `apps/trinity/project.json` caps what loads at startup (`main`, its
 static imports and the global stylesheet, raw bytes); the production build fails above its
 error limit. Defer the new code behind a dynamic import, or raise the limit in the same pull
-request with a stated reason. The build prints the current size as "Initial total".
+request with a stated reason. The build prints the current size as "Initial total". Release builds also
+bundle the release notes into startup (about 21 kB today, more as the list fills to its 20
+releases), which a pull-request build does not show; keep that much room under the limit.
 
 Do not mute a compiler category, widen a budget, or remove an assertion merely to
 obtain a quiet run. Warnings outside the boundaries below remain unclassified.
