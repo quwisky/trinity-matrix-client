@@ -291,12 +291,17 @@ export class LoginPage {
             const reusable = this.reauthAsNewDevice()
               ? of(null)
               : this.storage.reusableDeviceId(record).pipe(
-                  // A native store's key lives in the plugin's Keystore. Gone for good, the same
-                  // device would reopen the same store and fail again: a loop of sign-ins.
+                  // The same device would reopen the same store and fail again, a loop of
+                  // sign-ins, when another build's backend made it or its native key is gone.
                   switchMap((deviceId) =>
-                    deviceId !== null && record.cryptoBackend === 'native'
+                    deviceId !== null
                       ? nativeCryptoHost().then(async (host) =>
-                          (await host?.keyLost(record)) ? null : deviceId,
+                          (record.cryptoBackend === 'native') !==
+                            (host !== null) ||
+                          (record.cryptoBackend === 'native' &&
+                            (await host?.keyLost(record)))
+                            ? null
+                            : deviceId,
                         )
                       : of(deviceId),
                   ),
@@ -551,10 +556,11 @@ export class LoginPage {
       const error = accountEstablishmentError(outcome);
       if (error) {
         this.credentialsError.set(error);
-        // The key check kept the device, but its store proved the key gone: retry as a new one.
+        // The checks kept the device, but its store proved unusable: retry as a new one.
         if (
           outcome.kind === 'failed' &&
-          outcome.failure === 'crypto-store-key-lost' &&
+          (outcome.failure === 'crypto-store-key-lost' ||
+            outcome.failure === 'crypto-backend-mismatch') &&
           this.reauthDeviceId
         ) {
           this.reauthDeviceId = null;

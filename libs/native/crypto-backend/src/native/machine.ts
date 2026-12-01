@@ -255,6 +255,20 @@ const REPLAYABLE = new Set([
   'dropRehydratedDevice',
 ]);
 
+/**
+ * Waits before each new try of a call answered `StoreBusy`, which the crate returns after waiting
+ * 3 seconds for another process's lease and before it starts the call (`OpenMachine::enter` in
+ * native/crypto/src/machine.rs), so any call can be sent again.
+ */
+const STORE_BUSY_RETRY_MS = [100, 500, 1_000, 2_000, 5_000];
+
+/**
+ * A sync input that failed on these can only be dropped or held: matrix-js-sdk drops a rejected
+ * one, so the machine is lost instead. A `StoreError` may come after the input changed the
+ * machine's memory, so it is never sent again on the same machine.
+ */
+const STORE_FAILURES = new Set(['StoreBusy', 'StoreError']);
+
 /** Sessions remembered for a retry after lost events; the oldest go first past this many. */
 const UNDECRYPTABLE_LIMIT = 1000;
 
@@ -354,6 +368,11 @@ export class NativeOlmMachine {
   /** The `init` parameters for a reload, store key included, until the machine is closed or lost. */
   #store: Record<string, string> | undefined;
   #roomKeyRequestsEnabled: boolean;
+  /**
+   * The backup last set, which the crate keeps in memory only: the public key and version, `null`
+   * once disabled, `undefined` until either call succeeds.
+   */
+  #backup: { publicKeyBase64: string; version: string } | null | undefined;
   readonly #callbacks = new Map<string, Callback>();
   #recovery: Promise<void> | undefined;
   /** Calls waiting on `#recovery` that have not enqueued yet. */
@@ -409,10 +428,13 @@ export class NativeOlmMachine {
         this.#pollFailures = 0;
         this.#deliver(events);
       },
-      (reason, malformed) => {
+      (reason, malformed, code) => {
         this.#context.logger?.warn(reason);
         this.#context.onEventsDropped?.(undefined);
         if (malformed) this.#lose(reason);
+        // The crate dropped the machine: the call beside the poll reloads it, and the batches
+        // queued before that reload fail their polls the same way.
+        else if (code !== undefined && DROPPED.has(code)) this.#resync();
         else if (++this.#pollFailures >= POLL_FAILURE_LIMIT)
           this.#lose(`pollEvents failed ${POLL_FAILURE_LIMIT} times in a row`);
         else this.#resync();
@@ -464,7 +486,7 @@ export class NativeOlmMachine {
   ): Promise<unknown> {
     if (this.#lost) throw new NativeMachineLostError(method);
     if (this.#closed) throw new NativeMachineClosedError(method);
-    const send = () => this.#send(method, params);
+    const send = () => this.#sendWhileBusy(method, params);
     try {
       // A reload in flight goes first, then the replays it holds, then this call.
       return await (this.#recovery
@@ -483,6 +505,28 @@ export class NativeOlmMachine {
           this.#lose(`${method} dropped the machine again after a re-init`);
         throw this.#failure(method, again);
       }
+    }
+  }
+
+  /** Sends the call (before its first await, see `#afterRecovery`), again while the store is busy. */
+  async #sendWhileBusy(
+    method: string,
+    params?: Record<string, unknown>,
+  ): Promise<unknown> {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await this.#send(method, params);
+      } catch (error) {
+        const delay = STORE_BUSY_RETRY_MS[attempt];
+        if (
+          delay === undefined ||
+          !(error instanceof NativeCryptoError && error.code === 'StoreBusy')
+        )
+          throw error;
+        await new Promise((done) => setTimeout(done, delay));
+      }
+      if (this.#lost) throw new NativeMachineLostError(method);
+      if (this.#closed) throw new NativeMachineClosedError(method);
     }
   }
 
@@ -539,6 +583,13 @@ export class NativeOlmMachine {
           this.#send('roomKeyRequestsEnabled', {
             enabled: this.#roomKeyRequestsEnabled,
           }),
+          ...(this.#backup === undefined
+            ? []
+            : [
+                this.#backup
+                  ? this.#send('enableBackupV1', this.#backup)
+                  : this.#send('disableBackup'),
+              ]),
         ]);
         const keys = checked<MachineDescription>(
           'init',
@@ -690,6 +741,17 @@ export class NativeOlmMachine {
           run: () => this.#invoke('secretReceived', name, ''),
         };
       }
+      case 'machineRebuilt':
+        // Another process wrote to the store (iOS: the notification extension) and its room
+        // keys and secrets raised no event here. The crate kept the machine's settings.
+        return {
+          apply: none,
+          run: () => {
+            this.#resync();
+            // The one secret matrix-js-sdk takes from the inbox, as it checks it at start.
+            this.#invoke('secretReceived', 'm.megolm_backup.v1', '');
+          },
+        };
       case 'verificationRequestChanged': {
         const json = checked<RequestSnapshot>(
           'pollEvents',
@@ -922,6 +984,8 @@ export class NativeOlmMachine {
     } catch (error) {
       // matrix-js-sdk logs a rejected sync input and moves on, and the server then drops the
       // to-device events it held: a lost machine leaves the sync waiting instead.
+      if (error instanceof NativeCryptoError && STORE_FAILURES.has(error.code))
+        this.#lose(`${method} could not use the store (${error.code})`);
       if (this.#lost) return forever();
       throw error;
     }
@@ -1158,6 +1222,10 @@ export class NativeOlmMachine {
         this.#failedToDecrypt(event, roomId.toString());
         throw toMegolmDecryptionError(error.details as MegolmErrorDetails);
       }
+      // matrix-js-sdk keeps the event pending but retries it only for a room key event: the next
+      // refresh after lost events (or a rebuild for another process's writes) is one.
+      if (error instanceof NativeCryptoError && error.code === 'StoreBusy')
+        this.#failedToDecrypt(event, roomId.toString());
       throw error;
     }
   }
@@ -1447,10 +1515,12 @@ export class NativeOlmMachine {
     version: string,
   ): Promise<void> {
     await this.#call('enableBackupV1', { publicKeyBase64, version });
+    this.#backup = { publicKeyBase64, version };
   }
 
   public async disableBackup(): Promise<void> {
     await this.#call('disableBackup');
+    this.#backup = null;
   }
 
   public async verifyBackup(

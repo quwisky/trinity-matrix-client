@@ -6,7 +6,7 @@ use super::{Homeserver, body, invoke, ok, two_devices_sharing_a_room, unique_use
 const KEYS_BACKUP: u64 = 6;
 
 /// Alice with a room key shared to Bob, and Bob having received it.
-fn bob_with_a_room_key() -> (String, String) {
+pub(super) fn bob_with_a_room_key() -> (String, String) {
     let (alice, bob) = (unique_user("alice"), unique_user("bob"));
     let mut server = Homeserver::default();
     two_devices_sharing_a_room(&mut server, &alice, &bob, "!backup:localhost");

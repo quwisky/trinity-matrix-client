@@ -19,6 +19,15 @@ export function cryptoBackendFor(input: {
   return input.nativeAvailable ? 'native' : 'wasm';
 }
 
+/** Plugin and crate codes of a native store that may open on a later try. */
+const TEMPORARY_CODES = new Set([
+  'StoreUnavailable',
+  'StoreBusy',
+  'QueueFull',
+  'TooManyMachines',
+  'UnknownMachine',
+]);
+
 /** A running account whose native crypto machine was lost, as its failed restore. */
 export interface CryptoLostOutcome {
   readonly accountId: string;
@@ -38,7 +47,8 @@ export class CryptoBackendMismatchError extends Error {
 
 /**
  * The crypto step of a stored session's start, loaded lazily so startup holds none of it:
- * picks the backend (refusing a store of the other one), installs the shim on a native host,
+ * picks the backend (refusing a store of the other one), refuses an existing device's native
+ * store that is missing or whose key is gone (`newDevice` creates one), installs the shim,
  * reacts to a lost machine, then opens the store with `open`. A lost machine stops this
  * start's client; a running account's client is also reported through `lost`, as the
  * failed restore the account runtime publishes (in its role, from `activeUserId`); `onStop`
@@ -50,6 +60,7 @@ export async function startCrypto(
   Failure: typeof MatrixClientStartupError,
   host: typeof nativeCryptoHost,
   session: MatrixSession,
+  newDevice: boolean,
   starting: () => MatrixClient | null,
   clients: ReadonlyMap<string, { readonly client: MatrixClient }>,
   lost: { next(outcome: CryptoLostOutcome): void },
@@ -60,17 +71,31 @@ export async function startCrypto(
 ): Promise<void> {
   // The plugin's KeyUnavailable (its Keystore key or a store's wrapped key is gone, or a store
   // exists without one) leaves only a sign-in as a new session, like a lost WASM store key.
-  const cryptoFailure = (error: unknown) =>
-    error instanceof Failure
-      ? error
-      : new Failure(
-          (error as { code?: unknown } | null)?.code === 'KeyUnavailable'
-            ? 'crypto-store-key-lost'
-            : 'crypto-failure',
-          error,
-        );
+  // An outage (a key store that cannot be reached, a store another process holds, a full
+  // queue, a call that timed out) is retried: removing the account would delete a sound store.
+  const cryptoFailure = (error: unknown) => {
+    if (error instanceof Failure) return error;
+    const { code, kind, name } = (error ?? {}) as {
+      code?: unknown;
+      kind?: unknown;
+      name?: unknown;
+    };
+    if (code === 'KeyUnavailable') {
+      return new Failure('crypto-store-key-lost', error);
+    }
+    const temporary =
+      TEMPORARY_CODES.has(code as string) ||
+      (name === 'NativeBridgeError' && kind === 'timedOut') ||
+      name === 'NativeMachineLostError';
+    return new Failure(
+      temporary ? 'crypto-store-unavailable' : 'crypto-failure',
+      error,
+    );
+  };
   try {
-    const native = await host();
+    const native = await host().catch((error: unknown) => {
+      throw new Failure('crypto-store-unavailable', error);
+    });
     if (
       cryptoBackendFor({
         nativeAvailable: native !== null,
@@ -83,7 +108,24 @@ export async function startCrypto(
         new CryptoBackendMismatchError(),
       );
     }
-    await native?.install();
+    // The plugin makes a store and key for a missing one, so an existing device's store is
+    // checked first: an empty store would publish new keys for a device others know.
+    if (native && !newDevice) {
+      const lost = await native.keyLost(session, 'start');
+      if (lost !== false) {
+        throw new Failure(
+          lost ? 'crypto-store-key-lost' : 'crypto-store-unavailable',
+          new Error(
+            lost
+              ? 'The native crypto store or its key is missing on this device.'
+              : 'The native crypto store cannot be checked right now.',
+          ),
+        );
+      }
+    }
+    await native?.install().catch((error: unknown) => {
+      throw new Failure('crypto-store-unavailable', error);
+    });
     const stop = native?.onMachineLost(session.userId, session.deviceId, () => {
       const client = starting();
       const account = clients.get(session.userId);

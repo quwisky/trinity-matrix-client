@@ -132,6 +132,7 @@ function setup(
       // Like the real one: a no-op where crypto is not native.
       if (options.nativeCrypto)
         nativeStoresDeleted.push(`${userId}|${deviceId}`);
+      return 'deleted';
     },
   );
   TestBed.configureTestingModule({

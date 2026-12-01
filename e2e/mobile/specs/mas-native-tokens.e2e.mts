@@ -302,7 +302,8 @@ describe('an OAuth account through the native token vault', () => {
     const pair = await masTokenPair(older);
     // The vault predates native crypto, so no build kept tokens in JS beside a native store: the
     // seeded record names the backend this build runs, which a WASM record would be refused on
-    // (above). The token move is the same either way.
+    // (above), and on native crypto its store exists, as a missing one is refused too. The token
+    // move is the same either way.
     const native = await nativeCryptoBuild();
     const lineage = await seedAccountFromOlderBuild(
       older,
@@ -313,6 +314,11 @@ describe('an OAuth account through the native token vault', () => {
     expect(seeded.lineage).toBe(lineage);
     expect(await jsStoreHasRefreshToken(seeded.userId)).toBe(true);
     expect(await vaultAnswer(seeded)).toEqual({ kind: 'gone' });
+    if (native) {
+      expect(await deviceCryptoStore(seeded)).toEqual(
+        expect.arrayContaining(NATIVE_CRYPTO_STORE),
+      );
+    }
     await waitForDurableActiveAccount(seeded.userId);
 
     await restartApp();
@@ -329,7 +335,7 @@ describe('an OAuth account through the native token vault', () => {
     await waitForAppSync(seeded, rotated);
     expect(await tokenEndpointRequests(seeded.tokenEndpoint)).toBe(0);
     expect((await storedAccount()).lineage).toBe(lineage);
-    // The first start made the device's native store under the seeded device id.
+    // The start opened the seeded device's native store and kept it.
     if (native) {
       expect(await deviceCryptoStore(seeded)).toEqual(
         expect.arrayContaining(NATIVE_CRYPTO_STORE),

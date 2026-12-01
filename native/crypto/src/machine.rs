@@ -3,6 +3,7 @@
 //! The calls are ported from matrix-sdk-crypto-wasm v18.9.0 `src/machine.rs` and
 //! `src/store.rs` (Apache-2.0, see `LICENSE-APACHE`); argument names are the WASM ones.
 
+use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -107,15 +108,21 @@ impl Shared {
         Self { store, lock }
     }
 
-    // Not upstream's `spin_lock`: after one timeout it stops waiting until a call finds the
-    // lease free.
-    async fn lease(&self) -> CallResult<CrossProcessLockState> {
+    // Not upstream's `spin_lock`: after one timeout in a batch, the batch's later calls stop
+    // waiting until one of them finds the lease free, except `patient` ones: a sync input or
+    // `init` that fails busy stops the account's client, so each waits its own `LEASE_WAIT`.
+    async fn lease(&self, patient: bool) -> CallResult<CrossProcessLockState> {
         let waited = Instant::now();
+        let gave_up = !patient && BATCH_GAVE_UP.get() == Some(true);
         loop {
             match self.lock.try_lock_once().await? {
-                Ok(state) => return Ok(state),
-                Err(_) if waited.elapsed() < LEASE_WAIT => sleep(LEASE_RETRY).await,
+                Ok(state) => {
+                    BATCH_GAVE_UP.set(BATCH_GAVE_UP.get().map(|_| false));
+                    return Ok(state);
+                }
+                Err(_) if !gave_up && waited.elapsed() < LEASE_WAIT => sleep(LEASE_RETRY).await,
                 Err(_) => {
+                    BATCH_GAVE_UP.set(BATCH_GAVE_UP.get().map(|_| true));
                     return Err(CallError::new(
                         "StoreBusy",
                         "another process holds the store",
@@ -126,12 +133,41 @@ impl Shared {
     }
 }
 
+thread_local! {
+    /// Inside a batch (`Some`): whether a call of it timed out on the lease. Calls run on the
+    /// thread that blocks on them, one after another.
+    static BATCH_GAVE_UP: Cell<Option<bool>> = const { Cell::new(None) };
+}
+
+/// Runs a batch's calls: after one of them waited `LEASE_WAIT` in vain, the others do not wait
+/// again, so a held lease costs a batch 3 seconds and not 3 per call.
+pub(crate) fn in_batch<T>(run: impl FnOnce() -> T) -> T {
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            BATCH_GAVE_UP.set(None);
+        }
+    }
+    BATCH_GAVE_UP.set(Some(false));
+    let _reset = Reset;
+    run()
+}
+
+/// The calls that wait for the lease even after another call of their batch gave up.
+const PATIENT_METHODS: &[&str] = &["receiveSyncChanges", "receiveSyncChangesMsc4186"];
+
+/// The backup the caller last set, `None` for a disabled one. Upstream keeps it in memory only
+/// and a rebuild would restore whatever the store says (nothing for a public key alone).
+type Backup = Option<Value>;
+
 struct OpenMachine {
     machine: OlmMachine,
     store: StoreIdentity,
     /// Goes with the machine; `init` drops it too.
     rehydration: Rehydration,
     shared: Option<Shared>,
+    /// Carried over a rebuild; unset until the caller enables or disables a backup.
+    backup: Option<Backup>,
 }
 
 impl OpenMachine {
@@ -140,16 +176,37 @@ impl OpenMachine {
         &mut self,
         key: &MachineKey,
         slot: &Slot,
+        patient: bool,
     ) -> CallResult<Option<CrossProcessLockGuard>> {
         let Some(shared) = &self.shared else {
             return Ok(None);
         };
-        let state = shared.lease().await?;
+        let state = shared.lease(patient).await?;
         if matches!(state, CrossProcessLockState::Dirty(_)) {
             let machine = build(key, Some(shared.store.clone())).await?;
+            // The state the caller set that upstream keeps in memory only. Lost: verifications
+            // in flight, a rehydration, and the ids of outgoing requests not marked as sent.
+            machine.set_room_key_requests_enabled(self.machine.are_room_key_requests_enabled());
+            match &self.backup {
+                Some(Some(enabled)) => {
+                    backup::enable_backup_v1(&machine, params(enabled.clone())?).await?;
+                }
+                // Disabling resets every room key's backup flag: not again for nothing.
+                Some(None) if machine.backup_machine().enabled().await => {
+                    machine.backup_machine().disable_backup().await?;
+                }
+                Some(None) => {}
+                None => {}
+            }
+            // Only now: a failure above leaves the store dirty, so the next call rebuilds.
             shared.lock.clear_dirty();
-            // Subscribing drops the watches too: they hold the old machine's objects.
-            events(slot).subscribe(&machine);
+            {
+                let mut queue = events(slot);
+                // Subscribing drops the watches too: they hold the old machine's objects.
+                queue.subscribe(&machine);
+                // The other holder's writes raised no event here: the host checks again.
+                queue.push(json!({ "type": "machineRebuilt" }));
+            }
             self.machine = machine;
             self.rehydration = None;
         }
@@ -339,8 +396,11 @@ pub async fn dispatch(request: Request) -> CallResult {
     }
     let mut guard = DropOnPanic(lock_slot(&key, &slot).await, &slot);
     let open = guard.0.as_mut().ok_or_else(unknown_machine)?;
-    let _lease = open.enter(&key, &slot).await?;
+    let _lease = open
+        .enter(&key, &slot, PATIENT_METHODS.contains(&method))
+        .await?;
     let mut found = verification::Found::default();
+    let enabled = (method == "enableBackupV1").then(|| request.params.clone());
     let result = run(
         &open.machine,
         &mut open.rehydration,
@@ -349,6 +409,9 @@ pub async fn dispatch(request: Request) -> CallResult {
         &mut found,
     )
     .await;
+    if result.is_ok() && matches!(method, "enableBackupV1" | "disableBackup") {
+        open.backup = Some(enabled);
+    }
     // Coop budgeting could make a ready event look pending; the drain must see everything.
     tokio::task::unconstrained(async {
         let mut queue = events(&slot);
@@ -652,6 +715,7 @@ async fn init(key: MachineKey, mut raw: Value) -> CallResult {
                     store: identity,
                     rehydration: None,
                     shared,
+                    backup: None,
                 });
                 Ok(description)
             }
@@ -679,7 +743,7 @@ async fn open(
     };
     let shared = Shared::new(store.clone(), holder);
     // Under the lease from the first read on: nothing the machine loads is older than it.
-    let _lease = shared.lease().await?.into_guard();
+    let _lease = shared.lease(true).await?.into_guard();
     let machine = build(key, Some(store)).await?;
     Ok((machine, Some(shared)))
 }
@@ -950,7 +1014,7 @@ struct RoomKeyRequestsParams {
 }
 
 /// WASM's `roomKeyRequestsEnabled` getter, and its setter when `enabled` is given. Held in
-/// memory only, as upstream: after an `init` it is the default again.
+/// memory only, as upstream: after an `init` it is the default again; a rebuild keeps it.
 fn room_key_requests_enabled(machine: &OlmMachine, params: RoomKeyRequestsParams) -> Value {
     if let Some(enabled) = params.enabled {
         machine.set_room_key_requests_enabled(enabled);

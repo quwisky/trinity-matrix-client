@@ -668,10 +668,12 @@ export async function masTokenPair(account: MasAccount): Promise<MasTokenPair> {
 /**
  * Write what a build older than the vault left behind, through the plugins it wrote them with:
  * the registry record as SessionStorageService saved it, both tokens in the secure store, and no
- * vault record. `crypto` is the store the record names, none of which exists yet: `wasm`, an
- * IndexedDB store with its key in the secure store (what such a build wrote), or `native`, a
- * native store marked on the record, so a native build opens the session. MAS made the device
- * at the code exchange and nothing uploaded its keys, so either backend's first start can.
+ * vault record. `crypto` is the store the record names: `wasm`, an IndexedDB store with its key
+ * in the secure store (what such a build wrote), which does not exist yet, or `native`, a native
+ * store marked on the record and made by the plugin as a native build's first start made it,
+ * because a restored native session whose store is missing is refused, never given a new one.
+ * MAS made the device at the code exchange and nothing uploaded its keys, so the app's first
+ * start does.
  * Answers the record's lineage once it is on disk, because both stores write with
  * `SharedPreferences.apply()`. Run in the WebView context, with the app on the sign-in page, so
  * no client is running.
@@ -751,5 +753,21 @@ export async function seedAccountFromOlderBuild(
       timeoutMsg: 'the seeded secrets never reached the disk',
     },
   );
+  if (crypto === 'native') {
+    // After the record, so no launch sweep finds a store that no account names.
+    const machine = { userId, deviceId: pair.deviceId };
+    for (const method of ['init', 'close']) {
+      const { response } = (await pluginCall('TrinityCrypto', 'call', {
+        ...machine,
+        request: JSON.stringify({ method, ...machine, params: {} }),
+      })) as { response: string };
+      const answer = JSON.parse(response) as { error?: { code?: string } };
+      if (answer.error) {
+        throw new Error(
+          `the seeded native store refused ${method}: ${answer.error.code}`,
+        );
+      }
+    }
+  }
   return lineage;
 }

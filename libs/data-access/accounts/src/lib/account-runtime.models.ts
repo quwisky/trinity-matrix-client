@@ -8,6 +8,8 @@ export type AccountRestoreFailure =
   | 'crypto-store-key-lost'
   /** A crypto store made by the other backend (native or WASM); sign out and in again. */
   | 'crypto-backend-mismatch'
+  /** A native crypto store that cannot be opened right now (busy, timed out); retry. */
+  | 'crypto-store-unavailable'
   /** The OS keychain cannot be reached right now; retry once it is unlocked. */
   | 'secure-storage-unavailable'
   /** A defect in a background restore; a retry may still bring the Account back. */
@@ -116,6 +118,7 @@ export type AccountEstablishmentFailure =
   | 'crypto-failure'
   | 'crypto-store-key-lost'
   | 'crypto-backend-mismatch'
+  | 'crypto-store-unavailable'
   | 'secure-storage-unavailable'
   /** No usable keychain, and the person chose not to store the secrets unprotected. */
   | 'unprotected-storage-declined';

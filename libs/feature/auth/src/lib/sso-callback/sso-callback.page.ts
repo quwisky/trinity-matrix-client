@@ -262,10 +262,11 @@ export class SsoCallbackPage implements OnInit {
       return;
     }
     this.error.set(error);
-    // The key check kept the device, but its store proved the key gone: the same device fails again.
+    // The checks kept the device, but its store proved unusable: the same device fails again.
     if (
       outcome.kind === 'failed' &&
-      outcome.failure === 'crypto-store-key-lost'
+      (outcome.failure === 'crypto-store-key-lost' ||
+        outcome.failure === 'crypto-backend-mismatch')
     ) {
       this.newDeviceFor = outcome.accountId;
     }

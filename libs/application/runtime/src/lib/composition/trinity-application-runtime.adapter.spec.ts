@@ -1013,6 +1013,30 @@ describe('TrinityApplicationRuntimeAdapter', () => {
         diagnostic: { code: 'account-local-state-unavailable' },
       });
     });
+
+    it('offers a retry before removal when the native key store cannot be opened right now', async () => {
+      restoreAccounts.mockReturnValueOnce(
+        of<AccountRestoreResult>({
+          kind: 'active-account-unavailable',
+          activeAccountId: '@me:hs',
+          accounts: [
+            {
+              kind: 'failed',
+              failure: 'crypto-store-unavailable',
+              accountId: '@me:hs',
+              role: 'active',
+            },
+          ],
+        }),
+      );
+
+      await expect(firstValueFrom(adapter.restoreAccounts())).resolves.toEqual({
+        kind: 'blocked',
+        recovery: 'retry-startup',
+        secondaryRecovery: 'reauthenticate',
+        diagnostic: { code: 'account-local-state-unavailable' },
+      });
+    });
   });
 
   describe('an active account that cannot start', () => {
