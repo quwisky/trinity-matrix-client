@@ -132,22 +132,23 @@ export class SidebarUserPanelComponent {
 
   /** The picker is only meaningful with more than one account signed in. */
   readonly canPickAccounts = computed(() => this.accounts().length > 1);
-  /** Signed-in accounts besides the one in view; the "+N" chip shows when above zero. */
+  /** Signed-in accounts besides the one in view; the "+N" badge shows when above zero. */
   readonly otherAccountCount = computed(() =>
     Math.max(this.accounts().length - 1, 0),
   );
-  /** Names the chip with its visible "+N", so the label contains the text. */
+  /** The "+N" badge in words, read as part of the account menu's name. */
   readonly otherAccountsLabel = computed(() => {
     const count = this.otherAccountCount();
     return `${count} more account${count === 1 ? '' : 's'}`;
   });
-  /** Starts with the visible name (label in name), then presence and the mixed state. */
+  /** Starts with the visible name (label in name), then presence, other accounts and the mixed state. */
   readonly accountSummaryLabel = computed(() => {
     const shown = this.shownAccountIds().size;
     const presence = this.presence();
     return [
       this.user().displayName || 'Account menu',
       presence && PRESENCE_NAMES[presence],
+      this.otherAccountCount() > 0 && this.otherAccountsLabel(),
       shown >= 2 && `showing ${shown} accounts`,
     ]
       .filter(Boolean)

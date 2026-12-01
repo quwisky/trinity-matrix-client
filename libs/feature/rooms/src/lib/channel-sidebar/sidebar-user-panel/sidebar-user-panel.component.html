@@ -12,9 +12,6 @@
       <span class="userbar__handle">{{ user().userId }}</span>
     </span>
   </ng-template>
-  <ng-template #chipBody>
-    <span trnBadge variant="neutral" size="sm">+{{ otherAccountCount() }}</span>
-  </ng-template>
   @if (menuInSheet()) {
     <button
       trnBtn
@@ -28,21 +25,6 @@
     >
       <ng-container [ngTemplateOutlet]="triggerBody" />
     </button>
-    @if (otherAccountCount() > 0) {
-      <button
-        trnBtn
-        presentation="ghost"
-        size="sm"
-        class="userbar__accounts"
-        aria-haspopup="dialog"
-        [attr.aria-expanded]="menuSheetOpen()"
-        (click)="openMenuSheet()"
-        [attr.aria-label]="otherAccountsLabel()"
-        data-testid="account-stack-count"
-      >
-        <ng-container [ngTemplateOutlet]="chipBody" />
-      </button>
-    }
   } @else {
     <button
       trnBtn
@@ -56,21 +38,19 @@
     >
       <ng-container [ngTemplateOutlet]="triggerBody" />
     </button>
-    @if (otherAccountCount() > 0) {
-      <button
-        trnBtn
-        presentation="ghost"
-        size="sm"
-        class="userbar__accounts"
-        [trnDropdownMenuTrigger]="accountMenu"
-        side="top"
-        align="start"
-        [attr.aria-label]="otherAccountsLabel()"
-        data-testid="account-stack-count"
-      >
-        <ng-container [ngTemplateOutlet]="chipBody" />
-      </button>
-    }
+  }
+  <!-- Information only: the account menu opens from the name beside it, whose
+       accessible name already says how many other accounts there are. -->
+  @if (otherAccountCount() > 0) {
+    <span
+      trnBadge
+      variant="neutral"
+      size="sm"
+      class="userbar__accounts"
+      aria-hidden="true"
+      data-testid="account-stack-count"
+      >+{{ otherAccountCount() }}</span
+    >
   }
   @if (!(titleBar.active() && hasSystemStatusProblems())) {
     <button

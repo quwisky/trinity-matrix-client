@@ -384,7 +384,7 @@ describe('SidebarUserPanelComponent', () => {
         avatarMxc: null,
         unread: 0,
       }));
-      const { fixture, container } = await render(SidebarUserPanelComponent, {
+      const { container } = await render(SidebarUserPanelComponent, {
         inputs: { user: USER, accounts, activeUserId: '@u0:hs' },
       });
 
@@ -392,14 +392,15 @@ describe('SidebarUserPanelComponent', () => {
         '[data-testid="account-stack-count"]',
       )!;
       expect(chip.textContent?.trim()).toBe(text);
-      expect(chip.getAttribute('aria-label')).toBe(
-        `${count - 1} more accounts`,
-      );
-      chip.click();
-      fixture.detectChanges();
+      // Information only: the count is read with the account menu's own name, which opens
+      // from the name, so the badge itself is no control and stays out of the tree.
+      expect(chip.closest('button')).toBeNull();
+      expect(chip.getAttribute('aria-hidden')).toBe('true');
       expect(
-        document.querySelectorAll('[data-testid="account-row"]'),
-      ).toHaveLength(count);
+        container
+          .querySelector('[data-testid="user-menu-trigger"]')
+          ?.getAttribute('aria-label'),
+      ).toBe(`Alice, ${count - 1} more accounts`);
     },
   );
 
@@ -439,9 +440,9 @@ describe('SidebarUserPanelComponent', () => {
 
     expect(
       container
-        .querySelector('[data-testid="account-stack-count"]')
+        .querySelector('[data-testid="user-menu-trigger"]')
         ?.getAttribute('aria-label'),
-    ).toBe('1 more account');
+    ).toBe('Alice, 1 more account');
   });
 
   it('keeps settings and system status without the title row', async () => {
@@ -634,14 +635,14 @@ describe('SidebarUserPanelComponent', () => {
       expect(document.querySelector('[role="menu"]')).toBeNull();
     });
 
-    it('opens the same sheet from the +N chip', async () => {
+    it('opens nothing from the +N chip', async () => {
       const { fixture, container } = await renderPanel();
       container
         .querySelector<HTMLElement>('[data-testid="account-stack-count"]')!
         .click();
       await fixture.whenStable();
 
-      expect(screen.getByRole('dialog', { name: 'Accounts' })).toBeTruthy();
+      expect(screen.queryByRole('dialog')).toBeNull();
     });
 
     it('maps each choice to the panel output', async () => {
