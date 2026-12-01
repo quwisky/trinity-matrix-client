@@ -73,7 +73,8 @@
           (click)="choose({ kind: 'reauth', userId })"
         >
           <trn-account-pick-label
-            [account]="{ userId, displayName: 'Signed out', avatarMxc: null }"
+            [account]="{ userId, displayName: userId, avatarMxc: null }"
+            [signedOut]="true"
           />
           <span class="ms-auto">Sign in</span>
         </button>

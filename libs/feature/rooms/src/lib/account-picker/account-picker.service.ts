@@ -12,8 +12,8 @@ export interface AccountPickerOptions {
 }
 
 /**
- * Presents {@link AccountPickerComponent}, the narrow-layout stand-in for the user panel's
- * "Accounts in view" submenu. Presentation only: the dialog applies each tick itself, so
+ * Presents {@link AccountPickerComponent}, the phone and narrow-layout stand-in for the user
+ * panel's "Accounts in view" submenu, raised from the account sheet. Presentation only: the dialog applies each tick itself, so
  * there is no result. Mirrors {@link ReactionsDialogService}, including the re-entrancy
  * guard that makes a repeat trigger a no-op.
  */
@@ -29,11 +29,8 @@ export class AccountPickerService {
       return; // already open — ignore the repeat trigger
     }
     this.showing = true;
-    // Yield a microtask before presenting: the dropdown item that raised this is still inside
-    // CdkMenuItem.trigger(), which emits `triggered` and only THEN calls
-    // menuStack.closeAll({ focusParentTrigger: true }). Opened synchronously, CDK would capture
-    // the menu row about to be destroyed as the focus-restore target and dismissing the dialog
-    // would drop focus to <body>; after the yield it captures the user-panel button.
+    // Yield before presenting so the account sheet that raised this has finished closing and
+    // handed focus back to the user-panel button; the picker captures that as its restore target.
     scheduled([undefined], asapScheduler)
       .pipe(
         switchMap(() =>

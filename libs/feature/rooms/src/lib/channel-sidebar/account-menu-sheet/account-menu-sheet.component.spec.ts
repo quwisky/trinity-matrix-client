@@ -87,6 +87,14 @@ describe('AccountMenuSheetComponent', () => {
     ]);
   });
 
+  it('draws a signed-out account from its Matrix ID, not "Signed out"', async () => {
+    await renderSheet();
+    const row = byTestId('reauth-row')!;
+    expect(row.querySelector('trn-avatar')?.textContent?.trim()).toBe('C');
+    expect(row.textContent).toContain('Signed out');
+    expect(row.textContent).toContain('@carl:hs');
+  });
+
   it('hides Accounts in view with a single account', async () => {
     await renderSheet({ accounts: ACCOUNTS.slice(0, 1) });
     expect(byTestId('show-accounts')).toBeNull();

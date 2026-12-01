@@ -387,7 +387,7 @@ export class RoomsPage {
     return userId ? this.presence.presenceFor(userId)() : null;
   });
 
-  /** Phones use a dialog because the narrow navigation has no room for the desktop submenu. */
+  /** Raised from the phone account sheet, where the desktop submenu has nowhere to fly out. */
   protected onOpenAccountPicker(): void {
     this.accountPicker.open({
       accounts: this.vm.accounts(),

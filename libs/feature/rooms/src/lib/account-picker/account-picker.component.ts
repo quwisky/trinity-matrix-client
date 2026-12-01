@@ -25,9 +25,8 @@ import { AccountPickLabelComponent } from '../shared/account-pick-label/account-
 import { type AccountSummary } from '../channel-sidebar/sidebar-user-panel/sidebar-user-panel.component';
 
 /**
- * The mobile stand-in for the user panel's "Accounts in view" submenu. Below the `md`
- * breakpoint the user panel is a bar across the bottom of the viewport, so a flyout anchored
- * beside the account menu would land back on top of the menu.
+ * The mobile stand-in for the user panel's "Accounts in view" submenu, opened from the
+ * account sheet: on phones, tablets and below `md` there is no menu for a flyout to hang off.
  *
  * Writes through {@link SelectedRoomLibraryService} directly, like the other dialogs in this
  * feature: each tick applies immediately and the dialog stays open, matching the submenu,

@@ -11,9 +11,7 @@ import { TrnTooltip } from '@trinity/components/generic-content';
 import { fireEvent, render, screen } from '@trinity/testing';
 import { SidebarUserPanelComponent } from './sidebar-user-panel.component';
 
-// The account-switcher dropdown (switch / add / sign out / re-auth rows) is
-// exercised end-to-end through the parent in channel-sidebar.component.spec.ts;
-// here we cover the always-visible footer trigger this component owns.
+// The footer trigger, the desktop account dropdown, and the phone sheet it opens instead.
 const platform = vi.hoisted(() => ({ mobile: false }));
 vi.mock('@trinity/platform-native', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@trinity/platform-native')>()),
@@ -654,11 +652,14 @@ describe('SidebarUserPanelComponent', () => {
       panel.openAccountPicker.subscribe(() => seen.push('picker'));
       panel.logout.subscribe((id) => seen.push(`logout ${id}`));
       panel.addAccount.subscribe(() => seen.push('add'));
+      panel.reauthAccount.subscribe((id) => seen.push(`reauth ${id}`));
 
       await choose(fixture, trigger, 'add-account');
       await choose(fixture, trigger, 'show-accounts');
       await choose(fixture, trigger, 'logout');
       await choose(fixture, trigger, 'lock-trinity');
+      fixture.componentRef.setInput('reauthAccounts', ['@carl:hs']);
+      await choose(fixture, trigger, 'reauth-row');
       trigger.click();
       await fixture.whenStable();
       [...document.querySelectorAll<HTMLElement>('[data-testid="account-row"]')]
@@ -670,6 +671,7 @@ describe('SidebarUserPanelComponent', () => {
         'add',
         'picker',
         'logout @alice:hs',
+        'reauth @carl:hs',
         'switch @bob:hs',
       ]);
       expect(lockNow).toHaveBeenCalledTimes(1);
