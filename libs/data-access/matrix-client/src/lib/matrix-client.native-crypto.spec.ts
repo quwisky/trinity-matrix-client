@@ -24,7 +24,11 @@ vi.mock('@trinity/platform-native', async (importOriginal) => {
     deleteNativeCryptoStore: async (machine: {
       userId: string;
       deviceId: string;
-    }) => (await host())?.deleteStore(machine),
+    }) =>
+      ((await host())?.deleteStore(machine) ?? Promise.resolve()).then(
+        () => 'deleted' as const,
+        () => 'failed' as const,
+      ),
   };
 });
 
@@ -148,6 +152,8 @@ describe('MatrixClientService on native crypto', () => {
 
     expect(client.initRustCrypto).not.toHaveBeenCalled();
     if (host) expect(host.install).not.toHaveBeenCalled();
+    // Only a sign-in on this build helps, so the account asks for one.
+    expect(svc.softLoggedOut()).toEqual([session.userId]);
   });
 
   it('stops the client and reports the account when its machine is lost', async () => {
@@ -225,6 +231,31 @@ describe('MatrixClientService on native crypto', () => {
           deviceId: NATIVE.deviceId,
         }),
       ),
+    );
+  });
+
+  it('reports a native store it could not delete on sign-out, still removing the account', async () => {
+    const { host } = fakeHost();
+    host.deleteStore.mockRejectedValue(new Error('StoreUnavailable'));
+    const { svc, client } = setup(host);
+    await firstValueFrom(svc.restorePersisted(NATIVE, 'activate'));
+
+    await expect(firstValueFrom(svc.remove(NATIVE.userId))).rejects.toThrow(
+      /could not be deleted/,
+    );
+    expect(client.stopClient).toHaveBeenCalled();
+    expect(svc.accountIds()).toEqual([]);
+  });
+
+  it('reports a native store it could not delete for an account that is not running', async () => {
+    vi.stubGlobal('indexedDB', { deleteDatabase: vi.fn() });
+    const { host } = fakeHost();
+    host.deleteStore.mockRejectedValue(new Error('StoreUnavailable'));
+    const { svc, storage } = setup(host);
+    vi.mocked(storage.record).mockReturnValue(of(NATIVE));
+
+    await expect(firstValueFrom(svc.remove(NATIVE.userId))).rejects.toThrow(
+      /could not be deleted/,
     );
   });
 });

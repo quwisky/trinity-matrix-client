@@ -233,20 +233,27 @@ export class MatrixAccountRuntimeAdapter implements AccountRuntimeAdapter {
         switchMap((persisted) =>
           persisted.kind === 'failed'
             ? of(persisted)
-            : this.matrix.restorePersisted(persisted.stored, 'background').pipe(
-                tap((started) => {
-                  if (started.kind !== 'ready') {
-                    return;
-                  }
-                  if (replaced) {
-                    this.signOutReplacedDevice(replaced);
-                  }
-                  // `novelty`, not `replaced`: that is null when the old record has no token.
-                  if (novelty === 'new') {
-                    this.forgetMentionHistory(session.userId);
-                  }
-                }),
-              ),
+            : this.matrix
+                .restorePersisted(
+                  persisted.stored,
+                  'background',
+                  // Its crypto store does not exist yet; any other store must.
+                  intent.accountRecord === 'new' || novelty === 'new',
+                )
+                .pipe(
+                  tap((started) => {
+                    if (started.kind !== 'ready') {
+                      return;
+                    }
+                    if (replaced) {
+                      this.signOutReplacedDevice(replaced);
+                    }
+                    // `novelty`, not `replaced`: that is null when the old record has no token.
+                    if (novelty === 'new') {
+                      this.forgetMentionHistory(session.userId);
+                    }
+                  }),
+                ),
         ),
         switchMap((started) => {
           if (started.kind === 'failed') {

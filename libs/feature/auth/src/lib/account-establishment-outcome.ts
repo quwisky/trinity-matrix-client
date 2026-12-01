@@ -31,6 +31,7 @@ export function accountEstablishmentError(
     case 'transient-network':
       return 'The account could not connect. Check your connection and try again.';
     case 'crypto-failure':
+    case 'crypto-store-unavailable':
       return 'Encrypted account storage could not be opened. Please try again.';
     case 'secure-storage-unavailable':
       return SECURE_STORAGE_UNAVAILABLE;

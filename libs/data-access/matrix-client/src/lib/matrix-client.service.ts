@@ -602,8 +602,9 @@ export class MatrixClientService {
   restorePersisted(
     session: MatrixSession,
     activation: PersistedAccountActivation,
+    newDevice = false,
   ): Observable<PersistedAccountStartOutcome> {
-    return this.start(session).pipe(
+    return this.start(session, newDevice).pipe(
       tap((account) => {
         if (activation === 'activate') {
           this._activeUserId.set(account.userId);
@@ -613,11 +614,12 @@ export class MatrixClientService {
       catchError((error: unknown) =>
         error instanceof MatrixClientStartupError
           ? defer(() => {
-              // A lost store key also needs a sign-in as a new device, which the re-auth
-              // flow chooses when the key no longer reads back, so it is no target.
+              // A lost store key, or a store another build made, also needs a sign-in as a
+              // new device, which the re-auth flow chooses, so it is no target.
               if (
                 error.failure === 'reauthentication-required' ||
-                error.failure === 'crypto-store-key-lost'
+                error.failure === 'crypto-store-key-lost' ||
+                error.failure === 'crypto-backend-mismatch'
               ) {
                 this.requireReauthentication(
                   session.userId,
@@ -769,12 +771,20 @@ export class MatrixClientService {
     });
   }
 
-  /** Sign one account out: stop it + wipe its stores; repoint active if needed. */
+  /**
+   * Sign one account out: stop it + wipe its stores; repoint active if needed. Errors, once
+   * the account is removed, when its native crypto store could not be deleted.
+   */
   remove(userId: string): Observable<void> {
-    return defer(() => {
-      this.removeInternal(userId, true);
-      return of(void 0);
-    });
+    return defer(() => this.removeInternal(userId, true)).pipe(
+      map((native) => {
+        if (native === 'failed') {
+          throw new Error(
+            'The native crypto store could not be deleted; the next start sweeps it.',
+          );
+        }
+      }),
+    );
   }
 
   /**
@@ -880,7 +890,10 @@ export class MatrixClientService {
    * It always runs to the end and, if nothing consumed its result, rolls itself back (see
    * `rollback` in {@link startNew}).
    */
-  private start(session: MatrixSession): Observable<AccountClient> {
+  private start(
+    session: MatrixSession,
+    newDevice: boolean,
+  ): Observable<AccountClient> {
     return defer(() => {
       const inFlight = this.starting.get(session.userId);
       if (inFlight) {
@@ -892,6 +905,7 @@ export class MatrixClientService {
       let delivered = false;
       const started: Observable<AccountClient> = this.startNew(
         session,
+        newDevice,
         () => delivered,
       ).pipe(
         finalize(() => {
@@ -920,6 +934,7 @@ export class MatrixClientService {
    */
   private startNew(
     session: MatrixSession,
+    newDevice: boolean,
     consumed: () => boolean,
   ): Observable<AccountClient> {
     return defer(() => {
@@ -940,7 +955,7 @@ export class MatrixClientService {
                   new Error('The provider refused this session.'),
                 ),
             )
-          : this.startPrepared(prepared.session, consumed),
+          : this.startPrepared(prepared.session, newDevice, consumed),
       ),
     );
   }
@@ -951,6 +966,7 @@ export class MatrixClientService {
    */
   private startPrepared(
     session: MatrixSession,
+    newDevice: boolean,
     consumed: () => boolean,
   ): Observable<AccountClient> {
     return defer(() => {
@@ -1078,6 +1094,7 @@ export class MatrixClientService {
             MatrixClientStartupError,
             nativeCryptoHost,
             session,
+            newDevice,
             () => created,
             this.clients,
             this._cryptoLost,
@@ -1525,9 +1542,13 @@ export class MatrixClientService {
 
   /**
    * Remove one account: stop it, drop it from the map, repoint active if it was
-   * active, and either wipe (logout) or just close (switch-away) its stores.
+   * active, and either wipe (logout) or just close (switch-away) its stores. Resolves with
+   * the native crypto store's deletion, which the rest of the wipe does not wait for.
    */
-  private removeInternal(userId: string, wipe: boolean): void {
+  private removeInternal(
+    userId: string,
+    wipe: boolean,
+  ): ReturnType<typeof deleteNativeCryptoStore> {
     this.clearSoftLoggedOut(userId);
     if (wipe) {
       this.logoutHolds.delete(userId);
@@ -1540,9 +1561,9 @@ export class MatrixClientService {
         // Must still wipe when there is nothing to stop (a soft-logged-out account, or one
         // whose background warm-up failed): the caller deletes the registry record moments
         // later, and that record is the only thing naming this account's crypto store.
-        this.wipeStoresByName(userId);
+        return this.wipeStoresByName(userId);
       }
-      return;
+      return Promise.resolve('deleted');
     }
     account.syncProjection.release();
     account.client.off(HttpApiEvent.SessionLoggedOut, account.onLoggedOut);
@@ -1566,18 +1587,20 @@ export class MatrixClientService {
       const store = account.syncStore;
       // A live account's store is native exactly where the host is: the other kind never starts.
       // Deleted alongside clearStores, which a blocked database can hold up indefinitely.
+      const native = deleteNativeCryptoStore(account);
       this.trackWipe(
         userId,
         Promise.all([
           account.client
             .clearStores({ cryptoDatabasePrefix: account.cryptoPrefix })
             .catch(() => undefined),
-          deleteNativeCryptoStore(account),
+          native,
         ]).finally(() => this.closeStore(store)),
       );
-    } else {
-      this.closeStore(account.syncStore);
+      return native;
     }
+    this.closeStore(account.syncStore);
+    return Promise.resolve('deleted');
   }
 
   /**
@@ -1590,23 +1613,31 @@ export class MatrixClientService {
    * Best-effort and bounded (`deleteDatabase` settles even when a connection blocks it),
    * and tracked like the live wipe so a re-add awaits it.
    */
-  private wipeStoresByName(userId: string): void {
+  private wipeStoresByName(
+    userId: string,
+  ): ReturnType<typeof deleteNativeCryptoStore> {
     const idb = globalThis.indexedDB;
     if (typeof idb === 'undefined') {
-      return;
+      return Promise.resolve('deleted');
     }
-    const wipeDone = firstValueFrom(this.storage.record(userId))
-      .then(async (record) => {
+    const record = firstValueFrom(this.storage.record(userId));
+    // Only one of the two exists: the native store, where crypto is native.
+    const native = record.then(
+      (found) => (found ? deleteNativeCryptoStore(found) : 'deleted'),
+      () => 'deleted' as const,
+    );
+    const wipeDone = record
+      .then(async (found) => {
         const names = [syncStoreIndexedDbName(userId)];
-        if (record) {
-          // Only one of the two exists: the native store, where crypto is native.
-          await deleteNativeCryptoStore(record);
-          names.push(...rustCryptoStoreDbNames(record.cryptoPrefix));
+        if (found) {
+          await native;
+          names.push(...rustCryptoStoreDbNames(found.cryptoPrefix));
         }
         await Promise.all(names.map((name) => deleteDatabase(idb, name)));
       })
       .catch(() => undefined);
     this.trackWipe(userId, wipeDone);
+    return native;
   }
 
   /**

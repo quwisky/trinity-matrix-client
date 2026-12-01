@@ -11,6 +11,7 @@ export type PersistedAccountStartOutcome =
         | 'crypto-failure'
         | 'crypto-store-key-lost'
         | 'crypto-backend-mismatch'
+        | 'crypto-store-unavailable'
         | 'secure-storage-unavailable';
     };
 
