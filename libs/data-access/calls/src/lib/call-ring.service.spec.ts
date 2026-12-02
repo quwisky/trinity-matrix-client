@@ -24,6 +24,7 @@ interface Fake {
   room: string;
   content: Record<string, unknown>;
   ts?: number;
+  age?: number;
   failed?: boolean;
 }
 const ev = (f: Fake) => ({
@@ -33,6 +34,7 @@ const ev = (f: Fake) => ({
   getRoomId: () => f.room,
   getContent: () => f.content,
   getTs: () => f.ts ?? NOW,
+  getLocalAge: () => f.age ?? 0,
   isDecryptionFailure: () => f.failed === true,
 });
 const ringEv = (over: Partial<Fake> = {}, content = {}): Fake => ({
@@ -389,6 +391,66 @@ describe('CallRingService', () => {
       expect(feed).not.toHaveBeenCalled();
       expect(legacyRuntimeFor).not.toHaveBeenCalled();
       expect(service.incomingRing()?.kind).toBe('legacy');
+    });
+
+    it('feeds a started runtime an invite that decrypts after the handler evaluated it', async () => {
+      vi.mocked(startedLegacyRuntime).mockReturnValue({
+        feed,
+        incoming,
+      } as never);
+      const c = Object.assign(clients['@me:hs'], {
+        callEventHandler: { calls: new Map(), callEventBuffer: [] },
+      });
+      live(c, { ...invite(), type: 'm.room.encrypted', content: {} });
+      const decrypted = ev(invite());
+      c.emit('Event.decrypted', decrypted);
+
+      await vi.waitFor(() => expect(feed).toHaveBeenCalledWith([decrypted]));
+    });
+
+    it('does not feed a late invite the handler already has', async () => {
+      vi.mocked(startedLegacyRuntime).mockReturnValue({
+        feed,
+        incoming,
+      } as never);
+      const decrypted = ev(invite());
+      const c = Object.assign(clients['@me:hs'], {
+        callEventHandler: {
+          calls: new Map([['c2', {}]]),
+          callEventBuffer: [decrypted],
+        },
+      });
+      live(c, { ...invite(), type: 'm.room.encrypted', content: {} });
+      live(c, {
+        ...invite({
+          id: '$invite2',
+          content: { call_id: 'c2', lifetime: 60_000 },
+        }),
+        type: 'm.room.encrypted',
+        content: {},
+      });
+      c.emit('Event.decrypted', decrypted);
+      c.emit(
+        'Event.decrypted',
+        ev(
+          invite({
+            id: '$invite2',
+            content: { call_id: 'c2', lifetime: 60_000 },
+          }),
+        ),
+      );
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(feed).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['expired', { age: 60_000 }],
+      ['without a lifetime', { content: { call_id: 'c1' } }],
+    ])('does not load the runtime for an invite %s', (_, over) => {
+      live(clients['@me:hs'], invite(over));
+      expect(legacyRuntimeFor).not.toHaveBeenCalled();
     });
   });
 });

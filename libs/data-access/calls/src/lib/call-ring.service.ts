@@ -167,7 +167,7 @@ export class CallRingService implements OnDestroy {
         // Keys often arrive just after the event: a failure stays pending for the retry.
         if (!id || !pending.has(id) || event.isDecryptionFailure()) return;
         pending.delete(id);
-        this.consider(userId, client, event);
+        this.consider(userId, client, event, true);
       }),
       onState: guard((event) => this.onMemberState(userId, event)),
     };
@@ -192,6 +192,7 @@ export class CallRingService implements OnDestroy {
     userId: string,
     client: MatrixClient,
     event: MatrixEvent,
+    decryptedLate = false,
   ): void {
     const type = event.getType();
     const sender = event.getSender() ?? '';
@@ -199,7 +200,7 @@ export class CallRingService implements OnDestroy {
     const id = event.getId();
     if (!id || !roomId) return;
     if (type.startsWith('m.call.')) {
-      this.considerLegacy(userId, client, event);
+      this.considerLegacy(userId, client, event, decryptedLate);
       return;
     }
     if (type === DECLINE_EVENT_TYPE) {
@@ -253,6 +254,7 @@ export class CallRingService implements OnDestroy {
     userId: string,
     client: MatrixClient,
     event: MatrixEvent,
+    decryptedLate: boolean,
   ): void {
     const binding = this.bindings.get(userId);
     const callId = event.getContent()['call_id'];
@@ -273,15 +275,19 @@ export class CallRingService implements OnDestroy {
       return;
     }
     const roomId = event.getRoomId() ?? '';
+    const lifetime = event.getContent()['lifetime'];
     if (
       event.getSender() === userId ||
-      client.getRoom(roomId)?.getJoinedMemberCount() !== 2
+      client.getRoom(roomId)?.getJoinedMemberCount() !== 2 ||
+      typeof lifetime !== 'number' ||
+      !(event.getLocalAge() < lifetime)
     ) {
       return;
     }
     binding.calls.set(callId, { at, events: [event, ...buffered] });
     if (started) {
       this.listen(userId, binding, started);
+      if (decryptedLate) this.feedLate(client, started, event, callId);
       return;
     }
     legacyRuntimeFor(client).then(
@@ -293,6 +299,26 @@ export class CallRingService implements OnDestroy {
       // shortcut: a runtime chunk that fails to load leaves the invite unrung; retry on the next invite.
       () => undefined,
     );
+  }
+
+  /** The handler skips an invite that was still encrypted when it evaluated its buffer. */
+  private feedLate(
+    client: MatrixClient,
+    runtime: LegacyCallRuntime,
+    event: MatrixEvent,
+    callId: string,
+  ): void {
+    const handler = client.callEventHandler;
+    if (!handler) return;
+    // An evaluation in flight may still handle the invite; feeding it twice would clobber the call.
+    void Promise.resolve(handler['eventBufferPromiseChain']).then(() => {
+      if (
+        !handler.calls.has(callId) &&
+        !handler.callEventBuffer.includes(event)
+      ) {
+        runtime.feed([event]);
+      }
+    });
   }
 
   private listen(
