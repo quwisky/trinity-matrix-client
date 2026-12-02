@@ -3,6 +3,7 @@ import {
   Component,
   computed,
   input,
+  output,
 } from '@angular/core';
 import { TrnButton } from '@trinity/components/controls';
 import { TrnIconComponent } from '@trinity/components/foundations';
@@ -20,6 +21,7 @@ import type { LegacyCall } from '@trinity/data-access/calls';
 export class LegacyCallViewComponent {
   readonly call = input.required<LegacyCall>();
   readonly name = input('');
+  readonly hangUp = output();
 
   protected readonly initial = computed(
     () => this.name().trim().charAt(0).toUpperCase() || '?',

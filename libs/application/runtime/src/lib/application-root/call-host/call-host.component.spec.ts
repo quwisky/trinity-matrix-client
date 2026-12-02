@@ -272,7 +272,7 @@ describe('CallHostComponent', () => {
     expect(attach).toHaveBeenLastCalledWith(iframe());
   });
 
-  it('renders the legacy view instead of the frame', async () => {
+  describe('legacy call', () => {
     const legacy = {
       video: false,
       state: signal('connected'),
@@ -281,7 +281,7 @@ describe('CallHostComponent', () => {
       micMuted: signal(false),
       cameraOff: signal(false),
     } as unknown as LegacyCall;
-    const { iframe } = await build({
+    const LEGACY: ActiveCall = {
       id: 1,
       roomId: '!call:hs',
       roomName: 'Alice',
@@ -290,8 +290,30 @@ describe('CallHostComponent', () => {
       legacy,
       state: 'joined',
       joinedAt: 0,
+    };
+
+    it('renders the legacy view instead of the frame', async () => {
+      const { iframe } = await build(LEGACY);
+      expect(iframe()).toBeNull();
+      expect(document.querySelector('trn-legacy-call-view')).not.toBeNull();
     });
-    expect(iframe()).toBeNull();
-    expect(document.querySelector('trn-legacy-call-view')).not.toBeNull();
+
+    it('keeps the same view when the call object is replaced', async () => {
+      const { activeCall, update } = await build(LEGACY);
+      const view = document.querySelector('trn-legacy-call-view');
+
+      activeCall.set({ ...LEGACY, state: 'ending' });
+      await update();
+
+      expect(document.querySelector('trn-legacy-call-view')).toBe(view);
+    });
+
+    it('hangs up through the call service', async () => {
+      const { hangUp } = await build(LEGACY);
+      screen
+        .getAllByRole('button', { name: 'Hang up', hidden: true })[0]
+        .click();
+      expect(hangUp).toHaveBeenCalled();
+    });
   });
 });

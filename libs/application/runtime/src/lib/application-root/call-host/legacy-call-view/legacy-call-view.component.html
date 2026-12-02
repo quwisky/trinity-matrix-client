@@ -15,7 +15,7 @@
     class="legacy-call__local"
     autoplay
     playsinline
-    muted
+    [muted]="true"
     [hidden]="call().cameraOff()"
     [srcObject]="call().localStream()"
   ></video>
@@ -58,7 +58,7 @@
     presentation="ghost"
     variant="danger"
     aria-label="Hang up"
-    (click)="call().hangUp()"
+    (click)="hangUp.emit()"
   >
     <trn-icon name="phone-off" motion="pop" />
   </button>

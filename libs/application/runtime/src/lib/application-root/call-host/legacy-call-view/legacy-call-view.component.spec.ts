@@ -34,8 +34,31 @@ async function build(video: boolean) {
 describe('LegacyCallViewComponent', () => {
   it('binds the remote stream to the video', async () => {
     const { container, remote } = await build(true);
-    const video = (container as HTMLElement).querySelector('video');
+    const video = (container as HTMLElement).querySelector<HTMLVideoElement>(
+      '.legacy-call__remote',
+    );
     expect(video?.srcObject).toBe(remote);
+  });
+
+  it('mutes the self-view so the microphone is not played back', async () => {
+    const { container } = await build(true);
+    const local = (container as HTMLElement).querySelector<HTMLVideoElement>(
+      '.legacy-call__local',
+    );
+    expect(local?.muted).toBe(true);
+  });
+
+  it('asks its host to hang up', async () => {
+    const { call, fake } = fakeCall(true);
+    const hangUp = vi.fn();
+    await render(LegacyCallViewComponent, {
+      providers: [provideTrnIcons()],
+      inputs: { call, name: 'Alice' },
+      on: { hangUp },
+    });
+    screen.getByRole('button', { name: 'Hang up' }).click();
+    expect(hangUp).toHaveBeenCalled();
+    expect(fake.hangUp).not.toHaveBeenCalled();
   });
 
   it('toggles the microphone', async () => {

@@ -29,6 +29,7 @@
       class="call-host__frame"
       [call]="legacy"
       [name]="call()?.roomName ?? ''"
+      (hangUp)="hangUp()"
       [style.top.px]="rect().top"
       [style.left.px]="rect().left"
       [style.width.px]="rect().width"
