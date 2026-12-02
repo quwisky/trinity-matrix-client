@@ -23,6 +23,7 @@ import { PageHeaderComponent } from '@trinity/components/navigation-layout';
 import {
   TrnDropdownMenu,
   TrnDropdownMenuItem,
+  TrnDropdownMenuLabel,
   TrnDropdownMenuSeparator,
   TrnDropdownMenuTrigger,
 } from '@trinity/components/overlay';
@@ -38,7 +39,7 @@ import {
 /** A user intent raised from the room header; the page decides what it does. */
 export type RoomHeaderAction =
   | { type: 'back' }
-  | { type: 'call'; video: boolean }
+  | { type: 'call'; video: boolean; legacy?: true }
   | { type: 'threads' }
   | { type: 'pinned' }
   | { type: 'members' }
@@ -75,6 +76,7 @@ export interface RoomHeaderActingAs {
     TrnActionAvailability,
     TrnDropdownMenu,
     TrnDropdownMenuItem,
+    TrnDropdownMenuLabel,
     TrnDropdownMenuSeparator,
     TrnDropdownMenuTrigger,
     TrnTooltip,
@@ -126,6 +128,10 @@ export class RoomHeaderComponent {
 
   protected readonly callUnavailableReason =
     "Your server isn't set up for calls";
+
+  protected readonly legacyCallAvailable = computed(
+    () => this.room()?.memberCount === 2,
+  );
 
   protected readonly callLabel = computed(() =>
     this.callParticipants() > 0

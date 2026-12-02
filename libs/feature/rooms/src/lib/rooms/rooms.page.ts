@@ -504,7 +504,7 @@ export class RoomsPage {
       case 'back':
         return this.backToList();
       case 'call':
-        return this.startCall(action.video);
+        return this.startCall(action.video, action.legacy);
       case 'threads':
         return this.messageActions.openThreadsList();
       case 'pinned':
@@ -527,7 +527,7 @@ export class RoomsPage {
   }
 
   /** One call at a time: a call elsewhere is left only once the user agrees. */
-  private startCall(video: boolean): void {
+  private startCall(video: boolean, legacy?: true): void {
     const room = this.vm.activeRoom();
     if (!room) return;
     const active = this.calls.activeCall();
@@ -538,12 +538,14 @@ export class RoomsPage {
     // Already in this room's call: the frame is expanded here.
     if (running?.roomId === room.id) return;
     const start = () =>
-      this.calls.start(room.id, {
-        video,
-        dm: !!room.directUserId,
-        roomName: room.name,
-        theme: this.rootTheme.key().startsWith('dark') ? 'dark' : 'light',
-      });
+      legacy
+        ? this.calls.startLegacy(room.id, { video, roomName: room.name })
+        : this.calls.start(room.id, {
+            video,
+            dm: !!room.directUserId,
+            roomName: room.name,
+            theme: this.rootTheme.key().startsWith('dark') ? 'dark' : 'light',
+          });
     if (!running) return start();
     const callRoom =
       this.nav.knownRooms().find((known) => known.id === running.roomId)

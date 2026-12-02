@@ -719,11 +719,13 @@ describe('RoomsPage calls', () => {
 
   function renderCalls(activeCall: ActiveCall | null, room = ROOM) {
     const start = vi.fn();
+    const startLegacy = vi.fn();
     const root = renderHeader(0, {
       room,
       calls: {
         activeCall: signal(activeCall),
         start,
+        startLegacy,
         participants: () => of(0),
         activeCallParticipants: () => of(0),
         callAvailable: () => of(true),
@@ -736,7 +738,7 @@ describe('RoomsPage calls', () => {
       document.querySelector<HTMLElement>(`[data-testid="${id}"]`)?.click();
       lastFixture.detectChanges();
     };
-    return { root, start, confirm, click };
+    return { root, start, startLegacy, confirm, click };
   }
 
   it('starts a video call in the open room with no call running', () => {
@@ -747,6 +749,16 @@ describe('RoomsPage calls', () => {
       video: true,
       dm: false,
       theme: 'light',
+      roomName: 'General',
+    });
+  });
+
+  it('starts a legacy call from the compatible entry', () => {
+    const { start, startLegacy, click } = renderCalls(null);
+    click('start-legacy-video-call');
+    expect(start).not.toHaveBeenCalled();
+    expect(startLegacy).toHaveBeenCalledWith('!r:hs', {
+      video: true,
       roomName: 'General',
     });
   });

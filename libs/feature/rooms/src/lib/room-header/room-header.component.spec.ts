@@ -545,7 +545,10 @@ describe('RoomHeaderComponent call menu', () => {
   });
 
   it('is disabled with a reason when the server has no calls', async () => {
-    const { byId, actions } = await build({ callAvailable: false });
+    const { byId, actions } = await build({
+      callAvailable: false,
+      room: { ...ROOM, memberCount: 3 },
+    });
     const button = byId('start-call') as HTMLButtonElement;
     button.click();
     expect(button.getAttribute('aria-disabled')).toBe('true');
@@ -560,7 +563,10 @@ describe('RoomHeaderComponent call menu', () => {
     onTestFinished(() => {
       vi.useRealTimers();
     });
-    const { byId } = await build({ callAvailable: false });
+    const { byId } = await build({
+      callAvailable: false,
+      room: { ...ROOM, memberCount: 3 },
+    });
     const hover = new Event('pointerenter');
     Object.defineProperty(hover, 'pointerType', { value: 'mouse' });
 
@@ -570,6 +576,42 @@ describe('RoomHeaderComponent call menu', () => {
     expect(document.querySelector('[role="tooltip"]')?.textContent).toContain(
       "Your server isn't set up for calls",
     );
+  });
+
+  it('offers compatible calls in a two-member room', async () => {
+    const { byId } = await build();
+    byId('start-call')?.click();
+    const menu = document.body.textContent;
+    expect(menu).toContain('Compatible call');
+    expect(menu).toContain('For people on apps without group calls');
+    expect(
+      document.querySelector('[data-testid="start-legacy-voice-call"]'),
+    ).not.toBeNull();
+    expect(
+      document.querySelector('[data-testid="start-legacy-video-call"]'),
+    ).not.toBeNull();
+  });
+
+  it('hides compatible calls in a group room', async () => {
+    const { byId } = await build({ room: { ...ROOM, memberCount: 3 } });
+    byId('start-call')?.click();
+    expect(document.body.textContent).not.toContain('Compatible call');
+    expect(
+      document.querySelector('[data-testid="start-legacy-voice-call"]'),
+    ).toBeNull();
+  });
+
+  it('keeps compatible calls usable without an RTC service', async () => {
+    const { byId, actions } = await build({ callAvailable: false });
+    const button = byId('start-call') as HTMLButtonElement;
+    expect(button.getAttribute('aria-disabled')).not.toBe('true');
+    button.click();
+    (
+      document.querySelector(
+        '[data-testid="start-legacy-voice-call"]',
+      ) as HTMLElement
+    ).click();
+    expect(actions).toEqual([{ type: 'call', video: false, legacy: true }]);
   });
 
   it("hides the call button while in this room's call", async () => {
