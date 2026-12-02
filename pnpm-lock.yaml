@@ -218,16 +218,16 @@ importers:
         version: 8.0.5(@capacitor/core@8.6.3)
       '@capacitor/camera':
         specifier: ^8.2.5
-        version: 8.2.6(@capacitor/core@8.6.3)
+        version: 8.2.7(@capacitor/core@8.6.3)
       '@capacitor/core':
         specifier: 8.6.3
         version: 8.6.3
       '@capacitor/filesystem':
         specifier: ^8.1.4
-        version: 8.1.5(@capacitor/core@8.6.3)
+        version: 8.1.6(@capacitor/core@8.6.3)
       '@capacitor/geolocation':
         specifier: ^8.2.3
-        version: 8.2.5(@capacitor/core@8.6.3)
+        version: 8.2.6(@capacitor/core@8.6.3)
       '@capacitor/haptics':
         specifier: 8.0.2
         version: 8.0.2(@capacitor/core@8.6.3)
@@ -1792,8 +1792,8 @@ packages:
     peerDependencies:
       '@capacitor/core': '>=8.0.0'
 
-  '@capacitor/camera@8.2.6':
-    resolution: {integrity: sha512-jzvrMrEKs5ACw1/HmcgN5XwSlXYF+/xRKzWtBUESQs5ePf3tTfnR8Nk/p+aSEgay8yZEI0aZQ+2/1xDwMCdV2w==}
+  '@capacitor/camera@8.2.7':
+    resolution: {integrity: sha512-j5xRwPH+cxeOHvzAszELC5ZhSyMni4vdCdQLvNAkwSE2IqMAsYH5d04NOdKxfzb5tibCFI6L9eorQxZ4SnEyvQ==}
     peerDependencies:
       '@capacitor/core': '>=8.0.0'
 
@@ -1805,13 +1805,13 @@ packages:
   '@capacitor/core@8.6.3':
     resolution: {integrity: sha512-WJ/DM2OTriEED5sI4jUyJU0NL3QJ/YenS2+SepW/nghMA5ixFJhm8NqGWdqDYYg+eRtJkjD8PcXtIxy4zTP0PA==}
 
-  '@capacitor/filesystem@8.1.5':
-    resolution: {integrity: sha512-m1RkI8L83NJeppEKyRWioK3MDp2vjlA+QfUQcF8/xRlcXNC2HYxqoyYJ+K4M0EcVovy+g+4F24S05+bhK4Vgdg==}
+  '@capacitor/filesystem@8.1.6':
+    resolution: {integrity: sha512-gDSaxJB85Q4Iy0Ot4Qd/i8bCFK+qkT6RDQdr1Mv51UgWvHJQHXw+kzGP8wniBklakOor4Gh/6r4rEEFd0U+6Ww==}
     peerDependencies:
       '@capacitor/core': '>=8.0.0'
 
-  '@capacitor/geolocation@8.2.5':
-    resolution: {integrity: sha512-DFhbXDsp/5HrKmgLd12w25ERhDzesTqU4vKRS/8a7BLaVV8tt/lkDfqt6Fzqka7Vino6uU9cPFR9v/zMfZ1YFQ==}
+  '@capacitor/geolocation@8.2.6':
+    resolution: {integrity: sha512-LT31GtZfV54ZsWEJXNZzdU7tlKbE8rnjPAW+gM/zJQOHK8UTmbHpZJD74S7TkH4RVs5ycKxWI8sZL3MeMEJhIQ==}
     peerDependencies:
       '@capacitor/core': '>=8.0.0'
 
@@ -11782,7 +11782,7 @@ snapshots:
     dependencies:
       '@capacitor/core': 8.6.3
 
-  '@capacitor/camera@8.2.6(@capacitor/core@8.6.3)':
+  '@capacitor/camera@8.2.7(@capacitor/core@8.6.3)':
     dependencies:
       '@capacitor/core': 8.6.3
 
@@ -11813,12 +11813,12 @@ snapshots:
     dependencies:
       tslib: 2.8.1
 
-  '@capacitor/filesystem@8.1.5(@capacitor/core@8.6.3)':
+  '@capacitor/filesystem@8.1.6(@capacitor/core@8.6.3)':
     dependencies:
       '@capacitor/core': 8.6.3
       '@capacitor/synapse': 1.0.4
 
-  '@capacitor/geolocation@8.2.5(@capacitor/core@8.6.3)':
+  '@capacitor/geolocation@8.2.6(@capacitor/core@8.6.3)':
     dependencies:
       '@capacitor/core': 8.6.3
       '@capacitor/synapse': 1.0.4
