@@ -36,7 +36,8 @@ final class NotificationService: UNNotificationServiceExtension {
             return
         }
         Self.apply(render.fallback, to: content)
-        let presented = PushRenderRules.presenting(store: store, accountId: render.accountId, handler: contentHandler)
+        let presented: (UNMutableNotificationContent) -> Void =
+            PushRenderRules.presenting(store: store, accountId: render.accountId, handler: contentHandler)
         let delivery = deliveries.begin(content) { content in
             // A quiet one is dropped only where Apple's filtering entitlement allows it.
             if Self.filtering, content.threadIdentifier.hasPrefix(PushRenderRules.quietThread("")) {

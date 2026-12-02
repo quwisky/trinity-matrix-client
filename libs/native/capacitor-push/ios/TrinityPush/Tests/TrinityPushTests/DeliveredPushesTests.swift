@@ -19,6 +19,17 @@ final class DeliveredPushesTests: XCTestCase {
         )
     }
 
+    func testOpeningTheRoomAlsoClearsItsQuietNotification() {
+        let quiet = delivered + [
+            DeliveredPush(identifier: "quiet", threadIdentifier: "silent:!r:hs", accountId: "@a:hs", fromPush: true),
+            DeliveredPush(identifier: "quiet-other-room", threadIdentifier: "silent:!o:hs", accountId: "@a:hs", fromPush: true),
+        ]
+        XCTAssertEqual(
+            DeliveredPushes.identifiers(in: quiet, accountId: "@a:hs", roomId: "!r:hs"),
+            ["mine", "untagged", "quiet"]
+        )
+    }
+
     func testClearsNothingWhenTheRoomHasNoNotifications() {
         XCTAssertEqual(DeliveredPushes.identifiers(in: delivered, accountId: "@a:hs", roomId: "!x:hs"), [])
     }

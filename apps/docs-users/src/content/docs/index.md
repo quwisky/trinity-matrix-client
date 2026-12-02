@@ -126,7 +126,7 @@ that message. On a phone, the back arrow returns you to the same tab and place i
 - **All** shows your server's list of notifications. Your server may only keep these for a short
   time.
 
-Votes in polls and live-location updates don't alert you on your phone.
+Votes in polls and live-location updates don't alert you on your phone, unless **Notification text** is set to **Always hide**: then Trinity reads nothing in a notification and can't tell them from messages.
 
 The inbox refreshes when you open it and when you choose its refresh button, not while it's open.
 

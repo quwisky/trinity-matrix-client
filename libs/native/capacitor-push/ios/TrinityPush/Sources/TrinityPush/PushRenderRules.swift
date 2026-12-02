@@ -171,8 +171,6 @@ public extension PushRenderRules {
 }
 
 public extension PushRenderRules {
-    /// Whether to render the message at all: not under Always hide (no fallback naming the room,
-    /// no fetch), nor without a store.
     /// Poll votes and live-location positions, which arrive about every 10 s while someone shares.
     /// A server push rule can't drop them: encrypted, they look like call rings (`m.reference`).
     /// Mirrors `PushRenderRules.SILENT_TYPES` on Android.
@@ -197,6 +195,8 @@ public extension PushRenderRules {
         delivered.filter { $0.thread == quietThread(roomId) }.map(\.id)
     }
 
+    /// Whether to render the message at all: not under Always hide (no fallback naming the room,
+    /// no fetch), nor without a store.
     static func rendersMessage(store: HandoffReading?) -> Bool {
         NotificationTextMode.mirrored(by: store) != .alwaysHide
     }
