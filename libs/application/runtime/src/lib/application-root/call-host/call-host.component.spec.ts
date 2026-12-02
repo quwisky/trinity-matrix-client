@@ -17,6 +17,7 @@ const CALL: ActiveCall = {
   roomId: '!call:hs',
   roomName: 'Design sync',
   accountId: '@me:hs',
+  kind: 'rtc',
   widgetUrl: 'trinity://app/element-call/index.html#?roomId=!call:hs',
   state: 'joined',
   joinedAt: 0,

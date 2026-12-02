@@ -24,7 +24,6 @@ import {
   map,
   of,
   shareReplay,
-  skipWhile,
   startWith,
   switchMap,
   timeout,
@@ -37,42 +36,54 @@ import {
   formatCallElapsed,
   hasOngoingCall,
 } from './call-intent';
-import type { CallTransport, RawCallEvent } from './call-transport';
+import type { CallTransport } from './call-transport';
 import type { CallSession, CallSessionState } from './call-runtime';
 import { CALL_SESSION_HOST } from './call-session';
+import { LegacyCall, type LegacyCallState } from './legacy-call';
+import { legacyRuntimeFor, retainLegacyRuntimes } from './legacy-call-loader';
 import { matrixCallTransport } from './matrix-call-transport';
+import { CALL_MEMBER_TYPE, ownMembershipLost } from './own-membership';
 
-export interface ActiveCall {
+interface ActiveCallBase {
   /** New for every started call, so a view can give each call its own frame. */
   readonly id: number;
   readonly roomId: string;
   readonly roomName: string;
   readonly accountId: string;
-  readonly widgetUrl: string;
   /** `ending`: hung up, and the hidden frame stays until Element Call has left the call. */
   readonly state: CallSessionState | 'ending';
   /** Epoch ms when the session first reached `joined`; `null` before. */
   readonly joinedAt: number | null;
 }
 
-interface Call {
-  readonly id: number;
-  readonly roomId: string;
-  readonly roomName: string;
-  readonly accountId: string;
-  readonly widgetUrl: string;
-  readonly transport: CallTransport;
-}
+/** An Element Call (`rtc`) call, or a legacy 1:1 `m.call.*` call. */
+export type ActiveCall =
+  | (ActiveCallBase & { readonly kind: 'rtc'; readonly widgetUrl: string })
+  | (ActiveCallBase & { readonly kind: 'legacy'; readonly legacy: LegacyCall });
+
+type CallBase = Pick<
+  ActiveCallBase,
+  'id' | 'roomId' | 'roomName' | 'accountId'
+>;
+type Call =
+  | (CallBase & {
+      readonly kind: 'rtc';
+      readonly widgetUrl: string;
+      readonly transport: CallTransport;
+    })
+  | (CallBase & { readonly kind: 'legacy'; readonly legacy: LegacyCall });
+
+// A legacy call that ends is cleared at once, so `ended` shows only until then.
+const LEGACY_STATES: Record<LegacyCallState, CallSessionState> = {
+  ringing: 'loading',
+  connecting: 'loading',
+  connected: 'joined',
+  ended: 'ended',
+  failed: 'failed',
+};
 
 const CALL_WIDGET_ID = 'trinity-call';
 const MAX_TIMER_MS = 2 ** 31 - 1;
-const CALL_MEMBER_TYPE = 'org.matrix.msc3401.call.member';
-
-// Alone, a lost membership is the unanswered ring ending: nothing to lose by ending quickly.
-export const OWN_MEMBERSHIP_ALONE_GRACE_MS = 3_000;
-// With others, the server's delayed leave can publish `{}` after a network blip or a paused
-// tab, and Element Call rejoins on a later round trip.
-export const OWN_MEMBERSHIP_SHARED_GRACE_MS = 30_000;
 
 // Same budget as the widget bridge: the runtime chunk is small, so this only trips on a dead network.
 export const CALL_RUNTIME_LOAD_TIMEOUT_MS = 20_000;
@@ -92,6 +103,8 @@ export class CallService {
   private readonly joined = signal<{ id: number; at: number } | null>(null);
   /** A call started while the previous one was ending; it starts once that one has left. */
   private next: Call | null = null;
+  /** The id of the legacy call being placed; cleared when it is cancelled. */
+  private placing: number | null = null;
   private lastId = 0;
   private readonly availability = new WeakMap<
     MatrixClient,
@@ -101,15 +114,20 @@ export class CallService {
   readonly activeCall = computed<ActiveCall | null>(() => {
     const call = this.call();
     if (!call) return null;
-    const { id, roomId, roomName, accountId, widgetUrl } = call;
+    const { id, roomId, roomName, accountId } = call;
+    const joined = this.joined();
+    const base = { id, roomId, roomName, accountId };
+    const joinedAt = joined?.id === id ? joined.at : null;
+    if (call.kind === 'legacy') {
+      const state = LEGACY_STATES[call.legacy.state()];
+      return { ...base, kind: 'legacy', legacy: call.legacy, state, joinedAt };
+    }
     const state = this.ending()
       ? 'ending'
       : this.loadFailed()
         ? 'failed'
         : (this.session()?.state() ?? 'loading');
-    const joined = this.joined();
-    const joinedAt = joined?.id === id ? joined.at : null;
-    return { id, roomId, roomName, accountId, widgetUrl, state, joinedAt };
+    return { ...base, kind: 'rtc', widgetUrl: call.widgetUrl, state, joinedAt };
   });
 
   readonly inCall = computed(() => {
@@ -139,7 +157,7 @@ export class CallService {
         ),
         distinctUntilChanged(),
         switchMap((call) =>
-          call
+          call?.kind === 'rtc'
             ? ownMembershipLost(call.transport).pipe(map(() => call))
             : EMPTY,
         ),
@@ -178,6 +196,17 @@ export class CallService {
       const call = this.call();
       if (call && call.accountId !== accountId) this.end();
     });
+    effect(() => {
+      const call = this.call();
+      if (call?.kind === 'legacy' && call.legacy.state() === 'ended')
+        this.clear();
+    });
+    effect(() =>
+      retainLegacyRuntimes(
+        this.clients.accountIds().map((id) => this.clients.clientFor(id)),
+      ),
+    );
+    inject(DestroyRef).onDestroy(() => retainLegacyRuntimes([]));
   }
 
   start(
@@ -208,16 +237,64 @@ export class CallService {
       intent: callIntent({ dm: options.dm, ongoing, video: options.video }),
       theme: options.theme,
     });
-    const call = {
+    this.open({
+      kind: 'rtc',
       id: ++this.lastId,
       roomId,
       roomName: options.roomName,
       accountId,
       widgetUrl,
       transport,
-    };
-    if (this.ending()) this.next = call;
-    else this.call.set(call);
+    });
+  }
+
+  /** Place a legacy 1:1 call; it becomes the active call once the SDK has placed it. */
+  startLegacy(
+    roomId: string,
+    options: { video: boolean; roomName: string },
+  ): void {
+    const accountId = this.clients.activeUserId();
+    const client = accountId ? this.clients.clientFor(accountId) : null;
+    if (!accountId || !client) return;
+    this.end();
+    const id = ++this.lastId;
+    this.placing = id;
+    legacyRuntimeFor(client)
+      .then((runtime) => runtime.place(roomId, options.video))
+      .then((placed) => {
+        const legacy = new LegacyCall(placed);
+        if (this.placing !== id) return legacy.hangUp();
+        this.placing = null;
+        this.open({
+          kind: 'legacy',
+          id,
+          roomId,
+          roomName: options.roomName,
+          accountId,
+          legacy,
+        });
+      })
+      // shortcut: a failed placement shows nothing; surface the reason once the legacy view has a place for it.
+      .catch(() => undefined);
+  }
+
+  /** Answer a ringing legacy call and make it the active call. */
+  answerLegacy(
+    call: LegacyCall,
+    options: { video: boolean; roomName: string },
+  ): void {
+    const accountId = this.clients.activeUserId();
+    if (!accountId) return;
+    this.end();
+    call.answer(options.video);
+    this.open({
+      kind: 'legacy',
+      id: ++this.lastId,
+      roomId: call.roomId,
+      roomName: options.roomName,
+      accountId,
+      legacy: call,
+    });
   }
 
   /** Time since the call was joined, ticking each second; empty until then. */
@@ -237,7 +314,11 @@ export class CallService {
     return this.activeCall$.pipe(
       distinctUntilChanged((a, b) => a?.id === b?.id),
       switchMap((call) =>
-        call ? this.participants(call.accountId, call.roomId) : of(0),
+        !call
+          ? of(0)
+          : call.kind === 'legacy'
+            ? of(2)
+            : this.participants(call.accountId, call.roomId),
       ),
     );
   }
@@ -302,7 +383,7 @@ export class CallService {
   attach(iframe: HTMLIFrameElement): Observable<never> {
     return defer(() => {
       const call = this.call();
-      if (!call || this.session()) return EMPTY;
+      if (call?.kind !== 'rtc' || this.session()) return EMPTY;
       // Unsubscribing before the chunk lands leaves no session to hang up, so end the call here.
       let settled = false;
       return from(import('./call-runtime')).pipe(
@@ -358,7 +439,11 @@ export class CallService {
 
   /** Hang up, keeping a live session's frame until Element Call has left the call. */
   private end(): void {
+    for (const call of [this.call(), this.next]) {
+      if (call?.kind === 'legacy') call.legacy.hangUp();
+    }
     this.next = null;
+    this.placing = null;
     const session = this.session();
     const state = session?.state();
     if (session && (state === 'loading' || state === 'joined')) {
@@ -375,6 +460,11 @@ export class CallService {
     const next = this.next;
     this.clear();
     if (next) this.call.set(next);
+  }
+
+  private open(call: Call): void {
+    if (this.ending()) this.next = call;
+    else this.call.set(call);
   }
 
   private endHosting(): void {
@@ -396,68 +486,4 @@ export class CallService {
     this.ending.set(false);
     this.next = null;
   }
-}
-
-/**
- * Emits once this device's membership, after it was first seen, stays gone for the grace period.
- * shortcut: reads only `call.member` state; in sticky-event mode (`org.matrix.msc4143.rtc.member`)
- * the membership never reaches state, so this never arms. Read sticky members when Element Call
- * runs in that mode here.
- */
-function ownMembershipLost(transport: CallTransport): Observable<void> {
-  return transport.roomEvents().pipe(
-    filter((event) => event.type === CALL_MEMBER_TYPE),
-    startWith(null),
-    map(() => ownMembershipState(transport, Date.now())),
-    distinctUntilChanged(),
-    // Joining publishes the membership after the session reports `joined`.
-    skipWhile((state) => state !== 'live'),
-    switchMap((state) =>
-      state === 'live'
-        ? EMPTY
-        : timer(
-            state === 'gone-alone'
-              ? OWN_MEMBERSHIP_ALONE_GRACE_MS
-              : OWN_MEMBERSHIP_SHARED_GRACE_MS,
-          ).pipe(map(() => void 0)),
-    ),
-  );
-}
-
-function ownMembershipState(
-  transport: CallTransport,
-  now: number,
-): 'live' | 'gone-alone' | 'gone-with-others' {
-  let others = false;
-  for (const event of transport.readState(CALL_MEMBER_TYPE)) {
-    if (callParticipants([event], now).count === 0) continue;
-    if (isOwnDevice(event, transport)) return 'live';
-    others = true;
-  }
-  return others ? 'gone-with-others' : 'gone-alone';
-}
-
-function deviceOf(value: unknown): unknown {
-  if (typeof value !== 'object' || value === null) return undefined;
-  const fields = value as Record<string, unknown>;
-  const member = fields['member'];
-  return (
-    fields['device_id'] ??
-    (typeof member === 'object' && member !== null
-      ? (member as Record<string, unknown>)['device_id']
-      : undefined)
-  );
-}
-
-function isOwnDevice(event: RawCallEvent, transport: CallTransport): boolean {
-  if (event.sender !== transport.userId) return false;
-  const memberships = event.content['memberships'];
-  return (
-    deviceOf(event.content) === transport.deviceId ||
-    // The legacy format lists every device of the user in one event.
-    (Array.isArray(memberships) &&
-      memberships.some(
-        (membership: unknown) => deviceOf(membership) === transport.deviceId,
-      ))
-  );
 }

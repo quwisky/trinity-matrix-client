@@ -244,6 +244,7 @@ function renderHeader(
       }),
       MockProvider(MatrixClientService, {
         activeUserId: signal<string | null>('@me:hs'),
+        accountIds: signal(['@me:hs']),
       }),
       MockProvider(TrustService),
       MockProvider(IdentityPresenceService, {
@@ -710,6 +711,7 @@ describe('RoomsPage calls', () => {
     roomId,
     roomName: 'Elsewhere',
     accountId: '@me:hs',
+    kind: 'rtc',
     widgetUrl: 'trinity://app/element-call/index.html',
     state: 'joined',
     joinedAt: 0,

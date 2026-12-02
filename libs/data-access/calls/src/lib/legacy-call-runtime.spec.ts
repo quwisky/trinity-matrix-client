@@ -1,4 +1,5 @@
 import { createClient, MatrixEvent, type MatrixClient } from 'matrix-js-sdk';
+import { MatrixCall } from 'matrix-js-sdk/lib/webrtc/call.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { attachLegacyCalls } from './legacy-call-runtime';
 
@@ -62,5 +63,42 @@ describe('attachLegacyCalls', () => {
     runtime.feed([invite]);
 
     expect(evaluate).toHaveBeenCalledWith([invite]);
+  });
+
+  it('ends the call and rejects when placing it fails', async () => {
+    vi.stubGlobal('RTCPeerConnection', class {});
+    const runtime = attachLegacyCalls(client);
+    vi.spyOn(client.getMediaHandler(), 'getUserMediaStream').mockRejectedValue(
+      new Error('denied'),
+    );
+    const calls: MatrixCall[] = [];
+    const placeVoiceCall = MatrixCall.prototype.placeVoiceCall;
+    vi.spyOn(MatrixCall.prototype, 'placeVoiceCall').mockImplementation(
+      function (this: MatrixCall) {
+        calls.push(this);
+        return placeVoiceCall.call(this);
+      },
+    );
+
+    await expect(runtime.place('!r:hs', false)).rejects.toMatchObject({
+      code: 'no_user_media',
+    });
+    expect(calls[0].state).toBe('ended');
+    vi.unstubAllGlobals();
+  });
+
+  it('hangs up the call when placing it throws', async () => {
+    vi.stubGlobal('RTCPeerConnection', class {});
+    const runtime = attachLegacyCalls(client);
+    vi.spyOn(MatrixCall.prototype, 'placeVideoCall').mockRejectedValue(
+      new Error('boom'),
+    );
+    const hangup = vi
+      .spyOn(MatrixCall.prototype, 'hangup')
+      .mockReturnValue(undefined);
+
+    await expect(runtime.place('!r:hs', true)).rejects.toThrow('boom');
+    expect(hangup).toHaveBeenCalledOnce();
+    vi.unstubAllGlobals();
   });
 });
