@@ -128,7 +128,10 @@ export class CallRingComponent {
         variant: 'danger',
       })
       .pipe(filter(Boolean), takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => this.openAndJoin(ring));
+      .subscribe(() => {
+        // The caller may have hung up while the dialog was open.
+        if (this.ring()?.id === ring.id) this.openAndJoin(ring);
+      });
   }
 
   protected decline(): void {

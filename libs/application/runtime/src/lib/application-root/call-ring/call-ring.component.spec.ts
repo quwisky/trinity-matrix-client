@@ -18,7 +18,7 @@ import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { NotificationSoundService } from '@trinity/data-access/notifications';
 import { render, screen } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
-import { of, type Observable } from 'rxjs';
+import { of, Subject, type Observable } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { CallRingComponent } from './call-ring.component';
 import { RingToneService } from './ring-tone.service';
@@ -189,6 +189,23 @@ describe('CallRingComponent', () => {
       );
       screen.getByRole('button', { name: 'Join' }).click();
       expect(answerLegacy).toHaveBeenCalled();
+    });
+
+    it('does nothing when the ring ends while the user confirms', async () => {
+      const running = { state: 'joined', roomName: 'Team' } as const;
+      const { answerLegacy, navigate, confirm, incomingRing } = await build(
+        LEGACY,
+        ['@me:hs'],
+        { kind: 'ready' },
+        running,
+      );
+      const answer = new Subject<boolean>();
+      confirm.mockReturnValue(answer);
+      screen.getByRole('button', { name: 'Join' }).click();
+      incomingRing.set(null);
+      answer.next(true);
+      expect(navigate).not.toHaveBeenCalled();
+      expect(answerLegacy).not.toHaveBeenCalled();
     });
   });
 
