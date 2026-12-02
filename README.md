@@ -99,7 +99,7 @@ or from the `Trinity-Web-X.Y.Z.zip` attached to each
 | OAuth 2.0 (next-gen auth)         | ✅                              | ✅                  | ✅        | ✅         | ❌    |
 | Legacy SSO                        | ✅ (not Android)                | ✅                  | ❌        | ✅         | ✅    |
 | Emoji and image packs             | ✅ (one editable pack per room) | 🟡                  | ❌        | ✅         | ✅    |
-| Voice/video calls (1:1)           | ❌                              | ✅                  | ❌        | ❌         | ❌    |
+| Voice/video calls (1:1)           | 🟡 (mobile not device-tested)   | ✅                  | ❌        | ❌         | ❌    |
 | Voice/video calls (Jitsi)         | ❌                              | ✅                  | ❌        | ❌         | ❌    |
 | Voice/video calls (MatrixRTC)     | 🟡 (iOS not device-tested)      | ✅                  | ✅        | ✅         | ✅    |
 | Invisible cryptography (MSC4153)  | ❌                              | 🟡                  | 🟡        | 🟡         | ❌    |
