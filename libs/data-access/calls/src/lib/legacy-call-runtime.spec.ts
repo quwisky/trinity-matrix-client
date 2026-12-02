@@ -1,10 +1,28 @@
 import { createClient, MatrixEvent, type MatrixClient } from 'matrix-js-sdk';
-import { MatrixCall } from 'matrix-js-sdk/lib/webrtc/call.js';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { logger } from 'matrix-js-sdk/lib/logger.js';
+import { CallEvent, MatrixCall } from 'matrix-js-sdk/lib/webrtc/call.js';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
+import { LegacyCall } from './legacy-call';
 import { attachLegacyCalls } from './legacy-call-runtime';
 
 describe('attachLegacyCalls', () => {
   let client: MatrixClient;
+
+  // The SDK's root logger is a loglevel logger, which its exported type hides.
+  const sdkLogger = logger as unknown as {
+    setLevel(level: 'silent' | 'debug', persist: boolean): void;
+  };
+  beforeAll(() => sdkLogger.setLevel('silent', false));
+  afterAll(() => sdkLogger.setLevel('debug', false));
 
   beforeEach(() => {
     const fetchFn = vi.fn(async (input: RequestInfo | URL) =>
@@ -65,25 +83,18 @@ describe('attachLegacyCalls', () => {
     expect(evaluate).toHaveBeenCalledWith([invite]);
   });
 
-  it('ends the call and rejects when placing it fails', async () => {
+  it('fails a call whose media is denied once it is placed', async () => {
     vi.stubGlobal('RTCPeerConnection', class {});
     const runtime = attachLegacyCalls(client);
     vi.spyOn(client.getMediaHandler(), 'getUserMediaStream').mockRejectedValue(
       new Error('denied'),
     );
-    const calls: MatrixCall[] = [];
-    const placeVoiceCall = MatrixCall.prototype.placeVoiceCall;
-    vi.spyOn(MatrixCall.prototype, 'placeVoiceCall').mockImplementation(
-      function (this: MatrixCall) {
-        calls.push(this);
-        return placeVoiceCall.call(this);
-      },
-    );
+    const call = new LegacyCall(runtime.create('!r:hs'));
+    expect(call.state()).toBe('connecting');
 
-    await expect(runtime.place('!r:hs', false)).rejects.toMatchObject({
-      code: 'no_user_media',
-    });
-    expect(calls[0].state).toBe('ended');
+    await runtime.place(call['call'], false);
+
+    expect(call.state()).toBe('failed');
     vi.unstubAllGlobals();
   });
 
@@ -97,7 +108,10 @@ describe('attachLegacyCalls', () => {
       .spyOn(MatrixCall.prototype, 'hangup')
       .mockReturnValue(undefined);
 
-    await expect(runtime.place('!r:hs', true)).rejects.toThrow('boom');
+    const call = runtime.create('!r:hs');
+    call.on(CallEvent.Error, () => undefined);
+
+    await expect(runtime.place(call, true)).rejects.toThrow('boom');
     expect(hangup).toHaveBeenCalledOnce();
     vi.unstubAllGlobals();
   });

@@ -46,12 +46,16 @@ vi.mock('./call-runtime', async () => {
 });
 
 const legacy = vi.hoisted(() => ({
+  create: vi.fn(),
   place: vi.fn(),
   retain: vi.fn(),
 }));
 
 vi.mock('./legacy-call-loader', () => ({
-  legacyRuntimeFor: async () => ({ place: legacy.place }),
+  legacyRuntimeFor: async () => ({
+    create: legacy.create,
+    place: legacy.place,
+  }),
   retainLegacyRuntimes: legacy.retain,
 }));
 
@@ -110,10 +114,11 @@ describe('CallService', () => {
     runtime.reads = 0;
     runtime.advertisedRtcTransports.mockReset();
     runtime.start.mockClear();
-    legacy.place.mockReset();
-    legacy.place.mockImplementation(
-      async (roomId: string) => new FakeMatrixCall(roomId),
+    legacy.create.mockReset();
+    legacy.create.mockImplementation(
+      (roomId: string) => new FakeMatrixCall(roomId),
     );
+    legacy.place.mockReset().mockResolvedValue(undefined);
     legacy.retain.mockClear();
     activeUserId.set('@me:hs');
     hasClient.set(true);
@@ -983,14 +988,14 @@ describe('CallService', () => {
       const service = TestBed.inject(CallService);
       service.startLegacy('!r', legacyOpts);
       await vi.waitFor(() => expect(service.activeCall()).not.toBeNull());
-      const call = (await legacy.place.mock.results[0].value) as FakeMatrixCall;
+      const call = legacy.create.mock.results[0].value as FakeMatrixCall;
       TestBed.tick();
       return { service, call };
     };
 
     it('places a legacy call and reports it loading', async () => {
-      const { service } = await placed();
-      expect(legacy.place).toHaveBeenCalledWith('!r', true);
+      const { service, call } = await placed();
+      expect(legacy.place).toHaveBeenCalledWith(call, true);
       expect(service.activeCall()).toMatchObject({
         kind: 'legacy',
         state: 'loading',
@@ -1033,14 +1038,23 @@ describe('CallService', () => {
       expect(service.activeCall()).toBeNull();
     });
 
-    it('hangs up a call that is placed after a hang-up', async () => {
+    it('shows a failed placement until the user closes it', async () => {
+      legacy.place.mockImplementation(async (call: FakeMatrixCall) => {
+        call.emit('error', new Error('denied'));
+        call.drive('ended');
+      });
+      const { service } = await placed();
+      expect(service.activeCall()?.state).toBe('failed');
+      service.hangUp();
+      expect(service.activeCall()).toBeNull();
+    });
+
+    it('places nothing when the account switches while the runtime loads', async () => {
       const service = TestBed.inject(CallService);
       service.startLegacy('!r', legacyOpts);
-      service.hangUp();
-      await vi.waitFor(() => expect(legacy.place).toHaveBeenCalled());
-      const call = (await legacy.place.mock.results[0].value) as FakeMatrixCall;
-      await Promise.resolve();
-      expect(call.hangup).toHaveBeenCalledTimes(1);
+      activeUserId.set('@other:hs');
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(legacy.create).not.toHaveBeenCalled();
       expect(service.activeCall()).toBeNull();
     });
 

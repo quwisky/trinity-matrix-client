@@ -103,8 +103,6 @@ export class CallService {
   private readonly joined = signal<{ id: number; at: number } | null>(null);
   /** A call started while the previous one was ending; it starts once that one has left. */
   private next: Call | null = null;
-  /** The id of the legacy call being placed; cleared when it is cancelled. */
-  private placing: number | null = null;
   private lastId = 0;
   private readonly availability = new WeakMap<
     MatrixClient,
@@ -248,7 +246,7 @@ export class CallService {
     });
   }
 
-  /** Place a legacy 1:1 call; it becomes the active call once the SDK has placed it. */
+  /** Place a legacy 1:1 call; it is the active call from the moment the SDK creates it. */
   startLegacy(
     roomId: string,
     options: { video: boolean; roomName: string },
@@ -258,13 +256,14 @@ export class CallService {
     if (!accountId || !client) return;
     this.end();
     const id = ++this.lastId;
-    this.placing = id;
-    legacyRuntimeFor(client)
-      .then((runtime) => runtime.place(roomId, options.video))
-      .then((placed) => {
-        const legacy = new LegacyCall(placed);
-        if (this.placing !== id) return legacy.hangUp();
-        this.placing = null;
+    legacyRuntimeFor(client).then(
+      (runtime) => {
+        // A newer call or an account switch came while the runtime loaded.
+        if (this.lastId !== id || this.clients.activeUserId() !== accountId) {
+          return;
+        }
+        const call = runtime.create(roomId);
+        const legacy = new LegacyCall(call);
         this.open({
           kind: 'legacy',
           id,
@@ -273,9 +272,12 @@ export class CallService {
           accountId,
           legacy,
         });
-      })
-      // shortcut: a failed placement shows nothing; surface the reason once the legacy view has a place for it.
-      .catch(() => undefined);
+        // A failure surfaces as the call's `failed` state; a throw has hung it up.
+        runtime.place(call, options.video).catch(() => undefined);
+      },
+      // shortcut: a runtime chunk that fails to load shows nothing; show `failed` if that happens in practice.
+      () => undefined,
+    );
   }
 
   /** Answer a ringing legacy call and make it the active call. */
@@ -443,7 +445,6 @@ export class CallService {
       if (call?.kind === 'legacy') call.legacy.hangUp();
     }
     this.next = null;
-    this.placing = null;
     const session = this.session();
     const state = session?.state();
     if (session && (state === 'loading' || state === 'joined')) {
