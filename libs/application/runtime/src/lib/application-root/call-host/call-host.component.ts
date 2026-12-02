@@ -18,6 +18,7 @@ import { TrnButton } from '@trinity/components/controls';
 import { TrnIconComponent } from '@trinity/components/foundations';
 import { TrnSpinnerComponent } from '@trinity/components/generic-content';
 import { CallService, CallStageService } from '@trinity/data-access/calls';
+import { LegacyCallViewComponent } from './legacy-call-view/legacy-call-view.component';
 
 interface Rect {
   readonly top: number;
@@ -84,7 +85,13 @@ const hasArea = (rect: Rect | null): rect is Rect =>
 @Component({
   selector: 'trn-call-host',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AsyncPipe, TrnButton, TrnIconComponent, TrnSpinnerComponent],
+  imports: [
+    AsyncPipe,
+    LegacyCallViewComponent,
+    TrnButton,
+    TrnIconComponent,
+    TrnSpinnerComponent,
+  ],
   templateUrl: './call-host.component.html',
   styleUrl: './call-host.component.scss',
 })
@@ -102,6 +109,11 @@ export class CallHostComponent {
   // Cold: the strip's async pipes subscribe only while it renders.
   protected readonly elapsed$ = this.calls.elapsed();
   protected readonly participants$ = this.calls.activeCallParticipants();
+
+  protected readonly legacyCall = computed(() => {
+    const call = this.call();
+    return call?.kind === 'legacy' ? call.legacy : null;
+  });
 
   /** Keyed on the call id, so each call gets a fresh frame. */
   protected readonly callIds = computed(() => {

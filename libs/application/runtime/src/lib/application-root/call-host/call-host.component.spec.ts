@@ -5,6 +5,7 @@ import {
   CallService,
   CallStageService,
   type ActiveCall,
+  type LegacyCall,
 } from '@trinity/data-access/calls';
 import { render, screen } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
@@ -269,5 +270,28 @@ describe('CallHostComponent', () => {
     expect(iframe()).not.toBe(first);
     expect(attach).toHaveBeenCalledTimes(2);
     expect(attach).toHaveBeenLastCalledWith(iframe());
+  });
+
+  it('renders the legacy view instead of the frame', async () => {
+    const legacy = {
+      video: false,
+      state: signal('connected'),
+      remoteStream: signal(null),
+      localStream: signal(null),
+      micMuted: signal(false),
+      cameraOff: signal(false),
+    } as unknown as LegacyCall;
+    const { iframe } = await build({
+      id: 1,
+      roomId: '!call:hs',
+      roomName: 'Alice',
+      accountId: '@me:hs',
+      kind: 'legacy',
+      legacy,
+      state: 'joined',
+      joinedAt: 0,
+    });
+    expect(iframe()).toBeNull();
+    expect(document.querySelector('trn-legacy-call-view')).not.toBeNull();
   });
 });

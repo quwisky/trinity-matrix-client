@@ -24,20 +24,34 @@
 }
 
 @for (id of callIds(); track id) {
-  <iframe
-    #callFrame
-    class="call-host__frame"
-    title="Call"
-    allow="camera; microphone; display-capture; autoplay; clipboard-write"
-    sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads"
-    [style.top.px]="rect().top"
-    [style.left.px]="rect().left"
-    [style.width.px]="rect().width"
-    [style.height.px]="rect().height"
-  ></iframe>
+  @if (legacyCall(); as legacy) {
+    <trn-legacy-call-view
+      class="call-host__frame"
+      [call]="legacy"
+      [name]="call()?.roomName ?? ''"
+      [style.top.px]="rect().top"
+      [style.left.px]="rect().left"
+      [style.width.px]="rect().width"
+      [style.height.px]="rect().height"
+    />
+  } @else {
+    <iframe
+      #callFrame
+      class="call-host__frame"
+      title="Call"
+      allow="camera; microphone; display-capture; autoplay; clipboard-write"
+      sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads"
+      [style.top.px]="rect().top"
+      [style.left.px]="rect().left"
+      [style.width.px]="rect().width"
+      [style.height.px]="rect().height"
+    ></iframe>
+  }
 }
 
-@if (mode() === 'stage' && call()?.state === 'loading') {
+@if (
+  mode() === 'stage' && call()?.kind === 'rtc' && call()?.state === 'loading'
+) {
   <div
     class="call-host__loading"
     [style.top.px]="rect().top"
