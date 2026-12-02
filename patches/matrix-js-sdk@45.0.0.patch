@@ -1,5 +1,5 @@
 diff --git a/lib/client.js b/lib/client.js
-index 9b5dac4f0b3d4cf7948ab07c84f04bd4135601e9..9d411082ba8e2f409f55b2dc68572800dba436a7 100644
+index 9b5dac4f0b3d4cf7948ab07c84f04bd4135601e9..b240659d6f94312c3760a684d1a7ea5e277837bb 100644
 --- a/lib/client.js
 +++ b/lib/client.js
 @@ -25,10 +25,7 @@ limitations under the License.
@@ -117,16 +117,17 @@ index 9b5dac4f0b3d4cf7948ab07c84f04bd4135601e9..9d411082ba8e2f409f55b2dc68572800
      this.serverCapabilitiesService.stop();
      this.retentionPolicyService?.stop();
      this.cachedRtcTransports.stop();
-@@ -832,7 +796,7 @@ export class MatrixClient extends TypedEventEmitter {
+@@ -832,7 +796,8 @@ export class MatrixClient extends TypedEventEmitter {
     * @returns
     */
    getMediaHandler() {
 -    return this.mediaHandler;
++    if (this.mediaHandler) return this.mediaHandler;
 +    throw callsNotBuiltIn();
    }
  
    /**
-@@ -870,7 +834,7 @@ export class MatrixClient extends TypedEventEmitter {
+@@ -870,7 +835,7 @@ export class MatrixClient extends TypedEventEmitter {
     * @returns the call or null if the browser doesn't support calling.
     */
    createCall(roomId) {
@@ -135,7 +136,7 @@ index 9b5dac4f0b3d4cf7948ab07c84f04bd4135601e9..9d411082ba8e2f409f55b2dc68572800
    }
  
    /**
-@@ -880,17 +844,7 @@ export class MatrixClient extends TypedEventEmitter {
+@@ -880,17 +845,7 @@ export class MatrixClient extends TypedEventEmitter {
     * @param roomId - The room the call is to be placed in.
     */
    async createGroupCall(roomId, type, isPtt, intent, dataChannelsEnabled, dataChannelOptions) {
@@ -154,7 +155,7 @@ index 9b5dac4f0b3d4cf7948ab07c84f04bd4135601e9..9d411082ba8e2f409f55b2dc68572800
    }
    getLivekitServiceURL() {
      return this.livekitServiceURL;
-@@ -2634,7 +2588,7 @@ export class MatrixClient extends TypedEventEmitter {
+@@ -2634,7 +2589,7 @@ export class MatrixClient extends TypedEventEmitter {
     * @throws May throw a `MatrixSafetyError` if content is deemed unsafe.
     * @see MatrixSafetyError
     */
