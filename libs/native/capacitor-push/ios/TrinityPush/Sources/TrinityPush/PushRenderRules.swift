@@ -173,6 +173,30 @@ public extension PushRenderRules {
 public extension PushRenderRules {
     /// Whether to render the message at all: not under Always hide (no fallback naming the room,
     /// no fetch), nor without a store.
+    /// Poll votes and live-location positions, which arrive about every 10 s while someone shares.
+    /// A server push rule can't drop them: encrypted, they look like call rings (`m.reference`).
+    /// Mirrors `PushRenderRules.SILENT_TYPES` on Android.
+    static let silentTypes: Set<String> = [
+        "org.matrix.msc3381.poll.response",
+        "m.poll.response",
+        "org.matrix.msc3672.beacon",
+        "m.beacon",
+    ]
+
+    /// Whether `event`, read in the clear, shows no notification.
+    static func isSilent(_ event: [String: Any]?) -> Bool {
+        guard let type = event?["type"] as? String else { return false }
+        return silentTypes.contains(type)
+    }
+
+    /// The thread a room's quiet notifications share, so each new one can replace the last.
+    static func quietThread(_ roomId: String) -> String { "silent:" + roomId }
+
+    /// The delivered notifications a new quiet one from `roomId` replaces.
+    static func staleQuietIdentifiers(delivered: [(id: String, thread: String)], roomId: String) -> [String] {
+        delivered.filter { $0.thread == quietThread(roomId) }.map(\.id)
+    }
+
     static func rendersMessage(store: HandoffReading?) -> Bool {
         NotificationTextMode.mirrored(by: store) != .alwaysHide
     }

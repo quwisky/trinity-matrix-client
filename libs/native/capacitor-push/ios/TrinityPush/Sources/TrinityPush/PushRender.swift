@@ -7,13 +7,18 @@ public struct PushNotificationContent: Equatable {
     public let body: String
     public let threadIdentifier: String
     public let sound: Bool
+    /// A poll vote or live-location position: delivered quietly, or dropped where iOS allows it.
+    public let silent: Bool
 
-    public init(title: String, subtitle: String, body: String, threadIdentifier: String, sound: Bool) {
+    public init(
+        title: String, subtitle: String, body: String, threadIdentifier: String, sound: Bool, silent: Bool = false
+    ) {
         self.title = title
         self.subtitle = subtitle
         self.body = body
         self.threadIdentifier = threadIdentifier
         self.sound = sound
+        self.silent = silent
     }
 
     init(_ rendered: RenderedNotification, threadIdentifier: String, sound: Bool) {
@@ -59,7 +64,15 @@ public struct PushRender {
     /// The rendered notification, within the resolver's budgets; the fallback if the account left
     /// the store meanwhile.
     public func resolve() async -> PushNotificationContent {
-        guard case let .rendered(rendered, sound) = await resolver.resolve(payload) else { return fallback }
-        return PushNotificationContent(rendered, threadIdentifier: payload.roomId, sound: sound)
+        switch await resolver.resolve(payload) {
+        case let .rendered(rendered, sound):
+            return PushNotificationContent(rendered, threadIdentifier: payload.roomId, sound: sound)
+        case .silent:
+            return PushNotificationContent(
+                title: fallback.title, subtitle: "", body: fallback.body,
+                threadIdentifier: PushRenderRules.quietThread(payload.roomId), sound: false, silent: true)
+        case .unchanged:
+            return fallback
+        }
     }
 }

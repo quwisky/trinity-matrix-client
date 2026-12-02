@@ -36,11 +36,18 @@ final class NotificationService: UNNotificationServiceExtension {
             return
         }
         Self.apply(render.fallback, to: content)
-        let delivery = deliveries.begin(
-            content,
-            handler: PushRenderRules.presenting(store: store, accountId: render.accountId, handler: contentHandler))
+        let presented = PushRenderRules.presenting(store: store, accountId: render.accountId, handler: contentHandler)
+        let delivery = deliveries.begin(content) { content in
+            // A quiet one is dropped only where Apple's filtering entitlement allows it.
+            if Self.filtering, content.threadIdentifier.hasPrefix(PushRenderRules.quietThread("")) {
+                contentHandler(UNNotificationContent())
+            } else {
+                presented(content)
+            }
+        }
         delivery.track(Task {
             let rendered = await render.resolve()
+            if rendered.silent { await Self.removeQuiet(replacedBy: rendered.threadIdentifier) }
             delivery.update { Self.apply(rendered, to: $0) }
             delivery.finish()
         })
@@ -58,6 +65,21 @@ final class NotificationService: UNNotificationServiceExtension {
         content.body = rendered.body
         content.threadIdentifier = rendered.threadIdentifier
         content.sound = rendered.sound ? .default : nil
+        if rendered.silent { content.interruptionLevel = .passive }
+    }
+
+    /// Set with `com.apple.developer.usernotifications.filtering` once Apple grants it.
+    private static let filtering = Bundle.main.object(forInfoDictionaryKey: "TrinityPushFiltering") as? Bool == true
+
+    /// Keeps at most one quiet notification per room: the new one replaces those already shown.
+    private static func removeQuiet(replacedBy thread: String) async {
+        let center = UNUserNotificationCenter.current()
+        let delivered = await center.deliveredNotifications()
+        let roomId = String(thread.dropFirst(PushRenderRules.quietThread("").count))
+        let stale = PushRenderRules.staleQuietIdentifiers(
+            delivered: delivered.map { (id: $0.request.identifier, thread: $0.request.content.threadIdentifier) },
+            roomId: roomId)
+        if !stale.isEmpty { center.removeDeliveredNotifications(withIdentifiers: stale) }
     }
 }
 

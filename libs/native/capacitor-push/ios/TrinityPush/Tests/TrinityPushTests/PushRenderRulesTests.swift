@@ -23,7 +23,12 @@ final class PushRenderRulesTests: XCTestCase {
                     encrypted: $0["encrypted"] as? Bool ?? true
                 )
             }
-            let expected = try XCTUnwrap(testCase["expected"] as? [String: String])
+            let expectation = try XCTUnwrap(testCase["expected"] as? [String: Any])
+            if let silent = expectation["silent"] as? Bool {
+                XCTAssertEqual(PushRenderRules.isSilent(testCase["event"] as? [String: Any]), silent, name)
+                continue
+            }
+            let expected = try XCTUnwrap(expectation as? [String: String])
             let actual = PushRenderRules.render(
                 event: testCase["event"] as? [String: Any],
                 storedRoom: storedRoom,
@@ -46,6 +51,17 @@ final class PushRenderRulesTests: XCTestCase {
                 name
             )
         }
+    }
+
+    func testANewQuietNotificationReplacesOnlyItsOwnRoomsQuietOnes() {
+        let delivered = [
+            (id: "a", thread: "silent:!r:hs"),
+            (id: "b", thread: "!r:hs"),
+            (id: "c", thread: "silent:!other:hs"),
+            (id: "d", thread: "silent:!r:hs"),
+        ]
+
+        XCTAssertEqual(PushRenderRules.staleQuietIdentifiers(delivered: delivered, roomId: "!r:hs"), ["a", "d"])
     }
 
     func testAlwaysHideNeverReadsTheEvent() {

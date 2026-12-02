@@ -4,6 +4,8 @@ public enum PushResolution: Equatable {
     /// The account is not in the store: show the gateway's alert as delivered.
     case unchanged
     case rendered(RenderedNotification, sound: Bool)
+    /// A poll vote or live-location position: nothing to show.
+    case silent
 }
 
 /// Turns a gateway push into the notification to show. A token the store marks expired is not
@@ -82,6 +84,8 @@ public struct PushContentResolver {
         }
         var event: [String: Any]?
         if case .event(let object) = read { event = object }
+        let readable = await decrypted(event, account, payload, deadline)
+        if PushRenderRules.isSilent(readable ?? event) { return .silent }
         let storedRoom = store.room(payload.accountId, payload.roomId)
         var stateRoomName: String?
         if storedRoom == nil {
@@ -91,7 +95,6 @@ public struct PushContentResolver {
         if let sender = event?["sender"] as? String {
             senderName = await api.memberDisplayName(account: account, roomId: payload.roomId, userId: sender, deadline: deadline)
         }
-        let readable = await decrypted(event, account, payload, deadline)
         let rendered = PushRenderRules.render(
             event: readable ?? event,
             storedRoom: storedRoom,

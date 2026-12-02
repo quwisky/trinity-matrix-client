@@ -291,6 +291,37 @@ final class PushContentResolverTests: XCTestCase {
         return shown
     }
 
+    private func resolveDecrypted(_ type: String) async -> PushResolution {
+        let account = HandoffAccount(
+            homeserverUrl: "https://a.example", accessToken: "token-a", sound: true, cryptoDeviceId: "DEVICE")
+        let store = FakeStore(
+            accounts: ["@alice:hs": account], rooms: ["@alice:hs": ["!r:hs": HandoffRoom(name: "Team", direct: false)]])
+        let encrypted: [String: Any] = ["type": "m.room.encrypted", "sender": "@carol:hs", "content": [String: Any]()]
+        let api = FakeAPI(event: encrypted, memberName: "Carol")
+        let decryptor = FakeDecryptor(["type": type, "sender": "@carol:hs", "content": ["m.relates_to": ["rel_type": "m.reference"]]])
+        return await PushContentResolver(store: store, api: api, decryptor: decryptor).resolve(payload())
+    }
+
+    func testADecryptedPositionOrPollVoteIsSilent() async {
+        for type in ["org.matrix.msc3672.beacon", "m.beacon", "org.matrix.msc3381.poll.response", "m.poll.response"] {
+            let resolution = await resolveDecrypted(type)
+            XCTAssertEqual(resolution, .silent, type)
+        }
+    }
+
+    func testADecryptedCallRingStillNotifies() async {
+        let resolution = await resolveDecrypted("org.matrix.msc4075.rtc.notification")
+        guard case .rendered = resolution else { return XCTFail("a ring must notify, got \(resolution)") }
+    }
+
+    func testAnUnencryptedPositionIsSilent() async {
+        let account = HandoffAccount(homeserverUrl: "https://a.example", accessToken: "token-a", sound: true)
+        let api = FakeAPI(event: ["type": "m.beacon", "sender": "@carol:hs", "content": [String: Any]()])
+        let resolution = await PushContentResolver(store: FakeStore(accounts: ["@alice:hs": account]), api: api)
+            .resolve(payload())
+        XCTAssertEqual(resolution, .silent)
+    }
+
     func testAnEncryptedEventTheDeviceCanReadShowsItsText() async {
         let decryptor = FakeDecryptor(message(body: "see you at 8"))
         var api: FakeAPI?
