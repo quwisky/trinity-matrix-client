@@ -110,8 +110,9 @@ or from the `Trinity-Web-X.Y.Z.zip` attached to each
 — not offered by that app. Element X is Element's mobile app, so Element Web/Desktop
 shows — for Android and iOS.
 Trinity starts and joins MatrixRTC calls from the room header with Element Call, and the
-call keeps running in a card above your account when you leave the room. An incoming
-call in a direct chat rings, and the room list marks rooms with a call going on. Calls
+call keeps running in a card above your account when you leave the room. In a two-person
+room, a Compatible call option calls people whose app has no group calls, and their calls
+ring too. An incoming call in a direct chat rings, and the room list marks rooms with a call going on. Calls
 also work in the Android app, where they keep running in the background; the iOS app
 has the same setup but has not been tested on a device yet. See
 [Voice and video calls](https://docs.trinityproject.dev/trinity-matrix-client/users/#calls).
