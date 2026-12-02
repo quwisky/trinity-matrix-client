@@ -39,10 +39,11 @@ export class LegacyCall {
   private readonly _cameraOff = signal(false);
   private readonly _endReason = signal<LegacyCallEndReason | null>(null);
   // The SDK's typed emitter wants the CallEvent enum, which this file may not import.
-  private readonly bus: {
+  private bus!: {
     on(event: string, listener: (...args: never[]) => void): unknown;
     off(event: string, listener: (...args: never[]) => void): unknown;
   };
+  private call!: MatrixCall;
   private errored = false;
   private rejected = false;
 
@@ -76,16 +77,16 @@ export class LegacyCall {
     this._remoteStream.set(this.call.remoteUsermediaFeed?.stream ?? null);
     this._localStream.set(this.call.localUsermediaFeed?.stream ?? null);
   };
+  // Glare: the SDK answers the peer's call in place of ours and hangs ours up next.
+  private readonly onReplaced = (successor: MatrixCall) => {
+    this.detach();
+    this.attach(successor);
+  };
 
-  constructor(private readonly call: MatrixCall) {
-    this.bus = call;
+  constructor(call: MatrixCall) {
     this.roomId = call.roomId;
     this.video = (call.type as string) === 'video';
-    this._state.set(STATES[call.state as string] ?? 'connecting');
-    this.onFeeds();
-    this.bus.on('state', this.onState);
-    this.bus.on('error', this.onError);
-    this.bus.on('feeds_changed', this.onFeeds);
+    this.attach(call);
   }
 
   answer(video: boolean): void {
@@ -111,9 +112,21 @@ export class LegacyCall {
     this._cameraOff.set(off);
   }
 
+  private attach(call: MatrixCall): void {
+    this.call = call;
+    this.bus = call;
+    this._state.set(STATES[call.state as string] ?? 'connecting');
+    this.onFeeds();
+    this.bus.on('state', this.onState);
+    this.bus.on('error', this.onError);
+    this.bus.on('feeds_changed', this.onFeeds);
+    this.bus.on('replaced', this.onReplaced);
+  }
+
   private detach(): void {
     this.bus.off('state', this.onState);
     this.bus.off('error', this.onError);
     this.bus.off('feeds_changed', this.onFeeds);
+    this.bus.off('replaced', this.onReplaced);
   }
 }

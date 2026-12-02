@@ -95,4 +95,21 @@ describe('LegacyCall', () => {
     expect(fake.answer).toHaveBeenCalledWith(true, false);
     expect(fake.hangup).toHaveBeenCalledWith('user_hangup', false);
   });
+
+  it('follows the successor call after glare replaces it', () => {
+    const { fake, call } = setup();
+    const successor = new FakeCall();
+    successor.state = 'create_answer';
+
+    fake.emit('replaced', successor, fake);
+    fake.emit('state', 'ended');
+    successor.emit('state', 'connected');
+
+    expect(call.state()).toBe('connected');
+    expect(call.endReason()).toBeNull();
+    call.hangUp();
+    expect(successor.hangup).toHaveBeenCalledWith('user_hangup', false);
+    expect(fake.hangup).not.toHaveBeenCalled();
+    expect(fake.listenerCount('state')).toBe(0);
+  });
 });
