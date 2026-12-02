@@ -1,4 +1,11 @@
-import { Injectable, OnDestroy, effect, inject, signal } from '@angular/core';
+import {
+  Injectable,
+  OnDestroy,
+  computed,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import {
   EventTimeline,
@@ -9,6 +16,8 @@ import {
   type MatrixClient,
   type MatrixEvent,
 } from 'matrix-js-sdk';
+import type { MatrixCall } from 'matrix-js-sdk/lib/webrtc/call.js';
+import type { Subscription } from 'rxjs';
 import { callParticipants } from './call-intent';
 import {
   DECLINE_EVENT_TYPE,
@@ -18,15 +27,24 @@ import {
   type IncomingRing,
 } from './call-ring';
 import type { RawCallEvent } from './call-transport';
+import { LegacyCall } from './legacy-call';
+import { legacyRuntimeFor, startedLegacyRuntime } from './legacy-call-loader';
+import type { LegacyCallRuntime } from './legacy-call-runtime';
 
 const CALL_MEMBER_TYPE = 'org.matrix.msc3401.call.member';
 const ENCRYPTED_TYPE = 'm.room.encrypted';
 const PENDING_TTL_MS = 120_000;
+const CALL_INVITE_TYPE = 'm.call.invite';
+// The SDK's own invite lifetime, for an invite this service never saw.
+const LEGACY_LIFETIME_MS = 60_000;
 
 interface Binding {
   readonly client: MatrixClient;
   /** Undecrypted event ids and when they arrived. */
   readonly pending: Map<string, number>;
+  /** Live call events by call id, invite first, while no runtime sees them. */
+  readonly calls: Map<string, { at: number; events: MatrixEvent[] }>;
+  incoming: Subscription | null;
   readonly onTimeline: (
     event: MatrixEvent,
     room: unknown,
@@ -57,7 +75,11 @@ export class CallRingService implements OnDestroy {
   private readonly ring = signal<IncomingRing | null>(null);
   private timer: ReturnType<typeof setTimeout> | null = null;
 
-  readonly incomingRing = this.ring.asReadonly();
+  /** A legacy ring ends with its call's ringing: a hangup, a timeout or an answer elsewhere. */
+  readonly incomingRing = computed(() => {
+    const ring = this.ring();
+    return ring?.legacy && ring.legacy.state() !== 'ringing' ? null : ring;
+  });
 
   constructor() {
     effect(() => {
@@ -80,9 +102,13 @@ export class CallRingService implements OnDestroy {
   }
 
   decline(): void {
-    const ring = this.ring();
+    const ring = this.incomingRing();
     if (!ring) return;
     this.clear();
+    if (ring.legacy) {
+      ring.legacy.reject();
+      return;
+    }
     // SDK send methods are typed against its known event map.
     void this.clients
       .clientFor(ring.accountId)
@@ -121,6 +147,8 @@ export class CallRingService implements OnDestroy {
     const binding: Binding = {
       client,
       pending,
+      calls: new Map(),
+      incoming: null,
       onTimeline: guard((event, _room, _toStart, _removed, data) => {
         if (data?.liveEvent !== true) return;
         if (event.getType() === ENCRYPTED_TYPE) {
@@ -155,6 +183,7 @@ export class CallRingService implements OnDestroy {
     binding.client.off(RoomEvent.Timeline, binding.onTimeline as never);
     binding.client.off(MatrixEventEvent.Decrypted, binding.onDecrypted);
     binding.client.off(RoomStateEvent.Events, binding.onState);
+    binding.incoming?.unsubscribe();
     this.bindings.delete(userId);
     if (this.ring()?.accountId === userId) this.clear();
   }
@@ -169,6 +198,10 @@ export class CallRingService implements OnDestroy {
     const roomId = event.getRoomId() ?? '';
     const id = event.getId();
     if (!id || !roomId) return;
+    if (type.startsWith('m.call.')) {
+      this.considerLegacy(userId, client, event);
+      return;
+    }
     if (type === DECLINE_EVENT_TYPE) {
       const target = (
         event.getContent()['m.relates_to'] as { event_id?: unknown } | undefined
@@ -201,6 +234,7 @@ export class CallRingService implements OnDestroy {
     if (isLive(userId) || !isLive(sender)) return;
     this.clear();
     this.ring.set({
+      kind: 'rtc',
       id,
       roomId,
       accountId: userId,
@@ -212,6 +246,94 @@ export class CallRingService implements OnDestroy {
     this.timer = setTimeout(() => {
       if (this.ring()?.id === id) this.clear();
     }, expiresAt - now);
+  }
+
+  /** Loads the call runtime for an invite and hands it the events it missed while loading. */
+  private considerLegacy(
+    userId: string,
+    client: MatrixClient,
+    event: MatrixEvent,
+  ): void {
+    const binding = this.bindings.get(userId);
+    const callId = event.getContent()['call_id'];
+    if (!binding || typeof callId !== 'string') return;
+    const started = startedLegacyRuntime(client);
+    const now = Date.now();
+    for (const [old, { at }] of binding.calls) {
+      if (now - at > PENDING_TTL_MS) binding.calls.delete(old);
+    }
+    const entry = binding.calls.get(callId);
+    const at = entry?.at ?? now;
+    const buffered = entry?.events ?? [];
+    if (event.getType() !== CALL_INVITE_TYPE) {
+      // Candidates can decrypt before their invite.
+      if (!started) {
+        binding.calls.set(callId, { at, events: [...buffered, event] });
+      }
+      return;
+    }
+    const roomId = event.getRoomId() ?? '';
+    if (
+      event.getSender() === userId ||
+      client.getRoom(roomId)?.getJoinedMemberCount() !== 2
+    ) {
+      return;
+    }
+    binding.calls.set(callId, { at, events: [event, ...buffered] });
+    if (started) {
+      this.listen(userId, binding, started);
+      return;
+    }
+    legacyRuntimeFor(client).then(
+      (runtime) => {
+        if (this.bindings.get(userId) !== binding) return;
+        this.listen(userId, binding, runtime);
+        runtime.feed(binding.calls.get(callId)?.events ?? []);
+      },
+      // shortcut: a runtime chunk that fails to load leaves the invite unrung; retry on the next invite.
+      () => undefined,
+    );
+  }
+
+  private listen(
+    userId: string,
+    binding: Binding,
+    runtime: LegacyCallRuntime,
+  ): void {
+    binding.incoming ??= runtime.incoming.subscribe((call) =>
+      this.ringLegacy(userId, binding, call),
+    );
+  }
+
+  private ringLegacy(userId: string, binding: Binding, call: MatrixCall): void {
+    const legacy = new LegacyCall(call);
+    const caller = call.getOpponentMember();
+    const room = binding.client.getRoom(call.roomId);
+    if (
+      legacy.state() !== 'ringing' ||
+      !caller ||
+      room?.getJoinedMemberCount() !== 2
+    ) {
+      return;
+    }
+    const first = binding.calls.get(call.callId)?.events[0];
+    const invite = first?.getType() === CALL_INVITE_TYPE ? first : undefined;
+    binding.calls.delete(call.callId);
+    const lifetime = invite?.getContent()['lifetime'];
+    this.clear();
+    this.ring.set({
+      kind: 'legacy',
+      id: call.callId,
+      roomId: call.roomId,
+      accountId: userId,
+      callerId: caller.userId,
+      callerName: caller.name,
+      video: legacy.video,
+      expiresAt:
+        (invite?.getTs() ?? Date.now()) +
+        (typeof lifetime === 'number' ? lifetime : LEGACY_LIFETIME_MS),
+      legacy,
+    });
   }
 
   private isInCall(

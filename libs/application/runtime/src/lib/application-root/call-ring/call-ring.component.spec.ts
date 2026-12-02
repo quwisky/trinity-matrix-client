@@ -5,11 +5,13 @@ import {
   type WorkspaceNavigationOutcome,
 } from '@trinity/application/workspace';
 import { provideTrnIcons } from '@trinity/components/foundations';
-import { TrnToastService } from '@trinity/components/overlay';
+import { TrnAlertService, TrnToastService } from '@trinity/components/overlay';
 import {
   CallRingService,
   CallService,
+  type ActiveCall,
   type IncomingRing,
+  type LegacyCall,
 } from '@trinity/data-access/calls';
 import { AccountIdentitiesService } from '@trinity/data-access/identity';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
@@ -22,6 +24,7 @@ import { CallRingComponent } from './call-ring.component';
 import { RingToneService } from './ring-tone.service';
 
 const RING: IncomingRing = {
+  kind: 'rtc',
   id: '$ring',
   roomId: '!dm:hs',
   accountId: '@me:hs',
@@ -35,11 +38,15 @@ async function build(
   initial: IncomingRing | null = RING,
   accountIds: string[] = ['@me:hs'],
   outcome: { kind: string } = { kind: 'ready' },
+  activeCall: Partial<ActiveCall> | null = null,
+  confirmed = true,
 ) {
   const incomingRing = signal<IncomingRing | null>(initial);
   const decline = vi.fn();
   const dismiss = vi.fn();
   const start = vi.fn();
+  const answerLegacy = vi.fn();
+  const confirm = vi.fn(() => of(confirmed));
   const sound = signal(true);
   // Reads the preference as the real service does, so a tracked call would re-run.
   const toneStart = vi.fn(() => void sound());
@@ -55,7 +62,12 @@ async function build(
     providers: [
       provideTrnIcons(),
       MockProvider(CallRingService, { incomingRing, decline, dismiss }),
-      MockProvider(CallService, { start }),
+      MockProvider(CallService, {
+        start,
+        answerLegacy,
+        activeCall: signal(activeCall) as never,
+      }),
+      MockProvider(TrnAlertService, { confirm$: confirm }),
       MockProvider(TrnToastService, { announceWhileAppHidden: announce }),
       MockProvider(RingToneService, { start: toneStart, stop: toneStop }),
       MockProvider(WorkspaceNavigationService, { navigate }),
@@ -88,6 +100,8 @@ async function build(
     decline,
     dismiss,
     start,
+    answerLegacy,
+    confirm,
     navigate,
     order,
     toneStart,
@@ -131,6 +145,51 @@ describe('CallRingComponent', () => {
       roomName: 'Bob',
     });
     expect(order).toEqual(['navigate', 'start']);
+  });
+
+  describe('legacy rings', () => {
+    const legacy = { state: () => 'ringing' } as unknown as LegacyCall;
+    const LEGACY: IncomingRing = { ...RING, kind: 'legacy', id: 'c1', legacy };
+
+    it('answers a legacy ring through answerLegacy', async () => {
+      const { answerLegacy, start, navigate, confirm } = await build(LEGACY);
+      screen.getByRole('button', { name: 'Join' }).click();
+      expect(navigate).toHaveBeenCalled();
+      expect(confirm).not.toHaveBeenCalled();
+      expect(answerLegacy).toHaveBeenCalledWith(legacy, {
+        video: true,
+        roomName: 'Bob',
+      });
+      expect(start).not.toHaveBeenCalled();
+    });
+
+    it('asks before leaving another running call', async () => {
+      const running = { state: 'joined', roomName: 'Team' } as const;
+      const { answerLegacy, confirm } = await build(
+        LEGACY,
+        ['@me:hs'],
+        { kind: 'ready' },
+        running,
+        false,
+      );
+      screen.getByRole('button', { name: 'Join' }).click();
+      expect(confirm).toHaveBeenCalledWith(
+        expect.objectContaining({ header: 'Leave the call in Team?' }),
+      );
+      expect(answerLegacy).not.toHaveBeenCalled();
+    });
+
+    it('answers once the user agrees to leave the running call', async () => {
+      const running = { state: 'joined', roomName: 'Team' } as const;
+      const { answerLegacy } = await build(
+        LEGACY,
+        ['@me:hs'],
+        { kind: 'ready' },
+        running,
+      );
+      screen.getByRole('button', { name: 'Join' }).click();
+      expect(answerLegacy).toHaveBeenCalled();
+    });
   });
 
   it('joins a voice ring without video', async () => {

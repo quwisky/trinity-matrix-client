@@ -15,10 +15,15 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AppearanceEffects } from '@trinity/application/appearance';
 import { WorkspaceNavigationService } from '@trinity/application/workspace';
 import { TrnButton } from '@trinity/components/controls';
-import { TrnToastService } from '@trinity/components/overlay';
-import { CallRingService, CallService } from '@trinity/data-access/calls';
+import { TrnAlertService, TrnToastService } from '@trinity/components/overlay';
+import {
+  CallRingService,
+  CallService,
+  type IncomingRing,
+} from '@trinity/data-access/calls';
 import { AccountIdentitiesService } from '@trinity/data-access/identity';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
+import { filter } from 'rxjs';
 import { RingToneService } from './ring-tone.service';
 
 /** The full-width bars at the top of the app frame, the ones global.scss gives the top inset. */
@@ -41,6 +46,7 @@ export class CallRingComponent {
   private readonly identities = inject(AccountIdentitiesService);
   private readonly document = inject(DOCUMENT);
   private readonly toasts = inject(TrnToastService);
+  private readonly alert = inject(TrnAlertService);
   private readonly appearance = inject(AppearanceEffects);
   private readonly destroyRef = inject(DestroyRef);
   private readonly join = viewChild<ElementRef<HTMLButtonElement>>('join');
@@ -104,6 +110,38 @@ export class CallRingComponent {
   protected accept(): void {
     const ring = this.ring();
     if (!ring) return;
+    const active = this.calls.activeCall();
+    // Answering a legacy call ends the running call, so the user agrees first.
+    if (
+      !ring.legacy ||
+      !active ||
+      active.state === 'failed' ||
+      active.state === 'ending'
+    ) {
+      return this.openAndJoin(ring);
+    }
+    this.alert
+      .confirm$({
+        header: `Leave the call in ${active.roomName}?`,
+        confirmText: 'Leave',
+        cancelText: 'Cancel',
+        variant: 'danger',
+      })
+      .pipe(filter(Boolean), takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.openAndJoin(ring));
+  }
+
+  protected decline(): void {
+    this.ringService.decline();
+  }
+
+  protected onEscape(event: Event): void {
+    // The rooms page's own Escape skips a handled key.
+    event.preventDefault();
+    this.decline();
+  }
+
+  private openAndJoin(ring: IncomingRing): void {
     // Navigating to another account's room switches to that account first.
     this.workspace
       .navigate({
@@ -117,6 +155,16 @@ export class CallRingComponent {
         // Anything else leaves the ring showing, so the user can retry or decline.
         if (outcome.kind !== 'ready') return;
         this.ringService.dismiss();
+        if (ring.legacy) {
+          // The caller may have hung up while the room opened.
+          if (ring.legacy.state() === 'ringing') {
+            this.calls.answerLegacy(ring.legacy, {
+              video: ring.video ?? true,
+              roomName: ring.callerName,
+            });
+          }
+          return;
+        }
         this.calls.start(ring.roomId, {
           video: ring.video ?? true,
           dm: true,
@@ -124,16 +172,6 @@ export class CallRingComponent {
           roomName: ring.callerName,
         });
       });
-  }
-
-  protected decline(): void {
-    this.ringService.decline();
-  }
-
-  protected onEscape(event: Event): void {
-    // The rooms page's own Escape skips a handled key.
-    event.preventDefault();
-    this.decline();
   }
 
   /** Follows the bars as they show, hide and resize; returns the cleanup. */
