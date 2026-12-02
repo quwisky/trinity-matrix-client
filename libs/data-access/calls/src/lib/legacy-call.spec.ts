@@ -1,0 +1,98 @@
+import { EventEmitter } from 'node:events';
+import type { MatrixCall } from 'matrix-js-sdk/lib/webrtc/call.js';
+import { describe, expect, it, vi } from 'vitest';
+import { LegacyCall } from './legacy-call';
+
+class FakeCall extends EventEmitter {
+  roomId = '!r:hs';
+  type = 'voice';
+  state = 'ringing';
+  hangupReason?: string;
+  remoteUsermediaFeed?: { stream: MediaStream };
+  localUsermediaFeed?: { stream: MediaStream };
+  answer = vi.fn(async () => undefined);
+  reject = vi.fn();
+  hangup = vi.fn();
+  setMicrophoneMuted = vi.fn(async () => true);
+  setLocalVideoMuted = vi.fn(async () => true);
+}
+
+function setup() {
+  const fake = new FakeCall();
+  return { fake, call: new LegacyCall(fake as unknown as MatrixCall) };
+}
+
+describe('LegacyCall', () => {
+  it('maps SDK states', () => {
+    const { fake, call } = setup();
+
+    fake.emit('state', 'connecting');
+    expect(call.state()).toBe('connecting');
+    fake.emit('state', 'connected');
+    expect(call.state()).toBe('connected');
+  });
+
+  it('marks a call that errored as failed', () => {
+    const { fake, call } = setup();
+
+    fake.emit('error', new Error('no media'));
+    fake.emit('state', 'ended');
+
+    expect(call.state()).toBe('failed');
+    expect(fake.listenerCount('state')).toBe(0);
+  });
+
+  it.each([
+    ['invite_timeout', 'missed'],
+    ['user_busy', 'declined'],
+    ['answered_elsewhere', 'answered-elsewhere'],
+    ['user_hangup', 'ended'],
+  ])('reads the hangup reason %s', (reason, expected) => {
+    const { fake, call } = setup();
+    expect(call.endReason()).toBeNull();
+
+    fake.hangupReason = reason;
+    fake.emit('state', 'ended');
+
+    expect(call.endReason()).toBe(expected);
+  });
+
+  it('reports a local reject as declined', () => {
+    const { fake, call } = setup();
+
+    call.reject();
+    fake.hangupReason = 'user_hangup';
+    fake.emit('state', 'ended');
+
+    expect(call.endReason()).toBe('declined');
+  });
+
+  it('follows feed changes', () => {
+    const { fake, call } = setup();
+    const remote = {} as MediaStream;
+    const local = {} as MediaStream;
+
+    fake.remoteUsermediaFeed = { stream: remote };
+    fake.localUsermediaFeed = { stream: local };
+    fake.emit('feeds_changed');
+
+    expect(call.remoteStream()).toBe(remote);
+    expect(call.localStream()).toBe(local);
+  });
+
+  it('forwards controls', () => {
+    const { fake, call } = setup();
+
+    call.setMicMuted(true);
+    call.setCameraOff(true);
+    call.answer(false);
+    call.hangUp();
+
+    expect(fake.setMicrophoneMuted).toHaveBeenCalledWith(true);
+    expect(call.micMuted()).toBe(true);
+    expect(fake.setLocalVideoMuted).toHaveBeenCalledWith(true);
+    expect(call.cameraOff()).toBe(true);
+    expect(fake.answer).toHaveBeenCalledWith(true, false);
+    expect(fake.hangup).toHaveBeenCalledWith('user_hangup', false);
+  });
+});

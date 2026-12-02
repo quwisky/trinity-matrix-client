@@ -1,0 +1,119 @@
+import { signal, type Signal } from '@angular/core';
+import type {
+  CallErrorCode,
+  MatrixCall,
+} from 'matrix-js-sdk/lib/webrtc/call.js';
+
+export type LegacyCallState =
+  'ringing' | 'connecting' | 'connected' | 'ended' | 'failed';
+
+export type LegacyCallEndReason =
+  'missed' | 'declined' | 'answered-elsewhere' | 'ended';
+
+// SDK enum string values, spelled out because the webrtc module may only load lazily.
+const STATES: Record<string, LegacyCallState> = {
+  ringing: 'ringing',
+  wait_local_media: 'connecting',
+  create_offer: 'connecting',
+  invite_sent: 'connecting',
+  create_answer: 'connecting',
+  connecting: 'connecting',
+  connected: 'connected',
+  ended: 'ended',
+};
+
+const END_REASONS: Record<string, LegacyCallEndReason> = {
+  invite_timeout: 'missed',
+  user_busy: 'declined',
+  answered_elsewhere: 'answered-elsewhere',
+};
+
+const CALL_ERROR_USER_HANGUP = 'user_hangup' as CallErrorCode;
+
+/** One SDK call exposed as signals. */
+export class LegacyCall {
+  private readonly _state = signal<LegacyCallState>('connecting');
+  private readonly _remoteStream = signal<MediaStream | null>(null);
+  private readonly _localStream = signal<MediaStream | null>(null);
+  private readonly _micMuted = signal(false);
+  private readonly _cameraOff = signal(false);
+  private readonly _endReason = signal<LegacyCallEndReason | null>(null);
+  // The SDK's typed emitter wants the CallEvent enum, which this file may not import.
+  private readonly bus: {
+    on(event: string, listener: (...args: never[]) => void): unknown;
+    off(event: string, listener: (...args: never[]) => void): unknown;
+  };
+  private errored = false;
+  private rejected = false;
+
+  readonly roomId: string;
+  readonly video: boolean;
+  readonly state: Signal<LegacyCallState> = this._state;
+  readonly remoteStream: Signal<MediaStream | null> = this._remoteStream;
+  readonly localStream: Signal<MediaStream | null> = this._localStream;
+  readonly micMuted: Signal<boolean> = this._micMuted;
+  readonly cameraOff: Signal<boolean> = this._cameraOff;
+  /** How the call ended, from `call.hangupReason`; null while live. */
+  readonly endReason: Signal<LegacyCallEndReason | null> = this._endReason;
+
+  private readonly onState = (state: string) => {
+    if (state !== 'ended') {
+      this._state.set(STATES[state] ?? 'connecting');
+      return;
+    }
+    this._endReason.set(
+      this.rejected
+        ? 'declined'
+        : (END_REASONS[this.call.hangupReason ?? ''] ?? 'ended'),
+    );
+    this._state.set(this.errored ? 'failed' : 'ended');
+    this.detach();
+  };
+  private readonly onError = () => {
+    this.errored = true;
+  };
+  private readonly onFeeds = () => {
+    this._remoteStream.set(this.call.remoteUsermediaFeed?.stream ?? null);
+    this._localStream.set(this.call.localUsermediaFeed?.stream ?? null);
+  };
+
+  constructor(private readonly call: MatrixCall) {
+    this.bus = call;
+    this.roomId = call.roomId;
+    this.video = (call.type as string) === 'video';
+    this._state.set(STATES[call.state as string] ?? 'connecting');
+    this.onFeeds();
+    this.bus.on('state', this.onState);
+    this.bus.on('error', this.onError);
+    this.bus.on('feeds_changed', this.onFeeds);
+  }
+
+  answer(video: boolean): void {
+    void this.call.answer(true, video);
+  }
+
+  reject(): void {
+    this.rejected = true;
+    this.call.reject();
+  }
+
+  hangUp(): void {
+    this.call.hangup(CALL_ERROR_USER_HANGUP, false);
+  }
+
+  setMicMuted(muted: boolean): void {
+    void this.call.setMicrophoneMuted(muted);
+    this._micMuted.set(muted);
+  }
+
+  setCameraOff(off: boolean): void {
+    void this.call.setLocalVideoMuted(off);
+    this._cameraOff.set(off);
+  }
+
+  private detach(): void {
+    this.bus.off('state', this.onState);
+    this.bus.off('error', this.onError);
+    this.bus.off('feeds_changed', this.onFeeds);
+  }
+}
