@@ -274,7 +274,7 @@ describe('CallHostComponent', () => {
 
   describe('legacy call', () => {
     const legacy = {
-      video: false,
+      video: signal(false),
       state: signal('connected'),
       remoteStream: signal(null),
       localStream: signal(null),

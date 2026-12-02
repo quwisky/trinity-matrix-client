@@ -10,7 +10,7 @@
     <trn-avatar size="xl" [name]="name()" [initial]="initial()" />
   </div>
 }
-@if (call().video) {
+@if (call().video()) {
   <video
     class="legacy-call__local"
     autoplay
@@ -34,7 +34,7 @@
   >
     <trn-icon [name]="call().micMuted() ? 'mic-off' : 'mic'" motion="pop" />
   </button>
-  @if (call().video) {
+  @if (call().video()) {
     <button
       trnBtn
       shape="icon"

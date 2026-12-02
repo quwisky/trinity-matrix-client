@@ -38,6 +38,7 @@ export class LegacyCall {
   private readonly _micMuted = signal(false);
   private readonly _cameraOff = signal(false);
   private readonly _endReason = signal<LegacyCallEndReason | null>(null);
+  private readonly _video = signal(false);
   // The SDK's typed emitter wants the CallEvent enum, which this file may not import.
   private bus!: {
     on(event: string, listener: (...args: never[]) => void): unknown;
@@ -48,7 +49,8 @@ export class LegacyCall {
   private rejected = false;
 
   readonly roomId: string;
-  readonly video: boolean;
+  /** From the call's media, so an outgoing video call turns true once its camera is on. */
+  readonly video: Signal<boolean> = this._video;
   readonly state: Signal<LegacyCallState> = this._state;
   readonly remoteStream: Signal<MediaStream | null> = this._remoteStream;
   readonly localStream: Signal<MediaStream | null> = this._localStream;
@@ -58,6 +60,7 @@ export class LegacyCall {
   readonly endReason: Signal<LegacyCallEndReason | null> = this._endReason;
 
   private readonly onState = (state: string) => {
+    this.readVideo();
     if (state !== 'ended') {
       this._state.set(STATES[state] ?? 'connecting');
       return;
@@ -74,6 +77,7 @@ export class LegacyCall {
     this.errored = true;
   };
   private readonly onFeeds = () => {
+    this.readVideo();
     this._remoteStream.set(this.call.remoteUsermediaFeed?.stream ?? null);
     this._localStream.set(this.call.localUsermediaFeed?.stream ?? null);
   };
@@ -85,7 +89,6 @@ export class LegacyCall {
 
   constructor(call: MatrixCall) {
     this.roomId = call.roomId;
-    this.video = (call.type as string) === 'video';
     this.attach(call);
   }
 
@@ -121,6 +124,10 @@ export class LegacyCall {
     this.bus.on('error', this.onError);
     this.bus.on('feeds_changed', this.onFeeds);
     this.bus.on('replaced', this.onReplaced);
+  }
+
+  private readVideo(): void {
+    this._video.set((this.call.type as string) === 'video');
   }
 
   private detach(): void {

@@ -354,7 +354,7 @@ export class CallRingService implements OnDestroy {
       accountId: userId,
       callerId: caller.userId,
       callerName: caller.name,
-      video: legacy.video,
+      video: legacy.video(),
       expiresAt:
         (invite?.getTs() ?? Date.now()) +
         (typeof lifetime === 'number' ? lifetime : LEGACY_LIFETIME_MS),

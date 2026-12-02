@@ -9,7 +9,7 @@ function fakeCall(video: boolean) {
   const micMuted = signal(false);
   const remote = { getVideoTracks: () => [{}] } as unknown as MediaStream;
   const call = {
-    video,
+    video: signal(video),
     state: signal('connected'),
     remoteStream: signal<MediaStream | null>(remote),
     localStream: signal<MediaStream | null>(null),
@@ -69,6 +69,23 @@ describe('LegacyCallViewComponent', () => {
     expect(fake.setMicMuted).toHaveBeenCalledWith(true);
     const button = screen.getByRole('button', { name: 'Unmute microphone' });
     expect(button.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('shows the video and camera control once an outgoing call gains video', async () => {
+    const { fake, fixture } = await build(false);
+    expect(
+      screen.queryByRole('button', { name: 'Turn camera off' }),
+    ).toBeNull();
+
+    (fake.video as ReturnType<typeof signal<boolean>>).set(true);
+    fixture.detectChanges();
+
+    expect(
+      screen.getByRole('button', { name: 'Turn camera off' }),
+    ).toBeTruthy();
+    expect(
+      fixture.nativeElement.querySelector('.legacy-call__remote').hidden,
+    ).toBe(false);
   });
 
   it('hides the camera control on a voice call', async () => {

@@ -80,6 +80,17 @@ describe('LegacyCall', () => {
     expect(call.localStream()).toBe(local);
   });
 
+  // The SDK's `type` reads the media: an outgoing video call is `voice` until its camera is on.
+  it('becomes a video call once the call has video', () => {
+    const { fake, call } = setup();
+    expect(call.video()).toBe(false);
+
+    fake.type = 'video';
+    fake.emit('feeds_changed');
+
+    expect(call.video()).toBe(true);
+  });
+
   it('forwards controls', () => {
     const { fake, call } = setup();
 

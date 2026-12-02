@@ -29,7 +29,7 @@ export class LegacyCallViewComponent {
   // The video element stays mounted either way: it also plays a voice call's audio.
   protected readonly showRemoteVideo = computed(
     () =>
-      this.call().video &&
+      this.call().video() &&
       (this.call().remoteStream()?.getVideoTracks().length ?? 0) > 0,
   );
 }
