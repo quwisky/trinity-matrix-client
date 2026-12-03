@@ -15,6 +15,8 @@ class FakeCall extends EventEmitter {
   answer = vi.fn(async () => undefined);
   reject = vi.fn();
   hangup = vi.fn();
+  opponentVersion: number | string = 1;
+  sendVoipEvent = vi.fn(async () => undefined);
   setMicrophoneMuted = vi.fn(async (muted: boolean) => (this.micMuted = muted));
   setLocalVideoMuted = vi.fn(async (off: boolean) => (this.videoMuted = off));
   isMicrophoneMuted = () => this.micMuted;
@@ -118,6 +120,39 @@ describe('LegacyCall', () => {
     expect(call.state()).toBe('failed');
   });
 
+  it('tells the caller when no camera or mic can start for the answer', () => {
+    const { fake, call } = setup();
+
+    call.answer(false);
+    fake.state = 'wait_local_media';
+    fake.emit('state', 'wait_local_media');
+    // The SDK's getUserMediaFailed: an error, then a local end it never sends.
+    fake.emit('error', new Error('no media'));
+
+    expect(fake.sendVoipEvent).toHaveBeenCalledWith('m.call.reject', {});
+  });
+
+  it('tells the caller when hanging up before the camera and mic start', () => {
+    const { fake, call } = setup();
+    fake.opponentVersion = 0;
+
+    call.answer(false);
+    fake.state = 'wait_local_media';
+    call.hangUp();
+
+    expect(fake.sendVoipEvent).toHaveBeenCalledWith('m.call.hangup', {});
+    expect(fake.hangup).toHaveBeenCalledWith('user_hangup', false);
+  });
+
+  it('sends nothing extra when hanging up an outgoing call before media', () => {
+    const { fake, call } = setup();
+    fake.state = 'wait_local_media';
+
+    call.hangUp();
+
+    expect(fake.sendVoipEvent).not.toHaveBeenCalled();
+  });
+
   it('keeps connecting while the SDK retries an answer without the camera', () => {
     const { fake, call } = setup();
 
@@ -164,6 +199,20 @@ describe('LegacyCall', () => {
     expect(call.cameraOff()).toBe(true);
     expect(fake.answer).toHaveBeenCalledWith(true, false);
     expect(fake.hangup).toHaveBeenCalledWith('user_hangup', false);
+  });
+
+  it('fails a glare call whose automatic answer could not be sent', () => {
+    const { fake, call } = setup();
+    const successor = new FakeCall();
+    successor.hangup.mockImplementation(() => successor.emit('state', 'ended'));
+
+    fake.emit('replaced', successor, fake);
+    expect(call.state()).toBe('connecting');
+    successor.emit('state', 'ringing');
+    successor.emit('error', new Error('send failed'));
+
+    expect(successor.hangup).toHaveBeenCalledWith('user_hangup', false);
+    expect(call.state()).toBe('failed');
   });
 
   it('follows the successor call after glare replaces it', () => {

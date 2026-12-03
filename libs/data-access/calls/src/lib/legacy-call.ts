@@ -83,6 +83,8 @@ export class LegacyCall {
   // Errors after connecting (a failed camera upgrade) don't stop the call.
   private readonly onError = () => {
     if (this._state() !== 'connected') this.errored = true;
+    // No camera or mic: the SDK ends the call here without telling the caller.
+    this.tellCallerIfUnsent();
     // A failed answer send leaves the SDK call ringing with no timeout.
     if (this.answered && (this.call.state as string) === 'ringing') {
       this.hangUp();
@@ -96,6 +98,7 @@ export class LegacyCall {
   };
   // Glare: the SDK answers the peer's call in place of ours and hangs ours up next.
   private readonly onReplaced = (successor: MatrixCall) => {
+    this.answered = true;
     this.detach();
     this.attach(successor);
   };
@@ -118,6 +121,7 @@ export class LegacyCall {
   }
 
   hangUp(): void {
+    this.tellCallerIfUnsent();
     this.call.hangup(CALL_ERROR_USER_HANGUP, false);
   }
 
@@ -141,12 +145,27 @@ export class LegacyCall {
   private attach(call: MatrixCall): void {
     this.call = call;
     this.bus = call;
-    this._state.set(STATES[call.state as string] ?? 'connecting');
+    this._state.set(
+      this.answered && (call.state as string) === 'ringing'
+        ? 'connecting'
+        : (STATES[call.state as string] ?? 'connecting'),
+    );
     this.onFeeds();
     this.bus.on('state', this.onState);
     this.bus.on('error', this.onError);
     this.bus.on('feeds_changed', this.onFeeds);
     this.bus.on('replaced', this.onReplaced);
+  }
+
+  // The SDK's hangup sends nothing while an answer still waits for the camera and mic.
+  private tellCallerIfUnsent(): void {
+    if (!this.answered || (this.call.state as string) !== 'wait_local_media') {
+      return;
+    }
+    // Both members are private; reject() needs a ringing call. v0 peers only know hangup.
+    const type =
+      this.call['opponentVersion'] === 0 ? 'm.call.hangup' : 'm.call.reject';
+    this.call['sendVoipEvent'](type, {}).catch(() => undefined);
   }
 
   private readMute(): void {
