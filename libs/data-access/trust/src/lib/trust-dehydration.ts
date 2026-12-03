@@ -21,8 +21,15 @@ const START_OPTIONS: Record<DehydrationStart, StartDehydrationOpts> = {
  */
 @Injectable({ providedIn: 'root' })
 export class TrustDehydrationService {
+  /** Each resume uploads a device, and the SDK leaks a rotation timer on overlapping starts. */
+  private readonly resumed = new WeakSet<TrustMatrixClient>();
+
   /** Best effort: dehydration must never fail the setup, recovery or reset around it. */
   async start(client: TrustMatrixClient, how: DehydrationStart): Promise<void> {
+    if (how === 'resume') {
+      if (this.resumed.has(client)) return;
+      this.resumed.add(client);
+    }
     try {
       const crypto = client.getCrypto();
       if (crypto && (await crypto.isDehydrationSupported())) {

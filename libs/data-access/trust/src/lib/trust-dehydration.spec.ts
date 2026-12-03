@@ -63,4 +63,17 @@ describe('TrustDehydrationService.start', () => {
 
     await expect(start(client)).resolves.toBeUndefined();
   });
+
+  it('resumes each client once, however often its Account comes back', async () => {
+    const { client, crypto } = setup();
+
+    await start(client, 'resume');
+    await start(client, 'resume');
+    await start(client, 'unlocked');
+
+    expect(crypto.startDehydration.mock.calls).toEqual([
+      [{ onlyIfKeyCached: true, rehydrate: false }],
+      [{}],
+    ]);
+  });
 });
