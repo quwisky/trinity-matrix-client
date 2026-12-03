@@ -1,4 +1,5 @@
 import { Injectable, inject, signal, untracked } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   ClientEvent,
   EventType,
@@ -53,6 +54,7 @@ import {
   roomCall,
   sameRooms,
 } from './room-projection';
+import { PendingUnreadMarks } from './pending-unread-marks';
 import {
   ROOM_LIBRARY_GOVERNANCE_POLICY,
   assertRoomLibraryGovernance,
@@ -177,16 +179,16 @@ export class RoomLibraryService {
    */
   private dmPeers: ReadonlySet<string> = new Set();
 
-  /**
-   * Marked-unread writes shown before /sync confirms them, per client, keyed by room id. A
-   * merged row writes to every account, so one room can be in flight on several. An entry is
-   * dropped once the synced room agrees, so this holds only in-flight state rather than
-   * shadowing the server.
-   */
-  private readonly pendingUnread = new WeakMap<
-    MatrixClient,
-    Map<string, boolean>
-  >();
+  private readonly marks = inject(PendingUnreadMarks);
+  /** A pending mark set, rolled back or confirmed on the shown account redraws its row. */
+  private readonly marksChanged = this.marks.changes
+    .pipe(takeUntilDestroyed())
+    .subscribe(({ client, roomId }) => {
+      if (this.matrix.isInitialized && this.matrix.instance === client) {
+        this.markDirty(roomId);
+        this.refresh();
+      }
+    });
   /** Room lock marks: the room state, or else the active Account's crypto store. */
   private encryption = new RoomEncryptionFlags();
 
@@ -576,17 +578,13 @@ export class RoomLibraryService {
       // Shown before the server confirms: `setRoomAccountData` is a bare PUT with no local echo
       // and `Room.accountData` is only written from /sync, so a post-write refresh alone
       // re-reads the OLD value.
-      this.pendingFor(client).set(roomId, unread);
-      this.markDirty(roomId);
-      this.refresh();
+      this.marks.set(client, roomId, unread);
       return from(
         client.setRoomAccountData(roomId, EventType.MarkedUnread, { unread }),
       ).pipe(
         map(() => void 0),
         catchError((err: unknown) => {
-          this.pendingFor(client).delete(roomId); // put the row back
-          this.markDirty(roomId);
-          this.refresh();
+          this.marks.delete(client, roomId); // put the row back
           return throwError(() => err);
         }),
       );
@@ -630,7 +628,7 @@ export class RoomLibraryService {
       // is not trusted: off the active client nothing prunes it, and it could hide a new flag.
       return client &&
         room &&
-        (this.pendingFor(client).get(roomId) === true || isMarkedUnread(room))
+        (this.marks.get(client, roomId) === true || isMarkedUnread(room))
         ? this.setMarkedUnread(roomId, false, accountId)
         : of(void 0);
     });
@@ -815,7 +813,7 @@ export class RoomLibraryService {
     const build = (room: Room): RoomSummary =>
       reuseUnchanged(
         previous.get(room.roomId),
-        this.applyPendingUnread(
+        this.marks.overlay(
           client,
           buildRoomSummary(
             room,
@@ -908,35 +906,6 @@ export class RoomLibraryService {
   private clearCallExpiryTimers(): void {
     for (const timer of this.callExpiryTimers.values()) clearTimeout(timer);
     this.callExpiryTimers.clear();
-  }
-
-  /** Overlay an in-flight marked-unread write, and forget it once /sync agrees. */
-  private applyPendingUnread(
-    client: MatrixClient,
-    summary: RoomSummary,
-  ): RoomSummary {
-    const pending = this.pendingFor(client).get(summary.id);
-    if (pending === undefined) {
-      return summary;
-    }
-    if (pending === summary.markedUnread) {
-      this.pendingFor(client).delete(summary.id); // the echo landed; the server owns it again
-      return summary;
-    }
-    return {
-      ...summary,
-      markedUnread: pending,
-      hasUnread: summary.unreadCount > 0 || pending,
-    };
-  }
-
-  private pendingFor(client: MatrixClient): Map<string, boolean> {
-    let pending = this.pendingUnread.get(client);
-    if (!pending) {
-      pending = new Map();
-      this.pendingUnread.set(client, pending);
-    }
-    return pending;
   }
 }
 

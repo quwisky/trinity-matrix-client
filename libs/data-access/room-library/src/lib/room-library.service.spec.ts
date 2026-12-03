@@ -10,6 +10,7 @@ import {
   RoomStateEvent,
   MatrixError,
 } from 'matrix-js-sdk';
+import { EventEmitter } from 'node:events';
 import { MockProvider, ngMocks } from 'ng-mocks';
 import { firstValueFrom } from 'rxjs';
 import { InviteBlockedError, RoomLibraryService } from './room-library.service';
@@ -871,8 +872,18 @@ describe('RoomLibraryService', () => {
         getRooms: () => rooms,
         getRoom: (id: string) => rooms.find((r) => r.roomId === id),
         setRoomAccountData,
+        // Several listeners share an event (the projection and PendingUnreadMarks); fan out.
         on: (event: string, handler: (...args: unknown[]) => void) => {
-          handlers.set(event, handler);
+          const previous = handlers.get(event);
+          handlers.set(
+            event,
+            previous
+              ? (...args: unknown[]) => {
+                  previous(...args);
+                  handler(...args);
+                }
+              : handler,
+          );
         },
       };
       const handlers = new Map<string, (...args: unknown[]) => void>();
@@ -943,7 +954,7 @@ describe('RoomLibraryService', () => {
         type === 'm.marked_unread'
           ? { getContent: () => ({ unread: true }) }
           : undefined;
-      await firstValueFrom(svc.setMarkedUnread('!r:hs', true)); // any rebuild
+      handlers.get(RoomEvent.AccountData)?.({}, room);
       expect(svc.rooms()[0].markedUnread).toBe(true);
 
       // Another device clears it. With the overlay dropped, the server wins.
@@ -1181,6 +1192,45 @@ describe('RoomLibraryService', () => {
         'm.marked_unread',
         { unread: false },
       );
+    });
+
+    it("forgets a non-active account's mark once its echo lands", async () => {
+      // No projection shows @other, so only @other's own echo can retire the mark. Left
+      // behind, it would paint a flag another device has since cleared once @other is active.
+      const theirsOpts: Parameters<typeof fakeRoom>[0] = {
+        roomId: '!r:hs',
+        name: 'R',
+      };
+      const theirs = fakeRoom(theirsOpts);
+      const mine = Object.assign(new EventEmitter(), {
+        getRooms: () => [],
+        getRoom: () => null,
+        setRoomAccountData: vi.fn().mockResolvedValue({}),
+      });
+      const other = Object.assign(new EventEmitter(), {
+        getRooms: () => [theirs],
+        getRoom: () => theirs,
+        setRoomAccountData: vi.fn().mockResolvedValue({}),
+      });
+      const { svc, matrix, activeUserId } = provideRooms(mine);
+      ngMocks.stubMember(matrix, 'clientFor', ((id: string) =>
+        id === '@other:hs' ? other : mine) as never);
+      activeUserId.set('@me:hs');
+      running.push(svc.runProjection().subscribe());
+      TestBed.inject(ApplicationRef).tick();
+
+      await firstValueFrom(svc.setMarkedUnread('!r:hs', true, '@other:hs'));
+      theirsOpts.markedUnread = { unread: true };
+      other.emit(RoomEvent.AccountData, {}, theirs); // the echo
+      theirsOpts.markedUnread = { unread: false }; // cleared on another device
+
+      ngMocks.stubMember(matrix, 'instance', asClient(other));
+      activeUserId.set('@other:hs');
+      TestBed.inject(ApplicationRef).tick();
+
+      expect(svc.rooms()).toEqual([
+        expect.objectContaining({ id: '!r:hs', markedUnread: false }),
+      ]);
     });
 
     it('clears a flag set elsewhere after its own clear was still pending', async () => {
