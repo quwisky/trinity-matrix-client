@@ -11,6 +11,7 @@ function fakeCall(video: boolean) {
   const call = {
     video: signal(video),
     state: signal('connected'),
+    endReason: signal<string | null>(null),
     remoteStream: signal<MediaStream | null>(remote),
     localStream: signal<MediaStream | null>(null),
     micMuted,
@@ -56,6 +57,20 @@ describe('LegacyCallViewComponent', () => {
     fixture.detectChanges();
 
     expect(screen.getByRole('status')).toHaveTextContent('Connecting to Alice');
+  });
+
+  it('says how the call ended', async () => {
+    const { fake, fixture } = await build(false);
+
+    fake.state.set('ended');
+    fake.endReason.set('missed');
+    fixture.detectChanges();
+
+    expect(screen.getByRole('status')).toHaveTextContent('No answer');
+    expect(
+      screen.getByText('No answer', { selector: 'p[aria-hidden]' }),
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Hang up' })).toBeNull();
   });
 
   it('asks its host to hang up', async () => {

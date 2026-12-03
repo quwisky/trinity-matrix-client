@@ -142,7 +142,8 @@
         <div trnDropdownMenu [attr.aria-label]="callLabel()">
           <button
             trnDropdownMenuItem
-            [disabled]="!callAvailable()"
+            [trnActionAllowed]="callAvailable()"
+            [trnActionDisabledReason]="callUnavailableReason"
             [trnTooltip]="callAvailable() ? null : callUnavailableReason"
             (triggered)="action.emit({ type: 'call', video: false })"
             data-testid="start-voice-call"
@@ -152,7 +153,8 @@
           </button>
           <button
             trnDropdownMenuItem
-            [disabled]="!callAvailable()"
+            [trnActionAllowed]="callAvailable()"
+            [trnActionDisabledReason]="callUnavailableReason"
             [trnTooltip]="callAvailable() ? null : callUnavailableReason"
             (triggered)="action.emit({ type: 'call', video: true })"
             data-testid="start-video-call"

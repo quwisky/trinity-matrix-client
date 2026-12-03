@@ -276,6 +276,7 @@ describe('CallHostComponent', () => {
     const legacy = {
       video: signal(false),
       state: signal('connected'),
+      endReason: signal(null),
       remoteStream: signal(null),
       localStream: signal(null),
       micMuted: signal(false),
@@ -306,6 +307,20 @@ describe('CallHostComponent', () => {
       await update();
 
       expect(document.querySelector('trn-legacy-call-view')).toBe(view);
+    });
+
+    it('shows a call that could not be created as failed, with no frame', async () => {
+      await build({ ...LEGACY, legacy: null, state: 'failed' });
+      expect(document.querySelector('iframe')).toBeNull();
+      expect(document.querySelector('trn-legacy-call-view')).toBeNull();
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'The call could not start',
+      );
+    });
+
+    it('does not dock an ended call as live while it says how it ended', async () => {
+      await build({ ...LEGACY, state: 'ended' });
+      expect(document.querySelector('.call-host__strip')).toBeNull();
     });
 
     it('hangs up through the call service', async () => {

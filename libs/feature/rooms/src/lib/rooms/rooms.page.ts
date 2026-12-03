@@ -436,12 +436,17 @@ export class RoomsPage {
     () => this.roomSurfaces.renderedSurface()?.kind ?? null,
   );
 
-  /** This room's call is running here; an ending or failed one is not. */
+  /**
+   * This room's call is running here, or a compatible call is saying how it ended; an ending or
+   * failed one is not.
+   */
   private readonly callLiveInOpenRoom = computed(() => {
     const call = this.calls.activeCall();
     return (
       call?.roomId === this.store.activeRoomId() &&
-      (call.state === 'loading' || call.state === 'joined')
+      (call.state === 'loading' ||
+        call.state === 'joined' ||
+        (call.kind === 'legacy' && call.state === 'ended'))
     );
   });
 

@@ -59,7 +59,11 @@ interface ActiveCallBase {
 /** An Element Call (`rtc`) call, or a legacy 1:1 `m.call.*` call. */
 export type ActiveCall =
   | (ActiveCallBase & { readonly kind: 'rtc'; readonly widgetUrl: string })
-  | (ActiveCallBase & { readonly kind: 'legacy'; readonly legacy: LegacyCall });
+  | (ActiveCallBase & {
+      readonly kind: 'legacy';
+      /** Null for a call that could not be created; its state is `failed`. */
+      readonly legacy: LegacyCall | null;
+    });
 
 type CallBase = Pick<
   ActiveCallBase,
@@ -71,9 +75,12 @@ type Call =
       readonly widgetUrl: string;
       readonly transport: CallTransport;
     })
-  | (CallBase & { readonly kind: 'legacy'; readonly legacy: LegacyCall });
+  | (CallBase & {
+      readonly kind: 'legacy';
+      readonly legacy: LegacyCall | null;
+    });
 
-// A legacy call that ends is cleared at once, so `ended` shows only until then.
+// A legacy call that ends is cleared after LEGACY_END_NOTICE_MS, so `ended` shows only until then.
 const LEGACY_STATES: Record<LegacyCallState, CallSessionState> = {
   ringing: 'loading',
   connecting: 'loading',
@@ -83,6 +90,7 @@ const LEGACY_STATES: Record<LegacyCallState, CallSessionState> = {
 };
 
 const CALL_WIDGET_ID = 'trinity-call';
+export const LEGACY_END_NOTICE_MS = 2500;
 const MAX_TIMER_MS = 2 ** 31 - 1;
 
 // Same budget as the widget bridge: the runtime chunk is small, so this only trips on a dead network.
@@ -119,7 +127,7 @@ export class CallService {
     const base = { id, roomId, roomName, accountId };
     const joinedAt = joined?.id === id ? joined.at : null;
     if (call.kind === 'legacy') {
-      const state = LEGACY_STATES[call.legacy.state()];
+      const state = call.legacy ? LEGACY_STATES[call.legacy.state()] : 'failed';
       return { ...base, kind: 'legacy', legacy: call.legacy, state, joinedAt };
     }
     const state = this.ending()
@@ -196,10 +204,12 @@ export class CallService {
       const call = this.call();
       if (call && call.accountId !== accountId) this.end();
     });
-    effect(() => {
+    // The view says how the call ended (no answer, declined) for a moment before it goes.
+    effect((onCleanup) => {
       const call = this.call();
-      if (call?.kind === 'legacy' && call.legacy.state() === 'ended')
-        this.clear();
+      if (call?.kind !== 'legacy' || call.legacy?.state() !== 'ended') return;
+      const timer = setTimeout(() => this.clear(), LEGACY_END_NOTICE_MS);
+      onCleanup(() => clearTimeout(timer));
     });
     effect(() =>
       retainLegacyRuntimes(
@@ -258,30 +268,34 @@ export class CallService {
     if (!accountId || !client) return;
     this.end();
     const id = ++this.lastId;
-    legacyRuntimeFor(client).then(
-      (runtime) => {
-        // A newer call or an account switch came while the runtime loaded.
-        if (this.lastId !== id || this.clients.activeUserId() !== accountId) {
-          return;
-        }
-        const call = runtime.create(roomId);
-        const legacy = new LegacyCall(call);
-        this.open(
-          {
-            kind: 'legacy',
-            id,
-            roomId,
-            roomName: options.roomName,
-            accountId,
-            legacy,
-          },
-          // A failure surfaces as the call's `failed` state; a throw has hung it up.
-          () => runtime.place(call, options.video).catch(() => undefined),
-        );
-      },
-      // shortcut: a runtime chunk that fails to load shows nothing; show `failed` if that happens in practice.
-      () => undefined,
-    );
+    const base = {
+      kind: 'legacy',
+      id,
+      roomId,
+      roomName: options.roomName,
+      accountId,
+    } as const;
+    // A newer call or an account switch came while the runtime loaded.
+    const stale = () =>
+      this.lastId !== id || this.clients.activeUserId() !== accountId;
+    const failed = () => {
+      if (!stale()) this.open({ ...base, legacy: null });
+    };
+    legacyRuntimeFor(client).then((runtime) => {
+      if (stale()) return;
+      let call: ReturnType<typeof runtime.create>;
+      try {
+        call = runtime.create(roomId);
+      } catch {
+        failed();
+        return;
+      }
+      this.open(
+        { ...base, legacy: new LegacyCall(call) },
+        // A failure surfaces as the call's `failed` state; a throw has hung it up.
+        () => runtime.place(call, options.video).catch(() => undefined),
+      );
+    }, failed);
   }
 
   /** Answer a ringing legacy call and make it the active call. */
@@ -448,7 +462,7 @@ export class CallService {
   /** Hang up, keeping a live session's frame until Element Call has left the call. */
   private end(): void {
     for (const call of [this.call(), this.next]) {
-      if (call?.kind === 'legacy') call.legacy.hangUp();
+      if (call?.kind === 'legacy') call.legacy?.hangUp();
     }
     this.next = null;
     this.nextStart = null;

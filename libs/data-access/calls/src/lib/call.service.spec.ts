@@ -11,6 +11,7 @@ import { CALL_SESSION_HOST } from './call-session';
 import {
   CALL_RUNTIME_LOAD_TIMEOUT_MS,
   CallService,
+  LEGACY_END_NOTICE_MS,
   type ActiveCall,
 } from './call.service';
 import { LegacyCall } from './legacy-call';
@@ -49,13 +50,14 @@ const legacy = vi.hoisted(() => ({
   create: vi.fn(),
   place: vi.fn(),
   retain: vi.fn(),
+  loadFails: false,
 }));
 
 vi.mock('./legacy-call-loader', () => ({
-  legacyRuntimeFor: async () => ({
-    create: legacy.create,
-    place: legacy.place,
-  }),
+  legacyRuntimeFor: async () => {
+    if (legacy.loadFails) throw new Error('chunk failed');
+    return { create: legacy.create, place: legacy.place };
+  },
   retainLegacyRuntimes: legacy.retain,
 }));
 
@@ -117,6 +119,7 @@ describe('CallService', () => {
     runtime.advertisedRtcTransports.mockReset();
     runtime.start.mockClear();
     legacy.create.mockReset();
+    legacy.loadFails = false;
     legacy.create.mockImplementation(
       (roomId: string) => new FakeMatrixCall(roomId),
     );
@@ -1013,14 +1016,20 @@ describe('CallService', () => {
       expect(service.inCall()).toBe(true);
     });
 
-    it('clears a legacy call when the SDK ends it', async () => {
+    it('clears a legacy call shortly after the SDK ends it', async () => {
       const { service, call } = await placed();
       call.drive('connected');
       TestBed.tick();
+      vi.useFakeTimers();
       call.drive('ended');
       TestBed.tick();
-      expect(service.activeCall()).toBeNull();
+      expect(service.activeCall()?.state).toBe('ended');
       expect(host.end).toHaveBeenCalledTimes(1);
+
+      vi.advanceTimersByTime(LEGACY_END_NOTICE_MS);
+      vi.useRealTimers();
+
+      expect(service.activeCall()).toBeNull();
     });
 
     it('keeps a failed legacy call until the user closes it', async () => {
@@ -1047,6 +1056,30 @@ describe('CallService', () => {
       });
       const { service } = await placed();
       expect(service.activeCall()?.state).toBe('failed');
+      service.hangUp();
+      expect(service.activeCall()).toBeNull();
+    });
+
+    it.each([
+      [
+        'the device cannot place calls',
+        () =>
+          legacy.create.mockImplementation(() => {
+            throw new Error('This device cannot place calls');
+          }),
+      ],
+      ['the call code fails to load', () => (legacy.loadFails = true)],
+    ])('shows a failed call when %s', async (_case, arrange) => {
+      arrange();
+      const service = TestBed.inject(CallService);
+      service.startLegacy('!r', legacyOpts);
+      await vi.waitFor(() =>
+        expect(service.activeCall()).toMatchObject({
+          kind: 'legacy',
+          legacy: null,
+          state: 'failed',
+        }),
+      );
       service.hangUp();
       expect(service.activeCall()).toBeNull();
     });

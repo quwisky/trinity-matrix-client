@@ -24,17 +24,19 @@
 }
 
 @for (id of callIds(); track id) {
-  @if (legacyCall(); as legacy) {
-    <trn-legacy-call-view
-      class="call-host__frame"
-      [call]="legacy"
-      [name]="call()?.roomName ?? ''"
-      (hangUp)="hangUp()"
-      [style.top.px]="rect().top"
-      [style.left.px]="rect().left"
-      [style.width.px]="rect().width"
-      [style.height.px]="rect().height"
-    />
+  @if (call()?.kind === 'legacy') {
+    @if (legacyCall(); as legacy) {
+      <trn-legacy-call-view
+        class="call-host__frame"
+        [call]="legacy"
+        [name]="call()?.roomName ?? ''"
+        (hangUp)="hangUp()"
+        [style.top.px]="rect().top"
+        [style.left.px]="rect().left"
+        [style.width.px]="rect().width"
+        [style.height.px]="rect().height"
+      />
+    }
   } @else {
     <iframe
       #callFrame

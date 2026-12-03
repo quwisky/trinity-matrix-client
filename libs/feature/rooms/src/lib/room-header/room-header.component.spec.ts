@@ -610,6 +610,13 @@ describe('RoomHeaderComponent call menu', () => {
     const button = byId('start-call') as HTMLButtonElement;
     expect(button.getAttribute('aria-disabled')).not.toBe('true');
     button.click();
+    const rtcVoice = document.querySelector<HTMLElement>(
+      '[data-testid="start-voice-call"]',
+    );
+    // Focusable, so keyboard and screen-reader users can still reach the reason.
+    expect(rtcVoice?.getAttribute('aria-disabled')).toBe('true');
+    expect(rtcVoice?.hasAttribute('disabled')).toBe(false);
+    rtcVoice?.click();
     (
       document.querySelector(
         '[data-testid="start-legacy-voice-call"]',

@@ -126,6 +126,10 @@ export class CallHostComponent {
       const state = this.call()?.state;
       if (state === 'failed') return 'failed';
       if (!state || state === 'ending') return 'hidden';
+      // A compatible call's end notice shows only on its stage, never as a docked live call.
+      if (state === 'ended') {
+        return hasArea(this.stageRect()) ? 'stage' : 'hidden';
+      }
       return hasArea(this.stageRect()) ? 'stage' : 'dock';
     },
   );

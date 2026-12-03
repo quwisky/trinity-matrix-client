@@ -17,6 +17,17 @@
     inset: 0;
     display: grid;
     place-content: center;
+    justify-items: center;
+    gap: var(--trinity-space-3);
+  }
+
+  .legacy-call__avatar--ended {
+    background: var(--trinity-surface-pane);
+  }
+
+  .legacy-call__ended {
+    color: var(--trinity-text-muted);
+    font-size: var(--trinity-text-base);
   }
 
   .legacy-call__local {
