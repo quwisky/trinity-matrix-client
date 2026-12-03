@@ -1225,14 +1225,14 @@ Dependency Dashboard approvals only when the maintainer asks.
 update must carry it forward: `pnpm patch matrix-js-sdk@<new>`, re-apply each change by hand
 where a hunk no longer fits, then `pnpm patch-commit`, which registers the new patch file.
 Its token-refresh changes are described in the [push notification reference](push-notifications.md).
-Two of its changes remove code Trinity never runs from the startup bundle. The root entry no longer re-exports
+Two of its changes remove call code from the startup bundle. The root entry no longer re-exports
 `embedded.js`, which kept `matrix-widget-api` in it. `client.js` and the root entry no longer
 import the call code in `webrtc/` and `matrixrtc/` (with `sdp-transform`, about 180 kB):
-the client never sets up VoIP or MatrixRTC, `supportsVoip()` is false, no TURN servers are
-polled, and incoming call events stay ordinary timeline events, which Trinity has always
-ignored. `createCall`, `createGroupCall` and `getMediaHandler` throw "calls are not built
-into this client", and `client.matrixRTC` is undefined. `scripts/lazy-vendor-imports.spec.mjs`
-fails if a refreshed patch loses either removal.
+at startup the client sets up neither VoIP nor MatrixRTC, `supportsVoip()` is false and no TURN
+servers are polled. `createCall`, `createGroupCall` and `getMediaHandler` throw "calls are not
+built into this client", and `client.matrixRTC` is undefined. Legacy 1:1 calls re-attach the
+`webrtc/` code to one client on demand (see [Calls](../../apps/docs-developers/src/content/docs/architecture/matrix-integration.md#calls)).
+`scripts/lazy-vendor-imports.spec.mjs` fails if a refreshed patch loses either removal.
 
 ## Source of truth
 

@@ -99,7 +99,7 @@ or from the `Trinity-Web-X.Y.Z.zip` attached to each
 | OAuth 2.0 (next-gen auth)         | ✅                              | ✅                  | ✅        | ✅         | ❌    |
 | Legacy SSO                        | ✅ (not Android)                | ✅                  | ❌        | ✅         | ✅    |
 | Emoji and image packs             | ✅ (one editable pack per room) | 🟡                  | ❌        | ✅         | ✅    |
-| Voice/video calls (1:1)           | ❌                              | ✅                  | ❌        | ❌         | ❌    |
+| Voice/video calls (1:1)           | 🟡 (mobile not device-tested)   | ✅                  | ❌        | ❌         | ❌    |
 | Voice/video calls (Jitsi)         | ❌                              | ✅                  | ❌        | ❌         | ❌    |
 | Voice/video calls (MatrixRTC)     | 🟡 (iOS not device-tested)      | ✅                  | ✅        | ✅         | ✅    |
 | Invisible cryptography (MSC4153)  | ❌                              | 🟡                  | 🟡        | 🟡         | ❌    |
@@ -110,8 +110,9 @@ or from the `Trinity-Web-X.Y.Z.zip` attached to each
 — not offered by that app. Element X is Element's mobile app, so Element Web/Desktop
 shows — for Android and iOS.
 Trinity starts and joins MatrixRTC calls from the room header with Element Call, and the
-call keeps running in a card above your account when you leave the room. An incoming
-call in a direct chat rings, and the room list marks rooms with a call going on. Calls
+call keeps running in a card above your account when you leave the room. In a two-person
+room, a Compatible call option calls people whose app has no group calls, and their calls
+ring too. An incoming call in a direct chat rings, and the room list marks rooms with a call going on. Calls
 also work in the Android app, where they keep running in the background; the iOS app
 has the same setup but has not been tested on a device yet. See
 [Voice and video calls](https://docs.trinityproject.dev/trinity-matrix-client/users/#calls).

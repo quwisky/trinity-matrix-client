@@ -436,12 +436,17 @@ export class RoomsPage {
     () => this.roomSurfaces.renderedSurface()?.kind ?? null,
   );
 
-  /** This room's call is running here; an ending or failed one is not. */
+  /**
+   * This room's call is running here, or a compatible call is saying how it ended; an ending or
+   * failed one is not.
+   */
   private readonly callLiveInOpenRoom = computed(() => {
     const call = this.calls.activeCall();
     return (
       call?.roomId === this.store.activeRoomId() &&
-      (call.state === 'loading' || call.state === 'joined')
+      (call.state === 'loading' ||
+        call.state === 'joined' ||
+        (call.kind === 'legacy' && call.state === 'ended'))
     );
   });
 
@@ -455,7 +460,10 @@ export class RoomsPage {
       this.callLiveInOpenRoom() &&
       !(this.mobileMasterDetail() && this.shownSurface()),
   );
-  protected readonly inActiveCall = this.callLiveInOpenRoom;
+  protected readonly inActiveCall = computed(
+    () =>
+      this.callLiveInOpenRoom() && this.calls.activeCall()?.state !== 'ended',
+  );
 
   /** The docked card, wherever the room list is on screen and the call is not on its stage. */
   protected readonly callCardShown = computed(() => {
@@ -504,7 +512,7 @@ export class RoomsPage {
       case 'back':
         return this.backToList();
       case 'call':
-        return this.startCall(action.video);
+        return this.startCall(action.video, action.legacy);
       case 'threads':
         return this.messageActions.openThreadsList();
       case 'pinned':
@@ -527,23 +535,28 @@ export class RoomsPage {
   }
 
   /** One call at a time: a call elsewhere is left only once the user agrees. */
-  private startCall(video: boolean): void {
+  private startCall(video: boolean, legacy?: true): void {
     const room = this.vm.activeRoom();
     if (!room) return;
     const active = this.calls.activeCall();
     const running =
-      active && active.state !== 'failed' && active.state !== 'ending'
+      active &&
+      active.state !== 'failed' &&
+      active.state !== 'ending' &&
+      active.state !== 'ended'
         ? active
         : null;
     // Already in this room's call: the frame is expanded here.
     if (running?.roomId === room.id) return;
     const start = () =>
-      this.calls.start(room.id, {
-        video,
-        dm: !!room.directUserId,
-        roomName: room.name,
-        theme: this.rootTheme.key().startsWith('dark') ? 'dark' : 'light',
-      });
+      legacy
+        ? this.calls.startLegacy(room.id, { video, roomName: room.name })
+        : this.calls.start(room.id, {
+            video,
+            dm: !!room.directUserId,
+            roomName: room.name,
+            theme: this.rootTheme.key().startsWith('dark') ? 'dark' : 'light',
+          });
     if (!running) return start();
     const callRoom =
       this.nav.knownRooms().find((known) => known.id === running.roomId)

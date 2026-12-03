@@ -389,6 +389,12 @@ people in it), which shows when you point at it, and its menu offers **Join with
 people using Element Web and other clients that use Element Call (MatrixRTC), and they are
 end-to-end encrypted.
 
+In a room with just the two of you, the call menu also has a **Compatible call** section with
+**Voice call** and **Video call**, marked "For people on apps without group calls". Use it to
+call someone whose app has no group calls. Calls from those apps ring in Trinity too, and you
+can answer or decline them like any other call. These calls show in the conversation as
+**Missed call**, **Call declined** or **Call ended**.
+
 The call keeps going when you leave the room, and with Settings open. It moves to a card in
 the sidebar above your account. The card shows the call's video, the room name with the number
 of people and how long you have been in the call, **Return to call** and **Hang up**. Choose

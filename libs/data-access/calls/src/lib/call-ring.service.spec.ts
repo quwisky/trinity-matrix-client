@@ -2,8 +2,15 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { EventEmitter } from 'node:events';
+import { Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CallRingService } from './call-ring.service';
+import { legacyRuntimeFor, startedLegacyRuntime } from './legacy-call-loader';
+
+vi.mock('./legacy-call-loader', () => ({
+  legacyRuntimeFor: vi.fn(),
+  startedLegacyRuntime: vi.fn(),
+}));
 
 const NOW = Date.parse('2026-11-27T12:00:00Z');
 const RING = 'org.matrix.msc4075.rtc.notification';
@@ -17,6 +24,7 @@ interface Fake {
   room: string;
   content: Record<string, unknown>;
   ts?: number;
+  age?: number;
   failed?: boolean;
 }
 const ev = (f: Fake) => ({
@@ -26,6 +34,7 @@ const ev = (f: Fake) => ({
   getRoomId: () => f.room,
   getContent: () => f.content,
   getTs: () => f.ts ?? NOW,
+  getLocalAge: () => f.age ?? 0,
   isDecryptionFailure: () => f.failed === true,
 });
 const ringEv = (over: Partial<Fake> = {}, content = {}): Fake => ({
@@ -62,6 +71,7 @@ function makeClient() {
       getContent: () => ({ '@bob:hs': ['!dm:hs'] }),
     }),
     getRoom: () => ({
+      getJoinedMemberCount: () => 2,
       getMember: () => ({ name: 'Bob' }),
       getLiveTimeline: () => ({
         getState: () => ({ getStateEvents: () => members }),
@@ -113,6 +123,7 @@ describe('CallRingService', () => {
   it('rings for a direct chat call with the caller name and intent', () => {
     live(clients['@me:hs'], ringEv());
     expect(service.incomingRing()).toEqual({
+      kind: 'rtc',
       id: '$ring',
       roomId: '!dm:hs',
       accountId: '@me:hs',
@@ -290,5 +301,158 @@ describe('CallRingService', () => {
     expect(vi.getTimerCount()).toBe(0);
     live(clients['@you:hs'], ringEv({ id: '$again' }));
     expect(service.incomingRing()).toBeNull();
+  });
+
+  describe('legacy calls', () => {
+    const invite = (over: Partial<Fake> = {}): Fake => ({
+      type: 'm.call.invite',
+      id: '$invite',
+      sender: '@bob:hs',
+      room: '!dm:hs',
+      content: { call_id: 'c1', lifetime: 60_000, version: 1 },
+      ...over,
+    });
+    const fakeCall = () =>
+      Object.assign(new EventEmitter(), {
+        callId: 'c1',
+        roomId: '!dm:hs',
+        type: 'video',
+        state: 'ringing',
+        reject: vi.fn(),
+        isMicrophoneMuted: () => false,
+        isLocalVideoMuted: () => false,
+        getOpponentMember: () => ({ userId: '@bob:hs', name: 'Bob' }),
+      });
+    let incoming: Subject<unknown>;
+    let feed: ReturnType<typeof vi.fn>;
+
+    beforeEach(() => {
+      incoming = new Subject();
+      feed = vi.fn();
+      vi.mocked(startedLegacyRuntime).mockReturnValue(undefined);
+      vi.mocked(legacyRuntimeFor).mockResolvedValue({
+        feed,
+        incoming,
+      } as never);
+    });
+
+    const ringing = async () => {
+      const c = clients['@me:hs'];
+      live(c, { ...invite(), type: 'm.room.encrypted', content: {} });
+      live(c, {
+        type: 'm.call.candidates',
+        id: '$cand',
+        sender: '@bob:hs',
+        room: '!dm:hs',
+        content: { call_id: 'c1' },
+      });
+      c.emit('Event.decrypted', ev(invite()));
+      await vi.waitFor(() => expect(feed).toHaveBeenCalled());
+      const call = fakeCall();
+      incoming.next(call);
+      return call;
+    };
+
+    it('rings for a legacy invite after decryption', async () => {
+      await ringing();
+      expect(service.incomingRing()).toMatchObject({
+        kind: 'legacy',
+        id: 'c1',
+        roomId: '!dm:hs',
+        accountId: '@me:hs',
+        callerId: '@bob:hs',
+        callerName: 'Bob',
+        video: true,
+        expiresAt: NOW + 60_000,
+      });
+      const fed = feed.mock.calls[0][0] as { getId(): string }[];
+      expect(fed.map((e) => e.getId())).toEqual(['$invite', '$cand']);
+    });
+
+    it('stops ringing when the caller hangs up', async () => {
+      const call = await ringing();
+      call.emit('state', 'ended');
+      expect(service.incomingRing()).toBeNull();
+    });
+
+    it('declines a legacy ring by rejecting the call', async () => {
+      const call = await ringing();
+      service.decline();
+      expect(call.reject).toHaveBeenCalled();
+      expect(clients['@me:hs'].sendEvent).not.toHaveBeenCalled();
+      expect(service.incomingRing()).toBeNull();
+    });
+
+    it('does not feed a runtime that already sees live events', () => {
+      vi.mocked(startedLegacyRuntime).mockReturnValue({
+        feed,
+        incoming,
+      } as never);
+      live(clients['@me:hs'], invite());
+      incoming.next(fakeCall());
+      expect(feed).not.toHaveBeenCalled();
+      expect(legacyRuntimeFor).not.toHaveBeenCalled();
+      expect(service.incomingRing()?.kind).toBe('legacy');
+    });
+
+    it('feeds a started runtime an invite that decrypts after the handler evaluated it', async () => {
+      vi.mocked(startedLegacyRuntime).mockReturnValue({
+        feed,
+        incoming,
+      } as never);
+      const c = Object.assign(clients['@me:hs'], {
+        callEventHandler: { calls: new Map(), callEventBuffer: [] },
+      });
+      live(c, { ...invite(), type: 'm.room.encrypted', content: {} });
+      const decrypted = ev(invite());
+      c.emit('Event.decrypted', decrypted);
+
+      await vi.waitFor(() => expect(feed).toHaveBeenCalledWith([decrypted]));
+    });
+
+    it('does not feed a late invite the handler already has', async () => {
+      vi.mocked(startedLegacyRuntime).mockReturnValue({
+        feed,
+        incoming,
+      } as never);
+      const decrypted = ev(invite());
+      const c = Object.assign(clients['@me:hs'], {
+        callEventHandler: {
+          calls: new Map([['c2', {}]]),
+          callEventBuffer: [decrypted],
+        },
+      });
+      live(c, { ...invite(), type: 'm.room.encrypted', content: {} });
+      live(c, {
+        ...invite({
+          id: '$invite2',
+          content: { call_id: 'c2', lifetime: 60_000 },
+        }),
+        type: 'm.room.encrypted',
+        content: {},
+      });
+      c.emit('Event.decrypted', decrypted);
+      c.emit(
+        'Event.decrypted',
+        ev(
+          invite({
+            id: '$invite2',
+            content: { call_id: 'c2', lifetime: 60_000 },
+          }),
+        ),
+      );
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(feed).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['expired', { age: 60_000 }],
+      ['without a lifetime', { content: { call_id: 'c1' } }],
+    ])('does not load the runtime for an invite %s', (_, over) => {
+      live(clients['@me:hs'], invite(over));
+      expect(legacyRuntimeFor).not.toHaveBeenCalled();
+    });
   });
 });

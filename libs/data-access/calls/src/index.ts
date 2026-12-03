@@ -6,3 +6,4 @@ export * from './lib/call-session';
 export * from './lib/call-stage.service';
 export * from './lib/call-ring';
 export * from './lib/call-ring.service';
+export * from './lib/legacy-call';

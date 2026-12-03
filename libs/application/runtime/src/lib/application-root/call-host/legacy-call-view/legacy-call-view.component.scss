@@ -1,0 +1,52 @@
+@layer components {
+  :host {
+    position: relative;
+    display: block;
+    overflow: hidden;
+    background: var(--trinity-surface-pane);
+  }
+
+  .legacy-call__remote {
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+  }
+
+  .legacy-call__avatar {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: var(--trinity-space-3);
+  }
+
+  .legacy-call__avatar--ended {
+    background: var(--trinity-surface-pane);
+  }
+
+  .legacy-call__ended {
+    color: var(--trinity-text-muted);
+    font-size: var(--trinity-text-base);
+  }
+
+  .legacy-call__local {
+    position: absolute;
+    inset-block-end: calc(var(--trinity-space-7) * 2);
+    inset-inline-end: var(--trinity-space-4);
+    inline-size: 25%;
+    max-inline-size: 12rem;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+    border-radius: var(--trinity-radius-md);
+  }
+
+  .legacy-call__controls {
+    position: absolute;
+    inset-inline: 0;
+    inset-block-end: var(--trinity-space-4);
+    display: flex;
+    justify-content: center;
+    gap: var(--trinity-space-3);
+  }
+}
