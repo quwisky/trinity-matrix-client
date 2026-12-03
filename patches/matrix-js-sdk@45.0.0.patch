@@ -711,6 +711,40 @@ index dee9d00ca53b5b623b13e07aa3165a51b3c37fd7..74756797a6e2ad5638522ffdac5f14a1
        // We use the request start time to calculate the expiry time as we don't know when the server received our request
        expiry: response.expires_in ? new Date(requestStart + response.expires_in * 1000) : undefined
      };
+diff --git a/lib/rust-crypto/DehydratedDeviceManager.js b/lib/rust-crypto/DehydratedDeviceManager.js
+index 8c57f5087f89ee08ea14ae774a86eca2b3637675..23b9621188a90efa64cfecd8ab69dd3eab783822 100644
+--- a/lib/rust-crypto/DehydratedDeviceManager.js
++++ b/lib/rust-crypto/DehydratedDeviceManager.js
+@@ -245,20 +245,24 @@ export class DehydratedDeviceManager extends TypedEventEmitter {
+       $device_id: dehydratedDeviceResp.device_id
+     });
+     try {
++      // trinity: MSC3814 defines POST with next_batch in the body (Tuwunel accepts only POST;
++      // Synapse both). Synapse's POST always returns next_batch, so stop on an empty batch.
++      let previous;
+       do {
+-        const eventResp = await this.http.authedRequest(Method.Get, path, nextBatch ? {
+-          from: nextBatch
+-        } : undefined, undefined, {
++        const eventResp = await this.http.authedRequest(Method.Post, path, undefined, nextBatch ? {
++          next_batch: nextBatch
++        } : {}, {
+           prefix: UnstablePrefix
+         });
+         toDeviceCount += eventResp.events.length;
+-        nextBatch = eventResp.next_batch;
++        previous = nextBatch;
++        nextBatch = eventResp.events.length > 0 ? eventResp.next_batch : undefined;
+         if (eventResp.events.length > 0) {
+           const roomKeyInfos = await rehydratedDevice.receiveEvents(JSON.stringify(eventResp.events));
+           roomKeyCount += roomKeyInfos.length;
+           this.emit(CryptoEvent.RehydrationProgress, roomKeyCount, toDeviceCount);
+         }
+-      } while (nextBatch !== undefined);
++      } while (nextBatch !== undefined && nextBatch !== previous);
+     } finally {
+       // Like the dehydrated devices handle, this keeps the crypto store open until freed
+       rehydratedDevice.free();
 diff --git a/lib/rust-crypto/backup.js b/lib/rust-crypto/backup.js
 index 97a01598f3c0328fd6b8684e2879719e9461f7e0..ab8b12b181a58e3d5fba221a9b2d29b322026daf 100644
 --- a/lib/rust-crypto/backup.js
@@ -1380,6 +1414,46 @@ index e858c9ca70bd154f40cdee6d505faa6617a45b60..c441d375cb49aaa0b17508a55e93f98b
              // We use the request start time to calculate the expiry time as we don't know when the server received our request
              expiry: response.expires_in ? new Date(requestStart + response.expires_in * 1000) : undefined,
          } satisfies AccessTokens;
+diff --git a/src/rust-crypto/DehydratedDeviceManager.ts b/src/rust-crypto/DehydratedDeviceManager.ts
+index 5e052e343d42e7947b1bede5c9eca6c00a1ab1f4..246d1ad8cc038cfba70154b68d2356f99f4c60e9 100644
+--- a/src/rust-crypto/DehydratedDeviceManager.ts
++++ b/src/rust-crypto/DehydratedDeviceManager.ts
+@@ -287,19 +287,23 @@ export class DehydratedDeviceManager extends TypedEventEmitter<DehydratedDevices
+         });
+ 
+         try {
++            // trinity: MSC3814 defines POST with next_batch in the body (Tuwunel accepts only POST;
++            // Synapse both). Synapse's POST always returns next_batch, so stop on an empty batch.
++            let previous: string | undefined;
+             do {
+                 const eventResp: DehydratedDeviceEventsResp = await this.http.authedRequest<DehydratedDeviceEventsResp>(
+-                    Method.Get,
++                    Method.Post,
+                     path,
+-                    nextBatch ? { from: nextBatch } : undefined,
+                     undefined,
++                    nextBatch ? { next_batch: nextBatch } : {},
+                     {
+                         prefix: UnstablePrefix,
+                     },
+                 );
+ 
+                 toDeviceCount += eventResp.events.length;
+-                nextBatch = eventResp.next_batch;
++                previous = nextBatch;
++                nextBatch = eventResp.events.length > 0 ? eventResp.next_batch : undefined;
+ 
+                 if (eventResp.events.length > 0) {
+                     const roomKeyInfos = await rehydratedDevice.receiveEvents(JSON.stringify(eventResp.events));
+@@ -307,7 +311,7 @@ export class DehydratedDeviceManager extends TypedEventEmitter<DehydratedDevices
+ 
+                     this.emit(CryptoEvent.RehydrationProgress, roomKeyCount, toDeviceCount);
+                 }
+-            } while (nextBatch !== undefined);
++            } while (nextBatch !== undefined && nextBatch !== previous);
+         } finally {
+             // Like the dehydrated devices handle, this keeps the crypto store open until freed
+             rehydratedDevice.free();
 diff --git a/src/rust-crypto/backup.ts b/src/rust-crypto/backup.ts
 index 684c083daad4500dacf17678217f2827a5d0e25c..7be0333ee5163cf605525751fd204a5b7bfe331d 100644
 --- a/src/rust-crypto/backup.ts

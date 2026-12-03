@@ -113,6 +113,8 @@ test.describe('Dehydrated device', () => {
     await page.getByTestId('unlock-submit').click();
     await waitForRooms(page, 60_000);
     await openRoom(page, roomName);
-    await expect(page.getByText(body)).toBeVisible({ timeout: 60_000 });
+    await expect(
+      page.getByRole('article').filter({ hasText: body }),
+    ).toBeVisible({ timeout: 60_000 });
   });
 });
