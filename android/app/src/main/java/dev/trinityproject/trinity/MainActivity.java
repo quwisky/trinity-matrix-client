@@ -16,13 +16,18 @@ public class MainActivity extends BridgeActivity {
     // Static, so they survive recreate().
     private static final RendererRecoveries rendererRecoveries = new RendererRecoveries();
     private static boolean recreatedForRenderer = false;
+    // A process killed during the recreation restores from saved state, where statics are gone.
+    private static final String RECREATED_FOR_RENDERER = "recreatedForRenderer";
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         // Local plugins must register before super.onCreate() builds the bridge.
         registerPlugin(AppSettingsPlugin.class);
         registerPlugin(CallSessionPlugin.class);
-        if (recreatedForRenderer) {
+        if (
+            recreatedForRenderer ||
+            (savedInstanceState != null && savedInstanceState.getBoolean(RECREATED_FOR_RENDERER))
+        ) {
             recreatedForRenderer = false;
             // The launch intent survives recreate(); without this the reload opens its link or
             // notification again.
@@ -34,6 +39,8 @@ public class MainActivity extends BridgeActivity {
         }
         super.onCreate(savedInstanceState);
         applyOrientationPolicy(getResources().getConfiguration());
+        // Null when the WebView couldn't be created; BridgeActivity then shows its fallback screen.
+        if (getBridge() == null) return;
         getBridge().addWebViewListener(new WebViewListener() {
             @Override
             public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
@@ -45,11 +52,19 @@ public class MainActivity extends BridgeActivity {
     // A WebView whose renderer died can't be reused; recreating the activity builds a new bridge,
     // and the old bridge destroys the dead WebView as it detaches.
     private boolean recoverFromDeadRenderer(WebView view) {
+        // recreate() does nothing for an activity that is going away; there is nothing to recover.
+        if (isFinishing() || isDestroyed()) return true;
         if (!rendererRecoveries.tryRecover(SystemClock.elapsedRealtime())) return false;
         if (view.getParent() instanceof ViewGroup) ((ViewGroup) view.getParent()).removeView(view);
         recreatedForRenderer = true;
         recreate();
         return true;
+    }
+
+    @Override
+    public void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        if (recreatedForRenderer) outState.putBoolean(RECREATED_FOR_RENDERER, true);
     }
 
     @Override
