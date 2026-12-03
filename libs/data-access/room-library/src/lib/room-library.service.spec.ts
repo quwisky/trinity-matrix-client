@@ -1030,6 +1030,51 @@ describe('RoomLibraryService', () => {
       expect(write.mine).not.toHaveBeenCalled(); // it was never flagged there
     });
 
+    it('clears an in-flight flag only on the account that set it', async () => {
+      // The flag is pending on @other's room and not yet echoed. The sweep must clear it there,
+      // and must neither write to @me nor let @me's pass hide @other's pending flag.
+      const write = { mine: vi.fn(), theirs: vi.fn() };
+      const room = (): ReturnType<typeof fakeRoom> =>
+        fakeRoom({ roomId: '!r:hs', name: 'R' });
+      const mine = room();
+      const theirs = room();
+      const clients: Record<string, object> = {
+        '@me:hs': {
+          getRooms: () => [mine],
+          getRoom: () => mine,
+          setRoomAccountData: write.mine.mockResolvedValue({}),
+          on: () => {},
+        },
+        '@other:hs': {
+          getRooms: () => [theirs],
+          getRoom: () => theirs,
+          setRoomAccountData: write.theirs.mockResolvedValue({}),
+          on: () => {},
+        },
+      };
+      const { svc, matrix } = provideRooms(clients['@me:hs']);
+      ngMocks.stubMember(
+        matrix,
+        'accountIds',
+        signal(['@me:hs', '@other:hs']).asReadonly(),
+      );
+      ngMocks.stubMember(
+        matrix,
+        'clientFor',
+        ((id: string) => clients[id]) as never,
+      );
+      running.push(svc.runProjection().subscribe());
+      await firstValueFrom(svc.setMarkedUnread('!r:hs', true, '@other:hs'));
+      write.theirs.mockClear();
+
+      await firstValueFrom(svc.clearMarkedUnread('!r:hs'));
+
+      expect(write.theirs).toHaveBeenCalledWith('!r:hs', 'm.marked_unread', {
+        unread: false,
+      });
+      expect(write.mine).not.toHaveBeenCalled();
+    });
+
     it('does not erase a room’s real unread count while a write is in flight', async () => {
       // Un-flagging a room that genuinely has unread messages must leave it unread —
       // the overlay speaks only for the flag, not for the notification count.

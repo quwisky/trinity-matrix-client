@@ -178,11 +178,14 @@ export class RoomLibraryService {
   private dmPeers: ReadonlySet<string> = new Set();
 
   /**
-   * Marked-unread writes shown before /sync confirms them, keyed by room id. An entry is dropped
-   * once the synced room agrees, so this holds only in-flight state rather than shadowing the
-   * server.
+   * Marked-unread writes shown before /sync confirms them, keyed by room id, with the client
+   * that sent each. An entry is dropped once the synced room agrees, so this holds only
+   * in-flight state rather than shadowing the server.
    */
-  private readonly pendingUnread = new Map<string, boolean>();
+  private readonly pendingUnread = new Map<
+    string,
+    { readonly unread: boolean; readonly client: MatrixClient }
+  >();
   /** Room lock marks: the room state, or else the active Account's crypto store. */
   private encryption = new RoomEncryptionFlags();
 
@@ -572,7 +575,7 @@ export class RoomLibraryService {
       // Shown before the server confirms: `setRoomAccountData` is a bare PUT with no local echo
       // and `Room.accountData` is only written from /sync, so a post-write refresh alone
       // re-reads the OLD value.
-      this.pendingUnread.set(roomId, unread);
+      this.pendingUnread.set(roomId, { unread, client });
       this.markDirty(roomId);
       this.refresh();
       return from(
@@ -620,9 +623,12 @@ export class RoomLibraryService {
     accountId?: string,
   ): Observable<void> {
     return defer(() => {
-      const room = this.clientOwning(accountId)?.getRoom(roomId);
-      // An in-flight mark is already on the row, before its /sync echo reaches the Room.
-      return room && (this.pendingUnread.get(roomId) ?? isMarkedUnread(room))
+      const client = this.clientOwning(accountId);
+      const room = client?.getRoom(roomId);
+      // This account's in-flight mark is already on the row, before its /sync echo lands.
+      const pending = this.pendingUnread.get(roomId);
+      const inFlight = pending?.client === client ? pending.unread : undefined;
+      return room && (inFlight ?? isMarkedUnread(room))
         ? this.setMarkedUnread(roomId, false, accountId)
         : of(void 0);
     });
@@ -903,7 +909,7 @@ export class RoomLibraryService {
 
   /** Overlay an in-flight marked-unread write, and forget it once /sync agrees. */
   private applyPendingUnread(summary: RoomSummary): RoomSummary {
-    const pending = this.pendingUnread.get(summary.id);
+    const pending = this.pendingUnread.get(summary.id)?.unread;
     if (pending === undefined) {
       return summary;
     }
