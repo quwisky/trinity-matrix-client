@@ -14,6 +14,7 @@ import { EventEmitter } from 'node:events';
 import { MockProvider, ngMocks } from 'ng-mocks';
 import { firstValueFrom } from 'rxjs';
 import { InviteBlockedError, RoomLibraryService } from './room-library.service';
+import { PendingUnreadMarks } from './pending-unread-marks';
 import { ROOM_LIBRARY_GOVERNANCE_POLICY } from './room-library-governance-policy';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { PrivacySettingsService } from '@trinity/platform-native';
@@ -1225,6 +1226,58 @@ describe('RoomLibraryService', () => {
         'm.marked_unread',
         { unread: false },
       );
+    });
+
+    it('rolls a failed write back even after its caller unsubscribed', async () => {
+      // forkJoin drops the other accounts' writes when one fails; theirs still finish.
+      const { svc, setRoomAccountData } = setupWritable([
+        fakeRoom({ roomId: '!r:hs', name: 'R' }),
+      ]);
+      let failWrite!: () => void;
+      setRoomAccountData.mockImplementationOnce(
+        () =>
+          new Promise<object>(
+            (_resolve, reject) => (failWrite = () => reject(new Error('x'))),
+          ),
+      );
+
+      svc.setMarkedUnread('!r:hs', true).subscribe().unsubscribe();
+      expect(svc.rooms()[0].markedUnread).toBe(true);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      failWrite();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(svc.rooms()[0].markedUnread).toBe(false);
+    });
+
+    it('keeps a queued mark while an older write for the room finishes', async () => {
+      // Mark, clear, mark: the first write landing must not retire the third's mark, or a
+      // sync would drop it and the row would flicker as the queued writes land.
+      const room = fakeRoom({ roomId: '!r:hs', name: 'R' });
+      const { svc, client, setRoomAccountData, handlers } = setupWritable([
+        room,
+      ]);
+      const finishers: (() => void)[] = [];
+      setRoomAccountData.mockImplementation(
+        () =>
+          new Promise<object>((resolve) => finishers.push(() => resolve({}))),
+      );
+
+      for (const unread of [true, false, true]) {
+        svc.setMarkedUnread('!r:hs', unread).subscribe();
+      }
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      finishers[0](); // the first mark lands; the clear starts
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      room.getAccountData = (type: string) =>
+        type === 'm.marked_unread'
+          ? { getContent: () => ({ unread: true }) }
+          : undefined;
+      handlers.get(ClientEvent.Sync)?.('SYNCING');
+
+      expect(
+        TestBed.inject(PendingUnreadMarks).get(asClient(client), '!r:hs'),
+      ).toBe(true);
     });
 
     it('does not rebuild the list in the middle of the echo', async () => {

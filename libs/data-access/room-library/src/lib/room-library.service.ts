@@ -605,21 +605,24 @@ export class RoomLibraryService {
           }),
         );
       roomWrites.set(roomId, write);
-      const settle = () => {
-        if (roomWrites.get(roomId) === write) roomWrites.delete(roomId);
+      // On the promise, not the returned stream: a caller can unsubscribe (forkJoin after
+      // another account fails) and the PUT still lands. A newer queued write owns the mark.
+      const latest = (): boolean => {
+        if (roomWrites.get(roomId) !== write) return false;
+        roomWrites.delete(roomId);
+        return true;
       };
-      return from(write).pipe(
-        map(() => {
-          settle();
-          this.marks.written(client, roomId, unread);
-        }),
-        catchError((err: unknown) => {
-          settle();
+      void write.then(
+        () => {
+          if (latest()) this.marks.written(client, roomId, unread);
+        },
+        () => {
+          if (!latest()) return;
           this.marks.delete(client, roomId, unread); // put the row back
           this.refresh(); // now, not on the next rebuild: the user is waiting on this click
-          return throwError(() => err);
-        }),
+        },
       );
+      return from(write).pipe(map(() => void 0));
     });
   }
 
