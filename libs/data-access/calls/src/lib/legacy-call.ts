@@ -62,11 +62,10 @@ export class LegacyCall {
 
   private readonly onState = (state: string) => {
     this.readVideo();
-    // The SDK sends the answer without waiting; a failed send puts the call back to ringing,
-    // with no timeout left, so end it as failed.
+    // After answering, the SDK goes back to ringing to retry without a camera, or when the
+    // answer failed to send (onError ends that one).
     if (state === 'ringing' && this.answered) {
-      this.errored = true;
-      this.hangUp();
+      this._state.set('connecting');
       return;
     }
     if (state !== 'ended') {
@@ -84,6 +83,10 @@ export class LegacyCall {
   // Errors after connecting (a failed camera upgrade) don't stop the call.
   private readonly onError = () => {
     if (this._state() !== 'connected') this.errored = true;
+    // A failed answer send leaves the SDK call ringing with no timeout.
+    if (this.answered && (this.call.state as string) === 'ringing') {
+      this.hangUp();
+    }
   };
   private readonly onFeeds = () => {
     this.readVideo();

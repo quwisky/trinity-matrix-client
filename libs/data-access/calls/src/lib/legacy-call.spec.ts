@@ -110,10 +110,25 @@ describe('LegacyCall', () => {
     call.answer(false);
     fake.emit('state', 'create_answer');
     // The SDK's reaction to a failed `m.call.answer` send.
+    fake.state = 'ringing';
     fake.emit('state', 'ringing');
+    fake.emit('error', new Error('send failed'));
 
     expect(fake.hangup).toHaveBeenCalledWith('user_hangup', false);
     expect(call.state()).toBe('failed');
+  });
+
+  it('keeps connecting while the SDK retries an answer without the camera', () => {
+    const { fake, call } = setup();
+
+    call.answer(true);
+    fake.emit('state', 'wait_local_media');
+    fake.state = 'ringing';
+    fake.emit('state', 'ringing');
+    fake.emit('state', 'wait_local_media');
+
+    expect(fake.hangup).not.toHaveBeenCalled();
+    expect(call.state()).toBe('connecting');
   });
 
   it('does not answer a call that is no longer ringing', () => {
