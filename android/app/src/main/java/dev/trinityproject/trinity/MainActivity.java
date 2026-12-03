@@ -1,5 +1,6 @@
 package dev.trinityproject.trinity;
 
+import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
 import android.os.Bundle;
@@ -12,15 +13,25 @@ import com.getcapacitor.WebViewListener;
 
 public class MainActivity extends BridgeActivity {
     private static final int TABLET_SMALLEST_WIDTH_DP = 600;
-    private static final long RENDERER_RECOVERY_WINDOW_MS = 30_000;
-    // Static, so it survives recreate(): a renderer that dies again right away ends the app.
-    private static long lastRendererRecovery = -RENDERER_RECOVERY_WINDOW_MS;
+    // Static, so they survive recreate().
+    private static final RendererRecoveries rendererRecoveries = new RendererRecoveries();
+    private static boolean recreatedForRenderer = false;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         // Local plugins must register before super.onCreate() builds the bridge.
         registerPlugin(AppSettingsPlugin.class);
         registerPlugin(CallSessionPlugin.class);
+        if (recreatedForRenderer) {
+            recreatedForRenderer = false;
+            // The launch intent survives recreate(); without this the reload opens its link or
+            // notification again.
+            setIntent(
+                new Intent(Intent.ACTION_MAIN)
+                    .addCategory(Intent.CATEGORY_LAUNCHER)
+                    .setClass(this, MainActivity.class)
+            );
+        }
         super.onCreate(savedInstanceState);
         applyOrientationPolicy(getResources().getConfiguration());
         getBridge().addWebViewListener(new WebViewListener() {
@@ -31,13 +42,12 @@ public class MainActivity extends BridgeActivity {
         });
     }
 
-    // A WebView whose renderer died can't be reused; recreating the activity builds a new bridge.
+    // A WebView whose renderer died can't be reused; recreating the activity builds a new bridge,
+    // and the old bridge destroys the dead WebView as it detaches.
     private boolean recoverFromDeadRenderer(WebView view) {
-        long now = SystemClock.elapsedRealtime();
-        if (now - lastRendererRecovery < RENDERER_RECOVERY_WINDOW_MS) return false;
-        lastRendererRecovery = now;
+        if (!rendererRecoveries.tryRecover(SystemClock.elapsedRealtime())) return false;
         if (view.getParent() instanceof ViewGroup) ((ViewGroup) view.getParent()).removeView(view);
-        view.destroy();
+        recreatedForRenderer = true;
         recreate();
         return true;
     }
