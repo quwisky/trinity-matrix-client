@@ -52,12 +52,16 @@ export class PendingUnreadMarks {
     this.changed.next({ client, roomId });
   }
 
-  /** The write of `unread` resolved; a later mark for the room is left as it is. */
+  /**
+   * The room's newest write, of `unread`, resolved. Its echo may already have landed, so a
+   * room that shows the value now retires the mark at once.
+   */
   written(client: MatrixClient, roomId: string, unread: boolean): void {
     const byRoom = this.marks.get(client)?.byRoom;
-    if (byRoom?.get(roomId)?.unread === unread) {
-      byRoom.set(roomId, { unread, writing: false });
-    }
+    if (byRoom?.get(roomId)?.unread !== unread) return;
+    byRoom.set(roomId, { unread, writing: false });
+    const room = client.getRoom(roomId);
+    if (room && isMarkedUnread(room) === unread) this.delete(client, roomId);
   }
 
   /** Drops the room's mark, or only a mark of `unread` when given (a failed write's rollback). */
@@ -96,7 +100,12 @@ export class PendingUnreadMarks {
       byRoom,
       onAccountData: (_event, room) => {
         const pending = byRoom.get(room.roomId);
-        if (pending && isMarkedUnread(room) === pending.unread) {
+        // A mark still being written can match an older write's echo; its own write settles it.
+        if (
+          pending &&
+          !pending.writing &&
+          isMarkedUnread(room) === pending.unread
+        ) {
           this.delete(client, room.roomId);
         }
       },

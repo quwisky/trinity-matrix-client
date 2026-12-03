@@ -1013,12 +1013,14 @@ describe('RoomLibraryService', () => {
           getRoom: () => mine,
           setRoomAccountData: write.mine.mockReturnValue(Promise.resolve({})),
           on: () => {},
+          off: () => {},
         },
         '@other:hs': {
           getRooms: () => [theirs],
           getRoom: () => theirs,
           setRoomAccountData: write.theirs.mockReturnValue(Promise.resolve({})),
           on: () => {},
+          off: () => {},
         },
       };
       const { svc, matrix } = provideRooms(clients['@me:hs']);
@@ -1056,12 +1058,14 @@ describe('RoomLibraryService', () => {
           getRoom: () => mine,
           setRoomAccountData: write.mine.mockResolvedValue({}),
           on: () => {},
+          off: () => {},
         },
         '@other:hs': {
           getRooms: () => [theirs],
           getRoom: () => theirs,
           setRoomAccountData: write.theirs.mockResolvedValue({}),
           on: () => {},
+          off: () => {},
         },
       };
       const { svc, matrix } = provideRooms(clients['@me:hs']);

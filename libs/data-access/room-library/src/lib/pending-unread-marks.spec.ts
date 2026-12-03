@@ -69,6 +69,7 @@ describe('PendingUnreadMarks', () => {
     const r = room('!r');
 
     marks.set(a, '!r', true);
+    marks.written(a, '!r', true);
     echo(a, r, true);
 
     expect(marks.get(a, '!r')).toBeUndefined();
@@ -85,6 +86,7 @@ describe('PendingUnreadMarks', () => {
     echo(a, r, true);
     expect(marks.get(a, '!r')).toBe(false);
 
+    marks.written(a, '!r', false);
     echo(a, r, false);
     expect(marks.get(a, '!r')).toBeUndefined();
   });
@@ -180,5 +182,20 @@ describe('PendingUnreadMarks', () => {
     a.emit(ClientEvent.Sync, 'SYNCING');
 
     expect(marks.get(a, '!r')).toBeUndefined();
+  });
+
+  it('an echo keeps a mark whose own write is still queued', () => {
+    // Mark, clear, mark: the first write's echo matches the third mark, which has not
+    // been sent yet. Dropping it would show the clear land before the mark comes back.
+    const { marks } = setup();
+    const a = client();
+    const r = room('!r');
+
+    marks.set(a, '!r', true);
+    marks.set(a, '!r', false);
+    marks.set(a, '!r', true);
+    echo(a, r, true);
+
+    expect(marks.get(a, '!r')).toBe(true);
   });
 });
