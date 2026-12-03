@@ -174,7 +174,8 @@ export class LegacyCall {
     );
   }
 
-  // The SDK's hangup sends nothing while an answer still waits for the camera and mic.
+  // An answer still waiting for the camera and mic: a media failure ends it without telling
+  // the caller, and hangUp waits for that media before the SDK's own hangup goes out.
   private tellCallerIfUnsent(): boolean {
     if (
       this.told ||
