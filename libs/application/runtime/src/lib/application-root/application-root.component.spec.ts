@@ -298,6 +298,7 @@ describe('ApplicationRootComponent', () => {
         roomId: '!call:hs',
         roomName: 'Design sync',
         accountId: '@me:hs',
+        kind: 'rtc',
         widgetUrl: 'trinity://app/element-call/index.html',
         state: 'joined',
         joinedAt: 0,

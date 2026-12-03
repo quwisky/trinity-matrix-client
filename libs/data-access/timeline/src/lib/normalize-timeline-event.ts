@@ -53,6 +53,8 @@ const SYSTEM_EVENT_TYPES = new Set<string>([
   EventType.RoomCreate,
 ]);
 
+const LEGACY_CALL_TYPES = ['m.call.invite', 'm.call.hangup', 'm.call.reject'];
+
 /** Whether a raw event is a supported, non-redacted Matrix system event. */
 export function isPresentableSystemEvent(event: MatrixEvent): boolean {
   return read(
@@ -60,7 +62,8 @@ export function isPresentableSystemEvent(event: MatrixEvent): boolean {
       !event.isRedacted() &&
       (event.isState()
         ? SYSTEM_EVENT_TYPES.has(event.getType())
-        : RING_EVENT_TYPES.includes(event.getType())),
+        : RING_EVENT_TYPES.includes(event.getType()) ||
+          LEGACY_CALL_TYPES.includes(event.getType())),
     false,
   );
 }
@@ -518,6 +521,35 @@ export function normalizeTimelineEvent(
         actorName: actorName(event, room),
         video: ringVideo(record(event.getContent())),
       }),
+    });
+  }
+
+  if (LEGACY_CALL_TYPES.includes(type) && !read(() => event.isState(), true)) {
+    const content = record(event.getContent());
+    const reason = content['reason'];
+    return Object.freeze({
+      ...normalizeCommon(client, room, event, projection),
+      type: 'system',
+      change: Object.freeze(
+        type === 'm.call.invite'
+          ? {
+              kind: 'call-started' as const,
+              actorName: actorName(event, room),
+              video: String(record(content['offer'])['sdp']).includes(
+                '\nm=video',
+              ),
+            }
+          : {
+              kind: 'call-ended' as const,
+              actorName: actorName(event, room),
+              outcome:
+                reason === 'invite_timeout'
+                  ? ('missed' as const)
+                  : type === 'm.call.reject' || reason === 'user_busy'
+                    ? ('declined' as const)
+                    : ('ended' as const),
+            },
+      ),
     });
   }
 

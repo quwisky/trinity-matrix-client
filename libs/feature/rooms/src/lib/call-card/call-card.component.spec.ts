@@ -13,18 +13,19 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { RoomShellNavigationService } from '../rooms/room-shell-navigation.service';
 import { CallCardComponent } from './call-card.component';
 
-const CALL: ActiveCall = {
+const CALL: Extract<ActiveCall, { kind: 'rtc' }> = {
   id: 1,
   roomId: '!design:hs',
   roomName: 'Design sync',
   accountId: '@me:hs',
+  kind: 'rtc',
   widgetUrl: 'trinity://app/element-call/index.html',
   state: 'joined',
   joinedAt: 0,
 };
 
 async function renderCard(
-  call: Partial<ActiveCall> = {},
+  call: Partial<typeof CALL> = {},
   { belowMd = false } = {},
 ) {
   if (belowMd) {

@@ -1,4 +1,5 @@
 import { RING_EVENT_TYPES, ringVideo } from '@trinity/util/matrix';
+import type { LegacyCall } from './legacy-call';
 
 export interface RingEvent {
   eventId: string;
@@ -10,7 +11,8 @@ export interface RingEvent {
 }
 
 export interface IncomingRing {
-  /** The ring event id. */
+  kind: 'rtc' | 'legacy';
+  /** The ring event id, or a legacy call's call id. */
   id: string;
   roomId: string;
   accountId: string;
@@ -18,6 +20,8 @@ export interface IncomingRing {
   callerName: string;
   video: boolean | null;
   expiresAt: number;
+  /** The ringing call, for a legacy ring. */
+  legacy?: LegacyCall;
 }
 
 export { RING_EVENT_TYPES, ringVideo };

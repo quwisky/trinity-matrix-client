@@ -330,6 +330,11 @@ export type NormalizedSystemChange =
       readonly kind: 'call-started';
       readonly actorName: string;
       readonly video: boolean | null;
+    }
+  | {
+      readonly kind: 'call-ended';
+      readonly actorName: string;
+      readonly outcome: 'missed' | 'declined' | 'ended';
     };
 
 export interface NormalizedSystemEvent extends NormalizedCommon {
@@ -475,6 +480,15 @@ function systemLine(change: NormalizedSystemChange): SystemLine | null {
     case 'call-started':
       return {
         text: `${change.actorName} started ${change.video === null ? 'a' : change.video ? 'a video' : 'a voice'} call`,
+        category: 'call',
+      };
+    case 'call-ended':
+      return {
+        text: {
+          missed: 'Missed call',
+          declined: 'Call declined',
+          ended: 'Call ended',
+        }[change.outcome],
         category: 'call',
       };
   }

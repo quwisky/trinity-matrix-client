@@ -2,11 +2,19 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { BackgroundActivityService } from '@trinity/runtime/host';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
+import { EventEmitter } from 'events';
 import { Observable, Subject, firstValueFrom } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { MatrixCall } from 'matrix-js-sdk/lib/webrtc/call.js';
 import type { CallSession, CallSessionState } from './call-runtime';
 import { CALL_SESSION_HOST } from './call-session';
-import { CALL_RUNTIME_LOAD_TIMEOUT_MS, CallService } from './call.service';
+import {
+  CALL_RUNTIME_LOAD_TIMEOUT_MS,
+  CallService,
+  LEGACY_END_NOTICE_MS,
+  type ActiveCall,
+} from './call.service';
+import { LegacyCall } from './legacy-call';
 
 const runtime = vi.hoisted(() => ({
   sessions: [] as {
@@ -38,6 +46,40 @@ vi.mock('./call-runtime', async () => {
   return { startCallSession: runtime.start };
 });
 
+const legacy = vi.hoisted(() => ({
+  create: vi.fn(),
+  place: vi.fn(),
+  retain: vi.fn(),
+  loadFails: false,
+}));
+
+vi.mock('./legacy-call-loader', () => ({
+  legacyRuntimeFor: async () => {
+    if (legacy.loadFails) throw new Error('chunk failed');
+    return { create: legacy.create, place: legacy.place };
+  },
+  retainLegacyRuntimes: legacy.retain,
+}));
+
+/** Enough of the SDK's MatrixCall for `LegacyCall`. */
+class FakeMatrixCall extends EventEmitter {
+  state = 'invite_sent';
+  readonly type = 'video';
+  readonly hangup = vi.fn(() => this.drive('ended'));
+  readonly answer = vi.fn(async () => this.drive('connecting'));
+  readonly isMicrophoneMuted = () => false;
+  readonly isLocalVideoMuted = () => false;
+
+  constructor(readonly roomId: string) {
+    super();
+  }
+
+  drive(state: string): void {
+    this.state = state;
+    this.emit('state', state);
+  }
+}
+
 vi.mock('./matrix-call-transport', () => ({
   matrixCallTransport: (_client: unknown, roomId: string) => ({
     roomId,
@@ -58,6 +100,9 @@ vi.mock('./matrix-call-transport', () => ({
   }),
 }));
 
+const widgetUrl = (call: ActiveCall | null): string =>
+  call?.kind === 'rtc' ? call.widgetUrl : '';
+
 describe('CallService', () => {
   const activeUserId = signal<string | null>('@me:hs');
   const hasClient = signal(true);
@@ -73,6 +118,13 @@ describe('CallService', () => {
     runtime.reads = 0;
     runtime.advertisedRtcTransports.mockReset();
     runtime.start.mockClear();
+    legacy.create.mockReset();
+    legacy.loadFails = false;
+    legacy.create.mockImplementation(
+      (roomId: string) => new FakeMatrixCall(roomId),
+    );
+    legacy.place.mockReset().mockResolvedValue(undefined);
+    legacy.retain.mockClear();
     activeUserId.set('@me:hs');
     hasClient.set(true);
     TestBed.configureTestingModule({
@@ -81,6 +133,7 @@ describe('CallService', () => {
           provide: MatrixClientService,
           useValue: {
             activeUserId,
+            accountIds: () => ['@me:hs'],
             clientFor: () => (hasClient() ? client : null),
           },
         },
@@ -112,7 +165,7 @@ describe('CallService', () => {
       state: 'loading',
       joinedAt: null,
     });
-    expect(new URL(call!.widgetUrl).searchParams.get('intent')).toBe(
+    expect(new URL(widgetUrl(call)).searchParams.get('intent')).toBe(
       'start_call',
     );
   });
@@ -128,7 +181,7 @@ describe('CallService', () => {
     const service = TestBed.inject(CallService);
     service.start('!r', opts);
     expect(
-      new URL(service.activeCall()!.widgetUrl).searchParams.get('intent'),
+      new URL(widgetUrl(service.activeCall())).searchParams.get('intent'),
     ).toBe('join_existing');
   });
 
@@ -244,7 +297,7 @@ describe('CallService', () => {
     await loaded();
     expect(runtime.start).toHaveBeenCalledTimes(1);
     expect(runtime.start.mock.calls[0][1]).toBe(
-      service.activeCall()!.widgetUrl,
+      widgetUrl(service.activeCall()),
     );
     expect(runtime.start.mock.calls[0][2]).toBe('trinity-call');
     expect(runtime.start.mock.calls[0][3]).toBe(iframe);
@@ -919,6 +972,201 @@ describe('CallService', () => {
         TestBed.resetTestingModule();
         expect(activity.active()).toBe(false);
       });
+    });
+  });
+
+  describe('legacy calls', () => {
+    const host = {
+      begin: vi.fn<(info: { roomName: string }) => Promise<void>>(),
+      end: vi.fn<() => Promise<void>>(),
+      hangUpRequests: new Subject<void>(),
+    };
+    const legacyOpts = { video: true, roomName: 'Bob' };
+
+    beforeEach(() => {
+      host.begin.mockReset().mockResolvedValue(undefined);
+      host.end.mockReset().mockResolvedValue(undefined);
+      TestBed.overrideProvider(CALL_SESSION_HOST, { useValue: host });
+    });
+
+    const placed = async () => {
+      const service = TestBed.inject(CallService);
+      service.startLegacy('!r', legacyOpts);
+      await vi.waitFor(() => expect(service.activeCall()).not.toBeNull());
+      const call = legacy.create.mock.results[0].value as FakeMatrixCall;
+      TestBed.tick();
+      return { service, call };
+    };
+
+    it('places a legacy call and reports it loading', async () => {
+      const { service, call } = await placed();
+      expect(legacy.place).toHaveBeenCalledWith(call, true);
+      expect(service.activeCall()).toMatchObject({
+        kind: 'legacy',
+        state: 'loading',
+        roomName: 'Bob',
+      });
+    });
+
+    it('hosts a legacy call once connected', async () => {
+      const { service, call } = await placed();
+      call.drive('connected');
+      TestBed.tick();
+      expect(host.begin).toHaveBeenCalledExactlyOnceWith({ roomName: 'Bob' });
+      expect(service.inCall()).toBe(true);
+    });
+
+    it('clears a legacy call shortly after the SDK ends it', async () => {
+      const { service, call } = await placed();
+      call.drive('connected');
+      TestBed.tick();
+      vi.useFakeTimers();
+      call.drive('ended');
+      TestBed.tick();
+      expect(service.activeCall()?.state).toBe('ended');
+      expect(host.end).toHaveBeenCalledTimes(1);
+
+      vi.advanceTimersByTime(LEGACY_END_NOTICE_MS);
+      vi.useRealTimers();
+
+      expect(service.activeCall()).toBeNull();
+    });
+
+    it('keeps a failed legacy call until the user closes it', async () => {
+      const { service, call } = await placed();
+      call.emit('error', new Error('ice'));
+      call.drive('ended');
+      TestBed.tick();
+      expect(service.activeCall()?.state).toBe('failed');
+      service.hangUp();
+      expect(service.activeCall()).toBeNull();
+    });
+
+    it('hangs up a legacy call', async () => {
+      const { service, call } = await placed();
+      service.hangUp();
+      expect(call.hangup).toHaveBeenCalledTimes(1);
+      expect(service.activeCall()).toBeNull();
+    });
+
+    it('shows a failed placement until the user closes it', async () => {
+      legacy.place.mockImplementation(async (call: FakeMatrixCall) => {
+        call.emit('error', new Error('denied'));
+        call.drive('ended');
+      });
+      const { service } = await placed();
+      expect(service.activeCall()?.state).toBe('failed');
+      service.hangUp();
+      expect(service.activeCall()).toBeNull();
+    });
+
+    it.each([
+      [
+        'the device cannot place calls',
+        () =>
+          legacy.create.mockImplementation(() => {
+            throw new Error('This device cannot place calls');
+          }),
+      ],
+      ['the call code fails to load', () => (legacy.loadFails = true)],
+    ])('shows a failed call when %s', async (_case, arrange) => {
+      arrange();
+      const service = TestBed.inject(CallService);
+      service.startLegacy('!r', legacyOpts);
+      await vi.waitFor(() =>
+        expect(service.activeCall()).toMatchObject({
+          kind: 'legacy',
+          legacy: null,
+          state: 'failed',
+        }),
+      );
+      service.hangUp();
+      expect(service.activeCall()).toBeNull();
+    });
+
+    it('places nothing when the account switches while the runtime loads', async () => {
+      const service = TestBed.inject(CallService);
+      service.startLegacy('!r', legacyOpts);
+      activeUserId.set('@other:hs');
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(legacy.create).not.toHaveBeenCalled();
+      expect(service.activeCall()).toBeNull();
+    });
+
+    it('ends a legacy call when the account switches', async () => {
+      const { call } = await placed();
+      activeUserId.set('@other:hs');
+      TestBed.tick();
+      expect(call.hangup).toHaveBeenCalledTimes(1);
+    });
+
+    it('reports two participants for a legacy call', async () => {
+      const { service } = await placed();
+      expect(await firstValueFrom(service.activeCallParticipants())).toBe(2);
+    });
+
+    it('answers an incoming call and reports it', () => {
+      const service = TestBed.inject(CallService);
+      const incoming = new FakeMatrixCall('!r');
+      incoming.state = 'ringing';
+      const call = new LegacyCall(incoming as unknown as MatrixCall);
+      service.answerLegacy(call, { video: false, roomName: 'Bob' });
+      expect(incoming.answer).toHaveBeenCalledWith(true, false);
+      expect(service.activeCall()).toMatchObject({
+        kind: 'legacy',
+        legacy: call,
+        roomId: '!r',
+        state: 'loading',
+      });
+    });
+
+    it('ends an rtc call before placing a legacy one', async () => {
+      const service = TestBed.inject(CallService);
+      service.start('!rtc', opts);
+      service.attach(iframe).subscribe();
+      await loaded();
+      service.startLegacy('!r', legacyOpts);
+      expect(runtime.sessions[0].hangUp).toHaveBeenCalledTimes(1);
+      runtime.sessions[0].onEnded();
+      await vi.waitFor(() =>
+        expect(service.activeCall()).toMatchObject({ kind: 'legacy' }),
+      );
+    });
+
+    it('answers a call queued behind Element Call only once it has left', async () => {
+      const service = TestBed.inject(CallService);
+      service.start('!rtc', opts);
+      service.attach(iframe).subscribe();
+      await loaded();
+      runtime.sessions[0].state.set('joined');
+      const incoming = new FakeMatrixCall('!r');
+      incoming.state = 'ringing';
+      const call = new LegacyCall(incoming as unknown as MatrixCall);
+
+      service.answerLegacy(call, { video: false, roomName: 'Bob' });
+      expect(incoming.answer).not.toHaveBeenCalled();
+      runtime.sessions[0].onEnded();
+
+      expect(incoming.answer).toHaveBeenCalledWith(true, false);
+      expect(service.activeCall()).toMatchObject({ kind: 'legacy' });
+    });
+
+    it('ends a legacy call before starting an rtc one', async () => {
+      const { service, call } = await placed();
+      service.start('!rtc', opts);
+      expect(call.hangup).toHaveBeenCalledTimes(1);
+      expect(service.activeCall()).toMatchObject({
+        kind: 'rtc',
+        roomId: '!rtc',
+      });
+    });
+
+    it('keeps the runtimes of the signed-in clients only', () => {
+      TestBed.inject(CallService);
+      TestBed.tick();
+      expect(legacy.retain).toHaveBeenLastCalledWith([client]);
+      TestBed.resetTestingModule();
+      expect(legacy.retain).toHaveBeenLastCalledWith([]);
     });
   });
 });

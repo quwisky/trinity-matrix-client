@@ -18,8 +18,12 @@ import { stripSourceComments as stripComments } from './source-style-blocks.mjs'
  * `matrix-widget-api` statically. Trinity's matrix-js-sdk patch drops that re-export.
  *
  * The SDK's voice and video call code (`webrtc/`, `matrixrtc/` and `sdp-transform`, about
- * 180 KB) is never used: Trinity's calls run inside Element Call. `client.js` and the root
+ * 180 KB) is not needed at startup: group calls run inside Element Call. `client.js` and the root
  * entry imported it statically, so the same patch removes those imports.
+ *
+ * Legacy 1:1 calls (`m.call.*`) do need `webrtc/`. `legacy-call-runtime.ts` is the only
+ * module that imports `matrix-js-sdk/lib/webrtc/...`, and it is loaded with a dynamic
+ * `import()` that re-attaches the call code to one client on demand.
  *
  * Type-only imports are erased and stay allowed. Specs and stories are not part of the
  * application bundle.
@@ -37,6 +41,8 @@ const WIDGET_RUNTIME =
 const CALL_RUNTIME = 'libs/data-access/calls/src/lib/call-runtime.ts';
 const CALL_DRIVER = 'libs/data-access/calls/src/lib/call-widget-driver.ts';
 const WIDGET_API_IMPORTERS = [WIDGET_RUNTIME, CALL_RUNTIME, CALL_DRIVER];
+const LEGACY_CALL_RUNTIME =
+  'libs/data-access/calls/src/lib/legacy-call-runtime.ts';
 
 const staticLazyImports = (source, pattern = staticImport) =>
   [...stripComments(source).matchAll(pattern)].map((match) => match[0]);
@@ -123,6 +129,21 @@ describe('lazy vendor imports', () => {
         'utf8',
       ),
     ).toContain("import('./widget-bridge-runtime')");
+  });
+
+  it('imports the SDK call code only from the lazily loaded legacy call runtime', () => {
+    const files = applicationSources();
+    expect(files).toContain(LEGACY_CALL_RUNTIME);
+
+    expect(
+      offendersOf(
+        staticImportOf(String.raw`matrix-js-sdk\/lib\/webrtc\/[^'"]*`),
+        files.filter((file) => file !== LEGACY_CALL_RUNTIME),
+      ),
+    ).toEqual([]);
+    expect(
+      offendersOf(staticImportOf(String.raw`[^'"]*legacy-call-runtime`), files),
+    ).toEqual([]);
   });
 
   it('keeps the SDK root entry from importing its embedded widget client', () => {

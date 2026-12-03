@@ -5,6 +5,7 @@ import {
   CallService,
   CallStageService,
   type ActiveCall,
+  type LegacyCall,
 } from '@trinity/data-access/calls';
 import { render, screen } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
@@ -17,6 +18,7 @@ const CALL: ActiveCall = {
   roomId: '!call:hs',
   roomName: 'Design sync',
   accountId: '@me:hs',
+  kind: 'rtc',
   widgetUrl: 'trinity://app/element-call/index.html#?roomId=!call:hs',
   state: 'joined',
   joinedAt: 0,
@@ -268,5 +270,65 @@ describe('CallHostComponent', () => {
     expect(iframe()).not.toBe(first);
     expect(attach).toHaveBeenCalledTimes(2);
     expect(attach).toHaveBeenLastCalledWith(iframe());
+  });
+
+  describe('legacy call', () => {
+    const legacy = {
+      video: signal(false),
+      state: signal('connected'),
+      endReason: signal(null),
+      remoteStream: signal(null),
+      localStream: signal(null),
+      micMuted: signal(false),
+      cameraOff: signal(false),
+    } as unknown as LegacyCall;
+    const LEGACY: ActiveCall = {
+      id: 1,
+      roomId: '!call:hs',
+      roomName: 'Alice',
+      accountId: '@me:hs',
+      kind: 'legacy',
+      legacy,
+      state: 'joined',
+      joinedAt: 0,
+    };
+
+    it('renders the legacy view instead of the frame', async () => {
+      const { iframe } = await build(LEGACY);
+      expect(iframe()).toBeNull();
+      expect(document.querySelector('trn-legacy-call-view')).not.toBeNull();
+    });
+
+    it('keeps the same view when the call object is replaced', async () => {
+      const { activeCall, update } = await build(LEGACY);
+      const view = document.querySelector('trn-legacy-call-view');
+
+      activeCall.set({ ...LEGACY, state: 'ending' });
+      await update();
+
+      expect(document.querySelector('trn-legacy-call-view')).toBe(view);
+    });
+
+    it('shows a call that could not be created as failed, with no frame', async () => {
+      await build({ ...LEGACY, legacy: null, state: 'failed' });
+      expect(document.querySelector('iframe')).toBeNull();
+      expect(document.querySelector('trn-legacy-call-view')).toBeNull();
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'The call could not start',
+      );
+    });
+
+    it('does not dock an ended call as live while it says how it ended', async () => {
+      await build({ ...LEGACY, state: 'ended' });
+      expect(document.querySelector('.call-host__strip')).toBeNull();
+    });
+
+    it('hangs up through the call service', async () => {
+      const { hangUp } = await build(LEGACY);
+      screen
+        .getAllByRole('button', { name: 'Hang up', hidden: true })[0]
+        .click();
+      expect(hangUp).toHaveBeenCalled();
+    });
   });
 });
