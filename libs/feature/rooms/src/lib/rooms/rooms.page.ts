@@ -460,7 +460,10 @@ export class RoomsPage {
       this.callLiveInOpenRoom() &&
       !(this.mobileMasterDetail() && this.shownSurface()),
   );
-  protected readonly inActiveCall = this.callLiveInOpenRoom;
+  protected readonly inActiveCall = computed(
+    () =>
+      this.callLiveInOpenRoom() && this.calls.activeCall()?.state !== 'ended',
+  );
 
   /** The docked card, wherever the room list is on screen and the call is not on its stage. */
   protected readonly callCardShown = computed(() => {
@@ -537,7 +540,10 @@ export class RoomsPage {
     if (!room) return;
     const active = this.calls.activeCall();
     const running =
-      active && active.state !== 'failed' && active.state !== 'ending'
+      active &&
+      active.state !== 'failed' &&
+      active.state !== 'ending' &&
+      active.state !== 'ended'
         ? active
         : null;
     // Already in this room's call: the frame is expanded here.

@@ -73,6 +73,16 @@ describe('LegacyCallViewComponent', () => {
     expect(screen.queryByRole('button', { name: 'Hang up' })).toBeNull();
   });
 
+  it('leaves a failed call to the failure strip', async () => {
+    const { fake, fixture } = await build(false);
+
+    fake.state.set('failed');
+    fake.endReason.set('ended');
+    fixture.detectChanges();
+
+    expect(screen.getByRole('status')).not.toHaveTextContent('Call ended');
+  });
+
   it('asks its host to hang up', async () => {
     const { call, fake } = fakeCall(true);
     const hangUp = vi.fn();

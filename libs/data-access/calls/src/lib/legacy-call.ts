@@ -47,6 +47,7 @@ export class LegacyCall {
   private call!: MatrixCall;
   private errored = false;
   private rejected = false;
+  private answered = false;
 
   readonly roomId: string;
   /** From the call's media, so an outgoing video call turns true once its camera is on. */
@@ -61,6 +62,13 @@ export class LegacyCall {
 
   private readonly onState = (state: string) => {
     this.readVideo();
+    // The SDK sends the answer without waiting; a failed send puts the call back to ringing,
+    // with no timeout left, so end it as failed.
+    if (state === 'ringing' && this.answered) {
+      this.errored = true;
+      this.hangUp();
+      return;
+    }
     if (state !== 'ended') {
       this._state.set(STATES[state] ?? 'connecting');
       return;
@@ -94,8 +102,10 @@ export class LegacyCall {
     this.attach(call);
   }
 
+  /** Only a ringing call: one that ended while queued must not open the camera and mic. */
   answer(video: boolean): void {
-    // A failed send puts the SDK call back to ringing with no timeout, so end it.
+    if (this._state() !== 'ringing') return;
+    this.answered = true;
     this.call.answer(true, video).catch(() => this.hangUp());
   }
 

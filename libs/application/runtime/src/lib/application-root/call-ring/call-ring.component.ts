@@ -116,7 +116,8 @@ export class CallRingComponent {
       !ring.legacy ||
       !active ||
       active.state === 'failed' ||
-      active.state === 'ending'
+      active.state === 'ending' ||
+      active.state === 'ended'
     ) {
       return this.openAndJoin(ring);
     }

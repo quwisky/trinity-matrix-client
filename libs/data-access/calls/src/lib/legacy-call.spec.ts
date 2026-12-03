@@ -103,15 +103,26 @@ describe('LegacyCall', () => {
     await vi.waitFor(() => expect(call.micMuted()).toBe(false));
   });
 
-  it('hangs up when the answer cannot be sent', async () => {
+  it('fails a call whose answer could not be sent', () => {
     const { fake, call } = setup();
-    fake.answer.mockRejectedValue(new Error('send failed'));
+    fake.hangup.mockImplementation(() => fake.emit('state', 'ended'));
+
+    call.answer(false);
+    fake.emit('state', 'create_answer');
+    // The SDK's reaction to a failed `m.call.answer` send.
+    fake.emit('state', 'ringing');
+
+    expect(fake.hangup).toHaveBeenCalledWith('user_hangup', false);
+    expect(call.state()).toBe('failed');
+  });
+
+  it('does not answer a call that is no longer ringing', () => {
+    const { fake, call } = setup();
+    fake.emit('state', 'ended');
 
     call.answer(false);
 
-    await vi.waitFor(() =>
-      expect(fake.hangup).toHaveBeenCalledWith('user_hangup', false),
-    );
+    expect(fake.answer).not.toHaveBeenCalled();
   });
 
   it('ends a call normally after an error once connected', () => {

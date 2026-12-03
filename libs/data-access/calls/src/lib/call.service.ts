@@ -208,7 +208,9 @@ export class CallService {
     effect((onCleanup) => {
       const call = this.call();
       if (call?.kind !== 'legacy' || call.legacy?.state() !== 'ended') return;
-      const timer = setTimeout(() => this.clear(), LEGACY_END_NOTICE_MS);
+      const timer = setTimeout(() => {
+        if (this.call() === call) this.clear();
+      }, LEGACY_END_NOTICE_MS);
       onCleanup(() => clearTimeout(timer));
     });
     effect(() =>
@@ -439,7 +441,10 @@ export class CallService {
             return () => {
               if (ended) return;
               this.hangUpOnce(session);
-              if (this.call() === call) this.clear();
+              if (this.call() !== call) return;
+              // A call queued behind this one would otherwise keep ringing the other side.
+              if (this.next?.kind === 'legacy') this.next.legacy?.hangUp();
+              this.clear();
             };
           });
         }),

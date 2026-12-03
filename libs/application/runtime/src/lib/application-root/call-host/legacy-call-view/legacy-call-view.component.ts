@@ -36,7 +36,9 @@ export class LegacyCallViewComponent {
   protected readonly initial = computed(
     () => this.name().trim().charAt(0).toUpperCase() || '?',
   );
+  // A failed call is explained by the host's failure strip instead.
   protected readonly ended = computed(() => {
+    if (this.call().state() !== 'ended') return null;
     const reason = this.call().endReason();
     return reason ? END_TEXT[reason] : null;
   });

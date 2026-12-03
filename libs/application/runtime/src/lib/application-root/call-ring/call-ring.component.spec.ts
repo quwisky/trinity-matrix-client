@@ -179,6 +179,20 @@ describe('CallRingComponent', () => {
       expect(answerLegacy).not.toHaveBeenCalled();
     });
 
+    it('does not ask about a call that has just ended', async () => {
+      const ended = { state: 'ended', roomName: 'Team' } as const;
+      const { answerLegacy, confirm } = await build(
+        LEGACY,
+        ['@me:hs'],
+        { kind: 'ready' },
+        ended,
+        false,
+      );
+      screen.getByRole('button', { name: 'Join' }).click();
+      expect(confirm).not.toHaveBeenCalled();
+      expect(answerLegacy).toHaveBeenCalled();
+    });
+
     it('answers once the user agrees to leave the running call', async () => {
       const running = { state: 'joined', roomName: 'Team' } as const;
       const { answerLegacy } = await build(
