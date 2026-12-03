@@ -78,17 +78,21 @@ describe('LegacyCall', () => {
     expect(call.endReason()).toBe('declined');
   });
 
-  it('reports a connected call the peer hung up as ended', () => {
-    const { fake, call } = setup();
-    fake.direction = 'outbound';
+  it.each(['connecting', 'connected'])(
+    'reports an answered call the peer hung up while %s as ended',
+    (state) => {
+      const { fake, call } = setup();
+      fake.direction = 'outbound';
 
-    fake.emit('state', 'connected');
-    fake.hangupReason = 'user_hangup';
-    fake.hangupParty = 'remote';
-    fake.emit('state', 'ended');
+      fake.emit('state', 'invite_sent');
+      fake.emit('state', state);
+      fake.hangupReason = 'user_hangup';
+      fake.hangupParty = 'remote';
+      fake.emit('state', 'ended');
 
-    expect(call.endReason()).toBe('ended');
-  });
+      expect(call.endReason()).toBe('ended');
+    },
+  );
 
   it('reports a local reject as declined', () => {
     const { fake, call } = setup();
@@ -166,9 +170,38 @@ describe('LegacyCall', () => {
     call.answer(false);
     fake.state = 'wait_local_media';
     call.hangUp();
+    call.hangUp();
 
+    expect(fake.sendVoipEvent).toHaveBeenCalledOnce();
     expect(fake.sendVoipEvent).toHaveBeenCalledWith('m.call.hangup', {});
+    expect(call.state()).toBe('ended');
+  });
+
+  it('ends the SDK call only once its media arrives after hanging up early', () => {
+    const { fake, call } = setup();
+
+    call.answer(true);
+    fake.state = 'wait_local_media';
+    call.hangUp();
+    // Ending it now would let the SDK's audio-only retry answer after the reject.
+    expect(fake.hangup).not.toHaveBeenCalled();
+    fake.emit('state', 'ringing');
+    fake.emit('state', 'wait_local_media');
+    fake.emit('state', 'create_answer');
+
     expect(fake.hangup).toHaveBeenCalledWith('user_hangup', false);
+    expect(call.state()).toBe('ended');
+  });
+
+  it('tells the caller once when media fails after hanging up early', () => {
+    const { fake, call } = setup();
+
+    call.answer(false);
+    fake.state = 'wait_local_media';
+    call.hangUp();
+    fake.emit('error', new Error('no media'));
+
+    expect(fake.sendVoipEvent).toHaveBeenCalledOnce();
   });
 
   it('sends nothing extra when hanging up an outgoing call before media', () => {

@@ -48,7 +48,8 @@ export class LegacyCall {
   private errored = false;
   private rejected = false;
   private answered = false;
-  private connected = false;
+  private told = false;
+  private sdkState = '';
 
   readonly roomId: string;
   /** From the call's media, so an outgoing video call turns true once its camera is on. */
@@ -63,7 +64,7 @@ export class LegacyCall {
 
   private readonly onState = (state: string) => {
     this.readVideo();
-    if (state === 'connected') this.connected = true;
+    if (state !== 'ended') this.sdkState = state;
     // After answering, the SDK goes back to ringing to retry without a camera, or when the
     // answer failed to send (onError ends that one).
     if (state === 'ringing' && this.answered) {
@@ -123,7 +124,11 @@ export class LegacyCall {
   }
 
   hangUp(): void {
-    this.tellCallerIfUnsent();
+    if (this.told) return;
+    if (this.tellCallerIfUnsent()) {
+      this.endBeforeMedia();
+      return;
+    }
     this.call.hangup(CALL_ERROR_USER_HANGUP, false);
   }
 
@@ -147,6 +152,7 @@ export class LegacyCall {
   private attach(call: MatrixCall): void {
     this.call = call;
     this.bus = call;
+    this.sdkState = call.state as string;
     this._state.set(
       this.answered && (call.state as string) === 'ringing'
         ? 'connecting'
@@ -162,22 +168,47 @@ export class LegacyCall {
   // A reject (or a v0 peer's hangup) of our unanswered call ends it as a remote hangup.
   private declinedByPeer(): boolean {
     return (
-      !this.connected &&
-      (this.call.direction as string) === 'outbound' &&
+      this.sdkState === 'invite_sent' &&
       (this.call.hangupParty as string) === 'remote' &&
       this.call.hangupReason === CALL_ERROR_USER_HANGUP
     );
   }
 
   // The SDK's hangup sends nothing while an answer still waits for the camera and mic.
-  private tellCallerIfUnsent(): void {
-    if (!this.answered || (this.call.state as string) !== 'wait_local_media') {
-      return;
+  private tellCallerIfUnsent(): boolean {
+    if (
+      this.told ||
+      !this.answered ||
+      (this.call.state as string) !== 'wait_local_media'
+    ) {
+      return false;
     }
+    this.told = true;
     // Both members are private; reject() needs a ringing call. v0 peers only know hangup.
     const type =
       this.call['opponentVersion'] === 0 ? 'm.call.hangup' : 'm.call.reject';
     this.call['sendVoipEvent'](type, {}).catch(() => undefined);
+    return true;
+  }
+
+  // Ending the SDK call now would let its audio-only retry still answer, and leave the
+  // stream it gets running. End it once that media arrives; a media failure ends it.
+  private endBeforeMedia(): void {
+    this.detach();
+    this._endReason.set('ended');
+    this._state.set('ended');
+    const call = this.call;
+    const bus = this.bus;
+    // An unheard `error` event would throw inside the SDK before it ends the call.
+    const ignore = () => undefined;
+    const finish = (state: string) => {
+      if (state !== 'create_answer' && state !== 'ended') return;
+      bus.off('state', finish);
+      bus.off('error', ignore);
+      call.hangup(CALL_ERROR_USER_HANGUP, false);
+    };
+    bus.on('state', finish);
+    bus.on('error', ignore);
   }
 
   private readMute(): void {

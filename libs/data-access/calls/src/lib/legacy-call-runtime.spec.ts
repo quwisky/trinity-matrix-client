@@ -126,6 +126,31 @@ describe('attachLegacyCalls', () => {
     vi.unstubAllGlobals();
   });
 
+  it('runs a media request queued behind one that fails', async () => {
+    const stream = { getTracks: () => [] } as unknown as MediaStream;
+    const getUserMedia = vi
+      .fn()
+      .mockRejectedValueOnce(new DOMException('denied', 'NotAllowedError'))
+      .mockRejectedValueOnce(new DOMException('denied', 'NotAllowedError'))
+      .mockResolvedValue(stream);
+    vi.stubGlobal('navigator', {
+      mediaDevices: {
+        getUserMedia,
+        enumerateDevices: async () => [{ kind: 'audioinput' }],
+        addEventListener: () => undefined,
+      },
+    });
+    attachLegacyCalls(client);
+    const media = client.getMediaHandler();
+
+    const first = media.getUserMediaStream(true, false);
+    const second = media.getUserMediaStream(true, false);
+
+    await expect(first).rejects.toThrow();
+    await expect(second).resolves.toBe(stream);
+    vi.unstubAllGlobals();
+  });
+
   it('hangs up the call when placing it throws', async () => {
     vi.stubGlobal('RTCPeerConnection', class {});
     const runtime = attachLegacyCalls(client);

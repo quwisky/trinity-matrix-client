@@ -27,18 +27,20 @@ const TURN_CHECK_INTERVAL_MS = 10 * 60 * 1000;
 
 const runtimes = new WeakMap<MatrixClient, LegacyCallRuntime>();
 
-// The SDK chains each media request on the last one, so one failure fails every later
-// request: its audio-only retry after a camera failure, and all calls until reload.
+// The SDK chains each media request on the last with `then`, so one failure fails every
+// later request: its audio-only retry after a camera failure, and all calls until reload.
 class RetryingMediaHandler extends MediaHandler {
-  override async getUserMediaStream(
-    ...args: Parameters<MediaHandler['getUserMediaStream']>
+  override getUserMediaStream(
+    audio: boolean,
+    video: boolean,
+    reusable = true,
   ): Promise<MediaStream> {
-    try {
-      return await super.getUserMediaStream(...args);
-    } catch (error) {
-      this['getMediaStreamPromise'] = undefined;
-      throw error;
-    }
+    const previous = this['getMediaStreamPromise']?.catch(() => undefined);
+    const request = Promise.resolve(previous).then(() =>
+      this['getUserMediaStreamInternal'](audio, video, reusable),
+    );
+    this['getMediaStreamPromise'] = request;
+    return request;
   }
 }
 
