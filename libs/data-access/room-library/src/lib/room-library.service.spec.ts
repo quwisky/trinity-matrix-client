@@ -1030,6 +1030,54 @@ describe('RoomLibraryService', () => {
       expect(write.mine).not.toHaveBeenCalled(); // it was never flagged there
     });
 
+    it('clears in-flight flags on every account that set one', async () => {
+      // Marking a merged row writes to each account. Neither echo has landed when the room
+      // opens, and both flags must still be cleared.
+      const write = { mine: vi.fn(), theirs: vi.fn() };
+      const room = (): ReturnType<typeof fakeRoom> =>
+        fakeRoom({ roomId: '!r:hs', name: 'R' });
+      const mine = room();
+      const theirs = room();
+      const clients: Record<string, object> = {
+        '@me:hs': {
+          getRooms: () => [mine],
+          getRoom: () => mine,
+          setRoomAccountData: write.mine.mockResolvedValue({}),
+          on: () => {},
+        },
+        '@other:hs': {
+          getRooms: () => [theirs],
+          getRoom: () => theirs,
+          setRoomAccountData: write.theirs.mockResolvedValue({}),
+          on: () => {},
+        },
+      };
+      const { svc, matrix } = provideRooms(clients['@me:hs']);
+      ngMocks.stubMember(
+        matrix,
+        'accountIds',
+        signal(['@me:hs', '@other:hs']).asReadonly(),
+      );
+      ngMocks.stubMember(
+        matrix,
+        'clientFor',
+        ((id: string) => clients[id]) as never,
+      );
+      running.push(svc.runProjection().subscribe());
+      await firstValueFrom(svc.setMarkedUnread('!r:hs', true, '@me:hs'));
+      await firstValueFrom(svc.setMarkedUnread('!r:hs', true, '@other:hs'));
+      write.mine.mockClear();
+      write.theirs.mockClear();
+
+      await firstValueFrom(svc.clearMarkedUnread('!r:hs'));
+
+      for (const sent of [write.mine, write.theirs]) {
+        expect(sent).toHaveBeenCalledWith('!r:hs', 'm.marked_unread', {
+          unread: false,
+        });
+      }
+    });
+
     it('does not erase a room’s real unread count while a write is in flight', async () => {
       // Un-flagging a room that genuinely has unread messages must leave it unread —
       // the overlay speaks only for the flag, not for the notification count.
@@ -1115,6 +1163,45 @@ describe('RoomLibraryService', () => {
       await firstValueFrom(svc.clearMarkedUnread('!r:hs'));
 
       expect(setRoomAccountData).not.toHaveBeenCalled();
+    });
+
+    it('clears a flag whose /sync echo has not arrived yet', async () => {
+      // Mark as unread, then open the room before the echo: the row showed the flag, so
+      // opening it must still clear it on the server.
+      const { svc, setRoomAccountData } = setupWritable([
+        fakeRoom({ roomId: '!r:hs', name: 'R' }),
+      ]);
+      await firstValueFrom(svc.setMarkedUnread('!r:hs', true));
+      setRoomAccountData.mockClear();
+
+      await firstValueFrom(svc.clearMarkedUnread('!r:hs'));
+
+      expect(setRoomAccountData).toHaveBeenCalledWith(
+        '!r:hs',
+        'm.marked_unread',
+        { unread: false },
+      );
+    });
+
+    it('clears a flag set elsewhere after its own clear was still pending', async () => {
+      // An earlier clear's pending false can outlive its echo; a later flag from another
+      // device must still be cleared when the room opens.
+      const flagged = fakeRoom({
+        roomId: '!r:hs',
+        name: 'R',
+        markedUnread: { unread: true },
+      });
+      const { svc, setRoomAccountData } = setupWritable([flagged]);
+      await firstValueFrom(svc.setMarkedUnread('!r:hs', false));
+      setRoomAccountData.mockClear();
+
+      await firstValueFrom(svc.clearMarkedUnread('!r:hs'));
+
+      expect(setRoomAccountData).toHaveBeenCalledWith(
+        '!r:hs',
+        'm.marked_unread',
+        { unread: false },
+      );
     });
 
     it('clears nothing, without throwing, for a room the client does not hold', async () => {
