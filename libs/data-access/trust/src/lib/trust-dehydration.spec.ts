@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TrustMatrixClient } from '@trinity/data-access/matrix-client';
 import {
   TrustDehydrationService,
@@ -8,6 +8,7 @@ import {
 import { setup } from './trust.spec-harness';
 
 beforeEach(() => TestBed.resetTestingModule());
+afterEach(() => vi.restoreAllMocks());
 
 function start(
   client: unknown,
@@ -55,13 +56,19 @@ describe('TrustDehydrationService.start', () => {
     await expect(start(client)).resolves.toBeUndefined();
   });
 
-  it('never rejects', async () => {
+  it('never rejects, and leaves a debug line saying why', async () => {
     const { client, crypto } = setup();
-    crypto.startDehydration.mockRejectedValue(
-      new Error('Device dehydration requires cross-signing'),
-    );
+    const failure = new Error('Device dehydration requires cross-signing');
+    crypto.startDehydration.mockRejectedValue(failure);
+    const debug = vi
+      .spyOn(console, 'debug')
+      .mockImplementation(() => undefined);
 
     await expect(start(client)).resolves.toBeUndefined();
+    expect(debug).toHaveBeenCalledWith(
+      "Couldn't start the dehydrated device.",
+      failure,
+    );
   });
 
   it('resumes each client once, however often its Account comes back', async () => {

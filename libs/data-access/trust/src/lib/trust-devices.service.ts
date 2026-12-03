@@ -1,11 +1,12 @@
 import { Injectable, inject, signal } from '@angular/core';
+import { Method } from 'matrix-js-sdk';
 import { CryptoEvent } from 'matrix-js-sdk/lib/crypto-api';
 import { Observable, defer, from, map, tap } from 'rxjs';
 import {
   TrustCryptoPort,
-  type TrustCryptoApi,
   type TrustMatrixClient,
 } from '@trinity/data-access/matrix-client';
+import { DEHYDRATED_DEVICE_PREFIX, withTimeout } from './recovery-reset';
 import {
   TrustOperationError,
   recoverTrustOperation,
@@ -139,7 +140,7 @@ export class TrustDevicesService {
     void this.readCanShareSecrets(client);
     const [{ devices: listed }, hidden] = await Promise.all([
       client.getDevices(),
-      dehydratedDeviceId(crypto, userId),
+      dehydratedDeviceId(client),
     ]);
     const devices = listed.filter((d) => d.device_id !== hidden);
 
@@ -373,18 +374,26 @@ export class TrustDevicesService {
 }
 
 /**
- * The Account's dehydrated device, which Synapse lists among its sessions. Only a single
- * one is hidden, as Element does: several is anomalous, and then nothing is hidden.
+ * The Account's dehydrated device, which Synapse lists among its sessions. Asked of the
+ * server, not the local device list, which learns of a new one only after a key query.
+ * Unlike other users' lists, which hide every device flagged dehydrated, this hides only
+ * the one device the server holds. Nothing is hidden when the server cannot say.
  */
 async function dehydratedDeviceId(
-  crypto: TrustCryptoApi | undefined,
-  userId: string,
+  client: TrustMatrixClient,
 ): Promise<string | null> {
   try {
-    const own = (await crypto?.getUserDeviceInfo([userId]))?.get(userId);
-    const dehydrated = [...(own?.values() ?? [])].filter((d) => d.dehydrated);
-    return dehydrated.length === 1 ? dehydrated[0].deviceId : null;
+    const { device_id } = await withTimeout(
+      client.http.authedRequest<{ device_id: string }>(
+        Method.Get,
+        '/dehydrated_device',
+        undefined,
+        undefined,
+        { prefix: DEHYDRATED_DEVICE_PREFIX },
+      ),
+    );
+    return device_id;
   } catch {
-    return null;
+    return null; // none (M_NOT_FOUND), unsupported (M_UNRECOGNIZED) or unreachable
   }
 }

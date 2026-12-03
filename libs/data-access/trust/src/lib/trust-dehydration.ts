@@ -35,8 +35,9 @@ export class TrustDehydrationService {
       if (crypto && (await crypto.isDehydrationSupported())) {
         await crypto.startDehydration(START_OPTIONS[how]);
       }
-    } catch {
-      // unsupported, not set up yet, or offline: the next start tries again
+    } catch (error) {
+      // Often expected (recovery not set up yet, offline): the next start tries again.
+      console.debug("Couldn't start the dehydrated device.", error);
     }
   }
 }

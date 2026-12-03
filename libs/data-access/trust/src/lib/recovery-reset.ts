@@ -84,7 +84,7 @@ export class ResetWithdrawnError extends Error {
 export const DEFAULT_KEY_EVENT = 'm.secret_storage.default_key';
 
 /** Dehydrated devices (MSC3814) are still unstable-prefixed in Synapse and the SDK. */
-const DEHYDRATED_DEVICE_PREFIX =
+export const DEHYDRATED_DEVICE_PREFIX =
   '/_matrix/client/unstable/org.matrix.msc3814.v1';
 
 /** Everything the reset touches, captured once by the caller. */
