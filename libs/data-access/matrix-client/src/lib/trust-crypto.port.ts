@@ -28,11 +28,13 @@ export type TrustCryptoApi = Pick<
   | 'importRoomKeysAsJson'
   | 'importSecretsBundle'
   | 'isCrossSigningReady'
+  | 'isDehydrationSupported'
   | 'isSecretStorageReady'
   | 'loadSessionBackupPrivateKeyFromSecretStorage'
   | 'pinCurrentUserIdentity'
   | 'requestOwnUserVerification'
   | 'requestVerificationDM'
+  | 'startDehydration'
   | 'userHasCrossSigningKeys'
   | 'withdrawVerificationRequirement'
 >;

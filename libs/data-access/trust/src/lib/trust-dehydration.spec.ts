@@ -1,0 +1,66 @@
+import { TestBed } from '@angular/core/testing';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { TrustMatrixClient } from '@trinity/data-access/matrix-client';
+import {
+  TrustDehydrationService,
+  type DehydrationStart,
+} from './trust-dehydration';
+import { setup } from './trust.spec-harness';
+
+beforeEach(() => TestBed.resetTestingModule());
+
+function start(
+  client: unknown,
+  how: DehydrationStart = 'resume',
+): Promise<void> {
+  return TestBed.inject(TrustDehydrationService).start(
+    client as TrustMatrixClient,
+    how,
+  );
+}
+
+describe('TrustDehydrationService.start', () => {
+  it.each([
+    ['resume', { onlyIfKeyCached: true, rehydrate: false }],
+    ['unlocked', {}],
+    ['new-key', { createNewKey: true, rehydrate: false }],
+  ] as const)('passes the %s options', async (how, options) => {
+    const { client, crypto } = setup();
+
+    await start(client, how);
+
+    expect(crypto.startDehydration).toHaveBeenCalledExactlyOnceWith(options);
+  });
+
+  it('skips a server without MSC3814', async () => {
+    const { client, crypto } = setup();
+    crypto.isDehydrationSupported.mockResolvedValue(false);
+
+    await start(client);
+
+    expect(crypto.startDehydration).not.toHaveBeenCalled();
+  });
+
+  it('skips a server whose support probe fails', async () => {
+    const { client, crypto } = setup();
+    crypto.isDehydrationSupported.mockRejectedValue(new Error('offline'));
+
+    await expect(start(client)).resolves.toBeUndefined();
+    expect(crypto.startDehydration).not.toHaveBeenCalled();
+  });
+
+  it('does nothing without crypto', async () => {
+    const { client } = setup({ hasCrypto: false });
+
+    await expect(start(client)).resolves.toBeUndefined();
+  });
+
+  it('never rejects', async () => {
+    const { client, crypto } = setup();
+    crypto.startDehydration.mockRejectedValue(
+      new Error('Device dehydration requires cross-signing'),
+    );
+
+    await expect(start(client)).resolves.toBeUndefined();
+  });
+});
