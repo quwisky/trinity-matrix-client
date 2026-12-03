@@ -177,12 +177,13 @@ class PushResolver(
             return fallback(account, accountId, roomId, eventId, tokenExpired = false)
         }
         val event = (read as? PushEventRead.Event)?.json
+        val readable = event?.let { decrypted(it, account, accountId, roomId, deadline) }
+        if (PushRenderRules.isSilent(readable ?: event)) return PushOutcome.Ignore
         val storedRoom = store.room(accountId, roomId)
         val stateRoomName = if (storedRoom == null) api.roomName(account, roomId, deadline) else null
         val senderName = event
             ?.let { PushRenderRules.stringOrNull(it, "sender") }
             ?.let { api.memberDisplayName(account, roomId, it, deadline) }
-        val readable = event?.let { decrypted(it, account, accountId, roomId, deadline) }
         return PushOutcome.Post(
             accountId,
             roomId,

@@ -571,6 +571,31 @@ class PushResolverTest {
     }
 
     @Test
+    fun aDecryptedPositionOrPollVotePostsNothing() {
+        for (type in listOf("org.matrix.msc3672.beacon", "m.beacon", "org.matrix.msc3381.poll.response", "m.poll.response")) {
+            val store = FakeStore(mapOf("@alice:hs" to onNative), encryptedTeam)
+            val api = FakeApi(event = encrypted(), memberName = "Carol")
+            val outcome = PushResolver(store, api, decryptor = FakeDecryptor(message(type = type))).resolve(push())
+            assertEquals(type, PushOutcome.Ignore, outcome)
+        }
+    }
+
+    @Test
+    fun anUnencryptedPositionPostsNothing() {
+        val store = FakeStore(mapOf("@alice:hs" to alice))
+        val outcome = PushResolver(store, FakeApi(event = message(type = "m.beacon"))).resolve(push())
+        assertEquals(PushOutcome.Ignore, outcome)
+    }
+
+    @Test
+    fun aDecryptedCallRingStillNotifies() {
+        val store = FakeStore(mapOf("@alice:hs" to onNative), encryptedTeam)
+        val api = FakeApi(event = encrypted(), memberName = "Carol")
+        val ring = message(type = "org.matrix.msc4075.rtc.notification")
+        post(PushResolver(store, api, decryptor = FakeDecryptor(ring)).resolve(push()))
+    }
+
+    @Test
     fun anEncryptedEventTheDeviceCanReadShowsItsText() {
         val decryptor = FakeDecryptor(message(body = "see you at 8"))
 

@@ -63,6 +63,20 @@ object PushRenderRules {
         )
     }
 
+    /**
+     * Poll votes and live-location positions, which arrive about every 10 s while someone shares.
+     * A server push rule can't drop them: encrypted, they look like call rings (`m.reference`).
+     */
+    val SILENT_TYPES = setOf(
+        "org.matrix.msc3381.poll.response",
+        "m.poll.response",
+        "org.matrix.msc3672.beacon",
+        "m.beacon",
+    )
+
+    /** Whether [event], read in the clear, shows no notification. */
+    fun isSilent(event: JSONObject?): Boolean = event?.let { stringOrNull(it, "type") } in SILENT_TYPES
+
     fun stringOrNull(json: JSONObject, key: String): String? = json.opt(key) as? String
 
     private fun body(event: JSONObject?, sender: String, tokenExpired: Boolean, showsText: Boolean): String {
