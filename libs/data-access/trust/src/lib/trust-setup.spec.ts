@@ -796,3 +796,35 @@ describe('setUp when another account becomes active', () => {
     expect(upload).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('setUp and the dehydrated device', () => {
+  it('starts dehydration with a new key after setup', async () => {
+    const order: string[] = [];
+    const { svc, crypto } = setup();
+    crypto.bootstrapSecretStorage.mockImplementation(
+      async () => void order.push('4s'),
+    );
+    crypto.startDehydration.mockImplementation(
+      async () => void order.push('dehydration'),
+    );
+
+    await firstValueFrom(svc.setUp(async () => 'pw'));
+
+    await vi.waitFor(() =>
+      expect(crypto.startDehydration).toHaveBeenCalledExactlyOnceWith({
+        createNewKey: true,
+        rehydrate: false,
+      }),
+    );
+    expect(order).toEqual(['4s', 'dehydration']);
+  });
+
+  it('setup still returns its key when dehydration fails', async () => {
+    const { svc, crypto } = setup();
+    crypto.startDehydration.mockRejectedValue(new Error('no 4S key'));
+
+    await expect(
+      firstValueFrom(svc.setUp(async () => 'pw')),
+    ).resolves.toBeTypeOf('string');
+  });
+});

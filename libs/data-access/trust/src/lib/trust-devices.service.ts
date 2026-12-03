@@ -3,6 +3,7 @@ import { CryptoEvent } from 'matrix-js-sdk/lib/crypto-api';
 import { Observable, defer, from, map, tap } from 'rxjs';
 import {
   TrustCryptoPort,
+  type TrustCryptoApi,
   type TrustMatrixClient,
 } from '@trinity/data-access/matrix-client';
 import {
@@ -136,7 +137,11 @@ export class TrustDevicesService {
     const currentId = client.getDeviceId();
     const crypto = client.getCrypto();
     void this.readCanShareSecrets(client);
-    const { devices } = await client.getDevices();
+    const [{ devices: listed }, hidden] = await Promise.all([
+      client.getDevices(),
+      dehydratedDeviceId(crypto, userId),
+    ]);
+    const devices = listed.filter((d) => d.device_id !== hidden);
 
     const result = await Promise.all(
       devices.map(async (d): Promise<DeviceInfo> => {
@@ -364,5 +369,22 @@ export class TrustDevicesService {
         d.id === deviceId ? { ...d, ...partial } : d,
       ),
     );
+  }
+}
+
+/**
+ * The Account's dehydrated device, which Synapse lists among its sessions. Only a single
+ * one is hidden, as Element does: several is anomalous, and then nothing is hidden.
+ */
+async function dehydratedDeviceId(
+  crypto: TrustCryptoApi | undefined,
+  userId: string,
+): Promise<string | null> {
+  try {
+    const own = (await crypto?.getUserDeviceInfo([userId]))?.get(userId);
+    const dehydrated = [...(own?.values() ?? [])].filter((d) => d.dehydrated);
+    return dehydrated.length === 1 ? dehydrated[0].deviceId : null;
+  } catch {
+    return null;
   }
 }

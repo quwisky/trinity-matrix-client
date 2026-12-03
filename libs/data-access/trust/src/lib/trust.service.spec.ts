@@ -893,3 +893,29 @@ describe('TrustService', () => {
     });
   });
 });
+
+describe('recoverWithKey and the dehydrated device', () => {
+  it('rehydrates after a recovery-key unlock', async () => {
+    const order: string[] = [];
+    const { svc, crypto } = setup({
+      defaultKeyId: 'k',
+      checkKey: true,
+      storedSecrets: SEEDS,
+      crossSigningReady: true,
+      secretStorageReady: true,
+    });
+    crypto.bootstrapCrossSigning.mockImplementation(
+      async () => void order.push('cross-signing'),
+    );
+    crypto.startDehydration.mockImplementation(
+      async () => void order.push('dehydration'),
+    );
+
+    await firstValueFrom(svc.recoverWithKey(VALID_KEY));
+
+    await vi.waitFor(() =>
+      expect(crypto.startDehydration).toHaveBeenCalledExactlyOnceWith({}),
+    );
+    expect(order).toEqual(['cross-signing', 'dehydration']);
+  });
+});

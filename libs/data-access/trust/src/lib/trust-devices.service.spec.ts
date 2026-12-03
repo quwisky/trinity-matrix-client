@@ -652,3 +652,68 @@ describe('TrustDevicesService', () => {
     });
   });
 });
+
+describe('TrustDevicesService and dehydrated devices', () => {
+  beforeEach(() => TestBed.resetTestingModule());
+
+  /** A crypto double whose own-device read marks the given ids dehydrated. */
+  function cryptoWith(dehydrated: readonly string[] | Error) {
+    return () => ({
+      getDeviceVerificationStatus: vi.fn(async () => ({
+        crossSigningVerified: false,
+      })),
+      getUserDeviceInfo: vi.fn(async () => {
+        if (dehydrated instanceof Error) throw dehydrated;
+        return new Map([
+          [
+            '@me:hs',
+            new Map(
+              ['A', 'B', 'D1', 'D2'].map((id) => [
+                id,
+                { deviceId: id, dehydrated: dehydrated.includes(id) },
+              ]),
+            ),
+          ],
+        ]);
+      }),
+    });
+  }
+
+  const withDevices = (ids: readonly string[]) =>
+    vi.fn().mockResolvedValue({
+      devices: ids.map((device_id) => ({ device_id })),
+    });
+
+  it('hides the one dehydrated device from the session list', async () => {
+    const { svc } = setup({
+      getCrypto: vi.fn(cryptoWith(['D1'])),
+      getDevices: withDevices(['A', 'B', 'D1']),
+    });
+
+    const devices = await firstValueFrom(svc.list());
+
+    expect(devices.map((d) => d.id)).toEqual(['A', 'B']);
+  });
+
+  it('shows every device when more than one is dehydrated', async () => {
+    const { svc } = setup({
+      getCrypto: vi.fn(cryptoWith(['D1', 'D2'])),
+      getDevices: withDevices(['A', 'D1', 'D2']),
+    });
+
+    const devices = await firstValueFrom(svc.list());
+
+    expect(devices.map((d) => d.id).sort()).toEqual(['A', 'D1', 'D2']);
+  });
+
+  it('shows every device when the device read fails', async () => {
+    const { svc } = setup({
+      getCrypto: vi.fn(cryptoWith(new Error('store closed'))),
+      getDevices: withDevices(['A', 'D1']),
+    });
+
+    const devices = await firstValueFrom(svc.list());
+
+    expect(devices.map((d) => d.id).sort()).toEqual(['A', 'D1']);
+  });
+});
