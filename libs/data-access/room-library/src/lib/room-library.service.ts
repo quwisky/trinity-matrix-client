@@ -178,13 +178,14 @@ export class RoomLibraryService {
   private dmPeers: ReadonlySet<string> = new Set();
 
   /**
-   * Marked-unread writes shown before /sync confirms them, keyed by room id, with the client
-   * that sent each. An entry is dropped once the synced room agrees, so this holds only
-   * in-flight state rather than shadowing the server.
+   * Marked-unread writes shown before /sync confirms them, per client, keyed by room id. A
+   * merged row writes to every account, so one room can be in flight on several. An entry is
+   * dropped once the synced room agrees, so this holds only in-flight state rather than
+   * shadowing the server.
    */
-  private readonly pendingUnread = new Map<
-    string,
-    { readonly unread: boolean; readonly client: MatrixClient }
+  private readonly pendingUnread = new WeakMap<
+    MatrixClient,
+    Map<string, boolean>
   >();
   /** Room lock marks: the room state, or else the active Account's crypto store. */
   private encryption = new RoomEncryptionFlags();
@@ -575,7 +576,7 @@ export class RoomLibraryService {
       // Shown before the server confirms: `setRoomAccountData` is a bare PUT with no local echo
       // and `Room.accountData` is only written from /sync, so a post-write refresh alone
       // re-reads the OLD value.
-      this.pendingUnread.set(roomId, { unread, client });
+      this.pendingFor(client).set(roomId, unread);
       this.markDirty(roomId);
       this.refresh();
       return from(
@@ -583,7 +584,7 @@ export class RoomLibraryService {
       ).pipe(
         map(() => void 0),
         catchError((err: unknown) => {
-          this.pendingUnread.delete(roomId); // put the row back
+          this.pendingFor(client).delete(roomId); // put the row back
           this.markDirty(roomId);
           this.refresh();
           return throwError(() => err);
@@ -625,10 +626,10 @@ export class RoomLibraryService {
     return defer(() => {
       const client = this.clientOwning(accountId);
       const room = client?.getRoom(roomId);
-      // This account's in-flight mark is already on the row, before its /sync echo lands.
-      const pending = this.pendingUnread.get(roomId);
-      const inFlight = pending?.client === client ? pending.unread : undefined;
-      return room && (inFlight ?? isMarkedUnread(room))
+      // An in-flight mark is already on the row, before its /sync echo lands.
+      return client &&
+        room &&
+        (this.pendingFor(client).get(roomId) ?? isMarkedUnread(room))
         ? this.setMarkedUnread(roomId, false, accountId)
         : of(void 0);
     });
@@ -814,6 +815,7 @@ export class RoomLibraryService {
       reuseUnchanged(
         previous.get(room.roomId),
         this.applyPendingUnread(
+          client,
           buildRoomSummary(
             room,
             accountId,
@@ -908,13 +910,16 @@ export class RoomLibraryService {
   }
 
   /** Overlay an in-flight marked-unread write, and forget it once /sync agrees. */
-  private applyPendingUnread(summary: RoomSummary): RoomSummary {
-    const pending = this.pendingUnread.get(summary.id)?.unread;
+  private applyPendingUnread(
+    client: MatrixClient,
+    summary: RoomSummary,
+  ): RoomSummary {
+    const pending = this.pendingFor(client).get(summary.id);
     if (pending === undefined) {
       return summary;
     }
     if (pending === summary.markedUnread) {
-      this.pendingUnread.delete(summary.id); // the echo landed; the server owns it again
+      this.pendingFor(client).delete(summary.id); // the echo landed; the server owns it again
       return summary;
     }
     return {
@@ -922,6 +927,15 @@ export class RoomLibraryService {
       markedUnread: pending,
       hasUnread: summary.unreadCount > 0 || pending,
     };
+  }
+
+  private pendingFor(client: MatrixClient): Map<string, boolean> {
+    let pending = this.pendingUnread.get(client);
+    if (!pending) {
+      pending = new Map();
+      this.pendingUnread.set(client, pending);
+    }
+    return pending;
   }
 }
 

@@ -1030,9 +1030,9 @@ describe('RoomLibraryService', () => {
       expect(write.mine).not.toHaveBeenCalled(); // it was never flagged there
     });
 
-    it('clears an in-flight flag only on the account that set it', async () => {
-      // The flag is pending on @other's room and not yet echoed. The sweep must clear it there,
-      // and must neither write to @me nor let @me's pass hide @other's pending flag.
+    it('clears in-flight flags on every account that set one', async () => {
+      // Marking a merged row writes to each account. Neither echo has landed when the room
+      // opens, and both flags must still be cleared.
       const write = { mine: vi.fn(), theirs: vi.fn() };
       const room = (): ReturnType<typeof fakeRoom> =>
         fakeRoom({ roomId: '!r:hs', name: 'R' });
@@ -1064,15 +1064,18 @@ describe('RoomLibraryService', () => {
         ((id: string) => clients[id]) as never,
       );
       running.push(svc.runProjection().subscribe());
+      await firstValueFrom(svc.setMarkedUnread('!r:hs', true, '@me:hs'));
       await firstValueFrom(svc.setMarkedUnread('!r:hs', true, '@other:hs'));
+      write.mine.mockClear();
       write.theirs.mockClear();
 
       await firstValueFrom(svc.clearMarkedUnread('!r:hs'));
 
-      expect(write.theirs).toHaveBeenCalledWith('!r:hs', 'm.marked_unread', {
-        unread: false,
-      });
-      expect(write.mine).not.toHaveBeenCalled();
+      for (const sent of [write.mine, write.theirs]) {
+        expect(sent).toHaveBeenCalledWith('!r:hs', 'm.marked_unread', {
+          unread: false,
+        });
+      }
     });
 
     it('does not erase a room’s real unread count while a write is in flight', async () => {
