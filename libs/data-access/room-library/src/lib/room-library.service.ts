@@ -621,7 +621,8 @@ export class RoomLibraryService {
   ): Observable<void> {
     return defer(() => {
       const room = this.clientOwning(accountId)?.getRoom(roomId);
-      return room && isMarkedUnread(room)
+      // An in-flight mark is already on the row, before its /sync echo reaches the Room.
+      return room && (this.pendingUnread.get(roomId) ?? isMarkedUnread(room))
         ? this.setMarkedUnread(roomId, false, accountId)
         : of(void 0);
     });

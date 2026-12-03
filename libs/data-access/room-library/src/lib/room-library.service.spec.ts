@@ -1117,6 +1117,24 @@ describe('RoomLibraryService', () => {
       expect(setRoomAccountData).not.toHaveBeenCalled();
     });
 
+    it('clears a flag whose /sync echo has not arrived yet', async () => {
+      // Mark as unread, then open the room before the echo: the row showed the flag, so
+      // opening it must still clear it on the server.
+      const { svc, setRoomAccountData } = setupWritable([
+        fakeRoom({ roomId: '!r:hs', name: 'R' }),
+      ]);
+      await firstValueFrom(svc.setMarkedUnread('!r:hs', true));
+      setRoomAccountData.mockClear();
+
+      await firstValueFrom(svc.clearMarkedUnread('!r:hs'));
+
+      expect(setRoomAccountData).toHaveBeenCalledWith(
+        '!r:hs',
+        'm.marked_unread',
+        { unread: false },
+      );
+    });
+
     it('clears nothing, without throwing, for a room the client does not hold', async () => {
       // A linked room can be the open one before sync delivers it: opening it clears the
       // flag, and there is no Room to read, let alone write to.
