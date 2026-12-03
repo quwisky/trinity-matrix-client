@@ -1194,6 +1194,55 @@ describe('RoomLibraryService', () => {
       );
     });
 
+    it("sends one room's writes in order", async () => {
+      // Mark then open at once: a clear that overtook the mark would leave the server
+      // flagged and the row showing read.
+      const { svc, setRoomAccountData } = setupWritable([
+        fakeRoom({ roomId: '!r:hs', name: 'R' }),
+      ]);
+      let finishMark!: () => void;
+      setRoomAccountData.mockImplementationOnce(
+        () =>
+          new Promise<object>((resolve) => (finishMark = () => resolve({}))),
+      );
+
+      const mark = firstValueFrom(svc.setMarkedUnread('!r:hs', true));
+      const clear = firstValueFrom(svc.setMarkedUnread('!r:hs', false));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(setRoomAccountData).toHaveBeenCalledTimes(1);
+
+      finishMark();
+      await Promise.all([mark, clear]);
+      expect(setRoomAccountData).toHaveBeenNthCalledWith(
+        1,
+        '!r:hs',
+        'm.marked_unread',
+        { unread: true },
+      );
+      expect(setRoomAccountData).toHaveBeenNthCalledWith(
+        2,
+        '!r:hs',
+        'm.marked_unread',
+        { unread: false },
+      );
+    });
+
+    it('does not rebuild the list in the middle of the echo', async () => {
+      // The echo arrives while /sync is applied; the sync's own rebuild picks the row up.
+      const room = fakeRoom({ roomId: '!r:hs', name: 'R' });
+      const { svc, client, handlers } = setupWritable([room]);
+      await firstValueFrom(svc.setMarkedUnread('!r:hs', true));
+      const getRooms = vi.spyOn(client, 'getRooms');
+
+      room.getAccountData = (type: string) =>
+        type === 'm.marked_unread'
+          ? { getContent: () => ({ unread: true }) }
+          : undefined;
+      handlers.get(RoomEvent.AccountData)?.({}, room);
+
+      expect(getRooms).not.toHaveBeenCalled();
+    });
+
     it("forgets a non-active account's mark once its echo lands", async () => {
       // No projection shows @other, so only @other's own echo can retire the mark. Left
       // behind, it would paint a flag another device has since cleared once @other is active.

@@ -180,15 +180,26 @@ export class RoomLibraryService {
   private dmPeers: ReadonlySet<string> = new Set();
 
   private readonly marks = inject(PendingUnreadMarks);
-  /** A pending mark set, rolled back or confirmed on the shown account redraws its row. */
+  /**
+   * A pending mark on the shown account redraws its row: at once when set, so the click lands,
+   * and on the next rebuild when dropped, which can happen in the middle of applying a /sync.
+   */
   private readonly marksChanged = this.marks.changes
     .pipe(takeUntilDestroyed())
     .subscribe(({ client, roomId }) => {
-      if (this.matrix.isInitialized && this.matrix.instance === client) {
+      if (!this.matrix.isInitialized || this.matrix.instance !== client) return;
+      if (this.marks.get(client, roomId) === undefined) {
+        this.onRoomChanged(roomId);
+      } else {
         this.markDirty(roomId);
         this.refresh();
       }
     });
+  /** The last marked-unread write per client and room; the next one waits for it. */
+  private readonly unreadWrites = new WeakMap<
+    MatrixClient,
+    Map<string, Promise<unknown>>
+  >();
   /** Room lock marks: the room state, or else the active Account's crypto store. */
   private encryption = new RoomEncryptionFlags();
 
@@ -579,12 +590,33 @@ export class RoomLibraryService {
       // and `Room.accountData` is only written from /sync, so a post-write refresh alone
       // re-reads the OLD value.
       this.marks.set(client, roomId, unread);
-      return from(
-        client.setRoomAccountData(roomId, EventType.MarkedUnread, { unread }),
-      ).pipe(
-        map(() => void 0),
+      // In order per room: a clear that overtook its mark would leave the server flagged.
+      let writes = this.unreadWrites.get(client);
+      if (!writes) {
+        writes = new Map();
+        this.unreadWrites.set(client, writes);
+      }
+      const roomWrites = writes;
+      const write = (roomWrites.get(roomId) ?? Promise.resolve())
+        .catch(() => undefined)
+        .then(() =>
+          client.setRoomAccountData(roomId, EventType.MarkedUnread, {
+            unread,
+          }),
+        );
+      roomWrites.set(roomId, write);
+      const settle = () => {
+        if (roomWrites.get(roomId) === write) roomWrites.delete(roomId);
+      };
+      return from(write).pipe(
+        map(() => {
+          settle();
+          this.marks.written(client, roomId, unread);
+        }),
         catchError((err: unknown) => {
-          this.marks.delete(client, roomId); // put the row back
+          settle();
+          this.marks.delete(client, roomId, unread); // put the row back
+          this.refresh(); // now, not on the next rebuild: the user is waiting on this click
           return throwError(() => err);
         }),
       );

@@ -1,12 +1,24 @@
 import { Injectable } from '@angular/core';
-import { RoomEvent, type MatrixClient, type Room } from 'matrix-js-sdk';
+import {
+  ClientEvent,
+  RoomEvent,
+  type MatrixClient,
+  type Room,
+} from 'matrix-js-sdk';
 import { Subject, type Observable } from 'rxjs';
 import { type RoomSummary } from './room-library.service';
 import { isMarkedUnread } from './room-projection';
 
+interface PendingMark {
+  readonly unread: boolean;
+  /** The PUT has not resolved yet. */
+  readonly writing: boolean;
+}
+
 interface ClientMarks {
-  readonly byRoom: Map<string, boolean>;
+  readonly byRoom: Map<string, PendingMark>;
   readonly onAccountData: (event: unknown, room: Room) => void;
+  readonly onSync: () => void;
 }
 
 /**
@@ -14,7 +26,9 @@ interface ClientMarks {
  * mixed-account row writes to every account, so one room can be in flight on several.
  *
  * Each client's own account-data echo prunes its entries, so a mark made on an account
- * that no projection is showing is still forgotten once the server owns it again.
+ * that no projection is showing is still forgotten once the server owns it again. A sync
+ * also prunes a written mark the room already agrees with, or whose room is gone: neither
+ * gets an echo.
  */
 @Injectable({ providedIn: 'root' })
 export class PendingUnreadMarks {
@@ -29,33 +43,33 @@ export class PendingUnreadMarks {
     this.changed.asObservable();
 
   get(client: MatrixClient, roomId: string): boolean | undefined {
-    return this.marks.get(client)?.byRoom.get(roomId);
+    return this.marks.get(client)?.byRoom.get(roomId)?.unread;
   }
 
-  /** Records the mark and prunes it once this client's /sync shows the same value. */
+  /** Records a mark whose write is starting. */
   set(client: MatrixClient, roomId: string, unread: boolean): void {
-    let marks = this.marks.get(client);
-    if (!marks) {
-      const byRoom = new Map<string, boolean>();
-      const onAccountData = (_event: unknown, room: Room): void => {
-        const pending = byRoom.get(room.roomId);
-        if (pending !== undefined && isMarkedUnread(room) === pending) {
-          this.delete(client, room.roomId);
-        }
-      };
-      marks = { byRoom, onAccountData };
-      this.marks.set(client, marks);
-      client.on(RoomEvent.AccountData, onAccountData);
-    }
-    marks.byRoom.set(roomId, unread);
+    this.marksOf(client).byRoom.set(roomId, { unread, writing: true });
     this.changed.next({ client, roomId });
   }
 
-  delete(client: MatrixClient, roomId: string): void {
+  /** The write of `unread` resolved; a later mark for the room is left as it is. */
+  written(client: MatrixClient, roomId: string, unread: boolean): void {
+    const byRoom = this.marks.get(client)?.byRoom;
+    if (byRoom?.get(roomId)?.unread === unread) {
+      byRoom.set(roomId, { unread, writing: false });
+    }
+  }
+
+  /** Drops the room's mark, or only a mark of `unread` when given (a failed write's rollback). */
+  delete(client: MatrixClient, roomId: string, unread?: boolean): void {
     const marks = this.marks.get(client);
-    if (!marks?.byRoom.delete(roomId)) return;
+    const pending = marks?.byRoom.get(roomId);
+    if (!marks || !pending) return;
+    if (unread !== undefined && pending.unread !== unread) return;
+    marks.byRoom.delete(roomId);
     if (marks.byRoom.size === 0) {
       client.off(RoomEvent.AccountData, marks.onAccountData);
+      client.off(ClientEvent.Sync, marks.onSync);
       this.marks.delete(client);
     }
     this.changed.next({ client, roomId });
@@ -72,5 +86,33 @@ export class PendingUnreadMarks {
       markedUnread: pending,
       hasUnread: summary.unreadCount > 0 || pending,
     };
+  }
+
+  private marksOf(client: MatrixClient): ClientMarks {
+    const existing = this.marks.get(client);
+    if (existing) return existing;
+    const byRoom = new Map<string, PendingMark>();
+    const marks: ClientMarks = {
+      byRoom,
+      onAccountData: (_event, room) => {
+        const pending = byRoom.get(room.roomId);
+        if (pending && isMarkedUnread(room) === pending.unread) {
+          this.delete(client, room.roomId);
+        }
+      },
+      onSync: () => {
+        for (const [roomId, pending] of [...byRoom]) {
+          if (pending.writing) continue;
+          const room = client.getRoom(roomId);
+          if (!room || isMarkedUnread(room) === pending.unread) {
+            this.delete(client, roomId);
+          }
+        }
+      },
+    };
+    this.marks.set(client, marks);
+    client.on(RoomEvent.AccountData, marks.onAccountData);
+    client.on(ClientEvent.Sync, marks.onSync);
+    return marks;
   }
 }
