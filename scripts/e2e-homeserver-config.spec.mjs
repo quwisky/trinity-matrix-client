@@ -384,6 +384,27 @@ describe('Synapse adapter config generation', () => {
     expect(yaml.match(/^rc_3pid_validation:/gm)).toHaveLength(1);
   });
 
+  it('turns dehydrated devices on, also on an existing config, once', async () => {
+    stateDir = mkdtempSync(join(tmpdir(), 'trinity-adapter-'));
+    const { ensureConfig } = await adapterIn(stateDir);
+    const ctx = { log: () => undefined, generate: generateInto(stateDir) };
+    const config = join(stateDir, 'data/homeserver.yaml');
+    const block = /^experimental_features:\n {2}msc3814_enabled: true$/m;
+
+    await ensureConfig(ctx);
+    expect(readFileSync(config, 'utf8')).toMatch(block);
+
+    // A stack patched before MSC3814 was added keeps its once-only extras block.
+    writeFileSync(config, readFileSync(config, 'utf8').replace(block, ''));
+    await ensureConfig(ctx);
+    await ensureConfig(ctx);
+    const yaml = readFileSync(config, 'utf8');
+    expect(parse(yaml).experimental_features).toEqual({
+      msc3814_enabled: true,
+    });
+    expect(yaml.match(/msc3814_enabled/g)).toHaveLength(1);
+  });
+
   it('lets Synapse refuse a password reset for an unknown address, once', async () => {
     stateDir = mkdtempSync(join(tmpdir(), 'trinity-adapter-'));
     const { ensureConfig } = await adapterIn(stateDir);
@@ -608,7 +629,10 @@ describe('Opt-in MAS stack', () => {
     expect(yaml.password_config).toEqual({ enabled: false });
     expect(yaml.trusted_key_servers).toEqual([]);
     expect(yaml.public_baseurl).toBe(`${MAS_HS_TLS}/`);
-    expect(yaml.experimental_features).toEqual({ msc4108_enabled: true });
+    expect(yaml.experimental_features).toEqual({
+      msc3814_enabled: true,
+      msc4108_enabled: true,
+    });
     // A config patched by an earlier version is rewritten, not kept.
     const stale = once.replace(
       'msc4108_enabled: true',
@@ -739,6 +763,7 @@ describe('Opt-in call stack', () => {
       transports: [{ type: 'livekit', url: 'wss://localhost:7443' }],
     });
     expect(yaml.experimental_features).toEqual({
+      msc3814_enabled: true,
       msc4143_enabled: true,
       msc4354_enabled: true,
       msc4502_enabled: true,

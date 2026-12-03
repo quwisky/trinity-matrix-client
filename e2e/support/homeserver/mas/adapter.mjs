@@ -64,6 +64,8 @@ export function delegateToMas(yaml) {
     `  secret: "${MAS_SHARED_SECRET}"`,
     // QR sign-in (MSC4108): rendezvous sessions; MAS provides the device code grant.
     'experimental_features:',
+    // Repeats the base config's MSC3814: this key replaces that one.
+    '  msc3814_enabled: true',
     '  msc4108_enabled: true',
   ].join('\n')}\n`;
 }
