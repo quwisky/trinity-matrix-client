@@ -1,4 +1,9 @@
-import { createClient, MatrixEvent, type MatrixClient } from 'matrix-js-sdk';
+import {
+  createClient,
+  MatrixEvent,
+  Room,
+  type MatrixClient,
+} from 'matrix-js-sdk';
 import { logger } from 'matrix-js-sdk/lib/logger.js';
 import { CallEvent, MatrixCall } from 'matrix-js-sdk/lib/webrtc/call.js';
 import {
@@ -113,6 +118,20 @@ describe('attachLegacyCalls', () => {
 
     await expect(runtime.place(call, true)).rejects.toThrow('boom');
     expect(hangup).toHaveBeenCalledOnce();
+    vi.unstubAllGlobals();
+  });
+
+  // The SDK detects both sides calling at once only for an outgoing call with an invitee.
+  it('invites the other member of the room', () => {
+    vi.stubGlobal('RTCPeerConnection', class {});
+    const room = new Room('!r:hs', client, '@me:hs');
+    vi.spyOn(room, 'getJoinedMembers').mockReturnValue([
+      { userId: '@me:hs' },
+      { userId: '@them:hs' },
+    ] as ReturnType<Room['getJoinedMembers']>);
+    client.store.storeRoom(room);
+
+    expect(attachLegacyCalls(client).create('!r:hs').invitee).toBe('@them:hs');
     vi.unstubAllGlobals();
   });
 });

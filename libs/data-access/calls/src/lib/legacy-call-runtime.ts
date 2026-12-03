@@ -57,7 +57,12 @@ export function attachLegacyCalls(client: MatrixClient): LegacyCallRuntime {
       handler['onSync']();
     },
     create(roomId) {
-      const call = createNewMatrixCall(client, roomId);
+      // The SDK detects both sides calling at once only when the call names its invitee.
+      const invitee = client
+        .getRoom(roomId)
+        ?.getJoinedMembers()
+        .find((member) => member.userId !== client.getUserId())?.userId;
+      const call = createNewMatrixCall(client, roomId, { invitee });
       if (!call) throw new Error('This device cannot place calls');
       return call;
     },
