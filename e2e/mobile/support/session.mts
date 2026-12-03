@@ -176,6 +176,18 @@ async function executeCdp(
   }
 }
 
+/**
+ * Crash the app WebView's renderer through CDP, as a renderer crash or a low-memory kill
+ * would end it; `adb shell` can't kill it, since it runs under its own isolated uid. The
+ * reply may never come, because the renderer that would send it is gone.
+ */
+export async function crashRenderer(): Promise<void> {
+  await Promise.race([
+    executeCdp('Page.crash', {}).catch(() => undefined),
+    new Promise((resolve) => setTimeout(resolve, 5_000)),
+  ]);
+}
+
 export async function shell(
   command: string,
   args: string[] = [],
