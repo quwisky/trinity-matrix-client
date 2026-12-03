@@ -626,10 +626,11 @@ export class RoomLibraryService {
     return defer(() => {
       const client = this.clientOwning(accountId);
       const room = client?.getRoom(roomId);
-      // An in-flight mark is already on the row, before its /sync echo lands.
+      // An in-flight mark is already on the row before its /sync echo lands. A pending false
+      // is not trusted: off the active client nothing prunes it, and it could hide a new flag.
       return client &&
         room &&
-        (this.pendingFor(client).get(roomId) ?? isMarkedUnread(room))
+        (this.pendingFor(client).get(roomId) === true || isMarkedUnread(room))
         ? this.setMarkedUnread(roomId, false, accountId)
         : of(void 0);
     });

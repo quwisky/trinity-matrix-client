@@ -1183,6 +1183,27 @@ describe('RoomLibraryService', () => {
       );
     });
 
+    it('clears a flag set elsewhere after its own clear was still pending', async () => {
+      // An earlier clear's pending false can outlive its echo; a later flag from another
+      // device must still be cleared when the room opens.
+      const flagged = fakeRoom({
+        roomId: '!r:hs',
+        name: 'R',
+        markedUnread: { unread: true },
+      });
+      const { svc, setRoomAccountData } = setupWritable([flagged]);
+      await firstValueFrom(svc.setMarkedUnread('!r:hs', false));
+      setRoomAccountData.mockClear();
+
+      await firstValueFrom(svc.clearMarkedUnread('!r:hs'));
+
+      expect(setRoomAccountData).toHaveBeenCalledWith(
+        '!r:hs',
+        'm.marked_unread',
+        { unread: false },
+      );
+    });
+
     it('clears nothing, without throwing, for a room the client does not hold', async () => {
       // A linked room can be the open one before sync delivers it: opening it clears the
       // flag, and there is no Room to read, let alone write to.
