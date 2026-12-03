@@ -5,6 +5,7 @@ import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.util.Log;
 import android.view.ViewGroup;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebView;
@@ -24,10 +25,10 @@ public class MainActivity extends BridgeActivity {
         // Local plugins must register before super.onCreate() builds the bridge.
         registerPlugin(AppSettingsPlugin.class);
         registerPlugin(CallSessionPlugin.class);
-        if (
+        boolean rendererRecovery =
             recreatedForRenderer ||
-            (savedInstanceState != null && savedInstanceState.getBoolean(RECREATED_FOR_RENDERER))
-        ) {
+            (savedInstanceState != null && savedInstanceState.getBoolean(RECREATED_FOR_RENDERER));
+        if (rendererRecovery) {
             recreatedForRenderer = false;
             // The launch intent survives recreate(); without this the reload opens its link or
             // notification again.
@@ -40,7 +41,10 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         applyOrientationPolicy(getResources().getConfiguration());
         // Null when the WebView couldn't be created; BridgeActivity then shows its fallback screen.
-        if (getBridge() == null) return;
+        if (getBridge() == null) {
+            if (rendererRecovery) logWebViewFailure();
+            return;
+        }
         getBridge().addWebViewListener(new WebViewListener() {
             @Override
             public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
@@ -49,13 +53,23 @@ public class MainActivity extends BridgeActivity {
         });
     }
 
-    // A WebView whose renderer died can't be reused; recreating the activity builds a new bridge,
-    // and the old bridge destroys the dead WebView as it detaches.
+    // BridgeActivity swallows the reason it couldn't create a WebView; name it in the log.
+    private void logWebViewFailure() {
+        try {
+            new WebView(this).destroy();
+        } catch (RuntimeException error) {
+            Log.e("Trinity", "No WebView after a renderer recovery", error);
+        }
+    }
+
+    // A WebView whose renderer died can't be reused; recreating the activity builds a new bridge.
     private boolean recoverFromDeadRenderer(WebView view) {
         // recreate() does nothing for an activity that is going away; there is nothing to recover.
         if (isFinishing() || isDestroyed()) return true;
         if (!rendererRecoveries.tryRecover(SystemClock.elapsedRealtime())) return false;
         if (view.getParent() instanceof ViewGroup) ((ViewGroup) view.getParent()).removeView(view);
+        // Android's own recovery destroys the dead WebView before creating another.
+        view.destroy();
         recreatedForRenderer = true;
         recreate();
         return true;
