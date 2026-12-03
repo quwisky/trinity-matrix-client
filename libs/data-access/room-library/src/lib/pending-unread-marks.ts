@@ -54,12 +54,19 @@ export class PendingUnreadMarks {
 
   /**
    * The room's newest write, of `unread`, resolved. Its echo may already have landed, so a
-   * room that shows the value now retires the mark at once.
+   * room that shows the value now retires the mark at once, unless `afterEarlierWrite`: an
+   * older write's echo can still arrive, and only an echo or a sync can retire it then.
    */
-  written(client: MatrixClient, roomId: string, unread: boolean): void {
+  written(
+    client: MatrixClient,
+    roomId: string,
+    unread: boolean,
+    afterEarlierWrite = false,
+  ): void {
     const byRoom = this.marks.get(client)?.byRoom;
     if (byRoom?.get(roomId)?.unread !== unread) return;
     byRoom.set(roomId, { unread, writing: false });
+    if (afterEarlierWrite) return;
     const room = client.getRoom(roomId);
     if (room && isMarkedUnread(room) === unread) this.delete(client, roomId);
   }

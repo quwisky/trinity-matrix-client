@@ -597,7 +597,8 @@ export class RoomLibraryService {
         this.unreadWrites.set(client, writes);
       }
       const roomWrites = writes;
-      const write = (roomWrites.get(roomId) ?? Promise.resolve())
+      const earlier = roomWrites.get(roomId);
+      const write = (earlier ?? Promise.resolve())
         .catch(() => undefined)
         .then(() =>
           client.setRoomAccountData(roomId, EventType.MarkedUnread, {
@@ -614,7 +615,9 @@ export class RoomLibraryService {
       };
       void write.then(
         () => {
-          if (latest()) this.marks.written(client, roomId, unread);
+          if (latest()) {
+            this.marks.written(client, roomId, unread, earlier !== undefined);
+          }
         },
         () => {
           if (!latest()) return;

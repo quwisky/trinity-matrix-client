@@ -1284,6 +1284,32 @@ describe('RoomLibraryService', () => {
       ).toBe(true);
     });
 
+    it('keeps a clear queued behind a mark until the server confirms it', async () => {
+      // The mark's echo may still be on its way, so the room showing the old "read" when
+      // the clear resolves proves nothing; retiring the clear would let that echo flash.
+      const { svc, client, setRoomAccountData } = setupWritable([
+        fakeRoom({ roomId: '!r:hs', name: 'R' }),
+      ]);
+      const finishers: (() => void)[] = [];
+      setRoomAccountData.mockImplementation(
+        () =>
+          new Promise<object>((resolve) => finishers.push(() => resolve({}))),
+      );
+
+      const mark = firstValueFrom(svc.setMarkedUnread('!r:hs', true));
+      const clear = firstValueFrom(svc.setMarkedUnread('!r:hs', false));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      finishers[0]();
+      await mark;
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      finishers[1]();
+      await clear;
+
+      expect(
+        TestBed.inject(PendingUnreadMarks).get(asClient(client), '!r:hs'),
+      ).toBe(false);
+    });
+
     it('does not rebuild the list in the middle of the echo', async () => {
       // The echo arrives while /sync is applied; the sync's own rebuild picks the row up.
       const room = fakeRoom({ roomId: '!r:hs', name: 'R' });
@@ -1326,6 +1352,8 @@ describe('RoomLibraryService', () => {
       TestBed.inject(ApplicationRef).tick();
 
       await firstValueFrom(svc.setMarkedUnread('!r:hs', true, '@other:hs'));
+      const marks = TestBed.inject(PendingUnreadMarks);
+      expect(marks.get(asClient(other), '!r:hs')).toBe(true);
       theirsOpts.markedUnread = { unread: true };
       other.emit(RoomEvent.AccountData, {}, theirs); // the echo
       theirsOpts.markedUnread = { unread: false }; // cleared on another device
