@@ -16,6 +16,7 @@ import { onlyOn } from '../support/platform.mts';
 import {
   APP_PACKAGE,
   crashRenderer,
+  goBack,
   native,
   resetApp,
   shell,
@@ -119,7 +120,8 @@ describe('WebView renderer recovery', () => {
       async () => (await pathname()) === `/rooms/${roomSegment(linked.id)}`,
       { timeout: 30_000, timeoutMsg: 'the linked room never opened' },
     );
-    await tap('[data-testid="rail-rooms"]');
+    // On a phone the rail is hidden while a room is open; Back returns to the list.
+    await goBack();
     await tap(
       `//button[contains(@class,"channel")][contains(.,"${other.name}")]`,
     );
