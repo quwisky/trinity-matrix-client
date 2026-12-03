@@ -714,4 +714,21 @@ describe('TrustDevicesService and the dehydrated device', () => {
 
     expect(devices.map((d) => d.id).sort()).toEqual(['A', 'D1']);
   });
+
+  it('shows the list after 3 seconds when the server does not answer which device it is', async () => {
+    vi.useFakeTimers();
+    try {
+      const { svc } = setup({
+        getDevices: withDevices(['A', 'D1']),
+        http: { authedRequest: vi.fn(() => new Promise(() => undefined)) },
+      });
+
+      const listed = firstValueFrom(svc.list());
+      await vi.advanceTimersByTimeAsync(3_000);
+
+      expect((await listed).map((d) => d.id).sort()).toEqual(['A', 'D1']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

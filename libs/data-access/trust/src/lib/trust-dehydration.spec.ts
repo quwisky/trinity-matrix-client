@@ -83,4 +83,18 @@ describe('TrustDehydrationService.start', () => {
       [{}],
     ]);
   });
+
+  it('tries a failed resume again the next time its Account comes back', async () => {
+    const { client, crypto } = setup();
+    vi.spyOn(console, 'debug').mockImplementation(() => undefined);
+    crypto.isDehydrationSupported.mockRejectedValueOnce(new Error('offline'));
+
+    await start(client, 'resume');
+    await start(client, 'resume');
+
+    expect(crypto.startDehydration).toHaveBeenCalledExactlyOnceWith({
+      onlyIfKeyCached: true,
+      rehydrate: false,
+    });
+  });
 });

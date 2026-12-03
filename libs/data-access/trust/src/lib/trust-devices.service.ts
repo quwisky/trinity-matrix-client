@@ -391,6 +391,7 @@ async function dehydratedDeviceId(
         undefined,
         { prefix: DEHYDRATED_DEVICE_PREFIX },
       ),
+      3_000, // the list waits on this; a slow answer only means nothing is hidden
     );
     return device_id;
   } catch {

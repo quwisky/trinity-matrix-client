@@ -21,7 +21,10 @@ const START_OPTIONS: Record<DehydrationStart, StartDehydrationOpts> = {
  */
 @Injectable({ providedIn: 'root' })
 export class TrustDehydrationService {
-  /** Each resume uploads a device, and the SDK leaks a rotation timer on overlapping starts. */
+  /**
+   * Clients already resumed: each resume uploads a device, and the SDK leaks a rotation timer
+   * when two resumes overlap. Other starts may still overlap a resume; they are rare.
+   */
   private readonly resumed = new WeakSet<TrustMatrixClient>();
 
   /** Best effort: dehydration must never fail the setup, recovery or reset around it. */
@@ -36,7 +39,8 @@ export class TrustDehydrationService {
         await crypto.startDehydration(START_OPTIONS[how]);
       }
     } catch (error) {
-      // Often expected (recovery not set up yet, offline): the next start tries again.
+      // Often expected (recovery not set up yet, offline), so the next resume tries again.
+      if (how === 'resume') this.resumed.delete(client);
       console.debug("Couldn't start the dehydrated device.", error);
     }
   }
