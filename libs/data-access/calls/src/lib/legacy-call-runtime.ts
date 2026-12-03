@@ -27,6 +27,21 @@ const TURN_CHECK_INTERVAL_MS = 10 * 60 * 1000;
 
 const runtimes = new WeakMap<MatrixClient, LegacyCallRuntime>();
 
+// The SDK chains each media request on the last one, so one failure fails every later
+// request: its audio-only retry after a camera failure, and all calls until reload.
+class RetryingMediaHandler extends MediaHandler {
+  override async getUserMediaStream(
+    ...args: Parameters<MediaHandler['getUserMediaStream']>
+  ): Promise<MediaStream> {
+    try {
+      return await super.getUserMediaStream(...args);
+    } catch (error) {
+      this['getMediaStreamPromise'] = undefined;
+      throw error;
+    }
+  }
+}
+
 /** Re-attaches the call code Trinity's SDK patch strips from client.js. */
 export function attachLegacyCalls(client: MatrixClient): LegacyCallRuntime {
   const existing = runtimes.get(client);
@@ -37,7 +52,7 @@ export function attachLegacyCalls(client: MatrixClient): LegacyCallRuntime {
     mediaHandler: MediaHandler;
     canSupportVoip: boolean;
   };
-  internals.mediaHandler = new MediaHandler(client);
+  internals.mediaHandler = new RetryingMediaHandler(client);
   internals.canSupportVoip = true;
 
   const handler = new CallEventHandler(client);

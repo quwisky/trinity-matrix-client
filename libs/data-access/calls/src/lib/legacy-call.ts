@@ -48,6 +48,7 @@ export class LegacyCall {
   private errored = false;
   private rejected = false;
   private answered = false;
+  private connected = false;
 
   readonly roomId: string;
   /** From the call's media, so an outgoing video call turns true once its camera is on. */
@@ -62,6 +63,7 @@ export class LegacyCall {
 
   private readonly onState = (state: string) => {
     this.readVideo();
+    if (state === 'connected') this.connected = true;
     // After answering, the SDK goes back to ringing to retry without a camera, or when the
     // answer failed to send (onError ends that one).
     if (state === 'ringing' && this.answered) {
@@ -73,7 +75,7 @@ export class LegacyCall {
       return;
     }
     this._endReason.set(
-      this.rejected
+      this.rejected || this.declinedByPeer()
         ? 'declined'
         : (END_REASONS[this.call.hangupReason ?? ''] ?? 'ended'),
     );
@@ -155,6 +157,16 @@ export class LegacyCall {
     this.bus.on('error', this.onError);
     this.bus.on('feeds_changed', this.onFeeds);
     this.bus.on('replaced', this.onReplaced);
+  }
+
+  // A reject (or a v0 peer's hangup) of our unanswered call ends it as a remote hangup.
+  private declinedByPeer(): boolean {
+    return (
+      !this.connected &&
+      (this.call.direction as string) === 'outbound' &&
+      (this.call.hangupParty as string) === 'remote' &&
+      this.call.hangupReason === CALL_ERROR_USER_HANGUP
+    );
   }
 
   // The SDK's hangup sends nothing while an answer still waits for the camera and mic.

@@ -103,6 +103,29 @@ describe('attachLegacyCalls', () => {
     vi.unstubAllGlobals();
   });
 
+  it('requests media again after a request fails', async () => {
+    const stream = { getTracks: () => [] } as unknown as MediaStream;
+    const getUserMedia = vi
+      .fn()
+      .mockRejectedValueOnce(new DOMException('denied', 'NotAllowedError'))
+      .mockRejectedValueOnce(new DOMException('denied', 'NotAllowedError'))
+      .mockResolvedValue(stream);
+    vi.stubGlobal('navigator', {
+      mediaDevices: {
+        getUserMedia,
+        enumerateDevices: async () => [{ kind: 'audioinput' }],
+        addEventListener: () => undefined,
+      },
+    });
+    attachLegacyCalls(client);
+    const media = client.getMediaHandler();
+
+    await expect(media.getUserMediaStream(true, false)).rejects.toThrow();
+    // The SDK's camera fallback is exactly this: a second request after the first failed.
+    await expect(media.getUserMediaStream(true, false)).resolves.toBe(stream);
+    vi.unstubAllGlobals();
+  });
+
   it('hangs up the call when placing it throws', async () => {
     vi.stubGlobal('RTCPeerConnection', class {});
     const runtime = attachLegacyCalls(client);

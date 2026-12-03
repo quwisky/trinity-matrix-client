@@ -8,6 +8,8 @@ class FakeCall extends EventEmitter {
   type = 'voice';
   state = 'ringing';
   hangupReason?: string;
+  hangupParty?: string;
+  direction = 'inbound';
   remoteUsermediaFeed?: { stream: MediaStream };
   localUsermediaFeed?: { stream: MediaStream };
   micMuted = false;
@@ -61,6 +63,31 @@ describe('LegacyCall', () => {
     fake.emit('state', 'ended');
 
     expect(call.endReason()).toBe(expected);
+  });
+
+  it('reports an outgoing call the peer ended before answering as declined', () => {
+    const { fake, call } = setup();
+    fake.direction = 'outbound';
+
+    fake.emit('state', 'invite_sent');
+    // The SDK's reaction to `m.call.reject`, or a v0 peer's hangup.
+    fake.hangupReason = 'user_hangup';
+    fake.hangupParty = 'remote';
+    fake.emit('state', 'ended');
+
+    expect(call.endReason()).toBe('declined');
+  });
+
+  it('reports a connected call the peer hung up as ended', () => {
+    const { fake, call } = setup();
+    fake.direction = 'outbound';
+
+    fake.emit('state', 'connected');
+    fake.hangupReason = 'user_hangup';
+    fake.hangupParty = 'remote';
+    fake.emit('state', 'ended');
+
+    expect(call.endReason()).toBe('ended');
   });
 
   it('reports a local reject as declined', () => {
