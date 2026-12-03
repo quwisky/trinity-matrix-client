@@ -584,6 +584,10 @@ describe('RoomHeaderComponent call menu', () => {
     const menu = document.body.textContent;
     expect(menu).toContain('Compatible call');
     expect(menu).toContain('For people on apps without group calls');
+    const group = document
+      .querySelector('[data-testid="start-legacy-voice-call"]')
+      ?.closest('[role="group"]');
+    expect(group?.getAttribute('aria-label')).toMatch(/^Compatible call/);
     expect(
       document.querySelector('[data-testid="start-legacy-voice-call"]'),
     ).not.toBeNull();

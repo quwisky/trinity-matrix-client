@@ -162,30 +162,38 @@
           </button>
           @if (legacyCallAvailable()) {
             <div trnDropdownMenuSeparator role="separator"></div>
-            <div trnDropdownMenuLabel>Compatible call</div>
-            <p class="px-2 pb-1 text-xs text-muted-foreground">
-              For people on apps without group calls
-            </p>
-            <button
-              trnDropdownMenuItem
-              (triggered)="
-                action.emit({ type: 'call', video: false, legacy: true })
-              "
-              data-testid="start-legacy-voice-call"
+            <div
+              role="group"
+              aria-label="Compatible call, for people on apps without group calls"
             >
-              <trn-icon name="phone" />
-              Voice call
-            </button>
-            <button
-              trnDropdownMenuItem
-              (triggered)="
-                action.emit({ type: 'call', video: true, legacy: true })
-              "
-              data-testid="start-legacy-video-call"
-            >
-              <trn-icon name="video" />
-              Video call
-            </button>
+              <div trnDropdownMenuLabel aria-hidden="true">Compatible call</div>
+              <p
+                class="px-2 pb-1 text-xs text-muted-foreground"
+                aria-hidden="true"
+              >
+                For people on apps without group calls
+              </p>
+              <button
+                trnDropdownMenuItem
+                (triggered)="
+                  action.emit({ type: 'call', video: false, legacy: true })
+                "
+                data-testid="start-legacy-voice-call"
+              >
+                <trn-icon name="phone" />
+                Voice call
+              </button>
+              <button
+                trnDropdownMenuItem
+                (triggered)="
+                  action.emit({ type: 'call', video: true, legacy: true })
+                "
+                data-testid="start-legacy-video-call"
+              >
+                <trn-icon name="video" />
+                Video call
+              </button>
+            </div>
           }
         </div>
       </ng-template>

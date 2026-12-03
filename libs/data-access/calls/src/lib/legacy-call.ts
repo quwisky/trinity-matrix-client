@@ -73,11 +73,13 @@ export class LegacyCall {
     this._state.set(this.errored ? 'failed' : 'ended');
     this.detach();
   };
+  // Errors after connecting (a failed camera upgrade) don't stop the call.
   private readonly onError = () => {
-    this.errored = true;
+    if (this._state() !== 'connected') this.errored = true;
   };
   private readonly onFeeds = () => {
     this.readVideo();
+    this.readMute();
     this._remoteStream.set(this.call.remoteUsermediaFeed?.stream ?? null);
     this._localStream.set(this.call.localUsermediaFeed?.stream ?? null);
   };
@@ -93,7 +95,8 @@ export class LegacyCall {
   }
 
   answer(video: boolean): void {
-    void this.call.answer(true, video);
+    // A failed send puts the SDK call back to ringing with no timeout, so end it.
+    this.call.answer(true, video).catch(() => this.hangUp());
   }
 
   reject(): void {
@@ -105,14 +108,21 @@ export class LegacyCall {
     this.call.hangup(CALL_ERROR_USER_HANGUP, false);
   }
 
+  // Before the camera and mic start the SDK can't mute, so show what it reports once done.
   setMicMuted(muted: boolean): void {
-    void this.call.setMicrophoneMuted(muted);
     this._micMuted.set(muted);
+    this.call
+      .setMicrophoneMuted(muted)
+      .catch(() => undefined)
+      .finally(() => this.readMute());
   }
 
   setCameraOff(off: boolean): void {
-    void this.call.setLocalVideoMuted(off);
     this._cameraOff.set(off);
+    this.call
+      .setLocalVideoMuted(off)
+      .catch(() => undefined)
+      .finally(() => this.readMute());
   }
 
   private attach(call: MatrixCall): void {
@@ -124,6 +134,11 @@ export class LegacyCall {
     this.bus.on('error', this.onError);
     this.bus.on('feeds_changed', this.onFeeds);
     this.bus.on('replaced', this.onReplaced);
+  }
+
+  private readMute(): void {
+    this._micMuted.set(this.call.isMicrophoneMuted());
+    this._cameraOff.set(this.call.isLocalVideoMuted());
   }
 
   private readVideo(): void {

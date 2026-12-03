@@ -103,6 +103,8 @@ export class CallService {
   private readonly joined = signal<{ id: number; at: number } | null>(null);
   /** A call started while the previous one was ending; it starts once that one has left. */
   private next: Call | null = null;
+  /** Connects `next` once it is shown, so it has sound and controls. */
+  private nextStart: (() => void) | null = null;
   private lastId = 0;
   private readonly availability = new WeakMap<
     MatrixClient,
@@ -264,16 +266,18 @@ export class CallService {
         }
         const call = runtime.create(roomId);
         const legacy = new LegacyCall(call);
-        this.open({
-          kind: 'legacy',
-          id,
-          roomId,
-          roomName: options.roomName,
-          accountId,
-          legacy,
-        });
-        // A failure surfaces as the call's `failed` state; a throw has hung it up.
-        runtime.place(call, options.video).catch(() => undefined);
+        this.open(
+          {
+            kind: 'legacy',
+            id,
+            roomId,
+            roomName: options.roomName,
+            accountId,
+            legacy,
+          },
+          // A failure surfaces as the call's `failed` state; a throw has hung it up.
+          () => runtime.place(call, options.video).catch(() => undefined),
+        );
       },
       // shortcut: a runtime chunk that fails to load shows nothing; show `failed` if that happens in practice.
       () => undefined,
@@ -288,15 +292,17 @@ export class CallService {
     const accountId = this.clients.activeUserId();
     if (!accountId) return;
     this.end();
-    call.answer(options.video);
-    this.open({
-      kind: 'legacy',
-      id: ++this.lastId,
-      roomId: call.roomId,
-      roomName: options.roomName,
-      accountId,
-      legacy: call,
-    });
+    this.open(
+      {
+        kind: 'legacy',
+        id: ++this.lastId,
+        roomId: call.roomId,
+        roomName: options.roomName,
+        accountId,
+        legacy: call,
+      },
+      () => call.answer(options.video),
+    );
   }
 
   /** Time since the call was joined, ticking each second; empty until then. */
@@ -445,6 +451,7 @@ export class CallService {
       if (call?.kind === 'legacy') call.legacy.hangUp();
     }
     this.next = null;
+    this.nextStart = null;
     const session = this.session();
     const state = session?.state();
     if (session && (state === 'loading' || state === 'joined')) {
@@ -459,13 +466,22 @@ export class CallService {
   private settle(session: CallSession): void {
     if (!this.ending() && session.state() === 'failed') return;
     const next = this.next;
+    const start = this.nextStart;
     this.clear();
-    if (next) this.call.set(next);
+    if (next) {
+      this.call.set(next);
+      start?.();
+    }
   }
 
-  private open(call: Call): void {
-    if (this.ending()) this.next = call;
-    else this.call.set(call);
+  private open(call: Call, start?: () => void): void {
+    if (this.ending()) {
+      this.next = call;
+      this.nextStart = start ?? null;
+      return;
+    }
+    this.call.set(call);
+    start?.();
   }
 
   private endHosting(): void {
@@ -486,5 +502,6 @@ export class CallService {
     this.loadFailed.set(false);
     this.ending.set(false);
     this.next = null;
+    this.nextStart = null;
   }
 }

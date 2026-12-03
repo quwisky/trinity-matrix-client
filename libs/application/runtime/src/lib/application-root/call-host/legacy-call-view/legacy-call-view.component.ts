@@ -26,6 +26,11 @@ export class LegacyCallViewComponent {
   protected readonly initial = computed(
     () => this.name().trim().charAt(0).toUpperCase() || '?',
   );
+  protected readonly status = computed(() =>
+    this.call().state() === 'connected'
+      ? `Connected to ${this.name()}`
+      : `Connecting to ${this.name()}`,
+  );
   // The video element stays mounted either way: it also plays a voice call's audio.
   protected readonly showRemoteVideo = computed(
     () =>

@@ -319,6 +319,8 @@ describe('CallRingService', () => {
         type: 'video',
         state: 'ringing',
         reject: vi.fn(),
+        isMicrophoneMuted: () => false,
+        isLocalVideoMuted: () => false,
         getOpponentMember: () => ({ userId: '@bob:hs', name: 'Bob' }),
       });
     let incoming: Subject<unknown>;

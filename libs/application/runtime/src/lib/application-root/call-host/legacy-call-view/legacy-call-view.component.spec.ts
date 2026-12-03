@@ -48,6 +48,16 @@ describe('LegacyCallViewComponent', () => {
     expect(local?.muted).toBe(true);
   });
 
+  it('announces whether the call has connected', async () => {
+    const { fake, fixture } = await build(false);
+    expect(screen.getByRole('status')).toHaveTextContent('Connected to Alice');
+
+    fake.state.set('connecting');
+    fixture.detectChanges();
+
+    expect(screen.getByRole('status')).toHaveTextContent('Connecting to Alice');
+  });
+
   it('asks its host to hang up', async () => {
     const { call, fake } = fakeCall(true);
     const hangUp = vi.fn();

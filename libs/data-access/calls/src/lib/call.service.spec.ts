@@ -65,6 +65,8 @@ class FakeMatrixCall extends EventEmitter {
   readonly type = 'video';
   readonly hangup = vi.fn(() => this.drive('ended'));
   readonly answer = vi.fn(async () => this.drive('connecting'));
+  readonly isMicrophoneMuted = () => false;
+  readonly isLocalVideoMuted = () => false;
 
   constructor(readonly roomId: string) {
     super();
@@ -1096,6 +1098,24 @@ describe('CallService', () => {
       await vi.waitFor(() =>
         expect(service.activeCall()).toMatchObject({ kind: 'legacy' }),
       );
+    });
+
+    it('answers a call queued behind Element Call only once it has left', async () => {
+      const service = TestBed.inject(CallService);
+      service.start('!rtc', opts);
+      service.attach(iframe).subscribe();
+      await loaded();
+      runtime.sessions[0].state.set('joined');
+      const incoming = new FakeMatrixCall('!r');
+      incoming.state = 'ringing';
+      const call = new LegacyCall(incoming as unknown as MatrixCall);
+
+      service.answerLegacy(call, { video: false, roomName: 'Bob' });
+      expect(incoming.answer).not.toHaveBeenCalled();
+      runtime.sessions[0].onEnded();
+
+      expect(incoming.answer).toHaveBeenCalledWith(true, false);
+      expect(service.activeCall()).toMatchObject({ kind: 'legacy' });
     });
 
     it('ends a legacy call before starting an rtc one', async () => {

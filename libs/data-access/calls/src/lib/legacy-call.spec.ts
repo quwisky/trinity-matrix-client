@@ -10,11 +10,15 @@ class FakeCall extends EventEmitter {
   hangupReason?: string;
   remoteUsermediaFeed?: { stream: MediaStream };
   localUsermediaFeed?: { stream: MediaStream };
+  micMuted = false;
+  videoMuted = false;
   answer = vi.fn(async () => undefined);
   reject = vi.fn();
   hangup = vi.fn();
-  setMicrophoneMuted = vi.fn(async () => true);
-  setLocalVideoMuted = vi.fn(async () => true);
+  setMicrophoneMuted = vi.fn(async (muted: boolean) => (this.micMuted = muted));
+  setLocalVideoMuted = vi.fn(async (off: boolean) => (this.videoMuted = off));
+  isMicrophoneMuted = () => this.micMuted;
+  isLocalVideoMuted = () => this.videoMuted;
 }
 
 function setup() {
@@ -91,7 +95,36 @@ describe('LegacyCall', () => {
     expect(call.video()).toBe(true);
   });
 
-  it('forwards controls', () => {
+  it('shows the mic as live when muting fails before local media', async () => {
+    const { fake, call } = setup();
+    fake.setMicrophoneMuted.mockRejectedValue(new Error('no stream'));
+
+    call.setMicMuted(true);
+    await vi.waitFor(() => expect(call.micMuted()).toBe(false));
+  });
+
+  it('hangs up when the answer cannot be sent', async () => {
+    const { fake, call } = setup();
+    fake.answer.mockRejectedValue(new Error('send failed'));
+
+    call.answer(false);
+
+    await vi.waitFor(() =>
+      expect(fake.hangup).toHaveBeenCalledWith('user_hangup', false),
+    );
+  });
+
+  it('ends a call normally after an error once connected', () => {
+    const { fake, call } = setup();
+
+    fake.emit('state', 'connected');
+    fake.emit('error', new Error('camera upgrade failed'));
+    fake.emit('state', 'ended');
+
+    expect(call.state()).toBe('ended');
+  });
+
+  it('forwards controls', async () => {
     const { fake, call } = setup();
 
     call.setMicMuted(true);
@@ -100,8 +133,8 @@ describe('LegacyCall', () => {
     call.hangUp();
 
     expect(fake.setMicrophoneMuted).toHaveBeenCalledWith(true);
-    expect(call.micMuted()).toBe(true);
     expect(fake.setLocalVideoMuted).toHaveBeenCalledWith(true);
+    await vi.waitFor(() => expect(call.micMuted()).toBe(true));
     expect(call.cameraOff()).toBe(true);
     expect(fake.answer).toHaveBeenCalledWith(true, false);
     expect(fake.hangup).toHaveBeenCalledWith('user_hangup', false);
