@@ -200,6 +200,15 @@ export class SelectedAccountSourceRegistry {
       });
   }
 
+  /** Rebuild the room's row on the source holding this client, if one is selected. */
+  markRoom(client: MatrixClient, roomId: string): void {
+    for (const source of this.sources.values()) {
+      if (source.client !== client) continue;
+      source.rows.mark(roomId);
+      this.invalidate(ROOM_DOMAINS);
+    }
+  }
+
   release(): void {
     for (const source of this.sources.values()) this.detach(source);
     this.sources.clear();
@@ -299,6 +308,11 @@ export function projectSelectedRooms(
   activeAccountId: string | null,
   learnEncryption?: (accountId: string, roomIds: readonly string[]) => void,
   previous: readonly RoomSummary[] = [],
+  /** In-flight marks (`PendingUnreadMarks`), applied before rows merge and cache. */
+  overlay: (client: MatrixClient, summary: RoomSummary) => RoomSummary = (
+    _client,
+    summary,
+  ) => summary,
 ): readonly RoomSummary[] {
   const byRoomId = new Map<string, RoomSummary>();
 
@@ -334,12 +348,15 @@ export function projectSelectedRooms(
       const summary =
         kept && kept.directUserId === directUserId && !sdkMovedRow(room, kept)
           ? kept
-          : buildRoomSummary(
-              room,
-              accountId,
-              directUserId,
-              encryption,
-              hasCryptoStore,
+          : overlay(
+              client,
+              buildRoomSummary(
+                room,
+                accountId,
+                directUserId,
+                encryption,
+                hasCryptoStore,
+              ),
             );
       built.set(room.roomId, summary);
       const existing = byRoomId.get(room.roomId);

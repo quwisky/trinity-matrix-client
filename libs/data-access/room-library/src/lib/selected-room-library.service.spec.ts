@@ -15,6 +15,7 @@ import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { AccountScopeService } from './account-scope.service';
 import { InvitesService, type PendingInvite } from './invites.service';
 import { RoomLibraryService, type RoomSummary } from './room-library.service';
+import { PendingUnreadMarks } from './pending-unread-marks';
 import { SelectedRoomLibraryService } from './selected-room-library.service';
 import { SpacesService, type SpaceSummary } from './spaces.service';
 
@@ -155,6 +156,9 @@ function fakeClient(
 }
 
 type FakeClient = ReturnType<typeof fakeClient>;
+
+const asMatrixClient = (client: FakeClient): MatrixClient =>
+  client as unknown as MatrixClient;
 
 const ACTIVE_ROOM = roomSummary('!active:hs', '@active:hs');
 const ACTIVE_SPACE = spaceSummary('!active-space:hs', '@active:hs');
@@ -647,6 +651,55 @@ describe('SelectedRoomLibraryService', () => {
       harness.service.view().rooms.find((item) => item.id === '!room:hs')
         ?.markedUnread,
     ).toBe(true);
+  });
+
+  it('ORs an in-flight mark into a merged row', async () => {
+    vi.useFakeTimers();
+    const a = fakeClient('@a:hs', [fakeRoom('!room:hs')]);
+    const b = fakeClient('@b:hs', [fakeRoom('!room:hs')]);
+    const harness = setup({
+      selected: new Set(['@a:hs', '@b:hs']),
+      live: ['@a:hs', '@b:hs'],
+      active: '@a:hs',
+      clients: new Map([
+        ['@a:hs', a],
+        ['@b:hs', b],
+      ]),
+    });
+
+    TestBed.inject(PendingUnreadMarks).set(asMatrixClient(b), '!room:hs', true);
+    await flushProjection();
+
+    expect(
+      harness.service.view().rooms.find((item) => item.id === '!room:hs'),
+    ).toMatchObject({ markedUnread: true, hasUnread: true });
+  });
+
+  it('shows a mark on a mixed row before its echo, and drops it on rollback', async () => {
+    vi.useFakeTimers();
+    const a = fakeClient('@a:hs', [fakeRoom('!other:hs')]);
+    const b = fakeClient('@b:hs', [fakeRoom('!room:hs')]);
+    const harness = setup({
+      selected: new Set(['@a:hs', '@b:hs']),
+      live: ['@a:hs', '@b:hs'],
+      active: '@a:hs',
+      clients: new Map([
+        ['@a:hs', a],
+        ['@b:hs', b],
+      ]),
+    });
+    const marks = TestBed.inject(PendingUnreadMarks);
+    const row = () =>
+      harness.service.view().rooms.find((item) => item.id === '!room:hs');
+    expect(row()?.markedUnread).toBe(false);
+
+    marks.set(asMatrixClient(b), '!room:hs', true);
+    await flushProjection();
+    expect(row()?.markedUnread).toBe(true);
+
+    marks.delete(asMatrixClient(b), '!room:hs');
+    await flushProjection();
+    expect(row()?.markedUnread).toBe(false);
   });
 
   it('ignores unselected live Accounts and gives them no listeners', () => {

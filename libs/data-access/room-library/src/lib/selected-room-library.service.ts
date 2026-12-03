@@ -8,6 +8,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { defer, Observable } from 'rxjs';
 import {
   MatrixClientService,
@@ -23,6 +24,7 @@ import {
   type RoomSummary,
 } from './room-library.service';
 import { isJoinedSpace } from './room-projection';
+import { PendingUnreadMarks } from './pending-unread-marks';
 import {
   ALL_SELECTED_PROJECTION_DOMAINS,
   SelectedAccountSourceRegistry,
@@ -71,6 +73,7 @@ export class SelectedRoomLibraryService {
   private readonly activeInvites = inject(InvitesService);
   private readonly matrix = inject(MatrixClientService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly marks = inject(PendingUnreadMarks);
 
   private readonly pendingDomains = new Set<SelectedProjectionDomain>();
   private readonly sources = new SelectedAccountSourceRegistry(
@@ -106,6 +109,9 @@ export class SelectedRoomLibraryService {
 
   constructor() {
     this.destroyRef.onDestroy(() => this.disconnect());
+    this.marks.changes
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(({ client, roomId }) => this.sources.markRoom(client, roomId));
   }
 
   /** Cold selected-Account projection retained by the Room Library session lifetime. */
@@ -268,6 +274,7 @@ export class SelectedRoomLibraryService {
             (accountId, roomId) =>
               this.sources.learnEncryption(accountId, roomId),
             previous.rooms,
+            (client, summary) => this.marks.overlay(client, summary),
           )
         : previous.rooms,
       spaces: spaces.spaces,

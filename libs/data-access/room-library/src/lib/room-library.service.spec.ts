@@ -10,9 +10,11 @@ import {
   RoomStateEvent,
   MatrixError,
 } from 'matrix-js-sdk';
+import { EventEmitter } from 'node:events';
 import { MockProvider, ngMocks } from 'ng-mocks';
 import { firstValueFrom } from 'rxjs';
 import { InviteBlockedError, RoomLibraryService } from './room-library.service';
+import { PendingUnreadMarks } from './pending-unread-marks';
 import { ROOM_LIBRARY_GOVERNANCE_POLICY } from './room-library-governance-policy';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { PrivacySettingsService } from '@trinity/platform-native';
@@ -871,8 +873,18 @@ describe('RoomLibraryService', () => {
         getRooms: () => rooms,
         getRoom: (id: string) => rooms.find((r) => r.roomId === id),
         setRoomAccountData,
+        // Several listeners share an event (the projection and PendingUnreadMarks); fan out.
         on: (event: string, handler: (...args: unknown[]) => void) => {
-          handlers.set(event, handler);
+          const previous = handlers.get(event);
+          handlers.set(
+            event,
+            previous
+              ? (...args: unknown[]) => {
+                  previous(...args);
+                  handler(...args);
+                }
+              : handler,
+          );
         },
       };
       const handlers = new Map<string, (...args: unknown[]) => void>();
@@ -943,7 +955,7 @@ describe('RoomLibraryService', () => {
         type === 'm.marked_unread'
           ? { getContent: () => ({ unread: true }) }
           : undefined;
-      await firstValueFrom(svc.setMarkedUnread('!r:hs', true)); // any rebuild
+      handlers.get(RoomEvent.AccountData)?.({}, room);
       expect(svc.rooms()[0].markedUnread).toBe(true);
 
       // Another device clears it. With the overlay dropped, the server wins.
@@ -1001,12 +1013,14 @@ describe('RoomLibraryService', () => {
           getRoom: () => mine,
           setRoomAccountData: write.mine.mockReturnValue(Promise.resolve({})),
           on: () => {},
+          off: () => {},
         },
         '@other:hs': {
           getRooms: () => [theirs],
           getRoom: () => theirs,
           setRoomAccountData: write.theirs.mockReturnValue(Promise.resolve({})),
           on: () => {},
+          off: () => {},
         },
       };
       const { svc, matrix } = provideRooms(clients['@me:hs']);
@@ -1044,12 +1058,14 @@ describe('RoomLibraryService', () => {
           getRoom: () => mine,
           setRoomAccountData: write.mine.mockResolvedValue({}),
           on: () => {},
+          off: () => {},
         },
         '@other:hs': {
           getRooms: () => [theirs],
           getRoom: () => theirs,
           setRoomAccountData: write.theirs.mockResolvedValue({}),
           on: () => {},
+          off: () => {},
         },
       };
       const { svc, matrix } = provideRooms(clients['@me:hs']);
@@ -1181,6 +1197,174 @@ describe('RoomLibraryService', () => {
         'm.marked_unread',
         { unread: false },
       );
+    });
+
+    it("sends one room's writes in order", async () => {
+      // Mark then open at once: a clear that overtook the mark would leave the server
+      // flagged and the row showing read.
+      const { svc, setRoomAccountData } = setupWritable([
+        fakeRoom({ roomId: '!r:hs', name: 'R' }),
+      ]);
+      let finishMark!: () => void;
+      setRoomAccountData.mockImplementationOnce(
+        () =>
+          new Promise<object>((resolve) => (finishMark = () => resolve({}))),
+      );
+
+      const mark = firstValueFrom(svc.setMarkedUnread('!r:hs', true));
+      const clear = firstValueFrom(svc.setMarkedUnread('!r:hs', false));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(setRoomAccountData).toHaveBeenCalledTimes(1);
+
+      finishMark();
+      await Promise.all([mark, clear]);
+      expect(setRoomAccountData).toHaveBeenNthCalledWith(
+        1,
+        '!r:hs',
+        'm.marked_unread',
+        { unread: true },
+      );
+      expect(setRoomAccountData).toHaveBeenNthCalledWith(
+        2,
+        '!r:hs',
+        'm.marked_unread',
+        { unread: false },
+      );
+    });
+
+    it('rolls a failed write back even after its caller unsubscribed', async () => {
+      // forkJoin drops the other accounts' writes when one fails; theirs still finish.
+      const { svc, setRoomAccountData } = setupWritable([
+        fakeRoom({ roomId: '!r:hs', name: 'R' }),
+      ]);
+      let failWrite!: () => void;
+      setRoomAccountData.mockImplementationOnce(
+        () =>
+          new Promise<object>(
+            (_resolve, reject) => (failWrite = () => reject(new Error('x'))),
+          ),
+      );
+
+      svc.setMarkedUnread('!r:hs', true).subscribe().unsubscribe();
+      expect(svc.rooms()[0].markedUnread).toBe(true);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      failWrite();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(svc.rooms()[0].markedUnread).toBe(false);
+    });
+
+    it('keeps a queued mark while an older write for the room finishes', async () => {
+      // Mark, clear, mark: the first write landing must not retire the third's mark, or a
+      // sync would drop it and the row would flicker as the queued writes land.
+      const room = fakeRoom({ roomId: '!r:hs', name: 'R' });
+      const { svc, client, setRoomAccountData, handlers } = setupWritable([
+        room,
+      ]);
+      const finishers: (() => void)[] = [];
+      setRoomAccountData.mockImplementation(
+        () =>
+          new Promise<object>((resolve) => finishers.push(() => resolve({}))),
+      );
+
+      for (const unread of [true, false, true]) {
+        svc.setMarkedUnread('!r:hs', unread).subscribe();
+      }
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      finishers[0](); // the first mark lands; the clear starts
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      room.getAccountData = (type: string) =>
+        type === 'm.marked_unread'
+          ? { getContent: () => ({ unread: true }) }
+          : undefined;
+      handlers.get(ClientEvent.Sync)?.('SYNCING');
+
+      expect(
+        TestBed.inject(PendingUnreadMarks).get(asClient(client), '!r:hs'),
+      ).toBe(true);
+    });
+
+    it('keeps a clear queued behind a mark until the server confirms it', async () => {
+      // The mark's echo may still be on its way, so the room showing the old "read" when
+      // the clear resolves proves nothing; retiring the clear would let that echo flash.
+      const { svc, client, setRoomAccountData } = setupWritable([
+        fakeRoom({ roomId: '!r:hs', name: 'R' }),
+      ]);
+      const finishers: (() => void)[] = [];
+      setRoomAccountData.mockImplementation(
+        () =>
+          new Promise<object>((resolve) => finishers.push(() => resolve({}))),
+      );
+
+      const mark = firstValueFrom(svc.setMarkedUnread('!r:hs', true));
+      const clear = firstValueFrom(svc.setMarkedUnread('!r:hs', false));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      finishers[0]();
+      await mark;
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      finishers[1]();
+      await clear;
+
+      expect(
+        TestBed.inject(PendingUnreadMarks).get(asClient(client), '!r:hs'),
+      ).toBe(false);
+    });
+
+    it('does not rebuild the list in the middle of the echo', async () => {
+      // The echo arrives while /sync is applied; the sync's own rebuild picks the row up.
+      const room = fakeRoom({ roomId: '!r:hs', name: 'R' });
+      const { svc, client, handlers } = setupWritable([room]);
+      await firstValueFrom(svc.setMarkedUnread('!r:hs', true));
+      const getRooms = vi.spyOn(client, 'getRooms');
+
+      room.getAccountData = (type: string) =>
+        type === 'm.marked_unread'
+          ? { getContent: () => ({ unread: true }) }
+          : undefined;
+      handlers.get(RoomEvent.AccountData)?.({}, room);
+
+      expect(getRooms).not.toHaveBeenCalled();
+    });
+
+    it("forgets a non-active account's mark once its echo lands", async () => {
+      // No projection shows @other, so only @other's own echo can retire the mark. Left
+      // behind, it would paint a flag another device has since cleared once @other is active.
+      const theirsOpts: Parameters<typeof fakeRoom>[0] = {
+        roomId: '!r:hs',
+        name: 'R',
+      };
+      const theirs = fakeRoom(theirsOpts);
+      const mine = Object.assign(new EventEmitter(), {
+        getRooms: () => [],
+        getRoom: () => null,
+        setRoomAccountData: vi.fn().mockResolvedValue({}),
+      });
+      const other = Object.assign(new EventEmitter(), {
+        getRooms: () => [theirs],
+        getRoom: () => theirs,
+        setRoomAccountData: vi.fn().mockResolvedValue({}),
+      });
+      const { svc, matrix, activeUserId } = provideRooms(mine);
+      ngMocks.stubMember(matrix, 'clientFor', ((id: string) =>
+        id === '@other:hs' ? other : mine) as never);
+      activeUserId.set('@me:hs');
+      running.push(svc.runProjection().subscribe());
+      TestBed.inject(ApplicationRef).tick();
+
+      await firstValueFrom(svc.setMarkedUnread('!r:hs', true, '@other:hs'));
+      const marks = TestBed.inject(PendingUnreadMarks);
+      expect(marks.get(asClient(other), '!r:hs')).toBe(true);
+      theirsOpts.markedUnread = { unread: true };
+      other.emit(RoomEvent.AccountData, {}, theirs); // the echo
+      theirsOpts.markedUnread = { unread: false }; // cleared on another device
+
+      ngMocks.stubMember(matrix, 'instance', asClient(other));
+      activeUserId.set('@other:hs');
+      TestBed.inject(ApplicationRef).tick();
+
+      expect(svc.rooms()).toEqual([
+        expect.objectContaining({ id: '!r:hs', markedUnread: false }),
+      ]);
     });
 
     it('clears a flag set elsewhere after its own clear was still pending', async () => {
