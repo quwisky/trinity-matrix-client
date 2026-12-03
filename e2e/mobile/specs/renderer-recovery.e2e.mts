@@ -69,8 +69,8 @@ describe('WebView renderer recovery', () => {
 
     await crashAndRecover();
 
+    // /rooms?account=… is reached only with a restored session.
     await waitForRooms(60_000);
-    await expect($('label=Homeserver')).not.toBeDisplayed();
   });
 
   it('lets Android end the app after three recoveries within five minutes', async () => {

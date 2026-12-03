@@ -14,22 +14,20 @@ import com.getcapacitor.WebViewListener;
 
 public class MainActivity extends BridgeActivity {
     private static final int TABLET_SMALLEST_WIDTH_DP = 600;
-    // Static, so they survive recreate().
+    // Static, so it survives recreate().
     private static final RendererRecoveries rendererRecoveries = new RendererRecoveries();
-    private static boolean recreatedForRenderer = false;
-    // A process killed during the recreation restores from saved state, where statics are gone.
-    private static final String RECREATED_FOR_RENDERER = "recreatedForRenderer";
+    // In saved state, so it reaches only the activity recreate() builds, and every restore of it.
+    private static final String LAUNCH_INTENT_HANDLED = "launchIntentHandled";
+    private boolean launchIntentHandled = false;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         // Local plugins must register before super.onCreate() builds the bridge.
         registerPlugin(AppSettingsPlugin.class);
         registerPlugin(CallSessionPlugin.class);
-        boolean rendererRecovery =
-            recreatedForRenderer ||
-            (savedInstanceState != null && savedInstanceState.getBoolean(RECREATED_FOR_RENDERER));
-        if (rendererRecovery) {
-            recreatedForRenderer = false;
+        launchIntentHandled =
+            savedInstanceState != null && savedInstanceState.getBoolean(LAUNCH_INTENT_HANDLED);
+        if (launchIntentHandled) {
             // The launch intent survives recreate(); without this the reload opens its link or
             // notification again.
             setIntent(
@@ -42,7 +40,7 @@ public class MainActivity extends BridgeActivity {
         applyOrientationPolicy(getResources().getConfiguration());
         // Null when the WebView couldn't be created; BridgeActivity then shows its fallback screen.
         if (getBridge() == null) {
-            if (rendererRecovery) logWebViewFailure();
+            if (launchIntentHandled) logWebViewFailure();
             return;
         }
         getBridge().addWebViewListener(new WebViewListener() {
@@ -70,7 +68,7 @@ public class MainActivity extends BridgeActivity {
         if (view.getParent() instanceof ViewGroup) ((ViewGroup) view.getParent()).removeView(view);
         // Android's own recovery destroys the dead WebView before creating another.
         view.destroy();
-        recreatedForRenderer = true;
+        launchIntentHandled = true;
         recreate();
         return true;
     }
@@ -78,7 +76,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
-        if (recreatedForRenderer) outState.putBoolean(RECREATED_FOR_RENDERER, true);
+        if (launchIntentHandled) outState.putBoolean(LAUNCH_INTENT_HANDLED, true);
     }
 
     @Override
