@@ -97,7 +97,7 @@ Mobile layer rule: a test belongs in `e2e/mobile` only if it needs the installed
   on macOS with Xcode, `caddy` and a Python 3 new enough for the pinned Synapse (the system Python 3.9 is too old) on `PATH`, plus `dex` (`brew install dexidp`) for the
   SSO spec, which skips without it. That spec signs in through Dex's form-free mock connector,
   because the Simulator drops keystrokes typed into the Safari view; without
-  `TRINITY_E2E_SSO_PROVIDER=mock` the homeserver keeps Dex's password form and the spec skips. It boots (or reuses) the pinned `iPhone 17` on `iOS 26.5`
+  `TRINITY_E2E_SSO_PROVIDER=mock` the homeserver keeps Dex's password form and the spec skips. It boots (or reuses) the pinned `iPhone 17` on `iOS 27.0`
   (override with `TRINITY_IOS_DEVICE`, `TRINITY_IOS_RUNTIME` or `TRINITY_IOS_UDID`), builds and
   installs the simulator app, trusts the run's Caddy root in the Simulator keychain and installs
   the pinned XCUITest driver. The first session builds
