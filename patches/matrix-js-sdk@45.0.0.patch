@@ -711,6 +711,57 @@ index dee9d00ca53b5b623b13e07aa3165a51b3c37fd7..74756797a6e2ad5638522ffdac5f14a1
        // We use the request start time to calculate the expiry time as we don't know when the server received our request
        expiry: response.expires_in ? new Date(requestStart + response.expires_in * 1000) : undefined
      };
+diff --git a/lib/rust-crypto/DehydratedDeviceManager.js b/lib/rust-crypto/DehydratedDeviceManager.js
+index 8c57f5087f89ee08ea14ae774a86eca2b3637675..d9359496b2e5e7ac2c1f45e7a676d7bd08d7afa2 100644
+--- a/lib/rust-crypto/DehydratedDeviceManager.js
++++ b/lib/rust-crypto/DehydratedDeviceManager.js
+@@ -245,20 +245,39 @@ export class DehydratedDeviceManager extends TypedEventEmitter {
+       $device_id: dehydratedDeviceResp.device_id
+     });
+     try {
++      // trinity: GET is MSC3814's current form (Synapse, Tuwunel 2.x). Tuwunel before 2.x has
++      // only the older POST, which ruma and matrix-rust-sdk send and Synapse keeps for
++      // compatibility, so a failed first GET retries as POST. Some servers always return
++      // next_batch, so stop on an empty batch, a repeated token, or matrix-rust-sdk's cap.
++      let usePost = false;
++      let previous;
++      const fetchEvents = from => usePost ? this.http.authedRequest(Method.Post, path, undefined, from ? {
++        next_batch: from
++      } : {}, {
++        prefix: UnstablePrefix
++      }) : this.http.authedRequest(Method.Get, path, from ? {
++        from
++      } : undefined, undefined, {
++        prefix: UnstablePrefix
++      });
+       do {
+-        const eventResp = await this.http.authedRequest(Method.Get, path, nextBatch ? {
+-          from: nextBatch
+-        } : undefined, undefined, {
+-          prefix: UnstablePrefix
+-        });
++        let eventResp;
++        try {
++          eventResp = await fetchEvents(nextBatch);
++        } catch (error) {
++          if (usePost || nextBatch !== undefined) throw error;
++          usePost = true;
++          eventResp = await fetchEvents(nextBatch);
++        }
+         toDeviceCount += eventResp.events.length;
+-        nextBatch = eventResp.next_batch;
++        previous = nextBatch;
++        nextBatch = eventResp.events.length > 0 ? eventResp.next_batch : undefined;
+         if (eventResp.events.length > 0) {
+           const roomKeyInfos = await rehydratedDevice.receiveEvents(JSON.stringify(eventResp.events));
+           roomKeyCount += roomKeyInfos.length;
+           this.emit(CryptoEvent.RehydrationProgress, roomKeyCount, toDeviceCount);
+         }
+-      } while (nextBatch !== undefined);
++      } while (nextBatch !== undefined && nextBatch !== previous && toDeviceCount < 100_000);
+     } finally {
+       // Like the dehydrated devices handle, this keeps the crypto store open until freed
+       rehydratedDevice.free();
 diff --git a/lib/rust-crypto/backup.js b/lib/rust-crypto/backup.js
 index 97a01598f3c0328fd6b8684e2879719e9461f7e0..ab8b12b181a58e3d5fba221a9b2d29b322026daf 100644
 --- a/lib/rust-crypto/backup.js
@@ -1380,6 +1431,71 @@ index e858c9ca70bd154f40cdee6d505faa6617a45b60..c441d375cb49aaa0b17508a55e93f98b
              // We use the request start time to calculate the expiry time as we don't know when the server received our request
              expiry: response.expires_in ? new Date(requestStart + response.expires_in * 1000) : undefined,
          } satisfies AccessTokens;
+diff --git a/src/rust-crypto/DehydratedDeviceManager.ts b/src/rust-crypto/DehydratedDeviceManager.ts
+index 5e052e343d42e7947b1bede5c9eca6c00a1ab1f4..0c16e531c8ebf85ab7badb137d25b3823236e0a8 100644
+--- a/src/rust-crypto/DehydratedDeviceManager.ts
++++ b/src/rust-crypto/DehydratedDeviceManager.ts
+@@ -287,19 +287,41 @@ export class DehydratedDeviceManager extends TypedEventEmitter<DehydratedDevices
+         });
+ 
+         try {
++            // trinity: GET is MSC3814's current form (Synapse, Tuwunel 2.x). Tuwunel before 2.x has
++            // only the older POST, which ruma and matrix-rust-sdk send and Synapse keeps for
++            // compatibility, so a failed first GET retries as POST. Some servers always return
++            // next_batch, so stop on an empty batch, a repeated token, or matrix-rust-sdk's cap.
++            let usePost = false;
++            let previous: string | undefined;
++            const fetchEvents = (from: string | undefined): Promise<DehydratedDeviceEventsResp> =>
++                usePost
++                    ? this.http.authedRequest<DehydratedDeviceEventsResp>(
++                          Method.Post,
++                          path,
++                          undefined,
++                          from ? { next_batch: from } : {},
++                          { prefix: UnstablePrefix },
++                      )
++                    : this.http.authedRequest<DehydratedDeviceEventsResp>(
++                          Method.Get,
++                          path,
++                          from ? { from } : undefined,
++                          undefined,
++                          { prefix: UnstablePrefix },
++                      );
+             do {
+-                const eventResp: DehydratedDeviceEventsResp = await this.http.authedRequest<DehydratedDeviceEventsResp>(
+-                    Method.Get,
+-                    path,
+-                    nextBatch ? { from: nextBatch } : undefined,
+-                    undefined,
+-                    {
+-                        prefix: UnstablePrefix,
+-                    },
+-                );
++                let eventResp: DehydratedDeviceEventsResp;
++                try {
++                    eventResp = await fetchEvents(nextBatch);
++                } catch (error) {
++                    if (usePost || nextBatch !== undefined) throw error;
++                    usePost = true;
++                    eventResp = await fetchEvents(nextBatch);
++                }
+ 
+                 toDeviceCount += eventResp.events.length;
+-                nextBatch = eventResp.next_batch;
++                previous = nextBatch;
++                nextBatch = eventResp.events.length > 0 ? eventResp.next_batch : undefined;
+ 
+                 if (eventResp.events.length > 0) {
+                     const roomKeyInfos = await rehydratedDevice.receiveEvents(JSON.stringify(eventResp.events));
+@@ -307,7 +329,7 @@ export class DehydratedDeviceManager extends TypedEventEmitter<DehydratedDevices
+ 
+                     this.emit(CryptoEvent.RehydrationProgress, roomKeyCount, toDeviceCount);
+                 }
+-            } while (nextBatch !== undefined);
++            } while (nextBatch !== undefined && nextBatch !== previous && toDeviceCount < 100_000);
+         } finally {
+             // Like the dehydrated devices handle, this keeps the crypto store open until freed
+             rehydratedDevice.free();
 diff --git a/src/rust-crypto/backup.ts b/src/rust-crypto/backup.ts
 index 684c083daad4500dacf17678217f2827a5d0e25c..7be0333ee5163cf605525751fd204a5b7bfe331d 100644
 --- a/src/rust-crypto/backup.ts

@@ -343,8 +343,9 @@ export class TrustUsersService {
       .then((devices) =>
         Promise.all(
           [...(devices.get(userId)?.values() ?? [])]
-            // shortcut: the SDK's read for an untracked user drops `dehydrated`, so such a device
-            // counts as a session; filter there too once the SDK passes the flag on.
+            // Every flagged device goes, unlike the own list, which hides only the one the
+            // server holds. shortcut: the SDK's read for an untracked user drops `dehydrated`,
+            // so such a device counts as a session; filter there too once the SDK passes it on.
             .filter((device) => !device.dehydrated)
             .map(async (device) => {
               const shownId = visibleId(device.deviceId);

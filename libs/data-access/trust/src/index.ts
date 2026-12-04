@@ -20,3 +20,7 @@ export {
 } from './lib/trust-slot-forecast';
 export { TRUST_ACCOUNT_PREFERENCES } from './lib/trust-account-preferences';
 export { deriveVerifyBlock, type VerifyBlock } from './lib/verify-block';
+export {
+  TrustDehydrationService,
+  type DehydrationStart,
+} from './lib/trust-dehydration';

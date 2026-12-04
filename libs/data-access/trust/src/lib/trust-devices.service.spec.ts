@@ -43,6 +43,12 @@ function fakeClient(overrides: Record<string, unknown> = {}) {
     }),
     setDeviceDetails: vi.fn().mockResolvedValue({}),
     deleteDevice: vi.fn().mockResolvedValue({}),
+    // No dehydrated device on the account, as the server answers it.
+    http: {
+      authedRequest: vi
+        .fn<(...args: unknown[]) => Promise<unknown>>()
+        .mockRejectedValue(new MatrixError({ errcode: 'M_NOT_FOUND' }, 404)),
+    },
     on: vi.fn(),
     off: vi.fn(),
     ...overrides,
@@ -650,5 +656,79 @@ describe('TrustDevicesService', () => {
         await firstValueFrom(svc.holdsPublishedIdentity(client as never)),
       ).toBe(false);
     });
+  });
+});
+
+describe('TrustDevicesService and the dehydrated device', () => {
+  beforeEach(() => TestBed.resetTestingModule());
+
+  const withDevices = (ids: readonly string[]) =>
+    vi.fn().mockResolvedValue({
+      devices: ids.map((device_id) => ({ device_id })),
+    });
+
+  /** The server's answer to `GET …/dehydrated_device`. */
+  const dehydrated = (answer: { device_id: string } | Error) => ({
+    authedRequest: vi.fn(async () => {
+      if (answer instanceof Error) throw answer;
+      return answer;
+    }),
+  });
+
+  it('hides the device the server holds as dehydrated, even before this device learns of it', async () => {
+    const { svc, client } = setup({
+      getDevices: withDevices(['A', 'B', 'D1']),
+      http: dehydrated({ device_id: 'D1' }),
+    });
+
+    const devices = await firstValueFrom(svc.list());
+
+    expect(devices.map((d) => d.id)).toEqual(['A', 'B']);
+    expect(client.http.authedRequest).toHaveBeenCalledWith(
+      'GET',
+      '/dehydrated_device',
+      undefined,
+      undefined,
+      { prefix: '/_matrix/client/unstable/org.matrix.msc3814.v1' },
+    );
+  });
+
+  it('shows every device when the account has no dehydrated device', async () => {
+    const { svc } = setup({
+      getDevices: withDevices(['A', 'B']),
+      http: dehydrated(new MatrixError({ errcode: 'M_NOT_FOUND' }, 404)),
+    });
+
+    const devices = await firstValueFrom(svc.list());
+
+    expect(devices.map((d) => d.id)).toEqual(['A', 'B']);
+  });
+
+  it('shows every device when the server cannot say', async () => {
+    const { svc } = setup({
+      getDevices: withDevices(['A', 'D1']),
+      http: dehydrated(new Error('offline')),
+    });
+
+    const devices = await firstValueFrom(svc.list());
+
+    expect(devices.map((d) => d.id).sort()).toEqual(['A', 'D1']);
+  });
+
+  it('shows the list after 3 seconds when the server does not answer which device it is', async () => {
+    vi.useFakeTimers();
+    try {
+      const { svc } = setup({
+        getDevices: withDevices(['A', 'D1']),
+        http: { authedRequest: vi.fn(() => new Promise(() => undefined)) },
+      });
+
+      const listed = firstValueFrom(svc.list());
+      await vi.advanceTimersByTimeAsync(3_000);
+
+      expect((await listed).map((d) => d.id).sort()).toEqual(['A', 'D1']);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

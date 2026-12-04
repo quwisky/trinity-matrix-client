@@ -1083,3 +1083,41 @@ describe('resetRecovery when another account becomes active', () => {
     expect(prompt).toHaveBeenCalledWith('@me:hs', false);
   });
 });
+
+describe('resetRecovery and the dehydrated device', () => {
+  it('starts a new dehydrated device after the reset', async () => {
+    const order: string[] = [];
+    const { svc, crypto, client } = setup({ defaultKeyId: 'old-key' });
+    client.http.authedRequest.mockImplementation(
+      async () => void order.push('delete'),
+    );
+    crypto.bootstrapSecretStorage.mockImplementation(
+      async () => void order.push('destroy'),
+    );
+    crypto.startDehydration.mockImplementation(
+      async () => void order.push('dehydration'),
+    );
+
+    await firstValueFrom(svc.resetRecovery('@me:hs', async () => 'pw'));
+
+    await vi.waitFor(() =>
+      expect(crypto.startDehydration).toHaveBeenCalledExactlyOnceWith({
+        createNewKey: true,
+        rehydrate: false,
+      }),
+    );
+    expect(order).toEqual(['delete', 'destroy', 'dehydration']);
+  });
+
+  it('starts no dehydrated device when the reset fails partway', async () => {
+    const { svc, crypto } = setup({ defaultKeyId: 'old-key' });
+    crypto.bootstrapSecretStorage.mockRejectedValue(new Error('network down'));
+
+    await expect(
+      firstValueFrom(svc.resetRecovery('@me:hs', async () => 'pw')),
+    ).rejects.toThrow();
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(crypto.startDehydration).not.toHaveBeenCalled();
+  });
+});

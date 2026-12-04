@@ -329,6 +329,16 @@ storage. If that storage can't be read, for example while a Linux keyring is loc
 screen offers **Retry**, the system prompt where you have one, and
 **Erase all data on this device**. Unlock your keyring, then choose **Retry**.
 
+## Messages sent while you were signed out {#signed-out-messages}
+
+When you set up recovery, enter your recovery key or reset your identity, Trinity asks your
+server to keep an encrypted stand-in device for you. If you set up recovery in an earlier
+version of Trinity, this starts the next time you do one of those. People who message you while none of your devices is signed in encrypt to it, so when
+you sign in again and enter your recovery key, those messages can be read. It needs a
+server that supports dehydrated devices (MSC3814), such as Synapse with the feature turned on,
+or Tuwunel. It isn't listed under your sessions in Settings › Devices, and resetting your
+identity replaces it.
+
 ## Reset a forgotten password {#forgot-password}
 
 On the sign-in page, choose your server, then select **Forgot password?**. Enter an email address

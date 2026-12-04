@@ -5,7 +5,16 @@ import {
   type GeneratedSecretStorageKey,
 } from 'matrix-js-sdk/lib/crypto-api';
 import type { ServerSideSecretStorage } from 'matrix-js-sdk/lib/secret-storage';
-import { Observable, catchError, defer, from, map, of, throwError } from 'rxjs';
+import {
+  Observable,
+  catchError,
+  defer,
+  from,
+  map,
+  of,
+  tap,
+  throwError,
+} from 'rxjs';
 import {
   TrustCryptoPort,
   type TrustCryptoApi,
@@ -43,6 +52,7 @@ import {
   keyReplacedError,
 } from './setup-guards';
 import { TrustHealthService } from './trust-health.service';
+import { TrustDehydrationService } from './trust-dehydration';
 
 export type {
   TrustHealth,
@@ -89,6 +99,7 @@ export class TrustService {
   private readonly cryptoPort = inject(TrustCryptoPort);
   private readonly providerRecovery = inject(TRUST_PROVIDER_RECOVERY);
   private readonly healthRuntime = inject(TrustHealthService);
+  private readonly dehydration = inject(TrustDehydrationService);
 
   /** Atomic Trust state; no caller can observe a status assembled across generations. */
   readonly health = this.healthRuntime.health;
@@ -240,6 +251,7 @@ export class TrustService {
             );
           }
           holder?.holdUnfinishedSetupKey(null);
+          void this.dehydration.start(client, 'new-key');
           await this.healthRuntime.reconcile();
           return encodedRecoveryKey(recoveryKey);
         })(),
@@ -294,7 +306,7 @@ export class TrustService {
           },
           (closeOnSwitch) => promptPassword(accountId, closeOnSwitch),
         ),
-      );
+      ).pipe(tap(() => void this.dehydration.start(client, 'new-key')));
     }).pipe(
       catchError((cause: unknown) =>
         throwError(() =>
@@ -470,6 +482,8 @@ export class TrustService {
           } catch {
             // best effort; status still reflects the (successful) device trust below
           }
+          // Rehydrates: picks up the keys sent while no device was signed in.
+          void this.dehydration.start(client, 'unlocked');
           await this.healthRuntime.reconcile();
         })(),
       ),

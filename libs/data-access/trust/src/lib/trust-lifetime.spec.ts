@@ -7,10 +7,19 @@ import {
 } from '@trinity/runtime/projection';
 import { MockProvider } from 'ng-mocks';
 import { NEVER, Observable, firstValueFrom, of, throwError } from 'rxjs';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+  type Mock,
+} from 'vitest';
 import { TrustLifetime, type TrustLifetimeEvent } from './trust-lifetime';
 import { TrustService } from './trust.service';
 import { TrustVerificationService } from './trust-verification.service';
+import { TrustDehydrationService } from './trust-dehydration';
 
 // A failed rebuild is these specs' subject; the runtime's development warning would only add noise.
 beforeEach(() => {
@@ -32,6 +41,8 @@ describe('TrustLifetime', () => {
   let invalidateHealth: () => void;
   let invalidateVerification: () => void;
   let events: TrustLifetimeEvent[];
+  let dehydrationStart: Mock<TrustDehydrationService['start']>;
+  const clients = new Map<string, object>();
 
   const latest = (): CapabilityHealthFact => {
     const event = events
@@ -52,9 +63,20 @@ describe('TrustLifetime', () => {
     healthRetries = 0;
     verificationRetries = 0;
     events = [];
+    dehydrationStart = vi
+      .fn<TrustDehydrationService['start']>()
+      .mockResolvedValue(undefined);
     TestBed.configureTestingModule({
       providers: [
-        MockProvider(TrustCryptoPort, { activeAccountId }),
+        MockProvider(TrustCryptoPort, {
+          activeAccountId,
+          forAccount: (id: string) => {
+            const client = clients.get(id) ?? { id };
+            clients.set(id, client);
+            return { client, crypto: null } as never;
+          },
+        }),
+        MockProvider(TrustDehydrationService, { start: dehydrationStart }),
         MockProvider(TrustService, {
           runProjection: () =>
             projection('trust.health', {
@@ -115,6 +137,36 @@ describe('TrustLifetime', () => {
     expect(healthConnections).toBe(1);
     expect(verificationConnections).toBe(1);
     expect(subscription.closed).toBe(false);
+    subscription.unsubscribe();
+  });
+
+  it('resumes dehydration once for each Account that attaches', () => {
+    activeAccountId.set(null);
+    const subscription = run();
+    TestBed.tick();
+    expect(dehydrationStart).not.toHaveBeenCalled();
+
+    activeAccountId.set('@b:example.org');
+    TestBed.tick();
+    activeAccountId.set('@c:example.org');
+    TestBed.tick();
+
+    expect(dehydrationStart.mock.calls).toEqual([
+      [clients.get('@b:example.org'), 'resume'],
+      [clients.get('@c:example.org'), 'resume'],
+    ]);
+    subscription.unsubscribe();
+  });
+
+  it('does not resume dehydration again when Trust retries', async () => {
+    vi.useFakeTimers();
+    healthFailure = true;
+    const subscription = run();
+    healthFailure = false;
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(latest().condition).toBe('available');
+
+    expect(dehydrationStart).toHaveBeenCalledOnce();
     subscription.unsubscribe();
   });
 

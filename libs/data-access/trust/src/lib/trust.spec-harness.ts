@@ -131,6 +131,8 @@ export function setup(opts: CryptoOpts = {}) {
       .fn()
       .mockResolvedValue(undefined),
     checkKeyBackupAndEnable: vi.fn().mockResolvedValue(null),
+    isDehydrationSupported: vi.fn().mockResolvedValue(true),
+    startDehydration: vi.fn().mockResolvedValue(undefined),
     exportRoomKeysAsJson: vi.fn().mockResolvedValue(opts.exportedKeys ?? '[]'),
     importRoomKeysAsJson: vi.fn().mockResolvedValue(undefined),
     userHasCrossSigningKeys: vi

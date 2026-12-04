@@ -31,6 +31,8 @@ export function withCalls(yaml, enabled) {
     '    - type: livekit',
     `      url: ${LIVEKIT_TLS}`,
     'experimental_features:',
+    // Repeats the base config's MSC3814: this key replaces that one.
+    '  msc3814_enabled: true',
     '  msc4143_enabled: true',
     '  msc4354_enabled: true',
     '  msc4502_enabled: true',

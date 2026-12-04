@@ -282,6 +282,12 @@ export async function ensureConfig(ctx) {
       '  burst_count: 1000',
     );
   }
+  // MSC3814 dehydrated devices, which Trinity creates once recovery is set up. The calls
+  // region repeats it: Synapse keeps the last of two `experimental_features` keys. Guarded
+  // on its own key for the same reason as the rules above.
+  if (!/msc3814_enabled/.test(yaml)) {
+    additions.push('experimental_features:', '  msc3814_enabled: true');
+  }
   // Synapse allows a burst of 5 validation emails, then about one per 5.5 minutes per IP
   // and per address (rc_3pid_validation; 429), so rerunning the email-address journeys
   // would be refused. Guarded on its own key for the same reason as the rules above.

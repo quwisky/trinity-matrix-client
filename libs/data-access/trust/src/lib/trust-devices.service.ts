@@ -1,10 +1,12 @@
 import { Injectable, inject, signal } from '@angular/core';
+import { Method } from 'matrix-js-sdk';
 import { CryptoEvent } from 'matrix-js-sdk/lib/crypto-api';
 import { Observable, defer, from, map, tap } from 'rxjs';
 import {
   TrustCryptoPort,
   type TrustMatrixClient,
 } from '@trinity/data-access/matrix-client';
+import { DEHYDRATED_DEVICE_PREFIX, withTimeout } from './recovery-reset';
 import {
   TrustOperationError,
   recoverTrustOperation,
@@ -136,7 +138,11 @@ export class TrustDevicesService {
     const currentId = client.getDeviceId();
     const crypto = client.getCrypto();
     void this.readCanShareSecrets(client);
-    const { devices } = await client.getDevices();
+    const [{ devices: listed }, hidden] = await Promise.all([
+      client.getDevices(),
+      dehydratedDeviceId(client),
+    ]);
+    const devices = listed.filter((d) => d.device_id !== hidden);
 
     const result = await Promise.all(
       devices.map(async (d): Promise<DeviceInfo> => {
@@ -364,5 +370,31 @@ export class TrustDevicesService {
         d.id === deviceId ? { ...d, ...partial } : d,
       ),
     );
+  }
+}
+
+/**
+ * The Account's dehydrated device, which Synapse lists among its sessions. Asked of the
+ * server, not the local device list, which learns of a new one only after a key query.
+ * Unlike other users' lists, which hide every device flagged dehydrated, this hides only
+ * the one device the server holds. Nothing is hidden when the server cannot say.
+ */
+async function dehydratedDeviceId(
+  client: TrustMatrixClient,
+): Promise<string | null> {
+  try {
+    const { device_id } = await withTimeout(
+      client.http.authedRequest<{ device_id: string }>(
+        Method.Get,
+        '/dehydrated_device',
+        undefined,
+        undefined,
+        { prefix: DEHYDRATED_DEVICE_PREFIX },
+      ),
+      3_000, // the list waits on this; a slow answer only means nothing is hidden
+    );
+    return device_id;
+  } catch {
+    return null; // none (M_NOT_FOUND), unsupported (M_UNRECOGNIZED) or unreachable
   }
 }
