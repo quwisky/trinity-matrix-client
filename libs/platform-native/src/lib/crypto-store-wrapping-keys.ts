@@ -45,7 +45,8 @@ async function run<T>(
       const transaction = db.transaction(STORE, mode);
       const request = operation(transaction.objectStore(STORE));
       transaction.oncomplete = () => resolve(request.result);
-      transaction.onerror = () => reject(transaction.error);
+      // The transaction's own error is only set once it aborts, after this event.
+      transaction.onerror = () => reject(request.error ?? transaction.error);
       transaction.onabort = () => reject(transaction.error);
     });
   } finally {
