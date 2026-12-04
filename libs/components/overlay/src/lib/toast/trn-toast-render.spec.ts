@@ -54,7 +54,9 @@ describe('TrnToastService → <hlm-toaster/> (shared brain sonner state)', () =>
     expect(list?.getAttribute('role')).toBe('list');
     expect(toast?.parentElement).toBe(list);
     expect(toast?.tagName).toBe('LI');
-    expect(toast?.getAttribute('aria-live')).toBe('polite');
+    expect(toast?.closest('[aria-live]')?.getAttribute('aria-live')).toBe(
+      'polite',
+    );
     expect(toast?.getAttribute('role')).toBeNull();
   });
 
