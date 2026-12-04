@@ -208,7 +208,9 @@ for (const preview of STORYBOOK_THEME_PREVIEWS) {
         .filter({ hasText: message });
       await expect(toast).toHaveAttribute('data-visible', 'true');
       await expect(toast).toHaveCSS('opacity', '1');
-      await expect(toast).toHaveAttribute('aria-live', 'polite');
+      await expect(
+        page.locator('[aria-live="polite"]').filter({ has: toast }),
+      ).toBeAttached();
       await expectReadable(toast.locator('[data-title]'));
       await expectAxeClean(page);
     }
@@ -221,7 +223,9 @@ for (const preview of STORYBOOK_THEME_PREVIEWS) {
     const undo = page.getByRole('button', { name: 'Undo' });
     await expect(actionToast).toHaveAttribute('data-visible', 'true');
     await expect(actionToast).toHaveCSS('opacity', '1');
-    await expect(actionToast).toHaveAttribute('aria-live', 'polite');
+    await expect(
+      page.locator('[aria-live="polite"]').filter({ has: actionToast }),
+    ).toBeAttached();
     await expectReadable(actionToast.locator('[data-title]'));
     await expectReadable(undo);
     await expectAxeClean(page);
