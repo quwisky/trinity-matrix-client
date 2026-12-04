@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, type Observable } from 'rxjs';
 import { MatrixError, Method } from 'matrix-js-sdk';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -580,5 +580,150 @@ describe('mutateSelectionEnabledUsage', () => {
     )['!pack:hs']['fun'];
     expect(reference[TRINITY_IMAGE_PACK_ENABLED_USAGE]).toEqual(['emoticon']);
     expect(LEGACY_TRINITY_IMAGE_PACK_ENABLED_USAGE in reference).toBe(false);
+  });
+});
+
+describe('ImagePackManagementService installed packs', () => {
+  beforeEach(() => TestBed.resetTestingModule());
+
+  const installedFun = {
+    stable: { rooms: { '!pack:hs': { fun: {} } } },
+    roomEvents: [event(IMAGE_PACK_EVENT_TYPE, 'fun', pack('Fun'))],
+  };
+
+  /** The listener the service attached for `eventName`, as the SDK would call it. */
+  function listener(
+    client: ReturnType<typeof setup>['client'],
+    eventName: string,
+  ): (event: { getType(): string }) => void {
+    const bound = client.on.mock.calls.find(([name]) => name === eventName);
+    if (!bound) throw new Error(`no ${eventName} listener`);
+    return bound[1];
+  }
+
+  it('shows the installed packs only while someone is connected', () => {
+    const { service } = setup(installedFun);
+    expect(service.installed()).toEqual([]);
+
+    service.connect();
+    service.connect();
+    expect(service.installed()).toMatchObject([
+      { roomId: '!pack:hs', stateKey: 'fun', name: 'Fun' },
+    ]);
+
+    service.disconnect();
+    expect(service.installed()).toHaveLength(1);
+    service.disconnect();
+    expect(service.installed()).toEqual([]);
+  });
+
+  it('removes its listeners with the last consumer', () => {
+    const { service, client } = setup(installedFun);
+
+    service.connect();
+    service.disconnect();
+
+    expect(client.off.mock.calls.map(([name]) => name).sort()).toEqual(
+      client.on.mock.calls.map(([name]) => name).sort(),
+    );
+    expect(client.off.mock.calls.map(([, handler]) => handler)).toEqual(
+      expect.arrayContaining(
+        client.on.mock.calls.map(([, handler]) => handler),
+      ),
+    );
+  });
+
+  it('reads the packs again when pack state or the pack list changes, and for nothing else', async () => {
+    const { service, client } = setup(installedFun);
+    service.connect();
+    const rebuilt = () => client.getAccountData.mock.calls.length;
+    const settled = async (emit: () => void) => {
+      const before = rebuilt();
+      emit();
+      await Promise.resolve();
+      return rebuilt() > before;
+    };
+    const onState = listener(client, 'RoomState.events');
+    const onAccountData = listener(client, 'accountData');
+
+    expect(await settled(() => onState(event('m.room.topic', '', {})))).toBe(
+      false,
+    );
+    expect(await settled(() => onAccountData(event('m.direct', '', {})))).toBe(
+      false,
+    );
+    for (const type of [IMAGE_PACK_EVENT_TYPE, LEGACY_IMAGE_PACK_EVENT_TYPE]) {
+      expect(await settled(() => onState(event(type, 'fun', {})))).toBe(true);
+    }
+    for (const type of [IMAGE_PACK_ROOMS_EVENT_TYPE, 'im.ponies.emote_rooms']) {
+      expect(await settled(() => onAccountData(event(type, '', {})))).toBe(
+        true,
+      );
+    }
+  });
+});
+
+describe('ImagePackManagementService discovery failures', () => {
+  beforeEach(() => TestBed.resetTestingModule());
+
+  it('joins a pack room the account is not in, through the alias’s servers', async () => {
+    const { service, client } = setup({
+      roomEvents: [event(IMAGE_PACK_EVENT_TYPE, 'fun', pack('Fun'))],
+    });
+    client.getRoom.mockReturnValue(null);
+
+    const result = await firstValueFrom(service.discover('#packs:hs'));
+
+    expect(client.joinRoom).toHaveBeenCalledWith('!pack:hs', {
+      viaServers: ['hs'],
+    });
+    expect(result.roomName).toBeNull();
+  });
+
+  it('does not join a room the account is already in', async () => {
+    const { service, client } = setup({
+      roomEvents: [event(IMAGE_PACK_EVENT_TYPE, 'fun', pack('Fun'))],
+    });
+
+    const result = await firstValueFrom(service.discover('!pack:hs'));
+
+    expect(client.joinRoom).not.toHaveBeenCalled();
+    expect(client.getRoomIdForAlias).not.toHaveBeenCalled();
+    expect(result.roomName).toBe('Room !pack:hs');
+  });
+
+  it('reports a room that publishes no usable pack', async () => {
+    const { service } = setup({
+      roomEvents: [event('m.room.topic', '', { topic: 'no packs here' })],
+    });
+
+    await expect(
+      firstValueFrom(service.discover('!pack:hs')),
+    ).rejects.toMatchObject({ code: 'no-packs' });
+  });
+
+  it('refuses every command while signed out, without a request', async () => {
+    const { service, client } = setup();
+    (
+      TestBed.inject(MatrixClientService) as unknown as {
+        isInitialized: boolean;
+      }
+    ).isInitialized = false;
+    const source = { roomId: '!pack:hs', stateKey: 'fun' };
+
+    const commands: Observable<unknown>[] = [
+      service.discover('!pack:hs'),
+      service.install(source),
+      service.uninstall(source),
+      service.setEnabledUsage({ ...source, usage: ['sticker'] }, ['sticker']),
+    ];
+    for (const command of commands) {
+      await expect(firstValueFrom(command)).rejects.toMatchObject({
+        code: 'not-signed-in',
+      });
+    }
+
+    expect(client.http.authedRequest).not.toHaveBeenCalled();
+    expect(client.roomState).not.toHaveBeenCalled();
   });
 });

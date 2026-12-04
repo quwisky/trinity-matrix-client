@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { ErrorHandler, signal, type WritableSignal } from '@angular/core';
-import { NEVER, Subject, firstValueFrom, of } from 'rxjs';
+import { NEVER, Subject, firstValueFrom, of, type Observable } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   DraftStoreService,
@@ -2485,5 +2485,208 @@ describe('ConversationRuntime', () => {
       failure: 'conversation-unavailable',
     });
     expect(pinController.unpin).not.toHaveBeenCalled();
+  });
+});
+
+describe('ConversationRuntime focused view', () => {
+  const ROOM = { accountId: ALICE, roomId: '!room:example.org' };
+  const unavailable = {
+    kind: 'rejected',
+    failure: 'conversation-unavailable',
+    retryable: false,
+  };
+
+  it('reads as an empty conversation while nothing is focused', () => {
+    const { runtime } = setup();
+
+    expect(runtime.timeline.messages()).toEqual([]);
+    expect(runtime.timeline.loadingOlder()).toBe(false);
+    expect(runtime.timeline.canLoadOlder()).toBe(false);
+    expect(runtime.timeline.oldestEventId()).toBeNull();
+    expect(runtime.timeline.typingNames()).toEqual([]);
+    expect(runtime.timeline.canSendMessages()).toBe(true);
+    expect(runtime.timeline.canRedactOthers()).toBe(false);
+    expect(runtime.timeline.tombstone()).toBeNull();
+    expect(runtime.timeline.firstUnreadId()).toBeNull();
+    expect(runtime.timeline.openRoomId).toBeNull();
+    expect(runtime.timeline.roomEncrypted).toBe(false);
+    expect(runtime.timeline.rawEvent(ROOM.roomId, '$1')).toBeNull();
+    expect(runtime.timeline.reactionDetails('$1')).toEqual([]);
+    expect(runtime.compose.draft()).toBe('');
+    expect(runtime.compose.intent()).toEqual({ kind: 'message' });
+    expect(runtime.compose.sending()).toBe(false);
+    expect(runtime.threads.summaries()).toEqual({});
+    expect(runtime.threads.list()).toEqual([]);
+    expect(runtime.threads.forRoot('$root')).toBeNull();
+    expect(runtime.pins.eventIds()).toEqual([]);
+    expect(runtime.pins.messages()).toEqual([]);
+    expect(runtime.pins.canMutate()).toBe(false);
+    expect(runtime.pins.isPinned('$1')).toBe(false);
+    expect(runtime.search.searchLoaded('hello', null)).toEqual({
+      hits: [],
+      scanned: 0,
+      encrypted: false,
+      serverAvailable: false,
+    });
+    expect(runtime.search.searchOlder('hello', null)).toMatchObject({
+      state: 'idle',
+      hits: [],
+    });
+  });
+
+  it('rejects every command as unavailable while nothing is focused', async () => {
+    const { runtime, sender, mediaPipeline, messageAdapter } = setup();
+
+    expect(runtime.messages.beginReply('$1')).toMatchObject(unavailable);
+    expect(runtime.messages.beginEdit('$1', 'new')).toMatchObject(unavailable);
+    const commands: Observable<unknown>[] = [
+      runtime.compose.submit(),
+      runtime.compose.sendMessage('hi'),
+      runtime.media.send({} as StagedMediaReference, ''),
+      runtime.pins.pin('$1'),
+      runtime.pins.unpin('$1'),
+      runtime.messages.toggleReaction('$1', '👍'),
+      runtime.messages.redact('$1'),
+      runtime.messages.retry('$1'),
+      runtime.messages.cancel('$1'),
+      runtime.messages.toComposer('$1'),
+      runtime.messages.acknowledge('$1'),
+    ];
+    for (const command of commands) {
+      await expect(firstValueFrom(command)).resolves.toMatchObject(unavailable);
+    }
+    await expect(
+      firstValueFrom(runtime.timeline.loadEvent('$1')),
+    ).resolves.toBe(false);
+    await expect(
+      firstValueFrom(runtime.timeline.jumpToDate(0)),
+    ).resolves.toEqual({ kind: 'no-event' });
+    await expect(
+      firstValueFrom(runtime.timeline.loadOlder()),
+    ).resolves.toBeUndefined();
+    await expect(
+      firstValueFrom(runtime.search.searchServer('hello')),
+    ).resolves.toEqual({ hits: [], count: 0, nextBatch: null });
+
+    expect(sender.send).not.toHaveBeenCalled();
+    expect(mediaPipeline.transfer).not.toHaveBeenCalled();
+    expect(messageAdapter.redact).not.toHaveBeenCalled();
+    expect(messageAdapter.acknowledge).not.toHaveBeenCalled();
+  });
+
+  it('ignores a draft, typing or retry meant for a conversation that is gone', () => {
+    const { runtime, drafts } = setup();
+
+    runtime.compose.setDraft('lost');
+    runtime.compose.setTyping(true);
+    runtime.compose.cancelIntent();
+    runtime.timeline.setTyping(true, 'room');
+    runtime.timeline.retryLoad();
+    runtime.pins.retryFailed();
+    runtime.search.startOlderSearch();
+    runtime.search.stopOlderSearch();
+
+    expect(runtime.compose.draft()).toBe('');
+    expect(drafts.get(conversationDraftKey(ROOM))).toBe('');
+  });
+
+  it('shows the focused Conversation, and the next one after focus moves', () => {
+    const { runtime, controller } = setup(2, undefined, [message('$1')]);
+
+    const first = runtime.focus(ROOM);
+    runtime.compose.setDraft('to the first');
+    vi.mocked(controller(ROOM.roomId).pins.isPinned).mockReturnValue(true);
+
+    expect(runtime.held(ROOM)).toBe(first);
+    expect(runtime.timeline.openRoomId).toBe(ROOM.roomId);
+    expect(runtime.timeline.messages().map((shown) => shown.id)).toEqual([
+      '$1',
+    ]);
+    expect(runtime.pins.isPinned('$1')).toBe(true);
+    expect(runtime.search.searchLoaded('hello', null).serverAvailable).toBe(
+      true,
+    );
+    expect(runtime.threads.forRoot('$root')?.key.rootEventId).toBe('$root');
+    expect(first.compose.draft()).toBe('to the first');
+
+    runtime.focus({ accountId: BOB, roomId: '!other:example.org' });
+
+    expect(runtime.timeline.openRoomId).toBe('!other:example.org');
+    expect(runtime.compose.draft()).toBe('');
+    expect(runtime.pins.isPinned('$1')).toBe(false);
+    expect(runtime.held({ accountId: BOB, roomId: ROOM.roomId })).toBeNull();
+  });
+
+  it('rejects every message command of a handle that is only retained', async () => {
+    const { runtime, messageAdapter } = setup(2, undefined, [message('$1')]);
+    const retained = runtime.focus(ROOM);
+    runtime.blur();
+
+    expect(retained.messages.beginReply('$1')).toMatchObject(unavailable);
+    expect(retained.messages.beginEdit('$1', 'new')).toMatchObject(unavailable);
+    for (const command of [
+      retained.messages.toggleReaction('$1', '👍'),
+      retained.messages.retry('$1'),
+      retained.messages.cancel('$1'),
+      retained.messages.toComposer('$1'),
+      retained.messages.acknowledge('$1'),
+    ]) {
+      await expect(firstValueFrom(command)).resolves.toMatchObject(unavailable);
+    }
+
+    expect(retained.pins.canMutate()).toBe(false);
+    expect(retained.compose.intent()).toEqual({ kind: 'message' });
+    expect(messageAdapter.toggleReaction).not.toHaveBeenCalled();
+    expect(messageAdapter.retry).not.toHaveBeenCalled();
+    expect(messageAdapter.cancel).not.toHaveBeenCalled();
+    expect(messageAdapter.acknowledge).not.toHaveBeenCalled();
+  });
+});
+
+describe('ConversationRuntime retirement failures', () => {
+  function failingRelease(
+    controller: TestConversationTimelineController,
+    error: Error,
+  ): void {
+    (controller as { release: () => void }).release = () => {
+      throw error;
+    };
+  }
+
+  it('retires every handle before reporting the one that failed', () => {
+    const { runtime, controller } = setup();
+    runtime.focus({ accountId: ALICE, roomId: '!a:example.org' });
+    runtime.focus({ accountId: BOB, roomId: '!b:example.org' });
+    const failure = new Error('listener stuck');
+    failingRelease(controller('!a:example.org'), failure);
+
+    expect(() => runtime.retireAll()).toThrow(failure);
+
+    expect(controller('!b:example.org').released()).toBe(true);
+    expect(runtime.diagnostics()).toMatchObject({
+      activeHandles: 0,
+      retiredHandles: 2,
+    });
+    expect(runtime.focused()).toBeNull();
+  });
+
+  it('reports several failed retirements together', () => {
+    const { runtime, controller } = setup();
+    runtime.focus({ accountId: ALICE, roomId: '!a:example.org' });
+    runtime.focus({ accountId: BOB, roomId: '!b:example.org' });
+    const failures = [new Error('first'), new Error('second')];
+    failingRelease(controller('!a:example.org'), failures[0]);
+    failingRelease(controller('!b:example.org'), failures[1]);
+
+    let thrown: unknown;
+    try {
+      runtime.retireAll();
+    } catch (error) {
+      thrown = error;
+    }
+
+    expect(thrown).toBeInstanceOf(AggregateError);
+    expect((thrown as AggregateError).errors).toEqual(failures);
+    expect(runtime.diagnostics().activeHandles).toBe(0);
   });
 });

@@ -12,7 +12,7 @@ import {
   type MatrixClient,
 } from 'matrix-js-sdk';
 import { MockProvider } from 'ng-mocks';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, of } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import {
@@ -153,7 +153,11 @@ async function openThread(reply: IRoomEvent = replyRaw()) {
       MockProvider(ImagePackEditorService, {
         emoticons: signal(new Map<string, string>()),
       }),
-      { provide: CONVERSATION_MESSAGE_ADAPTER, useValue: {} },
+      {
+        provide: CONVERSATION_MESSAGE_ADAPTER,
+        // A focused document (jsdom 31 reports one) marks the thread read.
+        useValue: { acknowledge: () => of({ kind: 'applied' }) },
+      },
     ],
   });
   const svc = TestBed.inject(ThreadsService);

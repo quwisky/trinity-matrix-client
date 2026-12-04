@@ -45,8 +45,8 @@
         @if (entry.launch.url) {
           <p class="room-widgets__warning">
             This opens a third-party website at
-            <strong>{{ entry.launch.origin }}</strong
-            >. It can see your network and browser information.
+            <strong>{{ entry.launch.origin }}</strong>. It can see your network
+            and browser information.
             @if (entry.launch.disclosures.length > 0) {
               The URL also shares: {{ disclosureText(entry.launch) }}.
             }
