@@ -102,9 +102,10 @@ describe('LightboxComponent touch', () => {
     const m = root
       .querySelector<HTMLImageElement>('.lightbox__image')!
       .style.transform.match(
-        /translate\((-?[\d.]+)px, (-?[\d.]+)px\) scale\(([\d.]+)\)/,
+        // CSS serialises `translate(x, 0px)` as `translate(x)`.
+        /translate\((-?[\d.]+)px(?:, (-?[\d.]+)px)?\) scale\(([\d.]+)\)/,
       )!;
-    return { x: Number(m[1]), y: Number(m[2]), scale: Number(m[3]) };
+    return { x: Number(m[1]), y: Number(m[2] ?? 0), scale: Number(m[3]) };
   };
   const sized = (root: HTMLElement, width: number, height: number) => {
     const img = root.querySelector<HTMLImageElement>('.lightbox__image')!;
@@ -386,6 +387,6 @@ describe('LightboxComponent zoom', () => {
         clientY: 0,
       }),
     );
-    expect(image.style.transform).toBe('translate(0px, 0px) scale(1.5)');
+    expect(image.style.transform).toBe('translate(0px) scale(1.5)');
   });
 });
