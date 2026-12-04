@@ -89,6 +89,7 @@ const THIRD_PARTY_RULE_WAIVERS: readonly AxeRuleWaiver[] = [
 export async function runAxe(
   page: Page,
   excludedSelectors: readonly string[] = [],
+  landmarks = false,
 ): Promise<AxeScan> {
   // Storybook's a11y addon dynamically imports Axe after a story renders. Keep the
   // injected object instead of reading window.axe in a later browser call: the addon
@@ -98,9 +99,9 @@ export async function runAxe(
   );
   try {
     return await browserAxe.evaluate(
-      async (instance, { selectors, waivers }) => {
-        // Story canvases are fragments, so an application-level landmark is not required.
-        instance.configure({ rules: [{ id: 'region', enabled: false }] });
+      async (instance, { selectors, waivers, landmarks }) => {
+        // Story canvases are fragments, so only an application screen needs landmarks.
+        instance.configure({ rules: [{ id: 'region', enabled: landmarks }] });
         const context =
           selectors.length === 0
             ? document.body
@@ -133,7 +134,11 @@ export async function runAxe(
           violations: kept(scan.violations),
         };
       },
-      { selectors: excludedSelectors, waivers: THIRD_PARTY_RULE_WAIVERS },
+      {
+        selectors: excludedSelectors,
+        waivers: THIRD_PARTY_RULE_WAIVERS,
+        landmarks,
+      },
     );
   } finally {
     await browserAxe.dispose();

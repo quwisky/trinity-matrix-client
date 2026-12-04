@@ -15,19 +15,41 @@ import {
 // only the real screens show what their composition does to names, roles and contrast.
 const session = homeserverSession();
 
-// The account button's accessible name is "<display name>, <presence>" while it shows the
-// display name and the user ID, so Axe reports label-content-name-mismatch (WCAG 2.5.3).
-// A product finding; only that rule is dropped for it, so every other rule still scans it.
+// Product findings, each waived for its one rule so every other rule still scans the element.
+const KNOWN_FINDINGS = [
+  // Named "<display name>, <presence>" while it shows the display name and the user ID.
+  {
+    rule: 'label-content-name-mismatch',
+    html: 'data-testid="user-menu-trigger"',
+  },
+  // Neither sits inside a landmark.
+  { rule: 'region', html: 'class="banner__text"' },
+  { rule: 'region', html: '<trn-pane-handle' },
+];
+
 async function signedInViolations(page: Page): Promise<string[]> {
-  const { violations } = await runAxe(page);
+  // A scan during an entrance animation reads half-faded text as low contrast.
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((animation) => {
+          const timing = animation.effect?.getComputedTiming();
+          return timing?.iterations !== Infinity;
+        })
+        .map((animation) => animation.finished),
+    ),
+  );
+  const { violations } = await runAxe(page, [], true);
   return formatAxeResults(
     violations
       .map((result) => ({
         ...result,
         nodes: result.nodes.filter(
           ({ html }) =>
-            result.id !== 'label-content-name-mismatch' ||
-            !html.includes('data-testid="user-menu-trigger"'),
+            !KNOWN_FINDINGS.some(
+              (known) => known.rule === result.id && html.includes(known.html),
+            ),
         ),
       }))
       .filter((result) => result.nodes.length > 0),
@@ -43,7 +65,7 @@ test.describe('Application screens pass an Axe scan', () => {
       timeout: 30_000,
     });
 
-    const scan = await runAxe(page);
+    const scan = await runAxe(page, [], true);
     expect(formatAxeResults(scan.violations)).toEqual([]);
   });
 
@@ -67,13 +89,6 @@ test.describe('Application screens pass an Axe scan', () => {
     await expect(
       page.getByTestId('settings-detail').getByText(room.account.userId),
     ).toBeVisible({ timeout: 20_000 });
-    // A scan during the surface's entrance reads half-faded text as low contrast.
-    await page
-      .getByTestId('dialog-surface')
-      .first()
-      .evaluate((surface) =>
-        Promise.all(surface.getAnimations().map((a) => a.finished)),
-      );
     expect(await signedInViolations(page)).toEqual([]);
   });
 });

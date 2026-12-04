@@ -4,7 +4,7 @@ import { apiLogin, registerUser } from '../../../support/account.mts';
 import { openSettingsSection } from '../../../support/journeys/navigation.mts';
 import { answerUiaIfAsked } from '../../support/encryption-journey.mts';
 
-// Settings → Devices acting on ANOTHER session of the same account: the unit specs mock the
+// Settings → Devices acting on another session of the same account: the unit specs mock the
 // devices service, so only this proves the rename and the sign-out (with the password UIA a
 // real homeserver demands) reach the server.
 const session = homeserverSession();
@@ -25,7 +25,9 @@ test.describe('Device management', () => {
       request.get(`${hs}/_matrix/client/v3/account/whoami`, {
         headers: other.headers,
       });
-    const otherId = (await (await whoAmI()).json()).device_id as string;
+    const who = await whoAmI();
+    expect(who.ok()).toBe(true);
+    const otherId = (await who.json()).device_id as string;
 
     await login(page, { available: true, hs, user, pass });
     await openSettingsSection(page, 'devices');

@@ -55,13 +55,14 @@ test.describe('Creating a space', () => {
       'true',
     );
 
-    const state = async (type: string): Promise<Record<string, unknown>> =>
-      (
-        await request.get(
-          `${hs}/_matrix/client/v3/rooms/${encodeURIComponent(spaceId)}/state/${type}`,
-          { headers: { Authorization: `Bearer ${account.accessToken}` } },
-        )
-      ).json();
+    const state = async (type: string): Promise<Record<string, unknown>> => {
+      const response = await request.get(
+        `${hs}/_matrix/client/v3/rooms/${encodeURIComponent(spaceId)}/state/${type}`,
+        { headers: { Authorization: `Bearer ${account.accessToken}` } },
+      );
+      expect(response.ok()).toBe(true);
+      return response.json();
+    };
     expect(await state('m.room.create')).toMatchObject({ type: 'm.space' });
     expect(await state('m.room.name')).toMatchObject({ name: spaceName });
   });
