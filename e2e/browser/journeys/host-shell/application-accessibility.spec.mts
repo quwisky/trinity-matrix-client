@@ -15,7 +15,8 @@ import {
 // only the real screens show what their composition does to names, roles and contrast.
 const session = homeserverSession();
 
-// Product findings, each waived for its one rule so every other rule still scans the element.
+// Product findings, each waived for its one rule and matched on the element's own tag, so
+// every other rule still scans it and nothing around it is waived.
 const KNOWN_FINDINGS = [
   // Named "<display name>, <presence>" while it shows the display name and the user ID.
   {
@@ -33,11 +34,13 @@ async function signedInViolations(page: Page): Promise<string[]> {
     Promise.all(
       document
         .getAnimations()
-        .filter((animation) => {
-          const timing = animation.effect?.getComputedTiming();
-          return timing?.iterations !== Infinity;
-        })
-        .map((animation) => animation.finished),
+        .filter(
+          (animation) =>
+            animation.playState === 'running' &&
+            animation.effect?.getComputedTiming().iterations !== Infinity,
+        )
+        // A cancelled animation rejects; it has stopped fading either way.
+        .map((animation) => animation.finished.catch(() => undefined)),
     ),
   );
   const { violations } = await runAxe(page, [], true);
@@ -48,7 +51,9 @@ async function signedInViolations(page: Page): Promise<string[]> {
         nodes: result.nodes.filter(
           ({ html }) =>
             !KNOWN_FINDINGS.some(
-              (known) => known.rule === result.id && html.includes(known.html),
+              (known) =>
+                known.rule === result.id &&
+                html.slice(0, html.indexOf('>') + 1).includes(known.html),
             ),
         ),
       }))
