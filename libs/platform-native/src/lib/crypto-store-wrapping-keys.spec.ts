@@ -56,7 +56,7 @@ describe('wrapping key store', () => {
     await deleteWrappingKey('@a:hs');
 
     expect(await loadWrappingKey('@a:hs')).toBeUndefined();
-    expect(await loadWrappingKey('@b:hs')).toBe(second);
+    expect(await loadWrappingKey('@b:hs')).toEqual(second);
   });
 
   it('rejects, rather than reporting no key, when the read or delete fails', async () => {

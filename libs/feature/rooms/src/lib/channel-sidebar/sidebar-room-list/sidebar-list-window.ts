@@ -13,8 +13,7 @@ import type { PendingInvite } from '@trinity/data-access/room-library';
 import {
   buildPrefixSums,
   computeWindow,
-  scrollCompensation,
-  type HeightChange,
+  indexAtOffset,
   type WindowResult,
 } from '../../message-list/virtual-window';
 import type { SidebarItem } from './sidebar-room-list.component';
@@ -191,40 +190,33 @@ export class SidebarListWindow {
     }
   }
 
-  /** Record real heights, keeping the visible lines still when one above them changes. */
+  /** Record real heights, keeping the line at the top of the viewport where it is. */
   private onItemsResized(entries: readonly ResizeObserverEntry[]): void {
     const el = this.scroller();
     const prefix = untracked(this.prefix);
-    const ids = untracked(this.ids);
-    const estimate = untracked(this.estimate);
-    const changes: HeightChange[] = [];
+    let changed = false;
     for (const entry of entries) {
       const key = this.observed.get(entry.target);
       if (key === undefined) continue;
       const height =
         entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height;
-      const prior = this.measured.get(key);
-      if (height <= 0 || height === prior) continue;
+      if (height <= 0 || height === this.measured.get(key)) continue;
       this.measured.set(key, height);
-      const index = ids.indexOf(key);
-      if (index >= 0) {
-        changes.push({ index, prior: prior ?? estimate, next: height });
-      }
+      changed = true;
     }
-    if (!changes.length) return;
-    if (el) {
-      const top = el.scrollTop;
-      const delta = scrollCompensation(
-        changes,
-        prefix,
-        top,
-        untracked(this.regionTop),
-      );
-      if (delta !== 0) {
-        el.scrollTop = Math.max(0, top + delta);
-        this.scrollTop.set(el.scrollTop);
-      }
-    }
+    if (!changed) return;
     this.heightVersion.update((v) => v + 1);
+    if (!el) return;
+    // A measurement moves the estimate, and with it every unmeasured line above the fold, so
+    // anchor on the line at the fold rather than adding up the lines that changed.
+    const regionTop = untracked(this.regionTop);
+    const y = el.scrollTop - regionTop;
+    if (y <= 0) return;
+    const anchor = indexAtOffset(prefix, y);
+    const top = regionTop + untracked(this.prefix)[anchor] + y - prefix[anchor];
+    if (top !== el.scrollTop) {
+      el.scrollTop = Math.max(0, top);
+      this.scrollTop.set(el.scrollTop);
+    }
   }
 }

@@ -195,18 +195,34 @@ describe('SidebarListWindow', () => {
     const above = line('room95');
     render(above);
 
+    // The lines above not measured yet are now sized like it, and the fold follows them.
     observerOf(above.box).emit([resized(above.box, ROW_PX + 48)]);
-    expect(element.scrollTop).toBe(100 * ROW_PX + 48);
+    expect(element.scrollTop).toBe(100 * (ROW_PX + 48));
 
     // The same height again is no change.
     observerOf(above.box).emit([resized(above.box, ROW_PX + 48)]);
-    expect(element.scrollTop).toBe(100 * ROW_PX + 48);
+    expect(element.scrollTop).toBe(100 * (ROW_PX + 48));
   });
 
-  it('does not scroll when a line below the fold grows', () => {
-    const { element, scrollTo, render } = setup(rooms(200));
+  it('keeps the line at the fold when a visible line changes the estimate', () => {
+    const { element, scrollTo, render, keys } = setup(rooms(200));
+    scrollTo(100 * ROW_PX + 10);
+    const visible = line('room102');
+    render(visible);
+
+    observerOf(visible.box).emit([resized(visible.box, 36)]);
+
+    expect(element.scrollTop).toBe(100 * 36 + 10);
+    expect(keys()).toContain('room100');
+  });
+
+  it('does not scroll when a label below the fold grows', () => {
+    const { element, scrollTo, render } = setup([
+      ...rooms(105),
+      { kind: 'category', key: 'category:low-priority', label: 'Low priority' },
+    ]);
     scrollTo(100 * ROW_PX);
-    const below = line('room105');
+    const below = line('category:low-priority', 'label');
     render(below);
 
     observerOf(below.box).emit([resized(below.box, ROW_PX + 48)]);
