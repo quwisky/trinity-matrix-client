@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { diagnosticCount, forceLinting } from '@codemirror/lint';
 import { EditorView } from '@codemirror/view';
 import { APP_CONFIG_ENTRIES, type ConfigEntry } from '@trinity/platform-native';
 import { render } from '@trinity/testing';
@@ -93,6 +94,43 @@ describe('ConfigEditorComponent', () => {
     });
 
     expect(edits).toEqual(['{"edited":true}']);
+  });
+
+  it('does not report moving the cursor as an edit', async () => {
+    const { view, edits } = await open(documentOf('trinity'));
+
+    view?.dispatch({ selection: { anchor: 3 } });
+
+    expect(view?.state.selection.main.anchor).toBe(3);
+    expect(edits).toEqual([]);
+  });
+
+  it('marks a value that Apply would refuse', async () => {
+    const { view } = await open(documentOf('neon'));
+
+    forceLinting(view as EditorView);
+
+    await vi.waitFor(() =>
+      expect(diagnosticCount((view as EditorView).state)).toBe(1),
+    );
+  });
+
+  it('drops the mark once the value is one Apply would accept', async () => {
+    const opened = await open(documentOf('neon'));
+    const view = opened.view as EditorView;
+    forceLinting(view);
+    await vi.waitFor(() => expect(diagnosticCount(view.state)).toBe(1));
+
+    view.dispatch({
+      changes: {
+        from: 0,
+        to: view.state.doc.length,
+        insert: documentOf('amethyst'),
+      },
+    });
+    forceLinting(view);
+
+    await vi.waitFor(() => expect(diagnosticCount(view.state)).toBe(0));
   });
 
   it('does not report a document that was pushed in from outside as an edit', async () => {

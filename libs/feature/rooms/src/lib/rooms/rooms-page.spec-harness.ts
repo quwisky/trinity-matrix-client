@@ -743,8 +743,10 @@ export function routeQuery(): URLSearchParams {
  * Let Workspace commit a panel request through the Router stub without rendering, for a spec
  * that changes the DOM between the commit and the render that follows it.
  */
-export function panelCommitted(): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve));
+export async function panelCommitted(): Promise<void> {
+  // Microtasks only: a timer would race Angular's scheduled render, which can win since jsdom 31
+  // runs animation frames off an interval that may already be due.
+  for (let turn = 0; turn < 10; turn++) await Promise.resolve();
 }
 
 /** Settle a real Router navigation Promise, then flush the resulting signal projections. */

@@ -658,7 +658,7 @@ describe('ExpressionPickerComponent', () => {
     const host = fixture.nativeElement as HTMLElement;
 
     expect(host.style.width).toBe('calc(18.875rem)'); // 302rem / 16
-    expect(host.style.maxWidth).toBe('calc(100vw - 1rem)');
+    expect(host.style.maxWidth).toBe('calc(-1rem + 100vw)');
   });
 
   it('fills the sheet that holds it', async () => {

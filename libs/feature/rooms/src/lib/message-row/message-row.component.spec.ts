@@ -928,6 +928,12 @@ describe('MessageRowComponent', () => {
         caps: caps(),
       });
 
+      // jsdom matches :focus-visible whenever an element has focus, so the mouse case is stubbed.
+      const matches = msg(container).matches.bind(msg(container));
+      vi.spyOn(msg(container), 'matches').mockImplementation((selector) =>
+        selector === ':focus-visible' ? false : matches(selector),
+      );
+
       fireEvent.pointerEnter(msg(container));
       // A real click: pointerdown, then mousedown, which focuses the row.
       fireEvent.pointerDown(msg(container));
