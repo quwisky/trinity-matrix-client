@@ -117,7 +117,7 @@ describe('TrnSheetKeyboardAvoidance (on every sheet frame)', () => {
     await Promise.resolve();
     tick();
 
-    expect(surface().style.translate).toBe('0 -334px');
+    expect(surface().style.translate).toBe('0px -334px');
     expect(surface().style.maxHeight).toContain('510px');
     expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
     expect(scrollIntoView.mock.contexts[0]).toBe(search);
@@ -188,7 +188,7 @@ describe('TrnSheetKeyboardAvoidance (on every sheet frame)', () => {
     viewport.resize(400, 100);
     await settle();
 
-    expect(surface().style.translate).toBe('0 -344px');
+    expect(surface().style.translate).toBe('0px -344px');
     expect(surface().style.maxHeight).toContain('400px');
   });
 
@@ -203,7 +203,7 @@ describe('TrnSheetKeyboardAvoidance (on every sheet frame)', () => {
     keyboard.show(300); // overlays content: the visual viewport does not shrink
     await settle();
 
-    expect(surface().style.translate).toBe('0 -300px');
+    expect(surface().style.translate).toBe('0px -300px');
   });
 
   it('scrolls the focused field into view once per keyboard change, not on every viewport scroll', async () => {
