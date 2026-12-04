@@ -1,4 +1,4 @@
-import { expect, test } from '../../../fixtures.mts';
+import { expect, test, type Page } from '../../../fixtures.mts';
 import { homeserverSession } from '../../../support/app.mts';
 import { openSettingsFromRooms } from '../../../support/journeys/navigation.mts';
 import {
@@ -17,8 +17,22 @@ const session = homeserverSession();
 
 // The account button's accessible name is "<display name>, <presence>" while it shows the
 // display name and the user ID, so Axe reports label-content-name-mismatch (WCAG 2.5.3).
-// A product finding; excluded here so the rest of both signed-in screens stays scanned.
-const KNOWN_VIOLATIONS = ['[data-testid="user-menu-trigger"]'];
+// A product finding; only that rule is dropped for it, so every other rule still scans it.
+async function signedInViolations(page: Page): Promise<string[]> {
+  const { violations } = await runAxe(page);
+  return formatAxeResults(
+    violations
+      .map((result) => ({
+        ...result,
+        nodes: result.nodes.filter(
+          ({ html }) =>
+            result.id !== 'label-content-name-mismatch' ||
+            !html.includes('data-testid="user-menu-trigger"'),
+        ),
+      }))
+      .filter((result) => result.nodes.length > 0),
+  );
+}
 
 test.describe('Application screens pass an Axe scan', () => {
   test.skip(!session.available, 'needs a disposable homeserver');
@@ -47,8 +61,7 @@ test.describe('Application screens pass an Axe scan', () => {
       timeout: 30_000,
     });
 
-    const roomScan = await runAxe(page, KNOWN_VIOLATIONS);
-    expect(formatAxeResults(roomScan.violations)).toEqual([]);
+    expect(await signedInViolations(page)).toEqual([]);
 
     await openSettingsFromRooms(page);
     await expect(
@@ -61,7 +74,6 @@ test.describe('Application screens pass an Axe scan', () => {
       .evaluate((surface) =>
         Promise.all(surface.getAnimations().map((a) => a.finished)),
       );
-    const settingsScan = await runAxe(page, KNOWN_VIOLATIONS);
-    expect(formatAxeResults(settingsScan.violations)).toEqual([]);
+    expect(await signedInViolations(page)).toEqual([]);
   });
 });

@@ -44,7 +44,9 @@ test.describe('Creating a space', () => {
     const spaceId = ((await (await created).json()) as { room_id: string })
       .room_id;
 
-    const pill = page.getByRole('button', { name: spaceName, exact: true });
+    const pill = page
+      .locator('trn-server-rail')
+      .getByRole('button', { name: spaceName, exact: true });
     await expect(pill).toHaveAttribute('aria-current', 'true', {
       timeout: 30_000,
     });

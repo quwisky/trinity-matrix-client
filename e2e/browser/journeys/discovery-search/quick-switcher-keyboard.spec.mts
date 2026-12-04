@@ -26,10 +26,11 @@ test.describe('Quick switcher by keyboard', () => {
     for (const name of rooms) {
       await createRoom(request, hs, account, name);
     }
-    await createRoom(request, hs, account, `Quartz ${runId}`);
+    const other = `Quartz ${runId}`;
+    await createRoom(request, hs, account, other);
 
     await login(page, { available: true, hs, user, pass });
-    for (const name of rooms) {
+    for (const name of [...rooms, other]) {
       await expect(page.locator('.channel', { hasText: name })).toBeVisible({
         timeout: 30_000,
       });
@@ -40,7 +41,9 @@ test.describe('Quick switcher by keyboard', () => {
     await expect(input).toBeFocused({ timeout: 15_000 });
 
     await page.keyboard.type('Zephyr');
-    const results = page.getByTestId('switcher-result');
+    const results = page
+      .getByTestId('switcher-result')
+      .filter({ hasText: runId });
     await expect(results).toHaveCount(2, { timeout: 20_000 });
     await expect(results.first()).toHaveAttribute('aria-selected', 'true');
 
