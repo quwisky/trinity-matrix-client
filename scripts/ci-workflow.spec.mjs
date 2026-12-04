@@ -1831,13 +1831,6 @@ describe('Native crypto on Android', () => {
       signing.findIndex(({ name }) => name === 'Archive'),
     );
     expect(JSON.stringify(signing)).not.toMatch(/cargo|rustup|build-ios/);
-
-    // CodeQL compiles only the plugin's rules, which do not link the crate.
-    const codeql = loadWorkflow('codeql.yml').jobs.swift.steps;
-    expect(codeql.map(({ run }) => run ?? '')).toContain(
-      'swift build --package-path libs/native/capacitor-crypto/ios/TrinityCryptoCore',
-    );
-    expect(JSON.stringify(codeql)).not.toContain('native-crypto-ios');
   });
 
   it('builds the emulator test apps for the emulator ABI and the release for arm64 only', () => {
