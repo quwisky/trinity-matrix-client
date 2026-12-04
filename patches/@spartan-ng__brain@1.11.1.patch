@@ -1,11 +1,11 @@
 diff --git a/fesm2022/spartan-ng-brain-overlay.mjs b/fesm2022/spartan-ng-brain-overlay.mjs
-index 69a13d8d8cfb3fd71f5cb71a81d5b43b899d0c1c..fced709dd4ede00b8f89d98c1f419ceaaed570f4 100644
+index b60d4916d9d800fc3fba873b8a02d22a73fd89d3..0c35a6a9d8e6abcfa756137b6e67217fe58b4503 100644
 --- a/fesm2022/spartan-ng-brain-overlay.mjs
 +++ b/fesm2022/spartan-ng-brain-overlay.mjs
-@@ -8,8 +8,8 @@ import { cssClassesToArray, waitForAnimations, getActiveElementAnimations, provi
- import { InteractivityChecker } from '@angular/cdk/a11y';
+@@ -8,8 +8,8 @@ import { InteractivityChecker } from '@angular/cdk/a11y';
  import { TemplatePortal, ComponentPortal } from '@angular/cdk/portal';
  import { ScrollDispatcher } from '@angular/cdk/scrolling';
+ import { DOCUMENT, isPlatformBrowser } from '@angular/common';
 -import { Subject, ReplaySubject, merge } from 'rxjs';
 -import { takeUntil, map, filter } from 'rxjs/operators';
 +import { Subject, ReplaySubject, merge, EMPTY } from 'rxjs';
@@ -13,21 +13,21 @@ index 69a13d8d8cfb3fd71f5cb71a81d5b43b899d0c1c..fced709dd4ede00b8f89d98c1f419cea
  
  const createDefaultOptions = () => ({
      attachPositions: [],
-@@ -395,7 +395,11 @@ class BrnOverlayService {
+@@ -428,7 +428,11 @@ class BrnOverlayService {
          }
      }
      _connectDismissalEvents(ref, overlayRef, destroyed) {
--        merge(overlayRef.outsidePointerEvents().pipe(map((event) => ({ event, reason: 'outside' }))), overlayRef.backdropClick().pipe(map((event) => ({ event, reason: 'backdrop' }))), overlayRef.keydownEvents().pipe(filter((event) => event.key === 'Escape'), map((event) => ({ event, reason: 'escape' }))))
+-        merge(overlayRef.outsidePointerEvents().pipe(map((event) => ({ event, reason: 'outside' }))), overlayRef.backdropClick().pipe(map((event) => ({ event, reason: 'backdrop' }))), overlayRef.keydownEvents().pipe(filter((event) => event.key === 'Escape' && !event.defaultPrevented), map((event) => ({ event, reason: 'escape' }))))
 +        // Trinity patch: listen for Escape only while open. CDK sends a key to the topmost overlay
 +        // that is still subscribed, and a closing overlay stays attached for its exit animation, so
 +        // a subscribed closing overlay swallowed an Escape meant for the dialog beneath it.
-+        const escape = overlayRef.keydownEvents().pipe(filter((event) => event.key === 'Escape'), map((event) => ({ event, reason: 'escape' })));
++        const escape = overlayRef.keydownEvents().pipe(filter((event) => event.key === 'Escape' && !event.defaultPrevented), map((event) => ({ event, reason: 'escape' })));
 +        merge(overlayRef.outsidePointerEvents().pipe(map((event) => ({ event, reason: 'outside' }))), overlayRef.backdropClick().pipe(map((event) => ({ event, reason: 'backdrop' }))), ref.stateChanged$.pipe(startWith(ref.state()), switchMap((state) => (state === 'open' ? escape : EMPTY))))
              .pipe(takeUntil(destroyed))
              .subscribe(({ event, reason }) => this._requestDismissal(ref, overlayRef, reason, event));
      }
 diff --git a/fesm2022/spartan-ng-brain-tooltip.mjs b/fesm2022/spartan-ng-brain-tooltip.mjs
-index d7084022c40c64252859d0d19dc4bc8f4ead6dee..134d27e7abe69089ba99e9a69891fd9b353f435c 100644
+index 47b74a54d45c5c752bebd658af1a78fff7d19c34..6110da69dafb24df6a89bdd61723d3050250da1f 100644
 --- a/fesm2022/spartan-ng-brain-tooltip.mjs
 +++ b/fesm2022/spartan-ng-brain-tooltip.mjs
 @@ -1,3 +1,4 @@
@@ -82,7 +82,7 @@ index d7084022c40c64252859d0d19dc4bc8f4ead6dee..134d27e7abe69089ba99e9a69891fd9b
          this._listenersRefs = [
              ...this._listenersRefs,
              this._renderer.listen(this._elementRef.nativeElement, 'pointerenter', (event) => {
-@@ -493,11 +518,16 @@ class BrnTooltip {
+@@ -493,14 +518,16 @@ class BrnTooltip {
                      this._requestShow();
              }),
              this._renderer.listen(this._elementRef.nativeElement, 'pointerleave', (event) => {
@@ -90,14 +90,16 @@ index d7084022c40c64252859d0d19dc4bc8f4ead6dee..134d27e7abe69089ba99e9a69891fd9b
 +                if (this._isHoverPointer(event) && !this._focusVisible)
                      this.delay(false, this.hideDelay());
              }),
--            this._renderer.listen(this._elementRef.nativeElement, 'focus', () => this._requestShow()),
--            this._renderer.listen(this._elementRef.nativeElement, 'blur', () => this.delay(false, this.hideDelay())),
+-            this._renderer.listen(this._elementRef.nativeElement, 'focus', () => {
+-                if (this._elementRef.nativeElement.matches(':focus-visible'))
+-                    this._requestShow();
 +            this._renderer.listen(this._elementRef.nativeElement, 'pointerdown', (event) => {
 +                if (event.pointerType === 'touch') {
 +                    this._focusVisible = false;
 +                    this.delay(false);
 +                }
-+            }),
+             }),
+-            this._renderer.listen(this._elementRef.nativeElement, 'blur', () => this.delay(false, this.hideDelay())),
 +            () => this._focusMonitor.stopMonitoring(this._elementRef),
          ];
      }

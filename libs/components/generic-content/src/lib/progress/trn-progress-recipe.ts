@@ -28,5 +28,5 @@ export function trnProgressTrackRecipe(size: TrnProgressSize): string {
 export function trnProgressIndicatorRecipe(
   variant: TrnProgressVariant,
 ): string {
-  return `h-full w-full flex-1 transition-all ${indicatorVariantClasses[variant]}`;
+  return `h-full transition-all ${indicatorVariantClasses[variant]}`;
 }
