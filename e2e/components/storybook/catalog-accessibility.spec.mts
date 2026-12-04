@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { formatAxeResults, runAxe } from './catalog-accessibility.mts';
+import { formatAxeResults, runAxe } from '../../browser/support/axe.mts';
 import {
   DEFAULT_STORYBOOK_THEME_PREVIEW,
   storybookThemeGlobals,
