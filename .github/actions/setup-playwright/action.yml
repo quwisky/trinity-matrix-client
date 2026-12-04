@@ -39,6 +39,8 @@ runs:
           exit 1
         fi
         echo "version=$version" >> "$GITHUB_OUTPUT"
+        # WebKit is built per distribution release; Chromium is not.
+        echo "os=${ImageOS}" >> "$GITHUB_OUTPUT"
     # Only the .debs are cached: partial/ belongs to _apt and lock is root-only, so tar
     # cannot read either. One entry is saved, for the default `chromium webkit` set; the other
     # sets restore it through the prefix and apt downloads only what it lacks.
@@ -61,7 +63,7 @@ runs:
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/ms-playwright/webkit-*
-        key: playwright-${{ runner.os }}-webkit-${{ steps.playwright.outputs.version }}
+        key: playwright-${{ runner.os }}-webkit-${{ steps.playwright.outputs.os }}-${{ steps.playwright.outputs.version }}
     - if: inputs.install == 'true'
       shell: bash
       env:

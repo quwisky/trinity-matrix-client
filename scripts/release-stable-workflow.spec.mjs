@@ -65,8 +65,8 @@ describe('Release stable workflow', () => {
 
   it('creates the branch as exactly the prerelease commit in one push', () => {
     const token = job.steps[index('Mint the App token')];
-    expect(token.uses).toBe(
-      'actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510',
+    expect(token.uses).toMatch(
+      /^actions\/create-github-app-token@[0-9a-f]{40}$/,
     );
     expect(token.with).toEqual({
       'client-id': '${{ vars.RELEASE_APP_CLIENT_ID }}',

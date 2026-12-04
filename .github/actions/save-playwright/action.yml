@@ -24,6 +24,8 @@ runs:
           exit 1
         fi
         echo "version=$version" >> "$GITHUB_OUTPUT"
+        # WebKit is built per distribution release; Chromium is not.
+        echo "os=${ImageOS}" >> "$GITHUB_OUTPUT"
         echo "image=${ImageOS}-${ImageVersion}" >> "$GITHUB_OUTPUT"
     - id: chromium
       if: github.ref == 'refs/heads/main'
@@ -48,13 +50,13 @@ runs:
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/ms-playwright/webkit-*
-        key: playwright-${{ runner.os }}-webkit-${{ steps.keys.outputs.version }}
+        key: playwright-${{ runner.os }}-webkit-${{ steps.keys.outputs.os }}-${{ steps.keys.outputs.version }}
         lookup-only: true
     - if: github.ref == 'refs/heads/main' && contains(inputs.browsers, 'webkit') && steps.webkit.outputs.cache-hit != 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/ms-playwright/webkit-*
-        key: playwright-${{ runner.os }}-webkit-${{ steps.keys.outputs.version }}
+        key: playwright-${{ runner.os }}-webkit-${{ steps.keys.outputs.os }}-${{ steps.keys.outputs.version }}
     # apt is saved for the default set only (see setup-playwright).
     - id: apt
       if: github.ref == 'refs/heads/main' && runner.os == 'Linux' && inputs.with-deps == 'true' && inputs.browsers == 'chromium webkit'
