@@ -26,6 +26,15 @@ const SMALL_LIST_ITEMS = 80;
 /** Rendered beyond the viewport on each side, so a fast scroll does not show blanks. */
 const OVERSCAN_PX = 400;
 
+/** Whether the browser keeps the content at the fold in place when content above it resizes. */
+function hasNativeScrollAnchoring(): boolean {
+  return (
+    typeof CSS !== 'undefined' &&
+    typeof CSS.supports === 'function' &&
+    CSS.supports('overflow-anchor', 'auto')
+  );
+}
+
 /** A room row's height before any has been measured: a two-line row at default density. */
 const ESTIMATED_ROW_PX = 52;
 
@@ -156,16 +165,11 @@ export class SidebarListWindow {
     const el = this.scroller();
     const spacer = this.topSpacer()?.nativeElement;
     if (!el || !spacer) return;
-    const prior = untracked(this.regionTop);
-    const next =
+    this.regionTop.set(
       spacer.getBoundingClientRect().top -
-      el.getBoundingClientRect().top +
-      el.scrollTop;
-    this.regionTop.set(next);
-    // The scroller does not anchor by itself, so follow the lines when what is above them resizes.
-    if (next !== prior && el.scrollTop > prior) {
-      el.scrollTop += next - prior;
-    }
+        el.getBoundingClientRect().top +
+        el.scrollTop,
+    );
   }
 
   /** The box to measure for one rendered line; a row's host is `display: contents`. */
@@ -225,13 +229,17 @@ export class SidebarListWindow {
     const anchor = indexAtOffset(prefix, y);
     const to = regionTop + untracked(this.prefix)[anchor] + y - prefix[anchor];
     if (to === from) return;
-    // Keep the same lines rendered now, and move the scroller once the pads have their new
-    // height: until then it is its old height and the browser would clamp a position near the end.
+    // Keep the same lines rendered while the pads take their new height. A browser with scroll
+    // anchoring then holds the line at the fold by itself, and its scroll event brings the real
+    // position back; writing it here as well would move the list twice.
     this.scrollTop.set(to);
+    if (hasNativeScrollAnchoring()) return;
+    // After the render: before it the scroller is its old height and clamps a position near the end.
     afterNextRender(
       () => {
-        if (this.destroyRef.destroyed) return;
-        el.scrollTop += to - from;
+        if (this.destroyRef.destroyed || untracked(this.scroller) !== el)
+          return;
+        el.scrollTop = untracked(this.scrollTop);
         this.scrollTop.set(el.scrollTop);
       },
       { injector: this.injector },

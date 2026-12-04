@@ -56,9 +56,6 @@
   .sidebar__scroll {
     @include scrollable;
 
-    // The windowed room list keeps its own position when its pads resize; the browser doing
-    // it too would move the list twice.
-    overflow-anchor: none;
     flex: 1;
     padding: 12px var(--trinity-density-shell-padding-inline);
 

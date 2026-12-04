@@ -1,7 +1,7 @@
 import { ElementRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import type { PendingInvite } from '@trinity/data-access/room-library';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SidebarListWindow } from './sidebar-list-window';
 import type { SidebarItem } from './sidebar-room-list.component';
 
@@ -89,6 +89,12 @@ function setup(items: SidebarItem[], viewportPx = VIEWPORT_PX) {
 }
 
 describe('SidebarListWindow', () => {
+  // As in a browser without scroll anchoring, where the list moves the scroller itself.
+  beforeEach(() => {
+    vi.spyOn(CSS, 'supports').mockReturnValue(false);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
   it('renders every line of a short list', () => {
     const { listWindow } = setup(rooms(80));
 
@@ -221,6 +227,35 @@ describe('SidebarListWindow', () => {
 
     expect(element.scrollTop).toBe(100 * 36 + 10);
     expect(keys()).toContain('room100');
+  });
+
+  it('leaves the scroller to a browser that anchors it, keeping the same lines rendered', () => {
+    vi.spyOn(CSS, 'supports').mockReturnValue(true);
+    const { element, scrollTo, render, keys } = setup(rooms(200));
+    scrollTo(100 * ROW_PX + 10);
+    const visible = line('room102');
+    render(visible);
+
+    observerOf(visible.box).emit([resized(visible.box, 36)]);
+    TestBed.tick();
+
+    expect(element.scrollTop).toBe(100 * ROW_PX + 10);
+    expect(keys()).toContain('room100');
+    expect(keys()).not.toContain('room150');
+  });
+
+  it('lands on the last of two measurements made before one render', () => {
+    const { element, scrollTo, render } = setup(rooms(200));
+    scrollTo(100 * ROW_PX);
+    const first = line('room101');
+    const second = line('room102');
+    render(first, second);
+
+    observerOf(first.box).emit([resized(first.box, 40)]);
+    observerOf(second.box).emit([resized(second.box, 32)]);
+    TestBed.tick();
+
+    expect(element.scrollTop).toBe(100 * 36);
   });
 
   it('does not scroll when a label below the fold grows', () => {

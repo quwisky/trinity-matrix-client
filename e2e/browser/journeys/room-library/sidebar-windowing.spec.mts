@@ -83,7 +83,20 @@ test.describe('Room sidebar windowing', () => {
         }
         return null;
       });
+    // Two equal reads in a row: the list has stopped correcting its position.
+    const settled = async () => {
+      let last = -1;
+      await expect
+        .poll(async () => {
+          const now = await scroller.evaluate((el) => el.scrollTop);
+          const same = now === last;
+          last = now;
+          return same;
+        })
+        .toBe(true);
+    };
     await expect.poll(async () => (await topRow())?.name).toBeTruthy();
+    await settled();
     const before = await topRow();
     await page.evaluate(() =>
       document.documentElement.setAttribute('data-density', 'compact'),
@@ -91,22 +104,21 @@ test.describe('Room sidebar windowing', () => {
     await expect
       .poll(async () => (await topRow())?.height)
       .toBeLessThan(before?.height ?? 0);
-    await expect
-      .poll(async () => {
-        const row = scroller.locator('.channel', { hasText: before?.name });
-        if ((await row.count()) === 0) return Infinity;
-        const edge = (await scroller.boundingBox())?.y ?? 0;
-        return Math.abs(
-          ((await row.boundingBox())?.y ?? Infinity) -
-            edge -
-            (before?.top ?? 0),
-        );
-      })
-      .toBeLessThan(before?.height ?? 0);
+    await settled();
+    const row = scroller.locator('.channel', { hasText: before?.name });
+    await expect(row).toHaveCount(1);
+    const edge = (await scroller.boundingBox())?.y ?? 0;
+    const top = ((await row.boundingBox())?.y ?? Infinity) - edge;
+    expect(Math.abs(top - (before?.top ?? 0))).toBeLessThan(
+      before?.height ?? 0,
+    );
     await page.evaluate(() =>
       document.documentElement.removeAttribute('data-density'),
     );
-
+    await expect
+      .poll(async () => (await topRow())?.height)
+      .toBe(before?.height);
+    await settled();
     await scroller.evaluate((el) => (el.scrollTop = 0));
 
     // Scrolling through the list reaches every room, in steps smaller than the window.
