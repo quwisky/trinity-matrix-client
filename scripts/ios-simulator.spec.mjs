@@ -9,7 +9,7 @@ import {
 
 const LIST = JSON.stringify({
   devices: {
-    'com.apple.CoreSimulator.SimRuntime.iOS-26-5': [
+    'com.apple.CoreSimulator.SimRuntime.iOS-27-0': [
       { udid: 'A', name: 'iPhone 17', state: 'Shutdown', isAvailable: true },
       { udid: 'B', name: 'iPhone 17', state: 'Booted', isAvailable: true },
       {
@@ -29,10 +29,10 @@ const pinned = { device: DEFAULT_IOS_DEVICE, runtime: DEFAULT_IOS_RUNTIME };
 
 describe('iOS E2E simulator selection', () => {
   it('maps a runtime name to its CoreSimulator key', () => {
-    expect(runtimeIdentifier('iOS 26.5')).toBe(
-      'com.apple.CoreSimulator.SimRuntime.iOS-26-5',
+    expect(runtimeIdentifier('iOS 27.0')).toBe(
+      'com.apple.CoreSimulator.SimRuntime.iOS-27-0',
     );
-    expect(() => runtimeIdentifier('26.5')).toThrow(/Unrecognised iOS runtime/);
+    expect(() => runtimeIdentifier('27.0')).toThrow(/Unrecognised iOS runtime/);
   });
 
   it('parses only available devices with their runtime and boot state', () => {
@@ -63,10 +63,10 @@ describe('iOS E2E simulator selection', () => {
     expect(() =>
       selectSimulator(parseSimulators(LIST), {
         device: 'iPhone 17',
-        runtime: 'iOS 27.0',
+        runtime: 'iOS 26.5',
       }),
     ).toThrow(
-      /No available iPhone 17 simulator on iOS 27.0; available: iPhone 17 \(iOS-26-5\)/,
+      /No available iPhone 17 simulator on iOS 26.5; available: iPhone 17 \(iOS-27-0\)/,
     );
   });
 });

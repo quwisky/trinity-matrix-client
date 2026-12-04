@@ -1310,7 +1310,7 @@ jobs:
     needs: classify
     if: ${{ !cancelled() && github.event_name != 'schedule' && needs.classify.outputs.mode != 'docs' }}
     name: Native crypto (iOS framework)
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 60
     permissions:
       contents: read
@@ -1359,7 +1359,7 @@ jobs:
     name: iOS Native Build (native crypto ${{ matrix.native-crypto }})
     needs: [classify, renderer, native-crypto-ios]
     if: ${{ !cancelled() && github.event_name != 'schedule' && needs.classify.outputs.mode != 'docs' && needs.renderer.result == 'success' && needs.native-crypto-ios.result == 'success' }}
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 30
     permissions:
       contents: read
