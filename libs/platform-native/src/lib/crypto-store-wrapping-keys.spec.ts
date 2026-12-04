@@ -56,16 +56,17 @@ describe('wrapping key store', () => {
     await deleteWrappingKey('@a:hs');
 
     expect(await loadWrappingKey('@a:hs')).toBeUndefined();
-    expect(await loadWrappingKey('@b:hs')).toBe(second);
+    expect(await loadWrappingKey('@b:hs')).toEqual(second);
   });
 
   it('rejects, rather than reporting no key, when the read or delete fails', async () => {
     await saveWrappingKey('@a:hs', first);
 
-    idb.failNext('get', new DOMException('Corrupt', 'UnknownError'));
-    await expect(loadWrappingKey('@a:hs')).rejects.toBeDefined();
-    idb.failNext('delete', new DOMException('Corrupt', 'UnknownError'));
-    await expect(deleteWrappingKey('@a:hs')).rejects.toBeDefined();
+    const corrupt = new DOMException('Corrupt', 'UnknownError');
+    idb.failNext('get', corrupt);
+    await expect(loadWrappingKey('@a:hs')).rejects.toBe(corrupt);
+    idb.failNext('delete', corrupt);
+    await expect(deleteWrappingKey('@a:hs')).rejects.toBe(corrupt);
 
     expect(await loadWrappingKey('@a:hs')).toEqual(first);
   });
