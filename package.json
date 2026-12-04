@@ -190,7 +190,7 @@
     "@wdio/spec-reporter": "10.2.0",
     "@wdio/types": "10.2.0",
     "angular-eslint": "22.8.0",
-    "appium": "3.9.1",
+    "appium": "4.0.2",
     "astro": "7.4.13",
     "axe-core": "4.14.1",
     "eslint": "^10.14.0",
