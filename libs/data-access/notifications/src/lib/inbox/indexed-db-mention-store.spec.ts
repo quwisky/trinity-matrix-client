@@ -199,3 +199,41 @@ describe('IndexedDbMentionStore failures', () => {
     expect(close).toHaveBeenCalledOnce();
   });
 });
+
+describe('IndexedDbMentionStore wipe', () => {
+  it('deletes the database', async () => {
+    const { idb, store } = setup();
+    await store.put('@a:hs', mention('$1', NOW), NOW);
+
+    await store.deleteAll();
+
+    expect(idb.names()).toEqual([]);
+  });
+
+  it('gives way to a wipe that starts while one of its operations is open', async () => {
+    const { idb, store } = setup();
+    await store.put('@a:hs', mention('$1', NOW), NOW);
+
+    const reading = store.count('@a:hs');
+    await store.deleteAll();
+    await reading.catch(() => undefined);
+
+    expect(idb.names()).toEqual([]);
+  });
+
+  it('reports a wipe that another connection blocks', async () => {
+    const { idb, store } = setup();
+    await store.put('@a:hs', mention('$1', NOW), NOW);
+    await new Promise((opened) => {
+      idb.factory.open(idb.names()[0]).onsuccess = opened;
+    });
+
+    await expect(store.deleteAll()).rejects.toThrow('blocked');
+  });
+
+  it('has nothing to delete without IndexedDB', async () => {
+    await expect(
+      new IndexedDbMentionStore(undefined).deleteAll(),
+    ).resolves.toBeUndefined();
+  });
+});

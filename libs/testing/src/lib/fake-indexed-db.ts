@@ -22,7 +22,18 @@ interface FakeRequest {
   onblocked?: Handler;
 }
 
-/** A request the next call of that kind fails with, the way a full disk fails a `put`. */
+interface FakeConnection {
+  onversionchange: (() => void) | null;
+  readonly objectStoreNames: { contains(name: string): boolean };
+  createObjectStore(
+    name: string,
+    options?: { keyPath?: readonly string[] },
+  ): { createIndex(index: string, keyPath: readonly string[]): unknown };
+  transaction(name: string): unknown;
+  close(): void;
+}
+
+/** The kind of request `failNext` can fail, the way a full disk fails a `put`. */
 export type FakeIndexedDbOperation =
   'add' | 'count' | 'delete' | 'get' | 'getAll' | 'openCursor' | 'put';
 
@@ -274,7 +285,9 @@ class FakeTransaction {
 /**
  * An in-memory IndexedDB: jsdom ships none. It covers what Trinity's own stores use (object
  * stores with in-line or out-of-line keys, one index per key path, ranges, cursors, and a
- * transaction that rolls back on its first failed request), not the whole specification.
+ * transaction that rolls back on its first failed request, and a delete that open connections
+ * block), not the whole specification. Transactions complete on a macrotask, so it needs real
+ * timers.
  */
 export function fakeIndexedDb(): {
   readonly factory: IDBFactory;
@@ -287,7 +300,13 @@ export function fakeIndexedDb(): {
   const databases = new Map<string, Map<string, StoreData>>();
   const failures = new Map<FakeIndexedDbOperation, unknown>();
 
-  const connection = (stores: Map<string, StoreData>) => ({
+  const connections = new Map<string, Set<FakeConnection>>();
+  const blockedDeletes = new Map<string, () => void>();
+
+  const connection = (
+    name: string,
+    stores: Map<string, StoreData>,
+  ): FakeConnection => ({
     onversionchange: null,
     objectStoreNames: { contains: (name: string) => stores.has(name) },
     createObjectStore: (
@@ -310,15 +329,44 @@ export function fakeIndexedDb(): {
         new Map([...stores].filter(([store]) => store === name)),
         failures,
       ),
-    close: () => undefined,
+    close() {
+      connections.get(name)?.delete(this);
+      if (!connections.get(name)?.size) {
+        blockedDeletes.get(name)?.();
+      }
+    },
   });
+
+  // A delete asks every open connection to close, reports `blocked` while one stays open, and
+  // finishes once the last one closes.
+  const deleteDatabase = (name: string): FakeRequest => {
+    const request: FakeRequest = {};
+    const finish = () => {
+      blockedDeletes.delete(name);
+      databases.delete(name);
+      request.onsuccess?.({ target: request });
+    };
+    queueMicrotask(() => {
+      for (const open of [...(connections.get(name) ?? [])]) {
+        open.onversionchange?.();
+      }
+      if (connections.get(name)?.size) {
+        blockedDeletes.set(name, finish);
+        request.onblocked?.({ target: request });
+        return;
+      }
+      finish();
+    });
+    return request;
+  };
 
   const open = (name: string): FakeRequest => {
     const request: FakeRequest = {};
     queueMicrotask(() => {
       const existing = databases.get(name);
       const stores = existing ?? new Map<string, StoreData>();
-      request.result = connection(stores);
+      const opened = connection(name, stores);
+      request.result = opened;
       if (!existing) {
         let aborted = false;
         request.transaction = { abort: () => (aborted = true) };
@@ -332,13 +380,14 @@ export function fakeIndexedDb(): {
         }
         databases.set(name, stores);
       }
+      connections.set(name, (connections.get(name) ?? new Set()).add(opened));
       request.onsuccess?.({ target: request });
     });
     return request;
   };
 
   return {
-    factory: { open } as unknown as IDBFactory,
+    factory: { open, deleteDatabase } as unknown as IDBFactory,
     keyRange: FakeKeyRange as unknown as typeof IDBKeyRange,
     names: () => [...databases.keys()],
     failNext: (operation, error) => failures.set(operation, error),

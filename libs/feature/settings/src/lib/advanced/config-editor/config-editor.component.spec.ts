@@ -115,13 +115,22 @@ describe('ConfigEditorComponent', () => {
     );
   });
 
-  it('marks nothing in a document that Apply would accept', async () => {
-    const { view } = await open(documentOf('amethyst'));
+  it('drops the mark once the value is one Apply would accept', async () => {
+    const opened = await open(documentOf('neon'));
+    const view = opened.view as EditorView;
+    forceLinting(view);
+    await vi.waitFor(() => expect(diagnosticCount(view.state)).toBe(1));
 
-    forceLinting(view as EditorView);
-    await new Promise((settled) => setTimeout(settled));
+    view.dispatch({
+      changes: {
+        from: 0,
+        to: view.state.doc.length,
+        insert: documentOf('amethyst'),
+      },
+    });
+    forceLinting(view);
 
-    expect(diagnosticCount((view as EditorView).state)).toBe(0);
+    await vi.waitFor(() => expect(diagnosticCount(view.state)).toBe(0));
   });
 
   it('does not report a document that was pushed in from outside as an edit', async () => {

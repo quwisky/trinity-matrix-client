@@ -1,5 +1,8 @@
 import { signal } from '@angular/core';
-import type { StagedMediaReference } from '@trinity/data-access/media';
+import type {
+  MediaPipeline,
+  StagedMediaReference,
+} from '@trinity/data-access/media';
 import { firstValueFrom, of, throwError, type Observable } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import type { ConversationMessageAdapter } from './conversation-messages';
@@ -41,7 +44,7 @@ function setup(presented: readonly Partial<MessageView>[] = []) {
     isFocused: focused,
     projection: projection as unknown as ThreadsService,
     messages: messages as unknown as ConversationMessageAdapter,
-    media: { transfer } as never,
+    media: { transfer } as unknown as Pick<MediaPipeline, 'transfer'>,
   });
   return { ...children, focused, projection, messages, transfer };
 }
@@ -257,7 +260,9 @@ describe('conversation thread children', () => {
       });
 
     messages.cancel.mockReturnValueOnce(
-      refuse('edit-in-progress', false) as never,
+      refuse('edit-in-progress', false) as unknown as ReturnType<
+        typeof messages.cancel
+      >,
     );
     expect(await firstValueFrom(thread.cancel('$reply'))).toEqual({
       kind: 'rejected',
@@ -267,7 +272,9 @@ describe('conversation thread children', () => {
     });
 
     messages.cancel.mockReturnValueOnce(
-      refuse('request-rejected', true) as never,
+      refuse('request-rejected', true) as unknown as ReturnType<
+        typeof messages.cancel
+      >,
     );
     expect(await firstValueFrom(thread.cancel('$reply'))).toEqual({
       kind: 'rejected',
