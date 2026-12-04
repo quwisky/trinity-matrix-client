@@ -55,7 +55,8 @@ export class SidebarListWindow {
     let sum = 0;
     let count = 0;
     for (const [key, height] of this.measured) {
-      if (key.includes(':')) continue; // labels and dividers are not room rows
+      // Labels and dividers are not room rows. Room ids contain ':' too, so match the prefix.
+      if (/^(category|divider):/.test(key)) continue;
       sum += height;
       count++;
     }

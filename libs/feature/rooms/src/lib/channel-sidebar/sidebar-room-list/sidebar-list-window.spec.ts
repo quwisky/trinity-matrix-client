@@ -175,8 +175,7 @@ describe('SidebarListWindow', () => {
     expect(listWindow.bottomPad()).toBe((201 - keys().length) * 2 * ROW_PX);
   });
 
-  // Room ids carry a server part, and the estimate skips every key containing ':'.
-  it.fails('sizes unrendered lines from rows keyed by a full room id', () => {
+  it('sizes unrendered lines from rows keyed by a full room id', () => {
     const { listWindow, render, keys } = setup(
       Array.from(
         { length: 200 },
