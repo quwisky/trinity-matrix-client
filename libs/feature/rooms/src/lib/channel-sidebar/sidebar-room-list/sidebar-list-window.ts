@@ -1,7 +1,9 @@
 import {
   DestroyRef,
   type ElementRef,
+  Injector,
   type Signal,
+  afterNextRender,
   afterRenderEffect,
   computed,
   effect,
@@ -34,6 +36,7 @@ const ESTIMATED_ROW_PX = 52;
  */
 export class SidebarListWindow {
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
 
   // Windowing state. `scrollTop` and `viewportH` come from the scroller; `regionTop` is where the
   // windowed lines start inside it (below the invites); `measured` keeps each rendered line's real
@@ -59,7 +62,8 @@ export class SidebarListWindow {
       sum += height;
       count++;
     }
-    return count ? sum / count : ESTIMATED_ROW_PX;
+    // Whole pixels, so a fraction of a pixel between two rows does not move the list.
+    return count ? Math.round(sum / count) : ESTIMATED_ROW_PX;
   });
 
   private readonly prefix = computed(() => {
@@ -152,11 +156,16 @@ export class SidebarListWindow {
     const el = this.scroller();
     const spacer = this.topSpacer()?.nativeElement;
     if (!el || !spacer) return;
-    this.regionTop.set(
+    const prior = untracked(this.regionTop);
+    const next =
       spacer.getBoundingClientRect().top -
-        el.getBoundingClientRect().top +
-        el.scrollTop,
-    );
+      el.getBoundingClientRect().top +
+      el.scrollTop;
+    this.regionTop.set(next);
+    // The scroller does not anchor by itself, so follow the lines when what is above them resizes.
+    if (next !== prior && el.scrollTop > prior) {
+      el.scrollTop += next - prior;
+    }
   }
 
   /** The box to measure for one rendered line; a row's host is `display: contents`. */
@@ -210,13 +219,22 @@ export class SidebarListWindow {
     // A measurement moves the estimate, and with it every unmeasured line above the fold, so
     // anchor on the line at the fold rather than adding up the lines that changed.
     const regionTop = untracked(this.regionTop);
-    const y = el.scrollTop - regionTop;
+    const from = untracked(this.scrollTop);
+    const y = from - regionTop;
     if (y <= 0) return;
     const anchor = indexAtOffset(prefix, y);
-    const top = regionTop + untracked(this.prefix)[anchor] + y - prefix[anchor];
-    if (top !== el.scrollTop) {
-      el.scrollTop = Math.max(0, top);
-      this.scrollTop.set(el.scrollTop);
-    }
+    const to = regionTop + untracked(this.prefix)[anchor] + y - prefix[anchor];
+    if (to === from) return;
+    // Keep the same lines rendered now, and move the scroller once the pads have their new
+    // height: until then it is its old height and the browser would clamp a position near the end.
+    this.scrollTop.set(to);
+    afterNextRender(
+      () => {
+        if (this.destroyRef.destroyed) return;
+        el.scrollTop += to - from;
+        this.scrollTop.set(el.scrollTop);
+      },
+      { injector: this.injector },
+    );
   }
 }

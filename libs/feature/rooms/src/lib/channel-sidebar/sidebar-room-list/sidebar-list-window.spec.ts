@@ -197,10 +197,14 @@ describe('SidebarListWindow', () => {
 
     // The lines above not measured yet are now sized like it, and the fold follows them.
     observerOf(above.box).emit([resized(above.box, ROW_PX + 48)]);
+    // The scroller only moves once the pads have rendered at their new height.
+    expect(element.scrollTop).toBe(100 * ROW_PX);
+    TestBed.tick();
     expect(element.scrollTop).toBe(100 * (ROW_PX + 48));
 
     // The same height again is no change.
     observerOf(above.box).emit([resized(above.box, ROW_PX + 48)]);
+    TestBed.tick();
     expect(element.scrollTop).toBe(100 * (ROW_PX + 48));
   });
 
@@ -211,6 +215,9 @@ describe('SidebarListWindow', () => {
     render(visible);
 
     observerOf(visible.box).emit([resized(visible.box, 36)]);
+    // The same lines stay rendered before the scroller has moved, and after.
+    expect(keys()).toContain('room100');
+    TestBed.tick();
 
     expect(element.scrollTop).toBe(100 * 36 + 10);
     expect(keys()).toContain('room100');
