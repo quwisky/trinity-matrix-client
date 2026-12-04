@@ -57,7 +57,7 @@ describe('E2E suite registry runner', () => {
   it('accepts the pinned simulator on macOS', async () => {
     const devices = JSON.stringify({
       devices: {
-        'com.apple.CoreSimulator.SimRuntime.iOS-26-5': [
+        'com.apple.CoreSimulator.SimRuntime.iOS-27-0': [
           {
             udid: 'A-1',
             name: 'iPhone 17',
@@ -75,7 +75,7 @@ describe('E2E suite registry runner', () => {
           environment: {},
           execute: (command) => ({
             status: 0,
-            stdout: command === 'xcrun' ? devices : 'Xcode 26.6',
+            stdout: command === 'xcrun' ? devices : 'Xcode 27.1',
           }),
         },
       ),

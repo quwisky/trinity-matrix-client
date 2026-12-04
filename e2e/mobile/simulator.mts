@@ -1,25 +1,25 @@
 /** Pure helpers that choose the iOS Simulator the mobile suite runs on. */
 
-/** The device and runtime the macos-26 runner image ships (Xcode 26.6, simulator SDK 26.5). */
+/** iPhone 17 on the xcode-27 runner image. Not iOS 27.1, the default Xcode 27.1 SDK: that runtime ships only iPhone Duo. */
 export const DEFAULT_IOS_DEVICE = 'iPhone 17';
-export const DEFAULT_IOS_RUNTIME = 'iOS 26.5';
+export const DEFAULT_IOS_RUNTIME = 'iOS 27.0';
 
 export interface Simulator {
   readonly udid: string;
   readonly name: string;
-  /** CoreSimulator runtime key, e.g. com.apple.CoreSimulator.SimRuntime.iOS-26-5. */
+  /** CoreSimulator runtime key, e.g. com.apple.CoreSimulator.SimRuntime.iOS-27-0. */
   readonly runtime: string;
   readonly booted: boolean;
 }
 
 const RUNTIME_PREFIX = 'com.apple.CoreSimulator.SimRuntime.';
 
-/** 'iOS 26.5' → com.apple.CoreSimulator.SimRuntime.iOS-26-5. */
+/** 'iOS 27.0' → com.apple.CoreSimulator.SimRuntime.iOS-27-0. */
 export function runtimeIdentifier(runtime: string): string {
   const match = /^iOS (\d+)\.(\d+)$/u.exec(runtime.trim());
   if (!match) {
     throw new Error(
-      `Unrecognised iOS runtime "${runtime}"; expected e.g. "iOS 26.5"`,
+      `Unrecognised iOS runtime "${runtime}"; expected e.g. "iOS 27.0"`,
     );
   }
   return `${RUNTIME_PREFIX}iOS-${match[1]}-${match[2]}`;

@@ -166,7 +166,7 @@ describe('verified renderer workflow boundary', () => {
 
   it('compiles iOS unsigned on the selected macOS toolchain and retains failure diagnostics', () => {
     const job = ci.jobs['ios-native-build'];
-    expect(job['runs-on']).toBe('macos-26');
+    expect(job['runs-on']).toBe('xcode-27');
     expect(
       job.steps.some((step) => step.run?.includes('xcodebuild -version')),
     ).toBe(true);

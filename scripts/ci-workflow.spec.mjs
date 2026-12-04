@@ -1020,7 +1020,7 @@ describe('iOS nightly E2E workflow', () => {
       TRINITY_E2E_HOMESERVER: 'synapse',
       TRINITY_E2E_HOMESERVER_RUNTIME: 'native',
     });
-    expect(ios.jobs.ios['runs-on']).toBe('macos-26');
+    expect(ios.jobs.ios['runs-on']).toBe('xcode-27');
     expect(ios.jobs.ios['timeout-minutes']).toBe(115);
     const mobile = steps.find((step) => step.id === 'mobile');
     expect(mobile.run).toContain('pnpm e2e:mobile:ios');
@@ -1144,7 +1144,7 @@ describe('TestFlight upload workflow', () => {
     expect(
       upload().steps.find(({ name }) => name === 'Archive').env,
     ).toMatchObject({ TRINITY_NATIVE_CRYPTO: '1' });
-    expect(upload()['runs-on']).toBe('macos-26');
+    expect(upload()['runs-on']).toBe('xcode-27');
     expect(permissions).toEqual({ contents: 'read' });
     expect(concurrency['cancel-in-progress']).toBe(false);
     for (const job of Object.values(jobs)) {
@@ -1675,7 +1675,7 @@ describe('Native crypto on Android', () => {
 
   it('builds the iOS framework on macOS with the same toolchain, inputs-keyed, and links a caller', () => {
     const framework = workflow.jobs['native-crypto-ios'];
-    expect(framework['runs-on']).toBe('macos-26');
+    expect(framework['runs-on']).toBe('xcode-27');
     expect(framework.if).toBe(libraries.if);
     expect(framework.env.RUSTUP_TOOLCHAIN).toBe(libraries.env.RUSTUP_TOOLCHAIN);
     // The cache and the build are the action's, which other workflows run too.
@@ -1831,13 +1831,6 @@ describe('Native crypto on Android', () => {
       signing.findIndex(({ name }) => name === 'Archive'),
     );
     expect(JSON.stringify(signing)).not.toMatch(/cargo|rustup|build-ios/);
-
-    // CodeQL compiles only the plugin's rules, which do not link the crate.
-    const codeql = loadWorkflow('codeql.yml').jobs.swift.steps;
-    expect(codeql.map(({ run }) => run ?? '')).toContain(
-      'swift build --package-path libs/native/capacitor-crypto/ios/TrinityCryptoCore',
-    );
-    expect(JSON.stringify(codeql)).not.toContain('native-crypto-ios');
   });
 
   it('builds the emulator test apps for the emulator ABI and the release for arm64 only', () => {

@@ -141,7 +141,7 @@ jobs:
   native-crypto:
     name: Build the native crypto framework
     needs: [renderer]
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -180,7 +180,7 @@ jobs:
     name: Archive and upload to TestFlight
     needs: [renderer, native-crypto]
     environment: release-mobile
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 60
     steps:
       # The runner context is not available in job-level env, so the paths are set here.
