@@ -183,13 +183,14 @@ repository, and overlay analysis keeps pull request scans incremental, so the jo
 than disables it. The iOS nightly's caches (WebDriverAgent, pip, Appium, Caddy) still use `actions/cache`, which saves
 from whatever ref runs it, because that workflow runs on its schedule from `main` or by dispatch.
 
-| Entry                                                          | Saved by                                        | Key changes when                       |
-| -------------------------------------------------------------- | ----------------------------------------------- | -------------------------------------- |
-| `playwright-Linux-chromium-<version>`, `-webkit-`              | `save-playwright`, after the browsers install   | Playwright's version changes           |
-| `apt-Linux-<ImageOS>-<ImageVersion>-<version>-chromium webkit` | `save-playwright`, for that set only            | The runner image or Playwright changes |
-| `electron-Linux-<electron version>`                            | Desktop jobs, after `pnpm electron:install`     | `electron/package.json`'s Electron pin |
-| `gradle-Linux-<hash>`, `appium-Linux-<hash>`                   | `mobile-e2e` shard 1, after a successful run    | The lockfile or Gradle files change    |
-| `android-emulator-Linux-36-google_apis-x86_64-…`               | `mobile-e2e` shard 1, after the emulator booted | The emulator or image version changes  |
+| Entry                                                          | Saved by                                        | Key changes when                         |
+| -------------------------------------------------------------- | ----------------------------------------------- | ---------------------------------------- |
+| `playwright-Linux-chromium-<version>`                          | `save-playwright`, after the browsers install   | Playwright's version changes             |
+| `playwright-Linux-webkit-<ImageOS>-<version>`                  | `save-playwright`, after the browsers install   | The Ubuntu release or Playwright changes |
+| `apt-Linux-<ImageOS>-<ImageVersion>-<version>-chromium webkit` | `save-playwright`, for that set only            | The runner image or Playwright changes   |
+| `electron-Linux-<electron version>`                            | Desktop jobs, after `pnpm electron:install`     | `electron/package.json`'s Electron pin   |
+| `gradle-Linux-<hash>`, `appium-Linux-<hash>`                   | `mobile-e2e` shard 1, after a successful run    | The lockfile or Gradle files change      |
+| `android-emulator-Linux-36-google_apis-x86_64-…`               | `mobile-e2e` shard 1, after the emulator booted | The emulator or image version changes    |
 
 The pnpm store is not cached: installing from the registry measured as fast as restoring the
 store (13–19 s on Linux, 36 s on macOS and 50 s on Windows), and the entries took about 1 GB.
