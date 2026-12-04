@@ -180,7 +180,7 @@
     "@testing-library/jest-dom": "^8.0.0",
     "@types/node": "^26.6.6",
     "@types/omggif": "^1.0.5",
-    "@vitest/coverage-v8": "5.0.5",
+    "@vitest/coverage-v8": "5.1.2",
     "@wdio/appium-service": "10.2.0",
     "@wdio/cli": "10.2.0",
     "@wdio/globals": "10.2.0",
@@ -213,7 +213,7 @@
     "typescript": "6.0.3",
     "typescript-eslint": "^8.72.1",
     "vite": "^8.2.0",
-    "vitest": "5.0.5",
+    "vitest": "5.1.2",
     "yaml": "^2.9.0"
   },
   "description": "Trinity — a cross-platform Matrix client with end-to-end encryption (Angular, spartan.ng, Capacitor, Electron)"
