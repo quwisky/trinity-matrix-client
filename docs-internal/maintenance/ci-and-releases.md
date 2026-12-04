@@ -116,7 +116,7 @@ Xcode target, `ios/App`, and that needs `pnpm install` and `cap sync` first beca
 
 The workflow analyses the three default-setup languages on `ubuntu-latest` with
 `build-mode: none`, on every pull request to `main`, every push to `main` and the weekly
-run. Swift runs on `xcode-27` with `build-mode: manual`: it builds the TrinityPush package
+run. Swift runs on `macos-26` (CodeQL cannot trace a build on macOS 27) with `build-mode: manual`: it builds the TrinityPush package
 (`libs/native/capacitor-push/ios/TrinityPush`) with `swift build`, and CodeQL analyses what
 that build compiles. Because macOS runners cost the most, a pull request runs the Swift job
 only when it changes a `.swift` file, a `Package.resolved`, an `.xcodeproj` or
