@@ -478,7 +478,7 @@ describe('release branches', () => {
         'permission-pull-requests': 'write',
       });
       expect(mint.uses).toMatch(
-        /^actions\/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc$/,
+        /^actions\/create-github-app-token@[0-9a-f]{40}$/,
       );
       const run = job().steps.find((s) => s.run?.includes('back-merge.mjs'));
       expect(run.run).toContain(

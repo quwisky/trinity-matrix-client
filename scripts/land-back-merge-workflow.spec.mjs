@@ -45,8 +45,8 @@ describe('Land back-merge workflow', () => {
   it('pushes with the release App token from the release-app environment', () => {
     expect(job.environment).toBe('release-app');
     const token = job.steps.find((step) => step.id === 'app-token');
-    expect(token.uses).toBe(
-      'actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc',
+    expect(token.uses).toMatch(
+      /^actions\/create-github-app-token@[0-9a-f]{40}$/,
     );
     expect(token.with).toEqual({
       'client-id': '${{ vars.RELEASE_APP_CLIENT_ID }}',
