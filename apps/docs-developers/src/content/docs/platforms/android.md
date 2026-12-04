@@ -52,7 +52,7 @@ never ends up on WASM with a native-marked account: it cannot install the app at
 
 The Android app runs end-to-end encryption on the native crypto crate (`native/crypto`), not on WASM; see [Native crypto](../native-crypto/#android). Every Android build, debug and release, cross-builds the crate's `libtrinity_crypto.so` for the ABIs of its build type in the Gradle task `buildNativeCrypto<Variant>`, which Gradle skips while the crate's sources are unchanged. It needs:
 
-- Rust 1.99.1, pinned by `native/crypto/rust-toolchain.toml` (CI uses the same version), with the Android targets: `rustup target add aarch64-linux-android x86_64-linux-android`;
+- Rust 1.100.1, pinned by `native/crypto/rust-toolchain.toml` (CI uses the same version), with the Android targets: `rustup target add aarch64-linux-android x86_64-linux-android`;
 - `cargo install cargo-ndk --locked --version 4.1.2`;
 - the NDK `28.2.13676358` (`sdkmanager "ndk;28.2.13676358"`), found through `ANDROID_NDK_HOME` or under `$ANDROID_HOME/ndk`.
 

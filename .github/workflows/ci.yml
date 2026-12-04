@@ -271,7 +271,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
-      RUSTUP_TOOLCHAIN: 1.99.1
+      RUSTUP_TOOLCHAIN: 1.100.1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
@@ -840,7 +840,7 @@ jobs:
     outputs:
       artifact: native-crypto-android-${{ github.run_id }}-${{ github.run_attempt }}
     env:
-      RUSTUP_TOOLCHAIN: 1.99.1
+      RUSTUP_TOOLCHAIN: 1.100.1
       CARGO_NDK_VERSION: 4.1.2
       ANDROID_NDK_VERSION: 28.2.13676358
     steps:
@@ -1319,7 +1319,7 @@ jobs:
     outputs:
       artifact: native-crypto-ios-${{ github.run_id }}-${{ github.run_attempt }}
     env:
-      RUSTUP_TOOLCHAIN: 1.99.1
+      RUSTUP_TOOLCHAIN: 1.100.1
       FRAMEWORK: native/crypto/dist/TrinityCryptoFFI.xcframework
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
