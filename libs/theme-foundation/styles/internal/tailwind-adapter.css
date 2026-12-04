@@ -250,7 +250,7 @@
   /*
    * Indeterminate progress sweep. HlmProgressIndicator toggles
    * `.animate-indeterminate` when BrnProgress has no value; this animation drives
-   * the fill (a running CSS animation overrides the indicator's inline transform).
+   * the fill, which Brain leaves at full width while there is no value.
    */
   --animate-indeterminate: trn-progress-indeterminate 1.2s ease-in-out infinite;
 }
