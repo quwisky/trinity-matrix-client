@@ -23,7 +23,7 @@ describe('wrapping key store', () => {
   it('gives back the key saved for an account, and nothing for another', async () => {
     await saveWrappingKey('@a:hs', first);
 
-    expect(await loadWrappingKey('@a:hs')).toBe(first);
+    expect(await loadWrappingKey('@a:hs')).toEqual(first);
     expect(await loadWrappingKey('@b:hs')).toBeUndefined();
   });
 
@@ -46,7 +46,7 @@ describe('wrapping key store', () => {
     );
 
     expect(outcome).toBe('refused');
-    expect(await loadWrappingKey('@a:hs')).toBe(first);
+    expect(await loadWrappingKey('@a:hs')).toEqual(first);
   });
 
   it('deletes one account’s key and leaves the others', async () => {
@@ -67,7 +67,7 @@ describe('wrapping key store', () => {
     idb.failNext('delete', new DOMException('Corrupt', 'UnknownError'));
     await expect(deleteWrappingKey('@a:hs')).rejects.toBeDefined();
 
-    expect(await loadWrappingKey('@a:hs')).toBe(first);
+    expect(await loadWrappingKey('@a:hs')).toEqual(first);
   });
 
   it('rejects when the browser refuses the database', async () => {

@@ -165,7 +165,11 @@ class FakeTransaction {
     });
     return {
       ...reads(null),
-      index: (name: string) => reads(store.indexes.get(name) ?? []),
+      index: (name: string) => {
+        const path = store.indexes.get(name);
+        if (!path) throw new DOMException(`No index ${name}`, 'NotFoundError');
+        return reads(path);
+      },
       get: (key: Key) =>
         this.request('get', () => store.rows.get(JSON.stringify(key))?.value),
       put: (value: unknown, key?: Key) =>
@@ -247,12 +251,12 @@ class FakeTransaction {
     for (const [store, rows] of this.snapshots) {
       store.rows = rows;
     }
+    this.error = error;
     const aborted = [...this.waiting];
     this.waiting.clear();
     for (const request of aborted) {
       this.fail(request, new DOMException('Aborted', 'AbortError'));
     }
-    this.error = error;
     this.onabort?.();
   }
 

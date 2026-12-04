@@ -164,8 +164,6 @@ describe('SidebarListWindow', () => {
     const first = line('room0');
     const second = line('room1');
     render(label, first, second);
-    const before = listWindow.bottomPad();
-
     observerOf(label.box).emit([resized(label.box, 20)]);
     // A label's height says nothing about the room rows still to render.
     expect(listWindow.bottomPad()).toBe((201 - keys().length) * ROW_PX);
@@ -174,7 +172,22 @@ describe('SidebarListWindow', () => {
       resized(first.box, 2 * ROW_PX),
       resized(second.box, 2 * ROW_PX),
     ]);
-    expect(listWindow.bottomPad()).toBeGreaterThan(before);
+    expect(listWindow.bottomPad()).toBe((201 - keys().length) * 2 * ROW_PX);
+  });
+
+  // Room ids carry a server part, and the estimate skips every key containing ':'.
+  it.fails('sizes unrendered lines from rows keyed by a full room id', () => {
+    const { listWindow, render, keys } = setup(
+      Array.from(
+        { length: 200 },
+        (_, i) => ({ kind: 'room', key: `!room${i}:hs` }) as SidebarItem,
+      ),
+    );
+    const first = line('!room0:hs');
+    render(first);
+
+    observerOf(first.box).emit([resized(first.box, 2 * ROW_PX)]);
+    expect(listWindow.bottomPad()).toBe((200 - keys().length) * 2 * ROW_PX);
   });
 
   it('keeps the visible lines still when a line above them grows', () => {
