@@ -1,10 +1,7 @@
 import { expect, test, type Page } from '../../../fixtures.mts';
 import { homeserverSession } from '../../../support/app.mts';
 import { openSettingsFromRooms } from '../../../support/journeys/navigation.mts';
-import {
-  formatAxeResults,
-  runAxe,
-} from '../../../components/storybook/catalog-accessibility.mts';
+import { formatAxeResults, runAxe } from '../../support/axe.mts';
 import {
   seedFormattedRoom,
   sendMessage,

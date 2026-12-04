@@ -3,7 +3,7 @@ import {
   AA_NORMAL_TEXT,
   measureLocatorContrast,
 } from '../../browser/support/contrast.mts';
-import { formatAxeResults, runAxe } from './catalog-accessibility.mts';
+import { formatAxeResults, runAxe } from '../../browser/support/axe.mts';
 import {
   DEFAULT_STORYBOOK_THEME_PREVIEW,
   STORYBOOK_THEME_PREVIEWS,
