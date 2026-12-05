@@ -1,18 +1,3 @@
-diff --git a/android/build.gradle b/android/build.gradle
-index c227d8bdce4ec14758db4063840ec75a3d766423..6bfb80c0eadab8c95e2397b267a70bf67ebdaf56 100644
---- a/android/build.gradle
-+++ b/android/build.gradle
-@@ -20,7 +20,9 @@ buildscript {
- }
- 
- apply plugin: 'com.android.library'
--apply plugin: 'org.jetbrains.kotlin.android'
-+if (project.extensions.findByName('kotlin') == null) {
-+    apply plugin: 'org.jetbrains.kotlin.android'
-+}
- 
- android {
-     namespace = "com.capacitorjs.plugins.privacyscreen"
 diff --git a/ios/Sources/PrivacyScreenPlugin/PrivacyScreenPlugin.swift b/ios/Sources/PrivacyScreenPlugin/PrivacyScreenPlugin.swift
 index 6656cfa641f63cd6d2342fd7171264d7c5f35e7b..e2f767cdf3ed117c2a32bc43fc27b3716c7dabe3 100644
 --- a/ios/Sources/PrivacyScreenPlugin/PrivacyScreenPlugin.swift

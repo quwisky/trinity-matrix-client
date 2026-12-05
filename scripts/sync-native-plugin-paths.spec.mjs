@@ -79,7 +79,11 @@ describe('native plugin paths', () => {
     const core = /\(@capacitor\/core@([^)]+)\)$/.exec(CAMERA)[1];
     const bumped = `9.9.9(@capacitor/core@${core})`;
     const root = fixture((lock) =>
-      lock.replaceAll(`version: ${CAMERA}`, `version: ${bumped}`),
+      // By package, not by version: other plugins can sit on the camera's version.
+      lock.replace(
+        /^( {6}'@capacitor\/camera':\n {8}specifier: .*\n {8}version: ).*$/m,
+        `$1${bumped}`,
+      ),
     );
     roots.push(root);
 
