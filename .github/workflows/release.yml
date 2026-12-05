@@ -76,7 +76,7 @@ jobs:
       # The script uses import.meta.main (Node 24+); the runner's default Node is older.
       - name: Set up Node
         if: ${{ startsWith(github.ref_name, 'release/') }}
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       - id: version
@@ -193,7 +193,7 @@ jobs:
           persist-credentials: false
       # The script uses import.meta.main (Node 24+); the runner's default Node is older.
       # Node only: the script needs no workspace dependencies, so skip the full setup.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       - name: Merge the release into main
@@ -417,7 +417,7 @@ jobs:
           persist-credentials: false
       # The setup action's pinned pnpm and Node, without its workspace install.
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       # electron-builder from the shell's lockfile; no package's install script runs.
@@ -615,7 +615,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       - name: Publish when complete
