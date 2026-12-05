@@ -151,7 +151,8 @@ either: a `release/**` push or backport pull request on another Playwright or El
 than `main` downloads them in full on every job, an accepted cost for keeping one copy of each
 entry. In `mobile-e2e` only shard 1 saves, so the two shards do not upload the same entry. The
 [cache cleanup workflow](../../.github/workflows/cache-cleanup.yml) deletes whatever is left
-under `refs/pull/<n>/merge` when a pull request closes. CodeQL saves its own caches: each
+under `refs/pull/<n>/merge` when a pull request closes; if it ends in `startup_failure`, check
+the Actions policy described under [Backports](#backports). CodeQL saves its own caches: each
 analysis of `main` adds a `codeql-overlay-base-database-*` entry per language (about 350 MB for
 JavaScript, 48 MB for Java) and never deletes the old ones. Left alone they filled the 10 GB
 limit and evicted the other entries, the iOS nightly's WebDriverAgent build among them, every
@@ -550,8 +551,8 @@ a blocked run ends in `startup_failure` with no jobs. The repository policy "All
 pull_request_target for cache cleanup and backport" (Settings → Actions → Policies) allows the
 event for `backport.yml` and `cache-cleanup.yml` only. It lives in GitHub settings, not in
 git: a new or renamed `pull_request_target` workflow needs its path added there. The event
-rule is an allowlist, so keep the policy scoped to those workflow paths; without the scope it
-would block every other event in the repository.
+rule is an allowlist, so keep the policy scoped to those workflow paths: an unscoped policy
+applies the allowlist to every workflow and blocks all their other events.
 
 ### Automatic publishing
 
