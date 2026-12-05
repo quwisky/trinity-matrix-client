@@ -20,6 +20,7 @@ import { AvatarComponent } from '@trinity/components/generic-content';
 import { MatrixHtmlDirective } from '../message-presentation/matrix-html.directive';
 import {
   MessageSwipeDirective,
+  SWIPE_BACK_EDGE_PX,
   SWIPE_DEAD_ZONE_PX,
   SWIPE_SLOP_PX,
   type SwipeDirection,
@@ -30,7 +31,10 @@ import {
   type MessageToolbarCaps,
 } from '../message-toolbar/message-toolbar.component';
 import { TrnTooltip } from '@trinity/components/generic-content';
+import { IdentityPresenceService } from '@trinity/data-access/identity';
+import { presenceLabel } from '@trinity/util/matrix';
 import {
+  TimelineAvatarPresencePreference,
   type MessageShield,
   type MessageView,
   type ThreadSummary,
@@ -106,6 +110,8 @@ export interface MessageRowCaps {
   isOwn?: boolean;
   /** Hide the hover toolbar + retry affordance (view-only thread panel). */
   readOnly: boolean;
+  /** Offer Edit on a failed message: its host can put it back into the composer. */
+  toComposer?: boolean;
 }
 
 /** The concrete message and press point a mobile action sheet must preserve. */
@@ -121,6 +127,10 @@ export type MessageRowAction =
   | MessageAction
   | { type: 'retry' }
   | { type: 'cancel' }
+  /** Discard a failed message and its text, once confirmed. */
+  | { type: 'discard' }
+  /** Put a failed message back into the composer to change it. */
+  | { type: 'to-composer' }
   | { type: 'jump'; id: string }
   /** Show this message's earlier versions; raised by the "(edited)" marker, which is part of the row, not `MessageAction`. */
   | { type: 'edit-history' }
@@ -134,7 +144,7 @@ const LONG_PRESS_MS = 500;
 /** How far the pointer may drift before the press is a scroll instead. Must equal the swipe's slop. */
 const LONG_PRESS_SLOP_PX = SWIPE_SLOP_PX;
 
-export { SWIPE_DEAD_ZONE_PX, type SwipeDirection };
+export { SWIPE_BACK_EDGE_PX, SWIPE_DEAD_ZONE_PX, type SwipeDirection };
 
 /** The semantic action a row resolved from its affordance when a swipe committed. */
 export type MessageSwipeAction = 'edit' | 'reply';
@@ -186,6 +196,8 @@ export class MessageRowComponent {
 
   private readonly host = inject(ElementRef<HTMLElement>);
   private readonly injector = inject(Injector);
+  private readonly presence = inject(IdentityPresenceService);
+  private readonly avatarPresence = inject(TimelineAvatarPresencePreference);
   /** The rooms page's Show more state; absent outside the rooms page. */
   private readonly expandedBodies = inject(ExpandedBodiesStore, {
     optional: true,
@@ -563,6 +575,19 @@ export class MessageRowComponent {
   }
 
   readonly row = input.required<MessageRow>();
+  /** The sender's dot on the group avatar; null when the setting is off or there's no status. */
+  protected readonly senderPresence = computed(() => {
+    if (!this.avatarPresence.enabled()) return null;
+    // One untracked peek per row, re-read on any presence change: no per-sender state is kept.
+    this.presence.revision();
+    const state = this.presence.peekDetails(this.row().senderId)?.state ?? null;
+    // The SDK seeds everyone as offline, so offline is indistinguishable from presence being off.
+    return state === 'offline' ? null : state;
+  });
+  protected readonly senderPresenceLabel = computed(() => {
+    const state = this.senderPresence();
+    return state ? presenceLabel(state) : null;
+  });
   /** Thread summary for this row's event (main timeline only), else null. */
   readonly threadSummary = input<ThreadSummary | null>(null);
   readonly threadContinues = input(false);
@@ -686,7 +711,9 @@ export class MessageRowComponent {
     const r = this.row();
     const text = (r.body ?? '').trim().replace(/\s+/g, ' ');
     const excerpt = text.length > 80 ? `${text.slice(0, 80)}…` : text;
-    const head = `${r.senderName}, ${this.fmt.dateTime(r.timestamp)}`;
+    const head = [r.senderName, this.fmt.dateTime(r.timestamp)]
+      .filter(Boolean)
+      .join(', ');
     return excerpt ? `${head}: ${excerpt}` : head;
   });
 
@@ -763,7 +790,7 @@ export class MessageRowComponent {
    * (`:focus-visible`): a mouse press focuses links too, and expanding then would move the content
    * (the list re-pins to the bottom) before the button is released, so the click would miss. The
    * list brings the focused control into view after correcting its scroll for the taller row
-   * (`MessageListComponent.revealFocusIn`, `ThreadViewComponent.revealFocusAfterExpand`).
+   * (`MessageListComponent.revealFocusIn`, in the timeline and the thread view alike).
    */
   expandBodyForFocus(event: FocusEvent): void {
     const target = event.target;

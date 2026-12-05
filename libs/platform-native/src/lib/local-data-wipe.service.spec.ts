@@ -1,15 +1,12 @@
 import { TestBed } from '@angular/core/testing';
 import { HostUserPresenceService } from '@trinity/runtime/host';
 import { MockProvider } from 'ng-mocks';
+import { type NativeCryptoHost, nativeCryptoHost } from './native-crypto';
 import { EMPTY, of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// In-memory @capacitor/preferences, hoisted so the vi.mock factory can see it. `calls`
-// records the phase order, which one test below asserts.
-const { prefs, calls } = vi.hoisted(() => ({
-  prefs: new Map<string, string>(),
-  calls: [] as string[],
-}));
+// In-memory @capacitor/preferences, hoisted so the vi.mock factory can see it.
+const { prefs } = vi.hoisted(() => ({ prefs: new Map<string, string>() }));
 vi.mock('@capacitor/preferences', () => ({
   Preferences: {
     get: async ({ key }: { key: string }) => ({
@@ -22,12 +19,21 @@ vi.mock('@capacitor/preferences', () => ({
       prefs.delete(key);
     },
     clear: async () => {
-      calls.push('preferences.clear');
       prefs.clear();
     },
+    keys: async () => ({ keys: [...prefs.keys()] }),
   },
 }));
 
+vi.mock('./native-crypto', () => ({ nativeCryptoHost: vi.fn() }));
+
+vi.mock('@capacitor/filesystem', () => ({
+  Filesystem: { rmdir: vi.fn(), stat: vi.fn() },
+  Directory: { Cache: 'CACHE' },
+}));
+
+import { Capacitor } from '@capacitor/core';
+import { Filesystem } from '@capacitor/filesystem';
 import { LocalDataWipeService } from './local-data-wipe.service';
 import { SecureStorageService } from './secure-storage.service';
 import type { AccountRecord } from './session-storage.service';
@@ -45,7 +51,6 @@ function fakeIdb(names?: string[]) {
   const factory = {
     deleteDatabase: (name: string) => {
       deleted.push(name);
-      calls.push(`idb.delete:${name}`);
       const request: Record<string, (() => void) | null> = {};
       queueMicrotask(() => request['onsuccess']?.());
       return request as unknown as IDBOpenDBRequest;
@@ -57,30 +62,61 @@ function fakeIdb(names?: string[]) {
   return { factory, deleted };
 }
 
-function setup(bulkSecureClear = false) {
+function setup(native?: NativeCryptoHost) {
+  vi.mocked(nativeCryptoHost).mockResolvedValue(native ?? null);
   TestBed.configureTestingModule({
-    providers: [
-      LocalDataWipeService,
-      MockProvider(SecureStorageService, {
-        clearAll: vi.fn(async () => {
-          calls.push('secure.clearAll');
-          return bulkSecureClear;
-        }),
-      }),
-    ],
+    providers: [LocalDataWipeService, MockProvider(SecureStorageService)],
   });
   return TestBed.inject(LocalDataWipeService);
 }
 
 describe('LocalDataWipeService', () => {
-  beforeEach(() => {
-    prefs.clear();
-    calls.length = 0;
-  });
+  beforeEach(() => prefs.clear());
 
   afterEach(() => vi.unstubAllGlobals());
 
-  describe('wipeIndexedDb', () => {
+  describe('beginIndexedDbWipe', () => {
+    it('deletes the whole native crypto tree and reports it as one attempt', async () => {
+      const { factory } = fakeIdb();
+      vi.stubGlobal('indexedDB', factory);
+      const wipeAll = vi.fn(async () => 'deleted' as const);
+      const native = { wipeAll } as unknown as NativeCryptoHost;
+
+      // No records: the retry path, which must still reach the native stores.
+      const report = await setup(native).beginIndexedDbWipe([]).settlement;
+
+      expect(wipeAll).toHaveBeenCalledTimes(1);
+      expect(report.failed).toEqual([]);
+    });
+
+    it.each([
+      ['fails', async () => 'failed' as const],
+      ['cannot be reached', async () => 'failed' as const],
+    ])(
+      'reports the native stores as failed when their deletion %s',
+      async (_case, wipeAll) => {
+        vi.stubGlobal('indexedDB', fakeIdb().factory);
+        const native = { wipeAll } as unknown as NativeCryptoHost;
+
+        const wipe = setup(native).beginIndexedDbWipe([ALICE]);
+
+        expect((await wipe.observation).failed).toEqual(['native-crypto']);
+        expect((await wipe.settlement).failed).toEqual(['native-crypto']);
+      },
+    );
+
+    it('reports a failed native deletion even without IndexedDB', async () => {
+      vi.stubGlobal('indexedDB', undefined);
+      const native = {
+        wipeAll: async () => 'failed' as const,
+      } as unknown as NativeCryptoHost;
+
+      const report = await setup(native).beginIndexedDbWipe([ALICE])
+        .observation;
+
+      expect(report.failed).toEqual(['native-crypto']);
+    });
+
     it('deletes the sync store under its REAL name, not the one the app passes', async () => {
       // matrix-js-sdk prepends `matrix-js-sdk:` to the dbName it is given, so deleting
       // `trinity-sync:@alice:hs` would silently delete nothing and the "cleared" claim
@@ -88,7 +124,7 @@ describe('LocalDataWipeService', () => {
       const { factory, deleted } = fakeIdb();
       vi.stubGlobal('indexedDB', factory);
 
-      await setup().wipeIndexedDb([ALICE]);
+      await setup().beginIndexedDbWipe([ALICE]).observation;
 
       expect(deleted).toContain('matrix-js-sdk:trinity-sync:@alice:hs');
       expect(deleted).not.toContain('trinity-sync:@alice:hs');
@@ -98,7 +134,7 @@ describe('LocalDataWipeService', () => {
       const { factory, deleted } = fakeIdb();
       vi.stubGlobal('indexedDB', factory);
 
-      await setup().wipeIndexedDb([ALICE]);
+      await setup().beginIndexedDbWipe([ALICE]).observation;
 
       expect(deleted).toContain(
         'trinity-crypto:@alice:hs:DEV1::matrix-sdk-crypto',
@@ -116,7 +152,7 @@ describe('LocalDataWipeService', () => {
       const { factory, deleted } = fakeIdb(); // no `databases` member
       vi.stubGlobal('indexedDB', factory);
 
-      const report = await setup().wipeIndexedDb([ALICE]);
+      const report = await setup().beginIndexedDbWipe([ALICE]).observation;
 
       expect(report.enumerated).toBe(false);
       expect(deleted).toContain('matrix-js-sdk:trinity-sync:@alice:hs');
@@ -126,18 +162,18 @@ describe('LocalDataWipeService', () => {
       const { factory, deleted } = fakeIdb(); // no `databases` member
       vi.stubGlobal('indexedDB', factory);
 
-      await setup().wipeIndexedDb([ALICE]);
+      await setup().beginIndexedDbWipe([ALICE]).observation;
 
       expect(deleted).toContain('trinity-crypto-store-keys');
     });
 
-    it('deletes the diagnostic log even where the browser cannot enumerate', async () => {
-      // The log holds identifiers of the accounts this reset removes. Firefox has no
+    it('deletes the retired diagnostic log even where the browser cannot enumerate', async () => {
+      // It may hold identifiers of the accounts this reset removes. Firefox has no
       // indexedDB.databases(), so only an explicit name reaches it there.
       const { factory, deleted } = fakeIdb(); // no `databases` member
       vi.stubGlobal('indexedDB', factory);
 
-      await setup().wipeIndexedDb([ALICE]);
+      await setup().beginIndexedDbWipe([ALICE]).observation;
 
       expect(deleted).toContain('trinity-diagnostic-log');
     });
@@ -146,7 +182,7 @@ describe('LocalDataWipeService', () => {
       const { factory, deleted } = fakeIdb(); // no `databases` member
       vi.stubGlobal('indexedDB', factory);
 
-      await setup().wipeIndexedDb([ALICE]);
+      await setup().beginIndexedDbWipe([ALICE]).observation;
 
       expect(deleted).toContain('trinity-mention-index');
     });
@@ -157,7 +193,7 @@ describe('LocalDataWipeService', () => {
       ]);
       vi.stubGlobal('indexedDB', factory);
 
-      const report = await setup().wipeIndexedDb([ALICE]);
+      const report = await setup().beginIndexedDbWipe([ALICE]).observation;
 
       expect(report.enumerated).toBe(true);
       expect(deleted).toContain('matrix-js-sdk:trinity-sync:@ghost:hs');
@@ -173,7 +209,7 @@ describe('LocalDataWipeService', () => {
       } as unknown as IDBFactory;
       vi.stubGlobal('indexedDB', factory);
 
-      const report = await setup().wipeIndexedDb([ALICE]);
+      const report = await setup().beginIndexedDbWipe([ALICE]).observation;
 
       expect(report.blocked).toContain('matrix-js-sdk:trinity-sync:@alice:hs');
     });
@@ -193,7 +229,7 @@ describe('LocalDataWipeService', () => {
       } as unknown as IDBFactory;
       vi.stubGlobal('indexedDB', factory);
 
-      const report = await setup().wipeIndexedDb([ALICE]);
+      const report = await setup().beginIndexedDbWipe([ALICE]).observation;
 
       expect(report.failed).toContain('matrix-js-sdk:trinity-sync:@alice:hs');
       expect(report.blocked).toEqual([]);
@@ -202,7 +238,9 @@ describe('LocalDataWipeService', () => {
     it('is a no-op off-browser rather than throwing', async () => {
       vi.stubGlobal('indexedDB', undefined);
 
-      await expect(setup().wipeIndexedDb([ALICE])).resolves.toEqual({
+      await expect(
+        setup().beginIndexedDbWipe([ALICE]).observation,
+      ).resolves.toEqual({
         blocked: [],
         failed: [],
         enumerated: false,
@@ -210,7 +248,7 @@ describe('LocalDataWipeService', () => {
     });
   });
 
-  describe('wipeKeyValueStores', () => {
+  describe('wipePreferences', () => {
     it('clears Preferences as a group rather than by key list', async () => {
       // The keys are not uniformly namespaced — trinity.*, matrix.*, oidc.*, sso.*, plus
       // unbounded per-issuer and per-user prefixes — so a list would be wrong the day it
@@ -222,46 +260,32 @@ describe('LocalDataWipeService', () => {
       prefs.set('sso.state', 'NONCE');
       prefs.set('trinity.spaces.order.overrides.@alice:hs', '[]');
 
-      await setup().wipeKeyValueStores();
+      await expect(setup().wipePreferences()).resolves.toBe(true);
 
       expect(prefs.size).toBe(0);
     });
 
-    it('sweeps secure storage before clearing Preferences', async () => {
-      // Order matters on web, where the secure backend's keys ARE Preferences entries
-      // under a `secure.` prefix: clearing the group first would leave the sweep with
-      // nothing to find, and silently turn a two-mechanism wipe into a one-mechanism one.
-      await setup(true).wipeKeyValueStores();
+    it('can leave the account registry, and only that, for an erase that still needs its names', async () => {
+      prefs.set('trinity.app-lock', 'on');
+      prefs.set('matrix.accounts', '{"accounts":[]}');
+      prefs.set('secure.matrix.accessToken:@alice:hs', 'leftover');
 
-      expect(calls).toEqual(['secure.clearAll', 'preferences.clear']);
+      await expect(setup().wipePreferences(true)).resolves.toBe(true);
+
+      expect([...prefs.keys()]).toEqual(['matrix.accounts']);
     });
 
-    it('asks the secure backend to sweep itself as well', async () => {
-      // Secondary to the caller's per-key removals, but the only thing that reaches a
-      // secret whose account is no longer in the registry.
-      const svc = setup(true);
-      const secure = TestBed.inject(SecureStorageService);
-
-      await svc.wipeKeyValueStores();
-
-      expect(secure.clearAll).toHaveBeenCalled();
-    });
-
-    it('reports secure-storage residue without skipping Preferences', async () => {
-      const svc = setup(true);
-      const secure = TestBed.inject(SecureStorageService);
-      vi.mocked(secure.clearAll).mockRejectedValueOnce(
-        new Error('keychain unavailable'),
+    it('reports a Preferences backend that rejects', async () => {
+      const { Preferences } = await import('@capacitor/preferences');
+      vi.spyOn(Preferences, 'clear').mockRejectedValueOnce(
+        new Error('storage disabled'),
       );
 
-      await expect(svc.wipeKeyValueStores()).resolves.toEqual({
-        secureStorage: false,
-        preferences: true,
-        webStorage: true,
-      });
-      expect(calls).toContain('preferences.clear');
+      await expect(setup().wipePreferences()).resolves.toBe(false);
     });
+  });
 
+  describe('wipeWebStorage', () => {
     it('clears raw web storage unconditionally, with no platform branch', async () => {
       // There is deliberately no `isNativePlatform()` check left to flip: the OIDC callback
       // re-seeds the sign-in state into sessionStorage ON NATIVE, so a branch that skipped
@@ -273,23 +297,26 @@ describe('LocalDataWipeService', () => {
       vi.stubGlobal('localStorage', local);
       vi.stubGlobal('sessionStorage', session);
 
-      await setup().wipeKeyValueStores();
+      await expect(setup().wipeWebStorage()).resolves.toBe(true);
 
       expect(session.clear).toHaveBeenCalled();
       expect(local.clear).toHaveBeenCalled();
     });
 
-    it('reports a Preferences backend that rejects without aborting later scopes', async () => {
-      const { Preferences } = await import('@capacitor/preferences');
-      vi.spyOn(Preferences, 'clear').mockRejectedValueOnce(
-        new Error('storage disabled'),
-      );
+    it('can leave the account registry, and only that, in local storage', async () => {
+      // Where the registry is held back, Preferences is this local storage.
+      localStorage.setItem('CapacitorStorage.matrix.accounts', '{}');
+      localStorage.setItem('CapacitorStorage.trinity.app-lock', 'on');
+      localStorage.setItem('unprefixed', 'x');
+      sessionStorage.setItem('oidc.codeVerifier', 'SECRET');
 
-      await expect(setup().wipeKeyValueStores()).resolves.toEqual({
-        secureStorage: true,
-        preferences: false,
-        webStorage: true,
-      });
+      await expect(setup().wipeWebStorage(true)).resolves.toBe(true);
+
+      expect(Object.keys(localStorage)).toEqual([
+        'CapacitorStorage.matrix.accounts',
+      ]);
+      expect(sessionStorage.length).toBe(0);
+      localStorage.clear();
     });
 
     it('reports a context where touching web storage throws', async () => {
@@ -300,11 +327,7 @@ describe('LocalDataWipeService', () => {
         },
       });
 
-      await expect(setup().wipeKeyValueStores()).resolves.toEqual({
-        secureStorage: true,
-        preferences: true,
-        webStorage: false,
-      });
+      await expect(setup().wipeWebStorage()).resolves.toBe(false);
     });
   });
 
@@ -324,6 +347,17 @@ describe('LocalDataWipeService', () => {
       });
       return TestBed.inject(LocalDataWipeService);
     }
+
+    it('asks the secure backend to sweep itself', async () => {
+      // Secondary to the caller's per-key removals, but the only thing that reaches a
+      // secret whose account is no longer in the registry.
+      const clearAll = vi.fn(async () => true);
+      const clearPin = () => of({ kind: 'completed' as const });
+
+      await withPresence(clearPin, clearAll).wipeSecureStorage();
+
+      expect(clearAll).toHaveBeenCalledOnce();
+    });
 
     it('clears the Trinity PIN with the other secrets', async () => {
       const clearPin = vi.fn(() => of({ kind: 'completed' as const }));
@@ -384,7 +418,49 @@ describe('LocalDataWipeService', () => {
     });
   });
 
-  describe('wipeServiceWorker', () => {
+  describe('wipeSharedFiles', () => {
+    // The real FileSaveService on a native host: only the Filesystem plugin is faked.
+    beforeEach(() => {
+      vi.spyOn(Capacitor, 'isNativePlatform').mockReturnValue(true);
+      vi.spyOn(Capacitor, 'isPluginAvailable').mockReturnValue(true);
+      vi.mocked(Filesystem.rmdir).mockReset().mockResolvedValue();
+      vi.mocked(Filesystem.stat)
+        .mockReset()
+        .mockRejectedValue(new Error('missing'));
+    });
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it('deletes the decrypted attachments left for the share sheet', async () => {
+      await expect(setup().wipeSharedFiles()).resolves.toBe(true);
+      expect(Filesystem.rmdir).toHaveBeenCalledExactlyOnceWith({
+        path: 'trinity-shared',
+        directory: 'CACHE',
+        recursive: true,
+      });
+    });
+
+    it('counts a folder that never existed as deleted', async () => {
+      vi.mocked(Filesystem.rmdir).mockRejectedValue(
+        new Error('Folder does not exist.'),
+      );
+
+      await expect(setup().wipeSharedFiles()).resolves.toBe(true);
+    });
+
+    it('reports the attachments still on disk when the delete fails', async () => {
+      vi.mocked(Filesystem.rmdir).mockRejectedValue(
+        new Error('Unable to delete directory'),
+      );
+      vi.mocked(Filesystem.stat).mockResolvedValue({
+        type: 'directory',
+      } as never);
+
+      await expect(setup().wipeSharedFiles()).resolves.toBe(false);
+    });
+  });
+
+  describe('wipeCacheStorage and wipeServiceWorkerRegistrations', () => {
     it('deletes every cache and unregisters every worker', async () => {
       const del = vi.fn(async () => true);
       vi.stubGlobal('caches', {
@@ -395,8 +471,10 @@ describe('LocalDataWipeService', () => {
       vi.stubGlobal('navigator', {
         serviceWorker: { getRegistrations: async () => [{ unregister }] },
       });
+      const svc = setup();
 
-      await setup().wipeServiceWorker();
+      await expect(svc.wipeCacheStorage()).resolves.toBe(true);
+      await expect(svc.wipeServiceWorkerRegistrations()).resolves.toBe(true);
 
       expect(del).toHaveBeenCalledWith('ngsw:a');
       expect(del).toHaveBeenCalledWith('other');
@@ -406,11 +484,10 @@ describe('LocalDataWipeService', () => {
     it('is a no-op where neither API exists (native, Electron, older browsers)', async () => {
       vi.stubGlobal('caches', undefined);
       vi.stubGlobal('navigator', {});
+      const svc = setup();
 
-      await expect(setup().wipeServiceWorker()).resolves.toEqual({
-        cacheStorage: true,
-        registrations: true,
-      });
+      await expect(svc.wipeCacheStorage()).resolves.toBe(true);
+      await expect(svc.wipeServiceWorkerRegistrations()).resolves.toBe(true);
     });
 
     it('reports a caches API that rejects', async () => {
@@ -420,11 +497,10 @@ describe('LocalDataWipeService', () => {
         },
       });
       vi.stubGlobal('navigator', {});
+      const svc = setup();
 
-      await expect(setup().wipeServiceWorker()).resolves.toEqual({
-        cacheStorage: false,
-        registrations: true,
-      });
+      await expect(svc.wipeCacheStorage()).resolves.toBe(false);
+      await expect(svc.wipeServiceWorkerRegistrations()).resolves.toBe(true);
     });
   });
 });

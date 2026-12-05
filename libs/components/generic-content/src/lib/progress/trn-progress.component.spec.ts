@@ -38,6 +38,18 @@ describe('TrnProgressComponent', () => {
     ).not.toBeNull();
   });
 
+  it('fills the indicator to the value once, by width alone', async () => {
+    const { container } = await render(HostComponent);
+    const indicator = container.querySelector<HTMLElement>(
+      '[data-slot="progress-indicator"]',
+    );
+
+    // Brain sets the width; a second offset or a growing flex item would misreport 42%.
+    expect(indicator?.style.width).toBe('42%');
+    expect(indicator?.style.transform).toBe('');
+    expect(indicator?.classList.contains('flex-1')).toBe(false);
+  });
+
   it('treats null as indeterminate, which is what an upload with no total needs', async () => {
     const { container, fixture } = await render(HostComponent);
     fixture.componentInstance.value.set(null);

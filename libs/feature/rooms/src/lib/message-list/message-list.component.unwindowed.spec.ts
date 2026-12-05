@@ -24,6 +24,8 @@ import {
 } from '../testing/conversation-timeline.stub';
 import { setScrollGeometry } from '../testing/scroll-geometry.stub';
 import { messageView } from '../testing/message-view.fixture';
+import { provideRoomMessageListCommands } from './message-list-commands';
+import { compileMessageListBeforeTests } from '../testing/test-bed';
 
 type ListOptions = NonNullable<
   Parameters<typeof render<MessageListComponent>>[1]
@@ -104,6 +106,8 @@ const afterDivider = (el: Element | null | undefined): Element | null => {
 };
 
 describe('MessageListComponent with windowing off', () => {
+  compileMessageListBeforeTests();
+
   afterEach(() => vi.unstubAllGlobals());
 
   beforeEach(() => {
@@ -112,8 +116,14 @@ describe('MessageListComponent with windowing off', () => {
       useValue: {
         compose,
         messages: new ConversationMessagesStub(compose),
-        timeline: { rawEvent: vi.fn(() => ({ type: 'm.room.message' })) },
+        timeline: {
+          rawEvent: vi.fn(() => ({ type: 'm.room.message' })),
+          roomVia: vi.fn(() => ['hs']),
+        },
       },
+    });
+    TestBed.configureTestingModule({
+      providers: [provideRoomMessageListCommands()],
     });
   });
 
@@ -1098,6 +1108,80 @@ describe('MessageListComponent with windowing off', () => {
       expect(deleted).toEqual(['$2']);
     });
 
+    it('discards an unsent message only when the confirm dialog is accepted, saying its text goes', async () => {
+      const cmp = await make();
+      const confirm = TestBed.inject(TrnAlertService).confirm$;
+      const cancelled: string[] = [];
+      cmp.cancelSend.subscribe((id) => cancelled.push(id));
+
+      vi.mocked(confirm).mockReturnValueOnce(of(false));
+      cmp.onRowAction(row('$1'), { type: 'discard' });
+      expect(cancelled).toEqual([]);
+      expect(vi.mocked(confirm).mock.lastCall?.[0].message).toMatch(
+        /text will be lost/,
+      );
+
+      vi.mocked(confirm).mockReturnValueOnce(of(true));
+      cmp.onRowAction(row('$2'), { type: 'discard' });
+      expect(cancelled).toEqual(['$2']);
+    });
+
+    it('says an unsent attachment will be removed, not that text will be lost', async () => {
+      const cmp = await make();
+      const confirm = TestBed.inject(TrnAlertService).confirm$;
+      vi.mocked(confirm).mockReturnValueOnce(of(false));
+
+      cmp.onRowAction({ ...row('$1'), kind: 'image' }, { type: 'discard' });
+
+      const copy = vi.mocked(confirm).mock.lastCall?.[0].message;
+      expect(copy).toBe('This message was never sent and will be removed.');
+    });
+
+    it('offers Edit only on a failed text message of your own', async () => {
+      const { fixture } = await renderUnwindowed({
+        providers: [MockProvider(TrnAlertService)],
+      });
+      fixture.componentRef.setInput('canEditUnsent', true);
+      const cmp = fixture.componentInstance;
+      const editable = (kind: MessageView['kind']): boolean | undefined => {
+        const failed = {
+          ...row('$1'),
+          kind,
+          status: 'failed' as const,
+          isOwn: true,
+        };
+        fixture.componentRef.setInput('messages', [failed]);
+        return cmp.rowCaps(failed).toComposer;
+      };
+
+      expect(editable('text')).toBe(true);
+      expect(editable('emote')).toBe(true);
+      for (const kind of [
+        'image',
+        'video',
+        'audio',
+        'file',
+        'sticker',
+      ] as const) {
+        expect(editable(kind)).toBe(false);
+      }
+    });
+
+    it('hands an unsent message back to the composer, and moves focus there', async () => {
+      const { fixture } = await renderUnwindowed({
+        providers: [MockProvider(TrnAlertService)],
+      });
+      const cmp = fixture.componentInstance;
+      const focus = vi.spyOn(composerOf(fixture), 'focus');
+      const edited: string[] = [];
+      cmp.editUnsent.subscribe((id) => edited.push(id));
+
+      cmp.onRowAction(row('$1'), { type: 'to-composer' });
+
+      expect(edited).toEqual(['$1']);
+      expect(focus).toHaveBeenCalledOnce();
+    });
+
     it('copies a message body to the clipboard', async () => {
       const cmp = await make();
       const writeText = vi.fn();
@@ -1470,7 +1554,7 @@ describe('MessageListComponent with windowing off', () => {
     });
     const cmp = fixture.componentInstance;
     const sent: string[] = [];
-    cmp.send.subscribe((e) => sent.push(e.body));
+    cmp.sendCaption.subscribe((e) => sent.push(e.body));
     cmp.startEdit({
       ...msg('$1', '@a:hs', 'Alice', 1000),
       showHeader: true,

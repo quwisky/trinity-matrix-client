@@ -449,6 +449,7 @@ describe('RoomHeaderComponent actions and search field', () => {
 
 describe('RoomHeaderComponent for a linked room the client does not hold yet', () => {
   const roomActions = [
+    'start-call',
     'search-messages',
     'open-threads',
     'open-pinned',
@@ -497,5 +498,135 @@ describe('RoomHeaderComponent back arrow', () => {
     expect(document.querySelector('[role="tooltip"]')?.textContent).toContain(
       'Back to inbox',
     );
+  });
+});
+
+describe('RoomHeaderComponent call menu', () => {
+  it('is one ghost icon button named "Start call"', async () => {
+    const { byId } = await build();
+    const button = byId('start-call') as HTMLButtonElement;
+    expect(button.tagName).toBe('BUTTON');
+    expect(button.getAttribute('aria-label')).toBe('Start call');
+    expect(button.getAttribute('presentation')).toBe('ghost');
+    expect(button.querySelector('trn-icon')?.getAttribute('name')).toBe(
+      'phone',
+    );
+  });
+
+  it.each([
+    ['start-voice-call', 'Voice call', false],
+    ['start-video-call', 'Video call', true],
+  ] as const)(
+    'opens a menu whose %s item, "%s", asks for a call',
+    async (id, label, video) => {
+      const { byId, actions } = await build();
+      byId('start-call')?.click();
+      const item = document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+      expect(item?.textContent?.trim()).toBe(label);
+      item?.click();
+      expect(actions).toEqual([{ type: 'call', video }]);
+    },
+  );
+
+  it('offers to join an ongoing call, with the count in its label', async () => {
+    const { byId } = await build({ callParticipants: 2 });
+    const button = byId('start-call') as HTMLButtonElement;
+    expect(button.getAttribute('aria-label')).toBe('Join call · 2');
+    expect(button.querySelector('trn-icon')?.getAttribute('data-variant')).toBe(
+      'accent',
+    );
+    button.click();
+    expect(
+      document.querySelector('[data-testid="start-voice-call"]')?.textContent,
+    ).toContain('Join with voice');
+    expect(
+      document.querySelector('[data-testid="start-video-call"]')?.textContent,
+    ).toContain('Join with video');
+  });
+
+  it('is disabled with a reason when the server has no calls', async () => {
+    const { byId, actions } = await build({
+      callAvailable: false,
+      room: { ...ROOM, memberCount: 3 },
+    });
+    const button = byId('start-call') as HTMLButtonElement;
+    button.click();
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(
+      document.querySelector('[data-testid="start-voice-call"]'),
+    ).toBeNull();
+    expect(actions).toEqual([]);
+  });
+
+  it('gives the reason as its tooltip when the server has no calls', async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const { byId } = await build({
+      callAvailable: false,
+      room: { ...ROOM, memberCount: 3 },
+    });
+    const hover = new Event('pointerenter');
+    Object.defineProperty(hover, 'pointerType', { value: 'mouse' });
+
+    byId('start-call')?.dispatchEvent(hover);
+    await vi.advanceTimersByTimeAsync(500);
+
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toContain(
+      "Your server isn't set up for calls",
+    );
+  });
+
+  it('offers compatible calls in a two-member room', async () => {
+    const { byId } = await build();
+    byId('start-call')?.click();
+    const menu = document.body.textContent;
+    expect(menu).toContain('Compatible call');
+    expect(menu).toContain('For people on apps without group calls');
+    const group = document
+      .querySelector('[data-testid="start-legacy-voice-call"]')
+      ?.closest('[role="group"]');
+    expect(group?.getAttribute('aria-label')).toMatch(/^Compatible call/);
+    expect(
+      document.querySelector('[data-testid="start-legacy-voice-call"]'),
+    ).not.toBeNull();
+    expect(
+      document.querySelector('[data-testid="start-legacy-video-call"]'),
+    ).not.toBeNull();
+  });
+
+  it('hides compatible calls in a group room', async () => {
+    const { byId } = await build({ room: { ...ROOM, memberCount: 3 } });
+    byId('start-call')?.click();
+    expect(document.body.textContent).not.toContain('Compatible call');
+    expect(
+      document.querySelector('[data-testid="start-legacy-voice-call"]'),
+    ).toBeNull();
+  });
+
+  it('keeps compatible calls usable without an RTC service', async () => {
+    const { byId, actions } = await build({ callAvailable: false });
+    const button = byId('start-call') as HTMLButtonElement;
+    expect(button.getAttribute('aria-disabled')).not.toBe('true');
+    button.click();
+    const rtcVoice = document.querySelector<HTMLElement>(
+      '[data-testid="start-voice-call"]',
+    );
+    // Focusable, so keyboard and screen-reader users can still reach the reason.
+    expect(rtcVoice?.getAttribute('aria-disabled')).toBe('true');
+    expect(rtcVoice?.hasAttribute('disabled')).toBe(false);
+    rtcVoice?.click();
+    (
+      document.querySelector(
+        '[data-testid="start-legacy-voice-call"]',
+      ) as HTMLElement
+    ).click();
+    expect(actions).toEqual([{ type: 'call', video: false, legacy: true }]);
+  });
+
+  it("hides the call button while in this room's call", async () => {
+    const { byId } = await build({ inCall: true });
+    expect(byId('start-call')).toBeNull();
   });
 });

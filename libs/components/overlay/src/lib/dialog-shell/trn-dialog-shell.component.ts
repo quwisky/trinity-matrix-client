@@ -6,6 +6,7 @@ import {
   contentChild,
   inject,
   input,
+  output,
   signal,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
@@ -16,7 +17,8 @@ import {
 } from '@trinity/components/controls';
 import { TrnIconComponent } from '@trinity/components/foundations';
 import { Subject } from 'rxjs';
-import { TrnDialogRef, dialogTitleId } from '../dialog/trn-dialog-ref';
+import { dialogTitleId } from '../dialog/dialog-title-id';
+import { TrnDialogRef } from '../dialog/trn-dialog-ref';
 import { TrnInsetGroup, TrnInsetRow } from '../inset-group/trn-inset-group';
 import { TrnSheetFrameComponent } from '../sheet-frame/trn-sheet-frame.component';
 import { TrnOverlaySurfaceDirective } from '../surface/trn-overlay-surface.directive';
@@ -128,6 +130,10 @@ export class TrnDialogShellComponent {
    * `dismissGuard` like Escape does.
    */
   readonly closed = outputFromObservable(this.closeRequests);
+  /** Names a Back button that leads the header, as in settings; it shows only when set. */
+  readonly backLabel = input<string | null>(null);
+  /** Back was pressed; the host swaps the content back. */
+  readonly backRequested = output<void>();
 
   /** A hidden `trnDialogDismiss` hands its `data-autofocus` mark to the Cancel block. */
   autofocusCancel(): void {

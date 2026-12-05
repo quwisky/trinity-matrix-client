@@ -11,6 +11,8 @@ import {
   SecureStorageService,
   SessionStorageService,
   type AccountRecord,
+  type IndexedDbWipeAttempt,
+  type WipeReport,
 } from '@trinity/platform-native';
 import {
   ACCOUNT_LIFECYCLE_PORT,
@@ -33,30 +35,25 @@ export const activeIntent = {
   accountRecord: 'upsert',
 } satisfies AccountEstablishmentIntent;
 
+/** An IndexedDB wipe that has already settled with `report`. */
+export function indexedDbWipe(
+  report: WipeReport = { blocked: [], failed: [], enumerated: true },
+): IndexedDbWipeAttempt {
+  const settlement = Promise.resolve(report);
+  return { observation: settlement, settlement };
+}
+
 export function setup(activeAccountId: string | null = '@old:hs') {
   const active = signal(activeAccountId);
   const softLoggedOut = signal<readonly string[]>([]);
+  const accountIds = signal<readonly string[]>([]);
   const reauthTargets = signal<readonly string[]>([]);
-  const wipeIndexedDb = vi.fn((_records: readonly never[]) =>
-    Promise.resolve({ blocked: [], failed: [], enumerated: true }),
-  );
   const wipeAdapter = {
-    wipeIndexedDb,
-    beginIndexedDbWipe: vi.fn((records: readonly never[]) => {
-      const settlement = wipeIndexedDb(records);
-      return { observation: settlement, settlement };
-    }),
-    wipeKeyValueStores: vi.fn(() =>
-      Promise.resolve({
-        secureStorage: true,
-        preferences: true,
-        webStorage: true,
-      }),
-    ),
-    wipeServiceWorker: vi.fn(() =>
-      Promise.resolve({ cacheStorage: true, registrations: true }),
-    ),
+    beginIndexedDbWipe: vi.fn(() => indexedDbWipe()),
     wipeSecureStorage: vi.fn(() => Promise.resolve(true)),
+    keychainAwaitingHost: vi.fn(() => Promise.resolve(false)),
+    secretsRemovedByNameOnly: vi.fn(() => Promise.resolve(false)),
+    wipeSharedFiles: vi.fn(() => Promise.resolve(true)),
     wipePreferences: vi.fn(() => Promise.resolve(true)),
     wipeWebStorage: vi.fn(() => Promise.resolve(true)),
     wipeCacheStorage: vi.fn(() => Promise.resolve(true)),
@@ -64,11 +61,10 @@ export function setup(activeAccountId: string | null = '@old:hs') {
   };
   const lifecycle: AccountLifecyclePort = {
     forgetPushHandoff: vi.fn(() => of(void 0)),
+    forgetOtherPushHandoffs: vi.fn(() => of(void 0)),
     registerNotifications: vi.fn(() => of(void 0)),
     unregisterNotifications: vi.fn(() => of(void 0)),
     revokeProviderSession: vi.fn(() => of(void 0)),
-    stopDiagnosticLog: vi.fn(() => of(void 0)),
-    resumeDiagnosticLog: vi.fn(() => of(void 0)),
     forgetMentionHistory: vi.fn(() => of(void 0)),
     hasMentionHistory: vi.fn(() => of(false)),
     stopMentionIndex: vi.fn(() => of(void 0)),
@@ -81,6 +77,7 @@ export function setup(activeAccountId: string | null = '@old:hs') {
       MatrixAccountRuntimeAdapter,
       MockProvider(MatrixClientService, {
         activeUserId: active.asReadonly(),
+        accountIds: accountIds.asReadonly(),
         softLoggedOut: softLoggedOut.asReadonly(),
         reauthTargets: reauthTargets.asReadonly(),
         clientFor: vi.fn(() => ({}) as never),
@@ -113,6 +110,7 @@ export function setup(activeAccountId: string | null = '@old:hs') {
     consent: TestBed.inject(UNPROTECTED_STORAGE_CONSENT),
     lifecycle,
     active,
+    accountIds,
     softLoggedOut,
     reauthTargets,
   };

@@ -1,7 +1,9 @@
 import {
   DestroyRef,
   type ElementRef,
+  Injector,
   type Signal,
+  afterNextRender,
   afterRenderEffect,
   computed,
   effect,
@@ -13,8 +15,7 @@ import type { PendingInvite } from '@trinity/data-access/room-library';
 import {
   buildPrefixSums,
   computeWindow,
-  scrollCompensation,
-  type HeightChange,
+  indexAtOffset,
   type WindowResult,
 } from '../../message-list/virtual-window';
 import type { SidebarItem } from './sidebar-room-list.component';
@@ -24,6 +25,15 @@ const SMALL_LIST_ITEMS = 80;
 
 /** Rendered beyond the viewport on each side, so a fast scroll does not show blanks. */
 const OVERSCAN_PX = 400;
+
+/** Whether the browser keeps the content at the fold in place when content above it resizes. */
+function hasNativeScrollAnchoring(): boolean {
+  return (
+    typeof CSS !== 'undefined' &&
+    typeof CSS.supports === 'function' &&
+    CSS.supports('overflow-anchor', 'auto')
+  );
+}
 
 /** A room row's height before any has been measured: a two-line row at default density. */
 const ESTIMATED_ROW_PX = 52;
@@ -35,6 +45,7 @@ const ESTIMATED_ROW_PX = 52;
  */
 export class SidebarListWindow {
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
 
   // Windowing state. `scrollTop` and `viewportH` come from the scroller; `regionTop` is where the
   // windowed lines start inside it (below the invites); `measured` keeps each rendered line's real
@@ -55,11 +66,13 @@ export class SidebarListWindow {
     let sum = 0;
     let count = 0;
     for (const [key, height] of this.measured) {
-      if (key.includes(':')) continue; // labels and dividers are not room rows
+      // Labels and dividers are not room rows. Room ids contain ':' too, so match the prefix.
+      if (/^(category|divider):/.test(key)) continue;
       sum += height;
       count++;
     }
-    return count ? sum / count : ESTIMATED_ROW_PX;
+    // Whole pixels, so a fraction of a pixel between two rows does not move the list.
+    return count ? Math.round(sum / count) : ESTIMATED_ROW_PX;
   });
 
   private readonly prefix = computed(() => {
@@ -190,40 +203,46 @@ export class SidebarListWindow {
     }
   }
 
-  /** Record real heights, keeping the visible lines still when one above them changes. */
+  /** Record real heights, keeping the line at the top of the viewport where it is. */
   private onItemsResized(entries: readonly ResizeObserverEntry[]): void {
     const el = this.scroller();
     const prefix = untracked(this.prefix);
-    const ids = untracked(this.ids);
-    const estimate = untracked(this.estimate);
-    const changes: HeightChange[] = [];
+    let changed = false;
     for (const entry of entries) {
       const key = this.observed.get(entry.target);
       if (key === undefined) continue;
       const height =
         entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height;
-      const prior = this.measured.get(key);
-      if (height <= 0 || height === prior) continue;
+      if (height <= 0 || height === this.measured.get(key)) continue;
       this.measured.set(key, height);
-      const index = ids.indexOf(key);
-      if (index >= 0) {
-        changes.push({ index, prior: prior ?? estimate, next: height });
-      }
+      changed = true;
     }
-    if (!changes.length) return;
-    if (el) {
-      const top = el.scrollTop;
-      const delta = scrollCompensation(
-        changes,
-        prefix,
-        top,
-        untracked(this.regionTop),
-      );
-      if (delta !== 0) {
-        el.scrollTop = Math.max(0, top + delta);
-        this.scrollTop.set(el.scrollTop);
-      }
-    }
+    if (!changed) return;
     this.heightVersion.update((v) => v + 1);
+    if (!el) return;
+    // A measurement moves the estimate, and with it every unmeasured line above the fold, so
+    // anchor on the line at the fold rather than adding up the lines that changed.
+    const regionTop = untracked(this.regionTop);
+    const from = untracked(this.scrollTop);
+    const y = from - regionTop;
+    if (y <= 0) return;
+    const anchor = indexAtOffset(prefix, y);
+    const to = regionTop + untracked(this.prefix)[anchor] + y - prefix[anchor];
+    if (to === from) return;
+    // Keep the same lines rendered while the pads take their new height. A browser with scroll
+    // anchoring then holds the line at the fold by itself, and its scroll event brings the real
+    // position back; writing it here as well would move the list twice.
+    this.scrollTop.set(to);
+    if (hasNativeScrollAnchoring()) return;
+    // After the render: before it the scroller is its old height and clamps a position near the end.
+    afterNextRender(
+      () => {
+        if (this.destroyRef.destroyed || untracked(this.scroller) !== el)
+          return;
+        el.scrollTop = untracked(this.scrollTop);
+        this.scrollTop.set(el.scrollTop);
+      },
+      { injector: this.injector },
+    );
   }
 }

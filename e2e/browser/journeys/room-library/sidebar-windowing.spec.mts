@@ -64,6 +64,63 @@ test.describe('Room sidebar windowing', () => {
     await filter.fill('');
     expect(await rows.count()).toBeLessThan(MAX_RENDERED);
 
+    // Jumping to the middle leaves the rows above unmeasured. Rows changing height there (a
+    // density change) re-estimate all of them; the row at the top of the viewport stays where
+    // it was, give or take its own change in height.
+    await scroller.evaluate((el) => (el.scrollTop = el.scrollHeight / 2));
+    const topRow = async () =>
+      scroller.evaluate((el) => {
+        const edge = el.getBoundingClientRect().top;
+        for (const row of el.querySelectorAll('.channel')) {
+          const top = row.getBoundingClientRect().top - edge;
+          if (top >= 0) {
+            return {
+              name: row.querySelector('.channel__name')?.textContent?.trim(),
+              top,
+              height: row.getBoundingClientRect().height,
+            };
+          }
+        }
+        return null;
+      });
+    // Two equal reads in a row: the list has stopped correcting its position.
+    const settled = async () => {
+      let last = -1;
+      await expect
+        .poll(async () => {
+          const now = await scroller.evaluate((el) => el.scrollTop);
+          const same = now === last;
+          last = now;
+          return same;
+        })
+        .toBe(true);
+    };
+    await expect.poll(async () => (await topRow())?.name).toBeTruthy();
+    await settled();
+    const before = await topRow();
+    await page.evaluate(() =>
+      document.documentElement.setAttribute('data-density', 'compact'),
+    );
+    await expect
+      .poll(async () => (await topRow())?.height)
+      .toBeLessThan(before?.height ?? 0);
+    await settled();
+    const row = scroller.locator('.channel', { hasText: before?.name });
+    await expect(row).toHaveCount(1);
+    const edge = (await scroller.boundingBox())?.y ?? 0;
+    const top = ((await row.boundingBox())?.y ?? Infinity) - edge;
+    expect(Math.abs(top - (before?.top ?? 0))).toBeLessThan(
+      before?.height ?? 0,
+    );
+    await page.evaluate(() =>
+      document.documentElement.removeAttribute('data-density'),
+    );
+    await expect
+      .poll(async () => (await topRow())?.height)
+      .toBe(before?.height);
+    await settled();
+    await scroller.evaluate((el) => (el.scrollTop = 0));
+
     // Scrolling through the list reaches every room, in steps smaller than the window.
     const seen = new Set<string>();
     for (let step = 0; step < 200; step++) {

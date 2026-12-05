@@ -21,6 +21,7 @@
 		C0FFEE00000000000000B007 /* NotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE00000000000000B002 /* NotificationService.swift */; };
 		C0FFEE00000000000000B008 /* NotificationService.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C0FFEE00000000000000B001 /* NotificationService.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		C0FFEE00000000000000B014 /* TrinityPush in Frameworks */ = {isa = PBXBuildFile; productRef = C0FFEE00000000000000B013 /* TrinityPush */; };
+		C0FFEE00000000000000B01C /* TrinityCryptoHost in Frameworks */ = {isa = PBXBuildFile; productRef = C0FFEE00000000000000B01B /* TrinityCryptoHost */; };
 		C0FFEE00000000000000B017 /* FirebaseMessaging in Frameworks */ = {isa = PBXBuildFile; productRef = C0FFEE00000000000000B016 /* FirebaseMessaging */; };
 		C0FFEE00000000000000B01A /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = C0FFEE00000000000000B019 /* FirebaseCore */; };
 /* End PBXBuildFile section */
@@ -86,6 +87,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				C0FFEE00000000000000B014 /* TrinityPush in Frameworks */,
+				C0FFEE00000000000000B01C /* TrinityCryptoHost in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -183,6 +185,7 @@
 			name = NotificationService;
 			packageProductDependencies = (
 				C0FFEE00000000000000B013 /* TrinityPush */,
+				C0FFEE00000000000000B01B /* TrinityCryptoHost */,
 			);
 			productName = NotificationService;
 			productReference = C0FFEE00000000000000B001 /* NotificationService.appex */;
@@ -220,6 +223,7 @@
 			packageReferences = (
 				D4C12C0A2AAA248700AAC8A2 /* XCLocalSwiftPackageReference "CapApp-SPM" */,
 				C0FFEE00000000000000A003 /* XCLocalSwiftPackageReference "../../libs/native/capacitor-push/ios/TrinityPush" */,
+				C0FFEE00000000000000A004 /* XCLocalSwiftPackageReference "../../libs/native/capacitor-crypto" */,
 				C0FFEE00000000000000B015 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
 			);
 			productRefGroup = 504EC3051FED79650016851F /* Products */;
@@ -573,6 +577,10 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = "../../libs/native/capacitor-push/ios/TrinityPush";
 		};
+		C0FFEE00000000000000A004 /* XCLocalSwiftPackageReference "../../libs/native/capacitor-crypto" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = "../../libs/native/capacitor-crypto";
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCRemoteSwiftPackageReference section */
@@ -596,6 +604,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = C0FFEE00000000000000A003 /* XCLocalSwiftPackageReference "../../libs/native/capacitor-push/ios/TrinityPush" */;
 			productName = TrinityPush;
+		};
+		C0FFEE00000000000000B01B /* TrinityCryptoHost */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C0FFEE00000000000000A004 /* XCLocalSwiftPackageReference "../../libs/native/capacitor-crypto" */;
+			productName = TrinityCryptoHost;
 		};
 		C0FFEE00000000000000B016 /* FirebaseMessaging */ = {
 			isa = XCSwiftPackageProductDependency;

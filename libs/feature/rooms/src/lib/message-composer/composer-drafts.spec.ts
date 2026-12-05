@@ -12,6 +12,7 @@ function setup(
 ) {
   const inputs = {
     roomId: signal<string | null>(initial.roomId ?? null),
+    accountId: signal<string | null>(null),
     editing: signal(false),
     editTargetId: signal<string | null>(null),
     draft: signal(''),
@@ -21,7 +22,7 @@ function setup(
   const saved = new Map<string, string>(initial.stored ? [initial.stored] : []);
   const calls: string[] = [];
   const emitted: string[] = [];
-  TestBed.runInInjectionContext(
+  const drafts = TestBed.runInInjectionContext(
     () =>
       new ComposerDrafts({
         ...inputs,
@@ -38,7 +39,7 @@ function setup(
       }),
   );
   TestBed.tick();
-  return { ...inputs, text, saved, calls, emitted };
+  return { ...inputs, drafts, text, saved, calls, emitted };
 }
 
 describe('ComposerDrafts', () => {
@@ -60,6 +61,16 @@ describe('ComposerDrafts', () => {
     expect(s.saved.get('!a')).toBe('typed in A');
     expect(s.text()).toBe('draft B');
     expect(s.calls).toContain('leave:!a');
+  });
+
+  it('treats the same room under another account as a room change', () => {
+    const s = setup({ roomId: '!a' });
+    s.calls.length = 0;
+
+    s.accountId.set('@b:hs');
+    TestBed.tick();
+
+    expect(s.calls).toEqual(['leave:!a']);
   });
 
   it('leaves the text alone on a room switch while editing', () => {
@@ -95,6 +106,39 @@ describe('ComposerDrafts', () => {
     expect(s.text()).toBe('body B');
   });
 
+  it('returns to the kept edit, not the original body, after leaving the room and coming back', () => {
+    // The Conversation keeps an edit and its draft per room. Like its compose proxy, the
+    // managed draft and `editing` follow whichever room is focused.
+    const s = setup({ roomId: '!a' });
+    s.composeDraft.set('original');
+    s.draft.set('original');
+    s.editTargetId.set('$m');
+    s.editing.set(true);
+    TestBed.tick();
+    expect(s.text()).toBe('original');
+    s.text.set('half-edited');
+    TestBed.tick();
+    expect(s.emitted.at(-1)).toBe('half-edited');
+
+    s.roomId.set('!b');
+    s.editing.set(false);
+    s.editTargetId.set(null);
+    s.draft.set('');
+    s.composeDraft.set('');
+    TestBed.tick();
+    s.emitted.length = 0;
+
+    s.roomId.set('!a');
+    s.composeDraft.set('half-edited');
+    s.draft.set('original');
+    s.editTargetId.set('$m');
+    s.editing.set(true);
+    TestBed.tick();
+
+    expect(s.text()).toBe('half-edited');
+    expect(s.emitted).not.toContain('original');
+  });
+
   it('restores the compose draft when the edit ends, without saving the edit body', () => {
     const s = setup({ roomId: '!a' });
     s.text.set('compose');
@@ -125,5 +169,18 @@ describe('ComposerDrafts', () => {
     s.composeDraft.set('external');
     TestBed.tick();
     expect(s.text()).toBe('external');
+  });
+
+  it('reports nothing into the next account when it switches in the task of a send', () => {
+    const s = setup({ roomId: '!a' });
+    s.composeDraft.set('managed');
+    TestBed.tick();
+    s.emitted.length = 0;
+
+    s.text.set('typed for @a');
+    s.accountId.set('@b:hs');
+    s.drafts.reportNow();
+
+    expect(s.emitted).toEqual([]);
   });
 });

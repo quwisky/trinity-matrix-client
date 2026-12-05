@@ -51,6 +51,30 @@
       (retry)="appearance.retry('mode')"
     />
   }
+  <trn-settings-row
+    [label]="appearance.axes.trueBlack.editor.label"
+    [description]="trueBlackDescription()"
+    for="true-black-switch"
+    data-testid="true-black"
+  >
+    <trn-switch
+      inputId="true-black-switch"
+      aria-describedby="true-black-switch-description"
+      [checked]="appearance.axes.trueBlack.value()"
+      [disabled]="
+        appearance.hydrationBusy() || appearance.status.trueBlack.busy()
+      "
+      (checkedChange)="appearance.update('trueBlack', $event)"
+    />
+  </trn-settings-row>
+  @if (appearance.status.trueBlack.failed()) {
+    <trn-save-failure
+      class="justify-end py-2"
+      data-testid="true-black-failure"
+      retryTestId="true-black-retry"
+      (retry)="appearance.retry('trueBlack')"
+    />
+  }
   <trn-appearance-preference-field [field]="themeField" />
 </trn-settings-group>
 
@@ -143,7 +167,7 @@
 
 <trn-settings-group
   title="Timeline"
-  description="Reduce membership and profile churn in busy or bridged rooms without changing unread counts."
+  description="Choose what the timeline shows. Hiding activity lines does not change unread counts."
 >
   <trn-settings-row
     label="Show joins and leaves"
@@ -182,6 +206,7 @@
       (checkedChange)="systemLines.setShowRoomChanges($event)"
     />
   </trn-settings-row>
+  <trn-preference-catalog-section section="timeline" />
 </trn-settings-group>
 
 <trn-message-gestures-block />

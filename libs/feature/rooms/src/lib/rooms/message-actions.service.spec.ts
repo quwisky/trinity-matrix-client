@@ -10,9 +10,7 @@ import {
 import { type MediaTransferEvent } from '@trinity/data-access/media';
 import { TrnToastService } from '@trinity/components/overlay';
 import { MockProvider } from 'ng-mocks';
-import { EMPTY, Observable, Subject, of, throwError } from 'rxjs';
-import { DraftStoreService } from '@trinity/platform-native';
-import { conversationDraftKey } from '@trinity/data-access/timeline';
+import { Observable, Subject, finalize, of, throwError } from 'rxjs';
 import {
   afterEach,
   beforeEach,
@@ -28,6 +26,7 @@ import { MessageActionsService } from './message-actions.service';
 import { RoomShellStore } from './room-shell-store';
 import { RoomSurfaceLifecycle } from './room-surface-lifecycle';
 import { ShellStatusService } from './shell-status.service';
+import { JumpToDateService } from '../jump-to-date/jump-to-date.service';
 import { ConversationTimelineStub } from '../testing/conversation-timeline.stub';
 import type { Mention } from '@trinity/util/matrix';
 import {
@@ -77,6 +76,9 @@ describe('MessageActionsService', () => {
   const cancel = vi.fn<() => Observable<ConversationMessageOutcome>>(() =>
     applied('cancel'),
   );
+  const toComposer = vi.fn<() => Observable<ConversationMessageOutcome>>(() =>
+    applied('cancel'),
+  );
   const isPinned = vi.fn(() => false);
   const pin = vi.fn(() =>
     of({ kind: 'applied' as const, operation: 'pin' as const }),
@@ -88,11 +90,14 @@ describe('MessageActionsService', () => {
   const endPoll = vi.fn(() => of(undefined));
   const sendSticker = vi.fn(() => of(undefined));
   const loadOlder = vi.fn(() => of(undefined));
+  const loadEvent = vi.fn<() => Observable<boolean>>(() => of(true));
+  const jumpToDate = vi.fn<() => Observable<{ kind: 'too-far' }>>(() =>
+    of({ kind: 'too-far' }),
+  );
   const setTyping = vi.fn();
   const setDraft = vi.fn();
   const draft = signal('');
   const cancelIntent = vi.fn();
-  const beginReply = vi.fn();
   const timelineMessages = signal<
     { id: string; body: string; status: 'failed' | null; isOwn: boolean }[]
   >([]);
@@ -104,22 +109,27 @@ describe('MessageActionsService', () => {
   });
   const toastShow = vi.fn();
   const mediaSend = vi.fn<() => Observable<MediaTransferEvent>>();
+  const sendMessage = vi.fn<
+    (
+      body: string,
+      mentions?: Mention[],
+    ) => Observable<ConversationTextSendOutcome>
+  >(() => of({ kind: 'sent', eventId: '$caption' }));
   const compose = {
     setDraft,
     draft,
     submit: submitText,
+    sendMessage,
     setTyping,
     intent,
     cancelIntent,
   };
   const key = { accountId: '@me:hs', roomId: '!r:hs' };
-  const holdWaiting = vi.fn();
-  const releaseWaiting = vi.fn();
   const conversation = {
     key,
     media: { send: mediaSend },
     compose,
-    messages: { redact, toggleReaction, retry, cancel, beginReply },
+    messages: { redact, toggleReaction, retry, cancel, toComposer },
     timeline: { messages: timelineMessages },
   };
   // The runtime's `focused()` follows the room the person is in; tests move it to another room.
@@ -133,6 +143,8 @@ describe('MessageActionsService', () => {
       provide: ConversationTimelineStub,
       useValue: {
         loadOlder,
+        loadEvent,
+        jumpToDate,
         setTyping,
         messages: timelineMessages,
         openRoomId: null,
@@ -158,9 +170,11 @@ describe('MessageActionsService', () => {
                 m?: Mention[],
               ) => ReturnType<typeof submitText>
             )(mentions),
+          sendMessage: (body: string, mentions?: Mention[]) =>
+            currentCompose().sendMessage(body, mentions),
           setTyping: (typing: boolean) => currentCompose().setTyping(typing),
         },
-        messages: { redact, toggleReaction, retry, cancel },
+        messages: { redact, toggleReaction, retry, cancel, toComposer },
         pins: { isPinned, pin, unpin },
       }),
     },
@@ -170,10 +184,10 @@ describe('MessageActionsService', () => {
       sendSticker,
     }),
     MockProvider(RoomLibraryService),
-    MockProvider(DraftStoreService, { holdWaiting, releaseWaiting }),
     MockProvider(TrnToastService, { show: toastShow }),
     MockProvider(AccountRoutingService),
     MockProvider(MemberActionsService),
+    MockProvider(JumpToDateService, { pick$: () => of(1_000) }),
   ];
 
   function build(): {
@@ -237,6 +251,7 @@ describe('MessageActionsService', () => {
     setDraft.mockReset();
     cancelIntent.mockReset();
     retry.mockReset().mockImplementation(() => applied('retry'));
+    toComposer.mockReset().mockImplementation(() => applied('cancel'));
     roomEncrypted = false;
     focusedConversation = conversation;
     draft.set('');
@@ -262,6 +277,99 @@ describe('MessageActionsService', () => {
       actions.onSend({ body: 'x', mentions: [] });
 
       expect(toastShow).not.toHaveBeenCalled();
+    });
+
+    describe('a batch caption, written before its upload', () => {
+      afterEach(() => {
+        intent.set({ kind: 'message' });
+        draft.set('');
+      });
+
+      it('goes out as a new message, not as the edit started since', () => {
+        const { actions } = build();
+        intent.set({ kind: 'edit', eventId: '$old' });
+
+        actions.onSendCaption({ body: 'holiday', mentions: [] });
+
+        expect(sendMessage).toHaveBeenCalledExactlyOnceWith('holiday', []);
+        expect(submitText).not.toHaveBeenCalled();
+        expect(setDraft).not.toHaveBeenCalled();
+      });
+
+      it('leaves text typed since in the draft', () => {
+        const { actions } = build();
+        draft.set('next message');
+
+        actions.onSendCaption({ body: 'holiday', mentions: [] });
+
+        expect(sendMessage).toHaveBeenCalledExactlyOnceWith('holiday', []);
+        expect(submitText).not.toHaveBeenCalled();
+        expect(setDraft).not.toHaveBeenCalled();
+      });
+
+      it('goes to the room its files went to when another room is focused as the upload settles', () => {
+        const { actions } = build();
+        const upload = new Subject<MediaTransferEvent>();
+        mediaSend.mockReturnValueOnce(upload);
+        const other = { ...conversation, compose: { sendMessage: vi.fn() } };
+
+        actions.onSendMedia({
+          items: [
+            { id: 'a', file: new File(['x'], 'a.png'), media: {} as never },
+          ],
+          caption: 'holiday',
+          // The composer sends the caption from here, before it has rendered the new room.
+          onOutcomes: () =>
+            actions.onSendCaption({ body: 'holiday', mentions: [] }),
+        });
+        focusedConversation = other;
+        upload.next({ kind: 'sent', eventId: '$a' });
+        upload.complete();
+
+        expect(other.compose.sendMessage).not.toHaveBeenCalled();
+        expect(sendMessage).toHaveBeenCalledExactlyOnceWith('holiday', []);
+      });
+
+      it('says so when the caption could not be sent', () => {
+        const { actions } = build();
+        sendMessage.mockReturnValueOnce(
+          of({ kind: 'rejected', failure: 'send-rejected', retryable: true }),
+        );
+
+        actions.onSendCaption({ body: 'holiday', mentions: [] });
+
+        expect(toastShow).toHaveBeenCalledExactlyOnceWith(
+          'Could not send the caption.',
+          expect.objectContaining({ variant: 'danger' }),
+        );
+      });
+
+      it('says so when sending the caption errors', () => {
+        const { actions } = build();
+        sendMessage.mockReturnValueOnce(throwError(() => new Error('defect')));
+
+        actions.onSendCaption({ body: 'holiday', mentions: [] });
+
+        expect(toastShow).toHaveBeenCalledExactlyOnceWith(
+          'Could not send the caption.',
+          expect.objectContaining({ variant: 'danger' }),
+        );
+      });
+
+      it('stays quiet when the caption was kept as the draft of a room left behind', () => {
+        const { actions } = build();
+        sendMessage.mockReturnValueOnce(
+          of({
+            kind: 'rejected',
+            failure: 'conversation-unavailable',
+            retryable: false,
+          }),
+        );
+
+        actions.onSendCaption({ body: 'holiday', mentions: [] });
+
+        expect(toastShow).not.toHaveBeenCalled();
+      });
     });
 
     describe('editing', () => {
@@ -459,337 +567,73 @@ describe('MessageActionsService', () => {
     });
   });
 
-  describe('retrying a failed send', () => {
-    // A failed send puts its text (and a reply target) back in the composer and leaves the row
-    // offering Retry, so the same words sit in two places and sending both posts them twice.
-    const failedRow = (id: string, body = 'echo body differs') =>
-      ({ id, body, status: 'failed', isOwn: true }) as const;
-
-    /**
-     * Send `text` and have the runtime reject it. `restored` is what the runtime leaves in the
-     * box (it skips restoring over text typed meanwhile); `echo` is the failed row it leaves.
-     */
-    function failSend(
-      actions: MessageActionsService,
-      text: string,
-      {
-        restored = text,
-        echo = failedRow('$1'),
-      }: { restored?: string; echo?: ReturnType<typeof failedRow> | null } = {},
-    ): void {
-      submitText.mockImplementationOnce(() => {
-        draft.set(restored);
-        if (echo) timelineMessages.update((rows) => [...rows, echo]);
-        return of({
-          kind: 'rejected',
-          failure: 'send-rejected',
-          retryable: true,
-        } satisfies ConversationTextSendOutcome);
-      });
-      actions.onSend({ body: text, mentions: [] });
-      setDraft.mockClear();
-    }
-
-    const rejectedRetry = of({
-      kind: 'rejected',
-      operation: 'retry',
-      failure: 'not-allowed',
-      retryable: true,
-    } satisfies ConversationMessageOutcome);
-
-    it('clears the box on the Retry tap, before the retry settles, for any kind of text', () => {
+  describe('a failed message', () => {
+    // Its text lives in its own row, kept by its id, never in the box: Retry and Delete act on
+    // the row alone.
+    it('is resent by its id on Retry, leaving the box and an edit in progress alone', () => {
       const { actions } = build();
-      failSend(actions, '/me waves **hard**');
-      retry.mockReturnValueOnce(new Subject<ConversationMessageOutcome>());
-
-      actions.onRetry('$1');
-
-      expect(setDraft).toHaveBeenCalledWith('');
-    });
-
-    it('leaves the box alone when the person has edited the restored text', () => {
-      const { actions } = build();
-      failSend(actions, 'hello');
-      draft.set('hello there');
-
-      actions.onRetry('$1');
-
-      expect(retry).toHaveBeenCalledWith('$1');
-      expect(setDraft).not.toHaveBeenCalled();
-    });
-
-    it('keeps text typed while the send was in flight, which the runtime did not overwrite', () => {
-      const { actions } = build();
-      failSend(actions, 'hello', { restored: 'next message' });
-
-      actions.onRetry('$1');
-
-      expect(setDraft).not.toHaveBeenCalled();
-      expect(draft()).toBe('next message');
-    });
-
-    it('puts the text back when the retry fails again with a typed rejection', () => {
-      const { actions } = build();
-      failSend(actions, 'hello');
-      setDraft.mockImplementation((text: string) => draft.set(text));
-      retry.mockReturnValueOnce(rejectedRetry);
-
-      actions.onRetry('$1');
-
-      expect(draft()).toBe('hello');
-    });
-
-    it('puts the text back when the retry throws', () => {
-      const { actions } = build();
-      failSend(actions, 'hello');
-      setDraft.mockImplementation((text: string) => draft.set(text));
-      retry.mockReturnValueOnce(throwError(() => new Error('nope')));
-
-      actions.onRetry('$1');
-
-      expect(draft()).toBe('hello');
-    });
-
-    it('does not clear again on a second Retry, even if the same text is typed back', () => {
-      const { actions } = build();
-      failSend(actions, 'hello');
-      actions.onRetry('$1');
-      draft.set('hello');
-      setDraft.mockClear();
-
-      actions.onRetry('$1');
-
-      expect(setDraft).not.toHaveBeenCalled();
-    });
-
-    it('cancels the reply the failed send restored, and brings it back if the retry fails', () => {
-      const { actions } = build();
-      setDraft.mockImplementation((text: string) => draft.set(text));
-      intent.set({ kind: 'reply', eventId: '$parent' });
-      failSend(actions, 'hello');
-      retry.mockReturnValueOnce(rejectedRetry);
-      cancelIntent.mockImplementationOnce(() =>
-        intent.set({ kind: 'message' }),
-      );
-
-      actions.onRetry('$1');
-
-      expect(cancelIntent).toHaveBeenCalledTimes(1);
-      expect(beginReply).toHaveBeenCalledWith('$parent');
-    });
-
-    it('does not bring the reply back when the retry goes out', () => {
-      const { actions } = build();
-      intent.set({ kind: 'reply', eventId: '$parent' });
-      failSend(actions, 'hello');
-
-      actions.onRetry('$1');
-
-      expect(beginReply).not.toHaveBeenCalled();
-    });
-
-    it('never touches an edit in progress', () => {
-      const { actions } = build();
-      failSend(actions, 'hello');
       intent.set({ kind: 'edit', eventId: '$other' });
-      draft.set('hello');
+      draft.set('edit body');
 
-      actions.onRetry('$1');
+      actions.onRetry('~!r:hs:txn-1');
 
+      expect(retry).toHaveBeenCalledExactlyOnceWith('~!r:hs:txn-1');
       expect(setDraft).not.toHaveBeenCalled();
       expect(cancelIntent).not.toHaveBeenCalled();
+      expect(submitText).not.toHaveBeenCalled();
     });
 
-    it('does not pair a rejection that left no echo with an older failed row', () => {
+    it('goes back to the composer on Edit, through the runtime, which owns the draft', () => {
       const { actions } = build();
-      timelineMessages.set([failedRow('$old', 'older failure')]);
-      failSend(actions, 'unsent text', { echo: null });
 
-      actions.onRetry('$old');
+      actions.onEditUnsent('~!r:hs:txn-1');
 
-      expect(setDraft).not.toHaveBeenCalled();
-      expect(draft()).toBe('unsent text');
-    });
-
-    it('does not record a failed edit', () => {
-      const { actions } = build();
-      timelineMessages.set([failedRow('$old', 'older failure')]);
-      intent.set({ kind: 'edit', eventId: '$mine' });
-      failSend(actions, 'edited text', { echo: null });
-
-      actions.onRetry('$old');
-
+      expect(toComposer).toHaveBeenCalledExactlyOnceWith('~!r:hs:txn-1');
       expect(setDraft).not.toHaveBeenCalled();
     });
 
-    it('acts on the failed message\u2019s own room when the person has moved on', () => {
+    it('says so when it cannot take a message back to the composer', () => {
       const { actions } = build();
-      failSend(actions, 'hello');
-      const subject = new Subject<ConversationMessageOutcome>();
-      retry.mockReturnValueOnce(subject);
-      setDraft.mockImplementation((text: string) => draft.set(text));
-      actions.onRetry('$1');
-      expect(draft()).toBe('');
-
-      // The runtime now follows another room, whose box holds identical text.
-      const otherSetDraft = vi.fn();
-      focusedConversation = {
-        ...conversation,
-        compose: {
-          ...compose,
-          setDraft: otherSetDraft,
-          draft: signal('hello'),
-        },
-      };
-      subject.error(new Error('nope'));
-
-      expect(draft()).toBe('hello');
-      expect(otherSetDraft).not.toHaveBeenCalled();
-    });
-
-    it('brings the reply back only when the text came back with it', () => {
-      const { actions } = build();
-      setDraft.mockImplementation((text: string) => draft.set(text));
-      intent.set({ kind: 'reply', eventId: '$parent' });
-      failSend(actions, 'hello');
-      const subject = new Subject<ConversationMessageOutcome>();
-      retry.mockReturnValueOnce(subject);
-      cancelIntent.mockImplementationOnce(() =>
-        intent.set({ kind: 'message' }),
+      toComposer.mockReturnValueOnce(
+        of({
+          kind: 'rejected',
+          operation: 'cancel',
+          failure: 'message-unavailable',
+          retryable: false,
+        }),
       );
-      actions.onRetry('$1');
-      // The person starts a new message while the retry hangs, then it fails.
-      draft.set('new text');
 
-      subject.next({
-        kind: 'rejected',
-        operation: 'retry',
-        failure: 'not-allowed',
-        retryable: true,
-      });
+      actions.onEditUnsent('~!r:hs:txn-1');
 
-      expect(beginReply).not.toHaveBeenCalled();
-      expect(draft()).toBe('new text');
+      expect(toastShow).toHaveBeenCalled();
     });
 
-    it('keeps the text in the saved drafts until the retry goes out', () => {
+    it('asks to finish or cancel an edit in progress first', () => {
       const { actions } = build();
-      failSend(actions, 'hello');
-      const subject = new Subject<ConversationMessageOutcome>();
-      retry.mockReturnValueOnce(subject);
+      toComposer.mockReturnValueOnce(
+        of({
+          kind: 'rejected',
+          operation: 'cancel',
+          failure: 'edit-in-progress',
+          retryable: false,
+        }),
+      );
 
-      actions.onRetry('$1');
+      actions.onEditUnsent('~!r:hs:txn-1');
 
-      const draftKey = conversationDraftKey(key);
-      expect(holdWaiting).toHaveBeenCalledWith(draftKey, '$1', 'hello');
-      expect(releaseWaiting).not.toHaveBeenCalled();
-
-      subject.next({ kind: 'applied', operation: 'retry' });
-      subject.complete();
-
-      expect(releaseWaiting).toHaveBeenCalledWith(draftKey, '$1');
-    });
-
-    it('lets go of the held text when the retry fails and the text returns to the box', () => {
-      const { actions } = build();
-      setDraft.mockImplementation((text: string) => draft.set(text));
-      failSend(actions, 'hello');
-      retry.mockReturnValueOnce(throwError(() => new Error('nope')));
-
-      actions.onRetry('$1');
-
-      expect(releaseWaiting).toHaveBeenCalledWith(
-        conversationDraftKey(key),
-        '$1',
+      expect(toastShow).toHaveBeenCalledWith(
+        'Finish or cancel your edit first.',
+        expect.anything(),
       );
     });
 
-    it('lets go of the held text however the retry ends', () => {
-      const refusal = {
-        kind: 'rejected',
-        operation: 'retry',
-        failure: 'not-allowed',
-        retryable: true,
-      } satisfies ConversationMessageOutcome;
-      const endings: [string, () => Observable<ConversationMessageOutcome>][] =
-        [
-          ['applied', () => of({ kind: 'applied', operation: 'retry' })],
-          ['refused', () => of(refusal)],
-          ['thrown', () => throwError(() => new Error('nope'))],
-          ['completed empty', () => EMPTY],
-        ];
-      for (const [, ending] of endings) {
-        releaseWaiting.mockClear();
-        timelineMessages.set([]);
-        draft.set('');
-        const { actions } = build();
-        failSend(actions, 'hello');
-        retry.mockReturnValueOnce(ending());
-
-        actions.onRetry('$1');
-
-        expect(releaseWaiting).toHaveBeenCalledTimes(1);
-        expect(releaseWaiting).toHaveBeenCalledWith(
-          conversationDraftKey(key),
-          '$1',
-        );
-        TestBed.resetTestingModule();
-      }
-    });
-
-    it('lets go of the held text when the page goes away mid-retry', () => {
-      const { actions, destroy } = build();
-      failSend(actions, 'hello');
-      retry.mockReturnValueOnce(new Subject<ConversationMessageOutcome>());
-      actions.onRetry('$1');
-      expect(releaseWaiting).not.toHaveBeenCalled();
-
-      destroy();
-
-      expect(releaseWaiting).toHaveBeenCalledWith(
-        conversationDraftKey(key),
-        '$1',
-      );
-    });
-
-    it('puts the text back when a retry completes without an answer', () => {
+    it('is removed on Delete without touching the box', () => {
       const { actions } = build();
-      failSend(actions, 'hello');
-      setDraft.mockImplementation((text: string) => draft.set(text));
-      retry.mockReturnValueOnce(EMPTY);
+      draft.set('typed since');
 
-      actions.onRetry('$1');
+      actions.onDelete('~!r:hs:txn-1');
 
-      expect(draft()).toBe('hello');
-    });
-
-    it('takes no hold, and frees none, for a second Retry that cleared nothing', () => {
-      const { actions } = build();
-      failSend(actions, 'hello');
-      setDraft.mockImplementation((text: string) => draft.set(text));
-      const first = new Subject<ConversationMessageOutcome>();
-      retry.mockReturnValueOnce(first);
-      actions.onRetry('$1');
-      expect(holdWaiting).toHaveBeenCalledTimes(1);
-      // The box is empty now, so a second tap clears nothing; it ends before the first.
-      retry.mockReturnValueOnce(of({ kind: 'applied', operation: 'retry' }));
-
-      actions.onRetry('$1');
-
-      expect(holdWaiting).toHaveBeenCalledTimes(1);
-      expect(releaseWaiting).not.toHaveBeenCalled();
-      first.next({ kind: 'applied', operation: 'retry' });
-      first.complete();
-      expect(releaseWaiting).toHaveBeenCalledTimes(1);
-    });
-
-    it('does not touch the box when a failed message is deleted, and forgets it', () => {
-      const { actions } = build();
-      failSend(actions, 'hello');
-
-      actions.onDelete('$1');
-      actions.onRetry('$1');
-
+      expect(redact).toHaveBeenCalledExactlyOnceWith('~!r:hs:txn-1');
       expect(setDraft).not.toHaveBeenCalled();
     });
   });
@@ -811,6 +655,19 @@ describe('MessageActionsService', () => {
       });
     });
 
+    it('opens a search hit in its thread, at the reply', () => {
+      const { actions, openRoom, surfaces } = build();
+      openRoom('!r:hs');
+
+      actions.onSearchHitInThread({ rootEventId: '$root', eventId: '$reply' });
+
+      expect(surfaces.renderedSurface()).toEqual({
+        kind: 'thread',
+        rootEventId: '$root',
+        revealEventId: '$reply',
+      });
+    });
+
     it('does nothing when no room is open', () => {
       const { actions, surfaces } = build();
 
@@ -827,6 +684,76 @@ describe('MessageActionsService', () => {
       actions.loadOlder();
 
       expect(loadOlder).toHaveBeenCalled();
+    });
+  });
+
+  describe('jumping to a message or a date', () => {
+    function pending<T>() {
+      const outcome = new Subject<T>();
+      let stopped = false;
+      return {
+        source: outcome.pipe(finalize(() => (stopped = true))),
+        outcome,
+        stopped: () => stopped,
+      };
+    }
+
+    it('shows nothing in the room switched to and stops paging the one left', () => {
+      const { actions, openRoom } = build();
+      openRoom('!r:hs');
+      TestBed.tick();
+      const event = pending<boolean>();
+      const date = pending<{ kind: 'too-far' }>();
+      loadEvent.mockReturnValueOnce(event.source);
+      jumpToDate.mockReturnValueOnce(date.source);
+
+      actions.onPanelJump('$pinned');
+      actions.jumpToDate();
+      openRoom('!other:hs');
+      TestBed.tick();
+      event.outcome.next(false);
+      date.outcome.next({ kind: 'too-far' });
+
+      expect(event.stopped()).toBe(true);
+      expect(date.stopped()).toBe(true);
+      expect(toastShow).not.toHaveBeenCalled();
+    });
+
+    it('shows nothing for an outcome that lands before the room switch is seen', () => {
+      const { actions, openRoom } = build();
+      openRoom('!r:hs');
+      TestBed.tick();
+      const event = new Subject<boolean>();
+      const date = new Subject<{ kind: 'too-far' }>();
+      loadEvent.mockReturnValueOnce(event);
+      jumpToDate.mockReturnValueOnce(date);
+
+      actions.onPanelJump('$pinned');
+      actions.jumpToDate();
+      openRoom('!other:hs');
+      event.next(false);
+      date.error(new Error('offline'));
+
+      expect(toastShow).not.toHaveBeenCalled();
+    });
+
+    it('reports a jump that fails in the room still open', () => {
+      const { actions, openRoom } = build();
+      openRoom('!r:hs');
+      TestBed.tick();
+      loadEvent.mockReturnValueOnce(of(false));
+
+      actions.onPanelJump('$pinned');
+      actions.jumpToDate();
+
+      expect(toastShow).toHaveBeenCalledWith(
+        'Could not load that message.',
+        expect.anything(),
+      );
+      expect(toastShow).toHaveBeenCalledWith(
+        expect.stringContaining('further back'),
+        expect.anything(),
+      );
     });
   });
 

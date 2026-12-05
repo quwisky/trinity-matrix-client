@@ -54,6 +54,23 @@ async function setDisplayName(
   );
 }
 
+/** Report a user online, so the list's presence grouping does not hang on whether the
+ * homeserver happened to record any activity for them. The no-presence "Members" path is
+ * covered by the member-list component spec. */
+async function setOnline(
+  request: APIRequestContext,
+  hs: string,
+  actor: ApiUser,
+): Promise<void> {
+  const res = await request.put(
+    `${hs}/_matrix/client/v3/presence/${encodeURIComponent(actor.userId)}/status`,
+    { headers: actor.headers, data: { presence: 'online' } },
+  );
+  if (!res.ok()) {
+    throw new Error(await describeFailure('set presence', res));
+  }
+}
+
 /** Merge one user's power level into a room's `m.room.power_levels` (preserving the
  * rest of the content), as the admin. Drives the live-promotion re-partition. */
 async function setPowerLevel(
@@ -68,24 +85,28 @@ async function setPowerLevel(
   const current = await request
     .get(url, { headers: actor.headers })
     .then((r) => r.json());
-  await request.put(url, {
+  const res = await request.put(url, {
     headers: actor.headers,
     data: { ...current, users: { ...(current.users ?? {}), [userId]: level } },
   });
+  if (!res.ok()) {
+    throw new Error(await describeFailure('set power level', res));
+  }
 }
 
 /**
  * Register a reader (the room creator, so power level 100 = admin) plus one extra
  * participant per `powers` entry, set every display name, create the room inviting
- * all extras with a `power_level_content_override` that grants each their level, and
- * have every extra join. The result is a synced room whose member list spans the
- * requested roles.
+ * all extras, grant each their level, and have every extra join. The result is a synced
+ * room whose member list spans the requested roles. `roomVersion` pins the room for a
+ * journey that demotes the creator, which room version 12 forbids.
  */
 async function seedRoleRoom(
   request: APIRequestContext,
   hs: string,
   runId: string,
   powers: number[],
+  roomVersion?: string,
 ): Promise<{
   reader: HomeserverSession;
   roomName: string;
@@ -114,26 +135,34 @@ async function seedRoleRoom(
     extras.push({ ...api, name, power: powers[i] });
   }
 
-  // Only levels above the default (0) need an override; the creator must be listed
-  // explicitly at 100 because the override replaces the generated `users` map.
-  const users: Record<string, number> = { [admin.userId]: 100 };
+  const created = await request.post(`${hs}/_matrix/client/v3/createRoom`, {
+    headers: admin.headers,
+    data: {
+      name: roomName,
+      invite: extras.map((e) => e.userId),
+      power_level_content_override: { invite: 50 },
+      ...(roomVersion ? { room_version: roomVersion } : {}),
+    },
+  });
+  if (!created.ok()) {
+    throw new Error(await describeFailure('createRoom', created));
+  }
+  const roomId = ((await created.json()) as { room_id: string }).room_id;
+
+  // Merged into the generated `users` map rather than replacing it: before room version
+  // 12 that map must keep the creator at 100, and from version 12 it must not list them.
   for (const extra of extras) {
     if (extra.power > 0) {
-      users[extra.userId] = extra.power;
+      await setPowerLevel(
+        request,
+        hs,
+        admin,
+        roomId,
+        extra.userId,
+        extra.power,
+      );
     }
   }
-
-  const roomId = await request
-    .post(`${hs}/_matrix/client/v3/createRoom`, {
-      headers: admin.headers,
-      data: {
-        name: roomName,
-        invite: extras.map((e) => e.userId),
-        power_level_content_override: { users, invite: 50 },
-      },
-    })
-    .then((r) => r.json())
-    .then((j) => j.room_id as string);
 
   for (const extra of extras) {
     await request.post(
@@ -184,7 +213,7 @@ function sectionFor(page: Page, roleWord: string): Locator {
 test.describe('Member role sections', () => {
   test.skip(!session.available, 'needs a Synapse homeserver (Docker)');
 
-  test('groups members under Owner / Moderator / Member headers', async ({
+  test('groups members under Owners, Moderators and, by presence, Online', async ({
     page,
     request,
   }) => {
@@ -197,6 +226,7 @@ test.describe('Member role sections', () => {
       [50, 0],
     );
     const [moderator, plain] = extras;
+    await setOnline(request, session.hs as string, plain);
 
     await login(page, reader);
     await openRoomWithMembers(page, roomName);
@@ -209,11 +239,11 @@ test.describe('Member role sections', () => {
     // Three sections, highest role first, each showing its count. The reader CREATED
     // this room, so they are the owner rather than merely an admin — the distinction
     // this list exists to make, and one a power level alone cannot express.
-    await expect(page.locator('.members__section-label')).toHaveText([
-      'Owners — 1',
-      'Moderators — 1',
-      'Members — 1',
-    ]);
+    // Below moderator, members are listed by presence once the homeserver reports it.
+    await expect(page.locator('.members__section-label')).toHaveText(
+      ['Owners — 1', 'Moderators — 1', 'Online — 1'],
+      { timeout: 20_000 },
+    );
 
     // These are inputs to the virtual window, not merely visual preferences. Assert the
     // browser's actual boxes so a density or box-model change cannot make its spacers drift.
@@ -222,7 +252,7 @@ test.describe('Member role sections', () => {
       .evaluateAll((elements) =>
         elements.map((element) => element.getBoundingClientRect().height),
       );
-    expect(headerHeights).toEqual([34, 34, 34]);
+    expect(headerHeights).toEqual([28, 36, 36]);
     const rowHeights = await page
       .locator('.members .member')
       .evaluateAll((elements) =>
@@ -237,7 +267,7 @@ test.describe('Member role sections', () => {
     expect(groupLabels).toEqual([
       'Owners, 1 member',
       'Moderators, 1 member',
-      'Members, 1 member',
+      'Online, 1 member',
     ]);
 
     // The right member sits under the right header. User IDs now live in the design
@@ -253,7 +283,7 @@ test.describe('Member role sections', () => {
         .filter({ hasText: moderator.name }),
     ).toHaveCount(1);
     await expect(
-      sectionFor(page, 'Member')
+      sectionFor(page, 'Online')
         .getByTestId('member-row')
         .filter({ hasText: plain.name }),
     ).toHaveCount(1);
@@ -427,6 +457,7 @@ test.describe('Member role sections', () => {
       [0],
     );
     const [plain] = extras;
+    await setOnline(request, session.hs as string, plain);
 
     await login(page, reader);
     await openRoomWithMembers(page, roomName);
@@ -434,10 +465,10 @@ test.describe('Member role sections', () => {
     await expect(page.locator('.members .member')).toHaveCount(2, {
       timeout: 20_000,
     });
-    await expect(page.locator('.members__section-label')).toHaveText([
-      'Owners — 1',
-      'Members — 1',
-    ]);
+    await expect(page.locator('.members__section-label')).toHaveText(
+      ['Owners — 1', 'Online — 1'],
+      { timeout: 20_000 },
+    );
 
     // Promote the plain member to moderator server-side; the open client should
     // re-partition once the power-levels change syncs (assertion auto-retries).
@@ -472,6 +503,7 @@ test.describe('Member role sections', () => {
       hs,
       runId,
       [0],
+      '10',
     );
     const [plain] = extras;
 
@@ -536,6 +568,7 @@ test.describe('Member role sections', () => {
       hs,
       runId,
       [],
+      '10',
     );
 
     await login(page, reader);
@@ -583,6 +616,7 @@ test.describe('Unavailable action touch feedback', () => {
       hs,
       runId,
       [0],
+      '10',
     );
     const [plain] = extras;
 

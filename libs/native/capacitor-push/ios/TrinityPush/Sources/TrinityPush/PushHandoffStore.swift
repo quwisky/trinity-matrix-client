@@ -11,12 +11,19 @@ public struct HandoffAccount: Codable, Equatable {
     /// lifetime; nil when it does not expire on a schedule. Items stored before this field
     /// existed decode as nil (synthesized `Codable` decodes optionals with `decodeIfPresent`).
     public let accessTokenExpiresAt: Date?
+    /// The Matrix device ID that names the account's native crypto store; nil for an account
+    /// without one, and for items stored before this field existed.
+    public let cryptoDeviceId: String?
 
-    public init(homeserverUrl: String, accessToken: String, sound: Bool, accessTokenExpiresAt: Date? = nil) {
+    public init(
+        homeserverUrl: String, accessToken: String, sound: Bool, accessTokenExpiresAt: Date? = nil,
+        cryptoDeviceId: String? = nil
+    ) {
         self.homeserverUrl = homeserverUrl
         self.accessToken = accessToken
         self.sound = sound
         self.accessTokenExpiresAt = accessTokenExpiresAt
+        self.cryptoDeviceId = cryptoDeviceId
     }
 
     /// The expiry for a value the app sent as epoch milliseconds. Nil for anything that is
@@ -36,7 +43,7 @@ public struct HandoffAccount: Codable, Equatable {
     public func with(record: TokenRecord) -> HandoffAccount {
         HandoffAccount(
             homeserverUrl: homeserverUrl, accessToken: record.accessToken, sound: sound,
-            accessTokenExpiresAt: record.expiresAt)
+            accessTokenExpiresAt: record.expiresAt, cryptoDeviceId: cryptoDeviceId)
     }
 
     /// The account as the vault says it is. A record replaces the stored token and expiry. With none,
@@ -46,7 +53,7 @@ public struct HandoffAccount: Codable, Equatable {
         guard accessToken.isEmpty else { return self }
         return HandoffAccount(
             homeserverUrl: homeserverUrl, accessToken: accessToken, sound: sound,
-            accessTokenExpiresAt: Date(timeIntervalSince1970: 1))
+            accessTokenExpiresAt: Date(timeIntervalSince1970: 1), cryptoDeviceId: cryptoDeviceId)
     }
 
     /// Whether the token had expired at `now`. A token without an expiry never has.

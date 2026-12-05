@@ -92,11 +92,14 @@
     <!-- The lead slot is all the header/continuation split still owns: an avatar on a group start,
          the hover-revealed timestamp on a continuation. -->
     @if (r.showHeader) {
+      <!-- The header names the sender and reads the status, so the avatar is decorative. -->
       <trn-avatar
         class="msg__avatar"
+        aria-hidden="true"
         [mxc]="r.senderAvatarMxc"
         [initial]="r.senderInitial"
         [name]="r.senderName"
+        [presence]="senderPresence()"
         size="xl"
       />
     } @else {
@@ -115,6 +118,9 @@
         @if (r.showHeader) {
           <div class="msg__head">
             <span class="msg__author">{{ r.senderName }}</span>
+            @if (senderPresenceLabel(); as status) {
+              <span class="sr-only">, {{ status }}</span>
+            }
             <trn-message-time
               [timestamp]="r.timestamp"
               [armed]="timeTipArmed()"
@@ -137,8 +143,8 @@
         @if (r.poll; as poll) {
           <trn-poll
             [poll]="poll"
-            [canEnd]="r.isOwn"
-            [pending]="!!r.status"
+            [canEnd]="r.isOwn && !caps().readOnly"
+            [pending]="!!r.status || caps().readOnly"
             (vote)="pollVote.emit({ pollId: poll.id, answerIds: $event })"
             (end)="pollEnd.emit(poll.id)"
           />
@@ -225,6 +231,7 @@
         @if (r.reactions.length) {
           <trn-message-reactions
             [reactions]="r.reactions"
+            [readOnly]="caps().readOnly"
             (toggleReaction)="action.emit({ type: 'react', key: $event })"
             (showReactors)="action.emit({ type: 'reactors' })"
           />
@@ -276,12 +283,39 @@
     }
 
     @if (!caps().readOnly && r.status === 'failed') {
-      <button
-        class="msg__retry msg__target"
-        (click)="action.emit({ type: 'retry' })"
-      >
-        Failed to send — retry
-      </button>
+      <div class="msg__failed">
+        <button
+          type="button"
+          class="msg__retry msg__target"
+          (click)="action.emit({ type: 'retry' })"
+        >
+          Failed to send — retry
+        </button>
+        @if (caps().toComposer) {
+          <button
+            type="button"
+            class="msg__cancel msg__target"
+            data-testid="msg-edit-unsent"
+            [attr.aria-label]="
+              'Edit unsent message in the composer, ' + rowLabel()
+            "
+            (click)="action.emit({ type: 'to-composer' })"
+          >
+            Edit
+          </button>
+        }
+        <button
+          type="button"
+          class="msg__cancel msg__target"
+          data-testid="msg-delete-unsent"
+          [attr.aria-label]="
+            'Delete unsent message and its text, ' + rowLabel()
+          "
+          (click)="action.emit({ type: 'discard' })"
+        >
+          Delete
+        </button>
+      </div>
     }
 
     <!-- Mounted only on the hovered, focused or revealed row: on every row it was most of a long

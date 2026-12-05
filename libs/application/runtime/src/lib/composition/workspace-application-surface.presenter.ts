@@ -52,7 +52,8 @@ function routeFor(surface: WorkspaceApplicationSurface): string {
     case 'trust':
       return `/encryption/${surface.flow}`;
     case 'system-status':
-      // Not routed: the application root presents it over whatever route is showing.
+    case 'account-menu':
+      // Not routed: its owner presents it over whatever route is showing.
       return '/';
   }
 }
@@ -131,6 +132,7 @@ export class WorkspaceApplicationSurfacePresenterAdapter implements WorkspaceApp
     const { surface, context } = request;
     if (
       surface.kind === 'system-status' ||
+      surface.kind === 'account-menu' ||
       !this.ownerIsActive(request) ||
       !this.canPresentOverActive(request)
     ) {
@@ -162,6 +164,9 @@ export class WorkspaceApplicationSurfacePresenterAdapter implements WorkspaceApp
         inputs: {
           asModal: true,
           ...(context?.offerReset ? { offerReset: true } : {}),
+          ...(surface.flow === 'unlock' && context?.accountId
+            ? { requestedAccountId: context.accountId }
+            : {}),
           ...(surface.flow === 'verify' && this.canOpenSecuritySettings(request)
             ? { canOpenSecuritySettings: true }
             : {}),
@@ -263,6 +268,11 @@ export class WorkspaceApplicationSurfacePresenterAdapter implements WorkspaceApp
       request.surface.flow === 'unlock' &&
       request.context?.offerReset
         ? { reset: '1' }
+        : {}),
+      ...(request.surface.kind === 'trust' &&
+      request.surface.flow !== 'verify' &&
+      request.context?.accountId
+        ? { account: request.context.accountId }
         : {}),
     };
     return from(

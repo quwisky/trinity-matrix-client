@@ -3,7 +3,7 @@ title: Install Trinity
 description: Install Trinity on macOS, Windows, Linux or Android, or self-host the web app.
 audience: user
 contentChannel: release
-productVersion: '0.6.0' # x-release-please-version
+productVersion: '0.7.0' # x-release-please-version
 canonicalTopic: user-home
 pageType: how-to
 platforms: [web, desktop, android]
@@ -11,7 +11,7 @@ platforms: [web, desktop, android]
 
 <!-- x-release-please-start-version -->
 
-Trinity is an end-to-end encrypted [Matrix](https://matrix.org) client. Release 0.6.0 is
+Trinity is an end-to-end encrypted [Matrix](https://matrix.org) client. Release 0.7.0 is
 available for macOS, Windows and Linux, and as a self-hostable web app (PWA). The
 iOS app is still in development.
 
@@ -46,14 +46,14 @@ the sandbox they rely on.
 On Debian and Ubuntu:
 
 ```bash
-sudo apt install ./trinity-desktop_0.6.0_amd64.deb
+sudo apt install ./trinity-desktop_0.7.0_amd64.deb
 ```
 
 With the AppImage:
 
 ```bash
-chmod +x Trinity-0.6.0.AppImage
-./Trinity-0.6.0.AppImage
+chmod +x Trinity-0.7.0.AppImage
+./Trinity-0.7.0.AppImage
 ```
 
 Trinity keeps your sign-in and encryption keys in your desktop's keyring (GNOME Keyring or
@@ -104,7 +104,7 @@ docker run -d -p 8080:8080 ghcr.io/quwisky/trinity-web:latest
 ```
 
 Then open `http://localhost:8080`. You can also serve the static files from
-`Trinity-Web-0.6.0.zip` with any web server. For HTTPS, headers and updates, see
+`Trinity-Web-0.7.0.zip` with any web server. For HTTPS, headers and updates, see
 [Self-host a release](/trinity-matrix-client/developers/platforms/web-and-pwa/#self-host-release)
 in the developer guide.
 
@@ -135,6 +135,8 @@ that message. On a phone, the back arrow returns you to the same tab and place i
   doesn't have the keys for some messages, a line says how many couldn't be checked.
 - **All** shows your server's list of notifications. Your server may only keep these for a short
   time.
+
+Votes in polls and live-location updates don't alert you on your phone, unless **Notification text** is set to **Always hide**: then Trinity reads nothing in a notification and can't tell them from messages.
 
 The inbox refreshes when you open it and when you choose its refresh button, not while it's open.
 
@@ -284,9 +286,11 @@ lock the screen.
 Touch ID or your fingerprint first, or for your passcode on a phone with no face or fingerprint
 set up (the prompt also offers your passcode or screen lock); then for a Trinity PIN. If your
 phone has no screen lock, the PIN is the only way to unlock; Settings suggests setting one.
-**Immediately** locks as soon as you leave the app. Time in Trinity's own camera, photo picker,
-share sheet or browser doesn't count as away, even if you leave Trinity from there: the timer
-starts once that view closes.
+**Immediately** locks as soon as you leave the app. A short time in Trinity's own camera, photo
+picker, share sheet or browser doesn't count as away: the timer starts once that view closes.
+If one of them stays open for more than your chosen time plus five minutes, whether you are
+still using it or have left Trinity from there, Trinity locks when you come back. Anything you
+picked or recorded is kept and appears after you unlock.
 
 While App lock is on, the app switcher on iPhone and iPad shows Trinity's start screen instead
 of your conversations. On iPad, the start screen may also show over Trinity in Split View or Slide Over while you use
@@ -334,6 +338,16 @@ Keep your recovery key safe before you turn App lock on.
 storage. If that storage can't be read, for example while a Linux keyring is locked, the lock
 screen offers **Retry**, the system prompt where you have one, and
 **Erase all data on this device**. Unlock your keyring, then choose **Retry**.
+
+## Messages sent while you were signed out {#signed-out-messages}
+
+When you set up recovery, enter your recovery key or reset your identity, Trinity asks your
+server to keep an encrypted stand-in device for you. If you set up recovery in an earlier
+version of Trinity, this starts the next time you do one of those. People who message you while none of your devices is signed in encrypt to it, so when
+you sign in again and enter your recovery key, those messages can be read. It needs a
+server that supports dehydrated devices (MSC3814), such as Synapse with the feature turned on,
+or Tuwunel. It isn't listed under your sessions in Settings › Devices, and resetting your
+identity replaces it.
 
 ## Reset a forgotten password {#forgot-password}
 
@@ -383,6 +397,67 @@ still let people find you by it.
 If your server doesn't allow changes, the list is read-only and says so. If you sign in through a
 provider, you manage your addresses at the provider, and the group says so.
 
+## Voice and video calls {#calls}
+
+Open a room and choose **Start call** in its header, then
+**Voice call** or **Video call**. Trinity opens Element Call over the conversation. In a
+group room, check your camera and microphone there and choose **Join call**; in a direct
+chat the call starts straight away and rings the other person. When a call is running in
+the room, the header's call button is an icon button named **Join call · 3** (the number of
+people in it), which shows when you point at it, and its menu offers **Join with voice** or
+**Join with video**. The button is hidden while you are in that room's call. Calls work with
+people using Element Web and other clients that use Element Call (MatrixRTC), and they are
+end-to-end encrypted.
+
+In a room with just the two of you, the call menu also has a **Compatible call** section with
+**Voice call** and **Video call**, marked "For people on apps without group calls". Use it to
+call someone whose app has no group calls. Calls from those apps ring in Trinity too, and you
+can answer or decline them like any other call. These calls show in the conversation as
+**Missed call**, **Call declined** or **Call ended**.
+
+The call keeps going when you leave the room, and with Settings open. It moves to a card in
+the sidebar above your account. The card shows the call's video, the room name with the number
+of people and how long you have been in the call, **Return to call** and **Hang up**. Choose
+the room name to go back to the call. **Hide video** keeps the call's sound; the video is
+hidden by default in a narrow window. Where the sidebar isn't on screen, such as a narrow
+window with another room open, a one-line strip at the top of the app shows **Call in**
+and the room name, with **Return** and **Hang up**. Starting a call in another room asks you
+to leave the current one first. Switching account or signing out ends the call.
+
+When someone calls you in a direct chat, Trinity shows who is calling with **Join** and
+**Decline**, and plays a ring tone unless notification sounds are off. With more than one
+account signed in, the prompt says which account is being called, and **Join** switches to
+it. The ring stops when the caller hangs up, when you answer on another device, or after at
+most two minutes. Calls in group rooms don't ring. The conversation shows a line such as
+"Alice started a video call", and the room list shows a phone icon on rooms with a call going
+on. Trinity doesn't ring while it is closed, and a browser may keep the ring tone silent until
+you have clicked in the page.
+
+In the Android app, a call keeps running when you switch to another app or turn the screen
+off. A **Call in progress** notification shows while it does, with **Hang up**. Android asks
+for the camera and microphone the first time; if you refuse, you join without sending sound
+or video. The iOS app is set up to keep a call's sound running in the background, but this
+has not been tested on a device yet. Neither app rings while
+it is closed or the phone is locked.
+
+In the desktop app, the call's screen-share button shares a screen or a window. Trinity lists
+your screens, then your windows, in a menu, even when there is only one; choose one to start
+sharing, or press Esc or click outside the menu to cancel. Trinity shares only the picture,
+without sound. On Linux with Wayland, the system asks you what to share instead, and Trinity
+shares what you chose there. On macOS 15 and later, macOS shows its own picker instead of the
+menu, and what is shared, sound included, is up to that picker. macOS also asks you to allow Trinity under System Settings › Privacy & Security › Screen
+Recording (Screen & System Audio Recording on macOS 15) the first time; reopen Trinity after
+allowing it. The desktop app's screen sharing has not yet been tried on Windows or macOS.
+
+If the call can't start,
+Trinity shows "The call could not start" with **Close**, in the card or the strip: your server may not be
+set up for calls (see [Server requirements](#server-requirements)). If the server reports that it
+offers no call service (its `/rtc/transports` list is empty), the call button is disabled and
+says "Your server isn't set up for calls"; other servers find out when a call starts.
+
+In rooms Trinity creates, every member can join calls. In other rooms, a member needs
+permission to send `org.matrix.msc3401.call.member` state, which a room admin can grant.
+
 ## Get help {#get-help}
 
 Report problems on [GitHub Issues](https://github.com/quwisky/trinity-matrix-client/issues).
@@ -399,6 +474,12 @@ expires. Trinity keeps the account and its encryption keys on the device. Before
 update, turn on key backup, or ask your server's admin to upgrade Synapse first. If an
 account has already stopped connecting, export your room keys, then remove the account
 and sign in again.
+
+Calls need a server set up for MatrixRTC: delayed events (MSC4140), a LiveKit server, and the `lk-jwt-service`
+token service, advertised as `org.matrix.msc4143.rtc_foci` in the server's
+`/.well-known/matrix/client`. Element's
+[Element Call self-hosting guide](https://github.com/element-hq/element-call/blob/main/docs/self_hosting.md)
+describes the setup.
 
 ## If your server ends a session {#session-ended}
 

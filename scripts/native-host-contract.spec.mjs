@@ -47,7 +47,7 @@ function project(platform) {
         options: {
           command: isAndroid
             ? './gradlew testDebugUnitTest'
-            : 'xcodebuild -project App/App.xcodeproj -scheme App -sdk iphonesimulator -configuration Debug build CODE_SIGNING_ALLOWED=NO',
+            : 'xcodebuild -project App/App.xcodeproj -scheme App -sdk iphonesimulator -configuration Debug build CODE_SIGNING_ALLOWED=NO EXCLUDED_ARCHS=x86_64',
         },
       },
       ...(isAndroid
@@ -142,6 +142,7 @@ function validInput() {
       ':capacitor-status-bar',
       ':capawesome-capacitor-badge',
       ':trinity-capacitor-app-lock',
+      ':trinity-capacitor-crypto',
       ':trinity-capacitor-push',
     ].join('\n'),
     iosPlugins: [
@@ -157,6 +158,7 @@ function validInput() {
       'CapawesomeCapacitorBadge',
       'TrinityCapacitorAppLock',
       'TrinityCapacitorAuthSession',
+      'TrinityCapacitorCrypto',
       'TrinityCapacitorPush',
     ].join('\n'),
     androidManifest: appManifest(),
@@ -194,6 +196,15 @@ function validInput() {
       '@objc(AuthSessionPlugin)',
       'public class AuthSessionPlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPresentationContextProviding {',
       '    public let jsName = "TrinityAuthSession"',
+    ].join('\n'),
+    androidCryptoPlugin: [
+      '@CapacitorPlugin(name = "TrinityCrypto")',
+      'public class TrinityCryptoPlugin extends Plugin {',
+    ].join('\n'),
+    iosCryptoPlugin: [
+      '@objc(TrinityCryptoPlugin)',
+      'public class TrinityCryptoPlugin: CAPPlugin, CAPBridgedPlugin {',
+      '    public let jsName = "TrinityCrypto"',
     ].join('\n'),
     androidPushLibraryManifest: pushLibraryManifest(),
     androidPushAppearance: [
@@ -570,6 +581,46 @@ describe('native host contract', () => {
         );
       },
       'iOS host is missing plugin wiring: TrinityCapacitorAuthSession',
+    ],
+    [
+      'a crypto plugin hidden from the Android CLI',
+      (input) => {
+        input.androidCryptoPlugin = input.androidCryptoPlugin.replace(
+          '@CapacitorPlugin',
+          '// @CapacitorPlugin',
+        );
+      },
+      'Android TrinityCrypto plugin must be discoverable by cap sync',
+    ],
+    [
+      'a crypto plugin missing from the Android host',
+      (input) => {
+        input.androidPlugins = input.androidPlugins.replace(
+          ':trinity-capacitor-crypto',
+          '',
+        );
+      },
+      'Android host is missing plugin wiring: :trinity-capacitor-crypto',
+    ],
+    [
+      'a crypto instance plugin, which automatic registration skips',
+      (input) => {
+        input.iosCryptoPlugin = input.iosCryptoPlugin.replace(
+          'CAPPlugin, CAPBridgedPlugin',
+          'CAPInstancePlugin, CAPBridgedPlugin',
+        );
+      },
+      'iOS TrinityCrypto plugin must be discoverable by cap sync',
+    ],
+    [
+      'a crypto plugin missing from the iOS host',
+      (input) => {
+        input.iosPlugins = input.iosPlugins.replace(
+          'TrinityCapacitorCrypto',
+          '',
+        );
+      },
+      'iOS host is missing plugin wiring: TrinityCapacitorCrypto',
     ],
     [
       'an iOS plugin named only inside a longer package name',

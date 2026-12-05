@@ -47,6 +47,9 @@ android {
         }
     }
     buildTypes {
+        debug {
+            ndk { abiFilters.addAll(rootProject.ext.trinityAbisFor('debug')) }
+        }
         secondaryDebug {
             initWith debug
             applicationIdSuffix ".secondary"
@@ -58,7 +61,12 @@ android {
                 signingConfig signingConfigs.release
             }
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            ndk { abiFilters.addAll(rootProject.ext.trinityAbisFor('release')) }
         }
+    }
+    lint {
+        // A call above minSdk crashes on older phones; the release build's lint run stops on it.
+        fatal += ['NewApi']
     }
     packaging {
         jniLibs {

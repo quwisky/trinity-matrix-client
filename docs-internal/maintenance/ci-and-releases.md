@@ -22,7 +22,7 @@ public developer guide.
 | [`release-stable.yml`](../../.github/workflows/release-stable.yml)   | A manual dispatch with `from` and `dry_run` inputs                                                      | Creates `release/X.Y.x` at a published prerelease and opens its stable release PR, through a GitHub App token                                                   |
 | [`backport.yml`](../../.github/workflows/backport.yml)               | A merged `main` pull request is closed or labeled `backport release/X.Y.x`                              | Opens a PR that cherry-picks the fix onto each labeled release branch, through a GitHub App token                                                               |
 | [`land-back-merge.yml`](../../.github/workflows/land-back-merge.yml) | `CI` completes on a `back-merge/**` branch of this repository                                           | Pushes the back-merge commit to `main` as a fast-forward, through a GitHub App token                                                                            |
-| [`codeql.yml`](../../.github/workflows/codeql.yml)                   | A push to `main`, a pull request to `main`, or Mondays at 05:37 UTC                                     | CodeQL code scanning for GitHub Actions, Java/Kotlin, JavaScript/TypeScript and Swift (see [Code scanning](#code-scanning))                                     |
+| [`codeql.yml`](../../.github/workflows/codeql.yml)                   | A push to `main`, a pull request to `main`, or Mondays at 05:37 UTC                                     | CodeQL code scanning for GitHub Actions, Java/Kotlin, JavaScript/TypeScript (see [Code scanning](#code-scanning))                                               |
 | [`cache-cleanup.yml`](../../.github/workflows/cache-cleanup.yml)     | A pull request closes, merged or not                                                                    | Deletes the Actions caches saved under that pull request's `refs/pull/<n>/merge` ref                                                                            |
 
 The branch workflow accepts pushes to `main` and `release/**`; pull requests,
@@ -42,7 +42,7 @@ private documentation, and documentation-site code therefore retain full validat
 The `classify` job also runs a `mas` step that decides whether `mas-e2e` runs. For a pull request it
 reads the diff against the base and answers `true` when a path under `libs/data-access/auth/`,
 `libs/data-access/matrix-client/`, `libs/data-access/accounts/`, `libs/feature/auth/`,
-`patches/matrix-js-sdk*` or `e2e/support/homeserver/mas/` changed, when the session or secure storage
+`libs/native/crypto-backend/` (the facade over the crypto WASM package), `patches/matrix-js-sdk*` or `e2e/support/homeserver/mas/` changed, when the session or secure storage
 service in `libs/platform-native`, the session model in `libs/util/matrix` or the factory reset's
 `application-capability.providers.ts` changed, when a MAS journey or its support file changed, when a shared
 harness file the MAS stack uses changed (`e2e/support/homeserver/` `Caddyfile`, `start.mjs`, `stop.mjs`,
@@ -52,6 +52,16 @@ harness file the MAS stack uses changed (`e2e/support/homeserver/` `Caddyfile`, 
 answer `false`). An empty base commit fails the step instead of answering `false`. Pushes answer `false`:
 the Synapse nightly runs the same journeys against `main`. It is a step, not an
 `on.pull_request.paths` filter, so a pull request that skips the journeys still reports every required check.
+
+A `calls` step decides the same way whether `calls-e2e` runs: `true` for a pull request that changes
+`libs/data-access/calls/`, the call host or ring prompt (`call-*/` under
+`libs/application/runtime/src/lib/application-root/`), the call card or stage, the room header or the room row in
+`libs/feature/rooms` (`call-card/`, `room-call/`, `room-header/`, `sidebar-room-row/`), a `call-*.ts` helper in `libs/util/matrix`, the bundled Element Call's
+`apps/trinity/src/element-call/`, the call stack (`e2e/support/homeserver/calls/`), the Synapse adapter
+or a shared harness file it layers on (including the shared `docker-compose.yml`), the support files the
+journey imports (`e2e/support/` `session.mts`, `app.mts`, `account.mts`, `message-composer.mts`), or `e2e/browser/journeys/conversations/call.spec.mts`, or an
+`@element-hq/element-call-embedded` line in a manifest. Pushes answer `false`; the Synapse nightly runs
+the journey against `main`.
 
 An `android-mas` step of `classify` decides the same way whether `mobile-mas-e2e` runs: `true` when the
 `mas` step answered `true`, when the native token bridge, `libs/native/capacitor-push/`, the deep-link
@@ -99,36 +109,16 @@ the same site without uploading or deploying a Pages artifact.
 ### Code scanning
 
 CodeQL runs as an advanced setup from [`codeql.yml`](../../.github/workflows/codeql.yml), not
-as GitHub's default setup. Default setup analysed `actions`, `java-kotlin` and
-`javascript-typescript` but could not include Swift: its Swift autobuild builds the biggest
-Xcode target, `ios/App`, and that needs `pnpm install` and `cap sync` first because
-`ios/App/CapApp-SPM/Package.swift` points into `node_modules/.pnpm`.
+as GitHub's default setup. It analyses `actions`, `java-kotlin` and `javascript-typescript`
+on `ubuntu-latest` with `build-mode: none`, on every pull request to `main`, every push to
+`main` and the weekly run. No CodeQL check is required by the `Protect main` ruleset.
 
-The workflow analyses the three default-setup languages on `ubuntu-latest` with
-`build-mode: none`, on every pull request to `main`, every push to `main` and the weekly
-run. Swift runs on `macos-26` with `build-mode: manual`: it builds the TrinityPush package
-(`libs/native/capacitor-push/ios/TrinityPush`) with `swift build`, and CodeQL analyses what
-that build compiles. Because macOS runners cost the most, a pull request runs the Swift job
-only when it changes a `.swift` file, a `Package.resolved`, an `.xcodeproj` or
-`.xcworkspace`, or `codeql.yml` itself; the `Swift changes` job reads the diff, as the `mas`
-step does in `ci.yml`. Pushes to `main` and the weekly run always analyse Swift. No CodeQL
-check is required by the `Protect main` ruleset, and a skipped job reports as skipped, so a
-pull request that skips Swift waits on nothing.
-
-Swift that CodeQL does not analyse:
-
-- The PushHandoff plugin in `libs/native/capacitor-push/ios/Sources`. Its package depends on
-  capacitor-swift-pm's `Capacitor` product alone, and Capacitor's headers import `Cordova`,
-  so the package builds only inside the app, where CapApp-SPM also links `Cordova`.
-  Adding the `Cordova` product to the plugin's dependencies, as Capacitor's plugin template
-  does, makes it build on its own for the iOS Simulator; the workflow could then build and
-  analyse it too.
-- `ios/App`: the app target and the NotificationService extension. They need the workspace's
-  `node_modules` and `cap sync`; `ci.yml`'s `ios-native-build` job compiles them.
+Swift is not analysed for now. CodeQL needs to trace a Swift build, and it cannot do that on
+macOS 27 or Xcode 27, which the iOS jobs run on. `ci.yml`'s `ios-native-build` job still
+compiles the app and its Swift packages.
 
 Each analysis uploads under the category `/language:<language>`, the category default setup
-used, so the alert history of the three existing languages continues. Swift starts a new
-`/language:swift` history.
+used, so the alert history of the three languages continues.
 
 Only one setup can upload: while default setup is on, GitHub rejects this workflow's
 uploads, so its analyze jobs fail. Before the pull request that adds the workflow merges, a
@@ -173,13 +163,14 @@ repository, and overlay analysis keeps pull request scans incremental, so the jo
 than disables it. The iOS nightly's caches (WebDriverAgent, pip, Appium, Caddy) still use `actions/cache`, which saves
 from whatever ref runs it, because that workflow runs on its schedule from `main` or by dispatch.
 
-| Entry                                                          | Saved by                                        | Key changes when                       |
-| -------------------------------------------------------------- | ----------------------------------------------- | -------------------------------------- |
-| `playwright-Linux-chromium-<version>`, `-webkit-`              | `save-playwright`, after the browsers install   | Playwright's version changes           |
-| `apt-Linux-<ImageOS>-<ImageVersion>-<version>-chromium webkit` | `save-playwright`, for that set only            | The runner image or Playwright changes |
-| `electron-Linux-<electron version>`                            | Desktop jobs, after `pnpm electron:install`     | `electron/package.json`'s Electron pin |
-| `gradle-Linux-<hash>`, `appium-Linux-<hash>`                   | `mobile-e2e` shard 1, after a successful run    | The lockfile or Gradle files change    |
-| `android-emulator-Linux-36-google_apis-x86_64-…`               | `mobile-e2e` shard 1, after the emulator booted | The emulator or image version changes  |
+| Entry                                                          | Saved by                                        | Key changes when                         |
+| -------------------------------------------------------------- | ----------------------------------------------- | ---------------------------------------- |
+| `playwright-Linux-chromium-<version>`                          | `save-playwright`, after the browsers install   | Playwright's version changes             |
+| `playwright-Linux-webkit-<ImageOS>-<version>`                  | `save-playwright`, after the browsers install   | The Ubuntu release or Playwright changes |
+| `apt-Linux-<ImageOS>-<ImageVersion>-<version>-chromium webkit` | `save-playwright`, for that set only            | The runner image or Playwright changes   |
+| `electron-Linux-<electron version>`                            | Desktop jobs, after `pnpm electron:install`     | `electron/package.json`'s Electron pin   |
+| `gradle-Linux-<hash>`, `appium-Linux-<hash>`                   | `mobile-e2e` shard 1, after a successful run    | The lockfile or Gradle files change      |
+| `android-emulator-Linux-36-google_apis-x86_64-…`               | `mobile-e2e` shard 1, after the emulator booted | The emulator or image version changes    |
 
 The pnpm store is not cached: installing from the registry measured as fast as restoring the
 store (13–19 s on Linux, 36 s on macOS and 50 s on Windows), and the entries took about 1 GB.
@@ -251,14 +242,15 @@ requirements.
 | `storybook`             | Component Storybook palette, mode and contrast checks with three workers; no renderer or homeserver                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Reproduce with `pnpm exec nx run trinity-e2e-components:storybook`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `mas-e2e`               | MAS-backed OAuth journeys (`accounts/mas-session.spec.mts`) with `TRINITY_E2E_MAS=1`, only when `classify` found sign-in, `matrix-js-sdk` or MAS changes in the pull request; otherwise skipped. The E2E registry pins the browser command line, so `TRINITY_E2E_SPEC` selects the file                                                                                                                                                                                                                                                                                               | Open the failing job's artifact (surface `browser-mas`). Reproduce with `TRINITY_E2E_MAS=1 pnpm nx run trinity-e2e-browser:e2e -- accounts/mas-session.spec.mts`; the refresh journey alone takes about three minutes.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `scrollbars-e2e`        | The scheduled `components.scrollbars` suite in Chromium, Firefox and WebKit against the development build and a disposable homeserver, only when `classify` found settings, overlay, layout, theme, scrollbar or code-block style, Markdown renderer, highlighter, suite or Playwright, Tailwind or highlight.js version changes in the pull request; otherwise skipped                                                                                                                                                                                                               | Open the failing job's artifact (surface `scrollbars`). Reproduce with `pnpm nx run trinity-e2e-components:scrollbars`, or one browser with `-- --project=chromium --workers=1`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `e2e-result`            | Reports the required `E2E (Playwright + homeserver)` check; passes only when `e2e`, every `browser-e2e` shard and `storybook` succeeded and `mas-e2e` and `scrollbars-e2e` each succeeded or were skipped                                                                                                                                                                                                                                                                                                                                                                             | Its log lists each job's result; open the one that did not succeed.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `calls-e2e`             | The two-party call journey (`conversations/call.spec.mts`) with `TRINITY_E2E_HOMESERVER=synapse` and `TRINITY_E2E_CALLS=1` (LiveKit and lk-jwt-service beside Synapse), only when `classify` found call changes in the pull request; otherwise skipped. `TRINITY_E2E_SPEC` selects the file                                                                                                                                                                                                                                                                                           | Open the failing job's artifact (surface `browser-calls`): the trace shows both pages and the Element Call frame. Reproduce with `TRINITY_E2E_HOMESERVER=synapse TRINITY_E2E_CALLS=1 pnpm nx run trinity-e2e-browser:e2e -- conversations/call.spec.mts`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `e2e-result`            | Reports the required `E2E (Playwright + homeserver)` check; passes only when `e2e`, every `browser-e2e` shard and `storybook` succeeded and `mas-e2e`, `tuwunel-oauth-e2e`, `scrollbars-e2e` and `calls-e2e` each succeeded or were skipped                                                                                                                                                                                                                                                                                                                                           | Its log lists each job's result; open the one that did not succeed.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `mobile-e2e`            | WebdriverIO and Appium suite against the installed Capacitor app on an API 36 emulator, as two jobs that each select half the specs through `TRINITY_MOBILE_SPECS`. The app build and the homeserver image pull run as background steps while the emulator boots; identifiers are scrubbed before upload                                                                                                                                                                                                                                                                              | Reproduce with `pnpm e2e:mobile`, or one shard with `TRINITY_MOBILE_SPECS=<its list in ci.yml> pnpm e2e:mobile`; check the uploaded `mobile.android` artifact for the WebView and chromedriver versions line. A failed background build fails the emulator step at its first line; read the `Build the Android app while the emulator boots` step.                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `mobile-mas-e2e`        | **Non-blocking** (`continue-on-error: true`, and no result job needs it, as Element Android runs Maestro). The owner's rule: non-blocking until about 10 green runs in a row, then required through a result job. `e2e/mobile/specs/mas-native-tokens.e2e.mts` with `TRINITY_E2E_MAS=1`, on the steps of `mobile-e2e` and its own emulator, only when `classify` found a change in what it checks. Its run trusts the run's Caddy root in the emulator's system store, as root and until reboot, and gives Chrome test flags; `e2e/mobile/run.mts` does this and no app build changes | A failure shows as its own failed check on the pull request while the workflow run and the required checks stay green, and GitHub reports the merge state as `UNSTABLE`, not blocked (seen on a deliberate failure in run 41278648042). `gh pr checks` lists every check and exits 1, so `scripts/agent-guard.mjs` refuses `gh pr ready` while it is red: an agent can't mark such a pull request ready, and the maintainer decides. Read a red run: this is the only check of native token refresh on a device, so a failure may be a real product bug. Open the job's `mobile` artifact (shard `mas`): failure screenshots, native hierarchies and `appium.log`. Reproduce with `TRINITY_E2E_MAS=1 TRINITY_MOBILE_SPECS=./specs/mas-native-tokens.e2e.mts pnpm e2e:mobile` on a rootable (`google_apis`) emulator with Docker. |
 | `mobile-e2e-result`     | Reports the required `Mobile E2E (Android)` check; passes only when both `mobile-e2e` jobs succeeded                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Its log lists each job's result; open the one that did not succeed.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `ios-native-build`      | Unsigned iOS Simulator host compile on `macos-26`, using the verified renderer and checking only Cordova extras                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Inspect the retained Xcode log and result bundle; this is a compile gate, not installed-device evidence.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `ios-native-build`      | Unsigned iOS Simulator host compile on `xcode-27`, using the verified renderer and checking only Cordova extras; one leg with the native crypto framework from `native-crypto-ios` and one without it (`TRINITY_NATIVE_CRYPTO=0`), each app checked for the crate's symbols                                                                                                                                                                                                                                                                                                           | Inspect the retained Xcode log and result bundle; this is a compile gate, not installed-device evidence.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `scheduled-e2e`         | Chromium, Firefox, and WebKit scheduled suites, including `components.scrollbars` that `scrollbars-e2e` also runs for matching pull requests                                                                                                                                                                                                                                                                                                                                                                                                                                          | This weekly Sunday 03:23 UTC job is separate from pull-request jobs; diagnose its browser-specific artifact and environment.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `E2E (Synapse nightly)` | Separate `e2e-synapse-nightly.yml` workflow: browser (three shards, like `browser-e2e`), Electron full and protocol suites with `TRINITY_E2E_HOMESERVER=synapse`, daily at 02:47 UTC and on demand; a separate `Browser E2E (MAS)` job runs `accounts/mas-session.spec.mts` with `TRINITY_E2E_MAS=1`                                                                                                                                                                                                                                                                                  | Reproduce locally with the same variable, for example `TRINITY_E2E_HOMESERVER=synapse pnpm e2e:browser`. A failure that Tuwunel does not show is a server difference: branch the expectation on `homeserverSession().kind`. Reproduce a MAS failure with `TRINITY_E2E_MAS=1 pnpm nx run trinity-e2e-browser:e2e -- accounts/mas-session.spec.mts`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `E2E (iOS nightly)`     | Separate `e2e-ios-nightly.yml` workflow on `macos-26`: the mobile suite through XCUITest on the pinned iPhone 17 / iOS 26.5 Simulator, native Synapse, Caddy and Dex (Homebrew `dexidp`, for the SSO spec), caches for WebDriverAgent, pip, Appium and Caddy                                                                                                                                                                                                                                                                                                                          | Reproduce with `TRINITY_E2E_HOMESERVER=synapse TRINITY_E2E_HOMESERVER_RUNTIME=native pnpm e2e:mobile:ios` on macOS; dispatch with `gh workflow run e2e-ios-nightly.yml -f specs=./specs/<file>.e2e.mts`; read `mobile.ios/host-output` and `wdio/appium.log` in the artifact. A pin missing from a new runner image fails with the available simulators listed.                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `E2E (Synapse nightly)` | Separate `e2e-synapse-nightly.yml` workflow: browser (three shards, like `browser-e2e`), Electron full and protocol suites with `TRINITY_E2E_HOMESERVER=synapse`, daily at 02:47 UTC and on demand; a separate `Browser E2E (MAS)` job runs `accounts/mas-session.spec.mts` with `TRINITY_E2E_MAS=1`, and `Browser E2E (calls)` runs `conversations/call.spec.mts` with `TRINITY_E2E_CALLS=1`                                                                                                                                                                                         | Reproduce locally with the same variable, for example `TRINITY_E2E_HOMESERVER=synapse pnpm e2e:browser`. A failure that Tuwunel does not show is a server difference: branch the expectation on `homeserverSession().kind`. Reproduce a MAS failure with `TRINITY_E2E_MAS=1 pnpm nx run trinity-e2e-browser:e2e -- accounts/mas-session.spec.mts`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `E2E (iOS nightly)`     | Separate `e2e-ios-nightly.yml` workflow on `xcode-27`: the mobile suite through XCUITest on the pinned iPhone 17 / iOS 27.0 Simulator, native Synapse, Caddy and Dex (Homebrew `dexidp`, for the SSO spec), caches for WebDriverAgent, pip, Appium and Caddy                                                                                                                                                                                                                                                                                                                          | Reproduce with `TRINITY_E2E_HOMESERVER=synapse TRINITY_E2E_HOMESERVER_RUNTIME=native pnpm e2e:mobile:ios` on macOS; dispatch with `gh workflow run e2e-ios-nightly.yml -f specs=./specs/<file>.e2e.mts`; read `mobile.ios/host-output` and `wdio/appium.log` in the artifact. A pin missing from a new runner image fails with the available simulators listed.                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
 A red scheduled run notifies nobody, so `scheduled-e2e` and every job of the Synapse nightly feed a
 `notify` job that calls the reusable [`_nightly-alert.yml`](../../.github/workflows/_nightly-alert.yml).
@@ -645,7 +637,10 @@ push after CI passes. Whenever `CI` completes on a `back-merge/**` branch of thi
 whatever its conclusion, [`land-back-merge.yml`](../../.github/workflows/land-back-merge.yml)
 runs [`scripts/land-back-merge.mjs`](../../scripts/land-back-merge.mjs) with the release App
 token, which pushes the branch's head to `main` as a fast-forward, never forced. GitHub then
-marks the PR merged. The script refuses, and pushes nothing, unless:
+marks the PR merged. Every `CI` completion on any branch starts a run of the workflow (the
+branch filter only skips its job), so its concurrency group sets `queue: max`: a landing that
+waits behind another run is not cancelled by the next completion. The script refuses, and
+pushes nothing, unless:
 
 - the branch is still at the commit that CI run tested;
 - `release/X.Y.x` exists on `origin` and the `vX.Y.Z` tag is on it, as `release.yml`'s verify
@@ -800,6 +795,8 @@ that marker inside a version block. Prereleases leave the user guide alone. The 
 guide always deploys from `main`. Between merging the back-merge PR and publishing the release,
 `docs-pages.yml` builds the user guide from the newest commit whose version is
 published, and publishing the release re-runs the workflow on `main` to switch it.
+A release it cannot read (an API error, not a draft) fails the build instead of deploying
+an older guide; re-run it.
 
 The release verifier checks the tag format, ancestry and both manifest versions.
 Ancestry shows that the commit is contained in `main` or a `release/*` branch; it does not
@@ -981,16 +978,22 @@ the first job passes on by SHA, so a tag moved after the check cannot swap the c
 A tag older than this workflow's merge lacks `ios/App/App/PrivacyInfo.xcprivacy`, so an upload
 from it would be refused by App Store Connect; the first job fails with a message saying so.
 The first usable tag is the first `-next` released after the workflow merges. The other build
-steps (`trinity-ios:sync-prebuilt`, the manifest checks) exist at older tags. The workflow has two
-jobs, split as `release.yml` splits `desktop-shell` from `sign-mac`, so no install script, Nx or
-renderer build runs on the runner that holds the App Store Connect key:
+steps (`trinity-ios:sync-prebuilt`, the manifest checks) exist at older tags. A tag older than
+native crypto on iOS lacks `libs/native/capacitor-crypto` and the script that builds its
+framework, and is refused the same way. The workflow has three
+jobs, split as `release.yml` splits `desktop-shell` from `sign-mac`, so no install script, Nx,
+renderer build or Rust build runs on the runner that holds the App Store Connect key:
 
 - `renderer` has no environment and no secret. It builds the production renderer with
   `TRINITY_RELEASE_NOTES=required`, so the app bundles its What's New notes from the published
   releases, writes the web bundle manifest and uploads `www` with it.
+- `native-crypto` has no environment and no secret either. On macOS it builds the native
+  crypto framework from that commit (about 13 minutes), never from a cache, and uploads
+  it. Without the framework the archive fails when Xcode resolves the
+  app's packages; it cannot produce an app without native crypto.
 - `testflight` runs in the `release-mobile` environment, limited to `main` and `release/**`,
   which waits for the maintainer's approval. It installs with `--ignore-scripts`, downloads the
-  renderer outside the checkout and runs the three commands of `trinity-ios:sync-prebuilt`
+  renderer outside the checkout and the framework into `native/crypto/dist`, and runs the three commands of `trinity-ios:sync-prebuilt`
   directly (verify the manifest, `pnpm exec cap sync ios`, verify the synced copy), with no Nx
   and no build. Only then does it write the key, right before `xcodebuild archive`, and run
   `xcodebuild -exportArchive` with `destination` set to `upload` and automatic signing through
@@ -1168,9 +1171,17 @@ cask still conflicts, so it always needs the re-dispatch above.
 
 Release runs share one concurrency group and never cancel each other: an
 incomplete draft is worse than a slower package run, and two runs must not upload
-to the same draft at once. A push queued behind a running release waits; a newer
-push replaces an older queued one, which loses nothing because each run reads the
-branch as it is. A manual dispatch re-packages an existing tag;
+to the same draft at once. `release.yml` and `release-stable.yml` set `queue: max`,
+so every push, dispatch and cut queued behind a running release waits its turn
+(GitHub starts them roughly in arrival order, without guaranteeing it). Without it a group holds one pending run and a newer one replaces it: a push
+to `main` would drop a queued `release/X.Y.x` run, and that stable release would
+never be tagged, drafted or back-merged. The queue holds 100 runs; a run cancelled
+beyond that is a push to re-run or a dispatch to repeat. A stable release therefore
+waits for a `main` prerelease in flight, including its `sign-mac` approval.
+A push to a release branch runs that branch's own copy of the workflow, so a
+`release/X.Y.x` cut before this change keeps the single pending slot until the
+change is backported to it.
+A manual dispatch re-packages an existing tag;
 it is not a way to bypass the tag-format, version or ancestry checks. It rebuilds
 the tagged source, so a source or manifest correction needs a new release.
 
@@ -1248,6 +1259,21 @@ its own: a shipped runtime package, a major version, an Actions digest, a native
 `nx`, `pnpm` and lockfile maintenance. The rest go in one batch. Once the maintainer merges one of those pull requests,
 it closes each Renovate pull request it supersedes with "Integrated into main in #N.". It ticks
 Dependency Dashboard approvals only when the maintainer asks.
+
+### The matrix-js-sdk patch
+
+`patches/matrix-js-sdk@45.0.0.patch` is named for one SDK version, so a `matrix-js-sdk`
+update must carry it forward: `pnpm patch matrix-js-sdk@<new>`, re-apply each change by hand
+where a hunk no longer fits, then `pnpm patch-commit`, which registers the new patch file.
+Its token-refresh changes are described in the [push notification reference](push-notifications.md).
+Two of its changes remove call code from the startup bundle. The root entry no longer re-exports
+`embedded.js`, which kept `matrix-widget-api` in it. `client.js` and the root entry no longer
+import the call code in `webrtc/` and `matrixrtc/` (with `sdp-transform`, about 180 kB):
+at startup the client sets up neither VoIP nor MatrixRTC, `supportsVoip()` is false and no TURN
+servers are polled. `createCall`, `createGroupCall` and `getMediaHandler` throw "calls are not
+built into this client", and `client.matrixRTC` is undefined. Legacy 1:1 calls re-attach the
+`webrtc/` code to one client on demand (see [Calls](../../apps/docs-developers/src/content/docs/architecture/matrix-integration.md#calls)).
+`scripts/lazy-vendor-imports.spec.mjs` fails if a refreshed patch loses either removal.
 
 ## Source of truth
 

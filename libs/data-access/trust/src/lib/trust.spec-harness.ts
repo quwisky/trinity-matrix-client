@@ -131,6 +131,8 @@ export function setup(opts: CryptoOpts = {}) {
       .fn()
       .mockResolvedValue(undefined),
     checkKeyBackupAndEnable: vi.fn().mockResolvedValue(null),
+    isDehydrationSupported: vi.fn().mockResolvedValue(true),
+    startDehydration: vi.fn().mockResolvedValue(undefined),
     exportRoomKeysAsJson: vi.fn().mockResolvedValue(opts.exportedKeys ?? '[]'),
     importRoomKeysAsJson: vi.fn().mockResolvedValue(undefined),
     userHasCrossSigningKeys: vi
@@ -220,7 +222,7 @@ export function setup(opts: CryptoOpts = {}) {
 
   const holder = new SecretStorageKeyHolder();
   // Writable so tests can flip the active account and fire the reproject effect.
-  const activeUserId = signal<string | null>(null);
+  const activeUserId = signal<string | null>('@me:hs');
   TestBed.configureTestingModule({
     providers: [
       TrustService,
@@ -246,6 +248,8 @@ export function setup(opts: CryptoOpts = {}) {
     'instance',
     client as unknown as MatrixClientService['instance'],
   );
+  ngMocks.stubMember(matrix, 'clientFor', ((id: string) =>
+    id === '@me:hs' ? client : null) as never);
   // TrustService caches the unlocked 4S key on the ACTIVE account's holder.
   ngMocks.stubMember(matrix, 'activeHolder', () => holder);
 

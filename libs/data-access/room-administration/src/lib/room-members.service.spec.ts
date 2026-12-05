@@ -1,9 +1,11 @@
 import { ApplicationRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { type MatrixClient } from 'matrix-js-sdk';
+import { ClientEvent, type MatrixClient } from 'matrix-js-sdk';
 import { MockProvider, ngMocks } from 'ng-mocks';
 import { describe, expect, it, type Mock, vi } from 'vitest';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
+import { liveConsumers } from '@trinity/testing';
+import { ProjectionRuntime } from '@trinity/runtime/projection';
 import { RoomMembersService } from './room-members.service';
 import { RoomAdministrationProjectionState } from './room-administration-projection-state.service';
 
@@ -44,14 +46,37 @@ function knockingMember(
   };
 }
 
+interface Creator {
+  readonly sender: string;
+  readonly version?: string;
+  readonly additional?: readonly string[];
+}
+
+function createEvent(
+  sender: string,
+  version = '10',
+  additional?: readonly string[],
+) {
+  return {
+    getSender: () => sender,
+    getContent: () => ({
+      room_version: version,
+      ...(additional ? { additional_creators: additional } : {}),
+    }),
+    getTs: () => 1,
+  };
+}
+
 function room(
   roomId: string,
   members: ReturnType<typeof member>[],
-  creator: string | null = null,
+  creatorArg: Creator | string | null = null,
   banned: ReturnType<typeof bannedMember>[] = [],
   invited: ReturnType<typeof member>[] = [],
   knocking: ReturnType<typeof knockingMember>[] = [],
 ) {
+  const creatorSpec =
+    typeof creatorArg === 'string' ? { sender: creatorArg } : creatorArg;
   return {
     roomId,
     getMyMembership: () => 'join',
@@ -65,7 +90,20 @@ function room(
             ? knocking
             : [],
     ),
-    getCreator: () => creator,
+    getCreator: () => creatorSpec?.sender ?? null,
+    getLiveTimeline: () => ({
+      getState: () => ({
+        getStateEvents: (type: string) =>
+          type === 'm.room.create' && creatorSpec
+            ? createEvent(
+                creatorSpec.sender,
+                creatorSpec.version,
+                creatorSpec.additional,
+              )
+            : null,
+        getMember: () => null,
+      }),
+    }),
     loadMembersIfNeeded: vi.fn(() => Promise.resolve(true)),
   };
 }
@@ -117,6 +155,31 @@ function fireMemberChange(
 }
 
 describe('RoomMembersService', () => {
+  it('does not leave a watcher behind for each closed member list', () => {
+    const opening = client([room('!shared:hs', [member('@ada:hs', 'Ada')])]);
+    const accountIds = signal<readonly string[]>(['@opening:hs']);
+    TestBed.configureTestingModule({
+      providers: [
+        RoomMembersService,
+        MockProvider(MatrixClientService, {
+          accountIds: accountIds.asReadonly(),
+          activeUserId: signal<string | null>('@opening:hs').asReadonly(),
+          clientFor: () => opening as unknown as MatrixClient,
+        }),
+      ],
+    });
+    const service = TestBed.inject(RoomMembersService);
+    for (let index = 0; index < 3; index += 1) {
+      const observation = service
+        .observe({ accountId: '@opening:hs', roomId: '!shared:hs' })
+        .subscribe();
+      TestBed.inject(ApplicationRef).tick();
+      observation.unsubscribe();
+    }
+
+    expect(liveConsumers(accountIds)).toBe(1);
+  });
+
   it('loads the full member list of the room it observes (#1295)', () => {
     const target = room('!shared:hs', [member('@ada:hs', 'Ada')]);
     const opening = client([target]);
@@ -212,6 +275,30 @@ describe('RoomMembersService', () => {
     ]);
   });
 
+  it('marks room version 12 additional creators as creators', () => {
+    const source = room(
+      '!room:hs',
+      [
+        member('@ada:hs', 'Ada', Infinity),
+        member('@bob:hs', 'Bob', Infinity),
+        member('@zoe:hs', 'Zoe', 100),
+      ],
+      { sender: '@ada:hs', version: '12', additional: ['@bob:hs'] },
+    );
+    const { service } = setup(client([source]));
+
+    expect(
+      service.membersOf('!room:hs').map(({ userId, isCreator }) => ({
+        userId,
+        isCreator,
+      })),
+    ).toEqual([
+      { userId: '@ada:hs', isCreator: true },
+      { userId: '@bob:hs', isCreator: true },
+      { userId: '@zoe:hs', isCreator: false },
+    ]);
+  });
+
   it('shares a signal and updates only after an authoritative member event', async () => {
     const members = [member('@ada:hs', 'Ada')];
     const source = room('!room:hs', members);
@@ -270,6 +357,44 @@ describe('RoomMembersService', () => {
     service.retryProjection();
     await Promise.resolve();
 
+    expect(roster().map((item) => item.roomDisplayName)).toEqual([
+      'Ada',
+      'Bob',
+    ]);
+  });
+
+  it('keeps a failed retry failed until a later sync rereads the roster', async () => {
+    const source = room('!room:hs', [member('@ada:hs', 'Ada')]);
+    const matrixClient = client([source]);
+    const { service } = setup(matrixClient);
+    const roster = service.membersFor('!room:hs');
+    const conditions: string[] = [];
+    TestBed.inject(ProjectionRuntime)
+      .observe('room-administration.members', { kind: 'active-account' })
+      .subscribe(({ condition }) => conditions.push(condition));
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    source.getJoinedMembers.mockImplementation(() => {
+      throw new Error('membership unavailable');
+    });
+    service.retryProjection();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(conditions.at(-1)).toBe('failed');
+
+    matrixClient.handlers.get(ClientEvent.Sync)?.();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(conditions.at(-1)).toBe('failed');
+
+    source.getJoinedMembers.mockImplementation(() => [
+      member('@ada:hs', 'Ada'),
+      member('@bob:hs', 'Bob'),
+    ]);
+    matrixClient.handlers.get(ClientEvent.Sync)?.();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(conditions.at(-1)).toBe('available');
     expect(roster().map((item) => item.roomDisplayName)).toEqual([
       'Ada',
       'Bob',

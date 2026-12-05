@@ -12,7 +12,8 @@
           "/*.css",
           "/*.js",
           "!/katex.css",
-          "!/maths-render-*.js"
+          "!/maths-render-*.js",
+          "!/config-editor.component-*.js"
         ]
       }
     },
@@ -25,12 +26,29 @@
       }
     },
     {
+      "name": "lazy-features",
+      "installMode": "lazy",
+      "updateMode": "lazy",
+      "resources": {
+        "files": ["/config-editor.component-*.js"]
+      }
+    },
+    {
+      "name": "heif-decoder",
+      "installMode": "lazy",
+      "updateMode": "lazy",
+      "resources": {
+        "files": ["/assets/heif/**"]
+      }
+    },
+    {
       "name": "assets",
       "installMode": "prefetch",
       "updateMode": "prefetch",
       "resources": {
         "files": [
           "/assets/**",
+          "!/assets/heif/**",
           "/*.(svg|cur|jpg|jpeg|png|apng|webp|avif|gif|otf|ttf|woff|woff2|wasm)"
         ]
       }

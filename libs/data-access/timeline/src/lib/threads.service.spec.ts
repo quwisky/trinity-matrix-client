@@ -1,3 +1,4 @@
+import { type EventEmitter } from 'node:events';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MockProvider } from 'ng-mocks';
@@ -67,6 +68,7 @@ function fakeEvent(o: {
   id: string;
   sender: string;
   body?: string;
+  msgtype?: string;
   ts?: number;
   type?: string;
   redacted?: boolean;
@@ -80,7 +82,7 @@ function fakeEvent(o: {
   replacement?: ReturnType<typeof fakeEdit> & Record<string, unknown>;
 }) {
   const type = o.type ?? 'm.room.message';
-  const content = { body: o.body ?? '', msgtype: 'm.text' };
+  const content = { body: o.body ?? '', msgtype: o.msgtype ?? 'm.text' };
   // A valid edit of this event in whatever parts the test left out, filled in place so
   // `replacingEvent()` keeps returning the test's own object.
   // Read on every call, so a test can attach an edit later.
@@ -258,6 +260,7 @@ function setup(
     getRoom: () => room,
     getUserId: () => '@me:hs',
     makeTxnId: () => 'txn-1',
+    getEventMapper: () => (raw: object) => new MatrixEvent(raw),
     // Fetch a thread root that isn't in memory (raw IEvent, as the SDK returns).
     fetchRoomEvent: vi.fn((_rid: string, eventId: string) =>
       Promise.resolve({
@@ -871,9 +874,7 @@ describe('ThreadsService', () => {
 
   it('aborts the threaded send when the root cannot be fetched', async () => {
     const { svc, room, client, sent } = setup([]);
-    (client.fetchRoomEvent as Mock).mockRejectedValueOnce(
-      new Error('not found'),
-    );
+    (client.fetchRoomEvent as Mock).mockRejectedValue(new Error('not found'));
     svc.attachThreadRoot('$gone');
 
     // The send surfaces the fetch error instead of emitting a homeless echo.
@@ -925,6 +926,111 @@ describe('ThreadsService', () => {
       ).toBe('grey'),
     );
     expect(getInfo).toHaveBeenCalled();
+  });
+
+  describe('trust-change re-checks', () => {
+    const info = {
+      shieldColour: EventShieldColour.GREY,
+      shieldReason: EventShieldReason.UNSIGNED_DEVICE,
+    };
+
+    async function openThread(getInfo: Mock) {
+      const root = fakeEvent({ id: '$root', sender: '@a:hs', body: 'root' });
+      const replies = ['a', 'b'].map((n) =>
+        fakeEvent({
+          id: `$${n}`,
+          sender: `@${n}:hs`,
+          body: n,
+          encrypted: true,
+        }),
+      );
+      const { svc, client } = setup(
+        [fakeThread({ id: '$root', rootEvent: root, events: replies })],
+        [],
+        {},
+        [],
+        true,
+        getInfo,
+      );
+      svc.attachThreadRoot('$root');
+      await vi.waitFor(() => expect(getInfo).toHaveBeenCalledTimes(2));
+      await vi.waitFor(() =>
+        expect(
+          svc.threadMessages().find((m) => m.id === '$b')?.shield?.level,
+        ).toBe('grey'),
+      );
+      getInfo.mockClear();
+      return { svc, client: client as unknown as MatrixClient };
+    }
+
+    const probed = (getInfo: Mock): string[] =>
+      getInfo.mock.calls.map(([e]) => e.getSender()).sort();
+
+    it('runs one pass for a burst, only for the named senders', async () => {
+      const getInfo = vi.fn().mockResolvedValue(info);
+      const { client } = await openThread(getInfo);
+      for (let i = 0; i < 5; i++) {
+        client.emit(CryptoEvent.DevicesUpdated, ['@b:hs'], false);
+      }
+      await vi.waitFor(() => expect(getInfo).toHaveBeenCalled());
+      await new Promise((r) => setTimeout(r, 10));
+      expect(probed(getInfo)).toEqual(['@b:hs']);
+    });
+
+    it('re-checks everyone for a key change or the own user', async () => {
+      const getInfo = vi.fn().mockResolvedValue(info);
+      const { client } = await openThread(getInfo);
+      (client as unknown as EventEmitter).emit(CryptoEvent.KeysChanged);
+      await vi.waitFor(() => expect(getInfo).toHaveBeenCalledTimes(2));
+      await new Promise((r) => setTimeout(r, 10));
+      getInfo.mockClear();
+      (client as unknown as EventEmitter).emit(
+        CryptoEvent.UserTrustStatusChanged,
+        '@me:hs',
+      );
+      await vi.waitFor(() => expect(getInfo).toHaveBeenCalledTimes(2));
+    });
+
+    it('does not let an older pass overwrite a newer one', async () => {
+      const getInfo = vi.fn().mockResolvedValue(info);
+      const { svc, client } = await openThread(getInfo);
+      let release!: () => void;
+      const gate = new Promise<void>((r) => (release = r));
+      let held = false;
+      getInfo.mockImplementation(async (e: { getSender: () => string }) => {
+        if (e.getSender() === '@a:hs' && !held) {
+          held = true;
+          await gate;
+          return info;
+        }
+        return {
+          shieldColour: EventShieldColour.RED,
+          shieldReason: EventShieldReason.UNSIGNED_DEVICE,
+        };
+      });
+      client.emit(CryptoEvent.DevicesUpdated, ['@a:hs'], false);
+      await vi.waitFor(() => expect(held).toBe(true));
+      client.emit(CryptoEvent.DevicesUpdated, ['@b:hs'], false);
+      await vi.waitFor(() => expect(getInfo).toHaveBeenCalledTimes(3));
+      release();
+      await vi.waitFor(() =>
+        expect(
+          svc
+            .threadMessages()
+            .filter((m) => m.id !== '$root')
+            .map((m) => m.shield?.level),
+        ).toEqual(['red', 'red']),
+      );
+    });
+
+    it('runs no probe for a trust event followed by closeThread in the same tick', async () => {
+      const getInfo = vi.fn().mockResolvedValue(info);
+      const { svc, client } = await openThread(getInfo);
+      client.emit(CryptoEvent.DevicesUpdated, ['@a:hs'], false);
+      svc.closeThread();
+      await new Promise((r) => setTimeout(r, 10));
+      expect(getInfo).not.toHaveBeenCalled();
+    });
   });
 
   describe('in a room with encryption enabled', () => {
@@ -1408,13 +1514,18 @@ describe('ThreadsService', () => {
   });
 
   describe('in-thread composing', () => {
-    function openedThread() {
+    function openedThread(replyMsgtype?: string) {
       const root = fakeEvent({
         id: '$root',
         sender: '@a:hs',
         body: 'root msg',
       });
-      const reply = fakeEvent({ id: '$r1', sender: '@b:hs', body: 'a reply' });
+      const reply = fakeEvent({
+        id: '$r1',
+        sender: '@b:hs',
+        body: 'a reply',
+        msgtype: replyMsgtype,
+      });
       const out = setup(
         [fakeThread({ id: '$root', rootEvent: root, events: [root, reply] })],
         [],
@@ -1555,6 +1666,20 @@ describe('ThreadsService', () => {
       ).toBe('fixed text');
     });
 
+    it.each(['m.emote', 'm.notice'])(
+      'keeps an edited %s thread message that type',
+      async (msgtype) => {
+        const { svc, sent } = openedThread(msgtype);
+
+        await firstValueFrom(svc.editInThread('$r1', 'waves again'));
+
+        expect(sent[0][2]).toMatchObject({
+          msgtype,
+          'm.new_content': { msgtype, body: 'waves again' },
+        });
+      },
+    );
+
     /** The send fails with its echo in `status`, as the SDK reports it to the rejection. */
     function failingEdit(status: EventStatus) {
       const out = openedThread();
@@ -1616,6 +1741,16 @@ describe('ThreadsService', () => {
       expect(content['formatted_body']).toContain('</mx-reply>replying');
     });
 
+    it('applies a text-art command in a thread reply', async () => {
+      const { svc, sent } = openedThread();
+
+      await firstValueFrom(svc.replyInThread('$r1', '/shrug oh well'));
+
+      const content = sent[0][2] as Record<string, unknown>;
+      expect(content['body']).toBe('> <@b:hs> a reply\n\noh well ¯\\_(ツ)_/¯');
+      expect(content['formatted_body']).toContain('oh well ¯\\_(ツ)_/¯');
+    });
+
     it('resolves the thread context on subscribe, not when called', async () => {
       // The in-thread actions are cold, so the thread (and the account behind it)
       // must be resolved at subscribe. Capturing the context eagerly means a send
@@ -1672,7 +1807,215 @@ describe('ThreadsService', () => {
     });
   });
 
+  // The SDK's thread timeline can hold its events out of order when sync events arrive
+  // while a fetch is still landing (and the root mid-stream once the start is reached).
+  it('orders the thread as root first, then replies by time, whatever order the timeline holds', () => {
+    const root = fakeEvent({
+      id: '$root',
+      sender: '@a:hs',
+      body: 'root',
+      ts: 100,
+    });
+    const reply = (n: number) =>
+      fakeEvent({
+        id: `$r${n}`,
+        sender: '@b:hs',
+        body: `Reply ${n}`,
+        ts: 1000 + n,
+      });
+    const events = [reply(63), reply(64)];
+    const thread = fakeThread({
+      id: '$root',
+      rootEvent: root,
+      events,
+      length: 66,
+    });
+    const { svc } = setup([thread]);
+    svc.attachThreadRoot('$root');
+    expect(svc.threadMessages().map((m) => m.id)).toEqual([
+      '$root',
+      '$r63',
+      '$r64',
+    ]);
+
+    // A page landed behind the sync events: root and older replies after the newer ones,
+    // and one reply the sync and the page both delivered.
+    events.push(root, reply(0), reply(1), reply(64), reply(65));
+    thread.emit(ThreadEvent.NewReply);
+
+    expect(svc.threadMessages().map((m) => m.id)).toEqual([
+      '$root',
+      '$r0',
+      '$r1',
+      '$r63',
+      '$r64',
+      '$r65',
+    ]);
+  });
+
+  // A local echo carries the device clock until its server copy lands; a clock running behind
+  // would sort the send above newer replies, then drop it to the bottom when it is confirmed.
+  it('keeps a send last while it is pending, and there once the server confirms it', () => {
+    const root = fakeEvent({
+      id: '$root',
+      sender: '@a:hs',
+      body: 'root',
+      ts: 100,
+    });
+    const older = fakeEvent({
+      id: '$r1',
+      sender: '@b:hs',
+      body: 'one',
+      ts: 2000,
+    });
+    const newer = fakeEvent({
+      id: '$r2',
+      sender: '@b:hs',
+      body: 'two',
+      ts: 3000,
+    });
+    const echo = fakeEvent({
+      id: '$echo',
+      sender: '@me:hs',
+      body: 'mine',
+      ts: 1000,
+      status: 'sending',
+    });
+    const thread = fakeThread({
+      id: '$root',
+      rootEvent: root,
+      events: [root, older, newer, echo],
+    });
+    const { svc } = setup([thread]);
+    svc.attachThreadRoot('$root');
+    expect(svc.threadMessages().map((m) => m.id)).toEqual([
+      '$root',
+      '$r1',
+      '$r2',
+      '$echo',
+    ]);
+
+    // The server copy: confirmed, with the server's (newest) time.
+    echo.status = null;
+    echo.getTs = () => 4000;
+    thread.emit(ThreadEvent.NewReply);
+
+    expect(svc.threadMessages().map((m) => m.id)).toEqual([
+      '$root',
+      '$r1',
+      '$r2',
+      '$echo',
+    ]);
+  });
+
+  it('keeps the timeline order of replies sent in the same millisecond', () => {
+    const root = fakeEvent({
+      id: '$root',
+      sender: '@a:hs',
+      body: 'root',
+      ts: 1,
+    });
+    const b = fakeEvent({ id: '$b', sender: '@b:hs', body: 'b', ts: 5 });
+    const a = fakeEvent({ id: '$a', sender: '@b:hs', body: 'a', ts: 5 });
+    const { svc } = setup([
+      fakeThread({ id: '$root', rootEvent: root, events: [root, b, a] }),
+    ]);
+    svc.attachThreadRoot('$root');
+
+    expect(svc.threadMessages().map((m) => m.id)).toEqual([
+      '$root',
+      '$b',
+      '$a',
+    ]);
+  });
+
+  // `origin_server_ts` is the sending server's word. Dated in 2100, a reply would otherwise
+  // sort last for good, and the receipt, sent once for it, would never move to a later reply.
+  it('keeps a future-dated reply where it arrived, and reads past it', () => {
+    const now = Date.now();
+    const root = fakeEvent({ id: '$root', sender: '@a:hs', body: 'root' });
+    const events = [
+      root,
+      fakeEvent({ id: '$r1', sender: '@b:hs', body: 'one', ts: now - 3000 }),
+      fakeEvent({
+        id: '$future',
+        sender: '@evil:hs',
+        body: 'from 2100',
+        ts: Date.UTC(2100, 0, 1),
+      }),
+      fakeEvent({ id: '$r2', sender: '@b:hs', body: 'two', ts: now - 1000 }),
+    ];
+    const { svc, acknowledge } = setup([
+      fakeThread({ id: '$root', rootEvent: root, events }),
+    ]);
+    svc.attachThreadRoot('$root');
+
+    expect(svc.threadMessages().map((m) => m.id)).toEqual([
+      '$root',
+      '$r1',
+      '$future',
+      '$r2',
+    ]);
+    expect(acknowledge).toHaveBeenLastCalledWith(
+      expect.objectContaining({ messageId: '$r2' }),
+    );
+  });
+
+  it('does not move an older reply below a future-dated one that follows two out-of-order replies', () => {
+    const now = Date.now();
+    const root = fakeEvent({ id: '$root', sender: '@a:hs', body: 'root' });
+    const events = [
+      root,
+      fakeEvent({ id: '$late', sender: '@b:hs', body: 'b', ts: now - 5000 }),
+      fakeEvent({ id: '$early', sender: '@b:hs', body: 'a', ts: now - 5010 }),
+      fakeEvent({
+        id: '$future',
+        sender: '@evil:hs',
+        body: 'from 2100',
+        ts: Date.UTC(2100, 0, 1),
+      }),
+    ];
+    const { svc } = setup([
+      fakeThread({ id: '$root', rootEvent: root, events }),
+    ]);
+    svc.attachThreadRoot('$root');
+
+    expect(svc.threadMessages().map((m) => m.id)).toEqual([
+      '$root',
+      '$early',
+      '$late',
+      '$future',
+    ]);
+  });
+
   describe('history pagination', () => {
+    it('exposes the oldest raw thread event as the backfill marker, a hidden one included', () => {
+      const root = fakeEvent({ id: '$root', sender: '@a:hs', body: 'root' });
+      const edit = fakeEvent({
+        id: '$e1',
+        sender: '@b:hs',
+        body: '* edited',
+        editRelation: true,
+      });
+      const reply = fakeEvent({ id: '$r1', sender: '@b:hs', body: 'reply' });
+      const { svc } = setup([
+        fakeThread({
+          id: '$root',
+          rootEvent: root,
+          events: [edit, reply],
+          paginationToken: 'tok',
+        }),
+      ]);
+      svc.attachThreadRoot('$root');
+
+      // Hidden from the replies, but a page that brought only it still moved the marker.
+      expect(svc.threadMessages().map((m) => m.id)).not.toContain('$e1');
+      expect(svc.oldestThreadEventId()).toBe('$e1');
+
+      svc.closeThread();
+      expect(svc.oldestThreadEventId()).toBeNull();
+    });
+
     it('exposes canPaginate from the thread timeline’s backward token', () => {
       const root = fakeEvent({ id: '$root', sender: '@a:hs', body: 'root' });
       const { svc } = setup([
@@ -1810,6 +2153,123 @@ describe('ThreadsService', () => {
       // Sticky: a later live reply refresh does not offer the empty page again.
       thread.emit(ThreadEvent.NewReply);
       expect(svc.canPaginateThread()).toBe(false);
+    });
+
+    // While the room pages back to the root, its pages add the replies to the thread too. The
+    // thread's page then overlaps them, so the SDK keeps the old token and the next request
+    // fetches the same page: nothing new, but the token moves on.
+    it('keeps offering older replies when a repeated page adds nothing but moves the token', async () => {
+      const root = fakeEvent({ id: '$root', sender: '@a:hs', body: 'root' });
+      const newest = fakeEvent({
+        id: '$r9',
+        sender: '@b:hs',
+        body: 'nine',
+        ts: 9000,
+      });
+      const thread = fakeThread({
+        id: '$root',
+        rootEvent: root,
+        events: [root, newest],
+        length: 9,
+        paginationToken: 't126',
+      });
+      const { svc, client } = setup([thread]);
+      const pages = [
+        () =>
+          thread.events.splice(
+            1,
+            0,
+            fakeEvent({ id: '$r8', sender: '@b:hs', body: '8', ts: 8000 }),
+          ),
+        () => (thread.liveTimeline._token = 't96'),
+      ];
+      stubPaginate(client, () => {
+        pages.shift()?.();
+        return Promise.resolve(true);
+      });
+      svc.attachThreadRoot('$root');
+
+      await firstValueFrom(svc.paginateOpenThread());
+      await firstValueFrom(svc.paginateOpenThread());
+
+      expect(svc.canPaginateThread()).toBe(true);
+    });
+
+    it('stops offering older replies when empty pages lead back to a token already paged from', async () => {
+      const root = fakeEvent({ id: '$root', sender: '@a:hs', body: 'root' });
+      const thread = fakeThread({
+        id: '$root',
+        rootEvent: root,
+        events: [root],
+        length: 3,
+        paginationToken: 'a',
+      });
+      const { svc, client } = setup([thread]);
+      // A server whose empty pages cycle a → b → a.
+      stubPaginate(client, () => {
+        thread.liveTimeline._token =
+          thread.liveTimeline._token === 'a' ? 'b' : 'a';
+        return Promise.resolve(true);
+      });
+      svc.attachThreadRoot('$root');
+
+      await firstValueFrom(svc.paginateOpenThread());
+      expect(svc.canPaginateThread()).toBe(true);
+      await firstValueFrom(svc.paginateOpenThread());
+      expect(svc.canPaginateThread()).toBe(false);
+    });
+
+    // A root with many reactions: their pages hold no replies, but each moves the token on.
+    it('keeps offering older replies through many empty pages, up to a cap', async () => {
+      const root = fakeEvent({ id: '$root', sender: '@a:hs', body: 'root' });
+      const thread = fakeThread({
+        id: '$root',
+        rootEvent: root,
+        events: [root],
+        length: 3,
+        paginationToken: 't0',
+      });
+      const { svc, client } = setup([thread]);
+      let page = 0;
+      stubPaginate(client, () => {
+        thread.liveTimeline._token = `t${++page}`;
+        return Promise.resolve(true);
+      });
+      svc.attachThreadRoot('$root');
+
+      for (let i = 0; i < 19; i++) {
+        await firstValueFrom(svc.paginateOpenThread());
+      }
+      expect(svc.canPaginateThread()).toBe(true);
+      await firstValueFrom(svc.paginateOpenThread());
+      expect(svc.canPaginateThread()).toBe(false);
+    });
+
+    it('runs one page when a second is asked for before the first starts', async () => {
+      const root = fakeEvent({ id: '$root', sender: '@a:hs', body: 'root' });
+      const { svc, client } = setup([
+        fakeThread({
+          id: '$root',
+          rootEvent: root,
+          events: [root],
+          length: 3,
+          paginationToken: 'tok',
+        }),
+      ]);
+      let finish: (v: boolean) => void = () => undefined;
+      const paginate = vi.fn(
+        () => new Promise<boolean>((resolve) => (finish = resolve)),
+      );
+      stubPaginate(client, paginate);
+      svc.attachThreadRoot('$root');
+
+      const first = svc.paginateOpenThread();
+      const second = svc.paginateOpenThread();
+      const done = Promise.all([firstValueFrom(first), firstValueFrom(second)]);
+      finish(true);
+      await done;
+
+      expect(paginate).toHaveBeenCalledTimes(1);
     });
 
     it('keeps offering older replies after a real page, even though events re-enter the refresh mid-page', async () => {
@@ -2158,6 +2618,41 @@ describe('ThreadsService', () => {
         messageId: '$r1',
         threadRootId: '$root',
       });
+    });
+
+    it('marks read the latest reply by time, not the last one the timeline holds', () => {
+      const root = fakeEvent({
+        id: '$root',
+        sender: '@a:hs',
+        body: 'root',
+        ts: 1,
+      });
+      const latest = fakeEvent({
+        id: '$r2',
+        sender: '@b:hs',
+        body: 'two',
+        ts: 3000,
+      });
+      const earlier = fakeEvent({
+        id: '$r1',
+        sender: '@b:hs',
+        body: 'one',
+        ts: 2000,
+      });
+      const { svc, acknowledge } = setup([
+        // Out of order, as a page landing behind sync events leaves it.
+        fakeThread({
+          id: '$root',
+          rootEvent: root,
+          events: [latest, root, earlier],
+        }),
+      ]);
+
+      svc.attachThreadRoot('$root');
+
+      expect(acknowledge).toHaveBeenLastCalledWith(
+        expect.objectContaining({ messageId: '$r2' }),
+      );
     });
 
     it('holds the thread receipt while App lock covers the app and sends it after unlock', () => {

@@ -195,6 +195,8 @@ export class MessageListComponent extends MessageListBase {
   private jumpIdle: ReturnType<typeof setTimeout> | null = null;
   /** Each row's id by key as of the last update, to follow a send's echo renaming its row. */
   private keyIds: ReadonlyMap<string, string> = new Map();
+  /** A control keyboard focus moved into while its body was collapsed: the growth is its doing. */
+  private focusExpanded: Element | null = null;
   private readonly enterTimers = new Set<ReturnType<typeof setTimeout>>();
   /** Marked batches whose rows have not mounted yet; see {@link startEnterClears}. */
   private unmounted: { keys: readonly string[] }[] = [];
@@ -209,6 +211,9 @@ export class MessageListComponent extends MessageListBase {
 
   /** Row ids in timeline order (the windowing key). */
   private readonly ids = computed(() => this.rows().map((r) => r.id));
+  private readonly idIndex = computed(
+    () => new Map(this.ids().map((id, index) => [id, index])),
+  );
 
   /** Prefix sums of row heights; recomputed when rows change or a height updates. */
   private readonly prefix = computed(() => {
@@ -292,6 +297,14 @@ export class MessageListComponent extends MessageListBase {
    * to the same condition as the `[trnMessageListIntro]` content: projection cannot report it.
    */
   readonly introShown = input(false);
+
+  /**
+   * A row that always leads the list, with older history landing below it (a thread's root).
+   * It never anchors a history page: holding it would push the rows being read down by the page.
+   */
+  readonly leadingRowId = input<string | null>(null);
+  /** A rule under the leading row, such as a thread root's reply count. */
+  readonly leadingDividerLabel = input<string | null>(null);
 
   /**
    * {@link liveViewFrom} as it changes. The host passes it to the conversation, which while the
@@ -392,8 +405,9 @@ export class MessageListComponent extends MessageListBase {
         ) {
           this.prevScrollHeight = el.scrollHeight;
           this.prevScrollTop = el.scrollTop;
-          this.capturePrependAnchor(el);
+          // A new session before the capture, so a capture retried after the render still belongs to it.
           this.prependAnchorGeneration++;
+          this.capturePrependAnchor(el);
           this.expectedProgrammaticScrollTop = null;
           // Its scroll event must not move the anchor by this again.
           this.scrollTop.set(el.scrollTop);
@@ -403,19 +417,18 @@ export class MessageListComponent extends MessageListBase {
         this.lastId = msgs[msgs.length - 1]?.id ?? this.lastId;
         const prevHeight = this.prevScrollHeight;
         const prevTop = this.prevScrollTop;
-        const anchorId = this.prependAnchorId;
-        const anchorOffset = this.prependAnchorOffset;
         const anchorGeneration = this.prependAnchorGeneration;
         this.prependAnchorActive = true;
         // Correct as soon as the strip/prepend renders, before another scroll event can
-        // capture its displaced geometry as the reader's intended position.
+        // capture its displaced geometry as the reader's intended position. The anchor is read
+        // then, so a capture retried after that render is the one restored.
         untracked(() =>
           afterNextRender(
             () => {
               this.restorePrependAnchor(
                 el,
-                anchorId,
-                anchorOffset,
+                this.prependAnchorId,
+                this.prependAnchorOffset,
                 prevHeight,
                 prevTop,
                 anchorGeneration,
@@ -453,12 +466,13 @@ export class MessageListComponent extends MessageListBase {
         }
       }
       if (
-        !newestChanged &&
         firstBefore !== null &&
         firstBefore !== ids[0] &&
         !ids.includes(firstBefore)
       ) {
-        this.keepPlaceAfterTrim(el, ids);
+        // With a new message too, the pin to the bottom below keeps the reader's place.
+        if (newestChanged) this.forgetMeasured(ids);
+        else this.keepPlaceAfterTrim(el, ids);
       }
       // Untracked so this effect keeps firing only on messages().
       const stickToBottom =
@@ -469,6 +483,8 @@ export class MessageListComponent extends MessageListBase {
       const jumpsBefore = this.jumpsRequested;
 
       requestAnimationFrame(() => {
+        // A list closed within a frame of opening (a thread) has no reader left to fill for.
+        if (this.destroyRef.destroyed) return;
         // A jump made as a loaded room opens lands before this frame, and the pin would undo it.
         // The fill is read now: a reader's scroll reported since has ended it and must not be undone.
         if (
@@ -549,9 +565,22 @@ export class MessageListComponent extends MessageListBase {
       // Not a template or host listener: those mark the view dirty, re-checking every row per scroll.
       const onScroll = (): void => this.onScroll();
       el.addEventListener('scroll', onScroll, { passive: true });
-      this.destroyRef.onDestroy(() =>
-        el.removeEventListener('scroll', onScroll),
-      );
+      // Read before the row's own handler re-renders the body uncollapsed (it runs first, but
+      // the class only changes on the next render).
+      const onFocusIn = (event: FocusEvent): void => {
+        const target = event.target;
+        this.focusExpanded =
+          target instanceof Element &&
+          target.matches(':focus-visible') &&
+          target.closest('.msg__clamp--collapsed')
+            ? target
+            : null;
+      };
+      el.addEventListener('focusin', onFocusIn);
+      this.destroyRef.onDestroy(() => {
+        el.removeEventListener('scroll', onScroll);
+        el.removeEventListener('focusin', onFocusIn);
+      });
       this.mediaGate.connect(el);
       if (typeof ResizeObserver === 'undefined') {
         return; // jsdom / SSR — degrades to render-all via estimate heights.
@@ -739,10 +768,7 @@ export class MessageListComponent extends MessageListBase {
    */
   private keepPlaceAfterTrim(el: HTMLElement, ids: readonly string[]): void {
     const fromEnd = el.scrollHeight - el.scrollTop;
-    const kept = new Set(ids);
-    for (const id of [...this.measured.keys()]) {
-      if (!kept.has(id)) this.measured.delete(id);
-    }
+    this.forgetMeasured(ids);
     untracked(() =>
       afterNextRender(
         () => {
@@ -752,6 +778,13 @@ export class MessageListComponent extends MessageListBase {
         { injector: this.injector },
       ),
     );
+  }
+
+  private forgetMeasured(ids: readonly string[]): void {
+    const kept = new Set(ids);
+    for (const id of [...this.measured.keys()]) {
+      if (!kept.has(id)) this.measured.delete(id);
+    }
   }
 
   /** Auto-load older history once the user scrolls near the top. */
@@ -960,23 +993,41 @@ export class MessageListComponent extends MessageListBase {
    * Record the first rendered `.msg` reaching into the viewport and its offset from the top, so
    * scroll can be restored to it after older history prepends (see the anchoring effect).
    */
-  private capturePrependAnchor(el: HTMLElement): void {
+  private capturePrependAnchor(el: HTMLElement, retry = true): void {
     this.prependAnchorId = '';
     const top = el.getBoundingClientRect().top;
+    const bottom = top + el.clientHeight;
+    const leading = this.leadingRowId();
     // A fling's placeholders stand where their rows are: they anchor as well as the rows.
     for (const m of Array.from(
       el.querySelectorAll('.msg, [data-placeholder-mid]'),
     )) {
+      const id =
+        m.getAttribute('data-mid') ?? m.getAttribute('data-placeholder-mid');
+      if (leading !== null && id === leading) continue;
       const rect = m.getBoundingClientRect();
-      if (rect.bottom > top) {
-        this.prependAnchorId =
-          m.getAttribute('data-mid') ??
-          m.getAttribute('data-placeholder-mid') ??
-          '';
+      if (rect.bottom > top && rect.top < bottom) {
+        this.prependAnchorId = id ?? '';
         this.prependAnchorOffset = rect.top - top;
         return;
       }
     }
+    // A long programmatic jump (Home, a screen reader) scrolls before the window renders the rows
+    // of the new position: anchor what is on screen once it has.
+    if (!retry) return;
+    const generation = this.prependAnchorGeneration;
+    afterNextRender(
+      () => {
+        if (
+          !this.destroyRef.destroyed &&
+          this.prependAnchorId === '' &&
+          generation === this.prependAnchorGeneration
+        ) {
+          this.capturePrependAnchor(el, false);
+        }
+      },
+      { injector: this.injector },
+    );
   }
 
   /**
@@ -1038,7 +1089,7 @@ export class MessageListComponent extends MessageListBase {
     }
     const atBottom = untracked(() => this.atBottomSig());
     const prefixSnapshot = this.prefix(); // pre-update offsets
-    const idList = this.ids();
+    const idIndex = this.idIndex();
     const st = el.scrollTop;
     const changes: HeightChange[] = [];
     let changed = false;
@@ -1061,8 +1112,8 @@ export class MessageListComponent extends MessageListBase {
       if (prior !== undefined) grown += newH - prior;
       resized.push(entry.target);
       changed = true;
-      const idx = idList.indexOf(mid);
-      if (idx >= 0) {
+      const idx = idIndex.get(mid);
+      if (idx !== undefined) {
         // `prior` is the pre-update height (the estimate for a first measurement).
         changes.push({
           index: idx,
@@ -1251,8 +1302,7 @@ export class MessageListComponent extends MessageListBase {
     const active = rows[0]?.ownerDocument.activeElement;
     if (
       active &&
-      active.matches(':focus-visible') &&
-      active.closest('.msg__clamp') &&
+      active === this.focusExpanded &&
       rows.some((row) => row !== active && row.contains(active))
     ) {
       active.scrollIntoView({ block: 'nearest', behavior: scrollBehavior() });

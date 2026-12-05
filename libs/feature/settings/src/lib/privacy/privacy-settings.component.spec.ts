@@ -100,6 +100,18 @@ describe('PrivacySettingsComponent', () => {
     ).not.toBeNull();
   });
 
+  it('offers how long searched messages stay in memory after the link previews', async () => {
+    const { container } = await renderPage();
+
+    const order = [
+      ...container.querySelectorAll('[data-testid^=privacy-]'),
+    ].map((element) => element.getAttribute('data-testid'));
+    expect(order.indexOf('privacy-search-memory')).toBe(
+      order.indexOf('privacy-link-previews-encrypted') + 1,
+    );
+    expect(screen.getByText('Keep searched messages in memory')).toBeTruthy();
+  });
+
   it('hints when the homeserver does not provide link previews', async () => {
     const { fixture, container } = await renderPage();
     const hint = '[data-testid=privacy-link-previews-unsupported]';

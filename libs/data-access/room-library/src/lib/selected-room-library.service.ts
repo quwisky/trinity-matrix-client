@@ -8,6 +8,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { defer, Observable } from 'rxjs';
 import {
   MatrixClientService,
@@ -23,6 +24,7 @@ import {
   type RoomSummary,
 } from './room-library.service';
 import { isJoinedSpace } from './room-projection';
+import { PendingUnreadMarks } from './pending-unread-marks';
 import {
   ALL_SELECTED_PROJECTION_DOMAINS,
   SelectedAccountSourceRegistry,
@@ -71,17 +73,20 @@ export class SelectedRoomLibraryService {
   private readonly activeInvites = inject(InvitesService);
   private readonly matrix = inject(MatrixClientService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly marks = inject(PendingUnreadMarks);
 
   private readonly pendingDomains = new Set<SelectedProjectionDomain>();
   private readonly sources = new SelectedAccountSourceRegistry(
     this.matrix,
     (domains) => this.scheduleProjection(domains),
+    () => this.projectionFlusher.flush(),
   );
+  // One sync's events span several tasks; project once per sync, not once per room.
   private readonly projectionFlusher = coalesce(() => {
     const domains = new Set(this.pendingDomains);
     this.pendingDomains.clear();
     this.publishSelection(domains);
-  });
+  }, 100);
   private watcher: EffectRef | null = null;
 
   private readonly _view = signal<SelectedRoomLibraryView>({
@@ -104,6 +109,9 @@ export class SelectedRoomLibraryService {
 
   constructor() {
     this.destroyRef.onDestroy(() => this.disconnect());
+    this.marks.changes
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(({ client, roomId }) => this.sources.markRoom(client, roomId));
   }
 
   /** Cold selected-Account projection retained by the Room Library session lifetime. */
@@ -216,22 +224,29 @@ export class SelectedRoomLibraryService {
     const mode: SelectedRoomLibraryMode =
       accountIds.size > 1 ? 'mixed' : 'active';
 
+    const previous = untracked(this._view);
+    const publish = (next: SelectedRoomLibraryView): void => {
+      const keys = Object.keys(next) as (keyof SelectedRoomLibraryView)[];
+      if (keys.some((key) => next[key] !== previous[key])) this._view.set(next);
+    };
+
     if (mode === 'active') {
       this.sources.reconcile(accountIds);
-      this._view.set({
+      const spaces = this.activeSpaces.spaces();
+      publish({
         accountIds,
         mode,
         rooms: this.activeRooms.rooms(),
-        spaces: this.activeSpaces.spaces(),
-        spaceChildRoomIdsByAccount: indexSpaceChildrenByAccount(
-          this.activeSpaces.spaces(),
-        ),
+        spaces,
+        spaceChildRoomIdsByAccount:
+          previous.mode === mode && previous.spaces === spaces
+            ? previous.spaceChildRoomIdsByAccount
+            : indexSpaceChildrenByAccount(spaces),
         invitations: this.activeInvites.pendingInvites(),
       });
       return;
     }
 
-    const previous = untracked(this._view);
     const sourceChanged = this.sources.reconcile(accountIds);
     const selectionChanged =
       previous.mode !== mode || previous.accountIds !== accountIds;
@@ -241,25 +256,31 @@ export class SelectedRoomLibraryService {
         : requestedDomains;
     const sources = this.sources.current();
     const activeAccountId = this.matrix.activeUserId();
+    const previousSpaces = {
+      spaces: previous.spaces,
+      childRoomIdsByAccount: previous.spaceChildRoomIdsByAccount,
+    };
     const spaces = domains.has('spaces')
-      ? projectSelectedSpaces(sources, activeAccountId)
-      : {
-          spaces: previous.spaces,
-          childRoomIdsByAccount: previous.spaceChildRoomIdsByAccount,
-        };
+      ? projectSelectedSpaces(sources, activeAccountId, previousSpaces)
+      : previousSpaces;
 
-    this._view.set({
+    publish({
       accountIds,
       mode,
       rooms: domains.has('rooms')
-        ? projectSelectedRooms(sources, activeAccountId, (accountId, roomId) =>
-            this.sources.learnEncryption(accountId, roomId),
+        ? projectSelectedRooms(
+            sources,
+            activeAccountId,
+            (accountId, roomId) =>
+              this.sources.learnEncryption(accountId, roomId),
+            previous.rooms,
+            (client, summary) => this.marks.overlay(client, summary),
           )
         : previous.rooms,
       spaces: spaces.spaces,
       spaceChildRoomIdsByAccount: spaces.childRoomIdsByAccount,
       invitations: domains.has('invitations')
-        ? projectSelectedInvitations(sources)
+        ? projectSelectedInvitations(sources, previous.invitations)
         : previous.invitations,
     });
   }

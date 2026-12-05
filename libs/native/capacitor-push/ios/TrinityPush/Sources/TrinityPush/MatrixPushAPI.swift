@@ -12,6 +12,9 @@ public protocol MatrixPushAPI {
     func event(account: HandoffAccount, roomId: String, eventId: String, deadline: Date) async -> PushEventRead
     func memberDisplayName(account: HandoffAccount, roomId: String, userId: String, deadline: Date) async -> String?
     func roomName(account: HandoffAccount, roomId: String, deadline: Date) async -> String?
+    /// The to-device messages waiting for the account's device, where the room key of a message
+    /// sent after the app last ran is. Acknowledges nothing: the app's sync gets them too.
+    func pendingToDevice(account: HandoffAccount, deadline: Date) async -> PendingToDevice?
 }
 
 /// Refuses every redirect, so the access token never follows one to another host. The 3xx
@@ -34,6 +37,17 @@ public struct URLSessionMatrixPushAPI: MatrixPushAPI {
     private static let unreserved = CharacterSet(
         charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
     )
+    /// No event or state read is larger.
+    private static let maxBodyBytes = 256 * 1024
+    /// A page of to-device messages is larger than any event, and the extension parses it
+    /// inside its memory limit.
+    private static let maxSyncBodyBytes = 1024 * 1024
+    /// The one sync a push makes. A constant, so no caller can add a `since`, which would
+    /// acknowledge the messages. `set_presence`: a sync without it marks the user online,
+    /// whatever they chose. The filter drops rooms, presence and account data:
+    /// `{"room":{"rooms":[]},"presence":{"types":[]},"account_data":{"types":[]}}`.
+    private static let syncPath =
+        "/_matrix/client/v3/sync?timeout=0&set_presence=offline&filter=%7B%22room%22%3A%7B%22rooms%22%3A%5B%5D%7D%2C%22presence%22%3A%7B%22types%22%3A%5B%5D%7D%2C%22account_data%22%3A%7B%22types%22%3A%5B%5D%7D%7D"
     private let configuration: URLSessionConfiguration
 
     public init(configuration: URLSessionConfiguration = .ephemeral) {
@@ -61,11 +75,26 @@ public struct URLSessionMatrixPushAPI: MatrixPushAPI {
         return PushRenderRules.nonBlank(state["name"] as? String)
     }
 
+    public func pendingToDevice(account: HandoffAccount, deadline: Date) async -> PendingToDevice? {
+        let read = await get(account, path: Self.syncPath, deadline: deadline, maxBodyBytes: Self.maxSyncBodyBytes)
+        guard case .event(let sync) = read else { return nil }
+        let events = (sync["to_device"] as? [String: Any])?["events"] as? [Any] ?? []
+        let counts = sync["device_one_time_keys_count"] as? [String: Any] ?? [:]
+        guard let eventsJson = try? JSONSerialization.data(withJSONObject: events),
+              let countsJson = try? JSONSerialization.data(withJSONObject: counts)
+        else { return nil }
+        return PendingToDevice(
+            events: String(decoding: eventsJson, as: UTF8.self),
+            oneTimeKeyCounts: String(decoding: countsJson, as: UTF8.self))
+    }
+
     private func room(_ roomId: String) -> String {
         "/_matrix/client/v3/rooms/\(Self.segment(roomId))"
     }
 
-    private func get(_ account: HandoffAccount, path: String, deadline: Date) async -> PushEventRead {
+    private func get(
+        _ account: HandoffAccount, path: String, deadline: Date, maxBodyBytes: Int = Self.maxBodyBytes
+    ) async -> PushEventRead {
         let remaining = deadline.timeIntervalSinceNow
         var base = account.homeserverUrl
         while base.hasSuffix("/") { base.removeLast() }
@@ -73,16 +102,28 @@ public struct URLSessionMatrixPushAPI: MatrixPushAPI {
               let url = URL(string: base + path),
               let session = session(timeout: remaining)
         else { return .failed }
-        defer { session.finishTasksAndInvalidate() }
+        // Cancel: a body dropped at its cap, or behind a status nobody reads, must not go on loading.
+        defer { session.invalidateAndCancel() }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: remaining)
         request.setValue("Bearer \(account.accessToken)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        guard let (data, response) = try? await session.data(for: request, delegate: RefusingRedirects()),
+        guard let (bytes, response) = try? await session.bytes(for: request, delegate: RefusingRedirects()),
               let status = (response as? HTTPURLResponse)?.statusCode
         else { return .failed }
         if status == 401 { return .unauthorized }
+        guard status == 200, response.expectedContentLength <= Int64(maxBodyBytes) else { return .failed }
+        // Read as a stream, so a body past the cap is dropped before it is held in memory.
+        var data = Data()
+        do {
+            for try await byte in bytes {
+                if data.count == maxBodyBytes { return .failed }
+                data.append(byte)
+            }
+        } catch {
+            return .failed
+        }
         // Event JSON comes from any room member: see `isSafeToParse`.
-        guard status == 200, isSafeToParse(data),
+        guard isSafeToParse(data),
               let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         else { return .failed }
         return .event(object)

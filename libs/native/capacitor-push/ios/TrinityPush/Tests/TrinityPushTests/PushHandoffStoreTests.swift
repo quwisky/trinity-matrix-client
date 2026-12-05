@@ -177,7 +177,26 @@ final class HandoffAccountTests: XCTestCase {
 
         XCTAssertEqual(account, HandoffAccount(homeserverUrl: "https://hs.example", accessToken: "token", sound: false))
         XCTAssertNil(account.accessTokenExpiresAt)
+        XCTAssertNil(account.cryptoDeviceId)
         XCTAssertFalse(account.tokenExpired(at: .distantFuture))
+    }
+
+    func testTheCryptoDeviceRoundTripsAndAnAccountWithoutOneStoresNoKey() throws {
+        let native = HandoffAccount(
+            homeserverUrl: "https://hs.example", accessToken: "token", sound: true, cryptoDeviceId: "DEVICE")
+        let plain = HandoffAccount(homeserverUrl: "https://hs.example", accessToken: "token", sound: true)
+
+        XCTAssertEqual(try JSONDecoder().decode(HandoffAccount.self, from: JSONEncoder().encode(native)), native)
+        let encoded = try XCTUnwrap(String(data: JSONEncoder().encode(plain), encoding: .utf8))
+        XCTAssertFalse(encoded.contains("cryptoDeviceId"))
+    }
+
+    func testTheTokenVaultsOverlayKeepsTheCryptoDevice() {
+        let native = HandoffAccount(
+            homeserverUrl: "https://hs.example", accessToken: "", sound: true, cryptoDeviceId: "DEVICE")
+
+        XCTAssertEqual(native.overlaid(by: .record(record)).cryptoDeviceId, "DEVICE")
+        XCTAssertEqual(native.overlaid(by: .absent).cryptoDeviceId, "DEVICE")
     }
 
     func testTheExpiryRoundTripsThroughTheStoredEncoding() throws {

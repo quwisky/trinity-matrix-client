@@ -23,9 +23,10 @@ class BoundedPushResolver(
     tokens: PushTokenRefreshing? = null,
     private val budgetMillis: Long = Deadline.BUDGET_MILLIS,
     private val wallClock: WallClock = WallClock.SYSTEM,
+    decryptor: PushDecryptor? = null,
 ) {
     private val store: HandoffReader = FaultTolerantReader(store)
-    private val resolver = PushResolver(this.store, api, wallClock, tokens)
+    private val resolver = PushResolver(this.store, api, wallClock, tokens, decryptor)
 
     fun resolve(data: Map<String, String>): PushOutcome {
         val deadline = Deadline(monotonicMillis() + budgetMillis, ::monotonicMillis)
@@ -76,6 +77,8 @@ class BoundedPushResolver(
         override fun memberDisplayName(account: HandoffAccount, roomId: String, userId: String, deadline: Deadline): String? = null
 
         override fun roomName(account: HandoffAccount, roomId: String, deadline: Deadline): String? = null
+
+        override fun pendingToDevice(account: HandoffAccount, deadline: Deadline): PendingToDevice? = null
     }
 
     private companion object {

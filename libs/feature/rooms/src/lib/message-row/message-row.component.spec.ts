@@ -4,16 +4,19 @@ import { TestBed } from '@angular/core/testing';
 import { TrnTooltip } from '@trinity/components/generic-content';
 import { fireEvent, render, waitFor } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { of } from 'rxjs';
 import {
   MediaPipeline,
   type PresentedMediaReference,
 } from '@trinity/data-access/media';
+import { IdentityPresenceService } from '@trinity/data-access/identity';
 import {
+  TimelineAvatarPresencePreference,
   UrlPreviewService,
   type ThreadSummary,
 } from '@trinity/data-access/timeline';
+import { type PresenceState } from '@trinity/util/matrix';
 import {
   DateTimeFormatService,
   PrivacySettingsService,
@@ -77,7 +80,29 @@ function summary(overrides: Partial<ThreadSummary> = {}): ThreadSummary {
   };
 }
 
+const presenceEnabled = signal(true);
+// What the service reports right now; like the real peek it is read untracked, so a change
+// reaches the row only through a revision bump.
+let reported: PresenceState | null = null;
+const presenceRevision = signal(0);
+const peekDetails = vi.fn((_userId: string) =>
+  reported
+    ? {
+        state: reported,
+        statusMessage: '',
+        lastActiveAt: null,
+        currentlyActive: false,
+      }
+    : null,
+);
+
 describe('MessageRowComponent', () => {
+  beforeEach(() => {
+    presenceEnabled.set(true);
+    reported = null;
+    peekDetails.mockClear();
+  });
+
   function renderRow(
     inputs: {
       row: MessageRow;
@@ -109,6 +134,13 @@ describe('MessageRowComponent', () => {
         MockProvider(PrivacySettingsService, {
           linkPreviews: signal(true).asReadonly(),
           linkPreviewsInEncrypted: signal(false).asReadonly(),
+        }),
+        MockProvider(TimelineAvatarPresencePreference, {
+          enabled: presenceEnabled.asReadonly(),
+        }),
+        MockProvider(IdentityPresenceService, {
+          peekDetails,
+          revision: presenceRevision.asReadonly(),
         }),
         ...extraProviders,
       ],
@@ -896,6 +928,12 @@ describe('MessageRowComponent', () => {
         caps: caps(),
       });
 
+      // jsdom matches :focus-visible whenever an element has focus, so the mouse case is stubbed.
+      const matches = msg(container).matches.bind(msg(container));
+      vi.spyOn(msg(container), 'matches').mockImplementation((selector) =>
+        selector === ':focus-visible' ? false : matches(selector),
+      );
+
       fireEvent.pointerEnter(msg(container));
       // A real click: pointerdown, then mousedown, which focuses the row.
       fireEvent.pointerDown(msg(container));
@@ -1170,6 +1208,51 @@ describe('MessageRowComponent', () => {
     );
     fireEvent.click(cancel as HTMLElement);
     expect(action).toHaveBeenCalledWith({ type: 'cancel' });
+  });
+
+  it('offers Retry, Edit and a named Delete on a failed message', async () => {
+    const action = vi.fn();
+    const { container } = await renderRow(
+      {
+        row: row({ status: 'failed', body: 'see you soon' }),
+        caps: caps({ toComposer: true }),
+      },
+      { action },
+    );
+
+    fireEvent.click(container.querySelector('.msg__retry') as HTMLElement);
+    expect(action).toHaveBeenCalledWith({ type: 'retry' });
+    const edit = container.querySelector<HTMLButtonElement>(
+      '[data-testid="msg-edit-unsent"]',
+    );
+    expect(edit?.textContent?.trim()).toBe('Edit');
+    expect(edit?.getAttribute('aria-label')).toMatch(
+      /^Edit unsent message in the composer, .*see you soon$/,
+    );
+    fireEvent.click(edit as HTMLElement);
+    expect(action).toHaveBeenCalledWith({ type: 'to-composer' });
+    const remove = container.querySelector<HTMLButtonElement>(
+      '[data-testid="msg-delete-unsent"]',
+    );
+    expect(remove?.textContent?.trim()).toBe('Delete');
+    expect(remove?.getAttribute('aria-label')).toMatch(
+      /^Delete unsent message and its text, .*see you soon$/,
+    );
+    fireEvent.click(remove as HTMLElement);
+    expect(action).toHaveBeenCalledWith({ type: 'discard' });
+  });
+
+  it('offers no Edit for a failed message where the composer cannot take it back', async () => {
+    const { container } = await renderRow({
+      row: row({ status: 'failed' }),
+    });
+
+    expect(
+      container.querySelector('[data-testid="msg-edit-unsent"]'),
+    ).toBeNull();
+    expect(
+      container.querySelector('[data-testid="msg-delete-unsent"]'),
+    ).not.toBeNull();
   });
 
   it('hides the waiting state in read-only mode', async () => {
@@ -1500,6 +1583,77 @@ describe('MessageRowComponent', () => {
 
       expect(barRevealed(container)).toBe(false);
       vi.useRealTimers();
+    });
+  });
+  describe('sender presence', () => {
+    const dot = (container: Element) =>
+      container.querySelector('.msg__avatar .presence-dot');
+
+    it.each(['online', 'unavailable'] as const)(
+      'shows a %s dot on the group avatar',
+      async (state) => {
+        reported = state;
+        const { container } = await renderRow({
+          row: row({ showHeader: true }),
+        });
+        expect(dot(container)?.getAttribute('data-presence')).toBe(state);
+        expect(peekDetails).toHaveBeenCalledWith('@a:hs');
+      },
+    );
+
+    it.each(['offline', null] as const)(
+      'shows no dot when presence is %s',
+      async (state) => {
+        reported = state;
+        const { container } = await renderRow({
+          row: row({ showHeader: true }),
+        });
+        expect(dot(container)).toBeNull();
+      },
+    );
+
+    it('follows a presence change in place', async () => {
+      reported = 'online';
+      const { container, fixture } = await renderRow({
+        row: row({ showHeader: true }),
+      });
+      reported = 'unavailable';
+      presenceRevision.update((n) => n + 1);
+      fixture.detectChanges();
+      expect(dot(container)?.getAttribute('data-presence')).toBe('unavailable');
+    });
+
+    it('removes the dot when the setting is turned off', async () => {
+      reported = 'online';
+      const { container, fixture } = await renderRow({
+        row: row({ showHeader: true }),
+      });
+      expect(dot(container)).not.toBeNull();
+      presenceEnabled.set(false);
+      fixture.detectChanges();
+      expect(dot(container)).toBeNull();
+    });
+
+    // The header already names the sender, so the avatar would only repeat it; the status is
+    // said once, after the name.
+    it('hides the avatar from screen readers and reads the status after the name', async () => {
+      reported = 'unavailable';
+      const { container } = await renderRow({
+        row: row({ showHeader: true }),
+      });
+      expect(
+        container.querySelector('.msg__avatar')?.getAttribute('aria-hidden'),
+      ).toBe('true');
+      expect(container.querySelector('.msg__head .sr-only')?.textContent).toBe(
+        ', Away',
+      );
+    });
+
+    it('reads no status when there is no dot', async () => {
+      const { container } = await renderRow({
+        row: row({ showHeader: true }),
+      });
+      expect(container.querySelector('.msg__head .sr-only')).toBeNull();
     });
   });
 });

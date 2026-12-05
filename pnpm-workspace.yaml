@@ -11,11 +11,21 @@
 #     `node_modules`, and `cap sync` wires its Android module and Swift package into the
 #     hosts. Its TypeScript is still imported through its `@trinity/*` alias, and it
 #     declares no dependencies, so it adds nothing to the install tree.
-#     `libs/native/capacitor-app-lock` (name `@trinity/capacitor-app-lock`) and
-#     `libs/native/capacitor-auth-session` (name `@trinity/capacitor-auth-session`) join for
+#     `libs/native/capacitor-app-lock` (name `@trinity/capacitor-app-lock`),
+#     `libs/native/capacitor-auth-session` (name `@trinity/capacitor-auth-session`) and
+#     `libs/native/capacitor-crypto` (name `@trinity/capacitor-crypto`, no TypeScript) join for
 #     the same reason.
+#   - `libs/native/crypto-backend` (name `@trinity/crypto-backend`) is a member so that the
+#     `overrides` entry below can link it in place of `@matrix-org/matrix-sdk-crypto-wasm`
+#     everywhere, matrix-js-sdk's own copy included, and so that pnpm installs the real
+#     package under its `-real` alias. Nothing imports it by its own name.
 #   - `libs/spartan/*` carry a `package.json` (name `@trinity/helm/*`) only for the
 #     `@spartan-ng/cli` generator; they are consumed via the path aliases above.
+#   - `libs/components/{controls,overlay,generic-content}`,
+#     `libs/data-access/{auth,media,notifications,room-administration,room-library}` and
+#     `libs/util/matrix` carry a nameless `package.json` only for `"sideEffects"`, which keeps
+#     the files the startup bundle doesn't use out of it.
+#     `scripts/side-effect-free-barrels.spec.mjs` keeps their barrels `export *`-only.
 #   - `electron/` (name `trinity-desktop`) is a standalone app with its own dependency
 #     tree, installed separately via `pnpm electron:install` — intentionally not a member.
 #
@@ -25,6 +35,8 @@ packages:
   - libs/native/capacitor-push
   - libs/native/capacitor-app-lock
   - libs/native/capacitor-auth-session
+  - libs/native/capacitor-crypto
+  - libs/native/crypto-backend
 minimumReleaseAge: 1440
 
 # Which dependencies may run install/build scripts. pnpm 11 removed
@@ -46,14 +58,19 @@ allowBuilds:
   edgedriver: false
   geckodriver: false
 
+# The facade above takes the WASM package's name. An override also replaces matrix-js-sdk's
+# exact pin without a warning, so scripts/native-crypto-pin.mjs checks that the facade's
+# alias, the root package.json and the installed SDK name the same version.
+overrides:
+  '@matrix-org/matrix-sdk-crypto-wasm': link:libs/native/crypto-backend
+
 patchedDependencies:
   '@capacitor/privacy-screen@2.0.1': patches/@capacitor__privacy-screen@2.0.1.patch
-  '@spartan-ng/brain@1.9.0': patches/@spartan-ng__brain@1.9.0.patch
+  '@ctrl/ngx-emoji-mart@9.3.0': patches/@ctrl__ngx-emoji-mart@9.3.0.patch
+  '@spartan-ng/brain@1.11.1': patches/@spartan-ng__brain@1.11.1.patch
   matrix-js-sdk@45.0.0: patches/matrix-js-sdk@45.0.0.patch
   matrix-widget-api@1.20.0: patches/matrix-widget-api@1.20.0.patch
   pagefind@1.5.2: patches/pagefind@1.5.2.patch
 minimumReleaseAgeExclude:
-  # Renovate security update: @angular/common@22.1.5
-  - '@angular/common@22.1.5'
-  # Renovate security update: vitest@4.1.11
-  - vitest@4.1.11
+  # Renovate security update: dompurify@3.5.0
+  - dompurify@3.5.0

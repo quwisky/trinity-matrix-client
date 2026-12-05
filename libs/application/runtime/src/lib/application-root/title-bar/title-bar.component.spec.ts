@@ -10,12 +10,12 @@ import { provideTrnIcons } from '@trinity/components/foundations';
 import { desktopBridgeFixture, render } from '@trinity/testing';
 import {
   HOST_CAPABILITY_NEGOTIATOR,
+  HostCapabilitiesService,
   unavailableHostManifest,
 } from '@trinity/runtime/host';
 import { AppearanceEffects } from '@trinity/application/appearance';
-import { DiagnosticLogService } from '@trinity/data-access/diagnostic-log';
 import { BUG_REPORT_LAUNCHER } from '@trinity/platform-native';
-import { Subject, throwError } from 'rxjs';
+import { Subject, firstValueFrom, of, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TitleBarComponent } from './title-bar.component';
 
@@ -36,10 +36,6 @@ describe('TitleBarComponent', () => {
       platform?: string;
       mode?: string | null;
       problems?: boolean;
-      /** Settings › Advanced › Keep a diagnostic log; on unless a test says otherwise. */
-      keepLog?: boolean;
-      /** Whether the stored setting has been read; yes unless a test says otherwise. */
-      settingKnown?: boolean;
       /** Whether Report a bug can be opened here; yes unless a test says otherwise. */
       launcher?: boolean;
     } = {},
@@ -48,8 +44,6 @@ describe('TitleBarComponent', () => {
     const popupMenu = vi.fn();
     const show = vi.fn();
     const openReport = vi.fn();
-    const keepLog = signal(opts.keepLog ?? true);
-    const settingKnown = signal(opts.settingKnown ?? true);
     const root = document.documentElement;
     root.style.setProperty('--trinity-surface-app', 'rgb(18, 18, 20)');
     root.style.setProperty('--trinity-text', 'rgb(219, 222, 225)');
@@ -80,13 +74,6 @@ describe('TitleBarComponent', () => {
             show,
           },
         },
-        {
-          provide: DiagnosticLogService,
-          useValue: {
-            keepLog: keepLog.asReadonly(),
-            settingKnown: settingKnown.asReadonly(),
-          },
-        },
         ...(opts.launcher === false
           ? []
           : [{ provide: BUG_REPORT_LAUNCHER, useValue: { open: openReport } }]),
@@ -103,8 +90,6 @@ describe('TitleBarComponent', () => {
       show,
       resolved,
       openReport,
-      keepLog,
-      settingKnown,
     };
   }
 
@@ -259,6 +244,52 @@ describe('TitleBarComponent', () => {
     expect(setOverlayColors).not.toHaveBeenCalled();
   });
 
+  it('sends the colours once a failed negotiation is retried', async () => {
+    const setOverlayColors = vi.fn();
+    const root = document.documentElement;
+    root.style.setProperty('--trinity-surface-app', 'rgb(18, 18, 20)');
+    root.style.setProperty('--trinity-text', 'rgb(219, 222, 225)');
+    (globalThis as BridgeHost).trinityDesktop = desktopBridgeFixture({
+      capabilities: { titleBar: { mode: 'row', setOverlayColors } },
+    });
+    const negotiate = vi
+      .fn(() => of(unavailableHostManifest('not-supported')))
+      .mockReturnValueOnce(of(unavailableHostManifest('host-rejected')));
+    const { fixture } = await render(TitleBarComponent, {
+      providers: [
+        provideTrnIcons(),
+        {
+          provide: AppearanceEffects,
+          useValue: { resolved: signal(undefined) },
+        },
+        {
+          provide: HOST_CAPABILITY_NEGOTIATOR,
+          useValue: { manifest: negotiate },
+        },
+        {
+          provide: WORKSPACE_SYSTEM_STATUS,
+          useValue: {
+            hasProblems: signal(false),
+            bannerSlot: signal(null),
+            bannerSlotReserved: signal(false),
+            bannerPrompt: signal(null),
+            show: vi.fn(),
+          },
+        },
+      ],
+    });
+    await fixture.whenStable();
+    expect(setOverlayColors).not.toHaveBeenCalled();
+
+    // Startup's Retry.
+    await firstValueFrom(
+      fixture.debugElement.injector.get(HostCapabilitiesService).manifest(),
+    );
+
+    await waitFor(() => expect(setOverlayColors).toHaveBeenCalledTimes(1));
+    expect(negotiate).toHaveBeenCalledTimes(2);
+  });
+
   it.each(['linux', 'darwin'])(
     'moves overlays below the row on %s while it shows',
     async (platform) => {
@@ -325,7 +356,7 @@ describe('TitleBarComponent', () => {
   });
 
   describe('Report a bug', () => {
-    it('shows while the diagnostic log is known to be on, and opens the report', async () => {
+    it('shows and opens the report', async () => {
       const { openReport } = await setup();
       const button = screen.getByRole('button', { name: 'Report a bug' });
 
@@ -344,34 +375,8 @@ describe('TitleBarComponent', () => {
       expect(actions).toEqual(['title-bar-report-bug', 'title-bar-status']);
     });
 
-    it('hides while the diagnostic log is off', async () => {
-      await setup({ keepLog: false });
-
-      expect(screen.queryByTestId('title-bar-report-bug')).toBeNull();
-    });
-
-    it('hides until the setting is known, then shows', async () => {
-      const { fixture, settingKnown } = await setup({ settingKnown: false });
-      expect(screen.queryByTestId('title-bar-report-bug')).toBeNull();
-
-      settingKnown.set(true);
-      fixture.detectChanges();
-
-      expect(screen.getByTestId('title-bar-report-bug')).toBeTruthy();
-    });
-
     it('hides where Report a bug cannot be opened', async () => {
       await setup({ launcher: false });
-
-      expect(screen.queryByTestId('title-bar-report-bug')).toBeNull();
-    });
-
-    it('hides as soon as the diagnostic log is turned off', async () => {
-      const { fixture, keepLog } = await setup();
-      expect(screen.getByTestId('title-bar-report-bug')).toBeTruthy();
-
-      keepLog.set(false);
-      fixture.detectChanges();
 
       expect(screen.queryByTestId('title-bar-report-bug')).toBeNull();
     });

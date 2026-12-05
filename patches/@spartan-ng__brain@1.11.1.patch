@@ -1,0 +1,106 @@
+diff --git a/fesm2022/spartan-ng-brain-overlay.mjs b/fesm2022/spartan-ng-brain-overlay.mjs
+index b60d4916d9d800fc3fba873b8a02d22a73fd89d3..0c35a6a9d8e6abcfa756137b6e67217fe58b4503 100644
+--- a/fesm2022/spartan-ng-brain-overlay.mjs
++++ b/fesm2022/spartan-ng-brain-overlay.mjs
+@@ -8,8 +8,8 @@ import { InteractivityChecker } from '@angular/cdk/a11y';
+ import { TemplatePortal, ComponentPortal } from '@angular/cdk/portal';
+ import { ScrollDispatcher } from '@angular/cdk/scrolling';
+ import { DOCUMENT, isPlatformBrowser } from '@angular/common';
+-import { Subject, ReplaySubject, merge } from 'rxjs';
+-import { takeUntil, map, filter } from 'rxjs/operators';
++import { Subject, ReplaySubject, merge, EMPTY } from 'rxjs';
++import { takeUntil, map, filter, startWith, switchMap } from 'rxjs/operators';
+ 
+ const createDefaultOptions = () => ({
+     attachPositions: [],
+@@ -428,7 +428,11 @@ class BrnOverlayService {
+         }
+     }
+     _connectDismissalEvents(ref, overlayRef, destroyed) {
+-        merge(overlayRef.outsidePointerEvents().pipe(map((event) => ({ event, reason: 'outside' }))), overlayRef.backdropClick().pipe(map((event) => ({ event, reason: 'backdrop' }))), overlayRef.keydownEvents().pipe(filter((event) => event.key === 'Escape' && !event.defaultPrevented), map((event) => ({ event, reason: 'escape' }))))
++        // Trinity patch: listen for Escape only while open. CDK sends a key to the topmost overlay
++        // that is still subscribed, and a closing overlay stays attached for its exit animation, so
++        // a subscribed closing overlay swallowed an Escape meant for the dialog beneath it.
++        const escape = overlayRef.keydownEvents().pipe(filter((event) => event.key === 'Escape' && !event.defaultPrevented), map((event) => ({ event, reason: 'escape' })));
++        merge(overlayRef.outsidePointerEvents().pipe(map((event) => ({ event, reason: 'outside' }))), overlayRef.backdropClick().pipe(map((event) => ({ event, reason: 'backdrop' }))), ref.stateChanged$.pipe(startWith(ref.state()), switchMap((state) => (state === 'open' ? escape : EMPTY))))
+             .pipe(takeUntil(destroyed))
+             .subscribe(({ event, reason }) => this._requestDismissal(ref, overlayRef, reason, event));
+     }
+diff --git a/fesm2022/spartan-ng-brain-tooltip.mjs b/fesm2022/spartan-ng-brain-tooltip.mjs
+index 47b74a54d45c5c752bebd658af1a78fff7d19c34..6110da69dafb24df6a89bdd61723d3050250da1f 100644
+--- a/fesm2022/spartan-ng-brain-tooltip.mjs
++++ b/fesm2022/spartan-ng-brain-tooltip.mjs
+@@ -1,3 +1,4 @@
++import { FocusMonitor, InputModalityDetector } from '@angular/cdk/a11y';
+ import { Overlay, OverlayPositionBuilder } from '@angular/cdk/overlay';
+ import { ComponentPortal } from '@angular/cdk/portal';
+ import { DOCUMENT } from '@angular/common';
+@@ -297,6 +298,9 @@ class BrnTooltip {
+     _dir = inject(Directionality);
+     _group = inject(BrnTooltipGroup, { optional: true });
+     _tooltipHovered = false;
++    _focusMonitor = inject(FocusMonitor);
++    _inputModality = inject(InputModalityDetector);
++    _focusVisible = false;
+     _listenersRefs = [];
+     _delaySubject = undefined;
+     _componentRef = undefined;
+@@ -395,7 +399,9 @@ class BrnTooltip {
+                 if (!this._isHoverPointer(event))
+                     return;
+                 this._tooltipHovered = false;
+-                this.delay(false, this.hideDelay());
++                // Pointer movement must not dismiss a keyboard-owned tooltip.
++                if (!this._focusVisible)
++                    this.delay(false, this.hideDelay());
+             }),
+         ];
+         return overlayRef;
+@@ -486,6 +492,25 @@ class BrnTooltip {
+      * `_isHoverPointer`; use a popover when touch users need to see the content.
+      */
+     _initHoverListeners() {
++        // A touch tap focuses buttons too. Use CDK's input origin instead of treating
++        // every native focus event as a keyboard request to open the tooltip.
++        this._focusMonitor.monitor(this._elementRef)
++            .pipe(takeUntilDestroyed(this._destroyRef))
++            .subscribe((origin) => {
++                // CDK reports focus moved by script after a touch elsewhere, e.g. restored when a
++                // sheet closes, as 'program'. Until the next key or mouse press, that is not keyboard intent.
++                const modality = this._inputModality.mostRecentModality;
++                const afterTouch = origin === 'program' && modality === 'touch';
++                // Nor after a mouse press, e.g. focus a closing panel hands back to its opener: kept
++                // open by focus, its tooltip would outlive pointerleave and cover the next control.
++                this._focusVisible = origin === 'keyboard' || (origin === 'program' && !afterTouch && modality !== 'mouse');
++                if (this._focusVisible)
++                    this._requestShow();
++                else if (origin === 'touch' || afterTouch)
++                    this.delay(false);
++                else if (origin === null)
++                    this.delay(false, this.hideDelay());
++            });
+         this._listenersRefs = [
+             ...this._listenersRefs,
+             this._renderer.listen(this._elementRef.nativeElement, 'pointerenter', (event) => {
+@@ -493,14 +518,16 @@ class BrnTooltip {
+                     this._requestShow();
+             }),
+             this._renderer.listen(this._elementRef.nativeElement, 'pointerleave', (event) => {
+-                if (this._isHoverPointer(event))
++                if (this._isHoverPointer(event) && !this._focusVisible)
+                     this.delay(false, this.hideDelay());
+             }),
+-            this._renderer.listen(this._elementRef.nativeElement, 'focus', () => {
+-                if (this._elementRef.nativeElement.matches(':focus-visible'))
+-                    this._requestShow();
++            this._renderer.listen(this._elementRef.nativeElement, 'pointerdown', (event) => {
++                if (event.pointerType === 'touch') {
++                    this._focusVisible = false;
++                    this.delay(false);
++                }
+             }),
+-            this._renderer.listen(this._elementRef.nativeElement, 'blur', () => this.delay(false, this.hideDelay())),
++            () => this._focusMonitor.stopMonitoring(this._elementRef),
+         ];
+     }
+     _isHoverPointer(event) {

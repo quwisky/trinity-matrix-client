@@ -5,8 +5,9 @@ import {
   type ISearchResponse,
   type MatrixClient,
   type MatrixEvent,
+  type Room,
 } from 'matrix-js-sdk';
-import { Observable, catchError, defer, from, map, of } from 'rxjs';
+import { Observable, defer } from 'rxjs';
 import {
   RoomEncryptionFlags,
   displayContent,
@@ -16,12 +17,15 @@ import {
 import type { MessageShield } from './message-presentation';
 import { unencryptedShieldFor } from './shields';
 import type { ConversationKey } from './conversation-messages';
-import { scrollbackLive } from './live-scrollback';
+import type { ScanState } from './history-scan';
+import { OlderMessageScan } from './older-message-search';
 
 /** A single message that matched an in-conversation search. */
 export interface MessageHit {
   readonly eventId: string;
   readonly roomId: string;
+  /** The room's name, for a hit from another room. */
+  readonly roomName: string;
   readonly sender: string;
   readonly senderName: string;
   readonly senderAvatarMxc: string | null;
@@ -30,6 +34,8 @@ export interface MessageHit {
   readonly snippet: string;
   /** The unencrypted mark for the message's text, as its timeline row carries it. */
   readonly shield: MessageShield | null;
+  /** The thread the message is in, for an older message; null for the others. */
+  readonly threadRootId: string | null;
 }
 
 /** Search result over the active conversation's loaded, decrypted timeline. */
@@ -38,6 +44,25 @@ export interface LoadedMessageSearch {
   readonly scanned: number;
   readonly encrypted: boolean;
   readonly serverAvailable: boolean;
+}
+
+/** Search result over the conversation's older messages, read by a history scan. */
+export interface OlderMessageSearch {
+  readonly state: ScanState;
+  readonly reachedTs: number | null;
+  readonly scanned: number;
+  readonly unreadable: number;
+  /** Newest first. */
+  readonly hits: readonly MessageHit[];
+}
+
+/**
+ * Narrows a search. `all-rooms` asks the homeserver across every joined room it can index,
+ * which leaves out encrypted rooms; `sender` keeps one author's messages.
+ */
+export interface MessageSearchFilter {
+  readonly scope?: 'room' | 'all-rooms';
+  readonly sender?: string | null;
 }
 
 /** One server-side full-history page for an unencrypted conversation. */
@@ -51,7 +76,8 @@ export interface ServerMessageSearch {
 
 /**
  * Conversation-owned message search. Loaded E2EE-safe matching is synchronous over
- * decrypted events; network search and scrollback are cold, cancellable Observables.
+ * decrypted events; network search is a cold, cancellable Observable; older messages are
+ * read by a history scan that loads on demand.
  */
 @Injectable()
 export class ConversationSearchController {
@@ -60,6 +86,7 @@ export class ConversationSearchController {
   private encryption = new RoomEncryptionFlags();
   /** Bumps when the crypto store answers "encrypted", so a search reading it re-runs. */
   private readonly encryptionAnswered = signal(0);
+  private readonly older = new OlderMessageScan();
 
   /** Bind this controller to one immutable Conversation child. */
   attach(key: ConversationKey, client: MatrixClient): void {
@@ -74,15 +101,20 @@ export class ConversationSearchController {
           this.encryptionAnswered.update((n) => n + 1);
         }
       });
+    this.older.attach(key, client);
   }
 
   /** Retired handles fail closed rather than following the Active Account. */
   release(): void {
     this.key = null;
     this.client = null;
+    this.older.release();
   }
 
-  searchLoaded(query: string): LoadedMessageSearch {
+  searchLoaded(
+    query: string,
+    sender: string | null = null,
+  ): LoadedMessageSearch {
     this.encryptionAnswered();
     const empty: LoadedMessageSearch = {
       hits: [],
@@ -114,30 +146,75 @@ export class ConversationSearchController {
       }
       scanned++;
       const body = readBody(event);
-      if (!qLower || !body.toLowerCase().includes(qLower)) {
+      const from = event.getSender() ?? '';
+      if (!matches(body, from, qLower, sender)) {
         continue;
       }
-      const sender = event.getSender() ?? '';
-      const member = room.getMember(sender);
-      hits.push({
-        eventId: event.getId() ?? '',
-        roomId: key.roomId,
-        sender,
-        senderName: member?.name ?? sender,
-        senderAvatarMxc: member?.getMxcAvatarUrl() ?? null,
-        body,
-        ts: event.getTs(),
-        snippet: buildSnippet(body, qLower),
-        shield: unencryptedShield(event),
-      });
+      hits.push(
+        hitOf(room, qLower, {
+          eventId: event.getId() ?? '',
+          sender: from,
+          body,
+          ts: event.getTs(),
+          shield: unencryptedShield(event),
+          threadRootId: null,
+        }),
+      );
     }
     hits.sort((a, b) => b.ts - a.ts);
     return { hits, scanned, encrypted, serverAvailable: !encrypted };
   }
 
+  /** Reads what the history scan has found; idle until one is started or resumed. */
+  searchOlder(query: string, sender: string | null = null): OlderMessageSearch {
+    const scan = this.older.scan();
+    if (!scan) {
+      return {
+        state: this.older.waiting(),
+        reachedTs: null,
+        scanned: 0,
+        unreadable: 0,
+        hits: [],
+      };
+    }
+    const qLower = query.trim().toLowerCase();
+    const context = this.context();
+    const room = context?.client.getRoom(context.key.roomId);
+    const hits = room
+      ? scan
+          .records()
+          .filter((record) =>
+            matches(record.body, record.sender, qLower, sender),
+          )
+          .map((record) => hitOf(room, qLower, record))
+          .sort((a, b) => b.ts - a.ts)
+      : [];
+    return {
+      state: scan.state(),
+      reachedTs: scan.reachedTs(),
+      scanned: scan.scanned(),
+      unreadable: scan.unreadable(),
+      hits,
+    };
+  }
+
+  /** Starts or resumes reading the history of an encrypted conversation. */
+  startOlderSearch(): void {
+    const context = this.context();
+    const room = context?.client.getRoom(context.key.roomId);
+    if (room && this.encryption.isEncrypted(room)) {
+      this.older.start();
+    }
+  }
+
+  stopOlderSearch(): void {
+    this.older.stop();
+  }
+
   searchServer(
     term: string,
     nextBatch?: string,
+    filter: MessageSearchFilter = {},
   ): Observable<ServerMessageSearch> {
     const empty: ServerMessageSearch = { hits: [], count: 0, nextBatch: null };
     const trimmed = term.trim();
@@ -151,7 +228,11 @@ export class ConversationSearchController {
       if (!room) {
         return empty;
       }
-      if (await isRoomEncrypted(room, client.getCrypto?.(), this.encryption)) {
+      const allRooms = filter.scope === 'all-rooms';
+      if (
+        !allRooms &&
+        (await isRoomEncrypted(room, client.getCrypto?.(), this.encryption))
+      ) {
         return { ...empty, encrypted: true };
       }
       const body: ISearchRequestBody = {
@@ -159,7 +240,10 @@ export class ConversationSearchController {
           room_events: {
             search_term: trimmed,
             keys: ['content.body'],
-            filter: { rooms: [key.roomId] },
+            filter: {
+              ...(allRooms ? {} : { rooms: [key.roomId] }),
+              ...(filter.sender ? { senders: [filter.sender] } : {}),
+            },
             order_by: SearchOrderBy.Recent,
             event_context: {
               before_limit: 0,
@@ -172,23 +256,10 @@ export class ConversationSearchController {
       const response = await client.search(
         nextBatch ? { body, next_batch: nextBatch } : { body },
       );
-      return mapServerResponse(key.roomId, trimmed, response);
-    }).pipe(catchError(() => of(empty)));
-  }
-
-  loadOlder(count = 50): Observable<number> {
-    return defer(() => {
-      const context = this.context();
-      if (!context) {
-        return of(0);
-      }
-      const { key, client } = context;
-      const room = client.getRoom(key.roomId);
-      if (!room) {
-        return of(0);
-      }
-      return from(scrollbackLive(client, room, count)).pipe(
-        map(() => room.getLiveTimeline().getEvents().length),
+      return mapServerResponse(
+        (roomId) => client.getRoom(roomId)?.name ?? roomId,
+        trimmed,
+        response,
       );
     });
   }
@@ -208,8 +279,45 @@ function readBody(event: MatrixEvent): string {
   return typeof body === 'string' ? body : '';
 }
 
+function matches(
+  body: string,
+  from: string,
+  qLower: string,
+  sender: string | null,
+): boolean {
+  return (
+    !!qLower &&
+    body.toLowerCase().includes(qLower) &&
+    (!sender || from === sender)
+  );
+}
+
+function hitOf(
+  room: Room,
+  qLower: string,
+  message: Pick<
+    MessageHit,
+    'eventId' | 'sender' | 'body' | 'ts' | 'shield' | 'threadRootId'
+  >,
+): MessageHit {
+  const member = room.getMember(message.sender);
+  return {
+    eventId: message.eventId,
+    roomId: room.roomId,
+    roomName: room.name,
+    sender: message.sender,
+    senderName: member?.name ?? message.sender,
+    senderAvatarMxc: member?.getMxcAvatarUrl() ?? null,
+    body: message.body,
+    ts: message.ts,
+    snippet: buildSnippet(message.body, qLower),
+    shield: message.shield,
+    threadRootId: message.threadRootId,
+  };
+}
+
 function mapServerResponse(
-  roomId: string,
+  roomName: (roomId: string) => string,
   term: string,
   response: ISearchResponse,
 ): ServerMessageSearch {
@@ -223,15 +331,17 @@ function mapServerResponse(
     const body = typeof raw === 'string' ? raw : '';
     return {
       eventId: event.event_id,
-      roomId,
+      roomId: event.room_id,
+      roomName: roomName(event.room_id),
       sender,
       senderName: profile?.displayname ?? sender,
       senderAvatarMxc: profile?.avatar_url ?? null,
       body,
       ts: event.origin_server_ts,
       snippet: buildSnippet(body, qLower),
-      // Server search runs only for a room that is not encrypted.
+      // The homeserver indexes only unencrypted rooms.
       shield: null,
+      threadRootId: null,
     };
   });
   return {

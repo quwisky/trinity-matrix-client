@@ -29,6 +29,9 @@ export class ConversationComposeStub implements ConversationCompose {
   readonly submit: ConversationCompose['submit'] = vi.fn(() =>
     of({ kind: 'sent' as const, eventId: '$test' }),
   );
+  readonly sendMessage: ConversationCompose['sendMessage'] = vi.fn(() =>
+    of({ kind: 'sent' as const, eventId: '$test' }),
+  );
 
   setDraft(draft: string): void {
     if (this.intentState().kind === 'edit') this.editDraftState.set(draft);
@@ -79,6 +82,9 @@ export class ConversationMessagesStub implements ConversationMessages {
   readonly retry: ConversationMessages['retry'] = vi.fn(() =>
     of({ kind: 'applied' as const, operation: 'retry' as const }),
   );
+  readonly toComposer: ConversationMessages['toComposer'] = vi.fn(() =>
+    of({ kind: 'applied' as const, operation: 'cancel' as const }),
+  );
   readonly cancel: ConversationMessages['cancel'] = vi.fn(() =>
     of({ kind: 'applied' as const, operation: 'cancel' as const }),
   );
@@ -120,6 +126,7 @@ export class ConversationTimelineStub implements ConversationTimeline {
   readonly loadEvent: ConversationTimeline['loadEvent'] = vi.fn(() => of(true));
   readonly setTyping: ConversationTimeline['setTyping'] = vi.fn();
   readonly rawEvent: ConversationTimeline['rawEvent'] = vi.fn(() => null);
+  readonly roomVia: ConversationTimeline['roomVia'] = vi.fn(() => []);
   readonly reactionDetails: ConversationTimeline['reactionDetails'] = vi.fn(
     () => [],
   );

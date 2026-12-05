@@ -1,4 +1,5 @@
-import { Injectable, computed, inject, signal, untracked } from '@angular/core';
+import { Injectable, inject, signal, untracked } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   ClientEvent,
   EventType,
@@ -10,6 +11,7 @@ import {
   RoomMemberEvent,
   RoomStateEvent,
   MatrixError,
+  type EmittedEvents,
   type EventTimeline,
   type MatrixClient,
   type MatrixEvent,
@@ -44,9 +46,15 @@ import {
 import {
   buildRoomSummary,
   compareRoomSummaries,
+  decryptionChangesRow,
   directMapOf,
+  sdkMovedRow,
   isMarkedUnread,
+  reuseUnchanged,
+  roomCall,
+  sameRooms,
 } from './room-projection';
+import { PendingUnreadMarks } from './pending-unread-marks';
 import {
   ROOM_LIBRARY_GOVERNANCE_POLICY,
   assertRoomLibraryGovernance,
@@ -102,6 +110,8 @@ export interface RoomSummary {
   highlightCount: number;
   /** Convenience flag: there are unread notifications, or the room is flagged unread. */
   hasUnread: boolean;
+  /** A call in the room has a live member, so the row shows the call marker. */
+  callActive: boolean;
   /** The user flagged this room to come back to (`m.marked_unread`, MSC2867). */
   markedUnread: boolean;
   /** Single-line preview of the room's most recent message (`''` when none). */
@@ -122,46 +132,6 @@ export interface RoomSummary {
    * undefined for a non-DM room. Lets the sidebar show the counterpart's online status.
    */
   directUserId?: string;
-}
-
-/**
- * `next`, or `previous` when it describes the room identically.
- *
- * Every sync rebuilds every joined room's summary. Handing back the previous object for a room
- * the sync didn't change keeps its OnPush sidebar row from re-rendering, and lets
- * {@link sameRooms} keep the whole list when no room changed at all.
- */
-function reuseUnchanged(
-  previous: RoomSummary | undefined,
-  next: RoomSummary,
-): RoomSummary {
-  if (!previous) return next;
-  for (const key of Object.keys(next) as (keyof RoomSummary)[]) {
-    const a = previous[key];
-    const b = next[key];
-    if (a === b) continue;
-    if (
-      Array.isArray(a) &&
-      Array.isArray(b) &&
-      a.length === b.length &&
-      a.every((item, i) => item === b[i])
-    ) {
-      continue;
-    }
-    return next;
-  }
-  // A key the previous summary had and this one dropped (an optional field cleared).
-  return Object.keys(previous).length === Object.keys(next).length
-    ? previous
-    : next;
-}
-
-/** Same rooms, in the same order, as the same objects: nothing for a consumer to redo. */
-function sameRooms(
-  a: readonly RoomSummary[],
-  b: readonly RoomSummary[],
-): boolean {
-  return a.length === b.length && a.every((room, i) => room === b[i]);
 }
 
 /** The invitee blocks invites (MSC4380), so the invite was refused. Carries no user copy. */
@@ -209,12 +179,27 @@ export class RoomLibraryService {
    */
   private dmPeers: ReadonlySet<string> = new Set();
 
+  private readonly marks = inject(PendingUnreadMarks);
   /**
-   * Marked-unread writes shown before /sync confirms them, keyed by room id. An entry is dropped
-   * once the synced room agrees, so this holds only in-flight state rather than shadowing the
-   * server.
+   * A pending mark on the shown account redraws its row: at once when set, so the click lands,
+   * and on the next rebuild when dropped, which can happen in the middle of applying a /sync.
    */
-  private readonly pendingUnread = new Map<string, boolean>();
+  private readonly marksChanged = this.marks.changes
+    .pipe(takeUntilDestroyed())
+    .subscribe(({ client, roomId }) => {
+      if (!this.matrix.isInitialized || this.matrix.instance !== client) return;
+      if (this.marks.get(client, roomId) === undefined) {
+        this.onRoomChanged(roomId);
+      } else {
+        this.markDirty(roomId);
+        this.refresh();
+      }
+    });
+  /** The last marked-unread write per client and room; the next one waits for it. */
+  private readonly unreadWrites = new WeakMap<
+    MatrixClient,
+    Map<string, Promise<unknown>>
+  >();
   /** Room lock marks: the room state, or else the active Account's crypto store. */
   private encryption = new RoomEncryptionFlags();
 
@@ -226,14 +211,71 @@ export class RoomLibraryService {
     state: RoomState,
     member: RoomMember,
   ): void => {
-    void state;
     // A DM peer's profile can arrive or change without a sync (`loadMembersIfNeeded` from opening
     // a member list) and their avatar IS the room's picture. Gated on the DM map so a member
-    // event in a large room does not rebuild the whole list, which is why this listener stays
-    // out of the coalesced rebuild.
+    // event in a large room does not rebuild the list, which is why this listener stays out of
+    // the coalesced rebuild. A profile is not one room's, so every row is rebuilt.
     if (this.dmPeers.has(member.userId)) {
+      this.rebuildAll = true;
       this.projection.schedule();
+    } else {
+      this.markDirty(state.roomId);
     }
+  };
+
+  /**
+   * Rooms whose rows the next {@link refresh} rebuilds; every other row keeps its summary.
+   * Events mark a room here rather than rebuilding it, so a sync rebuilds the rooms it touched.
+   */
+  private dirtyRooms = new Set<string>();
+  /** One timer per room with a live call, re-reading its row when the earliest membership expires. */
+  private readonly callExpiryTimers = new Map<
+    string,
+    ReturnType<typeof setTimeout>
+  >();
+  /** Rebuild every row next time: something that no single room names has changed. */
+  private rebuildAll = true;
+  /** Sync state of the last rebuild; a change (a reconnect, a catch-up) rebuilds every row. */
+  private builtAtSyncState: string | null = null;
+
+  /** Mark a room's row for the next rebuild, or every row when the event names no room. */
+  private markDirty(roomId: string | undefined): void {
+    if (roomId) this.dirtyRooms.add(roomId);
+    else this.rebuildAll = true;
+  }
+
+  /** A room-naming event that changes the row on its own, not only alongside a sync. */
+  private onRoomChanged(roomId: string | undefined): void {
+    this.markDirty(roomId);
+    this.projection.schedule();
+  }
+
+  private readonly onRoomEvent = (_event: unknown, room?: Room): void =>
+    this.onRoomChanged(room?.roomId);
+
+  /** A change the next sync's rebuild picks up, as it did when every sync rebuilt every row. */
+  private readonly onRoomTouched = (
+    _event: MatrixEvent | undefined,
+    room: Room | undefined,
+  ): void => this.markDirty(room?.roomId);
+
+  private readonly onStateEvent = (
+    event: MatrixEvent,
+    state: RoomState | undefined,
+  ): void => {
+    const type = event.getType?.();
+    // An upgrade (tombstone, or the successor's create event) can change more than one row.
+    if (type === EventType.RoomTombstone || type === EventType.RoomCreate) {
+      this.rebuildAll = true;
+    } else {
+      this.markDirty(state?.roomId ?? event.getRoomId?.());
+    }
+  };
+
+  /** Account data (`m.direct`, push rules) belongs to no one room. */
+  private readonly onAccountData = (): void => {
+    this.rebuildAll = true;
+    this.projection.schedule();
   };
 
   /**
@@ -243,17 +285,31 @@ export class RoomLibraryService {
    * preview and order would stay as they were until the next sync.
    */
   private builtFrom = new Map<string, EventTimeline | null>();
-  private readonly onPagedIn = (
-    _event: MatrixEvent | undefined,
+  private readonly onTimeline = (
+    event: MatrixEvent | undefined,
     room: Room | undefined,
     toStartOfTimeline: boolean | undefined,
   ): void => {
+    this.markDirty(room?.roomId ?? event?.getRoomId());
     if (
       toStartOfTimeline &&
       room &&
       this.builtFrom.has(room.roomId) &&
       this.builtFrom.get(room.roomId) !== room.getLiveTimeline()
     ) {
+      this.projection.schedule();
+    }
+  };
+
+  /**
+   * In an encrypted room the SDK raises the unread count, and the preview can show the message,
+   * only once it decrypts, after the Sync that carried it. History decrypting on a scroll-back
+   * changes neither, so it does not rebuild the list.
+   */
+  private readonly onDecrypted = (event: MatrixEvent): void => {
+    this.markDirty(event.getRoomId());
+    const client = this.projection.client();
+    if (client && decryptionChangesRow(client, event)) {
       this.projection.schedule();
     }
   };
@@ -265,14 +321,6 @@ export class RoomLibraryService {
   readonly rooms = this._rooms.asReadonly();
 
   /**
-   * App-wide unread total: the sum of every joined room's unread notification count (the
-   * app-icon badge; see AppBadgeService).
-   */
-  readonly totalUnread = computed(() =>
-    this.rooms().reduce((sum, r) => sum + r.unreadCount, 0),
-  );
-
-  /**
    * Room ids the `m.direct` account-data map records as direct messages, recomputed on each
    * {@link refresh}, so read-only consumers can tag a joined room as a DM without re-reading
    * account data. Non-authoritative for membership: a DM we have left still appears here until
@@ -281,6 +329,35 @@ export class RoomLibraryService {
   private readonly _directRoomIds = signal<ReadonlySet<string>>(new Set());
   readonly directRoomIds = this._directRoomIds.asReadonly();
 
+  /** The room-naming listeners {@link projection} binds; each marks the row it changes. */
+  private readonly roomListeners: readonly [
+    EmittedEvents,
+    (...args: never[]) => void,
+  ][] = [
+    // Name, receipts (a read clears the count), tags (favourite re-sorts), room account data
+    // (marked unread) and the edit a preview resolves to can all change with no sync.
+    [RoomEvent.Name, (room?: Room) => this.onRoomChanged(room?.roomId)],
+    [RoomEvent.Receipt, this.onRoomEvent],
+    [RoomEvent.Tags, this.onRoomEvent],
+    [RoomEvent.AccountData, this.onRoomEvent],
+    [
+      MatrixEventEvent.Replaced,
+      (event?: MatrixEvent) => this.onRoomChanged(event?.getRoomId()),
+    ],
+    [ClientEvent.AccountData, this.onAccountData],
+    [MatrixEventEvent.Decrypted, this.onDecrypted],
+    [RoomEvent.Timeline, this.onTimeline],
+    [
+      RoomEvent.TimelineReset,
+      (room: Room | undefined) => this.markDirty(room?.roomId),
+    ],
+    [RoomEvent.Redaction, this.onRoomTouched],
+    [RoomEvent.RedactionCancelled, this.onRoomTouched],
+    [RoomEvent.LocalEchoUpdated, this.onRoomTouched],
+    [RoomStateEvent.Events, this.onStateEvent],
+    [RoomStateEvent.Members, this.onMemberChanged],
+  ];
+
   /**
    * Active-Account Projection Runtime entry: {@link projectFromClient} owns listener identity,
    * coalescing, switching and acknowledgement; only the event list and rebuild stay here.
@@ -288,40 +365,23 @@ export class RoomLibraryService {
   private readonly projection = projectFromClient({
     id: 'rooms.list',
     matrix: this.matrix,
-    events: [
-      ClientEvent.Sync,
-      ClientEvent.Room,
-      RoomEvent.Name,
-      RoomEvent.MyMembership,
-      // Keep unread badges live. In an encrypted room the notification count is only recomputed
-      // once the message DECRYPTS (async), after the Sync that carried the ciphertext, so Sync
-      // alone drops those increments. Decrypted (re-emitted at the client) fires then. Receipt
-      // fires when a room is read and its count clears. (UnreadNotifications is Room-only, not
-      // re-emitted here.)
-      MatrixEventEvent.Decrypted,
-      // Which edit the preview resolves to can change with no Sync: a cancelled echo.
-      MatrixEventEvent.Replaced,
-      RoomEvent.Receipt,
-      // Room tags (e.g. `m.favourite`, the favourite flag) can change from another device;
-      // rebuild so a remote favourite/unfavourite re-partitions and re-sorts the list live.
-      RoomEvent.Tags,
-      // Room account data carries the marked-unread flag; without it a room flagged on another
-      // device would not surface until an unrelated event rebuilt the list.
-      RoomEvent.AccountData,
-    ],
+    // A room joining or leaving changes the set of rows, which rebuilds every row.
+    events: [ClientEvent.Sync, ClientEvent.Room, RoomEvent.MyMembership],
     rebuild: () => this.refresh(),
-    // Bound by hand because typing has its own per-Room coalescer and member changes only
-    // rebuild the Room list when a DM peer's profile affects its summary. Room
-    // Administration owns the member-roster projection itself.
+    // One sync's events span several tasks; rebuild once per sync, not once per room.
+    coalesceMs: 100,
+    // Bound by hand because these handlers need the room they name, typing has its own
+    // per-Room coalescer and member changes only rebuild the Room list when a DM peer's
+    // profile affects its summary. Room Administration owns the member-roster projection.
     bind: (client) => {
-      client.on(RoomEvent.Timeline, this.onPagedIn);
-      client.on(RoomStateEvent.Members, this.onMemberChanged);
+      for (const [event, handler] of this.roomListeners)
+        client.on(event, handler);
       client.on(RoomEvent.MyMembership, this.typing.onMyMembership);
       client.on(RoomMemberEvent.Typing, this.typing.onTypingChanged);
     },
     unbind: (client) => {
-      client.off(RoomEvent.Timeline, this.onPagedIn);
-      client.off(RoomStateEvent.Members, this.onMemberChanged);
+      for (const [event, handler] of this.roomListeners)
+        client.off(event, handler);
       client.off(RoomEvent.MyMembership, this.typing.onMyMembership);
       client.off(RoomMemberEvent.Typing, this.typing.onTypingChanged);
     },
@@ -329,9 +389,13 @@ export class RoomLibraryService {
       this.encryption = new RoomEncryptionFlags();
       this._rooms.set([]);
       this.builtFrom = new Map();
+      this.dirtyRooms = new Set();
+      this.rebuildAll = true;
+      this.builtAtSyncState = null;
       this._directRoomIds.set(new Set());
       this.dmPeers = new Set();
       this.typing.reset();
+      this.clearCallExpiryTimers();
     },
   });
 
@@ -418,7 +482,10 @@ export class RoomLibraryService {
         ? client.setRoomTag(roomId, tag, {})
         : client.deleteRoomTag(roomId, tag);
       return from(write).pipe(
-        tap(() => this.refresh()),
+        tap(() => {
+          this.markDirty(roomId);
+          this.refresh();
+        }),
         map(() => void 0),
       );
     });
@@ -463,16 +530,7 @@ export class RoomLibraryService {
         return throwError(() => new Error('Not signed in.'));
       }
       const room = client.getRoom(roomId);
-      const events = room?.getLiveTimeline().getEvents() ?? [];
-      // Walk backward for the newest confirmed (non-local-echo) event; no array copy, since the
-      // caller runs this per unread room.
-      let latest: (typeof events)[number] | undefined;
-      for (let i = events.length - 1; i >= 0; i--) {
-        if (!events[i].status) {
-          latest = events[i];
-          break;
-        }
-      }
+      const latest = newestConfirmed(room?.getLiveTimeline().getEvents() ?? []);
       // Clear the flag first, and unconditionally: an empty room returns early below, but a
       // room flagged unread and then marked read must stop being flagged either way.
       const latestId = latest?.getId();
@@ -485,11 +543,20 @@ export class RoomLibraryService {
       const receiptType = this.privacy.sendReadReceipts()
         ? ReceiptType.Read
         : ReceiptType.ReadPrivate;
+      // The row's count includes thread notifications, and the homeserver clears those only
+      // for an unthreaded receipt at or after the reply, so ack the room's newest event.
+      const reply = newestConfirmed(room?.getLastThread()?.events ?? []);
+      const newest = reply && reply.getTs() > latest.getTs() ? reply : latest;
       return this.clearMarkedUnreadOn(roomId, accountId).pipe(
         concatMap(() =>
           forkJoin([
             from(client.setRoomReadMarkers(roomId, latestId)),
-            from(client.sendReadReceipt(latest, receiptType)),
+            from(client.sendReadReceipt(newest, receiptType, true)),
+            // "Newest" goes by the sender's clock. A reply dated ahead of later messages
+            // would leave those unread, so the main timeline is acked on its own as well.
+            ...(newest === latest
+              ? []
+              : [from(client.sendReadReceipt(latest, receiptType))]),
           ]),
         ),
         map(() => void 0),
@@ -522,18 +589,43 @@ export class RoomLibraryService {
       // Shown before the server confirms: `setRoomAccountData` is a bare PUT with no local echo
       // and `Room.accountData` is only written from /sync, so a post-write refresh alone
       // re-reads the OLD value.
-      this.pendingUnread.set(roomId, unread);
-      this.refresh();
-      return from(
-        client.setRoomAccountData(roomId, EventType.MarkedUnread, { unread }),
-      ).pipe(
-        map(() => void 0),
-        catchError((err: unknown) => {
-          this.pendingUnread.delete(roomId); // put the row back
-          this.refresh();
-          return throwError(() => err);
-        }),
+      this.marks.set(client, roomId, unread);
+      // In order per room: a clear that overtook its mark would leave the server flagged.
+      let writes = this.unreadWrites.get(client);
+      if (!writes) {
+        writes = new Map();
+        this.unreadWrites.set(client, writes);
+      }
+      const roomWrites = writes;
+      const earlier = roomWrites.get(roomId);
+      const write = (earlier ?? Promise.resolve())
+        .catch(() => undefined)
+        .then(() =>
+          client.setRoomAccountData(roomId, EventType.MarkedUnread, {
+            unread,
+          }),
+        );
+      roomWrites.set(roomId, write);
+      // On the promise, not the returned stream: a caller can unsubscribe (forkJoin after
+      // another account fails) and the PUT still lands. A newer queued write owns the mark.
+      const latest = (): boolean => {
+        if (roomWrites.get(roomId) !== write) return false;
+        roomWrites.delete(roomId);
+        return true;
+      };
+      void write.then(
+        () => {
+          if (latest()) {
+            this.marks.written(client, roomId, unread, earlier !== undefined);
+          }
+        },
+        () => {
+          if (!latest()) return;
+          this.marks.delete(client, roomId, unread); // put the row back
+          this.refresh(); // now, not on the next rebuild: the user is waiting on this click
+        },
       );
+      return from(write).pipe(map(() => void 0));
     });
   }
 
@@ -568,8 +660,13 @@ export class RoomLibraryService {
     accountId?: string,
   ): Observable<void> {
     return defer(() => {
-      const room = this.clientOwning(accountId)?.getRoom(roomId);
-      return room && isMarkedUnread(room)
+      const client = this.clientOwning(accountId);
+      const room = client?.getRoom(roomId);
+      // An in-flight mark is already on the row before its /sync echo lands. A pending false
+      // is not trusted: off the active client nothing prunes it, and it could hide a new flag.
+      return client &&
+        room &&
+        (this.marks.get(client, roomId) === true || isMarkedUnread(room))
         ? this.setMarkedUnread(roomId, false, accountId)
         : of(void 0);
     });
@@ -721,6 +818,12 @@ export class RoomLibraryService {
     return this.matrix.isInitialized ? this.matrix.instance : null;
   }
 
+  /**
+   * Rebuild the rows of the rooms marked dirty since the last rebuild, or every row when
+   * something no single room names changed, and re-sort only when a sort key or the set of
+   * rooms changed. A clean row keeps its summary unless its unread count moved: the SDK
+   * updates the count from a sync without an event the client re-emits.
+   */
   private refresh(): void {
     if (!this.matrix.isInitialized) {
       return;
@@ -728,9 +831,11 @@ export class RoomLibraryService {
     const client = this.matrix.instance;
     const accountId = this.matrix.activeUserId() ?? client.getUserId?.() ?? '';
     const { ids: direct, userByRoom } = directMapOf(client);
+    const syncState = client.getSyncState?.() ?? null;
 
+    const previousRooms = untracked(this._rooms);
     const previous = new Map(
-      untracked(this._rooms).map((room) => [room.id, room] as const),
+      previousRooms.map((room) => [room.id, room] as const),
     );
     const encryption = this.encryption;
     const crypto = client.getCrypto?.();
@@ -738,24 +843,51 @@ export class RoomLibraryService {
     const joined = client
       .getRooms()
       .filter((r) => !r.isSpaceRoom() && r.getMyMembership() === 'join');
-    this._rooms.set(
-      joined
-        .map((r) =>
-          reuseUnchanged(
-            previous.get(r.roomId),
-            this.applyPendingUnread(
-              buildRoomSummary(
-                r,
-                accountId,
-                userByRoom.get(r.roomId),
-                encryption,
-                !!crypto,
-              ),
-            ),
+    const all =
+      this.rebuildAll ||
+      syncState !== this.builtAtSyncState ||
+      joined.length !== previous.size ||
+      joined.some((room) => !previous.has(room.roomId));
+    const build = (room: Room): RoomSummary =>
+      reuseUnchanged(
+        previous.get(room.roomId),
+        this.marks.overlay(
+          client,
+          buildRoomSummary(
+            room,
+            accountId,
+            userByRoom.get(room.roomId),
+            encryption,
+            !!crypto,
           ),
-        )
-        .sort(compareRoomSummaries),
-    );
+        ),
+      );
+
+    let rebuilt: Room[];
+    let rooms: RoomSummary[];
+    if (all) {
+      rebuilt = joined;
+      rooms = joined.map(build).sort(compareRoomSummaries);
+      this.builtFrom = new Map();
+    } else {
+      const byId = new Map(joined.map((room) => [room.roomId, room] as const));
+      rebuilt = [];
+      let resort = false;
+      rooms = previousRooms.map((row) => {
+        const room = byId.get(row.id) as Room;
+        if (!this.dirtyRooms.has(row.id) && !sdkMovedRow(room, row)) return row;
+        rebuilt.push(room);
+        const next = build(room);
+        resort ||= next !== row && sortKeyChanged(row, next);
+        return next;
+      });
+      if (resort) rooms.sort(compareRoomSummaries);
+    }
+    this._rooms.set(rooms);
+    this.dirtyRooms = new Set();
+    this.rebuildAll = false;
+    this.builtAtSyncState = syncState;
+
     const unanswered = joined
       .filter(
         (room) =>
@@ -765,7 +897,9 @@ export class RoomLibraryService {
     if (unanswered.length > 0) {
       // Any answer can change the row: the lock, or a preview held back until now.
       const rebuild = () => {
-        if (this.encryption === encryption) this.projection.schedule();
+        if (this.encryption !== encryption) return;
+        for (const roomId of unanswered) this.dirtyRooms.add(roomId);
+        this.projection.schedule();
       };
       void encryption
         .refreshAll(crypto, unanswered, rebuild)
@@ -773,30 +907,62 @@ export class RoomLibraryService {
           if (answered > 0) rebuild();
         });
     }
-    this.builtFrom = new Map(
-      joined.map((room) => {
-        const timeline = room.getLiveTimeline();
-        return [room.roomId, timeline.getEvents().length ? timeline : null];
-      }),
-    );
+    if (all) this.clearCallExpiryTimers();
+    const now = Date.now();
+    for (const room of rebuilt) {
+      this.armCallExpiry(room, now);
+      const timeline = room.getLiveTimeline();
+      this.builtFrom.set(
+        room.roomId,
+        timeline.getEvents().length ? timeline : null,
+      );
+    }
     this._directRoomIds.set(direct);
     this.dmPeers = new Set(userByRoom.values());
   }
 
-  /** Overlay an in-flight marked-unread write, and forget it once /sync agrees. */
-  private applyPendingUnread(summary: RoomSummary): RoomSummary {
-    const pending = this.pendingUnread.get(summary.id);
-    if (pending === undefined) {
-      return summary;
-    }
-    if (pending === summary.markedUnread) {
-      this.pendingUnread.delete(summary.id); // the echo landed; the server owns it again
-      return summary;
-    }
-    return {
-      ...summary,
-      markedUnread: pending,
-      hasUnread: summary.unreadCount > 0 || pending,
-    };
+  /** A membership can end by expiry alone, with no event to rebuild the row. */
+  private armCallExpiry(room: Room, now: number): void {
+    clearTimeout(this.callExpiryTimers.get(room.roomId));
+    this.callExpiryTimers.delete(room.roomId);
+    const { nextExpiryMs } = roomCall(room, now);
+    if (nextExpiryMs === null) return;
+    const roomId = room.roomId;
+    this.callExpiryTimers.set(
+      roomId,
+      setTimeout(
+        () => {
+          this.callExpiryTimers.delete(roomId);
+          this.onRoomChanged(roomId);
+        },
+        // setTimeout fires at once past 2**31-1 ms; a clamped timer just rebuilds and re-arms.
+        Math.min(nextExpiryMs - now + 1, 2 ** 31 - 1),
+      ),
+    );
   }
+
+  private clearCallExpiryTimers(): void {
+    for (const timer of this.callExpiryTimers.values()) clearTimeout(timer);
+    this.callExpiryTimers.clear();
+  }
+}
+
+/** Whether `next` sorts by different keys than `previous`; see {@link compareRoomSummaries}. */
+function sortKeyChanged(previous: RoomSummary, next: RoomSummary): boolean {
+  return (
+    previous.favourite !== next.favourite ||
+    previous.lowPriority !== next.lowPriority ||
+    previous.activityTs !== next.activityTs ||
+    previous.name !== next.name
+  );
+}
+
+/** The newest confirmed (non-local-echo) event; walks backward without copying the array. */
+function newestConfirmed(
+  events: readonly MatrixEvent[],
+): MatrixEvent | undefined {
+  for (let i = events.length - 1; i >= 0; i--) {
+    if (!events[i].status) return events[i];
+  }
+  return undefined;
 }

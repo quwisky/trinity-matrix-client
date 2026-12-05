@@ -1,6 +1,7 @@
 import { ApplicationInitStatus, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { AppearanceEffects } from '@trinity/application/appearance';
+import { QR_SCANNER_SUSPENDED } from '@trinity/components/controls';
 import {
   AppLockService,
   type AppLockStatus,
@@ -10,10 +11,20 @@ import {
   NOTIFICATION_TEXT,
   NotificationPolicy,
 } from '@trinity/data-access/notifications';
+import { provideHostCapabilities } from '@trinity/platform-native';
+import {
+  HOST_CAPABILITY_NEGOTIATOR,
+  HostCapabilitiesService,
+  unavailableHostManifest,
+} from '@trinity/runtime/host';
+import { desktopBridgeFixture } from '@trinity/testing';
 import { PREFERENCE_STORAGE_ADAPTER } from '@trinity/runtime/preferences';
-import { CONVERSATION_ATTENTION } from '@trinity/data-access/timeline';
+import {
+  CONVERSATION_ATTENTION,
+  SEARCH_MEMORY_LOCKED,
+} from '@trinity/data-access/timeline';
 import { MockProvider } from 'ng-mocks';
-import { NEVER, Subject, of, tap, type Observable } from 'rxjs';
+import { NEVER, Subject, firstValueFrom, of, tap, type Observable } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { appLockProviders, visibilityWhileLocked } from './app-lock.providers';
 
@@ -131,6 +142,62 @@ describe('appLockProviders', () => {
     ).resolves.toBeUndefined();
   });
 
+  it('reads presence support again once a failed negotiation is retried', async () => {
+    const refreshSupport = vi.fn(() => NEVER);
+    const negotiate = vi
+      .fn(() => of(unavailableHostManifest('not-supported')))
+      .mockReturnValueOnce(of(unavailableHostManifest('host-rejected')));
+    TestBed.configureTestingModule({
+      providers: [
+        appLockProviders(),
+        MockProvider(AppLockService, {
+          hydrate: () => of(undefined),
+          status: signal('locked').asReadonly() as never,
+          refreshSupport,
+        }),
+        MockProvider(AppearanceEffects, { applySaved: () => of(undefined) }),
+        {
+          provide: HOST_CAPABILITY_NEGOTIATOR,
+          useValue: { manifest: negotiate },
+        },
+      ],
+    });
+    await TestBed.inject(ApplicationInitStatus).donePromise;
+    const host = TestBed.inject(HostCapabilitiesService);
+
+    await firstValueFrom(host.manifest());
+    expect(refreshSupport).not.toHaveBeenCalled();
+    await firstValueFrom(host.manifest());
+    expect(refreshSupport).toHaveBeenCalledOnce();
+    await firstValueFrom(host.manifest());
+    expect(refreshSupport).toHaveBeenCalledOnce();
+  });
+
+  it('reads presence support once when the first negotiation succeeds', async () => {
+    const refreshSupport = vi.fn(() => NEVER);
+    TestBed.configureTestingModule({
+      providers: [
+        appLockProviders(),
+        MockProvider(AppLockService, {
+          hydrate: () => of(undefined),
+          status: signal('off').asReadonly() as never,
+          refreshSupport,
+        }),
+        MockProvider(AppearanceEffects, { applySaved: () => of(undefined) }),
+        {
+          provide: HOST_CAPABILITY_NEGOTIATOR,
+          useValue: {
+            manifest: () => of(unavailableHostManifest('not-supported')),
+          },
+        },
+      ],
+    });
+    await TestBed.inject(ApplicationInitStatus).donePromise;
+
+    await firstValueFrom(TestBed.inject(HostCapabilitiesService).manifest());
+    expect(refreshSupport).not.toHaveBeenCalled();
+  });
+
   it('leaves the appearance to the usual startup when nothing is locked', async () => {
     const { applySaved } = setup({
       hydrate: () => of(undefined),
@@ -195,6 +262,50 @@ describe('conversation attention', () => {
   });
 });
 
+describe('QR scanner suspension', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('suspends every QR scanner while the app is locked', () => {
+    const locked = signal(true);
+    TestBed.configureTestingModule({
+      providers: [
+        appLockProviders(),
+        MockProvider(AppLockService, {
+          hydrate: () => of(undefined),
+          locked: locked.asReadonly() as never,
+        }),
+        MockProvider(AppearanceEffects, { applySaved: () => of(undefined) }),
+      ],
+    });
+    const suspended = TestBed.inject(QR_SCANNER_SUSPENDED);
+    expect(suspended()).toBe(true);
+    locked.set(false);
+    expect(suspended()).toBe(false);
+  });
+});
+
+describe('search memory lock', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('tells the scanned-history store when the app locks, so it empties', () => {
+    const locked = signal(false);
+    TestBed.configureTestingModule({
+      providers: [
+        appLockProviders(),
+        MockProvider(AppLockService, {
+          hydrate: () => of(undefined),
+          locked: locked.asReadonly() as never,
+        }),
+        MockProvider(AppearanceEffects, { applySaved: () => of(undefined) }),
+      ],
+    });
+    const searchLocked = TestBed.inject(SEARCH_MEMORY_LOCKED);
+    expect(searchLocked()).toBe(false);
+    locked.set(true);
+    expect(searchLocked()).toBe(true);
+  });
+});
+
 describe('notification text port', () => {
   afterEach(() => TestBed.resetTestingModule());
 
@@ -217,6 +328,108 @@ describe('notification text port', () => {
     expect(port.mode()).toBe('always-hide');
     mode.set('hide-on-lock-screen');
     expect(port.mode()).toBe('hide-on-lock-screen');
+  });
+});
+
+describe('App lock on a desktop whose first host negotiation fails', () => {
+  afterEach(() => {
+    delete (globalThis as { trinityDesktop?: unknown }).trinityDesktop;
+    TestBed.resetTestingModule();
+  });
+
+  /** The real service and Electron adapters; the retried negotiation grants user presence. */
+  async function start(options: {
+    setting: 'unreadable' | 'off';
+    pinSet: boolean;
+  }) {
+    (globalThis as { trinityDesktop?: unknown }).trinityDesktop =
+      desktopBridgeFixture({
+        negotiate: vi
+          .fn(async () => ({
+            kind: 'accepted',
+            protocolVersion: 1,
+            operations: {
+              ...unavailableHostManifest('not-supported').operations,
+              'user-presence': { kind: 'supported' },
+            },
+          }))
+          .mockRejectedValueOnce(new Error('main is not ready')),
+        capabilities: {
+          userPresence: {
+            support: async () => ({
+              system: { kind: 'unavailable', reason: 'not-supported' },
+              pin: {
+                kind: 'available',
+                set: options.pinSet,
+                nextAttemptAt: null,
+              },
+            }),
+          } as never,
+        },
+      });
+    TestBed.configureTestingModule({
+      providers: [
+        appLockProviders(),
+        {
+          provide: PREFERENCE_STORAGE_ADAPTER,
+          useValue: {
+            read: () =>
+              of(
+                options.setting === 'unreadable'
+                  ? { kind: 'unavailable', diagnostic: { code: 'io' } }
+                  : { kind: 'missing' },
+              ),
+            write: () => NEVER,
+          },
+        },
+        provideHostCapabilities(),
+        MockProvider(AppearanceEffects, { applySaved: () => of(undefined) }),
+      ],
+    });
+    await TestBed.inject(ApplicationInitStatus).donePromise;
+    const appLock = TestBed.inject(AppLockService);
+    const retryNegotiation = async (): Promise<void> => {
+      await firstValueFrom(TestBed.inject(HostCapabilitiesService).manifest());
+      await new Promise((resolve) => setTimeout(resolve));
+    };
+    return { appLock, retryNegotiation };
+  }
+
+  it('locks when the setting cannot be read either, and stays locked once the host shows a PIN', async () => {
+    const { appLock, retryNegotiation } = await start({
+      setting: 'unreadable',
+      pinSet: true,
+    });
+    expect(appLock.status()).toBe('locked');
+
+    await retryNegotiation();
+
+    expect(appLock.status()).toBe('locked');
+    expect(appLock.pinState()).toBe('ready');
+  });
+
+  it('releases that lock once the host shows no PIN was ever set', async () => {
+    const { appLock, retryNegotiation } = await start({
+      setting: 'unreadable',
+      pinSet: false,
+    });
+    expect(appLock.status()).toBe('locked');
+
+    await retryNegotiation();
+
+    expect(appLock.status()).toBe('off');
+  });
+
+  it('never locks someone whose readable setting says App lock is off', async () => {
+    const { appLock, retryNegotiation } = await start({
+      setting: 'off',
+      pinSet: false,
+    });
+    expect(appLock.status()).toBe('off');
+
+    await retryNegotiation();
+
+    expect(appLock.status()).toBe('off');
   });
 });
 

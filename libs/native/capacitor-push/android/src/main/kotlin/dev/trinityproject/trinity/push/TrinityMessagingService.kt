@@ -24,7 +24,8 @@ class TrinityMessagingService : MessagingService() {
 /**
  * Whether an activity is visible. The web layer presents notifications itself while its
  * document is visible, which a paused but visible activity (shade down, split screen)
- * still is, so the native side must not also post then.
+ * still is, so the native side must not also post then. A call's foreground service counts too,
+ * and the resolver's to-device catch-up relies on that: it would take the call's media keys.
  */
 internal fun appInForeground(): Boolean {
     val info = ActivityManager.RunningAppProcessInfo()

@@ -4,7 +4,9 @@ import {
   SECURE_WINDOW_COMMAND,
   SYSTEM_ERROR_DIALOGS_COMMAND,
   WEBVIEW_DEVTOOLS_UNFREEZE_COMMAND,
+  nativeCryptoStoresCommand,
   parseKeyboardShown,
+  parseNativeCryptoStores,
   parseSecureWindow,
   parseSystemErrorDialogs,
   parseWebviewDevtoolsUnfreeze,
@@ -92,5 +94,33 @@ describe('mobile E2E Android shell probes', () => {
       parseSecureWindow('/system/bin/sh: dumpsys: inaccessible'),
     ).toThrow(/dumpsys: inaccessible/);
     expect(() => parseSecureWindow('1 window')).toThrow(/secure-window count/);
+  });
+
+  it('lists the native crypto store files as the app, and nothing without a store', () => {
+    expect(nativeCryptoStoresCommand('dev.example.app')).toBe(
+      "run-as dev.example.app sh -c 'cd no_backup/crypto 2>/dev/null || exit 0; find . -type f'",
+    );
+  });
+
+  it('parses native crypto store files and rejects anything else', () => {
+    const user = 'a'.repeat(64);
+    const device = 'b'.repeat(64);
+    expect(
+      parseNativeCryptoStores(
+        `./${user}/${device}/matrix-sdk-crypto.sqlite3\r\n./${user}/${device}/store-key.wrapped\n`,
+      ),
+    ).toEqual([
+      `${user}/${device}/matrix-sdk-crypto.sqlite3`,
+      `${user}/${device}/store-key.wrapped`,
+    ]);
+    expect(parseNativeCryptoStores('')).toEqual([]);
+    expect(() =>
+      parseNativeCryptoStores(
+        'run-as: package not debuggable: dev.example.app',
+      ),
+    ).toThrow(/native crypto store listing/);
+    expect(() => parseNativeCryptoStores(`./${user}/stray`)).toThrow(
+      /native crypto store listing/,
+    );
   });
 });

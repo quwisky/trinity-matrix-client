@@ -6,6 +6,7 @@
       @if (recoveryKey(); as key) {
         <trn-recovery-key-save
           [recoveryKey]="key"
+          [account]="accountId"
           heading="Save your recovery key"
           intro="This key restores your encrypted messages on a new device. Store it somewhere safe, like a password manager."
           warning="We’ll only show this key once. Without it, you can’t recover your message history."
@@ -37,6 +38,17 @@
       }
       @if (error(); as message) {
         <p class="error" role="alert">{{ message }}</p>
+      }
+      @if (unfinished()) {
+        <button
+          trnBtn
+          presentation="outline"
+          class="mt-2 w-full"
+          data-testid="setup-try-again"
+          (click)="setUp()"
+        >
+          Try again
+        </button>
       }
       @if (offerSecuritySettings()) {
         <button

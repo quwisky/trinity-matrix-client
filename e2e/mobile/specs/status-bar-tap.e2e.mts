@@ -141,6 +141,16 @@ describe('status bar tap', function () {
     await login(user, pass);
     await waitForRooms();
     await tap('[data-testid="rail-rooms"]');
+    // The list fills from the first sync after the route is reached, and is too short to
+    // scroll until it has.
+    const listed = Date.now();
+    await browser.waitUntil(
+      async () => (await $$('button.channel').length) > 20,
+      { timeout: 60_000, timeoutMsg: 'the room list never filled' },
+    );
+    console.log(
+      `[mobile] room list filled ${Date.now() - listed} ms after the route`,
+    );
     await expectStatusTapScrollsToTop();
 
     await tap('[data-testid="open-settings"]');

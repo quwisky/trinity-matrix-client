@@ -1,0 +1,28 @@
+@layer components {
+  // Fills the search panel's column in place of the hidden results, so its own panel can
+  // scroll and keep the footer on screen.
+  :host {
+    --room-pane-surface: var(--trinity-surface-sidebar);
+
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .message-context__retry {
+    display: flex;
+    justify-content: center;
+    padding-bottom: var(--trinity-space-6);
+  }
+
+  // A landscape notch at the screen's right edge would otherwise sit over the buttons.
+  .message-context__footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--trinity-space-2);
+    padding: var(--trinity-space-3)
+      calc(var(--trinity-space-4) + env(safe-area-inset-right))
+      var(--trinity-space-3) var(--trinity-space-4);
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "name": "native-capacitor-crypto-ios",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "//": "The TrinityCrypto plugin's Swift sources and the TrinityCryptoCore package (trinity-ios:test-crypto). The package has no TypeScript: the web layer reaches the plugin through libs/platform-native/src/lib/native-crypto-host.ts. trinity-ios names this project as an implicit dependency, so an edit here marks the iOS host and its targets.",
+  "projectType": "library",
+  "tags": ["type:platform", "scope:shared", "role:adapter", "capability:host"]
+}

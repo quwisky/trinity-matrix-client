@@ -1,11 +1,15 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   computed,
   inject,
   input,
   output,
+  signal,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TitleBarState } from '@trinity/application/workspace';
 import { AvatarComponent, TrnBadge } from '@trinity/components/generic-content';
 import { TrnActionAvailability, TrnButton } from '@trinity/components/controls';
@@ -24,11 +28,19 @@ import {
   TrnDropdownMenuSub,
   TrnDropdownMenuSubTrigger,
   TrnDropdownMenuTrigger,
+  TrnSurfaceService,
+  type TrnDialogRef,
 } from '@trinity/components/overlay';
+import { isMobileOs } from '@trinity/platform-native';
+import { BELOW_MD_QUERY, mediaQuerySignal } from '@trinity/util/ui';
 import { type PresenceState, initialOf } from '@trinity/util/matrix';
 import { AccountPickLabelComponent } from '../../shared/account-pick-label/account-pick-label.component';
 import { unreadBadgeLabel } from '../../shared/unread-badge';
 import { TrnIconComponent } from '@trinity/components/foundations';
+import {
+  AccountMenuSheetComponent,
+  type AccountMenuChoice,
+} from '../account-menu-sheet/account-menu-sheet.component';
 
 /** One signed-in account in the user-panel switcher: profile, unread total and trust. */
 export interface AccountSummary extends IdentityProfile {
@@ -55,6 +67,7 @@ const PRESENCE_NAMES = {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     AccountPickLabelComponent,
+    NgTemplateOutlet,
     TrnActionAvailability,
     TrnButton,
     TrnTooltip,
@@ -77,6 +90,16 @@ const PRESENCE_NAMES = {
 })
 export class SidebarUserPanelComponent {
   private readonly appLock = inject(AppLockService);
+  private readonly surface = inject(TrnSurfaceService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly belowMd = mediaQuerySignal(BELOW_MD_QUERY, this.destroyRef);
+  private menuSheet: TrnDialogRef<AccountMenuChoice> | null = null;
+
+  /** Phones, tablets and anything below `md` get the menu as a bottom sheet (the surface rule). */
+  protected readonly menuInSheet = computed(
+    () => isMobileOs() || this.belowMd(),
+  );
+  protected readonly menuSheetOpen = signal(false);
 
   /** The desktop title row carries system status itself, so the panel then drops it. */
   protected readonly titleBar = inject(TitleBarState);
@@ -107,30 +130,25 @@ export class SidebarUserPanelComponent {
   /** The accounts the room list currently draws from. Drives the picker's ticks; defaults to empty so the panel renders standalone. */
   readonly shownAccountIds = input<ReadonlySet<string>>(new Set());
 
-  /**
-   * Present the account picker as a dialog rather than a submenu. Set by the host from the layout:
-   * below the `md` breakpoint the sidebar is a full-screen page and this panel a bar across the
-   * bottom, so a submenu flying out beside the account menu has nowhere to go and lands on top of it.
-   */
-  readonly pickAccountsInDialog = input(false);
   /** The picker is only meaningful with more than one account signed in. */
   readonly canPickAccounts = computed(() => this.accounts().length > 1);
-  /** Signed-in accounts besides the one in view; the "+N" chip shows when above zero. */
+  /** Signed-in accounts besides the one in view; the "+N" badge shows when above zero. */
   readonly otherAccountCount = computed(() =>
     Math.max(this.accounts().length - 1, 0),
   );
-  /** Names the chip with its visible "+N", so the label contains the text. */
+  /** The "+N" badge in words, read as part of the account menu's name. */
   readonly otherAccountsLabel = computed(() => {
     const count = this.otherAccountCount();
     return `${count} more account${count === 1 ? '' : 's'}`;
   });
-  /** Starts with the visible name (label in name), then presence and the mixed state. */
+  /** Starts with the visible name (label in name), then presence, other accounts and the mixed state. */
   readonly accountSummaryLabel = computed(() => {
     const shown = this.shownAccountIds().size;
     const presence = this.presence();
     return [
       this.user().displayName || 'Account menu',
       presence && PRESENCE_NAMES[presence],
+      this.otherAccountCount() > 0 && this.otherAccountsLabel(),
       shown >= 2 && `showing ${shown} accounts`,
     ]
       .filter(Boolean)
@@ -140,8 +158,6 @@ export class SidebarUserPanelComponent {
   readonly openSettings = output<void>();
   readonly hasSystemStatusProblems = input(false);
   readonly openSystemStatus = output<void>();
-  /** Show the account picker as a dialog — raised only when {@link pickAccountsInDialog}. */
-  readonly openAccountPicker = output<void>();
 
   /** The user ticked/unticked an account in the "Accounts in view" picker. */
   readonly toggleAccountShown = output<string>();
@@ -155,6 +171,47 @@ export class SidebarUserPanelComponent {
   readonly logout = output<string>();
   /** Cap an unread count for a switcher badge, Discord-style ("99+"). */
   readonly badgeLabel = unreadBadgeLabel;
+
+  constructor() {
+    this.destroyRef.onDestroy(() => this.menuSheet?.close());
+  }
+
+  protected openMenuSheet(): void {
+    if (this.menuSheet) return;
+    const ref = this.surface.open<AccountMenuChoice, AccountMenuSheetComponent>(
+      AccountMenuSheetComponent,
+      {
+        inputs: {
+          accounts: this.accounts,
+          activeUserId: this.activeUserId,
+          reauthAccounts: this.reauthAccounts,
+          accountsRestoring: this.accountsRestoring,
+        },
+      },
+    );
+    this.menuSheet = ref;
+    this.menuSheetOpen.set(true);
+    ref.closed.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((choice) => {
+      this.menuSheet = null;
+      this.menuSheetOpen.set(false);
+      this.act(choice);
+    });
+  }
+
+  private act(choice: AccountMenuChoice | null | undefined): void {
+    switch (choice?.kind) {
+      case 'lock':
+        return this.lockNow();
+      case 'switch':
+        return this.switchAccount.emit(choice.userId);
+      case 'reauth':
+        return this.reauthAccount.emit(choice.userId);
+      case 'add':
+        return this.addAccount.emit();
+      case 'logout':
+        return this.logout.emit(this.activeUserId() ?? '');
+    }
+  }
 
   /** Lock now; the cover takes over at once. */
   protected lockNow(): void {

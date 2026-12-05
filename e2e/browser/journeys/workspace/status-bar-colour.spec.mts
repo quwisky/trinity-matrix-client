@@ -4,11 +4,7 @@ import {
   type APIRequestContext,
   type Page,
 } from '../../../fixtures.mts';
-import {
-  login,
-  homeserverSession,
-  seedPreference,
-} from '../../../support/app.mts';
+import { login, homeserverSession } from '../../../support/app.mts';
 import { apiLogin } from '../../../support/account.mts';
 import {
   freshAccount,
@@ -164,16 +160,8 @@ async function pauseNextPaneSlide(page: Page): Promise<void> {
   });
 }
 
-// Classic is the theme whose room list header differs from its column.
-const RUNS = [
-  ['light', 'trinity'],
-  ['dark', 'trinity'],
-  ['light', 'classic'],
-  ['dark', 'classic'],
-] as const;
-
-for (const [colorScheme, theme] of RUNS) {
-  test.describe(`Status bar colour (${theme}, ${colorScheme})`, () => {
+for (const colorScheme of ['light', 'dark'] as const) {
+  test.describe(`Status bar colour (${colorScheme})`, () => {
     test.skip(!session.available, 'requires a homeserver (Docker or native)');
     // A touch screen: the colour reading runs only where a status bar shows it.
     test.use({
@@ -202,9 +190,6 @@ for (const [colorScheme, theme] of RUNS) {
         owner.token,
         await createRoom(request, hs, owner, roomName),
       );
-      if (theme !== 'trinity') {
-        await seedPreference(page, 'trinity.appearance.theme', theme);
-      }
       const room = page.locator('.sidebar__scroll .channel', {
         hasText: roomName,
       });
@@ -262,12 +247,14 @@ for (const [colorScheme, theme] of RUNS) {
       // The threads page reaches the top over the room.
       await page.getByTestId('open-threads').click();
       await expect(
-        page.getByRole('heading', { name: 'Threads' }),
+        page.getByRole('heading', { name: 'Threads', exact: true }),
       ).toBeVisible();
       await expectStatusBarMatchesTopBar(page, 'threads panel');
       // At this width the threads are a page, closed by its Back button.
       await page.getByRole('button', { name: 'Back', exact: true }).click();
-      await expect(page.getByRole('heading', { name: 'Threads' })).toBeHidden();
+      await expect(
+        page.getByRole('heading', { name: 'Threads', exact: true }),
+      ).toBeHidden();
 
       // The image viewer's black matte: the one top surface darker than a light theme.
       await page.getByRole('button', { name: `Open image ${IMAGE}` }).click();

@@ -27,7 +27,6 @@ import {
   QR_SIGN_IN_COMPLETION,
   type AuthenticationHomeserverDiscovery,
 } from '@trinity/data-access/auth';
-import { DiagnosticLogService } from '@trinity/data-access/diagnostic-log';
 import { HomeserverDiscoveryService } from '@trinity/data-access/discovery';
 import { provideGifConfigEntries } from '@trinity/data-access/gif';
 import { AvatarService, MediaService } from '@trinity/data-access/media';
@@ -68,6 +67,7 @@ import {
   TrustDevicesService,
   type TrustProviderRecoveryPort,
 } from '@trinity/data-access/trust';
+import { OWN_PRESENCE_PREFERENCE } from '@trinity/data-access/identity';
 import {
   WIDGET_APPEARANCE_PROJECTION,
   type WidgetAppearanceProjection,
@@ -216,11 +216,12 @@ export function applicationCapabilityProviders(
         const drafts = inject(DraftStoreService);
         const oidc = inject(OidcClientService);
         const nativeTokens = inject(NativeTokenBridge);
-        const diagnosticLog = inject(DiagnosticLogService);
         const preferences = inject(PreferenceStoreService);
         const mentionIndex = inject(MentionIndexService);
         return {
           forgetPushHandoff: (accountId) => handoff.forget(accountId),
+          forgetOtherPushHandoffs: (keepAccountId) =>
+            handoff.forgetAllBut(keepAccountId),
           registerNotifications: () => push.register(),
           unregisterNotifications: (accountId) => push.unregister(accountId),
           revokeProviderSession: (session) => {
@@ -250,7 +251,6 @@ export function applicationCapabilityProviders(
                 )
               : of(void 0);
           },
-          stopDiagnosticLog: () => diagnosticLog.discard(),
           forgetMentionHistory: (accountId) =>
             mentionIndex.forgetAccount(accountId),
           hasMentionHistory: (accountId, ifUnknown = false) =>
@@ -260,7 +260,6 @@ export function applicationCapabilityProviders(
               catchError(() => of(ifUnknown)),
             ),
           stopMentionIndex: () => mentionIndex.stop(),
-          resumeDiagnosticLog: () => diagnosticLog.resumeAfterReset(),
           releaseSharedCaches: () => {
             avatars.releaseAll();
             media.releaseAll();
@@ -268,7 +267,10 @@ export function applicationCapabilityProviders(
           clearDrafts: () => drafts.clearAll(),
           forgetAccountPreferences: (accountId) =>
             preferences
-              .forgetAccount(accountId, TRUST_ACCOUNT_PREFERENCES)
+              .forgetAccount(accountId, [
+                ...TRUST_ACCOUNT_PREFERENCES,
+                OWN_PRESENCE_PREFERENCE,
+              ])
               .pipe(
                 map((outcome) => {
                   if (outcome.kind !== 'completed') {

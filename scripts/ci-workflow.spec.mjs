@@ -196,6 +196,8 @@ describe('split E2E jobs', () => {
       'mas-e2e',
       'tuwunel-oauth-e2e',
       'scrollbars-e2e',
+      'calls-e2e',
+      'native-crypto',
     ]);
     for (const id of [
       'e2e',
@@ -204,6 +206,7 @@ describe('split E2E jobs', () => {
       'mas-e2e',
       'tuwunel-oauth-e2e',
       'scrollbars-e2e',
+      'calls-e2e',
     ]) {
       expect(jobs[id].name).not.toBe('E2E (Playwright + homeserver)');
     }
@@ -375,7 +378,13 @@ describe('MAS sign-in journeys', () => {
     });
 
     // Each is skipped by design when a pull request leaves the paths it checks alone.
-    const pathFiltered = ['mas-e2e', 'tuwunel-oauth-e2e', 'scrollbars-e2e'];
+    const pathFiltered = [
+      'mas-e2e',
+      'tuwunel-oauth-e2e',
+      'scrollbars-e2e',
+      'calls-e2e',
+      'native-crypto',
+    ];
 
     it.each(pathFiltered)('passes when only %s was skipped', (id) => {
       expect(run({ [id]: 'skipped' }).status).toBe(0);
@@ -512,6 +521,7 @@ describe('MAS sign-in journeys', () => {
       'e2e/support/qr-camera.mts',
       'e2e/support/homeserver/tuwunel-oauth/tuwunel.toml',
       'libs/data-access/auth/src/lib/qr-sign-in/qr-sign-in.adapter.ts',
+      'libs/native/crypto-backend/package.json',
       'libs/feature/settings/src/lib/devices/link-device/link-device.component.ts',
       'libs/data-access/trust/src/lib/trust-devices.service.ts',
       'libs/feature/settings/src/lib/devices/devices-section.component.html',
@@ -582,6 +592,174 @@ describe('MAS sign-in journeys', () => {
   });
 });
 
+describe('Call journey', () => {
+  const jobs = workflow.jobs;
+  const job = jobs['calls-e2e'];
+  const browser = job.steps.find((candidate) => candidate.id === 'browser');
+
+  it('runs only when the classifier found call changes in a pull request', () => {
+    expect([job.needs].flat()).toEqual(['classify']);
+    expect(jobs.classify.outputs.calls).toBe('${{ steps.calls.outputs.run }}');
+    expect(job.if).toContain('!cancelled()');
+    expect(job.if).toContain("github.event_name != 'schedule'");
+    expect(job.if).toContain("needs.classify.outputs.calls == 'true'");
+    expect(jobs['e2e-result'].needs).toContain('calls-e2e');
+  });
+
+  it('starts the call stack on Synapse for every step and runs only the call journey', () => {
+    // At job level, so the prerequisites step pulls LiveKit and lk-jwt-service too.
+    expect(job.env).toEqual({
+      TRINITY_E2E_HOMESERVER: 'synapse',
+      TRINITY_E2E_CALLS: '1',
+    });
+    expect(browser.env).toEqual({
+      TRINITY_E2E_SPEC: 'conversations/call.spec.mts',
+    });
+    expect(browser.run).toContain(
+      '-- pnpm exec nx run trinity-e2e-browser:e2e\n',
+    );
+    expect(browser.run).toContain('--timeout-ms 1200000 --');
+    expect(job['timeout-minutes']).toBeGreaterThan(0);
+    expect(
+      job.steps.some((candidate) => candidate.id === 'prerequisites'),
+    ).toBe(true);
+  });
+
+  it('leaves every other job off the call stack', () => {
+    for (const [id, other] of Object.entries(jobs)) {
+      if (id === 'calls-e2e') continue;
+      expect(JSON.stringify(other), id).not.toContain('TRINITY_E2E_CALLS');
+    }
+  });
+
+  it('keeps its diagnostics and prerequisites artifacts apart', () => {
+    expect(diagnosticsUpload(job).with.surface).toBe('browser-calls');
+    expect(diagnosticsUpload(job).with['report-path']).toBe(
+      'dist/.playwright/trinity-e2e-browser/*/browser.canonical/**',
+    );
+    expect(
+      job.steps.find((candidate) => candidate.with?.path === 'dist/.ci/').with
+        .name,
+    ).toContain('${{ github.job }}');
+  });
+
+  describe('change detection', () => {
+    const detect = (path, content = 'changed\n', event = 'pull_request') => {
+      const repo = mkdtempSync(join(tmpdir(), 'trinity-calls-detect-'));
+      try {
+        const git = (...args) =>
+          execFileSync('git', ['-C', repo, ...args], {
+            encoding: 'utf8',
+            env: {
+              ...process.env,
+              GIT_CONFIG_GLOBAL: '/dev/null',
+              GIT_CONFIG_SYSTEM: '/dev/null',
+              GIT_AUTHOR_NAME: 'test',
+              GIT_AUTHOR_EMAIL: 'test@example.invalid',
+              GIT_COMMITTER_NAME: 'test',
+              GIT_COMMITTER_EMAIL: 'test@example.invalid',
+            },
+          });
+        git('init', '-q', '-b', 'main');
+        git('commit', '-q', '--allow-empty', '-m', 'base');
+        const base = git('rev-parse', 'HEAD').trim();
+        mkdirSync(dirname(join(repo, path)), { recursive: true });
+        writeFileSync(join(repo, path), content);
+        git('add', '-A');
+        git('commit', '-q', '-m', 'change');
+        const output = join(repo, '.output');
+        const result = spawnSync(
+          'bash',
+          [
+            '-e',
+            '-c',
+            jobs.classify.steps.find(({ id }) => id === 'calls').run,
+          ],
+          {
+            cwd: repo,
+            env: {
+              ...process.env,
+              BASE: event === 'pull_request' ? base : '',
+              GITHUB_EVENT_NAME: event,
+              GITHUB_OUTPUT: output,
+            },
+            encoding: 'utf8',
+          },
+        );
+        expect(result.status, result.stderr).toBe(0);
+        return readFileSync(output, 'utf8').trim();
+      } finally {
+        rmSync(repo, { recursive: true, force: true });
+      }
+    };
+
+    it.each([
+      'libs/data-access/calls/src/lib/call.service.ts',
+      'libs/application/runtime/src/lib/application-root/call-host/call-host.component.html',
+      'libs/application/runtime/src/lib/application-root/call-ring/call-ring.component.ts',
+      'libs/feature/rooms/src/lib/call-card/call-card.component.ts',
+      'libs/feature/rooms/src/lib/room-call/call-stage.directive.ts',
+      'libs/util/matrix/src/lib/call-ring-event.ts',
+      'libs/util/matrix/src/lib/call-participants.ts',
+      'apps/trinity/src/element-call/config.json',
+      'e2e/support/homeserver/calls/livekit.yaml',
+      'e2e/support/homeserver/Caddyfile',
+      'e2e/support/homeserver/start.mjs',
+      'e2e/support/homeserver/stop.mjs',
+      'e2e/support/homeserver/kind.mts',
+      'e2e/support/homeserver/synapse/adapter.mjs',
+      'e2e/browser/journeys/conversations/call.spec.mts',
+      'e2e/support/homeserver/docker-compose.yml',
+      'e2e/support/session.mts',
+      'e2e/support/app.mts',
+      'e2e/support/account.mts',
+      'e2e/support/message-composer.mts',
+      'libs/feature/rooms/src/lib/room-header/room-header.component.html',
+      'libs/feature/rooms/src/lib/channel-sidebar/sidebar-room-list/sidebar-room-row/sidebar-room-row.component.html',
+    ])('runs the journey when a pull request changes %s', (path) => {
+      expect(detect(path)).toBe('run=true');
+    });
+
+    it.each([
+      'libs/data-access/media/src/index.ts',
+      'libs/feature/rooms/src/lib/message-row/message-row.component.ts',
+      'libs/util/matrix/src/lib/message-view.ts',
+      'libs/application/runtime/src/lib/application-root/title-bar/title-bar.component.ts',
+      'e2e/support/homeserver/lease.mts',
+      'e2e/support/sessions.mts',
+      'libs/feature/rooms/src/lib/channel-sidebar/sidebar-room-list/sidebar-room-list.component.ts',
+      'e2e/browser/journeys/conversations/voice-message.spec.mts',
+    ])('skips the journey when a pull request changes only %s', (path) => {
+      expect(detect(path)).toBe('run=false');
+    });
+
+    it.each([
+      [
+        'package.json',
+        'true',
+        '"@element-hq/element-call-embedded": "0.28.3"\n',
+      ],
+      [
+        'pnpm-lock.yaml',
+        'true',
+        "'@element-hq/element-call-embedded@0.28.3':\n",
+      ],
+      ['package.json', 'false', '"rxjs": "^7.8.0"\n'],
+    ])(
+      'answers for a manifest change to %s: run=%s',
+      (path, expected, content) => {
+        expect(detect(path, content)).toBe(`run=${expected}`);
+      },
+    );
+
+    it('leaves pushes to the nightly run', () => {
+      expect(
+        detect('libs/data-access/calls/src/index.ts', 'changed\n', 'push'),
+      ).toBe('run=false');
+    });
+  });
+});
+
 describe('Android E2E split', () => {
   const MAS_SPEC = './specs/mas-native-tokens.e2e.mts';
   const job = workflow.jobs['mobile-e2e'];
@@ -622,10 +800,12 @@ describe('Android E2E split', () => {
   it.each([
     ['libs/platform-native/src/lib/native-token-bridge.service.ts', 'true'],
     ['libs/native/capacitor-push/android/build.gradle', 'true'],
+    ['libs/native/capacitor-crypto/android/build.gradle', 'true'],
     ['e2e/mobile/specs/mas-native-tokens.e2e.mts', 'true'],
     ['e2e/mobile/run.mts', 'true'],
     ['capacitor.config.ts', 'true'],
     ['android/app/build.gradle', 'true'],
+    ['android/variables.gradle', 'true'],
     ['package.json', 'true', '"@capacitor/android": "^8.1.0"\n'],
     ['package.json', 'true', '"@aparajita/capacitor-secure-storage": "^8"\n'],
     ['pnpm-lock.yaml', 'true', "'@capacitor/core@8.1.0':\n"],
@@ -717,10 +897,10 @@ describe('Android E2E split', () => {
     expect(wait.wait).toEqual(['android-prebuild', 'homeserver-pull']);
   });
 
-  it('reports both Android jobs under the required check name', () => {
+  it('reports both Android jobs and the release builds under the required check name', () => {
     const gate = workflow.jobs['mobile-e2e-result'];
     expect(gate.name).toBe('Mobile E2E (Android)');
-    expect(gate.needs).toEqual(['classify', 'mobile-e2e']);
+    expect(gate.needs).toEqual(['classify', 'mobile-e2e', 'android-release']);
     expect(gate.steps).toEqual([RESULT_GATE_STEP]);
     expect(job.name).not.toBe('Mobile E2E (Android)');
   });
@@ -840,8 +1020,8 @@ describe('iOS nightly E2E workflow', () => {
       TRINITY_E2E_HOMESERVER: 'synapse',
       TRINITY_E2E_HOMESERVER_RUNTIME: 'native',
     });
-    expect(ios.jobs.ios['runs-on']).toBe('macos-26');
-    expect(ios.jobs.ios['timeout-minutes']).toBe(100);
+    expect(ios.jobs.ios['runs-on']).toBe('xcode-27');
+    expect(ios.jobs.ios['timeout-minutes']).toBe(115);
     const mobile = steps.find((step) => step.id === 'mobile');
     expect(mobile.run).toContain('pnpm e2e:mobile:ios');
     // Above the suite's own 80-minute limit, so that fires first and names the suite.
@@ -952,12 +1132,19 @@ describe('TestFlight upload workflow', () => {
 
   it('builds without an environment or secret, then signs in release-mobile', () => {
     const { jobs, permissions, concurrency } = testflight();
-    expect(Object.keys(jobs)).toEqual(['renderer', 'testflight']);
+    expect(Object.keys(jobs)).toEqual([
+      'renderer',
+      'native-crypto',
+      'testflight',
+    ]);
     expect(build().environment).toBeUndefined();
     expect(JSON.stringify(build())).not.toContain('secrets.');
     expect(upload().environment).toBe('release-mobile');
-    expect(upload().needs).toEqual(['renderer']);
-    expect(upload()['runs-on']).toBe('macos-26');
+    expect(upload().needs).toEqual(['renderer', 'native-crypto']);
+    expect(
+      upload().steps.find(({ name }) => name === 'Archive').env,
+    ).toMatchObject({ TRINITY_NATIVE_CRYPTO: '1' });
+    expect(upload()['runs-on']).toBe('xcode-27');
     expect(permissions).toEqual({ contents: 'read' });
     expect(concurrency['cancel-in-progress']).toBe(false);
     for (const job of Object.values(jobs)) {
@@ -1318,5 +1505,373 @@ describe('TestFlight upload workflow', () => {
         expect(off.text).toContain('v0.6.0-next.9');
       });
     });
+  });
+});
+
+describe('native crypto job', () => {
+  const job = workflow.jobs['native-crypto'];
+
+  it('runs the crate checks, the interop test and the SDK test bed only when the classifier asks', () => {
+    expect(workflow.jobs.classify.outputs['native-crypto']).toBe(
+      '${{ steps.native-crypto.outputs.run }}',
+    );
+    expect(job.if).toContain("needs.classify.outputs.native-crypto == 'true'");
+    expect(
+      job.steps.filter((step) => step.run).map((step) => step.run),
+    ).toEqual([
+      expect.stringMatching(/^rustup toolchain install /),
+      'node scripts/native-crypto-pin.mjs',
+      'cargo fmt --check',
+      'cargo clippy --locked --all-targets --all-features -- -D warnings',
+      'cargo test --locked --all-features',
+      // The profile the Android libraries ship with, which nothing else runs.
+      'cargo test --locked --release --all-features',
+      'pnpm nx run scripts:native-crypto-interop',
+      'pnpm nx run scripts:native-crypto-sdk',
+    ]);
+    for (const { uses } of job.steps.filter((step) => step.uses)) {
+      expect(uses).toMatch(/^(\.\/|[\w./-]+@[0-9a-f]{40}$)/);
+    }
+  });
+
+  describe('change detection', () => {
+    const script = workflow.jobs.classify.steps.find(
+      (step) => step.id === 'native-crypto',
+    ).run;
+    const env = {
+      GIT_CONFIG_GLOBAL: '/dev/null',
+      GIT_CONFIG_SYSTEM: '/dev/null',
+    };
+    let repo;
+    let base;
+    const git = (...args) =>
+      execFileSync('git', ['-C', repo, ...args], {
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          ...env,
+          GIT_AUTHOR_NAME: 'test',
+          GIT_AUTHOR_EMAIL: 'test@example.invalid',
+          GIT_COMMITTER_NAME: 'test',
+          GIT_COMMITTER_EMAIL: 'test@example.invalid',
+        },
+      });
+    const detect = (changes, baseSha = base) => {
+      for (const [path, content] of Object.entries(changes)) {
+        mkdirSync(dirname(join(repo, path)), { recursive: true });
+        writeFileSync(join(repo, path), content);
+      }
+      git('add', '-A');
+      git('commit', '-q', '--allow-empty', '-m', 'change');
+      const output = join(repo, '.git', 'output');
+      writeFileSync(output, '');
+      const result = spawnSync('bash', ['-e', '-c', script], {
+        cwd: repo,
+        env: { ...process.env, ...env, BASE: baseSha, GITHUB_OUTPUT: output },
+        encoding: 'utf8',
+      });
+      expect(result.status, result.stderr).toBe(0);
+      return readFileSync(output, 'utf8').trim();
+    };
+    const wasm = (version) =>
+      `{\n  "dependencies": {\n    "@matrix-org/matrix-sdk-crypto-wasm": "${version}"\n  }\n}\n`;
+
+    beforeAll(() => {
+      repo = mkdtempSync(join(tmpdir(), 'trinity-native-crypto-detect-'));
+      git('init', '-q', '-b', 'main');
+      writeFileSync(join(repo, 'package.json'), wasm('18.9.0'));
+      git('add', '-A');
+      git('commit', '-q', '-m', 'base');
+      base = git('rev-parse', 'HEAD').trim();
+    });
+    afterEach(() => git('reset', '-q', '--hard', base));
+    afterAll(() => rmSync(repo, { recursive: true, force: true }));
+
+    it.each([
+      'native/crypto/src/lib.rs',
+      'libs/native/crypto-backend/package.json',
+      'scripts/native-crypto-pin.mjs',
+      'scripts/native-crypto-sdk.e2e.mjs',
+      'patches/matrix-js-sdk@45.0.0.patch',
+      'e2e/support/homeserver/lease.mts',
+      'e2e/mobile/support/matrix.mts',
+      'libs/data-access/matrix-client/src/lib/stale-membership-repair.ts',
+      'scripts/project.json',
+      '.github/actions/setup/action.yml',
+      '.github/workflows/ci.yml',
+    ])('runs when %s changes', (path) => {
+      expect(detect({ [path]: 'changed\n' })).toBe('run=true');
+    });
+
+    it('runs when the WASM version changes', () => {
+      expect(detect({ 'package.json': wasm('18.10.0') })).toBe('run=true');
+    });
+
+    it('skips other changes', () => {
+      expect(detect({ 'libs/a.ts': 'changed\n' })).toBe('run=false');
+    });
+
+    it('runs when the base is missing or unknown', () => {
+      expect(detect({ 'libs/a.ts': 'changed\n' }, '')).toBe('run=true');
+      expect(detect({}, '0'.repeat(40))).toBe('run=true');
+    });
+  });
+});
+
+describe('Native crypto on Android', () => {
+  const PREBUILT = '${{ github.workspace }}/dist/native-crypto-android';
+  const ARTIFACT =
+    'native-crypto-android-${{ github.run_id }}-${{ github.run_attempt }}';
+  const libraries = workflow.jobs['native-crypto-android'];
+  const release = workflow.jobs['android-release'];
+
+  it('cross-builds the libraries once per run with a pinned toolchain, behind a source-keyed cache', () => {
+    expect(libraries.env).toEqual({
+      RUSTUP_TOOLCHAIN: workflow.jobs['native-crypto'].env.RUSTUP_TOOLCHAIN,
+      CARGO_NDK_VERSION: '4.1.2',
+      ANDROID_NDK_VERSION: '28.2.13676358',
+    });
+    const cache = libraries.steps.find(({ id }) => id === 'libraries');
+    for (const input of [
+      'native/crypto/Cargo.lock',
+      'native/crypto/src/**',
+      'native/crypto/build-android.sh',
+      'native/crypto/rust-toolchain.toml',
+      'env.RUSTUP_TOOLCHAIN',
+      'env.ANDROID_NDK_VERSION',
+      'env.CARGO_NDK_VERSION',
+    ])
+      expect(cache.with.key).toContain(input);
+    const runs = libraries.steps.map(({ run }) => run ?? '').join('\n');
+    expect(runs).toContain(
+      'native/crypto/build-android.sh dist/native-crypto-android',
+    );
+    // arm64-v8a for phones, x86_64 for emulators: no 32-bit ABI is shipped.
+    for (const target of ['aarch64-linux-android', 'x86_64-linux-android'])
+      expect(runs).toContain(target);
+    for (const target of ['armv7-linux-androideabi', 'i686-linux-android'])
+      expect(runs).not.toContain(target);
+    expect(runs).toContain(
+      'cargo install cargo-ndk --locked --version "$CARGO_NDK_VERSION"',
+    );
+    const upload = libraries.steps.find(({ uses }) =>
+      uses?.startsWith('actions/upload-artifact@'),
+    );
+    expect(upload.with.name).toBe(ARTIFACT);
+    // Read by the jobs that download it: a job run again alone is a later attempt, and would
+    // look for a name no job of that attempt uploaded.
+    expect(libraries.outputs).toEqual({ artifact: ARTIFACT });
+  });
+
+  it('pins the toolchain the crate builds with locally to the one CI uses', () => {
+    const toolchain = readFileSync(
+      resolve(root, 'native/crypto/rust-toolchain.toml'),
+      'utf8',
+    );
+    expect(toolchain).toContain(
+      `channel = "${libraries.env.RUSTUP_TOOLCHAIN}"`,
+    );
+  });
+
+  it('builds the iOS framework on macOS with the same toolchain, inputs-keyed, and links a caller', () => {
+    const framework = workflow.jobs['native-crypto-ios'];
+    expect(framework['runs-on']).toBe('xcode-27');
+    expect(framework.if).toBe(libraries.if);
+    expect(framework.env.RUSTUP_TOOLCHAIN).toBe(libraries.env.RUSTUP_TOOLCHAIN);
+    // The cache and the build are the action's, which other workflows run too.
+    const action = yaml('.github/actions/native-crypto-ios/action.yml').runs
+      .steps;
+    expect(framework.steps[1].uses).toBe('./.github/actions/native-crypto-ios');
+    const cache = action.find(({ id }) => id === 'framework');
+    for (const input of [
+      'native/crypto/Cargo.toml',
+      'native/crypto/Cargo.lock',
+      'native/crypto/src/**',
+      'native/crypto/build-ios.sh',
+      'steps.key.outputs.xcode',
+      'native/crypto/include/**',
+      'native/crypto/rust-toolchain.toml',
+      'steps.key.outputs.toolchain',
+    ])
+      expect(cache.with.key).toContain(input);
+    const key = action.find(({ id }) => id === 'key').run;
+    expect(key).toContain('xcode=$(xcodebuild -version');
+    // The job's toolchain, or the pinned file's where a workflow sets none.
+    expect(key).toContain(
+      'toolchain=${RUSTUP_TOOLCHAIN:-$(sed -n \'s/^channel = "\\(.*\\)"$/\\1/p\' native/crypto/rust-toolchain.toml)}',
+    );
+    const runs = [...framework.steps, ...action]
+      .map(({ run }) => run ?? '')
+      .join('\n');
+    expect(runs).toContain('native/crypto/build-ios.sh');
+    expect(runs).toContain('tee -a "$GITHUB_STEP_SUMMARY"');
+    expect(runs).toContain('import TrinityCryptoFFI');
+    const script = readFileSync(
+      resolve(root, 'native/crypto/build-ios.sh'),
+      'utf8',
+    );
+    const toolchain = readFileSync(
+      resolve(root, 'native/crypto/rust-toolchain.toml'),
+      'utf8',
+    );
+    // An iPhone and the arm64 simulator: no Intel simulator slice.
+    for (const target of ['aarch64-apple-ios', 'aarch64-apple-ios-sim']) {
+      // A boundary after the name: the device target is a prefix of the simulator's.
+      expect(runs).toMatch(new RegExp(`--target ${target}(\\s|$)`, 'm'));
+      expect(toolchain).toContain(`"${target}"`);
+    }
+    expect(script).toContain(
+      'for target in aarch64-apple-ios aarch64-apple-ios-sim; do',
+    );
+    for (const text of [runs, script, toolchain])
+      expect(text).not.toContain('x86_64-apple-ios');
+    const upload = framework.steps.find(({ uses }) =>
+      uses?.startsWith('actions/upload-artifact@'),
+    );
+    expect(upload.with).toMatchObject({
+      name: 'native-crypto-ios-${{ github.run_id }}-${{ github.run_attempt }}',
+      path: 'native/crypto/dist',
+    });
+  });
+
+  it('hands the framework to the iOS build, and builds the app without it too', () => {
+    const job = workflow.jobs['ios-native-build'];
+    expect(job.needs).toContain('native-crypto-ios');
+    expect(job.if).toContain("needs.native-crypto-ios.result == 'success'");
+    expect(job.strategy.matrix['native-crypto']).toEqual(['on', 'off']);
+    expect(job.env.TRINITY_NATIVE_CRYPTO).toBe(
+      "${{ matrix.native-crypto == 'on' && '1' || '0' }}",
+    );
+    const download = job.steps.find(({ uses }) =>
+      uses?.startsWith('actions/download-artifact@'),
+    );
+    // Only the leg that wants the crate: the other must build with no framework on disk.
+    expect(download.if).toBe("matrix.native-crypto == 'on'");
+    // From the uploading attempt's output: a later attempt that runs this job alone (a
+    // re-run of one leg) would otherwise ask for a name the framework job never uploaded.
+    expect(workflow.jobs['native-crypto-ios'].outputs.artifact).toBe(
+      'native-crypto-ios-${{ github.run_id }}-${{ github.run_attempt }}',
+    );
+    expect(download.with).toEqual({
+      name: '${{ needs.native-crypto-ios.outputs.artifact }}',
+      path: 'native/crypto/dist',
+    });
+    const build = job.steps.findIndex(({ id }) => id === 'ios');
+    expect(job.steps.indexOf(download)).toBeLessThan(build);
+    const check = job.steps[build + 1];
+    expect(check.if).toBeUndefined();
+    expect(check.run).toContain('_trinity_crypto_(call_for_machine|free)$');
+    expect(check.run).toContain(
+      '"$TRINITY_NATIVE_CRYPTO" = 1 ] && [ "$crate" -lt 2 ]',
+    );
+    expect(check.run).toContain(
+      '"$TRINITY_NATIVE_CRYPTO" = 0 ] && [ "$crate" -ne 0 ]',
+    );
+    // Where the plugin's package looks for the framework, and what turns it off.
+    const manifest = readFileSync(
+      resolve(root, 'libs/native/capacitor-crypto/Package.swift'),
+      'utf8',
+    );
+    expect(manifest).toContain('environment["TRINITY_NATIVE_CRYPTO"]');
+    expect(manifest).toContain('path: "../../../native/crypto"');
+    expect(
+      readFileSync(resolve(root, 'native/crypto/Package.swift'), 'utf8'),
+    ).toContain('path: "dist/TrinityCryptoFFI.xcframework"');
+    const targets = JSON.parse(
+      readFileSync(resolve(root, 'ios/project.json'), 'utf8'),
+    ).targets;
+    expect(targets['build-prebuilt'].dependsOn).toContain('test-crypto');
+    // The framework has no Intel simulator slice, so no simulator build may ask for one.
+    for (const target of ['verify-native', 'build-prebuilt', 'build-e2e'])
+      expect(targets[target].options.command).toContain(
+        'EXCLUDED_ARCHS=x86_64',
+      );
+  });
+
+  it('puts the framework in place for the iOS builds outside ci.yml', () => {
+    const USES = './.github/actions/native-crypto-ios';
+    const nightly = loadWorkflow('e2e-ios-nightly.yml').jobs.ios.steps;
+    expect(nightly.findIndex(({ uses }) => uses === USES)).toBeGreaterThan(-1);
+    expect(nightly.findIndex(({ uses }) => uses === USES)).toBeLessThan(
+      nightly.findIndex(({ id }) => id === 'mobile'),
+    );
+
+    // TestFlight builds it away from the key, without a cache, and hands it over as an artifact.
+    const { jobs } = loadWorkflow('testflight.yml');
+    const built = jobs['native-crypto'];
+    expect(built.environment).toBeUndefined();
+    expect(JSON.stringify(built)).not.toContain('secrets.');
+    expect(built.steps[0].with.ref).toBe('${{ needs.renderer.outputs.sha }}');
+    expect(built.steps[1].run).toBe(
+      [
+        `RUSTUP_TOOLCHAIN=$(sed -n 's/^channel = "\\(.*\\)"$/\\1/p' native/crypto/rust-toolchain.toml)`,
+        'export RUSTUP_TOOLCHAIN',
+        'rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal \\',
+        '  --target aarch64-apple-ios --target aarch64-apple-ios-sim',
+        'native/crypto/build-ios.sh',
+        '',
+      ].join('\n'),
+    );
+    expect(JSON.stringify(built)).not.toMatch(
+      /actions\/cache|native-crypto-ios/,
+    );
+    expect(built.steps[2].with).toMatchObject({
+      name: 'testflight-native-crypto',
+      path: 'native/crypto/dist',
+      'if-no-files-found': 'error',
+    });
+    const signing = jobs.testflight.steps;
+    const download = signing.findIndex(
+      ({ uses, with: w }) =>
+        uses?.startsWith('actions/download-artifact@') &&
+        w.name === 'testflight-native-crypto',
+    );
+    expect(signing[download].with.path).toBe('native/crypto/dist');
+    expect(download).toBeLessThan(
+      signing.findIndex(({ name }) => name === 'Archive'),
+    );
+    expect(JSON.stringify(signing)).not.toMatch(/cargo|rustup|build-ios/);
+  });
+
+  it('builds the emulator test apps for the emulator ABI and the release for arm64 only', () => {
+    for (const id of ['mobile-e2e', 'mobile-mas-e2e'])
+      expect(workflow.jobs[id].env.TRINITY_ANDROID_ABIS).toBe(
+        workflow.jobs[id].env.TRINITY_EMULATOR_ARCH,
+      );
+    expect(release.env.TRINITY_ANDROID_ABIS).toBeUndefined();
+  });
+
+  it('hands the libraries to every Android build, which then needs no Rust', () => {
+    for (const id of ['mobile-e2e', 'mobile-mas-e2e', 'android-release']) {
+      const job = workflow.jobs[id];
+      expect(job.needs).toContain('native-crypto-android');
+      expect(job.if).toContain(
+        "needs.native-crypto-android.result == 'success'",
+      );
+      expect(job.env.TRINITY_NATIVE_CRYPTO_PREBUILT).toBe(PREBUILT);
+      const download = job.steps.find(({ uses }) =>
+        uses?.startsWith('actions/download-artifact@'),
+      );
+      expect(download.with).toEqual({
+        name: '${{ needs.native-crypto-android.outputs.artifact }}',
+        path: 'dist/native-crypto-android',
+      });
+    }
+  });
+
+  it('builds a release with native crypto and without it, each checked for isolation', () => {
+    expect(release.strategy.matrix['native-crypto']).toEqual(['on', 'off']);
+    expect(release.env.TRINITY_NATIVE_CRYPTO).toBe(
+      "${{ matrix.native-crypto == 'on' && '1' || '0' }}",
+    );
+    const runs = release.steps.map(({ run }) => run ?? '');
+    const build = runs.findIndex((run) => run.includes('bundleRelease'));
+    const check = runs.findIndex((run) =>
+      run.startsWith('node scripts/android-release-isolation.mjs'),
+    );
+    expect(build).toBeGreaterThanOrEqual(0);
+    expect(check).toBeGreaterThan(build);
+    expect(runs[check]).toContain('app-release.aab');
+    expect(runs[check]).toContain('app-release-unsigned.apk');
   });
 });

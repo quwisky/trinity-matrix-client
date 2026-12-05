@@ -1,68 +1,82 @@
-<div
-  trnOverlaySurface
-  variant="neutral"
-  size="md"
-  layout="fullscreen"
-  class="flex flex-col"
+<trn-side-panel
   data-testid="thread-view"
+  [heading]="title()"
+  [subtitle]="roomName()"
+  icon="message-square"
+  closeLabel="Close thread"
+  [focusClose]="true"
+  [scroll]="false"
+  [loading]="pending()"
+  loadingLabel="Loading thread"
+  (closed)="close()"
 >
-  <trn-side-panel-header
-    title="Thread"
-    [subtitle]="roomName()"
-    closeLabel="Close thread"
-    [focusClose]="true"
-    (closed)="close()"
-  />
-
-  <div
-    class="thread flex-1 overflow-y-auto max-members:touch-pan-y"
-    #scroll
-    data-message-scroller
-    (focusin)="revealFocusAfterExpand($event)"
-  >
-    @if (loading()) {
-      <div class="thread__load-older" role="status">Loading thread…</div>
-    } @else if (loadingOlder()) {
-      <div class="thread__load-older">Loading older replies…</div>
-    } @else if (canLoadOlder()) {
-      <button type="button" class="thread__load-older" (click)="loadOlder()">
-        Load older replies
-      </button>
-    }
-
-    @for (row of rows(); track row.id) {
-      <trn-message-row
-        [row]="row"
-        [caps]="rowCaps(row)"
-        [undecryptableFix]="undecryptableFix()"
-        (action)="onRowAction(row, $event)"
-        (longPress)="onRowLongPress(row, $event)"
-        [swipeDirection]="swipeDirection()"
-        (swipe)="onRowSwipe(row, $event)"
-        (pollVote)="onPollVote($event)"
-        (pollEnd)="onPollEnd($event)"
-      />
-    } @empty {
-      @if (!loading()) {
-        <trn-empty-state body="No replies in this thread yet." />
+  @if (!pending()) {
+    <trn-message-list
+      [messages]="messages()"
+      [loadingOlder]="loadingOlder()"
+      [canLoadOlder]="canLoadOlder()"
+      [oldestEventId]="backfillMarker()"
+      [roomId]="roomId()"
+      [resetKey]="rootEventId()"
+      [leadingRowId]="rootEventId()"
+      [leadingDividerLabel]="repliesLabel()"
+      [accountId]="accountId()"
+      [canRedactOthers]="canRedactOthers()"
+      [swipeDirection]="swipeDirection()"
+      [composerEnabled]="false"
+      [showTyping]="false"
+      [canThread]="false"
+      [canPin]="false"
+      [pinnedIds]="[]"
+      [firstUnreadId]="null"
+      [threadSummaries]="{}"
+      [composerHost]="threadComposer"
+      [jumpToId]="jumpToId()"
+      [jumpToNonce]="jumpToNonce()"
+      [introShown]="!messages().length"
+      (loadOlder)="loadOlder()"
+      (react)="onReact($event.id, $event.key)"
+      (retry)="onRetry($event)"
+      (cancelSend)="onCancelSend($event)"
+      (deleteMessage)="onDelete($event)"
+      (pollVote)="onPollVote($event)"
+      (pollEnd)="onPollEnd($event)"
+      (matrixLink)="matrixLink.emit($event)"
+    >
+      @if (!messages().length) {
+        <trn-side-panel-empty
+          trnMessageListIntro
+          icon="message-square"
+          heading="No replies yet"
+          body="Write the first reply below. Everyone in the room can follow this thread."
+        />
       }
+    </trn-message-list>
+    @if (messages().length === 1 && !repliesLabel()) {
+      <!-- Only the root has loaded: the space under it says no one has replied. -->
+      <trn-side-panel-empty
+        icon="message-square"
+        heading="No replies yet"
+        body="Write the first reply below. Everyone in the room can follow this thread."
+        data-testid="thread-no-replies"
+      />
     }
+  }
 
-    @if (rows().length) {
-      <trn-message-receipts [receipts]="latestReceipts()" />
-    }
-  </div>
-
-  <div class="thread__footer">
-    <trn-typing-indicator [names]="typingNames()" [announce]="false" />
+  <div class="thread__footer" sidePanelFooter>
+    <trn-typing-indicator
+      [names]="typingNames()"
+      [announce]="announceTyping()"
+    />
     <trn-message-composer
+      #threadComposer
       [accountId]="accountId()"
       placeholder="Reply…"
       [roomId]="draftKey()"
       [members]="members()"
       [richActions]="false"
       [postUnavailableReason]="postUnavailableReason()"
-      [sendBlocked]="loading()"
+      [sendBlocked]="pending()"
       [editing]="editingId() !== null"
       [editTargetId]="editingId()"
       [draft]="editingDraft()"
@@ -73,9 +87,9 @@
       (submitBatchCaption)="onBatchCaption($event)"
       (submitMedia)="onSendMedia($event)"
       (cancelEdit)="onCancelEdit()"
-      (cancelReply)="replyingToId.set(null)"
+      (cancelReply)="onCancelReply()"
       (editLast)="editLastOwn()"
       (typing)="onTyping($event)"
     />
   </div>
-</div>
+</trn-side-panel>

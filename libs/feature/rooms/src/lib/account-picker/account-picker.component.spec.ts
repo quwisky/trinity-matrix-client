@@ -1,8 +1,7 @@
 import { computed, signal } from '@angular/core';
-import { render, screen, within } from '@trinity/testing';
+import { render, screen } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
 import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
-import { TrnDialogRef } from '@trinity/components/overlay';
 import { SelectedRoomLibraryService } from '@trinity/data-access/room-library';
 import { AccountPickerComponent } from './account-picker.component';
 import { type AccountSummary } from '../channel-sidebar/sidebar-user-panel/sidebar-user-panel.component';
@@ -15,22 +14,6 @@ const ACCOUNTS: AccountSummary[] = [
 ];
 
 describe('AccountPickerComponent', () => {
-  it('shows its title in the shared dialog shell', async () => {
-    await renderPicker();
-
-    expect(
-      within(screen.getByTestId('dialog-surface')).getByRole('heading', {
-        level: 2,
-        name: 'Accounts in view',
-      }),
-    ).toBeTruthy();
-    expect(
-      within(screen.getByTestId('dialog-footer')).getByTestId(
-        'account-picker-done',
-      ),
-    ).toBeTruthy();
-  });
-
   it('puts the check after the label, trailing the row', async () => {
     const { container } = await renderPicker();
 
@@ -43,8 +26,12 @@ describe('AccountPickerComponent', () => {
     expect(alice.querySelector('.account-pick__indicator')).toBeNull();
   });
 
-  it('draws the rows as inset rows in a sheet, keeping the checkbox contract', async () => {
-    const { container } = await renderPicker('@alice:hs', ACCOUNTS, 'sheet');
+  it('is only the rows, in inset cards, with no dialog shell or Done of its own', async () => {
+    const { container } = await renderPicker();
+    expect(container.querySelector('trn-dialog-shell')).toBeNull();
+    expect(
+      container.querySelector('[data-testid="account-picker-done"]'),
+    ).toBeNull();
 
     const group = container.querySelector('[trnInsetGroup]');
     expect(group).not.toBeNull();
@@ -58,18 +45,15 @@ describe('AccountPickerComponent', () => {
 
   let selected: ReturnType<typeof signal<ReadonlySet<string>>>;
   let toggle: Mock;
-  let close: Mock;
 
   beforeEach(() => {
     selected = signal<ReadonlySet<string>>(new Set(['@alice:hs', '@bob:hs']));
     toggle = vi.fn(() => of({ kind: 'completed' as const }));
-    close = vi.fn();
   });
 
   function renderPicker(
     activeUserId: string | null = '@alice:hs',
     accounts: AccountSummary[] = ACCOUNTS,
-    presentation: 'dialog' | 'sheet' = 'dialog',
   ) {
     return render(AccountPickerComponent, {
       inputs: { accounts, activeUserId },
@@ -86,7 +70,6 @@ describe('AccountPickerComponent', () => {
           })),
           toggleAccount: toggle,
         }),
-        { provide: TrnDialogRef, useValue: { close, presentation } },
       ],
     });
   }
@@ -110,7 +93,9 @@ describe('AccountPickerComponent', () => {
       'false',
     );
 
-    expect(row(container, '@alice:hs').getAttribute('data-disabled')).toBe('');
+    expect(row(container, '@alice:hs').hasAttribute('data-disabled')).toBe(
+      true,
+    );
     expect(
       row(container, '@alice:hs').getAttribute('data-trn-selection-locked'),
     ).toBe('');
@@ -120,22 +105,9 @@ describe('AccountPickerComponent', () => {
     ).toBeNull();
   });
 
-  it('opens the shell at its small size', async () => {
-    const { container } = await renderPicker();
-    const surface = container.querySelector(
-      '[data-testid="account-picker"] [data-testid="dialog-surface"]',
-    );
-
-    expect(surface?.getAttribute('data-trn-size')).toBe('sm');
-    expect(surface?.getAttribute('data-trn-layout')).toBe('dialog');
-  });
-
   it('renders the account identity, initial, and locked state together', async () => {
     const { container } = await renderPicker();
 
-    expect(container.textContent).toContain(
-      'Choose which accounts appear in the room list',
-    );
     expect(
       row(container, '@alice:hs').querySelector('trn-avatar')?.textContent,
     ).toContain('A');
@@ -176,7 +148,6 @@ describe('AccountPickerComponent', () => {
       '@carol:hs',
       '@bob:hs',
     ]);
-    expect(close).not.toHaveBeenCalled();
   });
 
   // The service refuses to drop the active account, so a row that looked tickable but did
@@ -223,36 +194,13 @@ describe('AccountPickerComponent', () => {
     );
   });
 
-  it('closes from the Done button', async () => {
-    const { container } = await renderPicker();
-
-    container
-      .querySelector<HTMLElement>('[data-testid=account-picker-done]')!
-      .click();
-
-    expect(close).toHaveBeenCalled();
-  });
-
-  // TrnSurfaceService focuses `[data-autofocus]`; skip the disabled active account and land on
-  // the first account the user can change.
+  // The account sheet focuses `[data-autofocus]` on opening this page; skip the disabled
+  // active account and land on the first account the user can change.
   it('marks the first enabled account for autofocus', async () => {
     const { container } = await renderPicker();
 
     expect(
       container.querySelector('[data-autofocus]')?.getAttribute('data-testid'),
     ).toBe('show-account-@bob:hs');
-  });
-
-  it('focuses Done when every account is locked', async () => {
-    const { container, fixture } = await renderPicker('@alice:hs');
-    fixture.componentRef.setInput('accounts', [ACCOUNTS[0]]);
-    fixture.detectChanges();
-
-    expect(
-      container.querySelector('[data-autofocus]')?.getAttribute('data-testid'),
-    ).toBe('account-picker-done');
-    expect(
-      container.querySelector('[data-testid="account-picker-done"]'),
-    ).not.toBeNull();
   });
 });

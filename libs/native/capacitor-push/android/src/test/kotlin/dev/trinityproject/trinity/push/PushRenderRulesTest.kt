@@ -27,6 +27,14 @@ class PushRenderRulesTest {
                 HandoffRoom(it.getString("name"), it.getBoolean("direct"), it.optBoolean("encrypted", true))
             }
             val expected = case.getJSONObject("expected")
+            if (expected.has("silent")) {
+                assertEquals(
+                    case.getString("name"),
+                    expected.getBoolean("silent"),
+                    PushRenderRules.isSilent(case.optJSONObject("event")),
+                )
+                continue
+            }
             val mode = case.optString("mode", NotificationTextMode.SHOW)
             assertTrue("${case.getString("name")}: unknown mode", mode in NotificationTextMode.ALL)
             val actual = PushRenderRules.render(
@@ -36,6 +44,7 @@ class PushRenderRulesTest {
                 case.opt("senderName") as? String,
                 case.optBoolean("tokenExpired", false),
                 mode,
+                case.optBoolean("decrypted", false),
             )
             assertEquals(
                 case.getString("name"),

@@ -17,12 +17,14 @@
 
       <div class="flex flex-col gap-1 text-sm">
         <span id="room-upgrade-version-label" class="font-medium">Version</span>
-        <trn-select
-          aria-labelledby="room-upgrade-version-label"
-          [options]="versionOptions()"
-          [formField]="upgradeForm.version"
-          data-testid="room-upgrade-version"
-        />
+        <trn-field-lock>
+          <trn-select
+            aria-labelledby="room-upgrade-version-label"
+            [options]="versionOptions()"
+            [formField]="upgradeForm.version"
+            data-testid="room-upgrade-version"
+          />
+        </trn-field-lock>
       </div>
 
       @if (creators(); as creators) {
@@ -54,8 +56,7 @@
           <ul class="flex flex-col gap-1">
             @for (space of plan().spaces; track space.spaceId) {
               <li class="flex flex-wrap gap-2" data-testid="room-upgrade-space">
-                <span>{{ space.name }}</span
-                >&ngsp;
+                <span>{{ space.name }}</span>&ngsp;
                 @if (space.relinkable) {
                   <span class="text-muted-foreground">Will be re-linked</span>
                 } @else {

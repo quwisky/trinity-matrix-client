@@ -58,10 +58,19 @@ const userPanelCss = read(
 
 describe('modern room shell layout contracts', () => {
   it('pins member virtualization constants to fixed CSS boxes', () => {
-    expect(memberTs).toMatch(/const HEADER_PX = 34;/);
+    expect(memberTs).toMatch(/const HEADER_PX = 36;/);
+    expect(memberTs).toMatch(/const FIRST_HEADER_PX = 28;/);
     expect(memberTs).toMatch(/const ROW_PX = 44;/);
+    // A row with a status line is a second fixed height, bound by the template.
+    expect(memberTs).toMatch(/const STATUS_ROW_PX = 52;/);
+    expect(
+      read('libs/feature/rooms/src/lib/member-list/member-list.component.html'),
+    ).toContain('[style.height.px]="row.status ? statusRowPx : rowPx"');
     expect(memberCss).toMatch(
-      /\.members__section-label\s*\{[^}]*box-sizing:\s*border-box;[^}]*height:\s*34px;/s,
+      /\.members__section-label\s*\{[^}]*box-sizing:\s*border-box;[^}]*height:\s*36px;/s,
+    );
+    expect(memberCss).toMatch(
+      /\.members__section-label--first\s*\{[^}]*height:\s*28px;/s,
     );
     expect(memberCss).toMatch(
       /\.member\s*\{[^}]*box-sizing:\s*border-box;[^}]*height:\s*44px;/s,
@@ -125,18 +134,10 @@ describe('modern room shell layout contracts', () => {
     expect(ruleBody(railCss, '.pill')).not.toContain(
       'background: var(--trinity-surface-app)',
     );
-    // Classic keeps today's sidebar tone; every other Theme inherits the app ground.
+    // The sidebar inherits the app ground.
     expect(variables).toMatch(
       /--trinity-surface-sidebar:\s*var\(--trinity-surface-app\)/,
     );
-    for (const selector of [
-      ":root[data-theme='classic']:not(.dark)",
-      ":root[data-theme='classic'].dark",
-    ]) {
-      expect(ruleBody(variables, selector), selector).toContain(
-        '--trinity-surface-sidebar:',
-      );
-    }
 
     const main = ruleBody(roomsCss, '.main');
     expect(main).toContain('background: var(--trinity-surface-pane)');
@@ -208,8 +209,11 @@ describe('modern room shell layout contracts', () => {
     expect(roomsHtml).toMatch(
       /<trn-server-rail[\s\S]*class="shell-side__rail"[\s\S]*<trn-channel-sidebar[\s\S]*class="shell-side__rooms"[\s\S]*<trn-sidebar-user-panel[\s\S]*class="shell-side__dock"/,
     );
+    expect(roomsCss).toMatch(
+      /--trinity-navigation-reserve:\s*calc\(\s*var\(--trinity-navigation-dock-height\)\s*\+\s*var\(--trinity-call-card-height\)\s*\);/,
+    );
     expect(sidebarCss).toMatch(
-      /\.sidebar__scroll\s*\{[\s\S]*?padding-block-end:\s*calc\([\s\S]*?var\(--trinity-navigation-dock-height\)[\s\S]*?scroll-padding-block-end:\s*calc\([\s\S]*?var\(--trinity-navigation-dock-height\)/,
+      /\.sidebar__scroll\s*\{[\s\S]*?padding-block-end:\s*calc\([\s\S]*?var\(--trinity-navigation-reserve\)[\s\S]*?scroll-padding-block-end:\s*calc\([\s\S]*?var\(--trinity-navigation-reserve\)/,
     );
     expect(railCss).toMatch(
       /\.rail-scroll\s*\{[\s\S]*?padding-block:[^;]*calc\([\s\S]*?var\(--trinity-navigation-dock-height\)[\s\S]*?scroll-padding-block:[^;]*calc\([\s\S]*?var\(--trinity-navigation-dock-height\)/,
@@ -228,27 +232,37 @@ describe('modern room shell layout contracts', () => {
   });
 
   it('sizes the members list to its bordered host instead of overflowing it', () => {
-    // `.chat-members` is 240px border-box with a 1px inline-start border, so a fixed 240px
-    // list inside it overflows by that pixel.
+    // The slot is border-box with a 1px inline-start border, so a fixed-width list inside it
+    // overflows by that pixel.
     const members = ruleBody(
       read('libs/feature/rooms/src/lib/member-list/member-list.component.scss'),
       '.members',
     );
     expect(members).toContain('width: 100%');
-    expect(members).not.toContain('width: 240px');
+    expect(members).not.toMatch(/\bwidth: \d+px/u);
   });
 
-  it('gives every right-hand panel one surface and one inline-start border', () => {
+  it('gives every right-hand panel one surface, one width and one inline-start border', () => {
     expect(globalCss).not.toContain('.panel-header');
-    for (const selector of ['.chat-members', '.chat-panel']) {
-      const body = ruleBody(roomsCss, selector);
-      expect(body, selector).toContain(
-        'background: var(--trinity-surface-panel)',
-      );
-      expect(body, selector).toContain(
-        'border-inline-start: 1px solid var(--trinity-border-subtle)',
-      );
-      expect(body, selector).not.toContain('box-shadow');
-    }
+    const body = ruleBody(roomsCss, '.chat-members,\n  .chat-panel');
+    expect(body).toContain('background: var(--trinity-surface-sidebar)');
+    expect(body).toContain(
+      'border-inline-start: 1px solid var(--trinity-border-subtle)',
+    );
+    expect(body).toContain('flex: 0 1 var(--shell-right-panel-w, 360px)');
+    expect(body).not.toContain('box-shadow');
+    // One stored width, read twice: the flex basis, and the maximum of the full-height grid
+    // track, so a wide stored panel is squeezed against the timeline's floor, never clipped.
+    expect(
+      roomsCss.match(/var\(--shell-right-panel-w, 360px\)/gu),
+    ).toHaveLength(2);
+    expect(roomsCss.match(/--shell-right-panel-w/gu)).toHaveLength(2);
+    expect(roomsCss).toMatch(
+      /minmax\(min\(520px, 100%\), 1fr\) auto\s+minmax\(0, var\(--shell-right-panel-w, 360px\)\)/u,
+    );
+    // The handle follows the panel element across a switch.
+    expect(roomsHtml).toContain('[paneKey]="panel.kind"');
+    // The roster resizes like every other panel.
+    expect(roomsHtml).not.toContain("panel.kind !== 'members'");
   });
 });

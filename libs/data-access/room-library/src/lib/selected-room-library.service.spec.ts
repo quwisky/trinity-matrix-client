@@ -1,18 +1,21 @@
 import { computed, signal, type WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import {
+  ClientEvent,
   MatrixEventEvent,
   NotificationCountType,
   RoomEvent,
+  RoomStateEvent,
   type MatrixClient,
 } from 'matrix-js-sdk';
 import { MockProvider } from 'ng-mocks';
 import { firstValueFrom, of } from 'rxjs';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { AccountScopeService } from './account-scope.service';
 import { InvitesService, type PendingInvite } from './invites.service';
 import { RoomLibraryService, type RoomSummary } from './room-library.service';
+import { PendingUnreadMarks } from './pending-unread-marks';
 import { SelectedRoomLibraryService } from './selected-room-library.service';
 import { SpacesService, type SpaceSummary } from './spaces.service';
 
@@ -31,6 +34,8 @@ interface FakeRoomOptions {
   readonly lowPriority?: boolean;
   /** The body of a last message that arrived in clear. */
   readonly message?: string;
+  /** Event ids the user has read. */
+  readonly read?: readonly string[];
 }
 
 function fakeRoom(id: string, options: FakeRoomOptions = {}) {
@@ -54,12 +59,15 @@ function fakeRoom(id: string, options: FakeRoomOptions = {}) {
         ? (options.highlight ?? 0)
         : (options.unread ?? 0),
     getLastActiveTimestamp: () => 0,
+    hasUserReadEvent: (_userId: string, eventId: string) =>
+      options.read?.includes(eventId) ?? false,
     getLiveTimeline: () => ({
       getEvents: () =>
         options.message === undefined
           ? []
           : [
               {
+                getId: () => '$message',
                 getType: () => 'm.room.message',
                 getTs: () => 1,
                 getContent: () => ({ body: options.message }),
@@ -135,8 +143,8 @@ function fakeClient(
     off(event: string, handler: Listener) {
       if (handlers.get(event)?.delete(handler)) detachmentCount++;
     },
-    emit(event: string) {
-      handlers.get(event)?.forEach((handler) => handler());
+    emit(event: string, ...args: unknown[]) {
+      handlers.get(event)?.forEach((handler) => handler(...args));
     },
     listenerCount(event?: string) {
       if (event) return handlers.get(event)?.size ?? 0;
@@ -148,6 +156,9 @@ function fakeClient(
 }
 
 type FakeClient = ReturnType<typeof fakeClient>;
+
+const asMatrixClient = (client: FakeClient): MatrixClient =>
+  client as unknown as MatrixClient;
 
 const ACTIVE_ROOM = roomSummary('!active:hs', '@active:hs');
 const ACTIVE_SPACE = spaceSummary('!active-space:hs', '@active:hs');
@@ -227,13 +238,14 @@ function setup(
   };
 }
 
+/** Wait out the selected projection's coalescing window; needs fake timers. */
 async function flushProjection(): Promise<void> {
-  await Promise.resolve();
-  await Promise.resolve();
+  await vi.advanceTimersByTimeAsync(100);
 }
 
 describe('SelectedRoomLibraryService', () => {
   beforeEach(() => TestBed.resetTestingModule());
+  afterEach(() => vi.useRealTimers());
 
   it('attaches only for its owned lifetime and reconnects from empty state', () => {
     const a = fakeClient('@a:hs', [fakeRoom('!a:hs')]);
@@ -258,8 +270,8 @@ describe('SelectedRoomLibraryService', () => {
     expect(b.listenerCount()).toBe(0);
 
     const lifetime = harness.service.runProjection().subscribe();
-    expect(a.listenerCount()).toBe(10);
-    expect(b.listenerCount()).toBe(10);
+    expect(a.listenerCount()).toBe(16);
+    expect(b.listenerCount()).toBe(16);
 
     lifetime.unsubscribe();
     expect(a.listenerCount()).toBe(0);
@@ -272,9 +284,9 @@ describe('SelectedRoomLibraryService', () => {
     });
 
     harness.service.runProjection().subscribe();
-    expect(a.listenerCount()).toBe(10);
-    expect(b.listenerCount()).toBe(10);
-    expect(a.attachmentCount()).toBe(20);
+    expect(a.listenerCount()).toBe(16);
+    expect(b.listenerCount()).toBe(16);
+    expect(a.attachmentCount()).toBe(32);
   });
 
   it('delegates one Account to active projections without duplicate listeners', () => {
@@ -292,6 +304,17 @@ describe('SelectedRoomLibraryService', () => {
       invitations: [ACTIVE_INVITE],
     });
     expect(client.listenerCount()).toBe(0);
+  });
+
+  it('keeps the one-Account view when a re-run changes none of its rows', () => {
+    const harness = setup();
+    TestBed.tick();
+    const before = harness.service.view();
+
+    harness.accountIds.set(['@active:hs', '@other:hs']);
+    TestBed.tick();
+
+    expect(harness.service.view()).toBe(before);
   });
 
   it('publishes one mixed generation with exact Room, Space, and invite policy', () => {
@@ -362,7 +385,7 @@ describe('SelectedRoomLibraryService', () => {
     ]);
     // Shared SDK events have one listener, rather than one per domain projector.
     expect(a.listenerCount('Room')).toBe(1);
-    expect(a.listenerCount()).toBe(10);
+    expect(a.listenerCount()).toBe(16);
   });
 
   it('locks a mixed-list room the crypto store of its Account has as encrypted when its state lacks the event', async () => {
@@ -389,6 +412,7 @@ describe('SelectedRoomLibraryService', () => {
   });
 
   it('re-projects once after the crypto store answers for many unanswered rooms', async () => {
+    vi.useFakeTimers();
     const resolvers: ((encrypted: boolean) => void)[] = [];
     const client = Object.assign(
       fakeClient(
@@ -411,14 +435,14 @@ describe('SelectedRoomLibraryService', () => {
       ]),
     });
     TestBed.tick();
-    await new Promise((r) => setTimeout(r));
+    await vi.advanceTimersByTimeAsync(0);
     const initial = client.getRooms.mock.calls.length;
 
     for (const resolve of resolvers) {
       resolve(true);
-      await new Promise((r) => setTimeout(r));
+      await vi.advanceTimersByTimeAsync(0);
     }
-    await new Promise((r) => setTimeout(r));
+    await flushProjection();
 
     expect(
       harness.service
@@ -430,6 +454,7 @@ describe('SelectedRoomLibraryService', () => {
   });
 
   it('schedules no re-projection when the Account client was replaced before its answers landed', async () => {
+    vi.useFakeTimers();
     const landed: ((encrypted: boolean) => void)[] = [];
     const first = Object.assign(fakeClient('@a:hs', [fakeRoom('!a:hs')]), {
       getCrypto: () => ({
@@ -449,11 +474,11 @@ describe('SelectedRoomLibraryService', () => {
     const replacement = fakeClient('@a:hs', [fakeRoom('!a2:hs')]);
     harness.clients.set('@a:hs', replacement);
     b.emit('Room');
-    await new Promise((r) => setTimeout(r));
+    await vi.advanceTimersByTimeAsync(100);
     const before = replacement.getRooms.mock.calls.length;
 
     landed.forEach((resolve) => resolve(true));
-    await new Promise((r) => setTimeout(r));
+    await vi.advanceTimersByTimeAsync(100);
 
     expect(replacement.getRooms.mock.calls.length).toBe(before);
   });
@@ -508,6 +533,7 @@ describe('SelectedRoomLibraryService', () => {
       active: string | null,
       copies: readonly (readonly [string, boolean])[],
     ) {
+      vi.useFakeTimers();
       const ids = copies.map(([id]) => id);
       const harness = setup({
         selected: new Set(ids),
@@ -516,7 +542,7 @@ describe('SelectedRoomLibraryService', () => {
         clients: new Map(copies.map(([id, e]) => [id, copy(id, e)])),
       });
       // Let every Account's crypto-store answer land before reading the row.
-      await new Promise((resolve) => setTimeout(resolve));
+      await vi.advanceTimersByTimeAsync(0);
       await flushProjection();
       return harness.service.view().rooms.find((r) => r.id === '!shared:hs');
     }
@@ -596,6 +622,7 @@ describe('SelectedRoomLibraryService', () => {
   });
 
   it('refreshes marked-unread state after room account data changes', async () => {
+    vi.useFakeTimers();
     const room = fakeRoom('!room:hs');
     const a = fakeClient('@a:hs', [room]);
     const b = fakeClient('@b:hs', [fakeRoom('!other:hs')]);
@@ -624,6 +651,55 @@ describe('SelectedRoomLibraryService', () => {
       harness.service.view().rooms.find((item) => item.id === '!room:hs')
         ?.markedUnread,
     ).toBe(true);
+  });
+
+  it('ORs an in-flight mark into a merged row', async () => {
+    vi.useFakeTimers();
+    const a = fakeClient('@a:hs', [fakeRoom('!room:hs')]);
+    const b = fakeClient('@b:hs', [fakeRoom('!room:hs')]);
+    const harness = setup({
+      selected: new Set(['@a:hs', '@b:hs']),
+      live: ['@a:hs', '@b:hs'],
+      active: '@a:hs',
+      clients: new Map([
+        ['@a:hs', a],
+        ['@b:hs', b],
+      ]),
+    });
+
+    TestBed.inject(PendingUnreadMarks).set(asMatrixClient(b), '!room:hs', true);
+    await flushProjection();
+
+    expect(
+      harness.service.view().rooms.find((item) => item.id === '!room:hs'),
+    ).toMatchObject({ markedUnread: true, hasUnread: true });
+  });
+
+  it('shows a mark on a mixed row before its echo, and drops it on rollback', async () => {
+    vi.useFakeTimers();
+    const a = fakeClient('@a:hs', [fakeRoom('!other:hs')]);
+    const b = fakeClient('@b:hs', [fakeRoom('!room:hs')]);
+    const harness = setup({
+      selected: new Set(['@a:hs', '@b:hs']),
+      live: ['@a:hs', '@b:hs'],
+      active: '@a:hs',
+      clients: new Map([
+        ['@a:hs', a],
+        ['@b:hs', b],
+      ]),
+    });
+    const marks = TestBed.inject(PendingUnreadMarks);
+    const row = () =>
+      harness.service.view().rooms.find((item) => item.id === '!room:hs');
+    expect(row()?.markedUnread).toBe(false);
+
+    marks.set(asMatrixClient(b), '!room:hs', true);
+    await flushProjection();
+    expect(row()?.markedUnread).toBe(true);
+
+    marks.delete(asMatrixClient(b), '!room:hs');
+    await flushProjection();
+    expect(row()?.markedUnread).toBe(false);
   });
 
   it('ignores unselected live Accounts and gives them no listeners', () => {
@@ -696,7 +772,9 @@ describe('SelectedRoomLibraryService', () => {
   });
 
   it('coalesces domain events and structurally shares unaffected projections', async () => {
-    const a = fakeClient('@a:hs', [fakeRoom('!a:hs')]);
+    vi.useFakeTimers();
+    const read = { unread: 1 };
+    const a = fakeClient('@a:hs', [fakeRoom('!a:hs', read)]);
     const b = fakeClient('@b:hs', [fakeRoom('!b:hs')]);
     const harness = setup({
       selected: new Set(['@a:hs', '@b:hs']),
@@ -706,9 +784,11 @@ describe('SelectedRoomLibraryService', () => {
         ['@b:hs', b],
       ]),
     });
+    TestBed.tick(); // the selection effect's first projection
     const before = harness.service.view();
     a.getRooms.mockClear();
 
+    read.unread = 0;
     a.emit(RoomEvent.Receipt);
     a.emit(RoomEvent.Receipt);
     a.emit(RoomEvent.Receipt);
@@ -724,8 +804,217 @@ describe('SelectedRoomLibraryService', () => {
     expect(after.invitations).toBe(before.invitations);
   });
 
+  describe('with 2 Accounts of 200 rooms each', () => {
+    function large() {
+      const unread = { unread: 0 };
+      const roomsOf = (prefix: string) =>
+        Array.from({ length: 200 }, (_, i) =>
+          fakeRoom(
+            `!${prefix}-${i}:hs`,
+            `${prefix}${i}` === 'a1' ? unread : {},
+          ),
+        );
+      const aRooms = roomsOf('a');
+      const bRooms = roomsOf('b');
+      // Every summary build reads the room's live timeline for its preview.
+      const timelineReads = [...aRooms, ...bRooms].map((room) =>
+        vi.spyOn(room, 'getLiveTimeline'),
+      );
+      const a = fakeClient('@a:hs', aRooms, ['!a-0:hs']);
+      const b = fakeClient(
+        '@b:hs',
+        [
+          ...bRooms,
+          fakeRoom('!space-b:hs', { kind: 'space', children: ['!b-1:hs'] }),
+          fakeRoom('!invite-b:hs', { kind: 'invite' }),
+        ],
+        ['!b-0:hs'],
+      );
+      const harness = setup({
+        selected: new Set(['@a:hs', '@b:hs']),
+        live: ['@a:hs', '@b:hs'],
+        clients: new Map([
+          ['@a:hs', a],
+          ['@b:hs', b],
+        ]),
+      });
+      TestBed.tick(); // the selection effect's first projection
+      let publishes = -1;
+      const published = computed(() => {
+        harness.service.view();
+        return ++publishes;
+      });
+      published();
+      const before = harness.service.view().rooms;
+      a.getRooms.mockClear();
+      for (const read of timelineReads) read.mockClear();
+      const measure = () => {
+        published();
+        const kept = new Set(before);
+        return {
+          rowsReplaced: harness.service
+            .view()
+            .rooms.filter((row) => !kept.has(row)).length,
+          publishes,
+        };
+      };
+      const summariesBuilt = () =>
+        timelineReads.filter((read) => read.mock.calls.length > 0).length;
+      return { a, b, aRooms, harness, unread, measure, summariesBuilt };
+    }
+
+    it('replaces only the row an incoming message changed', async () => {
+      vi.useFakeTimers();
+      const { a, unread, measure, summariesBuilt } = large();
+
+      unread.unread = 1;
+      a.emit(ClientEvent.Sync);
+      await flushProjection();
+
+      expect(measure()).toEqual({ rowsReplaced: 1, publishes: 1 });
+      expect(summariesBuilt()).toBe(1);
+    });
+
+    it('rebuilds no row and publishes nothing for a sync that changes nothing', async () => {
+      vi.useFakeTimers();
+      const { a, b, harness, measure, summariesBuilt } = large();
+      const before = harness.service.view();
+
+      a.emit(ClientEvent.Sync);
+      b.emit(ClientEvent.Sync);
+      await flushProjection();
+
+      expect(measure()).toEqual({ rowsReplaced: 0, publishes: 0 });
+      expect(summariesBuilt()).toBe(0);
+      expect(harness.service.view().spaces).toBe(before.spaces);
+      expect(harness.service.view().invitations).toBe(before.invitations);
+    });
+
+    it('re-sorts a row whose thread metadata moved its latest reply, with no timeline event', async () => {
+      vi.useFakeTimers();
+      const { a, aRooms, harness, summariesBuilt } = large();
+
+      // `ThreadEvent.Update` reaches only the Room, never the client.
+      Object.assign(aRooms[150], {
+        getThreads: () => [{ replyToEvent: { getTs: () => 5 } }],
+      });
+      a.emit(ClientEvent.Sync);
+      await flushProjection();
+
+      expect(summariesBuilt()).toBe(1);
+      expect(harness.service.view().rooms[0]).toMatchObject({
+        id: '!a-150:hs',
+        activityTs: 5,
+      });
+    });
+
+    it('rebuilds the row of a room a timeline event named at the next sync', async () => {
+      vi.useFakeTimers();
+      const { a, aRooms, measure, summariesBuilt } = large();
+
+      a.emit(RoomEvent.Timeline, {}, aRooms[7]);
+      a.emit(ClientEvent.Sync);
+      await flushProjection();
+
+      expect(summariesBuilt()).toBe(1);
+      expect(measure().publishes).toBe(0);
+    });
+
+    it('does not publish for an event that changes no row', async () => {
+      vi.useFakeTimers();
+      const { a, measure } = large();
+
+      a.emit(RoomEvent.Receipt);
+      await flushProjection();
+
+      expect(a.getRooms).toHaveBeenCalledOnce();
+      expect(measure()).toEqual({ rowsReplaced: 0, publishes: 0 });
+    });
+
+    it('does not publish for a member event outside a DM', async () => {
+      vi.useFakeTimers();
+      const { a, measure } = large();
+
+      a.emit(RoomStateEvent.Members, {}, {}, { userId: '@stranger:hs' });
+      await flushProjection();
+
+      expect(a.getRooms).not.toHaveBeenCalled();
+      expect(measure()).toEqual({ rowsReplaced: 0, publishes: 0 });
+    });
+
+    it('re-projects for a member event of a DM peer', async () => {
+      vi.useFakeTimers();
+      const { a } = large();
+
+      a.emit(RoomStateEvent.Members, {}, {}, { userId: '@peer:hs' });
+      await flushProjection();
+
+      expect(a.getRooms).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe('with the coalescing window', () => {
+    function mixed(rooms: ReturnType<typeof fakeRoom>[]) {
+      const a = fakeClient('@a:hs', rooms);
+      const b = fakeClient('@b:hs', [fakeRoom('!b:hs')]);
+      const harness = setup({
+        selected: new Set(['@a:hs', '@b:hs']),
+        live: ['@a:hs', '@b:hs'],
+        clients: new Map([
+          ['@a:hs', a],
+          ['@b:hs', b],
+        ]),
+      });
+      TestBed.tick(); // the selection effect's first projection
+      a.getRooms.mockClear();
+      return { a, harness };
+    }
+
+    it('re-projects once for events spread over several tasks, and at once on Sync', async () => {
+      vi.useFakeTimers();
+      const { a } = mixed([fakeRoom('!a:hs')]);
+
+      a.emit(RoomEvent.Receipt);
+      await vi.advanceTimersByTimeAsync(40);
+      a.emit(RoomEvent.Receipt);
+      await vi.advanceTimersByTimeAsync(40);
+      expect(a.getRooms).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(20);
+      expect(a.getRooms).toHaveBeenCalledTimes(1);
+
+      a.getRooms.mockClear();
+      a.emit(RoomEvent.Receipt);
+      a.emit(ClientEvent.Sync);
+      expect(a.getRooms).toHaveBeenCalled(); // Sync re-projects every domain at once
+      a.getRooms.mockClear();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(a.getRooms).not.toHaveBeenCalled();
+    });
+
+    it('re-projects for an unread decrypted event but not for read history', async () => {
+      vi.useFakeTimers();
+      const { a } = mixed([
+        fakeRoom('!a:hs', { message: 'latest', read: ['$old', '$message'] }),
+      ]);
+      const decrypted = (id: string) => ({
+        getId: () => id,
+        getRoomId: () => '!a:hs',
+      });
+
+      a.emit(MatrixEventEvent.Decrypted, decrypted('$old'));
+      await vi.advanceTimersByTimeAsync(200);
+      expect(a.getRooms).not.toHaveBeenCalled();
+
+      a.emit(MatrixEventEvent.Decrypted, decrypted('$unread'));
+      await vi.advanceTimersByTimeAsync(200);
+      expect(a.getRooms).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('rebuilds the mixed list when a cancelled edit changes a preview', async () => {
-    const a = fakeClient('@a:hs', [fakeRoom('!a:hs')]);
+    vi.useFakeTimers();
+    const preview = { message: 'edited' };
+    const a = fakeClient('@a:hs', [fakeRoom('!a:hs', preview)]);
     const b = fakeClient('@b:hs', [fakeRoom('!b:hs')]);
     const harness = setup({
       selected: new Set(['@a:hs', '@b:hs']),
@@ -737,6 +1026,7 @@ describe('SelectedRoomLibraryService', () => {
     });
     const before = harness.service.view();
 
+    preview.message = 'original';
     a.emit(MatrixEventEvent.Replaced);
     await flushProjection();
 
@@ -744,6 +1034,7 @@ describe('SelectedRoomLibraryService', () => {
   });
 
   it('reconciles live Accounts and same-id client replacement', async () => {
+    vi.useFakeTimers();
     const first = fakeClient('@a:hs', [fakeRoom('!a:hs')]);
     const b = fakeClient('@b:hs', [fakeRoom('!b:hs')]);
     const harness = setup({
@@ -761,7 +1052,7 @@ describe('SelectedRoomLibraryService', () => {
     await flushProjection();
 
     expect(first.listenerCount()).toBe(0);
-    expect(replacement.listenerCount()).toBe(10);
+    expect(replacement.listenerCount()).toBe(16);
     expect(
       harness.service
         .view()
@@ -821,9 +1112,9 @@ describe('SelectedRoomLibraryService', () => {
     harness.selected.set(new Set(['@b:hs', '@a:hs']));
     TestBed.tick();
 
-    expect(a.attachmentCount()).toBe(10);
+    expect(a.attachmentCount()).toBe(16);
     expect(a.detachmentCount()).toBe(0);
-    expect(a.listenerCount()).toBe(10);
+    expect(a.listenerCount()).toBe(16);
   });
 
   it('detaches selected sources before returning to one active Account', () => {
@@ -837,7 +1128,7 @@ describe('SelectedRoomLibraryService', () => {
         ['@b:hs', b],
       ]),
     });
-    expect(a.listenerCount()).toBe(10);
+    expect(a.listenerCount()).toBe(16);
 
     harness.selected.set(new Set(['@a:hs']));
     TestBed.tick();
@@ -853,6 +1144,7 @@ describe('SelectedRoomLibraryService', () => {
   });
 
   it('cancels a queued projection before detaching on destruction', async () => {
+    vi.useFakeTimers();
     const a = fakeClient('@a:hs', [fakeRoom('!a:hs')]);
     const b = fakeClient('@b:hs', [fakeRoom('!b:hs')]);
     setup({
@@ -870,8 +1162,8 @@ describe('SelectedRoomLibraryService', () => {
 
     expect(a.listenerCount()).toBe(0);
     expect(b.listenerCount()).toBe(0);
-    expect(a.attachmentCount()).toBe(10);
-    expect(a.detachmentCount()).toBe(10);
+    expect(a.attachmentCount()).toBe(16);
+    expect(a.detachmentCount()).toBe(16);
   });
 
   it('keeps selection commands cold and returns typed unavailable recovery', async () => {
@@ -1090,6 +1382,7 @@ describe('SelectedRoomLibraryService', () => {
 
     describe('as a reactive read', () => {
       it('follows a membership change of a selected Account in the mixed view', async () => {
+        vi.useFakeTimers();
         const space = fakeRoom('!s:hs', { kind: 'space' });
         const a = fakeClient('@a:hs', [space]);
         const harness = setup({
@@ -1190,6 +1483,7 @@ function roomSummary(id: string, accountId: string): RoomSummary {
     highlightCount: 0,
     hasUnread: false,
     markedUnread: false,
+    callActive: false,
     lastMessage: '',
     lastMessageMark: null,
     activityTs: 0,

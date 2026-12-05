@@ -266,6 +266,7 @@
 
   .msg__avatar {
     flex: 0 0 auto;
+    align-self: flex-start;
     margin-top: 2px;
   }
 
@@ -416,13 +417,10 @@
     flex-wrap: wrap;
   }
 
-  .msg__retry,
+  .msg__failed,
   .msg__waiting {
     flex-basis: 100%;
     margin-left: var(--message-body-indent);
-  }
-
-  .msg__waiting {
     display: flex;
     align-items: center;
     gap: var(--trinity-space-2);

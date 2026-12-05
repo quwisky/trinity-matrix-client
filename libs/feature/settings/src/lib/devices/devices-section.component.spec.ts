@@ -18,10 +18,12 @@ import {
 } from '@trinity/platform-native';
 import { fireEvent, render, screen, waitFor } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
-import { Observable, of } from 'rxjs';
+import { TrustService } from '@trinity/data-access/trust';
+import { Observable, Subject, of, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 import {
   TrustDevicesService,
+  TrustOperationError,
   type DeviceInfo,
 } from '@trinity/data-access/trust';
 import { DevicesSectionComponent } from './devices-section.component';
@@ -61,6 +63,10 @@ describe('DevicesSectionComponent', () => {
   const disconnect = vi.fn();
   let devices: ReturnType<typeof signal<DeviceInfo[]>>;
   let canShareSecrets: ReturnType<typeof signal<boolean>>;
+  let thisDeviceVerified: ReturnType<typeof signal<boolean | null>>;
+  let trustStatus: ReturnType<typeof signal<string>>;
+  let recoverWithKey: Mock;
+  let refreshCanShareSecrets: Mock;
   let alertConfirm: Mock;
   let alertPrompt: Mock;
   let open: Mock;
@@ -88,6 +94,13 @@ describe('DevicesSectionComponent', () => {
     disconnect.mockClear();
     devices = signal<DeviceInfo[]>([CURRENT, OTHER]);
     canShareSecrets = signal(true);
+    thisDeviceVerified = signal<boolean | null>(true);
+    trustStatus = signal('ready');
+    recoverWithKey = vi.fn(() => of(undefined));
+    refreshCanShareSecrets = vi.fn(() => {
+      canShareSecrets.set(true);
+      return of(true);
+    });
     alertConfirm = vi.fn(() => of(true));
     alertPrompt = vi.fn(() => of('Tablet'));
     open = vi.fn((request: WorkspaceApplicationSurfaceRequest) =>
@@ -105,10 +118,16 @@ describe('DevicesSectionComponent', () => {
         devices,
         canShareSecrets,
         list: () => of(devices()),
+        refreshCanShareSecrets,
         rename,
         delete: del,
         connect,
         disconnect,
+      }),
+      MockProvider(TrustService, {
+        thisDeviceVerified: thisDeviceVerified.asReadonly(),
+        status: trustStatus.asReadonly() as TrustService['status'],
+        recoverWithKey,
       }),
       MockProvider(TrnAlertService, {
         confirm$: alertConfirm,
@@ -155,7 +174,7 @@ describe('DevicesSectionComponent', () => {
     await fixture.componentInstance.rename(OTHER);
 
     expect(alertPrompt).toHaveBeenCalled();
-    expect(rename).toHaveBeenCalledWith('B', 'Tablet');
+    expect(rename).toHaveBeenCalledWith('@me:hs', 'B', 'Tablet');
   });
 
   it('does not rename when the prompt is cancelled', async () => {
@@ -176,7 +195,101 @@ describe('DevicesSectionComponent', () => {
     expect(alertConfirm).toHaveBeenCalledWith(
       expect.objectContaining({ variant: 'danger' }),
     );
-    expect(del).toHaveBeenCalledWith('B', expect.any(Function));
+    expect(del).toHaveBeenCalledWith('@me:hs', 'B', expect.any(Function));
+  });
+
+  it('asks to rename for the account the dialog was opened for, which the service refuses after a switch', async () => {
+    const name = new Subject<string | null>();
+    alertPrompt.mockReturnValue(name);
+    const { fixture } = await renderSection();
+
+    fixture.componentInstance.rename(OTHER);
+    activeUserId.set('@other:hs');
+    name.next('Tablet');
+
+    expect(rename).toHaveBeenCalledWith('@me:hs', 'B', 'Tablet');
+  });
+
+  it('asks to sign out for the account the confirmation was opened for, which the service refuses after a switch', async () => {
+    const confirmed = new Subject<boolean>();
+    alertConfirm.mockReturnValue(confirmed);
+    const { fixture } = await renderSection();
+
+    fixture.componentInstance.remove(OTHER);
+    activeUserId.set('@other:hs');
+    confirmed.next(true);
+
+    expect(del).toHaveBeenCalledWith('@me:hs', 'B', expect.any(Function));
+  });
+
+  /** Whether the alert opened with `opts` is withdrawn by the next account switch. */
+  function closesOnSwitch(
+    fixture: ComponentFixture<unknown>,
+    opts: { closeWhen?: Observable<unknown> },
+  ): boolean {
+    let closed = false;
+    const sub = opts.closeWhen?.subscribe(() => (closed = true));
+    fixture.detectChanges();
+    expect(closed).toBe(false); // still the account it was opened for
+    activeUserId.set('@other:hs');
+    fixture.detectChanges();
+    sub?.unsubscribe();
+    return closed;
+  }
+
+  it('closes the rename prompt when another account becomes active', async () => {
+    alertPrompt.mockReturnValue(new Subject<string | null>());
+    const { fixture } = await renderSection();
+
+    fixture.componentInstance.rename(OTHER);
+
+    expect(closesOnSwitch(fixture, alertPrompt.mock.calls[0][0])).toBe(true);
+  });
+
+  it('closes an open prompt when the section itself goes away, as a switch does on a phone', async () => {
+    alertPrompt.mockReturnValue(new Subject<string | null>());
+    const { fixture } = await renderSection();
+    fixture.componentInstance.rename(OTHER);
+    let closed = false;
+    const opts = alertPrompt.mock.calls[0][0] as {
+      closeWhen?: Observable<unknown>;
+    };
+    const sub = opts.closeWhen?.subscribe(() => (closed = true));
+
+    fixture.destroy();
+
+    sub?.unsubscribe();
+    expect(closed).toBe(true);
+  });
+
+  it('closes the sign-out confirmation when another account becomes active', async () => {
+    alertConfirm.mockReturnValue(new Subject<boolean>());
+    const { fixture } = await renderSection();
+
+    fixture.componentInstance.remove(OTHER);
+
+    expect(closesOnSwitch(fixture, alertConfirm.mock.calls[0][0])).toBe(true);
+  });
+
+  it('names the account in the sign-out password prompt and closes it when another becomes active', async () => {
+    alertPrompt.mockReturnValue(new Subject<string | null>());
+    del.mockImplementationOnce(((
+      _account: string,
+      _id: string,
+      prompt: () => Promise<string | null>,
+    ) => {
+      void prompt();
+      return new Subject<void>();
+    }) as never);
+    const { fixture } = await renderSection();
+
+    fixture.componentInstance.remove(OTHER);
+
+    const opts = alertPrompt.mock.calls[0][0];
+    expect(opts.message).toBe(
+      'Enter the password for @me:hs to sign out this device.',
+    );
+    expect(closesOnSwitch(fixture, opts)).toBe(true);
   });
 
   it('does not sign out a device when the confirm is cancelled', async () => {
@@ -232,19 +345,150 @@ describe('DevicesSectionComponent', () => {
 
     expect(container.querySelector('[data-testid=verify-devices]')).toBeNull();
   });
-  it('offers to link a new device only when this device can share its keys', async () => {
+  it('offers to link a new device only when this device is verified', async () => {
     canShareSecrets.set(false);
+    thisDeviceVerified.set(false);
     const { fixture } = await renderSection();
     expect(
       screen.queryByRole('button', { name: 'Link a new device' }),
     ).toBeNull();
 
-    canShareSecrets.set(true);
+    thisDeviceVerified.set(true);
     fixture.detectChanges();
 
     expect(
       screen.getByRole('button', { name: 'Link a new device' }),
     ).toBeTruthy();
+  });
+
+  describe('when this device lacks a key a new device needs (emoji-verified)', () => {
+    beforeEach(() => canShareSecrets.set(false));
+
+    it('asks for the recovery key once, then opens the scanner', async () => {
+      const { fixture } = await renderSection();
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Link a new device' }),
+      );
+      fixture.detectChanges();
+      expect(
+        fixture.debugElement.query(By.directive(LinkDeviceComponent)),
+      ).toBeNull();
+
+      const input = screen.getByLabelText('Recovery key');
+      fireEvent.input(input, { target: { value: ' EsTx 1234 ' } });
+      fixture.detectChanges();
+      fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+      fixture.detectChanges();
+
+      expect(recoverWithKey).toHaveBeenCalledWith('EsTx 1234');
+      expect(refreshCanShareSecrets).toHaveBeenCalledOnce();
+      await waitFor(() =>
+        expect(
+          fixture.debugElement.query(By.directive(LinkDeviceComponent)),
+        ).not.toBeNull(),
+      );
+      expect(linkerForActiveAccount).toHaveBeenCalledOnce();
+    });
+
+    it('says so when the recovery key still leaves a key missing', async () => {
+      refreshCanShareSecrets.mockReturnValue(of(false));
+      const { fixture } = await renderSection();
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Link a new device' }),
+      );
+      fixture.detectChanges();
+      fireEvent.input(screen.getByLabelText('Recovery key'), {
+        target: { value: 'EsTx 1234' },
+      });
+      fixture.detectChanges();
+      fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+      fixture.detectChanges();
+
+      expect(
+        await screen.findByText(/still doesn’t have all the keys/),
+      ).toBeTruthy();
+      expect(linkerForActiveAccount).not.toHaveBeenCalled();
+    });
+
+    it('points to another device, not to verifying this one, when recovery holds no keys', async () => {
+      recoverWithKey.mockReturnValue(
+        throwError(
+          () =>
+            new TrustOperationError(
+              'recover',
+              'recovery-not-configured',
+              'verify-another-device',
+              'Verify this device with another device instead, or reset your identity if you can’t.',
+            ),
+        ),
+      );
+      const { fixture } = await renderSection();
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Link a new device' }),
+      );
+      fixture.detectChanges();
+      fireEvent.input(screen.getByLabelText('Recovery key'), {
+        target: { value: 'EsTx 1234' },
+      });
+      fixture.detectChanges();
+      fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+      fixture.detectChanges();
+
+      const alert = await screen.findByRole('alert');
+      expect(alert.textContent).toContain(
+        'Link the new device from the device where you set up encryption',
+      );
+      expect(alert.textContent).not.toContain('reset your identity');
+      // Security settings offers only the same key entry or a reset in this state.
+      expect(alert.textContent).not.toContain('Security settings');
+      expect(linkerForActiveAccount).not.toHaveBeenCalled();
+    });
+
+    it('closes the recovery-key step when the account switches', async () => {
+      const { fixture } = await renderSection();
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Link a new device' }),
+      );
+      fixture.detectChanges();
+      expect(screen.getByLabelText('Recovery key')).toBeTruthy();
+
+      activeUserId.set('@other:hs');
+      fixture.detectChanges();
+
+      expect(screen.queryByLabelText('Recovery key')).toBeNull();
+      expect(recoverWithKey).not.toHaveBeenCalled();
+    });
+
+    it('still asks for the recovery key while the trust status is unknown', async () => {
+      trustStatus.set('unknown');
+      await renderSection();
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Link a new device' }),
+      );
+
+      expect(await screen.findByLabelText('Recovery key')).toBeTruthy();
+    });
+
+    it('explains where to link from when the account has no recovery key', async () => {
+      trustStatus.set('needs-setup');
+      const { fixture } = await renderSection();
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Link a new device' }),
+      );
+      fixture.detectChanges();
+
+      expect(
+        screen.getByRole('heading', {
+          name: 'Link the new device from another device',
+        }),
+      ).toBeTruthy();
+      expect(screen.queryByLabelText('Recovery key')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+      fixture.detectChanges();
+      expect(
+        screen.getByRole('button', { name: 'Link a new device' }),
+      ).toBeTruthy();
+    });
   });
 
   /** Opens the link panel and starts a flow in it; returns the flow's teardown flag. */
@@ -288,7 +532,9 @@ describe('DevicesSectionComponent', () => {
     });
     await startLink(fixture);
 
+    // Unverified too, so no "Link a new device" button is left to take focus.
     canShareSecrets.set(false);
+    thisDeviceVerified.set(false);
     fixture.detectChanges();
 
     expect(

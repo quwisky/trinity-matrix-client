@@ -20,6 +20,7 @@ import {
 } from '@trinity/runtime/projection';
 import { TrustService } from './trust.service';
 import { TrustVerificationService } from './trust-verification.service';
+import { TrustDehydrationService } from './trust-dehydration';
 
 const PROJECTIONS = ['trust.health', 'crypto.verification-requests'] as const;
 /** Quiet retries for Trust's first preparation, whose reads can fail while startup settles. */
@@ -38,6 +39,7 @@ export class TrustLifetime {
   private readonly crypto = inject(TrustCryptoPort);
   private readonly health = inject(TrustService);
   private readonly verification = inject(TrustVerificationService);
+  private readonly dehydration = inject(TrustDehydrationService);
   private readonly changes = new Subject<TrustCapabilityHealth>();
   // Published as fact.generation; recover() filters obsolete generations.
   // Not a latest-wins guard.
@@ -214,7 +216,12 @@ export class TrustLifetime {
             this.current.code,
             this.current.preparation,
           );
-          if (demanded) attach();
+          if (demanded) {
+            attach();
+            // Here, not in attach(): that reruns on retries, and each start uploads a new device.
+            const live = this.crypto.forAccount(key);
+            if (live) void this.dehydration.start(live.client, 'resume');
+          }
         } finally {
           applying = false;
         }

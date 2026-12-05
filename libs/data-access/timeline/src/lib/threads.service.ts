@@ -9,7 +9,7 @@ import {
 import {
   Direction,
   EventType,
-  MatrixEvent,
+  type MatrixEvent,
   MatrixEventEvent,
   RoomEvent,
   RoomStateEvent,
@@ -37,6 +37,7 @@ import {
   ImagePackEditorService,
   MediaPipeline,
 } from '@trinity/data-access/media';
+import { coalesce } from '@trinity/data-access/matrix-client';
 import { CryptoEvent } from 'matrix-js-sdk/lib/crypto-api';
 import {
   collectMessageSenders,
@@ -48,6 +49,7 @@ import {
   resolvedShields,
   shieldKey,
   shieldsToCheck,
+  TrustRechecks,
   shownContent,
   shownShield,
   shownSubject,
@@ -60,7 +62,7 @@ import type { MessageShield, MessageView } from './message-presentation';
 import type { ConversationKey } from './conversation-messages';
 import { CONVERSATION_MESSAGE_ADAPTER } from './conversation-message-adapter.service';
 import { CONVERSATION_ATTENTION } from './conversation-attention.port';
-import type { ThreadSummary } from './conversation-threads';
+import type { ThreadRootState, ThreadSummary } from './conversation-threads';
 import { DraftStoreService } from '@trinity/platform-native';
 import { threadDraftKey } from './conversation-draft-key';
 import { sendEdit } from './edit-echo';
@@ -75,6 +77,7 @@ import {
   messagePreview,
   renderMarkdown,
   replyMessageContent,
+  replyTextArt,
   slashCommandContent,
   textMessageContent,
   type Mention,
@@ -82,6 +85,8 @@ import {
 
 /** Older thread replies pulled in per backward-pagination round. */
 const THREAD_SCROLLBACK = 30;
+/** Empty thread pages in a row after which the thread stops paging, whatever its tokens do. */
+const MAX_EMPTY_THREAD_PAGES = 20;
 
 /**
  * Projects a room's threads into render-ready signals, mirroring {@link TimelineService}'s
@@ -98,6 +103,9 @@ const THREAD_SCROLLBACK = 30;
  * child. Message relations and staged media use the shared Conversation adapters, so no
  * second public action facade can drift from the room path.
  */
+/** How far ahead of this device's clock a reply's server time may be and still order by it. */
+const FUTURE_TIMESTAMP_TOLERANCE_MS = 5 * 60_000;
+
 @Injectable()
 export class ThreadsService {
   private readonly mediaPipeline = inject(MediaPipeline);
@@ -134,6 +142,10 @@ export class ThreadsService {
   /** The root event id of the currently opened thread, or null. */
   readonly openThreadRootId = this._openThreadRootId.asReadonly();
 
+  private readonly _threadRootState = signal<ThreadRootState>('ready');
+  /** Whether the opened thread's root, absent from the room, is still being fetched or failed. */
+  readonly threadRootState = this._threadRootState.asReadonly();
+
   private readonly _loadingOlderThread = signal(false);
   /** Whether an older-replies page is currently loading in the opened thread. */
   readonly loadingOlderThread = this._loadingOlderThread.asReadonly();
@@ -142,10 +154,19 @@ export class ThreadsService {
   /** Whether the opened thread has older replies left to page in. */
   readonly canPaginateThread = this._canPaginateThread.asReadonly();
 
+  private readonly _oldestThreadEventId = signal<string | null>(null);
+  /**
+   * The oldest RAW event loaded in the opened thread's timeline, hidden ones (edits) included.
+   * Every page that brings anything moves it, so a list can tell a page landed even when no
+   * displayable reply did.
+   */
+  readonly oldestThreadEventId = this._oldestThreadEventId.asReadonly();
+
   // Latest thread event we have already sent a read receipt for, so live replies
   // arriving while the thread is open mark read without re-sending on every refresh.
   private lastReadEventId: string | null = null;
   private threadReceiptSubscription: Subscription | null = null;
+  private threadRootLoad: Subscription | null = null;
   // The window regained focus with a thread open: send the receipt held back meanwhile.
   private readonly onThreadFocus = (): void => this.markThreadRead();
   private stopThreadFocusListener: (() => void) | null = null;
@@ -203,8 +224,11 @@ export class ThreadsService {
 
   // --- Opened thread --------------------------------------------------------
   private thread: Thread | null = null;
-  /** Root of the open thread once a page came back with nothing new, so no further page is offered. */
+  /** Root of the open thread once an empty page led nowhere new, so no further page is offered. */
   private exhaustedThreadRootId: string | null = null;
+  /** Backward tokens the open thread was paged from, to catch a server cycling through empty pages. */
+  private readonly pagedThreadTokens = new Set<string | null>();
+  private emptyThreadPages = 0;
   /** The exact Account client {@link attachThreadRoot} inherited — see {@link summariesClient}. */
   private threadClient: MatrixClient | null = null;
   private threadRoom: Room | null = null;
@@ -235,13 +259,38 @@ export class ThreadsService {
     { rev: string; view: MessageView }
   >();
 
-  // Trust changed: a thread message's shield may flip, so force a full re-resolve of the
-  // opened thread's shields (mirrors TimelineService).
-  private readonly onThreadTrust = (): void => {
-    if (this.threadRoom) {
-      void this.resolveThreadShields(this.threadRoom, true);
-    }
-  };
+  /** Trust changes waiting for, or running as, a coalesced thread shield pass. */
+  private readonly threadTrust = new TrustRechecks();
+  private readonly threadTrustCoalescer = coalesce(() =>
+    this.flushThreadTrust(),
+  );
+
+  // Trust changed: a thread message's shield may flip, so re-resolve the opened thread's
+  // shields for the named senders (mirrors TimelineService).
+  private noteThreadTrust(userIds?: readonly string[]): void {
+    if (!this.threadRoom) return;
+    this.threadTrust.note(userIds, this.threadClient?.getUserId() ?? null);
+    this.threadTrustCoalescer.schedule();
+  }
+
+  private readonly onThreadDevicesUpdated = (userIds?: string[]): void =>
+    this.noteThreadTrust(userIds);
+  private readonly onThreadUserTrust = (userId?: string): void =>
+    this.noteThreadTrust(userId ? [userId] : undefined);
+  private readonly onThreadKeysChanged = (): void => this.noteThreadTrust();
+
+  private flushThreadTrust(): void {
+    const room = this.threadRoom;
+    const next = room ? this.threadTrust.take() : null;
+    if (!room || !next) return;
+    void this.resolveThreadShields(
+      room,
+      true,
+      undefined,
+      next.senders,
+      next.pass,
+    ).finally(() => this.threadTrust.settle(next.pass));
+  }
 
   private readonly onThreadChanged = (): void => this.refreshThread();
   private readonly onThreadEventChanged = (event: MatrixEvent): void => {
@@ -405,6 +454,18 @@ export class ThreadsService {
     const thread = room.getThread(rootEventId);
     if (thread) {
       this.attachThread(thread);
+    } else if (!room.findEventById(rootEventId)) {
+      // A thread the room never loaded (a search hit far back): the SDK Thread made from its
+      // fetched root pages in its own replies, and `ThreadEvent.New` attaches it.
+      this._threadRootState.set('loading');
+      this.threadRootLoad = this.findOrCreateThread(
+        client,
+        room,
+        rootEventId,
+      ).subscribe({
+        next: () => this._threadRootState.set('ready'),
+        error: () => this._threadRootState.set('unavailable'),
+      });
     }
     // New replies and reply-count changes arrive on the thread; the local echo's send-status
     // transitions arrive at the room level, so listen there too.
@@ -419,9 +480,9 @@ export class ThreadsService {
     client.on(MatrixEventEvent.Decrypted, this.onThreadEventChanged);
     // A cancelled echo or a redaction re-aggregates without a thread event of its own to follow.
     client.on(MatrixEventEvent.Replaced, this.onThreadEventChanged);
-    client.on(CryptoEvent.UserTrustStatusChanged, this.onThreadTrust);
-    client.on(CryptoEvent.DevicesUpdated, this.onThreadTrust);
-    client.on(CryptoEvent.KeysChanged, this.onThreadTrust);
+    client.on(CryptoEvent.UserTrustStatusChanged, this.onThreadUserTrust);
+    client.on(CryptoEvent.DevicesUpdated, this.onThreadDevicesUpdated);
+    client.on(CryptoEvent.KeysChanged, this.onThreadKeysChanged);
     this.stopThreadFocusListener = onWindowFocus(this.onThreadFocus);
     this.refreshThread();
   }
@@ -447,27 +508,35 @@ export class ThreadsService {
     if (client) {
       client.off(MatrixEventEvent.Decrypted, this.onThreadEventChanged);
       client.off(MatrixEventEvent.Replaced, this.onThreadEventChanged);
-      client.off(CryptoEvent.UserTrustStatusChanged, this.onThreadTrust);
-      client.off(CryptoEvent.DevicesUpdated, this.onThreadTrust);
-      client.off(CryptoEvent.KeysChanged, this.onThreadTrust);
+      client.off(CryptoEvent.UserTrustStatusChanged, this.onThreadUserTrust);
+      client.off(CryptoEvent.DevicesUpdated, this.onThreadDevicesUpdated);
+      client.off(CryptoEvent.KeysChanged, this.onThreadKeysChanged);
     }
     this.threadClient = null;
     this.thread = null;
     this.exhaustedThreadRootId = null;
+    this.pagedThreadTokens.clear();
+    this.emptyThreadPages = 0;
     this.threadRoom = null;
     this.threadRoomId = null;
     this.threadReceiptSubscription?.unsubscribe();
     this.threadReceiptSubscription = null;
+    this.threadRootLoad?.unsubscribe();
+    this.threadRootLoad = null;
+    this._threadRootState.set('ready');
     this.stopThreadFocusListener?.();
     this.stopThreadFocusListener = null;
     this.lastReadEventId = null;
     this.threadRelevantSenders.clear();
     this.threadShieldsChecked = false;
+    this.threadTrustCoalescer.cancel();
+    this.threadTrust.reset();
     this.threadEncryption = new RoomEncryptionFlags();
     this.threadViewCache.clear();
     this._openThreadRootId.set(null);
     this._threadMessages.set([]);
     this._canPaginateThread.set(false);
+    this._oldestThreadEventId.set(null);
     this._loadingOlderThread.set(false);
   }
 
@@ -496,32 +565,47 @@ export class ThreadsService {
     ) {
       return of(void 0);
     }
-    // Sampled before the request: the SDK adds the page's events (and re-enters
-    // refreshThread through the timeline events) before the promise resolves.
-    let loadedBefore = 0;
     return defer(() => {
       const client = this.threadClient;
-      if (!client || this.thread !== thread) return of(void 0);
+      // The SDK shares one request between concurrent calls; this keeps a second call from also
+      // judging that page empty and refreshing the thread again.
+      if (!client || this.thread !== thread || this._loadingOlderThread()) {
+        return of(void 0);
+      }
       this._loadingOlderThread.set(true);
-      loadedBefore = thread.events.length;
+      // Sampled before the request: the SDK adds the page's events (and re-enters
+      // refreshThread through the timeline events) before the promise resolves.
+      const loadedBefore = thread.events.length;
+      this.pagedThreadTokens.add(
+        timeline.getPaginationToken(Direction.Backward),
+      );
       return from(
         client.paginateEventTimeline(timeline, {
           backwards: true,
           limit: THREAD_SCROLLBACK,
         }),
+      ).pipe(
+        tap(() => {
+          // An empty page that leads back to a token already paged from (hidden replies the
+          // count still includes keep it in place) must not leave the button offering it again.
+          // One that moves on is not the end: a page overlapping replies the room's own history
+          // already added keeps the old token, so the next one repeats it and finds nothing new.
+          if (thread.events.length !== loadedBefore) {
+            this.emptyThreadPages = 0;
+          } else if (
+            this.pagedThreadTokens.has(
+              timeline.getPaginationToken(Direction.Backward),
+            ) ||
+            ++this.emptyThreadPages >= MAX_EMPTY_THREAD_PAGES
+          ) {
+            this.exhaustedThreadRootId = thread.id;
+          }
+          this.refreshThread();
+        }),
+        finalize(() => this._loadingOlderThread.set(false)),
+        map(() => void 0),
       );
-    }).pipe(
-      tap(() => {
-        // A page that brought no events at all (hidden replies the count still includes)
-        // must not leave the button offering the same empty page again.
-        if (thread.events.length === loadedBefore) {
-          this.exhaustedThreadRootId = thread.id;
-        }
-        this.refreshThread();
-      }),
-      finalize(() => this._loadingOlderThread.set(false)),
-      map(() => void 0),
-    );
+    });
   }
 
   // --- In-thread composing --------------------------------------------------
@@ -588,7 +672,14 @@ export class ThreadsService {
     return from(client.fetchRoomEvent(room.roomId, rootEventId)).pipe(
       map((raw) =>
         this.summariesRoom === room
-          ? room.createThread(rootEventId, new MatrixEvent(raw), [], false)
+          ? room.createThread(
+              rootEventId,
+              // The default mapper, not `preventReEmit`: the root joins the room's thread, whose
+              // views need its decryption re-emitted.
+              client.getEventMapper()(raw),
+              [],
+              false,
+            )
           : null,
       ),
     );
@@ -602,7 +693,7 @@ export class ThreadsService {
         return of(void 0);
       }
       const { client, room, threadId } = ctx;
-      // A leading slash command (/me, /shrug, /plain, /spoiler) rewrites the content as in
+      // A leading slash command (see SLASH_COMMANDS) rewrites the content as in
       // the main composer; otherwise build normal text content so mentions carry
       // `m.mentions` + matrix.to pills.
       const render = (value: string) =>
@@ -631,11 +722,13 @@ export class ThreadsService {
         return of(void 0);
       }
       const { client, room, roomId, threadId } = ctx;
+      const edited = room.findEventById(messageId);
       const content = editMessageContent(
         messageId,
         text,
         renderMarkdown(text, this.packs.emoticons()),
         mentions,
+        edited && shownContent(edited)['msgtype'],
       );
       const txnId = client.makeTxnId();
       return from(
@@ -663,11 +756,14 @@ export class ThreadsService {
         return of(void 0);
       }
       const { client, room, threadId } = ctx;
+      const render = (value: string) =>
+        renderMarkdown(value, this.packs.emoticons());
+      const art = replyTextArt(text, render);
       const content = replyMessageContent(
         room,
         messageId,
-        text,
-        renderMarkdown(text, this.packs.emoticons()),
+        art?.text ?? text,
+        art?.md ?? render(text),
         mentions,
         undefined,
         shownContent,
@@ -779,7 +875,7 @@ export class ThreadsService {
     const roomEncrypted = this.threadEncryption.isEncrypted(room);
     const unencryptedShield = unencryptedShieldFor(room, roomEncrypted);
     this._threadMessages.set(
-      ordered.map((e) => {
+      ordered.flatMap((e) => {
         const id = e.getId() ?? '';
         const shown = shownSubject(e);
         const shield = unencryptedShield(e, shown) ?? shownShield(shown);
@@ -787,7 +883,7 @@ export class ThreadsService {
         const rev = `${eventRevision(client, room, e, roomEncrypted)}\x1f${shieldKey(shield)}\x1f${roomEncrypted}`;
         const cached = this.threadViewCache.get(id);
         if (cached && cached.rev === rev) {
-          return cached.view; // unchanged — keep the object so its OnPush row is untouched
+          return [cached.view]; // unchanged — keep the object so its OnPush row is untouched
         }
         const view = projectMessage(
           client,
@@ -798,13 +894,12 @@ export class ThreadsService {
           this.mediaPipeline,
         );
         if (!view) {
-          // Thread timelines contain displayable message events only. A null here means an
-          // SDK event was reclassified between filtering and projection; retain an explicit
-          // fallback rather than leaking an absent row into the signal.
-          throw new Error('Displayable thread event produced no presentation');
+          // Replies are filtered to displayable messages; the root is whatever event the
+          // thread hangs off, which may not be one, or not yet (still encrypted).
+          return [];
         }
         this.threadViewCache.set(id, { rev, view });
-        return view;
+        return [view];
       }),
     );
     // Prune replies no longer in the thread so the cache can't grow unbounded.
@@ -821,8 +916,9 @@ export class ThreadsService {
     // already holds every reply, so the token alone would offer a Load older that finds
     // nothing. The server's reply count (`thread.length`) settles it. Edits are not
     // displayable replies and are not counted; a hidden event type keeps the button,
-    // which is the safe side (a page that then finds nothing hides it, see paginateOpenThread).
+    // which is the safe side (a page that then finds nothing and keeps its token hides it, see paginateOpenThread).
     const timeline = thread?.liveTimeline ?? null;
+    this._oldestThreadEventId.set(thread?.events[0]?.getId() ?? null);
     // A redacted reply lowers the server count, so it must not count as loaded either.
     const loadedReplies = ordered.filter(
       (e) => e.getId() !== rootEventId && !e.isRedacted(),
@@ -846,15 +942,38 @@ export class ThreadsService {
     rootEventId: string,
     thread: Thread | null = this.thread ?? room.getThread(rootEventId),
   ): MatrixEvent[] {
-    const replies = (thread?.events ?? []).filter(isDisplayableMessage);
-    const seen = new Set(replies.map((e) => e.getId()));
-    const ordered: MatrixEvent[] = [];
-    const root = thread?.rootEvent ?? room.findEventById(rootEventId);
-    if (root && !seen.has(root.getId())) {
-      ordered.push(root);
+    // The thread timeline is not reliably ordered: sync events that arrive while a page is
+    // landing sit before it, and the root lands mid-stream once the start is reached. So the
+    // root leads, and confirmed replies follow by server time; the sort is stable, so replies
+    // sent in the same millisecond keep the timeline's order. Our own unconfirmed sends come
+    // last in timeline order: they carry the device clock, which can run behind the server's.
+    // A reply delivered twice shows once.
+    const seen = new Set<string | undefined>([rootEventId]);
+    const replies = (thread?.events ?? []).filter((event) => {
+      if (!isDisplayableMessage(event) || seen.has(event.getId())) return false;
+      seen.add(event.getId());
+      return true;
+    });
+    const confirmed = replies.filter((event) => !event.status);
+    // A reply dated ahead of this device's clock would sort last for good: every later reply
+    // would render above it, and the read receipt would stay on it. It takes the latest
+    // believable time seen before it in the timeline instead, which keeps it where it
+    // arrived without dragging an out-of-order neighbour down with it.
+    const latestPlausible = Date.now() + FUTURE_TIMESTAMP_TOLERANCE_MS;
+    const sortTime = new Map<MatrixEvent, number>();
+    let latestSeen = 0;
+    for (const event of confirmed) {
+      const ts = event.getTs();
+      if (ts <= latestPlausible) latestSeen = Math.max(latestSeen, ts);
+      sortTime.set(event, ts <= latestPlausible ? ts : latestSeen);
     }
-    ordered.push(...replies);
-    return ordered;
+    confirmed.sort((a, b) => (sortTime.get(a) ?? 0) - (sortTime.get(b) ?? 0));
+    const unconfirmed = replies.filter((event) => event.status);
+    const root =
+      thread?.rootEvent ??
+      thread?.events.find((event) => event.getId() === rootEventId) ??
+      room.findEventById(rootEventId);
+    return [...(root ? [root] : []), ...confirmed, ...unconfirmed];
   }
 
   /**
@@ -867,6 +986,8 @@ export class ThreadsService {
     room: Room,
     force: boolean,
     events?: readonly MatrixEvent[],
+    senders: ReadonlySet<string> | 'all' = 'all',
+    pass = 0,
   ): Promise<void> {
     const rootEventId = this._openThreadRootId();
     const crypto = this.threadClient?.getCrypto?.() ?? null;
@@ -882,16 +1003,25 @@ export class ThreadsService {
         }
       });
     const ordered = events ?? this.orderedThreadEvents(room, rootEventId);
-    const encrypted = ordered.flatMap(shieldsToCheck);
     const fresh = !this.threadShieldsChecked;
     this.threadShieldsChecked = true;
+    if (fresh && pass > 0) this.threadTrust.widen(pass);
+    const everyone = fresh || senders === 'all';
+    const encrypted = ordered
+      .filter((e) => everyone || senders.has(e.getSender() ?? ''))
+      .flatMap(shieldsToCheck);
+    // An ordinary check must not overwrite what a trust pass began since has re-checked.
+    const began = this.threadTrust.pass;
     const changed = await resolveShieldsInto(
       crypto,
       encrypted,
       resolvedShields,
       {
         force: force || fresh,
-        isStale: () => this.threadRoomId !== room.roomId,
+        isStale: () =>
+          this.threadRoomId !== room.roomId ||
+          (pass > 0 && !this.threadTrust.isCurrent(pass)),
+        canWrite: (e) => this.threadTrust.mayWrite(e, pass, began),
       },
     );
     if (changed && this.threadRoomId === room.roomId) {
@@ -921,7 +1051,12 @@ export class ThreadsService {
     if (this.attention && !untracked(this.attention.attentive)) {
       return;
     }
-    const latest = [...(thread.events ?? [])].reverse().find((e) => !e.status);
+    // The ordered thread, not the raw timeline, whose last event need not be the newest.
+    const room = this.threadRoom;
+    const ordered = room
+      ? this.orderedThreadEvents(room, rootEventId, thread)
+      : (thread.events ?? []);
+    const latest = [...ordered].reverse().find((e) => !e.status);
     const target = latest ?? thread.rootEvent ?? null;
     const id = target?.getId() ?? null;
     if (!target || !id || id === this.lastReadEventId) {

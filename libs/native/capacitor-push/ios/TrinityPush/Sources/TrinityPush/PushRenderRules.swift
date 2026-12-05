@@ -57,13 +57,15 @@ public enum PushRenderRules {
 
     /// `tokenExpired`: the account's stored token had expired, so nothing was read and `event`
     /// is nil. The body then says how to read the message instead of "New message".
+    /// `decrypted`: this device decrypted `event`, so its text is shown as in an unencrypted room.
     public static func render(
         event: [String: Any]?,
         storedRoom: HandoffRoom?,
         stateRoomName: String?,
         senderName: String?,
         tokenExpired: Bool = false,
-        mode: NotificationTextMode = .show
+        mode: NotificationTextMode = .show,
+        decrypted: Bool = false
     ) -> RenderedNotification {
         // Before anything reads the event. No title: the system shows the app's own name.
         if mode == .alwaysHide {
@@ -79,7 +81,7 @@ public enum PushRenderRules {
                 event: event,
                 sender: sender ?? "",
                 tokenExpired: tokenExpired,
-                unencryptedRoom: storedRoom?.encrypted == false
+                showsText: decrypted || storedRoom?.encrypted == false
             )
         )
     }
@@ -95,15 +97,16 @@ public enum PushRenderRules {
         event: [String: Any]?,
         sender: String,
         tokenExpired: Bool,
-        unencryptedRoom: Bool
+        showsText: Bool
     ) -> String {
         guard let event else { return tokenExpired ? expiredTokenBody : fallbackBody }
         if (event["unsigned"] as? [String: Any])?["redacted_because"] != nil { return fallbackBody }
         let type = event["type"] as? String
         if type == "m.room.encrypted" { return encryptedBody }
         // Anyone whose server takes part in the room can send it unencrypted text under a
-        // member's name. Unless the app stored the room as unencrypted, show none of it.
-        guard unencryptedRoom else { return fallbackBody }
+        // member's name. Unless the app stored the room as unencrypted or this device decrypted
+        // the event, show none of it.
+        guard showsText else { return fallbackBody }
         switch type {
         case "m.sticker": return "sent a sticker"
         case "m.room.message": return messageBody(content: event["content"] as? [String: Any], sender: sender)
@@ -168,6 +171,30 @@ public extension PushRenderRules {
 }
 
 public extension PushRenderRules {
+    /// Poll votes and live-location positions, which arrive about every 10 s while someone shares.
+    /// A server push rule can't drop them: encrypted, they look like call rings (`m.reference`).
+    /// Mirrors `PushRenderRules.SILENT_TYPES` on Android.
+    static let silentTypes: Set<String> = [
+        "org.matrix.msc3381.poll.response",
+        "m.poll.response",
+        "org.matrix.msc3672.beacon",
+        "m.beacon",
+    ]
+
+    /// Whether `event`, read in the clear, shows no notification.
+    static func isSilent(_ event: [String: Any]?) -> Bool {
+        guard let type = event?["type"] as? String else { return false }
+        return silentTypes.contains(type)
+    }
+
+    /// The thread a room's quiet notifications share, so each new one can replace the last.
+    static func quietThread(_ roomId: String) -> String { "silent:" + roomId }
+
+    /// The delivered notifications a new quiet one from `roomId` replaces.
+    static func staleQuietIdentifiers(delivered: [(id: String, thread: String)], roomId: String) -> [String] {
+        delivered.filter { $0.thread == quietThread(roomId) }.map(\.id)
+    }
+
     /// Whether to render the message at all: not under Always hide (no fallback naming the room,
     /// no fetch), nor without a store.
     static func rendersMessage(store: HandoffReading?) -> Bool {
@@ -175,12 +202,20 @@ public extension PushRenderRules {
     }
 
     /// `handler`, reading the mirror again and applying it just before the content is handed
-    /// over, on time or when time runs out, so a change made meanwhile still applies.
+    /// over, on time or when time runs out, so a change made meanwhile still applies. When
+    /// `accountId` has left the store by then (signed out), the content is the generic
+    /// "Trinity" / "New message".
     static func presenting<Content: PushTextContent>(
         store: HandoffReading?,
+        accountId: String? = nil,
         handler: @escaping (Content) -> Void
     ) -> (Content) -> Void {
         { content in
+            if let accountId, store?.account(accountId) == nil {
+                content.title = fallbackTitle
+                content.subtitle = ""
+                content.body = fallbackBody
+            }
             present(NotificationTextMode.mirrored(by: store), on: content)
             handler(content)
         }

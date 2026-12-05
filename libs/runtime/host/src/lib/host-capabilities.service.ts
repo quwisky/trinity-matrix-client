@@ -1,7 +1,17 @@
 import { Injectable, InjectionToken, inject } from '@angular/core';
-import { Observable, defaultIfEmpty, defer, of, take } from 'rxjs';
+import {
+  Observable,
+  Subject,
+  defaultIfEmpty,
+  defer,
+  of,
+  switchMap,
+  take,
+  tap,
+} from 'rxjs';
 import {
   type HostCapabilityManifest,
+  hostNegotiationRejected,
   unavailableHostManifest,
 } from './host-capability.models';
 
@@ -20,6 +30,22 @@ export class HostCapabilitiesService {
     optional: true,
   });
 
+  private readonly recoveries = new Subject<HostCapabilityManifest>();
+  private failed = false;
+  private succeeded = false;
+
+  /** The host's answer each time one follows a failed negotiation, for readers that settled on the failure. */
+  readonly recovered = this.recoveries.asObservable();
+
+  /**
+   * The host has answered a negotiation that did not fail as a whole, so what it lacks is
+   * known to be lacking. False before the first answer and while the last one failed; true
+   * where no host negotiates.
+   */
+  get negotiationAnswered(): boolean {
+    return !this.negotiator || this.succeeded;
+  }
+
   manifest(): Observable<HostCapabilityManifest> {
     return defer(() =>
       this.negotiator
@@ -30,8 +56,28 @@ export class HostCapabilitiesService {
                 code: 'empty-negotiation',
               }),
             ),
+            tap((manifest) => {
+              const recovered = this.failed;
+              this.failed = hostNegotiationRejected(manifest);
+              this.succeeded = !this.failed;
+              if (recovered && !this.failed) this.recoveries.next(manifest);
+            }),
           )
         : of(unavailableHostManifest('not-implemented')),
+    );
+  }
+
+  /**
+   * `manifest()` for a reader that outlives startup: after a failed negotiation it waits
+   * for the answer a later `manifest()` reader gets (startup's Retry) instead of asking again.
+   */
+  answered(): Observable<HostCapabilityManifest> {
+    return this.manifest().pipe(
+      switchMap((manifest) =>
+        hostNegotiationRejected(manifest)
+          ? this.recovered.pipe(take(1))
+          : of(manifest),
+      ),
     );
   }
 }

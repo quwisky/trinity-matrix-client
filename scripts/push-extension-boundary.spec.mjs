@@ -3,21 +3,26 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-// The iOS notification extension only reads: an `event_id_only` push, one event fetched with the
-// account's token, no decryption, no /sync, no keys, no to-device. It shares no crypto or sync
-// state with the app, so none can be corrupted. See docs-internal/maintenance/push-notifications.md.
+// The iOS notification extension sends nothing but reads: an `event_id_only` push, one event
+// fetched with the account's token, no keys, no sent to-device, and one fixed /sync without
+// `since` for the device's pending to-device messages. It decrypts that event with the keys the
+// account's native crypto store holds, through TrinityCryptoHost (the crate's only caller) and
+// TrinityCryptoCore, the one code it links beyond TrinityPush. See
+// docs-internal/maintenance/push-notifications.md.
+// iOS only: Android's renderer decrypts on the app's crypto machine, and nothing here scans it.
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const extension = join(root, 'ios/App/NotificationService');
 const packageRoot = join(root, 'libs/native/capacitor-push/ios/TrinityPush');
 const library = join(packageRoot, 'Sources/TrinityPush');
+const crypto = join(root, 'libs/native/capacitor-crypto/ios');
+const host = join(crypto, 'Sources/TrinityCryptoHost');
+const core = join(crypto, 'TrinityCryptoCore/Sources/TrinityCryptoCore');
 
 const swiftIn = (directory) =>
   readdirSync(directory, { recursive: true })
     .filter((name) => name.endsWith('.swift'))
     .map((name) => join(directory, name));
-
-const files = [...swiftIn(extension), ...swiftIn(library)];
 
 const allowedImports = new Set([
   'Foundation',
@@ -27,8 +32,35 @@ const allowedImports = new Set([
   'TrinityPush',
 ]);
 
+/** Each source the extension is built from, with the modules it may import. */
+const files = [
+  ...swiftIn(extension).map((file) => [
+    file,
+    new Set([...allowedImports, 'TrinityCryptoHost']),
+  ]),
+  ...swiftIn(library).map((file) => [file, allowedImports]),
+  ...swiftIn(host).map((file) => [
+    file,
+    new Set(['Foundation', 'TrinityCryptoCore', 'TrinityCryptoFFI']),
+  ]),
+  ...swiftIn(core).map((file) => [
+    file,
+    new Set(['Foundation', 'Security', 'CryptoKit']),
+  ]),
+];
+
 /** The one Matrix path prefix the extension builds on: the event, member and name reads. */
 const allowedMatrixPath = '/_matrix/client/v3/rooms/';
+
+/**
+ * The one sync: no `since`, so it acknowledges nothing; no long poll; no presence; and a filter
+ * that leaves only to-device messages and the key counts. Any other spelling is refused.
+ */
+const allowedSync =
+  '/_matrix/client/v3/sync?timeout=0&set_presence=offline&filter=' +
+  encodeURIComponent(
+    '{"room":{"rooms":[]},"presence":{"types":[]},"account_data":{"types":[]}}',
+  );
 
 /** Path segments of the endpoints that move crypto, sync or to-device state. */
 const forbiddenSegments = new Set([
@@ -76,15 +108,18 @@ function scanned(source) {
 }
 
 /** What in one Swift source crosses the boundary. */
-function sourceViolations(source) {
+function sourceViolations(source, allowed = allowedImports) {
   const found = [];
   const { code, literals } = scanned(source);
   for (const [, module] of code.matchAll(
     /^[ \t]*(?:@\w+[ \t]+)*(?:(?:public|package|internal|fileprivate|private)[ \t]+)?import[ \t]+(?:(?:struct|class|enum|protocol|func|var|let|typealias)[ \t]+)?([\w.]+)/gm,
   )) {
-    if (!allowedImports.has(module)) found.push(`import ${module}`);
+    if (!allowed.has(module)) found.push(`import ${module}`);
   }
   for (const text of literals) {
+    // No literal names the parameter that would acknowledge: none can be joined to the sync.
+    if (/since/i.test(text)) found.push('since');
+    if (text === allowedSync) continue;
     if (
       text.includes('_matrix') &&
       !text.trim().startsWith(allowedMatrixPath)
@@ -134,7 +169,8 @@ const listed = (block, key) =>
   ].map(([, id, name]) => ({ id, name }));
 
 /**
- * What the extension target links or compiles beyond TrinityPush and its own folder.
+ * What the extension target links or compiles beyond TrinityPush, TrinityCryptoHost and its own
+ * folder.
  * `ownSources` are the file names in ios/App/NotificationService.
  */
 function projectViolations(project, ownSources) {
@@ -147,7 +183,9 @@ function projectViolations(project, ownSources) {
   const products = listed(target, 'packageProductDependencies').map(
     (entry) => entry.name,
   );
-  if (products.join() !== 'TrinityPush') found.push(`packages ${products}`);
+  if (products.join() !== 'TrinityPush,TrinityCryptoHost') {
+    found.push(`packages ${products}`);
+  }
   // By type: a phase's name is only a comment, and a target can have several of one type.
   const linked = [];
   for (const phase of listed(target, 'buildPhases')) {
@@ -162,7 +200,10 @@ function projectViolations(project, ownSources) {
       }
     }
   }
-  if (linked.join() !== 'TrinityPush in Frameworks') {
+  if (
+    linked.join() !==
+    'TrinityPush in Frameworks,TrinityCryptoHost in Frameworks'
+  ) {
     found.push(`frameworks ${linked}`);
   }
   const configurations = /buildConfigurationList = (\w+)/.exec(target)?.[1];
@@ -190,19 +231,27 @@ const ownSources = swiftIn(extension).map((file) => file.split('/').pop());
 
 describe('notification extension boundary', () => {
   it('found the extension and its library, so an empty glob cannot pass', () => {
-    const names = files.map((f) => f.split('/').pop());
+    const names = files.map(([f]) => f.split('/').pop());
     expect(names).toContain('NotificationService.swift');
     expect(names).toContain('MatrixPushAPI.swift');
+    expect(names).toContain('NativeCrypto.swift');
+    expect(names).toContain('PushDecryption.swift');
   });
 
   it.each(files)(
-    '%s imports no crypto and reaches no sync, keys or to-device endpoint',
-    (file) => {
-      expect(sourceViolations(readFileSync(file, 'utf8'))).toEqual([]);
+    '%s imports only its own modules and reaches no keys, to-device or other sync endpoint',
+    (file, allowed) => {
+      expect(sourceViolations(readFileSync(file, 'utf8'), allowed)).toEqual([]);
     },
   );
 
-  it('links and compiles only TrinityPush and its own sources into the extension', () => {
+  it('lets only the extension itself import the crypto host', () => {
+    expect(sourceViolations('import TrinityCryptoHost\n')).toEqual([
+      'import TrinityCryptoHost',
+    ]);
+  });
+
+  it('links and compiles only TrinityPush, TrinityCryptoHost and its own sources into the extension', () => {
     expect(
       projectViolations(readFileSync(projectFile, 'utf8'), ownSources),
     ).toEqual([]);
@@ -214,6 +263,16 @@ describe('notification extension boundary', () => {
         readFileSync(join(packageRoot, 'Package.swift'), 'utf8'),
       ),
     ).toEqual([]);
+  });
+
+  it('allows the one sync that acknowledges nothing, in exactly its spelling', () => {
+    expect(sourceViolations(`let path = "${allowedSync}"`)).toEqual([]);
+    expect(sourceViolations(`let path = "${allowedSync}&since=s1"`)).toContain(
+      'segment sync',
+    );
+    expect(
+      sourceViolations('let path = Self.syncPath + "&since=" + token'),
+    ).toEqual(['since']);
   });
 
   it.each([
@@ -270,11 +329,11 @@ ${planted}
   it('flags a planted framework or app source in the extension target', () => {
     const project = readFileSync(projectFile, 'utf8');
     const framework = project.replace(
-      '\t\t\t\tC0FFEE00000000000000B014 /* TrinityPush in Frameworks */,\n',
-      '\t\t\t\tC0FFEE00000000000000B014 /* TrinityPush in Frameworks */,\n\t\t\t\tAAAA /* MatrixRustSDK.xcframework in Frameworks */,\n',
+      '\t\t\t\tC0FFEE00000000000000B01C /* TrinityCryptoHost in Frameworks */,\n',
+      '\t\t\t\tC0FFEE00000000000000B01C /* TrinityCryptoHost in Frameworks */,\n\t\t\t\tAAAA /* MatrixRustSDK.xcframework in Frameworks */,\n',
     );
     expect(projectViolations(framework, ownSources)).toEqual([
-      'frameworks TrinityPush in Frameworks,MatrixRustSDK.xcframework in Frameworks',
+      'frameworks TrinityPush in Frameworks,TrinityCryptoHost in Frameworks,MatrixRustSDK.xcframework in Frameworks',
     ]);
     const source = project.replace(
       '\t\t\t\tC0FFEE00000000000000B007 /* NotificationService.swift in Sources */,\n',
@@ -296,7 +355,7 @@ ${planted}
         '\t\tCCCC /* Link Crypto */ = {\n\t\t\tisa = PBXFrameworksBuildPhase;\n\t\t\tfiles = (\n\t\t\t\tDDDD /* MatrixRustSDK.xcframework in Frameworks */,\n\t\t\t);\n\t\t};\n/* End PBXFrameworksBuildPhase section */',
       );
     expect(projectViolations(project, ownSources)).toEqual([
-      'frameworks TrinityPush in Frameworks,MatrixRustSDK.xcframework in Frameworks',
+      'frameworks TrinityPush in Frameworks,TrinityCryptoHost in Frameworks,MatrixRustSDK.xcframework in Frameworks',
     ]);
   });
 

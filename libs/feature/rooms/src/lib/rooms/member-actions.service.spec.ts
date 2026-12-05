@@ -1,4 +1,4 @@
-import { ApplicationRef, signal } from '@angular/core';
+import { ApplicationRef, computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import {
   TrnAlertService,
@@ -23,7 +23,7 @@ import { TrustVerificationService } from '@trinity/data-access/trust';
 import { BELOW_MD_QUERY } from '@trinity/util/ui';
 import { MockProvider } from 'ng-mocks';
 import { WorkspaceNavigationService } from '@trinity/application/workspace';
-import { NEVER, of } from 'rxjs';
+import { NEVER, Subject, of } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemberActionsService } from './member-actions.service';
 import { RoomShellNavigationService } from './room-shell-navigation.service';
@@ -68,12 +68,15 @@ function build({ narrow = false } = {}) {
   // The shell and identity read the same active Account in the app; one signal here.
   const activeAccountId = signal<string | null>('@me:hs');
   const activeRoomId = signal<string | null>('!r:hs');
+  // Set to model the moment the client has switched Account and the shell has not yet.
+  const clientAccountId = signal<string | null>(null);
+  const showToast = vi.fn();
   TestBed.configureTestingModule({
     providers: [
       MemberActionsService,
       ShellStatusService,
       MockProvider(WorkspaceNavigationService),
-      MockProvider(TrnToastService),
+      MockProvider(TrnToastService, { show: showToast }),
       MockProvider(TrnAlertService, { prompt$: () => of('') }),
       MockProvider(RoomShellStore, {
         activeAccountId: activeAccountId.asReadonly(),
@@ -94,7 +97,7 @@ function build({ narrow = false } = {}) {
         },
       },
       MockProvider(IdentityService, {
-        activeUserId: activeAccountId.asReadonly(),
+        activeUserId: computed(() => clientAccountId() ?? activeAccountId()),
         lookup: () => NEVER,
       }),
       MockProvider(RoomModerationService, { kick }),
@@ -126,6 +129,8 @@ function build({ narrow = false } = {}) {
     kick,
     activeAccountId,
     activeRoomId,
+    clientAccountId,
+    showToast,
   };
 }
 
@@ -154,11 +159,13 @@ describe('MemberActionsService member info', () => {
     vi.unstubAllGlobals();
   });
 
-  it('opens member info from the list as a centred dialog on a large screen', () => {
+  it('opens member info from the list as a centred dialog on a large screen', async () => {
     const built = build();
     surfaces = built.surfaces;
 
     built.members.onSelectMember(BOB);
+
+    await vi.dynamicImportSettled();
     built.tick();
 
     expect(shell()?.dataset['presentation']).toBe('dialog');
@@ -169,11 +176,13 @@ describe('MemberActionsService member info', () => {
     expect(built.transition).not.toHaveBeenCalled();
   });
 
-  it('opens member info from the list as a bottom sheet below md', () => {
+  it('opens member info from the list as a bottom sheet below md', async () => {
     const built = build({ narrow: true });
     surfaces = built.surfaces;
 
     built.members.onSelectMember(BOB);
+
+    await vi.dynamicImportSettled();
     built.tick();
 
     expect(shell()?.dataset['presentation']).toBe('sheet');
@@ -184,21 +193,24 @@ describe('MemberActionsService member info', () => {
     expect(built.transition).not.toHaveBeenCalled();
   });
 
-  it('opens member info from the list as a bottom sheet on a mobile OS at any width', () => {
+  it('opens member info from the list as a bottom sheet on a mobile OS at any width', async () => {
     platform.mobile = true;
     const built = build();
     surfaces = built.surfaces;
 
     built.members.onSelectMember(BOB);
+
+    await vi.dynamicImportSettled();
     built.tick();
 
     expect(shell()?.dataset['presentation']).toBe('sheet');
   });
 
-  it('closes without touching the Room surface slot, so the list stays open', () => {
+  it('closes without touching the Room surface slot, so the list stays open', async () => {
     const built = build();
     surfaces = built.surfaces;
     built.members.onSelectMember(BOB);
+    await vi.dynamicImportSettled();
     built.tick();
 
     button('member-info-close').click();
@@ -209,10 +221,11 @@ describe('MemberActionsService member info', () => {
     expect(built.createDirectMessage).not.toHaveBeenCalled();
   });
 
-  it('closes after a kick lands, leaving the list to show the change', () => {
+  it('closes after a kick lands, leaving the list to show the change', async () => {
     const built = build();
     surfaces = built.surfaces;
     built.members.onSelectMember(BOB);
+    await vi.dynamicImportSettled();
     built.tick();
 
     button('member-info-kick').click();
@@ -224,10 +237,11 @@ describe('MemberActionsService member info', () => {
     expect(built.onSelectRoom).not.toHaveBeenCalled();
   });
 
-  it('closes on Message and opens the direct message', () => {
+  it('closes on Message and opens the direct message', async () => {
     const built = build();
     surfaces = built.surfaces;
     built.members.onSelectMember(BOB);
+    await vi.dynamicImportSettled();
     built.tick();
 
     button('member-info-message').click();
@@ -241,11 +255,13 @@ describe('MemberActionsService member info', () => {
     });
   });
 
-  it('names the dialog by its visible title', () => {
+  it('names the dialog by its visible title', async () => {
     const built = build();
     surfaces = built.surfaces;
 
     built.members.onSelectMember(BOB);
+
+    await vi.dynamicImportSettled();
     built.tick();
 
     expect(
@@ -253,10 +269,11 @@ describe('MemberActionsService member info', () => {
     ).toBe('Member info');
   });
 
-  it('does not carry member info into the next room', () => {
+  it('does not carry member info into the next room', async () => {
     const built = build();
     surfaces = built.surfaces;
     built.members.onSelectMember(BOB);
+    await vi.dynamicImportSettled();
     built.tick();
     expect(built.surfaces.hasOpen()).toBe(true);
 
@@ -269,12 +286,13 @@ describe('MemberActionsService member info', () => {
     expect(built.createDirectMessage).not.toHaveBeenCalled();
   });
 
-  it('does not carry member info into another account', () => {
+  it('does not carry member info into another account', async () => {
     // A notification tap can switch Account while member info is open; its commands and
     // "Message" belong to the Account it was opened for, so it closes.
     const built = build();
     surfaces = built.surfaces;
     built.members.onSelectMember(BOB);
+    await vi.dynamicImportSettled();
     built.tick();
 
     built.activeAccountId.set('@other:hs');
@@ -287,10 +305,11 @@ describe('MemberActionsService member info', () => {
     expect(built.onSelectRoom).not.toHaveBeenCalled();
   });
 
-  it('keeps moderation on the owning account before the switch closes it', () => {
+  it('keeps moderation on the owning account before the switch closes it', async () => {
     const built = build();
     surfaces = built.surfaces;
     built.members.onSelectMember(BOB);
+    await vi.dynamicImportSettled();
     built.tick();
 
     // The switch has landed but nothing has rendered since: the dialog is still up.
@@ -304,15 +323,48 @@ describe('MemberActionsService member info', () => {
     );
   });
 
-  it('opens no direct message from another account than the one that owned it', () => {
+  it('opens no direct message from another account than the one that owned it', async () => {
     const built = build();
     surfaces = built.surfaces;
     built.members.onSelectMember(BOB);
+    await vi.dynamicImportSettled();
     built.tick();
 
     built.activeAccountId.set('@other:hs');
     button('member-info-message').click();
     built.tick();
+
+    expect(built.createDirectMessage).not.toHaveBeenCalled();
+    expect(built.onSelectRoom).not.toHaveBeenCalled();
+  });
+
+  it('opens no direct message once the client has switched account, before the shell follows', async () => {
+    const built = build();
+    surfaces = built.surfaces;
+    built.members.onSelectMember(BOB);
+    await vi.dynamicImportSettled();
+    built.tick();
+
+    built.clientAccountId.set('@other:hs');
+    button('member-info-message').click();
+    built.tick();
+
+    expect(built.createDirectMessage).not.toHaveBeenCalled();
+    expect(built.showToast).toHaveBeenCalledWith(
+      'Message not started: you switched account while this was open.',
+      expect.anything(),
+    );
+  });
+
+  it('opens no direct message from a user card as an account that became active while it was open', () => {
+    const built = build();
+    surfaces = built.surfaces;
+    const picked = new Subject<string | undefined>();
+    vi.spyOn(built.surfaces, 'openAndWait$').mockReturnValue(picked);
+
+    built.members.openUserCard('@bob:hs');
+    built.activeAccountId.set('@other:hs');
+    picked.next('@bob:hs');
 
     expect(built.createDirectMessage).not.toHaveBeenCalled();
     expect(built.onSelectRoom).not.toHaveBeenCalled();

@@ -1,11 +1,16 @@
 import { TestBed } from '@angular/core/testing';
 import { MatrixError, createClient } from 'matrix-js-sdk';
 import { MockProvider } from 'ng-mocks';
-import { firstValueFrom, lastValueFrom, of, throwError } from 'rxjs';
+import { Subject, firstValueFrom, lastValueFrom, of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RegistrationService } from './registration.service';
+import { AUTHENTICATION_HOMESERVER_DISCOVERY } from './homeserver-discovery.port';
 import { AccountRuntimeService } from '@trinity/data-access/accounts';
 import { HostAuthenticationHandoffService } from '@trinity/runtime/host';
+import {
+  SessionStorageService,
+  type AccountRecord,
+} from '@trinity/platform-native';
 
 vi.mock('matrix-js-sdk', async (importActual) => {
   const actual = await importActual<typeof import('matrix-js-sdk')>();
@@ -53,16 +58,27 @@ function client(overrides: Record<string, unknown> = {}) {
 describe('RegistrationService', () => {
   let service: RegistrationService;
   let accounts: AccountRuntimeService;
+  /** The record saved on this device for `@new:hs`, as the account runtime left it. */
+  let savedRecord: AccountRecord | null;
   let interactiveAuthLog: ReturnType<typeof vi.spyOn>;
+  const lookUp = vi.fn();
 
   beforeEach(() => {
     vi.clearAllMocks();
     interactiveAuthLog = vi
       .spyOn(console, 'debug')
       .mockImplementation(() => {});
+    savedRecord = null;
+    lookUp.mockReturnValue(
+      of({ domain: 'other-server', baseUrl: 'https://other-server' }),
+    );
     TestBed.configureTestingModule({
       providers: [
         RegistrationService,
+        { provide: AUTHENTICATION_HOMESERVER_DISCOVERY, useValue: { lookUp } },
+        MockProvider(SessionStorageService, {
+          record: vi.fn(() => of(savedRecord)),
+        }),
         MockProvider(AccountRuntimeService, {
           establishAuthenticatedAccount: vi.fn(() =>
             of({
@@ -128,6 +144,21 @@ describe('RegistrationService', () => {
     });
   });
 
+  it('does not ask for a refresh token, which only an OAuth session can use', async () => {
+    // The SDK refreshes through an OAuth client only; with the flag a homeserver may issue
+    // an expiring token, and the new account would be signed out when it expires.
+    const registerRequest = vi.fn().mockResolvedValue(registered);
+    createClientMock.mockReturnValue(client({ registerRequest }) as never);
+
+    await firstValueFrom(
+      service.begin('https://hs', '@New:hs', 'password', 'hs', 'replace'),
+    );
+
+    expect(registerRequest.mock.calls[0][0]).not.toHaveProperty(
+      'refresh_token',
+    );
+  });
+
   it('lets InteractiveAuth complete a dummy stage and establishes the session', async () => {
     const registerRequest = vi
       .fn()
@@ -153,6 +184,7 @@ describe('RegistrationService', () => {
         placement: 'active',
         liveAccounts: 'replace',
         accountRecord: 'new',
+        placementWanted: expect.any(Function),
       },
     );
   });
@@ -380,6 +412,148 @@ describe('RegistrationService', () => {
     expect(accounts.establishAuthenticatedAccount).toHaveBeenCalledTimes(2);
   });
 
+  it('signs the created session out when registration is left after local setup failed', async () => {
+    const logout = vi.fn().mockResolvedValue({});
+    const registerRequest = vi.fn().mockResolvedValue(registered);
+    createClientMock.mockReturnValue(
+      client({ registerRequest, logout }) as never,
+    );
+    vi.mocked(accounts.establishAuthenticatedAccount).mockReturnValue(
+      throwError(() => new Error('storage failed')),
+    );
+    await lastValueFrom(service.begin('https://hs', 'new', 'password', 'hs'), {
+      defaultValue: undefined,
+    });
+    expect(service.stage()).toMatchObject({ kind: 'session-error' });
+
+    service.cancel();
+
+    expect(createClientMock).toHaveBeenLastCalledWith({
+      baseUrl: 'https://hs',
+      accessToken: 'access',
+    });
+    expect(logout).toHaveBeenCalledExactlyOnceWith(true);
+    expect(service.stage().kind).toBe('idle');
+  });
+
+  it('keeps the session when left after local setup failed but the account was saved', async () => {
+    const logout = vi.fn().mockResolvedValue({});
+    const registerRequest = vi.fn().mockResolvedValue(registered);
+    createClientMock.mockReturnValue(
+      client({ registerRequest, logout }) as never,
+    );
+    vi.mocked(accounts.establishAuthenticatedAccount).mockReturnValue(
+      throwError(() => new Error('start failed')),
+    );
+    await lastValueFrom(service.begin('https://hs', 'new', 'password', 'hs'), {
+      defaultValue: undefined,
+    });
+    // The record was saved before the start failed: the next launch restores it.
+    savedRecord = {
+      baseUrl: 'https://hs',
+      userId: '@new:hs',
+      deviceId: 'DEVICE',
+    } as AccountRecord;
+
+    service.cancel();
+
+    expect(logout).not.toHaveBeenCalled();
+  });
+
+  describe('leaving after a Retry', () => {
+    const READY = {
+      kind: 'ready',
+      accountId: '@new:hs',
+      placement: 'active',
+    } as const;
+
+    async function failedSetup() {
+      const logout = vi.fn().mockResolvedValue({});
+      const registerRequest = vi.fn().mockResolvedValue(registered);
+      createClientMock.mockReturnValue(
+        client({ registerRequest, logout }) as never,
+      );
+      vi.mocked(accounts.establishAuthenticatedAccount).mockReturnValueOnce(
+        throwError(() => new Error('storage failed')),
+      );
+      await lastValueFrom(
+        service.begin('https://hs', 'new', 'password', 'hs'),
+        { defaultValue: undefined },
+      );
+      expect(service.stage()).toMatchObject({ kind: 'session-error' });
+      return logout;
+    }
+
+    it('keeps the session a successful Retry started', async () => {
+      const logout = await failedSetup();
+      vi.mocked(accounts.establishAuthenticatedAccount).mockReturnValueOnce(
+        of(READY),
+      );
+
+      await firstValueFrom(service.retryEstablishment());
+      service.cancel();
+
+      expect(logout).not.toHaveBeenCalled();
+    });
+
+    it('keeps the session when left while a Retry is still starting it', async () => {
+      const logout = await failedSetup();
+      const started = new Subject<typeof READY>();
+      vi.mocked(accounts.establishAuthenticatedAccount).mockReturnValueOnce(
+        started,
+      );
+
+      service.retryEstablishment().subscribe({ error: () => undefined });
+      const intent = vi.mocked(accounts.establishAuthenticatedAccount).mock
+        .lastCall?.[1];
+      expect(intent?.placement === 'active' && intent.placementWanted?.()).toBe(
+        true,
+      );
+      service.cancel();
+      // Started, but not placed over the account the person uses now.
+      expect(intent?.placement === 'active' && intent.placementWanted?.()).toBe(
+        false,
+      );
+      savedRecord = {
+        baseUrl: 'https://hs',
+        userId: '@new:hs',
+        deviceId: 'DEVICE',
+      } as AccountRecord;
+      started.next(READY);
+      started.complete();
+
+      expect(logout).not.toHaveBeenCalled();
+    });
+
+    it('lets a Retry finish when the page that started it goes away', async () => {
+      await failedSetup();
+      const started = new Subject<typeof READY>();
+      vi.mocked(accounts.establishAuthenticatedAccount).mockReturnValueOnce(
+        started,
+      );
+
+      service.retryEstablishment().subscribe().unsubscribe();
+      service.cancel();
+
+      expect(started.observed).toBe(true);
+    });
+
+    it('signs the session out when a Retry left mid-way saves nothing', async () => {
+      const logout = await failedSetup();
+      const started = new Subject<typeof READY>();
+      vi.mocked(accounts.establishAuthenticatedAccount).mockReturnValueOnce(
+        started,
+      );
+
+      service.retryEstablishment().subscribe().unsubscribe();
+      service.cancel();
+      expect(logout).not.toHaveBeenCalled();
+      started.error(new Error('storage failed'));
+
+      expect(logout).toHaveBeenCalledExactlyOnceWith(true);
+    });
+  });
+
   it('does not retry a registration response that omitted its login tokens', async () => {
     const registerRequest = vi.fn().mockResolvedValue({ user_id: '@new:hs' });
     createClientMock.mockReturnValue(client({ registerRequest }) as never);
@@ -416,6 +590,112 @@ describe('RegistrationService', () => {
     expect(service.error()).toMatch(/identity.*did not match/i);
     expect(accounts.establishAuthenticatedAccount).not.toHaveBeenCalled();
     expect(registerRequest).toHaveBeenCalledOnce();
+  });
+
+  it('accepts an account on the server name the entered base URL belongs to', async () => {
+    const registerRequest = vi.fn().mockResolvedValue({
+      ...registered,
+      user_id: '@new:example.org',
+    });
+    createClientMock.mockReturnValue(client({ registerRequest }) as never);
+
+    await lastValueFrom(
+      service.begin(
+        'https://matrix.example.org',
+        'new',
+        'password',
+        'matrix.example.org',
+      ),
+      { defaultValue: undefined },
+    );
+
+    expect(service.error()).toBeNull();
+    expect(accounts.establishAuthenticatedAccount).toHaveBeenCalledOnce();
+  });
+
+  it('lets a registration whose server could not be confirmed be retried', async () => {
+    lookUp.mockReturnValue(throwError(() => new Error('offline')));
+    const registerRequest = vi.fn().mockResolvedValue({
+      ...registered,
+      user_id: '@new:example.org',
+    });
+    createClientMock.mockReturnValue(client({ registerRequest }) as never);
+
+    await lastValueFrom(service.begin('https://hs', 'new', 'password', 'hs'), {
+      defaultValue: undefined,
+    });
+
+    expect(service.stage()).toEqual({
+      kind: 'session-error',
+      userId: '@new:example.org',
+      retryable: true,
+    });
+    expect(service.error()).toMatch(
+      /couldn't confirm that @new:example\.org belongs to this server/,
+    );
+    expect(accounts.establishAuthenticatedAccount).not.toHaveBeenCalled();
+  });
+
+  it('accepts an account whose server names the entered base URL', async () => {
+    lookUp.mockReturnValue(
+      of({ domain: 'example.org', baseUrl: 'https://hs' }),
+    );
+    const registerRequest = vi.fn().mockResolvedValue({
+      ...registered,
+      user_id: '@new:example.org',
+    });
+    createClientMock.mockReturnValue(client({ registerRequest }) as never);
+
+    await lastValueFrom(service.begin('https://hs', 'new', 'password', 'hs'), {
+      defaultValue: undefined,
+    });
+
+    expect(lookUp).toHaveBeenCalledExactlyOnceWith('@new:example.org');
+    expect(service.error()).toBeNull();
+    expect(accounts.establishAuthenticatedAccount).toHaveBeenCalledOnce();
+  });
+
+  it('signs the created session out when left while its server is being confirmed', async () => {
+    const found = new Subject<{ domain: string; baseUrl: string }>();
+    lookUp.mockReturnValue(found);
+    const logout = vi.fn().mockResolvedValue({});
+    const registerRequest = vi.fn().mockResolvedValue({
+      ...registered,
+      user_id: '@new:example.org',
+    });
+    createClientMock.mockReturnValue(
+      client({ registerRequest, logout }) as never,
+    );
+    service.begin('https://hs', 'new', 'password', 'hs').subscribe();
+    await vi.waitFor(() => expect(lookUp).toHaveBeenCalled());
+
+    service.cancel();
+
+    expect(createClientMock).toHaveBeenLastCalledWith({
+      baseUrl: 'https://hs',
+      accessToken: 'access',
+    });
+    expect(logout).toHaveBeenCalledExactlyOnceWith(true);
+    found.next({ domain: 'example.org', baseUrl: 'https://hs' });
+    expect(accounts.establishAuthenticatedAccount).not.toHaveBeenCalled();
+  });
+
+  it('keeps the session when left while it is being saved', async () => {
+    const saving = new Subject<never>();
+    const logout = vi.fn().mockResolvedValue({});
+    const registerRequest = vi.fn().mockResolvedValue(registered);
+    createClientMock.mockReturnValue(
+      client({ registerRequest, logout }) as never,
+    );
+    vi.mocked(accounts.establishAuthenticatedAccount).mockReturnValue(saving);
+    service.begin('https://hs', 'new', 'password', 'hs').subscribe();
+    await vi.waitFor(() =>
+      expect(accounts.establishAuthenticatedAccount).toHaveBeenCalled(),
+    );
+
+    service.cancel();
+
+    expect(logout).not.toHaveBeenCalled();
   });
 
   it('rejects a registration response whose device id is not usable', async () => {

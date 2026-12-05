@@ -1,19 +1,82 @@
 package dev.trinityproject.trinity;
 
+import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
 import android.os.Bundle;
+import android.os.SystemClock;
+import android.util.Log;
+import android.view.ViewGroup;
+import android.webkit.RenderProcessGoneDetail;
+import android.webkit.WebView;
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.WebViewListener;
 
 public class MainActivity extends BridgeActivity {
     private static final int TABLET_SMALLEST_WIDTH_DP = 600;
+    // Static, so it survives recreate().
+    private static final RendererRecoveries rendererRecoveries = new RendererRecoveries();
+    // In saved state, so it reaches only the activity recreate() builds, and every restore of it.
+    private static final String LAUNCH_INTENT_HANDLED = "launchIntentHandled";
+    private boolean launchIntentHandled = false;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         // Local plugins must register before super.onCreate() builds the bridge.
         registerPlugin(AppSettingsPlugin.class);
+        registerPlugin(CallSessionPlugin.class);
+        launchIntentHandled =
+            savedInstanceState != null && savedInstanceState.getBoolean(LAUNCH_INTENT_HANDLED);
+        if (launchIntentHandled) {
+            // The launch intent survives recreate(); without this the reload opens its link or
+            // notification again.
+            setIntent(
+                new Intent(Intent.ACTION_MAIN)
+                    .addCategory(Intent.CATEGORY_LAUNCHER)
+                    .setClass(this, MainActivity.class)
+            );
+        }
         super.onCreate(savedInstanceState);
         applyOrientationPolicy(getResources().getConfiguration());
+        // Null when the WebView couldn't be created; BridgeActivity then shows its fallback screen.
+        if (getBridge() == null) {
+            if (launchIntentHandled) logWebViewFailure();
+            return;
+        }
+        getBridge().addWebViewListener(new WebViewListener() {
+            @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                return recoverFromDeadRenderer(view);
+            }
+        });
+    }
+
+    // BridgeActivity swallows the reason it couldn't create a WebView; name it in the log.
+    private void logWebViewFailure() {
+        try {
+            new WebView(this).destroy();
+        } catch (RuntimeException error) {
+            Log.e("Trinity", "No WebView after a renderer recovery", error);
+        }
+    }
+
+    // A WebView whose renderer died can't be reused; recreating the activity builds a new bridge.
+    private boolean recoverFromDeadRenderer(WebView view) {
+        // recreate() does nothing for an activity that is going away; there is nothing to recover.
+        if (isFinishing() || isDestroyed()) return true;
+        if (!rendererRecoveries.tryRecover(SystemClock.elapsedRealtime())) return false;
+        if (view.getParent() instanceof ViewGroup) ((ViewGroup) view.getParent()).removeView(view);
+        // Android's own recovery destroys the dead WebView before creating another.
+        view.destroy();
+        launchIntentHandled = true;
+        recreate();
+        return true;
+    }
+
+    @Override
+    public void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        if (launchIntentHandled) outState.putBoolean(LAUNCH_INTENT_HANDLED, true);
     }
 
     @Override

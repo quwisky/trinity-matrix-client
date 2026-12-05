@@ -1,24 +1,124 @@
+@use '../styles/mixins' as *;
+
 @layer components {
-  .ms-time {
-    margin-inline-start: 8px;
-    font-size: 0.75rem;
+  .ms-field {
+    @include panel-search-field;
+  }
+
+  .ms-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--trinity-panel-chip-gap);
+  }
+
+  // Pill filters. Pressed reads as selected, in the shared selected roles.
+  .ms-chip {
+    min-height: var(--trinity-interaction-target-min-size);
+    padding: var(--trinity-space-1) var(--trinity-space-4);
+    border: 1px solid var(--trinity-border-subtle);
+    border-radius: var(--trinity-radius-pill);
+    background: var(--trinity-surface-raised);
+    color: var(--trinity-text);
+    font: inherit;
+    font-size: var(--trinity-panel-meta-size);
+    line-height: 1.5;
+    cursor: pointer;
+
+    @media (hover: hover) {
+      &:hover {
+        background: var(--trinity-state-hover-surface);
+      }
+    }
+
+    // The accent edge carries "on" against the panel; the fill alone is too close to it in
+    // dark mode.
+    &[aria-pressed='true'],
+    &.ms-chip--on {
+      border-color: var(--trinity-accent);
+      background: var(--trinity-accent-tint-20);
+      color: var(--trinity-text-bright);
+    }
+
+    &:focus-visible {
+      outline: var(--trinity-focus-ring-width) solid var(--trinity-focus-ring);
+      outline-offset: calc(-1 * var(--trinity-focus-ring-width));
+    }
+  }
+
+  // A day heading: quieter than a section label, in sentence case.
+  .ms-group {
+    margin: 0;
+    padding: var(--trinity-space-4) var(--trinity-space-3)
+      var(--trinity-space-2);
+    font-size: var(--trinity-panel-meta-size);
+    font-weight: 600;
     color: var(--trinity-text-muted);
   }
 
+  .ms-row {
+    @include panel-row;
+
+    align-items: flex-start;
+  }
+
+  .ms-row--selected {
+    @include panel-row-selected;
+  }
+
+  .ms-body {
+    @include panel-row-body;
+  }
+
+  .ms-head {
+    display: flex;
+    align-items: baseline;
+    gap: var(--trinity-space-3);
+    min-width: 0;
+  }
+
+  .ms-name {
+    @include panel-row-name;
+
+    min-width: 0;
+  }
+
+  .ms-time,
+  .ms-room {
+    @include panel-row-meta;
+
+    flex: none;
+  }
+
+  .ms-room {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
   .ms-snippet {
-    white-space: normal;
+    @include panel-row-snippet;
+
+    margin: 0;
 
     mark {
-      background: var(--trinity-active);
-      color: inherit;
-      border-radius: 3px;
-      padding: 0 2px;
+      padding: 0 var(--trinity-space-1);
+      border-radius: var(--trinity-radius-sm);
+      background: var(--trinity-accent-tint-30);
+      color: var(--trinity-text-bright);
     }
+  }
+
+  .ms-note {
+    @include panel-row-meta;
+
+    margin: 0;
+    padding: var(--trinity-space-2) var(--trinity-space-3);
+    white-space: normal;
   }
 
   .ms-more {
     display: flex;
     justify-content: center;
-    padding: 8px 16px 16px;
+    padding: var(--trinity-space-3) var(--trinity-space-5)
+      var(--trinity-space-5);
   }
 }

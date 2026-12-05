@@ -119,7 +119,14 @@ export function createConversationThreadChildren(
             map((outcome) =>
               outcome.kind === 'applied'
                 ? applied(operation)
-                : rejected(operation, outcome.failure, outcome.retryable),
+                : rejected(
+                    operation,
+                    // Only a failed message going back to the composer is refused for an edit.
+                    outcome.failure === 'edit-in-progress'
+                      ? 'not-allowed'
+                      : outcome.failure,
+                    outcome.retryable,
+                  ),
             ),
           );
         });
@@ -138,6 +145,12 @@ export function createConversationThreadChildren(
         ),
         canLoadOlder: computed(
           () => available() && options.projection.canPaginateThread(),
+        ),
+        oldestEventId: computed(() =>
+          available() ? options.projection.oldestThreadEventId() : null,
+        ),
+        rootState: computed(() =>
+          available() ? options.projection.threadRootState() : 'ready',
         ),
         media: Object.freeze({
           send: (

@@ -10,6 +10,17 @@ platforms: [ios]
 
 iOS packages the shared Angular renderer in a Capacitor WebView. Building or launching the native project requires macOS and Xcode; device work can also require signing.
 
+## Native crypto framework {#native-crypto-framework}
+
+The iOS app runs end-to-end encryption on the native crypto crate (`native/crypto`), not on WASM; see [Native crypto](../native-crypto/#ios). Xcode cannot resolve the app's Swift packages until the crate's framework exists, so build it once, and again when the crate changes:
+
+```bash
+cd native/crypto && rustup target add aarch64-apple-ios aarch64-apple-ios-sim && cd ../..
+native/crypto/build-ios.sh
+```
+
+`TRINITY_NATIVE_CRYPTO=0` in the environment of `xcodebuild` (for example `TRINITY_NATIVE_CRYPTO=0 pnpm nx run trinity-ios:verify-native`) builds an app without it, which needs no framework and runs crypto on WASM. Accounts signed in on the other kind of build refuse to start until signed in again.
+
 ## Synchronize and open {#sync-open}
 
 ```bash
@@ -26,6 +37,7 @@ Synchronization builds the shared production renderer, copies `www/`, and refres
 pnpm ios:verify
 pnpm nx run trinity-ios:verify-native
 pnpm nx run trinity-ios:test-push
+pnpm nx run trinity-ios:test-crypto
 pnpm ios:build
 ```
 
@@ -47,13 +59,15 @@ The size is read again when the app returns to the foreground or the window rega
 
 ## Push extension and configuration {#push-extension}
 
-The Xcode project has two targets: `App` and the `NotificationService` app extension (`dev.trinityproject.trinity.NotificationService`), which renders push notifications while Trinity is closed. The extension links the `TrinityPush` Swift package in `libs/native/capacitor-push/ios/TrinityPush`; the app reaches it through the `PushHandoff` plugin, the Swift package `TrinityCapacitorPush` that synchronization adds to `CapApp-SPM` from the workspace package `@trinity/capacitor-push`. Run the `TrinityPush` tests with `pnpm nx run trinity-ios:test-push`; it runs `swift test` and precedes the native builds in `verify-native` and CI's prebuilt build. The targets share the app group `group.dev.trinityproject.trinity` and a keychain access group, declared in `App/App.entitlements` and `NotificationService/NotificationService.entitlements` together with the push capability.
+The Xcode project has two targets: `App` and the `NotificationService` app extension (`dev.trinityproject.trinity.NotificationService`), which renders push notifications while Trinity is closed. The extension links the `TrinityPush` Swift package in `libs/native/capacitor-push/ios/TrinityPush` and, to read an encrypted message, `TrinityCryptoHost` from `libs/native/capacitor-crypto`; the app reaches `TrinityPush` through the `PushHandoff` plugin, the Swift package `TrinityCapacitorPush` that synchronization adds to `CapApp-SPM` from the workspace package `@trinity/capacitor-push`. Run the `TrinityPush` tests with `pnpm nx run trinity-ios:test-push`; it runs `swift test` and precedes the native builds in `verify-native` and CI's prebuilt build. The targets share the app group `group.dev.trinityproject.trinity` and a keychain access group, declared in `App/App.entitlements` and `NotificationService/NotificationService.entitlements` together with the push capability. The app also keeps its [native crypto stores](../native-crypto/#ios-plugin) in that app group and their keys in that keychain group; the extension opens a store to show the text of an encrypted message whose room key the store holds, and fetches a key that arrived after the app last ran with one `/sync` that acknowledges nothing ([the notification extension](../native-crypto/#ios-push)).
 
 Debug and Release builds both sign with those entitlements, so a free personal team cannot sign the app: running on a device needs a paid team with both App IDs (`dev.trinityproject.trinity` and `dev.trinityproject.trinity.NotificationService`) registered for Push Notifications, App Groups and Keychain Sharing. The installed-app suite signs its simulator build with `App/App.e2e.entitlements` (push environment included) instead.
 
 Firebase Messaging is a Swift package of the `App` target, pinned to 12.17.0, the last release whose FCM-token API is not deprecated; `FirebaseAppDelegateProxyEnabled` is `NO` because `AppDelegate` forwards the APNs token itself. Push on a device needs a git-ignored `ios/App/App/GoogleService-Info.plist`; the file is optional for building. Without it the app reports the APNs token, which the Trinity gateway does not accept, so no push arrives. The Firebase, APNs key and App ID setup is tracked in [#1152](https://github.com/quwisky/trinity-matrix-client/issues/1152).
 
-The installed-app suite cannot show the extension launching: the Simulator does not start notification service extensions for simulated pushes. `push-render-ios.e2e.mts` drives the same rendering path through a debug-only probe in the app. It also stores an already expired token through the plugin and checks that the push reads "Open Trinity to read this message" without any read. A real FCM token, the extension on a device, locked-phone rendering, closed-app delivery and tap-to-open need a physical device.
+The installed-app suite cannot show the extension launching: the Simulator does not start notification service extensions for simulated pushes. `push-render-ios.e2e.mts` drives the same rendering path through a debug-only probe in the app. It also stores an already expired token through the plugin and checks that the push reads "Open Trinity to read this message" without any read, and, on a build with native crypto, sends a message into an encrypted room and checks that the probe shows its text; the probe reads on the app's own crypto machine, not as the extension's second process. A real FCM token, the extension on a device, an encrypted message read by the extension while the app runs or is closed, the extension's memory with an open store, locked-phone rendering, closed-app delivery and tap-to-open need a physical device.
+
+The extension resolves a poll vote or live-location position it can read as silent, with the types and fixture cases Android uses ([Android](../android/#push-rendering)). iOS lets an extension drop a notification only with the `com.apple.developer.usernotifications.filtering` entitlement, which Apple grants on request. Until then, a silent one is delivered passive, without sound, in the thread `silent:<roomId>`, and the extension first removes the delivered notifications of that thread, so a room keeps at most one. Once Apple has granted the entitlement, add it to `NotificationService.entitlements` and set `TrinityPushFiltering` to `true` in the extension's `Info.plist`: the extension then hands iOS empty content, which shows nothing. Opening the room clears its quiet entry with its other notifications (`DeliveredPushes`). Each vote or position still wakes the extension. Delivered quietly, it keeps the gateway's badge, which counts every encrypted event; dropped, it carries no badge, which the next push sets again. Under Always hide the extension reads nothing, so each one still shows "New message".
 
 ## App Review: account deletion {#app-review-account-deletion}
 
@@ -63,6 +77,10 @@ App Store guideline 5.1.1(v) requires that an account created in the app can be 
 - On a server that uses OAuth 2.0 (Matrix Authentication Service), **Delete account at provider** opens the provider's account page in the system browser, which holds its own Delete account button. Trinity removes the account from the device once the server stops accepting its token.
 
 Give reviewers a disposable password account on a legacy-API homeserver in the review notes; deleting it consumes the account, so supply a fresh one for each submission.
+
+## Calls {#calls}
+
+`CallSessionPlugin` (in `MainViewController.swift`) sets the audio session for a call (`.playAndRecord`, `.videoChat`, Bluetooth and speaker allowed) on `begin` and releases it on `end`. `UIBackgroundModes` has `audio`, which is meant to keep a call's sound running in the background; there is no `voip` mode, CallKit or PushKit, so nothing rings while the app is closed. Capacitor already grants camera and microphone capture to the Element Call frame and allows inline playback. An audio interruption (an incoming phone call) is not handled yet, and the call path has not been run on a device. Legacy 1:1 calls need no native change: the same call session keeps them alive, and their media is captured in the main WebView frame instead of the Element Call frame, which is also untested on a device.
 
 ## Respect native ownership {#native-ownership}
 

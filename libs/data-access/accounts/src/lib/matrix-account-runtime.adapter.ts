@@ -15,6 +15,7 @@ import {
   Subject,
   catchError,
   defer,
+  finalize,
   map,
   of,
   switchMap,
@@ -71,6 +72,7 @@ export class MatrixAccountRuntimeAdapter implements AccountRuntimeAdapter {
   readonly activeAccountId = this.matrix.activeUserId;
   readonly newDevices: Observable<NewDeviceEstablishment> =
     this.newDeviceFacts.asObservable();
+  readonly cryptoLost = this.matrix.cryptoLost;
 
   sweepOrphanedStores(): Observable<void> {
     return this.storage.sweepOrphanedCryptoStores();
@@ -164,6 +166,7 @@ export class MatrixAccountRuntimeAdapter implements AccountRuntimeAdapter {
       const pending = this.pendingNewAccounts.get(session.userId);
       let replaced: MatrixSession | null = null;
       let novelty: DeviceNovelty = 'unknown';
+      let placed = false;
       const persisted$ =
         intent.accountRecord === 'new' &&
         pending &&
@@ -205,64 +208,88 @@ export class MatrixAccountRuntimeAdapter implements AccountRuntimeAdapter {
                   .pipe(map(() => stored)),
               ),
             );
-      const prepare$ =
+      // Runs only once the new account is ready: a failed save or start must leave the
+      // live accounts their pushers.
+      const releaseLiveAccounts$ =
         intent.liveAccounts === 'replace'
           ? defer(() => {
               this.lifecycle.releaseSharedCaches();
-              // Best effort: a refused or stalled handoff write must neither fail nor block
-              // the sign-in, nor skip the pusher teardown.
-              return this.lifecycle.forgetPushHandoff().pipe(
-                timeout(ACCOUNT_CLEANUP_STEP_BUDGET_MS.notificationUnregister),
-                catchError(() => of(void 0)),
-                switchMap(() => this.lifecycle.unregisterNotifications()),
-              );
+              return this.lifecycle.unregisterNotifications();
             })
           : of(void 0);
+      // Only once the new account is active, so a failed placement leaves the live accounts'
+      // entries as they were. Best effort: a refused or stalled handoff write must neither
+      // fail nor block the sign-in.
+      const forgetReplacedHandoffs$ = defer(() =>
+        this.lifecycle.forgetOtherPushHandoffs(session.userId),
+      ).pipe(
+        timeout(ACCOUNT_CLEANUP_STEP_BUDGET_MS.notificationUnregister),
+        catchError(() => of(void 0)),
+      );
 
-      return prepare$.pipe(
-        switchMap(() => persisted$),
+      return persisted$.pipe(
         map((stored) => ({ kind: 'persisted' as const, stored })),
         catchError((error: unknown) => this.storageFailure(error)),
         switchMap((persisted) =>
           persisted.kind === 'failed'
             ? of(persisted)
-            : this.matrix.restorePersisted(persisted.stored, 'background').pipe(
-                tap((started) => {
-                  if (started.kind !== 'ready') {
-                    return;
-                  }
-                  if (replaced) {
-                    this.signOutReplacedDevice(replaced);
-                  }
-                  // `novelty`, not `replaced`: that is null when the old record has no token.
-                  if (novelty === 'new') {
-                    this.forgetMentionHistory(session.userId);
-                  }
-                }),
-              ),
+            : this.matrix
+                .restorePersisted(
+                  persisted.stored,
+                  'background',
+                  // Its crypto store does not exist yet; any other store must.
+                  intent.accountRecord === 'new' || novelty === 'new',
+                )
+                .pipe(
+                  tap((started) => {
+                    if (started.kind !== 'ready') {
+                      return;
+                    }
+                    if (replaced) {
+                      this.signOutReplacedDevice(replaced);
+                    }
+                    // `novelty`, not `replaced`: that is null when the old record has no token.
+                    if (novelty === 'new') {
+                      this.forgetMentionHistory(session.userId);
+                    }
+                  }),
+                ),
         ),
         switchMap((started) => {
           if (started.kind === 'failed') {
             return of(started);
           }
-          if (intent.placement === 'inactive') {
+          // Read at the last moment: whoever asked may have moved on since, and must not
+          // lose the account they use now to this one. With none active, it is placed
+          // anyway: a saved account with no active pointer would block the next launch.
+          placed =
+            intent.placement === 'active' &&
+            (!this.activeAccountId() || (intent.placementWanted?.() ?? true));
+          if (!placed) {
             this.pendingNewAccounts.delete(session.userId);
             return of({ kind: 'ready' as const });
           }
           let activePointerCommitted = false;
+          let pushersRemoved = false;
+          let activated = false;
           return defer(() => {
             if (!this.matrix.clientFor(session.userId)) {
               throw new Error(
                 `Account Runtime cannot commit placement for a non-live Account: ${session.userId}`,
               );
             }
-            return this.storage.setActiveForEstablishment(session.userId).pipe(
+            pushersRemoved = intent.liveAccounts === 'replace';
+            return releaseLiveAccounts$.pipe(
+              switchMap(() =>
+                this.storage.setActiveForEstablishment(session.userId),
+              ),
               tap(() => {
                 activePointerCommitted = true;
                 this.matrix.activateAccount(
                   session.userId,
                   intent.liveAccounts,
                 );
+                activated = true;
               }),
               map(() => ({ kind: 'ready' as const })),
               catchError((error: unknown) =>
@@ -273,6 +300,15 @@ export class MatrixAccountRuntimeAdapter implements AccountRuntimeAdapter {
                   error,
                 ),
               ),
+              // Failed or left before activation: the live accounts stay, so they get their
+              // pushers back.
+              finalize(() => {
+                if (pushersRemoved && !activated) {
+                  this.lifecycle
+                    .registerNotifications()
+                    .subscribe({ error: () => undefined });
+                }
+              }),
             );
           });
         }),
@@ -281,13 +317,21 @@ export class MatrixAccountRuntimeAdapter implements AccountRuntimeAdapter {
             this.pendingNewAccounts.delete(session.userId);
           }
         }),
-        switchMap((outcome) =>
-          outcome.kind === 'ready' &&
-          intent.placement === 'active' &&
-          intent.liveAccounts === 'keep'
-            ? this.lifecycle.registerNotifications().pipe(map(() => outcome))
-            : of(outcome),
-        ),
+        switchMap((outcome) => {
+          if (outcome.kind !== 'ready' || !placed) {
+            return of(outcome);
+          }
+          // After a replacement too: its teardown cleared the device token, and only a
+          // deliberate registration takes the new account back.
+          return this.lifecycle.registerNotifications().pipe(
+            switchMap(() =>
+              intent.liveAccounts === 'keep'
+                ? of(void 0)
+                : forgetReplacedHandoffs$,
+            ),
+            map(() => outcome),
+          );
+        }),
       );
     });
   }

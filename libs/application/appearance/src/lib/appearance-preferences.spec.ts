@@ -20,6 +20,7 @@ import {
   ROOM_LIST_PREFERENCE,
   MODE_PREFERENCE,
   THEME_PREFERENCE,
+  TRUE_BLACK_PREFERENCE,
 } from './design-system-appearance-preferences';
 
 describe('Design System Appearance preference descriptors', () => {
@@ -38,6 +39,22 @@ describe('Design System Appearance preference descriptors', () => {
         editor: expect.objectContaining({
           kind: 'select',
           testId: 'theme-mode-select',
+        }),
+      }),
+      expect.objectContaining({
+        id: 'design-system.appearance.true-black',
+        owner: 'design-system',
+        section: 'appearance',
+        order: 60,
+        scope: 'installation',
+        defaultValue: false,
+        sensitivity: 'public',
+        storage: 'device-preferences',
+        export: 'portable',
+        editor: expect.objectContaining({
+          kind: 'toggle',
+          label: 'True black backgrounds',
+          testId: 'true-black',
         }),
       }),
       expect.objectContaining({
@@ -101,6 +118,41 @@ describe('Design System Appearance preference descriptors', () => {
         }),
       }),
     ]);
+  });
+
+  it('accepts only a boolean true black choice, or reads one from a saved Theme', () => {
+    expect(TRUE_BLACK_PREFERENCE.validate(true)).toEqual({
+      kind: 'accepted',
+      value: true,
+    });
+    expect(TRUE_BLACK_PREFERENCE.validate('true').kind).toBe('rejected');
+    const { migrate } = TRUE_BLACK_PREFERENCE.persistence.migration;
+    expect(migrate({ version: 1, value: true })).toEqual({
+      kind: 'accepted',
+      value: true,
+    });
+    expect(migrate({ version: 1, value: 7 }).kind).toBe('rejected');
+    expect(migrate({ version: 1, value: 'garbage' }).kind).toBe('rejected');
+    expect(migrate({ version: 0, value: 'yes' }).kind).toBe('rejected');
+    for (const [theme, trueBlack] of [
+      ['classic', false],
+      ['onyx', true],
+      ['trinity', false],
+    ] as const) {
+      expect(migrate({ version: 2, value: theme })).toEqual({
+        kind: 'accepted',
+        value: trueBlack,
+      });
+    }
+    expect(migrate({ version: 2, value: 'midnight' })).toEqual({
+      kind: 'accepted',
+      value: true,
+    });
+    expect(migrate({ version: 2, value: 'amethyst' })).toEqual({
+      kind: 'accepted',
+      value: false,
+    });
+    expect(migrate({ version: 2, value: true }).kind).toBe('rejected');
   });
 
   it('offers rich and compact room lists, rich by default', () => {
@@ -170,9 +222,14 @@ describe('Design System Appearance preference descriptors', () => {
         version: 1,
       },
       {
+        key: 'trinity.appearance.true-black',
+        legacyKeys: ['trinity.appearance.theme', 'trinity.palette'],
+        version: 1,
+      },
+      {
         key: 'trinity.appearance.theme',
         legacyKeys: ['trinity.palette'],
-        version: 2,
+        version: 3,
       },
       {
         key: 'trinity.appearance.text-size',
@@ -194,7 +251,7 @@ describe('Design System Appearance preference descriptors', () => {
 });
 
 describe('AppearancePreferences', () => {
-  it('composes seven independently persisted axes and one recoverable warning', async () => {
+  it('composes eight independently persisted axes and one recoverable warning', async () => {
     const read = vi.fn<PreferenceStorageAdapter['read']>((request) => {
       if (request.key === THEME_PREFERENCE.persistence.key) {
         return of({
@@ -229,14 +286,21 @@ describe('AppearancePreferences', () => {
       'roomList',
       'codeSize',
       'codeLinePresentation',
+      'trueBlack',
     ]);
 
     const outcome = await firstValueFrom(appearance.hydrate());
 
     expect(outcome).toEqual({
       kind: 'partial',
-      hydrated: 6,
+      hydrated: 7,
+      // True black reads the unknown Theme as its predecessor, so it fails with it.
       failures: [
+        {
+          preferenceId: TRUE_BLACK_PREFERENCE.id,
+          recovery: 'reset-preference',
+          diagnostic: { code: 'preference-migration-rejected' },
+        },
         {
           preferenceId: THEME_PREFERENCE.id,
           recovery: 'reset-preference',
@@ -266,6 +330,7 @@ describe('AppearancePreferences', () => {
       roomList: 'rich',
       codeSize: 'larger',
       codeLinePresentation: 'auto',
+      trueBlack: false,
     });
     expect(write).toHaveBeenCalledOnce();
     expect(write.mock.calls[0]?.[0]).toEqual(
@@ -273,51 +338,123 @@ describe('AppearancePreferences', () => {
     );
   });
 
+  function storedAppearance(entries: Record<string, string>) {
+    const stored = new Map(Object.entries(entries));
+    const write = vi.fn<PreferenceStorageAdapter['write']>((request) => {
+      stored.set(request.key, request.payload);
+      return of({ kind: 'completed' });
+    });
+    TestBed.configureTestingModule({
+      providers: [
+        provideAppearancePreferences(),
+        {
+          provide: PREFERENCE_STORAGE_ADAPTER,
+          useValue: {
+            read: (request) =>
+              of(
+                stored.has(request.key)
+                  ? { kind: 'found', payload: stored.get(request.key) ?? '' }
+                  : { kind: 'missing' },
+              ),
+            write,
+          } satisfies PreferenceStorageAdapter,
+        },
+      ],
+    });
+    return { appearance: TestBed.inject(AppearancePreferences), stored };
+  }
+
   it.each([
-    ['trinity.appearance.theme', JSON.stringify({ version: 1, value: 'onyx' })],
-    ['trinity.palette', 'onyx'],
-  ])(
-    'migrates a stored Onyx theme from %s to Midnight',
-    async (key, payload) => {
-      const read = vi.fn<PreferenceStorageAdapter['read']>((request) =>
-        of(
-          request.key === key
-            ? { kind: 'found', payload }
-            : { kind: 'missing' },
-        ),
-      );
-      const write = vi.fn<PreferenceStorageAdapter['write']>(() =>
-        of({ kind: 'completed' }),
-      );
-      TestBed.configureTestingModule({
-        providers: [
-          provideAppearancePreferences(),
-          {
-            provide: PREFERENCE_STORAGE_ADAPTER,
-            useValue: { read, write } satisfies PreferenceStorageAdapter,
-          },
-        ],
-      });
-      const appearance = TestBed.inject(AppearancePreferences);
+    [
+      'Classic',
+      'trinity.appearance.theme',
+      '{"version":2,"value":"classic"}',
+      false,
+    ],
+    [
+      'Midnight',
+      'trinity.appearance.theme',
+      '{"version":2,"value":"midnight"}',
+      true,
+    ],
+    ['Onyx', 'trinity.appearance.theme', '{"version":1,"value":"onyx"}', true],
+    ['Onyx', 'trinity.palette', 'onyx', true],
+    ['Classic', 'trinity.palette', 'classic', false],
+  ] as const)(
+    'moves a stored %s theme from %s to Graphite',
+    async (_name, key, payload, trueBlack) => {
+      const { appearance, stored } = storedAppearance({ [key]: payload });
 
       await expect(firstValueFrom(appearance.hydrate())).resolves.toEqual({
         kind: 'ready',
-        hydrated: 7,
+        hydrated: 9,
       });
-      expect(appearance.axes.theme.state()).toEqual({
-        kind: 'ready',
-        value: 'midnight',
-      });
-      expect(write).toHaveBeenCalledWith(
-        expect.objectContaining({
-          key: THEME_PREFERENCE.persistence.key,
-          payload: JSON.stringify({ version: 2, value: 'midnight' }),
-        }),
+      expect(appearance.value()).toEqual(
+        expect.objectContaining({ theme: 'trinity', trueBlack }),
+      );
+      expect(stored.get(THEME_PREFERENCE.persistence.key)).toBe(
+        JSON.stringify({ version: 3, value: 'trinity' }),
+      );
+      expect(stored.get(TRUE_BLACK_PREFERENCE.persistence.key)).toBe(
+        JSON.stringify({ version: 1, value: trueBlack }),
       );
     },
   );
 
-  it('contributes all seven descriptors once and returns no warning when ready', async () => {
+  it.each([
+    ['classic', true],
+    ['midnight', false],
+  ] as const)(
+    'keeps a saved true black choice when moving off %s',
+    async (theme, trueBlack) => {
+      const { appearance } = storedAppearance({
+        [THEME_PREFERENCE.persistence.key]: JSON.stringify({
+          version: 2,
+          value: theme,
+        }),
+        [TRUE_BLACK_PREFERENCE.persistence.key]: JSON.stringify({
+          version: 1,
+          value: trueBlack,
+        }),
+      });
+
+      await firstValueFrom(appearance.hydrate());
+
+      expect(appearance.value()).toEqual(
+        expect.objectContaining({ theme: 'trinity', trueBlack }),
+      );
+    },
+  );
+
+  it('reads a saved Midnight as Graphite with true black before hydrating', async () => {
+    const { appearance } = storedAppearance({
+      [THEME_PREFERENCE.persistence.key]: JSON.stringify({
+        version: 2,
+        value: 'midnight',
+      }),
+    });
+
+    await expect(firstValueFrom(appearance.readSaved())).resolves.toEqual(
+      expect.objectContaining({ theme: 'trinity', trueBlack: true }),
+    );
+  });
+
+  it('leaves true black off for a kept Theme', async () => {
+    const { appearance } = storedAppearance({
+      [THEME_PREFERENCE.persistence.key]: JSON.stringify({
+        version: 2,
+        value: 'amethyst',
+      }),
+    });
+
+    await firstValueFrom(appearance.hydrate());
+
+    expect(appearance.value()).toEqual(
+      expect.objectContaining({ theme: 'amethyst', trueBlack: false }),
+    );
+  });
+
+  it('contributes all nine descriptors once and returns no warning when ready', async () => {
     const adapter: PreferenceStorageAdapter = {
       read: () => of({ kind: 'missing' }),
       write: () => of({ kind: 'completed' }),
@@ -332,12 +469,12 @@ describe('AppearancePreferences', () => {
 
     await expect(firstValueFrom(appearance.hydrate())).resolves.toEqual({
       kind: 'ready',
-      hydrated: 7,
+      hydrated: 9,
     });
     expect([
       ...DESIGN_SYSTEM_APPEARANCE_PREFERENCE_DESCRIPTORS,
       ...CONVERSATION_APPEARANCE_PREFERENCE_DESCRIPTORS,
-    ]).toHaveLength(7);
+    ]).toHaveLength(9);
   });
 
   it('exposes descriptor editors and commits an axis only after persistence succeeds', async () => {
@@ -418,7 +555,7 @@ describe('AppearancePreferences', () => {
 
     await expect(
       firstValueFrom(appearance.recoverHydration(outcome.failures)),
-    ).resolves.toEqual({ kind: 'ready', hydrated: 7 });
+    ).resolves.toEqual({ kind: 'ready', hydrated: 9 });
     expect(appearance.axes.theme.value()).toBe(THEME_PREFERENCE.defaultValue);
     expect(appearance.axes.mode.value()).toBe('light');
   });

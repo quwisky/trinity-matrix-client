@@ -44,11 +44,6 @@
       "count": 3
     }
   },
-  "libs/feature/rooms/src/lib/account-picker/account-picker.component.scss": {
-    "declaration-property-value-disallowed-list": {
-      "count": 3
-    }
-  },
   "libs/feature/rooms/src/lib/add-to-space/add-to-space.component.scss": {
     "declaration-property-value-disallowed-list": {
       "count": 5
@@ -82,11 +77,6 @@
   "libs/feature/rooms/src/lib/member-info/member-info.component.scss": {
     "declaration-property-value-disallowed-list": {
       "count": 5
-    }
-  },
-  "libs/feature/rooms/src/lib/member-list/member-list.component.scss": {
-    "declaration-property-value-disallowed-list": {
-      "count": 8
     }
   },
   "libs/feature/rooms/src/lib/members-settings/members-settings.component.scss": {
@@ -124,11 +114,6 @@
       "count": 9
     }
   },
-  "libs/feature/rooms/src/lib/message-search/message-search.component.scss": {
-    "declaration-property-value-disallowed-list": {
-      "count": 5
-    }
-  },
   "libs/feature/rooms/src/lib/message-thread-summary/message-thread-summary.component.scss": {
     "declaration-property-value-disallowed-list": {
       "count": 1
@@ -137,11 +122,6 @@
   "libs/feature/rooms/src/lib/message-toolbar/message-toolbar.component.scss": {
     "declaration-property-value-disallowed-list": {
       "count": 3
-    }
-  },
-  "libs/feature/rooms/src/lib/pinned/pinned-messages-panel.component.scss": {
-    "declaration-property-value-disallowed-list": {
-      "count": 8
     }
   },
   "libs/feature/rooms/src/lib/poll/poll.component.scss": {
@@ -196,17 +176,12 @@
   },
   "libs/feature/rooms/src/lib/sticker-picker/sticker-picker.component.scss": {
     "declaration-property-value-disallowed-list": {
-      "count": 14
+      "count": 13
     }
   },
   "libs/feature/rooms/src/lib/styles/_mixins.scss": {
     "declaration-property-value-disallowed-list": {
       "count": 3
-    }
-  },
-  "libs/feature/rooms/src/lib/thread/threads-list.component.scss": {
-    "declaration-property-value-disallowed-list": {
-      "count": 11
     }
   },
   "libs/feature/rooms/src/lib/user-card/user-card.component.scss": {

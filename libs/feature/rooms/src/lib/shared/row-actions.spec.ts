@@ -28,8 +28,12 @@ function setup(overrides: Partial<SharedRowActionContext> = {}) {
       open: vi.fn(),
       openAndWait$: vi.fn(() => of('🎉')),
       openActions: vi.fn(),
+      prefersSheet: vi.fn(() => false),
     },
-    timeline: { rawEvent: vi.fn(() => ({ type: 'm.room.message' })) },
+    timeline: {
+      rawEvent: vi.fn(() => ({ type: 'm.room.message' })),
+      roomVia: vi.fn(() => ['hs']),
+    },
     forward: { forward$: vi.fn(() => of(undefined)) },
     report: { report$: vi.fn(() => of(undefined)) },
     reactions: { open$: vi.fn(() => of(undefined)) },
@@ -71,6 +75,7 @@ describe('dispatchSharedRowAction', () => {
     const info = { mimetype: 'image/webp', w: 256, h: 240, size: 1234 };
     const ctx = setup({
       timeline: {
+        roomVia: vi.fn(() => []),
         rawEvent: vi.fn(() => ({
           type: 'm.sticker',
           content: { url: 'mxc://hs/fox', body: 'Fox', info },
@@ -97,6 +102,7 @@ describe('dispatchSharedRowAction', () => {
   it('suggests a non-empty name for a sticker without a body', () => {
     const ctx = setup({
       timeline: {
+        roomVia: vi.fn(() => []),
         rawEvent: vi.fn(() => ({
           type: 'm.sticker',
           content: { url: 'mxc://hs/fox' },
@@ -200,6 +206,21 @@ describe('dispatchSharedRowAction', () => {
     );
   });
 
+  it('routes a copied room version 12 link through the servers of its members', () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    const roomId = '!LBOfzW0JkH06c0NE00RkPmr4WWaXuhduNwR58TTi1Yc';
+    const roomVia = vi.fn(() => ['big.org', 'small.org']);
+    const ctx = setup({ roomId, timeline: { rawEvent: () => null, roomVia } });
+
+    dispatchSharedRowAction({ type: 'copy-link' }, row, ctx);
+
+    expect(roomVia).toHaveBeenCalledWith(roomId);
+    expect(writeText).toHaveBeenCalledWith(
+      `https://matrix.to/#/${roomId}/%24e?via=big.org&via=small.org`,
+    );
+  });
+
   it('hands quote and react to the host', () => {
     const ctx = setup();
 
@@ -231,13 +252,37 @@ describe('dispatchSharedRowAction', () => {
     // No ariaLabel: the picker sits in the dialog shell, whose heading names the dialog.
     expect(ctx.dialog.openAndWait$).toHaveBeenCalledWith(
       ReactionPickerComponent,
+      {},
     );
+  });
+
+  it("focuses a sheet's frame, not its search, so a phone keyboard stays down", () => {
+    const openAndWait$ = vi.fn(() => of(null));
+    const ctx = setup({
+      dialog: {
+        open: vi.fn(),
+        openAndWait$,
+        openActions: vi.fn(),
+        prefersSheet: () => true,
+      } as never,
+    });
+
+    dispatchSharedRowAction({ type: 'react-more' }, row, ctx);
+
+    expect(openAndWait$).toHaveBeenCalledWith(ReactionPickerComponent, {
+      autoFocus: 'dialog',
+      detents: ['large'],
+    });
   });
 
   it('does not react when the picker is dismissed', () => {
     const picked = new Subject<string | null>();
     const ctx = setup({
-      dialog: { open: vi.fn(), openAndWait$: () => picked } as never,
+      dialog: {
+        open: vi.fn(),
+        openAndWait$: () => picked,
+        prefersSheet: () => false,
+      } as never,
     });
 
     dispatchSharedRowAction({ type: 'react-more' }, row, ctx);

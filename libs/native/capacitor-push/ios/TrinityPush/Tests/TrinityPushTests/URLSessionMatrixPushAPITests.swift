@@ -124,6 +124,38 @@ final class URLSessionMatrixPushAPITests: XCTestCase {
         XCTAssertEqual(StubURLProtocol.requests.first?.value(forHTTPHeaderField: "Authorization"), "Bearer secret")
     }
 
+    func testReadsThePendingToDeviceMessagesWithOneSyncThatAcknowledgesNothing() async {
+        StubURLProtocol.reset { _ in
+            .init(200, #"{"next_batch":"s1","to_device":{"events":[{"type":"m.room.encrypted"}]},"device_one_time_keys_count":{"signed_curve25519":50}}"#)
+        }
+
+        let pending = await api().pendingToDevice(account: account, deadline: Date().addingTimeInterval(5))
+
+        XCTAssertEqual(pending, PendingToDevice(events: #"[{"type":"m.room.encrypted"}]"#, oneTimeKeyCounts: #"{"signed_curve25519":50}"#))
+        let url = StubURLProtocol.requests.first?.url
+        XCTAssertEqual(url?.path, "/_matrix/client/v3/sync")
+        let query = URLComponents(url: url!, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        XCTAssertEqual(query.map(\.name), ["timeout", "set_presence", "filter"])
+        XCTAssertEqual(query[0].value, "0")
+        XCTAssertEqual(query[1].value, "offline")
+        XCTAssertEqual(query[2].value, #"{"room":{"rooms":[]},"presence":{"types":[]},"account_data":{"types":[]}}"#)
+    }
+
+    func testASyncWithoutToDeviceMessagesIsAnEmptyListAndAFailedOneIsNil() async {
+        StubURLProtocol.reset { _ in .init(200, #"{"next_batch":"s1"}"#) }
+        let empty = await api().pendingToDevice(account: account, deadline: Date().addingTimeInterval(5))
+        XCTAssertEqual(empty, PendingToDevice(events: "[]", oneTimeKeyCounts: "{}"))
+
+        StubURLProtocol.reset { _ in .init(401, "{}") }
+        let unauthorized = await api().pendingToDevice(account: account, deadline: Date().addingTimeInterval(5))
+        XCTAssertNil(unauthorized)
+
+        let padding = String(repeating: "x", count: 1024 * 1024)
+        StubURLProtocol.reset { _ in .init(200, #"{"to_device":{"events":[]},"pad":""# + padding + #""}"#) }
+        let oversized = await api().pendingToDevice(account: account, deadline: Date().addingTimeInterval(5))
+        XCTAssertNil(oversized)
+    }
+
     func testAFetchSeparatesUnauthorizedFromFailed() async {
         for body in [#"{"errcode":"M_UNKNOWN_TOKEN"}"#, "<html>Unauthorized</html>"] {
             StubURLProtocol.reset { _ in .init(401, body) }

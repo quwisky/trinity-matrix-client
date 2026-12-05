@@ -9,6 +9,7 @@ import {
   buildPollView,
   displayContent,
   initialOf,
+  isDisplayableMessage,
   isPollStart,
   mapStatus,
   mentionNamesIn,
@@ -17,6 +18,8 @@ import {
   reactionsFor,
   readReceiptsFor,
   replyPreview,
+  RING_EVENT_TYPES,
+  ringVideo,
   validReplacement,
 } from '@trinity/util/matrix';
 import type {
@@ -50,14 +53,38 @@ const SYSTEM_EVENT_TYPES = new Set<string>([
   EventType.RoomCreate,
 ]);
 
+const LEGACY_CALL_TYPES = ['m.call.invite', 'm.call.hangup', 'm.call.reject'];
+
 /** Whether a raw event is a supported, non-redacted Matrix system event. */
 export function isPresentableSystemEvent(event: MatrixEvent): boolean {
   return read(
     () =>
-      event.isState() &&
       !event.isRedacted() &&
-      SYSTEM_EVENT_TYPES.has(event.getType()),
+      (event.isState()
+        ? SYSTEM_EVENT_TYPES.has(event.getType())
+        : RING_EVENT_TYPES.includes(event.getType()) ||
+          LEGACY_CALL_TYPES.includes(event.getType())),
     false,
+  );
+}
+
+/**
+ * True for a threaded reply that lives only in its thread: it carries a thread root id but
+ * is not itself the root. (A plain `m.in_reply_to` reply has no `threadRootId` and stays in
+ * the timeline.)
+ */
+export function isThreadReply(event: MatrixEvent): boolean {
+  return event.threadRootId !== undefined && !event.isThreadRoot;
+}
+
+/**
+ * Whether a room timeline shows the event as a row: a message or a system line. Edits are
+ * aggregated onto their target and threaded replies belong to their thread.
+ */
+export function isRoomTimelineRow(event: MatrixEvent): boolean {
+  return (
+    !isThreadReply(event) &&
+    (isDisplayableMessage(event) || isPresentableSystemEvent(event))
   );
 }
 
@@ -83,17 +110,14 @@ function finiteNumber(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : 0;
 }
 
-function mentionsViewer(
+function mentionedViewerId(
   content: Readonly<Record<string, unknown>>,
   viewerId: string,
-): boolean {
-  if (viewerId === '') return false;
+): string | null {
+  if (viewerId === '') return null;
   const mentions = record(content['m.mentions']);
   const userIds = mentions['user_ids'];
-  return (
-    Array.isArray(userIds) &&
-    userIds.some((value) => typeof value === 'string' && value === viewerId)
-  );
+  return Array.isArray(userIds) && userIds.includes(viewerId) ? viewerId : null;
 }
 
 function mentionNames(
@@ -144,7 +168,7 @@ function normalizeMedia(
     caption: captioned ? body : null,
     formattedCaption,
     replyFallback: read(() => Boolean(event.replyEventId), false),
-    addressesViewer: mentionsViewer(content, viewerId),
+    addressedViewerId: mentionedViewerId(content, viewerId),
     mentionNames: mentionNames(room, formattedCaption),
   });
 }
@@ -175,7 +199,7 @@ function normalizeSticker(
     caption: null,
     formattedCaption: null,
     replyFallback: false,
-    addressesViewer: false,
+    addressedViewerId: null,
     mentionNames: Object.freeze({}),
   });
 }
@@ -488,6 +512,47 @@ export function normalizeTimelineEvent(
         );
   }
 
+  if (RING_EVENT_TYPES.includes(type) && !read(() => event.isState(), true)) {
+    return Object.freeze({
+      ...normalizeCommon(client, room, event, projection),
+      type: 'system',
+      change: Object.freeze({
+        kind: 'call-started',
+        actorName: actorName(event, room),
+        video: ringVideo(record(event.getContent())),
+      }),
+    });
+  }
+
+  if (LEGACY_CALL_TYPES.includes(type) && !read(() => event.isState(), true)) {
+    const content = record(event.getContent());
+    const reason = content['reason'];
+    return Object.freeze({
+      ...normalizeCommon(client, room, event, projection),
+      type: 'system',
+      change: Object.freeze(
+        type === 'm.call.invite'
+          ? {
+              kind: 'call-started' as const,
+              actorName: actorName(event, room),
+              video: String(record(content['offer'])['sdp']).includes(
+                '\nm=video',
+              ),
+            }
+          : {
+              kind: 'call-ended' as const,
+              actorName: actorName(event, room),
+              outcome:
+                reason === 'invite_timeout'
+                  ? ('missed' as const)
+                  : type === 'm.call.reject' || reason === 'user_busy'
+                    ? ('declined' as const)
+                    : ('ended' as const),
+            },
+      ),
+    });
+  }
+
   if (SYSTEM_EVENT_TYPES.has(type)) {
     if (!read(() => event.isState(), false)) return null;
     try {
@@ -622,7 +687,7 @@ export function normalizeTimelineEvent(
       body: content['body'],
       formattedBody,
       replyFallback: read(() => Boolean(event.replyEventId), false),
-      addressesViewer: mentionsViewer(content, viewerId),
+      addressedViewerId: mentionedViewerId(content, viewerId),
       mentionNames: mentionNames(room, formattedBody),
       roomEncrypted: read(() => room.hasEncryptionStateEvent?.() ?? true, true),
       roomId: room.roomId,

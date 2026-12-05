@@ -1,0 +1,14 @@
+# The toolchain CI builds the Android libraries and the iOS framework with (ci.yml,
+# native-crypto-android and native-crypto-ios, which set RUSTUP_TOOLCHAIN to the same version),
+# so a local build matches CI's. Change them together; scripts/ci-workflow.spec.mjs fails when
+# they differ.
+[toolchain]
+channel = "1.100.1"
+# The Android ABIs the app ships and the two iOS targets build-ios.sh builds (iPhone and the
+# arm64 simulator), so rustup installs them with the pinned toolchain.
+targets = [
+  "aarch64-linux-android",
+  "x86_64-linux-android",
+  "aarch64-apple-ios",
+  "aarch64-apple-ios-sim",
+]

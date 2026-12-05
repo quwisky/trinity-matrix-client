@@ -31,11 +31,14 @@ export function accountEstablishmentError(
     case 'transient-network':
       return 'The account could not connect. Check your connection and try again.';
     case 'crypto-failure':
+    case 'crypto-store-unavailable':
       return 'Encrypted account storage could not be opened. Please try again.';
     case 'secure-storage-unavailable':
       return SECURE_STORAGE_UNAVAILABLE;
     case 'unprotected-storage-declined':
       return 'Sign-in cancelled. Nothing was stored on this device.';
+    // A store of the other crypto backend: the same remedy, a sign-in as a new session.
+    case 'crypto-backend-mismatch':
     case 'crypto-store-key-lost':
       return 'This device can no longer unlock this account’s stored keys. Sign in again to set it up as a new session.';
   }

@@ -8,6 +8,7 @@ import { resolveMasEnabled } from '../../support/homeserver/kind.mts';
 import { readSession } from '../../support/session.mts';
 import {
   fillByLabel,
+  signInPageShown,
   tap,
   waitForDurableActiveAccount,
   waitForRooms,
@@ -15,10 +16,14 @@ import {
 import {
   accessTokenDigest,
   accountDatabases,
+  deviceCryptoStore,
   documentNow,
   homeserverRefusalsSince,
   jsStoreHasRefreshToken,
   masTokenPair,
+  NATIVE_CRYPTO_STORE,
+  nativeCryptoBuild,
+  nativeKeyStatus,
   overwriteJsAccessToken,
   recordRequests,
   revokeSessionAtMas,
@@ -171,17 +176,30 @@ describe('an OAuth account through the native token vault', () => {
   it('keeps everything when MAS ends the session, and moves the account to a new device', async function (this: Mocha.Context) {
     this.timeout(720_000);
     const account = signedInAccount(this);
-    const stores = await accountDatabases(account.userId);
-    expect(stores.length).toBeGreaterThanOrEqual(2);
+    const native = await nativeCryptoBuild();
+    // A native build marks the device's session as native, so it never opens a WASM store.
+    expect(account.cryptoBackend).toBe(native ? 'native' : undefined);
+    const databases = await accountDatabases(account.userId);
+    const store = await deviceCryptoStore(account);
+    // Two IndexedDB databases on WASM; where crypto is native, the native store's database and
+    // its wrapped key, which only the Keystore alias of that store unwraps (`present`).
+    if (native)
+      expect(store).toEqual(expect.arrayContaining(NATIVE_CRYPTO_STORE));
+    else expect(store).toHaveLength(2);
     const expectUntouched = async (): Promise<void> => {
       const stored = await storedAccount();
       expect(stored.userId).toBe(account.userId);
       expect(stored.deviceId).toBe(account.deviceId);
       expect(stored.lineage).toBe(account.lineage);
       expect(await accountDatabases(account.userId)).toEqual(
-        expect.arrayContaining(stores),
+        expect.arrayContaining(databases),
       );
+      expect(await deviceCryptoStore(account)).toEqual(
+        expect.arrayContaining(store),
+      );
+      if (native) expect(await nativeKeyStatus(account)).toBe('present');
     };
+    await expectUntouched();
 
     await waitForVaultTokenLife(account, 15_000);
     const revoked = await documentNow();
@@ -231,18 +249,76 @@ describe('an OAuth account through the native token vault', () => {
     await expectSignedInFromVault(moved);
     await waitForAppSync(moved, replaced);
     expect(await vaultAnswer(account)).toEqual({ kind: 'gone' });
+    if (native) {
+      expect(await deviceCryptoStore(moved)).toEqual(
+        expect.arrayContaining(NATIVE_CRYPTO_STORE),
+      );
+      // The old device's native store goes in the background, its key file with it. Its
+      // Keystore alias goes in the same plugin call (StoreKeys.delete), which a shell cannot
+      // list. A WASM store is deleted whenever IndexedDB lets go of it, so it is not waited for.
+      await browser.waitUntil(
+        async () => (await deviceCryptoStore(account)).length === 0,
+        {
+          timeout: 30_000,
+          timeoutMsg: "the old device's native store was never deleted",
+        },
+      );
+      expect(await nativeKeyStatus(account)).toBe('absent');
+    }
+  });
+
+  it('refuses an older build’s WASM session on native crypto, and opens no store', async function (this: Mocha.Context) {
+    this.timeout(300_000);
+    await resetApp();
+    // The seed must land after the start's restore read the empty list, or it starts it.
+    await signInPageShown();
+    if (!(await nativeCryptoBuild())) this.skip();
+    const older = await freshAccount('android-mas-wasm');
+    const lineage = await seedAccountFromOlderBuild(
+      older,
+      await masTokenPair(older),
+      'wasm',
+    );
+    const seeded = await storedAccount();
+    expect(seeded.lineage).toBe(lineage);
+    await waitForDurableActiveAccount(seeded.userId);
+
+    await restartApp();
+
+    // No migration between the backends (the mobile apps have no released users): the session
+    // has to be signed in again.
+    const recovery = $('[data-testid="app-startup-recovery"]');
+    await expect(recovery).toBeDisplayed({ wait: 90_000 });
+    expect(await recovery.getAttribute('data-recovery')).toBe('reauthenticate');
+    expect(await deviceCryptoStore(seeded)).toEqual([]);
+    expect(await nativeKeyStatus(seeded)).toBe('absent');
   });
 
   it('moves an older build’s tokens into the vault and refreshes them there', async function (this: Mocha.Context) {
     this.timeout(480_000);
     await resetApp();
+    await signInPageShown();
     const older = await freshAccount('android-mas-upgrade');
     const pair = await masTokenPair(older);
-    const lineage = await seedAccountFromOlderBuild(older, pair);
+    // The vault predates native crypto, so no build kept tokens in JS beside a native store: the
+    // seeded record names the backend this build runs, which a WASM record would be refused on
+    // (above), and on native crypto its store exists, as a missing one is refused too. The token
+    // move is the same either way.
+    const native = await nativeCryptoBuild();
+    const lineage = await seedAccountFromOlderBuild(
+      older,
+      pair,
+      native ? 'native' : 'wasm',
+    );
     const seeded = await storedAccount();
     expect(seeded.lineage).toBe(lineage);
     expect(await jsStoreHasRefreshToken(seeded.userId)).toBe(true);
     expect(await vaultAnswer(seeded)).toEqual({ kind: 'gone' });
+    if (native) {
+      expect(await deviceCryptoStore(seeded)).toEqual(
+        expect.arrayContaining(NATIVE_CRYPTO_STORE),
+      );
+    }
     await waitForDurableActiveAccount(seeded.userId);
 
     await restartApp();
@@ -259,6 +335,12 @@ describe('an OAuth account through the native token vault', () => {
     await waitForAppSync(seeded, rotated);
     expect(await tokenEndpointRequests(seeded.tokenEndpoint)).toBe(0);
     expect((await storedAccount()).lineage).toBe(lineage);
+    // The start opened the seeded device's native store and kept it.
+    if (native) {
+      expect(await deviceCryptoStore(seeded)).toEqual(
+        expect.arrayContaining(NATIVE_CRYPTO_STORE),
+      );
+    }
     await settleOnRooms(10_000);
   });
 });

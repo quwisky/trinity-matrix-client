@@ -21,6 +21,9 @@ private final class FakeAPI: MatrixPushAPI, @unchecked Sendable {
     let memberName: String?
     let roomName: String?
     var eventDelay: UInt64 = 0
+    var pending: PendingToDevice?
+    private var recordedSyncs = 0
+    var syncs: Int { lock.withLock { recordedSyncs } }
 
     var accounts: [HandoffAccount] { lock.withLock { recordedAccounts } }
     var roomNameDeadlines: [Date] { lock.withLock { recordedRoomNameDeadlines } }
@@ -66,6 +69,11 @@ private final class FakeAPI: MatrixPushAPI, @unchecked Sendable {
         }
         return roomName
     }
+
+    func pendingToDevice(account: HandoffAccount, deadline: Date) async -> PendingToDevice? {
+        lock.withLock { recordedSyncs += 1 }
+        return pending
+    }
 }
 
 private final class FakeTokens: PushTokenRefreshing, @unchecked Sendable {
@@ -91,6 +99,45 @@ private final class FakeTokens: PushTokenRefreshing, @unchecked Sendable {
         }
         try? await Task.sleep(for: delay)
         return answer
+    }
+}
+
+private final class FakeDecryptor: PushDecryptor, @unchecked Sendable {
+    private let lock = NSLock()
+    private var recorded: [[String]] = []
+    private var recordedPending: [PendingToDevice] = []
+    private var readings: [PushReading]
+    var takes = true
+
+    var asked: [[String]] { lock.withLock { recorded } }
+    var received: [PendingToDevice] { lock.withLock { recordedPending } }
+
+    /// Answers each read in turn, then keeps giving the last.
+    init(readings: [PushReading]) {
+        self.readings = readings
+    }
+
+    convenience init(reading: PushReading) {
+        self.init(readings: [reading])
+    }
+
+    convenience init(_ payload: [String: Any]) {
+        let json = try! JSONSerialization.data(withJSONObject: payload)
+        self.init(reading: PushReading(event: String(decoding: json, as: UTF8.self)))
+    }
+
+    func read(accountId: String, deviceId: String, roomId: String, eventJson: String) async -> PushReading {
+        let event = (try? JSONSerialization.jsonObject(with: Data(eventJson.utf8))) as? [String: Any]
+        let type = event?["type"] as? String ?? ""
+        return lock.withLock {
+            recorded.append([accountId, deviceId, roomId, type])
+            return readings.count > 1 ? readings.removeFirst() : readings[0]
+        }
+    }
+
+    func receive(accountId: String, deviceId: String, pending: PendingToDevice) async -> Bool {
+        lock.withLock { recordedPending.append(pending) }
+        return takes
     }
 }
 
@@ -222,6 +269,164 @@ final class PushContentResolverTests: XCTestCase {
         let resolution = await PushContentResolver(store: store, api: FakeAPI(event: encrypted, memberName: "Carol")).resolve(payload())
 
         XCTAssertEqual(resolution, .rendered(RenderedNotification(title: "Secret", subtitle: "Carol", body: "Encrypted message"), sound: true))
+    }
+
+    private func resolveEncrypted(
+        _ decryptor: PushDecryptor?, onNative: Bool = true, mode: NotificationTextMode = .show,
+        event: [String: Any]? = nil, memberName: String? = "Carol",
+        pending: PendingToDevice? = nil, budget: TimeInterval = 5, api made: ((FakeAPI) -> Void)? = nil
+    ) async -> RenderedNotification? {
+        let account = HandoffAccount(
+            homeserverUrl: "https://a.example", accessToken: "token-a", sound: true,
+            cryptoDeviceId: onNative ? "DEVICE" : nil)
+        let store = FakeStore(
+            accounts: ["@alice:hs": account], rooms: ["@alice:hs": ["!r:hs": HandoffRoom(name: "Team", direct: false)]],
+            text: mode)
+        let encrypted: [String: Any] = ["type": "m.room.encrypted", "sender": "@carol:hs", "content": [String: Any]()]
+        let api = FakeAPI(event: event ?? encrypted, memberName: memberName)
+        api.pending = pending
+        made?(api)
+        let resolver = PushContentResolver(store: store, api: api, decryptor: decryptor, budget: budget)
+        guard case let .rendered(shown, _) = await resolver.resolve(payload()) else { return nil }
+        return shown
+    }
+
+    private func resolveDecrypted(_ type: String) async -> PushResolution {
+        let account = HandoffAccount(
+            homeserverUrl: "https://a.example", accessToken: "token-a", sound: true, cryptoDeviceId: "DEVICE")
+        let store = FakeStore(
+            accounts: ["@alice:hs": account], rooms: ["@alice:hs": ["!r:hs": HandoffRoom(name: "Team", direct: false)]])
+        let encrypted: [String: Any] = ["type": "m.room.encrypted", "sender": "@carol:hs", "content": [String: Any]()]
+        let api = FakeAPI(event: encrypted, memberName: "Carol")
+        let decryptor = FakeDecryptor(["type": type, "sender": "@carol:hs", "content": ["m.relates_to": ["rel_type": "m.reference"]]])
+        return await PushContentResolver(store: store, api: api, decryptor: decryptor).resolve(payload())
+    }
+
+    func testADecryptedPositionOrPollVoteIsSilent() async {
+        for type in ["org.matrix.msc3672.beacon", "m.beacon", "org.matrix.msc3381.poll.response", "m.poll.response"] {
+            let resolution = await resolveDecrypted(type)
+            XCTAssertEqual(resolution, .silent, type)
+        }
+    }
+
+    func testADecryptedCallRingStillNotifies() async {
+        let resolution = await resolveDecrypted("org.matrix.msc4075.rtc.notification")
+        guard case .rendered = resolution else { return XCTFail("a ring must notify, got \(resolution)") }
+    }
+
+    func testAnUnencryptedPositionIsSilent() async {
+        let account = HandoffAccount(homeserverUrl: "https://a.example", accessToken: "token-a", sound: true)
+        let api = FakeAPI(event: ["type": "m.beacon", "sender": "@carol:hs", "content": [String: Any]()])
+        let resolution = await PushContentResolver(store: FakeStore(accounts: ["@alice:hs": account]), api: api)
+            .resolve(payload())
+        XCTAssertEqual(resolution, .silent)
+    }
+
+    func testAnEncryptedEventTheDeviceCanReadShowsItsText() async {
+        let decryptor = FakeDecryptor(message(body: "see you at 8"))
+        var api: FakeAPI?
+
+        let shown = await resolveEncrypted(decryptor, pending: roomKey) { api = $0 }
+
+        XCTAssertEqual(shown, RenderedNotification(title: "Team", subtitle: "Carol", body: "see you at 8"))
+        XCTAssertEqual(api?.syncs, 0)
+        XCTAssertEqual(decryptor.asked, [["@alice:hs", "DEVICE", "!r:hs", "m.room.encrypted"]])
+    }
+
+    func testTheSenderShownIsTheOuterEventsNotThePayloads() async {
+        let decryptor = FakeDecryptor(message(sender: "@mallory:hs", body: "hi"))
+
+        let shown = await resolveEncrypted(decryptor, memberName: nil)
+
+        XCTAssertEqual(shown, RenderedNotification(title: "Team", subtitle: "@carol:hs", body: "hi"))
+    }
+
+    func testAnEventTheDeviceCannotReadStaysEncryptedMessage() async {
+        let missing = await resolveEncrypted(FakeDecryptor(reading: PushReading(event: nil, missingKey: true)))
+        let unreadable = await resolveEncrypted(FakeDecryptor(reading: PushReading(event: "not JSON")))
+        let without = await resolveEncrypted(nil)
+
+        XCTAssertEqual(missing?.body, "Encrypted message")
+        XCTAssertEqual(unreadable?.body, "Encrypted message")
+        XCTAssertEqual(without?.body, "Encrypted message")
+    }
+
+    private let roomKey = PendingToDevice(events: #"[{"type":"m.room.encrypted"}]"#, oneTimeKeyCounts: "{}")
+
+    private func lackingTheKeyOnce() -> FakeDecryptor {
+        let text = String(decoding: try! JSONSerialization.data(withJSONObject: message(body: "late key")), as: UTF8.self)
+        return FakeDecryptor(readings: [PushReading(event: nil, missingKey: true), PushReading(event: text)])
+    }
+
+    func testAMissingKeyIsFetchedFromThePendingToDeviceMessagesOnce() async {
+        let decryptor = lackingTheKeyOnce()
+        var api: FakeAPI?
+
+        let shown = await resolveEncrypted(decryptor, pending: roomKey) { api = $0 }
+
+        XCTAssertEqual(shown?.body, "late key")
+        XCTAssertEqual(api?.syncs, 1)
+        XCTAssertEqual(decryptor.received, [roomKey])
+        XCTAssertEqual(decryptor.asked.count, 2)
+    }
+
+    func testAKeyThatDidNotComeLeavesEncryptedMessageWithoutASecondRead() async {
+        let nothingPending = PendingToDevice(events: "[]", oneTimeKeyCounts: "{}")
+        let cases: [(PendingToDevice?, Bool)] = [(nil, true), (nothingPending, true), (roomKey, false)]
+        for (pending, takes) in cases {
+            let decryptor = lackingTheKeyOnce()
+            decryptor.takes = takes
+
+            let shown = await resolveEncrypted(decryptor, pending: pending)
+
+            XCTAssertEqual(shown?.body, "Encrypted message")
+            XCTAssertEqual(decryptor.asked.count, 1)
+            XCTAssertEqual(decryptor.received, pending == roomKey ? [roomKey] : [])
+        }
+    }
+
+    func testNoSyncForAnEventThatFailedForAnotherReasonOrWithTooLittleTimeLeft() async {
+        var unreadable: FakeAPI?
+        _ = await resolveEncrypted(FakeDecryptor(reading: PushReading(event: nil)), pending: roomKey) { unreadable = $0 }
+        XCTAssertEqual(unreadable?.syncs, 0)
+
+        var late: FakeAPI?
+        let decryptor = lackingTheKeyOnce()
+        let shown = await resolveEncrypted(
+            decryptor, pending: roomKey, budget: PushContentResolver.catchUpFloor - 1
+        ) { late = $0 }
+        XCTAssertEqual(shown?.body, "Encrypted message")
+        XCTAssertEqual(late?.syncs, 0)
+        XCTAssertTrue(decryptor.received.isEmpty)
+    }
+
+    func testAnAccountWithoutACryptoDeviceIsNotDecrypted() async {
+        let decryptor = FakeDecryptor(message())
+
+        let shown = await resolveEncrypted(decryptor, onNative: false)
+
+        XCTAssertEqual(shown?.body, "Encrypted message")
+        XCTAssertTrue(decryptor.asked.isEmpty)
+    }
+
+    func testAlwaysHideDecryptsNothing() async {
+        let decryptor = FakeDecryptor(message())
+
+        var api: FakeAPI?
+
+        _ = await resolveEncrypted(decryptor, mode: .alwaysHide, pending: roomKey) { api = $0 }
+
+        XCTAssertTrue(decryptor.asked.isEmpty)
+        XCTAssertEqual(api?.syncs, 0)
+    }
+
+    func testClearTextInAnEncryptedRoomIsStillHidden() async {
+        let decryptor = FakeDecryptor(message())
+
+        let shown = await resolveEncrypted(decryptor, event: message())
+
+        XCTAssertEqual(shown?.body, "New message")
+        XCTAssertTrue(decryptor.asked.isEmpty)
     }
 
     func testUsesTheTaggedAccountsCredentialsAndSound() async {
@@ -574,6 +779,20 @@ final class PushRenderTests: XCTestCase {
         XCTAssertEqual(render.fallback.body, "Open Trinity to read this message")
         XCTAssertEqual(resolved.body, "hello")
         XCTAssertEqual(tokens.calls, 1)
+    }
+
+    func testResolvesAnEncryptedEventThroughItsDecryptor() async throws {
+        let onNative = HandoffAccount(
+            homeserverUrl: "https://b.example", accessToken: "token-b", sound: false, cryptoDeviceId: "DEVICE")
+        let store = FakeStore(accounts: ["@bob:hs": onNative], rooms: ["@bob:hs": ["!r:hs": HandoffRoom(name: "Team", direct: false)]])
+        let api = FakeAPI(event: ["type": "m.room.encrypted", "sender": "@carol:hs", "content": [String: Any]()], memberName: "Carol")
+        let decryptor = FakeDecryptor(["type": "m.room.message", "content": ["msgtype": "m.text", "body": "hello"]])
+
+        let render = try XCTUnwrap(PushRender(userInfo: userInfo(), store: store, api: api, decryptor: decryptor))
+        let resolved = await render.resolve()
+
+        XCTAssertEqual(render.fallback.body, "New message")
+        XCTAssertEqual(resolved.body, "hello")
     }
 
     func testLeavesOtherPushesAndUnknownAccountsToTheGatewaysAlert() {

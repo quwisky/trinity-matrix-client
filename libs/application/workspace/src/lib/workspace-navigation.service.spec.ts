@@ -1,4 +1,5 @@
 import { signal, type WritableSignal } from '@angular/core';
+import { liveConsumers } from '@trinity/testing';
 import { TestBed } from '@angular/core/testing';
 import { convertToParamMap, type ParamMap } from '@angular/router';
 import {
@@ -569,12 +570,15 @@ describe('WorkspaceNavigationService', () => {
     const attentive = signal(false);
     const h = harness({ routeAccountId: ALICE, routeRoomId: ROOM, attentive });
     await vi.waitFor(() => expect(h.conversations.focus).toHaveBeenCalled());
+    TestBed.tick();
 
     h.paramMap.next(convertToParamMap({}));
     h.queryParamMap.next(convertToParamMap({ account: ALICE }));
     await vi.waitFor(() =>
       expect(h.service.view()).toMatchObject({ roomId: null }),
     );
+    // The cancelled wait stops watching instead of living as long as the root service.
+    expect(liveConsumers(attentive)).toBe(0);
     attentive.set(true);
     TestBed.tick();
 
@@ -1665,6 +1669,31 @@ describe('WorkspaceNavigationService', () => {
         accountId: BOB,
         scope: { kind: 'space', spaceId },
       });
+    });
+
+    it('never creates the direct Conversation as an Account that became active underneath', async () => {
+      const dm = '!dm:example.org';
+      const h = harness({
+        routeAccountId: ALICE,
+        rooms: { [ALICE]: [ROOM, dm], [BOB]: [ROOM] },
+      });
+      const createdAs: (string | null)[] = [];
+      h.rooms.createDirectMessage.mockImplementation(() => {
+        createdAs.push(h.activeAccountId());
+        return of(dm);
+      });
+      // A notification click switched the client; the shown Account has not followed yet.
+      h.activeAccountId.set(BOB);
+
+      await firstValueFrom(
+        h.service.navigate({
+          kind: 'person',
+          accountId: ALICE,
+          userId: '@person:example.org',
+        }),
+      );
+
+      expect(createdAs).not.toContain(BOB);
     });
 
     it('prepares an exact Account before creating and opening a direct Conversation', async () => {

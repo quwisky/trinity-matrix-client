@@ -107,6 +107,115 @@ describe('isPresentableSystemEvent', () => {
   });
 });
 
+describe('call ring events', () => {
+  const ring = (init: Partial<EventInit> = {}): MatrixEvent =>
+    stateEvent({
+      type: 'org.matrix.msc4075.rtc.notification',
+      state: false,
+      sender: '@alice:hs',
+      content: { notification_type: 'ring', 'm.call.intent': 'video' },
+      ...init,
+    });
+
+  it('is presentable when decrypted and not redacted, whatever its notification type', () => {
+    expect(isPresentableSystemEvent(ring())).toBe(true);
+    expect(
+      isPresentableSystemEvent(
+        ring({
+          type: 'm.rtc.notification',
+          content: { notification_type: 'notification' },
+        }),
+      ),
+    ).toBe(true);
+    expect(isPresentableSystemEvent(ring({ redacted: true }))).toBe(false);
+    expect(isPresentableSystemEvent(ring({ type: 'm.room.encrypted' }))).toBe(
+      false,
+    );
+  });
+
+  it('normalizes to a call-started change with the intent', () => {
+    const view = (event: MatrixEvent) =>
+      normalizeTimelineEvent(client, room, event, null, false);
+    expect(view(ring())).toMatchObject({
+      type: 'system',
+      change: { kind: 'call-started', actorName: 'Alice', video: true },
+    });
+    expect(view(ring({ content: { 'm.call.intent': 'audio' } }))).toMatchObject(
+      { change: { video: false } },
+    );
+    expect(view(ring({ content: {} }))).toMatchObject({
+      change: { video: null },
+    });
+  });
+
+  it('words the line by intent, in the call category', () => {
+    const present = (content: Record<string, unknown>) =>
+      presentNormalizedTimelineEvent(
+        normalizeTimelineEvent(client, room, ring({ content }), null, false)!,
+      );
+    expect(present({ 'm.call.intent': 'video' })).toMatchObject({
+      body: 'Alice started a video call',
+      systemCategory: 'call',
+    });
+    expect(present({ 'm.call.intent': 'audio' })?.body).toBe(
+      'Alice started a voice call',
+    );
+    expect(present({})?.body).toBe('Alice started a call');
+  });
+});
+
+describe('legacy call events', () => {
+  const legacy = (type: string, content: Record<string, unknown> = {}) =>
+    stateEvent({ type, state: false, sender: '@alice:hs', content });
+  const line = (event: MatrixEvent) =>
+    presentNormalizedTimelineEvent(
+      normalizeTimelineEvent(client, room, event, null, false)!,
+    );
+
+  it('shows an invite as a started call, video by its offer', () => {
+    const offer = (sdp: string) => legacy('m.call.invite', { offer: { sdp } });
+    expect(line(offer('v=0\nm=audio 9\nm=video 9'))).toMatchObject({
+      body: 'Alice started a video call',
+      systemCategory: 'call',
+    });
+    expect(line(offer('v=0\nm=audio 9'))?.body).toBe(
+      'Alice started a voice call',
+    );
+  });
+
+  it.each([
+    ['m.call.hangup', { reason: 'invite_timeout' }, 'Missed call'],
+    ['m.call.hangup', { reason: 'user_busy' }, 'Call declined'],
+    ['m.call.reject', {}, 'Call declined'],
+    ['m.call.hangup', { reason: 'user_hangup' }, 'Call ended'],
+    ['m.call.hangup', {}, 'Call ended'],
+  ])('words %s %j as %s', (type, content, body) => {
+    expect(line(legacy(type, content))).toMatchObject({
+      body,
+      systemCategory: 'call',
+    });
+  });
+
+  it.each(['answer', 'candidates', 'select_answer', 'negotiate'])(
+    'hides m.call.%s',
+    (kind) => {
+      expect(isPresentableSystemEvent(legacy(`m.call.${kind}`))).toBe(false);
+    },
+  );
+
+  it('is presentable only when decrypted and not redacted', () => {
+    for (const type of ['m.call.invite', 'm.call.hangup', 'm.call.reject']) {
+      expect(isPresentableSystemEvent(legacy(type))).toBe(true);
+      expect(
+        isPresentableSystemEvent(
+          stateEvent({ ...{ type }, state: false, redacted: true }),
+        ),
+      ).toBe(false);
+    }
+    expect(isPresentableSystemEvent(legacy('m.room.encrypted'))).toBe(false);
+  });
+});
+
 describe('describeTimelineEvent — membership', () => {
   it('joins, invites, knocks', () => {
     expect(membership('join')).toBe('Bob joined the room');

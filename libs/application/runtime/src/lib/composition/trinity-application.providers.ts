@@ -9,7 +9,6 @@ import {
   type Signal,
 } from '@angular/core';
 import {
-  PreloadAllModules,
   provideRouter,
   withDisabledInitialNavigation,
   withPreloading,
@@ -64,7 +63,8 @@ import {
 } from '../application-dialog-loaders';
 import { applicationCapabilityProviders } from './application-capability.providers';
 import { appLockProviders } from './app-lock.providers';
-import { trinityDiagnosticProviders } from './diagnostic-log.providers';
+import { trinityBugReportProviders } from './bug-report.providers';
+import { PreloadAfterFirstNavigation } from './preload-after-first-navigation.strategy';
 import { AccountDeletionLauncherAdapter } from './account-deletion-launcher.adapter';
 import { AccountRemovalLauncherAdapter } from './account-removal-launcher.adapter';
 import { AccountSwitchLauncherAdapter } from './account-switch-launcher.adapter';
@@ -120,10 +120,8 @@ export function provideTrinityApplication(
   options: TrinityApplicationProviderOptions,
 ): EnvironmentProviders {
   return makeEnvironmentProviders([
-    // SDK logging first: it attaches the diagnostic sink, which the diagnostic log can then
-    // detach again once it reads a stored "off".
     provideMatrixSdkLogging(options.matrixSdkLogLevel),
-    ...trinityDiagnosticProviders({
+    ...trinityBugReportProviders({
       issueRepositoryUrl: options.issueRepositoryUrl,
     }),
     provideZonelessChangeDetection(),
@@ -138,7 +136,7 @@ export function provideTrinityApplication(
     provideRouter(
       options.routes,
       withDisabledInitialNavigation(),
-      withPreloading(PreloadAllModules),
+      withPreloading(PreloadAfterFirstNavigation),
       withRouterConfig({ canceledNavigationResolution: 'computed' }),
     ),
     TrinityApplicationRuntimeAdapter,
@@ -194,7 +192,15 @@ export function provideTrinityApplication(
       provide: REPORT_BUG_DIALOG_COMPONENT,
       useValue: options.dialogLoaders.reportBug,
     },
-    { provide: BUG_REPORT_LAUNCHER, useExisting: ReportBugLauncherAdapter },
+    // Without a repository Report a bug has nothing to do, so every entry point hides.
+    ...(options.issueRepositoryUrl === null
+      ? []
+      : [
+          {
+            provide: BUG_REPORT_LAUNCHER,
+            useExisting: ReportBugLauncherAdapter,
+          },
+        ]),
     {
       provide: ADD_TO_IMAGE_PACK_DIALOG,
       useValue: options.dialogLoaders.addToImagePack,

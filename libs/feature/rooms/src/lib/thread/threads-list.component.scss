@@ -1,109 +1,59 @@
 @use '../styles/mixins' as *;
 
 @layer components {
-  // The scrollable list matches the chat surface.
-  .threads {
-    padding: 8px;
-    background: var(--trinity-chat);
+  .threads__section {
+    @include panel-section-label;
+
+    &:first-child {
+      padding-top: var(--trinity-space-3);
+    }
   }
 
   .thread-item {
-    width: 100%;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 10px 12px;
-    border: none;
-    border-radius: var(--trinity-radius);
-    background: none;
-    color: var(--trinity-text);
-    text-align: left;
-    cursor: pointer;
+    @include panel-row;
 
-    @media (hover: hover) {
-      &:hover {
-        background: var(--trinity-hover);
-      }
-    }
-
-    &:focus-visible {
-      outline: 2px solid var(--trinity-accent);
-      outline-offset: -2px;
-    }
-
-    // Unread threads read brighter (Discord-style), like the channel list.
-    &--unread .thread-item__root {
-      color: var(--trinity-text-bright);
-      font-weight: 600;
-    }
-  }
-
-  .thread-item__avatars {
-    flex: 0 0 auto;
-    display: flex;
-    align-items: center;
-  }
-
-  // Overlap the avatar cluster into a compact stack.
-  .thread-item__avatar:not(:first-child) {
-    margin-left: -8px;
-  }
-
-  .thread-item__more {
-    margin-left: 4px;
-    color: var(--trinity-text-muted);
-    font-size: 12px;
-    font-weight: 600;
+    align-items: flex-start;
   }
 
   .thread-item__body {
-    flex: 1;
-    min-width: 0;
+    @include panel-row-body;
   }
 
   .thread-item__head {
     display: flex;
-    align-items: baseline;
-    gap: 8px;
+    align-items: center;
+    gap: var(--trinity-space-3);
+    min-width: 0;
   }
 
   .thread-item__root {
-    @include ellipsis;
+    @include panel-row-name;
 
-    flex: 1;
     min-width: 0;
-    color: var(--trinity-text);
   }
 
-  .thread-item__time {
-    flex: 0 0 auto;
-    color: var(--trinity-text-muted);
-    font-size: 12px;
+  .thread-item__badge {
+    flex: none;
   }
 
   .thread-item__meta {
-    display: flex;
-    align-items: baseline;
-    gap: 6px;
-    margin-top: 2px;
-    font-size: 13px;
-    color: var(--trinity-text-muted);
+    @include panel-row-meta;
   }
 
-  .thread-item__count {
-    flex: 0 0 auto;
-    color: var(--trinity-link);
-    font-weight: 500;
+  // 20px avatars overlapping by 6px, each ringed in the panel colour.
+  .thread-item__stack {
+    display: inline-flex;
+    flex: none;
+    margin-top: var(--trinity-space-1);
   }
 
-  .thread-item__last {
-    @include ellipsis;
+  .thread-item__participant {
+    border-radius: var(--trinity-shape-person-radius);
+    box-shadow: 0 0 0 2px
+      var(--side-panel-surface, var(--trinity-surface-sidebar));
 
-    flex: 1;
-    min-width: 0;
-  }
-
-  .thread-item__last-author {
-    color: var(--trinity-text);
+    &:not(:first-child) {
+      margin-inline-start: calc(-1 * var(--trinity-panel-avatar-overlap));
+    }
   }
 }

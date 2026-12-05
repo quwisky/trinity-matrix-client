@@ -25,6 +25,7 @@
       "@trinity/util/ui": ["./libs/util/ui/src/index.ts"],
       "@trinity/testing": ["./libs/testing/src/index.ts"],
       "@trinity/platform-native": ["./libs/platform-native/src/index.ts"],
+      "@trinity/crypto-backend": ["./libs/native/crypto-backend/src/index.ts"],
       "@trinity/capacitor-push": ["./libs/native/capacitor-push/src/index.ts"],
       "@trinity/capacitor-app-lock": [
         "./libs/native/capacitor-app-lock/src/index.ts"
@@ -41,9 +42,6 @@
       "@trinity/data-access/auth": ["./libs/data-access/auth/src/index.ts"],
       "@trinity/data-access/app-lock": [
         "./libs/data-access/app-lock/src/index.ts"
-      ],
-      "@trinity/data-access/diagnostic-log": [
-        "./libs/data-access/diagnostic-log/src/index.ts"
       ],
       "@trinity/data-access/notifications": [
         "./libs/data-access/notifications/src/index.ts"
@@ -88,6 +86,7 @@
       "@trinity/helm/card": ["./libs/spartan/card/src/index.ts"],
       "@trinity/helm/select": ["./libs/spartan/select/src/index.ts"],
       "@trinity/components/overlay": ["./libs/components/overlay/src/index.ts"],
+      "@trinity/data-access/calls": ["./libs/data-access/calls/src/index.ts"],
       "@trinity/data-access/widgets": [
         "./libs/data-access/widgets/src/index.ts"
       ],

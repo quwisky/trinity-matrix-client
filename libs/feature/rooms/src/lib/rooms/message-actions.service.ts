@@ -1,28 +1,26 @@
 import { DestroyRef, Injectable, inject, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { type WorkspaceRoomNavigationOrigin } from '@trinity/application/workspace';
 import { RoomLibraryService } from '@trinity/data-access/room-library';
 import { TrnSurfaceService } from '@trinity/components/overlay';
 import {
   type ConversationHandle,
-  conversationDraftKey,
   type ConversationMessageOutcome,
   ConversationRuntime,
   TimelineActionsService,
 } from '@trinity/data-access/timeline';
-import { DraftStoreService } from '@trinity/platform-native';
 import { type Mention } from '@trinity/util/matrix';
 import { latestGuard } from '@trinity/util/ui';
 import type { ImagePackImage } from '@trinity/data-access/media';
 import {
+  EMPTY,
   Observable,
   catchError,
-  defaultIfEmpty,
-  finalize,
   filter,
   switchMap,
-  tap,
+  takeUntil,
   throwError,
+  type MonoTypeOperatorFunction,
 } from 'rxjs';
 import { JumpToDateService } from '../jump-to-date/jump-to-date.service';
 import { type MatrixLinkClick } from '../matrix-link/matrix-link.directive';
@@ -44,12 +42,6 @@ import {
   type BatchProgress,
 } from '../shared/send-media-batch';
 
-/** What a rejected send put back for its failed row: the text, and the reply it was aimed at. */
-interface Restored {
-  readonly text: string;
-  readonly replyTo: string | null;
-}
-
 /**
  * Everything done to or from a message: sending, editing, deleting, reacting, replying,
  * polls, attachments, threads, pins, in-room search, and following a matrix.to link.
@@ -64,7 +56,6 @@ export class MessageActionsService {
   private readonly routing = inject(AccountRoutingService);
   private readonly memberActions = inject(MemberActionsService);
   private readonly status = inject(ShellStatusService);
-  private readonly drafts = inject(DraftStoreService);
   private readonly rooms = inject(RoomLibraryService);
   private readonly jumpToDateSvc = inject(JumpToDateService);
   private readonly conversations = inject(ConversationRuntime);
@@ -74,6 +65,7 @@ export class MessageActionsService {
   private readonly timelineActions = inject(TimelineActionsService);
   private readonly dialog = inject(TrnSurfaceService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly activeRoomId$ = toObservable(this.store.activeRoomId);
 
   /**
    * Which file of how many is uploading, and how far along, or null when idle.
@@ -85,10 +77,12 @@ export class MessageActionsService {
 
   /** Identity allocator and current owner for the progress signal shared by rooms. */
   private readonly uploads = latestGuard();
-  private readonly restored = new WeakMap<
-    ConversationHandle,
-    Map<string, Restored>
-  >();
+
+  /**
+   * The conversation of the batch whose outcomes are being reported. The composer sends that
+   * batch's caption synchronously from `onOutcomes`, before it has rendered a room change.
+   */
+  private settlingBatch: ConversationHandle | null = null;
 
   /**
    * Route a `matrix.to` permalink clicked in a message, in-app. A user shows a profile
@@ -218,7 +212,7 @@ export class MessageActionsService {
     // list has no row to scroll to. Already-loaded events resolve synchronously.
     this.timeline
       .loadEvent(eventId)
-      .pipe(takeUntilDestroyed(this.destroyRef))
+      .pipe(this.untilRoomChanges(), takeUntilDestroyed(this.destroyRef))
       .subscribe((loaded) => {
         if (loaded) {
           this.roomSurfaces.transition({ kind: 'reveal-message', eventId });
@@ -226,6 +220,20 @@ export class MessageActionsService {
           void this.status.showError('Could not load that message.');
         }
       });
+  }
+
+  /** Open the thread a search result replied in, at that reply. */
+  onSearchHitInThread(hit: { rootEventId: string; eventId: string }): void {
+    this.roomSurfaces.transition({
+      kind: 'open-thread',
+      rootEventId: hit.rootEventId,
+      revealEventId: hit.eventId,
+    });
+  }
+
+  /** Open the room an all-rooms search result came from, at that message. */
+  onSearchHitElsewhere(hit: { roomId: string; eventId: string }): void {
+    this.routing.openLinkedRoom(hit.roomId, hit.eventId, 'global-search');
   }
 
   /** Pin or unpin a message from its overflow menu, resolving which by current state. */
@@ -269,29 +277,14 @@ export class MessageActionsService {
   }
 
   onSend({ body, mentions }: { body: string; mentions: Mention[] }): void {
-    // The runtime clears durable intent only after the SDK accepts the event and exposes
-    // its authoritative local echo. Rejections and cancellation restore it for retry.
-    const handle = this.conversations.focused();
+    // The text leaves the draft with the send. A failed message keeps it in its own row, with
+    // Retry; a send that left no echo puts it back in the draft.
     this.compose.setDraft(body);
     const editing = this.compose.intent().kind === 'edit';
-    // Failures that predate this send, so a rejection that left no echo pairs with none of them.
-    const failedBefore = new Set(
-      handle?.timeline
-        .messages()
-        .filter((m) => m.status === 'failed')
-        .map((m) => m.id),
-    );
     this.compose
       .submit(mentions)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((outcome) => {
-        if (
-          !editing &&
-          outcome.kind === 'rejected' &&
-          outcome.failure === 'send-rejected'
-        ) {
-          this.rememberRestoredText(handle, body, failedBefore);
-        }
         // A failed message keeps its echo to retry from; a failed edit's echo is gone. A second
         // Enter while one is pending, or an empty draft, tried nothing.
         if (
@@ -306,31 +299,33 @@ export class MessageActionsService {
   }
 
   /**
-   * A rejected send restores its text to the box and leaves a failed echo. Pair the two, so Retry
-   * can tell the restored text from anything typed since, whatever the echo's body became
-   * (`/me`, markdown, trimming).
+   * A batch caption: its own message, not the edit, reply or draft in the box by now. It goes
+   * to the conversation its files went to. Once that one is no longer focused, its compose
+   * keeps the text as its draft, which needs no toast.
    */
-  private rememberRestoredText(
-    handle: ConversationHandle | null,
-    body: string,
-    failedBefore: ReadonlySet<string>,
-  ): void {
-    // The runtime leaves text typed during the send alone; that is not the restored text.
-    if (!handle || handle.compose.draft() !== body) return;
-    const known = this.restored.get(handle) ?? new Map<string, Restored>();
-    const echo = handle.timeline
-      .messages()
-      .filter(
-        (m) => m.isOwn && m.status === 'failed' && !failedBefore.has(m.id),
-      )
-      .at(-1);
-    if (!echo) return;
-    const intent = handle.compose.intent();
-    known.set(echo.id, {
-      text: body,
-      replyTo: intent.kind === 'reply' ? intent.eventId : null,
-    });
-    this.restored.set(handle, known);
+  onSendCaption({
+    body,
+    mentions,
+  }: {
+    body: string;
+    mentions: Mention[];
+  }): void {
+    const failed = (): void =>
+      void this.status.showError('Could not send the caption.');
+    (this.settlingBatch?.compose ?? this.compose)
+      .sendMessage(body, mentions)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (outcome) => {
+          if (
+            outcome.kind === 'rejected' &&
+            outcome.failure === 'send-rejected'
+          ) {
+            failed();
+          }
+        },
+        error: failed,
+      });
   }
 
   onSendSticker(sticker: ImagePackImage): void {
@@ -424,7 +419,12 @@ export class MessageActionsService {
       // is unsubscribe — and this service belongs to the page the composer lives in, so
       // there is no composer left to strand when that happens.
       .subscribe((outcomes) => {
-        onOutcomes(outcomes);
+        this.settlingBatch = pinnedConversation;
+        try {
+          onOutcomes(outcomes);
+        } finally {
+          this.settlingBatch = null;
+        }
         const failed = outcomes.filter((outcome) => outcome.failed).length;
         if (!failed) {
           return;
@@ -438,8 +438,6 @@ export class MessageActionsService {
   // Delete/react have no visible local echo, so a failure would otherwise be
   // silent — surface it as a toast.
   onDelete(messageId: string): void {
-    const handle = this.conversations.focused();
-    if (handle) this.restored.get(handle)?.delete(messageId);
     this.runMessageAction(
       this.messageCommands.redact(messageId),
       'Could not delete the message.',
@@ -453,66 +451,31 @@ export class MessageActionsService {
     );
   }
 
+  /** Resend a failed message by its id. Its text lives in its row, never in the draft. */
   onRetry(messageId: string): void {
-    // The runtime's `compose` follows the focused room, which can change before a slow retry
-    // settles; the handle pinned here is the failed message's own account and room.
-    const handle = this.conversations.focused();
-    const records = handle && this.restored.get(handle);
-    const restored = records?.get(messageId);
-    const compose = handle?.compose;
-    // The restored text sits in the box beside the row's Retry; once the retry goes out, leaving
-    // it there lets Send post it twice. Edited text is the person's and stays.
-    const draftKey = handle && conversationDraftKey(handle.key);
-    let cleared = false;
-    if (
-      handle &&
-      compose &&
-      restored &&
-      draftKey &&
-      compose.intent().kind !== 'edit' &&
-      compose.draft() === restored.text
-    ) {
-      // A reload drops the failed row, and with it the only other copy of the text, so the saved
-      // drafts keep it (as for a message waiting offline) while this retry is in flight.
-      this.drafts.holdWaiting(draftKey, messageId, restored.text);
-      compose.setDraft('');
-      if (compose.intent().kind === 'reply') compose.cancelIntent();
-      cleared = true;
-    }
-    const undo = () => {
-      if (!cleared || !handle || !compose || !restored) return;
-      // Text typed meanwhile is the person's; the reply goes back only with the text it belongs to.
-      if (compose.draft() !== '') return;
-      compose.setDraft(restored.text);
-      if (restored.replyTo && compose.intent().kind === 'message') {
-        handle.messages.beginReply(restored.replyTo);
-      }
-    };
     this.runMessageAction(
-      this.messageCommands.retry(messageId).pipe(
-        // A retry that ends without an answer sent nothing we know of: treat it as refused, so
-        // the box is never left silently cleared.
-        defaultIfEmpty<ConversationMessageOutcome, null>(null),
-        tap((outcome) => {
-          if (outcome?.kind === 'applied') records?.delete(messageId);
-          else undo();
-        }),
-        filter((outcome): outcome is ConversationMessageOutcome => !!outcome),
-        catchError((error: unknown) => {
-          undo();
-          return throwError(() => error);
-        }),
-        // The hold lasts while this one retry is in flight, and ends with it however it ends,
-        // the page going away included (the resend still goes out). Only the tap that took it
-        // lets it go.
-        finalize(() => {
-          if (cleared && draftKey) {
-            this.drafts.releaseWaiting(draftKey, messageId);
-          }
-        }),
-      ),
+      this.messageCommands.retry(messageId),
       'Could not retry the message.',
     );
+  }
+
+  /** Put a failed message back into the composer, to change it and send it again. */
+  onEditUnsent(messageId: string): void {
+    const failed = 'Could not move the message back to the composer.';
+    this.messageCommands
+      .toComposer(messageId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (outcome) => {
+          if (outcome.kind !== 'rejected') return;
+          this.status.showError(
+            outcome.failure === 'edit-in-progress'
+              ? 'Finish or cancel your edit first.'
+              : failed,
+          );
+        },
+        error: () => this.status.showError(failed),
+      });
   }
 
   onCancel(messageId: string): void {
@@ -573,6 +536,7 @@ export class MessageActionsService {
       .pipe(
         filter((at): at is number => at !== null),
         switchMap((at) => this.timeline.jumpToDate(at)),
+        this.untilRoomChanges(),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
@@ -588,6 +552,24 @@ export class MessageActionsService {
         },
         error: () => void this.status.showError('Could not jump to that date.'),
       });
+  }
+
+  /**
+   * End a jump when the person leaves its room: its outcome would be shown in the room
+   * they moved to, and unsubscribing stops its paging. The room is also read on each
+   * outcome, since `activeRoomId$` only emits on the next effect run.
+   */
+  private untilRoomChanges<T>(): MonoTypeOperatorFunction<T> {
+    const roomId = this.store.activeRoomId();
+    const stillThere = () => this.store.activeRoomId() === roomId;
+    return (source) =>
+      source.pipe(
+        filter(stillThere),
+        catchError((err: unknown) =>
+          stillThere() ? throwError(() => err) : EMPTY,
+        ),
+        takeUntil(this.activeRoomId$.pipe(filter((id) => id !== roomId))),
+      );
   }
 }
 

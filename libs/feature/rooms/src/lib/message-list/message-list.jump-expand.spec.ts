@@ -25,6 +25,8 @@ import {
   ConversationMessagesStub,
 } from '../testing/conversation-timeline.stub';
 import { MessageListComponent } from './message-list.component';
+import { provideRoomMessageListCommands } from './message-list-commands';
+import { compileMessageListBeforeTests } from '../testing/test-bed';
 
 function msg(id: string, ts: number): MessageView {
   return {
@@ -56,6 +58,8 @@ const many = (n: number): MessageView[] =>
   Array.from({ length: n }, (_, i) => msg(`$${i}`, 1000 + i * 10_000));
 
 describe('MessageListComponent — jump targets start expanded', () => {
+  compileMessageListBeforeTests();
+
   const scrollIntoViewOwn = Object.getOwnPropertyDescriptor(
     Element.prototype,
     'scrollIntoView',
@@ -67,6 +71,9 @@ describe('MessageListComponent — jump targets start expanded', () => {
     const compose = new ConversationComposeStub();
     TestBed.overrideProvider(ConversationRuntime, {
       useValue: { compose, messages: new ConversationMessagesStub(compose) },
+    });
+    TestBed.configureTestingModule({
+      providers: [provideRoomMessageListCommands()],
     });
     // As in message-list.component.spec.ts: no real frames, no scroll writes.
     vi.stubGlobal('requestAnimationFrame', () => 0);

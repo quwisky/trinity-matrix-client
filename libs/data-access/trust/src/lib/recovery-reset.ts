@@ -13,6 +13,14 @@ import {
 } from '@trinity/util/matrix';
 
 /**
+ * Asks for the Account's password. `closeOnSwitch` is true only for the pre-auth prompt,
+ * the one that can stop for free once another Account is on screen.
+ */
+export type ResetPasswordPrompt = (
+  closeOnSwitch: boolean,
+) => Promise<string | null>;
+
+/**
  * How long any one of the reset's single homeserver round-trips may wait — an
  * account-data write, or the dehydrated-device delete.
  */
@@ -47,12 +55,28 @@ const RESTORE_TIMEOUT_MS = 20_000;
 const PARTIAL_RESET_MESSAGE =
   'The homeserver stopped responding while the reset was being finished, so it may have completed only partly. Check Settings → Security to see whether recovery is set up before starting another reset.';
 
-/** The irreversible tail started, so callers must offer inspection rather than blind retry. */
+/** Said instead when the tail had already minted the new key, which the user must save. */
+const PARTIAL_RESET_WITH_KEY_MESSAGE =
+  'Your identity was reset, but the homeserver stopped responding before recovery was fully set up. Save this recovery key now, because your account may already use it. Then check Settings → Security to see whether recovery is set up before starting another reset.';
+
+/**
+ * The irreversible tail started, so callers must offer inspection rather than blind retry.
+ * Carries the new recovery key when one was minted: the account may already use it.
+ */
 export class PartialRecoveryResetError extends Error {
   override readonly name = 'PartialRecoveryResetError';
 
+  constructor(readonly recoveryKey: string | null = null) {
+    super(recoveryKey ? PARTIAL_RESET_WITH_KEY_MESSAGE : PARTIAL_RESET_MESSAGE);
+  }
+}
+
+/** Another Account came on screen before the reset touched anything, so it did not start. */
+export class ResetWithdrawnError extends Error {
+  override readonly name = 'ResetWithdrawnError';
+
   constructor() {
-    super(PARTIAL_RESET_MESSAGE);
+    super('Nothing was reset: you switched account while this was open.');
   }
 }
 
@@ -60,7 +84,7 @@ export class PartialRecoveryResetError extends Error {
 export const DEFAULT_KEY_EVENT = 'm.secret_storage.default_key';
 
 /** Dehydrated devices (MSC3814) are still unstable-prefixed in Synapse and the SDK. */
-const DEHYDRATED_DEVICE_PREFIX =
+export const DEHYDRATED_DEVICE_PREFIX =
   '/_matrix/client/unstable/org.matrix.msc3814.v1';
 
 /** Everything the reset touches, captured once by the caller. */
@@ -69,6 +93,8 @@ export interface RecoveryResetContext {
   readonly client: TrustMatrixClient;
   readonly storage: ServerSideSecretStorage;
   readonly userId: string;
+  /** Whether this Account is still the one on screen. Read around the pre-auth prompt only. */
+  readonly stillRequested: () => boolean;
   /** Recompute the caller's status signals; must not reject. */
   readonly refreshStatus: () => Promise<void>;
 }
@@ -114,14 +140,14 @@ export interface RecoveryResetContext {
  */
 export async function runRecoveryReset(
   ctx: RecoveryResetContext,
-  promptPassword: PasswordPrompt,
+  promptPassword: ResetPasswordPrompt,
 ): Promise<string> {
   const { crypto, client, storage, userId } = ctx;
 
   // Authenticate BEFORE anything is parked or rotated. Deleting an empty list of devices
   // does nothing itself but is gated by the same password UIA as the key upload below, so
   // this proves the user can answer it, rather than only that the server offers it.
-  const accepted = await preAuthenticate(client, promptPassword, userId);
+  const accepted = await preAuthenticate(ctx, promptPassword);
 
   // Park the 4S pointer. `resetCrossSigning` exports the freshly rotated private keys
   // into the CURRENT 4S key before it uploads anything, but only when `hasKey()`, which
@@ -179,9 +205,11 @@ export async function runRecoveryReset(
   // Past the point of no return: the new identity is published. Failing from here cannot
   // be undone, but it must not also leave the UI describing an account that no longer
   // exists — so the status is recomputed either way.
+  let shownKey: string | null = null;
   try {
     await deleteDehydratedDevice(client);
     const recoveryKey = await crypto.createRecoveryKeyFromPassphrase();
+    shownKey = encodedRecoveryKey(recoveryKey);
     // The biggest, most hang-prone writes of the reset: ~6 echo-waiting account-data writes
     // (`addKey`, `setDefaultKeyId`, three `m.cross_signing.*` stores) plus
     // `deleteAllKeyBackupVersions`. Single requests have the client's 30-second deadline;
@@ -195,13 +223,12 @@ export async function runRecoveryReset(
       new PartialRecoveryResetError(),
     );
     await dropStaleKeyDescription(storage, previousKeyId);
-    return encodedRecoveryKey(recoveryKey);
-  } catch (cause) {
+    return shownKey;
+  } catch {
     // The identity is already published. Every failure from here is necessarily partial,
     // whether it is a timeout, key generation/encoding failure, or an ordinary SDK error.
-    throw cause instanceof PartialRecoveryResetError
-      ? cause
-      : new PartialRecoveryResetError();
+    // A key minted before the failure may already be the account's, so it goes with it.
+    throw new PartialRecoveryResetError(shownKey);
   } finally {
     await ctx.refreshStatus();
   }
@@ -224,20 +251,34 @@ export function encodedRecoveryKey(key: GeneratedSecretStorageKey): string {
  * itself failing (a dropped connection, or a server that gates `/delete_devices` differently
  * from the key upload) and must not become a new way for the reset to fail: the upload's
  * own prompt still asks.
+ *
+ * The only prompt that refuses after an Account switch, before it is shown and again once
+ * it is answered: nothing is touched yet, so stopping is free, and a password typed over
+ * another Account's screen is dropped unsent. The upload's prompt cannot refuse without
+ * abandoning a reset already under way; it names its Account instead.
  */
 async function preAuthenticate(
-  client: TrustMatrixClient,
-  promptPassword: PasswordPrompt,
-  userId: string,
+  ctx: RecoveryResetContext,
+  promptPassword: ResetPasswordPrompt,
 ): Promise<string | null> {
+  const requireRequested = (): void => {
+    if (!ctx.stillRequested()) {
+      throw new ResetWithdrawnError();
+    }
+  };
   try {
     return await completePasswordUia(
-      (auth) => client.deleteMultipleDevices([], auth ?? undefined),
-      promptPassword,
-      userId,
+      (auth) => ctx.client.deleteMultipleDevices([], auth ?? undefined),
+      async () => {
+        requireRequested();
+        const password = await promptPassword(true);
+        requireRequested();
+        return password;
+      },
+      ctx.userId,
     );
   } catch (err) {
-    if (isUiaRefusal(err)) {
+    if (isUiaRefusal(err) || err instanceof ResetWithdrawnError) {
       throw err;
     }
     return null;
@@ -247,12 +288,12 @@ async function preAuthenticate(
 /** A prompt that answers once from `accepted`, then defers to the user. */
 function replayAccepted(
   accepted: string | null,
-  promptPassword: PasswordPrompt,
+  promptPassword: ResetPasswordPrompt,
 ): PasswordPrompt {
   let replay = accepted;
   return async () => {
     if (replay === null) {
-      return promptPassword();
+      return promptPassword(false);
     }
     const password = replay;
     replay = null; // a rejected replay must reach the user, not loop

@@ -1,5 +1,6 @@
+import { signal, type WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { render, screen } from '@trinity/testing';
 import {
   TrustOperationError,
@@ -17,6 +18,8 @@ const KEY = 'THE-RECOVERY-KEY';
 interface SetupOptions {
   /** What the "are you sure you want to leave" guard resolves to. */
   confirmLeave?: boolean;
+  /** The Account the opener named: `account` query param. */
+  account?: string;
 }
 
 async function setup(options: SetupOptions = {}): Promise<{
@@ -24,18 +27,31 @@ async function setup(options: SetupOptions = {}): Promise<{
   crypto: TrustService;
   router: Router;
   confirm: Mock;
+  activeAccountId: WritableSignal<string | null>;
 }> {
   const confirm = vi.fn(() => of(options.confirmLeave ?? true));
+  // Writable so a test can switch account under the open screen.
+  const activeAccountId = signal<string | null>('@me:hs');
   const { fixture } = await render(EncryptionSetupPage, {
     providers: [
-      MockProvider(TrustService),
+      MockProvider(TrustService, {
+        activeAccountId: activeAccountId.asReadonly(),
+      }),
       MockProvider(Router),
+      MockProvider(ActivatedRoute, {
+        snapshot: {
+          queryParamMap: {
+            get: (key: string) =>
+              key === 'account' ? (options.account ?? null) : null,
+          },
+        },
+      } as never),
       MockProvider(TrnAlertService, { confirm$: confirm }),
     ],
   });
   const crypto = TestBed.inject(TrustService);
   const router = TestBed.inject(Router);
-  return { fixture, crypto, router, confirm };
+  return { fixture, crypto, router, confirm, activeAccountId };
 }
 
 /** Get to step 2 — the key is on screen and has not been confirmed saved. */
@@ -71,6 +87,113 @@ function continueButton(): HTMLElement {
 }
 
 describe('EncryptionSetupPage', () => {
+  it('names the account being set up in the password prompt', async () => {
+    const { fixture, crypto } = await setup();
+    const prompt = vi
+      .mocked(TestBed.inject(TrnAlertService).prompt$)
+      .mockReturnValue(of('pw'));
+    vi.mocked(crypto.setUp).mockReturnValue(of(KEY));
+    fixture.componentInstance.setUp();
+
+    await vi.mocked(crypto.setUp).mock.calls[0][0]('@alice:example.org', true);
+
+    expect(prompt.mock.calls[0][0].message).toBe(
+      'Enter the password for @alice:example.org to set up encryption.',
+    );
+  });
+
+  describe('when another account becomes active', () => {
+    const REFUSED =
+      'Nothing was set up: you switched account while this was open.';
+
+    it('closes the password prompt when the page itself goes away, as a switch does on a phone', async () => {
+      const { fixture, crypto } = await setup();
+      const prompt = vi
+        .mocked(TestBed.inject(TrnAlertService).prompt$)
+        .mockReturnValue(new Subject<string | null>());
+      vi.mocked(crypto.setUp).mockReturnValue(of(KEY));
+      fixture.componentInstance.setUp();
+      void vi.mocked(crypto.setUp).mock.calls[0][0]('@me:hs', true);
+      let withdrawn = false;
+      (prompt.mock.calls[0][0].closeWhen as Observable<unknown>).subscribe(
+        () => (withdrawn = true),
+      );
+
+      fixture.destroy();
+
+      expect(withdrawn).toBe(true);
+    });
+
+    it('closes the password prompt', async () => {
+      const { fixture, crypto, activeAccountId } = await setup();
+      const prompt = vi
+        .mocked(TestBed.inject(TrnAlertService).prompt$)
+        .mockReturnValue(new Subject<string | null>());
+      vi.mocked(crypto.setUp).mockReturnValue(of(KEY));
+      fixture.componentInstance.setUp();
+      void vi.mocked(crypto.setUp).mock.calls[0][0]('@me:hs', true);
+      let withdrawn = false;
+      (prompt.mock.calls[0][0].closeWhen as Observable<unknown>).subscribe(
+        () => (withdrawn = true),
+      );
+      fixture.detectChanges();
+      expect(withdrawn).toBe(false);
+
+      activeAccountId.set('@other:hs');
+      fixture.detectChanges();
+
+      expect(withdrawn).toBe(true);
+    });
+
+    it('sets nothing up when Set up is pressed after the switch', async () => {
+      const { fixture, crypto, activeAccountId } = await setup();
+      vi.mocked(crypto.setUp).mockReturnValue(of(KEY));
+
+      activeAccountId.set('@other:hs');
+      fixture.componentInstance.setUp();
+
+      expect(crypto.setUp).not.toHaveBeenCalled();
+      expect(fixture.componentInstance.recoveryKey()).toBeNull();
+      expect(fixture.componentInstance.error()).toBe(REFUSED);
+    });
+
+    it('sets up again once the original account is back on screen', async () => {
+      const { fixture, crypto, activeAccountId } = await setup();
+      vi.mocked(crypto.setUp).mockReturnValue(of(KEY));
+      activeAccountId.set('@other:hs');
+      fixture.componentInstance.setUp();
+
+      activeAccountId.set('@me:hs');
+      fixture.componentInstance.setUp();
+
+      expect(crypto.setUp).toHaveBeenCalledOnce();
+      expect(fixture.componentInstance.error()).toBeNull();
+      expect(fixture.componentInstance.recoveryKey()).toBe(KEY);
+    });
+
+    it('sets nothing up when built after the account that asked left the screen', async () => {
+      const { fixture, crypto } = await setup({ account: '@asked:hs' });
+      vi.mocked(crypto.setUp).mockReturnValue(of(KEY));
+
+      fixture.componentInstance.setUp();
+
+      expect(crypto.setUp).not.toHaveBeenCalled();
+      expect(fixture.componentInstance.error()).toBe(REFUSED);
+    });
+
+    it('keeps naming the account whose recovery key is on screen', async () => {
+      const { fixture, crypto, activeAccountId } = await setup();
+      showKey(fixture, crypto);
+
+      activeAccountId.set('@other:hs');
+      fixture.detectChanges();
+
+      expect(
+        screen.getByTestId('recovery-key-account').textContent?.trim(),
+      ).toBe('This recovery key is for @me:hs.');
+    });
+  });
+
   it('shows the recovery key after setUp succeeds', async () => {
     const { fixture, crypto } = await setup();
     vi.mocked(crypto.setUp).mockReturnValue(of(KEY));
@@ -237,6 +360,123 @@ describe('EncryptionSetupPage', () => {
     expect(fixture.componentInstance.error()).toBe('Setup failed.');
     expect(fixture.nativeElement.textContent).toContain('Setup failed.');
     expect(screen.queryByTestId('setup-security-settings')).toBeNull();
+  });
+
+  describe('when setup fails after minting the recovery key', () => {
+    const partial = () =>
+      new TrustOperationError(
+        'setup',
+        'partial-update',
+        'retry',
+        'Encryption setup didn’t finish. Save this recovery key now.',
+        true,
+        KEY,
+      );
+
+    it('shows the key to save alongside what went wrong', async () => {
+      const { fixture, crypto } = await setup();
+      vi.mocked(crypto.setUp).mockReturnValue(throwError(partial));
+
+      fixture.componentInstance.setUp();
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.textContent).toContain(KEY);
+      expect(screen.getByRole('alert').textContent).toContain(
+        'Save this recovery key now.',
+      );
+    });
+
+    it('offers to finish with the same key', async () => {
+      const { fixture, crypto } = await setup();
+      vi.mocked(crypto.setUp).mockReturnValue(throwError(partial));
+      fixture.componentInstance.setUp();
+      fixture.detectChanges();
+
+      vi.mocked(crypto.setUp).mockReturnValue(of(KEY));
+      screen.getByRole('button', { name: 'Try again' }).click();
+      fixture.detectChanges();
+
+      expect(crypto.setUp).toHaveBeenCalledTimes(2);
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+      expect(fixture.nativeElement.textContent).toContain(KEY);
+    });
+
+    it('keeps Try again when the retry fails for a reason a retry answers', async () => {
+      const { fixture, crypto } = await setup();
+      vi.mocked(crypto.setUp).mockReturnValue(throwError(partial));
+      fixture.componentInstance.setUp();
+      fixture.detectChanges();
+
+      vi.mocked(crypto.setUp).mockReturnValue(
+        throwError(
+          () =>
+            new TrustOperationError(
+              'setup',
+              'server-failure',
+              'retry',
+              'The homeserver could not confirm this account’s encryption identity. Try again.',
+            ),
+        ),
+      );
+      screen.getByRole('button', { name: 'Try again' }).click();
+      fixture.detectChanges();
+
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+      expect(fixture.nativeElement.textContent).toContain(KEY);
+    });
+
+    it('drops the key when the account provably uses another one', async () => {
+      const { fixture, crypto } = await setup();
+      vi.mocked(crypto.setUp).mockReturnValue(throwError(partial));
+      fixture.componentInstance.setUp();
+      fixture.detectChanges();
+
+      vi.mocked(crypto.setUp).mockReturnValue(
+        throwError(
+          () =>
+            new TrustOperationError(
+              'setup',
+              'invalid-secret',
+              'review-security-settings',
+              'This account now has a different recovery key.',
+            ),
+        ),
+      );
+      screen.getByRole('button', { name: 'Try again' }).click();
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.textContent).not.toContain(KEY);
+      expect(screen.getByRole('alert').textContent).toContain(
+        'different recovery key',
+      );
+      expect(screen.getByTestId('setup-security-settings')).toBeTruthy();
+    });
+
+    it('withdraws Try again, but keeps the key, when the retry is refused', async () => {
+      const { fixture, crypto } = await setup();
+      vi.mocked(crypto.setUp).mockReturnValue(throwError(partial));
+      fixture.componentInstance.setUp();
+      fixture.detectChanges();
+
+      vi.mocked(crypto.setUp).mockReturnValue(
+        throwError(
+          () =>
+            new TrustOperationError(
+              'setup',
+              'stale-state',
+              'review-security-settings',
+              'This account already has a recovery key.',
+            ),
+        ),
+      );
+      screen.getByRole('button', { name: 'Try again' }).click();
+      fixture.detectChanges();
+
+      expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+      expect(screen.getByTestId('setup-security-settings')).toBeTruthy();
+      expect(fixture.nativeElement.textContent).toContain(KEY);
+    });
   });
 
   describe('when setup is refused because the identity lives elsewhere', () => {

@@ -6,12 +6,14 @@ import {
   syncStoreIndexedDbName,
 } from '@trinity/util/matrix';
 import { WRAPPING_KEY_DB_NAME } from './crypto-store-wrapping-keys';
-import { DIAGNOSTIC_LOG_DB_NAME } from './diagnostic-log-db-name';
+import { FileSaveService } from './host-media/file-save.service';
+import { RETIRED_DIAGNOSTIC_LOG_DB_NAME } from './retired-diagnostic-log';
 import { MENTION_INDEX_DB_NAME } from './mention-index-db-name';
+import { nativeCryptoHost } from './native-crypto';
 import { firstValueFrom } from 'rxjs';
 import { beginDatabaseDeletion, listDatabaseNames } from './indexed-db-wipe';
 import { SecureStorageService } from './secure-storage.service';
-import type { AccountRecord } from './session-storage.service';
+import { ACCOUNTS_KEY, type AccountRecord } from './session-storage.service';
 
 /** What a wipe managed to do. Reported rather than thrown — see {@link LocalDataWipeService}. */
 export interface WipeReport {
@@ -23,17 +25,6 @@ export interface WipeReport {
   readonly enumerated: boolean;
 }
 
-export interface KeyValueWipeReport {
-  readonly secureStorage: boolean;
-  readonly preferences: boolean;
-  readonly webStorage: boolean;
-}
-
-export interface ServiceWorkerWipeReport {
-  readonly cacheStorage: boolean;
-  readonly registrations: boolean;
-}
-
 export interface IndexedDbWipeAttempt {
   readonly observation: Promise<WipeReport>;
   readonly settlement: Promise<WipeReport>;
@@ -41,8 +32,8 @@ export interface IndexedDbWipeAttempt {
 
 /**
  * Deletes every local storage surface the app writes: IndexedDB (message sync + Rust
- * crypto), Capacitor Preferences, secure storage, raw web storage, and the service worker
- * with its caches.
+ * crypto), Capacitor Preferences, secure storage, raw web storage, the service worker
+ * with its caches, and the attachments saved to disk for the native share sheet.
  *
  * **Nothing here throws.** Each phase reports whether its scopes were cleared, so the
  * reset can finish and still give recovery guidance for residue.
@@ -54,9 +45,11 @@ export interface IndexedDbWipeAttempt {
 export class LocalDataWipeService {
   private readonly secure = inject(SecureStorageService);
   private readonly presence = inject(HostUserPresenceService);
+  private readonly files = inject(FileSaveService);
 
   /**
-   * Delete every IndexedDB database this app could own.
+   * Delete every IndexedDB database this app could own: start deletion and retain queued
+   * requests after their bounded observation.
    *
    * Runs BEFORE any key/value wipe, and the order is load-bearing: `records` is the only
    * source of these names on a browser without `indexedDB.databases()` (Firefox), so
@@ -66,11 +59,6 @@ export class LocalDataWipeService {
    * arrives after the rest are already gone; stopping there would strand the user
    * half-erased.
    */
-  async wipeIndexedDb(records: readonly AccountRecord[]): Promise<WipeReport> {
-    return this.beginIndexedDbWipe(records).observation;
-  }
-
-  /** Start deletion and retain queued requests after their bounded observation. */
   beginIndexedDbWipe(records: readonly AccountRecord[]): IndexedDbWipeAttempt {
     const started = this.startIndexedDbWipe(records);
     return {
@@ -92,9 +80,18 @@ export class LocalDataWipeService {
   }
 
   private async startIndexedDbWipe(records: readonly AccountRecord[]) {
+    // The whole native crypto tree and its Keystore key, reported like a database.
+    const deleted = nativeCryptoHost().then(
+      (host) => host?.wipeAll() ?? ('deleted' as const),
+      () => 'failed' as const,
+    );
+    const native = {
+      name: 'native-crypto',
+      attempt: { observation: deleted, settlement: deleted },
+    };
     const idb = globalThis.indexedDB;
     if (typeof idb === 'undefined') {
-      return { attempts: [], enumerated: false };
+      return { attempts: [native], enumerated: false };
     }
 
     const names = new Set<string>();
@@ -112,8 +109,8 @@ export class LocalDataWipeService {
     // Deleting the web wrapping keys alone already makes any surviving encrypted store
     // unreadable.
     names.add(WRAPPING_KEY_DB_NAME);
-    // The on-device diagnostic log keeps the removed accounts' identifiers until export.
-    names.add(DIAGNOSTIC_LOG_DB_NAME);
+    // The retired diagnostic log's database, if startup could not delete it yet.
+    names.add(RETIRED_DIAGNOSTIC_LOG_DB_NAME);
     // The mention index keeps which messages mentioned each removed account.
     names.add(MENTION_INDEX_DB_NAME);
 
@@ -127,10 +124,13 @@ export class LocalDataWipeService {
     // Deletes run concurrently and none aborts the others, so stopping on `blocked`
     // would stop AFTER the rest are already gone.
     return {
-      attempts: [...names].map((name) => ({
-        name,
-        attempt: beginDatabaseDeletion(idb, name),
-      })),
+      attempts: [
+        native,
+        ...[...names].map((name) => ({
+          name,
+          attempt: beginDatabaseDeletion(idb, name),
+        })),
+      ],
       enumerated: enumerated !== null,
     };
   }
@@ -152,38 +152,12 @@ export class LocalDataWipeService {
   }
 
   /**
-   * Clear Preferences, secure storage and — on web/Electron — raw web storage.
-   *
-   * `Preferences.clear()` rather than a key list, deliberately: the app's keys are not
-   * uniformly namespaced (`trinity.*`, `matrix.*`, `oidc.*`, `sso.*`, `secure.*`, plus
-   * unbounded per-issuer and per-user prefixes), so any enumeration would rot. `clear()`
-   * is scoped to the app's own `CapacitorStorage` group on every backend: prefixed
-   * localStorage keys on web/Electron, the app-private group file on Android, prefixed
-   * `UserDefaults` keys on iOS.
-   */
-  async wipeKeyValueStores(): Promise<KeyValueWipeReport> {
-    // Bulk sweep is not the primary mechanism: the caller removes each account's keys by
-    // name first (covering Electron and web); this reclaims only orphaned native secrets.
-    const secureStorage = await this.wipeSecureStorage();
-    // Guarded like every other step: a rejection here would reject the whole reset, whose
-    // subscriber has no error path, leaving a disabled button with the data already gone.
-    const preferences = await this.wipePreferences();
-
-    // Every platform, not just web: the OIDC callback re-seed writes `sessionStorage` on
-    // NATIVE too, and skipping it would leave a PKCE `code_verifier` behind, the one
-    // secret in this surface. On web it also catches keys outside `CapacitorStorage`.
-    const webStorage = await this.wipeWebStorage();
-    return {
-      secureStorage,
-      preferences,
-      webStorage,
-    };
-  }
-
-  /**
    * Sweep secrets the Account registry can no longer name, and the App lock PIN, which
    * lives in its host's verifier rather than in secure storage. A host without a PIN
    * (`unavailable`) has nothing to clear. Both steps run whatever the other reports.
+   *
+   * Not the primary mechanism: the caller removes each account's keys by name first
+   * (covering Electron and web); this reclaims only orphaned native secrets.
    */
   async wipeSecureStorage(): Promise<boolean> {
     const secrets = await attemptAsync(() => this.secure.clearAll());
@@ -199,33 +173,66 @@ export class LocalDataWipeService {
     return secrets && pin;
   }
 
-  /** Clear the app-scoped Preferences group. */
-  wipePreferences(): Promise<boolean> {
-    return attemptAsync(() => Preferences.clear());
+  /**
+   * Whether an erase must not start yet: a desktop whose host has not answered cannot reach
+   * its keychain, and an erase without it would delete the stores those secrets open.
+   */
+  keychainAwaitingHost(): Promise<boolean> {
+    return this.secure.awaitingHost();
   }
 
-  /** Clear raw local and session storage on every host. */
-  async wipeWebStorage(): Promise<boolean> {
-    const localStorage = attempt(() => globalThis.localStorage?.clear());
-    const sessionStorage = attempt(() => globalThis.sessionStorage?.clear());
-    return localStorage && sessionStorage;
+  /** Whether only the account registry can name the secrets to remove (the desktop keychain). */
+  secretsRemovedByNameOnly(): Promise<boolean> {
+    return this.secure.removesByNameOnly();
+  }
+
+  /** Delete the decrypted attachments left in the native cache for the share sheet. */
+  wipeSharedFiles(): Promise<boolean> {
+    return attemptAsync(() => this.files.clearShared());
   }
 
   /**
-   * Unregister the service worker and delete every cache.
+   * Clear the app-scoped Preferences group.
    *
-   * A corrupt precache can wedge a PWA, so the worker must not stay registered. The cost
-   * is accepted: the next load comes from the network, so erasing while offline leaves
-   * the app unavailable until connectivity returns.
+   * `Preferences.clear()` rather than a key list, deliberately: the app's keys are not
+   * uniformly namespaced (`trinity.*`, `matrix.*`, `oidc.*`, `sso.*`, `secure.*`, plus
+   * unbounded per-issuer and per-user prefixes), so any enumeration would rot. `clear()`
+   * is scoped to the app's own `CapacitorStorage` group on every backend: prefixed
+   * localStorage keys on web/Electron, the app-private group file on Android, prefixed
+   * `UserDefaults` keys on iOS.
    *
-   * A no-op off web: the worker is only registered in a production browser build.
+   * `keepRegistry` leaves the account registry entry and nothing else, for an erase that
+   * still needs it to name keychain entries.
    */
-  async wipeServiceWorker(): Promise<ServiceWorkerWipeReport> {
-    const [cacheStorage, registrations] = await Promise.all([
-      this.wipeCacheStorage(),
-      this.wipeServiceWorkerRegistrations(),
-    ]);
-    return { cacheStorage, registrations };
+  wipePreferences(keepRegistry = false): Promise<boolean> {
+    return attemptAsync(async () => {
+      if (!keepRegistry) return Preferences.clear();
+      const { keys } = await Preferences.keys();
+      await Promise.all(
+        keys
+          .filter((key) => key !== ACCOUNTS_KEY)
+          .map((key) => Preferences.remove({ key })),
+      );
+    });
+  }
+
+  /**
+   * Clear raw local and session storage on every host, not just web: the OIDC callback
+   * re-seed writes `sessionStorage` on NATIVE too, and skipping it would leave a PKCE
+   * `code_verifier` behind, the one secret in this surface. On web it also catches keys
+   * outside `CapacitorStorage`. `keepRegistry` leaves the registry entry, as in
+   * {@link wipePreferences}.
+   */
+  async wipeWebStorage(keepRegistry = false): Promise<boolean> {
+    const localStorage = attempt(() => {
+      const storage = globalThis.localStorage;
+      if (!keepRegistry) return storage?.clear();
+      for (const key of Object.keys(storage ?? {})) {
+        if (key !== WEB_REGISTRY_KEY) storage?.removeItem(key);
+      }
+    });
+    const sessionStorage = attempt(() => globalThis.sessionStorage?.clear());
+    return localStorage && sessionStorage;
   }
 
   /** Delete every Cache Storage entry owned by this origin. */
@@ -239,7 +246,15 @@ export class LocalDataWipeService {
     return true;
   }
 
-  /** Unregister every service worker owned by this origin. */
+  /**
+   * Unregister every service worker owned by this origin.
+   *
+   * A corrupt precache can wedge a PWA, so the worker must not stay registered. The cost
+   * is accepted: the next load comes from the network, so erasing while offline leaves
+   * the app unavailable until connectivity returns.
+   *
+   * A no-op off web: the worker is only registered in a production browser build.
+   */
   async wipeServiceWorkerRegistrations(): Promise<boolean> {
     const serviceWorker = globalThis.navigator?.serviceWorker;
     if (serviceWorker) {
@@ -251,6 +266,12 @@ export class LocalDataWipeService {
     return true;
   }
 }
+
+/**
+ * The registry entry as Capacitor's web Preferences names it in localStorage. The registry
+ * is only ever held back on the desktop keychain, where Preferences is that implementation.
+ */
+const WEB_REGISTRY_KEY = `CapacitorStorage.${ACCOUNTS_KEY}`;
 
 /** Run a best-effort cleanup step and report whether it completed. */
 function attempt(step: () => void): boolean {

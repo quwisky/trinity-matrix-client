@@ -28,6 +28,9 @@
       tabindex="-1"
       class="shell-side"
       [attr.inert]="paneSlide() === 'open' ? '' : null"
+      [style.--trinity-call-card-height.px]="
+        callCardShown() ? callCardHeight() : 0
+      "
     >
       <trn-server-rail
         class="shell-side__rail"
@@ -49,14 +52,26 @@
         (openUnreadChat)="openRailUnreadChat($event)"
       />
       @if (store.inboxView()) {
-        <trn-notification-inbox
-          class="shell-side__rooms"
-          [showSwitcher]="!titleBar.active()"
-          [activeRoomId]="store.activeRoomId()"
-          [paneHidden]="store.placement() === 'conversation'"
-          (openRow)="routing.openInboxRow($event)"
-          (openSwitcher)="shortcutActions.openSwitcher()"
-        />
+        @defer (on immediate) {
+          <trn-notification-inbox
+            class="shell-side__rooms"
+            [showSwitcher]="!titleBar.active()"
+            [activeRoomId]="store.activeRoomId()"
+            [paneHidden]="store.placement() === 'conversation'"
+            (openRow)="routing.openInboxRow($event)"
+            (openSwitcher)="shortcutActions.openSwitcher()"
+          />
+        } @placeholder {
+          <div
+            class="shell-side__rooms"
+            data-testid="inbox-placeholder"
+            aria-hidden="true"
+          ></div>
+        } @error {
+          <p class="shell-side__rooms" role="alert" data-testid="inbox-error">
+            Could not load the inbox. Reload to try again.
+          </p>
+        }
       } @else {
         <trn-channel-sidebar
           class="shell-side__rooms"
@@ -110,6 +125,9 @@
           (setSortMode)="spaceActions.onSetSpaceSort($event)"
         />
       }
+      @if (callCardShown()) {
+        <trn-call-card (heightChange)="callCardHeight.set($event)" />
+      }
       <trn-sidebar-user-panel
         class="shell-side__dock"
         [user]="vm.userProfile()"
@@ -119,8 +137,6 @@
         [reauthAccounts]="vm.reauthAccounts()"
         [accountsRestoring]="vm.accountsRestoring()"
         [shownAccountIds]="shownAccountIds()"
-        [pickAccountsInDialog]="mobileMasterDetail()"
-        (openAccountPicker)="onOpenAccountPicker()"
         (toggleAccountShown)="routing.onToggleAccountShown($event)"
         (openSettings)="session.goToSettings()"
         [hasSystemStatusProblems]="systemStatus.hasProblems()"
@@ -163,6 +179,9 @@
         [actingAs]="actingAs()"
         [surfaceKind]="surfaceKind()"
         [pinnedCount]="pinned.messages().length"
+        [callParticipants]="callParticipants()"
+        [callAvailable]="callAvailable()"
+        [inCall]="inActiveCall()"
         [invitePermission]="vm.roomInvitePermission()"
         [systemStatusProblems]="systemStatus.hasProblems()"
         [canReport]="canReportActiveRoom()"
@@ -186,8 +205,18 @@
         />
       }
 
+      <!-- The app-level call host draws the call over this stage; without one it docks. -->
+      @if (callExpanded()) {
+        <div
+          trnCallStage
+          class="room-call-stage"
+          data-testid="call-stage"
+        ></div>
+      }
+
       <div
         class="chat-body"
+        [class.hidden]="callExpanded()"
         data-right-panel-slot
         trnDrawerSwipe
         [drawerEnabled]="roomSurfaces.membersAreDrawer() && !panelPage()"
@@ -240,10 +269,13 @@
             (openThread)="messageActions.onOpenThread($event)"
             (togglePin)="messageActions.onTogglePin($event)"
             (send)="messageActions.onSend($event)"
+            (sendCaption)="messageActions.onSendCaption($event)"
             (sendMedia)="messageActions.onSendMedia($event)"
             (sendSticker)="messageActions.onSendSticker($event)"
             (retry)="messageActions.onRetry($event)"
             (cancelSend)="messageActions.onCancel($event)"
+            [canEditUnsent]="true"
+            (editUnsent)="messageActions.onEditUnsent($event)"
             (deleteMessage)="messageActions.onDelete($event)"
             (react)="messageActions.onReact($event)"
             (matrixLink)="messageActions.onMatrixLink($event)"
@@ -274,27 +306,23 @@
           </trn-message-list>
           @if (vm.activeRoom(); as room) {
             @if (shownSurface(); as panel) {
-              @if (panel.kind !== 'members') {
-                <!-- Between the timeline and the slot. Hidden below the `members` breakpoint,
-                   where the slot is an overlay drawer rather than a column sharing the row.
-                   `invert` because this handle grows the pane to its RIGHT: dragging left
-                   makes the panel wider.
-
-                   Not for the roster: `.chat-members` is a fixed 240px navigation column
-                   that does not read `--shell-right-panel-w` (and 240 is below this
-                   handle's own minimum), so a handle there would move its `aria-valuenow`
-                   and rewrite the stored width while the pane beside it stayed put. -->
-                <trn-pane-handle
-                  class="hidden members:block"
-                  cssVariable="--shell-right-panel-w"
-                  label="Panel width"
-                  [invert]="true"
-                  [value]="layout.rightPanelWidth()"
-                  [min]="layout.rightPanelBounds.min"
-                  [max]="layout.rightPanelBounds.max"
-                  (committed)="layout.setRightPanelWidth($event)"
-                />
-              }
+              <!-- Between the timeline and the slot. Hidden below the `members` breakpoint,
+                 where the slot is an overlay drawer rather than a column sharing the row.
+                 `invert` because this handle grows the pane to its RIGHT: dragging left
+                 makes the panel wider. Every panel reads the one stored width, so switching
+                 panels never changes it. -->
+              <trn-pane-handle
+                class="pane-handle--panel hidden members:block"
+                cssVariable="--shell-right-panel-w"
+                paneSelector="[data-right-panel-surface]"
+                label="Panel width"
+                [paneKey]="panel.kind"
+                [invert]="true"
+                [value]="layout.rightPanelWidth()"
+                [min]="layout.rightPanelBounds.min"
+                [max]="layout.rightPanelBounds.max"
+                (committed)="layout.setRightPanelWidth($event)"
+              />
               <!-- Between md and the `members` breakpoint the slot is an overlay drawer; a
                backdrop (shown only at those widths) dismisses it. At or above it the slot is a
                static column, and below md a page over the room, so there is no backdrop.
@@ -349,6 +377,8 @@
                     [revealEventId]="panel.revealEventId ?? null"
                     [revealRequest]="panel"
                     [loading]="'loading' in panel"
+                    [announceTyping]="panelPage()"
+                    (matrixLink)="messageActions.onMatrixLink($event)"
                     (revealFailed)="
                       status.showError('Could not load that message.')
                     "
@@ -376,6 +406,13 @@
                     [roomId]="room.id"
                     [(query)]="searchQuery"
                     (selected)="messageActions.onPanelJump($event)"
+                    (selectedThread)="
+                      messageActions.onSearchHitInThread($event)
+                    "
+                    (selectedElsewhere)="
+                      messageActions.onSearchHitElsewhere($event)
+                    "
+                    (matrixLink)="messageActions.onMatrixLink($event)"
                     (dismissed)="closeRightPanel()"
                   />
                 }

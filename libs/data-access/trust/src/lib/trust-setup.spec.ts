@@ -498,15 +498,333 @@ describe('setUp', () => {
 });
 
 describe('setUp failures', () => {
-  it('propagates a bootstrap failure to the caller', async () => {
+  it('propagates a cross-signing failure without a key, since none is in use yet', async () => {
     const { svc, crypto } = setup({});
-    crypto.bootstrapSecretStorage.mockRejectedValue(new Error('boom'));
+    crypto.bootstrapCrossSigning.mockRejectedValue(new Error('boom'));
     await expect(
       firstValueFrom(svc.setUp(async () => 'pw')),
     ).rejects.toMatchObject({
       operation: 'setup',
       kind: 'server-failure',
       recovery: 'retry',
+      recoveryKey: null,
     });
+  });
+
+  it('hands over the recovery key when secret storage fails partway', async () => {
+    // The SDK makes the new key the account default before it creates the backup, so a
+    // backup failure leaves an account that uses a key nobody was shown.
+    const { svc, crypto } = setup({});
+    crypto.bootstrapSecretStorage.mockRejectedValue(new Error('502'));
+
+    await expect(
+      firstValueFrom(svc.setUp(async () => 'pw')),
+    ).rejects.toMatchObject({
+      operation: 'setup',
+      kind: 'partial-update',
+      recovery: 'retry',
+      partial: true,
+      recoveryKey: 'EsTRecoveryKey',
+      message: expect.stringMatching(/save this recovery key/i),
+    });
+  });
+
+  it('finishes on a retry with the same key, over the pointer the first try wrote', async () => {
+    const firstKey = {
+      encodedPrivateKey: 'EsTFirst',
+      privateKey: new Uint8Array(32).fill(1),
+    };
+    const { svc, crypto, client, secretStorage } = setup({
+      recoveryKey: firstKey,
+    });
+    crypto.bootstrapSecretStorage.mockRejectedValueOnce(new Error('502'));
+    await expect(firstValueFrom(svc.setUp(async () => 'pw'))).rejects.toThrow();
+    client.http.authedRequest.mockResolvedValue({ key: 'mine' });
+    secretStorage.getKey.mockResolvedValue(['mine', { mac: 'm' }]);
+
+    await expect(firstValueFrom(svc.setUp(async () => 'pw'))).resolves.toBe(
+      'EsTFirst',
+    );
+
+    expect(crypto.createRecoveryKeyFromPassphrase).toHaveBeenCalledOnce();
+    // The held copy is zeroed once setup succeeds, so only the description is compared.
+    expect(secretStorage.checkKey).toHaveBeenCalledWith(
+      expect.any(Uint8Array),
+      {
+        mac: 'm',
+      },
+    );
+    expect(crypto.bootstrapSecretStorage).toHaveBeenCalledTimes(2);
+  });
+
+  it('gives the retry the key to store with when the first try never cached it', async () => {
+    // The first try's pointer write landed but failed before the SDK cached the key. With
+    // the default key in place the retry never asks for a new one, and storing a secret
+    // reads the key only through the holder's callback.
+    const { svc, crypto, client, secretStorage, keys } = setup({
+      recoveryKey: {
+        encodedPrivateKey: 'EsTFirst',
+        privateKey: new Uint8Array(32).fill(1),
+      },
+    });
+    crypto.bootstrapSecretStorage
+      .mockRejectedValueOnce(new Error('echo lost'))
+      .mockImplementationOnce(async () => {
+        const key = await keys.getSecretStorageKey(
+          { keys: { mine: {} as never } },
+          'm.megolm_backup.v1',
+        );
+        if (!key)
+          throw new Error('getSecretStorageKey callback returned falsey');
+      });
+    await expect(firstValueFrom(svc.setUp(async () => 'pw'))).rejects.toThrow();
+    expect(keys.hasKey).toBe(false);
+    client.http.authedRequest.mockResolvedValue({ key: 'mine' });
+    secretStorage.getKey.mockResolvedValue(['mine', { mac: 'm' }]);
+
+    await expect(firstValueFrom(svc.setUp(async () => 'pw'))).resolves.toBe(
+      'EsTFirst',
+    );
+    expect(keys.unfinishedSetupKey).toBeNull();
+  });
+
+  it('shows no key when the pointer was unreadable and another key is the default', async () => {
+    // Failed open on a flaky read: the account may already have had a key, and a minted
+    // one that never became the default is not one to tell the user to save.
+    const { svc, crypto, client, secretStorage, keys } = setup({
+      defaultKeyId: 'theirs',
+      keyInfo: { mac: 'm' },
+      checkKey: false,
+    });
+    client.http.authedRequest.mockRejectedValue(new Error('network down'));
+    crypto.bootstrapSecretStorage.mockRejectedValue(new Error('502'));
+
+    await expect(
+      firstValueFrom(svc.setUp(async () => 'pw')),
+    ).rejects.toMatchObject({
+      kind: 'server-failure',
+      recoveryKey: null,
+    });
+    expect(secretStorage.checkKey).toHaveBeenCalled();
+    expect(keys.unfinishedSetupKey).toBeNull();
+  });
+
+  it('does not take a key description without a MAC as proof of ownership', async () => {
+    const { svc, crypto, client, secretStorage } = setup({});
+    crypto.bootstrapSecretStorage.mockRejectedValueOnce(new Error('502'));
+    await expect(firstValueFrom(svc.setUp(async () => 'pw'))).rejects.toThrow();
+    client.http.authedRequest.mockResolvedValue({ key: 'unmacced' });
+    secretStorage.getKey.mockResolvedValue(['unmacced', {}]);
+
+    await expect(firstValueFrom(svc.setUp(async () => 'pw'))).rejects.toThrow(
+      /already has a recovery key/i,
+    );
+  });
+
+  it('still refuses a retry when the account’s key is not the one it made', async () => {
+    const { svc, crypto, client, secretStorage, keys } = setup({});
+    crypto.bootstrapSecretStorage.mockRejectedValueOnce(new Error('502'));
+    await expect(firstValueFrom(svc.setUp(async () => 'pw'))).rejects.toThrow();
+    client.http.authedRequest.mockResolvedValue({ key: 'someone-else' });
+    secretStorage.getKey.mockResolvedValue(['someone-else', { mac: 'm' }]);
+    secretStorage.checkKey.mockResolvedValue(false);
+
+    await expect(
+      firstValueFrom(svc.setUp(async () => 'pw')),
+    ).rejects.toMatchObject({
+      kind: 'invalid-secret',
+      recovery: 'review-security-settings',
+      message: expect.stringMatching(/different recovery key/i),
+    });
+    expect(crypto.bootstrapSecretStorage).toHaveBeenCalledOnce();
+    // Forgotten, so the next setup starts fresh instead of repeating the warning.
+    expect(keys.unfinishedSetupKey).toBeNull();
+  });
+
+  it('withdraws the held key when a retry proves another key is the default', async () => {
+    // The pointer read fails on the retry, and bootstrap then fails, but this device sees
+    // a different MAC'd default the held key does not open.
+    const { svc, crypto, client, secretStorage, keys } = setup({});
+    crypto.bootstrapSecretStorage.mockRejectedValue(new Error('502'));
+    await expect(firstValueFrom(svc.setUp(async () => 'pw'))).rejects.toThrow();
+    expect(keys.unfinishedSetupKey).not.toBeNull();
+    client.http.authedRequest.mockRejectedValue(new Error('network down'));
+    secretStorage.getDefaultKeyId.mockResolvedValue('theirs');
+    secretStorage.getKey.mockResolvedValue(['theirs', { mac: 'm' }]);
+    secretStorage.checkKey.mockResolvedValue(false);
+
+    await expect(
+      firstValueFrom(svc.setUp(async () => 'pw')),
+    ).rejects.toMatchObject({
+      kind: 'invalid-secret',
+      recoveryKey: null,
+    });
+    expect(keys.unfinishedSetupKey).toBeNull();
+  });
+
+  for (const [label, local] of [
+    ['has no default yet', { defaultKeyId: null }],
+    [
+      'has not synced the default key’s description',
+      { defaultKeyId: 'pending' },
+    ],
+  ] as const) {
+    it(`still shows the key after an unreadable pointer when this device ${label}`, async () => {
+      // The pointer PUT may have landed with its echo lost: the server's default would
+      // then be this key, and discarding it leaves one nobody has.
+      const { svc, crypto, client, secretStorage } = setup(local);
+      secretStorage.getKey.mockResolvedValue(null);
+      client.http.authedRequest.mockRejectedValue(new Error('network down'));
+      crypto.bootstrapSecretStorage.mockRejectedValue(new Error('echo lost'));
+
+      await expect(
+        firstValueFrom(svc.setUp(async () => 'pw')),
+      ).rejects.toMatchObject({
+        kind: 'partial-update',
+        recoveryKey: 'EsTRecoveryKey',
+      });
+    });
+  }
+
+  it('keeps no key for an account signed out while its setup ran', async () => {
+    const { svc, crypto, keys } = setup({});
+    crypto.bootstrapSecretStorage.mockImplementation(async () => {
+      keys.clear();
+      throw new Error('stopped');
+    });
+
+    await expect(
+      firstValueFrom(svc.setUp(async () => 'pw')),
+    ).rejects.toMatchObject({ recoveryKey: 'EsTRecoveryKey' });
+    expect(keys.unfinishedSetupKey).toBeNull();
+  });
+
+  it('names the account being set up to the password prompt', async () => {
+    const { svc, crypto } = setup();
+    const prompt = vi.fn().mockResolvedValue('s3cret');
+    crypto.bootstrapCrossSigning.mockImplementation(
+      async (opts: BootstrapCrossSigningOpts) => {
+        await opts.authUploadDeviceSigningKeys?.(
+          vi
+            .fn()
+            .mockRejectedValueOnce(uiaError('sess1'))
+            .mockResolvedValueOnce(undefined),
+        );
+      },
+    );
+
+    await firstValueFrom(svc.setUp(prompt));
+
+    expect(prompt).toHaveBeenCalledWith('@me:hs', true);
+  });
+});
+
+describe('setUp when another account becomes active', () => {
+  const SWITCHED = {
+    operation: 'setup',
+    kind: 'stale-state',
+    message: 'Nothing was set up: you switched account while this was open.',
+  };
+
+  it('does not ask for a password once the switch lands before the prompt', async () => {
+    const { svc, crypto, activeUserId } = setup();
+    const prompt = vi.fn().mockResolvedValue('s3cret');
+    const upload = vi.fn().mockRejectedValueOnce(uiaError('sess1'));
+    crypto.bootstrapCrossSigning.mockImplementation(
+      async (opts: BootstrapCrossSigningOpts) => {
+        activeUserId.set('@b:hs');
+        await opts.authUploadDeviceSigningKeys?.(upload);
+      },
+    );
+
+    await expect(firstValueFrom(svc.setUp(prompt))).rejects.toMatchObject(
+      SWITCHED,
+    );
+
+    expect(prompt).not.toHaveBeenCalled();
+    expect(crypto.bootstrapSecretStorage).not.toHaveBeenCalled();
+  });
+
+  it('discards a password typed after the switch, unsent', async () => {
+    const { svc, crypto, activeUserId } = setup();
+    let answer!: (password: string | null) => void;
+    const prompt = vi.fn(
+      () =>
+        new Promise<string | null>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    const upload = vi.fn().mockRejectedValueOnce(uiaError('sess1'));
+    crypto.bootstrapCrossSigning.mockImplementation(
+      async (opts: BootstrapCrossSigningOpts) => {
+        await opts.authUploadDeviceSigningKeys?.(upload);
+      },
+    );
+
+    const setUp = firstValueFrom(svc.setUp(prompt));
+    await vi.waitFor(() => expect(prompt).toHaveBeenCalledTimes(1));
+    activeUserId.set('@b:hs');
+    answer('password-of-b');
+
+    await expect(setUp).rejects.toMatchObject(SWITCHED);
+    // Only the unauthenticated probe: the typed password was never sent.
+    expect(upload).toHaveBeenCalledTimes(1);
+    expect(upload).toHaveBeenCalledWith(null);
+    expect(crypto.bootstrapSecretStorage).not.toHaveBeenCalled();
+  });
+
+  it('does not ask again after a wrong password once the switch has landed', async () => {
+    const { svc, crypto, activeUserId } = setup();
+    const prompt = vi.fn().mockResolvedValue('wrong');
+    const upload = vi.fn(async (auth: unknown) => {
+      if (auth) {
+        activeUserId.set('@b:hs');
+      }
+      throw uiaError('sess1');
+    });
+    crypto.bootstrapCrossSigning.mockImplementation(
+      async (opts: BootstrapCrossSigningOpts) => {
+        await opts.authUploadDeviceSigningKeys?.(upload);
+      },
+    );
+
+    await expect(firstValueFrom(svc.setUp(prompt))).rejects.toMatchObject(
+      SWITCHED,
+    );
+
+    expect(prompt).toHaveBeenCalledTimes(1);
+    expect(upload).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('setUp and the dehydrated device', () => {
+  it('starts dehydration with a new key after setup', async () => {
+    const order: string[] = [];
+    const { svc, crypto } = setup();
+    crypto.bootstrapSecretStorage.mockImplementation(
+      async () => void order.push('4s'),
+    );
+    crypto.startDehydration.mockImplementation(
+      async () => void order.push('dehydration'),
+    );
+
+    await firstValueFrom(svc.setUp(async () => 'pw'));
+
+    await vi.waitFor(() =>
+      expect(crypto.startDehydration).toHaveBeenCalledExactlyOnceWith({
+        createNewKey: true,
+        rehydrate: false,
+      }),
+    );
+    expect(order).toEqual(['4s', 'dehydration']);
+  });
+
+  it('setup still returns its key when dehydration fails', async () => {
+    const { svc, crypto } = setup();
+    crypto.startDehydration.mockRejectedValue(new Error('no 4S key'));
+
+    await expect(
+      firstValueFrom(svc.setUp(async () => 'pw')),
+    ).resolves.toBeTypeOf('string');
   });
 });

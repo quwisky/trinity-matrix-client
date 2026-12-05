@@ -4,6 +4,7 @@ import {
   DestroyRef,
   ElementRef,
   computed,
+  untracked,
   effect,
   inject,
   input,
@@ -21,8 +22,10 @@ import { Observable } from 'rxjs';
 import {
   MANAGE_IDENTITY,
   TrustService,
+  TrustUsersService,
   TrustVerificationService,
   type TrustDialogResult,
+  type VerifyBlock,
 } from '@trinity/data-access/trust';
 import { resolveInternalReturnTo, runWithBusy } from '@trinity/util/ui';
 import {
@@ -60,6 +63,7 @@ import { SasCompareComponent } from './sas-compare.component';
 export class DeviceVerificationPage {
   private readonly verification = inject(TrustVerificationService);
   private readonly trust = inject(TrustService);
+  private readonly users = inject(TrustUsersService);
   private readonly qrCode = inject(QrCodeService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
@@ -113,6 +117,33 @@ export class DeviceVerificationPage {
       (active.isSelfVerification &&
         !active.incoming &&
         (active.stage === 'requested' || active.stage === 'cancelled'))
+    );
+  });
+
+  /**
+   * This device is known not to hold its user-signing key, so it cannot sign another
+   * user's identity. Not derived from `status`, which is wrong about it in both directions.
+   */
+  readonly cannotSignUsers = computed(
+    () => this.trust.canSignUsers() === false,
+  );
+
+  /** What this device needs first: the member card's text and flow, so the two agree. */
+  readonly verifyBlock = this.trust.verifyBlock;
+
+  /**
+   * Matching emoji with another user finishes the flow even when this device holds no
+   * user-signing key and so signed nothing. Only their trust status says they are verified,
+   * and it can arrive a moment after `done`.
+   */
+  readonly otherUserVerified = computed(() => {
+    const active = this.active();
+    return (
+      active?.stage === 'done' &&
+      !active.isSelfVerification &&
+      !!active.otherUserId &&
+      untracked(() => this.users.userTrust(active.otherUserId as string))() ===
+        'verified'
     );
   });
 
@@ -229,6 +260,26 @@ export class DeviceVerificationPage {
   }
 
   /**
+   * Decline another user's request and open the flow that brings this device its keys.
+   * Routed, since Trust cannot ask Workspace for a dialog; it returns to where the
+   * request was answered.
+   */
+  declineAndOpen(flow: NonNullable<VerifyBlock['action']>['flow']): void {
+    const returnTo = this.asModal()
+      ? this.router.url
+      : this.route.snapshot.queryParamMap.get('returnTo');
+    // Named, so the page refuses once another Account is on screen.
+    const account = this.trust.activeAccountId();
+    this.cancelAndLeaveModal();
+    void this.router.navigate([`/encryption/${flow}`], {
+      queryParams: {
+        ...(returnTo ? { returnTo } : {}),
+        ...(account ? { account } : {}),
+      },
+    });
+  }
+
+  /**
    * Drop the unanswered request and go to Security settings: navigate on the routed page,
    * or close the modal asking its opener to present Settings there.
    */
@@ -249,10 +300,19 @@ export class DeviceVerificationPage {
     void this.router.navigateByUrl('/settings/security', { replaceUrl: true });
   }
 
+  private cancelAndLeaveModal(): void {
+    this.cancelInFlight();
+    if (this.asModal()) {
+      this.closed.emit();
+      this.dialogRef?.close();
+    }
+  }
+
   private cancelInFlight(): void {
     const stage = this.active()?.stage;
     if (stage && stage !== 'done' && stage !== 'cancelled') {
-      this.verification.cancel().subscribe();
+      // The flow is closing either way; an unsent cancel leaves the request to time out.
+      this.verification.cancel().subscribe({ error: () => undefined });
     }
     this.verification.dismiss();
   }

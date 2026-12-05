@@ -8,7 +8,8 @@
     "trinity",
     "native-capacitor-push-ios",
     "native-capacitor-app-lock-ios",
-    "native-capacitor-auth-session-ios"
+    "native-capacitor-auth-session-ios",
+    "native-capacitor-crypto-ios"
   ],
   "targets": {
     "sync": {
@@ -102,21 +103,31 @@
         "cwd": "{workspaceRoot}"
       }
     },
-    "verify-native": {
+    "test-crypto": {
+      "//": "XCTest for the TrinityCryptoCore package of @trinity/capacitor-crypto: where a native crypto store lives, its Keychain key against a fake, the per-machine queues, sweep and erase. Needs Xcode but neither the crate nor its framework, so it runs before the native builds, like test-push.",
       "cache": false,
-      "dependsOn": ["sync", "test-push", "test-app-lock"],
       "executor": "nx:run-commands",
       "options": {
-        "command": "xcodebuild -project App/App.xcodeproj -scheme App -sdk iphonesimulator -configuration Debug build CODE_SIGNING_ALLOWED=NO",
+        "command": "swift test --package-path libs/native/capacitor-crypto/ios/TrinityCryptoCore",
+        "cwd": "{workspaceRoot}"
+      }
+    },
+    "verify-native": {
+      "//": "arm64 only, as build-prebuilt and build-e2e: the native crypto framework has no Intel simulator slice, and a simulator build with no destination otherwise builds x86_64 too and fails to link.",
+      "cache": false,
+      "dependsOn": ["sync", "test-push", "test-app-lock", "test-crypto"],
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "xcodebuild -project App/App.xcodeproj -scheme App -sdk iphonesimulator -configuration Debug build CODE_SIGNING_ALLOWED=NO EXCLUDED_ARCHS=x86_64",
         "cwd": "{projectRoot}"
       }
     },
     "build-prebuilt": {
       "cache": false,
-      "dependsOn": ["sync-prebuilt", "test-push", "test-app-lock"],
+      "dependsOn": ["sync-prebuilt", "test-push", "test-app-lock", "test-crypto"],
       "executor": "nx:run-commands",
       "options": {
-        "command": "mkdir -p ../dist/ios-native && xcodebuild -project App/App.xcodeproj -scheme App -sdk iphonesimulator -configuration Debug -derivedDataPath ../dist/ios-native/DerivedData -resultBundlePath \"$(mktemp -d ../dist/ios-native/run.XXXXXX)/build.xcresult\" build CODE_SIGNING_ALLOWED=NO",
+        "command": "mkdir -p ../dist/ios-native && xcodebuild -project App/App.xcodeproj -scheme App -sdk iphonesimulator -configuration Debug -derivedDataPath ../dist/ios-native/DerivedData -resultBundlePath \"$(mktemp -d ../dist/ios-native/run.XXXXXX)/build.xcresult\" build CODE_SIGNING_ALLOWED=NO EXCLUDED_ARCHS=x86_64",
         "cwd": "{projectRoot}"
       }
     },
@@ -126,7 +137,7 @@
       "dependsOn": ["sync-prebuilt"],
       "executor": "nx:run-commands",
       "options": {
-        "command": "mkdir -p ../dist/ios-native && xcodebuild -project App/App.xcodeproj -scheme App -sdk iphonesimulator -configuration Debug -derivedDataPath ../dist/ios-native/DerivedData -resultBundlePath \"$(mktemp -d ../dist/ios-native/run.XXXXXX)/build.xcresult\" build CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=NO CODE_SIGN_ENTITLEMENTS=\"$PWD/App/App/App.e2e.entitlements\"",
+        "command": "mkdir -p ../dist/ios-native && xcodebuild -project App/App.xcodeproj -scheme App -sdk iphonesimulator -configuration Debug -derivedDataPath ../dist/ios-native/DerivedData -resultBundlePath \"$(mktemp -d ../dist/ios-native/run.XXXXXX)/build.xcresult\" build CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=NO CODE_SIGN_ENTITLEMENTS=\"$PWD/App/App/App.e2e.entitlements\" EXCLUDED_ARCHS=x86_64",
         "cwd": "{projectRoot}"
       }
     }

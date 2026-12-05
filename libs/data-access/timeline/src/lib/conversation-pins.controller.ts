@@ -102,6 +102,13 @@ export class ConversationPinsController implements ConversationPins {
   };
 
   attach(key: ConversationKey, client: MatrixClient): void {
+    if (
+      this.client === client &&
+      this.key?.accountId === key.accountId &&
+      this.key.roomId === key.roomId
+    ) {
+      return;
+    }
     this.release();
     const room = client.getRoom(key.roomId);
     if (!room || client.getUserId() !== key.accountId) return;
@@ -311,6 +318,7 @@ export class ConversationPinsController implements ConversationPins {
           status: 'loaded' as const,
           sender,
           senderName: room.getMember(sender)?.name ?? sender,
+          senderAvatarMxc: room.getMember(sender)?.getMxcAvatarUrl() ?? null,
           // The pin's shield marks unencrypted text, so the text itself stays readable.
           body: messagePreview(event),
           ts: event.getTs(),
@@ -330,6 +338,7 @@ export class ConversationPinsController implements ConversationPins {
       status,
       sender: '',
       senderName: '',
+      senderAvatarMxc: null,
       body: '',
       ts: 0,
       shield: null,

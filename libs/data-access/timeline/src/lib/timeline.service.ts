@@ -33,6 +33,7 @@ import {
   switchMap,
   take,
   tap,
+  timeout,
   type Subscription,
 } from 'rxjs';
 import {
@@ -50,6 +51,7 @@ import {
   TYPING_REFRESH_MS,
   TYPING_TIMEOUT_MS,
   liveRoomState,
+  roomVia,
 } from '@trinity/util/matrix';
 import {
   ConversationTimelineReadiness,
@@ -61,11 +63,12 @@ import {
   shieldKey,
   shieldsToCheck,
   shownShield,
+  TrustRechecks,
   shownSubject,
   unencryptedShieldFor,
 } from './shields';
 import { projectMessage } from './project-message';
-import { isPresentableSystemEvent } from './normalize-timeline-event';
+import { isRoomTimelineRow, isThreadReply } from './normalize-timeline-event';
 import { scrollbackLive } from './live-scrollback';
 import type { TrimGuard } from './live-timeline-trim';
 import { CONVERSATION_ATTENTION } from './conversation-attention.port';
@@ -88,7 +91,13 @@ const SCROLLBACK = 30;
 const RETAINED_EVENT_BYTES = 64;
 const RETAINED_SENDER_BYTES = 16;
 const RETAINED_EVENT_LIMIT = 100;
-const RETAINED_SENDER_LIMIT = 200;
+
+/**
+ * How long the open room's view must follow the newest message before it counts as settled
+ * there and its older history may be trimmed: long enough that a reader passing the bottom
+ * on the way back up does not lose the page they are heading for.
+ */
+export const LIVE_TRIM_DWELL_MS = 3_000;
 
 /**
  * Outcome of a "jump to date" attempt. A union rather than `string | null`: the outcomes
@@ -111,6 +120,12 @@ export type JumpToDateResult =
  * scroll to by hand, and it bounds the worst case at 20 sequential requests.
  */
 const MAX_JUMP_PAGES = 20;
+
+/**
+ * How long a jump waits for paging already running to end: nothing times out a
+ * `/messages` request, so a hung one would otherwise block every jump in the room.
+ */
+export const JUMP_WAIT_MS = 30_000;
 
 /**
  * Map a rejection onto the outcome the UI should describe.
@@ -259,6 +274,13 @@ export class TimelineService {
    * while scrolled back or unreported. See {@link setLiveView}.
    */
   private liveViewFrom: string | null = null;
+  private liveSettleTimer: ReturnType<typeof setTimeout> | undefined;
+  private readonly _liveSettled = signal(false);
+  /**
+   * Whether the view has followed the newest message for {@link LIVE_TRIM_DWELL_MS}, so the
+   * room may be trimmed while shown. Cleared as soon as it scrolls back or pages history in.
+   */
+  readonly liveSettled = this._liveSettled.asReadonly();
 
   /**
    * The client {@link open} attached its listeners to. `matrix.instance` follows the ACTIVE
@@ -319,6 +341,8 @@ export class TimelineService {
         return this.systemLines.showProfile();
       case 'room':
         return this.systemLines.showRoomChanges();
+      case 'call':
+        return true;
     }
   }
 
@@ -463,15 +487,19 @@ export class TimelineService {
     }
   };
 
-  // The event carries only the changed member; re-read the room's whole typing set so the
-  // signal reflects everyone typing, not one delta.
+  // The m.typing event lists everyone typing, so the names come from its user ids.
   private readonly onTyping = (
-    _event: MatrixEvent,
+    event: MatrixEvent,
     member: RoomMember,
   ): void => {
-    if (member.roomId === this.roomId) {
-      this.refreshTyping();
+    const ctx = member.roomId === this.roomId ? this.openContext() : null;
+    if (!ctx) {
+      return;
     }
+    this.setTypingNames(
+      ctx,
+      event.getContent<{ user_ids?: string[] }>().user_ids ?? [],
+    );
   };
 
   /** The window regained focus: send the read receipt held back while unfocused. */
@@ -487,13 +515,38 @@ export class TimelineService {
   /** Whether the open room counts as encrypted: its state, or else its crypto store. */
   private encryption = new RoomEncryptionFlags();
 
-  // Cross-signing / device trust changed, so a shield may flip: force a full re-resolve,
-  // bypassing the per-event skip a benign refresh uses.
-  private readonly onTrust = (): void => {
-    if (this.room) {
-      void this.resolveShields(this.room, undefined, true);
-    }
-  };
+  /** Trust changes waiting for, or running as, a coalesced shield pass (see `TrustRechecks`). */
+  private readonly trust = new TrustRechecks();
+
+  private readonly trustCoalescer = coalesce(() => this.flushTrust());
+
+  // Cross-signing / device trust changed, so a shield may flip: force a re-resolve of the named
+  // senders' events (all of them without names), bypassing the per-event skip a refresh uses.
+  private noteTrust(userIds?: readonly string[]): void {
+    if (!this.room) return;
+    this.trust.note(userIds, this.connectedClient?.getUserId() ?? null);
+    this.trustCoalescer.schedule();
+  }
+
+  private readonly onDevicesUpdated = (userIds?: string[]): void =>
+    this.noteTrust(userIds);
+  private readonly onUserTrust = (userId?: string): void =>
+    this.noteTrust(userId ? [userId] : undefined);
+  private readonly onKeysChanged = (): void => this.noteTrust();
+
+  private flushTrust(): void {
+    const room = this.room;
+    if (!room || !this.visible) return;
+    const next = this.trust.take();
+    if (!next) return;
+    void this.resolveShields(
+      room,
+      undefined,
+      true,
+      next.senders,
+      next.pass,
+    ).finally(() => this.trust.settle(next.pass));
+  }
 
   /** Start projecting a room on one fixed Account client; attaches live + decryption listeners. */
   open(roomId: string, accountClient?: MatrixClient): void {
@@ -526,9 +579,9 @@ export class TimelineService {
     client.on(MatrixEventEvent.Decrypted, this.onDecrypted);
     client.on(MatrixEventEvent.Replaced, this.onReplaced);
     client.on(RoomMemberEvent.Typing, this.onTyping);
-    client.on(CryptoEvent.UserTrustStatusChanged, this.onTrust);
-    client.on(CryptoEvent.DevicesUpdated, this.onTrust);
-    client.on(CryptoEvent.KeysChanged, this.onTrust);
+    client.on(CryptoEvent.UserTrustStatusChanged, this.onUserTrust);
+    client.on(CryptoEvent.DevicesUpdated, this.onDevicesUpdated);
+    client.on(CryptoEvent.KeysChanged, this.onKeysChanged);
     // Members sync lazily, so the room knows only the senders seen so far; mentions, typing
     // names and sender profiles need everyone. They arrive as RoomState.members events,
     // which `onMember` re-projects.
@@ -551,15 +604,31 @@ export class TimelineService {
    * shows. A hidden (blurred) Conversation has no view.
    */
   setLiveView(oldestShownId: string | null): void {
-    this.liveViewFrom = this.visible ? oldestShownId : null;
+    const from = this.visible ? oldestShownId : null;
+    if (!from) {
+      this.unsettle();
+    } else if (!this.liveViewFrom) {
+      this.unsettle();
+      this.liveSettleTimer = setTimeout(
+        () => this._liveSettled.set(true),
+        LIVE_TRIM_DWELL_MS,
+      );
+    }
+    this.liveViewFrom = from;
+  }
+
+  private unsettle(): void {
+    clearTimeout(this.liveSettleTimer);
+    this.liveSettleTimer = undefined;
+    this._liveSettled.set(false);
   }
 
   /**
    * What a trim of this room must keep so its view looks the same afterwards, or null when
    * it must not be trimmed: the view is scrolled back, older history is being paged in, or
    * the view shows events the live timeline does not hold. Keeps what the view shows and,
-   * like the read receipt, the messages its rows quote and the event the "New messages"
-   * divider was drawn after.
+   * like the read receipt, the messages its rows quote and, while the "New messages"
+   * divider is drawn, the event it follows.
    */
   liveTrimGuard(): TrimGuard | null {
     const from = this.liveViewFrom;
@@ -572,7 +641,10 @@ export class TimelineService {
       .slice(start)
       .map((event) => event.replyEventId)
       .filter((eventId): eventId is string => !!eventId);
-    return { marked: [this._readMarker(), ...quoted], kept: [from] };
+    // The marker is from when the room opened: once nothing after it is unread, keeping it
+    // would keep everything received since.
+    const divider = this._firstUnreadId() ? [this._readMarker()] : [];
+    return { marked: [...divider, ...quoted], kept: [from] };
   }
 
   /** Toggle foreground-only effects without detaching the warm timeline projection. */
@@ -581,14 +653,15 @@ export class TimelineService {
     this.visible = visible;
     // A view reports again once it shows this Conversation.
     this.liveViewFrom = null;
+    this.unsettle();
     if (!visible) {
       this.stopTypingOnConnectedClient();
     }
-    // Blur compacts the application-owned view cache while keeping SDK listeners warm;
-    // focus immediately rebuilds the complete loaded projection from the SDK store.
-    this.rows.markAll();
+    // A hidden room shows only its newest events but keeps every row until it is released,
+    // so showing it again re-projects only what changed meanwhile.
     this.refresh();
     this.refreshTyping();
+    if (visible && this.trust.waiting) this.trustCoalescer.schedule();
   }
 
   /** Deterministic diagnostics for the bounded Conversation Runtime retention policy. */
@@ -612,6 +685,7 @@ export class TimelineService {
     this.readReceiptSubscription?.unsubscribe();
     this.readReceiptSubscription = null;
     this.readReceiptInFlightId = null;
+    this.messageAdapter.flushReceipts();
     // Stop typing on the client this room was OPENED on, like the listener detach below.
     // `setTyping` resolves via `openContext()`/`matrix.instance`, but close is deferred
     // through the URL-driven open effect, so after an account switch that is already the
@@ -633,15 +707,16 @@ export class TimelineService {
       client.off(MatrixEventEvent.Decrypted, this.onDecrypted);
       client.off(MatrixEventEvent.Replaced, this.onReplaced);
       client.off(RoomMemberEvent.Typing, this.onTyping);
-      client.off(CryptoEvent.UserTrustStatusChanged, this.onTrust);
-      client.off(CryptoEvent.DevicesUpdated, this.onTrust);
-      client.off(CryptoEvent.KeysChanged, this.onTrust);
+      client.off(CryptoEvent.UserTrustStatusChanged, this.onUserTrust);
+      client.off(CryptoEvent.DevicesUpdated, this.onDevicesUpdated);
+      client.off(CryptoEvent.KeysChanged, this.onKeysChanged);
     }
     this.connectedClient = null;
     this.room = null;
     this.roomId = null;
     this.lastReadEventId = null;
     this.liveViewFrom = null;
+    this.unsettle();
     this._readMarker.set(null);
     this._firstUnreadId.set(null);
     this._oldestEventId.set(null);
@@ -650,6 +725,8 @@ export class TimelineService {
     this.projectedTimeline = null;
     this.projectedEncryption = '';
     this.shieldsChecked = false;
+    this.trustCoalescer.cancel();
+    this.trust.reset();
     this.encryption = new RoomEncryptionFlags();
     this._messages.set([]);
     this._typingNames.set([]);
@@ -746,7 +823,8 @@ export class TimelineService {
   /**
    * Page history back until `eventId` is in the live timeline, so a jump to a pinned or
    * searched message that was never loaded has an element to scroll to. Emits whether it
-   * is now loaded; bounded by {@link MAX_JUMP_PAGES}, like a date jump. Cold.
+   * is now loaded; bounded by {@link MAX_JUMP_PAGES}, like a date jump. Starts once any
+   * paging already running ends; unsubscribing stops it after the page in flight. Cold.
    */
   loadEvent(eventId: string): Observable<boolean> {
     return defer(() => {
@@ -755,10 +833,22 @@ export class TimelineService {
       const { client, room } = ctx;
       const loaded = (): boolean => room.findEventById(eventId) !== undefined;
       if (loaded()) return of(true);
+      if (this._loadingOlder()) {
+        return this.afterPaging(room, () => this.loadEvent(eventId), {
+          gone: false,
+          timedOut: false,
+        });
+      }
+      let stopped = false;
       this._loadingOlder.set(true);
-      return from(this.pageBackLoop(client, room, loaded)).pipe(
+      return from(
+        this.pageBackLoop(client, room, () => stopped || loaded()),
+      ).pipe(
         tap(() => this.refresh()),
-        finalize(() => this.pagingDone()),
+        finalize(() => {
+          stopped = true;
+          this.pagingDone();
+        }),
       );
     });
   }
@@ -819,7 +909,8 @@ export class TimelineService {
    * message at or after the requested midnight.
    *
    * Paging stops early when the server runs out of history, or a room whose start has been
-   * reached would burn every remaining page on empty requests.
+   * reached would burn every remaining page on empty requests. Starts once any paging
+   * already running ends; unsubscribing stops it after the page in flight.
    */
   private pageBackTo(
     client: MatrixClient,
@@ -828,19 +919,53 @@ export class TimelineService {
     dayStartMs: number,
   ): Observable<JumpToDateResult> {
     const loaded = (): boolean => room.findEventById(eventId) !== undefined;
-    if (loaded()) {
-      return of(this.renderableFrom(dayStartMs));
-    }
-    return defer(() => {
+    return defer((): Observable<JumpToDateResult> => {
+      if (loaded()) {
+        return of(this.renderableFrom(dayStartMs));
+      }
+      if (this._loadingOlder()) {
+        return this.afterPaging(
+          room,
+          () => this.pageBackTo(client, room, eventId, dayStartMs),
+          { gone: { kind: 'too-far' }, timedOut: { kind: 'failed' } },
+        );
+      }
+      let stopped = false;
       this._loadingOlder.set(true);
-      return from(this.pageBackLoop(client, room, loaded));
-    }).pipe(
-      tap(() => this.refresh()),
-      // Reset on success *or* error, as loadOlder does; a stuck flag disables pagination.
-      finalize(() => this.pagingDone()),
-      map((reached): JumpToDateResult =>
-        reached ? this.renderableFrom(dayStartMs) : { kind: 'too-far' },
-      ),
+      return from(
+        this.pageBackLoop(client, room, () => stopped || loaded()),
+      ).pipe(
+        tap(() => this.refresh()),
+        // Reset on success *or* error, as loadOlder does; a stuck flag disables pagination.
+        finalize(() => {
+          stopped = true;
+          this.pagingDone();
+        }),
+        map((reached): JumpToDateResult =>
+          reached ? this.renderableFrom(dayStartMs) : { kind: 'too-far' },
+        ),
+      );
+    });
+  }
+
+  /**
+   * Run `start` once the paging already running ends: `gone` when `room` is no longer the
+   * open, shown room by then, `timedOut` when paging has not ended within
+   * {@link JUMP_WAIT_MS}.
+   */
+  private afterPaging<T>(
+    room: Room,
+    start: () => Observable<T>,
+    outcome: { readonly gone: T; readonly timedOut: T },
+  ): Observable<T> {
+    return this.pagingIdle.pipe(
+      take(1),
+      map(() => true),
+      timeout({ first: JUMP_WAIT_MS, with: () => of(false) }),
+      switchMap((idle) => {
+        if (!idle) return of(outcome.timedOut);
+        return this.openContext()?.room === room ? start() : of(outcome.gone);
+      }),
     );
   }
 
@@ -861,7 +986,6 @@ export class TimelineService {
     loaded: () => boolean,
   ): Promise<boolean> {
     for (let page = 0; page < MAX_JUMP_PAGES; page++) {
-      const before = room.getLiveTimeline().getEvents().length;
       await scrollbackLive(client, room, SCROLLBACK);
       // The user can leave during up to 20 sequential requests, and nothing unsubscribes this
       // (the subscription is tied to the PAGE, not the open room). Without this check the
@@ -873,7 +997,11 @@ export class TimelineService {
       if (loaded()) {
         return true;
       }
-      if (room.getLiveTimeline().getEvents().length === before) {
+      // Not an unchanged event count: a page of thread replies, or one dropped after a gappy
+      // sync, adds nothing to the live timeline while older history remains.
+      if (
+        room.getLiveTimeline().getPaginationToken(Direction.Backward) === null
+      ) {
         return false; // start of the room: no more history to page in
       }
     }
@@ -962,21 +1090,58 @@ export class TimelineService {
   private refreshTyping(): void {
     const ctx = this.openContext();
     if (!ctx) {
-      this._typingNames.set([]);
+      this.publishTypingNames([]);
       return;
     }
+    this.setTypingNames(
+      ctx,
+      ctx.room
+        .getMembers()
+        .filter((member) => member.typing)
+        .map((member) => member.userId),
+    );
+  }
+
+  /** Names of the typing users who are loaded members, excluding the local user. */
+  private setTypingNames(
+    ctx: NonNullable<ReturnType<TimelineService['openContext']>>,
+    userIds: readonly string[],
+  ): void {
     const selfId = ctx.client.getUserId();
-    const names = ctx.room
-      .getMembers()
-      .filter((member) => member.typing && member.userId !== selfId)
-      .map((member) => member.name);
-    this._typingNames.set(names);
+    const names: string[] = [];
+    for (const id of userIds) {
+      const name = id === selfId ? undefined : ctx.room.getMember(id)?.name;
+      if (name !== undefined) {
+        names.push(name);
+      }
+    }
+    this.publishTypingNames(names);
+  }
+
+  /** Publish only a changed list, so an unchanged typing event wakes no consumer. */
+  private publishTypingNames(names: string[]): void {
+    const current = this._typingNames();
+    if (
+      names.length !== current.length ||
+      names.some((name, i) => name !== current[i])
+    ) {
+      this._typingNames.set(names);
+    }
   }
 
   /** The raw (effective) JSON of an event for "view source", or null if not loaded. */
   rawEvent(roomId: string, eventId: string): object | null {
     const event = this.connectedClient?.getRoom(roomId)?.findEventById(eventId);
     return event?.getEffectiveEvent() ?? null;
+  }
+
+  /** Routing servers for a permalink to `roomId`; see {@link roomVia}. */
+  roomVia(roomId: string): string[] {
+    const room = this.connectedClient?.getRoom(roomId);
+    return roomVia(
+      roomId,
+      room?.getJoinedMembers().map(({ userId }) => userId) ?? [],
+    );
   }
 
   /**
@@ -1034,18 +1199,11 @@ export class TimelineService {
     let newestMessageView = -1;
     for (let i = 0; i < events.length; i++) {
       const e = events[i];
-      // Edits (m.replace) are aggregated onto their target, so hidden. Threaded replies are
-      // projected by ThreadsService; the SDK keeps them out of the live timeline when thread
-      // support is on, but guard in case any leak. Membership/room-state changes ride along
-      // as system lines.
-      if (isThreadReply(e)) {
+      if (!isRoomTimelineRow(e)) {
         continue;
       }
       const id = e.getId() ?? '';
       if (!isDisplayableMessage(e)) {
-        if (!isPresentableSystemEvent(e)) {
-          continue;
-        }
         const view = this.systemRow(client, room, e, id);
         // Dropped when there is nothing to say (a no-op change) or the user hid this category,
         // collapsing the row entirely. The row stays cached, so re-showing the category
@@ -1096,12 +1254,9 @@ export class TimelineService {
         readersFrom(client, room, events, newestMessageIndex),
       );
     }
-    const { pruned, rechecked } = this.rows.endPass();
+    const { pruned, rechecked } = this.rows.endPass(!this.visible);
     if (pruned || rechecked > 0) {
-      const relevant = this.rows.renderedMembers();
-      this.relevantSenders = this.visible
-        ? relevant
-        : new Set([...relevant].slice(0, RETAINED_SENDER_LIMIT));
+      this.relevantSenders = this.rows.renderedMembers();
     }
     this._oldestEventId.set(events[0]?.getId() ?? null);
     // Null when there is no marker, the marker isn't loaded, or nothing followed it.
@@ -1160,6 +1315,7 @@ export class TimelineService {
         shield,
         subjectId,
         members: [...members],
+        replyTo: e.replyEventId,
       },
       !unchanged,
     );
@@ -1258,6 +1414,8 @@ export class TimelineService {
     room: Room,
     events: readonly MatrixEvent[] = room.getLiveTimeline().getEvents(),
     force = false,
+    senders: ReadonlySet<string> | 'all' = 'all',
+    pass = 0,
   ): Promise<void> {
     const crypto = this.connectedClient?.getCrypto?.() ?? null;
     if (!crypto) {
@@ -1269,18 +1427,31 @@ export class TimelineService {
         this.refresh();
       }
     });
-    const encrypted = events
-      .filter((e) => isDisplayableMessage(e) && !isThreadReply(e))
-      .flatMap(shieldsToCheck);
+    // The first check after opening asks for every row, whatever the sender filter says.
     const fresh = !this.shieldsChecked;
     this.shieldsChecked = true;
+    if (fresh && pass > 0) this.trust.widen(pass);
+    const everyone = fresh || senders === 'all';
+    const encrypted = events
+      .filter(
+        (e) =>
+          isDisplayableMessage(e) &&
+          !isThreadReply(e) &&
+          (everyone || senders.has(e.getSender() ?? '')),
+      )
+      .flatMap(shieldsToCheck);
+    // An ordinary check must not overwrite what a trust pass began since has re-checked.
+    const began = this.trust.pass;
     const changed = await resolveShieldsInto(
       crypto,
       encrypted,
       resolvedShields,
       {
         force: force || fresh,
-        isStale: () => this.roomId !== room.roomId,
+        isStale: () =>
+          this.roomId !== room.roomId ||
+          (pass > 0 && !this.trust.isCurrent(pass)),
+        canWrite: (e) => this.trust.mayWrite(e, pass, began),
       },
     );
     if (changed && this.roomId === room.roomId) {
@@ -1384,13 +1555,4 @@ export class TimelineService {
     const eventId = content?.['event_id'];
     return typeof eventId === 'string' ? eventId : null;
   }
-}
-
-/**
- * True for a threaded reply that lives only in its thread: it carries a thread root id but
- * is not itself the root. (A plain `m.in_reply_to` reply has no `threadRootId` and stays in
- * the timeline.)
- */
-function isThreadReply(event: MatrixEvent): boolean {
-  return event.threadRootId !== undefined && !event.isThreadRoot;
 }

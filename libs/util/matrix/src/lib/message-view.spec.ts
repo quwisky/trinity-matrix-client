@@ -21,6 +21,7 @@ import {
   renderNormalizedTextBody,
   readersFrom,
   replyPreview,
+  stripReplyFallbackText,
   trackEncryptedNonMessages,
 } from './message-view';
 import { linkifyHtml } from './message-html';
@@ -777,6 +778,33 @@ describe('isDisplayableMessage for a deleted event', () => {
   });
 });
 
+describe('stripReplyFallbackText', () => {
+  it('strips a rich-reply fallback and the blank line after it', () => {
+    expect(
+      stripReplyFallbackText('> <@alice:hs> first\n> second\n\nthe reply'),
+    ).toBe('the reply');
+    expect(stripReplyFallbackText('> * <@alice:hs> waves\n\nhi')).toBe('hi');
+  });
+
+  it.each(['>_>', '> 5 is enough', '> a quote\n\nmy answer', '> <b> tag'])(
+    "keeps the writer's own text %j",
+    (own) => {
+      expect(stripReplyFallbackText(own)).toBe(own);
+    },
+  );
+
+  it('stays fast on a hostile body that never closes the user id', () => {
+    const hostile = `> <@${':'.repeat(60_000)}`;
+    const started = performance.now();
+    expect(stripReplyFallbackText(hostile)).toBe(hostile);
+    expect(performance.now() - started).toBeLessThan(200);
+  });
+
+  it('recognises a user id on a server with a port', () => {
+    expect(stripReplyFallbackText('> <@a:hs:8448> hi\n\nyo')).toBe('yo');
+  });
+});
+
 describe('replyPreview', () => {
   const roomWith = (
     over: {
@@ -785,13 +813,14 @@ describe('replyPreview', () => {
       status?: string | null;
       ts?: number;
       encryptedAt?: number;
+      body?: unknown;
     } = {},
   ) =>
     ({
       findEventById: () =>
         ({
           getSender: () => '@a:hs',
-          getOriginalContent: () => ({ body: 'sign in here' }),
+          getOriginalContent: () => ({ body: over.body ?? 'sign in here' }),
           getTs: () => over.ts ?? 200,
           isRedacted: () => over.redacted ?? false,
           isEncrypted: () => over.encrypted ?? false,
@@ -837,6 +866,10 @@ describe('replyPreview', () => {
     expect(
       replyPreview(roomWith({ redacted: true }), '$t', true),
     ).toMatchObject({ body: '(message deleted)', mark: null });
+  });
+
+  it('quotes a body that is not text as empty instead of throwing', () => {
+    expect(replyPreview(roomWith({ body: 1 }), '$t', false)?.body).toBe('…');
   });
 
   it('judges the mark on the subject whose text is shown', () => {
@@ -886,7 +919,7 @@ describe('renderNormalizedTextBody: bare URLs in formatted messages', () => {
 
   it('links a bare URL in a reply', () => {
     const { body, html } = reply('see https://example.com/page.');
-    const { textHtml } = renderNormalizedTextBody(body, html, true, false);
+    const { textHtml } = renderNormalizedTextBody(body, html, true, null);
     const link = new DOMParser()
       .parseFromString(textHtml ?? '', 'text/html')
       .querySelector('a[href="https://example.com/page"]');
@@ -902,7 +935,7 @@ describe('renderNormalizedTextBody: bare URLs in formatted messages', () => {
       '<a href="https://a.example">https://b.example</a> <code>https://c.example</code>' +
         '<pre><code>https://d.example</code></pre>',
       false,
-      false,
+      null,
     );
     const doc = new DOMParser().parseFromString(textHtml ?? '', 'text/html');
 
@@ -915,7 +948,7 @@ describe('renderNormalizedTextBody: bare URLs in formatted messages', () => {
       'see https://example.com',
       'see https://example.com',
       false,
-      false,
+      null,
     );
 
     expect(html).not.toContain('<a');
@@ -926,7 +959,7 @@ describe('renderNormalizedTextBody: bare URLs in formatted messages', () => {
       'x',
       'javascript:alert(1) &lt;a href="https://evil.example"&gt;',
       false,
-      false,
+      null,
     );
     const doc = new DOMParser().parseFromString(textHtml ?? '', 'text/html');
 
@@ -941,7 +974,7 @@ describe('renderNormalizedTextBody: bare URLs in formatted messages', () => {
       'x',
       '<span data-mx-spoiler="">see https://example.com/secret</span>',
       false,
-      false,
+      null,
     );
     const doc = new DOMParser().parseFromString(textHtml ?? '', 'text/html');
     const spoiler = doc.querySelector('.mx-spoiler');
@@ -957,7 +990,7 @@ describe('renderNormalizedTextBody: bare URLs in formatted messages', () => {
       'x',
       'room: https://matrix.to/#/#room:example.org',
       false,
-      false,
+      null,
     );
     const link = new DOMParser()
       .parseFromString(textHtml ?? '', 'text/html')

@@ -41,7 +41,7 @@ import {
 } from '@trinity/platform-native';
 import { MockComponent, MockProvider, ngMocks } from 'ng-mocks';
 import { NEVER, of } from 'rxjs';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { ChannelSidebarComponent } from '../channel-sidebar/channel-sidebar.component';
 import { SidebarUserPanelComponent } from '../channel-sidebar/sidebar-user-panel/sidebar-user-panel.component';
 import { ConnectivityBannerComponent } from '../connectivity-banner/connectivity-banner.component';
@@ -72,13 +72,15 @@ import {
   stubLiveLayout,
   workspacePanelStub,
 } from './rooms-page.spec-harness';
-import { BELOW_MEMBERS_QUERY } from '@trinity/util/ui';
+import { BELOW_MD_QUERY, BELOW_MEMBERS_QUERY } from '@trinity/util/ui';
 import { SessionActionsService } from './session-actions.service';
 import { ShellShortcutsService } from './shell-shortcuts.service';
 import { ShellStatusService } from './shell-status.service';
 import { SpaceActionsService } from './space-actions.service';
 import { WorkspaceNavigationService } from '@trinity/application/workspace';
 import { roomSummary } from '../testing/room-summary.fixture';
+import { CallService, type ActiveCall } from '@trinity/data-access/calls';
+import { compileBeforeTests } from '../testing/test-bed';
 
 const BOB: MemberSummary = {
   userId: '@bob:hs',
@@ -94,6 +96,13 @@ const ROOM: RoomSummary = roomSummary({
   accountId: '@me:hs',
   name: 'General',
   memberCount: 2,
+});
+
+const CALL_ROOM: RoomSummary = roomSummary({
+  id: '!call:hs',
+  accountId: '@me:hs',
+  name: 'Standup',
+  memberCount: 3,
 });
 
 beforeEach(() => setRouteRoom(null));
@@ -114,6 +123,7 @@ function renderHeader(
     routeRoom?: string;
     loadState?: TimelineLoadState;
     presenceByUser?: Record<string, WritableSignal<PresenceState | null>>;
+    calls?: Partial<CallService>;
   } = {},
 ) {
   windowingFlag.set(false);
@@ -176,7 +186,11 @@ function renderHeader(
       avatarMxc: null,
     }),
   };
-  const nav = { bindFocus: vi.fn(), releaseOpenRoom: vi.fn() };
+  const nav = {
+    bindFocus: vi.fn(),
+    releaseOpenRoom: vi.fn(),
+    knownRooms: () => [ROOM, CALL_ROOM],
+  };
   const status = { error: signal<string | null>(null), showError: vi.fn() };
 
   TestBed.configureTestingModule({
@@ -191,7 +205,7 @@ function renderHeader(
         provide: ShellLayoutService,
         useValue: {
           sidebarWidth: signal(280),
-          rightPanelWidth: signal(480),
+          rightPanelWidth: signal(360),
           sidebarBounds: { min: 240, max: 560 },
           rightPanelBounds: { min: 320, max: 720 },
         },
@@ -230,11 +244,15 @@ function renderHeader(
       }),
       MockProvider(MatrixClientService, {
         activeUserId: signal<string | null>('@me:hs'),
+        accountIds: signal(['@me:hs']),
       }),
       MockProvider(TrustService),
       MockProvider(IdentityPresenceService, {
         presenceFor: (userId: string) =>
           presenceByUser[userId] ?? signal('offline'),
+        presenceDetailsFor: () => signal(null),
+        revision: signal(0),
+        peekDetails: () => null,
       }),
       MockProvider(SpaceChildrenService),
       MockProvider(RoomMembersService),
@@ -246,6 +264,7 @@ function renderHeader(
       }),
       MockProvider(TrnAlertService),
       MockProvider(TrnToastService),
+      ...(opts.calls ? [MockProvider(CallService, opts.calls)] : []),
     ],
   });
   TestBed.overrideComponent(RoomsPage, {
@@ -339,6 +358,7 @@ function renderHeader(
             openPinnedPanel: () => surfaces.transition({ kind: 'open-pinned' }),
             openMessageSearch: () =>
               surfaces.transition({ kind: 'open-search' }),
+            onMatrixLink: vi.fn(),
           }),
           deps: [RoomSurfaceLifecycle],
         },
@@ -371,6 +391,11 @@ function renderHeader(
   return fixture.nativeElement as HTMLElement;
 }
 
+compileBeforeTests(() => {
+  renderHeader(0);
+  return lastFixture;
+});
+
 describe('RoomsPage user panel presence', () => {
   const panelPresence = () =>
     (
@@ -401,6 +426,47 @@ describe('RoomsPage header actions and search field', () => {
   function surfaces() {
     return lastRender.fixture.debugElement.injector.get(RoomSurfaceLifecycle);
   }
+
+  function openThread() {
+    surfaces().transition({ kind: 'open-thread', rootEventId: '$root' });
+    lastRender.fixture.detectChanges();
+    return ngMocks.find(lastFixture.debugElement, ThreadViewComponent)
+      .componentInstance;
+  }
+
+  it('routes a matrix.to link clicked in a thread like one in the room', () => {
+    renderHeader(0);
+    const click = {
+      target: { kind: 'user' as const, userId: '@ada:hs' },
+    } as unknown as Parameters<MessageActionsService['onMatrixLink']>[0];
+
+    openThread().matrixLink.emit(click);
+
+    expect(
+      lastRender.fixture.debugElement.injector.get(MessageActionsService)
+        .onMatrixLink,
+    ).toHaveBeenCalledExactlyOnceWith(click);
+  });
+
+  // As a page over the room (below md) the room's list is inert, so its typing region is
+  // silent and the thread's own row must announce; beside the room it would say it twice.
+  it('has the thread announce typing only while it is a page over the room', () => {
+    renderHeader(0);
+    expect(openThread().announceTyping()).toBe(false);
+  });
+
+  it('has the thread page over an inert room announce typing', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === BELOW_MD_QUERY,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    renderHeader(0);
+    expect(openThread().announceTyping()).toBe(true);
+  });
 
   it('hands the thread its message, and reports one it cannot reach', () => {
     renderHeader(0);
@@ -636,4 +702,315 @@ describe('RoomsPage body for a room the client holds but the user has not joined
       ).toHaveLength(0);
     });
   }
+});
+
+describe('RoomsPage calls', () => {
+  let lastId = 0;
+  const ongoing = (roomId: string): ActiveCall => ({
+    id: ++lastId,
+    roomId,
+    roomName: 'Elsewhere',
+    accountId: '@me:hs',
+    kind: 'rtc',
+    widgetUrl: 'trinity://app/element-call/index.html',
+    state: 'joined',
+    joinedAt: 0,
+  });
+
+  function renderCalls(activeCall: ActiveCall | null, room = ROOM) {
+    const start = vi.fn();
+    const startLegacy = vi.fn();
+    const root = renderHeader(0, {
+      room,
+      calls: {
+        activeCall: signal(activeCall),
+        start,
+        startLegacy,
+        participants: () => of(0),
+        activeCallParticipants: () => of(0),
+        callAvailable: () => of(true),
+        elapsed: () => of(''),
+      },
+    });
+    const confirm = vi.spyOn(TestBed.inject(TrnAlertService), 'confirm$');
+    const click = (id: string) => {
+      root.querySelector<HTMLElement>('[data-testid="start-call"]')?.click();
+      document.querySelector<HTMLElement>(`[data-testid="${id}"]`)?.click();
+      lastFixture.detectChanges();
+    };
+    return { root, start, startLegacy, confirm, click };
+  }
+
+  it('starts a video call in the open room with no call running', () => {
+    const { start, confirm, click } = renderCalls(null);
+    click('start-video-call');
+    expect(confirm).not.toHaveBeenCalled();
+    expect(start).toHaveBeenCalledWith('!r:hs', {
+      video: true,
+      dm: false,
+      theme: 'light',
+      roomName: 'General',
+    });
+  });
+
+  it('starts a legacy call from the compatible entry', () => {
+    const { start, startLegacy, click } = renderCalls(null);
+    click('start-legacy-video-call');
+    expect(start).not.toHaveBeenCalled();
+    expect(startLegacy).toHaveBeenCalledWith('!r:hs', {
+      video: true,
+      roomName: 'General',
+    });
+  });
+
+  it('starts a voice call as a DM call in a direct room', () => {
+    const { start, click } = renderCalls(
+      null,
+      roomSummary({ ...ROOM, directUserId: '@bob:hs' }),
+    );
+    click('start-voice-call');
+    expect(start).toHaveBeenCalledWith('!r:hs', {
+      video: false,
+      dm: true,
+      theme: 'light',
+      roomName: 'General',
+    });
+  });
+
+  it('asks before leaving a call in another room, and Cancel starts nothing', () => {
+    const { start, confirm, click } = renderCalls(ongoing('!call:hs'));
+    confirm.mockReturnValue(of(false));
+    click('start-video-call');
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        header: 'Leave the call in Standup?',
+        confirmText: 'Leave',
+        cancelText: 'Cancel',
+      }),
+    );
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  it('leaves the other call and starts this one when confirmed', () => {
+    const { start, confirm, click } = renderCalls(ongoing('!call:hs'));
+    confirm.mockReturnValue(of(true));
+    click('start-voice-call');
+    expect(start).toHaveBeenCalledWith('!r:hs', {
+      video: false,
+      dm: false,
+      theme: 'light',
+      roomName: 'General',
+    });
+  });
+
+  const stage = (root: ParentNode) =>
+    root.querySelector('[data-testid="call-stage"]');
+
+  it('stages the call in its own room, over the timeline', () => {
+    const { root, start, confirm, click } = renderCalls(ongoing('!r:hs'));
+    expect(stage(root)).not.toBeNull();
+    expect(root.querySelector('.chat-body')?.className).toContain('hidden');
+    click('start-video-call');
+    expect(confirm).not.toHaveBeenCalled();
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  it('starts a fresh call in this room when its call failed', () => {
+    const { root, start, confirm, click } = renderCalls({
+      ...ongoing('!r:hs'),
+      state: 'failed',
+    });
+    expect(stage(root)).toBeNull();
+    expect(root.querySelector('.chat-body')?.className).not.toContain('hidden');
+    click('start-video-call');
+    expect(confirm).not.toHaveBeenCalled();
+    expect(start).toHaveBeenCalledWith('!r:hs', {
+      video: true,
+      dm: false,
+      theme: 'light',
+      roomName: 'General',
+    });
+  });
+
+  it('hides an ending call in its room and starts the next call without asking', () => {
+    const { root, start, confirm, click } = renderCalls({
+      ...ongoing('!r:hs'),
+      state: 'ending',
+    });
+    expect(stage(root)).toBeNull();
+    expect(root.querySelector('.chat-body')?.className).not.toContain('hidden');
+    click('start-video-call');
+    expect(confirm).not.toHaveBeenCalled();
+    expect(start).toHaveBeenCalledWith('!r:hs', {
+      video: true,
+      dm: false,
+      theme: 'light',
+      roomName: 'General',
+    });
+  });
+
+  it('offers no stage while another room is open', () => {
+    const { root } = renderCalls(ongoing('!call:hs'));
+    expect(stage(root)).toBeNull();
+    expect(root.querySelector('.chat-body')?.className).not.toContain('hidden');
+  });
+
+  // Below md a panel page covers the conversation, and the fixed call frame would sit on it.
+  it('docks the call while a panel page covers its room', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === BELOW_MD_QUERY,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    const { root } = renderCalls(ongoing('!r:hs'));
+    expect(stage(root)).not.toBeNull();
+
+    lastFixture.debugElement.injector
+      .get(RoomSurfaceLifecycle)
+      .transition({ kind: 'open-threads' });
+    lastFixture.detectChanges();
+
+    expect(stage(root)).toBeNull();
+    expect(root.querySelector('.chat-body')?.className).not.toContain('hidden');
+  });
+
+  it('keeps the call docked until a closing panel page has slid away', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === BELOW_MD_QUERY,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    const { root } = renderCalls(ongoing('!r:hs'));
+    Object.assign(
+      lastFixture.debugElement.injector.get(WorkspaceNavigationService),
+      { committedInApp: true },
+    );
+    const page = lastFixture.componentInstance as unknown as {
+      panelSlide: () => string | null;
+      shownSurface: () => unknown;
+      onMainAnimationEnd: (event: AnimationEvent) => void;
+    };
+    const panelSlideEnds = () => {
+      const panel = root.querySelector<HTMLElement>(
+        '[data-right-panel-surface]',
+      );
+      page.onMainAnimationEnd({
+        target: panel,
+        currentTarget: root.querySelector('main'),
+      } as unknown as AnimationEvent);
+      lastFixture.detectChanges();
+    };
+    const surfaces =
+      lastFixture.debugElement.injector.get(RoomSurfaceLifecycle);
+    surfaces.transition({ kind: 'open-threads' });
+    lastFixture.detectChanges();
+    panelSlideEnds();
+
+    surfaces.transition({ kind: 'clear' });
+    lastFixture.detectChanges();
+    expect(page.panelSlide()).toBe('close');
+    expect(stage(root)).toBeNull();
+    expect(root.querySelector('.chat-body')?.className).not.toContain('hidden');
+
+    panelSlideEnds();
+    expect(page.panelSlide()).toBeNull();
+    expect(page.shownSurface()).toBeNull();
+    expect(stage(root)).not.toBeNull();
+  });
+
+  it('keeps the call staged while a side panel is open on a wide window', () => {
+    const { root } = renderCalls(ongoing('!r:hs'));
+    lastFixture.debugElement.injector
+      .get(RoomSurfaceLifecycle)
+      .transition({ kind: 'open-threads' });
+    lastFixture.detectChanges();
+    expect(stage(root)).not.toBeNull();
+  });
+
+  const card = (root: ParentNode) => root.querySelector('trn-call-card');
+  const stubBelowMd = () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === BELOW_MD_QUERY,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+  };
+
+  it('docks a call in another room as the sidebar card', () => {
+    const { root } = renderCalls(ongoing('!call:hs'));
+    expect(card(root)).not.toBeNull();
+  });
+
+  it('shows no card while the call is expanded on its stage', () => {
+    const { root } = renderCalls(ongoing('!r:hs'));
+    expect(card(root)).toBeNull();
+  });
+
+  it('shows no card below md while a room covers the room list', () => {
+    stubBelowMd();
+    const { root } = renderCalls(ongoing('!call:hs'));
+    expect(card(root)).toBeNull();
+  });
+
+  it('reserves the card height on the shell for the scrollers under it', () => {
+    const { root } = renderCalls(ongoing('!call:hs'));
+    const shell = root.querySelector<HTMLElement>('.shell-side');
+    expect(shell?.style.getPropertyValue('--trinity-call-card-height')).toBe(
+      '0px',
+    );
+    const observer = (
+      ResizeObserver as unknown as {
+        instances: {
+          observed: Set<Element>;
+          emit(entries: unknown[]): void;
+        }[];
+      }
+    ).instances.find((o) => o.observed.has(card(root) as Element));
+    observer?.emit([{ borderBoxSize: [{ blockSize: 240, inlineSize: 300 }] }]);
+    lastFixture.detectChanges();
+    expect(shell?.style.getPropertyValue('--trinity-call-card-height')).toBe(
+      '240px',
+    );
+  });
+
+  it("passes the open room's call participants to the header", () => {
+    const participants = vi.fn(() => of(3));
+    const root = renderHeader(0, {
+      calls: {
+        activeCall: signal(null),
+        participants,
+        callAvailable: () => of(true),
+      },
+    });
+    expect(participants).toHaveBeenCalledWith('@me:hs', '!r:hs');
+    expect(
+      root
+        .querySelector('[data-testid="start-call"]')
+        ?.getAttribute('aria-label'),
+    ).toBe('Join call · 3');
+  });
+
+  it('keeps watching the call when the room summary refreshes with the same ids', () => {
+    const participants = vi.fn(() => of(1));
+    renderHeader(0, {
+      calls: {
+        activeCall: signal(null),
+        participants,
+        callAvailable: () => of(true),
+      },
+    });
+    const vm = lastFixture.debugElement.injector.get(RoomShellViewModel);
+    (vm.activeRoom as WritableSignal<RoomSummary | null>).set({ ...ROOM });
+    lastFixture.detectChanges();
+    expect(participants).toHaveBeenCalledTimes(1);
+  });
 });

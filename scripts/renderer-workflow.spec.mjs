@@ -166,7 +166,7 @@ describe('verified renderer workflow boundary', () => {
 
   it('compiles iOS unsigned on the selected macOS toolchain and retains failure diagnostics', () => {
     const job = ci.jobs['ios-native-build'];
-    expect(job['runs-on']).toBe('macos-26');
+    expect(job['runs-on']).toBe('xcode-27');
     expect(
       job.steps.some((step) => step.run?.includes('xcodebuild -version')),
     ).toBe(true);
@@ -260,11 +260,11 @@ describe('prebuilt host target contracts', () => {
         `node scripts/web-bundle-manifest.mjs verify-with-extras dist/web-bundle-manifest.json ${copied} cordova.js cordova_plugins.js`,
       ]);
       // The prebuilt build consumes the verified copy, never the renderer build. iOS also
-      // runs its TrinityPush and TrinityAppLockCore package tests first; they have no
+      // runs its TrinityPush, TrinityAppLockCore and TrinityCryptoCore package tests first; they have no
       // renderer dependency.
       expect(targets['build-prebuilt'].dependsOn).toEqual(
         host === 'ios'
-          ? ['sync-prebuilt', 'test-push', 'test-app-lock']
+          ? ['sync-prebuilt', 'test-push', 'test-app-lock', 'test-crypto']
           : ['sync-prebuilt'],
       );
       expect(targets['test-push']?.dependsOn ?? []).toEqual([]);

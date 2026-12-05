@@ -29,12 +29,14 @@ import {
 import {
   AppConfigService,
   DraftStoreService,
+  RetiredDiagnosticLogCleanup,
   SESSION_LOCK_REQUIRED,
   SessionLockService,
   StoragePersistenceService,
 } from '@trinity/platform-native';
 import {
   HostCapabilitiesService,
+  hostNegotiationRejected,
   type HostCapabilityManifest,
 } from '@trinity/runtime/host';
 import type {
@@ -60,6 +62,7 @@ import {
   switchMap,
   take,
   takeUntil,
+  tap,
   timeout,
 } from 'rxjs';
 import { AccountStartupHealthService } from './account-startup-health.service';
@@ -88,6 +91,12 @@ const ready = (
  */
 const SAVED_APPEARANCE_BUDGET_MS = 500;
 
+const hostNegotiationFailed = {
+  kind: 'blocked',
+  recovery: 'retry-startup',
+  diagnostic: { code: 'host-negotiation-failed' },
+} as const satisfies ApplicationStartupStageOutcome;
+
 const navigationFailed = {
   kind: 'blocked',
   recovery: 'retry-startup',
@@ -105,6 +114,7 @@ export class TrinityApplicationRuntimeAdapter implements ApplicationRuntimeAdapt
   private readonly session = inject(TrinityApplicationSessionAdapter);
   private readonly drafts = inject(DraftStoreService);
   private readonly retiredPushGateway = inject(RetiredPushGatewayCleanup);
+  private readonly retiredDiagnosticLog = inject(RetiredDiagnosticLogCleanup);
   private readonly appConfig = inject(AppConfigService);
   private readonly storagePersistence = inject(StoragePersistenceService);
   private readonly accountHealth = inject(AccountStartupHealthService);
@@ -127,12 +137,16 @@ export class TrinityApplicationRuntimeAdapter implements ApplicationRuntimeAdapt
   private preferenceResetAttempt: number | null = null;
   private workspaceNavigationStarted = false;
   private workspaceUrl: string | null = null;
+  private restoredUrl: string | null = null;
+  private keptUrl: string | null = null;
   /** Emits when a Workspace restoration starts; releases the one it supersedes. */
   private readonly workspaceRestorations = new Subject<void>();
 
   negotiateHost(): Observable<ApplicationStartupStageOutcome> {
     return this.host.manifest().pipe(
       map((manifest) => {
+        // Going on would store secrets without the keychain the host never got to offer.
+        if (hostNegotiationRejected(manifest)) return hostNegotiationFailed;
         this.manifest = manifest;
         const protocolMismatch = Object.values(manifest.operations).some(
           (support) =>
@@ -142,13 +156,7 @@ export class TrinityApplicationRuntimeAdapter implements ApplicationRuntimeAdapt
         this.reportHostContract(protocolMismatch);
         return ready();
       }),
-      catchError(() =>
-        of({
-          kind: 'blocked',
-          recovery: 'retry-startup',
-          diagnostic: { code: 'host-negotiation-failed' },
-        } as const),
-      ),
+      catchError(() => of(hostNegotiationFailed)),
     );
   }
 
@@ -216,6 +224,8 @@ export class TrinityApplicationRuntimeAdapter implements ApplicationRuntimeAdapt
       ),
       // Keys from the retired push gateway setting; never read, deleted before anything runs.
       retiredPushGateway: this.retiredPushGateway.run(),
+      // The retired diagnostic log's database and setting, which may still be on this device.
+      retiredDiagnosticLog: this.retiredDiagnosticLog.run(),
     }).pipe(map(({ preferences }) => preferences));
   }
 
@@ -234,18 +244,28 @@ export class TrinityApplicationRuntimeAdapter implements ApplicationRuntimeAdapt
           case 'restored-with-inactive-failures':
             return ready();
           case 'active-account-unavailable':
-            // A locked keychain is an outage: retrying after unlocking it opens the
-            // Account. Offering removal there would delete a store that is fine.
-            if (activeFailure(result) === 'secure-storage-unavailable') {
-              // Removal stays reachable as a confirmed second choice: a key that is truly
-              // gone but reads as unavailable (no keyring, a replaced one, an invalidated
-              // Keystore) would otherwise leave only retries. It is never run on its own.
-              return {
-                kind: 'blocked',
-                recovery: 'retry-startup',
-                secondaryRecovery: 'reauthenticate',
-                diagnostic: { code: 'account-secure-storage-unavailable' },
-              } as const;
+            // A locked keychain, a failed storage read or a native store that is busy or
+            // unreachable is an outage: a retry may open the Account. Offering only removal
+            // there would delete a store that is fine.
+            // Removal stays reachable as a confirmed second choice: a key that is truly
+            // gone but reads as unavailable (no keyring, a replaced one, an invalidated
+            // Keystore) would otherwise leave only retries. It is never run on its own.
+            switch (activeFailure(result)) {
+              case 'secure-storage-unavailable':
+                return {
+                  kind: 'blocked',
+                  recovery: 'retry-startup',
+                  secondaryRecovery: 'reauthenticate',
+                  diagnostic: { code: 'account-secure-storage-unavailable' },
+                } as const;
+              case 'corrupt-local-state':
+              case 'crypto-store-unavailable':
+                return {
+                  kind: 'blocked',
+                  recovery: 'retry-startup',
+                  secondaryRecovery: 'reauthenticate',
+                  diagnostic: { code: 'account-local-state-unavailable' },
+                } as const;
             }
             // Its sign-in page brings it back with its keys; a removal blocker would not.
             if (this.matrix.reauthTargets().includes(result.activeAccountId)) {
@@ -257,9 +277,11 @@ export class TrinityApplicationRuntimeAdapter implements ApplicationRuntimeAdapt
               diagnostic: { code: 'active-account-unavailable' },
             } as const;
           case 'local-state-unavailable':
+            // Any thrown registry read lands here, a passing bridge error included.
             return {
               kind: 'blocked',
-              recovery: 'reset-installation',
+              recovery: 'retry-startup',
+              secondaryRecovery: 'reset-installation',
               diagnostic: { code: 'account-local-state-unavailable' },
             } as const;
           case 'transition-in-progress':
@@ -350,7 +372,17 @@ export class TrinityApplicationRuntimeAdapter implements ApplicationRuntimeAdapt
           this.initialWorkspaceNavigation(),
         );
       } else {
-        navigation = this.navigateWorkspace(this.workspaceUrl);
+        // A user who moved on since a restoration keeps their page on this and later
+        // retries: the launch URL may be a spent sign-in callback. With no account the page
+        // is not theirs to keep, and the launch URL's guard sends them to sign in.
+        if (this.restoredUrl !== null && this.router.url !== this.restoredUrl) {
+          this.keptUrl = this.router.url;
+        }
+        navigation = this.navigateWorkspace(
+          this.keptUrl !== null && this.accounts.hasActiveAccount()
+            ? this.keptUrl
+            : this.workspaceUrl,
+        );
       }
       return navigation.pipe(
         take(1),
@@ -363,6 +395,7 @@ export class TrinityApplicationRuntimeAdapter implements ApplicationRuntimeAdapt
                 ),
               ),
         ),
+        tap(() => (this.restoredUrl = this.router.url)),
         takeUntil(this.workspaceRestorations),
         defaultIfEmpty(navigationFailed),
       );
@@ -634,8 +667,14 @@ export class TrinityApplicationRuntimeAdapter implements ApplicationRuntimeAdapt
   }
 
   private navigateWorkspace(url: string): Observable<boolean> {
+    // Reload: a retry often targets the URL already shown, which the router would skip.
     return defer(() =>
-      from(this.router.navigateByUrl(url, { replaceUrl: true })),
+      from(
+        this.router.navigateByUrl(url, {
+          replaceUrl: true,
+          onSameUrlNavigation: 'reload',
+        }),
+      ),
     ).pipe(
       timeout({
         first: APPLICATION_STARTUP_PRODUCER_POLICIES.workspace.attemptBudgetMs,

@@ -7,7 +7,8 @@
   "implicitDependencies": [
     "trinity",
     "native-capacitor-push-android",
-    "native-capacitor-app-lock-android"
+    "native-capacitor-app-lock-android",
+    "native-capacitor-crypto-android"
   ],
   "targets": {
     "sync": {
@@ -60,12 +61,17 @@
       }
     },
     "build-release": {
+      "//": "The isolation check fails the build unless the bundle carries native code for arm64-v8a only (TRINITY_ANDROID_ABIS changes both the build and the check), the native crypto library and the TrinityCrypto plugin (or, with TRINITY_NATIVE_CRYPTO=0, no library at all), and fails on any debug-only crypto code. CI runs the same check on its release bundles (ci.yml, android-build).",
       "cache": false,
       "dependsOn": ["sync"],
       "outputs": ["{projectRoot}/app/build/outputs/bundle/release"],
       "executor": "nx:run-commands",
       "options": {
-        "command": "./gradlew bundleRelease",
+        "commands": [
+          "./gradlew bundleRelease",
+          "node ../scripts/android-release-isolation.mjs app/build/outputs/bundle/release/app-release.aab"
+        ],
+        "parallel": false,
         "cwd": "{projectRoot}"
       }
     },
@@ -104,7 +110,7 @@
       }
     },
     "verify-native": {
-      "//": "testDebugUnitTest runs the JVM tests of the push and App lock modules (native-capacitor-push-android and native-capacitor-app-lock-android, implicit dependencies), which read the shared fixtures in native/push-render and native/app-lock. Those directories belong to no Nx project, so the inputs are what mark this host affected when a fixture changes.",
+      "//": "testDebugUnitTest runs the JVM tests of the push, App lock and crypto modules (native-capacitor-push-android, native-capacitor-app-lock-android and native-capacitor-crypto-android, implicit dependencies); the first two read the shared fixtures in native/push-render and native/app-lock. Those directories belong to no Nx project, so the inputs are what mark this host affected when a fixture changes.",
       "cache": false,
       "inputs": [
         "default",

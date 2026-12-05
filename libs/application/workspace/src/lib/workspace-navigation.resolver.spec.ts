@@ -560,3 +560,81 @@ describe('resolveWorkspaceNavigation — the open panel', () => {
     ).toEqual(members);
   });
 });
+
+// A chat opened from a notification on a phone sits on the list like one tapped there, so
+// Back pops to the list and the iOS history swipe stays on.
+describe('resolveWorkspaceNavigation — a notification', () => {
+  const tap = (current: WorkspaceView, compact: boolean, accountId = '@a:hs') =>
+    resolveWorkspaceNavigation(
+      { kind: 'notification', accountId, roomId: '!chat:hs' },
+      current,
+      { listBelow: false, compact },
+    );
+
+  it('opens over the compact list page', () => {
+    expect(tap(view({ pane: 'list' }), true)?.options).toEqual({
+      source: 'user',
+      history: 'push',
+      overList: true,
+    });
+  });
+
+  it("opens over the list for another Account's notification too", () => {
+    expect(tap(view({ pane: 'list' }), true, '@b:hs')?.options).toMatchObject({
+      history: 'push',
+      overList: true,
+    });
+  });
+
+  it('replaces a chat that sits on the list, so the list stays one Back away', () => {
+    expect(
+      resolveWorkspaceNavigation(
+        { kind: 'notification', accountId: '@a:hs', roomId: '!chat:hs' },
+        view({ pane: 'conversation', roomId: '!other:hs' }),
+        { listBelow: true, compact: true },
+      )?.options,
+    ).toEqual({ source: 'user', history: 'replace', overList: true });
+  });
+
+  // Replacing would keep a list mark that does not describe what lies below.
+  it('pushes rather than replaces over an open panel, or for another Account', () => {
+    const onList = { listBelow: true, compact: true };
+    expect(
+      resolveWorkspaceNavigation(
+        { kind: 'notification', accountId: '@a:hs', roomId: '!chat:hs' },
+        view({
+          pane: 'conversation',
+          roomId: '!other:hs',
+          panel: { kind: 'members' },
+        }),
+        onList,
+      )?.options,
+    ).toEqual({ source: 'user', history: 'push', overList: true });
+    expect(
+      resolveWorkspaceNavigation(
+        { kind: 'notification', accountId: '@b:hs', roomId: '!chat:hs' },
+        view({ pane: 'conversation', roomId: '!other:hs' }),
+        onList,
+      )?.options,
+    ).toEqual({ source: 'user', history: 'push', overList: true });
+  });
+
+  it('pushes over a chat with no list below, which becomes the list', () => {
+    expect(
+      tap(view({ pane: 'conversation', roomId: '!other:hs' }), true)?.options,
+    ).toEqual({ source: 'user', history: 'push', overList: true });
+  });
+
+  it('claims no list in the split view, or for a notification without a room', () => {
+    expect(
+      tap(view({ pane: 'list' }), false)?.options.overList,
+    ).toBeUndefined();
+    expect(
+      resolveWorkspaceNavigation(
+        { kind: 'notification', accountId: '@a:hs' },
+        view({ pane: 'list' }),
+        { listBelow: false, compact: true },
+      )?.options.overList,
+    ).toBeUndefined();
+  });
+});

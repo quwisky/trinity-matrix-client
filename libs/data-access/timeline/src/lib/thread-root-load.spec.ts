@@ -193,6 +193,29 @@ describe('ThreadsService.loadThreadRoot, on a real SDK room', () => {
     expect(room.getThread(ROOT)?.rootEvent?.isRedacted()).toBe(true);
   });
 
+  // The root is taken as the server gives it, so it need not be a message at all.
+  it.each([
+    ['of a type that is not a message', { type: 'org.example.custom' }],
+    [
+      'that is still encrypted',
+      {
+        type: 'm.room.encrypted',
+        content: { algorithm: 'm.megolm.v1.aes-sha2', ciphertext: 'x' },
+      },
+    ],
+  ])('opens a thread on a root %s', async (_case, root) => {
+    const { threads, room, fetchRoot } = build();
+    fetchRoot.mockResolvedValue({ ...rootEvent(), ...root });
+    await firstValueFrom(threads.loadThreadRoot(ROOT));
+    // Let the SDK's own first page settle while the client is still mocked.
+    await vi.waitFor(() =>
+      expect(room.getThread(ROOT)?.initialEventsFetched).toBe(true),
+    );
+
+    expect(() => threads.attachThreadRoot(ROOT)).not.toThrow();
+    expect(threads.openThreadRootId()).toBe(ROOT);
+  });
+
   it('answers false, making no thread, when the root cannot be fetched', async () => {
     const { threads, room, fetchRoot } = build();
     fetchRoot.mockRejectedValue(new Error('not found'));
@@ -219,6 +242,66 @@ describe('ThreadsService.loadThreadRoot, on a real SDK room', () => {
 
     await expect(loading).resolves.toBe(false);
     expect(room.getThread(ROOT)).toBeNull();
+  });
+
+  // A search hit in an old thread opens it straight away, with neither root nor thread loaded.
+  it('opens a thread the room has not loaded at its root and replies', async () => {
+    const { threads, room, fetchRoot, paginate } = build();
+    paginate.mockImplementation(async (timeline) => {
+      timeline
+        .getTimelineSet()
+        .addEventsToTimeline(
+          [new MatrixEvent(replyEvent())],
+          true,
+          false,
+          timeline,
+        );
+      return false;
+    });
+    expect(room.getThread(ROOT)).toBeNull();
+
+    threads.attachThreadRoot(ROOT);
+
+    await vi.waitFor(() =>
+      expect(threads.threadMessages().map((message) => message.id)).toEqual([
+        ROOT,
+        REPLY,
+      ]),
+    );
+    expect(fetchRoot).toHaveBeenCalledWith('!r:hs', ROOT);
+    expect(threads.threadRootState()).toBe('ready');
+  });
+
+  it('says the thread is unavailable when its unloaded root cannot be fetched', async () => {
+    const { threads, room, fetchRoot } = build();
+    fetchRoot.mockRejectedValue(new Error('forbidden'));
+
+    threads.attachThreadRoot(ROOT);
+
+    expect(threads.threadRootState()).toBe('loading');
+    await vi.waitFor(() =>
+      expect(threads.threadRootState()).toBe('unavailable'),
+    );
+    expect(threads.threadMessages()).toEqual([]);
+    expect(room.getThread(ROOT)).toBeNull();
+  });
+
+  it('drops an unloaded root that arrives after its thread closed', async () => {
+    const { threads, room, fetchRoot } = build();
+    let answer: (root: IRoomEvent) => void = () => undefined;
+    fetchRoot.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    threads.attachThreadRoot(ROOT);
+
+    threads.closeThread();
+    answer(rootEvent());
+    await Promise.resolve();
+
+    expect(room.getThread(ROOT)).toBeNull();
+    expect(threads.threadRootState()).toBe('ready');
   });
 
   it('answers false with no room attached', async () => {

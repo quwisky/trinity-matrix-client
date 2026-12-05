@@ -62,7 +62,10 @@ public class PushHandoffPlugin extends Plugin {
         }
         // Epoch milliseconds; absent for a token that does not expire on a schedule.
         Long accessTokenExpiresAt = PushHandoffStoreKt.accessTokenExpiryFrom(call.getData().opt("accessTokenExpiresAt"));
-        if (store.setAccount(userId, new HandoffAccount(homeserverUrl, accessToken, sound, accessTokenExpiresAt))) {
+        // Present only for an account on the native crypto backend.
+        String cryptoDeviceId = call.getString("cryptoDeviceId");
+        HandoffAccount account = new HandoffAccount(homeserverUrl, accessToken, sound, accessTokenExpiresAt, cryptoDeviceId);
+        if (store.setAccount(userId, account)) {
             call.resolve();
         } else {
             call.reject("Could not store the push account");

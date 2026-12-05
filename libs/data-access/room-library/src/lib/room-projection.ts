@@ -2,10 +2,13 @@ import {
   EventType,
   NotificationCountType,
   type MatrixClient,
+  type MatrixEvent,
   type Room,
 } from 'matrix-js-sdk';
 import {
   arrivedInClear,
+  callParticipants,
+  initialOf,
   liveRoomState,
   messagePreview,
   roomAvatarMxc,
@@ -18,6 +21,8 @@ import { type RoomSummary } from './room-library.service';
 
 /** State event type linking a space to a child room. */
 const SPACE_CHILD_EVENT = 'm.space.child';
+
+const CALL_MEMBER_EVENT = 'org.matrix.msc3401.call.member';
 
 /**
  * The unstable prefix some clients still write for MSC2867's marked-unread flag. Read as
@@ -56,12 +61,6 @@ interface ChildEntry {
   name: string;
 }
 
-/** First visible character (sans leading `#`/`@`/`!`), uppercased, for fallback avatars. */
-export function initialOf(name: string): string {
-  const stripped = name.replace(/^[#@!]+/, '').trim();
-  return (stripped[0] ?? '?').toUpperCase();
-}
-
 /**
  * Single-line preview of the room's most recent `m.room.message`, or `''`, and its
  * not-encrypted mark. Walked back-to-front to skip state events. `getLiveTimeline` is
@@ -86,6 +85,34 @@ function lastMessageOf(
     }
   }
   return { text: '', mark: null };
+}
+
+/**
+ * Whether a decrypted event can change its room's row: no newer message in the live timeline
+ * already supplies the preview, or it is unread, so the SDK raises the room's count for it (the
+ * same read check as its `fixNotificationCountOnDecryption`). History decrypting during a
+ * scroll-back is neither.
+ */
+export function decryptionChangesRow(
+  client: MatrixClient,
+  event: MatrixEvent,
+): boolean {
+  const room = client.getRoom(event.getRoomId());
+  const eventId = event.getId();
+  if (!room || !eventId) return false;
+  const events = room.getLiveTimeline().getEvents();
+  for (let i = events.length - 1; i >= 0; i--) {
+    if (events[i].getId() === eventId) return true;
+    if (events[i].getType() === EventType.RoomMessage) break;
+  }
+  const userId = client.getUserId();
+  if (!userId) return false;
+  // A thread root is read against the room, as the SDK counts it.
+  const reader =
+    event.threadRootId && !event.isThreadRoot
+      ? room.getThread(event.threadRootId)
+      : room;
+  return !!reader && !reader.hasUserReadEvent(userId, eventId);
 }
 
 /**
@@ -185,6 +212,7 @@ export function buildRoomSummary(
     unreadCount,
     highlightCount,
     markedUnread,
+    callActive: roomCall(room, Date.now()).count > 0,
     // A flagged room reads as unread even with nothing new in it, so the badge and the
     // sidebar's unread filter both follow.
     hasUnread: unreadCount > 0 || markedUnread,
@@ -195,6 +223,80 @@ export function buildRoomSummary(
     lowPriority: room.tags?.['m.lowpriority'] !== undefined,
     directUserId,
   };
+}
+
+/** The room's live call members and their earliest expiry, from its `call.member` state. */
+export function roomCall(
+  room: Room,
+  nowMs: number,
+): { count: number; nextExpiryMs: number | null } {
+  return callParticipants(
+    (liveRoomState(room)?.getStateEvents(CALL_MEMBER_EVENT) ?? []).map(
+      (event) => ({
+        type: CALL_MEMBER_EVENT,
+        origin_server_ts: event.getTs(),
+        content: event.getContent(),
+      }),
+    ),
+    nowMs,
+  );
+}
+
+/**
+ * `next`, or `previous` when it describes the room identically.
+ *
+ * Every sync rebuilds every joined room's summary. Handing back the previous object for a room
+ * the sync didn't change keeps its OnPush sidebar row from re-rendering, and lets
+ * {@link sameRooms} keep the whole list when no room changed at all.
+ */
+export function reuseUnchanged(
+  previous: RoomSummary | undefined,
+  next: RoomSummary,
+): RoomSummary {
+  if (!previous) return next;
+  for (const key of Object.keys(next) as (keyof RoomSummary)[]) {
+    const a = previous[key];
+    const b = next[key];
+    if (a === b) continue;
+    if (
+      Array.isArray(a) &&
+      Array.isArray(b) &&
+      a.length === b.length &&
+      a.every((item, i) => item === b[i])
+    ) {
+      continue;
+    }
+    return next;
+  }
+  // A key the previous summary had and this one dropped (an optional field cleared).
+  return Object.keys(previous).length === Object.keys(next).length
+    ? previous
+    : next;
+}
+
+/**
+ * The SDK's unread or member counts, or the room's activity time, no longer match the row's. A
+ * sync updates the counts without an event naming the room, possibly after this room's row was
+ * rebuilt mid-sync, and a thread's metadata update (`ThreadEvent.Update`, which the client does
+ * not re-emit) can move its latest reply.
+ */
+export function sdkMovedRow(room: Room, row: RoomSummary): boolean {
+  return (
+    roomActivityTs(room) !== row.activityTs ||
+    room.getJoinedMemberCount() !== row.memberCount ||
+    room.getUnreadNotificationCount(NotificationCountType.Total) !==
+      row.unreadCount ||
+    room.getUnreadNotificationCount(NotificationCountType.Highlight) !==
+      row.highlightCount
+  );
+}
+
+/** Same rooms, in the same order, as the same objects: nothing for a consumer to redo. */
+export function sameRooms(
+  a: readonly RoomSummary[],
+  b: readonly RoomSummary[],
+): boolean {
+  return a.length === b.length && a.every((room, i) => room === b[i]);
 }
 
 /**

@@ -36,9 +36,12 @@ export interface SharedRowActionContext {
   readonly destroyRef: DestroyRef;
   readonly dialog: Pick<
     TrnSurfaceService,
-    'open' | 'openAndWait$' | 'openActions'
+    'open' | 'openAndWait$' | 'openActions' | 'prefersSheet'
   >;
-  readonly timeline: Pick<ConversationRuntime['timeline'], 'rawEvent'>;
+  readonly timeline: Pick<
+    ConversationRuntime['timeline'],
+    'rawEvent' | 'roomVia'
+  >;
   readonly forward: Pick<ForwardService, 'forward$'>;
   readonly mediaSave: Pick<MediaSaveService, 'save'>;
   readonly report: Pick<ReportService, 'report$'>;
@@ -63,6 +66,14 @@ export interface RowCapsPolicy {
   readonly pinnedIds: readonly string[];
   /** Whether this message has an image (its sticker, or an emoji) to offer for the personal pack. */
   readonly canAddToEmoji: (message: MessageView) => boolean;
+  /** Whether a failed message can go back into this host's composer. */
+  readonly canEditUnsent?: boolean;
+  readonly readOnly?: boolean;
+}
+
+/** Text the composer wrote and can take back; media, stickers and voice it cannot. */
+export function isComposerText(message: Pick<MessageView, 'kind'>): boolean {
+  return message.kind === 'text' || message.kind === 'emote';
 }
 
 /** One row's capabilities under a host's {@link RowCapsPolicy}. */
@@ -89,7 +100,12 @@ export function buildRowCaps(
     canForward: isForwardableMessage(message),
     addToEmoji: !unsent && policy.canAddToEmoji(message),
     isOwn: message.isOwn,
-    readOnly: false,
+    readOnly: !!policy.readOnly,
+    toComposer:
+      !!policy.canEditUnsent &&
+      message.isOwn &&
+      message.status === 'failed' &&
+      isComposerText(message),
   };
 }
 
@@ -205,6 +221,7 @@ export function sameRowCaps(a: MessageRowCaps, b: MessageRowCaps): boolean {
     a.saveMedia === b.saveMedia &&
     a.canForward === b.canForward &&
     a.addToEmoji === b.addToEmoji &&
+    a.toComposer === b.toComposer &&
     a.isOwn === b.isOwn &&
     a.readOnly === b.readOnly
   );
@@ -267,6 +284,12 @@ export function dispatchSharedRowAction(
       defer(() =>
         ctx.dialog.openAndWait$<string, ReactionPickerComponent>(
           ReactionPickerComponent,
+          // A sheet's first tabbable is the search, and focusing it raises a phone's keyboard
+          // over the grid. Wider, the search keeps focus so a keyboard user can type at once.
+          // Full height, so the grid has a height to fill and shrinks above the keyboard.
+          ctx.dialog.prefersSheet()
+            ? { autoFocus: 'dialog', detents: ['large'] }
+            : {},
         ),
       )
         .pipe(
@@ -283,7 +306,9 @@ export function dispatchSharedRowAction(
       void navigator.clipboard?.writeText(row.body);
       return true;
     case 'copy-link':
-      void navigator.clipboard?.writeText(messagePermalink(ctx.roomId, row.id));
+      void navigator.clipboard?.writeText(
+        messagePermalink(ctx.roomId, row.id, ctx.timeline.roomVia(ctx.roomId)),
+      );
       return true;
     case 'save-media':
       if (row.media) ctx.mediaSave.save(row.media);

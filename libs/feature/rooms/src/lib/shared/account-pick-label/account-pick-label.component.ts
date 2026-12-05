@@ -9,8 +9,8 @@ import { type IdentityProfile } from '@trinity/data-access/identity';
 import { initialOf } from '@trinity/util/matrix';
 
 /**
- * The avatar, name and Matrix ID of an account in an "Accounts in view" row. Shared by
- * the account-picker dialog and the user panel's submenu so both draw one account the same.
+ * The avatar, name and Matrix ID of an account row. Shared by the account sheet, its
+ * Accounts in view page and the user panel's submenu so all draw one account the same.
  */
 @Component({
   selector: 'trn-account-pick-label',
@@ -27,5 +27,14 @@ export class AccountPickLabelComponent {
   readonly unverified = input(false);
   /** Still restoring in the background; the row's own description announces it. */
   readonly restoring = input(false);
-  readonly initial = computed(() => initialOf(this.account().displayName));
+  /** The server signed this account out: it reads "Signed out" and its avatar draws from the Matrix ID. */
+  readonly signedOut = input(false);
+  readonly name = computed(() =>
+    this.signedOut() ? 'Signed out' : this.account().displayName,
+  );
+  readonly initial = computed(() =>
+    initialOf(
+      this.signedOut() ? this.account().userId : this.account().displayName,
+    ),
+  );
 }

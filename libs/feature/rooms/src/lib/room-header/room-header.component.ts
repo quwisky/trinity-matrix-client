@@ -9,7 +9,11 @@ import {
   output,
   viewChild,
 } from '@angular/core';
-import { TrnActionAvailability, TrnButton } from '@trinity/components/controls';
+import {
+  TrnActionAvailability,
+  TrnButton,
+  TrnInput,
+} from '@trinity/components/controls';
 import { TrnIconComponent } from '@trinity/components/foundations';
 import {
   AvatarComponent,
@@ -19,6 +23,7 @@ import { PageHeaderComponent } from '@trinity/components/navigation-layout';
 import {
   TrnDropdownMenu,
   TrnDropdownMenuItem,
+  TrnDropdownMenuLabel,
   TrnDropdownMenuSeparator,
   TrnDropdownMenuTrigger,
 } from '@trinity/components/overlay';
@@ -34,6 +39,7 @@ import {
 /** A user intent raised from the room header; the page decides what it does. */
 export type RoomHeaderAction =
   | { type: 'back' }
+  | { type: 'call'; video: boolean; legacy?: true }
   | { type: 'threads' }
   | { type: 'pinned' }
   | { type: 'members' }
@@ -63,12 +69,14 @@ export interface RoomHeaderActingAs {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     NgTemplateOutlet,
+    TrnInput,
     MatrixLinkDirective,
     PageHeaderComponent,
     TrnButton,
     TrnActionAvailability,
     TrnDropdownMenu,
     TrnDropdownMenuItem,
+    TrnDropdownMenuLabel,
     TrnDropdownMenuSeparator,
     TrnDropdownMenuTrigger,
     TrnTooltip,
@@ -97,6 +105,11 @@ export class RoomHeaderComponent {
     reason: null,
   });
   readonly systemStatusProblems = input(false);
+  /** People in the room's call right now; above zero the button offers to join. */
+  readonly callParticipants = input(0);
+  readonly callAvailable = input(true);
+  /** This room's call is running here, where Element Call has its own controls. */
+  readonly inCall = input(false);
   /** Whether this account's server may still take room reports. */
   readonly canReport = input(false);
   /** Shared by the header field and the search panel's own field. */
@@ -111,6 +124,19 @@ export class RoomHeaderComponent {
     this.pinnedCount() > 0
       ? `Pinned messages (${this.pinnedCount()})`
       : 'Pinned messages',
+  );
+
+  protected readonly callUnavailableReason =
+    "Your server isn't set up for calls";
+
+  protected readonly legacyCallAvailable = computed(
+    () => this.room()?.memberCount === 2,
+  );
+
+  protected readonly callLabel = computed(() =>
+    this.callParticipants() > 0
+      ? `Join call · ${this.callParticipants()}`
+      : 'Start call',
   );
 
   /**

@@ -7,8 +7,11 @@ import {
   mediaCaptionFields,
   messagePreview,
   parseSlashCommand,
+  placeMentions,
   replyMessageContent,
+  replyTextArt,
   slashCommandContent,
+  slashCommandsFor,
   textMessageContent,
   type Mention,
 } from './message-content';
@@ -67,6 +70,58 @@ describe('parseSlashCommand', () => {
   });
 });
 
+describe('slashCommandsFor', () => {
+  it('reads every command in a message, the text art in a reply, none in an edit', () => {
+    const names = (context: Parameters<typeof slashCommandsFor>[0]) =>
+      slashCommandsFor(context).map((command) => command.name);
+
+    expect(names('message')).toEqual([
+      'me',
+      'shrug',
+      'tableflip',
+      'unflip',
+      'lenny',
+      'plain',
+      'spoiler',
+    ]);
+    expect(names('reply')).toEqual(['shrug', 'tableflip', 'unflip', 'lenny']);
+    expect(names('none')).toEqual([]);
+  });
+});
+
+describe('replyTextArt', () => {
+  const html = (text: string) => replyTextArt(text, renderMarkdown)?.md.html;
+
+  it('appends the art to a formatted message, on its last line and literal', () => {
+    const art = replyTextArt('/shrug **oh** well', renderMarkdown);
+
+    expect(art?.text).toBe('**oh** well ¯\\_(ツ)_/¯');
+    expect(art?.md.html).toBe('<p><strong>oh</strong> well ¯\\_(ツ)_/¯</p>');
+  });
+
+  it('puts the art after a code block the message ends in, never inside it', () => {
+    expect(html('/unflip a\n\n    code')).toMatch(
+      /<\/pre><p>┬──┬ ノ\( ゜-゜ノ\)<\/p>$/u,
+    );
+  });
+
+  it('leaves a plain message and the art alone to the reply, which escapes them whole', () => {
+    expect(replyTextArt('/lenny', renderMarkdown)).toEqual({
+      text: '( ͡° ͜ʖ ͡°)',
+      md: { formatted: false, html: '( ͡° ͜ʖ ͡°)' },
+    });
+    expect(replyTextArt('/shrug oh well', renderMarkdown)?.md.formatted).toBe(
+      false,
+    );
+  });
+
+  it('leaves the other commands and plain text alone', () => {
+    expect(replyTextArt('/me waves', renderMarkdown)).toBeNull();
+    expect(replyTextArt('/spoiler x', renderMarkdown)).toBeNull();
+    expect(replyTextArt('just text', renderMarkdown)).toBeNull();
+  });
+});
+
 describe('slashCommandContent', () => {
   const plain: RenderedMarkdown = { formatted: false, html: '' };
   const render = () => plain;
@@ -101,6 +156,23 @@ describe('slashCommandContent', () => {
     expect(
       (slashCommandContent('/shrug oh well', render) as { body: string }).body,
     ).toBe('oh well ¯\\_(ツ)_/¯');
+  });
+
+  it.each([
+    ['tableflip', '(╯°□°）╯︵ ┻━┻'],
+    ['unflip', '┬──┬ ノ( ゜-゜ノ)'],
+    ['lenny', '( ͡° ͜ʖ ͡°)'],
+  ])('appends its art for /%s, as plain text', (command, art) => {
+    expect(slashCommandContent(`/${command}`, render)).toEqual({
+      msgtype: 'm.text',
+      body: art,
+      'm.mentions': {},
+    });
+    expect(slashCommandContent(`/${command} ugh @room`, render)).toEqual({
+      msgtype: 'm.text',
+      body: `ugh @room ${art}`,
+      'm.mentions': { room: true },
+    });
   });
 
   it('sends /plain as plain text (no formatting)', () => {
@@ -191,7 +263,7 @@ describe('mediaCaptionFields', () => {
 });
 
 /** A room whose `findEventById` returns the replied-to event, or nothing when omitted. */
-function replyRoom(target?: { sender: string; body: string }): Room {
+function replyRoom(target?: { sender: string; body: unknown }): Room {
   return {
     roomId: '!r:hs',
     findEventById: () =>
@@ -258,6 +330,31 @@ describe('mentions in content builders', () => {
     expect((newContent as Record<string, string>)['formatted_body']).toContain(
       'matrix.to/#/@alice:hs',
     );
+  });
+
+  it.each([
+    ['m.emote', 'm.emote'],
+    ['m.notice', 'm.notice'],
+    ['m.image', 'm.text'],
+    [undefined, 'm.text'],
+  ])('an edit of a %s message is sent as %s', (original, sent) => {
+    const content = editMessageContent(
+      '$m',
+      '**waves**',
+      renderMarkdown('**waves**'),
+      [],
+      original,
+    );
+
+    expect(content).toMatchObject({
+      msgtype: sent,
+      body: '* **waves**',
+      'm.new_content': {
+        msgtype: sent,
+        body: '**waves**',
+        formatted_body: expect.stringContaining('<strong>waves</strong>'),
+      },
+    });
   });
 
   it('escapes a hostile user id in a mention-pill href (no attribute breakout)', () => {
@@ -406,6 +503,107 @@ describe('mentions in content builders', () => {
     expect(content['formatted_body']).toContain('matrix.to/#/@bob:hs');
   });
 
+  it('pills a shorter name on its own text, not inside a longer one', () => {
+    const text = 'hi @Alice and @Al';
+    const content = textMessageContent(text, renderMarkdown(text), [
+      { userId: '@al:hs', display: '@Al' },
+      ALICE,
+    ]) as Record<string, unknown>;
+
+    expect(content['formatted_body']).toContain(
+      'hi <a href="https://matrix.to/#/@alice:hs">@Alice</a> and <a href="https://matrix.to/#/@al:hs">@Al</a>',
+    );
+  });
+
+  /** The formatted body `text` sends with `mentions`. */
+  const pilled = (text: string, mentions: Mention[]): unknown =>
+    (
+      textMessageContent(text, renderMarkdown(text), mentions) as Record<
+        string,
+        unknown
+      >
+    )['formatted_body'];
+  const JO: Mention = { userId: '@jo:hs', display: '@Jo' };
+  const JO_SMITH: Mention = { userId: '@jo.smith:hs', display: '@Jo Smith' };
+
+  it('pills a name and a longer name that starts with it, each on its own text', () => {
+    expect(pilled('@Jo Smith and @Jo', [JO, JO_SMITH])).toContain(
+      '<a href="https://matrix.to/#/@jo.smith:hs">@Jo Smith</a> and <a href="https://matrix.to/#/@jo:hs">@Jo</a>',
+    );
+  });
+
+  it('never pills a name inside any copy of a longer one', () => {
+    const body = pilled('@Jo Smith, @Jo Smith and @Al-Rashid', [
+      JO,
+      JO_SMITH,
+      { userId: '@al:hs', display: '@Al' },
+      { userId: '@alr:hs', display: '@Al-Rashid' },
+    ]);
+
+    expect(body).not.toContain('@jo:hs');
+    expect(body).not.toContain('@al:hs');
+    expect(body).toContain(
+      '<a href="https://matrix.to/#/@alr:hs">@Al-Rashid</a>',
+    );
+  });
+
+  it('pills a shorter name written before a longer one, and several in one text node', () => {
+    const lee: Mention = { userId: '@lee:hs', display: '@Lee' };
+    const annLee: Mention = { userId: '@annlee:hs', display: '@Ann Lee' };
+
+    expect(
+      pilled('@Lee then @Ann Lee, @Jo and @Jo Smith', [
+        lee,
+        annLee,
+        JO,
+        JO_SMITH,
+      ]),
+    ).toContain(
+      '<a href="https://matrix.to/#/@lee:hs">@Lee</a> then ' +
+        '<a href="https://matrix.to/#/@annlee:hs">@Ann Lee</a>, ' +
+        '<a href="https://matrix.to/#/@jo:hs">@Jo</a> and ' +
+        '<a href="https://matrix.to/#/@jo.smith:hs">@Jo Smith</a>',
+    );
+  });
+
+  it('places mentions in a long pasted message in time linear in its length', () => {
+    const text = '@Jo Smith and @Jo, '.repeat(20_000);
+    const started = performance.now();
+    const placed = placeMentions(text, [JO, JO_SMITH]);
+    const elapsed = performance.now() - started;
+
+    expect(placed).toEqual([
+      { mention: JO_SMITH, index: 0 },
+      { mention: JO, index: 14 },
+    ]);
+    // Generous: the per-claim scan this replaced took seconds at this size.
+    expect(elapsed).toBeLessThan(500);
+  });
+
+  it('pills a mention inside markdown emphasis', () => {
+    expect(pilled('_thanks @Alice_', [ALICE])).toContain(
+      '<em>thanks <a href="https://matrix.to/#/@alice:hs">@Alice</a></em>',
+    );
+  });
+
+  it('pills a mention followed directly by more letters, as CJK writes it', () => {
+    expect(
+      pilled('@太郎さん', [{ userId: '@taro:hs', display: '@太郎' }]),
+    ).toContain('<a href="https://matrix.to/#/@taro:hs">@太郎</a>さん');
+  });
+
+  it('leaves a shorter name unpilled when only a longer one is in the text', () => {
+    const text = 'hi @Alice';
+    const content = textMessageContent(text, renderMarkdown(text), [
+      { userId: '@al:hs', display: '@Al' },
+      ALICE,
+    ]) as Record<string, unknown>;
+
+    expect(content['formatted_body']).toContain(
+      'hi <a href="https://matrix.to/#/@alice:hs">@Alice</a>',
+    );
+  });
+
   it('HTML-escapes a mention display in the pill', () => {
     const text = 'hi @A&B';
     const content = textMessageContent(text, renderMarkdown(text), [
@@ -478,7 +676,7 @@ describe('mentions in content builders', () => {
 
 // A fake shaped like the bits messagePreview() reads off a MatrixEvent.
 function fakeEvent(o: {
-  body?: string;
+  body?: unknown;
   redacted?: boolean;
   decryptFail?: boolean;
   encrypted?: boolean;
@@ -495,7 +693,23 @@ function fakeEvent(o: {
   } as unknown as MatrixEvent;
 }
 
+describe('a reply to a message whose body is not text', () => {
+  it('quotes it as empty instead of throwing', () => {
+    const content = replyMessageContent(
+      replyRoom({ sender: '@alice:hs', body: 1 }),
+      '$t',
+      'nice',
+      renderMarkdown('nice'),
+    );
+    expect(content.body).toBe('> <@alice:hs> \n\nnice');
+  });
+});
+
 describe('messagePreview', () => {
+  it('previews a body that is not text as empty instead of throwing', () => {
+    expect(messagePreview(fakeEvent({ body: 1 }))).toBe('…');
+  });
+
   // The SDK's setClearData puts the content back when a decrypt outlasts the deletion.
   it('hides the text of a message deleted while it was decrypting', async () => {
     const event = new MatrixEvent({

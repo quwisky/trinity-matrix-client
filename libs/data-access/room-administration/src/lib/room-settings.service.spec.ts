@@ -10,6 +10,7 @@ import {
 } from 'matrix-js-sdk';
 import { describe, expect, it, vi } from 'vitest';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
+import { liveConsumers } from '@trinity/testing';
 import { RoomActionPermissionsService } from './room-action-permissions.service';
 import { KNOCK_RESTRICTED, RoomSettingsService } from './room-settings.service';
 
@@ -207,6 +208,20 @@ function setup(
 }
 
 describe('RoomSettingsService', () => {
+  it('does not leave watchers behind for each closed settings view', () => {
+    const { svc, accountIds, activeUserId } = setup();
+    for (let index = 0; index < 3; index += 1) {
+      const subscription = svc
+        .observe({ accountId: '@me:hs', roomId: '!r:hs' })
+        .subscribe();
+      TestBed.tick();
+      subscription.unsubscribe();
+    }
+
+    expect(liveConsumers(accountIds)).toBe(1);
+    expect(liveConsumers(activeUserId)).toBe(1);
+  });
+
   it('setName is cold and renames the room (trimmed) on subscribe', async () => {
     const { svc, setRoomName } = setup();
 
@@ -346,6 +361,59 @@ describe('RoomSettingsService', () => {
       {
         join_rule: 'restricted',
         allow: [{ type: 'm.room_membership', room_id: '!new:hs' }, unknown],
+      },
+      '',
+    );
+  });
+
+  it('setJoinRule allows a room version 12 Space ID without a server name', async () => {
+    const { svc, sendStateEvent } = setup();
+    const spaceId = '!LBOfzW0JkH06c0NE00RkPmr4WWaXuhduNwR58TTi1Yc';
+
+    await firstValueFrom(
+      svc.setJoinRule('!r:hs', JoinRule.Restricted, [spaceId]),
+    );
+
+    expect(sendStateEvent).toHaveBeenCalledWith(
+      '!r:hs',
+      'm.room.join_rules',
+      {
+        join_rule: 'restricted',
+        allow: [{ type: 'm.room_membership', room_id: spaceId }],
+      },
+      '',
+    );
+  });
+
+  it.each([
+    ['a bare sigil', '!x'],
+    [
+      'a room version 12 ID of the wrong length',
+      '!LBOfzW0JkH06c0NE00RkPmr4WWaXuhd',
+    ],
+    ['an empty server name', '!opaque:'],
+  ])('setJoinRule rejects %s as an allowed Space ID', async (_, spaceId) => {
+    const { svc, sendStateEvent } = setup();
+
+    await expect(
+      firstValueFrom(svc.setJoinRule('!r:hs', JoinRule.Restricted, [spaceId])),
+    ).rejects.toThrow('valid Matrix Room ID');
+    expect(sendStateEvent).not.toHaveBeenCalled();
+  });
+
+  it('setJoinRule allows a Space ID whose server name carries a port', async () => {
+    const { svc, sendStateEvent } = setup();
+
+    await firstValueFrom(
+      svc.setJoinRule('!r:hs', JoinRule.Restricted, ['!a:b:8448']),
+    );
+
+    expect(sendStateEvent).toHaveBeenCalledWith(
+      '!r:hs',
+      'm.room.join_rules',
+      {
+        join_rule: 'restricted',
+        allow: [{ type: 'm.room_membership', room_id: '!a:b:8448' }],
       },
       '',
     );

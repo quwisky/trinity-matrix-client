@@ -58,7 +58,11 @@ export async function accessToken(
   return body['access_token'] as string;
 }
 
-export async function createRoom(token: string, name: string): Promise<string> {
+export async function createRoom(
+  token: string,
+  name: string,
+  encrypted = false,
+): Promise<string> {
   const body = await json(
     await fetch(`${HOMESERVER_HTTP}/_matrix/client/v3/createRoom`, {
       method: 'POST',
@@ -66,7 +70,20 @@ export async function createRoom(token: string, name: string): Promise<string> {
         'content-type': 'application/json',
         authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({ name, preset: 'private_chat' }),
+      body: JSON.stringify({
+        name,
+        preset: 'private_chat',
+        ...(encrypted
+          ? {
+              initial_state: [
+                {
+                  type: 'm.room.encryption',
+                  content: { algorithm: 'm.megolm.v1.aes-sha2' },
+                },
+              ],
+            }
+          : {}),
+      }),
     }),
   );
   return body['room_id'] as string;
@@ -141,6 +158,47 @@ export async function sendFormattedMessage(
     ),
   );
   return response['event_id'] as string;
+}
+
+/** One event as the homeserver stores it: still encrypted, if it was sent encrypted. */
+export async function roomEvent(
+  token: string,
+  roomId: string,
+  eventId: string,
+): Promise<Record<string, unknown>> {
+  return json(
+    await fetch(
+      `${HOMESERVER_HTTP}/_matrix/client/v3/rooms/${encodeURIComponent(roomId)}/event/${encodeURIComponent(eventId)}`,
+      { headers: { authorization: `Bearer ${token}` } },
+    ),
+  );
+}
+
+/**
+ * The filter of the push path's `/sync`: no rooms, presence or account data, which leaves the
+ * to-device messages and the key counts.
+ */
+const TO_DEVICE_ONLY_FILTER =
+  '{"room":{"rooms":[]},"presence":{"types":[]},"account_data":{"types":[]}}';
+
+/**
+ * The `/sync` answer a closed-app push reads for the token's device: its pending to-device
+ * messages. The request has no `since`, so it acknowledges nothing and the device's own sync
+ * still receives every one of them.
+ */
+export async function pendingToDeviceSync(
+  token: string,
+): Promise<Record<string, unknown>> {
+  const query = new URLSearchParams({
+    timeout: '0',
+    set_presence: 'offline',
+    filter: TO_DEVICE_ONLY_FILTER,
+  });
+  return json(
+    await fetch(`${HOMESERVER_HTTP}/_matrix/client/v3/sync?${query}`, {
+      headers: { authorization: `Bearer ${token}` },
+    }),
+  );
 }
 
 /** A client-server API call as the token's user; throws unless it succeeds. */

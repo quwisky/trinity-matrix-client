@@ -320,8 +320,8 @@ async function expectAccountMenuAboveDock(page: Page): Promise<void> {
   }
 
   // The floating panel is a padded surface around its controls, so the anchored overlay may
-  // sit over that padding and shadow. It must stay above the controls themselves (the
-  // identity trigger, and the "+N" chip when present) after its entrance motion settles.
+  // sit over that padding and shadow. It must stay above the identity trigger after its
+  // entrance motion settles.
   await expect
     .poll(async () => {
       const [menuBox, triggerBox] = await Promise.all([
@@ -436,7 +436,10 @@ async function expectScrollContract(
       '.shell-side',
       '.sidebar',
       '.main',
+      // From 1280px `.chat-body` is `display: contents` and draws no box, so check the
+      // panel slot itself as well.
       '.chat-body',
+      '[data-right-panel-surface]',
     ];
     return selectors.filter((selector) => {
       const element = document.querySelector<HTMLElement>(selector);
@@ -444,13 +447,28 @@ async function expectScrollContract(
     });
   });
   expect(wrapperOverflow).toEqual([]);
+  // Nothing in the conversation column runs past its right edge, nor does the panel while
+  // it is in that column's flow (a drawer is fixed to the window instead).
+  const mainOverflow = await page.locator('.main').evaluate((main) => {
+    const right = main.getBoundingClientRect().right;
+    const panel = main.querySelector('[data-right-panel-surface]');
+    const inFlow = !!panel && getComputedStyle(panel).position === 'static';
+    return {
+      scrolls: main.scrollWidth > main.clientWidth + 1,
+      panelPastEdge: inFlow
+        ? panel.getBoundingClientRect().right > right + 1
+        : false,
+    };
+  });
+  expect(mainOverflow).toEqual({ scrolls: false, panelPastEdge: false });
 
   await expect(page.locator('.chat-members')).toHaveCSS(
     'position',
     viewport.width >= 1100 ? 'static' : 'fixed',
   );
-  // The roster is a fixed 240px column (border included) however long a member name is.
-  await expect(page.locator('.chat-members')).toHaveCSS('width', '240px');
+  // The roster opens at the shared 360px panel width (border included) however long a
+  // member name is.
+  await expect(page.locator('.chat-members')).toHaveCSS('width', '360px');
   await expectFloatingDockContract(page);
 }
 
@@ -715,7 +733,11 @@ test.describe('Modern room shell layout', () => {
       );
       await expect(page.locator('.members__section-label').first()).toHaveCSS(
         'height',
-        '34px',
+        '28px',
+      );
+      await expect(page.locator('.members__section-label').nth(1)).toHaveCSS(
+        'height',
+        '36px',
       );
       await expectEllipsis(
         page.locator('.member__name', { hasText: 'Morgan With A Member Name' }),
@@ -784,8 +806,8 @@ test.describe('Modern room shell layout', () => {
     await expect(page.getByTestId('pinned-close')).toBeVisible();
 
     // The room-list and conversation headers share one 48px band: their bottom edges line
-    // up at 1280x800. The side panel sits in the row under the conversation header (its
-    // buttons drive it), so its 48px header starts where that band ends.
+    // up at 1280x800. From 1280px the side panel runs the full height of the room beside the
+    // conversation header, so its 48px header shares that band too.
     const conversationHeader = await page
       .locator('header[data-trn-layout="toolbar"]')
       .boundingBox();
@@ -799,7 +821,10 @@ test.describe('Modern room shell layout', () => {
     expect(sidebarHeader!.height).toBe(48);
     expect(bottom(sidebarHeader)).toBe(bottom(conversationHeader));
     expect(Math.round(panelHeader!.height)).toBe(48);
-    expect(Math.round(panelHeader!.y)).toBe(bottom(conversationHeader));
+    expect(bottom(panelHeader)).toBe(bottom(conversationHeader));
+    expect(Math.round(panelHeader!.x)).toBeGreaterThanOrEqual(
+      Math.round(conversationHeader!.x + conversationHeader!.width),
+    );
     // Off the button, and polled: the ghost recipe transitions its background.
     await page.mouse.move(0, 0);
     await expect

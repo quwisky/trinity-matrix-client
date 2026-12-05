@@ -47,8 +47,8 @@ import {
   type OidcGrant,
   type OidcGrantContext,
 } from './oidc-client.service';
+import { ReauthAccountMismatchError } from './account-errors';
 import {
-  ReauthAccountMismatchError,
   accountEstablishment,
   verifyAccountServer,
   type AuthenticatedSessionResponse,
@@ -60,11 +60,8 @@ import {
   NewDeviceSignInCancelledError,
   UnprotectedStorageDeclinedError,
 } from './new-device-sign-in.port';
-import {
-  serverApi,
-  type AccountManagement,
-  type AccountServerApi,
-} from './account-server-api';
+import type { AccountManagement, AccountServerApi } from './account-server-api';
+import { serverApi } from './account-server-api-lookup';
 import type {
   LinkedSecrets,
   QrSignInCompletion,
@@ -381,6 +378,26 @@ export class AuthService implements QrSignInCompletion {
     });
   }
 
+  /** Revoke device-grant tokens a cancelled QR sign-in received too late to use. */
+  revokeDeviceGrant(
+    tokens: DeviceAccessTokenResponse,
+    clientId: string,
+    metadata: ValidatedAuthMetadata,
+    homeserverUrl: string,
+  ): Observable<void> {
+    return this.oidc.deviceGrantBinding(metadata, clientId).pipe(
+      catchError(() =>
+        of<OidcSessionBinding>({ issuer: metadata.issuer, clientId }),
+      ),
+      switchMap((binding) =>
+        this.oidc.revokeTokens(homeserverUrl, binding, {
+          accessToken: tokens.access_token,
+          refreshToken: tokens.refresh_token,
+        }),
+      ),
+    );
+  }
+
   /**
    * Import the secrets a QR link shared, cross-sign this device and enable key backup.
    * Emits whether the device ended cross-signed; `false` leaves it to the usual check.
@@ -594,10 +611,17 @@ export class AuthService implements QrSignInCompletion {
               expectedUserId,
             ).pipe(
               switchMap(() =>
-                this.accounts.establishAuthenticatedAccount(
-                  command.grant,
-                  command.intent,
-                ),
+                this.accounts
+                  .establishAuthenticatedAccount(command.grant, command.intent)
+                  .pipe(
+                    // A save that throws reports no outcome for the check below.
+                    catchError((error: unknown) => {
+                      if (device.isNew) {
+                        this.signOutUnsavedDevice(baseUrl, response);
+                      }
+                      return throwError(() => error);
+                    }),
+                  ),
               ),
             );
           }),
@@ -614,9 +638,33 @@ export class AuthService implements QrSignInCompletion {
                 outcome.failure === 'unprotected-storage-declined')))
         ) {
           this.signOutNewDevice(baseUrl, response);
+        } else if (device.isNew && outcome.kind === 'failed') {
+          this.signOutUnsavedDevice(baseUrl, response);
         }
       }),
     );
+  }
+
+  /**
+   * Sign a new device out unless a record saved for it will restore it on the next launch:
+   * a retry of the sign-in would create another device. Detached and best-effort.
+   */
+  private signOutUnsavedDevice(
+    baseUrl: string,
+    response: AuthenticatedSessionResponse,
+  ): void {
+    this.storage
+      .record(response.user_id)
+      .pipe(take(1))
+      .subscribe({
+        next: (record) => {
+          if (record?.deviceId !== response.device_id) {
+            this.signOutNewDevice(baseUrl, response);
+          }
+        },
+        // A failed read proves nothing: keep the session rather than strand a saved record.
+        error: () => undefined,
+      });
   }
 
   /**

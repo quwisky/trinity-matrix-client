@@ -1,6 +1,9 @@
 import { Injectable, inject } from '@angular/core';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
-import { SessionStorageService } from '@trinity/platform-native';
+import {
+  LocalDataWipeService,
+  SessionStorageService,
+} from '@trinity/platform-native';
 import {
   Observable,
   catchError,
@@ -19,10 +22,14 @@ import {
 } from './account-cleanup-attempt';
 import { ACCOUNT_CLEANUP_STEP_BUDGET_MS } from './account-cleanup-policy';
 import { ACCOUNT_LIFECYCLE_PORT } from './account-lifecycle.port';
-import { accountSignOutSettlement } from './account-sign-out-outcome';
+import {
+  accountSignOutSettlement,
+  survivingActiveAccount,
+} from './account-sign-out-outcome';
 import {
   AccountSignOutRetryWorkflow,
   providerRevocationUnresolved,
+  sharedFilesWipe,
   remoteLogout,
   remoteLogoutScope,
   type SignOutRetryContext,
@@ -39,6 +46,7 @@ import { InstallationResetWorkflow } from './installation-reset.workflow';
 export class AccountLifecycleAdapter {
   private readonly matrix = inject(MatrixClientService);
   private readonly storage = inject(SessionStorageService);
+  private readonly wipe = inject(LocalDataWipeService);
   private readonly lifecycle = inject(ACCOUNT_LIFECYCLE_PORT);
   private readonly installationReset = inject(InstallationResetWorkflow);
   private readonly signOutRetry = inject(AccountSignOutRetryWorkflow);
@@ -214,7 +222,14 @@ export class AccountLifecycleAdapter {
     accountId: string,
     issues: readonly AccountCleanupIssue[],
   ): Observable<AccountSignOutOutcome> {
-    return this.signOutRetry.retry(accountId, issues);
+    return defer(() => {
+      // Signed in again: the leftovers are stale, and the live account needs a full removal.
+      if (this.matrix.accountIds().includes(accountId)) {
+        this.signOutRetry.clear(accountId);
+        return this.signOutAccount(accountId);
+      }
+      return this.signOutRetry.retry(accountId, issues);
+    });
   }
 
   resetInstallation(): Observable<InstallationResetOutcome> {
@@ -372,6 +387,7 @@ export class AccountLifecycleAdapter {
         // After the client stops, so no late write follows; the next start's sweep covers a failure.
         concatMap(() => this.forgetMentionHistory(attempt, accountId)),
         tap(() => this.clearSharedAccountState(attempt)),
+        concatMap(() => sharedFilesWipe(attempt, this.wipe)),
         concatMap(() =>
           attempt.capture(
             defer(() =>
@@ -404,6 +420,7 @@ export class AccountLifecycleAdapter {
         // After the client stops, so no late write follows; the next start's sweep covers a failure.
         concatMap(() => this.forgetMentionHistory(attempt, accountId)),
         tap(() => this.clearDrafts(attempt)),
+        concatMap(() => sharedFilesWipe(attempt, this.wipe)),
         concatMap(() =>
           attempt.capture(
             defer(() =>
@@ -419,10 +436,10 @@ export class AccountLifecycleAdapter {
         ),
         concatMap(() => {
           const currentActive = this.matrix.activeUserId();
-          const active =
-            currentActive && remainingAccountIds.includes(currentActive)
-              ? currentActive
-              : (remainingAccountIds[0] ?? null);
+          const active = survivingActiveAccount(
+            currentActive,
+            remainingAccountIds,
+          );
           if (
             active &&
             active !== currentActive &&

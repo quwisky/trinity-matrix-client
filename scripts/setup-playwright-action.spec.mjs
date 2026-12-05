@@ -138,3 +138,26 @@ describe('setup-playwright system packages', () => {
       expect(step.if).toContain("inputs.with-deps == 'true'");
   });
 });
+
+describe('Playwright WebKit browser cache', () => {
+  it('keys on the runner image release, in the restore and the save alike', () => {
+    const webkitKeys = (file, id) =>
+      parse(
+        readFileSync(
+          resolve(import.meta.dirname, '..', '.github/actions', file),
+          'utf8',
+        ),
+      )
+        .runs.steps.filter((step) =>
+          String(step.with?.path ?? '').includes('webkit-'),
+        )
+        .map((step) => step.with.key.replaceAll(`steps.${id}.`, ''));
+    const restore = webkitKeys('setup-playwright/action.yml', 'playwright');
+    const save = webkitKeys('save-playwright/action.yml', 'keys');
+    // A WebKit build restored on another Ubuntu release cannot find its libraries.
+    expect(restore).toEqual([
+      'playwright-${{ runner.os }}-webkit-${{ outputs.os }}-${{ outputs.version }}',
+    ]);
+    expect(new Set(save)).toEqual(new Set(restore));
+  });
+});

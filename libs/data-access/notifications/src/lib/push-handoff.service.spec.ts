@@ -142,6 +142,9 @@ function setup(opts: { available?: boolean; clients?: FakeClient[] } = {}) {
   const refreshable = vi.fn((_userId: string): boolean => true);
   const adoptNativeTokens = vi.fn((): Observable<void> => of(void 0));
   const nativeOwned = vi.fn((_userId: string): boolean => false);
+  const nativeDevice = vi.fn(
+    (_userId: string): string | undefined => undefined,
+  );
   TestBed.configureTestingModule({
     providers: [
       PushHandoffService,
@@ -154,6 +157,7 @@ function setup(opts: { available?: boolean; clients?: FakeClient[] } = {}) {
         canRefreshAccessToken: refreshable,
         adoptNativeTokens,
         nativeOwned,
+        nativeDevice,
       }),
       { provide: PushHandoffBridge, useValue: bridge },
       { provide: NotificationSoundService, useValue: sound },
@@ -171,6 +175,7 @@ function setup(opts: { available?: boolean; clients?: FakeClient[] } = {}) {
     refreshable,
     adoptNativeTokens,
     nativeOwned,
+    nativeDevice,
   };
 }
 
@@ -326,6 +331,32 @@ describe('PushHandoffService', () => {
       sound: true,
       accessTokenExpiresAt: 1_800_000_000_000,
     });
+  });
+
+  it('writes the crypto device of an account on the native crypto backend', async () => {
+    const h = setup();
+    h.nativeDevice.mockReturnValue('DEVICE');
+    await start(h);
+
+    expect(h.nativeDevice).toHaveBeenCalledWith('@me:hs');
+    expect(h.bridge.setAccount).toHaveBeenCalledWith({
+      userId: '@me:hs',
+      homeserverUrl: 'https://hs.example',
+      accessToken: 'token-@me:hs',
+      sound: true,
+      cryptoDeviceId: 'DEVICE',
+    });
+  });
+
+  it('writes no crypto device for an account on the WASM backend', async () => {
+    const h = setup();
+    await start(h);
+
+    const written = h.bridge.setAccount.mock.calls.map((call) => call[0]);
+    expect(written.length).toBeGreaterThan(0);
+    for (const account of written) {
+      expect(account).not.toHaveProperty('cryptoDeviceId');
+    }
   });
 
   it('rewrites the account with the refreshed access token', async () => {
@@ -641,6 +672,63 @@ describe('PushHandoffService', () => {
     expect(h.bridge.setRooms).toHaveBeenLastCalledWith('@me:hs', [
       { roomId: '!a:hs', name: 'Late rename', direct: false, encrypted: false },
     ]);
+  });
+
+  describe('a sign-in that replaced the other accounts', () => {
+    const team = { roomId: '!a:hs', name: 'Team', membership: 'join' } as const;
+
+    it('empties the store and writes the new account again', async () => {
+      const h = setup({
+        clients: [fakeClient('@old:hs', [team]), fakeClient('@me:hs', [team])],
+      });
+      await start(h);
+      const old = h.clients.get('@old:hs')!;
+      h.bridge.setAccount.mockClear();
+      h.bridge.setRooms.mockClear();
+
+      await firstValueFrom(h.service.forgetAllBut('@me:hs'));
+      await flush();
+
+      expect(h.bridge.clear).toHaveBeenCalledOnce();
+      expect(h.bridge.setAccount).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ userId: '@me:hs' }),
+      );
+      expect(h.bridge.setRooms).toHaveBeenCalledExactlyOnceWith('@me:hs', [
+        { roomId: '!a:hs', name: 'Team', direct: false, encrypted: false },
+      ]);
+      expect(h.bridge.clear.mock.invocationCallOrder[0]).toBeLessThan(
+        h.bridge.setAccount.mock.invocationCallOrder[0],
+      );
+
+      // The replaced account is never written again; the new one still is.
+      h.bridge.setAccount.mockClear();
+      old.emit(ClientEvent.Sync, SyncState.Syncing);
+      h.rotations.next({ userId: '@old:hs', accessToken: 'late' });
+      h.rotations.next({ userId: '@me:hs', accessToken: 'rotated' });
+      await flush();
+      expect(h.bridge.setAccount).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ userId: '@me:hs', accessToken: 'rotated' }),
+      );
+    });
+
+    it('keeps the same user bound when it signed in again on a new client', async () => {
+      const h = setup();
+      await start(h);
+      const fresh = fakeClient('@me:hs', [team]);
+      fresh.state.token = 'new-session';
+      h.clients.set('@me:hs', fresh);
+      h.accountIds.set(['@me:hs']);
+      TestBed.tick();
+      await flush();
+      h.bridge.setAccount.mockClear();
+
+      await firstValueFrom(h.service.forgetAllBut('@me:hs'));
+      await flush();
+
+      expect(h.bridge.setAccount).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ accessToken: 'new-session' }),
+      );
+    });
   });
 
   it('writes a signed-in-again account afresh when only its client changed', async () => {

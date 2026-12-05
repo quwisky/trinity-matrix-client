@@ -28,10 +28,9 @@ import type { ClassValue } from 'clsx';
 /**
  * Runs after Brain's own host binding so an explicit invalid state is announced.
  *
- * `BrnSelectTrigger.forceInvalid` styles the trigger through
- * `data-matches-spartan-invalid` but does not include that override in its
- * `aria-invalid` computation. This private directive closes that mismatch without
- * exporting Brain's vocabulary through Trinity's public select.
+ * `BrnSelectTrigger` derives `aria-invalid` from its error state matcher as well as
+ * `forceInvalid`. This private directive makes the attribute follow the explicit
+ * state alone, without exporting Brain's vocabulary through Trinity's public select.
  */
 @Directive({
 	selector: 'button[hlmSelectExplicitInvalid]',

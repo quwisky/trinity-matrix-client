@@ -19,8 +19,12 @@ import {
   syncStoreIndexedDbName,
   trimTrailing,
 } from '@trinity/util/matrix';
-import { SecureStorageService } from './secure-storage.service';
+import {
+  type SecureStorageRead,
+  SecureStorageService,
+} from './secure-storage.service';
 import { CryptoStoreKeyService } from './crypto-store-key.service';
+import { deleteNativeCryptoStore, nativeCryptoHost } from './native-crypto';
 
 /**
  * Non-secret per-account record. Both credentials (access token and OIDC refresh token)
@@ -52,6 +56,18 @@ export class AccountHomeserverMismatchError extends Error {
 interface AccountRegistry {
   activeUserId: string | null;
   accounts: AccountRecord[];
+  /**
+   * An erase started removing these accounts' secrets and did not finish. Their stores are
+   * gone, so the registry only names what the next erase must remove: no account is
+   * restored from it and no sign-in is saved into it.
+   */
+  erasing?: true;
+}
+
+class InterruptedEraseError extends Error {
+  constructor() {
+    super('An erase of this device was started and has not finished.');
+  }
 }
 
 /** Secret-free persisted Account inventory consumed by Account Runtime. */
@@ -81,7 +97,8 @@ function hasNoVaultRecord(record: AccountRecord | undefined): boolean {
   return record !== undefined && !record.oidc;
 }
 
-const ACCOUNTS_KEY = 'matrix.accounts';
+/** The Preferences entry holding the account registry. */
+export const ACCOUNTS_KEY = 'matrix.accounts';
 /** Secure-storage key prefixes; the full key is the prefix plus the user id. */
 const TOKEN_KEY_PREFIX = 'matrix.accessToken:';
 const REFRESH_TOKEN_KEY_PREFIX = 'matrix.refreshToken:';
@@ -109,7 +126,7 @@ export class SessionStorageService {
 
   /**
    * Serializes registry read-modify-write cycles. The OIDC token refresher calls
-   * {@link updateTokens} concurrently with user-driven `save`/`remove`/`clear`; without
+   * {@link updateTokens} concurrently with user-driven `persistForEstablishment`/`remove`/`clear`; without
    * this chain, overlapping cycles on the shared `matrix.accounts` blob lose an update
    * (a refresh after a logout would resurrect the signed-out account). Every mutation
    * must run through this chain so each sees the prior one's committed result. Reads
@@ -128,42 +145,19 @@ export class SessionStorageService {
   }
 
   /**
-   * Persist a session and make it the active account (add or replace). Resolves the
-   * stored session, carrying the crypto-store prefix it resolved to, so the caller
-   * doesn't fall back to the SDK default (which would collide with another account's
-   * crypto store).
-   */
-  save(session: MatrixSession): Observable<MatrixSession> {
-    return defer(() =>
-      from(this.serialize(() => this.upsert(session, 'upsert', 'activate'))),
-    );
-  }
-
-  /**
-   * Persist a newly created account only when its MXID is absent from the registry.
-   * Check and write share one serialized turn, so registration can't overwrite an
-   * existing account's token, device binding or crypto-store prefix.
-   */
-  saveNew(session: MatrixSession): Observable<MatrixSession> {
-    return defer(() =>
-      from(this.serialize(() => this.upsert(session, 'new', 'activate'))),
-    );
-  }
-
-  /**
    * Persist authenticated material without moving the Active Account pointer.
    * Account Runtime commits that pointer only after the live Matrix runtime is ready.
+   * Resolves the stored session, carrying the crypto-store prefix it resolved to, so the
+   * caller doesn't fall back to the SDK default (which would collide with another
+   * account's crypto store). With `new`, check and write share one serialized turn, so a
+   * registration can't overwrite an existing account's token, device binding or prefix.
    */
   persistForEstablishment(
     session: MatrixSession,
     constraint: AccountPersistenceConstraint,
   ): Observable<MatrixSession> {
     return defer(() =>
-      from(
-        this.serialize(() =>
-          this.upsert(session, constraint, 'preserve-active'),
-        ),
-      ),
+      from(this.serialize(() => this.upsert(session, constraint))),
     );
   }
 
@@ -201,22 +195,26 @@ export class SessionStorageService {
     return defer(() =>
       from(
         Preferences.get({ key: ACCOUNTS_KEY }).then(
-          ({ value }) =>
-            !!value &&
-            (JSON.parse(value) as AccountRegistry).accounts.length > 0,
+          ({ value }) => !!value && parseRegistry(value).accounts.length > 0,
         ),
       ),
     );
   }
 
-  /** Read the Account inventory and Active Account pointer in one consistent snapshot. */
+  /**
+   * Read the Account inventory and Active Account pointer in one consistent snapshot.
+   * Rejects for the registry of an unfinished erase, so a start restores nothing from it.
+   */
   snapshot(): Observable<AccountRegistrySnapshot> {
     return defer(() =>
       from(
-        this.readRegistry().then((registry) => ({
-          activeAccountId: registry.activeUserId,
-          accounts: registry.accounts,
-        })),
+        this.readRegistry().then((registry) => {
+          if (registry.erasing) throw new InterruptedEraseError();
+          return {
+            activeAccountId: registry.activeUserId,
+            accounts: registry.accounts,
+          };
+        }),
       ),
     );
   }
@@ -464,7 +462,19 @@ export class SessionStorageService {
    * `indexedDB.databases()` is unavailable (e.g. Firefox) or off-browser.
    */
   sweepOrphanedCryptoStores(): Observable<void> {
-    return defer(() => from(this.sweepOrphans()));
+    return defer(() =>
+      import('./crypto-store-sweep').then(({ sweepOrphans }) =>
+        sweepOrphans(
+          Preferences,
+          this,
+          nativeCryptoHost,
+          rustCryptoStoreDbNames,
+          isRustCryptoStoreDbName,
+          syncStoreIndexedDbName,
+          isSyncStoreDbName,
+        ),
+      ),
+    );
   }
 
   private async nativeVault(call: Observable<unknown>): Promise<void> {
@@ -482,10 +492,10 @@ export class SessionStorageService {
   private async upsert(
     session: MatrixSession,
     constraint: AccountPersistenceConstraint,
-    activation: 'activate' | 'preserve-active',
   ): Promise<MatrixSession> {
     const { accessToken, refreshToken, ...incoming } = session;
     const registry = await this.readRegistry();
+    if (registry.erasing) throw new InterruptedEraseError();
     const existing = registry.accounts.find(
       (a) => a.userId === incoming.userId,
     );
@@ -513,6 +523,10 @@ export class SessionStorageService {
         `The crypto store for ${incoming.userId} already belongs to another account.`,
       );
     }
+    const createsKey = !existing || deviceChanged;
+    // A new device's store is native where the host has native crypto: its key never enters
+    // JavaScript, so there is no store key to create here.
+    const native = createsKey && (await nativeCryptoHost()) !== null;
     const record: AccountRecord =
       existing && !deviceChanged
         ? // Same-device re-login: reuse the exact crypto store (including a migrated
@@ -536,24 +550,34 @@ export class SessionStorageService {
             accessTokenExpiresAt: incoming.accessTokenExpiresAt,
             oidc: incoming.oidc,
             cryptoPrefix: newPrefix,
-            cryptoStoreKeyed: true,
+            ...(native
+              ? { cryptoBackend: 'native' as const }
+              : { cryptoStoreKeyed: true }),
             lineage,
           };
     registry.accounts = [
       ...registry.accounts.filter((a) => a.userId !== incoming.userId),
       record,
     ];
-    if (activation === 'activate') {
-      registry.activeUserId = incoming.userId;
-    }
-    const createsKey = !existing || deviceChanged;
-    if (createsKey) {
+    if (createsKey && !native) {
       // A new store's key is written BEFORE the tokens and the registry: a keyed record
       // without its key could never open its store, and a failure here must leave the
       // stored device's tokens as they were. A same-device re-login keeps whatever its
       // existing store has, including no key at all.
       await this.storeKeys.create(newPrefix);
     }
+    // A failed save leaves the record naming the old device, so its tokens must still be
+    // that device's. Unreadable ones cannot be put back.
+    const replaced = deviceChanged
+      ? await Promise.all([
+          this.secure.read(this.tokenKey(incoming.userId)),
+          this.secure.read(this.refreshTokenKey(incoming.userId)),
+        ])
+          .then((halves) =>
+            halves.some((half) => half.kind === 'unavailable') ? null : halves,
+          )
+          .catch(() => null)
+      : null;
     try {
       await this.secure.set(this.tokenKey(incoming.userId), accessToken);
       // Remove any stale refresh token when re-logging in without one, so no dead
@@ -580,14 +604,27 @@ export class SessionStorageService {
     } catch (error) {
       // No record names the new store yet. Its key would make a retry of this same
       // sign-in refuse, since a store key is never replaced.
-      if (createsKey) {
+      if (createsKey && !native) {
         await this.storeKeys.remove(newPrefix).catch(() => undefined);
+      }
+      if (replaced) {
+        // A signed-out record had no tokens: put that back too. The refresh half follows
+        // only a restored access half, so the pair stays one device's.
+        const restore = (key: string, was: SecureStorageRead): Promise<void> =>
+          was.kind === 'present'
+            ? this.secure.set(key, was.value)
+            : this.secure.remove(key);
+        await restore(this.tokenKey(incoming.userId), replaced[0])
+          .then(() =>
+            restore(this.refreshTokenKey(incoming.userId), replaced[1]),
+          )
+          .catch(() => undefined);
       }
       throw error;
     }
     if (existing && deviceChanged) {
       // No sign-out wiped the old device's store, so reclaim it here or it leaks on disk.
-      this.reclaimCryptoStore(existing.cryptoPrefix);
+      this.reclaimCryptoStore(existing);
       await this.removeStoreKey(existing);
     }
     return {
@@ -629,70 +666,18 @@ export class SessionStorageService {
    * OlmMachine connection releases on GC, and nothing awaits it. A no-op off-browser.
    * An undefined prefix is a migrated legacy account on the SDK default store.
    */
-  private reclaimCryptoStore(prefix: string | undefined): void {
+  private reclaimCryptoStore(record: AccountRecord): void {
+    // Its native store, if crypto is native here; a no-op for a WASM record.
+    void deleteNativeCryptoStore(record);
     const idb = globalThis.indexedDB;
     if (typeof idb === 'undefined') {
       return;
     }
-    for (const dbName of rustCryptoStoreDbNames(prefix)) {
+    for (const dbName of rustCryptoStoreDbNames(record.cryptoPrefix)) {
       try {
         idb.deleteDatabase(dbName);
       } catch {
         // Best-effort: a failed delete leaves the store for a later sweep.
-      }
-    }
-  }
-
-  private async sweepOrphans(): Promise<void> {
-    const idb = globalThis.indexedDB;
-    if (typeof idb === 'undefined' || typeof idb.databases !== 'function') {
-      return;
-    }
-    const [databases, registry] = await Promise.all([
-      idb.databases().catch(() => []),
-      this.readRegistry(),
-    ]);
-    // Databases a registered account owns (crypto stores and sync store): never delete.
-    const owned = new Set<string>();
-    const orphanedStores = new Set<string>();
-    for (const account of registry.accounts) {
-      for (const dbName of rustCryptoStoreDbNames(account.cryptoPrefix)) {
-        owned.add(dbName);
-      }
-      owned.add(syncStoreIndexedDbName(account.userId));
-    }
-    for (const { name } of databases) {
-      // Sync stores are swept too: the factory reset can leave one behind when a second
-      // tab holds it open, and the next cold start has no connection to it yet.
-      const orphaned =
-        !!name &&
-        !owned.has(name) &&
-        (isRustCryptoStoreDbName(name) || isSyncStoreDbName(name));
-      if (orphaned) {
-        try {
-          idb.deleteDatabase(name);
-        } catch {
-          // Best-effort: leave what we can't delete for a later run.
-        }
-        if (isRustCryptoStoreDbName(name)) {
-          orphanedStores.add(name.slice(0, name.lastIndexOf('::')));
-        }
-      }
-    }
-    if (orphanedStores.size > 0) {
-      await this.serialize(() => this.removeOrphanedStoreKeys(orphanedStores));
-    }
-  }
-
-  /**
-   * Delete the keys of swept stores. Serialized and re-reading the registry, so a
-   * sign-in that binds one of these prefixes meanwhile keeps the key it just created.
-   */
-  private async removeOrphanedStoreKeys(prefixes: Set<string>): Promise<void> {
-    const registry = await this.readRegistry();
-    for (const prefix of prefixes) {
-      if (!registry.accounts.some((a) => a.cryptoPrefix === prefix)) {
-        await this.storeKeys.remove(prefix).catch(() => undefined);
       }
     }
   }
@@ -785,10 +770,21 @@ export class SessionStorageService {
     options?: NativeTokenRetention,
   ): Promise<readonly AccountRecord[]> {
     const registry = await this.readRegistry();
+    const erase = vault === 'everything';
+    if (erase && registry.accounts.length > 0 && !registry.erasing) {
+      // Before any removal: whatever a failure below leaves must not restore an account.
+      registry.erasing = true;
+      await this.writeRegistry(registry);
+    }
     const removals: Promise<void>[] = [];
     for (const account of registry.accounts) {
       removals.push(this.secure.remove(this.tokenKey(account.userId)));
       removals.push(this.secure.remove(this.refreshTokenKey(account.userId)));
+      // An erase removes the store keys while the registry still names them: where
+      // secrets go by name only, a key left behind could never be found again.
+      if (erase && account.cryptoStoreKeyed && account.cryptoPrefix) {
+        removals.push(this.storeKeys.remove(account.cryptoPrefix));
+      }
     }
     await Promise.all(removals);
     if (vault === 'everything') {
@@ -802,13 +798,20 @@ export class SessionStorageService {
         }
       }
     }
-    await Preferences.remove({ key: ACCOUNTS_KEY });
+    // Where crypto is native, written empty, not removed: Android reads an unreadable
+    // preferences file as missing values, so only a stored empty list may mean "no sessions"
+    // to the native store sweep.
+    await ((await nativeCryptoHost().catch(() => null))
+      ? this.writeRegistry({ activeUserId: null, accounts: [] })
+      : Preferences.remove({ key: ACCOUNTS_KEY }));
     // Retire any legacy single-slot residue too.
     await Preferences.remove({ key: LEGACY_SESSION_KEY });
     await this.secure.remove(LEGACY_TOKEN_KEY);
-    await Promise.all(
-      registry.accounts.map((account) => this.removeStoreKey(account)),
-    );
+    if (!erase) {
+      await Promise.all(
+        registry.accounts.map((account) => this.removeStoreKey(account)),
+      );
+    }
     return registry.accounts;
   }
 
@@ -826,7 +829,7 @@ export class SessionStorageService {
   private async readRegistry(): Promise<AccountRegistry> {
     const { value } = await Preferences.get({ key: ACCOUNTS_KEY });
     if (value) {
-      return JSON.parse(value) as AccountRegistry;
+      return parseRegistry(value);
     }
     return this.migrateLegacy();
   }
@@ -864,6 +867,34 @@ export class SessionStorageService {
     await Preferences.remove({ key: LEGACY_SESSION_KEY });
     return registry;
   }
+}
+
+/**
+ * Parse the stored registry. Throws for anything that is not one, valid JSON of another
+ * shape included: every reader then sees corrupt local state, which the erase can remove.
+ */
+function parseRegistry(value: string): AccountRegistry {
+  const parsed = JSON.parse(value) as Partial<AccountRegistry> | null;
+  const accounts = parsed?.accounts;
+  if (!Array.isArray(accounts) || !accounts.every(isAccountRecord)) {
+    throw new Error('The stored account registry is not a registry.');
+  }
+  return {
+    ...parsed,
+    accounts,
+    activeUserId:
+      typeof parsed?.activeUserId === 'string' ? parsed.activeUserId : null,
+  };
+}
+
+function isAccountRecord(value: unknown): value is AccountRecord {
+  if (typeof value !== 'object' || value === null) return false;
+  const { userId, baseUrl, deviceId } = value as Partial<AccountRecord>;
+  return (
+    typeof userId === 'string' &&
+    typeof baseUrl === 'string' &&
+    typeof deviceId === 'string'
+  );
 }
 
 /**

@@ -1,8 +1,15 @@
-import { ApplicationRef, Component, signal } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import {
+  ApplicationRef,
+  Component,
+  computed,
+  signal,
+  type WritableSignal,
+} from '@angular/core';
+import { DeferBlockState, TestBed } from '@angular/core/testing';
 import {
   WORKSPACE_SYSTEM_STATUS,
   WorkspaceBackService,
+  WorkspaceNavigationService,
 } from '@trinity/application/workspace';
 import { provideTrnIcons } from '@trinity/components/foundations';
 import { provideRouter, Router, type Routes } from '@angular/router';
@@ -13,6 +20,7 @@ import {
 } from '@trinity/components/overlay';
 import { AccountRuntimeService } from '@trinity/data-access/accounts';
 import { AppLockService } from '@trinity/data-access/app-lock';
+import { CallService, type ActiveCall } from '@trinity/data-access/calls';
 import { AccountIdentitiesService } from '@trinity/data-access/identity';
 import {
   TrustService,
@@ -30,19 +38,23 @@ import {
   HostLockIntegrationService,
   NO_USER_PRESENCE,
 } from '@trinity/runtime/host';
-import { render, screen, TIMERS } from '@trinity/testing';
+import { render, screen, TIMERS, within } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
 import { EMPTY, NEVER, Observable, firstValueFrom, of } from 'rxjs';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type {
   ApplicationRecoveryOutcome,
   ApplicationRuntimeState,
+  ApplicationStartupStage,
 } from '../application-runtime.models';
 import { ApplicationRuntimeService } from '../application-runtime.service';
 import { SystemStatusVisibilityService } from '../system-status-visibility.service';
 import { CapabilityHealthService } from '../capability-health.service';
 import { healthFact } from '../testing/capability-health.fixture';
-import { ApplicationRootComponent } from './application-root.component';
+import {
+  ApplicationRootComponent,
+  STARTUP_STALL_NOTICE_MS,
+} from './application-root.component';
 import { TrinityApplicationSessionAdapter } from '../composition/trinity-application-session.adapter';
 import { AppLockLifecycleBinding } from '../composition/app-lock-lifecycle.binding';
 
@@ -74,15 +86,29 @@ function blocked(
   return { phase: 'blocked', attempt, failure, settlements: [] };
 }
 
+/** Press `trigger` and wait for the System status surface, whose chunk loads on first open. */
+async function openSystemStatusFrom(
+  trigger: HTMLElement,
+  fixture: { detectChanges(): void },
+): Promise<void> {
+  trigger.click();
+  await vi.waitFor(() => {
+    settle(fixture);
+    expect(screen.getByTestId('system-status')).toBeTruthy();
+  });
+}
+
 /** Open System status through the entry button the capability banner and startup screens share. */
 function openSystemStatus(fixture: {
   nativeElement: HTMLElement;
   detectChanges(): void;
-}): void {
-  [...fixture.nativeElement.querySelectorAll('button')]
-    .find((item) => item.textContent?.includes('System status'))!
-    .click();
-  settle(fixture);
+}): Promise<void> {
+  return openSystemStatusFrom(
+    [...fixture.nativeElement.querySelectorAll('button')].find((item) =>
+      item.textContent?.includes('System status'),
+    )!,
+    fixture,
+  );
 }
 
 describe('ApplicationRootComponent', () => {
@@ -93,6 +119,9 @@ describe('ApplicationRootComponent', () => {
     ) {
       this.setAttribute('open', '');
     };
+    HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+      this.removeAttribute('open');
+    };
   });
   afterEach(() => vi.useRealTimers());
 
@@ -100,15 +129,19 @@ describe('ApplicationRootComponent', () => {
     initial: ApplicationRuntimeState,
     routes: Routes = [],
     lock: SessionLockState = 'held',
-    appLocked = false,
+    lockedInput: boolean | WritableSignal<boolean> = false,
+    hasActiveAccount = false,
+    call: ActiveCall | null = null,
   ) {
+    const locked =
+      typeof lockedInput === 'boolean' ? signal(lockedInput) : lockedInput;
     const state = signal(initial);
     const trust = signal<TrustStatus>('ready');
     const recover = vi.fn<() => Observable<ApplicationRecoveryOutcome>>(() =>
       of({ kind: 'accepted' }),
     );
     const prompt = vi.fn(() => of<string | null>(null));
-    const confirm = vi.fn(() => of(true));
+    const confirm = vi.fn((_options: object) => of<boolean>(true));
     const showToast = vi.fn();
     const openReport = vi.fn();
     const lockState = signal<SessionLockState>(lock);
@@ -164,10 +197,10 @@ describe('ApplicationRootComponent', () => {
         }),
         MockProvider(AppLockService, {
           appName: 'Trinity',
-          locked: signal(appLocked).asReadonly(),
-          status: signal(
-            appLocked ? ('locked' as const) : ('off' as const),
-          ).asReadonly(),
+          locked: locked.asReadonly(),
+          status: computed(() =>
+            locked() ? ('locked' as const) : ('off' as const),
+          ),
           support: signal(NO_USER_PRESENCE).asReadonly(),
           systemAvailable: signal(false).asReadonly(),
           pinState: signal<'ready'>('ready').asReadonly(),
@@ -178,8 +211,17 @@ describe('ApplicationRootComponent', () => {
         MockProvider(HostLockIntegrationService, {
           coverPainted: () => of({ kind: 'completed' as const }),
         }),
-        MockProvider(AccountRuntimeService),
+        MockProvider(AccountRuntimeService, {
+          hasActiveAccount: signal(hasActiveAccount).asReadonly(),
+        }),
         MockProvider(AppRestartService),
+        MockProvider(CallService, {
+          activeCall: signal(call),
+          attach: () => NEVER,
+          elapsed: () => NEVER,
+          activeCallParticipants: () => NEVER,
+        }),
+        MockProvider(WorkspaceNavigationService),
       ],
     });
     return {
@@ -232,6 +274,86 @@ describe('ApplicationRootComponent', () => {
     expect(workspace.contains(screen.getByTestId('app-lock-cover'))).toBe(
       false,
     );
+  });
+
+  it('hosts the call inside the app frame, past every startup branch', async () => {
+    const { fixture, container } = await setup({ phase: 'stopped' });
+    const [callHost] = await fixture.getDeferBlocks();
+    await callHost.render(DeferBlockState.Complete);
+    expect(
+      container.querySelector('trn-call-host')?.closest('.app-frame'),
+    ).not.toBeNull();
+  });
+
+  it('locks over a running call without touching its iframe, and shows it again on unlock', async () => {
+    const locked = signal(false);
+    const { fixture, container } = await setup(
+      READY,
+      [],
+      'held',
+      locked,
+      true,
+      {
+        id: 1,
+        roomId: '!call:hs',
+        roomName: 'Design sync',
+        accountId: '@me:hs',
+        kind: 'rtc',
+        widgetUrl: 'trinity://app/element-call/index.html',
+        state: 'joined',
+        joinedAt: 0,
+      },
+    );
+    const [callHost] = await fixture.getDeferBlocks();
+    await callHost.render(DeferBlockState.Complete);
+    const frame = container.querySelector('iframe') as HTMLIFrameElement;
+    const workspace = container.querySelector('.app-frame') as HTMLElement;
+    expect(frame).not.toBeNull();
+
+    locked.set(true);
+    fixture.detectChanges();
+
+    expect(container.querySelector('iframe')).toBe(frame);
+    expect(workspace.contains(frame)).toBe(true);
+    // Hidden, not removed or display:none, so the call's audio keeps playing.
+    expect(workspace.style.visibility).toBe('hidden');
+    expect(workspace.style.display).toBe('');
+    expect(frame.hasAttribute('hidden')).toBe(false);
+    expect(frame.style.display).toBe('');
+    // The cover is a dialog in <body>, above the frame's stacking context.
+    expect(workspace.contains(screen.getByTestId('app-lock-cover'))).toBe(
+      false,
+    );
+    expect(screen.getByTestId('app-lock-cover').hasAttribute('open')).toBe(
+      true,
+    );
+
+    locked.set(false);
+    fixture.detectChanges();
+    expect(container.querySelector('iframe')).toBe(frame);
+    expect(workspace.style.visibility).toBe('');
+    expect(screen.getByTestId('app-lock-cover').hasAttribute('open')).toBe(
+      false,
+    );
+  });
+
+  it('shows the ring prompt in the same deferred block as the call host', async () => {
+    const { fixture, container } = await setup(READY);
+    const [callHost] = await fixture.getDeferBlocks();
+    await callHost.render(DeferBlockState.Complete);
+    expect(container.querySelector('trn-call-ring')).not.toBeNull();
+  });
+
+  it('puts the call strip under the title bar, above the routed page', async () => {
+    const { fixture, container } = await setup(READY);
+    const [callHost] = await fixture.getDeferBlocks();
+    await callHost.render(DeferBlockState.Complete);
+    const host = container.querySelector('trn-call-host') as Element;
+    const outlet = container.querySelector('router-outlet') as Element;
+    expect(host.previousElementSibling?.tagName).toBe('TRN-TITLE-BAR');
+    expect(
+      host.compareDocumentPosition(outlet) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it('keeps the app-wide status controls below a notched status bar', async () => {
@@ -311,6 +433,189 @@ describe('ApplicationRootComponent', () => {
     );
   });
 
+  describe('a stalled startup', () => {
+    const starting = (
+      stage: ApplicationStartupStage,
+      attempt = 1,
+    ): ApplicationRuntimeState => ({
+      phase: 'starting',
+      attempt,
+      stage,
+      settlements: [],
+    });
+
+    it('offers a way out after 15 s without progress, without moving focus', async () => {
+      vi.useFakeTimers(TIMERS);
+      const { fixture, queryByTestId } = await setup(
+        starting('workspace-restoration'),
+      );
+
+      await vi.advanceTimersByTimeAsync(STARTUP_STALL_NOTICE_MS - 1);
+      fixture.detectChanges();
+      expect(queryByTestId('app-startup-stalled')).toBeNull();
+
+      await vi.advanceTimersByTimeAsync(1);
+      fixture.detectChanges();
+      expect(
+        screen.getByTestId('app-booting').querySelector('[aria-live]')
+          ?.textContent,
+      ).toContain('Still starting…');
+      const actions = within(screen.getByTestId('app-startup-stalled'));
+      expect(
+        actions.getByRole('button', { name: 'Retry startup' }),
+      ).toBeInTheDocument();
+      expect(
+        actions.getByRole('button', { name: 'System status' }),
+      ).toBeInTheDocument();
+      // No account is restored yet, so there is none to remove.
+      expect(
+        actions.queryByRole('button', { name: 'Remove account' }),
+      ).toBeNull();
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it('restarts the 15 s wait whenever a stage advances', async () => {
+      vi.useFakeTimers(TIMERS);
+      const { fixture, state, queryByTestId } = await setup(
+        starting('account-restoration'),
+      );
+
+      await vi.advanceTimersByTimeAsync(STARTUP_STALL_NOTICE_MS - 1_000);
+      state.set(starting('session-capabilities'));
+      fixture.detectChanges();
+      await vi.advanceTimersByTimeAsync(STARTUP_STALL_NOTICE_MS - 1_000);
+      fixture.detectChanges();
+      expect(queryByTestId('app-startup-stalled')).toBeNull();
+
+      await vi.advanceTimersByTimeAsync(1_000);
+      fixture.detectChanges();
+      expect(queryByTestId('app-startup-stalled')).not.toBeNull();
+
+      // A retried attempt is progress too.
+      state.set(starting('session-capabilities', 2));
+      fixture.detectChanges();
+      expect(queryByTestId('app-startup-stalled')).toBeNull();
+    });
+
+    it('goes away when startup finishes or the watchdog blocks it', async () => {
+      vi.useFakeTimers(TIMERS);
+      const { fixture, state, queryByTestId } = await setup(
+        starting('readiness'),
+      );
+      await vi.advanceTimersByTimeAsync(STARTUP_STALL_NOTICE_MS);
+      fixture.detectChanges();
+      expect(queryByTestId('app-startup-stalled')).not.toBeNull();
+
+      state.set(READY);
+      fixture.detectChanges();
+      expect(queryByTestId('app-startup-stalled')).toBeNull();
+
+      state.set(starting('readiness', 2));
+      fixture.detectChanges();
+      await vi.advanceTimersByTimeAsync(STARTUP_STALL_NOTICE_MS);
+      fixture.detectChanges();
+      state.set(
+        blocked(
+          {
+            stage: 'readiness',
+            recovery: 'retry-startup',
+            diagnostic: { code: 'application-startup-watchdog-expired' },
+          },
+          2,
+        ),
+      );
+      fixture.detectChanges();
+      expect(queryByTestId('app-startup-stalled')).toBeNull();
+      expect(queryByTestId('app-startup-blocked')).not.toBeNull();
+    });
+
+    it('retries through the startup recovery and keeps focus in the startup status', async () => {
+      vi.useFakeTimers(TIMERS);
+      const { fixture, recover } = await setup(starting('readiness'));
+      await vi.advanceTimersByTimeAsync(STARTUP_STALL_NOTICE_MS);
+      fixture.detectChanges();
+
+      const retry = screen.getByRole('button', { name: 'Retry startup' });
+      retry.focus();
+      retry.click();
+
+      expect(recover).toHaveBeenCalledExactlyOnceWith('retry-startup');
+      // The button goes with the stall notice; focus stays in the startup screen.
+      expect(document.activeElement).toBe(
+        screen.getByTestId('app-startup-status'),
+      );
+    });
+
+    it('removes a restored account behind its confirm, then says so instead of the blocked page', async () => {
+      vi.useFakeTimers(TIMERS);
+      const { fixture, state, recover, confirm } = await setup(
+        starting('readiness'),
+        [],
+        'held',
+        false,
+        true,
+      );
+      recover.mockReturnValue(NEVER);
+      await vi.advanceTimersByTimeAsync(STARTUP_STALL_NOTICE_MS);
+      fixture.detectChanges();
+
+      screen.getByRole('button', { name: 'Remove account' }).click();
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(confirm).toHaveBeenCalledWith(
+        expect.objectContaining({ header: 'Remove account and sign in again' }),
+      );
+      expect(recover).toHaveBeenCalledExactlyOnceWith('reauthenticate');
+
+      // The runtime ended the stalled attempt and is removing the account.
+      state.set(
+        blocked({
+          stage: 'readiness',
+          recovery: 'retry-startup',
+          secondaryRecovery: 'reauthenticate',
+          diagnostic: { code: 'application-startup-stalled' },
+        }),
+      );
+      fixture.detectChanges();
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(screen.queryByTestId('app-startup-blocked')).toBeNull();
+      expect(screen.getByTestId('app-startup-status').textContent).toContain(
+        'Removing account…',
+      );
+      expect(document.activeElement).toBe(
+        screen.getByTestId('app-startup-status'),
+      );
+    });
+
+    it('withdraws the removal confirm once the stall notice goes away', async () => {
+      vi.useFakeTimers(TIMERS);
+      const { fixture, state, confirm } = await setup(
+        starting('readiness'),
+        [],
+        'held',
+        false,
+        true,
+      );
+      confirm.mockReturnValue(NEVER);
+      await vi.advanceTimersByTimeAsync(STARTUP_STALL_NOTICE_MS);
+      fixture.detectChanges();
+      screen.getByRole('button', { name: 'Remove account' }).click();
+      await vi.advanceTimersByTimeAsync(0);
+      const { closeWhen } = confirm.mock.calls[0][0] as {
+        closeWhen?: Observable<unknown>;
+      };
+      const withdrawn = vi.fn();
+      closeWhen?.subscribe(withdrawn);
+
+      state.set(READY);
+      fixture.detectChanges();
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(withdrawn).toHaveBeenCalledOnce();
+    });
+  });
+
   it('asks to unlock the keychain when it blocks startup', async () => {
     const { getByTestId } = await setup(
       blocked({
@@ -357,6 +662,30 @@ describe('ApplicationRootComponent', () => {
     expect(recover).toHaveBeenCalledExactlyOnceWith('reauthenticate');
   });
 
+  it('offers a retry first and erasing second when saved data cannot be read', async () => {
+    const { fixture, getByTestId, recover, prompt } = await setup(
+      blocked({
+        stage: 'account-restoration',
+        recovery: 'retry-startup',
+        secondaryRecovery: 'reset-installation',
+        diagnostic: { code: 'account-local-state-unavailable' },
+      }),
+    );
+    expect(getByTestId('app-startup-blocked').textContent).toContain(
+      'Trinity could not read its saved data on this device. Try again before removing anything.',
+    );
+    expect(getByTestId('app-startup-recovery').textContent).toContain(
+      'Retry startup',
+    );
+    const erase = getByTestId('app-startup-secondary-recovery');
+    expect(erase.textContent).toContain('Reset this installation');
+
+    prompt.mockReturnValueOnce(of('RESET TRINITY'));
+    erase.click();
+    fixture.detectChanges();
+    expect(recover).toHaveBeenCalledExactlyOnceWith('reset-installation');
+  });
+
   it('focuses blocked startup on user-function copy and confirms Account removal', async () => {
     const { fixture, getByTestId, recover, confirm } = await setup(
       blocked({
@@ -384,12 +713,13 @@ describe('ApplicationRootComponent', () => {
     const installation = await setup(
       blocked({
         stage: 'account-restoration',
-        recovery: 'reset-installation',
+        recovery: 'retry-startup',
+        secondaryRecovery: 'reset-installation',
         diagnostic: { code: 'account-local-state-unavailable' },
       }),
     );
     installation.prompt.mockReturnValueOnce(of('RESET TRINITY'));
-    installation.getByTestId('app-startup-recovery').click();
+    installation.getByTestId('app-startup-secondary-recovery').click();
     installation.fixture.detectChanges();
     expect(installation.recover).toHaveBeenCalledOnce();
     expect(installation.prompt).toHaveBeenCalledWith(
@@ -418,8 +748,7 @@ describe('ApplicationRootComponent', () => {
 
   it('presents System status as a surface that Escape closes', async () => {
     const { fixture, getByTestId } = await setup(READY);
-    getByTestId('system-status-access').click();
-    settle(fixture);
+    await openSystemStatusFrom(getByTestId('system-status-access'), fixture);
     expect(screen.getByRole('dialog', { name: 'System status' })).toBeTruthy();
     expect(screen.getByRole('heading', { level: 1, name: 'Overview' })).toBe(
       document.activeElement,
@@ -442,8 +771,7 @@ describe('ApplicationRootComponent', () => {
 
   it('closes the System status surface when its state closes', async () => {
     const { fixture, getByTestId } = await setup(READY);
-    getByTestId('system-status-access').click();
-    settle(fixture);
+    await openSystemStatusFrom(getByTestId('system-status-access'), fixture);
 
     fixture.debugElement.injector.get(SystemStatusVisibilityService).close();
     settle(fixture);
@@ -451,13 +779,85 @@ describe('ApplicationRootComponent', () => {
     expect(screen.queryByRole('dialog', { name: 'System status' })).toBeNull();
   });
 
+  it('does not open System status when it closes while its chunk loads', async () => {
+    const { fixture, getByTestId } = await setup(READY);
+    const visibility = fixture.debugElement.injector.get(
+      SystemStatusVisibilityService,
+    );
+    getByTestId('system-status-access').click();
+    settle(fixture);
+    visibility.close();
+    await import('./system-status/system-status.component');
+    await new Promise((resolve) => setTimeout(resolve));
+    settle(fixture);
+
+    expect(screen.queryByRole('dialog', { name: 'System status' })).toBeNull();
+    expect(visibility.open()).toBe(false);
+  });
+
+  it('reports a System status chunk that fails to load and clears its state', async () => {
+    vi.doMock('./system-status/system-status.component', () => {
+      throw new Error('chunk unavailable');
+    });
+    try {
+      // Vitest applies a pending mock on the next import to resolve; make that this one, not
+      // whichever of the root's on-demand chunks happens to be fetched first.
+      await expect(
+        import('./system-status/system-status.component'),
+      ).rejects.toThrow();
+      const { fixture, getByTestId, showToast } = await setup(READY);
+      getByTestId('system-status-access').click();
+      settle(fixture);
+
+      await vi.waitFor(() =>
+        expect(showToast).toHaveBeenCalledWith(
+          'Could not open System status. Please try again.',
+          expect.objectContaining({ variant: 'danger' }),
+        ),
+      );
+      settle(fixture);
+      expect(
+        screen.queryByRole('dialog', { name: 'System status' }),
+      ).toBeNull();
+      expect(
+        fixture.debugElement.injector.get(SystemStatusVisibilityService).open(),
+      ).toBe(false);
+    } finally {
+      vi.doUnmock('./system-status/system-status.component');
+      // The same for the unmock, so the next test's first open gets the real component.
+      await import('./system-status/system-status.component');
+    }
+  });
+
+  it('retries a failed System status chunk on the next open', async () => {
+    vi.doMock('./system-status/system-status.component', () => {
+      throw new Error('chunk unavailable');
+    });
+    // As above: settle the mock, and later the unmock, on this import.
+    await expect(
+      import('./system-status/system-status.component'),
+    ).rejects.toThrow();
+    const { fixture, getByTestId, showToast } = await setup(READY);
+    try {
+      getByTestId('system-status-access').click();
+      settle(fixture);
+      await vi.waitFor(() => expect(showToast).toHaveBeenCalled());
+    } finally {
+      vi.doUnmock('./system-status/system-status.component');
+      await import('./system-status/system-status.component');
+    }
+
+    await openSystemStatusFrom(getByTestId('system-status-access'), fixture);
+
+    expect(screen.getByRole('dialog', { name: 'System status' })).toBeTruthy();
+  });
+
   it('stacks System status over an open dialog and closes it first', async () => {
     const { fixture, getByTestId } = await setup(READY);
     const surfaces = TestBed.inject(TrnSurfaceService);
     surfaces.open(ProbeDialogComponent, { ariaLabel: 'Probe' });
     settle(fixture);
-    getByTestId('system-status-access').click();
-    settle(fixture);
+    await openSystemStatusFrom(getByTestId('system-status-access'), fixture);
     expect(screen.getByRole('dialog', { name: 'System status' })).toBeTruthy();
 
     expect(surfaces.closeTopmost()).toBe(true);
@@ -492,7 +892,7 @@ describe('ApplicationRootComponent', () => {
     expect(getByTestId('app-capability-summary').textContent).toContain(
       'A background Account needs attention.',
     );
-    openSystemStatus(fixture);
+    await openSystemStatus(fixture);
     const status = screen.getByTestId('system-status');
     expect(status.textContent).toContain('Accounts');
     expect(status.textContent).toContain('Alice');
@@ -533,8 +933,10 @@ describe('ApplicationRootComponent', () => {
       }),
     );
     // The startup entry point is available independently of a ready Workspace.
-    getByRole('button', { name: 'System status' }).click();
-    settle(fixture);
+    await openSystemStatusFrom(
+      getByRole('button', { name: 'System status' }),
+      fixture,
+    );
     const navigation = screen.getByRole('navigation', {
       name: 'System status sections',
     });
@@ -569,8 +971,10 @@ describe('ApplicationRootComponent', () => {
       }),
     );
 
-    getByRole('button', { name: 'System status' }).click();
-    settle(fixture);
+    await openSystemStatusFrom(
+      getByRole('button', { name: 'System status' }),
+      fixture,
+    );
     screen.getByRole('button', { name: 'Support details' }).click();
     settle(fixture);
     screen.getByTestId('system-status-report-bug').click();
@@ -589,8 +993,10 @@ describe('ApplicationRootComponent', () => {
     });
     health.report(fact, () => of({ kind: 'success' as const }));
     fixture.detectChanges();
-    getByRole('button', { name: 'System status' }).click();
-    settle(fixture);
+    await openSystemStatusFrom(
+      getByRole('button', { name: 'System status' }),
+      fixture,
+    );
     screen.getByRole('button', { name: 'Accounts' }).click();
     settle(fixture);
     expect(screen.queryByRole('heading', { name: 'Overview' })).toBeNull();
@@ -617,8 +1023,7 @@ describe('ApplicationRootComponent', () => {
     });
     try {
       const { fixture, getByTestId } = await setup(READY);
-      getByTestId('system-status-access').click();
-      settle(fixture);
+      await openSystemStatusFrom(getByTestId('system-status-access'), fixture);
       screen.getByRole('button', { name: 'Back to sections' }).click();
       settle(fixture);
       expect(screen.getByTestId('system-status-detail')).toHaveClass(
@@ -646,8 +1051,7 @@ describe('ApplicationRootComponent', () => {
       expect(TestBed.inject(TrnSurfaceService).closeTopmost()).toBe(true);
       settle(fixture);
       expect(screen.queryByTestId('system-status')).toBeNull();
-      getByTestId('system-status-access').click();
-      settle(fixture);
+      await openSystemStatusFrom(getByTestId('system-status-access'), fixture);
       expect(screen.getByRole('heading', { name: 'Overview' })).toBeTruthy();
     } finally {
       Object.defineProperty(window, 'innerWidth', width);
@@ -656,8 +1060,7 @@ describe('ApplicationRootComponent', () => {
 
   it('keeps an all-working System status entry point available', async () => {
     const { fixture, getByTestId } = await setup(READY);
-    getByTestId('system-status-access').click();
-    settle(fixture);
+    await openSystemStatusFrom(getByTestId('system-status-access'), fixture);
     expect(
       screen.getByTestId('system-status-all-working').textContent,
     ).toContain('All systems are working');
@@ -676,7 +1079,7 @@ describe('ApplicationRootComponent', () => {
       () => of({ kind: 'unavailable' as const }),
     );
     fixture.detectChanges();
-    openSystemStatus(fixture);
+    await openSystemStatus(fixture);
     expect(screen.getByTestId('system-status').textContent).toContain(
       'A feature needs attention',
     );
@@ -773,7 +1176,7 @@ describe('ApplicationRootComponent', () => {
       }),
     ).toBeInTheDocument();
     expect(queryByTestId('app-startup-blocked')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Retry startup' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
     expect(
       screen.getByRole('button', { name: 'System status' }),
     ).toBeInTheDocument();

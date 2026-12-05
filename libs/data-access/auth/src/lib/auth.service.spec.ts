@@ -34,7 +34,7 @@ import { deletionLink } from './account-server-api';
 import {
   ReauthAccountMismatchError,
   UnacceptableAccountError,
-} from './account-establishment';
+} from './account-errors';
 import { AUTHENTICATION_HOMESERVER_DISCOVERY } from './homeserver-discovery.port';
 import {
   NEW_DEVICE_SIGN_IN,
@@ -395,8 +395,7 @@ describe('AuthService', () => {
           accountRecord: 'upsert',
         },
       );
-      expect(matrix.init).not.toHaveBeenCalled();
-      expect(matrix.add).not.toHaveBeenCalled();
+      expect(matrix.restorePersisted).not.toHaveBeenCalled();
     });
 
     it('delegates add login to additive Account Runtime placement', async () => {
@@ -416,8 +415,7 @@ describe('AuthService', () => {
           accountRecord: 'upsert',
         },
       );
-      expect(matrix.add).not.toHaveBeenCalled();
-      expect(matrix.init).not.toHaveBeenCalled();
+      expect(matrix.restorePersisted).not.toHaveBeenCalled();
     });
 
     it('threads an existing device_id into the login payload only when provided', async () => {
@@ -425,17 +423,6 @@ describe('AuthService', () => {
       // store is reused; a fresh login must NOT pin a device_id (server issues one).
       const loginRequest = vi.fn().mockResolvedValue(loginRes);
       createClientMock.mockReturnValue({ loginRequest } as never);
-      const matrix = TestBed.inject(MatrixClientService);
-      const storage = TestBed.inject(SessionStorageService);
-      vi.mocked(storage.save).mockReturnValue(
-        of({
-          baseUrl: 'https://hs',
-          userId: '@me:hs',
-          deviceId: 'EXISTING_DEV',
-          accessToken: 'tok',
-        }),
-      );
-      vi.mocked(matrix.add).mockReturnValue(of(undefined));
 
       await firstValueFrom(
         auth.loginWithPassword(
@@ -895,8 +882,7 @@ describe('AuthService', () => {
           accountRecord: 'upsert',
         },
       );
-      expect(matrix.init).not.toHaveBeenCalled();
-      expect(matrix.add).not.toHaveBeenCalled();
+      expect(matrix.restorePersisted).not.toHaveBeenCalled();
     });
 
     it('adds the OIDC account alongside others in add mode', async () => {
@@ -911,8 +897,7 @@ describe('AuthService', () => {
         expect.anything(),
         expect.objectContaining({ liveAccounts: 'keep' }),
       );
-      expect(matrix.add).not.toHaveBeenCalled();
-      expect(matrix.init).not.toHaveBeenCalled();
+      expect(matrix.restorePersisted).not.toHaveBeenCalled();
     });
 
     it('refuses a grant for a different account than the one being re-authenticated', async () => {
@@ -933,7 +918,7 @@ describe('AuthService', () => {
         ),
       ).rejects.toThrow(ReauthAccountMismatchError);
 
-      expect(storage.save).not.toHaveBeenCalled();
+      expect(storage.persistForEstablishment).not.toHaveBeenCalled();
       // The grant is unusable and its tokens are live: hand them back rather than
       // leaving a session the user cannot see or reach.
       expect(oidc.revokeTokens).toHaveBeenCalledWith(
@@ -954,7 +939,7 @@ describe('AuthService', () => {
       );
 
       expect(accounts.establishAuthenticatedAccount).toHaveBeenCalled();
-      expect(matrix.add).not.toHaveBeenCalled();
+      expect(matrix.restorePersisted).not.toHaveBeenCalled();
       expect(oidc.revokeTokens).not.toHaveBeenCalled();
     });
   });
@@ -1095,7 +1080,7 @@ describe('AuthService', () => {
       expect(
         TestBed.inject(AccountRuntimeService).establishAuthenticatedAccount,
       ).not.toHaveBeenCalled();
-      expect(storage.save).not.toHaveBeenCalled();
+      expect(storage.persistForEstablishment).not.toHaveBeenCalled();
       expect(
         TestBed.inject(OidcClientService).revokeTokens,
       ).toHaveBeenCalledWith(
@@ -1105,12 +1090,46 @@ describe('AuthService', () => {
       );
     });
 
+    it('revokes late device-grant tokens at the endpoint the issuer confirms', async () => {
+      await firstValueFrom(
+        auth.revokeDeviceGrant(
+          tokens,
+          'qr-client',
+          AUTH_METADATA,
+          'https://hs',
+        ),
+      );
+
+      expect(
+        TestBed.inject(OidcClientService).revokeTokens,
+      ).toHaveBeenCalledExactlyOnceWith('https://hs', pinned, {
+        accessToken: 'qr-atok',
+        refreshToken: 'qr-rtok',
+      });
+    });
+
     it('does not revoke the tokens once the sign-in succeeded', async () => {
       await complete();
 
       expect(
         TestBed.inject(OidcClientService).revokeTokens,
       ).not.toHaveBeenCalled();
+    });
+
+    it('revokes the tokens when saving the account throws', async () => {
+      const failure = new Error('secure store rejected');
+      vi.mocked(
+        TestBed.inject(AccountRuntimeService).establishAuthenticatedAccount,
+      ).mockReturnValue(throwError(() => failure));
+
+      await expect(complete()).rejects.toBe(failure);
+
+      expect(
+        TestBed.inject(OidcClientService).revokeTokens,
+      ).toHaveBeenCalledExactlyOnceWith('https://hs', pinned, {
+        accessToken: 'qr-atok',
+        refreshToken: 'qr-rtok',
+      });
     });
 
     it('fails when the account runtime does not start the account', async () => {
@@ -1264,8 +1283,7 @@ describe('AuthService', () => {
         expect.anything(),
         expect.objectContaining({ liveAccounts: 'keep' }),
       );
-      expect(matrix.add).not.toHaveBeenCalled();
-      expect(matrix.init).not.toHaveBeenCalled();
+      expect(matrix.restorePersisted).not.toHaveBeenCalled();
     });
   });
 
@@ -1443,6 +1461,7 @@ describe('AuthService', () => {
         | { kind: 'failed'; failure: 'account-already-stored' }
         | { kind: 'failed'; failure: 'unprotected-storage-declined' }
         | { kind: 'failed'; failure: 'transient-network' }
+        | { kind: 'failed'; failure: 'local-state-unavailable' }
         | { kind: 'transition-in-progress' },
     ) =>
       vi
@@ -1599,13 +1618,123 @@ describe('AuthService', () => {
       expect(logout).toHaveBeenCalledWith(true);
     });
 
-    it('keeps a new session that was saved, whatever went wrong after', async () => {
-      refuse({ kind: 'failed', failure: 'transient-network' });
+    it('signs out a new session whose save failed', async () => {
+      refuse({ kind: 'failed', failure: 'local-state-unavailable' });
+      vi.mocked(TestBed.inject(SessionStorageService).record).mockReturnValue(
+        of(null),
+      );
 
       await firstValueFrom(
         auth.loginWithPassword('https://hs', '@me:hs', 'pw'),
       );
 
+      expect(createClientMock).toHaveBeenLastCalledWith({
+        baseUrl: 'https://hs',
+        accessToken: 'new-tok',
+      });
+      expect(logout).toHaveBeenCalledWith(true);
+    });
+
+    it('keeps a new session that was saved, whatever went wrong after', async () => {
+      refuse({ kind: 'failed', failure: 'transient-network' });
+      vi.mocked(TestBed.inject(SessionStorageService).record).mockReturnValue(
+        of({ baseUrl: 'https://hs', userId: '@me:hs', deviceId: 'NEW' }),
+      );
+
+      await firstValueFrom(
+        auth.loginWithPassword('https://hs', '@me:hs', 'pw'),
+      );
+
+      expect(logout).not.toHaveBeenCalled();
+    });
+
+    describe('a save that throws', () => {
+      const failure = new Error('secure store rejected');
+      beforeEach(() => {
+        vi.mocked(
+          TestBed.inject(AccountRuntimeService).establishAuthenticatedAccount,
+        ).mockReturnValue(throwError(() => failure));
+      });
+
+      it('signs out the new session and passes the error on', async () => {
+        vi.mocked(TestBed.inject(SessionStorageService).record).mockReturnValue(
+          of(null),
+        );
+
+        await expect(
+          firstValueFrom(auth.loginWithPassword('https://hs', '@me:hs', 'pw')),
+        ).rejects.toBe(failure);
+
+        expect(createClientMock).toHaveBeenLastCalledWith({
+          baseUrl: 'https://hs',
+          accessToken: 'new-tok',
+        });
+        expect(logout).toHaveBeenCalledExactlyOnceWith(true);
+      });
+
+      it('keeps a new session that was saved before the error', async () => {
+        const record = vi.mocked(TestBed.inject(SessionStorageService).record);
+        record.mockReturnValue(of(null));
+        vi.mocked(
+          TestBed.inject(AccountRuntimeService).establishAuthenticatedAccount,
+        ).mockImplementation(() => {
+          record.mockReturnValue(
+            of({ baseUrl: 'https://hs', userId: '@me:hs', deviceId: 'NEW' }),
+          );
+          return throwError(() => failure);
+        });
+
+        await expect(
+          firstValueFrom(auth.loginWithPassword('https://hs', '@me:hs', 'pw')),
+        ).rejects.toBe(failure);
+
+        expect(logout).not.toHaveBeenCalled();
+      });
+
+      it('keeps a re-authenticated device signed in', async () => {
+        vi.mocked(TestBed.inject(SessionStorageService).record).mockReturnValue(
+          of(null),
+        );
+
+        await expect(
+          firstValueFrom(
+            auth.loginWithPassword(
+              'https://hs',
+              '@me:hs',
+              'pw',
+              'add',
+              'NEW',
+              '@me:hs',
+            ),
+          ),
+        ).rejects.toBe(failure);
+
+        expect(logout).not.toHaveBeenCalled();
+      });
+    });
+
+    it('keeps a new session whose save failed when its record cannot be read', async () => {
+      const record = vi.mocked(TestBed.inject(SessionStorageService).record);
+      record.mockReturnValue(of(null));
+      vi.mocked(
+        TestBed.inject(AccountRuntimeService).establishAuthenticatedAccount,
+      ).mockImplementation(() => {
+        record.mockReturnValue(
+          throwError(() => new Error('registry unreadable')),
+        );
+        return of({
+          kind: 'failed',
+          failure: 'local-state-unavailable',
+          accountId: '@me:hs',
+          placement: 'active',
+        } as AccountEstablishmentOutcome);
+      });
+
+      await firstValueFrom(
+        auth.loginWithPassword('https://hs', '@me:hs', 'pw'),
+      );
+
+      expect(record).toHaveBeenCalledTimes(3);
       expect(logout).not.toHaveBeenCalled();
     });
 

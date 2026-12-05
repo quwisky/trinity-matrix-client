@@ -1,3 +1,6 @@
+// Only `export *` lines: with `"sideEffects": false` in ../package.json, esbuild leaves the
+// files the startup bundle doesn't use in lazy chunks, and one named re-export pulls every
+// file below back into it.
 export * from './lib/message-view';
 export * from './lib/message-html';
 export * from './lib/geo-uri';
@@ -5,7 +8,7 @@ export * from './lib/trim-trailing';
 export * from './lib/day-separator';
 export * from './lib/date-format';
 export * from './lib/edit-history';
-export { displayContent, validReplacement } from './lib/replacement';
+export * from './lib/replacement';
 export * from './lib/edit-history-diff';
 export * from './lib/media.model';
 export * from './lib/display-mime';
@@ -36,3 +39,6 @@ export * from './lib/room-url';
 export * from './lib/room-encryption';
 export * from './lib/oidc-issuer-discovery';
 export * from './lib/resend-echo';
+export * from './lib/server-input';
+export * from './lib/call-ring-event';
+export * from './lib/call-participants';

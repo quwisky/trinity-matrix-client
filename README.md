@@ -105,9 +105,9 @@ Build from source with the [developer guide](https://docs.trinityproject.dev/tri
 | OAuth 2.0 (next-gen auth)         | ✅                              | ✅                  | ✅        | ✅         | ❌    |
 | Legacy SSO                        | ✅ (not Android)                | ✅                  | ❌        | ✅         | ✅    |
 | Emoji and image packs             | ✅ (one editable pack per room) | 🟡                  | ❌        | ✅         | ✅    |
-| Voice/video calls (1:1)           | ❌                              | ✅                  | ❌        | ❌         | ❌    |
+| Voice/video calls (1:1)           | 🟡 (mobile not device-tested)   | ✅                  | ❌        | ❌         | ❌    |
 | Voice/video calls (Jitsi)         | ❌                              | ✅                  | ❌        | ❌         | ❌    |
-| Voice/video calls (MatrixRTC)     | ❌                              | ✅                  | ✅        | ✅         | ✅    |
+| Voice/video calls (MatrixRTC)     | 🟡 (iOS not device-tested)      | ✅                  | ✅        | ✅         | ✅    |
 | Invisible cryptography (MSC4153)  | ❌                              | 🟡                  | 🟡        | 🟡         | ❌    |
 | Simplified sliding sync (MSC4186) | ❌                              | 🟡                  | ✅        | ❌         | ❌    |
 | Multi-language interface          | ❌ (English only)               | ✅                  | ✅        | ✅         | ❌    |
@@ -115,6 +115,13 @@ Build from source with the [developer guide](https://docs.trinityproject.dev/tri
 ✅ supported · 🟡 partial · ❌ not supported · ❔ unknown · 🚧 in development ·
 — not offered by that app. Element X is Element's mobile app, so Element Web/Desktop
 shows — for Android and iOS.
+Trinity starts and joins MatrixRTC calls from the room header with Element Call, and the
+call keeps running in a card above your account when you leave the room. In a two-person
+room, a Compatible call option calls people whose app has no group calls, and their calls
+ring too. An incoming call in a direct chat rings, and the room list marks rooms with a call going on. Calls
+also work in the Android app, where they keep running in the background; the iOS app
+has the same setup but has not been tested on a device yet. See
+[Voice and video calls](https://docs.trinityproject.dev/trinity-matrix-client/users/#calls).
 From Trinity 0.3, OAuth 2.0 sign-in needs Synapse 1.138 or newer when the server uses
 Matrix Authentication Service (MAS). On an older Synapse with MAS, accounts stop
 connecting when their access token expires but keep their local encryption keys; see

@@ -1,24 +1,27 @@
 @use '../styles/mixins' as *;
 
 @layer components {
-  // The header sits above the scroll host: windowing offsets are measured from the host's
-  // own scrollTop, so a header that scrolled with the rows would skew them.
+  // The header and filter sit above the scroll host: windowing offsets are measured from the
+  // host's own scrollTop, so anything that scrolled with the rows would skew them.
   :host {
     display: flex;
     flex-direction: column;
   }
 
   .members {
-    @include column(var(--trinity-surface-panel));
+    @include column(transparent);
     @include scrollable;
     @include swipe-through;
 
     flex: 1 1 0;
     min-height: 0;
 
-    // The host owns the 240px (and its 1px border); a fixed 240px here would overflow it.
+    // The slot owns the width (and its 1px border); a fixed width here would overflow it.
     width: 100%;
-    padding: 16px var(--trinity-density-shell-padding-inline);
+    padding: var(--trinity-space-3);
+    padding-inline-end: calc(
+      var(--trinity-space-3) + env(safe-area-inset-right)
+    );
 
     // Windowing changes the rendered height on every scroll step; scroll anchoring would
     // compensate, moving the scroll position and so the window again. The timeline's
@@ -27,10 +30,12 @@
 
     // The presence dot rings itself in the surrounding surface; tell it this panel's
     // surface, else it halos.
-    --trn-presence-ring: var(--trinity-surface-panel);
+    --trn-presence-ring: var(--trinity-surface-sidebar);
   }
 
   :host(.member-list--settings) {
+    --side-panel-surface: transparent;
+
     display: block;
     min-height: 22rem;
     height: min((100dvh - var(--trinity-keyboard-shrink, 0px)) * 0.62, 42rem);
@@ -59,44 +64,32 @@
     flex: 0 0 auto;
   }
 
-  // The filter stays above the sections and does not scroll away with them.
   .members__filter {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    display: block;
-    padding-bottom: 8px;
-    margin-bottom: 4px;
-    background: var(--trinity-surface-panel);
+    @include panel-search-field;
   }
 
-  .category {
-    @include category-label;
-  }
-
-  // A role group ("Admin — 2"). The space between groups lives in the HEADER's own padding
+  // A group ("ADMINS — 1"). The space between groups lives in the HEADER's own padding
   // (every header, including the first), not in a sibling margin: a
   // `.members__section + .members__section` margin exists only between two RENDERED
   // siblings and would come and go as sections enter the window, which no per-row height
-  // model can account for. See HEADER_PX.
+  // model can account for. The heights are fixed for the same reason; see HEADER_PX.
   .members__section-label {
-    box-sizing: border-box;
-    height: 34px;
+    @include panel-section-label;
+
     display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 12px var(--trinity-density-shell-padding-inline) 4px;
+    align-items: flex-end;
+    box-sizing: border-box;
+    height: 36px;
+  }
+
+  .members__section-label--first {
+    height: 28px;
+    padding-top: var(--trinity-space-3);
   }
 
   // Reads "ADMINS — 1": the casing is presentation, so the text stays sentence case.
   .member-group__label {
     text-transform: uppercase;
-  }
-
-  // The role icon inherits the label's colour and sits larger than the 11px text.
-  .members__section-icon {
-    flex: 0 0 auto;
-    font-size: 13px;
   }
 
   .members__list {
@@ -105,15 +98,25 @@
     padding: 0;
   }
 
-  // The `trnBtn` recipe's own height (32px, or a 44px minimum on touch) and centring
-  // out-rank a component-layer rule, so the template binds the height (from ROW_PX) and the
-  // density-driven inline padding on the element; the 44px here is what the layout specs
-  // pin. The name takes the free width so it reads from the start despite the centring.
+  // The template binds the height (ROW_PX, or STATUS_ROW_PX with a status line), which the
+  // windowing math reads; the layout specs pin the 44px.
   .member {
+    @include panel-row;
+
     box-sizing: border-box;
     height: 44px;
-    width: 100%;
-    text-align: left;
+  }
+
+  .member__body {
+    @include panel-row-body;
+  }
+
+  .member__name {
+    @include panel-row-name;
+  }
+
+  .member__status {
+    @include panel-row-meta;
   }
 
   /* Offline members: fade the avatar and mute the name to a token (a row opacity would drop
@@ -134,20 +137,10 @@
         }
 
         .member__name {
-          color: var(--trinity-text);
+          color: var(--trinity-text-bright);
         }
       }
     }
-  }
-
-  .member__name {
-    @include ellipsis;
-
-    flex: 1 1 auto;
-    min-width: 0;
-    font-size: 14px;
-    font-weight: 400;
-    color: var(--trinity-text);
   }
 
   // Two classes so the tint out-ranks `.member--offline .member__name`; the faded avatar

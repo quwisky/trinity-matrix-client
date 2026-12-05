@@ -33,7 +33,12 @@ afterEach(() => {
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), 'trinity-container-contract-'));
   temporaryRoots.push(root);
-  for (const directory of ['container', 'electron', 'www/assets/crypto'])
+  for (const directory of [
+    'container',
+    'electron',
+    'www/assets/crypto',
+    'www/assets/heif',
+  ])
     mkdirSync(join(root, directory), { recursive: true });
   for (const file of ['Dockerfile', 'sws.toml', '.dockerignore'])
     copyFileSync(
@@ -50,6 +55,7 @@ function fixture() {
     'manifest.webmanifest',
     '3rdpartylicenses.txt',
     'assets/crypto/matrix_sdk_crypto_wasm_bg.wasm',
+    'assets/heif/libheif.wasm',
   ]) {
     writeFileSync(
       join(root, 'www', file),
@@ -231,9 +237,40 @@ describe('container host configuration', () => {
     ])
       expect(config).toContain(value);
     expect(config).not.toContain('page-fallback');
+    // SWS applies every matching rule in order and a later rule replaces a header,
+    // so the Element Call frame rule must follow the deny-all rule to win.
+    const callFrameRule = config.indexOf('source = "/element-call/**"');
+    expect(callFrameRule).toBeGreaterThan(config.indexOf('source = "**"'));
+    const callFrameHeaders = config.slice(
+      callFrameRule,
+      config.indexOf('[[', callFrameRule),
+    );
+    expect(callFrameHeaders).toContain(
+      'Content-Security-Policy = "frame-ancestors \'self\'"',
+    );
+    expect(callFrameHeaders).toContain('X-Frame-Options = "SAMEORIGIN"');
     expect(config).toContain('source = "/rooms/**/*.*"');
     expect(config).toContain(
       'source = "/*-' + '[A-Za-z0-9_-]'.repeat(8) + '.{js,css}"',
     );
+  });
+
+  it('rewrites every literal application route to the shell and smoke-tests it', () => {
+    const read = (file) => readFileSync(join(workspaceRoot, file), 'utf8');
+    const routes = [
+      ...read('apps/trinity/src/app/app.routes.ts').matchAll(
+        // A route with a parameter needs a glob rewrite written by hand, not this literal one.
+        /^ {4}path: '([^'*:]+)'/gm,
+      ),
+    ].map((match) => `/${match[1]}`);
+    const config = read('container/sws.toml');
+    const smoke = read('container/smoke.mjs');
+    expect(routes).toContain('/login');
+    for (const route of routes) {
+      expect(config).toContain(
+        `source = "${route}"\ndestination = "/index.html"`,
+      );
+      expect(smoke).toContain(`'${route}',`);
+    }
   });
 });

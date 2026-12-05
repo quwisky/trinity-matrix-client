@@ -47,6 +47,8 @@ import {
   NativeTokenBridge,
   SessionStorageService,
   deleteDatabase,
+  deleteNativeCryptoStore,
+  nativeCryptoHost,
 } from '@trinity/platform-native';
 import {
   ProjectionRuntime,
@@ -64,10 +66,13 @@ import {
 } from '@trinity/util/matrix';
 import { SecretStorageKeyHolder } from './secret-storage-key-holder';
 import { roomEncryptionRepair } from './room-encryption-repair';
+import { repairStaleMembership } from './stale-membership-repair';
+import { syncStore } from './sync-store-worker';
 import {
   clientHasOutgoingWork,
   clientPendingTexts,
   pauseClientSync,
+  resumeClientSync,
   resendWaitingEchoes,
   waitingEchoCount,
   type PendingTextMessage,
@@ -79,8 +84,10 @@ import {
   isRecord,
   type PersistedAccountStartOutcome,
 } from './account-start-failure';
+import type { CryptoLostOutcome } from './native-crypto-start';
 
 export type { PersistedAccountStartOutcome } from './account-start-failure';
+export type { CryptoLostOutcome } from './native-crypto-start';
 
 /**
  * Default deadline for ordinary Matrix HTTP requests made by an account client. The
@@ -150,8 +157,12 @@ interface AccountClient {
    * device id, same userId-derived prefix) reopens a store with a mismatched device id.
    */
   readonly cryptoPrefix: string | undefined;
-  /** Whether its crypto store is keyed (false for a store created before store keys). */
+  /** Whether its crypto store is keyed or native (false for a store created before store keys). */
   readonly cryptoStoreEncrypted: boolean;
+  /** Names its native crypto store, where crypto is native. */
+  readonly deviceId: string;
+  /** `deviceId` when the native crate created its crypto store (`MatrixSession.cryptoBackend`). */
+  readonly nativeDevice: string | undefined;
   /** The account's persistent sync store, retained so its IndexedDB can be closed. */
   readonly syncStore: IndexedDBStore | null;
   /** This account's coarse sync state (null until its first sync transition). */
@@ -165,8 +176,8 @@ interface AccountClient {
     oldEventId?: string,
     oldStatus?: EventStatus | null,
   ) => void;
-  /** Ends this client's {@link trackEncryptedNonMessages}. */
-  readonly stopTrackingNonMessages: () => void;
+  /** Ends this client's {@link trackEncryptedNonMessages} and {@link repairStaleMembership}. */
+  readonly stopClientTrackers: () => void;
   /** Whether this client has completed a sync with its homeserver ({@link isServerSync}). */
   readonly serverSynced: WritableSignal<boolean>;
   /** Whether this client has prepared its rooms, from its sync cache or its homeserver. */
@@ -244,16 +255,24 @@ export class MatrixClientService {
   private readonly logoutHolds = new Map<string, LogoutHoldState>();
   /** Set by a session handover's {@link pauseSync}: a reconnect then resends nothing. */
   private syncPaused = false;
+  /** Between {@link suspendSync} and {@link resumeSync}: the app is in a phone's background. */
+  private syncSuspended = false;
 
   /**
    * Tell the Electron main process which origins we legitimately talk to, so its CORS
    * shim (electron/src/cors.ts) is scoped to them instead of rewriting every remote https
    * response. Main cannot know them: the user picks homeservers at login. Called wherever
    * the live account set changes; a no-op off desktop.
+   *
+   * Starts still in flight are named too: the set is replaced, and another account
+   * finishing first would otherwise drop the origin their first requests are still using.
    */
   private publishCorsOrigins(): void {
-    const origins = [...this.clients.values()].map((a) => a.client.baseUrl);
-    this.hostNetworkPolicy.replaceAllowedOrigins(origins);
+    const origins = new Set([
+      ...[...this.clients.values()].map((a) => a.client.baseUrl),
+      ...this.startingOrigins.values(),
+    ]);
+    this.hostNetworkPolicy.replaceAllowedOrigins([...origins]);
   }
 
   /**
@@ -291,6 +310,15 @@ export class MatrixClientService {
    */
   readonly reauthTargets = this._reauthTargets.asReadonly();
 
+  private readonly _cryptoLost = new Subject<CryptoLostOutcome>();
+  /**
+   * Accounts whose native crypto machine was lost (the bridge failed or the crate could not
+   * reload it), each as its failed restore. Each one's client is stopped first, so its sync cannot move past to-device
+   * events the machine never processed; starting it again reloads the machine.
+   */
+  readonly cryptoLost: Observable<CryptoLostOutcome> =
+    this._cryptoLost.asObservable();
+
   private readonly _accessTokenRotations = new Subject<AccessTokenRotation>();
   /**
    * Access tokens the SDK refreshed (OAuth sessions only), each published once storage has
@@ -321,18 +349,20 @@ export class MatrixClientService {
   >();
 
   /**
-   * In-flight background store wipes started by {@link reset}/{@link remove}, keyed by
+   * In-flight background store wipes started by {@link remove}, keyed by
    * user id. Re-adding that account awaits its wipe first: the sync and Rust-crypto
    * IndexedDB names repeat across a same-account re-login, so opening either before the
    * pending delete finishes would block (or race) it.
    */
-  private readonly wipes = new Map<string, Promise<void>>();
+  private readonly wipes = new Map<string, Promise<unknown>>();
 
   /**
    * Starts that have not finished yet, keyed by user id; see {@link start} for why a second
    * start joins the first.
    */
   private readonly starting = new Map<string, Observable<AccountClient>>();
+  /** The homeserver of each start in {@link starting}, for {@link publishCorsOrigins}. */
+  private readonly startingOrigins = new Map<string, string>();
 
   /**
    * matrix-js-sdk's legacy-to-Rust migration store is process-global during
@@ -380,9 +410,7 @@ export class MatrixClientService {
   get instance(): MatrixClient {
     const account = this.active();
     if (!account) {
-      throw new Error(
-        'MatrixClient not initialized — call init()/add() first.',
-      );
+      throw new Error('MatrixClient not initialized — no Account is live.');
     }
     return account.client;
   }
@@ -432,6 +460,11 @@ export class MatrixClientService {
   /** Whether the account's refresh token lives in the native vault, so the push handoff holds no token. */
   nativeOwned(userId: string): boolean {
     return !!this.clients.get(userId)?.client.http.opts.tokenHost;
+  }
+
+  /** The device whose native crypto store the account's live client runs on; undefined on WASM. */
+  nativeDevice(userId: string): string | undefined {
+    return this.clients.get(userId)?.nativeDevice;
   }
 
   /**
@@ -565,35 +598,13 @@ export class MatrixClientService {
     });
   }
 
-  /**
-   * Replace any signed-in accounts with this one and make it active; use {@link add} to
-   * keep the others. Cold. The new client is only published once fully started: a failed
-   * bootstrap cleans up and rethrows rather than leaving a half-initialized client.
-   */
-  init(session: MatrixSession): Observable<void> {
-    return defer(() => {
-      this.teardownAll();
-      return this.startForExistingCaller(session).pipe(
-        tap((account) => this._activeUserId.set(account.userId)),
-        map(() => void 0),
-      );
-    });
-  }
-
-  /** Add another account (keeping the others syncing) and make it active. */
-  add(session: MatrixSession): Observable<void> {
-    return this.startForExistingCaller(session).pipe(
-      tap((account) => this._activeUserId.set(account.userId)),
-      map(() => void 0),
-    );
-  }
-
   /** Start one persisted Account without leaking adapter errors into Account Runtime. */
   restorePersisted(
     session: MatrixSession,
     activation: PersistedAccountActivation,
+    newDevice = false,
   ): Observable<PersistedAccountStartOutcome> {
-    return this.start(session).pipe(
+    return this.start(session, newDevice).pipe(
       tap((account) => {
         if (activation === 'activate') {
           this._activeUserId.set(account.userId);
@@ -603,11 +614,12 @@ export class MatrixClientService {
       catchError((error: unknown) =>
         error instanceof MatrixClientStartupError
           ? defer(() => {
-              // A lost store key also needs a sign-in as a new device, which the re-auth
-              // flow chooses when the key no longer reads back, so it is no target.
+              // A lost store key, or a store another build made, also needs a sign-in as a
+              // new device, which the re-auth flow chooses, so it is no target.
               if (
                 error.failure === 'reauthentication-required' ||
-                error.failure === 'crypto-store-key-lost'
+                error.failure === 'crypto-store-key-lost' ||
+                error.failure === 'crypto-backend-mismatch'
               ) {
                 this.requireReauthentication(
                   session.userId,
@@ -692,6 +704,34 @@ export class MatrixClientService {
     }
   }
 
+  /**
+   * Stop every live client's sync loop while the app is in a phone's background, where push
+   * wakes it instead, until {@link resumeSync}. Like {@link pauseSync}, crypto and sends carry
+   * on; an account that finishes starting meanwhile starts paused.
+   */
+  suspendSync(): void {
+    this.syncSuspended = true;
+    for (const account of this.clients.values()) {
+      pauseClientSync(account.client);
+    }
+  }
+
+  /**
+   * Restart the loops {@link suspendSync} stopped, the active account's first, from where each
+   * stopped. A session handover's pause stays: that tab is about to reload.
+   */
+  resumeSync(): void {
+    this.syncSuspended = false;
+    if (this.syncPaused) return;
+    const active = this.active();
+    for (const account of [
+      ...(active ? [active] : []),
+      ...[...this.clients.values()].filter((other) => other !== active),
+    ]) {
+      resumeClientSync(account.client);
+    }
+  }
+
   /** Whether any live client still has a message or an upload on its way. */
   hasOutgoingWork(): boolean {
     return [...this.clients.values()].some((account) =>
@@ -732,27 +772,19 @@ export class MatrixClientService {
   }
 
   /**
-   * Log the ACTIVE account out: stop it, DELETE its persistent stores (sync +
-   * crypto IndexedDB), and repoint the active account to another if any remain.
-   * Best-effort: a store-clear failure still tears the client down.
+   * Sign one account out: stop it + wipe its stores; repoint active if needed. Errors, once
+   * the account is removed, when its native crypto store could not be deleted.
    */
-  reset(): Observable<void> {
-    return defer(() => {
-      const account = this.active();
-      if (!account) {
-        return of(void 0);
-      }
-      this.removeInternal(account.userId, true);
-      return of(void 0);
-    });
-  }
-
-  /** Sign one account out: stop it + wipe its stores; repoint active if needed. */
   remove(userId: string): Observable<void> {
-    return defer(() => {
-      this.removeInternal(userId, true);
-      return of(void 0);
-    });
+    return defer(() => this.removeInternal(userId, true)).pipe(
+      map((native) => {
+        if (native === 'failed') {
+          throw new Error(
+            'The native crypto store could not be deleted; the next start sweeps it.',
+          );
+        }
+      }),
+    );
   }
 
   /**
@@ -858,7 +890,10 @@ export class MatrixClientService {
    * It always runs to the end and, if nothing consumed its result, rolls itself back (see
    * `rollback` in {@link startNew}).
    */
-  private start(session: MatrixSession): Observable<AccountClient> {
+  private start(
+    session: MatrixSession,
+    newDevice: boolean,
+  ): Observable<AccountClient> {
     return defer(() => {
       const inFlight = this.starting.get(session.userId);
       if (inFlight) {
@@ -870,11 +905,13 @@ export class MatrixClientService {
       let delivered = false;
       const started: Observable<AccountClient> = this.startNew(
         session,
+        newDevice,
         () => delivered,
       ).pipe(
         finalize(() => {
           if (this.starting.get(session.userId) === started) {
             this.starting.delete(session.userId);
+            this.startingOrigins.delete(session.userId);
           }
         }),
         // The entry is dropped above once the chain settles, so a FAILED start is never
@@ -885,21 +922,9 @@ export class MatrixClientService {
         }),
       );
       this.starting.set(session.userId, started);
+      this.startingOrigins.set(session.userId, session.baseUrl);
       return started;
     });
-  }
-
-  /** Preserve the existing login/auth interface while Account Runtime consumes typed failures. */
-  private startForExistingCaller(
-    session: MatrixSession,
-  ): Observable<AccountClient> {
-    return this.start(session).pipe(
-      catchError((error: unknown) =>
-        throwError(() =>
-          error instanceof MatrixClientStartupError ? error.original : error,
-        ),
-      ),
-    );
   }
 
   /**
@@ -909,6 +934,7 @@ export class MatrixClientService {
    */
   private startNew(
     session: MatrixSession,
+    newDevice: boolean,
     consumed: () => boolean,
   ): Observable<AccountClient> {
     return defer(() => {
@@ -929,7 +955,7 @@ export class MatrixClientService {
                   new Error('The provider refused this session.'),
                 ),
             )
-          : this.startPrepared(prepared.session, consumed),
+          : this.startPrepared(prepared.session, newDevice, consumed),
       ),
     );
   }
@@ -940,6 +966,7 @@ export class MatrixClientService {
    */
   private startPrepared(
     session: MatrixSession,
+    newDevice: boolean,
     consumed: () => boolean,
   ): Observable<AccountClient> {
     return defer(() => {
@@ -987,7 +1014,7 @@ export class MatrixClientService {
       // Wired only into THIS client's callbacks so a background account's key operation
       // can't read or overwrite another account's key.
       const holder = new SecretStorageKeyHolder();
-      let stopTrackingNonMessages = (): void => undefined;
+      let stopClientTrackers = (): void => undefined;
       /**
        * Undo whatever this attempt managed to do. Driven from `finalize`, so it covers the
        * error path AND the cancelled one: an unsubscribed start still reaches the end, and
@@ -1004,7 +1031,7 @@ export class MatrixClientService {
         syncProjection?.release();
         created?.off(HttpApiEvent.SessionLoggedOut, onLoggedOut);
         created?.off(RoomEvent.LocalEchoUpdated, onLocalEchoUpdated);
-        stopTrackingNonMessages();
+        stopClientTrackers();
         created?.stopClient();
         holder.clear();
         this.forgetOAuthTokens(session.userId, created);
@@ -1057,15 +1084,28 @@ export class MatrixClientService {
           );
         }),
         switchMap(() =>
-          preloadCryptoWasm().pipe(catchError(classifyCryptoStartupFailure)),
+          preloadCryptoWasm().pipe(
+            switchMap(() => import('./native-crypto-start')),
+            catchError(classifyCryptoStartupFailure),
+          ),
         ),
-        switchMap(() => from(pendingStorageKey)),
-        switchMap((storageKey) =>
-          // An unset prefix (migrated legacy account) means the SDK default store, which
-          // keeps its existing keys.
-          from(
-            this.initializeCrypto(created!, session.cryptoPrefix, storageKey),
-          ).pipe(catchError(classifyCryptoStartupFailure)),
+        switchMap(({ startCrypto }) =>
+          startCrypto(
+            MatrixClientStartupError,
+            nativeCryptoHost,
+            session,
+            newDevice,
+            () => created,
+            this.clients,
+            this._cryptoLost,
+            this._activeUserId,
+            (stop) => (stopClientTrackers = stop),
+            pendingStorageKey,
+            // An unset prefix (migrated legacy account) means the SDK default store, which
+            // keeps its existing keys.
+            (storageKey) =>
+              this.initializeCrypto(created!, session.cryptoPrefix, storageKey),
+          ),
         ),
         tap(() => {
           const client = created!;
@@ -1141,7 +1181,15 @@ export class MatrixClientService {
           });
           created!.on(HttpApiEvent.SessionLoggedOut, onLoggedOut);
           created!.on(RoomEvent.LocalEchoUpdated, onLocalEchoUpdated);
-          stopTrackingNonMessages = trackEncryptedNonMessages(created!);
+          const stopNonMessages = trackEncryptedNonMessages(created!);
+          const stopMembershipRepair = repairStaleMembership(created!);
+          // Until now it only ends the native machine-lost listener, if there is one.
+          const stopMachineLost = stopClientTrackers;
+          stopClientTrackers = () => {
+            stopMachineLost();
+            stopNonMessages();
+            stopMembershipRepair();
+          };
           created!.on(
             CryptoEvent.KeyBackupSessionsRemaining,
             onBackupKeysRemaining,
@@ -1175,12 +1223,16 @@ export class MatrixClientService {
             userId: session.userId,
             client: created!,
             cryptoPrefix: session.cryptoPrefix,
-            cryptoStoreEncrypted: session.cryptoStoreKeyed === true,
+            cryptoStoreEncrypted:
+              session.cryptoStoreKeyed === true ||
+              session.cryptoBackend === 'native',
+            deviceId: session.deviceId,
+            nativeDevice: session.cryptoBackend && session.deviceId,
             syncStore: store,
             syncState,
             waitingCount,
             onLocalEchoUpdated,
-            stopTrackingNonMessages,
+            stopClientTrackers,
             serverSynced,
             roomsPrepared,
             syncProjection,
@@ -1190,6 +1242,7 @@ export class MatrixClientService {
           };
           account = started;
           this.clients.set(session.userId, started);
+          if (this.syncPaused || this.syncSuspended) pauseClientSync(created!);
           // A logout recorded for a replaced client must not end this one; a token that is
           // still dead reports itself again.
           const held = this.logoutHolds.get(session.userId);
@@ -1471,7 +1524,7 @@ export class MatrixClientService {
         RoomEvent.LocalEchoUpdated,
         account.onLocalEchoUpdated,
       );
-      account.stopTrackingNonMessages();
+      account.stopClientTrackers();
       account.client.stopClient();
       account.holder.clear();
       this.closeStore(account.syncStore);
@@ -1489,9 +1542,13 @@ export class MatrixClientService {
 
   /**
    * Remove one account: stop it, drop it from the map, repoint active if it was
-   * active, and either wipe (logout) or just close (switch-away) its stores.
+   * active, and either wipe (logout) or just close (switch-away) its stores. Resolves with
+   * the native crypto store's deletion, which the rest of the wipe does not wait for.
    */
-  private removeInternal(userId: string, wipe: boolean): void {
+  private removeInternal(
+    userId: string,
+    wipe: boolean,
+  ): ReturnType<typeof deleteNativeCryptoStore> {
     this.clearSoftLoggedOut(userId);
     if (wipe) {
       this.logoutHolds.delete(userId);
@@ -1504,14 +1561,14 @@ export class MatrixClientService {
         // Must still wipe when there is nothing to stop (a soft-logged-out account, or one
         // whose background warm-up failed): the caller deletes the registry record moments
         // later, and that record is the only thing naming this account's crypto store.
-        this.wipeStoresByName(userId);
+        return this.wipeStoresByName(userId);
       }
-      return;
+      return Promise.resolve('deleted');
     }
     account.syncProjection.release();
     account.client.off(HttpApiEvent.SessionLoggedOut, account.onLoggedOut);
     account.client.off(RoomEvent.LocalEchoUpdated, account.onLocalEchoUpdated);
-    account.stopTrackingNonMessages();
+    account.stopClientTrackers();
     account.client.stopClient(); // clearStores must run with the client stopped
     account.holder.clear();
     this.clients.delete(userId);
@@ -1528,16 +1585,22 @@ export class MatrixClientService {
       // so it is a tracked BACKGROUND wipe; a re-add of the same account awaits it.
       // Best-effort: a failure still leaves the client removed.
       const store = account.syncStore;
+      // A live account's store is native exactly where the host is: the other kind never starts.
+      // Deleted alongside clearStores, which a blocked database can hold up indefinitely.
+      const native = deleteNativeCryptoStore(account);
       this.trackWipe(
         userId,
-        account.client
-          .clearStores({ cryptoDatabasePrefix: account.cryptoPrefix })
-          .catch(() => undefined)
-          .finally(() => this.closeStore(store)),
+        Promise.all([
+          account.client
+            .clearStores({ cryptoDatabasePrefix: account.cryptoPrefix })
+            .catch(() => undefined),
+          native,
+        ]).finally(() => this.closeStore(store)),
       );
-    } else {
-      this.closeStore(account.syncStore);
+      return native;
     }
+    this.closeStore(account.syncStore);
+    return Promise.resolve('deleted');
   }
 
   /**
@@ -1550,28 +1613,38 @@ export class MatrixClientService {
    * Best-effort and bounded (`deleteDatabase` settles even when a connection blocks it),
    * and tracked like the live wipe so a re-add awaits it.
    */
-  private wipeStoresByName(userId: string): void {
+  private wipeStoresByName(
+    userId: string,
+  ): ReturnType<typeof deleteNativeCryptoStore> {
     const idb = globalThis.indexedDB;
     if (typeof idb === 'undefined') {
-      return;
+      return Promise.resolve('deleted');
     }
-    const wipeDone = firstValueFrom(this.storage.record(userId))
-      .then(async (record) => {
+    const record = firstValueFrom(this.storage.record(userId));
+    // Only one of the two exists: the native store, where crypto is native.
+    const native = record.then(
+      (found) => (found ? deleteNativeCryptoStore(found) : 'deleted'),
+      () => 'deleted' as const,
+    );
+    const wipeDone = record
+      .then(async (found) => {
         const names = [syncStoreIndexedDbName(userId)];
-        if (record) {
-          names.push(...rustCryptoStoreDbNames(record.cryptoPrefix));
+        if (found) {
+          await native;
+          names.push(...rustCryptoStoreDbNames(found.cryptoPrefix));
         }
         await Promise.all(names.map((name) => deleteDatabase(idb, name)));
       })
       .catch(() => undefined);
     this.trackWipe(userId, wipeDone);
+    return native;
   }
 
   /**
    * Track an in-flight store wipe, pruning the entry once it settles (unless a newer wipe
    * replaced it) so the map doesn't grow across logout/login cycles.
    */
-  private trackWipe(userId: string, wipeDone: Promise<void>): void {
+  private trackWipe(userId: string, wipeDone: Promise<unknown>): void {
     this.wipes.set(userId, wipeDone);
     void wipeDone.finally(() => {
       if (this.wipes.get(userId) === wipeDone) {
@@ -1641,20 +1714,18 @@ export class MatrixClientService {
   }
 
   /**
-   * Build a persistent IndexedDB sync store scoped to the account, or null when IndexedDB
-   * is unavailable (unit tests) so the SDK falls back to its in-memory store.
+   * Build a persistent IndexedDB sync store scoped to the account, run in a worker where the
+   * host allows one, or null when IndexedDB is unavailable (unit tests) so the SDK falls back
+   * to its in-memory store.
    */
   private createSyncStore(userId: string): IndexedDBStore | null {
     if (typeof globalThis.indexedDB === 'undefined') {
       return null;
     }
-    return new IndexedDBStore({
-      indexedDB: globalThis.indexedDB,
-      // Per-account database so accounts on one device don't share a cache.
-      // The SDK prepends `matrix-js-sdk:` to this; anything deleting the database by name
-      // must use syncStoreIndexedDbName.
-      dbName: syncStoreDbName(userId),
-    });
+    // Per-account database so accounts on one device don't share a cache.
+    // The SDK prepends `matrix-js-sdk:` to this; anything deleting the database by name
+    // must use syncStoreIndexedDbName.
+    return syncStore(globalThis.indexedDB, syncStoreDbName(userId));
   }
 
   /**

@@ -267,7 +267,7 @@ test('applies production Appearance through the custom protocol', async () => {
   const setAppearance = async (selection: {
     density: 'cosy' | 'compact';
     mode: 'light' | 'dark';
-    theme: 'amethyst' | 'midnight';
+    theme: 'amethyst' | 'trinity';
   }): Promise<void> => {
     await page.evaluate(
       ([appearanceKeys, values]) => {
@@ -347,13 +347,13 @@ test('applies production Appearance through the custom protocol', async () => {
     await page.emulateMedia({ colorScheme: 'dark' });
     await expect(page.locator('html')).not.toHaveClass(/\bdark\b/);
 
-    await setAppearance({ density: 'cosy', mode: 'dark', theme: 'midnight' });
+    await setAppearance({ density: 'cosy', mode: 'dark', theme: 'trinity' });
     const dark = await appearance();
     expect(dark).toMatchObject({
       asyncStyleSwaps: 0,
       dark: true,
       density: null,
-      theme: 'midnight',
+      theme: null,
     });
     expect(dark.linkedStylesheets).toBeGreaterThan(0);
     expect(dark.loadedStylesheets).toBe(dark.linkedStylesheets);
@@ -478,8 +478,14 @@ test('fetches pack media through the scoped homeserver CORS bridge', async () =>
         new URL('./fixtures/localhost-cert.pem', import.meta.url),
       ),
     },
-    (_request, response) => {
+    (request, response) => {
       // Deliberately no Access-Control-Allow-Origin: the Electron bridge must add it.
+      // The shell adds it only for an origin it has itself confirmed is a homeserver.
+      if (request.url === '/_matrix/client/versions') {
+        response.writeHead(200, { 'Content-Type': 'application/json' });
+        response.end(JSON.stringify({ versions: ['v1.11'] }));
+        return;
+      }
       response.writeHead(200, { 'Content-Type': 'image/png' });
       response.end(png);
     },
@@ -517,6 +523,77 @@ test('fetches pack media through the scoped homeserver CORS bridge', async () =>
       .toBe(true);
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test('hands clicked mailto and magnet links to the operating system', async () => {
+  type OpenExternal = (url: string) => Promise<void>;
+  type CaptureGlobals = {
+    trinityOpenedUrls?: string[];
+    trinityRealOpenExternal?: OpenExternal;
+  };
+  const links = {
+    mail: 'mailto:alice@example.org',
+    magnet: 'magnet:?xt=urn:btih:c9e15763f722f23e98a29decdfae341b98d53056',
+    script: 'javascript:void(0)',
+  };
+  // Only the final OS call is replaced, so the shell's own scheme filter still runs.
+  await app.evaluate(({ shell }: { shell: { openExternal: OpenExternal } }) => {
+    const globals = globalThis as CaptureGlobals;
+    const opened: string[] = [];
+    const capture: OpenExternal = async (url) => {
+      opened.push(url);
+    };
+    globals.trinityOpenedUrls = opened;
+    globals.trinityRealOpenExternal = shell.openExternal;
+    shell.openExternal = capture;
+    if (shell.openExternal !== capture) {
+      throw new Error('shell.openExternal could not be replaced');
+    }
+  });
+  const opened = () =>
+    app.evaluate(() => (globalThis as CaptureGlobals).trinityOpenedUrls ?? []);
+  const names = Object.keys(links) as (keyof typeof links)[];
+  // Raw mouse clicks at the pinned anchors: once the shell cancels a navigation, Playwright's
+  // locators and page.evaluate keep waiting for it to finish.
+  const clickLink = (name: keyof typeof links) =>
+    page.mouse.click(205, 210 + names.indexOf(name) * 40);
+  const appUrl = () =>
+    app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].webContents.getURL(),
+    );
+  try {
+    // Plain anchors, as the sanitized message HTML renders them, pinned on screen because
+    // the app frame fills the viewport.
+    await page.evaluate((hrefs) => {
+      Object.entries(hrefs).forEach(([name, href], index) => {
+        const anchor = document.createElement('a');
+        anchor.href = href;
+        anchor.dataset['externalLink'] = name;
+        anchor.textContent = `external ${name}`;
+        anchor.style.cssText = `position:fixed;z-index:2147483647;left:200px;top:${200 + index * 40}px;line-height:20px`;
+        document.body.append(anchor);
+      });
+    }, links);
+
+    await clickLink('script');
+    await clickLink('mail');
+    await expect.poll(opened).toEqual([links.mail]);
+    await clickLink('magnet');
+    await expect.poll(opened).toEqual([links.mail, links.magnet]);
+    expect(await appUrl()).toMatch(/^trinity:\/\/app\//);
+  } finally {
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].webContents.executeJavaScript(
+        "document.querySelectorAll('[data-external-link]').forEach((a) => a.remove())",
+      ),
+    );
+    await app.evaluate(
+      ({ shell }: { shell: { openExternal: OpenExternal } }) => {
+        const real = (globalThis as CaptureGlobals).trinityRealOpenExternal;
+        if (real) shell.openExternal = real;
+      },
+    );
   }
 });
 

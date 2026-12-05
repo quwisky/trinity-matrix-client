@@ -6,6 +6,7 @@ import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { DATA, HERE, REMOTE_DATA } from '../paths.mjs';
+import { withCalls } from '../calls/adapter.mjs';
 import {
   DEX_ISSUER,
   HS_TLS,
@@ -281,6 +282,12 @@ export async function ensureConfig(ctx) {
       '  burst_count: 1000',
     );
   }
+  // MSC3814 dehydrated devices, which Trinity creates once recovery is set up. The calls
+  // region repeats it: Synapse keeps the last of two `experimental_features` keys. Guarded
+  // on its own key for the same reason as the rules above.
+  if (!/msc3814_enabled/.test(yaml)) {
+    additions.push('experimental_features:', '  msc3814_enabled: true');
+  }
   // Synapse allows a burst of 5 validation emails, then about one per 5.5 minutes per IP
   // and per address (rc_3pid_validation; 429), so rerunning the email-address journeys
   // would be refused. Guarded on its own key for the same reason as the rules above.
@@ -306,6 +313,12 @@ export async function ensureConfig(ctx) {
     } else {
       additions.push('caches:', '  sync_response_cache_duration: 0');
     }
+  }
+  // Newer Synapse (1.164.1 here) answers a password-reset request for an unknown address as if it had
+  // sent a link, so addresses cannot be probed. The reset journey covers the refusal.
+  // Guarded on its own key for the same reason as the publication rules above.
+  if (!/^request_token_inhibit_3pid_errors:/m.test(yaml)) {
+    additions.push('request_token_inhibit_3pid_errors: false');
   }
   // Email validation for the email-address journeys, sent to Mailpit. Notifications stay
   // off so no other spec's traffic lands in the mailbox. Guarded on its own key for the
@@ -370,6 +383,10 @@ export async function ensureConfig(ctx) {
   const patched = `${yaml.replace(region, '\n').replace(/\s+$/, '')}${oidc}\n`;
   const oidcChanged = patched !== yaml;
   yaml = patched;
+  // Likewise rewritten every start: on with TRINITY_E2E_CALLS=1, gone without it.
+  const withRtc = withCalls(yaml, ctx.calls === true);
+  const callsChanged = withRtc !== yaml;
+  yaml = withRtc;
 
   if (
     additions.length ||
@@ -377,6 +394,7 @@ export async function ensureConfig(ctx) {
     listenerChanged ||
     syncCacheChanged ||
     oidcChanged ||
+    callsChanged ||
     trustedKeysChanged
   ) {
     await writeFile(CONFIG, yaml, 'utf8');

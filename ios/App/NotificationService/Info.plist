@@ -20,6 +20,11 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<!-- true drops poll votes and live-location positions instead of delivering them quietly. Set it
+	     only together with the com.apple.developer.usernotifications.filtering entitlement, which
+	     Apple grants on request: without it, iOS shows the empty notification. -->
+	<key>TrinityPushFiltering</key>
+	<false/>
 	<key>NSExtension</key>
 	<dict>
 		<key>NSExtensionPointIdentifier</key>

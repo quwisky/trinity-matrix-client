@@ -25,7 +25,6 @@ import {
   of,
   switchMap,
   take,
-  tap,
   throwError,
 } from 'rxjs';
 import {
@@ -65,6 +64,7 @@ import {
   BUG_REPORT_LAUNCHER,
   SessionStorageService,
   isNativeAndroid,
+  nativeCryptoHost,
 } from '@trinity/platform-native';
 import { TrnAlertService } from '@trinity/components/overlay';
 import {
@@ -73,7 +73,7 @@ import {
   describeMatrixRequestFailure,
   type OidcSessionBinding,
 } from '@trinity/util/matrix';
-import { runWithBusy } from '@trinity/util/ui';
+import { isImeKeydown, runWithBusy } from '@trinity/util/ui';
 import {
   CLEAR_DATA_MISTYPED_MESSAGE,
   CLEAR_DATA_RESIDUE_WARNING,
@@ -290,10 +290,26 @@ export class LoginPage {
             // then only a new device, with a new store and key, can sign back in.
             const reusable = this.reauthAsNewDevice()
               ? of(null)
-              : this.storage.reusableDeviceId(record);
+              : this.storage.reusableDeviceId(record).pipe(
+                  // The same device would reopen the same store and fail again, a loop of
+                  // sign-ins, when another build's backend made it or its native key is gone.
+                  switchMap((deviceId) =>
+                    deviceId !== null
+                      ? nativeCryptoHost().then(async (host) =>
+                          (record.cryptoBackend === 'native') !==
+                            (host !== null) ||
+                          (record.cryptoBackend === 'native' &&
+                            (await host?.keyLost(record)))
+                            ? null
+                            : deviceId,
+                        )
+                      : of(deviceId),
+                  ),
+                );
             return reusable.pipe(
-              // With no device to reuse, whatever signs in next gets a new one.
-              tap({ error: () => this.reauthMovesDevice.set(true) }),
+              // A read that fails proves nothing, so the device is kept, as an unreachable
+              // key is: only a key known to be gone moves the account to a new device.
+              catchError(() => of(record.deviceId)),
               switchMap((deviceId) => {
                 this.reauthDeviceId = deviceId;
                 this.reauthMovesDevice.set(deviceId === null);
@@ -419,6 +435,11 @@ export class LoginPage {
     disabled(path.password, { when: () => this.busy() });
   });
 
+  /** Enter in a field submits, but not the Enter that confirms an IME candidate, nor a held key. */
+  protected submitsOnEnter(event: Event): boolean {
+    return !isImeKeydown(event) && !(event as KeyboardEvent).repeat;
+  }
+
   /** Step 1: resolve the homeserver and discover its login flows and OIDC config. */
   discover(): void {
     this.withBusy(
@@ -535,6 +556,16 @@ export class LoginPage {
       const error = accountEstablishmentError(outcome);
       if (error) {
         this.credentialsError.set(error);
+        // The checks kept the device, but its store proved unusable: retry as a new one.
+        if (
+          outcome.kind === 'failed' &&
+          (outcome.failure === 'crypto-store-key-lost' ||
+            outcome.failure === 'crypto-backend-mismatch') &&
+          this.reauthDeviceId
+        ) {
+          this.reauthDeviceId = null;
+          this.reauthMovesDevice.set(true);
+        }
         return;
       }
       if (outcome.kind === 'new-device-required') {

@@ -4,8 +4,10 @@ import {
   stubObjectUrls,
 } from './message-composer.spec-harness';
 import { TestBed } from '@angular/core/testing';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DraftStoreService } from '@trinity/platform-native';
+import { ConversationRuntime } from '@trinity/data-access/timeline';
+import { ConversationComposeStub } from '../testing/conversation-timeline.stub';
 
 describe('MessageComposerComponent — the field, edit mode and drafts', () => {
   beforeEach(() => stubObjectUrls());
@@ -177,6 +179,37 @@ describe('MessageComposerComponent — the field, edit mode and drafts', () => {
     expect(cmp.pickerOpen()).toBe(false);
   });
 
+  it('inserts a picked emoji as an edit the browser can undo', async () => {
+    const { fixture, container } = await renderComposer();
+    const cmp = fixture.componentInstance;
+    const ta = container.querySelector('textarea') as HTMLTextAreaElement;
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36',
+    );
+    const execCommand = vi.fn(
+      (_command: string, _ui: boolean, insert: string) => {
+        ta.setRangeText(insert);
+        return true;
+      },
+    );
+    Object.assign(document, { execCommand });
+
+    try {
+      cmp.text.set('ab');
+      fixture.detectChanges();
+      ta.selectionStart = ta.selectionEnd = 1;
+
+      cmp.insertEmoji('😀');
+
+      expect(execCommand).toHaveBeenCalledWith('insertText', false, '😀');
+      expect(ta.value).toBe('a😀b');
+      expect(cmp.text()).toBe('a😀b');
+    } finally {
+      vi.restoreAllMocks();
+      Reflect.deleteProperty(document, 'execCommand');
+    }
+  });
+
   it('shows a reply banner and cancels the reply on Escape', async () => {
     const { fixture, container } = await renderComposer({
       replyingTo: 'Alice',
@@ -193,6 +226,21 @@ describe('MessageComposerComponent — the field, edit mode and drafts', () => {
   });
 
   describe('draft persistence', () => {
+    it('reads the Conversation draft itself when asked to, so its host does not', async () => {
+      const compose = new ConversationComposeStub();
+      compose.setDraft('from the runtime');
+      const { fixture } = await renderComposer(
+        { roomId: '!a:hs', conversationDraft: true },
+        [{ provide: ConversationRuntime, useValue: { compose } }],
+      );
+      const cmp = fixture.componentInstance;
+      expect(cmp.text()).toBe('from the runtime');
+
+      compose.setDraft('restored after rejection');
+      fixture.detectChanges();
+      expect(cmp.text()).toBe('restored after rejection');
+    });
+
     it('mirrors a Conversation-owned draft and restores it after a rejected send', async () => {
       const { fixture, container } = await renderComposer({
         roomId: '!a:hs',
@@ -439,6 +487,33 @@ describe('MessageComposerComponent — the field, edit mode and drafts', () => {
       // Persistence runs before the mirror, so the typed text is reported first.
       expect(changes).toEqual(['typed', 'external']);
       expect(cmp.text()).toBe('external');
+    });
+
+    it('clears a managed draft sent before change detection reported the last keystroke', async () => {
+      const { fixture, container } = await renderComposer({
+        roomId: '!a:hs',
+        composeDraft: 'one',
+      });
+      const cmp = fixture.componentInstance;
+      // A host that owns the draft, as the Conversation does: reports land in it, and it
+      // clears it as soon as it takes the send.
+      cmp.composeDraftChange.subscribe((draft) =>
+        fixture.componentRef.setInput('composeDraft', draft),
+      );
+      cmp.submitText.subscribe(() =>
+        fixture.componentRef.setInput('composeDraft', ''),
+      );
+
+      const textarea = container.querySelector(
+        'textarea',
+      ) as HTMLTextAreaElement;
+      textarea.value = 'one two';
+      cmp.onInput({ target: textarea } as unknown as Event);
+      cmp.submit(); // Enter in the same task as the keystroke
+      fixture.detectChanges();
+      fixture.detectChanges(); // the mirror's write back to the box
+
+      expect(cmp.text()).toBe('');
     });
   });
 

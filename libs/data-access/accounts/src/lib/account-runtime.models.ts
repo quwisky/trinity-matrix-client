@@ -6,6 +6,10 @@ export type AccountRestoreFailure =
   | 'crypto-failure'
   /** A keyed crypto store whose key is missing; only a new-device sign-in helps. */
   | 'crypto-store-key-lost'
+  /** A crypto store made by the other backend (native or WASM); sign out and in again. */
+  | 'crypto-backend-mismatch'
+  /** A native crypto store that cannot be opened right now (busy, timed out); retry. */
+  | 'crypto-store-unavailable'
   /** The OS keychain cannot be reached right now; retry once it is unlocked. */
   | 'secure-storage-unavailable'
   /** A defect in a background restore; a retry may still bring the Account back. */
@@ -83,6 +87,11 @@ export type AccountEstablishmentIntent =
       readonly placement: 'active';
       readonly liveAccounts: 'keep' | 'replace';
       readonly accountRecord: 'upsert' | 'new';
+      /**
+       * Read just before placement. False keeps the started account live but inactive and
+       * leaves the live accounts as they are: the person who asked has moved on.
+       */
+      readonly placementWanted?: () => boolean;
     }
   | {
       readonly placement: 'inactive';
@@ -108,6 +117,8 @@ export type AccountEstablishmentFailure =
   | 'transient-network'
   | 'crypto-failure'
   | 'crypto-store-key-lost'
+  | 'crypto-backend-mismatch'
+  | 'crypto-store-unavailable'
   | 'secure-storage-unavailable'
   /** No usable keychain, and the person chose not to store the secrets unprotected. */
   | 'unprotected-storage-declined';
@@ -169,7 +180,8 @@ export type AccountCleanupScope =
   | 'indexed-db'
   | 'secure-storage'
   | 'preferences'
-  | 'service-worker';
+  | 'service-worker'
+  | 'shared-files';
 
 export type AccountCleanupRecovery =
   'retry-sign-out' | 'retry-installation-reset' | 'restart-application';

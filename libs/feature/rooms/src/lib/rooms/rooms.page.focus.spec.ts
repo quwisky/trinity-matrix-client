@@ -89,6 +89,7 @@ import { ShellStatusService } from './shell-status.service';
 import { SpaceActionsService } from './space-actions.service';
 import { WorkspaceNavigationService } from '@trinity/application/workspace';
 import { roomSummary } from '../testing/room-summary.fixture';
+import { compileBeforeTests } from '../testing/test-bed';
 import { type RenderedRoomSurface } from './room-surface-lifecycle';
 import { UserPickerService } from '../user-picker/user-picker.service';
 import { QuickSwitcherService } from '../quick-switcher/quick-switcher.service';
@@ -110,6 +111,14 @@ const ROOM: RoomSummary = roomSummary({
 });
 
 beforeEach(() => setRouteRoom(null));
+
+compileBeforeTests(() => {
+  const { fixture } = buildPage();
+  fixture.debugElement.injector
+    .get(RoomSurfaceLifecycle)
+    .transition({ kind: 'open-members' });
+  return fixture;
+});
 
 interface BuildOptions {
   /** Render the real space rail instead of a mock, so its entries can be activated. */
@@ -192,7 +201,7 @@ function buildPage({
         provide: ShellLayoutService,
         useValue: {
           sidebarWidth: signal(280),
-          rightPanelWidth: signal(480),
+          rightPanelWidth: signal(360),
           sidebarBounds: { min: 240, max: 560 },
           rightPanelBounds: { min: 320, max: 720 },
         },
@@ -231,10 +240,14 @@ function buildPage({
       }),
       MockProvider(MatrixClientService, {
         activeUserId: signal<string | null>('@me:hs'),
+        accountIds: signal<readonly string[]>(['@me:hs']),
       }),
       MockProvider(TrustService),
       MockProvider(IdentityPresenceService, {
         presenceFor: () => signal('offline'),
+        presenceDetailsFor: () => signal(null),
+        revision: signal(0),
+        peekDetails: () => null,
       }),
       MockProvider(SpaceChildrenService),
       MockProvider(RoomMembersService),
@@ -863,7 +876,7 @@ describe('RoomsPage rail unread chat focus', () => {
 });
 
 describe('RoomsPage rendered inbox', () => {
-  it('swaps the sidebar list for the inbox, keeping the rail and user panel', () => {
+  it('swaps the sidebar list for the inbox, keeping the rail and user panel', async () => {
     const { fixture, inboxView } = buildPage();
     fixture.detectChanges();
     const root: HTMLElement = fixture.nativeElement;
@@ -872,6 +885,9 @@ describe('RoomsPage rendered inbox', () => {
 
     inboxView.set(true);
     fixture.detectChanges();
+    await vi.dynamicImportSettled(); // the inbox loads on demand
+    await fixture.whenStable();
+    fixture.detectChanges();
 
     expect(root.querySelector('trn-channel-sidebar')).toBeNull();
     expect(root.querySelector('trn-notification-inbox')).not.toBeNull();
@@ -879,15 +895,30 @@ describe('RoomsPage rendered inbox', () => {
     expect(root.querySelector('trn-sidebar-user-panel')).not.toBeNull();
   });
 
+  it('holds the column with a placeholder until the inbox has loaded', () => {
+    const { fixture, inboxView } = buildPage();
+    fixture.detectChanges();
+    inboxView.set(true);
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+
+    const placeholder = root.querySelector('[data-testid="inbox-placeholder"]');
+    expect(placeholder?.classList.contains('shell-side__rooms')).toBe(true);
+    expect(root.querySelector('trn-channel-sidebar')).toBeNull();
+  });
+
   function inboxFrom(fixture: ComponentFixture<RoomsPage>) {
     return fixture.debugElement.query(By.directive(NotificationInboxComponent))
       .componentInstance as NotificationInboxComponent;
   }
 
-  it('opens the row the inbox emits, at its account and message', () => {
+  it('opens the row the inbox emits, at its account and message', async () => {
     const openInboxRow = vi.fn();
     const { fixture, inboxView } = buildPage({ routing: { openInboxRow } });
     inboxView.set(true);
+    fixture.detectChanges();
+    await vi.dynamicImportSettled(); // the inbox loads on demand
+    await fixture.whenStable();
     fixture.detectChanges();
     const row = { eventId: '$e', roomId: '!r:hs', accountId: '@me:hs' };
 
@@ -896,10 +927,13 @@ describe('RoomsPage rendered inbox', () => {
     expect(openInboxRow).toHaveBeenCalledExactlyOnceWith(row);
   });
 
-  it('tells the inbox the open room, and hands its switcher to the shell', () => {
+  it('tells the inbox the open room, and hands its switcher to the shell', async () => {
     const openSwitcher = vi.fn();
     const { fixture, inboxView } = buildPage({ shortcuts: { openSwitcher } });
     inboxView.set(true);
+    fixture.detectChanges();
+    await vi.dynamicImportSettled(); // the inbox loads on demand
+    await fixture.whenStable();
     fixture.detectChanges();
     const inbox = inboxFrom(fixture);
 
@@ -909,9 +943,12 @@ describe('RoomsPage rendered inbox', () => {
     expect(openSwitcher).toHaveBeenCalledTimes(1);
   });
 
-  it('tells the inbox only while a compact Conversation hides its pane', () => {
+  it('tells the inbox only while a compact Conversation hides its pane', async () => {
     const { fixture, inboxView, placement } = buildPage();
     inboxView.set(true);
+    fixture.detectChanges();
+    await vi.dynamicImportSettled(); // the inbox loads on demand
+    await fixture.whenStable();
     fixture.detectChanges();
     const inbox = inboxFrom(fixture);
     expect(inbox.paneHidden()).toBe(false);

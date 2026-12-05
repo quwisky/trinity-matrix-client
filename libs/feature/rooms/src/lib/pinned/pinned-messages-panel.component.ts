@@ -2,21 +2,23 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  computed,
   inject,
   output,
 } from '@angular/core';
-import { SidePanelHeaderComponent } from '../side-panel/side-panel-header.component';
+import { SidePanelComponent } from '../side-panel/side-panel.component';
+import { SidePanelEmptyComponent } from '../side-panel/side-panel-empty.component';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DateTimeFormatService } from '@trinity/platform-native';
 import { TrnButton } from '@trinity/components/controls';
-import { EmptyStateComponent } from '@trinity/components/generic-content';
 import { TrnTooltip } from '@trinity/components/generic-content';
 import {
-  TrnOverlaySurfaceDirective,
   TrnToastService,
   releaseInputTargetOnDestroy,
 } from '@trinity/components/overlay';
 import { ConversationRuntime } from '@trinity/data-access/timeline';
+import { initialOf } from '@trinity/util/matrix';
+import { AvatarComponent } from '@trinity/components/generic-content';
 import { TrnIconComponent } from '@trinity/components/foundations';
 import { UnencryptedMarkComponent } from '../shared/unencrypted-mark/unencrypted-mark.component';
 
@@ -35,12 +37,12 @@ import { UnencryptedMarkComponent } from '../shared/unencrypted-mark/unencrypted
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     UnencryptedMarkComponent,
-    SidePanelHeaderComponent,
-    EmptyStateComponent,
+    SidePanelComponent,
+    SidePanelEmptyComponent,
+    AvatarComponent,
     TrnIconComponent,
     TrnButton,
     TrnTooltip,
-    TrnOverlaySurfaceDirective,
   ],
   templateUrl: './pinned-messages-panel.component.html',
   styleUrl: './pinned-messages-panel.component.scss',
@@ -54,6 +56,12 @@ export class PinnedMessagesPanelComponent {
   private readonly destroyRef = inject(DestroyRef);
 
   readonly pinned = this.pins.messages;
+  protected readonly initialOf = initialOf;
+  /** Every pin is still being fetched, so there is nothing yet to show in its place. */
+  protected readonly loading = computed(() => {
+    const pins = this.pinned();
+    return pins.length > 0 && pins.every((pin) => pin.status === 'loading');
+  });
   readonly canPin = this.pins.canMutate;
 
   /** The user picked a pinned message: its event id, for the host to jump to. */
@@ -67,6 +75,11 @@ export class PinnedMessagesPanelComponent {
     // Closed or replaced after a press or key inside it, the panel would otherwise stay in
     // memory, detached, as the CDK's last input target until the next one.
     releaseInputTargetOnDestroy();
+  }
+
+  /** Fetch the pins that failed to load again. */
+  retry(): void {
+    this.pins.retryFailed();
   }
 
   jumpTo(eventId: string): void {

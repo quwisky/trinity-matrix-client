@@ -27,6 +27,50 @@ export interface Mention {
   display: string;
 }
 
+/** A mention found in a message's text, at `index`. */
+export interface PlacedMention {
+  mention: Mention;
+  index: number;
+}
+
+/**
+ * Find each mention's first occurrence in `text` that a longer mention doesn't cover: every
+ * occurrence of `@Jo Smith` hides the `@Jo` at its start, so `@Jo` counts only on its own.
+ * Mentions not found are left out. A boundary-character rule can't do this: names contain
+ * spaces and hyphens, and CJK writers drop the space after a name.
+ */
+export function placeMentions(
+  text: string,
+  mentions: readonly Mention[],
+): PlacedMention[] {
+  const placed: PlacedMention[] = [];
+  // One flag per character, so checking an occurrence costs its length, not the claim count.
+  const covered = new Uint8Array(text.length);
+  const longestFirst = [...mentions].sort(
+    (a, b) => b.display.length - a.display.length,
+  );
+  for (const mention of longestFirst) {
+    const { display } = mention;
+    const own: number[] = [];
+    for (
+      let at = text.indexOf(display);
+      at !== -1;
+      at = text.indexOf(display, at + 1)
+    ) {
+      if (!covered.subarray(at, at + display.length).includes(1)) {
+        own.push(at);
+      }
+    }
+    for (const at of own) {
+      covered.fill(1, at, at + display.length);
+    }
+    if (own.length > 0) {
+      placed.push({ mention, index: own[0] });
+    }
+  }
+  return placed;
+}
+
 /**
  * `@room` as a word, matching the boundary of the legacy `.m.rule.roomnotif` (`(?<=^|\W)`
  * and `(?=\W|$)`).
@@ -70,7 +114,7 @@ function mentionsBlock(
 
 /**
  * Turn each mention's plain `@display` in the sanitized HTML into a matrix.to pill link, once
- * per mention, at its first occurrence in the message's text.
+ * per mention, where `placeMentions` finds it in the message's text.
  *
  * Works on the parsed DOM, not the serialized string: a string search could match inside an
  * attribute (`@bob` in an autolinked `https://x.test/@bob`) or inside an earlier pill, and
@@ -83,32 +127,39 @@ function applyMentionPills(html: string, mentions: Mention[]): string {
     return html;
   }
   const doc = new DOMParser().parseFromString(html, 'text/html');
-  for (const mention of mentions) {
-    placeMentionPill(doc, mention);
+  const nodes: Text[] = [];
+  const starts: number[] = [];
+  let text = '';
+  const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!node.parentElement?.closest('a, code, pre')) {
+      nodes.push(node as Text);
+      starts.push(text.length);
+      // `\n` between nodes: a match spanning two nodes can't be wrapped in one pill.
+      text += `${node.nodeValue ?? ''}\n`;
+    }
+  }
+  // Last match first: splitting a node then leaves the offsets of earlier matches intact.
+  const placed = placeMentions(text, mentions).sort(
+    (a, b) => b.index - a.index,
+  );
+  for (const { mention, index } of placed) {
+    let i = starts.length - 1;
+    while (starts[i] > index) i--;
+    const offset = index - starts[i];
+    if (offset + mention.display.length > nodes[i].length) {
+      continue;
+    }
+    const rest = nodes[i].splitText(offset);
+    rest.splitText(mention.display.length);
+    const pill = doc.createElement('a');
+    // No manual escaping: the serializer writes the attribute, so an id carrying `"` or `<`
+    // cannot break out.
+    pill.setAttribute('href', `https://matrix.to/#/${mention.userId}`);
+    pill.textContent = mention.display;
+    rest.replaceWith(pill);
   }
   return doc.body.innerHTML;
-}
-
-/** Replace the first text occurrence of `mention.display` with a matrix.to link. */
-function placeMentionPill(doc: Document, mention: Mention): void {
-  const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
-  let node = walker.nextNode();
-  while (node) {
-    const at = (node.nodeValue ?? '').indexOf(mention.display);
-    if (at !== -1 && !node.parentElement?.closest('a, code, pre')) {
-      const target = node as Text;
-      const rest = target.splitText(at);
-      rest.splitText(mention.display.length);
-      const pill = doc.createElement('a');
-      // No manual escaping: the serializer writes the attribute, so an id carrying `"` or `<`
-      // cannot break out.
-      pill.setAttribute('href', `https://matrix.to/#/${mention.userId}`);
-      pill.textContent = mention.display;
-      rest.replaceWith(pill);
-      return;
-    }
-    node = walker.nextNode();
-  }
 }
 
 /**
@@ -175,8 +226,13 @@ export function textMessageContent(
   return { msgtype: MsgType.Text, body: text, ...notified };
 }
 
-/** The classic shrug the `/shrug` command appends. */
-const SHRUG = '¯\\_(ツ)_/¯';
+/** The text-art commands, and the art each appends to its message. */
+const TEXT_ART: Readonly<Record<string, string>> = {
+  shrug: '¯\\_(ツ)_/¯',
+  tableflip: '(╯°□°）╯︵ ┻━┻',
+  unflip: '┬──┬ ノ( ゜-゜ノ)',
+  lenny: '( ͡° ͜ʖ ͡°)',
+};
 
 /** One IRC-style command the composer recognises, and what to tell someone about it. */
 export interface SlashCommand {
@@ -186,7 +242,15 @@ export interface SlashCommand {
   readonly description: string;
   /** What follows it, if anything — shown after the name so the shape is visible. */
   readonly argument?: string;
+  /** Read in a reply too: it only appends text, so the reply's rich body can carry it. */
+  readonly inReplies?: boolean;
 }
+
+/**
+ * Where a leading slash command is read: an ordinary message reads every command, a reply
+ * only those that just append text, and an edit or an attachment caption none.
+ */
+export type SlashCommandContext = 'message' | 'reply' | 'none';
 
 /**
  * The IRC-style commands the composer recognises, with the descriptions any UI should use.
@@ -200,7 +264,12 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     description: 'Send as an action, in the third person',
     argument: '<message>',
   },
-  { name: 'shrug', description: 'Append ¯\\_(ツ)_/¯', argument: '[message]' },
+  ...Object.entries(TEXT_ART).map(([name, art]) => ({
+    name,
+    description: `Append ${art}`,
+    argument: '[message]',
+    inReplies: true,
+  })),
   {
     name: 'plain',
     description: 'Send without formatting, markdown and all',
@@ -212,6 +281,16 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     argument: '<message>',
   },
 ];
+
+/** The commands read in `context`, in menu order. */
+export function slashCommandsFor(
+  context: SlashCommandContext,
+): readonly SlashCommand[] {
+  if (context === 'none') return [];
+  return context === 'reply'
+    ? SLASH_COMMANDS.filter((command) => command.inReplies)
+    : SLASH_COMMANDS;
+}
 
 // Escaped because the names are exported: a future `foo.bar` would otherwise act as a
 // wildcard in this alternation and widen what the parser accepts.
@@ -233,6 +312,46 @@ export function parseSlashCommand(
   return match
     ? { command: match[1].toLowerCase(), arg: (match[2] ?? '').trim() }
     : null;
+}
+
+/**
+ * A reply's text with a leading text-art command applied, and what to render for it, or null
+ * when there is none. A reply is rich whenever its message has formatting, so the art goes into
+ * the rendered HTML as escaped text after the message has been rendered: run through markdown
+ * itself, the shrug's `\_` and `_` read as emphasis, and inside a code block the message ended
+ * in, any escape shows as a backslash.
+ */
+export function replyTextArt(
+  text: string,
+  render: (markdown: string) => RenderedMarkdown,
+): { text: string; md: RenderedMarkdown } | null {
+  const parsed = parseSlashCommand(text);
+  const art = parsed && TEXT_ART[parsed.command];
+  if (!parsed || !art) {
+    return null;
+  }
+  const full = parsed.arg ? `${parsed.arg} ${art}` : art;
+  const md = parsed.arg ? render(parsed.arg) : null;
+  if (!md?.formatted) {
+    // Plain: the reply escapes the whole text itself. The HTML is for anything that builds
+    // rich content from it anyway, as the preview does to show a mention pill.
+    return {
+      text: full,
+      md: { formatted: false, html: escapeInlineText(full) },
+    };
+  }
+  // On the message's last line when that is a paragraph; on a line of its own after a block.
+  const html = md.html.trimEnd();
+  const tail = escapeHtml(art);
+  return {
+    text: full,
+    md: {
+      formatted: true,
+      html: html.endsWith('</p>')
+        ? `${html.slice(0, -'</p>'.length)} ${tail}</p>`
+        : `${html}<p>${tail}</p>`,
+    },
+  };
 }
 
 /** `m.emote` content (`/me`), rich when the markdown adds formatting. */
@@ -305,18 +424,22 @@ export function slashCommandContent(
     return null;
   }
   const { command, arg } = parsed;
+  const art = TEXT_ART[command];
+  if (art) {
+    // Plain text with no HTML twin: the art's `\_` and `_` must not read as markdown. Like
+    // the commands below, it needs the `m.mentions` marker an ordinary message carries.
+    return {
+      msgtype: MsgType.Text,
+      body: arg ? `${arg} ${art}` : art,
+      ...mentionsBlock([], mentionsRoom(arg)),
+    };
+  }
   switch (command) {
     case 'me':
       // `/me` carries @-mentions (pills + `m.mentions`) so `/me waves at @bob` notifies Bob.
       return arg ? emoteMessageContent(arg, renderHtml(arg), mentions) : null;
     // The remaining commands emit a body the sender authored, so they need the same
     // `m.mentions` marker as an ordinary message (else `/plain > @room …` re-pings the room).
-    case 'shrug':
-      return {
-        msgtype: MsgType.Text,
-        body: arg ? `${arg} ${SHRUG}` : SHRUG,
-        ...mentionsBlock([], mentionsRoom(arg)),
-      };
     case 'plain':
       return arg
         ? {
@@ -337,16 +460,23 @@ export function slashCommandContent(
  *
  * `m.mentions` appears both at the top level and in `m.new_content`: the nested copy is
  * effective, the top-level one stops legacy body rules firing on the `* …` fallback.
+ *
+ * `original` is the msgtype of the message being edited: an emote or a notice stays one.
  */
 export function editMessageContent(
   messageId: string,
   text: string,
   md: RenderedMarkdown,
   mentions: Mention[] = [],
+  original?: unknown,
 ) {
   const rich = md.html !== '' && (md.formatted || mentions.length > 0);
+  const msgtype =
+    original === MsgType.Emote || original === MsgType.Notice
+      ? original
+      : MsgType.Text;
   return {
-    msgtype: MsgType.Text,
+    msgtype,
     body: `* ${text}`,
     // The top-level body is `* <the whole new text>`, and legacy body-matching rules evaluate
     // it before `.m.rule.suppress_edits`. Without this block, fixing a typo in a quote
@@ -361,7 +491,7 @@ export function editMessageContent(
           formatted_body: `* ${applyMentionPills(md.html, mentions)}`,
         }
       : {}),
-    'm.new_content': textMessageContent(text, md, mentions),
+    'm.new_content': { ...textMessageContent(text, md, mentions), msgtype },
     'm.relates_to': {
       rel_type: RelationType.Replace,
       event_id: messageId,
@@ -422,9 +552,7 @@ function replyFallback(
   target: MatrixEvent,
   contentOf: (event: MatrixEvent) => Record<string, unknown>,
 ): { body: string; html: string } {
-  const origBody = stripReplyFallbackText(
-    (contentOf(target)['body'] as string) ?? '',
-  );
+  const origBody = stripReplyFallbackText(contentOf(target)['body']);
   const firstLine = origBody.split('\n')[0] ?? '';
   // Escape the ids interpolated into href attributes: a hostile sender/room id must not break
   // out of the attribute and inject markup.
@@ -496,6 +624,6 @@ export function messagePreview(
   if (event.isRedacted()) {
     return '(message deleted)';
   }
-  const body = stripReplyFallbackText((content['body'] as string) ?? '');
+  const body = stripReplyFallbackText(content['body']);
   return body.replace(/\s+/g, ' ').trim() || '…';
 }

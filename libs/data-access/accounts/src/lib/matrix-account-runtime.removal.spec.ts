@@ -1,3 +1,4 @@
+import { MatrixError } from 'matrix-js-sdk';
 import { Subject, defer, firstValueFrom, of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import type { MatrixSession } from '@trinity/util/matrix';
@@ -146,7 +147,7 @@ describe('MatrixAccountRuntimeAdapter', () => {
   });
 
   it('signs out one explicit Account while keeping the surviving Account active', async () => {
-    const { adapter, matrix, storage, lifecycle, active } =
+    const { adapter, matrix, storage, lifecycle, active, wipe } =
       setup('@outgoing:hs');
     const client = { logout: vi.fn(() => Promise.resolve()) };
     vi.mocked(matrix.clientFor).mockReturnValue(client as never);
@@ -181,10 +182,12 @@ describe('MatrixAccountRuntimeAdapter', () => {
     expect(storage.remove).toHaveBeenCalledWith('@outgoing:hs');
     expect(storage.setActive).toHaveBeenCalledWith('@survivor:hs');
     expect(lifecycle.clearDrafts).toHaveBeenCalledOnce();
+    expect(wipe.wipeSharedFiles).toHaveBeenCalledOnce();
   });
 
   it('fully clears local Account state when signing out the last Account', async () => {
-    const { adapter, matrix, storage, lifecycle, active } = setup('@last:hs');
+    const { adapter, matrix, storage, lifecycle, active, wipe } =
+      setup('@last:hs');
     vi.mocked(matrix.clientFor).mockReturnValue({
       logout: vi.fn(() => Promise.resolve()),
     } as never);
@@ -211,7 +214,41 @@ describe('MatrixAccountRuntimeAdapter', () => {
     expect(lifecycle.unregisterNotifications).toHaveBeenCalledWith();
     expect(matrix.remove).toHaveBeenCalledWith('@last:hs');
     expect(lifecycle.releaseSharedCaches).toHaveBeenCalledOnce();
+    expect(wipe.wipeSharedFiles).toHaveBeenCalledOnce();
     expect(storage.clear).toHaveBeenCalledOnce();
+  });
+
+  it('reports shared attachments still on disk after sign-out, and a retry deletes them', async () => {
+    const { adapter, matrix, storage, wipe } = setup('@outgoing:hs');
+    vi.mocked(matrix.clientFor).mockReturnValue({
+      logout: vi.fn(() => Promise.resolve()),
+    } as never);
+    vi.mocked(storage.list).mockReturnValue(
+      of([
+        { userId: '@outgoing:hs', baseUrl: 'https://hs', deviceId: 'A' },
+        { userId: '@survivor:hs', baseUrl: 'https://hs', deviceId: 'B' },
+      ]),
+    );
+    vi.mocked(storage.load).mockReturnValue(of(null));
+    vi.mocked(matrix.remove).mockReturnValue(of(void 0));
+    vi.mocked(storage.remove).mockReturnValue(of(void 0));
+    vi.mocked(storage.setActive).mockReturnValue(of(void 0));
+    vi.mocked(wipe.wipeSharedFiles)
+      .mockResolvedValueOnce(false)
+      .mockResolvedValue(true);
+
+    const first = await firstValueFrom(adapter.signOutAccount('@outgoing:hs'));
+    const issues = first.kind === 'partial-cleanup' ? first.issues : [];
+    expect(issues).toEqual([
+      { scope: 'shared-files', recovery: 'retry-sign-out' },
+    ]);
+    // The account itself is still removed.
+    expect(storage.remove).toHaveBeenCalledWith('@outgoing:hs');
+
+    await expect(
+      firstValueFrom(adapter.retrySignOutCleanup('@outgoing:hs', issues)),
+    ).resolves.toMatchObject({ kind: 'ready' });
+    expect(wipe.wipeSharedFiles).toHaveBeenCalledTimes(2);
   });
 
   describe('forgetting mention history on sign-out', () => {
@@ -754,6 +791,77 @@ describe('MatrixAccountRuntimeAdapter', () => {
     expect(lifecycle.revokeProviderSession).not.toHaveBeenCalled();
   });
 
+  describe('a password account with no live client', () => {
+    const STORED = {
+      userId: '@pw:hs',
+      baseUrl: 'https://hs',
+      deviceId: 'A',
+      accessToken: 'stored-token',
+    } as MatrixSession;
+
+    function signingOut(logout: () => Promise<unknown>) {
+      const test = setup(null);
+      const detached = { logout: vi.fn(logout) };
+      vi.mocked(test.matrix.clientFor).mockReturnValue(null);
+      vi.mocked(test.matrix.detachedClient).mockReturnValue(detached as never);
+      vi.mocked(test.storage.list).mockReturnValue(
+        of([{ userId: '@pw:hs', baseUrl: 'https://hs', deviceId: 'A' }]),
+      );
+      vi.mocked(test.storage.load).mockReturnValue(of(STORED));
+      vi.mocked(test.matrix.remove).mockReturnValue(of(void 0));
+      vi.mocked(test.storage.clear).mockReturnValue(of(void 0));
+      return { ...test, detached };
+    }
+
+    it('is logged out at the homeserver with its stored token', async () => {
+      const { adapter, matrix, detached } = signingOut(() => Promise.resolve());
+
+      await expect(
+        firstValueFrom(adapter.signOutAccount('@pw:hs')),
+      ).resolves.toMatchObject({ kind: 'ready' });
+      expect(matrix.detachedClient).toHaveBeenCalledWith(STORED);
+      expect(detached.logout).toHaveBeenCalledExactlyOnceWith(true);
+    });
+
+    it('counts as logged out when the homeserver no longer knows the token', async () => {
+      const { adapter, storage } = signingOut(() =>
+        Promise.reject(new MatrixError({ errcode: 'M_UNKNOWN_TOKEN' }, 401)),
+      );
+
+      await expect(
+        firstValueFrom(adapter.signOutAccount('@pw:hs')),
+      ).resolves.toMatchObject({ kind: 'ready' });
+      expect(storage.clear).toHaveBeenCalledOnce();
+    });
+
+    it('is still wiped locally when the logout fails, and a retry logs it out', async () => {
+      let attempts = 0;
+      const { adapter, matrix, storage, detached } = signingOut(() =>
+        attempts++ === 0
+          ? Promise.reject(new Error('homeserver down'))
+          : Promise.resolve(),
+      );
+
+      const first = await firstValueFrom(adapter.signOutAccount('@pw:hs'));
+      expect(first).toMatchObject({
+        kind: 'partial-cleanup',
+        issues: [{ scope: 'matrix-session', recovery: 'retry-sign-out' }],
+      });
+      expect(matrix.remove).toHaveBeenCalledWith('@pw:hs');
+      expect(storage.clear).toHaveBeenCalledOnce();
+
+      await expect(
+        firstValueFrom(
+          adapter.retrySignOutCleanup(
+            '@pw:hs',
+            first.kind === 'partial-cleanup' ? first.issues : [],
+          ),
+        ),
+      ).resolves.toMatchObject({ kind: 'ready' });
+      expect(detached.logout).toHaveBeenCalledTimes(2);
+    });
+  });
+
   it('retries a failed detached revocation through a new detached client', async () => {
     const { adapter, matrix, storage, lifecycle } = setup(null);
     const detached = {
@@ -900,8 +1008,7 @@ describe('MatrixAccountRuntimeAdapter', () => {
       activeAccountId: null,
       remainingAccountIds: [],
     });
-    expect(matrix.remove).toHaveBeenCalledWith('@stale:hs');
-    expect(matrix.reset).not.toHaveBeenCalled();
+    expect(matrix.remove).toHaveBeenCalledExactlyOnceWith('@stale:hs');
   });
 
   it('keeps a surviving Account active when outgoing crypto cleanup fails', async () => {
@@ -989,6 +1096,199 @@ describe('MatrixAccountRuntimeAdapter', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('keeps the live active account when a registry cleanup retry saves the active account', async () => {
+    const { adapter, matrix, storage } = setup('@b:hs');
+    vi.mocked(matrix.clientFor).mockReturnValue({
+      logout: vi.fn(() => Promise.resolve()),
+    } as never);
+    vi.mocked(storage.list).mockReturnValue(
+      of(
+        ['@a:hs', '@b:hs', '@c:hs'].map((userId, index) => ({
+          userId,
+          baseUrl: 'https://hs',
+          deviceId: `D${index}`,
+        })),
+      ),
+    );
+    vi.mocked(storage.load).mockReturnValue(of(null));
+    vi.mocked(matrix.remove).mockReturnValue(of(void 0));
+    vi.mocked(storage.remove)
+      .mockReturnValueOnce(throwError(() => new Error('registry locked')))
+      .mockReturnValue(of(void 0));
+    vi.mocked(storage.setActive).mockReturnValue(of(void 0));
+
+    const first = await firstValueFrom(adapter.signOutAccount('@c:hs'));
+    expect(first).toMatchObject({
+      kind: 'partial-cleanup',
+      issues: [{ scope: 'account-registry', recovery: 'retry-sign-out' }],
+    });
+
+    await expect(
+      firstValueFrom(
+        adapter.retrySignOutCleanup(
+          '@c:hs',
+          first.kind === 'partial-cleanup' ? first.issues : [],
+        ),
+      ),
+    ).resolves.toMatchObject({ kind: 'ready' });
+    expect(storage.setActive).toHaveBeenLastCalledWith('@b:hs');
+    expect(storage.setActive).not.toHaveBeenCalledWith('@a:hs');
+  });
+
+  it('keeps an account signed in since a sign-out when its registry cleanup is retried', async () => {
+    const { adapter, matrix, storage, active, accountIds } = setup('@a:hs');
+    vi.mocked(matrix.clientFor).mockReturnValue({
+      logout: vi.fn(() => Promise.resolve()),
+    } as never);
+    vi.mocked(storage.list).mockReturnValue(
+      of(
+        ['@a:hs', '@c:hs'].map((userId, index) => ({
+          userId,
+          baseUrl: 'https://hs',
+          deviceId: `D${index}`,
+        })),
+      ),
+    );
+    vi.mocked(storage.load).mockReturnValue(of(null));
+    vi.mocked(matrix.remove).mockReturnValue(of(void 0));
+    vi.mocked(storage.remove)
+      .mockReturnValueOnce(throwError(() => new Error('registry locked')))
+      .mockReturnValue(of(void 0));
+    vi.mocked(storage.setActive).mockReturnValue(of(void 0));
+    const first = await firstValueFrom(adapter.signOutAccount('@c:hs'));
+    accountIds.set(['@a:hs', '@d:hs']);
+    active.set('@d:hs');
+
+    await expect(
+      firstValueFrom(
+        adapter.retrySignOutCleanup(
+          '@c:hs',
+          first.kind === 'partial-cleanup' ? first.issues : [],
+        ),
+      ),
+    ).resolves.toMatchObject({ kind: 'ready', activeAccountId: '@d:hs' });
+    expect(storage.setActive).toHaveBeenLastCalledWith('@d:hs');
+  });
+
+  it('removes only the signed-out account on retry when another signed in after the last one left', async () => {
+    const { adapter, matrix, storage, active, accountIds } = setup('@c:hs');
+    vi.mocked(matrix.clientFor).mockReturnValue({
+      logout: vi.fn(() => Promise.resolve()),
+    } as never);
+    vi.mocked(storage.list).mockReturnValue(
+      of([{ userId: '@c:hs', baseUrl: 'https://hs', deviceId: 'D0' }]),
+    );
+    vi.mocked(storage.load).mockReturnValue(of(null));
+    vi.mocked(matrix.remove).mockReturnValue(of(void 0));
+    vi.mocked(storage.clear).mockReturnValue(
+      throwError(() => new Error('registry locked')),
+    );
+    vi.mocked(storage.remove).mockReturnValue(of(void 0));
+    vi.mocked(storage.setActive).mockReturnValue(of(void 0));
+    const first = await firstValueFrom(adapter.signOutAccount('@c:hs'));
+    expect(first).toMatchObject({
+      kind: 'partial-cleanup',
+      issues: [{ scope: 'account-registry', recovery: 'retry-sign-out' }],
+    });
+    vi.mocked(storage.clear).mockClear();
+    accountIds.set(['@d:hs']);
+    active.set('@d:hs');
+
+    await firstValueFrom(
+      adapter.retrySignOutCleanup(
+        '@c:hs',
+        first.kind === 'partial-cleanup' ? first.issues : [],
+      ),
+    );
+
+    expect(storage.clear).not.toHaveBeenCalled();
+    expect(storage.remove).toHaveBeenLastCalledWith('@c:hs');
+    expect(storage.setActive).toHaveBeenLastCalledWith('@d:hs');
+  });
+
+  it('keeps an account stored since the last one left, even when it is not running', async () => {
+    const { adapter, matrix, storage } = setup('@c:hs');
+    vi.mocked(matrix.clientFor).mockReturnValue({
+      logout: vi.fn(() => Promise.resolve()),
+    } as never);
+    const stored = (...userIds: string[]) =>
+      of(
+        userIds.map((userId, index) => ({
+          userId,
+          baseUrl: 'https://hs',
+          deviceId: `D${index}`,
+        })),
+      );
+    vi.mocked(storage.list).mockReturnValue(stored('@c:hs'));
+    vi.mocked(storage.load).mockReturnValue(of(null));
+    vi.mocked(matrix.remove).mockReturnValue(of(void 0));
+    vi.mocked(storage.clear).mockReturnValue(
+      throwError(() => new Error('registry locked')),
+    );
+    vi.mocked(storage.remove).mockReturnValue(of(void 0));
+    vi.mocked(storage.setActive).mockReturnValue(of(void 0));
+    const first = await firstValueFrom(adapter.signOutAccount('@c:hs'));
+    vi.mocked(storage.clear).mockClear();
+    // Saved by a sign-in whose client then failed to start.
+    vi.mocked(storage.list).mockReturnValue(stored('@c:hs', '@d:hs'));
+
+    await firstValueFrom(
+      adapter.retrySignOutCleanup(
+        '@c:hs',
+        first.kind === 'partial-cleanup' ? first.issues : [],
+      ),
+    );
+
+    expect(storage.clear).not.toHaveBeenCalled();
+    expect(storage.remove).toHaveBeenLastCalledWith('@c:hs');
+  });
+
+  it('removes an account signed in again afresh instead of retrying its old leftovers', async () => {
+    const { adapter, matrix, storage, lifecycle, accountIds } = setup('@a:hs');
+    vi.mocked(matrix.clientFor).mockReturnValue({
+      logout: vi.fn(() => Promise.resolve()),
+    } as never);
+    vi.mocked(storage.list).mockReturnValue(
+      of(
+        ['@a:hs', '@x:hs'].map((userId, index) => ({
+          userId,
+          baseUrl: 'https://hs',
+          deviceId: `D${index}`,
+        })),
+      ),
+    );
+    vi.mocked(storage.load).mockReturnValue(of(null));
+    vi.mocked(matrix.remove).mockReturnValue(of(void 0));
+    vi.mocked(storage.remove)
+      .mockReturnValueOnce(throwError(() => new Error('registry locked')))
+      .mockReturnValue(of(void 0));
+    vi.mocked(storage.setActive).mockReturnValue(of(void 0));
+    vi.mocked(lifecycle.unregisterNotifications)
+      .mockReturnValueOnce(throwError(() => new Error('push unavailable')))
+      .mockReturnValue(of(void 0));
+    const first = await firstValueFrom(adapter.signOutAccount('@x:hs'));
+    const issues = first.kind === 'partial-cleanup' ? first.issues : [];
+    expect(issues).toHaveLength(2);
+    accountIds.set(['@a:hs', '@x:hs']);
+
+    await expect(
+      firstValueFrom(adapter.retrySignOutCleanup('@x:hs', issues)),
+    ).resolves.toMatchObject({ kind: 'ready', accountId: '@x:hs' });
+    expect(matrix.remove).toHaveBeenCalledTimes(2);
+    expect(storage.remove).toHaveBeenCalledTimes(2);
+    expect(storage.remove).toHaveBeenLastCalledWith('@x:hs');
+
+    // The old leftovers are gone with it: nothing stale is retried later.
+    accountIds.set(['@a:hs']);
+    await expect(
+      firstValueFrom(adapter.retrySignOutCleanup('@x:hs', issues)),
+    ).resolves.toMatchObject({
+      kind: 'failed',
+      failure: 'account-unavailable',
+    });
+    expect(storage.remove).toHaveBeenCalledTimes(2);
   });
 
   it('retries only settled safe Account-removal residue', async () => {

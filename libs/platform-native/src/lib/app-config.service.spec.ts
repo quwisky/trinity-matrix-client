@@ -76,6 +76,31 @@ function testPrivacyPreference(
   });
 }
 
+/** A stand-in for the search-memory select: hydrated with the set, read elsewhere. */
+const TEST_SEARCH_MEMORY = definePreference({
+  id: 'conversations.test.search-memory',
+  owner: 'conversations',
+  section: 'privacy',
+  order: 0,
+  scope: 'installation',
+  defaultValue: 'room-open',
+  sensitivity: 'private',
+  storage: 'device-preferences',
+  export: 'excluded',
+  editor: { kind: 'none' },
+  persistence: {
+    key: 'trinity.privacy.search-memory',
+    migration: {
+      currentVersion: 1,
+      migrate: () => ({ kind: 'accepted', value: 'room-open' }),
+    },
+  },
+  validate: (value) =>
+    value === 'room-open' || value === 'session'
+      ? { kind: 'accepted', value }
+      : { kind: 'rejected', diagnostic: { code: 'invalid-test-mode' } },
+} satisfies PreferenceDescriptor<'room-open' | 'session'>);
+
 const TEST_PRIVACY_PREFERENCES: PrivacyPreferenceSet = {
   sendReadReceipts: testPrivacyPreference(
     'conversations.test.send-read-receipts',
@@ -102,6 +127,7 @@ const TEST_PRIVACY_PREFERENCES: PrivacyPreferenceSet = {
     'trinity.privacy.keep-photo-metadata',
     false,
   ),
+  searchMemory: TEST_SEARCH_MEMORY,
 };
 
 /** The app's wiring: the platform entries registered, as `main.ts` does it. */
@@ -377,7 +403,7 @@ describe('AppConfigService', () => {
 
       expect(plan.ok && plan.changes).toEqual([
         { path: 'privacy.linkPreviews', from: true, to: false },
-        { path: 'shell.rightPanelWidth', from: 480, to: 640 },
+        { path: 'shell.rightPanelWidth', from: 360, to: 640 },
         { path: 'shell.sidebarWidth', from: 352, to: 420 },
       ]);
     });

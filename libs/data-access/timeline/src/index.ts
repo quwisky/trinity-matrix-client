@@ -7,6 +7,7 @@ export type { TimelineLoadState } from './lib/conversation-timeline-readiness';
 export { READY_LOAD_STATE } from './lib/conversation-timeline-readiness';
 export { ConversationRuntime } from './lib/conversation-runtime.service';
 export { LiveTimelineTrimmer } from './lib/live-timeline-trimmer.service';
+export { appendDraft } from './lib/draft-text';
 export {
   conversationDraftKey,
   threadDraftKey,
@@ -50,6 +51,11 @@ export type {
   ConversationState,
 } from './lib/conversation-runtime.service';
 export type {
+  ContextOutcome,
+  ConversationContextController,
+} from './lib/conversation-context.controller';
+export { loadConversationContext } from './lib/load-conversation-context';
+export type {
   ConversationResources,
   ConversationSearch,
   ConversationTimeline,
@@ -61,6 +67,12 @@ export * from './lib/conversation-search.service';
 export * from './lib/message-presentation';
 export { unencryptedShield } from './lib/shields';
 export * from './lib/privacy-preferences';
+export * from './lib/search-memory.preference';
+export { SEARCH_MEMORY_LOCKED } from './lib/search-memory-locked.token';
+export type { ScannedHistoryStore } from './lib/scanned-history.store';
+export type { ScanState } from './lib/history-scan';
+export { loadScannedHistoryStore } from './lib/load-scanned-history-store';
 export * from './lib/appearance-preferences';
+export * from './lib/timeline-avatar-presence.preference';
 export * from './lib/composer-expression-tab.preference';
 export * from './lib/conversation-attention.port';

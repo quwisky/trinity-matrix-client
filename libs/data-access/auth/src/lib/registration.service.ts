@@ -22,10 +22,12 @@ import {
   from,
   map,
   of,
+  shareReplay,
   switchMap,
   take,
   tap,
 } from 'rxjs';
+import { SessionStorageService } from '@trinity/platform-native';
 import {
   EMAIL_STAGE,
   NATIVE_REGISTRATION_STAGES,
@@ -35,6 +37,7 @@ import {
   readRegistrationPolicies,
   readRegistrationUiaChallenge,
   registrationErrorMessage,
+  registrationIdentityMismatch,
   registrationLocalpart,
   registrationProbeLocalpart,
   type RegistrationAvailability,
@@ -46,7 +49,13 @@ import {
   AccountRuntimeService,
   type AccountEstablishmentOutcome,
 } from '@trinity/data-access/accounts';
-import { accountEstablishment, type LoginMode } from './account-establishment';
+import { UnacceptableAccountError } from './account-errors';
+import {
+  accountEstablishment,
+  verifyAccountServer,
+  type LoginMode,
+} from './account-establishment';
+import { AUTHENTICATION_HOMESERVER_DISCOVERY } from './homeserver-discovery.port';
 import { HostAuthenticationHandoffService } from '@trinity/runtime/host';
 
 export type {
@@ -69,7 +78,9 @@ type InitialRegistrationResult =
 @Injectable({ providedIn: 'root' })
 export class RegistrationService {
   private readonly accounts = inject(AccountRuntimeService);
+  private readonly discovery = inject(AUTHENTICATION_HOMESERVER_DISCOVERY);
   private readonly handoff = inject(HostAuthenticationHandoffService);
+  private readonly storage = inject(SessionStorageService);
 
   private readonly stageState = signal<RegistrationStage>({ kind: 'idle' });
   readonly stage = this.stageState.asReadonly();
@@ -87,6 +98,7 @@ export class RegistrationService {
   private activeBaseUrl = '';
   private activeMode: LoginMode = 'replace';
   private activeIdentity?: ExpectedRegistrationIdentity;
+  private saveStarted = false;
 
   /**
    * Probe the side-effect-free username-availability endpoint. A 200 response means
@@ -131,7 +143,6 @@ export class RegistrationService {
       const request: RegisterRequest = {
         username: localpart,
         password,
-        refresh_token: true,
         inhibit_login: false,
         initial_device_display_name: this.handoff.deviceDisplayName(),
       };
@@ -220,14 +231,38 @@ export class RegistrationService {
     const response = this.createdResponse;
     if (!response || this.stageState().kind !== 'session-error') return EMPTY;
     const token = this.token;
+    const baseUrl = this.activeBaseUrl;
     this.errorState.set(null);
-    return this.establishCreated(token, response).pipe(
+    // Runs to the end even when the page goes away: cut off mid-save, it could leave a
+    // record whose session nothing restores, or a session nothing signs out.
+    const run = this.establishCreated(token, response, true).pipe(
       catchError((error: unknown) => this.handleFailure(token, error)),
+      finalize(() => {
+        if (!this.attempt.isCurrent(token)) {
+          this.leaveCreatedSession(response, baseUrl);
+        }
+      }),
+      shareReplay({ bufferSize: 1, refCount: false }),
     );
+    run.subscribe({ error: () => undefined });
+    return run;
   }
 
   /** Invalidate callbacks from the current route and discard unpersisted UIA state. */
   cancel(): void {
+    // A created session nothing will use: one kept only for Retry, or one whose save has
+    // not begun. A Retry still running decides once it ends, and a first save is left to
+    // finish.
+    const created = this.createdResponse;
+    if (
+      created &&
+      (this.stageState().kind === 'session-error'
+        ? !this.busyState()
+        : !this.saveStarted)
+    ) {
+      this.leaveCreatedSession(created, this.activeBaseUrl);
+    }
+    this.saveStarted = false;
     this.token = this.attempt.next();
     this.emailInput?.complete();
     this.emailInput = undefined;
@@ -394,6 +429,7 @@ export class RegistrationService {
   private establishCreated(
     token: LatestToken,
     response: RegisterResponse,
+    outlivesPage = false,
   ): Observable<void> {
     this.ensureActive(token);
     this.createdResponse = response;
@@ -408,15 +444,41 @@ export class RegistrationService {
         session,
         this.activeMode,
         'new',
+        // A Retry that ends after the person left starts the account but leaves the one
+        // they use now active.
+        () => this.attempt.isCurrent(token),
       );
-      return this.accounts.establishAuthenticatedAccount(
-        command.grant,
-        command.intent,
+      // The same rule as sign-in, so an account that can be created can also be kept.
+      return verifyAccountServer(
+        this.activeBaseUrl,
+        session.user_id,
+        this.discovery,
+        identity.serverName,
+      ).pipe(
+        catchError((error: unknown) => {
+          throw error instanceof UnacceptableAccountError &&
+            error.reason === 'other-server'
+            ? registrationIdentityMismatch()
+            : error;
+        }),
+        switchMap(() => {
+          // Leaving before this point signed the session out: do not save it.
+          if (!outlivesPage) this.ensureActive(token);
+          this.saveStarted = true;
+          return this.accounts.establishAuthenticatedAccount(
+            command.grant,
+            command.intent,
+          );
+        }),
       );
     }).pipe(
       switchMap((outcome) => {
         this.ensureActive(token);
-        if (outcome.kind === 'ready') return of(void 0);
+        if (outcome.kind === 'ready') {
+          // The account owns the session now.
+          this.createdResponse = undefined;
+          return of(void 0);
+        }
         this.handleEstablishmentOutcome(outcome);
         return EMPTY;
       }),
@@ -458,7 +520,9 @@ export class RegistrationService {
       this.errorState.set(
         !retryable
           ? `${this.nonretryableSessionMessage(error)} No local account data was changed.`
-          : 'Your account was created, but Trinity could not finish signing in. ' +
+          : error instanceof UnacceptableAccountError
+            ? error.message
+            : 'Your account was created, but Trinity could not finish signing in. ' +
               'Retry local setup or sign in normally.',
       );
       return EMPTY;
@@ -510,6 +574,32 @@ export class RegistrationService {
         : 'Trinity refused to replace an account already stored on this device. ' +
             'No local account data was changed.',
     );
+  }
+
+  /**
+   * Sign out a created session nothing will use, unless a record saved for its device will
+   * restore it on the next launch. Detached and best-effort.
+   */
+  private leaveCreatedSession(
+    response: RegisterResponse,
+    baseUrl: string,
+  ): void {
+    const accessToken = response.access_token;
+    if (!accessToken) return;
+    this.storage
+      .record(response.user_id)
+      .pipe(
+        take(1),
+        map((record) => record?.deviceId !== response.device_id),
+        // A failed read proves nothing: keep the session rather than strand a saved record.
+        catchError(() => of(false)),
+        switchMap((unsaved) =>
+          unsaved
+            ? from(createClient({ baseUrl, accessToken }).logout(true))
+            : EMPTY,
+        ),
+      )
+      .subscribe({ error: () => undefined });
   }
 
   /**

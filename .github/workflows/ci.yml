@@ -32,6 +32,8 @@ jobs:
       mas: ${{ steps.mas.outputs.run }}
       android-mas: ${{ steps.android-mas.outputs.run }}
       scrollbars: ${{ steps.scrollbars.outputs.run }}
+      calls: ${{ steps.calls.outputs.run }}
+      native-crypto: ${{ steps.native-crypto.outputs.run }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -43,7 +45,7 @@ jobs:
         run: node scripts/ci-classify.mjs
       # Whether a pull request touches what the `mas-e2e` and `tuwunel-oauth-e2e` journeys
       # check: sign-in code (QR sign-in's lib is under libs/data-access/auth), the Settings
-      # link-device panel and the Devices list and trust state it reads, the matrix-js-sdk or crypto-wasm version, the SDK patch, and the MAS
+      # link-device panel and the Devices list and trust state it reads, the matrix-js-sdk or crypto-wasm version or its facade, the SDK patch, and the MAS
       # and Tuwunel OAuth harnesses with those journeys. It is a step here, not an `on.pull_request.paths` filter, so a pull request
       # that skips the journeys still reports the required check. Pushes skip them: the Synapse
       # nightly runs the same journeys against main. The diffs are read into variables first,
@@ -56,7 +58,7 @@ jobs:
           run=false
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             : "${BASE:?pull request has no base sha}"
-            paths='^(libs/data-access/(auth|matrix-client|accounts)/|libs/feature/auth/|libs/platform-native/src/lib/(session|secure)-storage\.service\.ts$|libs/util/matrix/src/lib/session\.model\.ts$|libs/application/runtime/src/lib/composition/application-capability\.providers\.ts$|patches/matrix-js-sdk|e2e/support/homeserver/mas/|e2e/support/homeserver/(Caddyfile|start\.mjs|stop\.mjs|constants\.mjs|kind\.mts|paths\.mjs)$|e2e/browser/journeys/accounts/mas-[^/]*\.spec\.mts$|e2e/browser/support/mas\.mts$|e2e/support/mas-account\.mts$|e2e/browser/journeys/accounts/qr-sign-in\.spec\.mts$|e2e/browser/support/qr-existing-device\.mts$|e2e/support/qr-camera\.mts$|e2e/support/homeserver/tuwunel-oauth/|libs/feature/settings/src/lib/devices/link-device/|libs/data-access/trust/|libs/feature/settings/src/lib/devices/devices-section\.component)'
+            paths='^(libs/data-access/(auth|matrix-client|accounts)/|libs/native/crypto-backend/|libs/feature/auth/|libs/platform-native/src/lib/(session|secure)-storage\.service\.ts$|libs/util/matrix/src/lib/session\.model\.ts$|libs/application/runtime/src/lib/composition/application-capability\.providers\.ts$|patches/matrix-js-sdk|e2e/support/homeserver/mas/|e2e/support/homeserver/(Caddyfile|start\.mjs|stop\.mjs|constants\.mjs|kind\.mts|paths\.mjs)$|e2e/browser/journeys/accounts/mas-[^/]*\.spec\.mts$|e2e/browser/support/mas\.mts$|e2e/support/mas-account\.mts$|e2e/browser/journeys/accounts/qr-sign-in\.spec\.mts$|e2e/browser/support/qr-existing-device\.mts$|e2e/support/qr-camera\.mts$|e2e/support/homeserver/tuwunel-oauth/|libs/feature/settings/src/lib/devices/link-device/|libs/data-access/trust/|libs/feature/settings/src/lib/devices/devices-section\.component)'
             changed=$(git -c core.quotePath=false diff --no-renames --name-only "$BASE...HEAD")
             # A version bump rewrites the matrix-js-sdk or crypto-wasm entries in these manifests.
             manifests=$(git diff --no-renames -U0 "$BASE...HEAD" -- package.json pnpm-lock.yaml pnpm-workspace.yaml)
@@ -76,7 +78,7 @@ jobs:
           run=$MAS
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             : "${BASE:?pull request has no base sha}"
-            paths='^(libs/platform-native/src/lib/native-token-bridge\.service\.ts$|libs/native/capacitor-push/|libs/application/runtime/src/lib/composition/trinity-host-navigation\.adapter\.ts$|capacitor\.config\.ts$|android/app/|e2e/mobile/specs/mas-native-tokens\.e2e\.mts$|e2e/mobile/support/(mas|session|app|android-shell)\.mts$|e2e/mobile/run\.mts$)'
+            paths='^(libs/platform-native/src/lib/native-token-bridge\.service\.ts$|libs/native/capacitor-push/|libs/native/capacitor-crypto/android/|libs/application/runtime/src/lib/composition/trinity-host-navigation\.adapter\.ts$|capacitor\.config\.ts$|android/app/|android/variables\.gradle$|e2e/mobile/specs/mas-native-tokens\.e2e\.mts$|e2e/mobile/support/(mas|session|app|android-shell)\.mts$|e2e/mobile/run\.mts$)'
             changed=$(git -c core.quotePath=false diff --no-renames --name-only "$BASE...HEAD")
             manifests=$(git diff --no-renames -U0 "$BASE...HEAD" -- package.json pnpm-lock.yaml pnpm-workspace.yaml)
             if grep -qE "$paths" <<< "$changed" || grep -qE '^[+-].*(@capacitor/|@aparajita/capacitor-secure-storage)' <<< "$manifests"; then
@@ -123,6 +125,49 @@ jobs:
             packages="(@playwright/test|playwright(-core)?|tailwindcss|@tailwindcss/[a-z0-9-]+|highlight\.js)"
             if grep -qE "$pattern" <<< "$changed" || grep -qE "^[+-][[:space:]]*['\"]?${packages}(['\"]?:|@)" <<< "$manifests"; then
               run=true
+            fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
+      # Whether a pull request touches what `calls-e2e` checks: the call capability, the call
+      # host, ring prompt, card and stage, the room header's call button and the room row's
+      # call marker, the call helpers in libs/util/matrix, the bundled Element Call's config,
+      # the call stack and the Synapse and shared harness it layers on, the support files the
+      # journey imports, the journey itself, and an Element Call version bump. Pushes answer false, as for
+      # `mas`: the Synapse nightly runs the journey against main.
+      - id: calls
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          run=false
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            : "${BASE:?pull request has no base sha}"
+            paths='^(libs/data-access/calls/|libs/application/runtime/src/lib/application-root/call-[^/]+/|libs/feature/rooms/src/lib/(call-card|room-call|room-header|channel-sidebar/sidebar-room-list/sidebar-room-row)/|libs/util/matrix/src/lib/call-[^/]*\.ts$|apps/trinity/src/element-call/|e2e/support/homeserver/(calls|synapse)/|e2e/support/homeserver/(Caddyfile|docker-compose\.yml|start\.mjs|stop\.mjs|constants\.mjs|kind\.mts|paths\.mjs)$|e2e/support/(session|app|account|message-composer)\.mts$|e2e/browser/journeys/conversations/call\.spec\.mts$)'
+            changed=$(git -c core.quotePath=false diff --no-renames --name-only "$BASE...HEAD")
+            manifests=$(git diff --no-renames -U0 "$BASE...HEAD" -- package.json pnpm-lock.yaml pnpm-workspace.yaml)
+            if grep -qE "$paths" <<< "$changed" || grep -qE '^[+-].*@element-hq/element-call-embedded' <<< "$manifests"; then
+              run=true
+            fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
+      # Whether a pull request or push touches the native crypto crate, its scripts and their
+      # Nx target (the SDK test bed among them), the WASM version it is pinned against, the
+      # facade that re-exports it and holds the shim, the matrix-js-sdk patch the shim relies
+      # on, the E2E support code whose homeserver lifecycle the test bed uses and the membership
+      # repair its clients run, the setup action, or this workflow.
+      # Pull requests diff against their base, pushes against the commit before them; a
+      # missing or unknown base runs the job.
+      - id: native-crypto
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          run=true
+          if [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            changed=$(git -c core.quotePath=false diff --no-renames --name-only "$BASE...HEAD")
+            manifest=$(git diff --no-renames -U0 "$BASE...HEAD" -- package.json)
+            if ! grep -qE '^(native/crypto/|libs/native/crypto-backend/|patches/matrix-js-sdk|e2e/support/|e2e/mobile/support/matrix\.mts$|libs/data-access/matrix-client/src/lib/stale-membership-repair\.ts$|scripts/native-crypto-|scripts/project\.json$|\.github/actions/setup/|\.github/workflows/ci\.yml$)' <<< "$changed" && ! grep -qE '^[+-].*@matrix-org/matrix-sdk-crypto-wasm' <<< "$manifest"; then
+              run=false
             fi
           fi
           echo "run=$run" >> "$GITHUB_OUTPUT"
@@ -212,6 +257,39 @@ jobs:
           else
             pnpm nx affected -t test --base="$BASE" --head=HEAD
           fi
+
+  # The native crypto crate: format, lints, its tests, the pin against the WASM package, the
+  # interop and contract tests that drive it against that package, and the SDK test bed:
+  # matrix-js-sdk's own crypto on the JavaScript shim with the crate's CLI as the bridge,
+  # against the disposable homeserver it starts in Docker. Only when the classifier's
+  # `native-crypto` step says its inputs changed; no Android cross-build yet. It reports
+  # through `e2e-result`, the required check that accepts path-filtered jobs as skipped.
+  native-crypto:
+    needs: classify
+    if: ${{ !cancelled() && needs.classify.outputs.native-crypto == 'true' }}
+    name: Native crypto (Rust)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt --component clippy
+      - run: node scripts/native-crypto-pin.mjs
+      - run: cargo fmt --check
+        working-directory: native/crypto
+      - run: cargo clippy --locked --all-targets --all-features -- -D warnings
+        working-directory: native/crypto
+      - run: cargo test --locked --all-features
+        working-directory: native/crypto
+      # Again in the release profile the Android libraries ship with (fat LTO, opt-level "s"),
+      # on the host: nothing else runs that profile's code; the arm64 library itself runs only
+      # on a real device.
+      - run: cargo test --locked --release --all-features
+        working-directory: native/crypto
+      - run: pnpm nx run scripts:native-crypto-interop
+      - run: pnpm nx run scripts:native-crypto-sdk
 
   # The production AOT build remains independent of unit/type checks.
   renderer:
@@ -304,7 +382,7 @@ jobs:
     if: ${{ !cancelled() && github.event_name != 'schedule' && needs.classify.outputs.mode != 'docs' && needs.renderer.result == 'success' }}
     name: E2E (renderer, styling, QR)
     # shortcut: Playwright's WebKit needs libicu the ubuntu-26.04 image lacks; move back once it runs.
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
       actions: read
@@ -484,7 +562,7 @@ jobs:
     if: ${{ !cancelled() && github.event_name != 'schedule' && needs.classify.outputs.mode != 'docs' }}
     name: E2E Storybook
     # shortcut: Playwright's WebKit needs libicu the ubuntu-26.04 image lacks; move back once it runs.
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -617,6 +695,56 @@ jobs:
           surface: browser-tuwunel-oauth
           report-path: dist/.playwright/trinity-e2e-browser/*/browser.canonical/**
 
+  # The two-party call journey (conversations/call.spec.mts) against the opt-in call stack
+  # (LiveKit and lk-jwt-service beside Synapse), only for a pull request that touches call
+  # code (the `calls` step of `classify`). The job-level selection also makes the
+  # prerequisites step pull the call images. The Synapse nightly runs it against main.
+  calls-e2e:
+    needs: classify
+    if: ${{ !cancelled() && github.event_name != 'schedule' && needs.classify.outputs.calls == 'true' }}
+    name: E2E browser journeys (calls)
+    runs-on: ubuntu-latest
+    # Hang containment. Expected ~8 min: setup and build ~5, images and stack ~1, journey ~1.
+    timeout-minutes: 30
+    env:
+      TRINITY_E2E_HOMESERVER: synapse
+      TRINITY_E2E_CALLS: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/setup-playwright
+        with:
+          browsers: chromium
+          install: 'false'
+          with-deps: 'false'
+      - name: Prepare e2e prerequisites
+        id: prerequisites
+        env:
+          TRINITY_PLAYWRIGHT_BROWSERS: chromium
+          TRINITY_PLAYWRIGHT_WITH_DEPS: 'false'
+        run: node scripts/ci-prerequisites.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.prerequisites.outcome == 'failure' }}
+        with:
+          name: prerequisites-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}-${{ github.job }}
+          path: dist/.ci/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+      - id: browser
+        env:
+          TRINITY_E2E_SPEC: conversations/call.spec.mts
+        run: |
+          echo 'started=true' >> "$GITHUB_OUTPUT"
+          node scripts/ci-run-command.mjs --timeout-ms 1200000 -- pnpm exec nx run trinity-e2e-browser:e2e
+      - uses: ./.github/actions/upload-playwright-diagnostics
+        if: ${{ !cancelled() && steps.browser.outputs.started == 'true' }}
+        with:
+          surface: browser-calls
+          report-path: dist/.playwright/trinity-e2e-browser/*/browser.canonical/**
+
   # The scheduled scrollbar suite (Chromium, Firefox and WebKit against the development build
   # and a disposable homeserver), only for a pull request that changes what it renders (the
   # `scrollbars` step of `classify`). It stays in the scheduled tier, which runs it on main.
@@ -625,7 +753,7 @@ jobs:
     if: ${{ !cancelled() && github.event_name != 'schedule' && needs.classify.outputs.scrollbars == 'true' }}
     name: E2E scrollbars
     # shortcut: Playwright's WebKit needs libicu the ubuntu-26.04 image lacks; move back once it runs.
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # Hang containment. Setup, browsers and the development build take most of it.
     timeout-minutes: 35
     steps:
@@ -663,7 +791,7 @@ jobs:
   # Branch rules require the check "E2E (Playwright + homeserver)". The work behind it now
   # runs in several jobs, so this job reports under that name and succeeds only when every
   # one of them succeeded. A skipped job (for example after a renderer failure) fails it,
-  # except `mas-e2e`, `tuwunel-oauth-e2e` and `scrollbars-e2e`, which are skipped by design
+  # except `mas-e2e`, `tuwunel-oauth-e2e`, `scrollbars-e2e` and `calls-e2e`, which are skipped by design
   # when a pull request leaves the paths they check alone.
   e2e-result:
     needs:
@@ -675,6 +803,8 @@ jobs:
         mas-e2e,
         tuwunel-oauth-e2e,
         scrollbars-e2e,
+        calls-e2e,
+        native-crypto,
       ]
     if: ${{ !cancelled() && github.event_name != 'schedule' && needs.classify.outputs.mode != 'docs' }}
     name: E2E (Playwright + homeserver)
@@ -686,20 +816,159 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
         run: |
           echo "$NEEDS" | jq -r 'to_entries[] | "\(.key) \(.value.result)"'
-          echo "$NEEDS" | jq -e 'to_entries | all(.[]; .value.result == "success" or ((.key == "mas-e2e" or .key == "tuwunel-oauth-e2e" or .key == "scrollbars-e2e") and .value.result == "skipped"))' > /dev/null
+          echo "$NEEDS" | jq -e 'to_entries | all(.[]; .value.result == "success" or ((.key == "mas-e2e" or .key == "tuwunel-oauth-e2e" or .key == "scrollbars-e2e" or .key == "calls-e2e" or .key == "native-crypto") and .value.result == "skipped"))' > /dev/null
 
   # WebdriverIO + Appium on the installed app: it boots an API 36 emulator because browser
   # E2E cannot substitute for native Back, process relaunch, Android TLS policy, or the
   # packaged application itself. See e2e/README.md.
   #
+  # The native crypto crate's Android libraries (libtrinity_crypto.so for arm64-v8a, which a
+  # release ships, and x86_64 for the emulators), which every Android build packages by default. Built once per run and handed to
+  # the Android jobs as an artifact, so they need no Rust; restored from a cache keyed on the
+  # crate's sources, toolchain and NDK when the crate is unchanged. The toolchain, cargo-ndk
+  # and NDK versions are pinned here and in the developer docs (platforms/android.md).
+  native-crypto-android:
+    needs: classify
+    if: ${{ !cancelled() && github.event_name != 'schedule' && needs.classify.outputs.mode != 'docs' }}
+    name: Native crypto (Android libraries)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    # The artifact's name, for the jobs that download it. A job run again alone is a later
+    # attempt, but still reads this from the attempt that uploaded.
+    outputs:
+      artifact: native-crypto-android-${{ github.run_id }}-${{ github.run_attempt }}
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.1
+      CARGO_NDK_VERSION: 4.1.2
+      ANDROID_NDK_VERSION: 28.2.13676358
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: libraries
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: dist/native-crypto-android
+          key: native-crypto-android-${{ runner.os }}-${{ env.RUSTUP_TOOLCHAIN }}-ndk${{ env.ANDROID_NDK_VERSION }}-cargo-ndk${{ env.CARGO_NDK_VERSION }}-${{ hashFiles('native/crypto/Cargo.toml', 'native/crypto/Cargo.lock', 'native/crypto/build-android.sh', 'native/crypto/rust-toolchain.toml', 'native/crypto/src/**') }}
+      - name: Install Rust, the Android targets, cargo-ndk and the NDK
+        if: steps.libraries.outputs.cache-hit != 'true'
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal \
+            --target aarch64-linux-android --target x86_64-linux-android
+          cargo install cargo-ndk --locked --version "$CARGO_NDK_VERSION"
+          { yes || :; } | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ANDROID_NDK_VERSION" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION" >> "$GITHUB_ENV"
+      # The cargo registry and the cross-build target dir, so a crate change rebuilds only the
+      # crate. Saved on main only (about 3 GB); pull requests restore main's.
+      - id: cargo-cache
+        if: steps.libraries.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            native/crypto/target
+          key: native-crypto-android-cargo-${{ runner.os }}-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('native/crypto/Cargo.lock') }}
+          restore-keys: native-crypto-android-cargo-${{ runner.os }}-${{ env.RUSTUP_TOOLCHAIN }}-
+      - name: Cross-build the libraries
+        if: steps.libraries.outputs.cache-hit != 'true'
+        env:
+          CARGO_INCREMENTAL: '0'
+        run: native/crypto/build-android.sh dist/native-crypto-android
+      - if: steps.libraries.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: dist/native-crypto-android
+          key: ${{ steps.libraries.outputs.cache-primary-key }}
+      - if: github.ref == 'refs/heads/main' && steps.libraries.outputs.cache-hit != 'true' && steps.cargo-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            native/crypto/target
+          key: ${{ steps.cargo-cache.outputs.cache-primary-key }}
+      - run: ls -l dist/native-crypto-android/*/libtrinity_crypto.so | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-crypto-android-${{ github.run_id }}-${{ github.run_attempt }}
+          path: dist/native-crypto-android
+          if-no-files-found: error
+          retention-days: 7
+
+  # A release bundle and APK from the verified renderer, with native crypto (the default) and
+  # without it (the escape hatch), each checked by scripts/android-release-isolation.mjs: native
+  # code for arm64-v8a only, with the library and the plugin, or no library at all; never
+  # debug-only code.
+  # Sizes per ABI go to the step summary.
+  android-release:
+    needs: [classify, renderer, native-crypto-android]
+    if: ${{ !cancelled() && github.event_name != 'schedule' && needs.classify.outputs.mode != 'docs' && needs.renderer.result == 'success' && needs.native-crypto-android.result == 'success' }}
+    name: Android release build (native crypto ${{ matrix.native-crypto }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        native-crypto: ['on', 'off']
+    env:
+      TRINITY_NATIVE_CRYPTO: ${{ matrix.native-crypto == 'on' && '1' || '0' }}
+      TRINITY_NATIVE_CRYPTO_PREBUILT: ${{ github.workspace }}/dist/native-crypto-android
+      # No TRINITY_ANDROID_ABIS: the release default, arm64-v8a only, which the isolation check
+      # also expects by default.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/restore-verified-renderer
+        with:
+          sha: ${{ needs.renderer.outputs.sha }}
+          source-run-id: ${{ github.run_id }}
+          artifact-id: ${{ needs.renderer.outputs.artifact-id }}
+          artifact-name: ${{ needs.renderer.outputs.artifact-name }}
+          manifest-digest: ${{ needs.renderer.outputs.manifest-digest }}
+          destination: dist/renderer-download
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.native-crypto-android.outputs.artifact }}
+          path: dist/native-crypto-android
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'android/**/*.gradle', 'libs/native/*/android/**/*.gradle', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
+      - run: pnpm nx run trinity-android:sync-prebuilt
+      - run: ./android/gradlew -p android bundleRelease assembleRelease
+      - run: node scripts/android-release-isolation.mjs android/app/build/outputs/bundle/release/app-release.aab android/app/build/outputs/apk/release/app-release-unsigned.apk
+      - name: Record the sizes
+        run: |
+          {
+            echo "### Android release, native crypto $TRINITY_NATIVE_CRYPTO"
+            ls -l android/app/build/outputs/bundle/release/app-release.aab android/app/build/outputs/apk/release/app-release-unsigned.apk
+            unzip -l android/app/build/outputs/apk/release/app-release-unsigned.apk 'lib/*' | awk '$4 ~ /^lib\// { split($4, p, "/"); size[p[2]] += $1 } END { for (abi in size) print abi, size[abi] }'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Verify the release build left the worktree unchanged
+        if: ${{ !cancelled() }}
+        run: git diff --exit-code
+
   # Two jobs, each with its own emulator and homeserver, split the spec files by measured
   # duration (run 37659485183): navigation (~2:20) and deep-link (~1:30) are the slow ones
   # and sit in different shards, about 4:50 of specs each. Put a new spec in the lighter
   # shard; scripts/ci-workflow.spec.mjs fails while a spec file is in neither, but for
   # mas-native-tokens.e2e.mts, which `mobile-mas-e2e` runs.
   mobile-e2e:
-    needs: [classify, renderer]
-    if: ${{ !cancelled() && github.event_name != 'schedule' && needs.classify.outputs.mode != 'docs' && needs.renderer.result == 'success' }}
+    needs: [classify, renderer, native-crypto-android]
+    if: ${{ !cancelled() && github.event_name != 'schedule' && needs.classify.outputs.mode != 'docs' && needs.renderer.result == 'success' && needs.native-crypto-android.result == 'success' }}
     name: Mobile E2E (Android ${{ matrix.shard }}/2)
     runs-on: ubuntu-latest
     permissions:
@@ -713,6 +982,10 @@ jobs:
       TRINITY_EMULATOR_API_LEVEL: '36'
       TRINITY_EMULATOR_TARGET: google_apis
       TRINITY_EMULATOR_ARCH: x86_64
+      # Every Android build packages native crypto; these are the libraries built above.
+      TRINITY_NATIVE_CRYPTO_PREBUILT: ${{ github.workspace }}/dist/native-crypto-android
+      # The emulator's ABI, which the test builds must carry; never a build for distribution.
+      TRINITY_ANDROID_ABIS: x86_64
     strategy:
       fail-fast: false
       matrix:
@@ -725,9 +998,11 @@ jobs:
               ./specs/capture.e2e.mts,
               ./specs/location.e2e.mts,
               ./specs/long-press-sheet.e2e.mts,
+              ./specs/message-swipe.e2e.mts,
               ./specs/navigation.e2e.mts,
               ./specs/notifications.e2e.mts,
               ./specs/push-render-android.e2e.mts,
+              ./specs/renderer-recovery.e2e.mts,
               ./specs/status-bar-tap.e2e.mts
           - shard: 2
             specs: >-
@@ -746,7 +1021,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: '21'
@@ -759,6 +1034,10 @@ jobs:
           artifact-name: ${{ needs.renderer.outputs.artifact-name }}
           manifest-digest: ${{ needs.renderer.outputs.manifest-digest }}
           destination: dist/renderer-download
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.native-crypto-android.outputs.artifact }}
+          path: dist/native-crypto-android
 
       # Restored here and saved at the end of a successful run on main only; other refs
       # restore main's entries.
@@ -982,8 +1261,8 @@ jobs:
   # says what to do). The owner's rule: non-blocking until about 10 green runs in a row, then
   # required through a result job.
   mobile-mas-e2e:
-    needs: [classify, renderer]
-    if: ${{ !cancelled() && github.event_name != 'schedule' && needs.classify.outputs.android-mas == 'true' && needs.renderer.result == 'success' }}
+    needs: [classify, renderer, native-crypto-android]
+    if: ${{ !cancelled() && github.event_name != 'schedule' && needs.classify.outputs.android-mas == 'true' && needs.renderer.result == 'success' && needs.native-crypto-android.result == 'success' }}
     name: Mobile E2E (Android ${{ matrix.shard }}, non-blocking)
     continue-on-error: true
     runs-on: ubuntu-latest
@@ -997,6 +1276,9 @@ jobs:
       TRINITY_EMULATOR_API_LEVEL: '36'
       TRINITY_EMULATOR_TARGET: google_apis
       TRINITY_EMULATOR_ARCH: x86_64
+      TRINITY_NATIVE_CRYPTO_PREBUILT: ${{ github.workspace }}/dist/native-crypto-android
+      # The emulator's ABI, which the test builds must carry; never a build for distribution.
+      TRINITY_ANDROID_ABIS: x86_64
       TRINITY_E2E_MAS: '1'
     strategy:
       matrix:
@@ -1005,10 +1287,10 @@ jobs:
             specs: ./specs/mas-native-tokens.e2e.mts
     steps: *android-e2e-steps
 
-  # Branch rules require the check "Mobile E2E (Android)"; both Android jobs report under
-  # it through this job, which succeeds only when both succeeded.
+  # Branch rules require the check "Mobile E2E (Android)"; both Android jobs and the two
+  # release builds report under it through this job, which succeeds only when all succeeded.
   mobile-e2e-result:
-    needs: [classify, mobile-e2e]
+    needs: [classify, mobile-e2e, android-release]
     if: ${{ !cancelled() && github.event_name != 'schedule' && needs.classify.outputs.mode != 'docs' }}
     name: Mobile E2E (Android)
     runs-on: ubuntu-latest
@@ -1021,15 +1303,73 @@ jobs:
           echo "$NEEDS" | jq -r 'to_entries[] | "\(.key) \(.value.result)"'
           echo "$NEEDS" | jq -e 'all(.[]; .result == "success")' > /dev/null
 
+  # The native crypto crate as TrinityCryptoFFI.xcframework: a static library for iPhones and
+  # the arm64 simulator with its C header and module map (native/crypto/build-ios.sh), which
+  # `ios-native-build` downloads. A Swift caller is linked against both slices.
+  native-crypto-ios:
+    needs: classify
+    if: ${{ !cancelled() && github.event_name != 'schedule' && needs.classify.outputs.mode != 'docs' }}
+    name: Native crypto (iOS framework)
+    runs-on: xcode-27
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    # The artifact's name, for the jobs that download it. A job run again alone is a later
+    # attempt, but still reads this from the attempt that uploaded.
+    outputs:
+      artifact: native-crypto-ios-${{ github.run_id }}-${{ github.run_attempt }}
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.1
+      FRAMEWORK: native/crypto/dist/TrinityCryptoFFI.xcframework
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # From the cache when the crate, toolchain and Xcode are unchanged, else built: the steps
+      # the nightly iOS suite runs too.
+      - uses: ./.github/actions/native-crypto-ios
+      - run: ls -l "$FRAMEWORK"/*/libtrinity_crypto.a | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Link a Swift caller against each slice
+        run: |
+          cat > "$RUNNER_TEMP/main.swift" << 'SWIFT'
+          import TrinityCryptoFFI
+
+          let answer = trinity_crypto_call_for_machine(nil, nil, nil, nil, nil, 0, nil)
+          print(String(cString: answer))
+          trinity_crypto_free(answer)
+          SWIFT
+          link() {
+            xcrun --sdk "$1" swiftc -target "$2" -I "$FRAMEWORK/$3/Headers" -L "$FRAMEWORK/$3" \
+              -ltrinity_crypto "$RUNNER_TEMP/main.swift" -o "$RUNNER_TEMP/caller-$3"
+          }
+          link iphoneos arm64-apple-ios16.4 ios-arm64
+          link iphonesimulator arm64-apple-ios16.4-simulator ios-arm64-simulator
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-crypto-ios-${{ github.run_id }}-${{ github.run_attempt }}
+          path: native/crypto/dist
+          if-no-files-found: error
+          retention-days: 7
+
+  # The simulator app with the native crypto crate, as it ships, and without it
+  # (TRINITY_NATIVE_CRYPTO=0, read by libs/native/capacitor-crypto/Package.swift). The off leg
+  # downloads no framework, so its build also shows that nothing else needs one. Each leg's
+  # app is then searched for the crate's two C symbols: there with it, absent without.
   ios-native-build:
-    name: iOS Native Build
-    needs: [classify, renderer]
-    if: ${{ !cancelled() && github.event_name != 'schedule' && needs.classify.outputs.mode != 'docs' && needs.renderer.result == 'success' }}
-    runs-on: macos-26
+    name: iOS Native Build (native crypto ${{ matrix.native-crypto }})
+    needs: [classify, renderer, native-crypto-ios]
+    if: ${{ !cancelled() && github.event_name != 'schedule' && needs.classify.outputs.mode != 'docs' && needs.renderer.result == 'success' && needs.native-crypto-ios.result == 'success' }}
+    runs-on: xcode-27
     timeout-minutes: 30
     permissions:
       contents: read
       actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        native-crypto: ['on', 'off']
+    env:
+      TRINITY_NATIVE_CRYPTO: ${{ matrix.native-crypto == 'on' && '1' || '0' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1043,6 +1383,11 @@ jobs:
           artifact-name: ${{ needs.renderer.outputs.artifact-name }}
           manifest-digest: ${{ needs.renderer.outputs.manifest-digest }}
           destination: dist/renderer-download
+      - if: matrix.native-crypto == 'on'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.native-crypto-ios.outputs.artifact }}
+          path: native/crypto/dist
       - name: Record selected Xcode and simulator SDK
         run: |
           xcodebuild -version | tee -a "$GITHUB_STEP_SUMMARY"
@@ -1055,11 +1400,36 @@ jobs:
           echo 'started=true' >> "$GITHUB_OUTPUT"
           set -o pipefail
           pnpm nx run trinity-ios:build-prebuilt 2>&1 | tee dist/ios-native/xcodebuild.log
+      # Every Mach-O file in the app, the NotificationService extension included. A Debug
+      # build keeps its symbol names. The SQLite line shows whether the app's other users of
+      # SQLite are bound to the system library or to the copy the crate bundles.
+      - name: Check the app for the native crypto crate
+        run: |
+          app=dist/ios-native/DerivedData/Build/Products/Debug-iphonesimulator/App.app
+          test -d "$app"
+          symbols=$(find "$app" -type f -exec nm -m {} + 2> /dev/null || true)
+          crate=$(grep -cE ' _trinity_crypto_(call_for_machine|free)$' <<< "$symbols" || true)
+          {
+            echo "### iOS simulator app, native crypto $TRINITY_NATIVE_CRYPTO"
+            echo '```'
+            echo "crate symbols: $crate"
+            echo "app size (KiB): $(du -sk "$app" | cut -f1)"
+            grep -E ' _sqlite3_open( |$)' <<< "$symbols" | sort | uniq -c || echo 'no sqlite3_open symbol'
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$TRINITY_NATIVE_CRYPTO" = 1 ] && [ "$crate" -lt 2 ]; then
+            echo '::error::The app was built for native crypto but does not contain the crate.'
+            exit 1
+          fi
+          if [ "$TRINITY_NATIVE_CRYPTO" = 0 ] && [ "$crate" -ne 0 ]; then
+            echo '::error::The app was built without native crypto but contains the crate.'
+            exit 1
+          fi
       - name: Retain Xcode diagnostics
         if: ${{ !cancelled() && steps.ios.outputs.started == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ios-native-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
+          name: ios-native-${{ matrix.native-crypto }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
           path: |
             dist/ios-native/xcodebuild.log
             dist/ios-native/run.*/build.xcresult/
@@ -1074,7 +1444,7 @@ jobs:
     name: Scheduled E2E
     if: github.event_name == 'schedule'
     # shortcut: Playwright's WebKit needs libicu the ubuntu-26.04 image lacks; move back once it runs.
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -37,6 +37,7 @@ object PushRenderRules {
     /**
      * [tokenExpired]: the account's stored token had expired, so nothing was read and [event]
      * is null. The body then says how to read the message instead of "New message".
+     * [decrypted]: this device decrypted [event], so its text is shown as in an unencrypted room.
      */
     fun render(
         event: JSONObject?,
@@ -45,6 +46,7 @@ object PushRenderRules {
         senderName: String?,
         tokenExpired: Boolean = false,
         mode: String = NotificationTextMode.SHOW,
+        decrypted: Boolean = false,
     ): RenderedNotification {
         // Before anything reads the event. No title: the system shows the app's own name.
         if (mode == NotificationTextMode.ALWAYS_HIDE) return RenderedNotification("", "", FALLBACK_BODY)
@@ -57,20 +59,35 @@ object PushRenderRules {
         return RenderedNotification(
             title,
             subtitle,
-            body(event, sender.orEmpty(), tokenExpired, unencryptedRoom = storedRoom?.encrypted == false),
+            body(event, sender.orEmpty(), tokenExpired, showsText = decrypted || storedRoom?.encrypted == false),
         )
     }
 
+    /**
+     * Poll votes and live-location positions, which arrive about every 10 s while someone shares.
+     * A server push rule can't drop them: encrypted, they look like call rings (`m.reference`).
+     */
+    val SILENT_TYPES = setOf(
+        "org.matrix.msc3381.poll.response",
+        "m.poll.response",
+        "org.matrix.msc3672.beacon",
+        "m.beacon",
+    )
+
+    /** Whether [event], read in the clear, shows no notification. */
+    fun isSilent(event: JSONObject?): Boolean = event?.let { stringOrNull(it, "type") } in SILENT_TYPES
+
     fun stringOrNull(json: JSONObject, key: String): String? = json.opt(key) as? String
 
-    private fun body(event: JSONObject?, sender: String, tokenExpired: Boolean, unencryptedRoom: Boolean): String {
+    private fun body(event: JSONObject?, sender: String, tokenExpired: Boolean, showsText: Boolean): String {
         if (event == null) return if (tokenExpired) EXPIRED_TOKEN_BODY else FALLBACK_BODY
         if (event.optJSONObject("unsigned")?.has("redacted_because") == true) return FALLBACK_BODY
         val type = stringOrNull(event, "type")
         if (type == "m.room.encrypted") return ENCRYPTED_BODY
         // Anyone whose server takes part in the room can send it unencrypted text under a
-        // member's name. Unless the app stored the room as unencrypted, show none of it.
-        if (!unencryptedRoom) return FALLBACK_BODY
+        // member's name. Unless the app stored the room as unencrypted or this device decrypted
+        // the event, show none of it.
+        if (!showsText) return FALLBACK_BODY
         return when (type) {
             "m.sticker" -> "sent a sticker"
             "m.room.message" -> messageBody(event.optJSONObject("content"), sender)

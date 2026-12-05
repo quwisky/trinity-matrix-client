@@ -1,6 +1,10 @@
 import { Injectable, inject } from '@angular/core';
+import { MatrixError } from 'matrix-js-sdk';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
-import { SessionStorageService } from '@trinity/platform-native';
+import {
+  LocalDataWipeService,
+  SessionStorageService,
+} from '@trinity/platform-native';
 import type { MatrixSession } from '@trinity/util/matrix';
 import {
   Observable,
@@ -17,7 +21,10 @@ import {
 } from './account-cleanup-attempt';
 import { ACCOUNT_CLEANUP_STEP_BUDGET_MS } from './account-cleanup-policy';
 import { ACCOUNT_LIFECYCLE_PORT } from './account-lifecycle.port';
-import { accountSignOutSettlement } from './account-sign-out-outcome';
+import {
+  accountSignOutSettlement,
+  survivingActiveAccount,
+} from './account-sign-out-outcome';
 import type {
   AccountCleanupIssue,
   AccountCleanupScope,
@@ -35,8 +42,8 @@ export interface SignOutRetryContext {
 /**
  * End the account's remote session once. matrix-js-sdk 43's `logout()` revokes an OAuth-native
  * session's tokens at its provider (and sends no `POST /logout`) and logs a password or SSO
- * session out at the homeserver. With no live client, a stored OAuth session is logged out
- * through a detached client so its tokens are still revoked.
+ * session out at the homeserver. With no live client, say after a failed restore, the stored
+ * session is logged out through a detached client so its token does not stay valid.
  */
 export function remoteLogout(
   context: SignOutRetryContext,
@@ -45,8 +52,21 @@ export function remoteLogout(
   return defer(() => {
     const client =
       context.client ??
-      (context.session?.oidc ? matrix.detachedClient(context.session) : null);
-    return client ? from(client.logout(true)) : of(void 0);
+      (context.session ? matrix.detachedClient(context.session) : null);
+    return client
+      ? from(client.logout(true)).pipe(
+          catchError((error: unknown) => {
+            // The homeserver no longer knows the token: the session is already ended.
+            if (
+              error instanceof MatrixError &&
+              error.errcode === 'M_UNKNOWN_TOKEN'
+            ) {
+              return of(void 0);
+            }
+            throw error;
+          }),
+        )
+      : of(void 0);
   });
 }
 
@@ -75,11 +95,35 @@ export function providerRevocationUnresolved(
   );
 }
 
+/**
+ * Delete the decrypted attachments saved for the share sheet, which may be the leaving
+ * account's. A failed delete is residue a sign-out retry repeats.
+ */
+export function sharedFilesWipe(
+  attempt: AccountCleanupAttempt<AccountSignOutOutcome>,
+  wipe: LocalDataWipeService,
+): Observable<unknown> {
+  return attempt.step(
+    defer(() => from(wipe.wipeSharedFiles())),
+    {
+      budgetMs: ACCOUNT_CLEANUP_STEP_BUDGET_MS.sharedFilesWipe,
+      scope: 'shared-files',
+      recovery: 'retry-sign-out',
+      fallback: false,
+      onSettled: (succeeded) => {
+        if (succeeded) attempt.resolveIssue('shared-files');
+        else attempt.addIssue('shared-files', 'retry-sign-out');
+      },
+    },
+  );
+}
+
 /** Retains only the context required to retry settled, safe Account-removal residue. */
 @Injectable({ providedIn: 'root' })
 export class AccountSignOutRetryWorkflow {
   private readonly matrix = inject(MatrixClientService);
   private readonly storage = inject(SessionStorageService);
+  private readonly wipe = inject(LocalDataWipeService);
   private readonly lifecycle = inject(ACCOUNT_LIFECYCLE_PORT);
   private readonly residue = new Map<string, SignOutRetryContext>();
 
@@ -138,12 +182,9 @@ export class AccountSignOutRetryWorkflow {
       operations.push(...this.retryNotifications(attempt, context));
     }
     const logoutScope = remoteLogoutScope(context);
-    // Without a client or a stored OAuth session there is nothing to log out with, and
+    // Without a client or a stored session there is nothing to log out with, and
     // resolving the residue anyway would claim a revocation that never happened.
-    if (
-      retryable.has(logoutScope) &&
-      (context.client || context.session?.oidc)
-    ) {
+    if (retryable.has(logoutScope) && (context.client || context.session)) {
       operations.push(
         this.retryStep(
           attempt,
@@ -165,6 +206,9 @@ export class AccountSignOutRetryWorkflow {
           ACCOUNT_CLEANUP_STEP_BUDGET_MS.registryWrite,
         ),
       );
+    }
+    if (retryable.has('shared-files')) {
+      operations.push(sharedFilesWipe(attempt, this.wipe));
     }
     if (retryable.has('account-registry') || retryable.has('secure-storage')) {
       operations.push(this.retryAccountRegistry(attempt, context));
@@ -211,7 +255,7 @@ export class AccountSignOutRetryWorkflow {
     return [
       step(this.lifecycle.forgetPushHandoff(context.accountId)),
       step(
-        context.remainingAccountIds.length === 0
+        this.remainingAccountIds(context).length === 0
           ? this.lifecycle.unregisterNotifications()
           : this.lifecycle.unregisterNotifications(context.accountId),
       ),
@@ -223,28 +267,43 @@ export class AccountSignOutRetryWorkflow {
     context: SignOutRetryContext,
   ): Observable<unknown> {
     const keep = defer(() => of(providerRevocationUnresolved(attempt)));
-    const source =
-      context.remainingAccountIds.length === 0
-        ? keep.pipe(
-            concatMap((kept) =>
-              kept
-                ? this.storage.clear({ keepNativeTokens: true })
-                : this.storage.clear(),
-            ),
-          )
-        : keep.pipe(
-            concatMap((kept) =>
-              kept
-                ? this.storage.remove(context.accountId, {
-                    keepNativeTokens: true,
-                  })
-                : this.storage.remove(context.accountId),
-            ),
-            concatMap(() => {
-              const active = context.remainingAccountIds[0] ?? null;
-              return active ? this.storage.setActive(active) : of(void 0);
-            }),
-          );
+    // The registry, not the running clients: an account saved since may have failed to start.
+    const source = this.storage.list().pipe(
+      concatMap((records) => {
+        const remaining = [
+          ...new Set([
+            ...this.remainingAccountIds(context),
+            ...records
+              .map(({ userId }) => userId)
+              .filter((id) => id !== context.accountId),
+          ]),
+        ];
+        return remaining.length === 0
+          ? keep.pipe(
+              concatMap((kept) =>
+                kept
+                  ? this.storage.clear({ keepNativeTokens: true })
+                  : this.storage.clear(),
+              ),
+            )
+          : keep.pipe(
+              concatMap((kept) =>
+                kept
+                  ? this.storage.remove(context.accountId, {
+                      keepNativeTokens: true,
+                    })
+                  : this.storage.remove(context.accountId),
+              ),
+              concatMap(() => {
+                const active = survivingActiveAccount(
+                  this.matrix.activeUserId(),
+                  remaining,
+                );
+                return active ? this.storage.setActive(active) : of(void 0);
+              }),
+            );
+      }),
+    );
     return attempt.step(source, {
       budgetMs: ACCOUNT_CLEANUP_STEP_BUDGET_MS.registryWrite,
       scope: 'account-registry',
@@ -254,6 +313,14 @@ export class AccountSignOutRetryWorkflow {
         attempt.resolveIssue('secure-storage');
       },
     });
+  }
+
+  /** The accounts left at removal, and any signed in since. */
+  private remainingAccountIds(context: SignOutRetryContext): string[] {
+    const signedIn = this.matrix
+      .accountIds()
+      .filter((id) => id !== context.accountId);
+    return [...new Set([...context.remainingAccountIds, ...signedIn])];
   }
 
   /** Best effort: a refusal leaves residue the startup sweep clears. */
@@ -284,7 +351,10 @@ export class AccountSignOutRetryWorkflow {
     const issues = attempt.settledIssues();
     const outcome = accountSignOutSettlement(
       this.matrix.activeUserId(),
-      context,
+      {
+        accountId: context.accountId,
+        remainingAccountIds: this.remainingAccountIds(context),
+      },
       issues,
     );
     if (issues.length === 0) {

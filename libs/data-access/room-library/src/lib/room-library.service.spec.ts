@@ -10,9 +10,11 @@ import {
   RoomStateEvent,
   MatrixError,
 } from 'matrix-js-sdk';
+import { EventEmitter } from 'node:events';
 import { MockProvider, ngMocks } from 'ng-mocks';
 import { firstValueFrom } from 'rxjs';
 import { InviteBlockedError, RoomLibraryService } from './room-library.service';
+import { PendingUnreadMarks } from './pending-unread-marks';
 import { ROOM_LIBRARY_GOVERNANCE_POLICY } from './room-library-governance-policy';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { PrivacySettingsService } from '@trinity/platform-native';
@@ -69,6 +71,14 @@ function timelineEvent(over: {
   };
 }
 
+/** Wait out the room list's coalescing window (`coalesceMs`); needs fake timers. */
+const windowEnds = () => vi.advanceTimersByTimeAsync(100);
+
+/** The event a `MatrixEventEvent.Decrypted` listener receives, in room `!a:hs`. */
+function decryptedEvent(id: string) {
+  return { getId: () => id, getRoomId: () => '!a:hs', threadRootId: undefined };
+}
+
 // Minimal fakes shaped like the bits of matrix-js-sdk that RoomLibraryService reads.
 function fakeRoom(opts: {
   roomId: string;
@@ -100,6 +110,8 @@ function fakeRoom(opts: {
    * thread has none yet, which is when the SDK's `replyToEvent` is null.
    */
   threads?: { rootTs: number; replyTs?: number }[];
+  /** The room's `org.matrix.msc3401.call.member` state events. */
+  callMembers?: { ts: number; content: Record<string, unknown> }[];
 }) {
   return {
     roomId: opts.roomId,
@@ -135,6 +147,7 @@ function fakeRoom(opts: {
     getUnreadNotificationCount: (type?: string) =>
       type === 'highlight' ? (opts.highlight ?? 0) : (opts.unread ?? 0),
     getLastActiveTimestamp: () => opts.activity ?? 0,
+    getLastThread: () => undefined,
     getThreads: () =>
       (opts.threads ?? []).map((thread) => ({
         rootEvent: { getTs: () => thread.rootTs },
@@ -149,6 +162,16 @@ function fakeRoom(opts: {
         getStateEvents: (type: string, stateKey?: string) => {
           if (type === 'm.room.encryption' && opts.encryptedAt !== undefined) {
             return { getTs: () => opts.encryptedAt };
+          }
+          if (
+            type === 'org.matrix.msc3401.call.member' &&
+            stateKey === undefined
+          ) {
+            return (opts.callMembers ?? []).map((m) => ({
+              getType: () => type,
+              getTs: () => m.ts,
+              getContent: () => m.content,
+            }));
           }
           if (type === 'm.space.child' && stateKey === undefined) {
             return (opts.children ?? []).map((id) => ({
@@ -183,6 +206,8 @@ function provideRooms(
   matrix: MatrixClientService;
   activeUserId: WritableSignal<string | null>;
 } {
+  // Stopping a projection removes its listeners; a fake that never needed `off` gets one.
+  if (!('off' in client)) Object.assign(client, { off: () => {} });
   const activeUserId = signal<string | null>(null);
   TestBed.configureTestingModule({
     providers: [
@@ -206,9 +231,30 @@ function provideRooms(
   return { svc, matrix, activeUserId };
 }
 
-describe('RoomLibraryService', () => {
-  afterEach(() => vi.useRealTimers());
+// A projection left running keeps a real coalescing timer. When it fires inside a later test
+// that has fake timers installed, the rebuild arms a fake call-expiry timer that test counts.
+const running: { unsubscribe(): void }[] = [];
 
+afterEach(() => {
+  for (const projection of running.splice(0)) projection.unsubscribe();
+  vi.useRealTimers();
+});
+
+// Synapse's v12 defaults with the private_chat preset.
+const SERVER_POWER_LEVELS = {
+  ban: 50,
+  events: {
+    'm.room.name': 50,
+    'm.room.power_levels': 100,
+    'm.room.tombstone': 150,
+  },
+  events_default: 0,
+  invite: 0,
+  state_default: 50,
+  users: {},
+  users_default: 0,
+};
+describe('RoomLibraryService', () => {
   function setup(rooms: ReturnType<typeof fakeRoom>[]) {
     const client = {
       baseUrl: 'https://hs.example',
@@ -217,7 +263,7 @@ describe('RoomLibraryService', () => {
       on: () => {},
     };
     const { svc } = provideRooms(client);
-    svc.runProjection().subscribe();
+    running.push(svc.runProjection().subscribe());
     return svc;
   }
 
@@ -251,7 +297,7 @@ describe('RoomLibraryService', () => {
       on: () => {},
     };
     const { svc } = provideRooms(client);
-    svc.runProjection().subscribe();
+    running.push(svc.runProjection().subscribe());
 
     const byId = new Map(svc.rooms().map((r) => [r.id, r] as const));
     expect(byId.get('!dm:hs')?.directUserId).toBe('@bob:hs');
@@ -288,7 +334,7 @@ describe('RoomLibraryService', () => {
       on: () => {},
     };
     const { svc } = provideRooms(client);
-    svc.runProjection().subscribe();
+    running.push(svc.runProjection().subscribe());
 
     const byId = new Map(svc.rooms().map((r) => [r.id, r] as const));
     expect(byId.get('!dm:hs')?.avatarMxc).toBe('mxc://hs/bob');
@@ -296,6 +342,7 @@ describe('RoomLibraryService', () => {
   });
 
   it("rebuilds the room list when a DM peer's avatar arrives late", async () => {
+    vi.useFakeTimers();
     // The DM row's picture IS the peer's member, so the room list depends on member
     // state now. Those listeners are deliberately kept out of the coalesced rebuild —
     // they drive `memberRevision` alone — which left a DM peer's late-arriving profile
@@ -326,18 +373,18 @@ describe('RoomLibraryService', () => {
       },
     };
     const { svc } = provideRooms(client);
-    svc.runProjection().subscribe();
+    running.push(svc.runProjection().subscribe());
     expect(svc.rooms()[0].avatarMxc).toBeNull();
 
     // A member event for someone we have no DM with must NOT rebuild the whole list.
     const callsBefore = getRoomsCalls;
     handlers.get(RoomStateEvent.Members)?.({}, {}, { userId: '@stranger:hs' });
-    await Promise.resolve();
+    await windowEnds();
     expect(getRoomsCalls).toBe(callsBefore);
 
     peer.avatarMxc = 'mxc://hs/bob';
     handlers.get(RoomStateEvent.Members)?.({}, {}, { userId: '@bob:hs' });
-    await Promise.resolve(); // the rebuild is coalesced into a microtask
+    await windowEnds();
 
     expect(svc.rooms()[0].avatarMxc).toBe('mxc://hs/bob');
   });
@@ -357,7 +404,7 @@ describe('RoomLibraryService', () => {
         },
       };
       const { svc } = provideRooms(client);
-      svc.runProjection().subscribe();
+      running.push(svc.runProjection().subscribe());
       const sync = async () => {
         handlers.get(ClientEvent.Sync)?.();
         await Promise.resolve(); // the rebuild is coalesced into a microtask
@@ -392,7 +439,234 @@ describe('RoomLibraryService', () => {
     });
   });
 
+  describe('rebuilding only the rooms that changed (#1942)', () => {
+    function setupMany() {
+      vi.useFakeTimers();
+      const handlers = new Map<string, (...args: unknown[]) => void>();
+      const activity: Record<string, number> = {
+        '!a:hs': 300,
+        '!b:hs': 200,
+        '!c:hs': 100,
+      };
+      const unread: Record<string, number> = {
+        '!a:hs': 0,
+        '!b:hs': 0,
+        '!c:hs': 0,
+      };
+      const built = new Set<string>();
+      const calls: Record<
+        string,
+        { ts: number; content: Record<string, unknown> }[]
+      > = {};
+      const make = (id: string) => {
+        const room = fakeRoom({
+          roomId: id,
+          name: id,
+          get callMembers() {
+            return calls[id];
+          },
+        });
+        room.getLastActiveTimestamp = () => activity[id];
+        // Only a summary build reads the marked-unread flag, so it counts builds.
+        const accountData = room.getAccountData;
+        room.getAccountData = (type: string) => {
+          built.add(id);
+          return accountData(type);
+        };
+        room.getUnreadNotificationCount = (type?: string) =>
+          type === 'highlight' ? 0 : unread[id];
+        return room;
+      };
+      let rooms = ['!a:hs', '!b:hs', '!c:hs'].map(make);
+      const sync = { state: 'SYNCING' };
+      const client = {
+        baseUrl: 'https://hs.example',
+        getRooms: () => rooms,
+        getSyncState: () => sync.state,
+        on: (event: string, handler: (...args: unknown[]) => void) => {
+          handlers.set(event, handler);
+        },
+        off: vi.fn(),
+      };
+      const { svc } = provideRooms(client);
+      running.push(svc.runProjection().subscribe());
+      const emit = (event: string, ...args: unknown[]) =>
+        handlers.get(event)?.(...args);
+      const room = (id: string) => rooms.find((r) => r.roomId === id);
+      return {
+        svc,
+        activity,
+        unread,
+        calls,
+        sync,
+        emit,
+        room,
+        setRooms: (ids: string[]) => {
+          rooms = ids.map((id) => room(id) ?? make(id));
+        },
+        /** End the sync and return the rooms it rebuilt. */
+        endSync: async () => {
+          built.clear();
+          emit(ClientEvent.Sync);
+          await windowEnds();
+          return [...built].sort();
+        },
+        timeline: (id: string) =>
+          emit(RoomEvent.Timeline, timelineEvent({}), room(id), false),
+        ids: () => svc.rooms().map((r) => r.id),
+      };
+    }
+
+    it('rebuilds nothing on a sync that named no room', async () => {
+      const { svc, endSync } = setupMany();
+      const before = svc.rooms();
+
+      expect(await endSync()).toEqual([]);
+      expect(svc.rooms()).toBe(before);
+    });
+
+    it('rebuilds only the room a sync delivered events to', async () => {
+      const { svc, endSync, timeline } = setupMany();
+      const b = svc.rooms()[1];
+
+      timeline('!a:hs');
+
+      expect(await endSync()).toEqual(['!a:hs']);
+      expect(svc.rooms()[1]).toBe(b);
+    });
+
+    it('rebuilds every room named across one coalescing window, once each', async () => {
+      const { emit, endSync, timeline, room } = setupMany();
+
+      emit(RoomEvent.Receipt, {}, room('!a:hs'));
+      timeline('!c:hs');
+      timeline('!c:hs');
+
+      expect(await endSync()).toEqual(['!a:hs', '!c:hs']);
+      // Consumed: the next sync starts clean.
+      expect(await endSync()).toEqual([]);
+    });
+
+    it('moves a rebuilt room whose activity changed', async () => {
+      const { activity, endSync, timeline, ids } = setupMany();
+
+      activity['!c:hs'] = 400;
+      timeline('!c:hs');
+      await endSync();
+
+      expect(ids()).toEqual(['!c:hs', '!a:hs', '!b:hs']);
+    });
+
+    it('keeps the order when a rebuilt room kept its sort key', async () => {
+      const { svc, unread, emit, endSync, room, ids } = setupMany();
+
+      unread['!b:hs'] = 3;
+      emit(RoomEvent.Receipt, {}, room('!b:hs'));
+      await endSync();
+
+      expect(ids()).toEqual(['!a:hs', '!b:hs', '!c:hs']);
+      expect(svc.rooms()[1].unreadCount).toBe(3);
+    });
+
+    it('picks up an unread count that changed with no event naming the room', async () => {
+      const { svc, unread, endSync } = setupMany();
+
+      unread['!c:hs'] = 4;
+
+      expect(await endSync()).toEqual(['!c:hs']);
+      expect(svc.rooms().find((r) => r.id === '!c:hs')?.unreadCount).toBe(4);
+    });
+
+    it('moves a room whose thread metadata moved its latest reply, with no timeline event', async () => {
+      const { activity, endSync, ids } = setupMany();
+
+      activity['!c:hs'] = 400;
+
+      expect(await endSync()).toEqual(['!c:hs']);
+      expect(ids()).toEqual(['!c:hs', '!a:hs', '!b:hs']);
+    });
+
+    it('picks up a member count the SDK changed after the room was rebuilt', async () => {
+      const { svc, room, endSync } = setupMany();
+      const c = room('!c:hs');
+      if (c) c.getJoinedMemberCount = () => 7;
+
+      expect(await endSync()).toEqual(['!c:hs']);
+      expect(svc.rooms().find((r) => r.id === '!c:hs')?.memberCount).toBe(7);
+    });
+
+    it('rebuilds every room when account data such as m.direct changes', async () => {
+      const { emit, endSync } = setupMany();
+
+      emit(ClientEvent.AccountData, { getType: () => 'm.direct' });
+
+      expect(await endSync()).toEqual(['!a:hs', '!b:hs', '!c:hs']);
+    });
+
+    it('rebuilds every room when the sync state changes', async () => {
+      const { sync, endSync } = setupMany();
+
+      sync.state = 'CATCHUP';
+
+      expect(await endSync()).toEqual(['!a:hs', '!b:hs', '!c:hs']);
+    });
+
+    it('rebuilds every room when a room is upgraded', async () => {
+      const { emit, endSync } = setupMany();
+
+      emit(
+        RoomStateEvent.Events,
+        { getType: () => 'm.room.tombstone', getRoomId: () => '!a:hs' },
+        { roomId: '!a:hs' },
+      );
+
+      expect(await endSync()).toEqual(['!a:hs', '!b:hs', '!c:hs']);
+    });
+
+    it('shows and clears the call marker when call membership changes, with no other event', async () => {
+      const { svc, calls, emit, endSync } = setupMany();
+      const memberEvent = {
+        getType: () => 'org.matrix.msc3401.call.member',
+        getRoomId: () => '!a:hs',
+      };
+      const marked = () =>
+        svc.rooms().find((r) => r.id === '!a:hs')?.callActive;
+
+      calls['!a:hs'] = [
+        { ts: Date.now(), content: { expires_ts: Date.now() + 1e6 } },
+      ];
+      emit(RoomStateEvent.Events, memberEvent, { roomId: '!a:hs' });
+      expect(await endSync()).toEqual(['!a:hs']);
+      expect(marked()).toBe(true);
+
+      calls['!a:hs'] = [{ ts: Date.now(), content: {} }];
+      emit(RoomStateEvent.Events, memberEvent, { roomId: '!a:hs' });
+      await endSync();
+      expect(marked()).toBe(false);
+    });
+
+    it('rebuilds every room when an event names no room', async () => {
+      const { emit, endSync } = setupMany();
+
+      emit(MatrixEventEvent.Replaced, { getRoomId: () => undefined });
+
+      expect(await endSync()).toEqual(['!a:hs', '!b:hs', '!c:hs']);
+    });
+
+    it('drops a room that left and adds one that joined', async () => {
+      const { activity, setRooms, emit, endSync, ids } = setupMany();
+
+      activity['!d:hs'] = 50;
+      setRooms(['!a:hs', '!c:hs', '!d:hs']);
+      emit(ClientEvent.Room);
+      await endSync();
+
+      expect(ids()).toEqual(['!a:hs', '!c:hs', '!d:hs']);
+    });
+  });
+
   it('re-reads a room once history pages into a live timeline replaced since its row was built', async () => {
+    vi.useFakeTimers();
     const handlers = new Map<string, (...args: unknown[]) => void>();
     const room = fakeRoom({ roomId: '!r:hs', name: 'R' });
     const { getState } = room.getLiveTimeline();
@@ -413,17 +687,18 @@ describe('RoomLibraryService', () => {
       },
     };
     const { svc } = provideRooms(client);
-    svc.runProjection().subscribe();
+    running.push(svc.runProjection().subscribe());
     const preview = () => svc.rooms()[0].lastMessage;
     const pageIn = async () => {
       handlers.get(RoomEvent.Timeline)?.({}, room, true);
-      await Promise.resolve(); // the rebuild is coalesced into a microtask
+      await windowEnds();
     };
     expect(preview()).not.toBe('');
 
     // Rewound: the list rebuilds on the sync while the new timeline is still empty.
     const paged: ReturnType<typeof timelineEvent>[] = [];
     timeline = { getEvents: () => paged, getState };
+    handlers.get(RoomEvent.TimelineReset)?.(room);
     handlers.get(ClientEvent.Sync)?.();
     await Promise.resolve();
     expect(preview()).toBe('');
@@ -436,6 +711,121 @@ describe('RoomLibraryService', () => {
     const before = reads;
     await pageIn();
     expect(reads).toBe(before);
+  });
+
+  describe('call in progress', () => {
+    const live = {
+      ts: Date.now(),
+      content: { expires_ts: Date.now() + 3.6e6 },
+    };
+
+    it('is set by a live call member', () => {
+      const svc = setup([
+        fakeRoom({ roomId: '!r:hs', name: 'R', callMembers: [live] }),
+      ]);
+
+      expect(svc.rooms()[0].callActive).toBe(true);
+    });
+
+    it('is not set by only expired or left members, or no call state', () => {
+      const svc = setup([
+        fakeRoom({
+          roomId: '!a:hs',
+          name: 'A',
+          callMembers: [
+            { ts: 1, content: { expires_ts: 2 } },
+            { ts: 1, content: {} },
+          ],
+        }),
+        fakeRoom({ roomId: '!b:hs', name: 'B' }),
+      ]);
+
+      expect(svc.rooms().map((r) => r.callActive)).toEqual([false, false]);
+    });
+
+    it('re-arms while a membership stays live, and leaves no timer behind', async () => {
+      vi.useFakeTimers();
+      const now = Date.now();
+      const client = {
+        baseUrl: 'https://hs.example',
+        getRooms: () => [
+          fakeRoom({
+            roomId: '!r:hs',
+            name: 'R',
+            callMembers: [
+              { ts: now, content: { expires_ts: now + 5_000 } },
+              { ts: now, content: { expires_ts: now + 2 ** 33 } },
+            ],
+          }),
+        ],
+        on: () => {},
+        off: () => {},
+      };
+      const { svc } = provideRooms(client);
+      const subscription = svc.runProjection().subscribe();
+      await windowEnds();
+      expect(svc.rooms()[0].callActive).toBe(true);
+      expect(vi.getTimerCount()).toBe(1);
+
+      // The far expiry is past setTimeout's range; the clamped timer only re-arms.
+      await vi.advanceTimersByTimeAsync(5_001 + 100);
+      expect(svc.rooms()[0].callActive).toBe(true);
+      expect(vi.getTimerCount()).toBe(1);
+
+      subscription.unsubscribe();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('drops the timer of a room with a live call that is left', async () => {
+      vi.useFakeTimers();
+      const now = Date.now();
+      const handlers: [string, (...args: unknown[]) => void][] = [];
+      let rooms = [
+        fakeRoom({
+          roomId: '!r:hs',
+          name: 'R',
+          callMembers: [{ ts: now, content: { expires_ts: now + 60_000 } }],
+        }),
+        fakeRoom({ roomId: '!s:hs', name: 'S' }),
+      ];
+      const client = {
+        baseUrl: 'https://hs.example',
+        getRooms: () => rooms,
+        on: (event: string, handler: (...args: unknown[]) => void) => {
+          handlers.push([event, handler]);
+        },
+        off: () => {},
+      };
+      const { svc } = provideRooms(client);
+      running.push(svc.runProjection().subscribe());
+      await windowEnds();
+      expect(vi.getTimerCount()).toBe(1);
+
+      rooms = [rooms[1]];
+      for (const [event, handler] of handlers) {
+        if (event === RoomEvent.MyMembership) handler(rooms[0], 'leave');
+      }
+      await windowEnds();
+      expect(svc.rooms().map((r) => r.id)).toEqual(['!s:hs']);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('re-reads the row once its only membership expires', async () => {
+      vi.useFakeTimers();
+      const now = Date.now();
+      const svc = setup([
+        fakeRoom({
+          roomId: '!r:hs',
+          name: 'R',
+          callMembers: [{ ts: now, content: { expires_ts: now + 5_000 } }],
+        }),
+      ]);
+      expect(svc.rooms()[0].callActive).toBe(true);
+
+      await vi.advanceTimersByTimeAsync(5_001 + 100);
+      expect(svc.rooms()[0].callActive).toBe(false);
+      expect(vi.getTimerCount()).toBe(0);
+    });
   });
 
   describe('marked unread', () => {
@@ -483,13 +873,26 @@ describe('RoomLibraryService', () => {
         getRooms: () => rooms,
         getRoom: (id: string) => rooms.find((r) => r.roomId === id),
         setRoomAccountData,
-        on: () => {},
+        // Several listeners share an event (the projection and PendingUnreadMarks); fan out.
+        on: (event: string, handler: (...args: unknown[]) => void) => {
+          const previous = handlers.get(event);
+          handlers.set(
+            event,
+            previous
+              ? (...args: unknown[]) => {
+                  previous(...args);
+                  handler(...args);
+                }
+              : handler,
+          );
+        },
       };
+      const handlers = new Map<string, (...args: unknown[]) => void>();
       const { svc, matrix } = provideRooms(client);
       ngMocks.stubMember(matrix, 'accountIds', signal(['@me:hs']).asReadonly());
       ngMocks.stubMember(matrix, 'clientFor', (() => client) as never);
-      svc.runProjection().subscribe();
-      return { svc, client, setRoomAccountData };
+      running.push(svc.runProjection().subscribe());
+      return { svc, client, setRoomAccountData, handlers };
     }
 
     it('writes the STABLE event type when flagging a room', async () => {
@@ -544,7 +947,7 @@ describe('RoomLibraryService', () => {
       // room says the same thing, the overlay is dropped so a change made on another
       // device is not fought by a stale local guess.
       const room = fakeRoom({ roomId: '!r:hs', name: 'R' });
-      const { svc } = setupWritable([room]);
+      const { svc, handlers } = setupWritable([room]);
       await firstValueFrom(svc.setMarkedUnread('!r:hs', true));
 
       // The sync echo lands: the room itself now says flagged, matching the overlay.
@@ -552,13 +955,13 @@ describe('RoomLibraryService', () => {
         type === 'm.marked_unread'
           ? { getContent: () => ({ unread: true }) }
           : undefined;
-      await firstValueFrom(svc.setMarkedUnread('!r:hs', true)); // any rebuild
+      handlers.get(RoomEvent.AccountData)?.({}, room);
       expect(svc.rooms()[0].markedUnread).toBe(true);
 
       // Another device clears it. With the overlay dropped, the server wins.
       room.getAccountData = () => undefined;
-      await firstValueFrom(svc.setMarkedUnread('!other:hs', true));
-      expect(svc.rooms()[0].markedUnread).toBe(false);
+      handlers.get(RoomEvent.AccountData)?.({}, room);
+      await vi.waitFor(() => expect(svc.rooms()[0].markedUnread).toBe(false));
     });
 
     it('still clears the flag when the room has nothing to acknowledge', async () => {
@@ -581,7 +984,7 @@ describe('RoomLibraryService', () => {
         on: () => {},
       };
       const { svc } = provideRooms(client);
-      svc.runProjection().subscribe();
+      running.push(svc.runProjection().subscribe());
 
       await firstValueFrom(svc.markRead('!r:hs'));
 
@@ -610,12 +1013,14 @@ describe('RoomLibraryService', () => {
           getRoom: () => mine,
           setRoomAccountData: write.mine.mockReturnValue(Promise.resolve({})),
           on: () => {},
+          off: () => {},
         },
         '@other:hs': {
           getRooms: () => [theirs],
           getRoom: () => theirs,
           setRoomAccountData: write.theirs.mockReturnValue(Promise.resolve({})),
           on: () => {},
+          off: () => {},
         },
       };
       const { svc, matrix } = provideRooms(clients['@me:hs']);
@@ -629,7 +1034,7 @@ describe('RoomLibraryService', () => {
         'clientFor',
         ((id: string) => clients[id]) as never,
       );
-      svc.runProjection().subscribe();
+      running.push(svc.runProjection().subscribe());
 
       await firstValueFrom(svc.clearMarkedUnread('!r:hs'));
 
@@ -637,6 +1042,56 @@ describe('RoomLibraryService', () => {
         unread: false,
       });
       expect(write.mine).not.toHaveBeenCalled(); // it was never flagged there
+    });
+
+    it('clears in-flight flags on every account that set one', async () => {
+      // Marking a merged row writes to each account. Neither echo has landed when the room
+      // opens, and both flags must still be cleared.
+      const write = { mine: vi.fn(), theirs: vi.fn() };
+      const room = (): ReturnType<typeof fakeRoom> =>
+        fakeRoom({ roomId: '!r:hs', name: 'R' });
+      const mine = room();
+      const theirs = room();
+      const clients: Record<string, object> = {
+        '@me:hs': {
+          getRooms: () => [mine],
+          getRoom: () => mine,
+          setRoomAccountData: write.mine.mockResolvedValue({}),
+          on: () => {},
+          off: () => {},
+        },
+        '@other:hs': {
+          getRooms: () => [theirs],
+          getRoom: () => theirs,
+          setRoomAccountData: write.theirs.mockResolvedValue({}),
+          on: () => {},
+          off: () => {},
+        },
+      };
+      const { svc, matrix } = provideRooms(clients['@me:hs']);
+      ngMocks.stubMember(
+        matrix,
+        'accountIds',
+        signal(['@me:hs', '@other:hs']).asReadonly(),
+      );
+      ngMocks.stubMember(
+        matrix,
+        'clientFor',
+        ((id: string) => clients[id]) as never,
+      );
+      running.push(svc.runProjection().subscribe());
+      await firstValueFrom(svc.setMarkedUnread('!r:hs', true, '@me:hs'));
+      await firstValueFrom(svc.setMarkedUnread('!r:hs', true, '@other:hs'));
+      write.mine.mockClear();
+      write.theirs.mockClear();
+
+      await firstValueFrom(svc.clearMarkedUnread('!r:hs'));
+
+      for (const sent of [write.mine, write.theirs]) {
+        expect(sent).toHaveBeenCalledWith('!r:hs', 'm.marked_unread', {
+          unread: false,
+        });
+      }
     });
 
     it('does not erase a room’s real unread count while a write is in flight', async () => {
@@ -684,7 +1139,7 @@ describe('RoomLibraryService', () => {
       };
       const { svc, matrix } = provideRooms(client);
       ngMocks.stubMember(matrix, 'clientFor', (() => null) as never);
-      svc.runProjection().subscribe();
+      running.push(svc.runProjection().subscribe());
 
       await expect(
         firstValueFrom(svc.setMarkedUnread('!r:hs', true, '@nobody:hs')),
@@ -724,6 +1179,213 @@ describe('RoomLibraryService', () => {
       await firstValueFrom(svc.clearMarkedUnread('!r:hs'));
 
       expect(setRoomAccountData).not.toHaveBeenCalled();
+    });
+
+    it('clears a flag whose /sync echo has not arrived yet', async () => {
+      // Mark as unread, then open the room before the echo: the row showed the flag, so
+      // opening it must still clear it on the server.
+      const { svc, setRoomAccountData } = setupWritable([
+        fakeRoom({ roomId: '!r:hs', name: 'R' }),
+      ]);
+      await firstValueFrom(svc.setMarkedUnread('!r:hs', true));
+      setRoomAccountData.mockClear();
+
+      await firstValueFrom(svc.clearMarkedUnread('!r:hs'));
+
+      expect(setRoomAccountData).toHaveBeenCalledWith(
+        '!r:hs',
+        'm.marked_unread',
+        { unread: false },
+      );
+    });
+
+    it("sends one room's writes in order", async () => {
+      // Mark then open at once: a clear that overtook the mark would leave the server
+      // flagged and the row showing read.
+      const { svc, setRoomAccountData } = setupWritable([
+        fakeRoom({ roomId: '!r:hs', name: 'R' }),
+      ]);
+      let finishMark!: () => void;
+      setRoomAccountData.mockImplementationOnce(
+        () =>
+          new Promise<object>((resolve) => (finishMark = () => resolve({}))),
+      );
+
+      const mark = firstValueFrom(svc.setMarkedUnread('!r:hs', true));
+      const clear = firstValueFrom(svc.setMarkedUnread('!r:hs', false));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(setRoomAccountData).toHaveBeenCalledTimes(1);
+
+      finishMark();
+      await Promise.all([mark, clear]);
+      expect(setRoomAccountData).toHaveBeenNthCalledWith(
+        1,
+        '!r:hs',
+        'm.marked_unread',
+        { unread: true },
+      );
+      expect(setRoomAccountData).toHaveBeenNthCalledWith(
+        2,
+        '!r:hs',
+        'm.marked_unread',
+        { unread: false },
+      );
+    });
+
+    it('rolls a failed write back even after its caller unsubscribed', async () => {
+      // forkJoin drops the other accounts' writes when one fails; theirs still finish.
+      const { svc, setRoomAccountData } = setupWritable([
+        fakeRoom({ roomId: '!r:hs', name: 'R' }),
+      ]);
+      let failWrite!: () => void;
+      setRoomAccountData.mockImplementationOnce(
+        () =>
+          new Promise<object>(
+            (_resolve, reject) => (failWrite = () => reject(new Error('x'))),
+          ),
+      );
+
+      svc.setMarkedUnread('!r:hs', true).subscribe().unsubscribe();
+      expect(svc.rooms()[0].markedUnread).toBe(true);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      failWrite();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(svc.rooms()[0].markedUnread).toBe(false);
+    });
+
+    it('keeps a queued mark while an older write for the room finishes', async () => {
+      // Mark, clear, mark: the first write landing must not retire the third's mark, or a
+      // sync would drop it and the row would flicker as the queued writes land.
+      const room = fakeRoom({ roomId: '!r:hs', name: 'R' });
+      const { svc, client, setRoomAccountData, handlers } = setupWritable([
+        room,
+      ]);
+      const finishers: (() => void)[] = [];
+      setRoomAccountData.mockImplementation(
+        () =>
+          new Promise<object>((resolve) => finishers.push(() => resolve({}))),
+      );
+
+      for (const unread of [true, false, true]) {
+        svc.setMarkedUnread('!r:hs', unread).subscribe();
+      }
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      finishers[0](); // the first mark lands; the clear starts
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      room.getAccountData = (type: string) =>
+        type === 'm.marked_unread'
+          ? { getContent: () => ({ unread: true }) }
+          : undefined;
+      handlers.get(ClientEvent.Sync)?.('SYNCING');
+
+      expect(
+        TestBed.inject(PendingUnreadMarks).get(asClient(client), '!r:hs'),
+      ).toBe(true);
+    });
+
+    it('keeps a clear queued behind a mark until the server confirms it', async () => {
+      // The mark's echo may still be on its way, so the room showing the old "read" when
+      // the clear resolves proves nothing; retiring the clear would let that echo flash.
+      const { svc, client, setRoomAccountData } = setupWritable([
+        fakeRoom({ roomId: '!r:hs', name: 'R' }),
+      ]);
+      const finishers: (() => void)[] = [];
+      setRoomAccountData.mockImplementation(
+        () =>
+          new Promise<object>((resolve) => finishers.push(() => resolve({}))),
+      );
+
+      const mark = firstValueFrom(svc.setMarkedUnread('!r:hs', true));
+      const clear = firstValueFrom(svc.setMarkedUnread('!r:hs', false));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      finishers[0]();
+      await mark;
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      finishers[1]();
+      await clear;
+
+      expect(
+        TestBed.inject(PendingUnreadMarks).get(asClient(client), '!r:hs'),
+      ).toBe(false);
+    });
+
+    it('does not rebuild the list in the middle of the echo', async () => {
+      // The echo arrives while /sync is applied; the sync's own rebuild picks the row up.
+      const room = fakeRoom({ roomId: '!r:hs', name: 'R' });
+      const { svc, client, handlers } = setupWritable([room]);
+      await firstValueFrom(svc.setMarkedUnread('!r:hs', true));
+      const getRooms = vi.spyOn(client, 'getRooms');
+
+      room.getAccountData = (type: string) =>
+        type === 'm.marked_unread'
+          ? { getContent: () => ({ unread: true }) }
+          : undefined;
+      handlers.get(RoomEvent.AccountData)?.({}, room);
+
+      expect(getRooms).not.toHaveBeenCalled();
+    });
+
+    it("forgets a non-active account's mark once its echo lands", async () => {
+      // No projection shows @other, so only @other's own echo can retire the mark. Left
+      // behind, it would paint a flag another device has since cleared once @other is active.
+      const theirsOpts: Parameters<typeof fakeRoom>[0] = {
+        roomId: '!r:hs',
+        name: 'R',
+      };
+      const theirs = fakeRoom(theirsOpts);
+      const mine = Object.assign(new EventEmitter(), {
+        getRooms: () => [],
+        getRoom: () => null,
+        setRoomAccountData: vi.fn().mockResolvedValue({}),
+      });
+      const other = Object.assign(new EventEmitter(), {
+        getRooms: () => [theirs],
+        getRoom: () => theirs,
+        setRoomAccountData: vi.fn().mockResolvedValue({}),
+      });
+      const { svc, matrix, activeUserId } = provideRooms(mine);
+      ngMocks.stubMember(matrix, 'clientFor', ((id: string) =>
+        id === '@other:hs' ? other : mine) as never);
+      activeUserId.set('@me:hs');
+      running.push(svc.runProjection().subscribe());
+      TestBed.inject(ApplicationRef).tick();
+
+      await firstValueFrom(svc.setMarkedUnread('!r:hs', true, '@other:hs'));
+      const marks = TestBed.inject(PendingUnreadMarks);
+      expect(marks.get(asClient(other), '!r:hs')).toBe(true);
+      theirsOpts.markedUnread = { unread: true };
+      other.emit(RoomEvent.AccountData, {}, theirs); // the echo
+      theirsOpts.markedUnread = { unread: false }; // cleared on another device
+
+      ngMocks.stubMember(matrix, 'instance', asClient(other));
+      activeUserId.set('@other:hs');
+      TestBed.inject(ApplicationRef).tick();
+
+      expect(svc.rooms()).toEqual([
+        expect.objectContaining({ id: '!r:hs', markedUnread: false }),
+      ]);
+    });
+
+    it('clears a flag set elsewhere after its own clear was still pending', async () => {
+      // An earlier clear's pending false can outlive its echo; a later flag from another
+      // device must still be cleared when the room opens.
+      const flagged = fakeRoom({
+        roomId: '!r:hs',
+        name: 'R',
+        markedUnread: { unread: true },
+      });
+      const { svc, setRoomAccountData } = setupWritable([flagged]);
+      await firstValueFrom(svc.setMarkedUnread('!r:hs', false));
+      setRoomAccountData.mockClear();
+
+      await firstValueFrom(svc.clearMarkedUnread('!r:hs'));
+
+      expect(setRoomAccountData).toHaveBeenCalledWith(
+        '!r:hs',
+        'm.marked_unread',
+        { unread: false },
+      );
     });
 
     it('clears nothing, without throwing, for a room the client does not hold', async () => {
@@ -783,7 +1445,7 @@ describe('RoomLibraryService', () => {
         on: () => {},
       };
       const { svc } = provideRooms(client);
-      svc.runProjection().subscribe();
+      running.push(svc.runProjection().subscribe());
 
       await firstValueFrom(svc.markRead('!r:hs'));
 
@@ -795,6 +1457,7 @@ describe('RoomLibraryService', () => {
     });
 
     it('rebuilds when the flag changes on another device', async () => {
+      vi.useFakeTimers();
       // Room account data is what carries the flag between devices, and nothing in the
       // app listened to it before this — so a room flagged elsewhere would not have
       // surfaced until some unrelated event happened to rebuild the list.
@@ -808,7 +1471,7 @@ describe('RoomLibraryService', () => {
         },
       };
       const { svc } = provideRooms(client);
-      svc.runProjection().subscribe();
+      running.push(svc.runProjection().subscribe());
       expect(svc.rooms()[0].markedUnread).toBe(false);
 
       room.getAccountData = (type: string) =>
@@ -816,7 +1479,7 @@ describe('RoomLibraryService', () => {
           ? { getContent: () => ({ unread: true }) }
           : undefined;
       handlers.get(RoomEvent.AccountData)?.();
-      await Promise.resolve(); // the rebuild is coalesced into a microtask
+      await windowEnds();
 
       expect(svc.rooms()[0].markedUnread).toBe(true);
     });
@@ -864,8 +1527,6 @@ describe('RoomLibraryService', () => {
       hasUnread: true,
     });
     expect(mid.hasUnread).toBe(false);
-    // totalUnread is the app-wide sum of every room's unread count.
-    expect(svc.totalUnread()).toBe(3);
   });
 
   describe('thread activity', () => {
@@ -914,23 +1575,25 @@ describe('RoomLibraryService', () => {
 
     it('reorders on the next sync after a thread reply arrives', async () => {
       const threads: { rootTs: number; replyTs?: number }[] = [];
-      const handlers = new Map<string, () => void>();
+      const handlers = new Map<string, (...args: unknown[]) => void>();
       const client = {
         baseUrl: 'https://hs.example',
         getRooms: () => [
           fakeRoom({ roomId: '!a:hs', name: 'A', activity: 200 }),
           fakeRoom({ roomId: '!b:hs', name: 'B', activity: 100, threads }),
         ],
-        on: (event: string, cb: () => void) => handlers.set(event, cb),
+        on: (event: string, cb: (...args: unknown[]) => void) =>
+          handlers.set(event, cb),
         off: vi.fn(),
       };
       const { svc } = provideRooms(client);
-      svc.runProjection().subscribe();
+      running.push(svc.runProjection().subscribe());
       expect(svc.rooms().map((r) => r.id)).toEqual(['!a:hs', '!b:hs']);
 
-      // The SDK files the reply into B's thread while it processes the sync response,
-      // then emits Sync — the same signal a main-timeline message moves the list on.
+      // The SDK files the reply into B's thread while it processes the sync response (the
+      // thread's timeline event reaches the client naming B), then emits Sync.
       threads.push({ rootTs: 50, replyTs: 300 });
+      handlers.get(RoomEvent.Timeline)?.({}, { roomId: '!b:hs' }, false);
       handlers.get(ClientEvent.Sync)?.();
       await Promise.resolve();
 
@@ -944,6 +1607,41 @@ describe('RoomLibraryService', () => {
       getLiveTimeline: () => ({
         getEvents: () => [{ getId: () => '$old', status: null }, latest],
         getState: () => undefined,
+      }),
+      getLastThread: () => undefined,
+    };
+    const sendReadReceipt = vi.fn().mockResolvedValue({});
+    const setRoomReadMarkers = vi.fn().mockResolvedValue({});
+    const client = {
+      baseUrl: 'https://hs',
+      getRooms: () => [],
+      getRoom: () => room,
+      sendReadReceipt,
+      setRoomReadMarkers,
+      on: () => {},
+    };
+    const { svc } = provideRooms(client);
+
+    await firstValueFrom(svc.markRead('!r:hs'));
+
+    expect(setRoomReadMarkers).toHaveBeenCalledWith('!r:hs', '$latest');
+    expect(sendReadReceipt).toHaveBeenCalledWith(
+      latest,
+      ReceiptType.Read,
+      true,
+    );
+  });
+
+  it('acks a newer thread reply for the whole room, so thread notifications clear too', async () => {
+    const latest = { getId: () => '$latest', getTs: () => 100, status: null };
+    const reply = { getId: () => '$reply', getTs: () => 200, status: null };
+    const room = {
+      getLiveTimeline: () => ({
+        getEvents: () => [latest],
+        getState: () => undefined,
+      }),
+      getLastThread: () => ({
+        events: [reply, { getId: () => '$echo', status: 'sending' }],
       }),
     };
     const sendReadReceipt = vi.fn().mockResolvedValue({});
@@ -961,7 +1659,39 @@ describe('RoomLibraryService', () => {
     await firstValueFrom(svc.markRead('!r:hs'));
 
     expect(setRoomReadMarkers).toHaveBeenCalledWith('!r:hs', '$latest');
+    expect(sendReadReceipt).toHaveBeenCalledWith(reply, ReceiptType.Read, true);
+    // The reply's time is its sender's word, so the main timeline is acked on its own too.
     expect(sendReadReceipt).toHaveBeenCalledWith(latest, ReceiptType.Read);
+  });
+
+  it('acks the main timeline alone when the last thread reply is older', async () => {
+    const latest = { getId: () => '$latest', getTs: () => 200, status: null };
+    const reply = { getId: () => '$reply', getTs: () => 100, status: null };
+    const room = {
+      getLiveTimeline: () => ({
+        getEvents: () => [latest],
+        getState: () => undefined,
+      }),
+      getLastThread: () => ({ events: [reply] }),
+    };
+    const sendReadReceipt = vi.fn().mockResolvedValue({});
+    const client = {
+      baseUrl: 'https://hs',
+      getRooms: () => [],
+      getRoom: () => room,
+      sendReadReceipt,
+      setRoomReadMarkers: vi.fn().mockResolvedValue({}),
+      on: () => {},
+    };
+    const { svc } = provideRooms(client);
+
+    await firstValueFrom(svc.markRead('!r:hs'));
+
+    expect(sendReadReceipt).toHaveBeenCalledExactlyOnceWith(
+      latest,
+      ReceiptType.Read,
+      true,
+    );
   });
 
   it('acks privately when read receipts are turned off', async () => {
@@ -971,6 +1701,7 @@ describe('RoomLibraryService', () => {
         getEvents: () => [latest],
         getState: () => undefined,
       }),
+      getLastThread: () => undefined,
     };
     const sendReadReceipt = vi.fn().mockResolvedValue({});
     const client = {
@@ -989,6 +1720,7 @@ describe('RoomLibraryService', () => {
     expect(sendReadReceipt).toHaveBeenCalledWith(
       latest,
       ReceiptType.ReadPrivate,
+      true,
     );
   });
 
@@ -1002,6 +1734,7 @@ describe('RoomLibraryService', () => {
         ],
         getState: () => undefined,
       }),
+      getLastThread: () => undefined,
     };
     const sendReadReceipt = vi.fn().mockResolvedValue({});
     const client = {
@@ -1016,7 +1749,11 @@ describe('RoomLibraryService', () => {
 
     await firstValueFrom(svc.markRead('!r:hs'));
 
-    expect(sendReadReceipt).toHaveBeenCalledWith(confirmed, ReceiptType.Read);
+    expect(sendReadReceipt).toHaveBeenCalledWith(
+      confirmed,
+      ReceiptType.Read,
+      true,
+    );
   });
 
   it('is a no-op for an unknown or empty room', async () => {
@@ -1045,7 +1782,7 @@ describe('RoomLibraryService', () => {
     };
     const { svc, matrix, activeUserId } = provideRooms(clientA);
     activeUserId.set('@a:hs');
-    svc.runProjection().subscribe(); // wired to account A
+    running.push(svc.runProjection().subscribe()); // wired to account A
     TestBed.inject(ApplicationRef).tick(); // effect's first run: still A → no-op
     expect(svc.rooms().map((r) => r.id)).toEqual(['!a:hs']);
     clientA.off.mockClear();
@@ -1250,12 +1987,12 @@ describe('RoomLibraryService', () => {
       getCrypto: () => ({ isEncryptionEnabledInRoom }),
       on: () => {},
     });
-    svc.runProjection().subscribe();
+    running.push(svc.runProjection().subscribe());
     const room = (id: string) => svc.rooms().find((r) => r.id === id);
 
     expect(room('!c:hs')?.lastMessage).toBe('');
     // The unanswered room holds the batch only until the cap; the answered one then shows.
-    await vi.advanceTimersByTimeAsync(1500);
+    await vi.advanceTimersByTimeAsync(1600);
     expect(room('!p:hs')?.lastMessage).toBe('hello all');
     expect(room('!p:hs')?.encrypted).toBe(false);
     // Unanswered still: no preview yet.
@@ -1273,6 +2010,7 @@ describe('RoomLibraryService', () => {
   });
 
   it('rebuilds once after the crypto store answers for many unanswered rooms', async () => {
+    vi.useFakeTimers();
     const resolvers: ((encrypted: boolean) => void)[] = [];
     const rooms = Array.from({ length: 5 }, (_, i) =>
       fakeRoom({ roomId: `!r${i}:hs`, name: `room ${i}`, activity: i }),
@@ -1287,15 +2025,15 @@ describe('RoomLibraryService', () => {
       }),
       on: () => {},
     });
-    svc.runProjection().subscribe();
+    running.push(svc.runProjection().subscribe());
     const initial = getRooms.mock.calls.length;
 
     // Answers land one at a time, each after the previous rebuild could have run.
     for (const resolve of resolvers) {
       resolve(true);
-      await new Promise((r) => setTimeout(r));
+      await vi.advanceTimersByTimeAsync(0);
     }
-    await new Promise((r) => setTimeout(r));
+    await vi.advanceTimersByTimeAsync(100);
 
     expect(svc.rooms().every((r) => r.encrypted)).toBe(true);
     expect(getRooms.mock.calls.length - initial).toBe(1);
@@ -1319,20 +2057,21 @@ describe('RoomLibraryService', () => {
       }),
       on: () => {},
     });
-    svc.runProjection().subscribe();
+    running.push(svc.runProjection().subscribe());
     const initial = getRooms.mock.calls.length;
 
-    await vi.advanceTimersByTimeAsync(1500);
+    await vi.advanceTimersByTimeAsync(1600);
     expect(svc.rooms().filter((r) => r.encrypted)).toHaveLength(3);
 
     landed[0](true);
-    await vi.advanceTimersByTimeAsync(10);
+    await vi.advanceTimersByTimeAsync(110);
 
     expect(svc.rooms().every((r) => r.encrypted)).toBe(true);
     expect(getRooms.mock.calls.length - initial).toBeLessThanOrEqual(2);
   });
 
   it('schedules no rebuild when the active account switched before the answers landed', async () => {
+    vi.useFakeTimers();
     const landed: ((encrypted: boolean) => void)[] = [];
     const getRoomsA = vi.fn(() => [fakeRoom({ roomId: '!a:hs', name: 'A' })]);
     const clientA = {
@@ -1347,7 +2086,7 @@ describe('RoomLibraryService', () => {
     };
     const { svc, matrix, activeUserId } = provideRooms(clientA);
     activeUserId.set('@a:hs');
-    svc.runProjection().subscribe();
+    running.push(svc.runProjection().subscribe());
     TestBed.inject(ApplicationRef).tick();
     const getRoomsB = vi.fn(() => []);
     ngMocks.stubMember(
@@ -1365,7 +2104,7 @@ describe('RoomLibraryService', () => {
     const before = getRoomsB.mock.calls.length;
 
     landed.forEach((resolve) => resolve(true));
-    await new Promise((r) => setTimeout(r));
+    await vi.advanceTimersByTimeAsync(100);
 
     expect(getRoomsB.mock.calls.length).toBe(before);
   });
@@ -1382,7 +2121,7 @@ describe('RoomLibraryService', () => {
       ],
       on: () => {},
     });
-    svc.runProjection().subscribe();
+    running.push(svc.runProjection().subscribe());
 
     expect(svc.rooms()[0]?.lastMessage).toBe('hello');
     expect(svc.rooms()[0]?.lastMessageMark).toBe('unencrypted');
@@ -1420,7 +2159,7 @@ describe('RoomLibraryService', () => {
       on: () => {},
     };
     const { svc } = provideRooms(client);
-    svc.runProjection().subscribe();
+    running.push(svc.runProjection().subscribe());
 
     await vi.waitFor(() =>
       expect(svc.rooms().find((r) => r.id === '!e:hs')?.encrypted).toBe(true),
@@ -1429,6 +2168,7 @@ describe('RoomLibraryService', () => {
   });
 
   it('keeps the lock the room state gives when the crypto store fails to answer', async () => {
+    vi.useFakeTimers();
     const isEncryptionEnabledInRoom = vi.fn(() =>
       Promise.reject(new Error('store unavailable')),
     );
@@ -1445,13 +2185,14 @@ describe('RoomLibraryService', () => {
       getCrypto: () => ({ isEncryptionEnabledInRoom }),
       on: () => {},
     });
-    svc.runProjection().subscribe();
+    running.push(svc.runProjection().subscribe());
     const builds = getRooms.mock.calls.length;
 
     await vi.waitFor(() =>
       expect(isEncryptionEnabledInRoom).toHaveBeenCalledWith('!p:hs'),
     );
-    await new Promise((resolve) => setTimeout(resolve));
+    // Past the probe cap and the coalescing window, so a rebuild the failure caused would land.
+    await vi.advanceTimersByTimeAsync(2000);
     expect(svc.rooms()[0]?.encrypted).toBe(false);
     // Unanswered: the message that arrived in clear shows no preview.
     expect(svc.rooms()[0]?.lastMessage).toBe('');
@@ -1459,6 +2200,7 @@ describe('RoomLibraryService', () => {
   });
 
   it('rebuilds the list once for the crypto store answers, and not at all for rooms whose state already shows the lock', async () => {
+    vi.useFakeTimers();
     const run = async (stateEncrypted: boolean, stored: boolean) => {
       TestBed.resetTestingModule();
       const rooms = Array.from({ length: 20 }, (_, i) =>
@@ -1477,10 +2219,9 @@ describe('RoomLibraryService', () => {
         }),
         on: () => {},
       });
-      svc.runProjection().subscribe();
+      running.push(svc.runProjection().subscribe());
       const initial = getRooms.mock.calls.length;
-      for (let i = 0; i < 5; i++) await Promise.resolve();
-      await new Promise((resolve) => setTimeout(resolve));
+      await vi.advanceTimersByTimeAsync(100);
       expect(
         svc.rooms().every((r) => r.encrypted === (stateEncrypted || stored)),
       ).toBe(true);
@@ -1554,19 +2295,19 @@ describe('RoomLibraryService', () => {
     const clientB = makeClient([fakeRoom({ roomId: '!b:hs', name: 'B' })]);
     const { svc, matrix } = provideRooms(clientA);
 
-    svc.runProjection().subscribe();
+    running.push(svc.runProjection().subscribe());
     expect(svc.rooms().map((r) => r.id)).toEqual(['!a:hs']);
 
     // Simulate logout→login: MatrixClientService swaps in a fresh client.
     ngMocks.stubMember(matrix, 'instance', asClient(clientB));
-    svc.runProjection().subscribe();
+    running.push(svc.runProjection().subscribe());
 
     expect(svc.rooms().map((r) => r.id)).toEqual(['!b:hs']); // not frozen on A
     expect(clientA.off).toHaveBeenCalled(); // old listeners detached
     expect(clientB.on).toHaveBeenCalled(); // new client wired
   });
 
-  it('recomputes totalUnread when a sync event refreshes an updated unread count', async () => {
+  it('refreshes the unread count when a sync event updates it', async () => {
     // A mutable "room" so the fake client can report a bumped unread count on
     // the next refresh, the same way a real Room's counters change in place.
     const unread = { count: 2 };
@@ -1581,42 +2322,135 @@ describe('RoomLibraryService', () => {
       off: vi.fn(),
     };
     const { svc } = provideRooms(client);
-    svc.runProjection().subscribe();
-    expect(svc.totalUnread()).toBe(2);
+    running.push(svc.runProjection().subscribe());
+    expect(svc.rooms()[0]?.unreadCount).toBe(2);
 
     unread.count = 9; // e.g. a new message arrives
     handlers.get(ClientEvent.Sync)?.(); // sync fires; refresh is coalesced onto a microtask
     await Promise.resolve();
 
-    expect(svc.totalUnread()).toBe(9);
+    expect(svc.rooms()[0]?.unreadCount).toBe(9);
   });
 
   it('refreshes unread on MatrixEventEvent.Decrypted (encrypted message decrypts late)', async () => {
     const unread = { count: 0 };
-    const room = fakeRoom({ roomId: '!a:hs', name: 'a' });
+    const room = {
+      ...fakeRoom({ roomId: '!a:hs', name: 'a' }),
+      hasUserReadEvent: () => false,
+    };
     room.getUnreadNotificationCount = (type?: string) =>
       type === 'highlight' ? 0 : unread.count;
-    const handlers = new Map<string, () => void>();
+    const handlers = new Map<string, (event?: unknown) => void>();
     const client = {
       baseUrl: 'https://hs.example',
+      getUserId: () => '@me:hs',
+      getRoom: () => room,
       getRooms: () => [room],
       on: (event: string, cb: () => void) => handlers.set(event, cb),
       off: vi.fn(),
     };
     const { svc } = provideRooms(client);
-    svc.runProjection().subscribe();
-    expect(svc.totalUnread()).toBe(0);
+    running.push(svc.runProjection().subscribe());
+    expect(svc.rooms()[0]?.unreadCount).toBe(0);
 
     // The count only settles once the ciphertext decrypts, which fires Decrypted
     // (not a fresh Sync) — relying on Sync alone would drop the increment.
     unread.count = 1;
-    handlers.get(MatrixEventEvent.Decrypted)?.();
-    await Promise.resolve();
+    handlers.get(MatrixEventEvent.Decrypted)?.(decryptedEvent('$new'));
+    await vi.waitFor(() => expect(svc.rooms()[0]?.unreadCount).toBe(1));
+  });
 
-    expect(svc.totalUnread()).toBe(1);
+  describe('when an event decrypts', () => {
+    function decryptionSetup(read: readonly string[]) {
+      vi.useFakeTimers();
+      const events = ['$old', '$older-message', '$latest'].map((id) => ({
+        ...timelineEvent({ body: id }),
+        getId: () => id,
+      }));
+      const room = {
+        ...fakeRoom({ roomId: '!a:hs', name: 'a', events }),
+        hasUserReadEvent: (_userId: string, eventId: string) =>
+          read.includes(eventId),
+        // Every thread here has read everything, so only the room's receipt can say unread.
+        getThread: () => ({ hasUserReadEvent: () => true }),
+      };
+      const handlers = new Map<string, (...args: unknown[]) => void>();
+      let builds = 0;
+      const client = {
+        baseUrl: 'https://hs.example',
+        getUserId: () => '@me:hs',
+        getRoom: (id: string) => (id === '!a:hs' ? room : null),
+        getRooms: () => {
+          builds++;
+          return [room];
+        },
+        on: (event: string, cb: (...args: unknown[]) => void) =>
+          handlers.set(event, cb),
+        off: vi.fn(),
+      };
+      const { svc } = provideRooms(client);
+      running.push(svc.runProjection().subscribe());
+      const decrypt = async (
+        id: string,
+        thread?: { threadRootId: string; isThreadRoot: boolean },
+      ): Promise<number> => {
+        const before = builds;
+        handlers.get(MatrixEventEvent.Decrypted)?.({
+          ...decryptedEvent(id),
+          ...thread,
+        });
+        await vi.advanceTimersByTimeAsync(200);
+        return builds - before;
+      };
+      return { decrypt };
+    }
+
+    it('does not rebuild for a read event older than the preview, as when scrolling back', async () => {
+      const { decrypt } = decryptionSetup([
+        '$old',
+        '$older-message',
+        '$latest',
+      ]);
+      expect(await decrypt('$old')).toBe(0);
+    });
+
+    it('rebuilds for an unread event, whose decryption raises the count', async () => {
+      const { decrypt } = decryptionSetup(['$old']);
+      expect(await decrypt('$older-message')).toBe(1);
+    });
+
+    it('rebuilds for the event the preview shows, even once read', async () => {
+      const { decrypt } = decryptionSetup([
+        '$old',
+        '$older-message',
+        '$latest',
+      ]);
+      expect(await decrypt('$latest')).toBe(1);
+    });
+
+    it("reads a thread root against the room's receipt, as the SDK counts it", async () => {
+      const { decrypt } = decryptionSetup(['$old', '$latest']);
+      expect(
+        await decrypt('$older-message', {
+          threadRootId: '$older-message',
+          isThreadRoot: true,
+        }),
+      ).toBe(1);
+    });
+
+    it("reads a thread reply against its thread's receipt", async () => {
+      const { decrypt } = decryptionSetup(['$old', '$latest']);
+      expect(
+        await decrypt('$older-message', {
+          threadRootId: '$root',
+          isThreadRoot: false,
+        }),
+      ).toBe(0);
+    });
   });
 
   it('rebuilds on MatrixEventEvent.Replaced, which fires once a cancelled edit is unwound', async () => {
+    vi.useFakeTimers();
     const events = [
       timelineEvent({ body: 'server text' }),
       timelineEvent({ body: '* refused text' }),
@@ -1630,19 +2464,20 @@ describe('RoomLibraryService', () => {
       off: vi.fn(),
     };
     const { svc } = provideRooms(client);
-    svc.runProjection().subscribe();
+    running.push(svc.runProjection().subscribe());
     await vi.waitFor(() =>
       expect(svc.rooms()[0]?.lastMessage).toBe('* refused text'),
     );
 
     events.pop();
     handlers.get(MatrixEventEvent.Replaced)?.();
-    await Promise.resolve();
+    await windowEnds();
 
     expect(svc.rooms()[0]?.lastMessage).toBe('server text');
   });
 
-  it('recomputes totalUnread when a room is added to the synced list', async () => {
+  it('lists a room added to the synced list with its unread count', async () => {
+    vi.useFakeTimers();
     let currentRooms = [fakeRoom({ roomId: '!a:hs', name: 'a', unread: 2 })];
     const handlers = new Map<string, () => void>();
     const client = {
@@ -1652,18 +2487,20 @@ describe('RoomLibraryService', () => {
       off: vi.fn(),
     };
     const { svc } = provideRooms(client);
-    svc.runProjection().subscribe();
-    expect(svc.totalUnread()).toBe(2);
+    running.push(svc.runProjection().subscribe());
+    expect(svc.rooms()[0]?.unreadCount).toBe(2);
 
     currentRooms = [
       ...currentRooms,
       fakeRoom({ roomId: '!b:hs', name: 'b', unread: 5 }),
     ];
     handlers.get(ClientEvent.Room)?.();
-    await Promise.resolve();
+    await windowEnds();
 
-    expect(svc.rooms().map((r) => r.id)).toEqual(['!a:hs', '!b:hs']);
-    expect(svc.totalUnread()).toBe(7);
+    expect(svc.rooms().map((r) => [r.id, r.unreadCount])).toEqual([
+      ['!a:hs', 2],
+      ['!b:hs', 5],
+    ]);
   });
 
   it('ignores a repeat connect() for the same client', () => {
@@ -1675,9 +2512,9 @@ describe('RoomLibraryService', () => {
     };
     const { svc } = provideRooms(client);
 
-    svc.runProjection().subscribe();
+    running.push(svc.runProjection().subscribe());
     const wiredCalls = client.on.mock.calls.length;
-    svc.runProjection().subscribe();
+    running.push(svc.runProjection().subscribe());
 
     expect(client.on.mock.calls.length).toBe(wiredCalls); // no double-wiring
   });
@@ -1695,6 +2532,8 @@ describe('RoomLibraryService writes', () => {
     joinedRooms?: Record<string, string>; // roomId -> membership
   }) {
     const createRoom = vi.fn().mockResolvedValue({ room_id: '!new:hs' });
+    const getStateEvent = vi.fn().mockResolvedValue(SERVER_POWER_LEVELS);
+    const sendStateEvent = vi.fn().mockResolvedValue({ event_id: '$pl' });
     const invite = vi.fn().mockResolvedValue({});
     const setAccountData = vi.fn().mockResolvedValue({});
     const searchUserDirectory = vi.fn().mockResolvedValue({
@@ -1720,6 +2559,8 @@ describe('RoomLibraryService writes', () => {
           ? { getContent: () => opts?.direct ?? {} }
           : undefined,
       createRoom,
+      getStateEvent,
+      sendStateEvent,
       invite,
       setAccountData,
       searchUserDirectory,
@@ -1734,6 +2575,8 @@ describe('RoomLibraryService writes', () => {
       matrix,
       client,
       createRoom,
+      getStateEvent,
+      sendStateEvent,
       invite,
       setAccountData,
       searchUserDirectory,
@@ -1776,6 +2619,114 @@ describe('RoomLibraryService writes', () => {
         ],
       }),
     );
+  });
+
+  it("opens a new room's calls to members, keeping the server's power levels", async () => {
+    const { svc, createRoom, getStateEvent, sendStateEvent } = setupWrites();
+
+    await firstValueFrom(svc.createRoom({ name: 'general' }));
+
+    expect(createRoom.mock.calls[0][0]).not.toHaveProperty(
+      'power_level_content_override',
+    );
+    await vi.waitFor(() =>
+      expect(sendStateEvent).toHaveBeenCalledWith(
+        '!new:hs',
+        'm.room.power_levels',
+        {
+          ...SERVER_POWER_LEVELS,
+          events: {
+            ...SERVER_POWER_LEVELS.events,
+            'org.matrix.msc3401.call.member': 0,
+          },
+        },
+        '',
+      ),
+    );
+    expect(getStateEvent).toHaveBeenCalledWith(
+      '!new:hs',
+      'm.room.power_levels',
+      '',
+    );
+    expect(SERVER_POWER_LEVELS.events).not.toHaveProperty(
+      'org.matrix.msc3401.call.member',
+    );
+  });
+
+  it.each(['read', 'write'])(
+    'creates the room even when the power level %s fails',
+    async (step) => {
+      const { svc, getStateEvent, sendStateEvent } = setupWrites();
+      (step === 'read' ? getStateEvent : sendStateEvent).mockRejectedValue(
+        new Error('M_FORBIDDEN'),
+      );
+
+      await expect(
+        firstValueFrom(svc.createRoom({ name: 'general' })),
+      ).resolves.toBe('!new:hs');
+      await new Promise((resolve) => setTimeout(resolve));
+    },
+  );
+
+  it('merges into the synced power levels without changing them', async () => {
+    const { svc, client, getStateEvent, sendStateEvent } = setupWrites();
+    const synced = structuredClone(SERVER_POWER_LEVELS);
+    Object.assign(client, {
+      getRoom: (id: string) =>
+        id === '!new:hs'
+          ? {
+              getLiveTimeline: () => ({
+                getState: () => ({
+                  getStateEvents: () => ({ getContent: () => synced }),
+                }),
+              }),
+            }
+          : null,
+    });
+
+    await firstValueFrom(svc.createRoom({ name: 'general' }));
+
+    await vi.waitFor(() =>
+      expect(sendStateEvent).toHaveBeenCalledWith(
+        '!new:hs',
+        'm.room.power_levels',
+        {
+          ...SERVER_POWER_LEVELS,
+          events: {
+            ...SERVER_POWER_LEVELS.events,
+            'org.matrix.msc3401.call.member': 0,
+          },
+        },
+        '',
+      ),
+    );
+    expect(getStateEvent).not.toHaveBeenCalled();
+    expect(synced).toEqual(SERVER_POWER_LEVELS);
+  });
+
+  it('creates the room even when reading power levels throws at once', async () => {
+    const { svc, getStateEvent } = setupWrites();
+    getStateEvent.mockImplementation(() => {
+      throw new Error('not ready');
+    });
+
+    await expect(
+      firstValueFrom(svc.createRoom({ name: 'general' })),
+    ).resolves.toBe('!new:hs');
+  });
+
+  it('leaves power levels that already let members join calls', async () => {
+    const { svc, getStateEvent, sendStateEvent } = setupWrites();
+    getStateEvent.mockResolvedValue({
+      ...SERVER_POWER_LEVELS,
+      events: { 'org.matrix.msc3401.call.member': 0 },
+    });
+
+    await firstValueFrom(svc.createRoom({ name: 'general' }));
+    await vi.waitFor(() => expect(getStateEvent).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(sendStateEvent).not.toHaveBeenCalled();
   });
 
   it('leave is cold and leaves the room on subscribe', async () => {
@@ -2014,7 +2965,7 @@ describe('RoomLibraryService directRoomIds', () => {
       off: vi.fn(),
     };
     const { svc } = provideRooms(client);
-    svc.runProjection().subscribe();
+    running.push(svc.runProjection().subscribe());
     return svc;
   }
 
@@ -2059,7 +3010,7 @@ describe('RoomLibraryService setFavourite', () => {
       off: vi.fn(),
     };
     const { svc } = provideRooms(client);
-    svc.runProjection().subscribe();
+    running.push(svc.runProjection().subscribe());
     return {
       svc,
       setRoomTag,
@@ -2114,6 +3065,7 @@ describe('RoomLibraryService setFavourite', () => {
   });
 
   it('restoring a room deletes the m.lowpriority tag and refreshes on resolve', async () => {
+    vi.useFakeTimers();
     const { svc, setRoomTag, deleteRoomTag, setRooms, handlers } = setup(false);
 
     // Get the projection to actually HOLD `true` first. Seeding the post-restore state and
@@ -2123,7 +3075,7 @@ describe('RoomLibraryService setFavourite', () => {
       fakeRoom({ roomId: '!a:hs', name: 'general', lowPriority: true }),
     ]);
     handlers.get(RoomEvent.Tags)?.();
-    await Promise.resolve();
+    await windowEnds();
     expect(svc.rooms()[0].lowPriority).toBe(true);
 
     // Now the tag is gone server-side, and only the post-write refresh can pick that up.
@@ -2138,12 +3090,13 @@ describe('RoomLibraryService setFavourite', () => {
   });
 
   it('rebuilds the list on a RoomEvent.Tags (remote favourite change from another device)', async () => {
+    vi.useFakeTimers();
     const { svc, handlers, setRooms } = setup(false);
     expect(svc.rooms()[0].favourite).toBe(false);
 
     setRooms([fakeRoom({ roomId: '!a:hs', name: 'general', favourite: true })]);
     handlers.get(RoomEvent.Tags)?.();
-    await Promise.resolve();
+    await windowEnds();
 
     expect(svc.rooms()[0].favourite).toBe(true);
   });
@@ -2341,6 +3294,7 @@ describe('RoomLibraryService typing, per room', () => {
     // announces themselves.
     ngMocks.stubMember(matrix, 'accountIds', signal(['@me:hs']).asReadonly());
     const lifetime = svc.runProjection().subscribe();
+    running.push(lifetime);
 
     /**
      * Flip a member's typing flag and fire the event the SDK would.

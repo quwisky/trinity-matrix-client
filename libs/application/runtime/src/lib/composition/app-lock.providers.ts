@@ -1,11 +1,14 @@
 import {
+  DestroyRef,
   computed,
   inject,
   makeEnvironmentProviders,
   provideAppInitializer,
   type EnvironmentProviders,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AppearanceEffects } from '@trinity/application/appearance';
+import { QR_SCANNER_SUSPENDED } from '@trinity/components/controls';
 import {
   AppLockService,
   type AppLockStatus,
@@ -17,8 +20,10 @@ import {
 } from '@trinity/data-access/notifications';
 import {
   CONVERSATION_ATTENTION,
+  SEARCH_MEMORY_LOCKED,
   type ConversationAttention,
 } from '@trinity/data-access/timeline';
+import { HostCapabilitiesService } from '@trinity/runtime/host';
 import {
   EMPTY,
   catchError,
@@ -26,6 +31,7 @@ import {
   defer,
   firstValueFrom,
   ignoreElements,
+  switchMap,
   timeout,
 } from 'rxjs';
 
@@ -59,6 +65,13 @@ export function appLockProviders(): EnvironmentProviders {
     provideAppInitializer(() => {
       const appLock = inject(AppLockService);
       const appearance = inject(AppearanceEffects);
+      // Hydration can read presence support during a failed negotiation, as unreadable.
+      inject(HostCapabilitiesService)
+        .recovered.pipe(
+          switchMap(() => appLock.refreshSupport()),
+          takeUntilDestroyed(inject(DestroyRef)),
+        )
+        .subscribe();
       return firstValueFrom(
         concat(
           appLock.hydrate().pipe(ignoreElements()),
@@ -82,6 +95,16 @@ export function appLockProviders(): EnvironmentProviders {
           attentive: computed(() => !appLockCovers(appLock.status())),
         };
       },
+    },
+    {
+      // A lock only covers the screen: the camera must not keep running beneath it.
+      provide: QR_SCANNER_SUSPENDED,
+      useFactory: () => inject(AppLockService).locked,
+    },
+    {
+      // Searched message text goes when the app locks.
+      provide: SEARCH_MEMORY_LOCKED,
+      useFactory: () => inject(AppLockService).locked,
     },
     {
       // Always hide until App lock's settings are known (see effectiveNotificationText).

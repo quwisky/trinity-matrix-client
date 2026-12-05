@@ -30,11 +30,13 @@ import {
   projectFromClient,
 } from '@trinity/data-access/matrix-client';
 import {
+  initialOf,
   roomEncryptionInitialState,
   visibilityOptions,
 } from '@trinity/util/matrix';
 import { isJoinedSpace, spaceChildIdsOf } from './room-projection';
 import { compareOrder } from './space-child-order';
+import { openCallsToMembers } from './direct-rooms';
 import {
   ROOM_LIBRARY_GOVERNANCE_POLICY,
   assertRoomLibraryGovernance,
@@ -137,7 +139,9 @@ export class SpacesService {
   private readonly matrix = inject(MatrixClientService);
   private readonly governance = inject(ROOM_LIBRARY_GOVERNANCE_POLICY);
 
-  private readonly _spaces = signal<SpaceSummary[]>([]);
+  private readonly _spaces = signal<SpaceSummary[]>([], {
+    equal: sameSpaces,
+  });
   /** The user's joined spaces, sorted by name; live as the client syncs. */
   readonly spaces = this._spaces.asReadonly();
 
@@ -410,6 +414,7 @@ export class SpacesService {
           initial_state: [roomEncryptionInitialState()],
         }),
       ).pipe(
+        tap((res) => openCallsToMembers(client, res.room_id)),
         switchMap((res) => {
           const childId = res.room_id;
           return from(
@@ -669,6 +674,30 @@ export class SpacesService {
   }
 }
 
+/**
+ * Whether two space lists carry the same summaries, so a sync that changed no space does
+ * not republish the list. `initial` derives from `name`, so it needs no comparison.
+ */
+export function sameSpaces(
+  a: readonly SpaceSummary[],
+  b: readonly SpaceSummary[],
+): boolean {
+  return (
+    a.length === b.length &&
+    a.every((x, i) => {
+      const y = b[i];
+      return (
+        x.id === y.id &&
+        x.accountId === y.accountId &&
+        x.name === y.name &&
+        x.avatarMxc === y.avatarMxc &&
+        x.childRoomIds.length === y.childRoomIds.length &&
+        x.childRoomIds.every((id, j) => id === y.childRoomIds[j])
+      );
+    })
+  );
+}
+
 /** One Account's leave of one space, as a single set key. */
 function leavingKey(accountId: string, spaceId: string): string {
   return JSON.stringify([accountId, spaceId]);
@@ -678,7 +707,10 @@ function leavingKey(accountId: string, spaceId: string): string {
  * Whether two id sets hold the same ids, so a sync that changed no membership does not
  * re-derive the hierarchy projection and everything downstream of it.
  */
-function sameIds(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
+export function sameIds(
+  a: ReadonlySet<string>,
+  b: ReadonlySet<string>,
+): boolean {
   if (a.size !== b.size) {
     return false;
   }
@@ -688,12 +720,6 @@ function sameIds(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
     }
   }
   return true;
-}
-
-/** First visible character (sans leading `#`/`@`/`!`), uppercased, for fallbacks. */
-function initialOf(name: string): string {
-  const stripped = name.replace(/^[#@!]+/, '').trim();
-  return (stripped[0] ?? '?').toUpperCase();
 }
 
 /**

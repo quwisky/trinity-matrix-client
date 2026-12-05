@@ -13,9 +13,17 @@ import {
 import { NgTemplateOutlet } from '@angular/common';
 import { FormField, disabled, form } from '@angular/forms/signals';
 import { ActivatedRoute, Router } from '@angular/router';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Observable, finalize, firstValueFrom, take } from 'rxjs';
-import { TrustService } from '@trinity/data-access/trust';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import {
+  Observable,
+  Subject,
+  filter,
+  finalize,
+  firstValueFrom,
+  merge,
+  take,
+} from 'rxjs';
+import { TrustOperationError, TrustService } from '@trinity/data-access/trust';
 import { ExternalBrowserService } from '@trinity/platform-native';
 import { resolveInternalReturnTo, runWithBusy } from '@trinity/util/ui';
 import {
@@ -25,7 +33,10 @@ import {
 import { TrnButton } from '@trinity/components/controls';
 import { TrnInput } from '@trinity/components/controls';
 import { TrnFieldImports } from '@trinity/components/controls';
-import { TrnSpinnerComponent } from '@trinity/components/generic-content';
+import {
+  TrnFieldLockComponent,
+  TrnSpinnerComponent,
+} from '@trinity/components/generic-content';
 import {
   TrnAlertService,
   TrnDialogRef,
@@ -43,6 +54,17 @@ import {
   resetPasswordPrompt,
 } from './recovery-reset';
 
+const BUSY_REASON = 'Wait for this step to finish';
+
+const SWITCHED_ACCOUNT = 'you switched account while this was open.';
+
+/**
+ * A verified device is refused the keys: the service's advice to verify this device is
+ * already done, and would leave the reset as the only way on it names.
+ */
+const NO_KEYS_IN_RECOVERY =
+  'This account’s recovery can’t give this device the keys it is missing. Verify people from the device where you set up encryption, or finish setting up recovery there.';
+
 /**
  * New-device unlock. The account already has secret storage; the user enters their
  * recovery key to trust this device ({@link TrustService.recoverWithKey} imports the
@@ -58,6 +80,7 @@ import {
   templateUrl: 'encryption-unlock.page.html',
   styleUrls: ['encryption-unlock.page.scss'],
   imports: [
+    TrnFieldLockComponent,
     TrnCardImports,
     FormField,
     NgTemplateOutlet,
@@ -73,9 +96,23 @@ import {
 export class EncryptionUnlockPage {
   private readonly crypto = inject(TrustService);
   private readonly alert = inject(TrnAlertService);
+  private readonly route = inject(ActivatedRoute);
+  /** The Account on screen when this screen was built, unless its opener named one. */
+  private readonly builtFor =
+    this.route.snapshot.queryParamMap.get('account') ||
+    this.crypto.activeAccountId();
+  private readonly switchedAccount$ = toObservable(
+    this.crypto.activeAccountId,
+  ).pipe(filter((active) => active !== this.accountId()));
+  private readonly left$ = new Subject<void>();
+  /**
+   * Closes a prompt opened from here. On a phone this screen is a routed page: a switch
+   * navigates away and destroys it before the Account changes, which would otherwise leave
+   * its prompt open over the other Account's room.
+   */
+  private readonly gone$ = merge(this.switchedAccount$, this.left$);
   private readonly externalBrowser = inject(ExternalBrowserService);
   private readonly router = inject(Router);
-  private readonly route = inject(ActivatedRoute);
   // Present only when opened as a dialog (desktop); null on the routed page.
   private readonly dialogRef = inject<TrnDialogRef<void>>(TrnDialogRef, {
     optional: true,
@@ -90,7 +127,7 @@ export class EncryptionUnlockPage {
   // Disabled belongs to the schema: Signal Forms owns it and rejects a [disabled] binding
   // at compile time (NG8022). Declared after `busy`, which the schema reads.
   readonly unlockForm = form(this.keyModel, (path) => {
-    disabled(path.recoveryKey, { when: () => this.busy() });
+    disabled(path.recoveryKey, { when: () => this.busy() && BUSY_REASON });
   });
   readonly hasKey = computed(
     () => this.keyModel().recoveryKey.trim().length > 0,
@@ -141,13 +178,22 @@ export class EncryptionUnlockPage {
       resetting && previous ? previous.value : live,
   }).asReadonly();
 
+  /**
+   * This device arrived already verified, so the key only fetches the keys a device
+   * verified by another one never received. Read once: a successful unlock verifies the
+   * device, and the copy must not change under the person as it does.
+   */
+  protected readonly alreadyVerified =
+    this.crypto.thisDeviceVerified() === true;
+
   readonly title = computed(() => {
     if (this.newRecoveryKey()) {
       return 'Identity reset';
     }
-    return this.identityWithoutRecovery()
-      ? 'Reset your identity'
-      : 'Verify this device';
+    if (this.identityWithoutRecovery()) {
+      return 'Reset your identity';
+    }
+    return this.alreadyVerified ? 'Enter recovery key' : 'Verify this device';
   });
 
   /**
@@ -166,7 +212,33 @@ export class EncryptionUnlockPage {
    */
   readonly offerReset = input(false);
 
+  /**
+   * The Account on screen where the user asked for this screen: an input in the modal,
+   * `?account=` on the routed page. The screen is built later than the press (the dialog's
+   * code is loaded first), when another Account may already be on screen.
+   */
+  readonly requestedAccountId = input<string | null>(null);
+
+  /**
+   * The Account this screen was opened for. The screen outlives an Account switch (a
+   * notification click, a deep link), and nothing it does may reach the Account that
+   * replaced this one. Shown next to a new recovery key, which can outlive the switch too.
+   */
+  readonly accountId = computed(
+    () => this.requestedAccountId() ?? this.builtFor,
+  );
+
   constructor() {
+    this.destroyRef.onDestroy(() => this.left$.next());
+    this.switchedAccount$.pipe(takeUntilDestroyed()).subscribe(() => {
+      // The key was typed for the Account that left the screen.
+      this.clearKey();
+      // A reset in flight and a key shown once both outlive the switch: closing would
+      // throw them away. Only the dialog closes; a routed page is replaced by navigation.
+      if (this.asModal() && !this.closeWouldDiscard()) {
+        this.leave();
+      }
+    });
     // After the view exists, so the confirm dialog has something to sit over. This only
     // opens the gate; the user still has to type the confirmation word.
     afterNextRender(() => {
@@ -185,6 +257,11 @@ export class EncryptionUnlockPage {
     if (!key) {
       return;
     }
+    if (!this.requestedAccount()) {
+      this.clearKey();
+      this.error.set(`Nothing was unlocked: ${SWITCHED_ACCOUNT}`);
+      return;
+    }
     this.withBusy(this.crypto.recoverWithKey(key)).subscribe(() => {
       this.clearKey();
       this.leave();
@@ -199,7 +276,12 @@ export class EncryptionUnlockPage {
    * backup, and a mis-tap must not reach it.
    */
   resetRecovery(): void {
-    confirmResetIntent(this.alert)
+    const asked = this.requestedAccount();
+    if (!asked) {
+      this.error.set(`Nothing was reset: ${SWITCHED_ACCOUNT}`);
+      return;
+    }
+    confirmResetIntent(this.alert, asked, this.gone$)
       .pipe(take(1), takeUntilDestroyed(this.destroyRef))
       .subscribe((intent) => {
         if (intent === 'cancelled') {
@@ -209,18 +291,29 @@ export class EncryptionUnlockPage {
           this.error.set(RESET_MISTYPED_MESSAGE);
           return;
         }
-        this.beginRecoveryReset();
+        const accountId = this.requestedAccount();
+        if (!accountId) {
+          this.error.set(`Nothing was reset: ${SWITCHED_ACCOUNT}`);
+          return;
+        }
+        this.beginRecoveryReset(accountId);
       });
   }
 
-  private beginRecoveryReset(): void {
+  /** The Account this screen was opened for, or null once another one is on screen. */
+  private requestedAccount(): string | null {
+    const accountId = this.accountId();
+    return accountId === this.crypto.activeAccountId() ? accountId : null;
+  }
+
+  private beginRecoveryReset(accountId: string): void {
     // Not runWithBusy: it turns a failure into EMPTY, but this path must inspect WHY it
     // failed.
     this.busy.set(true);
     this.resetting.set(true);
     this.error.set(null);
     this.crypto
-      .resetRecovery(resetPasswordPrompt(this.alert))
+      .resetRecovery(accountId, resetPasswordPrompt(this.alert, this.gone$))
       .pipe(
         takeUntilDestroyed(this.destroyRef),
         finalize(() => {
@@ -233,17 +326,22 @@ export class EncryptionUnlockPage {
           this.clearKey();
           this.newRecoveryKey.set(key);
         },
-        error: (err: unknown) => void this.onResetFailed(err),
+        error: (err: unknown) => void this.onResetFailed(err, accountId),
       });
   }
 
   /** Say what went wrong, and open the provider's page when that is the answer. */
-  private async onResetFailed(err: unknown): Promise<void> {
+  private async onResetFailed(err: unknown, accountId: string): Promise<void> {
     const failure = await describeResetFailure(err, () =>
-      firstValueFrom(this.crypto.providerResetLink()),
+      firstValueFrom(this.crypto.providerResetLink(accountId)),
     );
     if (!failure) {
       return;
+    }
+    if (err instanceof TrustOperationError && err.recoveryKey) {
+      // The reset failed after minting this key; the account may already use it.
+      this.clearKey();
+      this.newRecoveryKey.set(err.recoveryKey);
     }
     // Order matters: providerResetUrl is linked to error and clears when it changes.
     this.error.set(failure.message);
@@ -322,10 +420,19 @@ export class EncryptionUnlockPage {
   }
 
   private withBusy<T>(source: Observable<T>): Observable<T> {
-    return runWithBusy(source, {
-      busy: this.busy,
-      error: this.error,
-      destroyRef: this.destroyRef,
-    });
+    return runWithBusy(
+      source,
+      { busy: this.busy, error: this.error, destroyRef: this.destroyRef },
+      {
+        formatError: (error) =>
+          this.alreadyVerified &&
+          error instanceof TrustOperationError &&
+          error.kind === 'recovery-not-configured'
+            ? NO_KEYS_IN_RECOVERY
+            : error instanceof Error
+              ? error.message
+              : String(error),
+      },
+    );
   }
 }

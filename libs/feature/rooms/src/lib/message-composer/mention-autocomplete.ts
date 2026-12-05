@@ -1,5 +1,5 @@
 import { computed, signal, type Signal } from '@angular/core';
-import { type Mention } from '@trinity/util/matrix';
+import { placeMentions, type Mention } from '@trinity/util/matrix';
 import { type CaretReplacement } from './caret-replacement';
 
 /** A room member offered by the @-mention autocomplete. */
@@ -31,6 +31,15 @@ export class MentionAutocomplete {
   /** The `@mention` query under the caret, or null when the menu is closed. */
   readonly query = signal<string | null>(null);
 
+  /** The member list with names lowercased once per list, not per keystroke. */
+  private readonly lowered = computed(() =>
+    this.members().map((member) => ({
+      member,
+      name: member.roomDisplayName.toLowerCase(),
+      id: member.userId.toLowerCase(),
+    })),
+  );
+
   /** Members matching the current query (prefix matches first), capped for the menu. */
   readonly matches = computed<MentionMember[]>(() => {
     const q = this.query();
@@ -38,18 +47,17 @@ export class MentionAutocomplete {
       return [];
     }
     const query = q.toLowerCase();
-    return this.members()
-      .filter(
-        (m) =>
-          m.roomDisplayName.toLowerCase().includes(query) ||
-          m.userId.toLowerCase().includes(query),
-      )
-      .sort(
-        (a, b) =>
-          Number(b.roomDisplayName.toLowerCase().startsWith(query)) -
-          Number(a.roomDisplayName.toLowerCase().startsWith(query)),
-      )
-      .slice(0, MENTION_SUGGESTION_LIMIT);
+    const prefix: MentionMember[] = [];
+    const rest: MentionMember[] = [];
+    for (const { member, name, id } of this.lowered()) {
+      if (name.includes(query) || id.includes(query)) {
+        (name.startsWith(query) ? prefix : rest).push(member);
+        if (prefix.length === MENTION_SUGGESTION_LIMIT) {
+          break;
+        }
+      }
+    }
+    return [...prefix, ...rest].slice(0, MENTION_SUGGESTION_LIMIT);
   });
 
   /** The mention menu shows only when a query yields at least one member. */
@@ -81,7 +89,11 @@ export class MentionAutocomplete {
     const trigger = MENTION_TRIGGER.exec(text.slice(0, caret));
     const display = `@${member.roomDisplayName}`;
     const start = trigger ? caret - trigger[1].length - 1 : caret; // drop "@query"
-    this.chosen.update((list) => [...list, { userId: member.userId, display }]);
+    // The newest pick owns its text: an earlier, deleted pick with the same name must not ride along.
+    this.chosen.update((list) => [
+      ...list.filter((mention) => mention.display !== display),
+      { userId: member.userId, display },
+    ]);
     return { start, end: caret, insert: `${display} ` };
   }
 
@@ -98,10 +110,13 @@ export class MentionAutocomplete {
 
   /** Chosen mentions still present in the text (deleted ones dropped), deduped. */
   active(text: string): Mention[] {
+    const present = new Set(
+      placeMentions(text, this.chosen()).map(({ mention }) => mention),
+    );
     const seen = new Set<string>();
     const out: Mention[] = [];
     for (const mention of this.chosen()) {
-      if (text.includes(mention.display) && !seen.has(mention.userId)) {
+      if (present.has(mention) && !seen.has(mention.userId)) {
         seen.add(mention.userId);
         out.push(mention);
       }

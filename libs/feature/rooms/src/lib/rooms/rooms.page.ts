@@ -8,6 +8,7 @@ import {
   DestroyRef,
   computed,
   ElementRef,
+  type Signal,
   Injector,
   afterNextRender,
   effect,
@@ -18,7 +19,11 @@ import {
   viewChild,
 } from '@angular/core';
 import { Router } from '@angular/router';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import {
+  takeUntilDestroyed,
+  toObservable,
+  toSignal,
+} from '@angular/core/rxjs-interop';
 import {
   InboundRoomLinkService,
   roomTitle,
@@ -27,6 +32,12 @@ import {
   WorkspaceNavigationService,
 } from '@trinity/application/workspace';
 import { BELOW_MD_QUERY, mediaQuerySignal } from '@trinity/util/ui';
+import { CallService } from '@trinity/data-access/calls';
+import { TrnAlertService } from '@trinity/components/overlay';
+import { filter, of, switchMap, type Observable } from 'rxjs';
+import { CallStageDirective } from '../room-call/call-stage.directive';
+import { CallCardComponent } from '../call-card/call-card.component';
+import { RootThemeObserver } from '../message-presentation/root-theme';
 import { TrnButton } from '@trinity/components/controls';
 import { EmptyStateComponent } from '@trinity/components/generic-content';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
@@ -51,7 +62,6 @@ import { AddToMyEmojiService } from '../shared/add-to-my-emoji.service';
 import { ChannelSidebarComponent } from '../channel-sidebar/channel-sidebar.component';
 import { NotificationInboxComponent } from '../inbox/notification-inbox.component';
 import { SidebarUserPanelComponent } from '../channel-sidebar/sidebar-user-panel/sidebar-user-panel.component';
-import { AccountPickerService } from '../account-picker/account-picker.service';
 import { MemberListComponent } from '../member-list/member-list.component';
 import { ThreadsListComponent } from '../thread/threads-list.component';
 import { ThreadViewComponent } from '../thread/thread-view.component';
@@ -59,6 +69,7 @@ import { PinnedMessagesPanelComponent } from '../pinned/pinned-messages-panel.co
 import { MessageSearchComponent } from '../message-search/message-search.component';
 import { PaneHandleComponent } from './pane-handle.component';
 import { DrawerSwipeDirective } from './drawer-swipe.directive';
+import { provideRoomMessageListCommands } from '../message-list/message-list-commands';
 import { MessageListComponent } from '../message-list/message-list.component';
 import { EncryptionBannerComponent } from '../encryption-banner/encryption-banner.component';
 import { SignInAgainBannerComponent } from '../sign-in-again-banner/sign-in-again-banner.component';
@@ -92,14 +103,13 @@ import { ExpandedBodiesStore } from './expanded-bodies.store';
  * below md), the timeline, and a member list, wired to live synced rooms.
  */
 /**
- * The drawer widths at the `members` breakpoint, mirroring `rooms.page.scss`.
+ * The drawer width at the `members` breakpoint, mirroring `rooms.page.scss`.
  *
  * Duplicated rather than read from CSS because a gesture threshold has to exist before the
  * drawer does: the opening swipe is measured while there is nothing on screen to measure.
  * The stylesheet is the one that renders them, so these two must not drift from it.
  */
-const MEMBERS_DRAWER_PX = 240;
-const PANEL_DRAWER_PX = 480;
+const PANEL_DRAWER_PX = 360;
 
 @Component({
   selector: 'trn-rooms',
@@ -122,6 +132,7 @@ const PANEL_DRAWER_PX = 480;
     ShellShortcutsService,
     SessionActionsService,
     ExpandedBodiesStore,
+    provideRoomMessageListCommands(),
   ],
   templateUrl: 'rooms.page.html',
   styleUrls: ['rooms.page.scss'],
@@ -150,6 +161,8 @@ const PANEL_DRAWER_PX = 480;
     TombstoneBannerComponent,
     IdentityChangeBannerComponent,
     JoinRequestsBannerComponent,
+    CallStageDirective,
+    CallCardComponent,
   ],
   host: {
     // One delegating listener for every global shortcut, all resolved through
@@ -213,19 +226,11 @@ export class RoomsPage {
    * How wide the drawer actually is at the drawer breakpoint, for the swipe's threshold.
    *
    * NOT `layout.rightPanelWidth()`: that is the width the pane handle drags on a DESKTOP, and
-   * `rooms.page.scss` ignores it below the `members` breakpoint. Using it would measure the
-   * 240px roster against the desktop width, so the 40% commit distance would be wrong, and
-   * unreachable once the panel was dragged wide, leaving only the flick.
-   *
-   * A method rather than a computed: it reads `innerWidth`, which is not a signal, and a
-   * template call is re-evaluated each pass so a rotation is picked up.
+   * `rooms.page.scss` ignores it below the `members` breakpoint. Using it would make the 40%
+   * commit distance unreachable once the panel was dragged wide, leaving only the flick.
+   * Below md an open panel is a page with no close drag, so this is the md+ drawer.
    */
   protected drawerWidth(): number {
-    const panel = this.roomSurfaces.renderedSurface();
-    if (!panel || panel.kind === 'members') {
-      return MEMBERS_DRAWER_PX;
-    }
-    // Below md an open panel is a page with no close drag, so this is the md+ drawer.
     return PANEL_DRAWER_PX;
   }
 
@@ -250,7 +255,6 @@ export class RoomsPage {
   readonly flags = inject(FeatureFlagsService);
   private readonly matrix = inject(MatrixClientService);
   private readonly sessionLock = inject(SessionLockService);
-  private readonly accountPicker = inject(AccountPickerService);
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
   private readonly inboundRoomLink = inject(InboundRoomLinkService);
@@ -371,19 +375,15 @@ export class RoomsPage {
   protected readonly titleBar = inject(TitleBarState);
   private readonly presence = inject(IdentityPresenceService);
   private readonly reporting = inject(ContentReportingService);
+  private readonly alert = inject(TrnAlertService);
+  private readonly rootTheme = inject(RootThemeObserver);
+  private readonly destroyRef = inject(DestroyRef);
+  protected readonly calls = inject(CallService);
   /** The active account's own presence for the user-panel avatar; null while unknown. */
   protected readonly ownPresence = computed(() => {
     const userId = this.vm.activeAccountId();
     return userId ? this.presence.presenceFor(userId)() : null;
   });
-
-  /** Phones use a dialog because the narrow navigation has no room for the desktop submenu. */
-  protected onOpenAccountPicker(): void {
-    this.accountPicker.open({
-      accounts: this.vm.accounts(),
-      activeUserId: this.vm.activeAccountId(),
-    });
-  }
 
   readonly imagePacks = computed(() => {
     const roomId = this.store.activeRoomId();
@@ -436,10 +436,83 @@ export class RoomsPage {
     () => this.roomSurfaces.renderedSurface()?.kind ?? null,
   );
 
+  /**
+   * This room's call is running here, or a compatible call is saying how it ended; an ending or
+   * failed one is not.
+   */
+  private readonly callLiveInOpenRoom = computed(() => {
+    const call = this.calls.activeCall();
+    return (
+      call?.roomId === this.store.activeRoomId() &&
+      (call.state === 'loading' ||
+        call.state === 'joined' ||
+        (call.kind === 'legacy' && call.state === 'ended'))
+    );
+  });
+
+  /**
+   * The call fills the conversation area only in its own room, while it runs, and not while a
+   * panel page is on screen below md, sliding off included: the host's fixed frame would sit on
+   * that page, and hiding `.chat-body` mid-slide would cancel the slide's `animationend`.
+   */
+  protected readonly callExpanded = computed(
+    () =>
+      this.callLiveInOpenRoom() &&
+      !(this.mobileMasterDetail() && this.shownSurface()),
+  );
+  protected readonly inActiveCall = computed(
+    () =>
+      this.callLiveInOpenRoom() && this.calls.activeCall()?.state !== 'ended',
+  );
+
+  /** The docked card, wherever the room list is on screen and the call is not on its stage. */
+  protected readonly callCardShown = computed(() => {
+    const state = this.calls.activeCall()?.state;
+    if (state !== 'loading' && state !== 'joined' && state !== 'failed')
+      return false;
+    // Below md the list and the room are separate pages: the stage is off screen on the list.
+    return this.mobileMasterDetail()
+      ? this.store.pane() !== 'conversation'
+      : !this.callExpanded();
+  });
+  protected readonly callCardHeight = signal(0);
+
+  /** Ids only, so a summary refreshed by unread or typing does not restart the watches. */
+  private readonly openRoomCall = computed(
+    () => {
+      const room = this.vm.activeRoom();
+      return room ? { accountId: room.accountId, roomId: room.id } : null;
+    },
+    {
+      equal: (a, b) => a?.accountId === b?.accountId && a?.roomId === b?.roomId,
+    },
+  );
+  private watchCall<T>(
+    watch: (accountId: string, roomId: string) => Observable<T>,
+    none: T,
+  ): Signal<T> {
+    return toSignal(
+      toObservable(this.openRoomCall).pipe(
+        switchMap((r) => (r ? watch(r.accountId, r.roomId) : of(none))),
+      ),
+      { initialValue: none },
+    );
+  }
+  protected readonly callParticipants = this.watchCall(
+    (a, r) => this.calls.participants(a, r),
+    0,
+  );
+  protected readonly callAvailable = this.watchCall(
+    (a, r) => this.calls.callAvailable(a, r),
+    true,
+  );
+
   protected onHeaderAction(action: RoomHeaderAction): void {
     switch (action.type) {
       case 'back':
         return this.backToList();
+      case 'call':
+        return this.startCall(action.video, action.legacy);
       case 'threads':
         return this.messageActions.openThreadsList();
       case 'pinned':
@@ -459,6 +532,44 @@ export class RoomsPage {
       case 'system-status':
         return this.systemStatus.show();
     }
+  }
+
+  /** One call at a time: a call elsewhere is left only once the user agrees. */
+  private startCall(video: boolean, legacy?: true): void {
+    const room = this.vm.activeRoom();
+    if (!room) return;
+    const active = this.calls.activeCall();
+    const running =
+      active &&
+      active.state !== 'failed' &&
+      active.state !== 'ending' &&
+      active.state !== 'ended'
+        ? active
+        : null;
+    // Already in this room's call: the frame is expanded here.
+    if (running?.roomId === room.id) return;
+    const start = () =>
+      legacy
+        ? this.calls.startLegacy(room.id, { video, roomName: room.name })
+        : this.calls.start(room.id, {
+            video,
+            dm: !!room.directUserId,
+            roomName: room.name,
+            theme: this.rootTheme.key().startsWith('dark') ? 'dark' : 'light',
+          });
+    if (!running) return start();
+    const callRoom =
+      this.nav.knownRooms().find((known) => known.id === running.roomId)
+        ?.name ?? 'another room';
+    this.alert
+      .confirm$({
+        header: `Leave the call in ${callRoom}?`,
+        confirmText: 'Leave',
+        cancelText: 'Cancel',
+        variant: 'danger',
+      })
+      .pipe(filter(Boolean), takeUntilDestroyed(this.destroyRef))
+      .subscribe(start);
   }
 
   constructor() {

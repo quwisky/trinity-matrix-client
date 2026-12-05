@@ -15,12 +15,15 @@ const COMMONJS_ALLOWLIST = [
   'another-json',
   'content-type',
   'events',
+  'libheif-js/libheif-wasm/libheif.js',
   'loglevel',
   'matrix-events-sdk',
   'matrix-widget-api',
-  'sdp-transform',
   'unhomoglyph',
 ];
+
+// Other checkouts of this repository, at whatever commit they happen to be on.
+const inWorktree = (file) => /^\.claude[\\/]worktrees[\\/]/.test(file);
 
 describe('validation warning policy', () => {
   it('routes every declared Nx command through the color-normalizing entrypoint', () => {
@@ -34,7 +37,7 @@ describe('validation warning policy', () => {
     expect(code('scripts/nx.mjs')).toContain('delete env.NO_COLOR');
 
     const projects = globSync('**/project.json', { cwd: workspaceRoot }).filter(
-      (project) => !project.includes('node_modules'),
+      (project) => !project.includes('node_modules') && !inWorktree(project),
     );
     expect(projects.length).toBeGreaterThan(0);
     expect(
@@ -53,7 +56,9 @@ describe('validation warning policy', () => {
       'docs/**/*.md',
       'e2e/**/*.md',
       'libs/**/*.md',
-    ].flatMap((pattern) => globSync(pattern, { cwd: workspaceRoot }));
+    ]
+      .flatMap((pattern) => globSync(pattern, { cwd: workspaceRoot }))
+      .filter((file) => !inWorktree(file));
     expect(documentation.length).toBeGreaterThan(0);
     expect(
       documentation.filter((file) => markdown(file).includes('pnpm exec nx')),
@@ -101,6 +106,11 @@ describe('validation warning policy', () => {
     expect(build.options.allowedCommonJsDependencies).toEqual(
       COMMONJS_ALLOWLIST,
     );
+    expect(build.options.externalDependencies).toEqual([
+      'fs',
+      'path',
+      'crypto',
+    ]);
     expect(build.configurations.production.budgets).toEqual(
       expect.arrayContaining([
         {

@@ -5,9 +5,19 @@ import {
   type WritableSignal,
 } from '@angular/core';
 
+/** One string per Account and Room (or thread): the same room under two accounts differs. */
+export function conversationOf(
+  accountId: string | null,
+  roomId: string | null,
+): string {
+  return `${accountId ?? ''}\u0000${roomId ?? ''}`;
+}
+
 /** What the drafts need from the composer around them. */
 export interface ComposerDraftsPorts {
   readonly roomId: Signal<string | null>;
+  /** The same room under another account is another conversation. */
+  readonly accountId: Signal<string | null>;
   readonly editing: Signal<boolean>;
   readonly editTargetId: Signal<string | null>;
   /** The body to prefill when an edit starts. */
@@ -49,18 +59,32 @@ export class ComposerDrafts {
   private wasEditing = false;
   private wasEditTargetId: string | null = null;
   private wasRoomId: string | null | undefined = undefined;
+  private wasConversation: string | undefined = undefined;
+  private reported: string | null = null;
 
   constructor(private readonly ports: ComposerDraftsPorts) {
-    const { roomId, editing, editTargetId, draft, composeDraft, text, store } =
-      ports;
+    const {
+      roomId,
+      accountId,
+      editing,
+      editTargetId,
+      draft,
+      composeDraft,
+      text,
+      store,
+    } = ports;
 
-    // On a room/thread change, drop what belonged to the old room and swap drafts. The composer
-    // instance is reused across rooms, so otherwise a half-typed message leaks into the next one.
+    // On a room, thread or account change, drop what belonged to the old one and swap drafts.
+    // The composer instance is reused across rooms, so otherwise a half-typed message leaks into
+    // the next one.
     effect(() => {
       const id = roomId();
-      if (id !== this.wasRoomId) {
+      const conversation = conversationOf(accountId(), id);
+      if (conversation !== this.wasConversation) {
         const prev = this.wasRoomId;
         this.wasRoomId = id;
+        this.wasConversation = conversation;
+        this.reported = null;
         untracked(() => {
           ports.leaveRoom(prev);
           // Drafts only apply to compose mode; in edit mode `text` is the edit body.
@@ -91,7 +115,9 @@ export class ComposerDrafts {
         isEditing &&
         (!this.wasEditing || targetId !== this.wasEditTargetId)
       ) {
-        text.set(untracked(() => draft()));
+        // A managed edit draft starts as the message's body and keeps what was typed since,
+        // so returning to a room mid-edit must not start over from the body.
+        text.set(untracked(() => composeDraft() ?? draft()));
         // The text is replaced wholesale, so an open preview would show stale content, and the
         // focus() below cannot land on a hidden textarea, leaving edit mode unresponsive.
         ports.leavePreview();
@@ -121,7 +147,7 @@ export class ComposerDrafts {
           if (composeDraft() === null && !editing()) {
             store.set(id, value);
           } else if (composeDraft() !== null) {
-            ports.emitDraft(value);
+            this.report(value);
           }
         }
       });
@@ -141,5 +167,26 @@ export class ComposerDrafts {
         }
       });
     });
+  }
+
+  /**
+   * Report the typed text to the Conversation now. A send can take the draft in the same task
+   * as the last keystroke; reported later, that keystroke would put the sent text back.
+   */
+  reportNow(): void {
+    const id = this.ports.roomId();
+    if (
+      this.ports.composeDraft() !== null &&
+      id != null &&
+      conversationOf(this.ports.accountId(), id) === this.wasConversation
+    ) {
+      this.report(this.ports.text());
+    }
+  }
+
+  private report(value: string): void {
+    if (value === this.reported) return;
+    this.reported = value;
+    this.ports.emitDraft(value);
   }
 }

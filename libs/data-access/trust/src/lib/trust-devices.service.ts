@@ -1,10 +1,12 @@
 import { Injectable, inject, signal } from '@angular/core';
+import { Method } from 'matrix-js-sdk';
 import { CryptoEvent } from 'matrix-js-sdk/lib/crypto-api';
 import { Observable, defer, from, map, tap } from 'rxjs';
 import {
   TrustCryptoPort,
   type TrustMatrixClient,
 } from '@trinity/data-access/matrix-client';
+import { DEHYDRATED_DEVICE_PREFIX, withTimeout } from './recovery-reset';
 import {
   TrustOperationError,
   recoverTrustOperation,
@@ -58,6 +60,8 @@ export class TrustDevicesService {
   private loadGen = 0;
   /** Increments per key-cache read, so a slow read cannot overwrite a newer one. */
   private shareGen = 0;
+  /** The newest key-cache read, which owns {@link canShareSecrets}. */
+  private shareRead: Promise<boolean> = Promise.resolve(false);
 
   private readonly onTrustChanged = (): void => {
     if (this.cryptoPort.isAvailable()) {
@@ -134,7 +138,11 @@ export class TrustDevicesService {
     const currentId = client.getDeviceId();
     const crypto = client.getCrypto();
     void this.readCanShareSecrets(client);
-    const { devices } = await client.getDevices();
+    const [{ devices: listed }, hidden] = await Promise.all([
+      client.getDevices(),
+      dehydratedDeviceId(client),
+    ]);
+    const devices = listed.filter((d) => d.device_id !== hidden);
 
     const result = await Promise.all(
       devices.map(async (d): Promise<DeviceInfo> => {
@@ -151,7 +159,8 @@ export class TrustDevicesService {
           lastSeenTs: d.last_seen_ts ?? null,
           lastSeenIp: d.last_seen_ip ?? null,
           isCurrent: d.device_id === currentId,
-          isVerified: status?.isVerified() ?? false,
+          // Not isVerified(): an emoji check's local trust outlives the owner's identity.
+          isVerified: status?.crossSigningVerified ?? false,
         };
       }),
     );
@@ -163,13 +172,41 @@ export class TrustDevicesService {
     });
     // Drop a stale result if a newer load — or a mutation (rename/remove) — has
     // happened since this one began, so a slow reload can't resurrect a device.
-    if (gen === this.loadGen) {
+    // Only a connected projection resets on an Account switch, so a detached read is
+    // answered without being kept.
+    if (
+      gen === this.loadGen &&
+      (projectedClient || this.projection.isConnected())
+    ) {
       this._devices.set(result);
     }
     return result;
   }
 
-  private async readCanShareSecrets(client: TrustMatrixClient): Promise<void> {
+  /** Re-read {@link canShareSecrets} now, after something changed this device's keys. */
+  refreshCanShareSecrets(): Observable<boolean> {
+    return defer(async () => {
+      let read = this.readCanShareSecrets(this.cryptoPort.active().client);
+      // A trust change during the read (the import itself fires one) starts a newer read;
+      // wait for the newest, whose answer is the one the signal holds.
+      for (;;) {
+        await read;
+        if (read === this.shareRead) {
+          return this._canShareSecrets();
+        }
+        read = this.shareRead;
+      }
+    });
+  }
+
+  private readCanShareSecrets(client: TrustMatrixClient): Promise<boolean> {
+    this.shareRead = this.readCanShareSecretsNow(client);
+    return this.shareRead;
+  }
+
+  private async readCanShareSecretsNow(
+    client: TrustMatrixClient,
+  ): Promise<boolean> {
     const gen = ++this.shareGen;
     let canShare = false;
     try {
@@ -184,9 +221,11 @@ export class TrustDevicesService {
     } catch {
       // An unreadable key cache offers nothing to share.
     }
-    if (gen === this.shareGen) {
-      this._canShareSecrets.set(canShare);
+    if (gen !== this.shareGen) {
+      return false; // superseded: a newer read or an account switch owns the answer
     }
+    this._canShareSecrets.set(canShare);
+    return canShare;
   }
 
   /**
@@ -212,38 +251,53 @@ export class TrustDevicesService {
     });
   }
 
-  /** Rename a device's public display name. */
-  rename(deviceId: string, name: string): Observable<void> {
+  /** Rename a device of `accountId`, the Account its row was listed under. */
+  rename(accountId: string, deviceId: string, name: string): Observable<void> {
     const trimmed = name.trim();
     return defer(() =>
       from(
-        this.cryptoPort.active().client.setDeviceDetails(deviceId, {
-          display_name: trimmed,
-        }),
+        this.pinned(
+          accountId,
+          'rename-device',
+          'Device not renamed',
+        ).setDeviceDetails(deviceId, { display_name: trimmed }),
       ),
     ).pipe(
-      tap(() => this.patch(deviceId, { displayName: trimmed || deviceId })),
+      tap(() => {
+        if (this.shows(accountId)) {
+          this.patch(deviceId, { displayName: trimmed || deviceId });
+        }
+      }),
       map(() => void 0),
       recoverTrustOperation('rename-device'),
     );
   }
 
   /**
-   * Delete (sign out) a device, driving the password UIA when the homeserver
+   * Delete (sign out) a device of `accountId`, driving the password UIA when the homeserver
    * requires it — `promptPassword` is asked for the account password and may be
    * re-asked on a wrong password. A cancelled prompt aborts.
    */
-  delete(deviceId: string, promptPassword: PasswordPrompt): Observable<void> {
-    return defer(() => from(this.deleteWithUia(deviceId, promptPassword))).pipe(
-      recoverTrustOperation('delete-device'),
-    );
+  delete(
+    accountId: string,
+    deviceId: string,
+    promptPassword: PasswordPrompt,
+  ): Observable<void> {
+    return defer(() =>
+      from(this.deleteWithUia(accountId, deviceId, promptPassword)),
+    ).pipe(recoverTrustOperation('delete-device'));
   }
 
   private async deleteWithUia(
+    accountId: string,
     deviceId: string,
     promptPassword: PasswordPrompt,
   ): Promise<void> {
-    const client = this.cryptoPort.active().client;
+    const client = this.pinned(
+      accountId,
+      'delete-device',
+      'Device not signed out',
+    );
     // Deleting the active session is logout (it revokes this token), not device
     // management — refuse here so an exported caller can't self-revoke.
     if (deviceId === client.getDeviceId()) {
@@ -257,8 +311,15 @@ export class TrustDevicesService {
     try {
       await runPasswordUia(
         (auth) => client.deleteDevice(deviceId, auth ?? undefined),
-        promptPassword,
-        client.getUserId() ?? '',
+        async () => {
+          this.pinned(accountId, 'delete-device', 'Device not signed out');
+          const password = await promptPassword();
+          // The prompt can outlive a switch: a password typed over another Account's
+          // screen is dropped here, unsent.
+          this.pinned(accountId, 'delete-device', 'Device not signed out');
+          return password;
+        },
+        accountId,
       );
     } catch (err) {
       if (err instanceof UiaCancelledError) {
@@ -266,7 +327,35 @@ export class TrustDevicesService {
       }
       throw err;
     }
-    this.removeLocal(deviceId);
+    if (this.shows(accountId)) {
+      this.removeLocal(deviceId);
+    }
+  }
+
+  /** The list belongs to the active Account, so only its own changes may touch it. */
+  private shows(accountId: string): boolean {
+    return accountId === this.cryptoPort.activeAccountId();
+  }
+
+  /**
+   * The client of the Account an action was started for. Refused once another Account is
+   * active: a device id or a password must never reach an Account it was not meant for.
+   */
+  private pinned(
+    accountId: string,
+    operation: 'rename-device' | 'delete-device',
+    refusal: string,
+  ): TrustMatrixClient {
+    const client = this.cryptoPort.forAccount(accountId)?.client;
+    if (!client || !this.shows(accountId)) {
+      throw new TrustOperationError(
+        operation,
+        'stale-state',
+        'none',
+        `${refusal}: you switched account while this was open.`,
+      );
+    }
+    return client;
   }
 
   private removeLocal(deviceId: string): void {
@@ -281,5 +370,31 @@ export class TrustDevicesService {
         d.id === deviceId ? { ...d, ...partial } : d,
       ),
     );
+  }
+}
+
+/**
+ * The Account's dehydrated device, which Synapse lists among its sessions. Asked of the
+ * server, not the local device list, which learns of a new one only after a key query.
+ * Unlike other users' lists, which hide every device flagged dehydrated, this hides only
+ * the one device the server holds. Nothing is hidden when the server cannot say.
+ */
+async function dehydratedDeviceId(
+  client: TrustMatrixClient,
+): Promise<string | null> {
+  try {
+    const { device_id } = await withTimeout(
+      client.http.authedRequest<{ device_id: string }>(
+        Method.Get,
+        '/dehydrated_device',
+        undefined,
+        undefined,
+        { prefix: DEHYDRATED_DEVICE_PREFIX },
+      ),
+      3_000, // the list waits on this; a slow answer only means nothing is hidden
+    );
+    return device_id;
+  } catch {
+    return null; // none (M_NOT_FOUND), unsupported (M_UNRECOGNIZED) or unreachable
   }
 }

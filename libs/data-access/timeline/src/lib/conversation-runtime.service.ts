@@ -1,3 +1,4 @@
+import { roomVia } from '@trinity/util/matrix';
 import {
   DestroyRef,
   ErrorHandler,
@@ -5,10 +6,13 @@ import {
   InjectionToken,
   Signal,
   computed,
+  effect,
   inject,
   signal,
+  untracked,
 } from '@angular/core';
-import { EMPTY, Observable, defer, of } from 'rxjs';
+import { EMPTY, Observable, defer, of, tap } from 'rxjs';
+import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import {
   MediaPipeline,
   type MediaTransferEvent,
@@ -17,6 +21,7 @@ import {
 } from '@trinity/data-access/media';
 import {
   DraftStoreService,
+  holdsText,
   PrivacySettingsService,
 } from '@trinity/platform-native';
 import {
@@ -48,6 +53,7 @@ import {
   type ConversationTimelineController,
 } from './conversation-timeline-factory';
 import { conversationDraftKey } from './conversation-draft-key';
+import { appendDraft } from './draft-text';
 
 export { CONVERSATION_TEXT_SENDER } from './conversation-text-sender.service';
 export type {
@@ -125,6 +131,7 @@ export class ConversationRuntime {
     0,
     inject(CONVERSATION_RETENTION_LIMIT),
   );
+  private readonly matrix = inject(MatrixClientService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly errors = inject(ErrorHandler);
   private readonly entries = new Map<string, Map<string, ConversationEntry>>();
@@ -136,16 +143,43 @@ export class ConversationRuntime {
   private readonly retiredHandles = signal(0);
   private readonly lastAttachDurationMs = signal<number | null>(null);
   private focusOrder = 0;
+  /** What the message list last reported to {@link ConversationTimeline.setLiveView}. */
+  private listView: string | null = null;
   /** How many {@link trimFocusedWhileHidden} lifetimes are running. */
   private readonly hiddenWindows = signal(0);
 
   constructor() {
     this.destroyRef.onDestroy(() => this.retireAll());
+    effect(() => {
+      this.matrix.accountIds();
+      untracked(() => this.retireDetached());
+    });
+    // A room can open after its handle: a reload without a sync cache, a link before the first
+    // sync. Held messages show once it is there; restoring twice adds nothing.
+    effect(() => {
+      const handle = this.focusedHandle();
+      const kind = handle?.timeline.loadState().kind;
+      if (handle && (kind === 'ready' || kind === 'empty')) {
+        untracked(() => this.textSender.restore?.(handle.key));
+      }
+    });
   }
 
   readonly focused = this.focusedHandle.asReadonly();
   /** Whether {@link trimFocusedWhileHidden} is running: the window has been hidden a while. */
   readonly windowHidden = computed(() => this.hiddenWindows() > 0);
+  /**
+   * Why {@link trimHeld} may trim the focused room now, or null: the window is hidden, or
+   * the room's view has settled at the newest messages. Each reason trims differently, so
+   * a change between them is a change too.
+   */
+  readonly trimsFocused = computed<'hidden' | 'settled' | null>(() => {
+    if (this.windowHidden()) return 'hidden';
+    const handle = this.focusedHandle();
+    return handle && this.entry(handle.key)?.controller.liveSettled()
+      ? 'settled'
+      : null;
+  });
   readonly timeline = this.focusedTimeline();
   readonly search = this.focusedSearch();
   readonly compose = this.focusedCompose();
@@ -182,6 +216,11 @@ export class ConversationRuntime {
   });
 
   focus(key: ConversationKey): ConversationHandle {
+    const outlived = this.entry(key);
+    // Kept while the account has no client: a fresh open would throw.
+    if (outlived?.controller.clientStatus() === 'replaced') {
+      this.retireOutlived(outlived);
+    }
     const existing = this.entry(key);
     if (existing?.handle === this.focusedHandle()) {
       return existing.handle;
@@ -196,7 +235,10 @@ export class ConversationRuntime {
     entry.lastFocused = ++this.focusOrder;
     entry.state.set('focused');
     entry.controller.setVisible(true);
+    // The list reports only changes, and showing the same room again may change nothing.
+    entry.handle.timeline.setLiveView(this.listView);
     this.focusedHandle.set(entry.handle);
+    this.textSender.restore?.(entry.handle.key);
     return entry.handle;
   }
 
@@ -225,6 +267,41 @@ export class ConversationRuntime {
     }
   }
 
+  /**
+   * Add `text` to the Account-and-Room message draft: in the handle holding the room, if one
+   * does, else in the stored draft its next handle reads.
+   */
+  keepDraft(key: ConversationKey, text: string): void {
+    const entry = this.entry(key);
+    if (entry) {
+      entry.composeController.keepMessageDraft(text);
+      return;
+    }
+    this.storeDraft(
+      key,
+      appendDraft(this.drafts.get(conversationDraftKey(key)), text),
+    );
+  }
+
+  /**
+   * Every draft write goes through here: an open room outlives its Account's sign-out, and a
+   * send that fails afterwards must not put that Account's text back on disk. A
+   * soft-logged-out Account keeps its drafts for the sign-in that restores it.
+   */
+  private storeDraft(key: ConversationKey, draft: string): void {
+    if (
+      this.matrix.accountIds().includes(key.accountId) ||
+      this.matrix.softLoggedOut().includes(key.accountId)
+    ) {
+      this.drafts.set(conversationDraftKey(key), draft);
+    }
+  }
+
+  /** The focused or retained handle for the room, if one holds it. */
+  held(key: ConversationKey): ConversationHandle | null {
+    return this.entry(key)?.handle ?? null;
+  }
+
   /** Whether the Account has a focused or retained handle for the room. */
   holds(accountId: string, roomId: string): boolean {
     return this.entries.get(accountId)?.has(roomId) ?? false;
@@ -249,14 +326,14 @@ export class ConversationRuntime {
   }
 
   /**
-   * Trim a room a handle holds, if it may be trimmed now: only the focused room, only while
-   * the window is hidden. A retained room waits for its handle to retire. A failed trim
-   * throws and leaves the room as it was; the trimmer reports a room once.
+   * Trim a room a handle holds, if it may be trimmed now: only the focused room, and only
+   * while the window is hidden or, with no thread open, while its view has settled at the
+   * newest messages. A retained room waits for its handle to retire. A failed trim throws
+   * and leaves the room as it was; the trimmer reports a room once.
    */
   trimHeld(accountId: string, roomId: string): void {
     const handle = this.focusedHandle();
     if (
-      this.hiddenWindows() === 0 ||
       !handle ||
       handle.key.accountId !== accountId ||
       handle.key.roomId !== roomId
@@ -265,14 +342,19 @@ export class ConversationRuntime {
     }
     const entry = this.entry(handle.key);
     if (entry?.handle !== handle) return;
-    const intent = entry.composeController.compose.intent();
+    const hidden = this.hiddenWindows() > 0;
     // The thread panel reads its root from the Thread, so the root needs no more than the
     // receipt's protection.
     const root = entry.controller.threads.openThreadRootId();
-    entry.controller.trimWhileHidden({
-      kept: intent.kind === 'message' ? [] : [intent.eventId],
-      marked: root ? [root] : [],
-    });
+    if (!hidden && (!entry.controller.liveSettled() || root)) return;
+    const intent = entry.composeController.compose.intent();
+    entry.controller.trimFocused(
+      {
+        kept: intent.kind === 'message' ? [] : [intent.eventId],
+        marked: root ? [root] : [],
+      },
+      !hidden,
+    );
   }
 
   /**
@@ -309,6 +391,36 @@ export class ConversationRuntime {
     }
   }
 
+  /** Retire handles whose account signed out or has another client: they hold the old one. */
+  private retireDetached(): void {
+    for (const account of [...this.entries.values()]) {
+      for (const entry of [...account.values()]) {
+        const status = entry.controller.clientStatus();
+        const focused = entry.handle === this.focusedHandle();
+        // The room on screen stays until navigation when there is no client to reopen it on.
+        if (status === 'attached' || (focused && status === 'removed')) {
+          continue;
+        }
+        try {
+          if (focused) {
+            // Event ids hold across clients, so a reply or edit in progress carries over.
+            this.retire(entry);
+            this.focus(entry.handle.key);
+          } else {
+            this.retireOutlived(entry);
+          }
+        } catch (error: unknown) {
+          this.errors.handleError(error);
+        }
+      }
+    }
+  }
+
+  private retireOutlived(entry: ConversationEntry): void {
+    this.composeSnapshots.delete(conversationDraftKey(entry.handle.key));
+    this.retire(entry);
+  }
+
   private create(key: ConversationKey): ConversationEntry {
     const immutableKey = Object.freeze({ ...key });
     const draftKey = conversationDraftKey(immutableKey);
@@ -321,7 +433,17 @@ export class ConversationRuntime {
       state: state.asReadonly(),
       initialDraft: this.initialDraft(immutableKey, draftKey),
       initialSnapshot: this.composeSnapshots.get(draftKey),
-      persistDraft: (draft) => this.drafts.set(draftKey, draft),
+      persistDraft: (draft) => this.storeDraft(immutableKey, draft),
+      putBackRetired: (unsent) => {
+        const live = this.entry(immutableKey);
+        if (live) live.composeController.putBack(unsent);
+        else {
+          this.storeDraft(
+            immutableKey,
+            appendDraft(unsent, this.drafts.get(draftKey)),
+          );
+        }
+      },
       persistSnapshot: (snapshot) =>
         this.persistComposeSnapshot(draftKey, snapshot),
       setTyping: (typing) => controller.timeline.setTyping(typing, 'room'),
@@ -400,6 +522,38 @@ export class ConversationRuntime {
             ? this.messageAdapter.cancel({ key: immutableKey, messageId })
             : of(rejected('cancel', 'conversation-unavailable')),
         ),
+      toComposer: (messageId: string) =>
+        defer(() => {
+          if (state() !== 'focused') {
+            return of(rejected('cancel', 'conversation-unavailable'));
+          }
+          const echoPrefix = `~${immutableKey.roomId}:`;
+          const txnId = messageId.startsWith(echoPrefix)
+            ? messageId.slice(echoPrefix.length)
+            : null;
+          const held =
+            txnId && this.drafts.pendingMessages(draftKey).get(txnId);
+          if (!txnId || !held) {
+            return of(rejected('cancel', 'message-unavailable'));
+          }
+          // The box holds the edit's body, and the edit would take the reply this text was for.
+          if (composeController.compose.intent().kind === 'edit') {
+            return of(rejected('cancel', 'edit-in-progress'));
+          }
+          return this.messageAdapter
+            .cancel({ key: immutableKey, messageId })
+            .pipe(
+              tap((outcome) => {
+                if (outcome.kind !== 'applied') return;
+                this.drafts.releaseWaiting(draftKey, txnId);
+                if (!holdsText(composeController.compose.draft(), held.body)) {
+                  composeController.putBack(held.body);
+                }
+                // The reply the text was written for wins over one begun since.
+                if (held.replyTo) composeController.beginReply(held.replyTo);
+              }),
+            );
+        }),
       acknowledge: (messageId: string) =>
         defer(() =>
           state() === 'focused'
@@ -565,12 +719,16 @@ export class ConversationRuntime {
         ),
       loadEvent: (eventId) =>
         defer(() => focused()?.timeline.loadEvent(eventId) ?? of(false)),
-      setLiveView: (oldestShownId) =>
-        focused()?.timeline.setLiveView(oldestShownId),
+      setLiveView: (oldestShownId) => {
+        this.listView = oldestShownId;
+        focused()?.timeline.setLiveView(oldestShownId);
+      },
       setTyping: (typing, owner) =>
         focused()?.timeline.setTyping(typing, owner),
       rawEvent: (roomId, eventId) =>
         focused()?.timeline.rawEvent(roomId, eventId) ?? null,
+      roomVia: (roomId) =>
+        focused()?.timeline.roomVia(roomId) ?? roomVia(roomId),
       reactionDetails: (eventId) =>
         focused()?.timeline.reactionDetails(eventId) ?? [],
     };
@@ -585,16 +743,26 @@ export class ConversationRuntime {
       serverAvailable: false,
     } as const;
     const emptyServer = { hits: [], count: 0, nextBatch: null } as const;
+    const emptyOlder = {
+      state: 'idle',
+      reachedTs: null,
+      scanned: 0,
+      unreadable: 0,
+      hits: [],
+    } as const;
     return {
-      searchLoaded: (query) =>
-        focused()?.search.searchLoaded(query) ?? emptyLoaded,
-      searchServer: (term, nextBatch) =>
+      searchLoaded: (query, sender) =>
+        focused()?.search.searchLoaded(query, sender) ?? emptyLoaded,
+      searchServer: (term, nextBatch, filter) =>
         defer(
           () =>
-            focused()?.search.searchServer(term, nextBatch) ?? of(emptyServer),
+            focused()?.search.searchServer(term, nextBatch, filter) ??
+            of(emptyServer),
         ),
-      loadOlder: (count) =>
-        defer(() => focused()?.search.loadOlder(count) ?? of(0)),
+      searchOlder: (query, sender) =>
+        focused()?.search.searchOlder(query, sender) ?? emptyOlder,
+      startOlderSearch: () => focused()?.search.startOlderSearch(),
+      stopOlderSearch: () => focused()?.search.stopOlderSearch(),
     };
   }
 
@@ -613,6 +781,16 @@ export class ConversationRuntime {
         defer(
           () =>
             focused()?.compose.submit(mentions) ??
+            of({
+              kind: 'rejected' as const,
+              failure: 'conversation-unavailable' as const,
+              retryable: false,
+            }),
+        ),
+      sendMessage: (body, mentions) =>
+        defer(
+          () =>
+            focused()?.compose.sendMessage(body, mentions) ??
             of({
               kind: 'rejected' as const,
               failure: 'conversation-unavailable' as const,
@@ -708,6 +886,12 @@ export class ConversationRuntime {
         defer(
           () =>
             focused()?.messages.cancel(messageId) ?? of(unavailable('cancel')),
+        ),
+      toComposer: (messageId) =>
+        defer(
+          () =>
+            focused()?.messages.toComposer(messageId) ??
+            of(unavailable('cancel')),
         ),
       acknowledge: (messageId) =>
         defer(

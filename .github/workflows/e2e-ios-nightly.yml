@@ -34,9 +34,11 @@ env:
 jobs:
   ios:
     name: Mobile E2E (iOS)
-    runs-on: macos-26
+    runs-on: xcode-27
     # First session builds WebDriverAgent (~7 min); hang containment, not an expected duration.
-    timeout-minutes: 100
+    # The suite's own limit is 85 minutes plus a grace; the rest covers the setup and, when the
+    # cache has none, building the native crypto framework (about 13 minutes).
+    timeout-minutes: 115
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -92,6 +94,8 @@ jobs:
         run: |
           brew install dexidp
           dex version | tee -a "$GITHUB_STEP_SUMMARY"
+      # The app runs its encryption on the native crate, which the suite's app build links.
+      - uses: ./.github/actions/native-crypto-ios
       # No renderer job in this workflow: build the production renderer here and record it.
       - run: pnpm nx build trinity --configuration=production --skipNxCache
       - run: node scripts/web-bundle-manifest.mjs write www

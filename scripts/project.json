@@ -55,6 +55,25 @@
         "{workspaceRoot}/electron/package.json"
       ]
     },
+    "native-crypto-interop": {
+      "//": "Builds native/crypto with cargo and drives its CLI against the WASM package (the interop and contract tests); kept out of `test` so the unit tests need no Rust toolchain. Skips with a stated reason when cargo is missing, and fails instead in CI.",
+      "cache": false,
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "vitest run --config scripts/native-crypto-interop.vitest.config.mjs",
+        "cwd": "{workspaceRoot}"
+      }
+    },
+    "native-crypto-sdk": {
+      "//": "matrix-js-sdk's own crypto layer on the native crypto shim (the crate's CLI as the bridge) and on WASM against the disposable homeserver, with an all-WASM control run. Needs cargo and Docker: skips with a stated reason when either is missing, and fails instead in CI.",
+      "cache": false,
+      "parallelism": false,
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "vitest run --config scripts/native-crypto-sdk.vitest.config.mjs",
+        "cwd": "{workspaceRoot}"
+      }
+    },
     "record-renderer": {
       "cache": false,
       "executor": "nx:run-commands",

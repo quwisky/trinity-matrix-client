@@ -112,6 +112,93 @@
 
   <ng-container trnHeaderActions>
     @if (room(); as room) {
+      @if (!inCall()) {
+        <button
+          trnBtn
+          presentation="ghost"
+          size="md"
+          shape="icon"
+          [trnDropdownMenuTrigger]="callMenu"
+          align="end"
+          [trnTooltip]="
+            callAvailable() || legacyCallAvailable()
+              ? callLabel()
+              : callUnavailableReason
+          "
+          [attr.aria-label]="callLabel()"
+          [trnActionAllowed]="callAvailable() || legacyCallAvailable()"
+          [trnActionDisabledReason]="callUnavailableReason"
+          data-testid="start-call"
+        >
+          <trn-icon
+            size="lg"
+            name="phone"
+            motion="pop"
+            [variant]="callParticipants() > 0 ? 'accent' : null"
+          />
+        </button>
+      }
+      <ng-template #callMenu>
+        <div trnDropdownMenu [attr.aria-label]="callLabel()">
+          <button
+            trnDropdownMenuItem
+            [trnActionAllowed]="callAvailable()"
+            [trnActionDisabledReason]="callUnavailableReason"
+            [trnTooltip]="callAvailable() ? null : callUnavailableReason"
+            (triggered)="action.emit({ type: 'call', video: false })"
+            data-testid="start-voice-call"
+          >
+            <trn-icon name="phone" />
+            {{ callParticipants() > 0 ? 'Join with voice' : 'Voice call' }}
+          </button>
+          <button
+            trnDropdownMenuItem
+            [trnActionAllowed]="callAvailable()"
+            [trnActionDisabledReason]="callUnavailableReason"
+            [trnTooltip]="callAvailable() ? null : callUnavailableReason"
+            (triggered)="action.emit({ type: 'call', video: true })"
+            data-testid="start-video-call"
+          >
+            <trn-icon name="video" />
+            {{ callParticipants() > 0 ? 'Join with video' : 'Video call' }}
+          </button>
+          @if (legacyCallAvailable()) {
+            <div trnDropdownMenuSeparator role="separator"></div>
+            <div
+              role="group"
+              aria-label="Compatible call, for people on apps without group calls"
+            >
+              <div trnDropdownMenuLabel aria-hidden="true">Compatible call</div>
+              <p
+                class="px-2 pb-1 text-xs text-muted-foreground"
+                aria-hidden="true"
+              >
+                For people on apps without group calls
+              </p>
+              <button
+                trnDropdownMenuItem
+                (triggered)="
+                  action.emit({ type: 'call', video: false, legacy: true })
+                "
+                data-testid="start-legacy-voice-call"
+              >
+                <trn-icon name="phone" />
+                Voice call
+              </button>
+              <button
+                trnDropdownMenuItem
+                (triggered)="
+                  action.emit({ type: 'call', video: true, legacy: true })
+                "
+                data-testid="start-legacy-video-call"
+              >
+                <trn-icon name="video" />
+                Video call
+              </button>
+            </div>
+          }
+        </div>
+      </ng-template>
       <button
         trnBtn
         presentation="ghost"
@@ -163,8 +250,10 @@
       </button>
 
       <input
+        trnInput
+        size="sm"
         type="search"
-        class="header-search max-members:hidden"
+        class="w-40 max-members:hidden"
         data-testid="header-search"
         #searchField
         [placeholder]="'Search ' + room.name"

@@ -4,8 +4,8 @@ import type {
   NotificationPolicyDecision,
   NotificationPolicyInput,
 } from './notification-intent';
+import { PREVIEW_LIMIT } from './preview-limit';
 
-export const PREVIEW_LIMIT = 140;
 export const GENERIC_BODY = 'New message';
 
 /** Pure notification policy: no Router, SDK, DOM, or host dependency. */
@@ -84,7 +84,10 @@ export class NotificationPolicy {
     }
     const intent: NotificationIntent = Object.freeze({
       id,
-      title: event.roomName ? `${heading} · ${event.roomName}` : heading,
+      title:
+        event.roomName && !(event.direct && event.roomName === heading)
+          ? `${heading} · ${event.roomName}`
+          : heading,
       body: reaction
         ? body
           ? `Your message: ${body.slice(0, PREVIEW_LIMIT)}`

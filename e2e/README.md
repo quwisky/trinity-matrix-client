@@ -97,7 +97,7 @@ Mobile layer rule: a test belongs in `e2e/mobile` only if it needs the installed
   on macOS with Xcode, `caddy` and a Python 3 new enough for the pinned Synapse (the system Python 3.9 is too old) on `PATH`, plus `dex` (`brew install dexidp`) for the
   SSO spec, which skips without it. That spec signs in through Dex's form-free mock connector,
   because the Simulator drops keystrokes typed into the Safari view; without
-  `TRINITY_E2E_SSO_PROVIDER=mock` the homeserver keeps Dex's password form and the spec skips. It boots (or reuses) the pinned `iPhone 17` on `iOS 26.5`
+  `TRINITY_E2E_SSO_PROVIDER=mock` the homeserver keeps Dex's password form and the spec skips. It boots (or reuses) the pinned `iPhone 17` on `iOS 27.0`
   (override with `TRINITY_IOS_DEVICE`, `TRINITY_IOS_RUNTIME` or `TRINITY_IOS_UDID`), builds and
   installs the simulator app, trusts the run's Caddy root in the Simulator keychain and installs
   the pinned XCUITest driver. The first session builds
@@ -140,6 +140,17 @@ Mobile layer rule: a test belongs in `e2e/mobile` only if it needs the installed
   token, since the vault never hands out the refresh token. CI runs it in the non-blocking
   `mobile-mas-e2e` job.
 - CI runs iOS in the `E2E (iOS nightly)` workflow, never on pull requests.
+
+## Calls
+
+The call journey joins a real two-party call through LiveKit. It skips unless
+`TRINITY_E2E_CALLS=1` adds LiveKit and lk-jwt-service to the Synapse stack:
+
+```bash
+TRINITY_E2E_HOMESERVER=synapse TRINITY_E2E_CALLS=1 pnpm nx run trinity-e2e-browser:e2e -- conversations/call.spec.mts
+```
+
+See [Run the call journey](../apps/docs-developers/src/content/docs/testing/matrix-e2e-tests.md#call-journey).
 
 ## MSC2545 image-pack management
 

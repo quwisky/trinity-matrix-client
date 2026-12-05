@@ -2,10 +2,10 @@ import {
   definePreference,
   providePreferenceDescriptors,
   type PreferenceDescriptor,
-  type PreferenceValidation,
   type PreferenceValue,
-  type StoredPreference,
 } from '@trinity/runtime/preferences';
+import { booleanMigration, validateBoolean } from './boolean-preference';
+import { SEARCH_MEMORY_PREFERENCE } from './search-memory.preference';
 
 export const SEND_READ_RECEIPTS_PREFERENCE = definePreference({
   id: 'conversations.privacy.send-read-receipts',
@@ -148,6 +148,7 @@ export const PRIVACY_PREFERENCE_DESCRIPTORS: readonly PreferenceDescriptor<Prefe
     SEND_READ_RECEIPTS_PREFERENCE,
     LINK_PREVIEWS_PREFERENCE,
     ENCRYPTED_LINK_PREVIEWS_PREFERENCE,
+    SEARCH_MEMORY_PREFERENCE,
     SAVE_CAPTURES_TO_GALLERY_PREFERENCE,
     KEEP_PHOTO_METADATA_PREFERENCE,
   ];
@@ -158,45 +159,10 @@ export const CONVERSATION_PRIVACY_PREFERENCES = {
   linkPreviewsInEncrypted: ENCRYPTED_LINK_PREVIEWS_PREFERENCE,
   saveCapturesToGallery: SAVE_CAPTURES_TO_GALLERY_PREFERENCE,
   keepPhotoMetadata: KEEP_PHOTO_METADATA_PREFERENCE,
+  searchMemory: SEARCH_MEMORY_PREFERENCE,
 } as const;
 
 /** Contributes Conversations-owned privacy policy to the application catalog. */
 export function provideConversationPrivacyPreferences() {
   return providePreferenceDescriptors(() => PRIVACY_PREFERENCE_DESCRIPTORS);
-}
-
-function validateBoolean(value: unknown): PreferenceValidation<boolean> {
-  return typeof value === 'boolean'
-    ? { kind: 'accepted', value }
-    : {
-        kind: 'rejected',
-        diagnostic: { code: 'preference-expected-boolean' },
-      };
-}
-
-function booleanMigration() {
-  return {
-    currentVersion: 1,
-    migrate: (stored: StoredPreference): PreferenceValidation<boolean> => {
-      if (stored.version !== 0 && stored.version !== 1) {
-        return {
-          kind: 'rejected',
-          diagnostic: { code: 'preference-version-unsupported' },
-        };
-      }
-      if (typeof stored.value === 'boolean') {
-        return { kind: 'accepted', value: stored.value };
-      }
-      if (stored.version === 0 && stored.value === 'true') {
-        return { kind: 'accepted', value: true };
-      }
-      if (stored.version === 0 && stored.value === 'false') {
-        return { kind: 'accepted', value: false };
-      }
-      return {
-        kind: 'rejected',
-        diagnostic: { code: 'preference-boolean-migration-rejected' },
-      };
-    },
-  } as const;
 }

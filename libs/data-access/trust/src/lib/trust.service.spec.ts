@@ -2,7 +2,7 @@ import { webcrypto } from 'node:crypto';
 import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ngMocks } from 'ng-mocks';
-import { firstValueFrom } from 'rxjs';
+import { Subject, firstValueFrom } from 'rxjs';
 import {
   afterAll,
   beforeAll,
@@ -15,7 +15,6 @@ import {
 import { ClientEvent, MatrixError } from 'matrix-js-sdk';
 import {
   CryptoEvent,
-  deriveRecoveryKeyFromPassphrase,
   encodeRecoveryKey,
   type BootstrapCrossSigningOpts,
 } from 'matrix-js-sdk/lib/crypto-api';
@@ -25,20 +24,20 @@ import {
 } from '@trinity/data-access/matrix-client';
 import { ProjectionRuntime } from '@trinity/runtime/projection';
 import { secretsBundle, setup, uiaError } from './trust.spec-harness';
-
-// PBKDF2 (WebCrypto subtle) isn't available in the test environment, so stub the
-// passphrase derivation while keeping the real encode/decode + CryptoEvent.
-vi.mock('matrix-js-sdk/lib/crypto-api', async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import('matrix-js-sdk/lib/crypto-api')>();
-  return {
-    ...actual,
-    deriveRecoveryKeyFromPassphrase: vi.fn(async () => new Uint8Array(32)),
-  };
-});
+import {
+  TRUST_PROVIDER_RECOVERY,
+  type TrustProviderManagement,
+} from './trust-provider-recovery.port';
 
 // A valid recovery key (round-trips through decodeRecoveryKey to 32 bytes).
 const VALID_KEY = encodeRecoveryKey(new Uint8Array(32)) as string;
+
+// The cross-signing seeds of an account whose recovery was set up completely.
+const SEEDS = {
+  'm.cross_signing.master': 'real-master',
+  'm.cross_signing.self_signing': 'real-self',
+  'm.cross_signing.user_signing': 'real-user',
+};
 
 // A failed rebuild is these specs' subject; the runtime's development warning would only add noise.
 beforeEach(() => {
@@ -57,7 +56,7 @@ describe('TrustService', () => {
         },
       });
 
-      const url = await firstValueFrom(svc.providerResetLink());
+      const url = await firstValueFrom(svc.providerResetLink('@me:hs'));
 
       expect(url).toContain('tenant=acme');
       expect(url).toContain('action=org.matrix.cross_signing_reset');
@@ -71,13 +70,55 @@ describe('TrustService', () => {
         },
       });
 
-      await expect(firstValueFrom(svc.providerResetLink())).resolves.toBeNull();
+      await expect(
+        firstValueFrom(svc.providerResetLink('@me:hs')),
+      ).resolves.toBeNull();
+    });
+
+    it('returns no link for an account that is no longer on screen', async () => {
+      const { svc, activeUserId } = setup({
+        providerManagement: {
+          url: 'https://auth.example/account',
+          actionsSupported: ['org.matrix.cross_signing_reset'],
+        },
+      });
+      const lookup = vi.spyOn(
+        TestBed.inject(TRUST_PROVIDER_RECOVERY),
+        'accountManagement',
+      );
+      activeUserId.set('@b:hs');
+
+      await expect(
+        firstValueFrom(svc.providerResetLink('@me:hs')),
+      ).resolves.toBeNull();
+      // The lookup reads the account on screen, which is the other account's provider.
+      expect(lookup).not.toHaveBeenCalled();
+    });
+
+    it('returns no link when the switch lands while the provider is being read', async () => {
+      const { svc, activeUserId } = setup();
+      const management = new Subject<TrustProviderManagement | null>();
+      vi.spyOn(
+        TestBed.inject(TRUST_PROVIDER_RECOVERY),
+        'accountManagement',
+      ).mockReturnValue(management);
+
+      const link = firstValueFrom(svc.providerResetLink('@me:hs'));
+      activeUserId.set('@b:hs');
+      management.next({
+        url: 'https://auth.example/account',
+        actionsSupported: ['org.matrix.cross_signing_reset'],
+      });
+
+      await expect(link).resolves.toBeNull();
     });
 
     it('keeps provider lookup failures out of the Trust error channel', async () => {
       const { svc } = setup({ providerLookupFails: true });
 
-      await expect(firstValueFrom(svc.providerResetLink())).resolves.toBeNull();
+      await expect(
+        firstValueFrom(svc.providerResetLink('@me:hs')),
+      ).resolves.toBeNull();
     });
   });
 
@@ -182,6 +223,7 @@ describe('TrustService', () => {
       const { svc, keys, crypto, secretStorage } = setup({
         defaultKeyId: 'k',
         checkKey: true,
+        storedSecrets: SEEDS,
         crossSigningReady: true,
         secretStorageReady: true,
       });
@@ -201,6 +243,7 @@ describe('TrustService', () => {
       const { svc, matrix, secretStorage } = setup({
         defaultKeyId: 'k',
         checkKey: true,
+        storedSecrets: SEEDS,
         crossSigningReady: true,
         secretStorageReady: true,
       });
@@ -250,17 +293,45 @@ describe('TrustService', () => {
       ).rejects.toThrow(/no recovery key/i);
     });
 
+    // A setup or reset that failed after writing the default 4S key but before storing the
+    // m.cross_signing.* secrets. bootstrapCrossSigning({}) would then create new keys and
+    // upload them over the account's identity.
+    it('refuses instead of bootstrapping when 4S has a default key but no cross-signing keys', async () => {
+      const { svc, keys, crypto } = setup({
+        defaultKeyId: 'k',
+        checkKey: true,
+        identityOnServer: true,
+      });
+
+      await expect(
+        firstValueFrom(svc.recoverWithKey(VALID_KEY)),
+      ).rejects.toMatchObject({
+        operation: 'recover',
+        kind: 'recovery-not-configured',
+        recovery: 'verify-another-device',
+      });
+      expect(crypto.bootstrapCrossSigning).not.toHaveBeenCalled();
+      expect(keys.hasKey).toBe(false);
+    });
+
+    it('still stores the keys this device holds when 4S lacks them', async () => {
+      const { svc, crypto } = setup({
+        defaultKeyId: 'k',
+        checkKey: true,
+        crossSigningReady: true,
+        privatesCachedLocally: true,
+      });
+
+      await firstValueFrom(svc.recoverWithKey(VALID_KEY));
+
+      expect(crypto.bootstrapCrossSigning).toHaveBeenCalledWith({});
+    });
+
     // An interrupted reset leaves the olm machine holding cross-signing privates it
     // rotated but never published. bootstrapCrossSigning({}) then sees privates already
     // in place and logs "doing nothing" — so unlocking 4S never replaced them, and the
     // device stayed at needs-recovery no matter how many times the user tried.
     describe('cross-signing keys stranded by an interrupted reset', () => {
-      const SEEDS = {
-        'm.cross_signing.master': 'real-master',
-        'm.cross_signing.self_signing': 'real-self',
-        'm.cross_signing.user_signing': 'real-user',
-      };
-
       it('re-imports the real keys from 4S and cross-signs this device', async () => {
         const { svc, crypto } = setup({
           defaultKeyId: 'k',
@@ -404,6 +475,7 @@ describe('TrustService', () => {
       const { svc, crypto } = setup({
         defaultKeyId: 'k',
         checkKey: true,
+        storedSecrets: SEEDS,
         backupInfo: null,
       });
 
@@ -414,42 +486,11 @@ describe('TrustService', () => {
         crypto.loadSessionBackupPrivateKeyFromSecretStorage,
       ).not.toHaveBeenCalled();
     });
-  });
-
-  describe('recoverWithPassphrase', () => {
-    it('derives the key from the passphrase and recovers', async () => {
-      const { svc, keys, crypto } = setup({
-        defaultKeyId: 'k',
-        checkKey: true,
-        keyInfo: {
-          passphrase: { algorithm: 'm.pbkdf2', salt: 'salty', iterations: 1 },
-        },
-      });
-
-      await firstValueFrom(svc.recoverWithPassphrase('hunter2'));
-
-      expect(keys.hasKey).toBe(true);
-      expect(crypto.bootstrapCrossSigning).toHaveBeenCalledWith({});
-      // Derives from the passphrase using the salt/iterations from the key info.
-      expect(vi.mocked(deriveRecoveryKeyFromPassphrase)).toHaveBeenCalledWith(
-        'hunter2',
-        'salty',
-        1,
-        undefined,
-      );
-    });
-
-    it('errors when the account has no recovery passphrase', async () => {
-      const { svc } = setup({ defaultKeyId: 'k', checkKey: true, keyInfo: {} });
-      await expect(
-        firstValueFrom(svc.recoverWithPassphrase('hunter2')),
-      ).rejects.toThrow(/no recovery passphrase/i);
-    });
-
     it('still completes recovery when enabling key backup fails', async () => {
       const { svc, keys, crypto } = setup({
         defaultKeyId: 'k',
         checkKey: true,
+        storedSecrets: SEEDS,
       });
       crypto.loadSessionBackupPrivateKeyFromSecretStorage.mockRejectedValue(
         new Error('stale backup key in 4S'),
@@ -572,7 +613,12 @@ describe('TrustService', () => {
       const { svc, client } = setup({ defaultKeyId: 'k' });
       svc.runProjection().subscribe();
       svc.runProjection().subscribe();
-      expect(client.on).toHaveBeenCalledTimes(5);
+      expect(client.on).toHaveBeenCalledTimes(6);
+      // A recovery or a gossiped backup key is when the signing keys land on this device.
+      expect(client.on).toHaveBeenCalledWith(
+        CryptoEvent.KeyBackupDecryptionKeyCached,
+        expect.any(Function),
+      );
     });
 
     it('coalesces a burst of crypto events into one status recompute', async () => {
@@ -609,6 +655,15 @@ describe('TrustService', () => {
         getDeviceVerificationStatus: vi
           .fn()
           .mockResolvedValue({ crossSigningVerified: false }),
+        getCrossSigningStatus: vi.fn().mockResolvedValue({
+          publicKeysOnDevice: false,
+          privateKeysInSecretStorage: false,
+          privateKeysCachedLocally: {
+            masterKey: false,
+            selfSigningKey: false,
+            userSigningKey: false,
+          },
+        }),
       };
       const clientB = {
         getCrypto: () => cryptoB,
@@ -653,6 +708,15 @@ describe('TrustService', () => {
         getDeviceVerificationStatus: vi
           .fn()
           .mockResolvedValue({ crossSigningVerified: false }),
+        getCrossSigningStatus: vi.fn().mockResolvedValue({
+          publicKeysOnDevice: false,
+          privateKeysInSecretStorage: false,
+          privateKeysCachedLocally: {
+            masterKey: false,
+            selfSigningKey: false,
+            userSigningKey: false,
+          },
+        }),
       };
       const clientB = {
         getCrypto: () => cryptoB,
@@ -827,5 +891,31 @@ describe('TrustService', () => {
       expect(crypto.importRoomKeysAsJson).toHaveBeenCalledWith('[]');
       expect(otherCrypto.importRoomKeysAsJson).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('recoverWithKey and the dehydrated device', () => {
+  it('rehydrates after a recovery-key unlock', async () => {
+    const order: string[] = [];
+    const { svc, crypto } = setup({
+      defaultKeyId: 'k',
+      checkKey: true,
+      storedSecrets: SEEDS,
+      crossSigningReady: true,
+      secretStorageReady: true,
+    });
+    crypto.bootstrapCrossSigning.mockImplementation(
+      async () => void order.push('cross-signing'),
+    );
+    crypto.startDehydration.mockImplementation(
+      async () => void order.push('dehydration'),
+    );
+
+    await firstValueFrom(svc.recoverWithKey(VALID_KEY));
+
+    await vi.waitFor(() =>
+      expect(crypto.startDehydration).toHaveBeenCalledExactlyOnceWith({}),
+    );
+    expect(order).toEqual(['cross-signing', 'dehydration']);
   });
 });

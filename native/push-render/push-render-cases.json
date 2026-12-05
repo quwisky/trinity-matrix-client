@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "cases": [
     {
       "name": "text message in a named room",
@@ -930,6 +930,195 @@
         "subtitle": "",
         "body": "New message"
       }
+    },
+    {
+      "name": "decrypted text in an encrypted room shows the text",
+      "decrypted": true,
+      "event": {
+        "type": "m.room.message",
+        "sender": "@alice:hs",
+        "content": {
+          "msgtype": "m.text",
+          "body": "see you at 8"
+        }
+      },
+      "storedRoom": {
+        "name": "Team",
+        "direct": false,
+        "encrypted": true
+      },
+      "stateRoomName": null,
+      "senderName": "Alice",
+      "expected": {
+        "title": "Team",
+        "subtitle": "Alice",
+        "body": "see you at 8"
+      }
+    },
+    {
+      "name": "a decrypted image says what was sent",
+      "decrypted": true,
+      "event": {
+        "type": "m.room.message",
+        "sender": "@alice:hs",
+        "content": {
+          "msgtype": "m.image",
+          "body": "cat.png"
+        }
+      },
+      "storedRoom": {
+        "name": "Bob",
+        "direct": true,
+        "encrypted": true
+      },
+      "stateRoomName": null,
+      "senderName": "Bob",
+      "expected": {
+        "title": "Bob",
+        "subtitle": "",
+        "body": "sent an image"
+      }
+    },
+    {
+      "name": "a decrypted event of another type shows the generic body",
+      "decrypted": true,
+      "event": {
+        "type": "m.reaction",
+        "sender": "@alice:hs",
+        "content": {}
+      },
+      "storedRoom": {
+        "name": "Team",
+        "direct": false,
+        "encrypted": true
+      },
+      "stateRoomName": null,
+      "senderName": "Alice",
+      "expected": {
+        "title": "Team",
+        "subtitle": "Alice",
+        "body": "New message"
+      }
+    },
+    {
+      "name": "always hide: a decrypted event says only New message",
+      "mode": "always-hide",
+      "decrypted": true,
+      "event": {
+        "type": "m.room.message",
+        "sender": "@alice:hs",
+        "content": {
+          "msgtype": "m.text",
+          "body": "secret"
+        }
+      },
+      "storedRoom": {
+        "name": "Team",
+        "direct": false,
+        "encrypted": true
+      },
+      "stateRoomName": null,
+      "senderName": "Alice",
+      "expected": {
+        "title": "",
+        "subtitle": "",
+        "body": "New message"
+      }
+    },
+    {
+      "name": "decrypted live-location position is silent",
+      "event": {
+        "type": "org.matrix.msc3672.beacon",
+        "sender": "@alice:hs",
+        "content": {
+          "m.relates_to": { "rel_type": "m.reference", "event_id": "$start" },
+          "org.matrix.msc3488.location": { "uri": "geo:51.5,-0.1" },
+          "org.matrix.msc3488.ts": 1
+        }
+      },
+      "storedRoom": { "name": "Team", "direct": false, "encrypted": true },
+      "stateRoomName": null,
+      "senderName": "Alice",
+      "decrypted": true,
+      "expected": { "silent": true }
+    },
+    {
+      "name": "decrypted poll vote is silent",
+      "event": {
+        "type": "org.matrix.msc3381.poll.response",
+        "sender": "@alice:hs",
+        "content": {
+          "m.relates_to": { "rel_type": "m.reference", "event_id": "$start" },
+          "org.matrix.msc3381.poll.response": { "answers": ["a"] }
+        }
+      },
+      "storedRoom": { "name": "Team", "direct": false, "encrypted": true },
+      "stateRoomName": null,
+      "senderName": "Alice",
+      "decrypted": true,
+      "expected": { "silent": true }
+    },
+    {
+      "name": "unencrypted stable position is silent",
+      "event": {
+        "type": "m.beacon",
+        "sender": "@alice:hs",
+        "content": {
+          "m.relates_to": { "rel_type": "m.reference", "event_id": "$start" }
+        }
+      },
+      "storedRoom": { "name": "Team", "direct": false, "encrypted": true },
+      "stateRoomName": null,
+      "senderName": "Alice",
+      "decrypted": false,
+      "expected": { "silent": true }
+    },
+    {
+      "name": "unencrypted stable poll vote is silent",
+      "event": {
+        "type": "m.poll.response",
+        "sender": "@alice:hs",
+        "content": {
+          "m.relates_to": { "rel_type": "m.reference", "event_id": "$start" }
+        }
+      },
+      "storedRoom": { "name": "Team", "direct": false, "encrypted": true },
+      "stateRoomName": null,
+      "senderName": "Alice",
+      "decrypted": false,
+      "expected": { "silent": true }
+    },
+    {
+      "name": "decrypted call ring is not silent",
+      "event": {
+        "type": "org.matrix.msc4075.rtc.notification",
+        "sender": "@alice:hs",
+        "content": {
+          "m.relates_to": { "rel_type": "m.reference", "event_id": "$start" },
+          "notification_type": "ring"
+        }
+      },
+      "storedRoom": { "name": "Team", "direct": false, "encrypted": true },
+      "stateRoomName": null,
+      "senderName": "Alice",
+      "decrypted": true,
+      "expected": { "silent": false }
+    },
+    {
+      "name": "undecryptable event is not silent",
+      "event": {
+        "type": "m.room.encrypted",
+        "sender": "@alice:hs",
+        "content": {
+          "algorithm": "m.megolm.v1.aes-sha2",
+          "m.relates_to": { "rel_type": "m.reference", "event_id": "$start" }
+        }
+      },
+      "storedRoom": { "name": "Team", "direct": false, "encrypted": true },
+      "stateRoomName": null,
+      "senderName": "Alice",
+      "decrypted": false,
+      "expected": { "silent": false }
     }
   ],
   "tokenFlows": [

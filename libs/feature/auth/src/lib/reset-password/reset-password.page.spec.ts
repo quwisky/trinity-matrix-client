@@ -93,6 +93,22 @@ const logoutBox = () =>
   screen.getByTestId('reset-logout-devices').querySelector('input');
 
 describe('ResetPasswordPage', () => {
+  it('does not send on the Enter that confirms an IME candidate', async () => {
+    const page = await renderPage();
+    type('reset-email-input', 'a@b.c');
+    const input = screen.getByTestId('reset-email-input');
+
+    // WebKit's order: the confirming keydown carries keyCode 229, then a plain keyup.
+    fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 });
+    fireEvent.keyUp(input, { key: 'Enter' });
+    expect(page.workflow.sendLink).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.keyDown(input, { key: 'Enter', repeat: true });
+    fireEvent.keyUp(input, { key: 'Enter' });
+    expect(page.workflow.sendLink).toHaveBeenCalledOnce();
+  });
+
   it('walks the happy path and returns to sign-in with the reset flag', async () => {
     const page = await renderPage();
     await toSent(page);
@@ -101,9 +117,12 @@ describe('ResetPasswordPage', () => {
       'https://hs.example',
       'a@b.c',
     );
+    // A server may answer an unknown address as if it sent a link, so the copy cannot
+    // promise a delivery; resending stays available for a mistyped address.
     expect(screen.getByTestId('reset-sent')).toHaveTextContent(
-      'We sent a link to a@b.c. Open it and confirm, then come back here.',
+      'If an account uses a@b.c, we sent a link. Open it and confirm, then come back here.',
     );
+    expect(screen.getByTestId('reset-resend')).toBeVisible();
     expect(document.activeElement).toBe(
       screen.getByRole('heading', { level: 2 }),
     );

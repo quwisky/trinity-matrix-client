@@ -142,6 +142,11 @@ export interface HostLifecycleOperation {
   >;
   /** Ask the host to drop its own caches after the app went to the background. */
   releaseMemory?(): Observable<HostOperationOutcome>;
+  /**
+   * The system suspends the app soon after it goes to the background and push wakes it
+   * (iOS, Android), so work there should stop rather than be frozen mid-request.
+   */
+  readonly suspendedInBackground?: boolean;
 }
 
 export interface HostUpdatesOperation {
@@ -311,4 +316,14 @@ export function unavailableHostManifest(
       'screen-privacy': support,
     },
   };
+}
+
+/** The negotiation itself failed, so the manifest says nothing about what the host can do. */
+export function hostNegotiationRejected(
+  manifest: HostCapabilityManifest,
+): boolean {
+  return Object.values(manifest.operations).every(
+    (support) =>
+      support.kind === 'unavailable' && support.reason === 'host-rejected',
+  );
 }

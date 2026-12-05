@@ -1,0 +1,7 @@
+<span class="side-panel-empty__ring" aria-hidden="true">
+  <trn-icon [name]="icon()" size="xl" />
+</span>
+<h3 class="side-panel-empty__title">{{ heading() }}</h3>
+@if (body()) {
+  <p class="side-panel-empty__body">{{ body() }}</p>
+}

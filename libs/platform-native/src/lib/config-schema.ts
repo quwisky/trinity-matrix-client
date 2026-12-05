@@ -7,9 +7,9 @@ export type ConfigOwner =
   | 'data-access/whats-new'
   | 'data-access/notifications'
   | 'data-access/room-library'
-  | 'data-access/diagnostic-log'
   | 'data-access/app-lock'
   | 'data-access/trust'
+  | 'data-access/identity'
   | 'runtime/projection'
   | 'feature/settings';
 
@@ -66,6 +66,11 @@ export const CONFIG_KEY_LEDGER: readonly ConfigKeyRecord[] = [
     key: 'trinity.appearance.room-list',
     owner: 'application/appearance',
   },
+  {
+    disposition: 'exported',
+    key: 'trinity.appearance.true-black',
+    owner: 'application/appearance',
+  },
 
   // — data-access/timeline —
   {
@@ -79,12 +84,25 @@ export const CONFIG_KEY_LEDGER: readonly ConfigKeyRecord[] = [
     owner: 'data-access/timeline',
   },
   {
+    disposition: 'exported',
+    key: 'trinity.timeline.avatar-presence',
+    owner: 'data-access/timeline',
+  },
+  {
     disposition: 'excluded',
     key: 'trinity.composer.expression-tab',
     owner: 'data-access/timeline',
     reason:
       'The expression panel tab this device used last. It records how one device was ' +
       'used, not a setting, so another device must not inherit it.',
+  },
+  {
+    disposition: 'excluded',
+    key: 'trinity.privacy.search-memory',
+    owner: 'data-access/timeline',
+    reason:
+      'How long this device keeps decrypted search text in memory. A device-local ' +
+      'privacy choice: an imported config must not lengthen it on another device.',
   },
 
   // — read-only Appearance predecessor keys —
@@ -328,15 +346,14 @@ export const CONFIG_KEY_LEDGER: readonly ConfigKeyRecord[] = [
     owner: 'data-access/room-library',
   },
 
-  // — data-access/diagnostic-log —
+  // — platform-native, retired —
   {
     disposition: 'excluded',
     key: 'trinity.diagnostics.keep-log',
-    owner: 'data-access/diagnostic-log',
+    owner: 'platform-native',
     reason:
-      'A per-installation privacy choice about what this device records. A pasted or ' +
-      'imported document must not switch logging on for another device, and an unreadable ' +
-      'value already means off.',
+      'Retired: the Keep a diagnostic log choice, from before the on-device log was removed. ' +
+      'RetiredDiagnosticLogCleanup deletes it at startup; nothing reads it.',
   },
 
   // — data-access/notifications —
@@ -400,6 +417,16 @@ export const CONFIG_KEY_LEDGER: readonly ConfigKeyRecord[] = [
     reason:
       'Per-device memory of which encryption prompt this device last needed, used only to ' +
       'reserve the banner space at start-up. Another device has its own trust state.',
+  },
+
+  // — data-access/identity —
+  {
+    disposition: 'excluded',
+    key: 'trinity.identity.own-presence',
+    owner: 'data-access/identity',
+    reason:
+      'The presence this device restores for an account when it signs in again. Each ' +
+      'device keeps its own choice.',
   },
 
   // — runtime/projection —

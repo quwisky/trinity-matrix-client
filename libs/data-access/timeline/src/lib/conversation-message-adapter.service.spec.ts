@@ -1,14 +1,24 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { EventStatus, MatrixError, ReceiptType } from 'matrix-js-sdk';
+import {
+  ConnectionError,
+  EventStatus,
+  MatrixError,
+  MatrixEvent,
+  ReceiptType,
+} from 'matrix-js-sdk';
 import { firstValueFrom } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
-import { PrivacySettingsService } from '@trinity/platform-native';
+import {
+  DraftStoreService,
+  PrivacySettingsService,
+} from '@trinity/platform-native';
 import {
   CONVERSATION_MESSAGE_ADAPTER,
   CONVERSATION_MESSAGE_POLICY,
 } from './conversation-message-adapter.service';
+import { conversationDraftKey, threadDraftKey } from './conversation-draft-key';
 import type {
   ConversationMessagePolicy,
   ConversationRedactionDecision,
@@ -33,13 +43,19 @@ function setup(
     readonly privateReceipt?: boolean;
     readonly policy?: ConversationMessagePolicy;
     readonly rejectWith?: unknown;
+    readonly withNewer?: boolean;
+    /** A real SDK echo in place of the fake `$message`. */
+    readonly echo?: MatrixEvent;
   } = {},
 ) {
-  const event = fakeEvent({
-    id: '$message',
-    sender: KEY.accountId,
-    status: options.eventStatus ?? undefined,
-  });
+  const event =
+    (options.echo as unknown as ReturnType<typeof fakeEvent>) ??
+    fakeEvent({
+      id: '$message',
+      sender: KEY.accountId,
+      status: options.eventStatus ?? undefined,
+    });
+  const newer = fakeEvent({ id: '$newer', sender: KEY.accountId });
   const reactions: Record<string, ReturnType<typeof fakeRelations>> = {};
   if (options.existingReaction) {
     reactions['$message'] = fakeRelations([
@@ -55,7 +71,7 @@ function setup(
     ]);
   }
   const room = {
-    ...fakeRoom([event], reactions),
+    ...fakeRoom(options.withNewer ? [event, newer] : [event], reactions),
     roomId: KEY.roomId,
   };
   const alternateRoom = { ...room };
@@ -78,6 +94,7 @@ function setup(
     getRoom: vi.fn(() => alternateRoom),
     sendEvent: vi.fn(action),
   };
+  const drafts = { holdWaiting: vi.fn(), releaseWaiting: vi.fn() };
   const policy: ConversationMessagePolicy = options.policy ?? {
     canRedactOthers: () => true,
     canSendMessages: () => true,
@@ -99,18 +116,30 @@ function setup(
         },
       },
       { provide: CONVERSATION_MESSAGE_POLICY, useValue: policy },
+      { provide: DraftStoreService, useValue: drafts },
     ],
   });
   return {
     adapter: TestBed.inject(CONVERSATION_MESSAGE_ADAPTER),
     client,
+    drafts,
     alternateClient,
     event,
+    newer,
     room,
   };
 }
 
-afterEach(() => TestBed.resetTestingModule());
+afterEach(() => {
+  vi.useRealTimers();
+  TestBed.resetTestingModule();
+});
+
+/** Start a receipt, let the 1 s debounce pass and return its outcome. */
+async function settle<T>(outcome: Promise<T>): Promise<T> {
+  await vi.advanceTimersByTimeAsync(1_000);
+  return outcome;
+}
 
 describe('MatrixConversationMessageAdapter', () => {
   it('keeps reaction commands cold and resolves the exact Account client', async () => {
@@ -238,6 +267,101 @@ describe('MatrixConversationMessageAdapter', () => {
     });
   });
 
+  // A refused send's Retry, offline: the SDK marks the row waiting and the next sync resends it,
+  // so putting its text back in the composer would let Send post it twice.
+  describe('a retry that fails offline', () => {
+    async function retryOffline(
+      content: Record<string, unknown>,
+      threadRootId?: string,
+    ) {
+      const echo = new MatrixEvent({
+        event_id: '~!shared:hs:txn-1',
+        type: 'm.room.message',
+        content,
+      });
+      echo.setTxnId('txn-1');
+      echo.setStatus(EventStatus.NOT_SENT);
+      const { adapter, client, drafts } = setup({ echo });
+      client.resendEvent.mockImplementation(() => {
+        echo.error = new ConnectionError('offline') as never;
+        echo.setStatus(EventStatus.NOT_SENT);
+        return Promise.reject(echo.error);
+      });
+      const outcome = await firstValueFrom(
+        adapter.retry({
+          key: KEY,
+          messageId: '~!shared:hs:txn-1',
+          threadRootId,
+        }),
+      );
+      return { outcome, echo, drafts };
+    }
+
+    it('counts as sent and keeps its text until the echo is sent', async () => {
+      const { outcome, echo, drafts } = await retryOffline({
+        msgtype: 'm.emote',
+        body: 'waves',
+      });
+
+      expect(outcome).toEqual({ kind: 'applied', operation: 'retry' });
+      expect(drafts.holdWaiting).toHaveBeenCalledWith(
+        conversationDraftKey(KEY),
+        'txn-1',
+        {
+          body: '/me waves',
+          content: expect.objectContaining({ body: 'waves' }),
+        },
+      );
+      echo.setStatus(EventStatus.SENDING);
+      expect(drafts.releaseWaiting).not.toHaveBeenCalled();
+      echo.setStatus(EventStatus.SENT);
+      echo.setStatus(null);
+      expect(drafts.releaseWaiting).toHaveBeenCalledOnce();
+      expect(drafts.releaseWaiting).toHaveBeenCalledWith(
+        conversationDraftKey(KEY),
+        'txn-1',
+      );
+    });
+
+    it('lets its text go when the waiting echo is cancelled', async () => {
+      const { echo, drafts } = await retryOffline({
+        msgtype: 'm.text',
+        body: 'hello',
+      });
+
+      echo.setStatus(EventStatus.CANCELLED);
+
+      expect(drafts.releaseWaiting).toHaveBeenCalledWith(
+        conversationDraftKey(KEY),
+        'txn-1',
+      );
+    });
+
+    it('keeps a thread reply under the thread composer key', async () => {
+      const { outcome, drafts } = await retryOffline(
+        { msgtype: 'm.text', body: 'hello' },
+        '$root',
+      );
+
+      expect(outcome).toEqual({ kind: 'applied', operation: 'retry' });
+      expect(drafts.holdWaiting).toHaveBeenCalledWith(
+        threadDraftKey('$root'),
+        'txn-1',
+        'hello',
+      );
+    });
+
+    it('holds nothing for a waiting echo without composer text', async () => {
+      const { outcome, drafts } = await retryOffline({
+        msgtype: 'm.notice',
+        body: 'bot says',
+      });
+
+      expect(outcome).toEqual({ kind: 'applied', operation: 'retry' });
+      expect(drafts.holdWaiting).not.toHaveBeenCalled();
+    });
+  });
+
   // #1868: the SDK keeps a resent echo where it was first added, but the server stamps it with
   // the time of the resend, so a 11:09 message sat above an 11:08 one.
   it('moves a retried echo to the end of the timeline, where its new send time belongs', async () => {
@@ -276,10 +400,15 @@ describe('MatrixConversationMessageAdapter', () => {
   });
 
   it('sends privacy-aware receipts and the persisted read marker together', async () => {
+    vi.useFakeTimers();
     const { adapter, client, event } = setup({ privateReceipt: true });
 
     await expect(
-      firstValueFrom(adapter.acknowledge({ key: KEY, messageId: '$message' })),
+      settle(
+        firstValueFrom(
+          adapter.acknowledge({ key: KEY, messageId: '$message' }),
+        ),
+      ),
     ).resolves.toMatchObject({ kind: 'applied', operation: 'receipt' });
     expect(client.sendReadReceipt).toHaveBeenCalledWith(
       event,
@@ -291,7 +420,119 @@ describe('MatrixConversationMessageAdapter', () => {
     );
   });
 
+  describe('read receipt debounce', () => {
+    it('sends one receipt for the newest message after a burst', async () => {
+      vi.useFakeTimers();
+      const { adapter, client, newer } = setup({ withNewer: true });
+
+      adapter.acknowledge({ key: KEY, messageId: '$message' }).subscribe();
+      await vi.advanceTimersByTimeAsync(400);
+      adapter.acknowledge({ key: KEY, messageId: '$newer' }).subscribe();
+      await vi.advanceTimersByTimeAsync(500);
+      expect(client.sendReadReceipt).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(200);
+      expect(client.sendReadReceipt).toHaveBeenCalledTimes(1);
+      expect(client.sendReadReceipt).toHaveBeenCalledWith(
+        newer,
+        ReceiptType.Read,
+      );
+      expect(client.setRoomReadMarkers).toHaveBeenCalledTimes(1);
+    });
+
+    it('still sends every second or so while acks keep arriving', async () => {
+      vi.useFakeTimers();
+      const { adapter, client } = setup({ withNewer: true });
+
+      for (let elapsed = 0; elapsed < 5_000; elapsed += 300) {
+        adapter.acknowledge({ key: KEY, messageId: '$newer' }).subscribe();
+        await vi.advanceTimersByTimeAsync(300);
+      }
+
+      expect(client.sendReadReceipt.mock.calls.length).toBeGreaterThanOrEqual(
+        4,
+      );
+    });
+
+    it('keeps the room and thread receipts separate', async () => {
+      vi.useFakeTimers();
+      const { adapter, client } = setup({ withNewer: true });
+
+      adapter.acknowledge({ key: KEY, messageId: '$message' }).subscribe();
+      adapter
+        .acknowledge({
+          key: KEY,
+          messageId: '$newer',
+          threadRootId: '$thread-root',
+        })
+        .subscribe();
+      await vi.advanceTimersByTimeAsync(1_000);
+
+      expect(client.sendReadReceipt).toHaveBeenCalledTimes(2);
+      expect(client.setRoomReadMarkers).toHaveBeenCalledTimes(1);
+    });
+
+    it('flushes a waiting receipt when the room closes', async () => {
+      vi.useFakeTimers();
+      const { adapter, client } = setup();
+
+      adapter.acknowledge({ key: KEY, messageId: '$message' }).subscribe();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(client.sendReadReceipt).not.toHaveBeenCalled();
+      adapter.flushReceipts();
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(client.sendReadReceipt).toHaveBeenCalledTimes(1);
+    });
+
+    it('flushes a waiting receipt when the tab goes hidden', async () => {
+      vi.useFakeTimers();
+      const { adapter, client } = setup();
+      const hidden = vi.spyOn(document, 'visibilityState', 'get');
+      hidden.mockReturnValue('hidden');
+
+      adapter.acknowledge({ key: KEY, messageId: '$message' }).subscribe();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(client.sendReadReceipt).not.toHaveBeenCalled();
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(client.sendReadReceipt).toHaveBeenCalledTimes(1);
+      hidden.mockRestore();
+    });
+
+    it('flushes a waiting receipt when the injector is destroyed', async () => {
+      vi.useFakeTimers();
+      const { adapter, client } = setup();
+
+      adapter.acknowledge({ key: KEY, messageId: '$message' }).subscribe();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(client.sendReadReceipt).not.toHaveBeenCalled();
+      TestBed.resetTestingModule();
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(client.sendReadReceipt).toHaveBeenCalledTimes(1);
+    });
+
+    it('flushes a waiting receipt of another room when a different room acknowledges', async () => {
+      vi.useFakeTimers();
+      const { adapter, client } = setup({ withNewer: true });
+
+      adapter.acknowledge({ key: KEY, messageId: '$message' }).subscribe();
+      adapter
+        .acknowledge({
+          key: { ...KEY, roomId: '!other:hs' },
+          messageId: '$newer',
+        })
+        .subscribe();
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(client.sendReadReceipt).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('uses thread-scoped SDK overloads and does not move the room read marker', async () => {
+    vi.useFakeTimers();
     const { adapter, client, event } = setup();
 
     await firstValueFrom(
@@ -309,12 +550,14 @@ describe('MatrixConversationMessageAdapter', () => {
         messageId: '$message',
       }),
     );
-    await firstValueFrom(
-      adapter.acknowledge({
-        key: KEY,
-        threadRootId: '$thread-root',
-        messageId: '$message',
-      }),
+    await settle(
+      firstValueFrom(
+        adapter.acknowledge({
+          key: KEY,
+          threadRootId: '$thread-root',
+          messageId: '$message',
+        }),
+      ),
     );
 
     expect(client.sendEvent).toHaveBeenCalledWith(

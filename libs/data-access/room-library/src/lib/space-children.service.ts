@@ -17,7 +17,7 @@ import {
   MatrixClientService,
   projectFromClient,
 } from '@trinity/data-access/matrix-client';
-import { liveRoomState } from '@trinity/util/matrix';
+import { liveRoomState, roomVia } from '@trinity/util/matrix';
 import {
   compareOrder,
   isValidOrder,
@@ -198,14 +198,15 @@ export class SpaceChildrenService {
         // link already carries, so treat it as a no-op.
         return from(Promise.resolve()).pipe(map(() => void 0));
       }
-      const last = links.length > 0 ? links[links.length - 1].order : '';
+      const last = links.at(-1);
+      // Appended, not inserted, so an admin's arrangement is undisturbed. No key at all
+      // sorts as unordered, which the spec puts last: the only place after an unordered
+      // last child, and where a null gap lands too.
+      const order =
+        last && !last.order ? null : orderBetween(last?.order ?? '', '');
       const content: SpaceChildContent = {
-        via: [viaFor(client, childId)],
-        // Appended, not inserted, so an admin's arrangement is undisturbed. A null gap just
-        // means the new child sorts as unordered, which the spec puts last.
-        ...(orderBetween(last, '')
-          ? { order: orderBetween(last, '') as string }
-          : {}),
+        via: viaFor(client, childId),
+        ...(order ? { order } : {}),
       };
       return from(
         client.sendStateEvent(spaceId, EventType.SpaceChild, content, childId),
@@ -258,20 +259,25 @@ export class SpaceChildrenService {
    * Normally one write: a key is minted between the two neighbours. When no such key exists
    * (neighbours with no gap, or a key another client wrote that this one cannot do arithmetic
    * against) the whole sibling list is renumbered, which is several writes; {@link spreadOrders}
-   * leaves room so the next move is a single write again.
+   * leaves room so the next move is a single write again. The same happens when the child
+   * lands after one that has no order, since any minted key sorts ahead of that one.
+   *
+   * Children with no order have no position of their own: `shownOrder` is the list the caller
+   * chose the move from, and decides where they sit.
    */
   moveChildBefore(
     accountId: string,
     spaceId: string,
     childId: string,
     beforeChildId: string | null,
+    shownOrder: readonly string[] = [],
   ): Observable<SpaceChildWriteReceipt> {
     return defer(() => {
       const client = this.matrix.clientFor(accountId);
       if (!client) {
         return throwError(() => new Error('Account unavailable.'));
       }
-      const links = readLinksFrom(client, spaceId);
+      const links = inShownOrder(readLinksFrom(client, spaceId), shownOrder);
       const moving = links.find((link) => link.childId === childId);
       if (!moving) {
         return throwError(() => new Error('That room is not in this space.'));
@@ -285,7 +291,8 @@ export class SpaceChildrenService {
       }
       const prev = target > 0 ? remaining[target - 1].order : '';
       const next = target < remaining.length ? remaining[target].order : '';
-      const minted = orderBetween(prev, next);
+      const minted =
+        target > 0 && prev === '' ? null : orderBetween(prev, next);
       if (minted !== null) {
         return this.writeLink(accountId, spaceId, {
           ...moving,
@@ -431,6 +438,18 @@ function readChildLinks(state: RoomState | null | undefined): SpaceChildLink[] {
   );
 }
 
+/** `links` with the ties between equal orders broken by position in `shown`, then as before. */
+function inShownOrder(
+  links: readonly SpaceChildLink[],
+  shown: readonly string[],
+): SpaceChildLink[] {
+  const rank = new Map(shown.map((childId, index) => [childId, index]));
+  const at = (link: SpaceChildLink) => rank.get(link.childId) ?? shown.length;
+  return [...links].sort(
+    (a, b) => compareOrder(a.order, b.order) || at(a) - at(b),
+  );
+}
+
 /** The links a space declares right now, or none when the room is unknown. */
 function readLinksFrom(
   client: MatrixClient | null,
@@ -465,16 +484,25 @@ function sameLinks(
 }
 
 /**
- * The server to route a join through, preferring the child room's own server over ours.
- * A `via` naming only our homeserver is useless for a room we do not host.
+ * Servers to route a join through, preferring the child room's own over ours: a `via`
+ * naming only our homeserver is useless for a room we do not host. A room version 12
+ * child ID names no server, so its joined members' servers stand in before ours.
  */
-function viaFor(client: MatrixClient, childId: string): string {
-  const fromChild = childId.includes(':')
-    ? childId.split(':').slice(1).join(':')
-    : '';
-  if (fromChild) {
-    return fromChild;
+function viaFor(client: MatrixClient, childId: string): string[] {
+  const fromId = roomVia(childId);
+  if (fromId.length > 0) {
+    return fromId;
+  }
+  const fromMembers = roomVia(
+    childId,
+    client
+      .getRoom(childId)
+      ?.getJoinedMembers()
+      .map(({ userId }) => userId) ?? [],
+  );
+  if (fromMembers.length > 0) {
+    return fromMembers;
   }
   const userId = client.getUserId() ?? '';
-  return userId.includes(':') ? userId.split(':').slice(1).join(':') : '';
+  return userId.includes(':') ? [userId.split(':').slice(1).join(':')] : [];
 }

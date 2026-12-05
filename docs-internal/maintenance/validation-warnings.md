@@ -26,10 +26,18 @@ for reproducible invocation and check selection.
 | Vite path resolution              | The ESM configs use `import.meta.dirname` and the shared Vite alias configuration.                          |
 | Missing layout APIs in unit tests | The shared setup supplies an explicit no-layout `ResizeObserver`; browser behavior needs separate evidence. |
 | Browser support                   | `.browserslistrc` owns configured floors; installed-browser runs own execution evidence.                    |
-| Build budgets                     | `apps/trinity/project.json` owns script and component-style thresholds.                                     |
+| Build budgets                     | `apps/trinity/project.json` owns the startup, script and component-style thresholds.                        |
 | Matrix CommonJS packages          | The Angular build allowlist is exact and must be rechecked when the SDK dependency graph changes.           |
 | Android repository metadata       | The tracked application must not add a `flatDir` repository.                                                |
 | Android native-library stripping  | The application preserves debug symbols only for its three named native libraries.                          |
+
+The `initial` budget in `apps/trinity/project.json` caps what loads at startup (`main`, its
+static imports and the global stylesheet, raw bytes); the production build fails above its
+error limit. Defer the new code behind a dynamic import, or raise the limit in the same pull
+request with a stated reason. The build prints the current size as "Initial total". Release
+builds also bundle the release notes into startup (about 21 kB today, more as the list fills
+to its 20 releases), which a pull-request build does not show; keep that much room under the
+limit.
 
 Do not mute a compiler category, widen a budget, or remove an assertion merely to
 obtain a quiet run. Warnings outside the boundaries below remain unclassified.
@@ -53,6 +61,14 @@ repository, or deprecation message outside this table is unclassified. Keep the
 compiler output visible and use the developer
 [native testing guide](../../apps/docs-developers/src/content/docs/testing/desktop-and-native-tests.md)
 to reproduce the owning check.
+
+## Classified upstream build exemption
+
+| Boundary            | Classified output                                                                                                                                                                                                                  | Recheck when                                                                                |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `libheif-js` 1.23.5 | Its non-bundled factory (`libheif-wasm/libheif.js`, used by the HEIC decode worker) requires `fs`, `path` and `crypto` in a Node-only branch. `externalDependencies` in `apps/trinity/project.json` leaves those names unresolved. | The package changes. An application import of one of these names no longer fails the build. |
+
+`scripts/validation-warning-policy.spec.mjs` pins `externalDependencies` to exactly `fs`, `path` and `crypto`, which bounds the exemption.
 
 ## Classified upstream stylelint
 

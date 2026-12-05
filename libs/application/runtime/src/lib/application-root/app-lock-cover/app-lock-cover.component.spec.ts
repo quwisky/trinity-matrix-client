@@ -13,17 +13,30 @@ import {
   type AppLockPinState,
   type UnlockOutcome,
 } from '@trinity/data-access/app-lock';
-import { AppRestartService } from '@trinity/platform-native';
+import { AppearanceEffects } from '@trinity/application/appearance';
+import {
+  AppRestartService,
+  provideHostCapabilities,
+} from '@trinity/platform-native';
+import { PREFERENCE_STORAGE_ADAPTER } from '@trinity/runtime/preferences';
 import { TitleBarState } from '@trinity/application/workspace';
 import {
   HostLockIntegrationService,
   HostSystemUiService,
   type HostUserPresenceSupport,
+  unavailableHostManifest,
 } from '@trinity/runtime/host';
-import { fireEvent, render, screen, TIMERS_AND_DATE } from '@trinity/testing';
+import {
+  desktopBridgeFixture,
+  fireEvent,
+  render,
+  screen,
+  TIMERS_AND_DATE,
+} from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
-import { Subject, of, type Observable } from 'rxjs';
+import { NEVER, Subject, of, type Observable } from 'rxjs';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { appLockProviders } from '../../composition/app-lock.providers';
 import { AppLockDialogGate } from '../../composition/app-lock-dialog.gate';
 import { AppLockLifecycleBinding } from '../../composition/app-lock-lifecycle.binding';
 import { AppLockCoverComponent } from './app-lock-cover.component';
@@ -363,7 +376,7 @@ describe('AppLockCoverComponent', () => {
       expect(images[0].getAttribute('alt')).toBe('');
       const text = (dialog.textContent ?? '').replace(/\s+/g, ' ').trim();
       expect(text).toBe(
-        'Trinity is locked Unlock with Face ID Use PIN instead',
+        'Trinity is locked Unlock to pick up where you left off. Unlock with Face ID Use PIN instead',
       );
       expect(
         screen.getAllByRole('button').map((b) => b.textContent?.trim()),
@@ -1132,6 +1145,33 @@ describe('AppLockCoverComponent', () => {
       expect(screen.queryByTestId('app-lock-erase')).toBeNull();
     });
 
+    it('gives each recovery step its heading and keeps the erase behind Other options', async () => {
+      const { dialog } = await setup();
+      await click(screen.getByRole('button', { name: 'Use PIN instead' }));
+      await click(screen.getByTestId('app-lock-forgot'));
+      expect(
+        screen.getByRole('heading', { name: 'Forgot your PIN?' }),
+      ).toBeTruthy();
+      expect(
+        screen.queryByRole('button', { name: 'Erase all data on this device' }),
+      ).toBeNull();
+
+      await click(screen.getByRole('button', { name: 'Other options…' }));
+      expect(
+        screen.getByRole('heading', { name: 'Erase all data?' }),
+      ).toBeTruthy();
+      const buttons = screen.getAllByRole('button');
+      expect(buttons.map((b) => b.textContent?.trim())).toEqual([
+        'Cancel',
+        'Erase all data on this device',
+      ]);
+      await vi.waitFor(() => expect(document.activeElement).toBe(buttons[0]));
+      expect(dialog.getAttribute('aria-labelledby')).toBe('app-lock-heading');
+      expect(
+        screen.getByRole('dialog', { name: 'Trinity is locked' }),
+      ).toBeTruthy();
+    });
+
     it('goes back to the PIN form on Cancel', async () => {
       await setup({ support: PIN_ONLY });
       await click(screen.getByTestId('app-lock-forgot'));
@@ -1169,14 +1209,12 @@ describe('AppLockCoverComponent', () => {
       });
       await click(screen.getByRole('button', { name: 'Use PIN instead' }));
       expect(
-        screen.getByText('Trinity can’t read your PIN right now.'),
+        screen.getByText(/^Trinity can’t read your PIN right now\./),
       ).toBeTruthy();
       expect(screen.queryByLabelText('Trinity PIN')).toBeNull();
       await click(screen.getByRole('button', { name: 'Retry' }));
       expect(retry).toHaveBeenCalledOnce();
-      await click(
-        screen.getByRole('button', { name: 'Erase all data on this device' }),
-      );
+      await click(screen.getByRole('button', { name: 'Other options…' }));
       expect(screen.getByTestId('app-lock-erase')).toBeTruthy();
       await click(screen.getByRole('button', { name: 'Cancel' }));
       unlockWithSystem.mockClear();
@@ -1221,7 +1259,7 @@ describe('AppLockCoverComponent', () => {
     it('names Trinity Next when it is the app running', async () => {
       await setup({ support: UNREADABLE_ONLY, appName: 'Trinity Next' });
       expect(
-        screen.getByText('Trinity Next can’t read your PIN right now.'),
+        screen.getByText(/^Trinity Next can’t read your PIN right now\./),
       ).toBeTruthy();
     });
   });
@@ -1235,7 +1273,7 @@ describe('AppLockCoverComponent', () => {
       expect(dialog.querySelector('input')).toBeNull();
       expect(
         screen.getAllByRole('button').map((b) => b.textContent?.trim()),
-      ).toEqual(['Retry', 'Erase all data on this device']);
+      ).toEqual(['Retry', 'Other options…']);
       await click(screen.getByRole('button', { name: 'Retry' }));
       expect(retry).toHaveBeenCalledOnce();
       expect(unlockWithPin).not.toHaveBeenCalled();
@@ -1272,7 +1310,7 @@ describe('AppLockCoverComponent', () => {
       await vi.waitFor(() =>
         expect(
           screen.getAllByRole('button').map((b) => b.textContent?.trim()),
-        ).toEqual(['Use Face ID', 'Erase all data on this device']),
+        ).toEqual(['Use Face ID', 'Other options…']),
       );
     });
 
@@ -1304,7 +1342,7 @@ describe('AppLockCoverComponent', () => {
       );
       await click(entry);
       expect(describedBy(screen.getByTestId('app-lock-erase'))).toContain(
-        'signs out every account',
+        'Every account on this device is signed out.',
       );
     });
 
@@ -1347,7 +1385,9 @@ describe('AppLockCoverComponent', () => {
       );
       expect(
         screen.getByRole('dialog', { name: 'Trinity is locked' }),
-      ).toHaveAccessibleDescription(/signs out every account/);
+      ).toHaveAccessibleDescription(
+        /Every account on this device is signed out\./,
+      );
     });
 
     it('offers only the reset where this device can’t keep a PIN', async () => {
@@ -1365,5 +1405,75 @@ describe('AppLockCoverComponent', () => {
         screen.getAllByRole('button').map((b) => b.textContent?.trim()),
       ).toEqual(['Erase all data on this device']);
     });
+  });
+});
+
+describe('the cover on a desktop whose first host negotiation failed', () => {
+  afterEach(() => {
+    delete (globalThis as { trinityDesktop?: unknown }).trinityDesktop;
+  });
+
+  it('retries the handshake from Retry and then asks for the PIN', async () => {
+    // The real App lock service and Electron adapters over a shell that answers the retry.
+    let mainReady = false;
+    const negotiate = vi.fn(async () => {
+      if (!mainReady) throw new Error('main is not ready');
+      return {
+        kind: 'accepted',
+        protocolVersion: 1,
+        operations: {
+          ...unavailableHostManifest('not-supported').operations,
+          'user-presence': { kind: 'supported' },
+        },
+      };
+    });
+    (globalThis as { trinityDesktop?: unknown }).trinityDesktop =
+      desktopBridgeFixture({
+        negotiate,
+        capabilities: {
+          userPresence: {
+            support: async () => PIN_ONLY,
+          } as never,
+        },
+      });
+    await render(AppLockCoverComponent, {
+      providers: [
+        provideTrnIcons(),
+        appLockProviders(),
+        provideHostCapabilities(),
+        {
+          provide: PREFERENCE_STORAGE_ADAPTER,
+          useValue: {
+            read: () => of({ kind: 'unavailable', diagnostic: { code: 'io' } }),
+            write: () => NEVER,
+          },
+        },
+        MockProvider(AppearanceEffects, { applySaved: () => of(undefined) }),
+        MockProvider(AppLockLifecycleBinding, { visits: NEVER }),
+        MockProvider(AppLockDialogGate, { coverShown: () => undefined }),
+        MockProvider(TitleBarState, { active: signal(false).asReadonly() }),
+        MockProvider(HostLockIntegrationService, {
+          coverPainted: () => of({ kind: 'completed' as const }),
+        }),
+        MockProvider(HostSystemUiService, {
+          active: signal(false).asReadonly(),
+        }),
+        MockProvider(AccountRuntimeService),
+        MockProvider(AppRestartService),
+      ],
+    });
+    await tick();
+
+    expect(screen.getByText('Can’t read your PIN')).toBeTruthy();
+    expect(screen.queryByLabelText('Trinity PIN')).toBeNull();
+    const asked = negotiate.mock.calls.length;
+
+    mainReady = true;
+    await click(screen.getByTestId('app-lock-retry'));
+    await tick();
+
+    expect(negotiate).toHaveBeenCalledTimes(asked + 1);
+    expect(pinField()).toBeTruthy();
+    expect(screen.queryByTestId('app-lock-retry')).toBeNull();
   });
 });

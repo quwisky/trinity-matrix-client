@@ -34,6 +34,9 @@ destination = "/index.html"
 source = "/register"
 destination = "/index.html"
 [[advanced.rewrites]]
+source = "/reset-password"
+destination = "/index.html"
+[[advanced.rewrites]]
 source = "/sso-callback"
 destination = "/index.html"
 [[advanced.rewrites]]
@@ -96,6 +99,9 @@ destination = "/index.html"
 [[advanced.rewrites]]
 source = "/encryption/verify"
 destination = "/index.html"
+[[advanced.rewrites]]
+source = "/encryption/confirm"
+destination = "/index.html"
 
 # The application supplies its complete CSP; the host adds only the origin-level
 # frame and MIME/referrer protections required by the container contract.
@@ -107,6 +113,15 @@ headers = {
   X-Content-Type-Options = "nosniff",
   Referrer-Policy = "strict-origin-when-cross-origin",
   Cache-Control = "no-cache"
+}
+
+# The rooms page embeds Element Call from this origin. SWS cannot remove a header
+# set by the rule above, so this later rule replaces both framing headers.
+[[advanced.headers]]
+source = "/element-call/**"
+headers = {
+  Content-Security-Policy = "frame-ancestors 'self'",
+  X-Frame-Options = "SAMEORIGIN"
 }
 
 # Content-hashed Angular output can be cached immutably. Fixed-name files below

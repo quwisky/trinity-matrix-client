@@ -675,6 +675,25 @@ describe('RoomsPage room / DM / invite actions', () => {
     await vi.waitFor(() => expect(shell.store.activeRoomId()).toBe('!room:hs'));
   });
 
+  it('does not create a room as an account that became active while the prompt was open', async () => {
+    const shell = build();
+    const name = new Subject<string | null>();
+    alertPrompt.mockReturnValue(name);
+
+    shell.rooms.onCreateRoom();
+    shell.session.switchAccount('@other:hs');
+    await vi.waitFor(() =>
+      expect(shell.store.activeAccountId()).toBe('@other:hs'),
+    );
+    const showError = vi.spyOn(TestBed.inject(ShellStatusService), 'showError');
+    name.next('general');
+
+    expect(createRoom).not.toHaveBeenCalled();
+    expect(showError).toHaveBeenCalledWith(
+      'Room not created: you switched account while this was open.',
+    );
+  });
+
   it('does not create a room for an empty name', async () => {
     const shell = build();
     alertPrompt.mockReturnValue(of('   '));
@@ -693,6 +712,26 @@ describe('RoomsPage room / DM / invite actions', () => {
 
     expect(createDirectMessage).toHaveBeenCalledWith('@bob:hs');
     expect(shell.store.activeRoomId()).toBe('!dm:hs');
+  });
+
+  it('does not start a DM as an account that became active while the picker was open', async () => {
+    const shell = build();
+    const picked = new Subject<string | null>();
+    pick.mockReturnValue(picked);
+
+    shell.rooms.onStartDm();
+    shell.session.switchAccount('@other:hs');
+    await vi.waitFor(() =>
+      expect(shell.store.activeAccountId()).toBe('@other:hs'),
+    );
+    const showError = vi.spyOn(TestBed.inject(ShellStatusService), 'showError');
+    picked.next('@bob:hs');
+    await settleWorkspace();
+
+    expect(createDirectMessage).not.toHaveBeenCalled();
+    expect(showError).toHaveBeenCalledWith(
+      'Message not started: you switched account while this was open.',
+    );
   });
 
   it('does not start a DM when the picker is cancelled', async () => {
@@ -1142,6 +1181,8 @@ describe('RoomsPage room / DM / invite actions', () => {
 
     shell.members.onSelectMember(bob);
 
+    await vi.dynamicImportSettled();
+
     expect(surfaceOpen).toHaveBeenCalledWith(
       MemberInfoComponent,
       memberInfoOptions('!r:hs', false, 'Design team'),
@@ -1157,6 +1198,8 @@ describe('RoomsPage room / DM / invite actions', () => {
     const ref = memberInfoRef();
 
     shell.members.onSelectMember(bob);
+
+    await vi.dynamicImportSettled();
     // `direct` says whether the room is a DM — member info must not name an owner in a 1:1
     // chat, where both people sit at power level 100. No `kind`: the surface service applies
     // the sheet-or-dialog rule rather than this caller picking one.
@@ -1180,6 +1223,8 @@ describe('RoomsPage room / DM / invite actions', () => {
     const ref = memberInfoRef();
 
     shell.members.onSelectMember(bob);
+
+    await vi.dynamicImportSettled();
     // While it is open the roster is still the slot's surface, behind the dialog or sheet.
     expect(shell.surfaces.renderedSurface()).toEqual({ kind: 'members' });
 
@@ -1203,6 +1248,7 @@ describe('RoomsPage room / DM / invite actions', () => {
     await settleWorkspace();
     const ref = memberInfoRef();
     shell.members.onSelectMember(bob);
+    await vi.dynamicImportSettled();
     await settleWorkspace();
     expect(ref.close).not.toHaveBeenCalled();
 
@@ -1228,6 +1274,8 @@ describe('RoomsPage room / DM / invite actions', () => {
     const ref = memberInfoRef();
 
     shell.members.onSelectMember(bob);
+
+    await vi.dynamicImportSettled();
     ref.close('@bob:hs');
     await settleWorkspace();
 
@@ -1246,6 +1294,8 @@ describe('RoomsPage room / DM / invite actions', () => {
     const ref = memberInfoRef();
 
     shell.members.onSelectMember(bob);
+
+    await vi.dynamicImportSettled();
     ref.close('@bob:hs');
     expect(shell.surfaces.renderedSurface()).toEqual({ kind: 'members' });
     shell.routing.onSelectRoomSelection(
@@ -1278,13 +1328,15 @@ describe('RoomsPage room / DM / invite actions', () => {
 
     shell.members.onSelectMember(bob);
 
+    await vi.dynamicImportSettled();
+
     expect(surfaceOpen).toHaveBeenCalledWith(
       MemberInfoComponent,
       memberInfoOptions('!dm:hs', true),
     );
   });
 
-  it('opens no member info without an active room', () => {
+  it('opens no member info without an active room', async () => {
     const shell = build();
     setRouteRoom(null);
     // The empty slot must be left exactly as it is. Reference identity, so any write to it
@@ -1292,6 +1344,8 @@ describe('RoomsPage room / DM / invite actions', () => {
     const before = shell.surfaces.renderedSurface();
 
     shell.members.onSelectMember(bob);
+
+    await vi.dynamicImportSettled();
 
     expect(surfaceOpen).not.toHaveBeenCalled();
     expect(shell.surfaces.renderedSurface()).toBe(before);
@@ -1312,6 +1366,8 @@ describe('RoomsPage room / DM / invite actions', () => {
       memberInfoRef();
 
       shell.members.onSelectMember(bob);
+
+      await vi.dynamicImportSettled();
 
       expect(shell.surfaces.membersVisible()).toBe(true);
       expect(shell.surfaces.renderedSurface()).toEqual({ kind: 'members' });
@@ -1334,6 +1390,8 @@ describe('RoomsPage room / DM / invite actions', () => {
 
     shell.members.onSelectMember(bob);
 
+    await vi.dynamicImportSettled();
+
     expect(shell.surfaces.membersVisible()).toBe(true);
     expect(shell.surfaces.renderedSurface()).toEqual({ kind: 'members' });
     expect(surfaceOpen).toHaveBeenCalledWith(
@@ -1352,14 +1410,40 @@ describe('RoomsPage room / DM / invite actions', () => {
     await Promise.resolve();
     await Promise.resolve();
 
-    expect(historyNote).toHaveBeenCalledWith('!r:hs');
+    expect(historyNote).toHaveBeenCalledWith({
+      accountId: '@me:hs',
+      roomId: '!r:hs',
+    });
     expect(pick).toHaveBeenCalledWith(
       expect.objectContaining({ note: HISTORY_NOTE }),
     );
-    expect(inviteUser).toHaveBeenCalledWith('!r:hs', '@bob:hs');
+    expect(inviteUser).toHaveBeenCalledWith(
+      { accountId: '@me:hs', roomId: '!r:hs' },
+      '@bob:hs',
+    );
     expect(toastShow).toHaveBeenCalledWith(
       expect.any(String),
       expect.objectContaining({ variant: 'success' }),
+    );
+  });
+
+  it('invites as the account that opened the picker, even after another becomes active', async () => {
+    const shell = build();
+    setRouteRoom('!r:hs');
+    await settleWorkspace();
+    const picked = new Subject<string | null>();
+    pick.mockReturnValue(picked);
+
+    shell.rooms.onInviteToRoom();
+    shell.session.switchAccount('@other:hs');
+    await vi.waitFor(() =>
+      expect(shell.store.activeAccountId()).toBe('@other:hs'),
+    );
+    picked.next('@bob:hs');
+
+    expect(inviteUser).toHaveBeenCalledWith(
+      { accountId: '@me:hs', roomId: '!r:hs' },
+      '@bob:hs',
     );
   });
 
@@ -1479,7 +1563,10 @@ describe('RoomsPage room / DM / invite actions', () => {
     shell.rooms.onInviteToSpace();
     await settleWorkspace();
 
-    expect(inviteUser).toHaveBeenCalledWith('!s:hs', '@bob:hs');
+    expect(inviteUser).toHaveBeenCalledWith(
+      { accountId: '@me:hs', roomId: '!s:hs' },
+      '@bob:hs',
+    );
   });
 
   it('accepts a room invite (joins) and selects the joined room', async () => {

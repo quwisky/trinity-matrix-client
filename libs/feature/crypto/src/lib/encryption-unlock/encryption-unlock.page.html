@@ -19,12 +19,18 @@
     <!-- Post-reset: this key is the only copy for the account's new identity. -->
     <trn-recovery-key-save
       [recoveryKey]="key"
+      [account]="accountId()"
       heading="Save your new recovery key"
       warning="We’ll only show this key once. Without it, you can’t recover your message history on another device."
       confirmLabel="Done"
       confirmTestId="reset-done"
       (confirmed)="finishReset()"
     />
+    @if (error(); as message) {
+      <p class="mt-2 text-danger" role="alert" data-testid="unlock-error">
+        {{ message }}
+      </p>
+    }
   } @else {
     @if (identityWithoutRecovery()) {
       <!-- No secret storage, so no recovery key to ask for: this page is only the
@@ -49,25 +55,32 @@
     } @else {
       <h2 class="heading">Enter your recovery key</h2>
       <p class="lead">
-        This device isn’t trusted yet. Enter the recovery key you saved when you
-        set up encryption to unlock your encrypted messages here.
+        @if (alreadyVerified) {
+          This device was verified by another device, so it doesn’t have all the
+          keys. Enter your recovery key once to fetch them.
+        } @else {
+          This device isn’t trusted yet. Enter the recovery key you saved when
+          you set up encryption to unlock your encrypted messages here.
+        }
       </p>
 
       <trn-field class="mt-4">
         <trn-field-label controlId="recovery-key">
           Recovery key
         </trn-field-label>
-        <input
-          id="recovery-key"
-          trnInput
-          autocapitalize="off"
-          autocorrect="off"
-          autocomplete="off"
-          placeholder="EsTx xxxx xxxx …"
-          data-testid="recovery-key-input"
-          [formField]="unlockForm.recoveryKey"
-          (keyup.enter)="unlock()"
-        />
+        <trn-field-lock>
+          <input
+            id="recovery-key"
+            trnInput
+            autocapitalize="off"
+            autocorrect="off"
+            autocomplete="off"
+            placeholder="EsTx xxxx xxxx …"
+            data-testid="recovery-key-input"
+            [formField]="unlockForm.recoveryKey"
+            (keyup.enter)="unlock()"
+          />
+        </trn-field-lock>
         <p class="mt-1 text-xs text-muted-foreground">
           Paste the key you saved during setup. Spaces don’t matter.
         </p>

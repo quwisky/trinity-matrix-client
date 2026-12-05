@@ -34,6 +34,7 @@ import {
   timeout,
 } from 'rxjs';
 import type { NotificationTextMode } from './notification-text.port';
+import { directRoomIds } from './matrix-notification-event.adapter';
 import {
   LEGACY_NOTIFICATION_SOUND_EVENT,
   NOTIFICATION_SOUND_EVENT,
@@ -89,7 +90,8 @@ interface HandoffBinding {
 /**
  * Keeps the native push handoff store current for every signed-in account, so the
  * closed-app renderers can fetch and title a notification without the app running.
- * Writes each account's homeserver URL, access token and sound choice, plus room names
+ * Writes each account's homeserver URL, access token, sound choice and, on the native crypto
+ * backend, its crypto device ID, plus room names
  * (DM names included), DM flags and encryption flags for rooms that changed. Active only where
  * {@link PushHandoffBridge.available}: native iOS and Android.
  *
@@ -157,11 +159,25 @@ export class PushHandoffService {
    * the native store refused, so the cleanup that called it can record the residue.
    */
   forget(userId?: string): Observable<void> {
+    return this.forgetEntries(userId);
+  }
+
+  /**
+   * Empty the store but for `keep`, whose entry is written again once emptied: a sign-in
+   * that replaced every other live account. Cold; errors as {@link forget} does.
+   */
+  forgetAllBut(keep: string): Observable<void> {
+    return this.forgetEntries(undefined, keep);
+  }
+
+  private forgetEntries(userId?: string, keep?: string): Observable<void> {
     return defer(() => {
       if (!this.bridge.available) return of(void 0);
       const ids = userId
         ? [userId]
-        : [...this.bindings.keys(), ...this.matrix.accountIds()];
+        : [...this.bindings.keys(), ...this.matrix.accountIds()].filter(
+            (id) => id !== keep,
+          );
       for (const id of ids) {
         const clients = new Set<MatrixClient>();
         const bound = this.bindings.get(id)?.client;
@@ -181,6 +197,12 @@ export class PushHandoffService {
         void this.schedule(() => this.bridge.setNotificationText(text)).catch(
           () => this.mirrorLost.next(),
         );
+      }
+      if (keep) {
+        // Queued after the clear. An account not bound yet is written when it binds.
+        this.bindings.get(keep)?.written.clear();
+        this.writeAccount(keep);
+        this.writeRooms(keep);
       }
       return from(emptied);
     });
@@ -356,12 +378,14 @@ export class PushHandoffService {
     const expiresAt = owned
       ? undefined
       : this.matrix.accessTokenExpiry(userId, token);
+    const cryptoDeviceId = this.matrix.nativeDevice(userId);
     const account: PushHandoffAccount = {
       userId,
       homeserverUrl: binding.client.getHomeserverUrl(),
       sound: this.sound.isOn(userId),
       ...(owned ? {} : { accessToken: token }),
       ...(expiresAt === undefined ? {} : { accessTokenExpiresAt: expiresAt }),
+      ...(cryptoDeviceId ? { cryptoDeviceId } : {}),
     };
     void this.schedule(() => this.bridge.setAccount(account)).catch(
       () => undefined,
@@ -481,20 +505,4 @@ export class PushHandoffService {
 
 function canSaveTokens(granted: BackgroundWork): boolean {
   return granted.protectedDataAvailable && !granted.locking;
-}
-
-/** Room ids the `m.direct` account data lists as DMs. */
-function directRoomIds(client: MatrixClient): ReadonlySet<string> {
-  const map =
-    client
-      .getAccountData(EventType.Direct)
-      ?.getContent<Record<string, unknown>>() ?? {};
-  const ids = new Set<string>();
-  for (const roomIds of Object.values(map)) {
-    if (!Array.isArray(roomIds)) continue;
-    for (const roomId of roomIds) {
-      if (typeof roomId === 'string') ids.add(roomId);
-    }
-  }
-  return ids;
 }

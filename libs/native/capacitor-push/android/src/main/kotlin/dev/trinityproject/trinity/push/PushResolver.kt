@@ -6,12 +6,14 @@ import org.json.JSONObject
  * One account's credentials as the app stored them; never a refresh token.
  * [accessTokenExpiresAt] is when the token stops working (epoch ms), for an OAuth account
  * whose server gave it a lifetime; null when it does not expire on a schedule.
+ * [cryptoDeviceId] names the account's native crypto store; null for an account without one.
  */
 data class HandoffAccount(
     val homeserverUrl: String,
     val accessToken: String,
     val sound: Boolean,
     val accessTokenExpiresAt: Long? = null,
+    val cryptoDeviceId: String? = null,
 ) {
     /** Whether the token had expired at [nowMillis]. A token without an expiry never has. */
     fun tokenExpired(nowMillis: Long): Boolean = accessTokenExpiresAt != null && nowMillis >= accessTokenExpiresAt
@@ -58,6 +60,15 @@ interface MatrixApi {
     fun event(account: HandoffAccount, roomId: String, eventId: String, deadline: Deadline): PushEventRead
     fun memberDisplayName(account: HandoffAccount, roomId: String, userId: String, deadline: Deadline): String?
     fun roomName(account: HandoffAccount, roomId: String, deadline: Deadline): String?
+
+    /** The device's pending to-device messages; null when the read failed. Acknowledges nothing. */
+    fun pendingToDevice(account: HandoffAccount, deadline: Deadline): PendingToDevice?
+}
+
+/** What a sync without `since` says is waiting for this device. Both are JSON text, passed on unread. */
+data class PendingToDevice(val events: String, val oneTimeKeyCounts: String) {
+    // Never the content: a log line or an assertion message must not carry key material.
+    override fun toString(): String = "PendingToDevice"
 }
 
 fun monotonicMillis(): Long = System.nanoTime() / 1_000_000
@@ -107,6 +118,9 @@ sealed interface PushOutcome {
     data object Ignore : PushOutcome
 }
 
+/** A to-device catch-up starts only with this much of the budget left. */
+const val CATCH_UP_FLOOR_MILLIS = 2_000L
+
 /**
  * Turns a gateway push (`event_id`, `room_id`, `trinity_user_id`, `unread`) into what to
  * post. A token the store marks expired is not sent: it is refreshed first, and a 401 refreshes
@@ -121,6 +135,7 @@ class PushResolver(
     private val api: MatrixApi,
     private val wallClock: WallClock = WallClock.SYSTEM,
     private val tokens: PushTokenRefreshing? = null,
+    private val decryptor: PushDecryptor? = null,
     /** Monotonic milliseconds for the read budget. Last, so a trailing lambda still sets it. */
     private val clock: () -> Long = ::monotonicMillis,
 ) {
@@ -162,6 +177,8 @@ class PushResolver(
             return fallback(account, accountId, roomId, eventId, tokenExpired = false)
         }
         val event = (read as? PushEventRead.Event)?.json
+        val readable = event?.let { decrypted(it, account, accountId, roomId, deadline) }
+        if (PushRenderRules.isSilent(readable ?: event)) return PushOutcome.Ignore
         val storedRoom = store.room(accountId, roomId)
         val stateRoomName = if (storedRoom == null) api.roomName(account, roomId, deadline) else null
         val senderName = event
@@ -171,7 +188,7 @@ class PushResolver(
             accountId,
             roomId,
             eventId,
-            PushRenderRules.render(event, storedRoom, stateRoomName, senderName),
+            PushRenderRules.render(readable ?: event, storedRoom, stateRoomName, senderName, decrypted = readable != null),
             direct = storedRoom?.direct == true,
             sound = account.sound,
         )
@@ -188,6 +205,52 @@ class PushResolver(
             is TokenRefreshResult.Rotated -> account.with(answer.record)
             else -> null
         }
+    }
+
+    /**
+     * [event] with the type and content its sender encrypted, when the account's crypto device
+     * can read it; null otherwise, and under Always hide, which shows no text.
+     */
+    private fun decrypted(
+        event: JSONObject,
+        account: HandoffAccount,
+        accountId: String,
+        roomId: String,
+        deadline: Deadline,
+    ): JSONObject? {
+        if (decryptor == null || PushRenderRules.stringOrNull(event, "type") != "m.room.encrypted") return null
+        val deviceId = account.cryptoDeviceId ?: return null
+        if (store.notificationText() == NotificationTextMode.ALWAYS_HIDE) return null
+        val payload = try {
+            var reading = decryptor.read(accountId, deviceId, roomId, event, deadline)
+            if (reading.missingKey && caughtUp(decryptor, account, accountId, deviceId, deadline)) {
+                reading = decryptor.read(accountId, deviceId, roomId, event, deadline)
+            }
+            reading.event
+        } catch (error: Exception) {
+            null
+        } ?: return null
+        // Who sent it stays the homeserver's word: the payload's own sender is not checked here.
+        return JSONObject(event.toString()).put("type", payload.opt("type")).put("content", payload.opt("content"))
+    }
+
+    /**
+     * Whether the machine took the device's pending to-device messages, where the room key of a
+     * message sent after the app closed is waiting. Once per push, and not with too little time
+     * left to read the event again. The read acknowledges nothing: the app's sync gets them too.
+     * A push never gets here while a call's foreground service runs: see [appInForeground]. A
+     * call's media keys are for the app's client alone.
+     */
+    private fun caughtUp(
+        decryptor: PushDecryptor,
+        account: HandoffAccount,
+        accountId: String,
+        deviceId: String,
+        deadline: Deadline,
+    ): Boolean {
+        if (deadline.remainingMillis() < CATCH_UP_FLOOR_MILLIS) return false
+        val pending = api.pendingToDevice(account, deadline) ?: return false
+        return pending.events != "[]" && decryptor.receive(accountId, deviceId, pending, deadline)
     }
 
     /** The notification from what the store holds alone, without reading anything. */

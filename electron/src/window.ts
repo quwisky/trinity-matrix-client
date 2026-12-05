@@ -1,6 +1,6 @@
 import { app, BrowserWindow, shell } from 'electron';
 import * as path from 'node:path';
-import { isAppUrl, START_URL } from './scheme';
+import { isAppUrl, isCallFrameUrl, START_URL } from './scheme';
 import { processDeepLinkQueue } from './deep-link';
 import { windowIconOptions } from './icons';
 import { watchRendererRecovery } from './renderer-recovery';
@@ -48,10 +48,13 @@ export function requestQuit(): void {
   app.quit();
 }
 
+// The link schemes the message sanitizer keeps that leave the app; matrix: and mxc: stay in-app.
+const EXTERNAL_LINK = /^(?:(?:https?|ftp):\/\/|mailto:|magnet:)/i;
+
 /** Block in-app navigation and popups to anything that isn't our app origin. */
 export function hardenContents(contents: Electron.WebContents): void {
   contents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//i.test(url)) {
+    if (EXTERNAL_LINK.test(url)) {
       void shell.openExternal(url);
     }
     return { action: 'deny' };
@@ -60,14 +63,40 @@ export function hardenContents(contents: Electron.WebContents): void {
   contents.on('will-navigate', (event, url) => {
     if (!isAppUrl(url)) {
       event.preventDefault();
-      if (/^https?:\/\//i.test(url)) {
+      if (EXTERNAL_LINK.test(url)) {
         void shell.openExternal(url);
       }
     }
   });
 
+  // A subframe gets an app document only from the app itself: a remote widget frame that
+  // navigated itself here would be same-origin with the app, and `frame-ancestors`, which
+  // checks only its parent, would not stop it.
+  contents.on('will-frame-navigate', (event) => {
+    if (event.isMainFrame || !isAppUrl(event.url)) return;
+    const parent = event.frame?.parent;
+    const initiator = event.initiator;
+    const appMainFrame =
+      !!parent && parent.parent === null && isAppUrl(parent.url);
+    if (!appMainFrame || !initiator || !isAppUrl(initiator.url)) {
+      event.preventDefault();
+    }
+  });
+
   // Defense in depth: never attach a webview.
   contents.on('will-attach-webview', (event) => event.preventDefault());
+}
+
+/** The app's main frame gets the app permissions; the call frame gets media and screen capture. */
+function isAllowedFramePermission(
+  isMainFrame: boolean,
+  requestingUrl: string,
+  permission: string,
+): boolean {
+  return isMainFrame
+    ? isAppUrl(requestingUrl) && isAllowedAppPermission(permission)
+    : isCallFrameUrl(requestingUrl) &&
+        (permission === 'media' || permission === 'display-capture');
 }
 
 /** Electron emits persistent-storage at runtime but omits it from its permission union. */
@@ -85,31 +114,34 @@ function isAllowedAppPermission(permission: string): boolean {
  * Restrict renderer permission requests to what the app uses: media (microphone for voice
  * messages, camera for QR verification), geolocation (location sharing), persistent
  * storage, sanitized clipboard writes for explicit copy actions, and element fullscreen
- * (the video player). Without a handler Electron would auto-approve every other powerful
- * permission. Clipboard reads remain denied.
+ * (the video player). Of subframes, only the bundled call frame gets media and screen
+ * capture, for calls; screen-share.ts then asks the user which screen or window to share.
+ * Without a handler Electron would auto-approve every other powerful permission.
+ * Clipboard reads remain denied.
  */
 export function installPermissionPolicy(session: Electron.Session): void {
   session.setPermissionRequestHandler(
     (contents, permission, callback, details) => {
-      if (
-        !details.isMainFrame ||
-        !isAppUrl(contents.getURL()) ||
-        !isAppUrl(details.requestingUrl)
-      ) {
-        callback(false);
-        return;
-      }
-      callback(isAllowedAppPermission(permission));
+      callback(
+        isAppUrl(contents.getURL()) &&
+          isAllowedFramePermission(
+            details.isMainFrame,
+            details.requestingUrl,
+            permission,
+          ),
+      );
     },
   );
   session.setPermissionCheckHandler(
     (contents, permission, requestingOrigin, details) =>
       Boolean(
         contents &&
-        details.isMainFrame &&
         isAppUrl(contents.getURL()) &&
-        isAppUrl(details.requestingUrl ?? requestingOrigin) &&
-        isAllowedAppPermission(permission),
+        isAllowedFramePermission(
+          details.isMainFrame,
+          details.requestingUrl ?? requestingOrigin,
+          permission,
+        ),
       ),
   );
 }

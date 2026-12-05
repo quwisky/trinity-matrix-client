@@ -33,8 +33,8 @@ import { type GifResult } from '@trinity/data-access/gif';
 import type { ImagePack, ImagePackImage } from '@trinity/data-access/media';
 import {
   SHORTCODE_JOINER,
-  type FormatAction,
   type Mention,
+  type SlashCommandContext,
 } from '@trinity/util/matrix';
 import { ComposerFormatMenuComponent } from './composer-format-menu/composer-format-menu.component';
 import { ComposerAttachmentStripComponent } from './composer-attachment-strip/composer-attachment-strip.component';
@@ -50,9 +50,9 @@ import {
   type BatchProgress,
 } from '../shared/send-media-batch';
 import { ComposerTextField } from './composer-text-field';
-import { ComposerBatchSender } from './composer-batch-sender';
+import { type KeepCaption, ComposerBatchSender } from './composer-batch-sender';
 import { ComposerAutocompletes } from './composer-autocompletes';
-import { ComposerDrafts } from './composer-drafts';
+import { ComposerDrafts, conversationOf } from './composer-drafts';
 import { ComposerFormatting } from './composer-formatting';
 import { composerPreview } from './composer-preview';
 import { TrnIconComponent } from '@trinity/components/foundations';
@@ -68,8 +68,14 @@ import {
   ExpressionSheetComponent,
   type ExpressionSheetBridge,
 } from '../expression-picker/expression-sheet.component';
-import { ComposerExpressionTabPreference } from '@trinity/data-access/timeline';
+import {
+  ComposerExpressionTabPreference,
+  ConversationRuntime,
+  appendDraft,
+} from '@trinity/data-access/timeline';
+import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { WorkspaceApplicationSurfaceService } from '@trinity/application/workspace';
+import { isImeKeydown } from '@trinity/util/ui';
 
 /** A room member offered by the @-mention autocomplete; the shape of the `members` input. */
 export type { MentionMember };
@@ -84,7 +90,8 @@ export interface ComposerSubmit {
 let nextPickerId = 0;
 
 /**
- * Composer: Enter sends, Shift+Enter inserts a newline. In edit mode it is prefilled with the
+ * Composer: Enter sends, Shift+Enter inserts a newline; on a phone or tablet Enter inserts a
+ * newline and only the send button sends. In edit mode it is prefilled with the
  * message draft and Esc cancels. The emoji button opens one panel for GIFs, stickers and emoji;
  * an emoji inserts at the cursor.
  *
@@ -147,6 +154,11 @@ export class MessageComposerComponent {
    * until thread state moves behind its Conversation child.
    */
   readonly composeDraft = input<string | null>(null);
+  /**
+   * Read the draft from the focused Conversation here instead of through `composeDraft`, so
+   * the host's template does not re-evaluate on every keystroke.
+   */
+  readonly conversationDraft = input(false);
   /** A Conversation-owned text attempt is still resolving through the SDK. */
   readonly textSending = input(false);
   /** The Conversation is not ready to send (loading or failed); typing and drafts stay live. */
@@ -227,7 +239,7 @@ export class MessageComposerComponent {
     composerPreview(
       this.text(),
       untracked(() => this.menus.activeMentions()),
-      this.parsesCommands(),
+      this.commandContext(),
     ),
   );
 
@@ -315,16 +327,19 @@ export class MessageComposerComponent {
       (this.editing() || !this.attachments.hasStaged() || this.canSendMedia()),
   );
   /**
-   * Whether a leading slash is READ as a command on the way out.
+   * Which leading slash commands are READ on the way out.
    *
-   * One computed read by BOTH {@link preview} and the slash menu (through the `commandsParsed`
+   * One computed read by BOTH {@link preview} and the slash menu (through the `commandContext`
    * port), so they cannot disagree: a preview refusing to conceal a `/spoiler` while a menu
-   * offers to complete one. Only `send` and `sendThreadMessage` run `slashCommandContent`; a
-   * reply, an edit and an attachment caption never do.
+   * offers to complete one. `send` and `sendThreadMessage` run `slashCommandContent`; a reply
+   * applies only the text-art commands (`replyTextArt`); an edit and a caption read none.
    */
-  private readonly parsesCommands = computed(
-    () =>
-      !this.editing() && !this.replyingTo() && !this.attachments.hasStaged(),
+  private readonly commandContext = computed<SlashCommandContext>(() =>
+    this.editing() || this.attachments.hasStaged()
+      ? 'none'
+      : this.replyingTo()
+        ? 'reply'
+        : 'message',
   );
 
   private readonly textarea = viewChild<ElementRef<HTMLTextAreaElement>>('ta');
@@ -332,6 +347,7 @@ export class MessageComposerComponent {
     viewChild<ElementRef<HTMLElement>>('previewPanel');
   /** Caret reads, splices, focus and auto-grow — everything that touches the textarea. */
   private readonly field: ComposerTextField;
+  private readonly composerDrafts: ComposerDrafts;
   private readonly fileInput =
     viewChild<ElementRef<HTMLInputElement>>('fileInput');
   private readonly photoCaptureInput =
@@ -350,6 +366,13 @@ export class MessageComposerComponent {
   private readonly emojiIndex = inject(TrnEmojiIndex);
 
   private readonly drafts = inject(DraftStoreService);
+  private readonly matrix = inject(MatrixClientService);
+  private readonly runtime = inject(ConversationRuntime, { optional: true });
+  private readonly managedDraft = computed(() =>
+    this.conversationDraft()
+      ? (this.runtime?.compose.draft() ?? null)
+      : this.composeDraft(),
+  );
   protected readonly formatting: ComposerFormatting;
   protected readonly composing = signal(false);
   protected readonly formatContext = computed(() => ({
@@ -392,6 +415,35 @@ export class MessageComposerComponent {
     this.justSent.set(true);
     this.justSentTimer = setTimeout(() => this.justSent.set(false), 1000);
   }
+  /**
+   * Where a caption goes if its conversation is left before its upload settles. Resolved when
+   * it settles, by Account and Room: the handle open at Send may since have been retired and
+   * replaced, and the Account signed out, its drafts cleared.
+   */
+  private captionDraft(): KeepCaption | null {
+    const roomId = this.roomId();
+    const accountId = this.accountId();
+    if (roomId == null) return null;
+    // A soft-logged-out Account keeps its drafts for the sign-in that restores it.
+    const signedIn = () =>
+      accountId == null ||
+      this.matrix.accountIds().includes(accountId) ||
+      this.matrix.softLoggedOut().includes(accountId);
+    if (!this.conversationDraft()) {
+      return (caption) => {
+        if (signedIn()) {
+          this.drafts.set(
+            roomId,
+            appendDraft(this.drafts.get(roomId), caption),
+          );
+        }
+      };
+    }
+    if (accountId == null) return null;
+    return (caption) => {
+      if (signedIn()) this.runtime?.keepDraft({ accountId, roomId }, caption);
+    };
+  }
   protected openFormatSheet(): void {
     this.formatMenu()?.openMobileSheet();
   }
@@ -416,18 +468,21 @@ export class MessageComposerComponent {
         this.field.replaceRange(start, end, insert),
       scrollIntoView: (id) => this.field.scrollSuggestionIntoView(id),
       insertAtCursor: (text) => this.insertEmoji(text),
-      commandsParsed: this.parsesCommands,
+      commandContext: this.commandContext,
     });
     this.batches = new ComposerBatchSender({
       uploadProgress: this.uploadProgress,
       blocked: this.cannotSend,
-      roomId: this.roomId,
+      editing: this.editing,
+      conversation: computed(() =>
+        conversationOf(this.accountId(), this.roomId()),
+      ),
       text: this.text,
       send: (event) => this.submitMedia.emit(event),
       sendCaption: (event) => this.submitBatchCaption.emit(event),
       removeStaged: (id) => this.attachments.removeStaged(id),
       markFailed: (ids) => this.attachments.markFailed(ids),
-      drafts: this.drafts,
+      captionDraft: () => this.captionDraft(),
       regrow: () => this.field.regrowAfterRender(),
     });
     this.uploadLabel = this.batches.uploadLabel;
@@ -470,13 +525,13 @@ export class MessageComposerComponent {
         )?.nativeElement.click(),
     });
 
-    // Unassigned on purpose: its effects are its whole lifetime.
-    new ComposerDrafts({
+    this.composerDrafts = new ComposerDrafts({
       roomId: this.roomId,
+      accountId: this.accountId,
       editing: this.editing,
       editTargetId: this.editTargetId,
       draft: this.draft,
-      composeDraft: this.composeDraft,
+      composeDraft: this.managedDraft,
       text: this.text,
       store: this.drafts,
       emitDraft: (draft) => this.composeDraftChange.emit(draft),
@@ -537,10 +592,7 @@ export class MessageComposerComponent {
 
     // The voice bar is gone while the notice shows, so nothing could stop an open mic.
     effect(() => {
-      if (
-        this.postUnavailableReason() &&
-        untracked(() => this.attachments.recordingVoice())
-      ) {
+      if (this.postUnavailableReason() && this.attachments.recordingVoice()) {
         untracked(() => this.cancelVoiceRecording());
       }
     });
@@ -589,8 +641,9 @@ export class MessageComposerComponent {
     // Don't touch the menu mid-IME-composition: the in-progress reading is transient ASCII that
     // would mis-trigger `:shortcode` matching, and rewriting the value/caret during composition
     // drops characters.
-    if (!(event as InputEvent).isComposing) {
-      this.menus.sync();
+    const input = event as InputEvent;
+    if (!input.isComposing) {
+      this.menus.sync(!input.inputType?.startsWith('history'));
     }
   }
 
@@ -602,8 +655,9 @@ export class MessageComposerComponent {
     this.formatting.insertQuote(block);
   }
 
-  onFormat(action: FormatAction): void {
-    this.formatting.onFormat(action);
+  /** Put focus in the text field. */
+  focus(): void {
+    queueMicrotask(() => this.field.focus());
   }
 
   onTogglePreview(): void {
@@ -614,15 +668,16 @@ export class MessageComposerComponent {
     const keyEvent = event as KeyboardEvent;
     // An Enter that confirms an IME candidate must reach neither send nor accept: let the
     // composition commit normally.
-    if (keyEvent.isComposing) {
+    if (isImeKeydown(keyEvent)) {
       return;
     }
     if (this.menus.acceptHighlighted()) {
       keyEvent.preventDefault();
       return;
     }
-    if (keyEvent.shiftKey) {
-      return; // Shift+Enter → newline (default textarea behavior)
+    // Shift+Enter, or any Enter on a phone keyboard → newline (default textarea behavior).
+    if (keyEvent.shiftKey || isMobileOs()) {
+      return;
     }
     keyEvent.preventDefault();
     this.submit();
@@ -692,6 +747,7 @@ export class MessageComposerComponent {
     if (!value) {
       return;
     }
+    this.composerDrafts.reportNow();
     this.submitText.emit({
       text: value,
       mentions: this.menus.activeMentions(),
@@ -701,7 +757,7 @@ export class MessageComposerComponent {
     this.resetMenus();
     // The saved Aa selection must not be applied to a later draft.
     this.formatting.clearSelection();
-    if (!this.editing() && this.composeDraft() === null) {
+    if (!this.editing() && this.managedDraft() === null) {
       // Conversation-owned text clears from the authoritative input signal; the legacy thread
       // composer owns its local draft and clears it here.
       this.text.set('');
@@ -1028,14 +1084,8 @@ export class MessageComposerComponent {
     const pad = (char: string | undefined) =>
       shortcode && SHORTCODE_JOINER.test(char ?? '') ? ' ' : '';
     const emoji = pad(value[start - 1]) + text + pad(value[end]);
-    this.text.set(value.slice(0, start) + emoji + value.slice(end));
+    this.field.replaceRange(start, end, emoji);
     this.pickerOpen.set(false);
-    queueMicrotask(() => {
-      const pos = start + emoji.length;
-      el?.focus();
-      el?.setSelectionRange(pos, pos);
-      this.field.autoGrow();
-    });
   }
 
   onArrowUp(event: Event): void {

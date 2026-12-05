@@ -220,14 +220,14 @@ describe('migrated application design-system consumers', () => {
       );
     }
 
-    // The account picker and the rail's "+N" sheet are the room-navigation dialogs; both
-    // build on the shared shell.
+    // The account menu sheet (with Accounts in view as its second page) and the rail's "+N"
+    // sheet are the room-navigation dialogs; both build on the shared shell.
     const roomNavigationShells = tagsFrom(
       roomNavigationTemplates,
       /<trn-dialog-shell\b[^>]*>/gu,
     );
     expect(roomNavigationShells.map(([file]) => file).sort()).toEqual([
-      'libs/feature/rooms/src/lib/account-picker/account-picker.component.html',
+      'libs/feature/rooms/src/lib/channel-sidebar/account-menu-sheet/account-menu-sheet.component.html',
       'libs/feature/rooms/src/lib/server-rail/rail-unread-overflow-sheet/rail-unread-overflow-sheet.component.html',
     ]);
     for (const [file, tag] of roomNavigationShells) {
@@ -272,12 +272,12 @@ describe('migrated application design-system consumers', () => {
       surfaces
         .map(([, tag]) => tag.match(/\bsize="([^"]+)"/u)?.[1] ?? 'dynamic')
         .sort(),
-    ).toEqual(['lg', ...Array(6).fill('md'), ...Array(2).fill('sm')]);
+    ).toEqual(['lg', ...Array(3).fill('md'), ...Array(2).fill('sm')]);
     expect(
       surfaces
         .map(([, tag]) => tag.match(/\blayout="([^"]+)"/u)?.[1] ?? 'dynamic')
         .sort(),
-    ).toEqual([...Array(4).fill('fullscreen'), ...Array(5).fill('popover')]);
+    ).toEqual(['fullscreen', ...Array(5).fill('popover')]);
 
     // Room dialogs build on the shared shell, which picks the dialog, sheet or fullscreen
     // presentation itself; none keeps its own surface or its own sheet switch.
@@ -336,19 +336,7 @@ describe('migrated application design-system consumers', () => {
       conversationSurfaces
         .map(([, tag]) => tag.match(/\blayout="([^"]+)"/u)?.[1] ?? 'dynamic')
         .sort(),
-    ).toEqual([
-      'fullscreen',
-      'fullscreen',
-      'fullscreen',
-      'popover',
-      'popover',
-      'popover',
-    ]);
-    for (const [file, tag] of conversationSurfaces.filter(([, tag]) =>
-      /\blayout="fullscreen"/u.test(tag),
-    )) {
-      expect(tag, file).toMatch(/\bclass="[^"]*\bflex\b[^"]*\bflex-col\b/u);
-    }
+    ).toEqual(['popover', 'popover', 'popover']);
   });
 
   it('uses cold finite alert commands and canonical danger variants', () => {

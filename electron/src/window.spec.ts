@@ -48,7 +48,7 @@ function fakeContents() {
 describe('hardenContents', () => {
   beforeEach(() => openExternal.mockClear());
 
-  it('denies every window.open, opening only http(s) externally', () => {
+  it('denies every window.open, opening only external links externally', () => {
     const c = fakeContents();
     hardenContents(c as never);
     const handler = c.setWindowOpenHandler.mock.calls[0][0] as (a: {
@@ -72,6 +72,100 @@ describe('hardenContents', () => {
 
     expect(event.preventDefault).toHaveBeenCalled();
     expect(openExternal).toHaveBeenCalledWith('https://evil.example/phish');
+  });
+
+  // The schemes the message sanitizer keeps on links; matrix: and mxc: stay in-app.
+  it.each([
+    'mailto:alice@example.org',
+    'magnet:?xt=urn:btih:c9e15763f722f23e98a29decdfae341b98d53056',
+    'ftp://ftp.example.org/pub/file.txt',
+  ])('hands a %s link to the operating system', (url) => {
+    const c = fakeContents();
+    hardenContents(c as never);
+    const handler = c.setWindowOpenHandler.mock.calls[0][0] as (a: {
+      url: string;
+    }) => unknown;
+    const event = { preventDefault: vi.fn() };
+
+    c.emit('will-navigate', event, url);
+    expect(event.preventDefault).toHaveBeenCalled();
+    expect(openExternal).toHaveBeenCalledWith(url);
+
+    openExternal.mockClear();
+    expect(handler({ url })).toEqual({ action: 'deny' });
+    expect(openExternal).toHaveBeenCalledWith(url);
+  });
+
+  it.each([
+    'javascript:alert(1)',
+    'file:///etc/passwd',
+    'data:text/html,<script>alert(1)</script>',
+    'matrix:r/room:example.org',
+    'mxc://example.org/media',
+  ])('never hands %s to the operating system', (url) => {
+    const c = fakeContents();
+    hardenContents(c as never);
+    const handler = c.setWindowOpenHandler.mock.calls[0][0] as (a: {
+      url: string;
+    }) => unknown;
+    const event = { preventDefault: vi.fn() };
+
+    c.emit('will-navigate', event, url);
+    expect(event.preventDefault).toHaveBeenCalled();
+    expect(handler({ url })).toEqual({ action: 'deny' });
+    expect(openExternal).not.toHaveBeenCalled();
+  });
+
+  describe('subframe navigation to the app origin', () => {
+    const main = { url: 'trinity://app/rooms', parent: null };
+    const callUrl = 'trinity://app/element-call/index.html?widgetId=w';
+
+    function navigate(frame: unknown, initiator: unknown, url = callUrl) {
+      const c = fakeContents();
+      hardenContents(c as never);
+      const event = {
+        preventDefault: vi.fn(),
+        url,
+        isMainFrame: false,
+        frame,
+        initiator,
+      };
+      c.emit('will-frame-navigate', event);
+      return event.preventDefault;
+    }
+
+    it('lets the app document load the call into its own iframe', () => {
+      const frame = { url: 'about:blank', parent: main };
+      expect(navigate(frame, main)).not.toHaveBeenCalled();
+    });
+
+    it('lets the call frame navigate itself', () => {
+      const frame = { url: callUrl, parent: main };
+      expect(navigate(frame, frame)).not.toHaveBeenCalled();
+    });
+
+    it('stops a remote widget frame navigating itself to the app', () => {
+      const frame = { url: 'https://widgets.example/w', parent: main };
+      expect(navigate(frame, frame)).toHaveBeenCalled();
+    });
+
+    it('stops an app page loading in a frame nested under a remote one', () => {
+      const remote = { url: 'https://widgets.example/w', parent: main };
+      const frame = { url: 'about:blank', parent: remote };
+      expect(navigate(frame, remote)).toHaveBeenCalled();
+    });
+
+    it('stops an app-origin subframe navigation with no initiator', () => {
+      const frame = { url: 'about:blank', parent: main };
+      expect(navigate(frame, null)).toHaveBeenCalled();
+    });
+
+    it('leaves remote subframe navigations alone', () => {
+      const frame = { url: 'about:blank', parent: main };
+      expect(
+        navigate(frame, frame, 'https://widgets.example/w'),
+      ).not.toHaveBeenCalled();
+    });
   });
 
   it('blocks webview attachment', () => {
@@ -273,6 +367,87 @@ describe('installPermissionPolicy', () => {
       check(appContents, 'midi', 'trinity://app', { isMainFrame: true }),
     ).toBe(false);
   });
+
+  it.each([
+    'geolocation',
+    'persistent-storage',
+    'clipboard-sanitized-write',
+    'fullscreen',
+  ])('gives the bundled call frame no %s', (permission) => {
+    const s = fakeSession();
+    installPermissionPolicy(s as never);
+    const request = s.setPermissionRequestHandler.mock.calls[0][0];
+    const check = s.setPermissionCheckHandler.mock.calls[0][0];
+    const granted = vi.fn();
+    const details = {
+      isMainFrame: false,
+      requestingUrl: 'trinity://app/element-call/index.html',
+    };
+
+    request(appContents, permission, granted, details);
+    expect(granted).toHaveBeenCalledWith(false);
+    expect(check(appContents, permission, 'trinity://app', details)).toBe(
+      false,
+    );
+  });
+
+  it.each([
+    ['the bundled call frame', 'trinity://app/element-call/index.html', true],
+    ['a remote widget frame', 'https://widget.example/', false],
+    ['an app frame outside the call', 'trinity://app/index.html', false],
+  ])('lets %s use the camera and microphone: %s', (_name, url, allowed) => {
+    const s = fakeSession();
+    installPermissionPolicy(s as never);
+    const request = s.setPermissionRequestHandler.mock.calls[0][0];
+    const check = s.setPermissionCheckHandler.mock.calls[0][0];
+    const granted = vi.fn();
+    const details = { isMainFrame: false, requestingUrl: url };
+
+    request(appContents, 'media', granted, details);
+    expect(granted).toHaveBeenCalledWith(allowed);
+    expect(check(appContents, 'media', new URL(url).origin, details)).toBe(
+      allowed,
+    );
+  });
+
+  it.each([
+    [
+      'grants',
+      'the bundled call frame',
+      false,
+      'trinity://app/element-call/index.html',
+      true,
+    ],
+    ['refuses', 'the app main frame', true, 'trinity://app/rooms', false],
+    [
+      'refuses',
+      'a remote widget frame',
+      false,
+      'https://widget.example/',
+      false,
+    ],
+    [
+      'refuses',
+      'an app frame outside the call',
+      false,
+      'trinity://app/index.html',
+      false,
+    ],
+  ])(
+    '%s screen capture to %s',
+    (_verdict, _name, isMainFrame, url, allowed) => {
+      const s = fakeSession();
+      installPermissionPolicy(s as never);
+      const request = s.setPermissionRequestHandler.mock.calls[0][0];
+      const granted = vi.fn();
+
+      request(appContents, 'display-capture', granted, {
+        isMainFrame,
+        requestingUrl: url,
+      });
+      expect(granted).toHaveBeenCalledWith(allowed);
+    },
+  );
 });
 
 describe('titleBarOptions', () => {

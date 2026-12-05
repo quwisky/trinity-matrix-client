@@ -7,6 +7,7 @@
       [attr.aria-pressed]="r.reacted"
       [attr.aria-label]="r.hint"
       [trnTooltip]="r.hint"
+      [disabled]="readOnly()"
       (click)="toggleReaction.emit(r.key)"
     >
       <span class="reaction__key">{{ r.key }}</span>

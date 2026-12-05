@@ -3,6 +3,7 @@ import { Observable, defaultIfEmpty, defer, finalize, of, take } from 'rxjs';
 import { type Mention } from '@trinity/util/matrix';
 import { type ConversationState } from './conversation-runtime.service';
 import { type ConversationKey } from './conversation-messages';
+import { appendDraft } from './draft-text';
 
 export type ConversationComposeIntent =
   | { readonly kind: 'message' }
@@ -35,6 +36,9 @@ export interface ConversationTextSendRequest {
 export type ConversationTextDelivery =
   | { readonly kind: 'accepted'; readonly eventId: string }
   | { readonly kind: 'queued' }
+  /** Refused, and its failed echo keeps the text, with Retry and Delete. */
+  | { readonly kind: 'failed' }
+  /** Nothing was sent and nothing kept it: the text goes back into the draft. */
   | { readonly kind: 'rejected'; readonly retryable: boolean };
 
 export interface ConversationTextSendOperation {
@@ -45,6 +49,8 @@ export interface ConversationTextSendOperation {
 
 export interface ConversationTextSender {
   send(request: ConversationTextSendRequest): ConversationTextSendOperation;
+  /** Show again the messages a reload took off the timeline before the homeserver had them. */
+  restore?(key: ConversationKey): void;
 }
 
 export interface ConversationCompose {
@@ -55,6 +61,15 @@ export interface ConversationCompose {
   cancelIntent(): void;
   setTyping(typing: boolean): void;
   submit(
+    mentions?: readonly Mention[],
+  ): Observable<ConversationTextSendOutcome>;
+  /**
+   * Send `body` as a new message, whatever is being composed: the draft and a reply or edit in
+   * progress stay as they are. Text nothing sent or kept goes after the message draft, also
+   * when this conversation is no longer the focused one (`conversation-unavailable`).
+   */
+  sendMessage(
+    body: string,
     mentions?: readonly Mention[],
   ): Observable<ConversationTextSendOutcome>;
 }
@@ -73,6 +88,8 @@ interface ConversationComposePorts {
   readonly initialDraft: string;
   readonly initialSnapshot?: ConversationComposeSnapshot;
   persistDraft(draft: string): void;
+  /** Put an unsent message back once this handle is retired: into a newer live one, or storage. */
+  putBackRetired(unsent: string): void;
   persistSnapshot(snapshot: ConversationComposeSnapshot | null): void;
   setTyping(typing: boolean): void;
   send(request: ConversationTextSendRequest): ConversationTextSendOperation;
@@ -112,6 +129,8 @@ export class ConversationComposeController {
       cancelIntent: () => this.cancelIntent(),
       setTyping: (typing: boolean) => this.ports.setTyping(typing),
       submit: (mentions: readonly Mention[] = []) => this.submit(mentions),
+      sendMessage: (body: string, mentions: readonly Mention[] = []) =>
+        this.sendMessage(body, mentions),
     });
   }
 
@@ -127,6 +146,25 @@ export class ConversationComposeController {
     if (!eventId) return;
     this.editDraftState.set(draft);
     this.setTarget('edit', eventId);
+  }
+
+  /**
+   * Add `text` to the message draft, even while an edit is in progress: the edit's end shows it.
+   * Not a user edit, so it leaves {@link revision} alone: a send in flight still settles as
+   * it would have.
+   */
+  keepMessageDraft(text: string): void {
+    this.writeMessageDraft(appendDraft(this.messageDraftState(), text));
+  }
+
+  /** Put a message nothing sent back in front of the message draft. Not a user edit either. */
+  putBack(unsent: string): void {
+    this.writeMessageDraft(appendDraft(unsent, this.messageDraftState()));
+  }
+
+  private writeMessageDraft(draft: string): void {
+    this.messageDraftState.set(draft);
+    this.ports.persistDraft(draft);
   }
 
   private setDraft(draft: string): void {
@@ -201,9 +239,8 @@ export class ConversationComposeController {
         intent,
       });
       this.sendingState.set(true);
-      if (intent.kind !== 'edit') {
-        this.messageDraftState.set('');
-      }
+      // The text leaves the draft now; until it is on the server the sender keeps it by txn id.
+      if (intent.kind !== 'edit') this.writeMessageDraft('');
       let settled = false;
 
       return new Observable<ConversationTextSendOutcome>((subscriber) => {
@@ -216,11 +253,12 @@ export class ConversationComposeController {
           .subscribe({
             next: (outcome) => {
               settled = true;
-              if (outcome.kind !== 'rejected') {
-                if (this.revision === revision) {
-                  if (intent.kind !== 'edit') this.ports.persistDraft('');
-                  this.finishIntent();
-                }
+              if (outcome.kind === 'failed') {
+                // Its failed echo holds the text and the reply now, not this draft.
+                if (this.revision === revision) this.finishIntent();
+                subscriber.next(this.rejected('send-rejected', true));
+              } else if (outcome.kind !== 'rejected') {
+                if (this.revision === revision) this.finishIntent();
                 subscriber.next(
                   outcome.kind === 'queued'
                     ? outcome
@@ -255,17 +293,87 @@ export class ConversationComposeController {
     });
   }
 
+  private sendMessage(
+    text: string,
+    mentions: readonly Mention[],
+  ): Observable<ConversationTextSendOutcome> {
+    return defer(() => {
+      const body = text.trim();
+      if (!body) {
+        return of(this.rejected('empty-draft', false));
+      }
+      const keep = () => {
+        if (this.ports.state() === 'retired') this.ports.putBackRetired(body);
+        else this.keepMessageDraft(body);
+      };
+      if (this.ports.state() !== 'focused') {
+        keep();
+        return of(this.rejected('conversation-unavailable', false));
+      }
+      let settled = false;
+
+      return new Observable<ConversationTextSendOutcome>((subscriber) => {
+        const operation = this.ports.send(
+          Object.freeze({
+            key: this.ports.key,
+            body,
+            mentions: Object.freeze([...mentions]),
+            intent: MESSAGE_INTENT,
+          }),
+        );
+        const delivery = operation.outcome
+          .pipe(
+            take(1),
+            defaultIfEmpty({ kind: 'rejected', retryable: true } as const),
+          )
+          .subscribe({
+            next: (outcome) => {
+              settled = true;
+              if (outcome.kind === 'accepted') {
+                subscriber.next({ kind: 'sent', eventId: outcome.eventId });
+              } else if (outcome.kind === 'queued') {
+                subscriber.next(outcome);
+              } else {
+                // A failed echo holds the text; a rejected send left it nowhere.
+                if (outcome.kind === 'rejected') keep();
+                subscriber.next(
+                  this.rejected(
+                    'send-rejected',
+                    outcome.kind === 'failed' || outcome.retryable,
+                  ),
+                );
+              }
+            },
+            error: (error: unknown) => {
+              settled = true;
+              subscriber.error(error);
+            },
+            complete: () => subscriber.complete(),
+          });
+        return () => {
+          if (!settled && operation.cancel()) keep();
+          delivery.unsubscribe();
+        };
+      });
+    });
+  }
+
   private restore(
     draft: string,
     intent: ConversationComposeIntent,
     revision: number,
   ): void {
-    if (this.revision !== revision || intent.kind === 'edit') return;
-    if (!this.messageDraftState()) {
-      this.messageDraftState.set(draft);
-      this.ports.persistDraft(draft);
+    if (intent.kind === 'edit') return;
+    // Never skipped: text typed or kept since the send goes after the unsent one. A retired
+    // handle's box is gone, and a newer one for the room would overwrite its storage write.
+    if (this.ports.state() === 'retired') {
+      this.ports.putBackRetired(draft);
+      return;
     }
-    if (this.intentState().kind === 'message') this.intentState.set(intent);
+    this.putBack(draft);
+    if (this.revision === revision && this.intentState().kind === 'message') {
+      this.intentState.set(intent);
+    }
   }
 
   private rejected(

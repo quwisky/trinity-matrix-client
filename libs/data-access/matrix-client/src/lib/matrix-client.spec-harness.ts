@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { MockProvider } from 'ng-mocks';
 import { createClient } from 'matrix-js-sdk';
-import { of } from 'rxjs';
+import { type Observable, map, of } from 'rxjs';
 import { vi } from 'vitest';
 import { MatrixClientService } from './matrix-client.service';
 import {
@@ -9,6 +9,7 @@ import {
   SessionStorageService,
 } from '@trinity/platform-native';
 import { ProjectionRuntime } from '@trinity/runtime/projection';
+import type { MatrixSession } from '@trinity/util/matrix';
 
 export const SESSION = {
   baseUrl: 'https://hs.example',
@@ -40,6 +41,25 @@ export const OIDC_SESSION = {
     },
   },
 };
+
+/**
+ * Sign an Account in the way Account Runtime does: start it in the background, then place
+ * it active, keeping or replacing the other live Accounts. Errors when the start fails.
+ */
+export function startAccount(
+  svc: MatrixClientService,
+  session: MatrixSession,
+  liveAccounts: 'keep' | 'replace' = 'keep',
+): Observable<void> {
+  return svc.restorePersisted(session, 'background').pipe(
+    map((outcome) => {
+      if (outcome.kind === 'failed') {
+        throw new Error(`Account start failed: ${outcome.failure}`);
+      }
+      svc.activateAccount(session.userId, liveAccounts);
+    }),
+  );
+}
 
 export function fakeClient(baseUrl = 'https://hs.example') {
   return {
@@ -79,7 +99,7 @@ export function setup(...clients: ReturnType<typeof fakeClient>[]) {
   // Default: no key reads back (the tests that open keyed stores say otherwise).
   vi.mocked(storeKeys.read).mockResolvedValue({ kind: 'missing' });
   // Default: no persisted session (mirrors the original hand-rolled stub); the
-  // save/clear observables aren't exercised by these paths.
+  // write and clear observables aren't exercised by these paths.
   vi.mocked(storage.load).mockReturnValue(of(null));
   // A wipe of a non-live account reads its registry record for the crypto prefix.
   vi.mocked(storage.record).mockReturnValue(of(null));

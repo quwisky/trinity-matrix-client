@@ -28,11 +28,8 @@ export class InactiveAccountRestoreWorkflow {
     previous: AccountRestoreOutcome | undefined,
     publish: (outcome: AccountRestoreOutcome) => void,
   ): Observable<InactiveAccountRestoreRetryOutcome> {
-    if (
-      !previous ||
-      previous.role !== 'inactive' ||
-      previous.kind === 'ready'
-    ) {
+    // An active one is here only when its native crypto was lost after it started.
+    if (!previous || previous.kind === 'ready') {
       return of({ kind: 'unavailable' });
     }
     const accountId = previous.accountId;
@@ -43,7 +40,8 @@ export class InactiveAccountRestoreWorkflow {
       this.adapter,
       this.policy,
       accountId,
-      'inactive',
+      // Restarted as the active one only while it still is: a switch since must stay.
+      this.adapter.activeAccountId() === accountId ? 'active' : 'inactive',
     ).pipe(
       map((outcome) => {
         publish(outcome);

@@ -34,7 +34,7 @@ export type MessageKind =
   | 'video'
   | 'audio';
 
-export type SystemLineCategory = 'membership' | 'profile' | 'room';
+export type SystemLineCategory = 'membership' | 'profile' | 'room' | 'call';
 
 export interface MessageShield {
   /**
@@ -260,7 +260,8 @@ export interface NormalizedTextEvent extends NormalizedCommon {
   readonly body: string;
   readonly formattedBody: string | null;
   readonly replyFallback: boolean;
-  readonly addressesViewer: boolean;
+  /** The viewer's ID when the event's `m.mentions` names them. */
+  readonly addressedViewerId: string | null;
   /** Display names of the users the formatted body links to, for its mention pills. */
   readonly mentionNames: Readonly<Record<string, string>>;
   readonly roomEncrypted: boolean;
@@ -324,7 +325,17 @@ export type NormalizedSystemChange =
       readonly access: string | null;
     }
   | { readonly kind: 'encryption'; readonly actorName: string }
-  | { readonly kind: 'create'; readonly actorName: string };
+  | { readonly kind: 'create'; readonly actorName: string }
+  | {
+      readonly kind: 'call-started';
+      readonly actorName: string;
+      readonly video: boolean | null;
+    }
+  | {
+      readonly kind: 'call-ended';
+      readonly actorName: string;
+      readonly outcome: 'missed' | 'declined' | 'ended';
+    };
 
 export interface NormalizedSystemEvent extends NormalizedCommon {
   readonly type: 'system';
@@ -339,7 +350,8 @@ export interface NormalizedMediaEvent extends NormalizedCommon {
   readonly caption: string | null;
   readonly formattedCaption: string | null;
   readonly replyFallback: boolean;
-  readonly addressesViewer: boolean;
+  /** The viewer's ID when the event's `m.mentions` names them. */
+  readonly addressedViewerId: string | null;
   /** Display names of the users the formatted body links to, for its mention pills. */
   readonly mentionNames: Readonly<Record<string, string>>;
 }
@@ -464,6 +476,20 @@ function systemLine(change: NormalizedSystemChange): SystemLine | null {
       return {
         text: `${change.actorName} created the room`,
         category: 'room',
+      };
+    case 'call-started':
+      return {
+        text: `${change.actorName} started ${change.video === null ? 'a' : change.video ? 'a video' : 'a voice'} call`,
+        category: 'call',
+      };
+    case 'call-ended':
+      return {
+        text: {
+          missed: 'Missed call',
+          declined: 'Call declined',
+          ended: 'Call ended',
+        }[change.outcome],
+        category: 'call',
       };
   }
 }
@@ -604,7 +630,7 @@ export function presentNormalizedTimelineEvent(
       event.body,
       event.formattedBody,
       event.replyFallback,
-      event.addressesViewer,
+      event.addressedViewerId,
       event.mentionNames,
     );
     return Object.freeze({
@@ -646,7 +672,7 @@ export function presentNormalizedTimelineEvent(
           event.caption,
           event.formattedCaption,
           event.replyFallback,
-          event.addressesViewer,
+          event.addressedViewerId,
           event.mentionNames,
         )
       : null;

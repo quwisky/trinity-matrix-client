@@ -534,7 +534,7 @@ test.describe('Multiple accounts', () => {
       hasTouch: mobileProfile.hasTouch,
     });
 
-    test('narrow layout picks accounts in a dialog rather than a submenu', async ({
+    test('narrow layout picks accounts on a page of the account sheet, with Back', async ({
       page,
       request,
     }) => {
@@ -570,17 +570,41 @@ test.describe('Multiple accounts', () => {
       await page.getByTestId('user-menu-trigger').click();
       await page.getByTestId('show-accounts').click();
 
-      // A dialog, not a submenu: the account menu is gone by now.
-      const picker = page.getByTestId('account-picker');
-      await expect(picker).toBeVisible({ timeout: 15_000 });
+      // A page of the account sheet, not a submenu: the menu rows give way to the picker.
+      const picker = page.getByTestId('account-menu-sheet');
+      await expect(picker.getByTestId('account-picker')).toBeVisible({
+        timeout: 15_000,
+      });
+      await expect(picker.getByTestId('add-account')).toHaveCount(0);
       await expect(picker.getByTestId('dialog-surface')).toHaveCSS(
         'display',
         'flex',
       );
       await expect(
-        picker.getByText('Accounts in view', { exact: true }),
+        picker.getByRole('heading', { name: 'Accounts in view' }),
       ).toBeVisible();
       await expect(picker.locator('[data-autofocus]')).toBeFocused();
+
+      // Back returns to the menu, focused where it left; the menu leads back in again.
+      await picker.getByRole('button', { name: 'Back to accounts' }).click();
+      await expect(
+        picker.getByRole('heading', { name: 'Accounts', exact: true }),
+      ).toBeVisible();
+      await expect(picker.getByTestId('show-accounts')).toBeFocused();
+
+      // Browser Back does the same, as in settings: one step, not the whole sheet.
+      await picker.getByTestId('show-accounts').click();
+      await expect(picker.getByTestId('account-picker')).toBeVisible();
+      const url = page.url();
+      await page.goBack();
+      await expect(
+        picker.getByRole('heading', { name: 'Accounts', exact: true }),
+      ).toBeVisible();
+      await expect(picker.getByTestId('add-account')).toBeVisible();
+      expect(page.url()).toBe(url);
+
+      await picker.getByTestId('show-accounts').click();
+      await expect(picker.getByTestId('account-picker')).toBeVisible();
       await expect(picker.locator('.dialog-shell__body')).toHaveCSS(
         'overflow-y',
         'auto',
@@ -659,13 +683,16 @@ test.describe('Multiple accounts', () => {
       await expect(picker).toHaveCount(0);
       await expect(page.getByTestId('user-menu-trigger')).toBeFocused();
 
-      // Reopening reflects the committed state, then Escape restores focus to the trigger too.
+      // Reopening reflects the committed state. Escape there goes Back, as in settings; a
+      // second Escape closes the sheet and restores focus to the trigger.
       await page.setViewportSize({ width: 390, height: 844 });
       await page.getByTestId('user-menu-trigger').click();
       await page.getByTestId('show-accounts').click();
       await expect(
         page.locator(`[data-testid^="show-account-@${userA}:"]`),
       ).toHaveAttribute('aria-checked', 'true');
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('show-accounts')).toBeFocused();
       await page.keyboard.press('Escape');
       await expect(page.getByTestId('user-menu-trigger')).toBeFocused();
 

@@ -20,6 +20,10 @@ import {
 } from '../../../support/account.mts';
 import { createRoom } from '../../support/space-journey.mts';
 
+/** The room's scroller: a thread panel brings a second message list with its own. */
+const ROOM_SCROLL =
+  'trn-message-list:not(trn-thread-view trn-message-list) .scroll';
+
 // End-to-end for the mobile (narrow-viewport) room navigation the desktop specs
 // never exercise, since the shared config runs at Desktop Chrome (1280px):
 //  - the room header collapses its secondary actions (Invite / Room settings /
@@ -103,7 +107,7 @@ async function openRoomMobile(page: Page, roomName: string): Promise<void> {
   const channel = page.locator('.channel', { hasText: roomName });
   await channel.first().waitFor({ state: 'visible', timeout: 30_000 });
   await channel.first().click(); // switches from the list page to the chat page
-  await expect(page.locator('.scroll')).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator(ROOM_SCROLL)).toBeVisible({ timeout: 15_000 });
 }
 
 /** Open the room-header overflow (⋮) menu. */
@@ -180,7 +184,9 @@ test.describe('Mobile room navigation', () => {
     await page.setViewportSize({ width: 800, height: 900 });
     await login(page, reader);
     await page.locator('.channel', { hasText: roomName }).first().click();
-    await expect(page.locator('.scroll')).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator(ROOM_SCROLL)).toBeVisible({
+      timeout: 15_000,
+    });
 
     // The member list is not shown on the narrow layout by default.
     await expect(page.locator('.chat-members')).toBeHidden();
@@ -308,12 +314,16 @@ test.describe('Mobile room navigation', () => {
     await expect(toggle).toBeFocused();
 
     await page.getByTestId('open-threads').click();
-    await expect(page.getByRole('heading', { name: 'Threads' })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Threads', exact: true }),
+    ).toBeVisible();
     await expect(members).toBeHidden();
     await expect(toggle).toHaveAttribute('aria-pressed', 'false');
 
     await page.setViewportSize(devices['Pixel 5'].viewport);
-    await expect(page.getByRole('heading', { name: 'Threads' })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Threads', exact: true }),
+    ).toBeVisible();
     // At phone width the threads are a page, closed by its Back button.
     await page.getByRole('button', { name: 'Back', exact: true }).click();
     // The roster the threads opened over is still the URL's, so it returns as the drawer.
@@ -365,7 +375,10 @@ async function expectPage(page: Page, panel: Locator): Promise<void> {
   // Polled: the page lands as the panel renders.
   await expect.poll(() => rounded(panel)).toEqual(main);
   await expect(page.locator('trn-room-header')).toHaveAttribute('inert', '');
-  await expect(page.locator('trn-message-list')).toHaveAttribute('inert', '');
+  // The room's list: a thread panel brings its own, which must stay live.
+  await expect(
+    page.locator('trn-message-list:not(trn-thread-view trn-message-list)'),
+  ).toHaveAttribute('inert', '');
   await expect(page.getByTestId('members-backdrop')).toBeHidden();
   // The way out leads the header as a Back button, as on the room page itself: first on
   // screen and first in reading and focus order.
@@ -587,9 +600,11 @@ for (const viewport of [
 
       const composer = page.getByTestId('composer-input');
       await composer.fill(`half typed ${runId}`);
-      const scroller = page.locator('.scroll').first();
+      const scroller = page.locator(ROOM_SCROLL).first();
       await expect(
-        page.locator('.scroll .msg[data-mid]', { hasText: 'history 29' }),
+        page.locator(`${ROOM_SCROLL} .msg[data-mid]`, {
+          hasText: 'history 29',
+        }),
       ).toBeVisible({ timeout: 20_000 });
       await scroller.evaluate(
         (el) => (el.scrollTop = Math.max(0, el.scrollTop - 400)),
@@ -650,6 +665,9 @@ for (const viewport of [
         await expectSettled(page);
         // History Back draws no slide: the platform's own swipe already did.
         await page.goBack();
+        // The mouse is still where the opener was: once the page goes, that button's hover
+        // tooltip opens and, at 390px, covers the next header action.
+        await page.mouse.move(0, 0);
         await expect(panel).toBeHidden();
         await expect(page.locator('trn-room-header')).not.toHaveAttribute(
           'inert',
@@ -913,11 +931,11 @@ test.describe('Room panel pages from a link and out to the timeline', () => {
     await login(page, reader);
     await openRoomMobile(page, roomName);
     const roomUrl = page.url();
-    const pinnedRow = page.locator('.scroll .msg[data-mid]', {
+    const pinnedRow = page.locator(`${ROOM_SCROLL} .msg[data-mid]`, {
       hasText: pinnedBody,
     });
     await expect(
-      page.locator('.scroll .msg[data-mid]', { hasText: 'history 29' }),
+      page.locator(`${ROOM_SCROLL} .msg[data-mid]`, { hasText: 'history 29' }),
     ).toBeVisible({ timeout: 20_000 });
     await expect(pinnedRow.first()).not.toBeInViewport();
 
@@ -979,7 +997,9 @@ test.describe('Room panels across widths', () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await login(page, reader);
     await page.locator('.channel', { hasText: roomName }).first().click();
-    await expect(page.locator('.scroll')).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator(ROOM_SCROLL)).toBeVisible({
+      timeout: 15_000,
+    });
     await page.getByTestId('toggle-members').click();
     const members = page.locator('.chat-members');
     await expect(members).toBeVisible();
@@ -995,13 +1015,13 @@ test.describe('Room panels across widths', () => {
     const backdrop = page.getByTestId('members-backdrop');
 
     // The wide column sits in the row beside the timeline.
-    expect(Math.round((await settled()).width)).toBe(240);
+    expect(Math.round((await settled()).width)).toBe(360);
     await expect(backdrop).toBeHidden();
 
     // The drawer lies over the timeline, against the right edge, with its backdrop.
     await page.setViewportSize({ width: 800, height: 800 });
     let box = await settled();
-    expect(Math.round(box.width)).toBe(240);
+    expect(Math.round(box.width)).toBe(360);
     expect(Math.round(box.x + box.width)).toBe(800);
     await expect(backdrop).toBeVisible();
 
@@ -1014,7 +1034,7 @@ test.describe('Room panels across widths', () => {
 
     await page.setViewportSize({ width: 1280, height: 800 });
     box = await settled();
-    expect(Math.round(box.width)).toBe(240);
+    expect(Math.round(box.width)).toBe(360);
     expect(await page.evaluate(() => history.length)).toBe(entries);
     expect(page.url()).toBe(url);
   });
@@ -1067,12 +1087,15 @@ for (const viewport of [
       });
 
       const header = thread.locator('trn-side-panel-header');
-      const subtitle = header.locator('p');
-      await expect(
-        header.getByRole('heading', { name: 'Thread' }),
-      ).toBeVisible();
-      await expect(subtitle).toHaveText(roomName);
-      const line = await subtitle.evaluate((el) => ({
+      // Named by its root message, with the room's name after it.
+      const heading = header.getByRole('heading');
+      await expect(heading).toContainText(`thread root ${runId}`);
+      await expect(heading).toContainText(roomName);
+      await expect(header.locator('.side-panel-header__subtitle')).toHaveText(
+        roomName,
+      );
+      // The room's name follows the title on its one line, cut short rather than wrapped.
+      const line = await heading.evaluate((el) => ({
         whiteSpace: getComputedStyle(el).whiteSpace,
         overflow: getComputedStyle(el).overflow,
         height: el.getBoundingClientRect().height,
@@ -1088,24 +1111,30 @@ for (const viewport of [
         ).toBeVisible();
       }
 
-      // No band of the panel's own colour under the composer: the footer, which carries the
-      // composer's inset, reaches the bottom edge of the page in the chat colour.
+      // The slot clears the home indicator once, in the panel's colour, which is also what
+      // the replies and the composer are drawn on: no band of another colour under it.
       const edges = await thread.evaluate((root) => {
+        const slot = root.closest('.chat-panel')!;
         const footer = root.querySelector('.thread__footer')!;
-        const scroller = root.querySelector('.thread')!;
+        const scroller = root.querySelector('trn-message-list')!;
+        const composer = root.querySelector('trn-message-composer')!;
         return {
           viewportBottom: window.innerHeight,
+          slotBottom: Math.round(slot.getBoundingClientRect().bottom),
           rootBottom: Math.round(root.getBoundingClientRect().bottom),
           footerBottom: Math.round(footer.getBoundingClientRect().bottom),
-          footerBackground: getComputedStyle(footer).backgroundColor,
+          slotBackground: getComputedStyle(slot).backgroundColor,
           scrollerBackground: getComputedStyle(scroller).backgroundColor,
-          rootPaddingBottom: getComputedStyle(root).paddingBottom,
+          composerBackground: getComputedStyle(composer).backgroundColor,
+          slotPaddingBottom: getComputedStyle(slot).paddingBottom,
         };
       });
-      expect(edges.rootBottom).toBe(edges.viewportBottom);
+      expect(edges.slotBottom).toBe(edges.viewportBottom);
+      expect(edges.slotPaddingBottom).toBe('34px');
+      expect(edges.rootBottom).toBe(edges.viewportBottom - 34);
       expect(edges.footerBottom).toBe(edges.rootBottom);
-      expect(edges.rootPaddingBottom).toBe('0px');
-      expect(edges.footerBackground).toBe(edges.scrollerBackground);
+      expect(edges.scrollerBackground).toBe(edges.slotBackground);
+      expect(edges.composerBackground).toBe(edges.slotBackground);
 
       // Keyboard up: the page ends above it and the footer still reaches that edge.
       if (viewport.width < 768) {
@@ -1118,15 +1147,16 @@ for (const viewport of [
         await expect
           .poll(() =>
             thread.evaluate((root) => {
+              const slot = root.closest('.chat-panel')!;
               const footer = root.querySelector('.thread__footer')!;
               return [
-                Math.round(root.getBoundingClientRect().bottom),
+                Math.round(slot.getBoundingClientRect().bottom),
                 Math.round(footer.getBoundingClientRect().bottom),
                 window.innerHeight,
               ];
             }),
           )
-          .toEqual([844 - 266, 844 - 266, 844]);
+          .toEqual([844 - 266, 844 - 266 - 34, 844]);
       }
     });
   });
