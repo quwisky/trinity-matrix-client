@@ -185,6 +185,7 @@ overrides:
   '@matrix-org/matrix-sdk-crypto-wasm': link:libs/native/crypto-backend
 
 patchedDependencies:
+  '@aparajita/capacitor-secure-storage@8.0.1': 5bb222c2741922f64f669992af4c8c67d328c0d491e351ea16a7bdc0a986dbfe
   '@capacitor/privacy-screen@2.0.1': 895d821e62e80deee12f2e83515a60ebb6c4727b1cd86079c4b909f531ca3f7e
   '@ctrl/ngx-emoji-mart@9.3.0': 4d506eef6b9b44e36ca18f16eba0a7f341de02c0100116ea377a328e5f890b0e
   '@spartan-ng/brain@1.11.1': cf019b55eb708d91dff9d3f82606597d463231cd4d88c11d60ab6687fd7fd606
@@ -224,8 +225,8 @@ importers:
         specifier: 10.0.0
         version: 10.0.0
       '@aparajita/capacitor-secure-storage':
-        specifier: ^8.0.0
-        version: 8.0.1
+        specifier: 8.0.1
+        version: 8.0.1(patch_hash=5bb222c2741922f64f669992af4c8c67d328c0d491e351ea16a7bdc0a986dbfe)
       '@capacitor/android':
         specifier: ^8.6.0
         version: 8.6.3(@capacitor/core@8.6.3)
@@ -10806,7 +10807,7 @@ snapshots:
       '@capacitor/core': 8.6.3
       '@capacitor/ios': 8.6.3(@capacitor/core@8.6.3)
 
-  '@aparajita/capacitor-secure-storage@8.0.1':
+  '@aparajita/capacitor-secure-storage@8.0.1(patch_hash=5bb222c2741922f64f669992af4c8c67d328c0d491e351ea16a7bdc0a986dbfe)':
     dependencies:
       '@capacitor/android': 8.6.3(@capacitor/core@8.6.3)
       '@capacitor/app': 8.1.2(@capacitor/core@8.6.3)
