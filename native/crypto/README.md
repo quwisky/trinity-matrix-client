@@ -69,8 +69,9 @@ same way) and the room key sent to it decrypts; a room key bundle shared by one 
 ignored while its sender is unknown and when claimed for another room, refused when tampered
 with, and imported once the sender is known; a state event round-trips (another packed state
 key fails); room settings round-trip and a downgrade is refused; and sliding-sync input
-answers as the classic input except for missing key counts. All five suites
-share `scripts/native-crypto-harness.mjs`; a case declared with `covered([...entries], …)` fails
+answers as the classic input except for missing key counts. `scripts/native-crypto-replay.test.mjs`
+checks what the shim relies on when it replays a sync input on a machine reloaded with `init`.
+All six suites share `scripts/native-crypto-harness.mjs`; a case declared with `covered([...entries], …)` fails
 unless the answer of each entry's native method reached a comparison with WASM (`expectSame`,
 or the homeserver's comparison of the requests it saw); a call made only for setup, or whose
 answer is dropped, does not count. Without cargo on `PATH` the suites are skipped and say why;
@@ -484,8 +485,8 @@ release profile above and without the `jni` feature, strips its debug informatio
 `native/crypto/dist/TrinityCryptoFFI.xcframework` (ignored by git) with the header and a module
 map, so Swift reads it as `import TrinityCryptoFFI`. There is no Intel simulator slice. It
 prints each slice's size. CI builds it in the `Native crypto (iOS framework)` job and links a
-Swift caller against both slices, and the iOS app build links it; nothing has run it on an
-iPhone or a simulator yet.
+Swift caller against both slices, and the iOS app build links it. The nightly installed-app
+suite (`pnpm e2e:mobile:ios`) runs it on the Simulator; nothing has run it on an iPhone yet.
 
 ## The pin rule
 

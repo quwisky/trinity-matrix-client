@@ -86,7 +86,7 @@ is recoverable health. Failure to show one alert or open one activation is a con
 so it does not leave a permanent outage banner or expose its title, body or destination.
 
 An accepted activation is an immutable account, room, and event destination.
-[`runNotificationActivations`](../../libs/application/runtime/src/lib/composition/trinity-application-session.adapter.ts)
+[`NotificationSessionService`](../../libs/application/runtime/src/lib/composition/notification-session.service.ts)
 forwards it to Workspace. Workspace performs the account switch and room-ready
 transition, repairs an unavailable room to a safe destination, and projects the
 location. Do not derive activation authority from a Room component, route
@@ -355,7 +355,7 @@ package `@trinity/capacitor-push` in [`libs/native/capacitor-push`](../../libs/n
 the `PushHandoffBridge` TypeScript API, the Android module `:trinity-capacitor-push`
 (`PushHandoffPlugin`, `TrinityMessagingService`, the renderer, its JVM tests and the debug probe
 receiver; it depends on `:trinity-capacitor-crypto` for the decryption above) and the Swift package `TrinityCapacitorPush` (`PushHandoffPlugin`, depending on
-`TrinityPush` in `ios/TrinityPush`, which the `NotificationService` extension links too, and on
+`TrinityPush` in `libs/native/capacitor-push/ios/TrinityPush`, which the `NotificationService` extension links too, and on
 the crypto package's `TrinityCryptoHost` for the debug render probe). `cap sync`
 registers it in both hosts; neither registers it by hand, and the native host contract fails when
 the wiring drifts. The hosts keep the Firebase and APNs setup, the entitlements, the extension
@@ -531,8 +531,8 @@ the budget with a watchdog that falls back without the network; a decryption sti
 left to finish and its answer is dropped. iOS shares one deadline across each set of reads and also
 answers `serviceExtensionTimeWillExpire`. Android also ends a Matrix read that passes 256 KiB (2 MiB
 for the catch-up's `/sync` answer) or its deadline and treats it as failed.
-Swift has no byte cap on Matrix reads: URLSession's timeouts,
-set from the deadline, are its only bound. Redirects are refused, so the
+Swift ends a Matrix read that passes 256 KiB (1 MiB for the catch-up's `/sync` answer) the same
+way, and sets URLSession's timeouts from the deadline. Redirects are refused, so the
 token never follows one. Both apply the shared text rules (including the 200 code point
 limit and Unicode `White_Space` trimming) pinned by
 [`push-render-cases.json`](../../native/push-render/push-render-cases.json), which JUnit and

@@ -2,8 +2,8 @@
 
 Use this suite for production Web renderer semantics, responsive geometry,
 contrast, and selected accessibility behavior. For target ownership and resource
-sequencing, read [E2E architecture](../../../apps/docs-developers/src/content/docs/testing/testing-strategy.md);
-for choosing validation, read [Testing](../../../apps/docs-developers/src/content/docs/testing/component-and-browser-tests.md).
+sequencing, read [Matrix E2E tests](../../../apps/docs-developers/src/content/docs/testing/matrix-e2e-tests.md#shared-resources);
+for choosing validation, read [Testing strategy](../../../apps/docs-developers/src/content/docs/testing/testing-strategy.md).
 
 Run the registered target:
 
@@ -11,10 +11,10 @@ Run the registered target:
 pnpm nx run trinity-e2e-web:production-renderer
 ```
 
-The target owns one serialized, disposable-Synapse invocation, a production web
+The target owns one serialized, disposable-homeserver invocation, a production web
 build (unless an explicitly verified prebuilt payload is selected), a bundle manifest,
 browser processes, teardown, and ignored artifacts.
-It requires Docker plus Chromium and WebKit. Do not run another Synapse-backed
+It requires Docker plus Chromium and WebKit. Do not run another homeserver-backed
 suite alongside it.
 
 ## Understand the built artifact
@@ -76,7 +76,7 @@ authorized pull request and never commit screenshots, traces, reports, or pixel
 baselines.
 
 A failure may come from the production build, manifest verification, Docker or
-Synapse setup, a selected browser, or the renderer assertion. Preserve the
+homeserver setup, a selected browser, or the renderer assertion. Preserve the
 first failure and its artifact before retrying. A retry can identify flakiness;
 it does not turn the original failure into a clean pass.
 

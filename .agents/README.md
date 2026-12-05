@@ -28,7 +28,7 @@ that an agent loaded a skill.
 Use the active client's installed `superpowers:*` skills for planning, debugging,
 execution and review. They are separate from the repository-managed imports below.
 [Trinity overrides](skill-overrides.md#superpowers-integration) map task states to
-process skills; Load the process skill for the current stage plus
+process skills; load the process skill for the current stage plus
 only the domain skills needed by the task.
 
 ## Select a managed skill
@@ -87,7 +87,7 @@ for this guide; add/update examples were inspected, not executed. The unpinned
 
 ## Maintain local rules and configuration
 
-Edit local guidance through normal review.
+Edit local guidance through normal review,
 and put detailed conditional guidance behind the existing task pointers rather than
 expanding always-loaded instructions.
 

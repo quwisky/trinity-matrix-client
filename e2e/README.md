@@ -4,9 +4,9 @@ This is the entry point for running Trinity's browser, host, and protocol journe
 repository commands rather than invoking Playwright or Docker directly: each registered
 target owns its build, services, credentials, teardown, and ignored artifacts.
 
-[End-to-end test architecture](../apps/docs-developers/src/content/docs/testing/testing-strategy.md) explains that
+[Matrix E2E tests](../apps/docs-developers/src/content/docs/testing/matrix-e2e-tests.md#shared-resources) explains that
 ownership model. [Commands](../apps/docs-developers/src/content/docs/reference/commands.md)
-is the canonical command list; [Testing](../apps/docs-developers/src/content/docs/testing/component-and-browser-tests.md) explains what a
+is the canonical command list; [Testing strategy](../apps/docs-developers/src/content/docs/testing/testing-strategy.md) explains what a
 result proves.
 
 ## Choose a task
@@ -188,11 +188,11 @@ a clean pass. For review, record command, exit status, host, and unavailable pre
 
 ## Where former detail moved
 
-- Suite ownership, fixed-port sequencing, and coverage catalog:
-  [E2E architecture](../apps/docs-developers/src/content/docs/testing/testing-strategy.md).
+- Suite ownership, fixed-port sequencing, and shared resources:
+  [Matrix E2E tests](../apps/docs-developers/src/content/docs/testing/matrix-e2e-tests.md#shared-resources).
 - Exact commands and focused protocol aliases:
   [Commands](../apps/docs-developers/src/content/docs/reference/commands.md).
 - Validation choice, source-shape guards, and result limits:
-  [Testing](../apps/docs-developers/src/content/docs/testing/component-and-browser-tests.md).
+  [Testing strategy](../apps/docs-developers/src/content/docs/testing/testing-strategy.md).
 - Web, desktop, Android, and iOS prerequisites:
   [Platforms](../apps/docs-developers/src/content/docs/platforms/web-and-pwa.md).

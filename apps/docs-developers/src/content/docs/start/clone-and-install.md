@@ -8,7 +8,7 @@ pageType: tutorial
 platforms: [web, desktop, android, ios]
 ---
 
-The root workspace uses pnpm. Its one member package is the local Capacitor push plugin in `libs/native/capacitor-push`, which `pnpm install` links so native synchronization can find it. Electron deliberately keeps a separate dependency tree and is installed only for desktop work.
+The root workspace uses pnpm. Its member packages are the local Capacitor plugins under `libs/native/` (`capacitor-push`, `capacitor-app-lock`, `capacitor-auth-session`, `capacitor-crypto`), which `pnpm install` links so native synchronization can find them, and `libs/native/crypto-backend`, which an override links in place of the Matrix crypto WASM package. Electron deliberately keeps a separate dependency tree and is installed only for desktop work.
 
 ## Create the checkout {#create-checkout}
 
