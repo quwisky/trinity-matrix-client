@@ -709,7 +709,7 @@ Never merge it with the button and never force-push.
 
 Two earlier two-parent back-merges (`305e3143` from #1655 and `13c4f87a` from #1692) brought
 already-backported commits (`cc78921b` from #1652 and `6d845c6e` from #1690) into `main` a second
-time. Their PR bodies carry a
+time. The bodies of #1652 and #1690 carry a
 `BEGIN_COMMIT_OVERRIDE` block that hides those commits from future release notes. The
 `0.5.0-next.6` manifest value set on `main` at that time was the one-time migration to the new boundary. Those
 two-parent merges also brought each stable tag into `main`'s history, so the prerelease line
