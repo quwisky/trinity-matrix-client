@@ -433,7 +433,7 @@ importers:
         version: 24.1.0(@babel/traverse@7.29.12(supports-color@8.1.1))(@playwright/test@1.65.1)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.0(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3)
       '@nx/storybook':
         specifier: 24.1.0
-        version: 24.1.0(@babel/traverse@7.29.12(supports-color@8.1.1))(@nx/web@24.1.0(@babel/traverse@7.29.12(supports-color@8.1.1))(@nx/eslint@24.1.0(@babel/traverse@7.29.12(supports-color@8.1.1))(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.0(typescript@6.0.3))(supports-color@8.1.1))(@nx/playwright@24.1.0(@babel/traverse@7.29.12(supports-color@8.1.1))(@playwright/test@1.65.1)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.0(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(debug@4.4.3(supports-color@8.1.1))(nx@24.1.0(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.0(typescript@6.0.3))(storybook@10.6.9(prettier@3.10.1)(react@19.3.1))(supports-color@8.1.1)(typescript@6.0.3)
+        version: 24.1.0(@babel/traverse@7.29.12(supports-color@8.1.1))(@nx/web@24.1.0(@babel/traverse@7.29.12(supports-color@8.1.1))(@nx/eslint@24.1.0(@babel/traverse@7.29.12(supports-color@8.1.1))(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.0(typescript@6.0.3))(supports-color@8.1.1))(@nx/playwright@24.1.0(@babel/traverse@7.29.12(supports-color@8.1.1))(@playwright/test@1.65.1)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.0(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(debug@4.4.3(supports-color@8.1.1))(nx@24.1.0(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.0(typescript@6.0.3))(storybook@10.6.10(prettier@3.10.1)(react@19.3.1))(supports-color@8.1.1)(typescript@6.0.3)
       '@nx/web':
         specifier: 24.1.0
         version: 24.1.0(@babel/traverse@7.29.12(supports-color@8.1.1))(@nx/eslint@24.1.0(@babel/traverse@7.29.12(supports-color@8.1.1))(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.0(typescript@6.0.3))(supports-color@8.1.1))(@nx/playwright@24.1.0(@babel/traverse@7.29.12(supports-color@8.1.1))(@playwright/test@1.65.1)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.0(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(debug@4.4.3(supports-color@8.1.1))(nx@24.1.0(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3)
@@ -450,11 +450,11 @@ importers:
         specifier: 1.11.1
         version: 1.11.1(@angular-devkit/core@22.3.0(chokidar@6.0.0))(@angular-devkit/schematics@22.3.0(chokidar@6.0.0))(@angular/build@22.3.0(93d76be51ff778614214c6ed86c25a5c))(@angular/compiler@22.3.0)(@babel/traverse@7.29.12(supports-color@8.1.1))(@nx/playwright@24.1.0(@babel/traverse@7.29.12(supports-color@8.1.1))(@playwright/test@1.65.1)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.0(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(ng-packagr@22.3.0(@angular/compiler-cli@22.3.0(@angular/compiler@22.3.0)(typescript@6.0.3))(@volar/typescript@2.4.30(typescript@6.0.3))(oxc-resolver@11.21.2)(supports-color@8.1.1)(tailwindcss@4.3.5)(tslib@2.9.1)(typescript@6.0.3))(rxjs@7.8.2)(supports-color@8.1.1)(tslib@2.9.1)
       '@storybook/addon-a11y':
-        specifier: 10.6.9
-        version: 10.6.9(storybook@10.6.9(prettier@3.10.1)(react@19.3.1))
+        specifier: 10.6.10
+        version: 10.6.10(storybook@10.6.10(prettier@3.10.1)(react@19.3.1))
       '@storybook/angular-vite':
-        specifier: 10.6.9
-        version: 10.6.9(c17a4873241a920aa050be7e9253dbbf)
+        specifier: 10.6.10
+        version: 10.6.10(ef6f327e1f09251a89904ba84824df39)
       '@tailwindcss/postcss':
         specifier: ^4.3.3
         version: 4.3.5
@@ -552,8 +552,8 @@ importers:
         specifier: ^0.8.1
         version: 0.8.1(prettier@3.10.1)
       storybook:
-        specifier: 10.6.9
-        version: 10.6.9(prettier@3.10.1)(react@19.3.1)
+        specifier: 10.6.10
+        version: 10.6.10(prettier@3.10.1)(react@19.3.1)
       stylelint:
         specifier: ^18.0.0
         version: 18.2.0
@@ -4523,13 +4523,13 @@ packages:
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
 
-  '@storybook/addon-a11y@10.6.9':
-    resolution: {integrity: sha512-z+nQJ0yCIRovchelyzE5I1ReujJ0FdTcA3eMyzB7zM+zZbUc3OO6NqDMdyYNhybocNbhVH5+wa2Jd470HeOnvQ==}
+  '@storybook/addon-a11y@10.6.10':
+    resolution: {integrity: sha512-7K1Mzq7R5eVjfzq2CHR0Qp4u36Z4aHnfTFAmjP8EAnIIMTesqTVXWgioynIpMCxhZGamYBDcrM0UUHK0D1d9tQ==}
     peerDependencies:
-      storybook: ^10.6.9
+      storybook: ^10.6.10
 
-  '@storybook/angular-vite@10.6.9':
-    resolution: {integrity: sha512-p4XWfkrAbpvtwPNVnj4wvFm4AsF5EzpQwqDv/uF+aK5gGH+cIXKdSCDpfO/vg0jFrKGeSJmXabMZfP7VS2l3ZA==}
+  '@storybook/angular-vite@10.6.10':
+    resolution: {integrity: sha512-IaZz7l3AzOu/RJjM6MJcrvglPGBSTXznDrwkUdEQa/Xqob4L8cqsviBNhUDO0gDEaGUvCAzsLPCxSp7yyzSmng==}
     peerDependencies:
       '@analogjs/vite-plugin-angular': '>=2.7.3'
       '@angular-devkit/architect': '>=0.2100.0 < 0.2300.0'
@@ -4546,7 +4546,7 @@ packages:
       rxjs: ^7.4.0
       sass: ^1.0.0
       sass-embedded: ^1.0.0
-      storybook: ^10.6.9
+      storybook: ^10.6.10
       typescript: '>= 5.9.x'
       vite: '>=8.0.0'
       zone.js: '>=0.14.0'
@@ -4562,10 +4562,10 @@ packages:
       zone.js:
         optional: true
 
-  '@storybook/builder-vite@10.6.9':
-    resolution: {integrity: sha512-Zu1VgF9PCfBKaR6b5MOQngDcISsaaD/wmuDTFLTPA2Nb1N4jfgk6d0DKaApWS6QQ7HchhxREyoc4eid61B9+lA==}
+  '@storybook/builder-vite@10.6.10':
+    resolution: {integrity: sha512-5FfqL6PR1pqn6rW/4o9OGjKppfIR56QfDfChvoQcm3Ib2TjSCFM3ZhNZRpFHygFi1gCUb8tXBDdM/PNioRpXQQ==}
     peerDependencies:
-      storybook: ^10.6.9
+      storybook: ^10.6.10
       vite: ^5.0.0 || ^6.0.0 || ^7.0.0 || ^8.0.0
 
   '@storybook/global@5.0.0':
@@ -9233,8 +9233,8 @@ packages:
     resolution: {integrity: sha512-eCPu1qRxPVkl5605OTWF8Wz40b4Mf45NY5LQmVPQ599knfs5QhASUm9GbJ5BDMDOXgrnh0wyEdvzmL//YMlw0A==}
     engines: {node: '>=18'}
 
-  storybook@10.6.9:
-    resolution: {integrity: sha512-oHrKKrDqpvIgwo8631SlHR/20pSOKStm5PQ+SxXXjSanE+xnQwu0az+n7GaBCpNKOOzrgfiA+ML+o2TcwLAQ9g==}
+  storybook@10.6.10:
+    resolution: {integrity: sha512-WYwBuVXbSwCc4sGlF9UBQK5PUjhhMj6Ifp0LtgKpPwvVE5R/G/F0Z0KvnuH5pxKaeds52NeW6TuO2Qu4RYIdpQ==}
     hasBin: true
     peerDependencies:
       '@types/react': ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
@@ -13420,14 +13420,14 @@ snapshots:
       - typescript
       - verdaccio
 
-  '@nx/storybook@24.1.0(@babel/traverse@7.29.12(supports-color@8.1.1))(@nx/web@24.1.0(@babel/traverse@7.29.12(supports-color@8.1.1))(@nx/eslint@24.1.0(@babel/traverse@7.29.12(supports-color@8.1.1))(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.0(typescript@6.0.3))(supports-color@8.1.1))(@nx/playwright@24.1.0(@babel/traverse@7.29.12(supports-color@8.1.1))(@playwright/test@1.65.1)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.0(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(debug@4.4.3(supports-color@8.1.1))(nx@24.1.0(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.0(typescript@6.0.3))(storybook@10.6.9(prettier@3.10.1)(react@19.3.1))(supports-color@8.1.1)(typescript@6.0.3)':
+  '@nx/storybook@24.1.0(@babel/traverse@7.29.12(supports-color@8.1.1))(@nx/web@24.1.0(@babel/traverse@7.29.12(supports-color@8.1.1))(@nx/eslint@24.1.0(@babel/traverse@7.29.12(supports-color@8.1.1))(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.0(typescript@6.0.3))(supports-color@8.1.1))(@nx/playwright@24.1.0(@babel/traverse@7.29.12(supports-color@8.1.1))(@playwright/test@1.65.1)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.0(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(debug@4.4.3(supports-color@8.1.1))(nx@24.1.0(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.0(typescript@6.0.3))(storybook@10.6.10(prettier@3.10.1)(react@19.3.1))(supports-color@8.1.1)(typescript@6.0.3)':
     dependencies:
       '@nx/devkit': 24.1.0(nx@24.1.0(typescript@6.0.3))
       '@nx/eslint': 24.1.0(@babel/traverse@7.29.12(supports-color@8.1.1))(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.0(typescript@6.0.3))(supports-color@8.1.1)
       '@nx/js': 24.1.0(@babel/traverse@7.29.12(supports-color@8.1.1))(nx@24.1.0(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3)
       '@phenomnomnominal/tsquery': 6.2.0(typescript@6.0.3)
       semver: 7.8.5
-      storybook: 10.6.9(prettier@3.10.1)(react@19.3.1)
+      storybook: 10.6.10(prettier@3.10.1)(react@19.3.1)
       tslib: 2.9.1
     optionalDependencies:
       '@nx/web': 24.1.0(@babel/traverse@7.29.12(supports-color@8.1.1))(@nx/eslint@24.1.0(@babel/traverse@7.29.12(supports-color@8.1.1))(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.0(typescript@6.0.3))(supports-color@8.1.1))(@nx/playwright@24.1.0(@babel/traverse@7.29.12(supports-color@8.1.1))(@playwright/test@1.65.1)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.0(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(debug@4.4.3(supports-color@8.1.1))(nx@24.1.0(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3)
@@ -14267,13 +14267,13 @@ snapshots:
 
   '@standard-schema/spec@1.1.0': {}
 
-  '@storybook/addon-a11y@10.6.9(storybook@10.6.9(prettier@3.10.1)(react@19.3.1))':
+  '@storybook/addon-a11y@10.6.10(storybook@10.6.10(prettier@3.10.1)(react@19.3.1))':
     dependencies:
       '@storybook/global': 5.0.0
       axe-core: 4.14.1
-      storybook: 10.6.9(prettier@3.10.1)(react@19.3.1)
+      storybook: 10.6.10(prettier@3.10.1)(react@19.3.1)
 
-  '@storybook/angular-vite@10.6.9(c17a4873241a920aa050be7e9253dbbf)':
+  '@storybook/angular-vite@10.6.10(ef6f327e1f09251a89904ba84824df39)':
     dependencies:
       '@analogjs/vite-plugin-angular': 3.0.1(@angular/build@22.3.0(93d76be51ff778614214c6ed86c25a5c))(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@8.1.1))(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.15)(yaml@2.9.1))
       '@angular-devkit/architect': 0.2203.0(chokidar@6.0.0)
@@ -14285,10 +14285,10 @@ snapshots:
       '@angular/compiler-cli': 22.3.0(@angular/compiler@22.3.0)(typescript@6.0.3)
       '@angular/core': 22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2)
       '@angular/platform-browser': 22.3.0(@angular/animations@22.2.4(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2)))(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))
-      '@storybook/builder-vite': 10.6.9(storybook@10.6.9(prettier@3.10.1)(react@19.3.1))(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@8.1.1))(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.15)(yaml@2.9.1))
+      '@storybook/builder-vite': 10.6.10(storybook@10.6.10(prettier@3.10.1)(react@19.3.1))(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@8.1.1))(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.15)(yaml@2.9.1))
       '@storybook/global': 5.0.0
       rxjs: 7.8.2
-      storybook: 10.6.9(prettier@3.10.1)(react@19.3.1)
+      storybook: 10.6.10(prettier@3.10.1)(react@19.3.1)
       telejson: 8.0.0
       ts-dedent: 2.3.0
       typescript: 6.0.3
@@ -14299,9 +14299,9 @@ snapshots:
       sass: 1.108.2
       sass-embedded: 1.108.2
 
-  '@storybook/builder-vite@10.6.9(storybook@10.6.9(prettier@3.10.1)(react@19.3.1))(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@8.1.1))(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.15)(yaml@2.9.1))':
+  '@storybook/builder-vite@10.6.10(storybook@10.6.10(prettier@3.10.1)(react@19.3.1))(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@8.1.1))(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.15)(yaml@2.9.1))':
     dependencies:
-      storybook: 10.6.9(prettier@3.10.1)(react@19.3.1)
+      storybook: 10.6.10(prettier@3.10.1)(react@19.3.1)
       ts-dedent: 2.3.0
       vite: 8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@8.1.1))(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.15)(yaml@2.9.1)
 
@@ -20034,7 +20034,7 @@ snapshots:
 
   stdin-discarder@0.3.2: {}
 
-  storybook@10.6.9(prettier@3.10.1)(react@19.3.1):
+  storybook@10.6.10(prettier@3.10.1)(react@19.3.1):
     dependencies:
       '@storybook/global': 5.0.0
       '@storybook/icons': 2.2.0(react@19.3.1)
@@ -20050,9 +20050,9 @@ snapshots:
       oxc-parser: 0.127.0
       oxc-resolver: 11.21.2
       recast: 0.23.21
-      semver: 7.8.5
+      semver: 7.8.6
       use-sync-external-store: 1.7.0(react@19.3.1)
-      ws: 8.22.0
+      ws: 8.23.0
     optionalDependencies:
       prettier: 3.10.1
     transitivePeerDependencies:
