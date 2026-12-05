@@ -545,6 +545,14 @@ start working only after the `develop` to `main` rename (see
 [Migrating from develop](#migrating-from-develop)), and the `release-app` environment must
 allow `main`.
 
+GitHub blocks `pull_request_target` in public repositories unless an Actions policy allows it;
+a blocked run ends in `startup_failure` with no jobs. The repository policy "Allow
+pull_request_target for cache cleanup and backport" (Settings → Actions → Policies) allows the
+event for `backport.yml` and `cache-cleanup.yml` only. It lives in GitHub settings, not in
+git: a new or renamed `pull_request_target` workflow needs its path added there. The event
+rule is an allowlist, so keep the policy scoped to those workflow paths; without the scope it
+would block every other event in the repository.
+
 ### Automatic publishing
 
 After `draft-release`, the `publish` job of `release.yml` runs
