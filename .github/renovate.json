@@ -91,7 +91,7 @@
     {
       "description": [
         "Capacitor core, CLI and every plugin track one major — including the third-party ones, which peer-depend on @capacitor/core and break if they lag behind it.",
-        "`cap sync` writes each native plugin's pnpm virtual-store folder, version and peer suffix included, into ios/App/CapApp-SPM/Package.swift and android/capacitor.settings.gradle, and pins capacitor-swift-pm in Package.swift to the installed @capacitor/ios version. Renovate only regenerates pnpm-lock.yaml, so without this every update to one of these packages failed the iOS and Android jobs, which run `cap sync` and then `git diff --exit-code` (#1630, #1641).",
+        "`cap sync` writes each native plugin's pnpm virtual-store folder, version and peer suffix included, into ios/App/CapApp-SPM/Package.swift and android/capacitor.settings.gradle. Renovate only regenerates pnpm-lock.yaml, so without this every update to one of these packages failed the iOS and Android jobs, which run `cap sync` and then `git diff --exit-code` (#1630, #1641).",
         "`cap sync` itself needs node_modules and a web build, neither of which exists after Renovate's lockfile-only install, so scripts/sync-native-plugin-paths.mjs derives the folder names from the lockfile alone. It runs once per branch, after the lockfile is updated, and commits only those two files. The command must match allowedCommands in .github/workflows/renovate.yml exactly, or Renovate refuses to run it and reports an artifact error on the pull request; a package missing from the lockfile fails the script and is reported the same way.",
         "The package list is also every package with a virtual-store path in those two files, so the next native plugin joins this group; scripts/renovate-config.spec.mjs fails if one is missing."
       ],
@@ -185,19 +185,13 @@
     },
     {
       "description": [
-        "The native build graphs, now that ignorePaths no longer hides them: Gradle (AGP, google-services, the eleven androidx/Cordova pins Capacitor writes into android/variables.gradle), the Gradle wrapper, and the iOS Swift package at ios/App/CapApp-SPM/Package.swift. No cocoapods rule — this project has no Podfile; Capacitor 8 generates SPM instead.",
+        "The native build graphs, now that ignorePaths no longer hides them: Gradle (AGP, google-services, the eleven androidx/Cordova pins Capacitor writes into android/variables.gradle), the Gradle wrapper, and the iOS Swift package at ios/App/CapApp-SPM/Package.swift. No cocoapods rule — this project has no Podfile; Capacitor generates SPM instead.",
         "Grouped into ONE branch because Capacitor pins these versions as a set: androidx.webkit, androidx.core and the Cordova compatibility shims are chosen to match the @capacitor/android that ships them, and moving one of them alone is how you get a resolution conflict that only appears at assemble time.",
         "dependencyDashboardApproval stays true — inherited from the top level and restated here so it survives someone reordering these rules. A native bump cannot be judged by CI: nothing in this repo builds an APK or an .ipa (see ci.yml), so the only real verification is a device or emulator build, which is a human act. That is the reason to gate them, NOT a reason to hide them — the point of narrowing ignorePaths is that vulnerabilityAlerts, which opts out of this gate, can now reach them at all."
       ],
       "groupName": "native platforms",
       "matchManagers": ["gradle", "gradle-wrapper", "swift"],
       "dependencyDashboardApproval": true
-    },
-    {
-      "description": "The capacitor-swift-pm pin in ios/App/CapApp-SPM/Package.swift is not a dependency of its own: `cap sync` writes it as the installed @capacitor/ios version, and scripts/sync-native-plugin-paths.mjs keeps it there on every Capacitor branch. A swift-manager bump would move it away from @capacitor/ios, and the next `cap sync` in CI would move it back and fail the diff check, so it follows @capacitor/ios only.",
-      "matchManagers": ["swift"],
-      "matchPackageNames": ["ionic-team/capacitor-swift-pm"],
-      "enabled": false
     },
     {
       "description": "matrix-js-sdk pins its crypto WASM exactly, and the build serves the WASM from the root copy, so the root must stay on the SDK's version (scripts/renovate-config.spec.mjs checks there is one copy). A root bump alone splits them (#2134, #2139). The pnpm override that links libs/native/crypto-backend in its place hides that split, so scripts/native-crypto-pin.mjs fails instead until the root package.json, the facade's npm: alias of the package and the SDK's pin agree. matchPackageNames matches the alias too (its packageName is the real package), so this rule keeps Renovate off both. Move the two by hand in the matrix-js-sdk update that changes the pin.",
