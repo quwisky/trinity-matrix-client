@@ -46,6 +46,11 @@ test.describe('Settings About', () => {
     await expect(page.getByTestId('licence-row')).toHaveCount(0);
     await expect(page.getByTestId('licences-app-missing')).toHaveCount(0);
 
+    await page.getByTestId('about-trinity-licence').click();
+    await expect(page.getByTestId('about-trinity-licence-text')).toHaveText(
+      /^MIT License/,
+    );
+
     await page.getByTestId('licences-search').fill('rxjs');
     const row = page.getByTestId('licence-row');
     await expect(row).toHaveCount(1);
@@ -61,6 +66,11 @@ test.describe('Settings About', () => {
       body: await page.screenshot(),
       contentType: 'image/png',
     });
+
+    // Escape collapses the open row first; Settings itself stays open.
+    await row.press('Escape');
+    await expect(row).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByTestId('about-version')).toBeVisible();
   });
 
   test('lists the Rust crates with their version and a source link', async ({
@@ -69,7 +79,7 @@ test.describe('Settings About', () => {
     await openSection(page, 'about');
 
     await expect(page.getByTestId('licences-app-missing')).toHaveText(
-      /only included in production builds/,
+      /not included in this build/,
     );
     await page.getByTestId('licences-search').fill('matrix-sdk-crypto');
     await expect(

@@ -24,23 +24,36 @@ export type ThirdPartyLicences =
   | { readonly kind: 'absent' }
   | { readonly kind: 'failed' };
 
-const BLOCK_SEPARATOR = /^-{80}$/m;
+// A licence text may itself hold a line of 80 dashes; a separator is one before a package.
+const BLOCK_SEPARATOR = /^-{80}$(?=\nPackage: |\s*(?![\s\S]))/m;
 const BLOCK = /^\n?Package: (.+)\nLicense: "(.+)"\n\n?([\s\S]*)$/;
 
 /** Reads the `3rdpartylicenses.txt` the Angular production build writes. */
 export function parseAngularLicences(text: string): ThirdPartyComponent[] {
   const components: ThirdPartyComponent[] = [];
-  for (const block of text.split(BLOCK_SEPARATOR)) {
+  for (const block of text.replace(/\r\n/g, '\n').split(BLOCK_SEPARATOR)) {
     const match = BLOCK.exec(block);
     if (!match) continue;
     components.push({
       name: match[1].trim(),
-      license: match[2].replace(/^\((.*)\)$/, '$1'),
+      license: withoutOuterParentheses(match[2]),
       group: 'app',
       text: match[3].trimEnd(),
     });
   }
   return components;
+}
+
+/** `(MIT OR Apache-2.0)` loses its parentheses; `(MIT) OR (Apache-2.0)` keeps them. */
+function withoutOuterParentheses(expression: string): string {
+  if (!expression.startsWith('(') || !expression.endsWith(')'))
+    return expression;
+  let depth = 0;
+  for (const character of expression.slice(0, -1)) {
+    if (character === '(') depth++;
+    else if (character === ')' && --depth === 0) return expression;
+  }
+  return expression.slice(1, -1);
 }
 
 const NATIVE_GROUPS: readonly unknown[] = [

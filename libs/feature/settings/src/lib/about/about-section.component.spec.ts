@@ -47,6 +47,8 @@ const NATIVE: ThirdPartyComponent[] = [
 interface Options {
   readonly load?: () => Promise<ThirdPartyLicences>;
   readonly trinityLicence?: string | null;
+  /** One answer per fetch of Trinity's licence, in order; the last one repeats. */
+  readonly trinityLicences?: readonly (string | null)[];
   readonly build?: Partial<BuildInfo>;
   readonly openExternal?: (url: string) => Observable<boolean>;
   /** Leave the groups as the section first shows them, instead of opening each one. */
@@ -55,6 +57,9 @@ interface Options {
 
 async function renderSection(options: Options = {}) {
   const load = vi.fn(options.load ?? (async () => LOADED));
+  const trinity = [
+    ...(options.trinityLicences ?? [options.trinityLicence ?? null]),
+  ];
   const view = await render(AboutSectionComponent, {
     providers: [
       provideTrnIcons(),
@@ -81,7 +86,8 @@ async function renderSection(options: Options = {}) {
               provide: ThirdPartyLicencesService,
               useValue: {
                 load,
-                trinityLicence: async () => options.trinityLicence ?? null,
+                trinityLicence: async () =>
+                  trinity.length > 1 ? trinity.shift() : trinity[0],
               },
             },
           ],
@@ -175,6 +181,102 @@ describe('AboutSectionComponent', () => {
     expect(screen.getByText('No components match')).toBeTruthy();
   });
 
+  it('announces how many components a search finds', async () => {
+    const { settle } = await renderSection();
+    const status = screen.getByRole('status');
+    expect(status.getAttribute('aria-live')).toBe('polite');
+    expect(status.textContent?.trim()).toBe('');
+
+    fireEvent.input(screen.getByTestId('licences-search'), {
+      target: { value: 'rx' },
+    });
+    await settle();
+    expect(screen.getByRole('status')).toBe(status);
+    expect(status.textContent?.trim()).toBe('1 component found');
+
+    fireEvent.input(screen.getByTestId('licences-search'), {
+      target: { value: 'nothing-like-this' },
+    });
+    await settle();
+    expect(status.textContent?.trim()).toBe('0 components found');
+  });
+
+  it('leaves the groups alone until the search has two characters', async () => {
+    const { settle } = await renderSection({ collapsed: true });
+
+    fireEvent.input(screen.getByTestId('licences-search'), {
+      target: { value: 'r' },
+    });
+    await settle();
+
+    expect(rows()).toEqual([]);
+    const group = screen.getByTestId('licence-group');
+    expect(group.textContent).toMatch(/App\s+3/);
+    expect(group.getAttribute('aria-expanded')).toBe('false');
+
+    fireEvent.click(group);
+    await settle();
+    expect(rows()).toEqual(['@angular/core', 'rxjs', 'tslib']);
+  });
+
+  it('points each row and group button at the panel it opens', async () => {
+    const { settle } = await renderSection();
+    const controls = (button: HTMLElement): string => {
+      const id = button.getAttribute('aria-controls') ?? '';
+      expect(id).toMatch(/^[A-Za-z][\w-]*$/);
+      return id;
+    };
+
+    const group = screen.getByTestId('licence-group');
+    expect(document.getElementById(controls(group))?.tagName).toBe('UL');
+
+    const buttons = screen.getAllByTestId('licence-row');
+    expect(new Set(buttons.map(controls)).size).toBe(buttons.length);
+    fireEvent.click(buttons[0]);
+    await settle();
+    expect(
+      document
+        .getElementById(controls(buttons[0]))
+        ?.contains(screen.getByTestId('licence-text')),
+    ).toBe(true);
+  });
+
+  it('collapses an expanded row, group or Trinity licence on Escape', async () => {
+    const { settle } = await renderSection({
+      trinityLicence: 'MIT License\n…',
+    });
+    const escape = async (button: HTMLElement): Promise<boolean> => {
+      // False when the handler took the key, which is what keeps Settings open.
+      const untouched = fireEvent.keyDown(button, { key: 'Escape' });
+      await settle();
+      return untouched;
+    };
+    const row = screen.getAllByTestId('licence-row')[0];
+    const group = screen.getByTestId('licence-group');
+    const trinity = screen.getByRole('button', { name: /MIT licence/ });
+    fireEvent.click(row);
+    fireEvent.click(trinity);
+    await settle();
+
+    // The Settings dialog closes on an Escape that reaches the body.
+    const reachedBody = vi.fn();
+    document.body.addEventListener('keydown', reachedBody);
+    expect(await escape(row)).toBe(false);
+    document.body.removeEventListener('keydown', reachedBody);
+    expect(reachedBody).not.toHaveBeenCalled();
+    expect(row.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByTestId('licence-text')).toBeNull();
+    // Nothing left to collapse: the key goes on to close Settings.
+    expect(await escape(row)).toBe(true);
+
+    expect(await escape(trinity)).toBe(false);
+    expect(trinity.getAttribute('aria-expanded')).toBe('false');
+
+    expect(await escape(group)).toBe(false);
+    expect(group.getAttribute('aria-expanded')).toBe('false');
+    expect(rows()).toEqual([]);
+  });
+
   it('opens and closes a licence text from its row button', async () => {
     const { settle } = await renderSection();
     const row = (await screen.findAllByTestId('licence-row'))[1];
@@ -244,9 +346,27 @@ describe('AboutSectionComponent', () => {
     await settle();
 
     expect(rows()).toEqual(['rxjs']);
-    expect(
-      screen.getByTestId('licence-group').getAttribute('aria-expanded'),
-    ).toBe('true');
+  });
+
+  it('makes a group heading inert while a search holds every group open', async () => {
+    const { settle } = await renderSection({ collapsed: true });
+    const search = screen.getByTestId('licences-search');
+    fireEvent.input(search, { target: { value: 'rxjs' } });
+    await settle();
+
+    const group = screen.getByTestId('licence-group');
+    expect(group.getAttribute('aria-disabled')).toBe('true');
+    // Not a disclosure for now, so Escape on it is not held back from Settings.
+    expect(group.hasAttribute('aria-expanded')).toBe(false);
+    fireEvent.click(group);
+    await settle();
+    expect(rows()).toEqual(['rxjs']);
+
+    fireEvent.input(search, { target: { value: '' } });
+    await settle();
+    expect(group.hasAttribute('aria-disabled')).toBe(false);
+    expect(group.getAttribute('aria-expanded')).toBe('false');
+    expect(rows()).toEqual([]);
   });
 
   it('opens the source of an open row in the external browser', async () => {
@@ -277,7 +397,7 @@ describe('AboutSectionComponent', () => {
     expect(click.defaultPrevented).toBe(true);
   });
 
-  it('notes that a development build leaves the app packages out', async () => {
+  it('notes that the build leaves the app packages out', async () => {
     await renderSection({
       load: async () => ({
         kind: 'loaded',
@@ -287,7 +407,7 @@ describe('AboutSectionComponent', () => {
     });
 
     expect(screen.getByTestId('licences-app-missing').textContent?.trim()).toBe(
-      "The app's own package licences are only included in production builds.",
+      "The licences of the app's own packages are not included in this build.",
     );
   });
 
@@ -356,6 +476,66 @@ describe('AboutSectionComponent', () => {
 
     expect(screen.getByTestId('licence-group').textContent).toMatch(/App\s+3/);
     expect(load).toHaveBeenCalledTimes(2);
+    expect(document.activeElement).toBe(screen.getByTestId('licences-search'));
+  });
+
+  it('keeps focus in the section when a retry fails again or finds nothing', async () => {
+    const results: ThirdPartyLicences[] = [
+      { kind: 'failed' },
+      { kind: 'failed' },
+      { kind: 'absent' },
+    ];
+    const { settle } = await renderSection({
+      load: async () => results.shift() ?? { kind: 'absent' },
+    });
+
+    fireEvent.click(screen.getByTestId('licences-retry'));
+    await settle();
+    expect(document.activeElement).toBe(screen.getByTestId('licences-retry'));
+
+    fireEvent.click(screen.getByTestId('licences-retry'));
+    await settle();
+    expect(document.activeElement).toBe(screen.getByTestId('licences-absent'));
+  });
+
+  it('drops a retry that finishes after the section has gone', async () => {
+    let attempt = 0;
+    let finish: (result: ThirdPartyLicences) => void = () => undefined;
+    const { fixture, settle } = await renderSection({
+      load: () =>
+        attempt++ === 0
+          ? Promise.resolve({ kind: 'failed' })
+          : new Promise((done) => (finish = done)),
+    });
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+
+    fireEvent.click(screen.getByTestId('licences-retry'));
+    fixture.destroy();
+    finish(LOADED);
+    await settle();
+
+    process.off('unhandledRejection', unhandled);
+    expect(unhandled).not.toHaveBeenCalled();
+  });
+
+  it("fetches Trinity's own licence again on a retry", async () => {
+    let attempt = 0;
+    const { settle } = await renderSection({
+      load: async () => (attempt++ === 0 ? { kind: 'failed' } : LOADED),
+      trinityLicences: [null, 'MIT License\n…'],
+    });
+    expect(screen.queryByRole('button', { name: /MIT licence/ })).toBeNull();
+
+    fireEvent.click(screen.getByTestId('licences-retry'));
+    await settle();
+
+    expect(screen.getByRole('button', { name: /MIT licence/ })).toBeTruthy();
+  });
+
+  it('does not take focus on the first load', async () => {
+    await renderSection();
+    expect(document.activeElement).toBe(document.body);
   });
 
   it('says it is loading while the data is on its way', async () => {
@@ -364,5 +544,23 @@ describe('AboutSectionComponent', () => {
     expect(screen.getByRole('status').textContent).toContain(
       'Loading licences…',
     );
+  });
+
+  it('announces a retry in the status element that was already there', async () => {
+    let attempt = 0;
+    const { settle } = await renderSection({
+      load: () =>
+        attempt++ === 0
+          ? Promise.resolve({ kind: 'failed' })
+          : new Promise(() => undefined),
+    });
+    const status = screen.getByRole('status');
+    expect(status.textContent?.trim()).toBe('');
+
+    fireEvent.click(screen.getByTestId('licences-retry'));
+    await settle();
+
+    expect(screen.getByRole('status')).toBe(status);
+    expect(status.textContent?.trim()).toBe('Loading licences…');
   });
 });
