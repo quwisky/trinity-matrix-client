@@ -83,6 +83,14 @@ serde v1.0.0 (*)
   });
 });
 
+describe('shippedPackages with a crate cargo metadata does not know', () => {
+  it('names it instead of leaving its licence out', () => {
+    expect(() => shippedPackages({ packages: [] }, ['ghost v1.0.0\n'])).toThrow(
+      /ghost@1\.0\.0/,
+    );
+  });
+});
+
 describe('cargoComponents', () => {
   it('gives a crate the text of each licence file in its directory', () => {
     const io = fakeIo({
@@ -126,6 +134,21 @@ describe('cargoComponents', () => {
     expect(() =>
       cargoComponents({ packages: [crate('ring', 'Apache-2.0 AND ISC')] }, io),
     ).toThrow(/ring.*Apache-2\.0 AND ISC.*combined-licence-crates\.json/s);
+  });
+
+  it('does not count a directory as a licence file', () => {
+    const io = fakeIo({ '/reg/ring': { LICENSE: 'isc', LICENSES: undefined } });
+    expect(() =>
+      cargoComponents({ packages: [crate('ring', 'Apache-2.0 AND ISC')] }, io),
+    ).toThrow(/ships 1 licence/);
+  });
+
+  it('keeps a dollar sign in a hand-kept copyright as it is', () => {
+    const io = fakeIo({}, { MIT: 'Copyright (c) <year> <copyright holders>' });
+    const [odd] = cargoComponents({ packages: [crate('odd', 'MIT')] }, io, {
+      odd: 'Copyright (c) $& Co',
+    });
+    expect(odd.texts).toEqual(['Copyright (c) $& Co']);
   });
 
   it('accepts such a crate once it is listed as checked by hand', () => {

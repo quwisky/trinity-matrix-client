@@ -84,7 +84,13 @@ export function shippedPackages(metadata, trees) {
   const byKey = new Map(
     metadata.packages.map((crate) => [`${crate.name}@${crate.version}`, crate]),
   );
-  return [...linked].flatMap((key) => (byKey.has(key) ? [byKey.get(key)] : []));
+  return [...linked].map((key) => {
+    if (!byKey.has(key))
+      throw new Error(
+        `cargo tree lists ${key}, which cargo metadata does not.`,
+      );
+    return byKey.get(key);
+  });
 }
 
 /**
@@ -115,7 +121,11 @@ export function cargoComponents(metadata, io, copyrights = {}, combined = []) {
         const needed = crate.license.split(/\s+AND\s+/).length;
         const shipped = io
           .list(dir)
-          .filter((name) => NEEDS_EVERY_LICENCE.test(name)).length;
+          .filter(
+            (name) =>
+              NEEDS_EVERY_LICENCE.test(name) &&
+              io.read(dir, name) !== undefined,
+          ).length;
         // shortcut: counts files, does not match them to ids; the hand-kept list covers the rest.
         if (shipped < needed) {
           if (!combined.includes(crate.name))
@@ -130,7 +140,7 @@ export function cargoComponents(metadata, io, copyrights = {}, combined = []) {
       if (copyright && texts.some((text) => TEMPLATE_COPYRIGHT.test(text))) {
         usedCopyrights.add(crate.name);
         texts = texts.map((text) =>
-          text.replace(TEMPLATE_COPYRIGHT, copyright),
+          text.replace(TEMPLATE_COPYRIGHT, () => copyright),
         );
       }
       return {
@@ -147,12 +157,12 @@ export function cargoComponents(metadata, io, copyrights = {}, combined = []) {
   );
   if (unusedCopyrights.length)
     throw new Error(
-      `crate-copyrights.json has entries that change nothing: ${unusedCopyrights.join(', ')}`,
+      `native/third-party/crate-copyrights.json has entries that change nothing; remove them: ${unusedCopyrights.join(', ')}`,
     );
   const unusedCombined = combined.filter((name) => !usedCombined.has(name));
   if (unusedCombined.length)
     throw new Error(
-      `combined-licence-crates.json has entries no crate needs: ${unusedCombined.join(', ')}`,
+      `native/third-party/combined-licence-crates.json has entries no crate needs; remove them: ${unusedCombined.join(', ')}`,
     );
   return components;
 }
@@ -198,7 +208,9 @@ export function manualComponents(manual, canonical) {
       );
     return {
       ...entry,
-      texts: [copyright ? text.replace(TEMPLATE_COPYRIGHT, copyright) : text],
+      texts: [
+        copyright ? text.replace(TEMPLATE_COPYRIGHT, () => copyright) : text,
+      ],
     };
   });
 }
@@ -385,6 +397,8 @@ export function generate() {
   const manifest = join(ROOT, 'native/crypto/Cargo.toml');
   const cargo = (...args) =>
     execFileSync('cargo', [...args, '--locked', '--manifest-path', manifest], {
+      // In the crate's directory, so cargo uses the toolchain rust-toolchain.toml pins.
+      cwd: dirname(manifest),
       encoding: 'utf8',
       maxBuffer: 256 * 1024 * 1024,
     });
