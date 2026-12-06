@@ -19,6 +19,10 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(ROOT, 'apps/trinity/src/assets/licences/native.json');
 const MANUAL = join(ROOT, 'native/third-party/manual.json');
 const CRATE_COPYRIGHTS = join(ROOT, 'native/third-party/crate-copyrights.json');
+const COMBINED_CRATES = join(
+  ROOT,
+  'native/third-party/combined-licence-crates.json',
+);
 const TEXTS = join(ROOT, 'native/third-party/texts');
 
 const LICENCE_FILE = /^(licen[cs]e|copying|copyright|notice|unlicense)/i;
@@ -58,66 +62,75 @@ function licenceFileTexts(dir, io) {
   );
 }
 
-/** The line a hand-kept copyright replaces in the canonical MIT and BSD texts. */
-const PLACEHOLDER_COPYRIGHT = /^Copyright \(c\) <.*$/m;
-/** A copyright line still in template form. Apache-2.0's appendix (`[yyyy] [name of copyright owner]`) is part of that licence. */
+/**
+ * A copyright line still in template form, which a hand-kept copyright replaces. Apache-2.0's
+ * appendix (`[yyyy] [name of copyright owner]`) is part of that licence.
+ */
 const TEMPLATE_COPYRIGHT =
-  /^Copyright\b.*[<[](?:year|owner|copyright holders?|fullname|author)[>\]]/im;
+  /^Copyright\b.*[<[](?:year|owner|copyright holders?|fullname|author)[>\]].*$/im;
+const NEEDS_EVERY_LICENCE = /^(licen[cs]e|copying|unlicense)/i;
 
 /**
- * The packages the library links on any of its targets, from one `cargo metadata
- * --filter-platform` output per target: what the root reaches through normal dependencies.
- * Build scripts' and tests' own dependencies are not in the binary.
+ * The packages the library links on any of its targets: those `cargo tree -e normal --prefix
+ * none` lists, one output per target. Build scripts' and tests' own dependencies, and
+ * features only they turn on, are not in the binary.
  */
-export function shippedPackages(metadatas) {
-  const shipped = new Map();
-  for (const { packages, resolve } of metadatas) {
-    const byId = new Map(packages.map((crate) => [crate.id, crate]));
-    const nodes = new Map(resolve.nodes.map((node) => [node.id, node]));
-    const seen = new Set();
-    const pending = [resolve.root];
-    while (pending.length) {
-      const id = pending.shift();
-      if (seen.has(id) || !byId.has(id)) continue;
-      seen.add(id);
-      shipped.set(id, byId.get(id));
-      for (const dep of nodes.get(id)?.deps ?? [])
-        if (dep.dep_kinds.some(({ kind }) => kind === null))
-          pending.push(dep.pkg);
-    }
-  }
-  return [...shipped.values()];
+export function shippedPackages(metadata, trees) {
+  const linked = new Set(
+    trees.flatMap((tree) =>
+      matches(tree, /^(\S+ v\S+)/gm).map((line) => line.replace(' v', '@')),
+    ),
+  );
+  const byKey = new Map(
+    metadata.packages.map((crate) => [`${crate.name}@${crate.version}`, crate]),
+  );
+  return [...linked].flatMap((key) => (byKey.has(key) ? [byKey.get(key)] : []));
 }
 
 /**
- * One component per registry crate in `cargo metadata` output. `copyrights` has the copyright
- * line, by crate name, for crates that ship no licence file of their own.
+ * One component per registry crate in `cargo metadata` output. `copyrights` has, by crate
+ * name, the line that replaces a template copyright line. `combined` names the crates whose
+ * single licence file was checked by hand to hold every licence they need.
  */
-export function cargoComponents(metadata, io, copyrights = {}) {
-  const used = new Set();
+export function cargoComponents(metadata, io, copyrights = {}, combined = []) {
+  const usedCopyrights = new Set();
+  const usedCombined = new Set();
   const components = metadata.packages
     .filter((crate) => crate.source !== null)
     .map((crate) => {
       if (!crate.license)
         throw new Error(`Crate ${crate.name} declares no licence.`);
-      let texts = licenceFileTexts(dirname(crate.manifest_path), io);
+      const dir = dirname(crate.manifest_path);
+      let texts = licenceFileTexts(dir, io);
       if (texts.length === 0) {
-        used.add(crate.name);
         texts = spdxIds(crate.license).map((id) => {
           const text = io.canonical(id);
           if (!text)
             throw new Error(
               `Crate ${crate.name} ships no licence file and ${id} has no canonical text.`,
             );
-          const copyright = copyrights[crate.name];
-          return copyright
-            ? text.replace(PLACEHOLDER_COPYRIGHT, copyright)
-            : text;
+          return text;
         });
-      } else if (texts.length < crate.license.split(/\s+AND\s+/).length) {
-        // shortcut: counts files, does not match them to ids; a crate with one combined file needs a look.
-        throw new Error(
-          `Crate ${crate.name} needs every licence in "${crate.license}" but ships ${texts.length} licence file(s).`,
+      } else {
+        const needed = crate.license.split(/\s+AND\s+/).length;
+        const shipped = io
+          .list(dir)
+          .filter((name) => NEEDS_EVERY_LICENCE.test(name)).length;
+        // shortcut: counts files, does not match them to ids; the hand-kept list covers the rest.
+        if (shipped < needed) {
+          if (!combined.includes(crate.name))
+            throw new Error(
+              `Crate ${crate.name} needs every licence in "${crate.license}" but ships ${shipped} licence file(s). ` +
+                'Read them; if they hold every licence, add the crate to native/third-party/combined-licence-crates.json.',
+            );
+          usedCombined.add(crate.name);
+        }
+      }
+      const copyright = copyrights[crate.name];
+      if (copyright && texts.some((text) => TEMPLATE_COPYRIGHT.test(text))) {
+        usedCopyrights.add(crate.name);
+        texts = texts.map((text) =>
+          text.replace(TEMPLATE_COPYRIGHT, copyright),
         );
       }
       return {
@@ -129,10 +142,17 @@ export function cargoComponents(metadata, io, copyrights = {}) {
         texts,
       };
     });
-  const unused = Object.keys(copyrights).filter((name) => !used.has(name));
-  if (unused.length)
+  const unusedCopyrights = Object.keys(copyrights).filter(
+    (name) => !usedCopyrights.has(name),
+  );
+  if (unusedCopyrights.length)
     throw new Error(
-      `crate-copyrights.json has entries no crate uses: ${unused.join(', ')}`,
+      `crate-copyrights.json has entries that change nothing: ${unusedCopyrights.join(', ')}`,
+    );
+  const unusedCombined = combined.filter((name) => !usedCombined.has(name));
+  if (unusedCombined.length)
+    throw new Error(
+      `combined-licence-crates.json has entries no crate needs: ${unusedCombined.join(', ')}`,
     );
   return components;
 }
@@ -178,9 +198,7 @@ export function manualComponents(manual, canonical) {
       );
     return {
       ...entry,
-      texts: [
-        copyright ? text.replace(PLACEHOLDER_COPYRIGHT, copyright) : text,
-      ],
+      texts: [copyright ? text.replace(TEMPLATE_COPYRIGHT, copyright) : text],
     };
   });
 }
@@ -364,28 +382,36 @@ export function checkProblems({ committed, fresh, declared, manual }) {
 
 /** The asset file's content for the dependencies installed in this checkout. */
 export function generate() {
-  const metadatas = TARGETS.map((target) =>
-    JSON.parse(
-      execFileSync(
-        'cargo',
-        [
-          'metadata',
-          '--locked',
+  const manifest = join(ROOT, 'native/crypto/Cargo.toml');
+  const cargo = (...args) =>
+    execFileSync('cargo', [...args, '--locked', '--manifest-path', manifest], {
+      encoding: 'utf8',
+      maxBuffer: 256 * 1024 * 1024,
+    });
+  const metadata = {
+    packages: shippedPackages(
+      JSON.parse(cargo('metadata', '--all-features', '--format-version', '1')),
+      TARGETS.map((target) =>
+        cargo(
+          'tree',
+          '-e',
+          'normal',
           '--all-features',
-          '--format-version',
-          '1',
-          '--filter-platform',
+          '--prefix',
+          'none',
+          '--target',
           target,
-          '--manifest-path',
-          join(ROOT, 'native/crypto/Cargo.toml'),
-        ],
-        { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 },
+        ),
       ),
     ),
-  );
-  const metadata = { packages: shippedPackages(metadatas) };
+  };
   const asset = buildAsset([
-    ...cargoComponents(metadata, diskIo, readJson(CRATE_COPYRIGHTS)),
+    ...cargoComponents(
+      metadata,
+      diskIo,
+      readJson(CRATE_COPYRIGHTS),
+      readJson(COMBINED_CRATES),
+    ),
     ...npmComponents(nativePackages(), diskIo),
     ...manualComponents(readJson(MANUAL), diskIo.canonical),
   ]);

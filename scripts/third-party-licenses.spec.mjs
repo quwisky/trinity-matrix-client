@@ -47,51 +47,38 @@ describe('spdxIds', () => {
 });
 
 describe('shippedPackages', () => {
-  const pkg = (name) => ({ id: `reg#${name}`, name });
-  const node = (name, deps) => ({
-    id: `reg#${name}`,
-    deps: deps.map(([dep, kind]) => ({
-      pkg: `reg#${dep}`,
-      dep_kinds: [{ kind, target: null }],
-    })),
-  });
-  const metadata = (names, nodes) => ({
-    packages: names.map(pkg),
-    resolve: { root: 'reg#app', nodes },
-  });
+  const pkg = (name, version = '1.0.0') => ({ name, version });
 
-  it('keeps what the library links on any target, and drops build tools and other platforms', () => {
-    const android = metadata(
-      ['app', 'serde', 'jni', 'cc', 'windows-sys'],
-      [
-        node('app', [
-          ['serde', null],
-          ['jni', null],
-          ['cc', 'build'],
-        ]),
-        node('serde', []),
-        node('jni', []),
-        node('cc', [['windows-sys', null]]),
-        node('windows-sys', []),
+  it('keeps the crates cargo tree lists for any target, by name and version', () => {
+    const metadata = {
+      packages: [
+        pkg('app', '0.0.0'),
+        pkg('serde'),
+        pkg('syn', '1.0.0'),
+        pkg('syn', '2.0.0'),
+        pkg('jni'),
+        pkg('objc'),
+        pkg('cc'),
       ],
-    );
-    const ios = metadata(
-      ['app', 'serde', 'objc'],
-      [
-        node('app', [
-          ['serde', null],
-          ['objc', null],
-        ]),
-        node('serde', []),
-        node('objc', []),
-      ],
-    );
+    };
+    const android = `app v0.0.0 (/repo/native/crypto)
+serde v1.0.0
+syn v2.0.0 (proc-macro)
+jni v1.0.0
+serde v1.0.0 (*)
+`;
+    const ios = 'app v0.0.0 (/repo/native/crypto)\nserde v1.0.0\nobjc v1.0.0\n';
 
-    expect(shippedPackages([android, ios]).map((it) => it.name)).toEqual([
-      'app',
-      'serde',
-      'jni',
-      'objc',
+    expect(
+      shippedPackages(metadata, [android, ios]).map(
+        (it) => `${it.name}@${it.version}`,
+      ),
+    ).toEqual([
+      'app@0.0.0',
+      'serde@1.0.0',
+      'syn@2.0.0',
+      'jni@1.0.0',
+      'objc@1.0.0',
     ]);
   });
 });
@@ -134,21 +121,64 @@ describe('cargoComponents', () => {
     expect(rand.texts).toEqual(['c', 'm', 'n', 'u']);
   });
 
-  it('refuses a crate that needs several licences but ships fewer files', () => {
-    const io = fakeIo({ '/reg/ring': { LICENSE: 'isc' } });
+  it('refuses a crate that needs several licences but ships fewer licence files, and says what to do', () => {
+    const io = fakeIo({ '/reg/ring': { LICENSE: 'isc', NOTICE: 'n' } });
     expect(() =>
       cargoComponents({ packages: [crate('ring', 'Apache-2.0 AND ISC')] }, io),
-    ).toThrow(/ring.*Apache-2\.0 AND ISC/);
+    ).toThrow(/ring.*Apache-2\.0 AND ISC.*combined-licence-crates\.json/s);
   });
 
-  it('refuses a hand-kept copyright that no crate uses', () => {
+  it('accepts such a crate once it is listed as checked by hand', () => {
+    const io = fakeIo({ '/reg/ring': { LICENSE: 'both' } });
+    const [ring] = cargoComponents(
+      { packages: [crate('ring', 'Apache-2.0 AND ISC')] },
+      io,
+      {},
+      ['ring'],
+    );
+    expect(ring.texts).toEqual(['both']);
+  });
+
+  it('refuses a listed crate that no longer needs it', () => {
     const io = fakeIo({ '/reg/serde': { LICENSE: 'x' } });
     expect(() =>
-      cargoComponents({ packages: [crate('serde', 'MIT')] }, io, {
+      cargoComponents({ packages: [crate('serde', 'MIT')] }, io, {}, ['serde']),
+    ).toThrow(/combined-licence-crates\.json.*serde/s);
+  });
+
+  it('refuses a hand-kept copyright that changes nothing', () => {
+    const io = fakeIo(
+      { '/reg/serde': { LICENSE: 'x' } },
+      { 'Apache-2.0': 'Apache License' },
+    );
+    const packages = [
+      crate('serde', 'MIT'),
+      crate('matrix-pickle', 'Apache-2.0', {
+        manifest_path: '/reg/none/Cargo.toml',
+      }),
+    ];
+    expect(() =>
+      cargoComponents({ packages }, io, {
         serde: 'Copyright (c) x',
         gone: 'y',
+        'matrix-pickle': 'z',
       }),
-    ).toThrow(/serde, gone/);
+    ).toThrow(/serde, gone, matrix-pickle/);
+  });
+
+  it("puts a hand-kept copyright in a crate's own licence file that still has the template line", () => {
+    const io = fakeIo({
+      '/reg/lazy': {
+        LICENSE:
+          'MIT License\n\nCopyright (c) [year] [fullname]\n\nPermission…',
+      },
+    });
+    const [lazy] = cargoComponents({ packages: [crate('lazy', 'MIT')] }, io, {
+      lazy: 'Copyright (c) 2020 Lazy',
+    });
+    expect(lazy.texts).toEqual([
+      'MIT License\n\nCopyright (c) 2020 Lazy\n\nPermission…',
+    ]);
   });
 
   it("leaves out the workspace's own crate", () => {
@@ -563,7 +593,10 @@ describe('checkProblems', () => {
     const template = `${JSON.stringify(buildAsset(manualComponents(manual, () => `Licence\n\n${line}\n\nText`)))}\n`;
     expect(
       checkProblems({ committed: template, fresh: template, declared, manual }),
-    ).toHaveLength(2);
+    ).toEqual([
+      'placeholder copyright: androidx.core:core',
+      'placeholder copyright: capacitor-swift-pm',
+    ]);
   });
 
   it('accepts the appendix of the Apache licence', () => {

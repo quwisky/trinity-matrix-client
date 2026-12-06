@@ -24,10 +24,10 @@ which the web build does not have.
 ## What `native.json` contains {#native-licence-data}
 
 - **Rust crates** (group Encryption library): the registry crates the library links on its
-  Android and iOS targets, from `cargo metadata --locked --all-features --filter-platform`
-  for each target. Build scripts' and tests' own dependencies are left out. Each crate
-  carries the licence, copyright and notice files from its directory. A crate that ships
-  none gets the canonical text of each licence it declares.
+  Android and iOS targets, as `cargo tree -e normal --all-features --target <target>` lists
+  them. Build scripts' and tests' own dependencies are left out. Each crate carries the
+  licence, copyright and notice files from its directory. A crate that ships none gets the
+  canonical text of each licence it declares.
 - **Native npm packages** (groups Android and iOS): the root `dependencies` named
   `@capacitor/*`, `@capgo/capacitor-*` or `@capawesome/capacitor-*` that have native code,
   with their own `LICENSE`.
@@ -64,9 +64,15 @@ Add an object to `native/third-party/manual.json`:
 - `copyright`: replaces the placeholder copyright line of the MIT and BSD texts. Required for
   those licences; the check reports a text that still has the placeholder.
 
-A Rust crate that ships no licence file gets its copyright line from
+A Rust crate whose text still has a template copyright line (the canonical text of a crate
+that ships no licence file, or its own unfilled file) gets the real line from
 `native/third-party/crate-copyrights.json`, keyed by crate name. Quote the crate's own notice
 where it has one. Ruma publishes none, so its entry names the Ruma contributors.
+
+A crate that needs several licences at once (`A AND B`) must ship at least that many licence
+files. When one file holds them all, read it and add the crate's name to
+`native/third-party/combined-licence-crates.json`. The generator stops, naming the crate,
+until then. It also stops on an entry in either file that no longer does anything.
 
 Then regenerate.
 
