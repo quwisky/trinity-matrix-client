@@ -28,7 +28,15 @@ function sourceUrl(repository) {
   return url.startsWith('https://') ? url : undefined;
 }
 
-const newer = (a, b) => a.localeCompare(b, undefined, { numeric: true }) > 0;
+/** Whether version `a` is later than `b`: a release is later than its own prereleases. */
+function newer(a, b) {
+  const [coreA, preA] = a.split(/-(.*)/);
+  const [coreB, preB] = b.split(/-(.*)/);
+  const order = (x, y) => x.localeCompare(y, undefined, { numeric: true });
+  if (order(coreA, coreB) !== 0) return order(coreA, coreB) > 0;
+  if (!preA || !preB) return !preA && Boolean(preB);
+  return order(preA, preB) > 0;
+}
 
 /** The file's content for `{ name, version, repository?, homepage? }` entries (pure). */
 export function renderPackages(entries) {
@@ -59,16 +67,15 @@ function productionManifests(root) {
     seen.set(real, manifest);
     // pnpm puts a package's dependencies beside it, in the node_modules that holds it; a
     // workspace package keeps its own.
-    const siblings = real.slice(
-      0,
-      real.lastIndexOf('/node_modules/') + '/node_modules/'.length,
-    );
+    const holder = real.lastIndexOf('/node_modules/');
+    const siblings =
+      holder === -1 ? null : real.slice(0, holder + '/node_modules/'.length);
     for (const name of Object.keys({
       ...manifest.dependencies,
       ...manifest.optionalDependencies,
     })) {
       visit(join(real, 'node_modules', name));
-      visit(join(siblings, name));
+      if (siblings) visit(join(siblings, name));
     }
   };
   const { dependencies } = JSON.parse(

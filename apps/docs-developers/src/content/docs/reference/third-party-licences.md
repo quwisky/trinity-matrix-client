@@ -23,10 +23,11 @@ which the web build does not have.
 
 ## What `native.json` contains {#native-licence-data}
 
-- **Rust crates** (group Encryption library): every registry crate in
-  `cargo metadata --locked` for `native/crypto`, with the licence files from the crate's
-  directory. A crate that ships no licence file gets the canonical text of each licence it
-  declares.
+- **Rust crates** (group Encryption library): the registry crates the library links on its
+  Android and iOS targets, from `cargo metadata --locked --all-features --filter-platform`
+  for each target. Build scripts' and tests' own dependencies are left out. Each crate
+  carries the licence, copyright and notice files from its directory. A crate that ships
+  none gets the canonical text of each licence it declares.
 - **Native npm packages** (groups Android and iOS): the root `dependencies` named
   `@capacitor/*`, `@capgo/capacitor-*` or `@capawesome/capacitor-*` that have native code,
   with their own `LICENSE`.
@@ -81,8 +82,10 @@ prints one line per problem and fails:
 | `empty licence: <name>`, `empty text: <name>`      | A component has no licence id or no text.                                                                                                                   |
 | `placeholder copyright: <name>`                    | A canonical MIT or BSD text still has its `<year>` line; add a `copyright`.                                                                                 |
 | `missing manifest: <path>`                         | A plugin project that Capacitor links has no `build.gradle` or `Package.swift` where the check looks; run `pnpm install`, or teach the scan the new layout. |
+| `unreadable dependency: <file>: <line>`            | A dependency line the scan cannot turn into a coordinate, such as a version catalog reference.                                                              |
+| `unused entry: <name>`                             | A hand-kept Android or iOS entry that no build file declares any more; remove it.                                                                           |
 
-The check reads `implementation` and `api` lines in `android/app/build.gradle`, in
+The check reads `implementation`, `api`, `runtimeOnly` and `release…` lines in `android/app/build.gradle`, in
 `libs/native/*/android/build.gradle` and in the plugin projects that
 `android/capacitor.settings.gradle` links, and the Swift packages in
 `ios/App/CapApp-SPM/Package.swift`, the plugin packages it links, and the Xcode project.

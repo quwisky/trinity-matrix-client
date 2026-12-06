@@ -9,6 +9,7 @@ import {
   declaredNativeDependencies,
   manualComponents,
   npmComponents,
+  shippedPackages,
   spdxIds,
 } from './third-party-licenses.mjs';
 
@@ -45,6 +46,56 @@ describe('spdxIds', () => {
   });
 });
 
+describe('shippedPackages', () => {
+  const pkg = (name) => ({ id: `reg#${name}`, name });
+  const node = (name, deps) => ({
+    id: `reg#${name}`,
+    deps: deps.map(([dep, kind]) => ({
+      pkg: `reg#${dep}`,
+      dep_kinds: [{ kind, target: null }],
+    })),
+  });
+  const metadata = (names, nodes) => ({
+    packages: names.map(pkg),
+    resolve: { root: 'reg#app', nodes },
+  });
+
+  it('keeps what the library links on any target, and drops build tools and other platforms', () => {
+    const android = metadata(
+      ['app', 'serde', 'jni', 'cc', 'windows-sys'],
+      [
+        node('app', [
+          ['serde', null],
+          ['jni', null],
+          ['cc', 'build'],
+        ]),
+        node('serde', []),
+        node('jni', []),
+        node('cc', [['windows-sys', null]]),
+        node('windows-sys', []),
+      ],
+    );
+    const ios = metadata(
+      ['app', 'serde', 'objc'],
+      [
+        node('app', [
+          ['serde', null],
+          ['objc', null],
+        ]),
+        node('serde', []),
+        node('objc', []),
+      ],
+    );
+
+    expect(shippedPackages([android, ios]).map((it) => it.name)).toEqual([
+      'app',
+      'serde',
+      'jni',
+      'objc',
+    ]);
+  });
+});
+
 describe('cargoComponents', () => {
   it('gives a crate the text of each licence file in its directory', () => {
     const io = fakeIo({
@@ -66,6 +117,38 @@ describe('cargoComponents', () => {
         texts: ['apache text', 'mit text'],
       },
     ]);
+  });
+
+  it('reads copyright, notice and unlicense files too, and skips a directory', () => {
+    const io = fakeIo({
+      '/reg/rand': {
+        COPYRIGHT: 'c',
+        'LICENSE-MIT': 'm',
+        NOTICE: 'n',
+        UNLICENSE: 'u',
+        LICENSES: undefined,
+        'Cargo.toml': 'x',
+      },
+    });
+    const [rand] = cargoComponents({ packages: [crate('rand', 'MIT')] }, io);
+    expect(rand.texts).toEqual(['c', 'm', 'n', 'u']);
+  });
+
+  it('refuses a crate that needs several licences but ships fewer files', () => {
+    const io = fakeIo({ '/reg/ring': { LICENSE: 'isc' } });
+    expect(() =>
+      cargoComponents({ packages: [crate('ring', 'Apache-2.0 AND ISC')] }, io),
+    ).toThrow(/ring.*Apache-2\.0 AND ISC/);
+  });
+
+  it('refuses a hand-kept copyright that no crate uses', () => {
+    const io = fakeIo({ '/reg/serde': { LICENSE: 'x' } });
+    expect(() =>
+      cargoComponents({ packages: [crate('serde', 'MIT')] }, io, {
+        serde: 'Copyright (c) x',
+        gone: 'y',
+      }),
+    ).toThrow(/serde, gone/);
   });
 
   it("leaves out the workspace's own crate", () => {
@@ -345,6 +428,43 @@ describe('declaredNativeDependencies with a linked project that is not installed
   });
 });
 
+describe('declaredNativeDependencies with other ways to declare a library', () => {
+  it('reads release and runtime configurations and map notation, and names what it cannot read', () => {
+    const root = mkdtempSync(join(tmpdir(), 'licences-'));
+    try {
+      for (const [path, text] of Object.entries({
+        'android/app/build.gradle': `dependencies {
+    runtimeOnly "com.a:runtime:1.0"
+    releaseImplementation 'com.a:release:1.0'
+    implementation group: 'com.a', name: 'mapped', version: '1.0'
+    debugImplementation 'com.a:debug:1.0'
+    androidTestImplementation 'com.a:test:1.0'
+    implementation libs.androidx.core
+    implementation project(':capacitor-android')
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+}`,
+        'ios/App/CapApp-SPM/Package.swift':
+          '.package(name: "Named", url: "https://github.com/x/named.git", from: "1.0.0"),',
+      })) {
+        mkdirSync(dirname(join(root, path)), { recursive: true });
+        writeFileSync(join(root, path), text);
+      }
+      const declared = declaredNativeDependencies(root);
+      expect(declared.maven).toEqual([
+        'com.a:mapped',
+        'com.a:release',
+        'com.a:runtime',
+      ]);
+      expect(declared.swift).toEqual(['https://github.com/x/named']);
+      expect(declared.unreadable).toEqual([
+        'android/app/build.gradle: implementation libs.androidx.core',
+      ]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('checkProblems', () => {
   const manual = [
     {
@@ -382,7 +502,7 @@ describe('checkProblems', () => {
   it('reports each declared dependency without a hand-kept entry', () => {
     const more = {
       maven: ['androidx.core:core', 'com.new:lib'],
-      swift: ['https://github.com/x/other'],
+      swift: ['https://github.com/x/other', 'https://github.com/x/pm'],
     };
     expect(
       checkProblems({ committed: fresh, fresh, declared: more, manual }),
@@ -419,6 +539,46 @@ describe('checkProblems', () => {
     ).toEqual([
       'missing manifest: node_modules/@capacitor/app/android/build.gradle',
     ]);
+  });
+
+  it('reports a dependency line it cannot read and a hand-kept entry nothing declares', () => {
+    const odd = {
+      maven: [],
+      swift: ['https://github.com/x/pm'],
+      unreadable: ['android/app/build.gradle: implementation libs.x'],
+    };
+    expect(
+      checkProblems({ committed: fresh, fresh, declared: odd, manual }),
+    ).toEqual([
+      'unreadable dependency: android/app/build.gradle: implementation libs.x',
+      'unused entry: androidx.core:core',
+    ]);
+  });
+
+  it.each([
+    'Copyright <year> <owner>',
+    'Copyright (C) <YEAR> <AUTHOR>',
+    'Copyright © [year] [fullname]',
+  ])('reports the placeholder line "%s"', (line) => {
+    const template = `${JSON.stringify(buildAsset(manualComponents(manual, () => `Licence\n\n${line}\n\nText`)))}\n`;
+    expect(
+      checkProblems({ committed: template, fresh: template, declared, manual }),
+    ).toHaveLength(2);
+  });
+
+  it('accepts the appendix of the Apache licence', () => {
+    const appendix = `${JSON.stringify(
+      buildAsset(
+        manualComponents(
+          manual,
+          () =>
+            'Apache License\n\nCopyright [yyyy] [name of copyright owner]\n',
+        ),
+      ),
+    )}\n`;
+    expect(
+      checkProblems({ committed: appendix, fresh: appendix, declared, manual }),
+    ).toEqual([]);
   });
 
   it('reports a component with no licence or no text', () => {

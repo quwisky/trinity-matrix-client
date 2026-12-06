@@ -15,6 +15,15 @@ describe('renderPackages', () => {
     );
   });
 
+  it('ranks a release above its own prerelease, whatever the order', () => {
+    const versions = (...list) =>
+      render(list.map((version) => ({ name: 'a', version }))).a.version;
+    expect(versions('1.0.0-next.1', '1.0.0')).toBe('1.0.0');
+    expect(versions('1.0.0', '1.0.0-next.1')).toBe('1.0.0');
+    expect(versions('1.0.0', '1.1.0-next.1')).toBe('1.1.0-next.1');
+    expect(versions('1.0.0-next.10', '1.0.0-next.9')).toBe('1.0.0-next.10');
+  });
+
   it.each([
     ['https://github.com/ReactiveX/rxjs', 'https://github.com/ReactiveX/rxjs'],
     [
