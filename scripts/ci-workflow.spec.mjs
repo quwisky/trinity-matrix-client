@@ -1525,6 +1525,7 @@ describe('native crypto job', () => {
       'cargo fmt --check',
       'cargo clippy --locked --all-targets --all-features -- -D warnings',
       'cargo test --locked --all-features',
+      'node scripts/third-party-licenses.mjs --check',
       // The profile the Android libraries ship with, which nothing else runs.
       'cargo test --locked --release --all-features',
       'pnpm nx run scripts:native-crypto-interop',
@@ -1600,12 +1601,29 @@ describe('native crypto job', () => {
       'scripts/project.json',
       '.github/actions/setup/action.yml',
       '.github/workflows/ci.yml',
+      'native/third-party/manual.json',
+      'scripts/third-party-licenses.mjs',
+      'apps/trinity/src/assets/licences/native.json',
+      'android/app/build.gradle',
+      'android/capacitor.settings.gradle',
+      'ios/App/CapApp-SPM/Package.swift',
+      'ios/App/App.xcodeproj/project.pbxproj',
+      'libs/native/capacitor-push/android/build.gradle',
     ])('runs when %s changes', (path) => {
       expect(detect({ [path]: 'changed\n' })).toBe('run=true');
     });
 
     it('runs when the WASM version changes', () => {
       expect(detect({ 'package.json': wasm('18.10.0') })).toBe('run=true');
+    });
+
+    it.each([
+      '@capacitor/app',
+      '@capgo/capacitor-native-biometric',
+      '@capawesome/capacitor-badge',
+    ])('runs when the %s version changes', (name) => {
+      const manifest = `{\n  "dependencies": {\n    "${name}": "8.0.1",\n    "@matrix-org/matrix-sdk-crypto-wasm": "18.9.0"\n  }\n}\n`;
+      expect(detect({ 'package.json': manifest })).toBe('run=true');
     });
 
     it('skips other changes', () => {

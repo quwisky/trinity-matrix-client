@@ -156,7 +156,10 @@ jobs:
       # Nx target (the SDK test bed among them), the WASM version it is pinned against, the
       # facade that re-exports it and holds the shim, the matrix-js-sdk patch the shim relies
       # on, the E2E support code whose homeserver lifecycle the test bed uses and the membership
-      # repair its clients run, the setup action, or this workflow.
+      # repair its clients run, the setup action, or this workflow. Also the inputs of the
+      # third-party licence data, which this job checks because it has cargo: the hand-kept
+      # entries, the generator, the committed asset, the native build files that declare
+      # libraries, and the native plugin versions.
       # Pull requests diff against their base, pushes against the commit before them; a
       # missing or unknown base runs the job.
       - id: native-crypto
@@ -167,7 +170,7 @@ jobs:
           if [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             changed=$(git -c core.quotePath=false diff --no-renames --name-only "$BASE...HEAD")
             manifest=$(git diff --no-renames -U0 "$BASE...HEAD" -- package.json)
-            if ! grep -qE '^(native/crypto/|libs/native/crypto-backend/|patches/matrix-js-sdk|e2e/support/|e2e/mobile/support/matrix\.mts$|libs/data-access/matrix-client/src/lib/stale-membership-repair\.ts$|scripts/native-crypto-|scripts/project\.json$|\.github/actions/setup/|\.github/workflows/ci\.yml$)' <<< "$changed" && ! grep -qE '^[+-].*@matrix-org/matrix-sdk-crypto-wasm' <<< "$manifest"; then
+            if ! grep -qE '^(native/crypto/|libs/native/crypto-backend/|patches/matrix-js-sdk|e2e/support/|e2e/mobile/support/matrix\.mts$|libs/data-access/matrix-client/src/lib/stale-membership-repair\.ts$|scripts/native-crypto-|scripts/project\.json$|native/third-party/|scripts/third-party-licenses|apps/trinity/src/assets/licences/|android/app/build\.gradle$|android/capacitor\.settings\.gradle$|ios/App/CapApp-SPM/Package\.swift$|ios/App/App\.xcodeproj/project\.pbxproj$|libs/native/[^/]+/android/build\.gradle$|\.github/actions/setup/|\.github/workflows/ci\.yml$)' <<< "$changed" && ! grep -qE '^[+-].*(@matrix-org/matrix-sdk-crypto-wasm|@capacitor/|@capgo/|@capawesome/)' <<< "$manifest"; then
               run=false
             fi
           fi
@@ -284,6 +287,8 @@ jobs:
         working-directory: native/crypto
       - run: cargo test --locked --all-features
         working-directory: native/crypto
+      # After a cargo step, so the registry sources the licence files are read from are there.
+      - run: node scripts/third-party-licenses.mjs --check
       # Again in the release profile the Android libraries ship with (fat LTO, opt-level "s"),
       # on the host: nothing else runs that profile's code; the arm64 library itself runs only
       # on a real device.

@@ -25,7 +25,6 @@ const NATIVE_PLUGIN =
 const GROUP_OF_PACKAGE = {
   '@capacitor/android': 'android',
   '@capacitor/ios': 'ios',
-  electron: 'desktop',
 };
 
 /** The licence ids in an SPDX expression, or in cargo's old `A/B` form; exceptions are dropped. */
@@ -103,15 +102,23 @@ export function npmComponents(packages, io) {
   });
 }
 
-/** Hand-kept entries, each with the canonical text of its licence. */
+/**
+ * Hand-kept entries, each with the canonical text of its licence. An entry's `copyright`
+ * replaces the placeholder copyright line of the MIT and BSD texts.
+ */
 export function manualComponents(manual, canonical) {
-  return manual.map((entry) => {
+  return manual.map(({ copyright, ...entry }) => {
     const text = canonical(entry.license);
     if (!text)
       throw new Error(
         `Entry ${entry.name}: ${entry.license} has no canonical text.`,
       );
-    return { ...entry, texts: [text] };
+    return {
+      ...entry,
+      texts: [
+        copyright ? text.replace(/^Copyright \(c\) <.*$/m, copyright) : text,
+      ],
+    };
   });
 }
 
@@ -162,14 +169,91 @@ function nativePackages() {
   const names = Object.keys(
     readJson(join(ROOT, 'package.json')).dependencies,
   ).filter((name) => NATIVE_PLUGIN.test(name));
-  const dirs = [
-    ...names.map((name) => join(ROOT, 'node_modules', name)),
-    join(ROOT, 'electron/node_modules/electron'),
+  return names
+    .map((name) => join(ROOT, 'node_modules', name))
+    .map((dir) => ({ dir, manifest: readJson(join(dir, 'package.json')) }));
+}
+
+const matches = (text, pattern) =>
+  [...text.matchAll(pattern)].map(([, found]) => found);
+const readIfThere = (path) =>
+  existsSync(path) ? readFileSync(path, 'utf8') : '';
+const unique = (values) => [...new Set(values)].sort();
+
+/**
+ * The libraries the native projects declare: Maven coordinates as `group:artifact`, Swift
+ * packages as their URL without `.git`. Covers the app, the local plugins and the plugin
+ * projects that Capacitor links from node_modules.
+ */
+export function declaredNativeDependencies(root) {
+  const android = join(root, 'android');
+  const local = join(root, 'libs/native');
+  const gradleDirs = [
+    join(android, 'app'),
+    ...diskIo.list(local).map((name) => join(local, name, 'android')),
+    ...matches(
+      readIfThere(join(android, 'capacitor.settings.gradle')),
+      /new File\('([^']+)'\)/g,
+    ).map((path) => join(android, path)),
   ];
-  return dirs.map((dir) => ({
-    dir,
-    manifest: readJson(join(dir, 'package.json')),
-  }));
+  const maven = gradleDirs.flatMap((dir) =>
+    matches(
+      readIfThere(join(dir, 'build.gradle')),
+      /^\s*(?:implementation|api)\b.*?['"]([\w.-]+:[\w.-]+)(?::[^'"]*)?['"]/gm,
+    ),
+  );
+
+  const spm = join(root, 'ios/App/CapApp-SPM');
+  const manifest = readIfThere(join(spm, 'Package.swift'));
+  const swiftManifests = [
+    manifest,
+    ...matches(manifest, /path: "([^"]+)"/g).map((path) =>
+      readIfThere(join(spm, path, 'Package.swift')),
+    ),
+  ];
+  const swift = [
+    ...swiftManifests.flatMap((text) =>
+      matches(text, /\.package\(\s*url:\s*"([^"]+)"/g),
+    ),
+    ...matches(
+      readIfThere(join(root, 'ios/App/App.xcodeproj/project.pbxproj')),
+      /repositoryURL = "([^"]+)"/g,
+    ),
+  ].map((url) => url.replace(/\.git$/, ''));
+
+  return { maven: unique(maven), swift: unique(swift) };
+}
+
+/** What `--check` reports: one line per problem, none when the asset is complete and current. */
+export function checkProblems({ committed, fresh, declared, manual }) {
+  const names = new Set(
+    manual
+      .filter((entry) => entry.group === 'android')
+      .map((entry) => entry.name),
+  );
+  const sources = new Set(
+    manual
+      .filter((entry) => entry.group === 'ios')
+      .map((entry) => entry.source),
+  );
+  const { components = [] } = JSON.parse(committed);
+  return [
+    ...(committed === fresh
+      ? []
+      : ['stale: run node scripts/third-party-licenses.mjs']),
+    ...declared.maven
+      .filter((coordinate) => !names.has(coordinate))
+      .map((it) => `missing entry: ${it}`),
+    ...declared.swift
+      .filter((url) => !sources.has(url))
+      .map((it) => `missing entry: ${it}`),
+    ...components
+      .filter((component) => !component.license)
+      .map(({ name }) => `empty licence: ${name}`),
+    ...components
+      .filter((component) => !component.texts?.length)
+      .map(({ name }) => `empty text: ${name}`),
+  ];
 }
 
 /** The asset file's content for the dependencies installed in this checkout. */
@@ -197,6 +281,17 @@ export function generate() {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  mkdirSync(dirname(OUT), { recursive: true });
-  writeFileSync(OUT, generate());
+  if (process.argv.includes('--check')) {
+    const problems = checkProblems({
+      committed: readIfThere(OUT) || '{}',
+      fresh: generate(),
+      declared: declaredNativeDependencies(ROOT),
+      manual: readJson(MANUAL),
+    });
+    for (const problem of problems) console.error(problem);
+    process.exitCode = problems.length ? 1 : 0;
+  } else {
+    mkdirSync(dirname(OUT), { recursive: true });
+    writeFileSync(OUT, generate());
+  }
 }

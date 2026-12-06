@@ -1,7 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
   buildAsset,
   cargoComponents,
+  checkProblems,
+  declaredNativeDependencies,
   manualComponents,
   npmComponents,
   spdxIds,
@@ -100,24 +105,15 @@ describe('npmComponents', () => {
     manifest: { name, version: '8.0.0', license: 'MIT', repository },
   });
 
-  it('puts the platform packages and Electron in their own group', () => {
-    const io = fakeIo({
-      '/a': { LICENSE: 'a' },
-      '/i': { LICENSE: 'i' },
-      '/e': { LICENSE: 'e' },
-    });
+  it('puts the platform packages in their own group', () => {
+    const io = fakeIo({ '/a': { LICENSE: 'a' }, '/i': { LICENSE: 'i' } });
     const groups = npmComponents(
-      [
-        pkg('/a', '@capacitor/android'),
-        pkg('/i', '@capacitor/ios'),
-        pkg('/e', 'electron'),
-      ],
+      [pkg('/a', '@capacitor/android'), pkg('/i', '@capacitor/ios')],
       io,
     ).map((component) => [component.name, component.group, component.texts]);
     expect(groups).toEqual([
       ['@capacitor/android', 'android', ['a']],
       ['@capacitor/ios', 'ios', ['i']],
-      ['electron', 'desktop', ['e']],
     ]);
   });
 
@@ -145,11 +141,11 @@ describe('npmComponents', () => {
     const io = fakeIo({ '/e': { LICENSE: 'e' }, '/f': { LICENSE: 'f' } });
     const sources = npmComponents(
       [
-        pkg('/e', 'electron', {
+        pkg('/e', '@capacitor/ios', {
           type: 'git',
           url: 'git+https://github.com/ionic-team/capacitor.git',
         }),
-        pkg('/f', 'electron', 'https://github.com/electron/electron'),
+        pkg('/f', '@capacitor/ios', 'https://github.com/electron/electron'),
       ],
       io,
     ).map((component) => component.source);
@@ -161,8 +157,8 @@ describe('npmComponents', () => {
 
   it('names a package that ships no licence file', () => {
     expect(() =>
-      npmComponents([pkg('/e', 'electron')], fakeIo({ '/e': {} })),
-    ).toThrow(/electron/);
+      npmComponents([pkg('/e', '@capacitor/ios')], fakeIo({ '/e': {} })),
+    ).toThrow(/@capacitor\/ios/);
   });
 });
 
@@ -177,6 +173,26 @@ describe('manualComponents', () => {
     expect(
       manualComponents([entry], (id) => ({ 'Apache-2.0': 'apache' })[id]),
     ).toEqual([{ ...entry, texts: ['apache'] }]);
+  });
+
+  it("puts the entry's copyright in place of the placeholder line, and keeps it out of the entry", () => {
+    const entry = {
+      name: 'Electron',
+      group: 'desktop',
+      license: 'MIT',
+      source: 'https://s',
+    };
+    const [electron] = manualComponents(
+      [{ ...entry, copyright: 'Copyright (c) Electron contributors' }],
+      () =>
+        'MIT License\n\nCopyright (c) <year> <copyright holders>\n\nPermission…',
+    );
+    expect(electron).toEqual({
+      ...entry,
+      texts: [
+        'MIT License\n\nCopyright (c) Electron contributors\n\nPermission…',
+      ],
+    });
   });
 
   it('names the entry whose licence has no canonical text', () => {
@@ -225,5 +241,125 @@ describe('buildAsset', () => {
       asset.components.map((c) => `${c.group}/${c.name}/${c.version}`),
     ).toEqual(['android/b/undefined', 'crypto/a/1.0.0', 'crypto/a/2.0.0']);
     expect(JSON.stringify(buildAsset([a1, b, a]))).toBe(JSON.stringify(asset));
+  });
+});
+
+describe('declaredNativeDependencies', () => {
+  let root;
+  afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+  function tree(files) {
+    root = mkdtempSync(join(tmpdir(), 'licences-'));
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(root, path)), { recursive: true });
+      writeFileSync(join(root, path), text);
+    }
+    return root;
+  }
+
+  it('finds the Maven coordinates in the app, the local plugins and the linked plugin projects', () => {
+    tree({
+      'android/app/build.gradle': `dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation project(':capacitor-android')
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation platform('com.google.firebase:firebase-bom:33.0.0')
+    testImplementation "junit:junit:$junitVersion"
+}`,
+      'android/capacitor.settings.gradle': `include ':capacitor-app'
+project(':capacitor-app').projectDir = new File('../node_modules/@capacitor/app/android')`,
+      'node_modules/@capacitor/app/android/build.gradle': `dependencies {
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:$kotlinxCoroutinesVersion")
+    api 'me.leolin:ShortcutBadger:1.1.22@aar'
+}`,
+      'libs/native/capacitor-push/android/build.gradle': `dependencies {
+    implementation "com.google.firebase:firebase-messaging:\${rootProject.ext.firebaseMessagingVersion}"
+}`,
+    });
+    expect(declaredNativeDependencies(root).maven).toEqual([
+      'androidx.core:core-splashscreen',
+      'com.google.firebase:firebase-bom',
+      'com.google.firebase:firebase-messaging',
+      'me.leolin:ShortcutBadger',
+      'org.jetbrains.kotlinx:kotlinx-coroutines-core',
+    ]);
+  });
+
+  it('finds the Swift packages of the app, the Xcode project and the linked plugins', () => {
+    tree({
+      'ios/App/CapApp-SPM/Package.swift': `dependencies: [
+        .package(url: "https://github.com/ionic-team/capacitor-swift-pm.git", exact: "8.6.3"),
+        .package(name: "CapacitorCamera", path: "../../../node_modules/@capacitor/camera"),
+      ]`,
+      'node_modules/@capacitor/camera/Package.swift': `dependencies: [
+        .package(url: "https://github.com/ionic-team/capacitor-swift-pm.git", from: "8.0.0"),
+        .package(url: "https://github.com/ionic-team/ion-ios-camera.git", .upToNextMinor(from: "2.0.0"))
+      ]`,
+      'ios/App/App.xcodeproj/project.pbxproj':
+        'repositoryURL = "https://github.com/firebase/firebase-ios-sdk";',
+    });
+    expect(declaredNativeDependencies(root).swift).toEqual([
+      'https://github.com/firebase/firebase-ios-sdk',
+      'https://github.com/ionic-team/capacitor-swift-pm',
+      'https://github.com/ionic-team/ion-ios-camera',
+    ]);
+  });
+});
+
+describe('checkProblems', () => {
+  const manual = [
+    {
+      name: 'androidx.core:core',
+      group: 'android',
+      license: 'Apache-2.0',
+      source: 'https://a',
+    },
+    {
+      name: 'capacitor-swift-pm',
+      group: 'ios',
+      license: 'MIT',
+      source: 'https://github.com/x/pm',
+    },
+  ];
+  const declared = {
+    maven: ['androidx.core:core'],
+    swift: ['https://github.com/x/pm'],
+  };
+  const asset = buildAsset(manualComponents(manual, () => 'text'));
+  const fresh = `${JSON.stringify(asset)}\n`;
+
+  it('passes when the asset is fresh and every declared dependency has an entry', () => {
+    expect(
+      checkProblems({ committed: fresh, fresh, declared, manual }),
+    ).toEqual([]);
+  });
+
+  it('reports a committed asset that differs from a fresh build', () => {
+    expect(
+      checkProblems({ committed: '{}\n', fresh, declared, manual }),
+    ).toEqual(['stale: run node scripts/third-party-licenses.mjs']);
+  });
+
+  it('reports each declared dependency without a hand-kept entry', () => {
+    const more = {
+      maven: ['androidx.core:core', 'com.new:lib'],
+      swift: ['https://github.com/x/other'],
+    };
+    expect(
+      checkProblems({ committed: fresh, fresh, declared: more, manual }),
+    ).toEqual([
+      'missing entry: com.new:lib',
+      'missing entry: https://github.com/x/other',
+    ]);
+  });
+
+  it('reports a component with no licence or no text', () => {
+    const broken = `${JSON.stringify({
+      texts: {},
+      components: [{ name: 'bare', license: '', group: 'crypto', texts: [] }],
+    })}\n`;
+    expect(
+      checkProblems({ committed: broken, fresh: broken, declared, manual }),
+    ).toEqual(['empty licence: bare', 'empty text: bare']);
   });
 });

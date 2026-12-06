@@ -87,7 +87,8 @@
     "name": "com.capacitorjs:core",
     "group": "android",
     "license": "MIT",
-    "source": "https://github.com/ionic-team/capacitor"
+    "source": "https://github.com/ionic-team/capacitor",
+    "copyright": "Copyright (c) 2017-present Drifty Co."
   },
   {
     "name": "com.google.android.gms:play-services-location",
@@ -117,19 +118,22 @@
     "name": "io.ionic.libs:ioncamera-android",
     "group": "android",
     "license": "MIT",
-    "source": "https://github.com/ionic-team/ion-android-camera"
+    "source": "https://github.com/ionic-team/ion-android-camera",
+    "copyright": "Copyright (c) 2026 Ionic"
   },
   {
     "name": "io.ionic.libs:ionfilesystem-android",
     "group": "android",
     "license": "MIT",
-    "source": "https://github.com/ionic-team/ion-android-filesystem"
+    "source": "https://github.com/ionic-team/ion-android-filesystem",
+    "copyright": "Copyright (c) 2025 Ionic"
   },
   {
     "name": "io.ionic.libs:iongeolocation-android",
     "group": "android",
     "license": "MIT",
-    "source": "https://github.com/ionic-team/ion-android-geolocation"
+    "source": "https://github.com/ionic-team/ion-android-geolocation",
+    "copyright": "Copyright (c) 2025 Ionic"
   },
   {
     "name": "me.leolin:ShortcutBadger",
@@ -159,7 +163,8 @@
     "name": "capacitor-swift-pm",
     "group": "ios",
     "license": "MIT",
-    "source": "https://github.com/ionic-team/capacitor-swift-pm"
+    "source": "https://github.com/ionic-team/capacitor-swift-pm",
+    "copyright": "Copyright (c) 2022-present Drifty Co."
   },
   {
     "name": "firebase-ios-sdk",
@@ -171,24 +176,35 @@
     "name": "ion-ios-camera",
     "group": "ios",
     "license": "MIT",
-    "source": "https://github.com/ionic-team/ion-ios-camera"
+    "source": "https://github.com/ionic-team/ion-ios-camera",
+    "copyright": "Copyright (c) 2026 Ionic"
   },
   {
     "name": "ion-ios-filesystem",
     "group": "ios",
     "license": "MIT",
-    "source": "https://github.com/ionic-team/ion-ios-filesystem"
+    "source": "https://github.com/ionic-team/ion-ios-filesystem",
+    "copyright": "Copyright (c) 2025 Ionic"
   },
   {
     "name": "ion-ios-geolocation",
     "group": "ios",
     "license": "MIT",
-    "source": "https://github.com/ionic-team/ion-ios-geolocation"
+    "source": "https://github.com/ionic-team/ion-ios-geolocation",
+    "copyright": "Copyright (c) 2025 Ionic"
   },
   {
     "name": "Chromium",
     "group": "desktop",
     "license": "BSD-3-Clause",
-    "source": "https://source.chromium.org/chromium/chromium/src/+/main:LICENSE"
+    "source": "https://source.chromium.org/chromium/chromium/src/+/main:LICENSE",
+    "copyright": "Copyright 2015 The Chromium Authors"
+  },
+  {
+    "name": "Electron",
+    "group": "desktop",
+    "license": "MIT",
+    "source": "https://github.com/electron/electron",
+    "copyright": "Copyright (c) Electron contributors\nCopyright (c) 2013-2020 GitHub Inc."
   }
 ]
