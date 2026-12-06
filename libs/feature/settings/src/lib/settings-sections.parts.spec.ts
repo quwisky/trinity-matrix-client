@@ -311,6 +311,14 @@ const SETUPS: Record<string, () => Setup> = {
   shortcuts: () => ({
     providers: [MockProvider(TrnAlertService), MockProvider(TrnToastService)],
   }),
+  about: () => ({
+    providers: [
+      {
+        provide: BUILD_INFO,
+        useValue: { version: '1.0.0', commit: 'abc1234', builtAt: '' },
+      },
+    ],
+  }),
   experimental: () => ({
     providers: [
       MockProvider(FeatureFlagsService, {

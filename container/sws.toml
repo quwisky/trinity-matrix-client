@@ -85,6 +85,9 @@ destination = "/index.html"
 source = "/settings/shortcuts"
 destination = "/index.html"
 [[advanced.rewrites]]
+source = "/settings/about"
+destination = "/index.html"
+[[advanced.rewrites]]
 source = "/settings/experimental"
 destination = "/index.html"
 [[advanced.rewrites]]

@@ -1,0 +1,134 @@
+<trn-settings-group title="Trinity">
+  <p class="m-0 py-3 text-sm" data-testid="about-version">{{ versionLine }}</p>
+  @if (trinityLicence(); as text) {
+    <button
+      trnBtn
+      presentation="ghost"
+      shape="row"
+      class="w-full justify-between"
+      [attr.aria-expanded]="trinityLicenceOpen()"
+      aria-controls="about-trinity-licence-text"
+      data-testid="about-trinity-licence"
+      (click)="trinityLicenceOpen.set(!trinityLicenceOpen())"
+    >
+      <span>MIT licence</span>
+      <trn-icon
+        [name]="trinityLicenceOpen() ? 'chevron-up' : 'chevron-down'"
+        size="md"
+      />
+    </button>
+    @if (trinityLicenceOpen()) {
+      <pre
+        id="about-trinity-licence-text"
+        class="m-0 pb-3 font-mono text-xs [overflow-wrap:anywhere] whitespace-pre-wrap text-muted-foreground"
+        data-testid="about-trinity-licence-text"
+        >{{ text }}</pre>
+    }
+  } @else {
+    <p class="m-0 py-3 text-sm" data-testid="about-trinity-licence">
+      MIT licence
+    </p>
+  }
+</trn-settings-group>
+
+<trn-settings-group
+  title="Third-party licences"
+  description="Trinity includes software from other projects. Each one is listed here with its licence."
+>
+  @let current = state();
+  @if (current === 'loading') {
+    <p class="m-0 py-3 text-sm text-muted-foreground" role="status">
+      Loading licences…
+    </p>
+  } @else if (current.kind === 'absent') {
+    <p
+      class="m-0 py-3 text-sm text-muted-foreground"
+      data-testid="licences-absent"
+    >
+      Licence information is not included in this build.
+    </p>
+  } @else if (current.kind === 'failed') {
+    <div
+      class="flex flex-wrap items-center justify-between gap-3 py-3"
+      role="alert"
+      data-testid="licences-failed"
+    >
+      <p class="m-0 text-sm">The licences could not be loaded.</p>
+      <button
+        trnBtn
+        presentation="ghost"
+        size="sm"
+        data-testid="licences-retry"
+        (click)="load()"
+      >
+        Try again
+      </button>
+    </div>
+  } @else {
+    <div class="py-3">
+      <input
+        trnInput
+        type="search"
+        class="w-full"
+        placeholder="Search by name or licence"
+        aria-label="Search third-party components"
+        autocomplete="off"
+        data-testid="licences-search"
+        [value]="query()"
+        (input)="query.set($any($event.target).value)"
+      />
+    </div>
+    @for (group of groups(); track group.heading) {
+      <h3
+        class="m-0 pt-4 text-sm font-semibold text-[var(--trinity-text-bright)]"
+      >
+        {{ group.heading }}
+      </h3>
+      <ul class="m-0 list-none p-0">
+        @for (component of group.components; track keyOf(component)) {
+          @let expanded = open() === keyOf(component);
+          <li class="border-0 border-b border-solid border-border">
+            <button
+              trnBtn
+              presentation="ghost"
+              shape="row"
+              class="w-full justify-between"
+              [attr.aria-expanded]="expanded"
+              [attr.data-name]="component.name"
+              data-testid="licence-row"
+              (click)="toggle(component)"
+            >
+              <span class="min-w-0 [overflow-wrap:anywhere]">
+                {{ component.name }}
+                @if (component.version) {
+                  <span class="text-muted-foreground">{{
+                    component.version
+                  }}</span>
+                }
+              </span>
+              <span
+                class="flex shrink-0 items-center gap-2 text-muted-foreground"
+              >
+                {{ component.license }}
+                <trn-icon
+                  [name]="expanded ? 'chevron-up' : 'chevron-down'"
+                  size="md"
+                />
+              </span>
+            </button>
+            @if (expanded) {
+              <pre
+                class="m-0 pb-3 font-mono text-xs [overflow-wrap:anywhere] whitespace-pre-wrap text-muted-foreground"
+                data-testid="licence-text"
+                >{{
+                  component.text || 'This package ships no licence text.'
+                }}</pre>
+            }
+          </li>
+        }
+      </ul>
+    } @empty {
+      <p class="m-0 py-3 text-sm text-muted-foreground">No components match</p>
+    }
+  }
+</trn-settings-group>

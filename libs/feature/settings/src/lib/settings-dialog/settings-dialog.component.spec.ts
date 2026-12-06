@@ -97,11 +97,11 @@ describe('SettingsDialogComponent', () => {
     fixture.detectChanges();
     expect(search.value).toBe('');
     expect(root.querySelectorAll('[data-trn-settings-section]')).toHaveLength(
-      14,
+      15,
     );
     input('   ');
     expect(root.querySelectorAll('[data-trn-settings-section]')).toHaveLength(
-      14,
+      15,
     );
     expect(close).not.toHaveBeenCalled();
     fixture.destroy();
@@ -214,7 +214,7 @@ describe('SettingsDialogComponent', () => {
     );
     expect(
       root.querySelectorAll('[data-testid^="settings-nav-"]'),
-    ).toHaveLength(14);
+    ).toHaveLength(15);
 
     root
       .querySelector<HTMLButtonElement>('[data-testid="close-settings"]')

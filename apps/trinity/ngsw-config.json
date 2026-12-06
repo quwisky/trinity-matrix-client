@@ -53,5 +53,17 @@
         ]
       }
     }
+  ],
+  "dataGroups": [
+    {
+      "name": "third-party-licences",
+      "urls": ["/3rdpartylicenses.txt"],
+      "cacheConfig": {
+        "maxSize": 1,
+        "maxAge": "90d",
+        "timeout": "5s",
+        "strategy": "freshness"
+      }
+    }
   ]
 }

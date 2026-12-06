@@ -22,6 +22,7 @@ export const SECTIONS = [
   'gifs',
   'stickers',
   'shortcuts',
+  'about',
   'experimental',
   'advanced',
 ];
