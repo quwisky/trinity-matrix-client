@@ -23,10 +23,11 @@ which the web build does not have.
 
 ## What `native.json` contains {#native-licence-data}
 
-- **Rust crates** (group Encryption library): every registry crate in
-  `cargo metadata --locked` for `native/crypto`, with the licence files from the crate's
-  directory. A crate that ships no licence file gets the canonical text of each licence it
-  declares.
+- **Rust crates** (group Encryption library): the registry crates the library links on its
+  Android and iOS targets, as `cargo tree -e normal --all-features --target <target>` lists
+  them. Build scripts' and tests' own dependencies are left out. Each crate carries the
+  licence, copyright and notice files from its directory. A crate that ships none gets the
+  canonical text of each licence it declares.
 - **Native npm packages** (groups Android and iOS): the root `dependencies` named
   `@capacitor/*`, `@capgo/capacitor-*` or `@capawesome/capacitor-*` that have native code,
   with their own `LICENSE`.
@@ -63,9 +64,15 @@ Add an object to `native/third-party/manual.json`:
 - `copyright`: replaces the placeholder copyright line of the MIT and BSD texts. Required for
   those licences; the check reports a text that still has the placeholder.
 
-A Rust crate that ships no licence file gets its copyright line from
+A Rust crate whose text still has a template copyright line (the canonical text of a crate
+that ships no licence file, or its own unfilled file) gets the real line from
 `native/third-party/crate-copyrights.json`, keyed by crate name. Quote the crate's own notice
 where it has one. Ruma publishes none, so its entry names the Ruma contributors.
+
+A crate that needs several licences at once (`A AND B`) must ship at least that many licence
+files. When one file holds them all, read it and add the crate's name to
+`native/third-party/combined-licence-crates.json`. The generator stops, naming the crate,
+until then. It also stops on an entry in either file that no longer does anything.
 
 Then regenerate.
 
@@ -81,8 +88,10 @@ prints one line per problem and fails:
 | `empty licence: <name>`, `empty text: <name>`      | A component has no licence id or no text.                                                                                                                   |
 | `placeholder copyright: <name>`                    | A canonical MIT or BSD text still has its `<year>` line; add a `copyright`.                                                                                 |
 | `missing manifest: <path>`                         | A plugin project that Capacitor links has no `build.gradle` or `Package.swift` where the check looks; run `pnpm install`, or teach the scan the new layout. |
+| `unreadable dependency: <file>: <line>`            | A dependency line the scan cannot turn into a coordinate, such as a version catalog reference.                                                              |
+| `unused entry: <name>`                             | A hand-kept Android or iOS entry that no build file declares any more; remove it.                                                                           |
 
-The check reads `implementation` and `api` lines in `android/app/build.gradle`, in
+The check reads `implementation`, `api`, `runtimeOnly` and `release…` lines in `android/app/build.gradle`, in
 `libs/native/*/android/build.gradle` and in the plugin projects that
 `android/capacitor.settings.gradle` links, and the Swift packages in
 `ios/App/CapApp-SPM/Package.swift`, the plugin packages it links, and the Xcode project.

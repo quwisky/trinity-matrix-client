@@ -1609,6 +1609,8 @@ describe('native crypto job', () => {
       'ios/App/CapApp-SPM/Package.swift',
       'ios/App/App.xcodeproj/project.pbxproj',
       'libs/native/capacitor-push/android/build.gradle',
+      'libs/native/capacitor-push/Package.swift',
+      'patches/@capacitor__privacy-screen@2.0.1.patch',
     ])('runs when %s changes', (path) => {
       expect(detect({ [path]: 'changed\n' })).toBe('run=true');
     });
