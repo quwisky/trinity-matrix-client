@@ -34,6 +34,14 @@
       }
     },
     {
+      "name": "licences",
+      "installMode": "lazy",
+      "updateMode": "lazy",
+      "resources": {
+        "files": ["/assets/licences/**"]
+      }
+    },
+    {
       "name": "heif-decoder",
       "installMode": "lazy",
       "updateMode": "lazy",
@@ -49,6 +57,7 @@
         "files": [
           "/assets/**",
           "!/assets/heif/**",
+          "!/assets/licences/**",
           "/*.(svg|cur|jpg|jpeg|png|apng|webp|avif|gif|otf|ttf|woff|woff2|wasm)"
         ]
       }

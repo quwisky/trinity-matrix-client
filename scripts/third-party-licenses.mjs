@@ -1,0 +1,325 @@
+// Writes apps/trinity/src/assets/licences/native.json: the licences of what Trinity ships
+// outside the JavaScript bundle (Rust crates, native npm packages, Gradle/Swift libraries,
+// Chromium). The About screen reads it. Needs cargo, so it is committed and checked in CI
+// rather than generated in the web build.
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
+import { dirname, join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const OUT = join(ROOT, 'apps/trinity/src/assets/licences/native.json');
+const MANUAL = join(ROOT, 'native/third-party/manual.json');
+const CRATE_COPYRIGHTS = join(ROOT, 'native/third-party/crate-copyrights.json');
+const TEXTS = join(ROOT, 'native/third-party/texts');
+
+const LICENCE_FILE = /^(licen[cs]e|copying)/i;
+const NATIVE_PLUGIN =
+  /^(@capacitor\/|@capgo\/capacitor-|@capawesome\/capacitor-)/;
+const GROUP_OF_PACKAGE = {
+  '@capacitor/android': 'android',
+  '@capacitor/ios': 'ios',
+};
+
+/** The licence ids in an SPDX expression, or in cargo's old `A/B` form; exceptions are dropped. */
+export function spdxIds(expression) {
+  const ids = expression
+    .replace(/\s+WITH\s+\S+/g, '')
+    .split(/\s+(?:OR|AND)\s+|[/()]/)
+    .map((id) => id.trim())
+    .filter(Boolean);
+  return [...new Set(ids)];
+}
+
+function licenceFileTexts(dir, io) {
+  return io
+    .list(dir)
+    .filter((name) => LICENCE_FILE.test(name))
+    .sort()
+    .map((name) => io.read(dir, name));
+}
+
+const PLACEHOLDER_COPYRIGHT = /^Copyright \(c\) <.*$/m;
+
+/**
+ * One component per registry crate in `cargo metadata` output. `copyrights` has the copyright
+ * line, by crate name, for crates that ship no licence file of their own.
+ */
+export function cargoComponents(metadata, io, copyrights = {}) {
+  return metadata.packages
+    .filter((crate) => crate.source !== null)
+    .map((crate) => {
+      if (!crate.license)
+        throw new Error(`Crate ${crate.name} declares no licence.`);
+      let texts = licenceFileTexts(dirname(crate.manifest_path), io);
+      if (texts.length === 0) {
+        texts = spdxIds(crate.license).map((id) => {
+          const text = io.canonical(id);
+          if (!text)
+            throw new Error(
+              `Crate ${crate.name} ships no licence file and ${id} has no canonical text.`,
+            );
+          const copyright = copyrights[crate.name];
+          return copyright
+            ? text.replace(PLACEHOLDER_COPYRIGHT, copyright)
+            : text;
+        });
+      }
+      return {
+        name: crate.name,
+        version: crate.version,
+        license: crate.license,
+        group: 'crypto',
+        ...(crate.repository ? { source: crate.repository } : {}),
+        texts,
+      };
+    });
+}
+
+function repositoryUrl(repository) {
+  const url = typeof repository === 'string' ? repository : repository?.url;
+  return url?.replace(/^git\+/, '').replace(/\.git$/, '');
+}
+
+/** Components for `{ dir, manifest }` npm packages: one per platform the package has code for. */
+export function npmComponents(packages, io) {
+  return packages.flatMap(({ dir, manifest }) => {
+    const files = io.list(dir);
+    const groups = GROUP_OF_PACKAGE[manifest.name]
+      ? [GROUP_OF_PACKAGE[manifest.name]]
+      : ['android', 'ios'].filter((platform) => files.includes(platform));
+    if (groups.length === 0) return [];
+    const texts = licenceFileTexts(dir, io);
+    if (texts.length === 0)
+      throw new Error(`Package ${manifest.name} ships no licence file.`);
+    const source = repositoryUrl(manifest.repository);
+    return groups.map((group) => ({
+      name: manifest.name,
+      version: manifest.version,
+      license: manifest.license,
+      group,
+      ...(source ? { source } : {}),
+      texts,
+    }));
+  });
+}
+
+/**
+ * Hand-kept entries, each with the canonical text of its licence. An entry's `copyright`
+ * replaces the placeholder copyright line of the MIT and BSD texts.
+ */
+export function manualComponents(manual, canonical) {
+  return manual.map(({ copyright, ...entry }) => {
+    const text = canonical(entry.license);
+    if (!text)
+      throw new Error(
+        `Entry ${entry.name}: ${entry.license} has no canonical text.`,
+      );
+    return {
+      ...entry,
+      texts: [
+        copyright ? text.replace(PLACEHOLDER_COPYRIGHT, copyright) : text,
+      ],
+    };
+  });
+}
+
+const normalise = (text) => text.replace(/\r\n?/g, '\n').trimEnd();
+const textId = (text) =>
+  createHash('sha256').update(text).digest('hex').slice(0, 12);
+const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
+/** The asset: every text stored once by content id, components in a stable order. */
+export function buildAsset(components) {
+  const texts = {};
+  const listed = components
+    .map((component) => ({
+      ...component,
+      texts: component.texts.map((raw) => {
+        const text = normalise(raw);
+        const id = textId(text);
+        texts[id] = text;
+        return id;
+      }),
+    }))
+    .sort(
+      (a, b) =>
+        compare(a.group, b.group) ||
+        compare(a.name, b.name) ||
+        compare(a.version ?? '', b.version ?? ''),
+    );
+  return {
+    texts: Object.fromEntries(
+      Object.entries(texts).sort(([a], [b]) => compare(a, b)),
+    ),
+    components: listed,
+  };
+}
+
+const diskIo = {
+  list: (dir) => (existsSync(dir) ? readdirSync(dir) : []),
+  read: (dir, name) => readFileSync(join(dir, name), 'utf8'),
+  canonical: (id) => {
+    const path = join(TEXTS, `${id}.txt`);
+    return existsSync(path) ? readFileSync(path, 'utf8') : undefined;
+  },
+};
+
+const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
+
+function nativePackages() {
+  const names = Object.keys(
+    readJson(join(ROOT, 'package.json')).dependencies,
+  ).filter((name) => NATIVE_PLUGIN.test(name));
+  return names
+    .map((name) => join(ROOT, 'node_modules', name))
+    .map((dir) => ({ dir, manifest: readJson(join(dir, 'package.json')) }));
+}
+
+const matches = (text, pattern) =>
+  [...text.matchAll(pattern)].map(([, found]) => found);
+const readIfThere = (path) =>
+  existsSync(path) ? readFileSync(path, 'utf8') : '';
+const unique = (values) => [...new Set(values)].sort();
+
+/**
+ * The libraries the native projects declare: Maven coordinates as `group:artifact`, Swift
+ * packages as their URL without `.git`. Covers the app, the local plugins and the plugin
+ * projects that Capacitor links from node_modules.
+ */
+export function declaredNativeDependencies(root) {
+  const missing = [];
+  /** A manifest Capacitor links to: one that is not there would silently drop out of the check. */
+  const linked = (path) => {
+    if (!existsSync(path)) missing.push(relative(root, path));
+    return readIfThere(path);
+  };
+
+  const android = join(root, 'android');
+  const local = join(root, 'libs/native');
+  const gradleFiles = [
+    readIfThere(join(android, 'app/build.gradle')),
+    ...diskIo
+      .list(local)
+      .map((name) => readIfThere(join(local, name, 'android/build.gradle'))),
+    ...matches(
+      readIfThere(join(android, 'capacitor.settings.gradle')),
+      /new File\('([^']+)'\)/g,
+    ).map((path) => linked(join(android, path, 'build.gradle'))),
+  ];
+  const maven = gradleFiles.flatMap((text) =>
+    matches(
+      text,
+      /^\s*(?:implementation|api)\b.*?['"]([\w.-]+:[\w.-]+)(?::[^'"]*)?['"]/gm,
+    ),
+  );
+
+  const spm = join(root, 'ios/App/CapApp-SPM');
+  const manifest = readIfThere(join(spm, 'Package.swift'));
+  const swiftManifests = [
+    manifest,
+    ...matches(manifest, /path: "([^"]+)"/g).map((path) =>
+      linked(join(spm, path, 'Package.swift')),
+    ),
+  ];
+  const swift = [
+    ...swiftManifests.flatMap((text) =>
+      matches(text, /\.package\(\s*url:\s*"([^"]+)"/g),
+    ),
+    ...matches(
+      readIfThere(join(root, 'ios/App/App.xcodeproj/project.pbxproj')),
+      /repositoryURL = "([^"]+)"/g,
+    ),
+  ].map((url) => url.replace(/\.git$/, ''));
+
+  return {
+    maven: unique(maven),
+    swift: unique(swift),
+    missing: unique(missing),
+  };
+}
+
+/** What `--check` reports: one line per problem, none when the asset is complete and current. */
+export function checkProblems({ committed, fresh, declared, manual }) {
+  const names = new Set(
+    manual
+      .filter((entry) => entry.group === 'android')
+      .map((entry) => entry.name),
+  );
+  const sources = new Set(
+    manual
+      .filter((entry) => entry.group === 'ios')
+      .map((entry) => entry.source),
+  );
+  const { components = [], texts = {} } = JSON.parse(committed);
+  return [
+    ...(committed === fresh
+      ? []
+      : ['stale: run node scripts/third-party-licenses.mjs']),
+    ...(declared.missing ?? []).map((path) => `missing manifest: ${path}`),
+    ...declared.maven
+      .filter((coordinate) => !names.has(coordinate))
+      .map((it) => `missing entry: ${it}`),
+    ...declared.swift
+      .filter((url) => !sources.has(url))
+      .map((it) => `missing entry: ${it}`),
+    ...components
+      .filter((component) => !component.license)
+      .map(({ name }) => `empty licence: ${name}`),
+    ...components
+      .filter((component) => !component.texts?.length)
+      .map(({ name }) => `empty text: ${name}`),
+    ...components
+      .filter((component) =>
+        component.texts?.some((id) => PLACEHOLDER_COPYRIGHT.test(texts[id])),
+      )
+      .map(({ name }) => `placeholder copyright: ${name}`),
+  ];
+}
+
+/** The asset file's content for the dependencies installed in this checkout. */
+export function generate() {
+  const metadata = JSON.parse(
+    execFileSync(
+      'cargo',
+      [
+        'metadata',
+        '--locked',
+        '--format-version',
+        '1',
+        '--manifest-path',
+        join(ROOT, 'native/crypto/Cargo.toml'),
+      ],
+      { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 },
+    ),
+  );
+  const asset = buildAsset([
+    ...cargoComponents(metadata, diskIo, readJson(CRATE_COPYRIGHTS)),
+    ...npmComponents(nativePackages(), diskIo),
+    ...manualComponents(readJson(MANUAL), diskIo.canonical),
+  ]);
+  return `${JSON.stringify(asset)}\n`;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  if (process.argv.includes('--check')) {
+    const problems = checkProblems({
+      committed: readIfThere(OUT) || '{}',
+      fresh: generate(),
+      declared: declaredNativeDependencies(ROOT),
+      manual: readJson(MANUAL),
+    });
+    for (const problem of problems) console.error(problem);
+    process.exitCode = problems.length ? 1 : 0;
+  } else {
+    mkdirSync(dirname(OUT), { recursive: true });
+    writeFileSync(OUT, generate());
+  }
+}

@@ -13,11 +13,13 @@ export interface ThirdPartyComponent {
   readonly text: string;
 }
 
-/** `absent`: this build carries no licence data (a development build). */
+/** `absent`: this build carries no licence data at all. */
 export type ThirdPartyLicences =
   | {
       readonly kind: 'loaded';
       readonly components: readonly ThirdPartyComponent[];
+      /** False in a development build, which has no `3rdpartylicenses.txt`. */
+      readonly appIncluded: boolean;
     }
   | { readonly kind: 'absent' }
   | { readonly kind: 'failed' };
@@ -41,16 +43,101 @@ export function parseAngularLicences(text: string): ThirdPartyComponent[] {
   return components;
 }
 
+const NATIVE_GROUPS: readonly unknown[] = [
+  'crypto',
+  'android',
+  'ios',
+  'desktop',
+];
+const TEXT_SEPARATOR = `\n\n${'-'.repeat(40)}\n\n`;
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null;
+const text = (value: unknown): string | undefined =>
+  typeof value === 'string' && value ? value : undefined;
+const link = (value: unknown): string | undefined =>
+  typeof value === 'string' && value.startsWith('https://') ? value : undefined;
+
+function parseJson(file: string | null): unknown {
+  try {
+    return file === null ? null : JSON.parse(file);
+  } catch {
+    // A host that answers an unknown path with the app shell.
+    return null;
+  }
+}
+
+/**
+ * Reads `assets/licences/native.json` (scripts/third-party-licenses.mjs). A component whose
+ * shape or texts cannot be read is left out; the rest stay.
+ */
+export function parseNativeLicences(
+  file: string | null,
+): ThirdPartyComponent[] {
+  const asset = parseJson(file);
+  if (!isRecord(asset) || !isRecord(asset['texts'])) return [];
+  const texts = asset['texts'];
+  const listed: unknown[] = Array.isArray(asset['components'])
+    ? asset['components']
+    : [];
+  const components: ThirdPartyComponent[] = [];
+  for (const entry of listed) {
+    if (!isRecord(entry) || !Array.isArray(entry['texts'])) continue;
+    const name = text(entry['name']);
+    const license = text(entry['license']);
+    const group = entry['group'];
+    const parts = entry['texts'].map((id) => text(texts[String(id)]));
+    if (!name || !license || !NATIVE_GROUPS.includes(group)) continue;
+    if (parts.length === 0 || parts.includes(undefined)) continue;
+    components.push({
+      name,
+      version: text(entry['version']),
+      license,
+      group: group as ThirdPartyGroup,
+      source: link(entry['source']),
+      text: parts.join(TEXT_SEPARATOR),
+    });
+  }
+  return components;
+}
+
+/** Adds the version and source link `assets/licences/packages.json` has for a package. */
+function withPackageDetails(
+  components: ThirdPartyComponent[],
+  file: string | null,
+): ThirdPartyComponent[] {
+  const packages = parseJson(file);
+  if (!isRecord(packages)) return components;
+  return components.map((component) => {
+    const details = packages[component.name];
+    return isRecord(details)
+      ? {
+          ...component,
+          version: text(details['version']),
+          source: link(details['source']),
+        }
+      : component;
+  });
+}
+
 /** The licence data in the renderer bundle; nothing here leaves the app's own origin. */
 @Injectable()
 export class ThirdPartyLicencesService {
   async load(): Promise<ThirdPartyLicences> {
-    const file = await bundled('3rdpartylicenses.txt');
-    if (file === 'failed') return { kind: 'failed' };
+    const [file, native, packages] = await Promise.all([
+      bundled('3rdpartylicenses.txt'),
+      bundled('assets/licences/native.json'),
+      bundled('assets/licences/packages.json'),
+    ]);
+    if (file === 'failed' || native === 'failed') return { kind: 'failed' };
     // A host that answers an unknown path with the app shell gives no blocks either.
-    const components = file === null ? [] : parseAngularLicences(file);
+    const app = withPackageDetails(
+      file === null ? [] : parseAngularLicences(file),
+      packages === 'failed' ? null : packages,
+    );
+    const components = [...app, ...parseNativeLicences(native)];
     return components.length
-      ? { kind: 'loaded', components }
+      ? { kind: 'loaded', components, appIncluded: app.length > 0 }
       : { kind: 'absent' };
   }
 

@@ -31,6 +31,8 @@ log.txt
 
 # Generated at build time from package.json + git (scripts/gen-build-info.mjs)
 /apps/trinity/src/app/build-info.ts
+# Generated at build time from node_modules (scripts/gen-licence-packages.mjs)
+/apps/trinity/src/assets/licences/packages.json
 
 # Generated at build time from GitHub releases (scripts/gen-release-notes.mjs)
 /apps/trinity/src/app/release-notes.ts

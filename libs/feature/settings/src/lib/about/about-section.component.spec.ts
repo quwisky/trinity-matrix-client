@@ -1,4 +1,9 @@
-import { BUILD_INFO, type BuildInfo } from '@trinity/platform-native';
+import {
+  BUILD_INFO,
+  ExternalBrowserService,
+  type BuildInfo,
+} from '@trinity/platform-native';
+import { of, type Observable } from 'rxjs';
 import { provideTrnIcons } from '@trinity/components/foundations';
 import { fireEvent, render, screen } from '@trinity/testing';
 import { describe, expect, it, vi } from 'vitest';
@@ -14,12 +19,38 @@ const COMPONENTS: ThirdPartyComponent[] = [
   { name: 'rxjs', license: 'Apache-2.0', group: 'app', text: 'Apache text' },
   { name: 'tslib', license: '0BSD', group: 'app', text: 'BSD text' },
 ];
-const LOADED: ThirdPartyLicences = { kind: 'loaded', components: COMPONENTS };
+const LOADED: ThirdPartyLicences = {
+  kind: 'loaded',
+  components: COMPONENTS,
+  appIncluded: true,
+};
+const SERDE: ThirdPartyComponent = {
+  name: 'serde',
+  version: '1.0.229',
+  license: 'MIT OR Apache-2.0',
+  group: 'crypto',
+  source: 'https://github.com/serde-rs/serde',
+  text: 'Serde text',
+};
+const NATIVE: ThirdPartyComponent[] = [
+  { name: 'Chromium', license: 'BSD-3-Clause', group: 'desktop', text: 'c' },
+  { name: 'capacitor-swift-pm', license: 'MIT', group: 'ios', text: 'i' },
+  {
+    name: 'androidx.core:core',
+    license: 'Apache-2.0',
+    group: 'android',
+    text: 'a',
+  },
+  SERDE,
+];
 
 interface Options {
   readonly load?: () => Promise<ThirdPartyLicences>;
   readonly trinityLicence?: string | null;
   readonly build?: Partial<BuildInfo>;
+  readonly openExternal?: (url: string) => Observable<boolean>;
+  /** Leave the groups as the section first shows them, instead of opening each one. */
+  readonly collapsed?: boolean;
 }
 
 async function renderSection(options: Options = {}) {
@@ -27,6 +58,10 @@ async function renderSection(options: Options = {}) {
   const view = await render(AboutSectionComponent, {
     providers: [
       provideTrnIcons(),
+      {
+        provide: ExternalBrowserService,
+        useValue: { open: options.openExternal ?? (() => of(true)) },
+      },
       {
         provide: BUILD_INFO,
         useValue: {
@@ -59,6 +94,11 @@ async function renderSection(options: Options = {}) {
     view.fixture.detectChanges();
   };
   await settle();
+  if (!options.collapsed) {
+    for (const group of screen.queryAllByTestId('licence-group'))
+      fireEvent.click(group);
+    await settle();
+  }
   return { ...view, load, settle };
 }
 
@@ -107,7 +147,7 @@ describe('AboutSectionComponent', () => {
   it('lists the components under their group, with name and licence', async () => {
     await renderSection();
 
-    expect(await screen.findByRole('heading', { name: 'App' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: /^App/ })).toBeTruthy();
     expect(rows()).toEqual(['@angular/core', 'rxjs', 'tslib']);
     expect(screen.getAllByTestId('licence-row')[1].textContent).toContain(
       'Apache-2.0',
@@ -153,6 +193,109 @@ describe('AboutSectionComponent', () => {
     expect(screen.queryByTestId('licence-text')).toBeNull();
   });
 
+  it('shows the groups in page order, with the version after the name', async () => {
+    await renderSection({
+      load: async () => ({
+        kind: 'loaded',
+        components: [...NATIVE, ...COMPONENTS],
+        appIncluded: true,
+      }),
+    });
+
+    expect(
+      screen
+        .getAllByRole('heading', { level: 3 })
+        .map((h) => h.textContent?.replace(/\s+/g, ' ').trim()),
+    ).toEqual([
+      'App 3',
+      'Encryption library 1',
+      'Android 1',
+      'iOS 1',
+      'Desktop 1',
+    ]);
+    const serde = screen
+      .getAllByTestId('licence-row')
+      .find((row) => row.getAttribute('data-name') === 'serde');
+    expect(serde?.textContent).toMatch(
+      /serde\s+1\.0\.229\s+MIT OR Apache-2\.0/,
+    );
+  });
+
+  it('starts with each group closed, and opens one from its heading', async () => {
+    const { settle } = await renderSection({ collapsed: true });
+    const group = screen.getByTestId('licence-group');
+    expect(group.tagName).toBe('BUTTON');
+    expect(group.getAttribute('aria-expanded')).toBe('false');
+    expect(rows()).toEqual([]);
+
+    fireEvent.click(group);
+    await settle();
+
+    expect(group.getAttribute('aria-expanded')).toBe('true');
+    expect(rows()).toEqual(['@angular/core', 'rxjs', 'tslib']);
+  });
+
+  it('shows what a search finds without opening the group', async () => {
+    const { settle } = await renderSection({ collapsed: true });
+
+    fireEvent.input(screen.getByTestId('licences-search'), {
+      target: { value: 'rxjs' },
+    });
+    await settle();
+
+    expect(rows()).toEqual(['rxjs']);
+    expect(
+      screen.getByTestId('licence-group').getAttribute('aria-expanded'),
+    ).toBe('true');
+  });
+
+  it('opens the source of an open row in the external browser', async () => {
+    const openExternal = vi.fn(() => of(true));
+    const { settle } = await renderSection({
+      load: async () => ({
+        kind: 'loaded',
+        components: [SERDE],
+        appIncluded: true,
+      }),
+      openExternal,
+    });
+    expect(screen.queryByTestId('licence-source')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('licence-row'));
+    await settle();
+    const link = screen.getByTestId('licence-source');
+    expect(link.textContent?.trim()).toBe('Source');
+    expect(link.getAttribute('href')).toBe('https://github.com/serde-rs/serde');
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+    link.dispatchEvent(click);
+
+    expect(openExternal).toHaveBeenCalledWith(
+      'https://github.com/serde-rs/serde',
+    );
+    expect(click.defaultPrevented).toBe(true);
+  });
+
+  it('notes that a development build leaves the app packages out', async () => {
+    await renderSection({
+      load: async () => ({
+        kind: 'loaded',
+        components: NATIVE,
+        appIncluded: false,
+      }),
+    });
+
+    expect(screen.getByTestId('licences-app-missing').textContent?.trim()).toBe(
+      "The app's own package licences are only included in production builds.",
+    );
+  });
+
+  it('has no such note when the app packages are there', async () => {
+    await renderSection();
+    expect(screen.queryByTestId('licences-app-missing')).toBeNull();
+  });
+
   it('says so when a package ships no licence text', async () => {
     const { settle } = await renderSection({
       load: async () => ({
@@ -160,6 +303,7 @@ describe('AboutSectionComponent', () => {
         components: [
           { name: '@ng-icons/core', license: 'MIT', group: 'app', text: '' },
         ],
+        appIncluded: true,
       }),
     });
 
@@ -177,6 +321,7 @@ describe('AboutSectionComponent', () => {
       load: async () => ({
         kind: 'loaded',
         components: [{ ...COMPONENTS[0], text }],
+        appIncluded: true,
       }),
     });
 
@@ -209,7 +354,7 @@ describe('AboutSectionComponent', () => {
     fireEvent.click(screen.getByTestId('licences-retry'));
     await settle();
 
-    expect(await screen.findAllByTestId('licence-row')).toHaveLength(3);
+    expect(screen.getByTestId('licence-group').textContent).toMatch(/App\s+3/);
     expect(load).toHaveBeenCalledTimes(2);
   });
 
