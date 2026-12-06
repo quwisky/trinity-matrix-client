@@ -174,7 +174,7 @@ describe('renderMaths (real KaTeX)', () => {
         '<span style="background:u\\rl(https://evil.example/x)">x</span>' +
         '<span style="background-image:image-set(\'https://evil.example/x.png\' 1x)">x</span>' +
         '<span style="width:1em">kept</span></span>',
-    );
+    )!;
 
     expect(dangerous(fragment)).toEqual([]);
     // KaTeX's own geometry survives.
@@ -198,7 +198,7 @@ describe('renderMaths (real KaTeX)', () => {
         'position:fixed;width:calc(100vw);margin:0 -0.02em">a</span>' +
         '<span style="color:transparent">b</span>' +
         '<span style="background:red;z-index:9">c</span>',
-    );
+    )!;
     const [first, second, third] = fragment.querySelectorAll('span');
 
     expect(first.getAttribute('style')).toBe(

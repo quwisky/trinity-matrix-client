@@ -187,7 +187,7 @@ overrides:
 patchedDependencies:
   '@capacitor/privacy-screen@2.0.1': 895d821e62e80deee12f2e83515a60ebb6c4727b1cd86079c4b909f531ca3f7e
   '@ctrl/ngx-emoji-mart@9.3.0': 4d506eef6b9b44e36ca18f16eba0a7f341de02c0100116ea377a328e5f890b0e
-  '@spartan-ng/brain@1.11.1': cf019b55eb708d91dff9d3f82606597d463231cd4d88c11d60ab6687fd7fd606
+  '@spartan-ng/brain@1.11.2': cf019b55eb708d91dff9d3f82606597d463231cd4d88c11d60ab6687fd7fd606
   matrix-js-sdk@45.0.0: 498cc9717da68d8ff80ba123157933424a7a55b1617a58830fcf883f237c792a
   matrix-widget-api@1.20.0: 91cea261f6205a2447b8841d35ae12e99d438546e56e4aeffe6bf8d7acd1a79c
   pagefind@1.5.2: f9b8a0c9dfa656ac64bbbe9bfa2144b3bd8e195a65de0ce4fca0758fbce8f64f
@@ -323,8 +323,8 @@ importers:
         specifier: ^3.2.0
         version: 3.2.1
       '@spartan-ng/brain':
-        specifier: 1.11.1
-        version: 1.11.1(patch_hash=cf019b55eb708d91dff9d3f82606597d463231cd4d88c11d60ab6687fd7fd606)(fd56118aa3d45f31befa8b5d7db10fad)
+        specifier: 1.11.2
+        version: 1.11.2(patch_hash=cf019b55eb708d91dff9d3f82606597d463231cd4d88c11d60ab6687fd7fd606)(fd56118aa3d45f31befa8b5d7db10fad)
       '@trinity/capacitor-app-lock':
         specifier: workspace:*
         version: link:libs/native/capacitor-app-lock
@@ -447,8 +447,8 @@ importers:
         specifier: 22.3.0
         version: 22.3.0(chokidar@6.0.0)
       '@spartan-ng/cli':
-        specifier: 1.11.1
-        version: 1.11.1(@angular-devkit/core@22.3.0(chokidar@6.0.0))(@angular-devkit/schematics@22.3.0(chokidar@6.0.0))(@angular/build@22.3.0(ac8259b6fceb3eb54413cfd68c43b5a9))(@angular/compiler@22.3.2)(@babel/traverse@7.29.12(supports-color@8.1.1))(@nx/playwright@24.1.0(@babel/traverse@7.29.12(supports-color@8.1.1))(@playwright/test@1.65.2)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.0(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(ng-packagr@22.3.0(@angular/compiler-cli@22.3.2(@angular/compiler@22.3.2)(typescript@6.0.3))(@volar/typescript@2.4.30(typescript@6.0.3))(oxc-resolver@11.21.2)(supports-color@8.1.1)(tailwindcss@4.3.5)(tslib@2.9.1)(typescript@6.0.3))(rxjs@7.8.2)(supports-color@8.1.1)(tslib@2.9.1)
+        specifier: 1.11.2
+        version: 1.11.2(@angular-devkit/core@22.3.0(chokidar@6.0.0))(@angular-devkit/schematics@22.3.0(chokidar@6.0.0))(@angular/build@22.3.0(ac8259b6fceb3eb54413cfd68c43b5a9))(@angular/compiler@22.3.2)(@babel/traverse@7.29.12(supports-color@8.1.1))(@nx/playwright@24.1.0(@babel/traverse@7.29.12(supports-color@8.1.1))(@playwright/test@1.65.2)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.0(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(ng-packagr@22.3.0(@angular/compiler-cli@22.3.2(@angular/compiler@22.3.2)(typescript@6.0.3))(@volar/typescript@2.4.30(typescript@6.0.3))(oxc-resolver@11.21.2)(supports-color@8.1.1)(tailwindcss@4.3.5)(tslib@2.9.1)(typescript@6.0.3))(rxjs@7.8.2)(supports-color@8.1.1)(tslib@2.9.1)
       '@storybook/addon-a11y':
         specifier: 10.6.10
         version: 10.6.10(storybook@10.6.10(prettier@3.10.1)(react@19.3.1))
@@ -4607,8 +4607,8 @@ packages:
   '@so-ric/colorspace@1.1.6':
     resolution: {integrity: sha512-/KiKkpHNOBgkFJwu9sh48LkHSMYGyuTcSFK/qMBdnOAlrRJzRSXAOFB5qwzaVQuDl8wAvHVMkaASQDReTahxuw==}
 
-  '@spartan-ng/brain@1.11.1':
-    resolution: {integrity: sha512-PwBMsfAo0nZr81c5qc7n+xza4z7ixGR6jU7ykevGWKqLwDvFGnTwH1Z7dO8xFYwQ7bxSeB3A/4yw9Agwj95wYg==}
+  '@spartan-ng/brain@1.11.2':
+    resolution: {integrity: sha512-+PpivzKm24SbxjyDzDVsZpLXY7h5PmIUHXzgRrNV/bhsPgrWGmwxpzd631rNmqx4nRJS1LbU7oPctTDQIuJ/aA==}
     peerDependencies:
       '@angular/cdk': '>=21.0.0 <23.0.0'
       '@angular/common': '>=21.0.0 <23.0.0'
@@ -4622,8 +4622,8 @@ packages:
       luxon:
         optional: true
 
-  '@spartan-ng/cli@1.11.1':
-    resolution: {integrity: sha512-NMSJscnVSLuVvnTezZLbWqkrYhTSVMMUnk+X+HuP7gP5ME6SEnhmhMpc1ljrrYKqej46U8jXVttWIix8HNKrqg==}
+  '@spartan-ng/cli@1.11.2':
+    resolution: {integrity: sha512-8Eow8QqknEyr1Yq03+lzQPJ/eFhMvt5hVOyikWu6BJKFAO99iUki/Fx6y7wfaG6Dm2NWaYBQwTK/6M5baFmYGA==}
     peerDependencies:
       tslib: ^2.3.0
 
@@ -14380,7 +14380,7 @@ snapshots:
       color: 5.0.3
       text-hex: 1.0.0
 
-  '@spartan-ng/brain@1.11.1(patch_hash=cf019b55eb708d91dff9d3f82606597d463231cd4d88c11d60ab6687fd7fd606)(fd56118aa3d45f31befa8b5d7db10fad)':
+  '@spartan-ng/brain@1.11.2(patch_hash=cf019b55eb708d91dff9d3f82606597d463231cd4d88c11d60ab6687fd7fd606)(fd56118aa3d45f31befa8b5d7db10fad)':
     dependencies:
       '@angular/cdk': 22.3.2(@angular/common@22.3.2(@angular/core@22.3.2(@angular/compiler@22.3.2)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.2(@angular/compiler@22.3.2)(rxjs@7.8.2))(@angular/forms@22.3.2(@angular/common@22.3.2(@angular/core@22.3.2(@angular/compiler@22.3.2)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.2(@angular/compiler@22.3.2)(rxjs@7.8.2))(@angular/platform-browser@22.3.2(@angular/animations@22.2.4(@angular/core@22.3.2(@angular/compiler@22.3.2)(rxjs@7.8.2)))(@angular/common@22.3.2(@angular/core@22.3.2(@angular/compiler@22.3.2)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.2(@angular/compiler@22.3.2)(rxjs@7.8.2)))(rxjs@7.8.2))(@angular/platform-browser@22.3.2(@angular/animations@22.2.4(@angular/core@22.3.2(@angular/compiler@22.3.2)(rxjs@7.8.2)))(@angular/common@22.3.2(@angular/core@22.3.2(@angular/compiler@22.3.2)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.2(@angular/compiler@22.3.2)(rxjs@7.8.2)))(rxjs@7.8.2)
       '@angular/common': 22.3.2(@angular/core@22.3.2(@angular/compiler@22.3.2)(rxjs@7.8.2))(rxjs@7.8.2)
@@ -14391,7 +14391,7 @@ snapshots:
       tslib: 2.9.1
       tw-animate-css: 1.4.0
 
-  '@spartan-ng/cli@1.11.1(@angular-devkit/core@22.3.0(chokidar@6.0.0))(@angular-devkit/schematics@22.3.0(chokidar@6.0.0))(@angular/build@22.3.0(ac8259b6fceb3eb54413cfd68c43b5a9))(@angular/compiler@22.3.2)(@babel/traverse@7.29.12(supports-color@8.1.1))(@nx/playwright@24.1.0(@babel/traverse@7.29.12(supports-color@8.1.1))(@playwright/test@1.65.2)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.0(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(ng-packagr@22.3.0(@angular/compiler-cli@22.3.2(@angular/compiler@22.3.2)(typescript@6.0.3))(@volar/typescript@2.4.30(typescript@6.0.3))(oxc-resolver@11.21.2)(supports-color@8.1.1)(tailwindcss@4.3.5)(tslib@2.9.1)(typescript@6.0.3))(rxjs@7.8.2)(supports-color@8.1.1)(tslib@2.9.1)':
+  '@spartan-ng/cli@1.11.2(@angular-devkit/core@22.3.0(chokidar@6.0.0))(@angular-devkit/schematics@22.3.0(chokidar@6.0.0))(@angular/build@22.3.0(ac8259b6fceb3eb54413cfd68c43b5a9))(@angular/compiler@22.3.2)(@babel/traverse@7.29.12(supports-color@8.1.1))(@nx/playwright@24.1.0(@babel/traverse@7.29.12(supports-color@8.1.1))(@playwright/test@1.65.2)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.0(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(ng-packagr@22.3.0(@angular/compiler-cli@22.3.2(@angular/compiler@22.3.2)(typescript@6.0.3))(@volar/typescript@2.4.30(typescript@6.0.3))(oxc-resolver@11.21.2)(supports-color@8.1.1)(tailwindcss@4.3.5)(tslib@2.9.1)(typescript@6.0.3))(rxjs@7.8.2)(supports-color@8.1.1)(tslib@2.9.1)':
     dependencies:
       '@angular/core': 22.3.2(@angular/compiler@22.3.2)(rxjs@7.8.2)
       '@nx/angular': 24.1.0(@angular-devkit/core@22.3.0(chokidar@6.0.0))(@angular-devkit/schematics@22.3.0(chokidar@6.0.0))(@angular/build@22.3.0(ac8259b6fceb3eb54413cfd68c43b5a9))(@babel/traverse@7.29.12(supports-color@8.1.1))(@nx/playwright@24.1.0(@babel/traverse@7.29.12(supports-color@8.1.1))(@playwright/test@1.65.2)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.0(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(@schematics/angular@21.2.14)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(ng-packagr@22.3.0(@angular/compiler-cli@22.3.2(@angular/compiler@22.3.2)(typescript@6.0.3))(@volar/typescript@2.4.30(typescript@6.0.3))(oxc-resolver@11.21.2)(supports-color@8.1.1)(tailwindcss@4.3.5)(tslib@2.9.1)(typescript@6.0.3))(nx@24.1.0(typescript@6.0.3))(rxjs@7.8.2)(supports-color@8.1.1)(typescript@6.0.3)
