@@ -99,6 +99,37 @@ describe('parseAngularLicences', () => {
     ]);
   });
 
+  it('reads a file with CRLF line endings', () => {
+    const components = parseAngularLicences(FILE.replace(/\n/g, '\r\n'));
+
+    expect(components.map((c) => c.name)).toEqual([
+      'rxjs',
+      'tslib',
+      '@matrix-org/matrix-sdk-crypto-wasm',
+    ]);
+    expect(components[1].text).toBe('Copyright (c) Microsoft Corporation.');
+  });
+
+  it('drops only the parentheses that wrap the whole licence expression', () => {
+    const licence = (expression: string): string =>
+      parseAngularLicences(
+        `${DASHES}\nPackage: x\nLicense: "${expression}"\n\ntext\n`,
+      )[0].license;
+
+    expect(licence('(MIT OR Apache-2.0)')).toBe('MIT OR Apache-2.0');
+    expect(licence('(MIT AND (ISC OR 0BSD))')).toBe('MIT AND (ISC OR 0BSD)');
+    expect(licence('(MIT) OR (Apache-2.0)')).toBe('(MIT) OR (Apache-2.0)');
+  });
+
+  it('keeps a line of 80 dashes that is part of a licence text', () => {
+    const file = `${DASHES}\nPackage: ruled\nLicense: "MIT"\n\nabove\n${DASHES}\nbelow\n\n${DASHES}\nPackage: next\nLicense: "ISC"\n\nlast\n\n${DASHES}\n`;
+
+    expect(parseAngularLicences(file).map((c) => [c.name, c.text])).toEqual([
+      ['ruled', `above\n${DASHES}\nbelow`],
+      ['next', 'last'],
+    ]);
+  });
+
   it('finds nothing in an HTML page', () => {
     expect(
       parseAngularLicences('<!doctype html><html><body></body></html>'),

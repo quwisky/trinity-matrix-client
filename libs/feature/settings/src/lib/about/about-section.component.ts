@@ -2,9 +2,13 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  ElementRef,
+  Injector,
+  afterNextRender,
   computed,
   inject,
   signal,
+  viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TrnButton, TrnInput } from '@trinity/components/controls';
@@ -47,6 +51,13 @@ export class AboutSectionComponent {
   private readonly build = inject(BUILD_INFO);
   private readonly externalBrowser = inject(ExternalBrowserService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
+  /** Whichever of the search field, retry button or "not included" line a load leaves. */
+  private readonly afterRetry = viewChild('afterRetry', {
+    read: ElementRef<HTMLElement>,
+  });
+  /** A live region announces a change of its text, not text it is inserted with. */
+  private readonly rendered = signal(false);
 
   protected readonly versionLine = this.describeBuild();
   protected readonly trinityLicence = signal<string | null>(null);
@@ -58,10 +69,16 @@ export class AboutSectionComponent {
   /** Groups start closed: several hundred rows at once are slow to render on a phone. */
   private readonly openGroups = signal<ReadonlySet<ThirdPartyGroup>>(new Set());
 
+  /** One letter matches most of the list, which is slow to render on a phone. */
+  protected readonly term = computed(() => {
+    const query = this.query().trim().toLowerCase();
+    return query.length < 2 ? '' : query;
+  });
+
   protected readonly groups = computed<readonly LicenceGroup[]>(() => {
     const state = this.state();
     if (state === 'loading' || state.kind !== 'loaded') return [];
-    const query = this.query().trim().toLowerCase();
+    const query = this.term();
     const matching = state.components.filter(
       (component) =>
         !query ||
@@ -78,16 +95,44 @@ export class AboutSectionComponent {
     })).filter((group) => group.components.length > 0);
   });
 
+  protected readonly status = computed(() => {
+    if (this.state() === 'loading')
+      return this.rendered() ? 'Loading licences…' : '';
+    if (!this.term()) return '';
+    const found = this.groups().reduce(
+      (count, group) => count + group.components.length,
+      0,
+    );
+    return `${found} ${found === 1 ? 'component' : 'components'} found`;
+  });
+
   constructor() {
     void this.load();
-    void this.licences
-      .trinityLicence()
-      .then((text) => this.trinityLicence.set(text));
+    afterNextRender(() => this.rendered.set(true));
   }
 
-  protected async load(): Promise<void> {
-    this.state.set('loading');
-    this.state.set(await this.licences.load());
+  protected async retry(): Promise<void> {
+    await this.load();
+    // The retry button went with the failure; without this, focus falls to the page body.
+    afterNextRender(() => this.afterRetry()?.nativeElement.focus(), {
+      injector: this.injector,
+    });
+  }
+
+  /**
+   * Escape on an expanded control collapses it and goes no further: the Settings page skips
+   * such a control, and the Settings dialog closes on any Escape that reaches the body.
+   */
+  protected collapse(event: Event): void {
+    const button = event.currentTarget as HTMLElement;
+    if (button.getAttribute('aria-expanded') !== 'true') return;
+    event.preventDefault();
+    event.stopPropagation();
+    button.click();
+  }
+
+  protected search(event: Event): void {
+    this.query.set((event.target as HTMLInputElement).value);
   }
 
   protected keyOf(component: ThirdPartyComponent): string {
@@ -95,6 +140,8 @@ export class AboutSectionComponent {
   }
 
   protected toggleGroup(group: ThirdPartyGroup): void {
+    // A search holds every group open; a toggle would only show once it is cleared.
+    if (this.term()) return;
     this.openGroups.update((current) => {
       const next = new Set(current);
       if (!next.delete(group)) next.add(group);
@@ -114,6 +161,16 @@ export class AboutSectionComponent {
       .open(url)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe();
+  }
+
+  private async load(): Promise<void> {
+    this.state.set('loading');
+    if (this.trinityLicence() === null) {
+      void this.licences
+        .trinityLicence()
+        .then((text) => this.trinityLicence.set(text));
+    }
+    this.state.set(await this.licences.load());
   }
 
   private describeBuild(): string {

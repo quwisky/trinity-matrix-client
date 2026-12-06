@@ -10,6 +10,7 @@
       aria-controls="about-trinity-licence-text"
       data-testid="about-trinity-licence"
       (click)="trinityLicenceOpen.set(!trinityLicenceOpen())"
+      (keydown.escape)="collapse($event)"
     >
       <span>MIT licence</span>
       <trn-icon
@@ -36,12 +37,17 @@
   description="Trinity includes software from other projects. Each one is listed here with its licence."
 >
   @let current = state();
+  <p role="status" aria-live="polite" aria-atomic="true" class="sr-only">
+    {{ status() }}
+  </p>
   @if (current === 'loading') {
-    <p class="m-0 py-3 text-sm text-muted-foreground" role="status">
+    <p class="m-0 py-3 text-sm text-muted-foreground" aria-hidden="true">
       Loading licences…
     </p>
   } @else if (current.kind === 'absent') {
     <p
+      #afterRetry
+      tabindex="-1"
       class="m-0 py-3 text-sm text-muted-foreground"
       data-testid="licences-absent"
     >
@@ -55,11 +61,12 @@
     >
       <p class="m-0 text-sm">The licences could not be loaded.</p>
       <button
+        #afterRetry
         trnBtn
         presentation="ghost"
         size="sm"
         data-testid="licences-retry"
-        (click)="load()"
+        (click)="retry()"
       >
         Try again
       </button>
@@ -70,11 +77,12 @@
         class="m-0 pt-3 text-sm text-muted-foreground"
         data-testid="licences-app-missing"
       >
-        The app's own package licences are only included in production builds.
+        The licences of the app's own packages are not included in this build.
       </p>
     }
     <div class="py-3">
       <input
+        #afterRetry
         trnInput
         type="search"
         class="w-full"
@@ -83,7 +91,7 @@
         autocomplete="off"
         data-testid="licences-search"
         [value]="query()"
-        (input)="query.set($any($event.target).value)"
+        (input)="search($event)"
       />
     </div>
     @for (group of groups(); track group.heading) {
@@ -93,25 +101,32 @@
           presentation="ghost"
           shape="row"
           class="w-full justify-between"
-          [attr.aria-expanded]="group.open"
+          [attr.aria-expanded]="term() ? null : group.open"
+          [attr.aria-disabled]="term() ? 'true' : null"
+          [attr.aria-controls]="'licence-group-' + group.id"
           [attr.data-group]="group.id"
           data-testid="licence-group"
           (click)="toggleGroup(group.id)"
+          (keydown.escape)="collapse($event)"
         >
           <span>{{ group.heading }}</span>
           <span class="flex shrink-0 items-center gap-2 text-muted-foreground">
             {{ group.components.length }}
-            <trn-icon
-              [name]="group.open ? 'chevron-up' : 'chevron-down'"
-              size="md"
-            />
+            @if (!term()) {
+              <trn-icon
+                [name]="group.open ? 'chevron-up' : 'chevron-down'"
+                size="md"
+              />
+            }
           </span>
         </button>
       </h3>
       @if (group.open) {
-        <ul class="m-0 list-none p-0">
+        <ul class="m-0 list-none p-0" [id]="'licence-group-' + group.id">
           @for (component of group.components; track keyOf(component)) {
             @let expanded = open() === keyOf(component);
+            <!-- An index, not the name: `@angular/core` is not a valid id. -->
+            @let panel = 'licence-text-' + group.id + '-' + $index;
             <li class="border-0 border-b border-solid border-border">
               <button
                 trnBtn
@@ -119,9 +134,11 @@
                 shape="row"
                 class="w-full justify-between"
                 [attr.aria-expanded]="expanded"
+                [attr.aria-controls]="panel"
                 [attr.data-name]="component.name"
                 data-testid="licence-row"
                 (click)="toggle(component)"
+                (keydown.escape)="collapse($event)"
               >
                 <span class="min-w-0 [overflow-wrap:anywhere]">
                   {{ component.name }}
@@ -142,23 +159,25 @@
                 </span>
               </button>
               @if (expanded) {
-                @if (component.source; as source) {
-                  <a
-                    class="inline-block pb-2 text-sm text-link underline"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    data-testid="licence-source"
-                    [href]="source"
-                    (click)="openSource($event, source)"
-                    >Source</a
-                  >
-                }
-                <pre
-                  class="m-0 pb-3 font-mono text-xs [overflow-wrap:anywhere] whitespace-pre-wrap text-muted-foreground"
-                  data-testid="licence-text"
-                  >{{
-                    component.text || 'This package ships no licence text.'
-                  }}</pre>
+                <div [id]="panel">
+                  @if (component.source; as source) {
+                    <a
+                      class="inline-block pb-2 text-sm text-link underline"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-testid="licence-source"
+                      [href]="source"
+                      (click)="openSource($event, source)"
+                      >Source</a
+                    >
+                  }
+                  <pre
+                    class="m-0 pb-3 font-mono text-xs [overflow-wrap:anywhere] whitespace-pre-wrap text-muted-foreground"
+                    data-testid="licence-text"
+                    >{{
+                      component.text || 'This package ships no licence text.'
+                    }}</pre>
+                </div>
               }
             </li>
           }
