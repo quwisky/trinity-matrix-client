@@ -113,6 +113,7 @@ export class AboutSectionComponent {
 
   protected async retry(): Promise<void> {
     await this.load();
+    if (this.destroyRef.destroyed) return;
     // The retry button went with the failure; without this, focus falls to the page body.
     afterNextRender(() => this.afterRetry()?.nativeElement.focus(), {
       injector: this.injector,

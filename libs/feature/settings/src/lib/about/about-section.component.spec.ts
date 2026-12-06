@@ -498,6 +498,27 @@ describe('AboutSectionComponent', () => {
     expect(document.activeElement).toBe(screen.getByTestId('licences-absent'));
   });
 
+  it('drops a retry that finishes after the section has gone', async () => {
+    let attempt = 0;
+    let finish: (result: ThirdPartyLicences) => void = () => undefined;
+    const { fixture, settle } = await renderSection({
+      load: () =>
+        attempt++ === 0
+          ? Promise.resolve({ kind: 'failed' })
+          : new Promise((done) => (finish = done)),
+    });
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+
+    fireEvent.click(screen.getByTestId('licences-retry'));
+    fixture.destroy();
+    finish(LOADED);
+    await settle();
+
+    process.off('unhandledRejection', unhandled);
+    expect(unhandled).not.toHaveBeenCalled();
+  });
+
   it("fetches Trinity's own licence again on a retry", async () => {
     let attempt = 0;
     const { settle } = await renderSection({
