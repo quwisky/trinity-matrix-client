@@ -224,6 +224,17 @@
     },
     {
       "description": [
+        "Appium and its drivers update together: each driver major supports one Appium major. The drivers are pinned in scripts/setup-appium.mjs, and CI restores old drivers from its .appium cache, so a split update passes CI and breaks a fresh install."
+      ],
+      "groupName": "appium",
+      "matchPackageNames": [
+        "appium",
+        "appium-uiautomator2-driver",
+        "appium-xcuitest-driver"
+      ]
+    },
+    {
+      "description": [
         "Shipped runtime code where a patch can change what users run: the HTML sanitizer, the maths renderer (KaTeX parses untrusted LaTeX into markup), the Matrix SDK with its crypto WASM, the widget API and the desktop Chromium. Their patches set automerge false, although no rule automerges today, so a patch automerge added later cannot reach them. Like every patch they skip the dashboard gate, so a patch opens a pull request straight away and waits for a human merge. Their other updates follow the top-level rules unchanged.",
         "additionalBranchPrefix 'runtime-' gives these patches branches of their own: off renovate/patch-* and off the branch of a minor or major in the same group that is waiting for dashboard approval. electron's patches therefore leave the 'electron shell' group's patch branch for renovate/runtime-electron-shell.",
         "Keep this rule LAST: the last matching rule wins each key, and it must win automerge over any earlier rule. scripts/renovate-config.spec.mjs checks that no later rule sets automerge."
@@ -239,17 +250,6 @@
       "matchUpdateTypes": ["patch"],
       "automerge": false,
       "additionalBranchPrefix": "runtime-"
-    },
-    {
-      "description": [
-        "Appium and its drivers update together: each driver major supports one Appium major. The drivers are pinned in scripts/setup-appium.mjs, and CI restores old drivers from its .appium cache, so a split update passes CI and breaks a fresh install."
-      ],
-      "groupName": "appium",
-      "matchPackageNames": [
-        "appium",
-        "appium-uiautomator2-driver",
-        "appium-xcuitest-driver"
-      ]
     }
   ],
   "customManagers": [
