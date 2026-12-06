@@ -67,7 +67,7 @@ overrides:
 patchedDependencies:
   '@capacitor/privacy-screen@2.0.1': patches/@capacitor__privacy-screen@2.0.1.patch
   '@ctrl/ngx-emoji-mart@9.3.0': patches/@ctrl__ngx-emoji-mart@9.3.0.patch
-  '@spartan-ng/brain@1.11.1': patches/@spartan-ng__brain@1.11.1.patch
+  '@spartan-ng/brain@1.11.2': patches/@spartan-ng__brain@1.11.2.patch
   matrix-js-sdk@45.0.0: patches/matrix-js-sdk@45.0.0.patch
   matrix-widget-api@1.20.0: patches/matrix-widget-api@1.20.0.patch
   pagefind@1.5.2: patches/pagefind@1.5.2.patch

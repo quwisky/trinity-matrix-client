@@ -244,7 +244,7 @@ function forcesSource(markup: string): boolean {
  * KaTeX's markup through the maths-only DOMPurify instance: HTML, MathML and the minimal SVG
  * KaTeX emits; no script, `foreignObject`, event handlers, links or URLs anywhere.
  */
-export function sanitizeMathsMarkup(markup: string): DocumentFragment {
+export function sanitizeMathsMarkup(markup: string): DocumentFragment | null {
   return purifier.sanitize(markup, MATHS_PURIFY_CONFIG);
 }
 
@@ -286,6 +286,7 @@ export function renderMaths(latex: string, displayMode: boolean): MathsOutcome {
   // The MathML copy marks an error with `mathcolor`, which no sender can set (every colour command is
   // neutralised); `\html@mathml` can put one in the MathML copy alone.
   if (
+    !fragment ||
     fragment.querySelector(`.katex-error, [mathcolor="${ERROR_COLOUR}"]`) ||
     !fragment.querySelector('.katex')
   ) {
