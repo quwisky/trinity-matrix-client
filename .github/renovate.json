@@ -100,7 +100,7 @@
         "@capacitor/**",
         "@capawesome/**",
         "@aparajita/capacitor-secure-storage",
-        "@aparajita/capacitor-biometric-auth"
+        "@capgo/capacitor-native-biometric"
       ],
       "postUpgradeTasks": {
         "commands": ["node scripts/sync-native-plugin-paths.mjs"],

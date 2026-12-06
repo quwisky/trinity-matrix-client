@@ -1,9 +1,10 @@
 import { TestBed } from '@angular/core/testing';
 import {
-  BiometryErrorType,
+  AuthenticationStrength,
+  type AvailableResult,
+  BiometricAuthError,
   BiometryType,
-  type CheckBiometryResult,
-} from '@aparajita/capacitor-biometric-auth';
+} from '@capgo/capacitor-native-biometric';
 import {
   HOST_OPERATIONS,
   HostCapabilitiesService,
@@ -19,14 +20,14 @@ import { type Observable, firstValueFrom, of, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const plugin = vi.hoisted(() => ({
-  checkBiometry: vi.fn(),
-  authenticate: vi.fn(),
+  isAvailable: vi.fn(),
+  verifyIdentity: vi.fn(),
 }));
-vi.mock('@aparajita/capacitor-biometric-auth', async (importOriginal) => ({
+vi.mock('@capgo/capacitor-native-biometric', async (importOriginal) => ({
   ...(await importOriginal<
-    typeof import('@aparajita/capacitor-biometric-auth')
+    typeof import('@capgo/capacitor-native-biometric')
   >()),
-  BiometricAuth: plugin,
+  NativeBiometric: plugin,
 }));
 
 import {
@@ -42,36 +43,47 @@ import {
   parseUserPresenceSupport,
 } from './host-user-presence.electron-response';
 
-function check(over: Partial<CheckBiometryResult>): CheckBiometryResult {
+function check(over: Partial<AvailableResult>): AvailableResult {
   return {
     isAvailable: true,
+    authenticationStrength: AuthenticationStrength.STRONG,
     strongBiometryIsAvailable: true,
-    biometryType: BiometryType.faceId,
-    biometryTypes: [BiometryType.faceId],
+    biometryType: BiometryType.FACE_ID,
     deviceIsSecure: true,
-    reason: '',
-    code: BiometryErrorType.none,
     ...over,
   };
+}
+
+/** How Capacitor delivers the plugin's rejection: the enum value as a string. */
+function rejection(code: BiometricAuthError) {
+  return { code: String(code), message: 'os text' };
 }
 
 describe('systemPresenceOf', () => {
   it.each([
     [check({}), { kind: 'available', biometry: 'face' }],
     [
-      check({ biometryType: BiometryType.touchId }),
+      check({ biometryType: BiometryType.FACE_AUTHENTICATION }),
+      { kind: 'available', biometry: 'face' },
+    ],
+    [
+      check({ biometryType: BiometryType.TOUCH_ID }),
       // iPhone and iPad fall back to the device passcode.
       { kind: 'available', biometry: 'touch-id', fallback: 'passcode' },
     ],
     [
-      check({ biometryType: BiometryType.fingerprintAuthentication }),
+      check({ biometryType: BiometryType.FINGERPRINT }),
+      { kind: 'available', biometry: 'fingerprint' },
+    ],
+    [
+      check({ biometryType: BiometryType.MULTIPLE }),
       { kind: 'available', biometry: 'fingerprint' },
     ],
     [
       check({
         isAvailable: false,
-        biometryType: BiometryType.none,
-        code: BiometryErrorType.biometryNotEnrolled,
+        biometryType: BiometryType.DEVICE_CREDENTIAL,
+        errorCode: BiometricAuthError.BIOMETRICS_NOT_ENROLLED,
       }),
       { kind: 'available', biometry: 'passcode-only' },
     ],
@@ -86,36 +98,47 @@ describe('systemPresenceOf', () => {
 
 describe('presenceOutcomeOfError', () => {
   it.each([
-    [BiometryErrorType.userCancel, { kind: 'cancelled' }],
-    [BiometryErrorType.systemCancel, { kind: 'cancelled' }],
-    [BiometryErrorType.appCancel, { kind: 'cancelled' }],
-    [BiometryErrorType.userFallback, { kind: 'cancelled' }],
-    [BiometryErrorType.authenticationFailed, { kind: 'failed' }],
-    [BiometryErrorType.biometryLockout, { kind: 'locked-out' }],
+    [BiometricAuthError.USER_CANCEL, { kind: 'cancelled' }],
+    [BiometricAuthError.SYSTEM_CANCEL, { kind: 'cancelled' }],
+    [BiometricAuthError.APP_CANCEL, { kind: 'cancelled' }],
+    [BiometricAuthError.USER_FALLBACK, { kind: 'cancelled' }],
+    [BiometricAuthError.AUTHENTICATION_FAILED, { kind: 'failed' }],
+    [BiometricAuthError.USER_LOCKOUT, { kind: 'locked-out' }],
+    [BiometricAuthError.USER_TEMPORARY_LOCKOUT, { kind: 'locked-out' }],
     [
-      BiometryErrorType.passcodeNotSet,
+      BiometricAuthError.PASSCODE_NOT_SET,
       { kind: 'unavailable', reason: 'no-device-credential' },
     ],
     [
-      BiometryErrorType.noDeviceCredential,
-      { kind: 'unavailable', reason: 'no-device-credential' },
-    ],
-    [
-      BiometryErrorType.biometryNotEnrolled,
+      BiometricAuthError.BIOMETRICS_NOT_ENROLLED,
       { kind: 'unavailable', reason: 'not-enrolled' },
     ],
     [
-      BiometryErrorType.biometryNotAvailable,
+      BiometricAuthError.BIOMETRICS_UNAVAILABLE,
       { kind: 'unavailable', reason: 'not-supported' },
     ],
     [
-      BiometryErrorType.invalidContext,
+      BiometricAuthError.UNKNOWN_ERROR,
+      { kind: 'rejected', diagnostic: { code: 'presence-failed' } },
+    ],
+    [
+      BiometricAuthError.INVALID_CONTEXT,
       { kind: 'rejected', diagnostic: { code: 'presence-failed' } },
     ],
   ] as const)('maps %s', (code, expected) => {
-    expect(presenceOutcomeOfError({ code, message: 'os text' })).toEqual(
-      expected,
-    );
+    expect(presenceOutcomeOfError(rejection(code))).toEqual(expected);
+  });
+
+  it.each([
+    [{ code: '99' }],
+    [{ code: 'abc' }],
+    [{ code: 16 }],
+    [{ message: 'Authentication not available' }],
+  ])('treats an unknown code %o as a failed prompt', (error) => {
+    expect(presenceOutcomeOfError(error)).toEqual({
+      kind: 'rejected',
+      diagnostic: { code: 'presence-failed' },
+    });
   });
 
   it('never passes OS text through', () => {
@@ -160,9 +183,9 @@ describe('CapacitorUserPresenceAdapter', () => {
   }
 
   it('reads support cold, with the PIN from the plugin', async () => {
-    plugin.checkBiometry.mockResolvedValue(check({}));
+    plugin.isAvailable.mockResolvedValue(check({}));
     const support = adapter().support();
-    expect(plugin.checkBiometry).not.toHaveBeenCalled();
+    expect(plugin.isAvailable).not.toHaveBeenCalled();
     expect(pinBridge.status).not.toHaveBeenCalled();
     await expect(firstValueFrom(support)).resolves.toEqual({
       system: { kind: 'available', biometry: 'face' },
@@ -171,7 +194,7 @@ describe('CapacitorUserPresenceAdapter', () => {
   });
 
   it('reports a PIN store it cannot read as secure storage unavailable', async () => {
-    plugin.checkBiometry.mockResolvedValue(check({}));
+    plugin.isAvailable.mockResolvedValue(check({}));
     pinBridge.status.mockReturnValueOnce(of({ kind: 'unavailable' as const }));
     await expect(firstValueFrom(adapter().support())).resolves.toEqual({
       system: { kind: 'available', biometry: 'face' },
@@ -180,7 +203,7 @@ describe('CapacitorUserPresenceAdapter', () => {
   });
 
   it('reports a failing PIN status call as secure storage unavailable, not "no PIN"', async () => {
-    plugin.checkBiometry.mockResolvedValue(check({}));
+    plugin.isAvailable.mockResolvedValue(check({}));
     pinBridge.status.mockReturnValueOnce(throwError(() => new Error('down')));
     await expect(firstValueFrom(adapter().support())).resolves.toEqual({
       system: { kind: 'available', biometry: 'face' },
@@ -189,7 +212,7 @@ describe('CapacitorUserPresenceAdapter', () => {
   });
 
   it('reports a host without the plugin as offering no PIN', async () => {
-    plugin.checkBiometry.mockResolvedValue(check({}));
+    plugin.isAvailable.mockResolvedValue(check({}));
     pinBridge.status.mockReturnValueOnce(
       of({ kind: 'not-supported' as const }),
     );
@@ -200,7 +223,7 @@ describe('CapacitorUserPresenceAdapter', () => {
   });
 
   it('offers the PIN alone on a device without a screen lock', async () => {
-    plugin.checkBiometry.mockResolvedValue(
+    plugin.isAvailable.mockResolvedValue(
       check({ isAvailable: false, deviceIsSecure: false }),
     );
     await expect(firstValueFrom(adapter().support())).resolves.toEqual({
@@ -291,30 +314,33 @@ describe('CapacitorUserPresenceAdapter', () => {
   });
 
   it('asks with the device passcode allowed and the given reason', async () => {
-    plugin.authenticate.mockResolvedValue(undefined);
+    plugin.verifyIdentity.mockResolvedValue(undefined);
     await expect(
       firstValueFrom(adapter().verify({ reason: 'Unlock Trinity' })),
     ).resolves.toEqual({ kind: 'verified' });
-    expect(plugin.authenticate).toHaveBeenCalledWith(
+    expect(plugin.verifyIdentity).toHaveBeenCalledWith(
       expect.objectContaining({
         reason: 'Unlock Trinity',
-        allowDeviceCredential: true,
-        androidConfirmationRequired: false,
+        useFallback: true,
+        allowedBiometryTypes: expect.arrayContaining([
+          BiometryType.FACE_AUTHENTICATION,
+          BiometryType.DEVICE_CREDENTIAL,
+        ]),
       }),
     );
   });
 
   it('reports a cancelled prompt as cancelled, not failed', async () => {
-    plugin.authenticate.mockRejectedValue({
-      code: BiometryErrorType.userCancel,
-    });
+    plugin.verifyIdentity.mockRejectedValue(
+      rejection(BiometricAuthError.USER_CANCEL),
+    );
     await expect(
       firstValueFrom(adapter().verify({ reason: 'Unlock Trinity' })),
     ).resolves.toEqual({ kind: 'cancelled' });
   });
 
   it('treats an unreadable sensor state as no system prompt, keeping the PIN', async () => {
-    plugin.checkBiometry.mockRejectedValue(new Error('bridge down'));
+    plugin.isAvailable.mockRejectedValue(new Error('bridge down'));
     await expect(firstValueFrom(adapter().support())).resolves.toEqual({
       system: { kind: 'unavailable', reason: 'not-supported' },
       pin: { kind: 'available', set: true, nextAttemptAt: null },

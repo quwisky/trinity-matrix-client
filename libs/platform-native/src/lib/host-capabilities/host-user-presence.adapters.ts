@@ -1,12 +1,11 @@
 import { Injectable, Provider, inject } from '@angular/core';
-import {
-  BiometricAuth,
-  BiometryErrorType,
-  BiometryType,
-  isBiometryErrorType,
-  type CheckBiometryResult,
-} from '@aparajita/capacitor-biometric-auth';
 import { Capacitor } from '@capacitor/core';
+import {
+  type AvailableResult,
+  BiometricAuthError,
+  BiometryType,
+  NativeBiometric,
+} from '@capgo/capacitor-native-biometric';
 import {
   AppLockPinBridge,
   type AppLockPinStatus,
@@ -60,9 +59,7 @@ const notSupported = (): HostOperationOutcome => ({
  * secure device can prompt (its passcode at least); only a device with no screen lock
  * cannot, and App lock then uses the PIN alone.
  */
-export function systemPresenceOf(
-  result: CheckBiometryResult,
-): HostSystemPresence {
+export function systemPresenceOf(result: AvailableResult): HostSystemPresence {
   if (!result.deviceIsSecure) {
     return { kind: 'unavailable', reason: 'no-device-credential' };
   }
@@ -70,16 +67,19 @@ export function systemPresenceOf(
     return { kind: 'available', biometry: 'passcode-only' };
   }
   switch (result.biometryType) {
-    case BiometryType.faceId:
-    case BiometryType.faceAuthentication:
+    case BiometryType.FACE_ID:
+    case BiometryType.FACE_AUTHENTICATION:
       return { kind: 'available', biometry: 'face' };
-    case BiometryType.touchId:
+    case BiometryType.TOUCH_ID:
       // On iPhone and iPad, Touch ID falls back to the device passcode.
       return { kind: 'available', biometry: 'touch-id', fallback: 'passcode' };
-    case BiometryType.fingerprintAuthentication:
+    case BiometryType.FINGERPRINT:
+    // Android reports a fingerprint sensor beside another one as MULTIPLE.
+    case BiometryType.MULTIPLE:
       return { kind: 'available', biometry: 'fingerprint' };
-    case BiometryType.irisAuthentication:
-    case BiometryType.none:
+    case BiometryType.IRIS_AUTHENTICATION:
+    case BiometryType.DEVICE_CREDENTIAL:
+    case BiometryType.NONE:
       return { kind: 'available', biometry: 'passcode-only' };
     default: {
       const unhandled: never = result.biometryType;
@@ -89,35 +89,49 @@ export function systemPresenceOf(
   }
 }
 
-/** A stable outcome for whatever `authenticate` rejected with; never its message. */
-export function presenceOutcomeOfError(error: unknown): HostPresenceOutcome {
+/** The plugin's error code, which Capacitor delivers as a numeric string. */
+function biometricAuthErrorOf(error: unknown): BiometricAuthError | undefined {
   const code =
     typeof error === 'object' && error !== null && 'code' in error
       ? (error as { code: unknown }).code
       : undefined;
-  if (!isBiometryErrorType(code)) {
+  if (typeof code !== 'string' || !/^\d+$/.test(code)) {
+    return undefined;
+  }
+  const value = Number(code);
+  return value in BiometricAuthError
+    ? (value as BiometricAuthError)
+    : undefined;
+}
+
+/** A stable outcome for whatever `verifyIdentity` rejected with; never its message. */
+export function presenceOutcomeOfError(error: unknown): HostPresenceOutcome {
+  const code = biometricAuthErrorOf(error);
+  if (code === undefined) {
     return { kind: 'rejected', diagnostic: { code: 'presence-failed' } };
   }
   switch (code) {
-    case BiometryErrorType.userCancel:
-    case BiometryErrorType.systemCancel:
-    case BiometryErrorType.appCancel:
-    case BiometryErrorType.userFallback:
+    case BiometricAuthError.USER_CANCEL:
+    case BiometricAuthError.SYSTEM_CANCEL:
+    case BiometricAuthError.APP_CANCEL:
+    case BiometricAuthError.USER_FALLBACK:
       return { kind: 'cancelled' };
-    case BiometryErrorType.authenticationFailed:
+    case BiometricAuthError.AUTHENTICATION_FAILED:
       return { kind: 'failed' };
-    case BiometryErrorType.biometryLockout:
+    // Android also reports `maxAttempts` failed attempts as a temporary lockout.
+    case BiometricAuthError.USER_LOCKOUT:
+    case BiometricAuthError.USER_TEMPORARY_LOCKOUT:
       return { kind: 'locked-out' };
-    case BiometryErrorType.passcodeNotSet:
-    case BiometryErrorType.noDeviceCredential:
+    case BiometricAuthError.PASSCODE_NOT_SET:
       return { kind: 'unavailable', reason: 'no-device-credential' };
-    case BiometryErrorType.biometryNotEnrolled:
+    case BiometricAuthError.BIOMETRICS_NOT_ENROLLED:
       return { kind: 'unavailable', reason: 'not-enrolled' };
-    case BiometryErrorType.biometryNotAvailable:
+    case BiometricAuthError.BIOMETRICS_UNAVAILABLE:
       return { kind: 'unavailable', reason: 'not-supported' };
-    case BiometryErrorType.none:
-    case BiometryErrorType.invalidContext:
-    case BiometryErrorType.notInteractive:
+    case BiometricAuthError.UNKNOWN_ERROR:
+    case BiometricAuthError.INVALID_CONTEXT:
+    case BiometricAuthError.NOT_INTERACTIVE:
+    case BiometricAuthError.NO_PROTECTED_CREDENTIALS_FOUND:
       return { kind: 'rejected', diagnostic: { code: 'presence-failed' } };
     default: {
       const unhandled: never = code;
@@ -189,7 +203,7 @@ export class CapacitorUserPresenceAdapter implements HostUserPresenceOperation {
   private readonly pins = inject(AppLockPinBridge);
 
   support(): Observable<HostUserPresenceSupport> {
-    const system = defer(() => from(BiometricAuth.checkBiometry())).pipe(
+    const system = defer(() => from(NativeBiometric.isAvailable())).pipe(
       map(systemPresenceOf),
       catchError(() =>
         of<HostSystemPresence>({
@@ -210,15 +224,22 @@ export class CapacitorUserPresenceAdapter implements HostUserPresenceOperation {
   }): Observable<HostPresenceOutcome> {
     return defer(() =>
       from(
-        BiometricAuth.authenticate({
+        NativeBiometric.verifyIdentity({
           reason: request.reason,
-          cancelTitle: 'Cancel',
-          allowDeviceCredential: true,
-          iosFallbackTitle: 'Use passcode',
-          androidTitle: 'Trinity',
-          androidSubtitle: request.reason,
-          // Face unlock on Android needs no extra tap.
-          androidConfirmationRequired: false,
+          useFallback: true,
+          fallbackTitle: 'Use passcode',
+          title: 'Trinity',
+          subtitle: request.reason,
+          // The plugin's ceiling (default 1), so Android's own lockout moves the prompt to the
+          // device credential before the plugin ends it.
+          maxAttempts: 5,
+          // Android: weak face unlock and the device credential too.
+          allowedBiometryTypes: [
+            BiometryType.FINGERPRINT,
+            BiometryType.FACE_AUTHENTICATION,
+            BiometryType.IRIS_AUTHENTICATION,
+            BiometryType.DEVICE_CREDENTIAL,
+          ],
         }),
       ),
     ).pipe(
