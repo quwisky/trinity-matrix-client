@@ -71,15 +71,15 @@ test.describe('Settings directory search', () => {
     await page.getByRole('button', { name: 'Clear search' }).click();
     await expect(field).toBeFocused();
     await expect(field).toBeEmpty();
-    await expect(resultStatus).toHaveText('14 sections found');
-    await expect(navItems(page)).toHaveCount(14);
+    await expect(resultStatus).toHaveText('15 sections found');
+    await expect(navItems(page)).toHaveCount(15);
 
     // Keyboard activation follows the filtered directory without changing the URL owner.
     await field.fill('privacy');
     await field.press('ControlOrMeta+A');
     await field.press('Backspace');
     await expect(field).toBeEmpty();
-    await expect(resultStatus).toHaveText('14 sections found');
+    await expect(resultStatus).toHaveText('15 sections found');
     await field.fill('privacy');
     await page.keyboard.press('Tab');
     await page.keyboard.press('Tab');
