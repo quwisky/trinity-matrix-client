@@ -220,9 +220,6 @@ importers:
       '@angular/service-worker':
         specifier: 22.3.2
         version: 22.3.2(@angular/core@22.3.2(@angular/compiler@22.3.2)(rxjs@7.8.2))(rxjs@7.8.2)
-      '@aparajita/capacitor-biometric-auth':
-        specifier: 10.0.0
-        version: 10.0.0
       '@aparajita/capacitor-secure-storage':
         specifier: ^8.0.0
         version: 8.0.1
@@ -277,6 +274,9 @@ importers:
       '@capawesome/capacitor-badge':
         specifier: 8.0.4
         version: 8.0.4(@capacitor/core@8.6.3)
+      '@capgo/capacitor-native-biometric':
+        specifier: 8.9.3
+        version: 8.9.3(@capacitor/core@8.6.3)
       '@codemirror/autocomplete':
         specifier: ^6.20.3
         version: 6.20.4
@@ -867,10 +867,6 @@ packages:
     peerDependencies:
       '@angular/core': 22.3.2
       rxjs: ^6.5.3 || ^7.4.0
-
-  '@aparajita/capacitor-biometric-auth@10.0.0':
-    resolution: {integrity: sha512-azjWaRucB8x1/gSzSTp/NxelaOZyg+m765gSzjwUkSQgg30RrZPmPq6pyLeeXVSZNDY3Rxf5Hj8obgZaXirCFQ==}
-    engines: {node: '>=20.0.0'}
 
   '@aparajita/capacitor-secure-storage@8.0.1':
     resolution: {integrity: sha512-NSYIQtH6TyBgL3myumQGcCE3iecq2PtGNFlGxl1fJKEU37Dv5DudzDlwg42cgbVxCm1ay72g4X7rTSAvKULsVg==}
@@ -1885,6 +1881,11 @@ packages:
 
   '@capawesome/capacitor-badge@8.0.4':
     resolution: {integrity: sha512-ADqD0XvSxrry2B5ntLHJrrRKnjYqZjJANRbNpCnEwHn2zBeOt5KIqP6T2FZUod574fPCgXpfhQJWAacaYjNMXA==}
+    peerDependencies:
+      '@capacitor/core': '>=8.0.0'
+
+  '@capgo/capacitor-native-biometric@8.9.3':
+    resolution: {integrity: sha512-bH3ZupGr3ocetX546rBvYSuccWy2P45kWu+RXVPXBVpXidQVF/iX8mB0pzPzDCJhEa7XZBi8qKyoaowpmb3sbw==}
     peerDependencies:
       '@capacitor/core': '>=8.0.0'
 
@@ -10799,13 +10800,6 @@ snapshots:
       rxjs: 7.8.2
       tslib: 2.9.1
 
-  '@aparajita/capacitor-biometric-auth@10.0.0':
-    dependencies:
-      '@capacitor/android': 8.6.3(@capacitor/core@8.6.3)
-      '@capacitor/app': 8.1.2(@capacitor/core@8.6.3)
-      '@capacitor/core': 8.6.3
-      '@capacitor/ios': 8.6.3(@capacitor/core@8.6.3)
-
   '@aparajita/capacitor-secure-storage@8.0.1':
     dependencies:
       '@capacitor/android': 8.6.3(@capacitor/core@8.6.3)
@@ -12155,6 +12149,10 @@ snapshots:
   '@capacitor/synapse@1.0.4': {}
 
   '@capawesome/capacitor-badge@8.0.4(@capacitor/core@8.6.3)':
+    dependencies:
+      '@capacitor/core': 8.6.3
+
+  '@capgo/capacitor-native-biometric@8.9.3(@capacitor/core@8.6.3)':
     dependencies:
       '@capacitor/core': 8.6.3
 
