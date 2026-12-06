@@ -55,7 +55,7 @@ export class ThirdPartyLicencesService {
   }
 
   async trinityLicence(): Promise<string | null> {
-    const file = await bundled('LICENSE');
+    const file = await bundled('assets/licences/trinity.txt');
     return typeof file === 'string' && file.startsWith('MIT License')
       ? file
       : null;

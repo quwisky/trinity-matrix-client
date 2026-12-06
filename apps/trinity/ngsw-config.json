@@ -34,14 +34,6 @@
       }
     },
     {
-      "name": "licences",
-      "installMode": "lazy",
-      "updateMode": "lazy",
-      "resources": {
-        "files": ["/LICENSE"]
-      }
-    },
-    {
       "name": "heif-decoder",
       "installMode": "lazy",
       "updateMode": "lazy",

@@ -225,6 +225,7 @@ async function assertHttpContract(baseURL, indexBytes, wasmBytes) {
     '/settings/gifs',
     '/settings/stickers',
     '/settings/shortcuts',
+    '/settings/about',
     '/settings/experimental',
     '/settings/advanced',
     '/rooms/AbCd_012-xyz',

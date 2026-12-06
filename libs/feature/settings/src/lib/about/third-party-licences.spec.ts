@@ -110,6 +110,10 @@ describe('ThirdPartyLicencesService', () => {
     expect(await service.trinityLicence()).toBe(
       'MIT License\n\nCopyright (c) Trinity',
     );
+    // Capacitor answers a path without an extension with the app shell.
+    expect(String(vi.mocked(fetch).mock.calls[0][0])).toMatch(
+      /\/assets\/licences\/trinity\.txt$/,
+    );
 
     answer('<!doctype html>');
     expect(await service.trinityLicence()).toBeNull();

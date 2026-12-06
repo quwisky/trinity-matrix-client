@@ -153,6 +153,24 @@ describe('AboutSectionComponent', () => {
     expect(screen.queryByTestId('licence-text')).toBeNull();
   });
 
+  it('says so when a package ships no licence text', async () => {
+    const { settle } = await renderSection({
+      load: async () => ({
+        kind: 'loaded',
+        components: [
+          { name: '@ng-icons/core', license: 'MIT', group: 'app', text: '' },
+        ],
+      }),
+    });
+
+    fireEvent.click(await screen.findByTestId('licence-row'));
+
+    await settle();
+    expect(screen.getByTestId('licence-text').textContent).toBe(
+      'This package ships no licence text.',
+    );
+  });
+
   it('shows markup in a licence as literal text', async () => {
     const text = '<script>alert(1)</script> & <b>x</b>';
     const { container, settle } = await renderSection({
