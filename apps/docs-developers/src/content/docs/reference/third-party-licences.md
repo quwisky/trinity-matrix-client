@@ -60,7 +60,11 @@ Add an object to `native/third-party/manual.json`:
 - `source`: for a Swift package, exactly its URL without `.git`. The check matches on it.
 - `license`: an id with a text in `native/third-party/texts/<id>.txt`. Add the text from the
   [SPDX licence list](https://spdx.org/licenses/) when the id is new.
-- `copyright` (optional): replaces the placeholder copyright line of the MIT and BSD texts.
+- `copyright`: replaces the placeholder copyright line of the MIT and BSD texts. Required for
+  those licences; the check reports a text that still has the placeholder.
+
+A Rust crate that ships no licence file gets its copyright line from
+`native/third-party/crate-copyrights.json`, keyed by crate name.
 
 Then regenerate.
 
@@ -69,11 +73,13 @@ Then regenerate.
 The "Native crypto (Rust)" CI job runs `node scripts/third-party-licenses.mjs --check`. It
 prints one line per problem and fails:
 
-| Line                                               | Meaning                                                                  |
-| -------------------------------------------------- | ------------------------------------------------------------------------ |
-| `stale: run node scripts/third-party-licenses.mjs` | The committed file differs from a fresh generation.                      |
-| `missing entry: <coordinate or URL>`               | A native build file declares a library that `manual.json` does not have. |
-| `empty licence: <name>`, `empty text: <name>`      | A component has no licence id or no text.                                |
+| Line                                               | Meaning                                                                                                                                                     |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `stale: run node scripts/third-party-licenses.mjs` | The committed file differs from a fresh generation.                                                                                                         |
+| `missing entry: <coordinate or URL>`               | A native build file declares a library that `manual.json` does not have.                                                                                    |
+| `empty licence: <name>`, `empty text: <name>`      | A component has no licence id or no text.                                                                                                                   |
+| `placeholder copyright: <name>`                    | A canonical MIT or BSD text still has its `<year>` line; add a `copyright`.                                                                                 |
+| `missing manifest: <path>`                         | A plugin project that Capacitor links has no `build.gradle` or `Package.swift` where the check looks; run `pnpm install`, or teach the scan the new layout. |
 
 The check reads `implementation` and `api` lines in `android/app/build.gradle`, in
 `libs/native/*/android/build.gradle` and in the plugin projects that

@@ -281,14 +281,15 @@ jobs:
       - uses: ./.github/actions/setup
       - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt --component clippy
       - run: node scripts/native-crypto-pin.mjs
+      # Early, so stale licence data is reported in seconds. cargo metadata fetches the
+      # crate sources the licence files are read from.
+      - run: node scripts/third-party-licenses.mjs --check
       - run: cargo fmt --check
         working-directory: native/crypto
       - run: cargo clippy --locked --all-targets --all-features -- -D warnings
         working-directory: native/crypto
       - run: cargo test --locked --all-features
         working-directory: native/crypto
-      # After a cargo step, so the registry sources the licence files are read from are there.
-      - run: node scripts/third-party-licenses.mjs --check
       # Again in the release profile the Android libraries ship with (fat LTO, opt-level "s"),
       # on the host: nothing else runs that profile's code; the arm64 library itself runs only
       # on a real device.

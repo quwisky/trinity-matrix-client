@@ -85,6 +85,21 @@ describe('cargoComponents', () => {
     expect(ruma.texts).toEqual(['canonical mit', 'canonical apache']);
   });
 
+  it("puts a hand-kept copyright in the canonical text's placeholder line", () => {
+    const io = fakeIo(
+      {},
+      {
+        MIT: 'MIT License\n\nCopyright (c) <year> <copyright holders>\n\nPermission…',
+      },
+    );
+    const [ruma] = cargoComponents({ packages: [crate('ruma', 'MIT')] }, io, {
+      ruma: 'Copyright (c) Ruma contributors',
+    });
+    expect(ruma.texts).toEqual([
+      'MIT License\n\nCopyright (c) Ruma contributors\n\nPermission…',
+    ]);
+  });
+
   it('names the crate and the id that has no text at all', () => {
     const io = fakeIo({}, { MIT: 'canonical mit' });
     expect(() =>
@@ -298,11 +313,35 @@ project(':capacitor-app').projectDir = new File('../node_modules/@capacitor/app/
       'ios/App/App.xcodeproj/project.pbxproj':
         'repositoryURL = "https://github.com/firebase/firebase-ios-sdk";',
     });
+    expect(declaredNativeDependencies(root).missing).toEqual([]);
     expect(declaredNativeDependencies(root).swift).toEqual([
       'https://github.com/firebase/firebase-ios-sdk',
       'https://github.com/ionic-team/capacitor-swift-pm',
       'https://github.com/ionic-team/ion-ios-camera',
     ]);
+  });
+});
+
+describe('declaredNativeDependencies with a linked project that is not installed', () => {
+  it('names the manifests it could not read', () => {
+    const root = mkdtempSync(join(tmpdir(), 'licences-'));
+    try {
+      for (const [path, text] of Object.entries({
+        'android/capacitor.settings.gradle':
+          "project(':capacitor-app').projectDir = new File('../node_modules/@capacitor/app/android')",
+        'ios/App/CapApp-SPM/Package.swift':
+          '.package(name: "CapacitorCamera", path: "../../../node_modules/@capacitor/camera"),',
+      })) {
+        mkdirSync(dirname(join(root, path)), { recursive: true });
+        writeFileSync(join(root, path), text);
+      }
+      expect(declaredNativeDependencies(root).missing).toEqual([
+        'node_modules/@capacitor/app/android/build.gradle',
+        'node_modules/@capacitor/camera/Package.swift',
+      ]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 
@@ -350,6 +389,35 @@ describe('checkProblems', () => {
     ).toEqual([
       'missing entry: com.new:lib',
       'missing entry: https://github.com/x/other',
+    ]);
+  });
+
+  it('reports a text that still has its placeholder copyright line', () => {
+    const template = buildAsset(
+      manualComponents(
+        manual,
+        () =>
+          'MIT License\n\nCopyright (c) <year> <copyright holders>\n\nPermission…',
+      ),
+    );
+    const stale = `${JSON.stringify(template)}\n`;
+    expect(
+      checkProblems({ committed: stale, fresh: stale, declared, manual }),
+    ).toEqual([
+      'placeholder copyright: androidx.core:core',
+      'placeholder copyright: capacitor-swift-pm',
+    ]);
+  });
+
+  it('reports a linked native project whose manifest is not there', () => {
+    const gone = {
+      ...declared,
+      missing: ['node_modules/@capacitor/app/android/build.gradle'],
+    };
+    expect(
+      checkProblems({ committed: fresh, fresh, declared: gone, manual }),
+    ).toEqual([
+      'missing manifest: node_modules/@capacitor/app/android/build.gradle',
     ]);
   });
 

@@ -1522,10 +1522,10 @@ describe('native crypto job', () => {
     ).toEqual([
       expect.stringMatching(/^rustup toolchain install /),
       'node scripts/native-crypto-pin.mjs',
+      'node scripts/third-party-licenses.mjs --check',
       'cargo fmt --check',
       'cargo clippy --locked --all-targets --all-features -- -D warnings',
       'cargo test --locked --all-features',
-      'node scripts/third-party-licenses.mjs --check',
       // The profile the Android libraries ship with, which nothing else runs.
       'cargo test --locked --release --all-features',
       'pnpm nx run scripts:native-crypto-interop',

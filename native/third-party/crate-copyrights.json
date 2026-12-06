@@ -1,0 +1,13 @@
+{
+  "cms": "Copyright (c) 2020-2025 The RustCrypto Project Developers",
+  "decancer": "Copyright (c) 2021-2026 null8626",
+  "gloo-timers": "Copyright (c) 2019 Rust and WebAssembly Working Group",
+  "r-efi": "Copyright (c) r-efi authors",
+  "ruma": "Copyright (c) Ruma contributors",
+  "ruma-client-api": "Copyright (c) Ruma contributors",
+  "ruma-common": "Copyright (c) Ruma contributors",
+  "ruma-events": "Copyright (c) Ruma contributors",
+  "ruma-html": "Copyright (c) Ruma contributors",
+  "ruma-identifiers-validation": "Copyright (c) Ruma contributors",
+  "ruma-macros": "Copyright (c) Ruma contributors"
+}

@@ -11,12 +11,13 @@ import {
   readFileSync,
   writeFileSync,
 } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(ROOT, 'apps/trinity/src/assets/licences/native.json');
 const MANUAL = join(ROOT, 'native/third-party/manual.json');
+const CRATE_COPYRIGHTS = join(ROOT, 'native/third-party/crate-copyrights.json');
 const TEXTS = join(ROOT, 'native/third-party/texts');
 
 const LICENCE_FILE = /^(licen[cs]e|copying)/i;
@@ -45,8 +46,13 @@ function licenceFileTexts(dir, io) {
     .map((name) => io.read(dir, name));
 }
 
-/** One component per registry crate in `cargo metadata` output. */
-export function cargoComponents(metadata, io) {
+const PLACEHOLDER_COPYRIGHT = /^Copyright \(c\) <.*$/m;
+
+/**
+ * One component per registry crate in `cargo metadata` output. `copyrights` has the copyright
+ * line, by crate name, for crates that ship no licence file of their own.
+ */
+export function cargoComponents(metadata, io, copyrights = {}) {
   return metadata.packages
     .filter((crate) => crate.source !== null)
     .map((crate) => {
@@ -60,7 +66,10 @@ export function cargoComponents(metadata, io) {
             throw new Error(
               `Crate ${crate.name} ships no licence file and ${id} has no canonical text.`,
             );
-          return text;
+          const copyright = copyrights[crate.name];
+          return copyright
+            ? text.replace(PLACEHOLDER_COPYRIGHT, copyright)
+            : text;
         });
       }
       return {
@@ -116,7 +125,7 @@ export function manualComponents(manual, canonical) {
     return {
       ...entry,
       texts: [
-        copyright ? text.replace(/^Copyright \(c\) <.*$/m, copyright) : text,
+        copyright ? text.replace(PLACEHOLDER_COPYRIGHT, copyright) : text,
       ],
     };
   });
@@ -186,19 +195,28 @@ const unique = (values) => [...new Set(values)].sort();
  * projects that Capacitor links from node_modules.
  */
 export function declaredNativeDependencies(root) {
+  const missing = [];
+  /** A manifest Capacitor links to: one that is not there would silently drop out of the check. */
+  const linked = (path) => {
+    if (!existsSync(path)) missing.push(relative(root, path));
+    return readIfThere(path);
+  };
+
   const android = join(root, 'android');
   const local = join(root, 'libs/native');
-  const gradleDirs = [
-    join(android, 'app'),
-    ...diskIo.list(local).map((name) => join(local, name, 'android')),
+  const gradleFiles = [
+    readIfThere(join(android, 'app/build.gradle')),
+    ...diskIo
+      .list(local)
+      .map((name) => readIfThere(join(local, name, 'android/build.gradle'))),
     ...matches(
       readIfThere(join(android, 'capacitor.settings.gradle')),
       /new File\('([^']+)'\)/g,
-    ).map((path) => join(android, path)),
+    ).map((path) => linked(join(android, path, 'build.gradle'))),
   ];
-  const maven = gradleDirs.flatMap((dir) =>
+  const maven = gradleFiles.flatMap((text) =>
     matches(
-      readIfThere(join(dir, 'build.gradle')),
+      text,
       /^\s*(?:implementation|api)\b.*?['"]([\w.-]+:[\w.-]+)(?::[^'"]*)?['"]/gm,
     ),
   );
@@ -208,7 +226,7 @@ export function declaredNativeDependencies(root) {
   const swiftManifests = [
     manifest,
     ...matches(manifest, /path: "([^"]+)"/g).map((path) =>
-      readIfThere(join(spm, path, 'Package.swift')),
+      linked(join(spm, path, 'Package.swift')),
     ),
   ];
   const swift = [
@@ -221,7 +239,11 @@ export function declaredNativeDependencies(root) {
     ),
   ].map((url) => url.replace(/\.git$/, ''));
 
-  return { maven: unique(maven), swift: unique(swift) };
+  return {
+    maven: unique(maven),
+    swift: unique(swift),
+    missing: unique(missing),
+  };
 }
 
 /** What `--check` reports: one line per problem, none when the asset is complete and current. */
@@ -236,11 +258,12 @@ export function checkProblems({ committed, fresh, declared, manual }) {
       .filter((entry) => entry.group === 'ios')
       .map((entry) => entry.source),
   );
-  const { components = [] } = JSON.parse(committed);
+  const { components = [], texts = {} } = JSON.parse(committed);
   return [
     ...(committed === fresh
       ? []
       : ['stale: run node scripts/third-party-licenses.mjs']),
+    ...(declared.missing ?? []).map((path) => `missing manifest: ${path}`),
     ...declared.maven
       .filter((coordinate) => !names.has(coordinate))
       .map((it) => `missing entry: ${it}`),
@@ -253,6 +276,11 @@ export function checkProblems({ committed, fresh, declared, manual }) {
     ...components
       .filter((component) => !component.texts?.length)
       .map(({ name }) => `empty text: ${name}`),
+    ...components
+      .filter((component) =>
+        component.texts?.some((id) => PLACEHOLDER_COPYRIGHT.test(texts[id])),
+      )
+      .map(({ name }) => `placeholder copyright: ${name}`),
   ];
 }
 
@@ -273,7 +301,7 @@ export function generate() {
     ),
   );
   const asset = buildAsset([
-    ...cargoComponents(metadata, diskIo),
+    ...cargoComponents(metadata, diskIo, readJson(CRATE_COPYRIGHTS)),
     ...npmComponents(nativePackages(), diskIo),
     ...manualComponents(readJson(MANUAL), diskIo.canonical),
   ]);
