@@ -64,7 +64,8 @@ Add an object to `native/third-party/manual.json`:
   those licences; the check reports a text that still has the placeholder.
 
 A Rust crate that ships no licence file gets its copyright line from
-`native/third-party/crate-copyrights.json`, keyed by crate name.
+`native/third-party/crate-copyrights.json`, keyed by crate name. Quote the crate's own notice
+where it has one. Ruma publishes none, so its entry names the Ruma contributors.
 
 Then regenerate.
 
