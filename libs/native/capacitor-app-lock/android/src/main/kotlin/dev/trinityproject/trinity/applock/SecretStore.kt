@@ -4,7 +4,9 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import java.security.InvalidKeyException
 import java.security.KeyStore
+import java.security.UnrecoverableKeyException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -30,8 +32,10 @@ class SecretStoreException : Exception("Secure storage is unavailable.")
 
 /**
  * Named secrets sealed with AES-256-GCM, each bound to its name as associated data so a value
- * copied under another name does not open. Entries without their key read as absent: the key
- * is gone for good, and the next write clears them before it makes a new one.
+ * copied under another name does not open. Entries without a usable key (none, one the
+ * Keystore cannot recover, or one the cipher refuses, as after a permanent invalidation) read
+ * as absent: they can never be opened again, and the next write clears them before it makes a
+ * new key.
  */
 class SecretStore(private val entries: SecretEntries, private val keys: SecretKeys) {
     fun read(name: String): String? {
@@ -41,11 +45,15 @@ class SecretStore(private val entries: SecretEntries, private val keys: SecretKe
             throw SecretStoreException()
         } ?: return null
         try {
-            val key = keys.existing() ?: return null
+            val key = usableKey() ?: return null
             val sealed = PinBase64.decode(stored) ?: throw SecretStoreException()
             if (sealed.size < IV_BYTES) throw SecretStoreException()
             val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, sealed, 0, IV_BYTES))
+            try {
+                cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, sealed, 0, IV_BYTES))
+            } catch (error: InvalidKeyException) {
+                return null
+            }
             cipher.updateAAD(name.toByteArray(Charsets.UTF_8))
             return String(cipher.doFinal(sealed, IV_BYTES, sealed.size - IV_BYTES), Charsets.UTF_8)
         } catch (error: Exception) {
@@ -55,12 +63,7 @@ class SecretStore(private val entries: SecretEntries, private val keys: SecretKe
 
     fun write(name: String, value: String) {
         val saved = try {
-            val key = keys.existing() ?: run {
-                if (!entries.clear()) throw SecretStoreException()
-                keys.create()
-            }
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.ENCRYPT_MODE, key)
+            val cipher = sealingCipher()
             check(cipher.iv.size == IV_BYTES)
             cipher.updateAAD(name.toByteArray(Charsets.UTF_8))
             entries.put(name, PinBase64.encode(cipher.iv + cipher.doFinal(value.toByteArray(Charsets.UTF_8))))
@@ -92,6 +95,29 @@ class SecretStore(private val entries: SecretEntries, private val keys: SecretKe
         } catch (error: Exception) {
             // The next write reuses this key.
         }
+    }
+
+    private fun usableKey(): SecretKey? = try {
+        keys.existing()
+    } catch (error: UnrecoverableKeyException) {
+        null
+    }
+
+    private fun sealingCipher(): Cipher {
+        usableKey()?.let { key ->
+            try {
+                return Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, key) }
+            } catch (error: InvalidKeyException) {
+                // Falls through: this key can never seal again.
+            }
+        }
+        if (!entries.clear()) throw SecretStoreException()
+        try {
+            keys.delete()
+        } catch (error: Exception) {
+            // Making a key under the same alias replaces it anyway.
+        }
+        return Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, keys.create()) }
     }
 
     private companion object {

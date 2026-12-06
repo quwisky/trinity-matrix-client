@@ -1,7 +1,9 @@
 package dev.trinityproject.trinity.applock
 
+import java.security.UnrecoverableKeyException
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
+import javax.crypto.spec.SecretKeySpec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -36,14 +38,19 @@ class SecretStoreTest {
 
     private class MemoryKeys : SecretKeys {
         var key: SecretKey? = null
+        var unrecoverable = false
 
-        override fun existing(): SecretKey? = key
+        override fun existing(): SecretKey? {
+            if (unrecoverable) throw UnrecoverableKeyException()
+            return key
+        }
 
         override fun create(): SecretKey =
             KeyGenerator.getInstance("AES").apply { init(256) }.generateKey().also { key = it }
 
         override fun delete() {
             key = null
+            unrecoverable = false
         }
     }
 
@@ -96,6 +103,39 @@ class SecretStoreTest {
     fun clearsOrphanedEntriesBeforeMakingANewKey() {
         store.write("a", "1")
         keys.delete()
+        store.write("b", "2")
+        assertEquals(setOf("b"), entries.map.keys)
+        assertEquals("2", store.read("b"))
+    }
+
+    @Test
+    fun readsEntriesAsAbsentWhenTheirKeyCannotSeal() {
+        store.write("a", "1")
+        // A key the cipher refuses, as a Keystore key that was permanently invalidated.
+        keys.key = SecretKeySpec(ByteArray(5), "AES")
+        assertNull(store.read("a"))
+    }
+
+    @Test
+    fun readsEntriesAsAbsentWhenTheirKeyCannotBeRecovered() {
+        store.write("a", "1")
+        keys.unrecoverable = true
+        assertNull(store.read("a"))
+    }
+
+    @Test
+    fun replacesAnUnusableKeyAndItsEntriesOnWrite() {
+        store.write("a", "1")
+        keys.key = SecretKeySpec(ByteArray(5), "AES")
+        store.write("b", "2")
+        assertEquals(setOf("b"), entries.map.keys)
+        assertEquals("2", store.read("b"))
+    }
+
+    @Test
+    fun replacesAnUnrecoverableKeyOnWrite() {
+        store.write("a", "1")
+        keys.unrecoverable = true
         store.write("b", "2")
         assertEquals(setOf("b"), entries.map.keys)
         assertEquals("2", store.read("b"))
