@@ -1,6 +1,6 @@
-// The TrinityAppLock Capacitor plugin: the App lock PIN verifier. Built only inside the
-// Trinity Android host: `cap sync android` includes this directory as
-// :trinity-capacitor-app-lock, and the versions come from android/variables.gradle.
+// The TrinityAppLock and TrinitySecureStorage Capacitor plugins: the App lock PIN verifier and
+// secure storage. Built only inside the Trinity Android host: `cap sync android` includes this
+// directory as :trinity-capacitor-app-lock, and the versions come from android/variables.gradle.
 apply plugin: 'com.android.library'
 
 android {

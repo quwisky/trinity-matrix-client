@@ -2,7 +2,6 @@ import UIKit
 import Capacitor
 import FirebaseCore
 import FirebaseMessaging
-import Security
 import UserNotifications
 
 @main
@@ -91,20 +90,6 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
             values.isExcludedFromBackup = true
             try? directory.setResourceValues(values)
         }
-        // Secure storage writes its Keychain items as when-unlocked-this-device-only; items
-        // written before it asked for that kept the plain when-unlocked class, which a backup
-        // restores onto another phone. SecItemUpdate changes the class in place and never
-        // deletes, so no secret is lost. It matches no push handoff item, whose class is
-        // after-first-unlock, and fails harmlessly while the phone is locked, to run again
-        // at the next launch.
-        let legacy: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlocked,
-        ]
-        let thisDeviceOnly: [String: Any] = [
-            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
-        ]
-        SecItemUpdate(legacy as CFDictionary, thisDeviceOnly as CFDictionary)
     }
 
 }

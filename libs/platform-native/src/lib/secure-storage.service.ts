@@ -2,9 +2,9 @@ import { Injectable, inject } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
 import { Preferences } from '@capacitor/preferences';
 import {
-  KeychainAccess,
-  SecureStorage,
-} from '@aparajita/capacitor-secure-storage';
+  SECURE_STORAGE_PLUGIN_NAME,
+  secureStoragePlugin,
+} from '@trinity/capacitor-app-lock';
 import { HostCapabilitiesService } from '@trinity/runtime/host';
 import { firstValueFrom, timeout } from 'rxjs';
 import {
@@ -124,47 +124,40 @@ function createElectronBackend(
 }
 
 /**
- * Native iOS/Android: the OS Keychain / Android Keystore via
- * `@aparajita/capacitor-secure-storage`. Every value belongs to this device's Matrix
- * session, so it stays on this device: `sync: false` keeps it out of iCloud Keychain, and
- * the iOS `whenUnlockedThisDeviceOnly` class keeps a backup restored onto another device
- * from bringing it along. The iOS app moves an item written before this class was set
- * to it at launch (`AppDelegate.keepStoredDataOnThisDevice`).
+ * Native iOS/Android: Trinity's own TrinitySecureStorage plugin, which keeps each value in
+ * the iOS Keychain (`whenUnlockedThisDeviceOnly`, never synchronised) or sealed by a
+ * non-exportable Android Keystore key. Every value belongs to this device's Matrix session,
+ * so it never leaves this device.
  */
 function createNativeBackend(): SecureStorageBackend {
+  async function get(key: string): Promise<string | null> {
+    const answer: unknown = await secureStoragePlugin.get({ key });
+    const value =
+      typeof answer === 'object' && answer !== null && 'value' in answer
+        ? answer.value
+        : undefined;
+    if (typeof value !== 'string' && value !== null) {
+      throw new Error('secure-store: malformed answer');
+    }
+    return value;
+  }
   return {
     kind: 'native',
     isSecure: true,
     withoutKeychain: false,
-    async get(key) {
-      const value = await SecureStorage.get(key, false, false);
-      return typeof value === 'string' ? value : null;
-    },
+    get,
     async read(key) {
       try {
-        const value = await SecureStorage.get(key, false, false);
-        return typeof value === 'string' ? { kind: 'present', value } : ABSENT;
+        const value = await get(key);
+        return value === null ? ABSENT : { kind: 'present', value };
       } catch {
         // The keychain refused (device locked, keystore error): not a missing entry.
         return UNAVAILABLE;
       }
     },
-    async set(key, value) {
-      await SecureStorage.set(
-        key,
-        value,
-        false,
-        false,
-        KeychainAccess.whenUnlockedThisDeviceOnly,
-      );
-    },
-    async remove(key) {
-      await SecureStorage.remove(key, false);
-    },
-    async clear() {
-      // Scoped to this app's keychain/keystore prefix, not the device's.
-      await SecureStorage.clear(false);
-    },
+    set: (key, value) => secureStoragePlugin.set({ key, value }),
+    remove: (key) => secureStoragePlugin.remove({ key }),
+    clear: () => secureStoragePlugin.clear(),
   };
 }
 
@@ -333,7 +326,7 @@ export class SecureStorageService {
     }
     if (
       Capacitor.isNativePlatform() &&
-      Capacitor.isPluginAvailable('SecureStorage')
+      Capacitor.isPluginAvailable(SECURE_STORAGE_PLUGIN_NAME)
     ) {
       return createNativeBackend();
     }

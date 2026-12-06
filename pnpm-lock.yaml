@@ -220,9 +220,6 @@ importers:
       '@angular/service-worker':
         specifier: 22.3.2
         version: 22.3.2(@angular/core@22.3.2(@angular/compiler@22.3.2)(rxjs@7.8.2))(rxjs@7.8.2)
-      '@aparajita/capacitor-secure-storage':
-        specifier: ^8.0.0
-        version: 8.0.1
       '@capacitor/android':
         specifier: ^8.6.0
         version: 8.6.3(@capacitor/core@8.6.3)
@@ -867,10 +864,6 @@ packages:
     peerDependencies:
       '@angular/core': 22.3.2
       rxjs: ^6.5.3 || ^7.4.0
-
-  '@aparajita/capacitor-secure-storage@8.0.1':
-    resolution: {integrity: sha512-NSYIQtH6TyBgL3myumQGcCE3iecq2PtGNFlGxl1fJKEU37Dv5DudzDlwg42cgbVxCm1ay72g4X7rTSAvKULsVg==}
-    engines: {node: '>=20.0.0'}
 
   '@appium/base-driver@11.0.2':
     resolution: {integrity: sha512-kLWmkA3LSkJaBnhfyw2kExPduj1nX1AaPGrl05Z3I/qYoCmj6ZCabkMjkIxEnEAdT0IHmko8MvVjoUZnlqeQfg==}
@@ -10799,14 +10792,6 @@ snapshots:
       '@angular/core': 22.3.2(@angular/compiler@22.3.2)(rxjs@7.8.2)
       rxjs: 7.8.2
       tslib: 2.9.1
-
-  '@aparajita/capacitor-secure-storage@8.0.1':
-    dependencies:
-      '@capacitor/android': 8.6.3(@capacitor/core@8.6.3)
-      '@capacitor/app': 8.1.2(@capacitor/core@8.6.3)
-      '@capacitor/core': 8.6.3
-      '@capacitor/ios': 8.6.3(@capacitor/core@8.6.3)
-      '@capacitor/keyboard': 8.0.6(@capacitor/core@8.6.3)
 
   '@appium/base-driver@11.0.2(@appium/logger@3.0.0)(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)':
     dependencies:

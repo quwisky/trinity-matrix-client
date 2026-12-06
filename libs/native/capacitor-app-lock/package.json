@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Trinity's local Capacitor plugin: the App lock PIN verifier (iOS Keychain, Android Keystore).",
+  "description": "Trinity's local Capacitor plugins: the App lock PIN verifier and secure storage (iOS Keychain, Android Keystore).",
   "license": "MIT",
   "capacitor": {
     "android": {
