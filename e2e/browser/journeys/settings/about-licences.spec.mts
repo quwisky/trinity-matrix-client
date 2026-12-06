@@ -5,8 +5,9 @@ import {
 } from '../../support/settings-journey.mts';
 
 // Settings › About: the running build, and the licences of what Trinity ships. The journeys
-// run a development build, which carries no licence file (the dev server answers its path
-// with the app shell), so the list is fed the file a production build writes, in its format.
+// run a development build. It has the committed native licence data but not the file of the
+// app's own packages (the dev server answers that path with the app shell), so the first
+// journey feeds the list the file a production build writes, in its format.
 const DASHES = '-'.repeat(80);
 const LICENCE_FILE = `
 ${DASHES}
@@ -39,7 +40,11 @@ test.describe('Settings About', () => {
     await expect(page.getByTestId('about-version')).toHaveText(
       /^\s*Version \d/,
     );
-    await expect(page.getByTestId('licence-row')).toHaveCount(2);
+    await expect(
+      page.locator('[data-testid="licence-group"][data-group="app"]'),
+    ).toContainText(/App\s+2/);
+    await expect(page.getByTestId('licence-row')).toHaveCount(0);
+    await expect(page.getByTestId('licences-app-missing')).toHaveCount(0);
 
     await page.getByTestId('licences-search').fill('rxjs');
     const row = page.getByTestId('licence-row');
@@ -58,7 +63,45 @@ test.describe('Settings About', () => {
     });
   });
 
+  test('lists the Rust crates with their version and a source link', async ({
+    page,
+  }) => {
+    await openSection(page, 'about');
+
+    await expect(page.getByTestId('licences-app-missing')).toHaveText(
+      /only included in production builds/,
+    );
+    await page.getByTestId('licences-search').fill('matrix-sdk-crypto');
+    await expect(
+      page.getByRole('heading', { name: 'Encryption library' }),
+    ).toBeVisible();
+    const row = page.locator(
+      '[data-testid="licence-row"][data-name="matrix-sdk-crypto"]',
+    );
+    await expect(row).toContainText(/matrix-sdk-crypto\s+\d+\.\d+\.\d+/);
+    await expect(row).toContainText('Apache-2.0');
+
+    await row.click();
+    await expect(page.getByTestId('licence-source')).toHaveAttribute(
+      'href',
+      /^https:\/\/github\.com\/matrix-org\//,
+    );
+    await expect(page.getByTestId('licence-text')).toContainText(
+      'Apache License',
+    );
+    await test.info().attach('about-rust-crate', {
+      body: await page.screenshot(),
+      contentType: 'image/png',
+    });
+  });
+
   test('says so in a build without licence data', async ({ page }) => {
+    await page.route('**/assets/licences/native.json', (route) =>
+      route.fulfill({ status: 404, body: '' }),
+    );
+    await page.route('**/3rdpartylicenses.txt', (route) =>
+      route.fulfill({ status: 404, body: '' }),
+    );
     await openSection(page, 'about');
 
     await expect(page.getByTestId('licences-absent')).toHaveText(

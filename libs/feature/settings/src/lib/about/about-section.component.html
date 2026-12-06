@@ -65,6 +65,14 @@
       </button>
     </div>
   } @else {
+    @if (!current.appIncluded) {
+      <p
+        class="m-0 pt-3 text-sm text-muted-foreground"
+        data-testid="licences-app-missing"
+      >
+        The app's own package licences are only included in production builds.
+      </p>
+    }
     <div class="py-3">
       <input
         trnInput
@@ -79,54 +87,83 @@
       />
     </div>
     @for (group of groups(); track group.heading) {
-      <h3
-        class="m-0 pt-4 text-sm font-semibold text-[var(--trinity-text-bright)]"
-      >
-        {{ group.heading }}
+      <h3 class="m-0 text-sm font-semibold text-[var(--trinity-text-bright)]">
+        <button
+          trnBtn
+          presentation="ghost"
+          shape="row"
+          class="w-full justify-between"
+          [attr.aria-expanded]="group.open"
+          [attr.data-group]="group.id"
+          data-testid="licence-group"
+          (click)="toggleGroup(group.id)"
+        >
+          <span>{{ group.heading }}</span>
+          <span class="flex shrink-0 items-center gap-2 text-muted-foreground">
+            {{ group.components.length }}
+            <trn-icon
+              [name]="group.open ? 'chevron-up' : 'chevron-down'"
+              size="md"
+            />
+          </span>
+        </button>
       </h3>
-      <ul class="m-0 list-none p-0">
-        @for (component of group.components; track keyOf(component)) {
-          @let expanded = open() === keyOf(component);
-          <li class="border-0 border-b border-solid border-border">
-            <button
-              trnBtn
-              presentation="ghost"
-              shape="row"
-              class="w-full justify-between"
-              [attr.aria-expanded]="expanded"
-              [attr.data-name]="component.name"
-              data-testid="licence-row"
-              (click)="toggle(component)"
-            >
-              <span class="min-w-0 [overflow-wrap:anywhere]">
-                {{ component.name }}
-                @if (component.version) {
-                  <span class="text-muted-foreground">{{
-                    component.version
-                  }}</span>
-                }
-              </span>
-              <span
-                class="flex shrink-0 items-center gap-2 text-muted-foreground"
+      @if (group.open) {
+        <ul class="m-0 list-none p-0">
+          @for (component of group.components; track keyOf(component)) {
+            @let expanded = open() === keyOf(component);
+            <li class="border-0 border-b border-solid border-border">
+              <button
+                trnBtn
+                presentation="ghost"
+                shape="row"
+                class="w-full justify-between"
+                [attr.aria-expanded]="expanded"
+                [attr.data-name]="component.name"
+                data-testid="licence-row"
+                (click)="toggle(component)"
               >
-                {{ component.license }}
-                <trn-icon
-                  [name]="expanded ? 'chevron-up' : 'chevron-down'"
-                  size="md"
-                />
-              </span>
-            </button>
-            @if (expanded) {
-              <pre
-                class="m-0 pb-3 font-mono text-xs [overflow-wrap:anywhere] whitespace-pre-wrap text-muted-foreground"
-                data-testid="licence-text"
-                >{{
-                  component.text || 'This package ships no licence text.'
-                }}</pre>
-            }
-          </li>
-        }
-      </ul>
+                <span class="min-w-0 [overflow-wrap:anywhere]">
+                  {{ component.name }}
+                  @if (component.version) {
+                    <span class="text-muted-foreground">{{
+                      component.version
+                    }}</span>
+                  }
+                </span>
+                <span
+                  class="flex shrink-0 items-center gap-2 text-muted-foreground"
+                >
+                  {{ component.license }}
+                  <trn-icon
+                    [name]="expanded ? 'chevron-up' : 'chevron-down'"
+                    size="md"
+                  />
+                </span>
+              </button>
+              @if (expanded) {
+                @if (component.source; as source) {
+                  <a
+                    class="inline-block pb-2 text-sm text-link underline"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid="licence-source"
+                    [href]="source"
+                    (click)="openSource($event, source)"
+                    >Source</a
+                  >
+                }
+                <pre
+                  class="m-0 pb-3 font-mono text-xs [overflow-wrap:anywhere] whitespace-pre-wrap text-muted-foreground"
+                  data-testid="licence-text"
+                  >{{
+                    component.text || 'This package ships no licence text.'
+                  }}</pre>
+              }
+            </li>
+          }
+        </ul>
+      }
     } @empty {
       <p class="m-0 py-3 text-sm text-muted-foreground">No components match</p>
     }

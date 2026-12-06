@@ -218,6 +218,10 @@ export default defineConfig({
               label: 'Security invariants',
               link: '/reference/security-invariants/',
             },
+            {
+              label: 'Third-party licences',
+              link: '/reference/third-party-licences/',
+            },
           ],
         },
       ],
