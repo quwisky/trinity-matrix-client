@@ -4,6 +4,7 @@
   "projectType": "library",
   "sourceRoot": "scripts",
   "tags": ["type:tool", "scope:shared"],
+  "implicitDependencies": ["trinity-web-container"],
   "targets": {
     "test": {
       "//": "These cross-cutting guards inspect the entire source tree and, for repository-media-policy, the Git index itself. Nx cannot model that index as an input, so caching this target could replay a pass after a forbidden tracked file is added.",

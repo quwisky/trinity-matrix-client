@@ -13,17 +13,24 @@ describe('About licences contract', () => {
   });
 
   it('gives every Settings section a web container route and a smoke check', () => {
-    const paths = [
-      ...read('libs/feature/settings/src/lib/settings-sections.ts').matchAll(
-        /^\s+path: '([a-z-]+)',$/gm,
-      ),
-    ].map(([, path]) => `/settings/${path}`);
-    expect(paths.length).toBeGreaterThan(10);
+    const sections = read('libs/feature/settings/src/lib/settings-sections.ts');
+    const paths = [...sections.matchAll(/^\s+path: '([^']+)',$/gm)].map(
+      ([, path]) => `/settings/${path}`,
+    );
+    // A path the pattern cannot read fails here instead of going unchecked.
+    expect(paths).toHaveLength(sections.match(/^\s+path: /gm).length);
     const rewrites = read('container/sws.toml');
     const smoke = read('container/smoke.mjs');
     expect(
       paths.filter((path) => !rewrites.includes(`source = "${path}"`)),
     ).toEqual([]);
     expect(paths.filter((path) => !smoke.includes(`'${path}'`))).toEqual([]);
+  });
+
+  it('runs these checks for a change to the web container alone', () => {
+    // `nx affected` reaches scripts:test through the project graph, not through its inputs.
+    expect(
+      JSON.parse(read('scripts/project.json')).implicitDependencies,
+    ).toContain(JSON.parse(read('container/project.json')).name);
   });
 });
