@@ -47,14 +47,13 @@ obtain a quiet run. Warnings outside the boundaries below remain unclassified.
 These classifications permit only the named upstream or generated boundary. They
 are not evidence of a current native compilation run.
 
-| Boundary                                      | Classified output                                                                                                         | Recheck when                                                                    |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| Generated `capacitor-cordova-android-plugins` | One `flatDir` metadata warning from the ignored repository Capacitor generates for local AAR/JAR plugins.                 | Capacitor generation or plugin dependencies change, or another warning appears. |
-| `@capacitor/android` 8.5.0                    | Javac's paired unchecked/unsafe-operation notes while compiling Capacitor core.                                           | The package changes or the diagnostic names application source.                 |
-| `@capacitor/push-notifications` 8.1.2         | Paired deprecated-API notes naming `PushNotificationsPlugin.java`.                                                        | The package or named source changes.                                            |
-| `@capacitor/filesystem` 8.1.2                 | Kotlin diagnostics for legacy `downloadFile` and its nullable-string mismatch.                                            | The package or method changes.                                                  |
-| `@capacitor/camera` 8.2.2                     | The always-false condition in `IonCameraFlow.kt` and unchecked-operation notes in `CameraBottomSheetDialogFragment.java`. | The package or named source changes.                                            |
-| Shared local Kotlin compiler service          | `Detected multiple Kotlin daemon sessions` when other worktrees use another Kotlin version.                               | The message accompanies a daemon failure or repository diagnostic.              |
+| Boundary                              | Classified output                                                                                                         | Recheck when                                                       |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `@capacitor/android` 8.5.0            | Javac's paired unchecked/unsafe-operation notes while compiling Capacitor core.                                           | The package changes or the diagnostic names application source.    |
+| `@capacitor/push-notifications` 8.1.2 | Paired deprecated-API notes naming `PushNotificationsPlugin.java`.                                                        | The package or named source changes.                               |
+| `@capacitor/filesystem` 8.1.2         | Kotlin diagnostics for legacy `downloadFile` and its nullable-string mismatch.                                            | The package or method changes.                                     |
+| `@capacitor/camera` 8.2.2             | The always-false condition in `IonCameraFlow.kt` and unchecked-operation notes in `CameraBottomSheetDialogFragment.java`. | The package or named source changes.                               |
+| Shared local Kotlin compiler service  | `Detected multiple Kotlin daemon sessions` when other worktrees use another Kotlin version.                               | The message accompanies a daemon failure or repository diagnostic. |
 
 Any warning naming `android/app`, an unknown stripping library, or a compiler,
 repository, or deprecation message outside this table is unclassified. Keep the

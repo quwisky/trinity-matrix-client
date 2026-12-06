@@ -11,13 +11,13 @@ let package = Package(
         .library(name: "TrinityCapacitorAuthSession", targets: ["AuthSessionPlugin"])
     ],
     dependencies: [
-        .package(url: "https://github.com/ionic-team/capacitor-swift-pm.git", from: "8.5.3")
+        .package(name: "capacitor-ios", path: "../../../node_modules/@capacitor/ios")
     ],
     targets: [
         .target(
             name: "AuthSessionPlugin",
             dependencies: [
-                .product(name: "Capacitor", package: "capacitor-swift-pm")
+                .product(name: "Capacitor", package: "capacitor-ios")
             ],
             path: "ios/Sources/AuthSessionPlugin"
         )

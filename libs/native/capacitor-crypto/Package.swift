@@ -16,7 +16,7 @@ import PackageDescription
 let nativeCrypto = !["0", "false"].contains(ProcessInfo.processInfo.environment["TRINITY_NATIVE_CRYPTO"] ?? "")
 
 var dependencies: [Package.Dependency] = [
-    .package(url: "https://github.com/ionic-team/capacitor-swift-pm.git", from: "8.5.3"),
+    .package(name: "capacitor-ios", path: "../../../node_modules/@capacitor/ios"),
     .package(path: "ios/TrinityCryptoCore"),
 ]
 var hostDependencies: [Target.Dependency] = [
@@ -43,7 +43,7 @@ let package = Package(
         .target(
             name: "TrinityCryptoPlugin",
             dependencies: [
-                .product(name: "Capacitor", package: "capacitor-swift-pm"),
+                .product(name: "Capacitor", package: "capacitor-ios"),
                 .product(name: "TrinityCryptoCore", package: "TrinityCryptoCore"),
                 "TrinityCryptoHost",
             ],

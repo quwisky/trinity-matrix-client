@@ -37,7 +37,7 @@ The release target creates an AAB but remains unsigned unless external signing i
 A release for distribution ships 64-bit ARM (`arm64-v8a`) only: Android phones of the last
 years. 32-bit ARM (`armeabi-v7a`) and `x86` are not built, so a phone that runs only 32-bit apps
 cannot install Trinity. Development builds (debug and the mobile E2E builds) add `x86_64` for
-the emulator. The minimum Android version stays 7.0 (API 24), but few 64-bit-only devices run
+the emulator. The minimum Android version is 8.0 (API 26), which Capacitor 9 requires, and few 64-bit-only devices run
 anything that old.
 
 One build setting, `-PtrinityAndroidAbis` or `TRINITY_ANDROID_ABIS` (comma-separated), sets the
