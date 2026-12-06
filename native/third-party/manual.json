@@ -1,0 +1,210 @@
+[
+  {
+    "name": "androidx.activity:activity",
+    "group": "android",
+    "license": "Apache-2.0",
+    "source": "https://android.googlesource.com/platform/frameworks/support"
+  },
+  {
+    "name": "androidx.appcompat:appcompat",
+    "group": "android",
+    "license": "Apache-2.0",
+    "source": "https://android.googlesource.com/platform/frameworks/support"
+  },
+  {
+    "name": "androidx.biometric:biometric",
+    "group": "android",
+    "license": "Apache-2.0",
+    "source": "https://android.googlesource.com/platform/frameworks/support"
+  },
+  {
+    "name": "androidx.browser:browser",
+    "group": "android",
+    "license": "Apache-2.0",
+    "source": "https://android.googlesource.com/platform/frameworks/support"
+  },
+  {
+    "name": "androidx.constraintlayout:constraintlayout",
+    "group": "android",
+    "license": "Apache-2.0",
+    "source": "https://android.googlesource.com/platform/frameworks/support"
+  },
+  {
+    "name": "androidx.coordinatorlayout:coordinatorlayout",
+    "group": "android",
+    "license": "Apache-2.0",
+    "source": "https://android.googlesource.com/platform/frameworks/support"
+  },
+  {
+    "name": "androidx.core:core",
+    "group": "android",
+    "license": "Apache-2.0",
+    "source": "https://android.googlesource.com/platform/frameworks/support"
+  },
+  {
+    "name": "androidx.core:core-ktx",
+    "group": "android",
+    "license": "Apache-2.0",
+    "source": "https://android.googlesource.com/platform/frameworks/support"
+  },
+  {
+    "name": "androidx.core:core-splashscreen",
+    "group": "android",
+    "license": "Apache-2.0",
+    "source": "https://android.googlesource.com/platform/frameworks/support"
+  },
+  {
+    "name": "androidx.exifinterface:exifinterface",
+    "group": "android",
+    "license": "Apache-2.0",
+    "source": "https://android.googlesource.com/platform/frameworks/support"
+  },
+  {
+    "name": "androidx.fragment:fragment",
+    "group": "android",
+    "license": "Apache-2.0",
+    "source": "https://android.googlesource.com/platform/frameworks/support"
+  },
+  {
+    "name": "androidx.navigation:navigation-fragment",
+    "group": "android",
+    "license": "Apache-2.0",
+    "source": "https://android.googlesource.com/platform/frameworks/support"
+  },
+  {
+    "name": "androidx.navigation:navigation-ui",
+    "group": "android",
+    "license": "Apache-2.0",
+    "source": "https://android.googlesource.com/platform/frameworks/support"
+  },
+  {
+    "name": "androidx.webkit:webkit",
+    "group": "android",
+    "license": "Apache-2.0",
+    "source": "https://android.googlesource.com/platform/frameworks/support"
+  },
+  {
+    "name": "com.capacitorjs:core",
+    "group": "android",
+    "license": "MIT",
+    "source": "https://github.com/ionic-team/capacitor",
+    "copyright": "Copyright (c) 2017-present Drifty Co."
+  },
+  {
+    "name": "com.google.android.gms:play-services-location",
+    "group": "android",
+    "license": "LicenseRef-Android-SDK",
+    "source": "https://developers.google.com/android/guides/setup"
+  },
+  {
+    "name": "com.google.android.material:material",
+    "group": "android",
+    "license": "Apache-2.0",
+    "source": "https://github.com/material-components/material-components-android"
+  },
+  {
+    "name": "com.google.code.gson:gson",
+    "group": "android",
+    "license": "Apache-2.0",
+    "source": "https://github.com/google/gson"
+  },
+  {
+    "name": "com.google.firebase:firebase-messaging",
+    "group": "android",
+    "license": "Apache-2.0",
+    "source": "https://github.com/firebase/firebase-android-sdk"
+  },
+  {
+    "name": "io.ionic.libs:ioncamera-android",
+    "group": "android",
+    "license": "MIT",
+    "source": "https://github.com/ionic-team/ion-android-camera",
+    "copyright": "Copyright (c) 2026 Ionic"
+  },
+  {
+    "name": "io.ionic.libs:ionfilesystem-android",
+    "group": "android",
+    "license": "MIT",
+    "source": "https://github.com/ionic-team/ion-android-filesystem",
+    "copyright": "Copyright (c) 2025 Ionic"
+  },
+  {
+    "name": "io.ionic.libs:iongeolocation-android",
+    "group": "android",
+    "license": "MIT",
+    "source": "https://github.com/ionic-team/ion-android-geolocation",
+    "copyright": "Copyright (c) 2025 Ionic"
+  },
+  {
+    "name": "me.leolin:ShortcutBadger",
+    "group": "android",
+    "license": "Apache-2.0",
+    "source": "https://github.com/leolin310148/ShortcutBadger"
+  },
+  {
+    "name": "org.apache.cordova:framework",
+    "group": "android",
+    "license": "Apache-2.0",
+    "source": "https://github.com/apache/cordova-android"
+  },
+  {
+    "name": "org.jetbrains.kotlinx:kotlinx-coroutines-core",
+    "group": "android",
+    "license": "Apache-2.0",
+    "source": "https://github.com/Kotlin/kotlinx.coroutines"
+  },
+  {
+    "name": "org.jetbrains.kotlinx:kotlinx-coroutines-play-services",
+    "group": "android",
+    "license": "Apache-2.0",
+    "source": "https://github.com/Kotlin/kotlinx.coroutines"
+  },
+  {
+    "name": "capacitor-swift-pm",
+    "group": "ios",
+    "license": "MIT",
+    "source": "https://github.com/ionic-team/capacitor-swift-pm",
+    "copyright": "Copyright (c) 2022-present Drifty Co."
+  },
+  {
+    "name": "firebase-ios-sdk",
+    "group": "ios",
+    "license": "Apache-2.0",
+    "source": "https://github.com/firebase/firebase-ios-sdk"
+  },
+  {
+    "name": "ion-ios-camera",
+    "group": "ios",
+    "license": "MIT",
+    "source": "https://github.com/ionic-team/ion-ios-camera",
+    "copyright": "Copyright (c) 2026 Ionic"
+  },
+  {
+    "name": "ion-ios-filesystem",
+    "group": "ios",
+    "license": "MIT",
+    "source": "https://github.com/ionic-team/ion-ios-filesystem",
+    "copyright": "Copyright (c) 2025 Ionic"
+  },
+  {
+    "name": "ion-ios-geolocation",
+    "group": "ios",
+    "license": "MIT",
+    "source": "https://github.com/ionic-team/ion-ios-geolocation",
+    "copyright": "Copyright (c) 2025 Ionic"
+  },
+  {
+    "name": "Chromium",
+    "group": "desktop",
+    "license": "BSD-3-Clause",
+    "source": "https://source.chromium.org/chromium/chromium/src/+/main:LICENSE",
+    "copyright": "Copyright 2015 The Chromium Authors"
+  },
+  {
+    "name": "Electron",
+    "group": "desktop",
+    "license": "MIT",
+    "source": "https://github.com/electron/electron",
+    "copyright": "Copyright (c) Electron contributors\nCopyright (c) 2013-2020 GitHub Inc."
+  }
+]

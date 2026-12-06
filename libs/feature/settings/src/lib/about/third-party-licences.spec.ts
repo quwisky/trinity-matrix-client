@@ -33,6 +33,46 @@ function answer(body: string, status = 200): void {
   );
 }
 
+/** Answers each bundled file by its path; a missing one is a 404, a number is that status. */
+function serve(files: Record<string, string | number>): void {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: URL) => {
+      const path = url.pathname.replace(/^\//, '');
+      const file = files[path];
+      if (typeof file === 'number') return new Response('', { status: file });
+      return file === undefined
+        ? new Response('Not found', { status: 404 })
+        : new Response(file);
+    }),
+  );
+}
+
+const ANGULAR = '3rdpartylicenses.txt';
+const NATIVE = 'assets/licences/native.json';
+const PACKAGES = 'assets/licences/packages.json';
+const NATIVE_FILE = JSON.stringify({
+  texts: { aaa: 'MIT text', bbb: 'Apache text' },
+  components: [
+    {
+      name: 'serde',
+      version: '1.0.229',
+      license: 'MIT OR Apache-2.0',
+      group: 'crypto',
+      source: 'https://github.com/serde-rs/serde',
+      texts: ['bbb', 'aaa'],
+    },
+    { name: 'lost', license: 'MIT', group: 'crypto', texts: ['zzz'] },
+    { name: 'odd', license: 'MIT', group: 'windows', texts: ['aaa'] },
+    {
+      name: 'Chromium',
+      license: 'BSD-3-Clause',
+      group: 'desktop',
+      texts: ['aaa'],
+    },
+  ],
+});
+
 describe('parseAngularLicences', () => {
   it('reads each block into an app component', () => {
     const components = parseAngularLicences(FILE);
@@ -102,6 +142,72 @@ describe('ThirdPartyLicencesService', () => {
     expect(await service.load()).toEqual({ kind: 'failed' });
 
     answer('oops', 500);
+    expect(await service.load()).toEqual({ kind: 'failed' });
+  });
+
+  it('joins the texts of a native component and drops one it cannot read', async () => {
+    serve({ [ANGULAR]: FILE, [NATIVE]: NATIVE_FILE });
+
+    const result = await service.load();
+
+    if (result.kind !== 'loaded') throw new Error(result.kind);
+    expect(result.appIncluded).toBe(true);
+    expect(result.components.map((c) => `${c.group}/${c.name}`)).toEqual([
+      'app/rxjs',
+      'app/tslib',
+      'app/@matrix-org/matrix-sdk-crypto-wasm',
+      'crypto/serde',
+      'desktop/Chromium',
+    ]);
+    expect(result.components[3]).toEqual({
+      name: 'serde',
+      version: '1.0.229',
+      license: 'MIT OR Apache-2.0',
+      group: 'crypto',
+      source: 'https://github.com/serde-rs/serde',
+      text: `Apache text\n\n${'-'.repeat(40)}\n\nMIT text`,
+    });
+  });
+
+  it('gives an app component its version and source link', async () => {
+    serve({
+      [ANGULAR]: FILE,
+      [PACKAGES]: JSON.stringify({
+        rxjs: { version: '7.8.2', source: 'https://github.com/ReactiveX/rxjs' },
+        tslib: { version: 2, source: 'javascript:alert(1)' },
+      }),
+    });
+
+    const result = await service.load();
+
+    if (result.kind !== 'loaded') throw new Error(result.kind);
+    expect(result.components[0]).toMatchObject({
+      name: 'rxjs',
+      version: '7.8.2',
+      source: 'https://github.com/ReactiveX/rxjs',
+    });
+    expect(result.components[1].version).toBeUndefined();
+    expect(result.components[1].source).toBeUndefined();
+  });
+
+  it('keeps the list when the versions file is missing or broken', async () => {
+    serve({ [ANGULAR]: FILE, [PACKAGES]: '<!doctype html>' });
+    expect((await service.load()).kind).toBe('loaded');
+
+    serve({ [ANGULAR]: FILE, [PACKAGES]: 500 });
+    expect((await service.load()).kind).toBe('loaded');
+  });
+
+  it('says the app packages are not included when only the native data is', async () => {
+    serve({ [NATIVE]: NATIVE_FILE });
+
+    const result = await service.load();
+
+    expect(result).toMatchObject({ kind: 'loaded', appIncluded: false });
+  });
+
+  it('fails when the native data cannot be fetched', async () => {
+    serve({ [ANGULAR]: FILE, [NATIVE]: 503 });
     expect(await service.load()).toEqual({ kind: 'failed' });
   });
 
