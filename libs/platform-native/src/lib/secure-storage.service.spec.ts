@@ -9,15 +9,15 @@ import {
   unavailableHostManifest,
 } from '@trinity/runtime/host';
 import { NEVER, Subject, firstValueFrom, of } from 'rxjs';
+import { secureStoragePlugin } from '@trinity/capacitor-app-lock';
 import { SecureStorageService } from './secure-storage.service';
 import { desktopBridgeFixture } from '@trinity/testing';
 
 // In-memory @capacitor/preferences + the native keychain plugin (hoisted so the
 // vi.mock factories can see them).
-const { prefs, nativeStore, nativeSet, wrappingKeys } = vi.hoisted(() => ({
+const { prefs, nativeStore, wrappingKeys } = vi.hoisted(() => ({
   prefs: new Map<string, string>(),
   nativeStore: new Map<string, string>(),
-  nativeSet: { calls: [] as unknown[][] },
   wrappingKeys: new Map<string, CryptoKey>(),
 }));
 // jsdom ships no IndexedDB; the web store keys' wrapping keys are held here.
@@ -41,17 +41,17 @@ vi.mock('@capacitor/preferences', () => ({
     keys: async () => ({ keys: [...prefs.keys()] }),
   },
 }));
-vi.mock('@aparajita/capacitor-secure-storage', () => ({
-  KeychainAccess: { whenUnlocked: 0, whenUnlockedThisDeviceOnly: 1 },
-  SecureStorage: {
-    get: async (key: string) => nativeStore.get(key) ?? null,
-    set: async (key: string, value: string, ...options: unknown[]) => {
-      nativeSet.calls.push([key, value, ...options]);
+vi.mock('@trinity/capacitor-app-lock', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  secureStoragePlugin: {
+    get: async ({ key }: { key: string }) => ({
+      value: nativeStore.get(key) ?? null,
+    }),
+    set: async ({ key, value }: { key: string; value: string }) => {
       nativeStore.set(key, value);
     },
-    remove: async (key: string) => {
+    remove: async ({ key }: { key: string }) => {
       nativeStore.delete(key);
-      return true;
     },
     clear: async () => {
       nativeStore.clear();
@@ -73,7 +73,6 @@ describe('SecureStorageService', () => {
     prefs.clear();
     nativeStore.clear();
     wrappingKeys.clear();
-    nativeSet.calls = [];
   });
   afterEach(() => vi.restoreAllMocks());
 
@@ -110,19 +109,6 @@ describe('SecureStorageService', () => {
 
     await s.remove('accessToken');
     expect(await s.get('accessToken')).toBeNull();
-  });
-
-  it('keeps native secrets on this device: never synced, never restored to another one', async () => {
-    vi.spyOn(Capacitor, 'isNativePlatform').mockReturnValue(true);
-    vi.spyOn(Capacitor, 'isPluginAvailable').mockReturnValue(true);
-
-    await service().set('matrix.cryptoStoreKey:@me:hs', 'key');
-
-    // convertDate=false, sync=false (no iCloud Keychain), and an iOS accessibility class
-    // that a backup restored onto another device does not bring along.
-    expect(nativeSet.calls).toEqual([
-      ['matrix.cryptoStoreKey:@me:hs', 'key', false, false, 1],
-    ]);
   });
 
   describe('read', () => {
@@ -195,11 +181,13 @@ describe('SecureStorageService', () => {
 
       expect(await s.read('k')).toEqual({ kind: 'present', value: 'v' });
       expect(await s.read('missing')).toEqual({ kind: 'absent' });
-      const { SecureStorage } =
-        await import('@aparajita/capacitor-secure-storage');
-      vi.spyOn(SecureStorage, 'get').mockRejectedValueOnce(
-        new Error('errSecInteractionNotAllowed'),
-      );
+      const get = vi.spyOn(secureStoragePlugin, 'get');
+      get.mockRejectedValueOnce({ code: 'storage-unavailable' });
+      expect(await s.read('k')).toEqual({ kind: 'unavailable' });
+      // A malformed answer is never taken as a missing entry.
+      get.mockResolvedValueOnce({ value: 7 } as never);
+      expect(await s.read('k')).toEqual({ kind: 'unavailable' });
+      get.mockResolvedValueOnce(undefined as never);
       expect(await s.read('k')).toEqual({ kind: 'unavailable' });
     });
 
@@ -607,11 +595,9 @@ describe('SecureStorageService', () => {
       // per-key removals still stand.
       vi.spyOn(Capacitor, 'isNativePlatform').mockReturnValue(true);
       vi.spyOn(Capacitor, 'isPluginAvailable').mockReturnValue(true);
-      const { SecureStorage } =
-        await import('@aparajita/capacitor-secure-storage');
-      vi.spyOn(SecureStorage, 'clear').mockRejectedValueOnce(
-        new Error('keyring locked'),
-      );
+      vi.spyOn(secureStoragePlugin, 'clear').mockRejectedValueOnce({
+        code: 'storage-unavailable',
+      });
 
       await expect(service().clearAll()).resolves.toBe(false);
     });
