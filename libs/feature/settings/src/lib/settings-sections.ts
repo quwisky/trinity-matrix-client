@@ -1,6 +1,7 @@
 import type { BugReportConfig } from '@trinity/platform-native';
 import type { Type } from '@angular/core';
 import type { TrnIconName } from '@trinity/components/foundations';
+import { AboutSectionComponent } from './about/about-section.component';
 import { AccountSectionComponent } from './account/account-section.component';
 import { AdvancedSettingsComponent } from './advanced/advanced-settings.component';
 import { AppearanceSettingsComponent } from './appearance/appearance-settings.component';
@@ -168,6 +169,17 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDefinition[] = [
     group: 'App',
     component: ShortcutsSectionComponent,
     parts: [],
+  },
+  {
+    path: 'about',
+    label: 'About',
+    icon: 'info',
+    group: 'App',
+    component: AboutSectionComponent,
+    parts: [
+      { id: 'trinity', label: 'Trinity' },
+      { id: 'third-party-licences', label: 'Third-party licences' },
+    ],
   },
   {
     path: 'experimental',

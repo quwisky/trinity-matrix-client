@@ -7,7 +7,7 @@ import {
 describe('matchingSettingsSections', () => {
   it('returns one section result per section for an empty query', () => {
     const results = matchingSettingsSections('  ');
-    expect(results).toHaveLength(14);
+    expect(results).toHaveLength(15);
     expect(results.every((result) => result.part === undefined)).toBe(true);
   });
 

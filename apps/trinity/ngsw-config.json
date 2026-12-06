@@ -34,6 +34,14 @@
       }
     },
     {
+      "name": "licences",
+      "installMode": "lazy",
+      "updateMode": "lazy",
+      "resources": {
+        "files": ["/LICENSE"]
+      }
+    },
+    {
       "name": "heif-decoder",
       "installMode": "lazy",
       "updateMode": "lazy",
@@ -51,6 +59,18 @@
           "!/assets/heif/**",
           "/*.(svg|cur|jpg|jpeg|png|apng|webp|avif|gif|otf|ttf|woff|woff2|wasm)"
         ]
+      }
+    }
+  ],
+  "dataGroups": [
+    {
+      "name": "third-party-licences",
+      "urls": ["/3rdpartylicenses.txt"],
+      "cacheConfig": {
+        "maxSize": 1,
+        "maxAge": "90d",
+        "timeout": "5s",
+        "strategy": "freshness"
       }
     }
   ]
