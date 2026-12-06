@@ -5,8 +5,11 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const DRIVERS = {
-  uiautomator2: { version: '8.7.0', packageName: 'appium-uiautomator2-driver' },
-  xcuitest: { version: '12.14.0', packageName: 'appium-xcuitest-driver' },
+  uiautomator2: {
+    version: '10.4.3',
+    packageName: 'appium-uiautomator2-driver',
+  },
+  xcuitest: { version: '13.8.5', packageName: 'appium-xcuitest-driver' },
 };
 const workspaceRoot = join(import.meta.dirname, '..');
 const appiumHome = join(workspaceRoot, '.appium');
