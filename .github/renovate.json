@@ -239,6 +239,29 @@
       "matchUpdateTypes": ["patch"],
       "automerge": false,
       "additionalBranchPrefix": "runtime-"
+    },
+    {
+      "description": [
+        "Appium and its drivers update together: each driver major supports one Appium major. The drivers are pinned in scripts/setup-appium.mjs, and CI restores old drivers from its .appium cache, so a split update passes CI and breaks a fresh install."
+      ],
+      "groupName": "appium",
+      "matchPackageNames": [
+        "appium",
+        "appium-uiautomator2-driver",
+        "appium-xcuitest-driver"
+      ]
+    }
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "The Appium drivers are pinned in scripts/setup-appium.mjs, which installs them into the repo-local APPIUM_HOME rather than node_modules, so no package manager sees them.",
+      "managerFilePatterns": ["/^scripts/setup-appium\\.mjs$/"],
+      "matchStrings": [
+        "version: '(?<currentValue>[^']+)',\\s*packageName: '(?<depName>[^']+)'"
+      ],
+      "datasourceTemplate": "npm",
+      "versioningTemplate": "npm"
     }
   ]
 }
