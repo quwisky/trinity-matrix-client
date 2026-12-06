@@ -229,21 +229,19 @@ export async function storeStubPushAccount(
  * device's to-device messages. Run in the WebView context.
  */
 export async function passwordAccountToken(userId: string): Promise<string> {
-  const token = await browser.execute(
-    async (key: string): Promise<unknown> =>
+  const { value: token } = await browser.execute(
+    (key: string): Promise<{ value: unknown }> =>
       (
-        await (
-          window as typeof window & {
-            Capacitor: {
-              Plugins: {
-                TrinitySecureStorage: {
-                  get(options: { key: string }): Promise<{ value: unknown }>;
-                };
+        window as typeof window & {
+          Capacitor: {
+            Plugins: {
+              TrinitySecureStorage: {
+                get(options: { key: string }): Promise<{ value: unknown }>;
               };
             };
-          }
-        ).Capacitor.Plugins.TrinitySecureStorage.get({ key })
-      ).value,
+          };
+        }
+      ).Capacitor.Plugins.TrinitySecureStorage.get({ key }),
     `matrix.accessToken:${userId}`,
   );
   if (typeof token !== 'string' || !token)
