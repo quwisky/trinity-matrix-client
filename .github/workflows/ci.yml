@@ -68,8 +68,9 @@ jobs:
           fi
           echo "run=$run" >> "$GITHUB_OUTPUT"
       # Whether a pull request touches what `mobile-mas-e2e` checks: everything the `mas` step
-      # covers, the native side of the path only this job drives, and a version bump of the
-      # Capacitor packages or secure storage plugin under it. Pushes answer false, as for `mas`.
+      # covers, the native side of the path only this job drives (Trinity's own secure storage
+      # plugin among it), and a version bump of the Capacitor packages under it. Pushes answer
+      # false, as for `mas`.
       - id: android-mas
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
@@ -78,10 +79,10 @@ jobs:
           run=$MAS
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             : "${BASE:?pull request has no base sha}"
-            paths='^(libs/platform-native/src/lib/native-token-bridge\.service\.ts$|libs/native/capacitor-push/|libs/native/capacitor-crypto/android/|libs/application/runtime/src/lib/composition/trinity-host-navigation\.adapter\.ts$|capacitor\.config\.ts$|android/app/|android/variables\.gradle$|e2e/mobile/specs/mas-native-tokens\.e2e\.mts$|e2e/mobile/support/(mas|session|app|android-shell)\.mts$|e2e/mobile/run\.mts$)'
+            paths='^(libs/platform-native/src/lib/native-token-bridge\.service\.ts$|libs/native/capacitor-push/|libs/native/capacitor-crypto/android/|libs/native/capacitor-app-lock/android/|libs/application/runtime/src/lib/composition/trinity-host-navigation\.adapter\.ts$|capacitor\.config\.ts$|android/app/|android/variables\.gradle$|e2e/mobile/specs/mas-native-tokens\.e2e\.mts$|e2e/mobile/support/(mas|session|app|android-shell)\.mts$|e2e/mobile/run\.mts$)'
             changed=$(git -c core.quotePath=false diff --no-renames --name-only "$BASE...HEAD")
             manifests=$(git diff --no-renames -U0 "$BASE...HEAD" -- package.json pnpm-lock.yaml pnpm-workspace.yaml)
-            if grep -qE "$paths" <<< "$changed" || grep -qE '^[+-].*(@capacitor/|@aparajita/capacitor-secure-storage)' <<< "$manifests"; then
+            if grep -qE "$paths" <<< "$changed" || grep -qE '^[+-].*@capacitor/' <<< "$manifests"; then
               run=true
             fi
           fi

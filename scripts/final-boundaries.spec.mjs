@@ -62,7 +62,7 @@ describe('final architecture boundaries', () => {
     );
     expect(
       importing(
-        /^(?:@capacitor\/|@aparajita\/capacitor-|@capawesome\/capacitor-)/,
+        /^(?:@capacitor\/|@capgo\/capacitor-|@capawesome\/capacitor-)/,
         outsidePlatform,
       ),
     ).toEqual([]);

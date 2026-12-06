@@ -131,7 +131,6 @@ function validInput() {
       "Capacitor.getPlatform() === 'android'",
     ].join('\n'),
     androidPlugins: [
-      ':aparajita-capacitor-secure-storage',
       ':capgo-capacitor-native-biometric',
       ':capacitor-app',
       ':capacitor-browser',
@@ -146,7 +145,6 @@ function validInput() {
       ':trinity-capacitor-push',
     ].join('\n'),
     iosPlugins: [
-      'AparajitaCapacitorSecureStorage',
       'CapgoCapacitorNativeBiometric',
       'CapacitorApp',
       'CapacitorBrowser',

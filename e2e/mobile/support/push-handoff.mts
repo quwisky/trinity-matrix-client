@@ -230,22 +230,20 @@ export async function storeStubPushAccount(
  */
 export async function passwordAccountToken(userId: string): Promise<string> {
   const token = await browser.execute(
-    (key: string): Promise<unknown> =>
+    async (key: string): Promise<unknown> =>
       (
-        window as typeof window & {
-          Capacitor: {
-            Plugins: {
-              SecureStorage: {
-                get(
-                  key: string,
-                  convertDate: boolean,
-                  sync: boolean,
-                ): Promise<unknown>;
+        await (
+          window as typeof window & {
+            Capacitor: {
+              Plugins: {
+                TrinitySecureStorage: {
+                  get(options: { key: string }): Promise<{ value: unknown }>;
+                };
               };
             };
-          };
-        }
-      ).Capacitor.Plugins.SecureStorage.get(key, false, false),
+          }
+        ).Capacitor.Plugins.TrinitySecureStorage.get({ key })
+      ).value,
     `matrix.accessToken:${userId}`,
   );
   if (typeof token !== 'string' || !token)

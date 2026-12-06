@@ -16,8 +16,6 @@ import {
 
 /** The app registers this on Android, and MAS redirects to it with the code. */
 const REDIRECT_URI = 'dev.trinityproject.trinity:/sso-callback';
-/** The default key prefix of @aparajita/capacitor-secure-storage. */
-const SECURE_KEY_PREFIX = 'capacitor-storage_';
 export const REGISTRY_KEY = 'matrix.accounts';
 const refreshTokenKey = (userId: string): string =>
   `matrix.refreshToken:${userId}`;
@@ -76,14 +74,9 @@ interface AppWindow {
         get(options: { key: string }): Promise<{ value: string | null }>;
         set(options: { key: string; value: string }): Promise<void>;
       };
-      SecureStorage: {
-        get(key: string, convertDate: boolean, sync: boolean): Promise<unknown>;
-        set(
-          key: string,
-          value: string,
-          convertDate: boolean,
-          sync: boolean,
-        ): Promise<void>;
+      TrinitySecureStorage: {
+        get(options: { key: string }): Promise<{ value: string | null }>;
+        set(options: { key: string; value: string }): Promise<void>;
       };
     };
   };
@@ -179,9 +172,9 @@ export const accessTokenDigest = (accessToken: string): string =>
 /** Whether the JS secure store holds a refresh token. Run in the WebView context. */
 export function jsStoreHasRefreshToken(userId: string): Promise<boolean> {
   return browser.execute(async (key: string): Promise<boolean> => {
-    const { SecureStorage } = (window as unknown as AppWindow).Capacitor
+    const { TrinitySecureStorage } = (window as unknown as AppWindow).Capacitor
       .Plugins;
-    return (await SecureStorage.get(key, false, false)) !== null;
+    return (await TrinitySecureStorage.get({ key })).value !== null;
   }, refreshTokenKey(userId));
 }
 
@@ -195,13 +188,13 @@ export async function overwriteJsAccessToken(userId: string): Promise<void> {
     shell('run-as', [
       APP_PACKAGE,
       'cat',
-      'shared_prefs/WSSecureStorageSharedPreferences.xml',
+      'shared_prefs/trinity_secure_storage.xml',
     ]);
   const before = await onDisk();
   await browser.execute(async (key: string): Promise<void> => {
-    const { SecureStorage } = (window as unknown as AppWindow).Capacitor
+    const { TrinitySecureStorage } = (window as unknown as AppWindow).Capacitor
       .Plugins;
-    await SecureStorage.set(key, 'junk-access-token', false, false);
+    await TrinitySecureStorage.set({ key, value: 'junk-access-token' });
   }, `matrix.accessToken:${userId}`);
   await browser.waitUntil(async () => (await onDisk()) !== before, {
     timeout: 10_000,
@@ -725,10 +718,11 @@ export async function seedAccountFromOlderBuild(
       key: string,
       value: string,
     ): Promise<void> => {
-      const { Preferences, SecureStorage } = (window as unknown as AppWindow)
-        .Capacitor.Plugins;
+      const { Preferences, TrinitySecureStorage } = (
+        window as unknown as AppWindow
+      ).Capacitor.Plugins;
       for (const [name, secret] of Object.entries(entries)) {
-        await SecureStorage.set(name, secret, false, false);
+        await TrinitySecureStorage.set({ key: name, value: secret });
       }
       await Preferences.set({ key, value });
     },
@@ -741,10 +735,10 @@ export async function seedAccountFromOlderBuild(
       const onDisk = await shell('run-as', [
         APP_PACKAGE,
         'cat',
-        'shared_prefs/WSSecureStorageSharedPreferences.xml',
+        'shared_prefs/trinity_secure_storage.xml',
       ]);
       return Object.keys(secrets).every((name) =>
-        onDisk.includes(`${SECURE_KEY_PREFIX}${name}`),
+        onDisk.includes(`name="${name}"`),
       );
     },
     {

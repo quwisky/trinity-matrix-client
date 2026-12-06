@@ -58,7 +58,6 @@ const CAPACITOR_LOGGING_OFF = [
 ];
 
 const androidPluginMarkers = [
-  ':aparajita-capacitor-secure-storage',
   ':capgo-capacitor-native-biometric',
   ':capacitor-app',
   ':capacitor-browser',
@@ -74,7 +73,6 @@ const androidPluginMarkers = [
 ];
 
 const iosPluginMarkers = [
-  'AparajitaCapacitorSecureStorage',
   'CapgoCapacitorNativeBiometric',
   'CapacitorApp',
   'CapacitorBrowser',

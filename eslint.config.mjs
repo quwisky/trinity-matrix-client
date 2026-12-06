@@ -23,7 +23,7 @@ const SDK_IMPORT_MESSAGE =
 
 const PLATFORM_VENDOR_IMPORTS = [
   '@capacitor/*',
-  '@aparajita/capacitor-*',
+  '@capgo/capacitor-*',
   '@capawesome/capacitor-*',
 ];
 
