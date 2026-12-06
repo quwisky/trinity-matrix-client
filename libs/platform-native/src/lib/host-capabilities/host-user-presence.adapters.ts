@@ -230,11 +230,10 @@ export class CapacitorUserPresenceAdapter implements HostUserPresenceOperation {
           fallbackTitle: 'Use passcode',
           title: 'Trinity',
           subtitle: request.reason,
-          // The plugin's ceiling (default 1): the fifth failed biometric ends the prompt as a
-          // lockout, so App lock offers its PIN where Android would have offered the device's.
+          // The plugin's ceiling (default 1), so Android's own lockout moves the prompt to the
+          // device credential before the plugin ends it.
           maxAttempts: 5,
-          // Android: weak face unlock and the device credential too. Allowing the credential
-          // replaces the Cancel button, which BiometricPrompt cannot show beside it.
+          // Android: weak face unlock and the device credential too.
           allowedBiometryTypes: [
             BiometryType.FINGERPRINT,
             BiometryType.FACE_AUTHENTICATION,
