@@ -15,7 +15,7 @@ Most application and library projects use Vitest through Nx. The `scripts` proje
 ```bash
 pnpm nx test data-access-room-library
 pnpm nx test data-access-room-library -- room-library.service
-pnpm nx test data-access-room-library -- -t "restores the selected account"
+pnpm nx test data-access-room-library -- -t "resets the preference to Up to 5"
 ```
 
 Arguments after `--` are forwarded to Vitest for these targets. Inspect an unfamiliar project before assuming it uses the same runner or supports the same flags.

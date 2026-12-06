@@ -36,7 +36,8 @@ Keep a `*.stories.ts` file beside the public component it documents. The
 - the five `libs/components/*` categories: Foundations, Controls, Generic Content,
   Navigation/Layout and Overlay;
 - two explicitly retained Conversations presentation surfaces, `media-bubble` and
-  `message-toolbar`, under `libs/feature/rooms`.
+  `message-toolbar`, under `libs/feature/rooms`;
+- the Application Runtime's `system-status` surface, under `libs/application/runtime`.
 
 Vendored Helm code and stateful feature pages are excluded. A missing catalog entry does not
 permit a feature to bypass the public UI tier. Add the appropriate public wrapper and story,
@@ -74,7 +75,7 @@ The static build target is `components-storybook-host:build-storybook`. Its outp
 placing generated output under `libs/` makes source, style and project-discovery guards scan it.
 
 The component browser target builds the catalog and owns a temporary static server. It needs
-Playwright browsers, but no application server or disposable Synapse. Its
+Playwright browsers, but no application server or disposable homeserver. Its
 [Playwright configuration](../../../e2e/components/playwright.storybook.config.mts) runs desktop
 Chromium, a Pixel 5 Chromium profile for mobile specs, and desktop WebKit for explicitly named
 WebKit specs. Those are browser checks, not Android or iOS native execution.
@@ -103,7 +104,7 @@ compilation; a passing focused file proves only its assertions. Neither proves a
 Room flows or platform behavior outside the canvas.
 
 For actual application CSS, run `trinity-e2e-components:styling`. Application scrollbar checks
-use `trinity-e2e-components:scrollbars` and require the disposable Synapse resource. Follow
+use `trinity-e2e-components:scrollbars` and require the disposable homeserver resource. Follow
 [validation selection](../../../apps/docs-developers/src/content/docs/contributing/validate-a-change.md) and the
 [E2E task guide](../../../e2e/README.md) for filters, prerequisites, output and cleanup ownership.
 Keep screenshots/traces under ignored test output and use them as review evidence rather than

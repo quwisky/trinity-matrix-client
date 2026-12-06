@@ -12,20 +12,20 @@ Trinity is an Nx integrated monorepo. A directory is useful orientation, but the
 
 ## Main areas {#main-areas}
 
-| Path                            | Responsibility                                                          |
-| ------------------------------- | ----------------------------------------------------------------------- |
-| `apps/trinity/`                 | Angular composition root, routes, assets, and global styles             |
-| `libs/application/`             | Cross-capability orchestration such as startup and workspace navigation |
-| `libs/data-access/`             | Capability state, Matrix adapters, and commands                         |
-| `libs/feature/`                 | Product pages and feature composition                                   |
-| `libs/components/`              | Public, domain-neutral Trinity UI                                       |
-| `libs/spartan/`                 | Generated or vendor-facing UI implementation layer                      |
-| `libs/runtime/`                 | Reusable state, preference, and host kernels                            |
-| `libs/platform-native/`         | Browser, Capacitor, and Electron host adapters                          |
-| `libs/native/`                  | Local Capacitor plugins, linked as pnpm workspace packages              |
-| `electron/`, `android/`, `ios/` | Platform hosts and packaging projects                                   |
-| `e2e/`                          | Browser, protocol, desktop, and native journeys                         |
-| `scripts/`, `tools/`            | Repository automation and documentation tooling                         |
+| Path                            | Responsibility                                                                    |
+| ------------------------------- | --------------------------------------------------------------------------------- |
+| `apps/trinity/`                 | Angular composition root, routes, assets, and global styles                       |
+| `libs/application/`             | Cross-capability orchestration such as startup and workspace navigation           |
+| `libs/data-access/`             | Capability state, Matrix adapters, and commands                                   |
+| `libs/feature/`                 | Product pages and feature composition                                             |
+| `libs/components/`              | Public, domain-neutral Trinity UI                                                 |
+| `libs/spartan/`                 | Generated or vendor-facing UI implementation layer                                |
+| `libs/runtime/`                 | Reusable state, preference, and host kernels                                      |
+| `libs/platform-native/`         | Browser, Capacitor, and Electron host adapters                                    |
+| `libs/native/`                  | Local Capacitor plugins and the crypto backend, linked as pnpm workspace packages |
+| `electron/`, `android/`, `ios/` | Platform hosts and packaging projects                                             |
+| `e2e/`                          | Browser, protocol, desktop, and native journeys                                   |
+| `scripts/`, `tools/`            | Repository automation and documentation tooling                                   |
 
 ## Inspect before editing {#inspect-project}
 

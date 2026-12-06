@@ -137,8 +137,8 @@ export const deleteDevice = async (account, deviceId) => {
 
 /**
  * matrix-js-sdk 45 reads a dehydrated device's events with `GET …/events?from=` and stops at an
- * absent `next_batch`, an older draft of MSC3814; Tuwunel serves the current one, `POST …/events`
- * with `next_batch` in the body, and ends with `next_batch: null`.
+ * absent `next_batch`, MSC3814's current form; the bed's Tuwunel serves only the older one,
+ * `POST …/events` with `next_batch` in the body, and ends with `next_batch: null`.
  */
 const dehydratedEvents = async (url, init) => {
   const target = new URL(url);
