@@ -63,9 +63,8 @@ const coverOpen = (): Promise<boolean> =>
     cover,
   );
 
-const fingerprintCounts = async (): Promise<
-  ReturnType<typeof parseFingerprintCounts>
-> => parseFingerprintCounts(await shell(FINGERPRINT_COUNTS_COMMAND));
+const fingerprintCounts = async () =>
+  parseFingerprintCounts(await shell(FINGERPRINT_COUNTS_COMMAND));
 
 const biometricPromptShown = async (): Promise<boolean> =>
   parseBiometricPrompt(await shell(BIOMETRIC_PROMPT_COMMAND));
@@ -88,6 +87,8 @@ async function touchSensorUntil(
     interval: 500,
     timeoutMsg: 'the system biometric prompt never showed',
   });
+  // Otherwise the wait below passes without a touch.
+  expect(await done()).toBe(false);
   await browser.waitUntil(
     async () => {
       if (await done()) return true;
@@ -117,6 +118,8 @@ async function enrolFingerprint(): Promise<void> {
   await browser.waitUntil(
     async () => {
       if ((await fingerprintCounts()).enrolled > 0) return true;
+      // A touch between Settings' screens pulls the notification shade down over them.
+      await shell('cmd', ['statusbar', 'collapse']);
       // Intro screens have a button; the capture screens only want the sensor.
       if (await $(next).isExisting()) await $(next).click();
       else await touchSensor(ENROLLED_FINGER);
@@ -128,6 +131,8 @@ async function enrolFingerprint(): Promise<void> {
       timeoutMsg: 'Settings never enrolled the fingerprint',
     },
   );
+  // Settings would still open its "Fingerprint added" screen, over the app the test starts.
+  await shell('am', ['force-stop', 'com.android.settings']);
 }
 
 describe('App lock on Android', () => {
@@ -208,8 +213,11 @@ describe('App lock on Android', () => {
     // Clearing the screen lock removes its fingerprints, as the other specs expect.
     after(async () => {
       if (browser.isIOS) return;
-      await shell('locksettings', ['clear', '--old', DEVICE_PIN]);
       await shell('am', ['force-stop', 'com.android.settings']);
+      // Fails when enrolment never set the PIN; the wait below is the check either way.
+      await shell('locksettings', ['clear', '--old', DEVICE_PIN]).catch(
+        () => undefined,
+      );
       await browser.waitUntil(
         async () => (await fingerprintCounts()).enrolled === 0,
         { timeout: 15_000, timeoutMsg: 'the screen lock was not cleared' },
@@ -235,6 +243,9 @@ describe('App lock on Android', () => {
       await expect($('[data-testid="app-lock-after"]')).toBeDisplayed({
         wait: 20_000,
       });
+      await expect($('[data-testid="app-lock-change-pin"]')).toBeEnabled({
+        wait: 20_000,
+      });
       // The device has a screen lock now, so nothing asks for one.
       await expect(
         $('[data-testid="app-lock-screen-lock-hint"]'),
@@ -255,6 +266,7 @@ describe('App lock on Android', () => {
         'the sensor never rejected the unknown finger',
       );
       // Android keeps its prompt up for another try; Trinity stays locked behind it.
+      expect(await biometricPromptShown()).toBe(true);
       expect(await coverOpen()).toBe(true);
       await touchSensorUntil(
         ENROLLED_FINGER,
