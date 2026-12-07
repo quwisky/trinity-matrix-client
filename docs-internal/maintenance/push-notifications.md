@@ -17,7 +17,7 @@ APNs delivery, and a local alert does not require mobile-push infrastructure.
 
 ## Change Matrix push rules
 
-Room modes map to Matrix rules in [`RoomNotificationsService`](../../libs/data-access/notifications/src/lib/room-notifications.service.ts).
+Room modes map to Matrix rules in [`room-push-rules.ts`](../../libs/data-access/notifications/src/lib/room-push-rules.ts), which [`RoomNotificationsService`](../../libs/data-access/notifications/src/lib/room-notifications.service.ts) calls.
 `all` has no enabled room-specific mute rule; `mentions` leaves highlight rules
 available; `mute` uses an override rule so it wins before highlights. Existing
 standard rules are disabled rather than deleted, and legacy action shapes remain
