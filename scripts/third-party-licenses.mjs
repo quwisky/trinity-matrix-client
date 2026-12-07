@@ -281,6 +281,9 @@ const unique = (values) => [...new Set(values)].sort();
  * packages as their URL without `.git`. Covers the app, the local plugins and the plugin
  * projects that Capacitor links from node_modules.
  */
+const CAPACITOR_SWIFT_PACKAGE =
+  /^https:\/\/github\.com\/ionic-team\/capacitor(?:-swift-pm)?$/;
+
 export function declaredNativeDependencies(root) {
   const missing = [];
   /** A manifest Capacitor links to: one that is not there would silently drop out of the check. */
@@ -341,7 +344,11 @@ export function declaredNativeDependencies(root) {
       readIfThere(join(root, 'ios/App/App.xcodeproj/project.pbxproj')),
       /repositoryURL = "([^"]+)"/g,
     ),
-  ].map((url) => url.replace(/\.git$/, ''));
+  ]
+    .map((url) => url.replace(/\.git$/, ''))
+    // `cap sync` repoints every plugin's Capacitor package at node_modules/@capacitor/ios,
+    // which the npm list covers, so these two URLs are never fetched.
+    .filter((url) => !CAPACITOR_SWIFT_PACKAGE.test(url));
 
   return {
     maven: unique(maven),
