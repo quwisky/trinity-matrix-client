@@ -569,6 +569,27 @@ export class Homeserver {
   }
 }
 
+/** The result of a call that must not have failed. */
+export const result = (answer) => {
+  expect(answer.error, JSON.stringify(answer.error)).toBeUndefined();
+  return answer.result;
+};
+
+/** Creates and uploads `device`'s cross-signing keys and signs its device with them. */
+export const bootstrap = async (server, device) => {
+  const requests = result(await device.bootstrapCrossSigning(true));
+  if (requests.uploadKeysRequest) {
+    await server.send(device, requests.uploadKeysRequest);
+  }
+  server.uploadSigningKeys(device, requests.uploadSigningKeysRequest);
+  await server.send(device, requests.uploadSignaturesRequest);
+  return requests;
+};
+
+/** `/keys/query` for `users` now, as matrix-js-sdk does with `queryKeysForUsers` (setup). */
+export const fetchKeys = async (server, device, users) =>
+  server.send(device, result(await device.queryKeysForUsers(users)));
+
 export const shareKey = async (
   server,
   sender,

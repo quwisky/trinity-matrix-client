@@ -9,11 +9,14 @@ import * as wasm from '@matrix-org/matrix-sdk-crypto-wasm';
 import {
   Homeserver,
   anonymise,
+  bootstrap,
   both,
   covered,
   each,
   expectSame,
+  fetchKeys,
   hasCargo,
+  result,
   roomEvent,
   shape,
   shareRoom,
@@ -23,11 +26,6 @@ import {
 
 const { LocalTrust, HistoryVisibility, RequestType } = wasm;
 const BACKUP_SECRET = 'm.megolm_backup.v1';
-
-const result = (response) => {
-  expect(response.error).toBeUndefined();
-  return response.result;
-};
 
 const ofType = (polled, type) =>
   polled.result.events.filter((event) => event.type === type);
@@ -54,20 +52,6 @@ const meet = async (server, devices, users) => {
     await fetchKeys(server, it, users);
   }
 };
-
-/** Creates and uploads `device`'s cross-signing keys and signs its device with them. */
-const bootstrap = async (server, device) => {
-  const requests = result(await device.bootstrapCrossSigning(true));
-  if (requests.uploadKeysRequest) {
-    await server.send(device, requests.uploadKeysRequest);
-  }
-  server.uploadSigningKeys(device, requests.uploadSigningKeysRequest);
-  await server.send(device, requests.uploadSignaturesRequest);
-};
-
-/** `/keys/query` for `users` now (setup). */
-const fetchKeys = async (server, device, users) =>
-  server.send(device, result(await device.queryKeysForUsers(users)));
 
 /** Olm sessions from `device` to every device of `users` (setup). */
 const claimSessions = async (server, device, users) => {
