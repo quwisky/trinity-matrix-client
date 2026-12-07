@@ -46,7 +46,10 @@ import {
 } from '../../support/multi-account-journey.mts';
 import { installLiveNotificationRecorder } from '../../support/notification-journey.mts';
 import { openWaitingTab } from '../../support/session-tabs.mts';
-import { waitForPersistedSync } from '../../support/sync-cache.mts';
+import {
+  keepSyncCacheStale,
+  waitForPersistedSync,
+} from '../../support/sync-cache.mts';
 
 // The on-device record of mentions in the real app, read back from the real IndexedDB store. A
 // first sync records nothing, so every journey signs in, waits for that sync to end, and only then
@@ -473,6 +476,8 @@ test.describe('Mention record', () => {
     await expect.poll(() => storedIds(page), SYNCED).toEqual([again]);
 
     // A restart catches up from its saved position, which must not bring the deleted rows back.
+    // Without this the reload's hide saves a new position and there is nothing to catch up.
+    await keepSyncCacheStale(page);
     await page.reload();
     await expect(page.getByTestId('rail-inbox')).toBeVisible({
       timeout: 30_000,
