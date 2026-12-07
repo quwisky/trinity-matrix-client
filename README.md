@@ -115,7 +115,7 @@ room, a Compatible call option calls people whose app has no group calls, and th
 ring too. An incoming call in a direct chat rings, and the room list marks rooms with a call going on. Calls
 also work in the Android app, where they keep running in the background; the iOS app
 has the same setup but has not been tested on a device yet. See
-[Voice and video calls](https://docs.trinityproject.dev/trinity-matrix-client/users/#calls).
+[Voice and video calls](https://trinity.trinityproject.dev/users/#calls).
 From Trinity 0.3, OAuth 2.0 sign-in needs Synapse 1.138 or newer when the server uses
 Matrix Authentication Service (MAS). On an older Synapse with MAS, accounts stop
 connecting when their access token expires but keep their local encryption keys; see
