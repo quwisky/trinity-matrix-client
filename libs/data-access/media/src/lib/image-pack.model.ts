@@ -47,3 +47,34 @@ export function isValidMxcUri(value: unknown): value is string {
     MEDIA_ID_PATTERN.test(mediaId)
   );
 }
+
+export type ImagePackScope = 'account' | 'room';
+
+export interface ImagePackScopeByUsage {
+  readonly emoticon: ImagePackScope | null;
+  readonly sticker: ImagePackScope | null;
+}
+
+export interface ImagePackImage {
+  readonly shortcode: string;
+  readonly url: string;
+  readonly body: string;
+  readonly mimetype: string | null;
+  readonly width: number | null;
+  readonly height: number | null;
+  /** Original MSC2545 ImageInfo, retained for an exact m.sticker send. */
+  readonly info: Readonly<Record<string, unknown>>;
+  readonly usage: readonly ImagePackUsage[];
+  readonly packId: string;
+  readonly packName: string;
+}
+
+export interface ImagePack {
+  readonly id: string;
+  readonly roomId: string;
+  readonly stateKey: string;
+  readonly name: string;
+  readonly attribution: string | null;
+  readonly scope: ImagePackScopeByUsage;
+  readonly images: readonly ImagePackImage[];
+}
