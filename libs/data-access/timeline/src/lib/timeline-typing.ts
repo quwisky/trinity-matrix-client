@@ -96,8 +96,8 @@ export class TimelineTyping {
   }
 
   /**
-   * The typing-stop {@link close} sends, bound to {@link connectedClient} rather than the
-   * active one. Local ownership is always cleared; the network stop is conditional because
+   * The typing-stop {@link TimelineService.close} sends, bound to
+   * {@link TimelineTypingHost.client} rather than the active one. Local ownership is always cleared; the network stop is conditional because
    * the final account may already be signed out by the time the deferred close runs.
    */
   stopTypingOnConnectedClient(): void {
@@ -106,7 +106,7 @@ export class TimelineTyping {
     const hadSentTyping = this.typingSentAt !== 0;
     this.typingSentAt = 0;
     this.typingOwners.clear();
-    // `isInitialized` is not redundant: `connectedClient` is cleared only by close(), so
+    // `isInitialized` is not redundant: the host's client is cleared only by close(), so
     // after a sign-out it still holds a stopped, logged-out client and we would PUT typing
     // on a revoked token. An account SWITCH leaves it true, so the account pinning holds.
     if (!client || !room || !hadSentTyping || !this.matrix.isInitialized) {
