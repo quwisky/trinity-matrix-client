@@ -12,7 +12,10 @@ import {
 } from '../../../support/app.mts';
 import { registerUser, passwordLogin } from '../../../support/account.mts';
 import { openNamedRoom } from '../../../support/message-composer.mts';
-import { waitForPersistedSync } from '../../support/sync-cache.mts';
+import {
+  keepSyncCacheStale,
+  waitForPersistedSync,
+} from '../../support/sync-cache.mts';
 
 // Truthful timeline loading states (#545): a skeleton only while a Room is really loading,
 // an inline error with Retry when backfill fails, and "No messages yet." only once settled.
@@ -333,6 +336,8 @@ test.describe('Timeline loading states', () => {
     // A returning user: the reload restores this cached sync (the SDK reports it PREPARED)
     // before any live /sync, and the cache predates the room.
     await waitForPersistedSync(page, f.me.user as string);
+    // A sync already on its way can still deliver the room; the navigation must not save it.
+    await keepSyncCacheStale(page);
     await watchUnavailable(page);
     // Created after the cache, so the client has never synced it and cannot hydrate it.
     let release!: () => void;
@@ -377,6 +382,8 @@ test.describe('Timeline loading states', () => {
     // The sign-in can return before its first sync lands. That sync is the one the SDK
     // persists, so if it carried the room seeded below, the reload would restore the room.
     await waitForPersistedSync(page, f.me.user as string);
+    // A sync already on its way can still deliver the room; the navigation must not save it.
+    await keepSyncCacheStale(page);
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));
     await page.route('**/_matrix/client/**/sync*', async (route) => {
