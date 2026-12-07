@@ -9,31 +9,23 @@ import {
 import {
   Observable,
   catchError,
-  defaultIfEmpty,
   defer,
   finalize,
   from,
   map,
   of,
-  retry,
   switchMap,
   take,
   tap,
   throwError,
-  timeout,
 } from 'rxjs';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import {
-  ACCOUNT_LIFECYCLE_PORT,
   AccountRuntimeService,
-  UnprotectedStorageGate,
   type AccountEstablishmentOutcome,
 } from '@trinity/data-access/accounts';
 import { HostAuthenticationHandoffService } from '@trinity/runtime/host';
-import {
-  SessionStorageService,
-  sameHomeserver,
-} from '@trinity/platform-native';
+import { SessionStorageService } from '@trinity/platform-native';
 import {
   UiaCancelledError,
   runPasswordUia,
@@ -55,11 +47,7 @@ import {
   type LoginMode,
 } from './account-establishment';
 import { AUTHENTICATION_HOMESERVER_DISCOVERY } from './homeserver-discovery.port';
-import {
-  NEW_DEVICE_SIGN_IN,
-  NewDeviceSignInCancelledError,
-  UnprotectedStorageDeclinedError,
-} from './new-device-sign-in.port';
+import { NewDeviceGuard, type NewDeviceCheck } from './new-device-guard';
 import type { AccountManagement, AccountServerApi } from './account-server-api';
 import { serverApi } from './account-server-api-lookup';
 import type {
@@ -79,29 +67,6 @@ export type SignInOutcome =
   | AccountEstablishmentOutcome
   | { readonly kind: 'new-device-required'; readonly accountId: string };
 
-/** One attempt at the device-key check; a hung answer must not hold up the sign-in. */
-const DEVICE_KEYS_CHECK_TIMEOUT_MS = 10_000;
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-/** Whether a `/keys/query` answer lists the device; throws on one that is not an answer. */
-function listsDeviceKeys(
-  body: unknown,
-  userId: string,
-  deviceId: string,
-): boolean {
-  const users = isObject(body) ? body['device_keys'] : undefined;
-  const devices = isObject(users) ? users[userId] : undefined;
-  if (!isObject(devices)) throw new Error('Malformed device keys.');
-  const keys = devices[deviceId];
-  if (keys !== undefined && !isObject(keys)) {
-    throw new Error('Malformed device keys.');
-  }
-  return keys !== undefined;
-}
-
 /**
  * Handles homeserver discovery and authentication exchanges. Successful login methods
  * issue an opaque Account grant to Account Runtime, which owns persistence and startup.
@@ -109,10 +74,6 @@ function listsDeviceKeys(
  * Components talk to this service, never to matrix-js-sdk directly. Async APIs are
  * cold Observables.
  */
-/** Whether a sign-in's session is known to be a new device (see `confirmNewDevice`). */
-interface NewDeviceCheck {
-  isNew: boolean;
-}
 
 @Injectable({ providedIn: 'root' })
 export class AuthService implements QrSignInCompletion {
@@ -120,11 +81,9 @@ export class AuthService implements QrSignInCompletion {
   private readonly storage = inject(SessionStorageService);
   private readonly oidc = inject(OidcClientService);
   private readonly accounts = inject(AccountRuntimeService);
-  private readonly lifecycle = inject(ACCOUNT_LIFECYCLE_PORT);
-  private readonly newDeviceSignIn = inject(NEW_DEVICE_SIGN_IN);
-  private readonly unprotectedStorage = inject(UnprotectedStorageGate);
   private readonly handoff = inject(HostAuthenticationHandoffService);
   private readonly discovery = inject(AUTHENTICATION_HOMESERVER_DISCOVERY);
+  private readonly guard = new NewDeviceGuard();
 
   /** Which login flows the homeserver supports (e.g. 'm.login.password', 'm.login.sso'). */
   getSupportedFlows(baseUrl: string): Observable<string[]> {
@@ -554,7 +513,7 @@ export class AuthService implements QrSignInCompletion {
     // and OIDC re-auth alike.
     if (expectedUserId && response.user_id !== expectedUserId) {
       if (!requestedDeviceId) {
-        this.signOutNewDevice(baseUrl, response);
+        this.guard.signOutNewDevice(baseUrl, response);
       }
       return throwError(
         () => new ReauthAccountMismatchError(response.user_id, expectedUserId),
@@ -568,62 +527,65 @@ export class AuthService implements QrSignInCompletion {
     };
     return defer(() => {
       const command = accountEstablishment(baseUrl, response, mode, 'upsert');
-      return this.reauthOfStoredAccount(
-        baseUrl,
-        response.user_id,
-        expectedUserId,
-      ).pipe(
-        switchMap((stored) =>
-          stored
-            ? of(undefined)
-            : verifyAccountServer(
-                baseUrl,
-                response.user_id,
-                this.discovery,
-                enteredServerName,
-              ),
-        ),
-        map(() => command),
-      );
+      return this.guard
+        .reauthOfStoredAccount(baseUrl, response.user_id, expectedUserId)
+        .pipe(
+          switchMap((stored) =>
+            stored
+              ? of(undefined)
+              : verifyAccountServer(
+                  baseUrl,
+                  response.user_id,
+                  this.discovery,
+                  enteredServerName,
+                ),
+          ),
+          map(() => command),
+        );
     }).pipe(
       catchError((error: unknown) => {
         // Only a sign-in that is not a re-auth is known to hold a new device.
         if (!requestedDeviceId && !expectedUserId) {
-          this.signOutNewDevice(baseUrl, response);
+          this.guard.signOutNewDevice(baseUrl, response);
         }
         return throwError(() => error);
       }),
       switchMap((command) =>
-        this.reusedDeviceHasKeys(baseUrl, response).pipe(
+        this.guard.reusedDeviceHasKeys(baseUrl, response).pipe(
           switchMap((hasKeys) => {
             if (!hasKeys) {
-              this.signOutNewDevice(baseUrl, response);
+              this.guard.signOutNewDevice(baseUrl, response);
               return of({
                 kind: 'new-device-required',
                 accountId: response.user_id,
               } as const);
             }
-            return this.confirmNewDevice(
-              baseUrl,
-              response,
-              requestedDeviceId,
-              device,
-              expectedUserId,
-            ).pipe(
-              switchMap(() =>
-                this.accounts
-                  .establishAuthenticatedAccount(command.grant, command.intent)
-                  .pipe(
-                    // A save that throws reports no outcome for the check below.
-                    catchError((error: unknown) => {
-                      if (device.isNew) {
-                        this.signOutUnsavedDevice(baseUrl, response);
-                      }
-                      return throwError(() => error);
-                    }),
-                  ),
-              ),
-            );
+            return this.guard
+              .confirmNewDevice(
+                baseUrl,
+                response,
+                requestedDeviceId,
+                device,
+                expectedUserId,
+              )
+              .pipe(
+                switchMap(() =>
+                  this.accounts
+                    .establishAuthenticatedAccount(
+                      command.grant,
+                      command.intent,
+                    )
+                    .pipe(
+                      // A save that throws reports no outcome for the check below.
+                      catchError((error: unknown) => {
+                        if (device.isNew) {
+                          this.guard.signOutUnsavedDevice(baseUrl, response);
+                        }
+                        return throwError(() => error);
+                      }),
+                    ),
+                ),
+              );
           }),
         ),
       ),
@@ -637,201 +599,12 @@ export class AuthService implements QrSignInCompletion {
                 outcome.failure === 'account-already-stored' ||
                 outcome.failure === 'unprotected-storage-declined')))
         ) {
-          this.signOutNewDevice(baseUrl, response);
+          this.guard.signOutNewDevice(baseUrl, response);
         } else if (device.isNew && outcome.kind === 'failed') {
-          this.signOutUnsavedDevice(baseUrl, response);
+          this.guard.signOutUnsavedDevice(baseUrl, response);
         }
       }),
     );
-  }
-
-  /**
-   * Sign a new device out unless a record saved for it will restore it on the next launch:
-   * a retry of the sign-in would create another device. Detached and best-effort.
-   */
-  private signOutUnsavedDevice(
-    baseUrl: string,
-    response: AuthenticatedSessionResponse,
-  ): void {
-    this.storage
-      .record(response.user_id)
-      .pipe(take(1))
-      .subscribe({
-        next: (record) => {
-          if (record?.deviceId !== response.device_id) {
-            this.signOutNewDevice(baseUrl, response);
-          }
-        },
-        // A failed read proves nothing: keep the session rather than strand a saved record.
-        error: () => undefined,
-      });
-  }
-
-  /**
-   * Whether this re-auth is for an account saved through this same homeserver. That
-   * record's server was accepted when it was saved, and saving refuses another server.
-   */
-  private reauthOfStoredAccount(
-    baseUrl: string,
-    userId: string,
-    expectedUserId: string | null | undefined,
-  ): Observable<boolean> {
-    if (!expectedUserId) {
-      return of(false);
-    }
-    return this.storage.record(userId).pipe(
-      map((record) => !!record && sameHomeserver(record.baseUrl, baseUrl)),
-      catchError(() => of(false)),
-    );
-  }
-
-  /**
-   * False when this sign-in reused the stored device and the server no longer has its keys.
-   * A session ended at the provider deletes the device and its keys; signing in with the same
-   * id restores only a bare device, and the crypto SDK never publishes keys twice, so that
-   * device could never be used. Asked before anything is saved or any client is touched.
-   * A sign-in on any other device has nothing to check.
-   */
-  private reusedDeviceHasKeys(
-    baseUrl: string,
-    response: AuthenticatedSessionResponse,
-  ): Observable<boolean> {
-    return this.storage.record(response.user_id).pipe(
-      // An unreadable record fails the sign-in in `confirmNewDevice`, which hands its session back.
-      catchError(() => of(null)),
-      switchMap((record) =>
-        record?.deviceId === response.device_id &&
-        sameHomeserver(record.baseUrl, baseUrl)
-          ? defer(() =>
-              createClient({
-                baseUrl,
-                accessToken: response.access_token,
-              }).downloadKeysForUsers([response.user_id]),
-            ).pipe(
-              map((body) =>
-                listsDeviceKeys(body, response.user_id, response.device_id),
-              ),
-              timeout(DEVICE_KEYS_CHECK_TIMEOUT_MS),
-              retry(1),
-              // shortcut: a deleted device plus a failed check gives a keyless device until the
-              // next re-auth; a guess must never clear a store, so re-check at startup if seen.
-              catchError(() => of(true)),
-            )
-          : of(true),
-      ),
-    );
-  }
-
-  /**
-   * With every room key backed up only the mention history is at stake. A count that can't be
-   * read asks too, since this sign-in deletes whatever is there. A re-auth's page has already
-   * said so.
-   */
-  private confirmMentionHistoryLoss(
-    userId: string,
-    expectedUserId: string | null | undefined,
-  ): Observable<boolean> {
-    return expectedUserId
-      ? of(true)
-      : this.lifecycle.hasMentionHistory(userId, true).pipe(
-          switchMap((hasHistory) =>
-            hasHistory
-              ? this.newDeviceSignIn.confirm({
-                  userId,
-                  roomKeysBackedUp: true,
-                })
-              : of(true),
-          ),
-        );
-  }
-
-  /**
-   * A sign-in without the stored device id gets a new device, and persisting it deletes
-   * the stored device's crypto store (`SessionStorageService` upsert). Unless key backup
-   * holds every room key, ask first, while the stored account's client can still answer.
-   * Then, on a host whose keychain cannot be used, ask whether to store it unprotected.
-   * Whenever the sign-in does not go ahead (cancel, a failed check, or a subscriber that
-   * leaves mid-dialog), sign the new device out again and leave the stored account as it was.
-   * Only a session in `device.isNew` is signed out: never one on a requested or stored
-   * device id, nor an OAuth session whose stored record could not be read.
-   */
-  private confirmNewDevice(
-    baseUrl: string,
-    response: AuthenticatedSessionResponse,
-    requestedDeviceId: string | undefined,
-    device: NewDeviceCheck,
-    expectedUserId: string | null | undefined,
-  ): Observable<void> {
-    const userId = response.user_id;
-    let proceeded = false;
-    return this.storage.record(userId).pipe(
-      tap((record) => {
-        device.isNew =
-          !requestedDeviceId && record?.deviceId !== response.device_id;
-      }),
-      switchMap((record) =>
-        // A stored account on another server is not replaced: saving refuses the sign-in.
-        !record ||
-        record.deviceId === response.device_id ||
-        !sameHomeserver(record.baseUrl, baseUrl)
-          ? of(true)
-          : this.matrix.roomKeysBackedUp(userId).pipe(
-              switchMap((backedUp) =>
-                backedUp
-                  ? this.confirmMentionHistoryLoss(userId, expectedUserId)
-                  : this.newDeviceSignIn.confirm({
-                      userId,
-                      roomKeysBackedUp: backedUp,
-                    }),
-              ),
-            ),
-      ),
-      defaultIfEmpty(false),
-      switchMap((proceed) =>
-        proceed
-          ? // Asked here too, not only by Account Runtime, so this session is handed back
-            // whenever the question ends without a yes: declined, unanswered or unreadable.
-            this.unprotectedStorage.allowed().pipe(
-              take(1),
-              switchMap((allowed) => {
-                proceeded = allowed;
-                return allowed
-                  ? of(void 0)
-                  : throwError(() => new UnprotectedStorageDeclinedError());
-              }),
-            )
-          : throwError(() => new NewDeviceSignInCancelledError(userId)),
-      ),
-      finalize(() => {
-        if (!proceeded && device.isNew) {
-          this.signOutNewDevice(baseUrl, response);
-        }
-      }),
-    );
-  }
-
-  /**
-   * Hand back a session this sign-in created but will not use. Detached and best-effort: a
-   * failure leaves the session live at the server, unknown to this device.
-   */
-  private signOutNewDevice(
-    baseUrl: string,
-    response: AuthenticatedSessionResponse,
-  ): void {
-    const signOut: Observable<unknown> = response.oidc
-      ? this.oidc.revokeTokens(baseUrl, response.oidc, {
-          accessToken: response.access_token,
-          refreshToken: response.refresh_token,
-        })
-      : defer(() =>
-          from(
-            createClient({
-              baseUrl,
-              accessToken: response.access_token,
-            }).logout(true),
-          ),
-        );
-    signOut.subscribe({ error: () => undefined });
   }
 
   /** Strip a full MXID down to its localpart for the password identifier. */
