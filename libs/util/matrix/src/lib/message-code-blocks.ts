@@ -18,8 +18,8 @@ const MAX_NUMBERED_LINES = 500;
 /**
  * Lines one message may have wrapped in total. The per-block cap is defeated by splitting (125
  * blocks each one line under it is 62,000 spans and a two-megabyte serialization from a single
- * 64 KiB event, which {@link sanitizedHtmlCache} then retains, bounded by entry count rather
- * than bytes), so this bounds their sum.
+ * 64 KiB event, which the sanitised-HTML cache in `message-html.ts` then retains, bounded by
+ * entry count rather than bytes), so this bounds their sum.
  */
 const MAX_NUMBERED_LINES_PER_MESSAGE = 2_000;
 

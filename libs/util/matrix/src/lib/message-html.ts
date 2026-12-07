@@ -9,6 +9,9 @@ import {
   parseMatrixToLink,
 } from './matrix-to';
 
+// Re-exported here, not from the barrel, so the linkify file's other helpers stay private.
+export { escapeHtml, firstUrl, linkifyText } from './message-linkify';
+
 // Tags/attributes permitted in Matrix `org.matrix.custom.html` message bodies
 // (the spec allowlist). Anything outside this set is stripped.
 const MATRIX_ALLOWED_TAGS = [
