@@ -1,20 +1,27 @@
 import { browser, expect } from '@wdio/globals';
 import { login, tap, waitForRooms } from '../support/app.mts';
 import {
+  BIOMETRIC_PROMPT_COMMAND,
+  ENROLLED_FINGERPRINTS_COMMAND,
   SECURE_WINDOW_COMMAND,
+  parseBiometricPrompt,
+  parseEnrolledFingerprints,
   parseSecureWindow,
 } from '../support/android-shell.mts';
 import { registerUser, uniqueId } from '../support/matrix.mts';
 import { onlyOn } from '../support/platform.mts';
-import { resetApp, shell } from '../support/session.mts';
+import { native, resetApp, shell } from '../support/session.mts';
 
 // App lock on Android (spec 2026-10-12). The emulator has no screen lock, so App lock runs on
-// the Trinity PIN alone (decision 24). FLAG_SECURE on Trinity's window proves the app-switcher
+// the Trinity PIN alone (decision 24); the last suite gives it one, and a fingerprint. FLAG_SECURE on Trinity's window proves the app-switcher
 // cover (decision 13) follows App lock. The PIN is a test value; no failure message carries it.
 const PIN = '482913';
 const settingsDialog = '[role="dialog"][aria-label="Settings"]';
 const pinDialog = '[data-testid="app-lock-pin-dialog"]';
 const cover = '[data-testid="app-lock-cover"]';
+const DEVICE_PIN = '1111';
+const ENROLLED_FINGER = 1;
+const UNKNOWN_FINGER = 2;
 
 /** Type into an input after a touch tap, which focuses it as a person would. */
 async function typeInto(selector: string, value: string): Promise<void> {
@@ -54,6 +61,57 @@ const coverOpen = (): Promise<boolean> =>
       document.querySelector(selector)?.hasAttribute('open') ?? false,
     cover,
   );
+
+const enrolledFingerprints = async (): Promise<number> =>
+  parseEnrolledFingerprints(await shell(ENROLLED_FINGERPRINTS_COMMAND));
+
+const biometricPromptShown = async (): Promise<boolean> =>
+  parseBiometricPrompt(await shell(BIOMETRIC_PROMPT_COMMAND));
+
+/** The emulator's sensor reads one of its numbered fingers. */
+const touchSensor = (fingerprintId: number): Promise<unknown> =>
+  browser.execute('mobile: fingerprint', { fingerprintId });
+
+/** Wait for the system prompt, then touch the sensor: a touch before it shows is lost. */
+async function touchSensorAtPrompt(fingerprintId: number): Promise<void> {
+  await browser.waitUntil(biometricPromptShown, {
+    timeout: 20_000,
+    interval: 500,
+    timeoutMsg: 'the system biometric prompt never showed',
+  });
+  await touchSensor(fingerprintId);
+}
+
+/**
+ * Give the emulator a screen lock and one fingerprint through Settings, which asks for the
+ * new PIN and then walks its own screens. Leaves the session in the native context.
+ */
+async function enrolFingerprint(): Promise<void> {
+  await shell('locksettings', ['set-pin', DEVICE_PIN]);
+  await shell('am', ['start', '-a', 'android.settings.FINGERPRINT_ENROLL']);
+  await native();
+  const pinEntry = $(
+    'android=new UiSelector().className("android.widget.EditText")',
+  );
+  await pinEntry.waitForDisplayed({ timeout: 30_000 });
+  await pinEntry.setValue(DEVICE_PIN);
+  await shell('input', ['keyevent', 'KEYCODE_ENTER']);
+  const next = 'android=new UiSelector().textMatches("(?i)more|i agree|next")';
+  await browser.waitUntil(
+    async () => {
+      if ((await enrolledFingerprints()) > 0) return true;
+      // Intro screens have a button; the capture screens only want the sensor.
+      if (await $(next).isExisting()) await $(next).click();
+      else await touchSensor(ENROLLED_FINGER);
+      return false;
+    },
+    {
+      timeout: 120_000,
+      interval: 1_000,
+      timeoutMsg: 'Settings never enrolled the fingerprint',
+    },
+  );
+}
 
 describe('App lock on Android', () => {
   before(
@@ -122,5 +180,53 @@ describe('App lock on Android', () => {
       wait: 20_000,
     });
     await expectSecureWindow(false);
+  });
+
+  describe('with a screen lock and a fingerprint', () => {
+    before(enrolFingerprint);
+    // Clearing the screen lock removes its fingerprints, as the other specs expect.
+    after(async () => {
+      await shell('locksettings', ['clear', '--old', DEVICE_PIN]);
+    });
+
+    it('turns on after the fingerprint, and unlocks with it but not with an unknown finger', async () => {
+      const user = uniqueId('android-app-lock-finger');
+      await registerUser(user, `${user}-pass`);
+      await login(user, `${user}-pass`);
+      await waitForRooms();
+
+      await openSecuritySettings();
+      await tap('#app-lock-switch');
+      await touchSensorAtPrompt(ENROLLED_FINGER);
+      await expect($(pinDialog)).toBeDisplayed({ wait: 20_000 });
+      await typeInto('#app-lock-pin-input', PIN);
+      await typeInto('#app-lock-pin-confirm', PIN);
+      await tap(`${pinDialog} [data-testid="app-lock-pin-submit"]`);
+      await expect($('[data-testid="app-lock-after"]')).toBeDisplayed({
+        wait: 20_000,
+      });
+      // The device has a screen lock now, so nothing asks for one.
+      await expect(
+        $('[data-testid="app-lock-screen-lock-hint"]'),
+      ).not.toExist();
+      await closeSettings();
+
+      await tap('[data-testid="user-menu-trigger"]');
+      await tap('[data-testid="lock-trinity"]');
+      await browser.waitUntil(coverOpen, {
+        timeout: 20_000,
+        timeoutMsg: 'the lock screen never opened',
+      });
+      await tap(`${cover} [data-testid="app-lock-unlock"]`);
+      await touchSensorAtPrompt(UNKNOWN_FINGER);
+      // Android keeps its prompt up for another try; Trinity stays locked behind it.
+      await browser.pause(2_000);
+      expect(await coverOpen()).toBe(true);
+      await touchSensorAtPrompt(ENROLLED_FINGER);
+      await browser.waitUntil(async () => !(await coverOpen()), {
+        timeout: 20_000,
+        timeoutMsg: 'the lock screen stayed open after the fingerprint',
+      });
+    });
   });
 });

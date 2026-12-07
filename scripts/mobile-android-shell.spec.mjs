@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BIOMETRIC_PROMPT_COMMAND,
+  ENROLLED_FINGERPRINTS_COMMAND,
   KEYBOARD_SHOWN_COMMAND,
   SECURE_WINDOW_COMMAND,
   SYSTEM_ERROR_DIALOGS_COMMAND,
   WEBVIEW_DEVTOOLS_UNFREEZE_COMMAND,
   nativeCryptoStoresCommand,
+  parseBiometricPrompt,
+  parseEnrolledFingerprints,
   parseKeyboardShown,
   parseNativeCryptoStores,
   parseSecureWindow,
@@ -94,6 +98,32 @@ describe('mobile E2E Android shell probes', () => {
       parseSecureWindow('/system/bin/sh: dumpsys: inaccessible'),
     ).toThrow(/dumpsys: inaccessible/);
     expect(() => parseSecureWindow('1 window')).toThrow(/secure-window count/);
+  });
+
+  it('reads the enrolled fingerprints from the fingerprint service', () => {
+    expect(ENROLLED_FINGERPRINTS_COMMAND).toBe(
+      'dumpsys fingerprint | grep -o "\\"count\\":[0-9]*"; true',
+    );
+    expect(parseEnrolledFingerprints('"count":0\n')).toBe(0);
+    expect(parseEnrolledFingerprints('"count":1\n"count":0\n')).toBe(1);
+    expect(() => parseEnrolledFingerprints('')).toThrow(
+      /enrolled-fingerprint count/,
+    );
+    expect(() =>
+      parseEnrolledFingerprints("Can't find service: fingerprint"),
+    ).toThrow(/find service: fingerprint/);
+  });
+
+  it('reads whether the system biometric prompt is on screen', () => {
+    expect(BIOMETRIC_PROMPT_COMMAND).toBe(
+      'dumpsys window windows | grep -c "BiometricPrompt"; true',
+    );
+    expect(parseBiometricPrompt('1\n')).toBe(true);
+    expect(parseBiometricPrompt('0\n')).toBe(false);
+    expect(() => parseBiometricPrompt('')).toThrow(/biometric-prompt count/);
+    expect(() => parseBiometricPrompt('1 window')).toThrow(
+      /biometric-prompt count/,
+    );
   });
 
   it('lists the native crypto store files as the app, and nothing without a store', () => {

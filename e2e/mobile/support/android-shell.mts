@@ -128,6 +128,34 @@ export function parseSecureWindow(output: string): boolean {
   return Number(count) > 0;
 }
 
+/** The fingerprints enrolled for the current user, as `dumpsys fingerprint` counts them. */
+export const ENROLLED_FINGERPRINTS_COMMAND =
+  'dumpsys fingerprint | grep -o "\\"count\\":[0-9]*"; true';
+
+export function parseEnrolledFingerprints(output: string): number {
+  const match = /^"count":(\d+)$/mu.exec(output.trim());
+  if (!match) {
+    throw new Error(
+      `Unreadable enrolled-fingerprint count: ${JSON.stringify(output)}`,
+    );
+  }
+  return Number(match[1]);
+}
+
+/** Whether the system's BiometricPrompt is on screen: SystemUI names its window for it. */
+export const BIOMETRIC_PROMPT_COMMAND =
+  'dumpsys window windows | grep -c "BiometricPrompt"; true';
+
+export function parseBiometricPrompt(output: string): boolean {
+  const count = output.trim();
+  if (!/^\d+$/u.test(count)) {
+    throw new Error(
+      `Unreadable biometric-prompt count: ${JSON.stringify(output)}`,
+    );
+  }
+  return Number(count) > 0;
+}
+
 /**
  * Every file of the app's native crypto stores, listed as the app (`run-as`, so a debuggable
  * build): one `./<sha256(userId)>/<sha256(deviceId)>/<file>` line each, nothing when there is
