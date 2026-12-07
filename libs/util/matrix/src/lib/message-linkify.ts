@@ -61,3 +61,14 @@ export function escapeHtml(value: string): string {
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 }
+
+/**
+ * Escape text for inline use in `formatted_body`, keeping its line breaks.
+ *
+ * A raw newline renders as a space under the rendered-HTML container's `white-space: normal`,
+ * and replies and `/spoiler` always set `format: org.matrix.custom.html`, so they cannot fall
+ * back to the pre-wrap plain-text branch.
+ */
+export function escapeInlineText(text: string): string {
+  return escapeHtml(text).replace(/\r\n?|\n/g, '<br>');
+}

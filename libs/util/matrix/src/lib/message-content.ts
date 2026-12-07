@@ -7,7 +7,8 @@ import {
   type Room,
 } from 'matrix-js-sdk';
 import { renderMarkdown, type RenderedMarkdown } from './markdown-render';
-import { escapeHtml } from './message-linkify';
+import { mentionsBlock, mentionsRoom } from './mentions-block';
+import { escapeHtml, escapeInlineText } from './message-linkify';
 import { stripReplyFallbackText } from './message-view';
 import { displayContent } from './replacement';
 
@@ -72,47 +73,6 @@ export function placeMentions(
 }
 
 /**
- * `@room` as a word, matching the boundary of the legacy `.m.rule.roomnotif` (`(?<=^|\W)`
- * and `(?=\W|$)`).
- *
- * Sending `m.mentions` suppresses that legacy rule, so a phrasing this misses (`@room,`,
- * `(@room)`, `**@room**`) loses its room ping entirely. A whitespace-only boundary misses them.
- */
-const ROOM_MENTION = /(^|\W)@room(\W|$)/;
-
-/**
- * A deliberate `@room` in text the sender wrote, ignoring quoted `>` lines: quoting someone
- * who wrote `@room` must not re-ping the room.
- */
-export function mentionsRoom(body: string): boolean {
-  return body
-    .split('\n')
-    .filter((line) => !line.trimStart().startsWith('>'))
-    .some((line) => ROOM_MENTION.test(line));
-}
-
-/**
- * The `m.mentions` block, always present even when empty.
- *
- * Its presence makes a homeserver skip the legacy body-matching push rules
- * (`.m.rule.contains_display_name`, `.m.rule.roomnotif`), which would fire on words the sender
- * merely quoted. Synapse's rule JSON still lists those rules as enabled; the exclusion lives
- * in its push evaluator. Mentions are therefore deliberate only (MSC3952).
- */
-export function mentionsBlock(
-  userIds: string[],
-  room = false,
-): Record<string, unknown> {
-  const ids = [...new Set(userIds)].filter(Boolean);
-  return {
-    'm.mentions': {
-      ...(ids.length > 0 ? { user_ids: ids } : {}),
-      ...(room ? { room: true } : {}),
-    },
-  };
-}
-
-/**
  * Turn each mention's plain `@display` in the sanitized HTML into a matrix.to pill link, once
  * per mention, where `placeMentions` finds it in the message's text.
  *
@@ -160,17 +120,6 @@ function applyMentionPills(html: string, mentions: Mention[]): string {
     rest.replaceWith(pill);
   }
   return doc.body.innerHTML;
-}
-
-/**
- * Escape text for inline use in `formatted_body`, keeping its line breaks.
- *
- * A raw newline renders as a space under the rendered-HTML container's `white-space: normal`,
- * and replies and `/spoiler` always set `format: org.matrix.custom.html`, so they cannot fall
- * back to the pre-wrap plain-text branch.
- */
-export function escapeInlineText(text: string): string {
-  return escapeHtml(text).replace(/\r\n?|\n/g, '<br>');
 }
 
 /**

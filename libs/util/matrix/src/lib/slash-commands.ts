@@ -1,13 +1,8 @@
 import { MsgType } from 'matrix-js-sdk';
 import type { RenderedMarkdown } from './markdown-render';
-import {
-  emoteMessageContent,
-  escapeInlineText,
-  mentionsBlock,
-  mentionsRoom,
-  type Mention,
-} from './message-content';
-import { escapeHtml } from './message-linkify';
+import { emoteMessageContent, type Mention } from './message-content';
+import { mentionsBlock, mentionsRoom } from './mentions-block';
+import { escapeHtml, escapeInlineText } from './message-linkify';
 
 /** The text-art commands, and the art each appends to its message. */
 const TEXT_ART: Readonly<Record<string, string>> = {
