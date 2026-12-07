@@ -8,6 +8,11 @@ import {
 } from './workspace-sources.mjs';
 
 const featureRoot = 'libs/feature/rooms/src/lib/rooms';
+/** The page and the plain classes it owns. */
+const pageSource = () =>
+  ['rooms.page.ts', 'room-call-view.ts', 'shell-slides.ts']
+    .map((file) => source(`${featureRoot}/${file}`))
+    .join('\n');
 
 /** The completed #378–#380 contraction has no compatibility caller allowlist.
  * Include specs: setting implementation state in a fixture would bypass the same
@@ -33,7 +38,7 @@ describe('Room surface lifecycle boundary', () => {
     const lifecycle = source(lifecycleFile);
     const messageActions = source(`${featureRoot}/message-actions.service.ts`);
     const accountRouting = source(`${featureRoot}/account-routing.service.ts`);
-    const page = source(`${featureRoot}/rooms.page.ts`);
+    const page = pageSource();
     const template = source(`${featureRoot}/rooms.page.html`);
 
     for (const caller of [messageActions, accountRouting]) {
@@ -74,7 +79,7 @@ describe('Room surface lifecycle boundary', () => {
     expect(store).not.toContain('rightPanel');
     expect(store).not.toContain('membersOpen');
 
-    const page = source(`${featureRoot}/rooms.page.ts`);
+    const page = pageSource();
     expect(page).not.toContain('WorkspaceBackService');
     expect(page).not.toContain('BELOW_MEMBERS_QUERY');
     expect(page).not.toContain('manageRightPanelFocus');
