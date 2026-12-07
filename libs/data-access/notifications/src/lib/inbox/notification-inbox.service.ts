@@ -1,18 +1,10 @@
 import { Injectable, computed, inject, signal, untracked } from '@angular/core';
 import {
   MatrixClientService,
-  isServerSync,
   projectFromClient,
 } from '@trinity/data-access/matrix-client';
-import { RoomEncryptionFlags } from '@trinity/util/matrix';
-import { latestGuard, type LatestToken } from '@trinity/util/ui';
-import {
-  ClientEvent,
-  KnownMembership,
-  SyncState,
-  type MatrixClient,
-  type Room,
-} from 'matrix-js-sdk';
+import { latestGuard } from '@trinity/util/ui';
+import { ClientEvent, SyncState } from 'matrix-js-sdk';
 import {
   EMPTY,
   Observable,
@@ -21,69 +13,36 @@ import {
   defer,
   finalize,
   first,
-  from,
   fromEvent,
   map,
   merge,
-  mergeMap,
   of,
   reduce,
   switchMap,
-  takeWhile,
   tap,
   timeout,
-  toArray,
-  type ObservableInput,
 } from 'rxjs';
-import { normalizeNotificationEvent } from '../matrix-notification-event.adapter';
-import { NOTIFICATION_TEXT } from '../notification-text.port';
 import {
-  inboxPreview,
+  InboxJudge,
+  type Judged,
+  type Load,
+  type ServerRow,
+} from './inbox-judge';
+import {
   mergeInboxRows,
   type InboxLoadResult,
-  type InboxPreview,
   type InboxRow,
   type InboxTab,
 } from './inbox-rows';
-import {
-  checkInboxEvent,
-  fetchNotificationsPage,
-  hasReadOnDevice,
-  lookUpIndexedEvent,
-  mapInboxEvent,
-  withinStepLimit,
-  type IndexedEventLookup,
-} from './matrix-inbox.adapter';
+import { fetchNotificationsPage } from './matrix-inbox.adapter';
 import { MentionInboxPreferences } from './mention-inbox.preferences';
-import type { MentionCursor, MentionRecord } from './mention-index-store';
+import type { MentionCursor } from './mention-index-store';
 import { MentionIndexService } from './mention-index.service';
 import { STEP_LIMIT_MS } from './step-limit';
-import { isPlainEventId, type NotificationEntry } from './notifications-page';
 
 const SERVER_PAGE_SIZE = 50;
 const SERVER_PAGES_PER_LOAD = 3;
-const MAX_CONCURRENT_DECRYPTIONS = 4;
 const INDEX_PAGE_SIZE = 50;
-
-/** One refresh or Load more, tied to the client it started on. */
-interface Load {
-  readonly client: MatrixClient;
-  readonly accountId: string;
-  readonly token: LatestToken;
-  /** The record switch is off: the inbox uses the server's list only. */
-  readonly useIndex: boolean;
-}
-
-interface ServerRow {
-  readonly row: InboxRow;
-  readonly highlighted: boolean;
-  readonly undecryptable: boolean;
-}
-
-type Judged =
-  | ({ readonly kind: 'shown' } & ServerRow)
-  | { readonly kind: 'dropped'; readonly eventId: string }
-  | { readonly kind: 'skipped' };
 
 const shownRows = (judged: readonly Judged[]): readonly ServerRow[] =>
   judged.flatMap((result) => (result.kind === 'shown' ? [result] : []));
@@ -101,7 +60,6 @@ export class NotificationInboxService {
   private readonly matrix = inject(MatrixClientService);
   private readonly mentionIndex = inject(MentionIndexService);
   private readonly preferences = inject(MentionInboxPreferences);
-  private readonly text = inject(NOTIFICATION_TEXT, { optional: true });
   private readonly guard = latestGuard();
 
   private readonly serverRows = signal<ReadonlyMap<string, ServerRow>>(
@@ -117,6 +75,10 @@ export class NotificationInboxService {
   private readonly lastLoadState = signal<InboxLoadResult | null>(null);
   /** The account that has a row its first server sync could still name or remove. */
   private readonly awaitingSync = signal<string | null>(null);
+  private readonly judging = new InboxJudge(
+    (token) => this.guard.isCurrent(token),
+    this.awaitingSync,
+  );
 
   private readonly projection = projectFromClient({
     id: 'notifications.inbox',
@@ -327,24 +289,26 @@ export class NotificationInboxService {
       fetchNotificationsPage(load.client, token, SERVER_PAGE_SIZE),
     ).pipe(
       map(({ entries, nextToken }) =>
-        this.judgeAll(load, entries, (entry, flags) =>
-          this.judgeEntry(load, flags, entry),
-        ).pipe(
-          map((judged) => {
-            if (this.guard.isCurrent(load.token)) {
-              this.forgetDropped(load, judged);
-              const rows = shownRows(judged).map(
-                (shown) => [shown.row.eventId, shown] as const,
-              );
-              this.serverRows.update(
-                (current) => new Map([...(replace ? [] : current), ...rows]),
-              );
-              this.serverToken.set(nextToken);
-              this.serverFailed.set(false);
-            }
-            return entries.length;
-          }),
-        ),
+        this.judging
+          .judgeAll(load, entries, (entry, flags) =>
+            this.judging.judgeEntry(load, flags, entry),
+          )
+          .pipe(
+            map((judged) => {
+              if (this.guard.isCurrent(load.token)) {
+                this.forgetDropped(load, judged);
+                const rows = shownRows(judged).map(
+                  (shown) => [shown.row.eventId, shown] as const,
+                );
+                this.serverRows.update(
+                  (current) => new Map([...(replace ? [] : current), ...rows]),
+                );
+                this.serverToken.set(nextToken);
+                this.serverFailed.set(false);
+              }
+              return entries.length;
+            }),
+          ),
       ),
       catchError(() => {
         if (this.guard.isCurrent(load.token)) this.serverFailed.set(true);
@@ -363,207 +327,32 @@ export class NotificationInboxService {
       // A hung store reads as a failed one, and the inbox falls back to the server's list.
       timeout(STEP_LIMIT_MS),
       map((records) =>
-        this.judgeAll(load, records, (record, flags) =>
-          this.judgeRecord(load, flags, record),
-        ).pipe(
-          map((judged) => {
-            if (this.guard.isCurrent(load.token)) {
-              this.forgetDropped(load, judged);
-              const rows = shownRows(judged).map(({ row }) => row);
-              this.indexRows.update((current) =>
-                replace ? rows : [...current, ...rows],
-              );
-              const last = records.at(-1);
-              this.indexCursor.set(
-                last && records.length >= INDEX_PAGE_SIZE ? last : null,
-              );
-            }
-            return 0;
-          }),
-        ),
+        this.judging
+          .judgeAll(load, records, (record, flags) =>
+            this.judging.judgeRecord(load, flags, record),
+          )
+          .pipe(
+            map((judged) => {
+              if (this.guard.isCurrent(load.token)) {
+                this.forgetDropped(load, judged);
+                const rows = shownRows(judged).map(({ row }) => row);
+                this.indexRows.update((current) =>
+                  replace ? rows : [...current, ...rows],
+                );
+                const last = records.at(-1);
+                this.indexCursor.set(
+                  last && records.length >= INDEX_PAGE_SIZE ? last : null,
+                );
+              }
+              return 0;
+            }),
+          ),
       ),
       catchError(() => {
         if (this.guard.isCurrent(load.token)) this.indexCursor.set(null);
         return EMPTY;
       }),
     );
-  }
-
-  /** Stops starting work once the load is stale; unsubscribing cancels it outright. */
-  private judgeAll<T extends { readonly roomId: string }>(
-    load: Load,
-    items: readonly T[],
-    judge: (item: T, flags: RoomEncryptionFlags) => ObservableInput<Judged>,
-  ): Observable<readonly Judged[]> {
-    return defer(() => this.encryptionFlags(load, items)).pipe(
-      switchMap((flags) =>
-        from(items).pipe(
-          mergeMap((item) => judge(item, flags), MAX_CONCURRENT_DECRYPTIONS),
-          takeWhile(() => this.guard.isCurrent(load.token)),
-          toArray(),
-        ),
-      ),
-    );
-  }
-
-  /** Asked up front: a concurrent `refresh` for the same room answers without waiting. */
-  private async encryptionFlags(
-    load: Load,
-    items: readonly { readonly roomId: string }[],
-  ): Promise<RoomEncryptionFlags> {
-    const flags = new RoomEncryptionFlags();
-    const crypto = load.client.getCrypto();
-    const rooms = new Set(items.map((item) => item.roomId));
-    await Promise.all(
-      [...rooms].map((id) =>
-        // An unanswered room stays unanswered in `flags`, which previews no clear text.
-        withinStepLimit(flags.refresh(crypto, id)).catch(() => false),
-      ),
-    );
-    return flags;
-  }
-
-  private judgeEntry(
-    load: Load,
-    flags: RoomEncryptionFlags,
-    entry: NotificationEntry,
-  ): Promise<Judged> {
-    return this.judge(load, flags, entry, entry.read, () =>
-      Promise.resolve({
-        kind: 'found',
-        event: mapInboxEvent(load.client, entry.raw, entry.roomId),
-      }),
-    );
-  }
-
-  private judgeRecord(
-    load: Load,
-    flags: RoomEncryptionFlags,
-    record: MentionRecord,
-  ): Promise<Judged> {
-    // Live sync recorded this, and the view puts event IDs in a CSS selector.
-    if (!isPlainEventId(record.eventId)) {
-      return Promise.resolve({ kind: 'skipped' });
-    }
-    return this.judge(load, flags, record, false, () =>
-      lookUpIndexedEvent(load.client, record.roomId, record.eventId),
-    );
-  }
-
-  private async judge(
-    load: Load,
-    flags: RoomEncryptionFlags,
-    at: {
-      readonly eventId: string;
-      readonly roomId: string;
-      readonly ts: number;
-    },
-    serverRead: boolean,
-    read: () => Promise<IndexedEventLookup>,
-  ): Promise<Judged> {
-    const { client, accountId } = load;
-    const { eventId, roomId, ts } = at;
-    const shown = (
-      preview: InboxPreview,
-      room: Room | null,
-      senderName: string | null = null,
-      threadRootId: string | null = null,
-      highlighted = false,
-      undecryptable = false,
-    ): Judged => {
-      if (
-        (!room || preview.kind === 'unavailable') &&
-        !this.matrix.serverSynced(accountId) &&
-        this.guard.isCurrent(load.token)
-      ) {
-        this.awaitingSync.set(accountId);
-      }
-      return {
-        kind: 'shown',
-        highlighted,
-        undecryptable,
-        row: {
-          accountId,
-          eventId,
-          roomId,
-          roomName: room?.name || roomId,
-          senderName,
-          ts,
-          preview,
-          // The server's flag can be stale in a room with threads, so the device has a say too.
-          unread: !serverRead && !hasReadOnDevice(room, accountId, eventId, ts),
-          threadRootId,
-        },
-      };
-    };
-    const unavailable = (): Judged =>
-      shown({ kind: 'unavailable' }, client.getRoom(roomId));
-    const synced = (): boolean =>
-      isServerSync(client.getSyncState(), client.getSyncStateData());
-    // Before a sync with the server a room can merely look absent, so nothing is deleted yet.
-    const gone = (): Judged =>
-      synced() ? { kind: 'dropped', eventId } : unavailable();
-
-    try {
-      const membership = client.getRoom(roomId)?.getMyMembership();
-      if (synced()) {
-        // The SDK swallows sync processing errors and still reads as synced, so a room missing
-        // from the client doesn't show the person left: hide its row and keep its record.
-        if (!membership) return { kind: 'skipped' };
-        if (
-          membership === KnownMembership.Leave ||
-          membership === KnownMembership.Ban
-        ) {
-          return gone();
-        }
-      }
-      const found = await read();
-      if (found.kind === 'gone') return gone();
-      if (found.kind === 'unreachable') return unavailable();
-
-      const senderId = found.event.getSender() ?? '';
-      if (client.isUserIgnored(senderId)) return { kind: 'skipped' };
-
-      const check = await checkInboxEvent(client, found.event);
-      if (check.kind === 'dropped') return gone();
-
-      const { event } = check;
-      const room = client.getRoom(roomId);
-      const rootId = event.threadRootId;
-      const threadRootId =
-        rootId !== eventId && isPlainEventId(rootId) ? rootId : null;
-      const senderName = room?.getMember(senderId)?.name ?? (senderId || null);
-      if (check.kind === 'undecryptable') {
-        return shown(
-          check.editOnly ? { kind: 'unavailable' } : { kind: 'encrypted' },
-          room,
-          senderName,
-          threadRootId,
-          false,
-          true,
-        );
-      }
-      return shown(
-        room
-          ? inboxPreview(
-              this.text?.mode() ?? 'show',
-              normalizeNotificationEvent(
-                accountId,
-                event,
-                room,
-                // A store that couldn't answer may mean encrypted, and this load won't re-ask.
-                flags.isEncrypted(room) || !flags.answered(roomId),
-              ).body,
-            )
-          : { kind: 'unavailable' },
-        room,
-        senderName,
-        threadRootId,
-        check.highlighted,
-      );
-    } catch {
-      return unavailable();
-    }
   }
 
   /** Not waited for: the view must not depend on the store's answer. */
