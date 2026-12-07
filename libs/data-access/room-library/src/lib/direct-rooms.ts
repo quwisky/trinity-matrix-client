@@ -5,7 +5,7 @@ import {
   visibilityOptions,
 } from '@trinity/util/matrix';
 import type { RoomPowerLevelsEventContent } from 'matrix-js-sdk/lib/@types/state_events';
-import { type CreateRoomOptions } from './room-library.service';
+import { type CreateRoomOptions } from './room-commands';
 
 /** Shared active/exact Account implementation for encrypted Room creation. */
 export function createEncryptedRoom(

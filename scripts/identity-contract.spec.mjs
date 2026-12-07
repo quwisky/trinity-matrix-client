@@ -64,6 +64,8 @@ describe('Identity production boundary', () => {
     );
     const roomLibrary = [
       'libs/data-access/room-library/src/lib/room-library.service.ts',
+      'libs/data-access/room-library/src/lib/room-read-state.ts',
+      'libs/data-access/room-library/src/lib/room-commands.ts',
       'libs/data-access/room-library/src/lib/room-typing.ts',
       'libs/data-access/room-library/src/lib/direct-rooms.ts',
     ]
