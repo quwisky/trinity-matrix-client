@@ -2,10 +2,10 @@ import { browser, expect } from '@wdio/globals';
 import { login, tap, waitForRooms } from '../support/app.mts';
 import {
   BIOMETRIC_PROMPT_COMMAND,
-  ENROLLED_FINGERPRINTS_COMMAND,
+  FINGERPRINT_COUNTS_COMMAND,
   SECURE_WINDOW_COMMAND,
   parseBiometricPrompt,
-  parseEnrolledFingerprints,
+  parseFingerprintCounts,
   parseSecureWindow,
 } from '../support/android-shell.mts';
 import { registerUser, uniqueId } from '../support/matrix.mts';
@@ -13,8 +13,9 @@ import { onlyOn } from '../support/platform.mts';
 import { native, resetApp, shell } from '../support/session.mts';
 
 // App lock on Android (spec 2026-10-12). The emulator has no screen lock, so App lock runs on
-// the Trinity PIN alone (decision 24); the last suite gives it one, and a fingerprint. FLAG_SECURE on Trinity's window proves the app-switcher
-// cover (decision 13) follows App lock. The PIN is a test value; no failure message carries it.
+// the Trinity PIN alone (decision 24); the last suite gives it one, and a fingerprint.
+// FLAG_SECURE on Trinity's window proves the app-switcher cover (decision 13) follows App lock.
+// The PIN is a test value; no failure message carries it.
 const PIN = '482913';
 const settingsDialog = '[role="dialog"][aria-label="Settings"]';
 const pinDialog = '[data-testid="app-lock-pin-dialog"]';
@@ -62,8 +63,9 @@ const coverOpen = (): Promise<boolean> =>
     cover,
   );
 
-const enrolledFingerprints = async (): Promise<number> =>
-  parseEnrolledFingerprints(await shell(ENROLLED_FINGERPRINTS_COMMAND));
+const fingerprintCounts = async (): Promise<
+  ReturnType<typeof parseFingerprintCounts>
+> => parseFingerprintCounts(await shell(FINGERPRINT_COUNTS_COMMAND));
 
 const biometricPromptShown = async (): Promise<boolean> =>
   parseBiometricPrompt(await shell(BIOMETRIC_PROMPT_COMMAND));
@@ -72,14 +74,29 @@ const biometricPromptShown = async (): Promise<boolean> =>
 const touchSensor = (fingerprintId: number): Promise<unknown> =>
   browser.execute('mobile: fingerprint', { fingerprintId });
 
-/** Wait for the system prompt, then touch the sensor: a touch before it shows is lost. */
-async function touchSensorAtPrompt(fingerprintId: number): Promise<void> {
+/**
+ * Touch the sensor at the system prompt until `done`. The prompt's window shows before its
+ * sensor listens, and a touch in that gap is lost, so one touch is not enough.
+ */
+async function touchSensorUntil(
+  fingerprintId: number,
+  done: () => Promise<boolean>,
+  timeoutMsg: string,
+): Promise<void> {
   await browser.waitUntil(biometricPromptShown, {
     timeout: 20_000,
     interval: 500,
     timeoutMsg: 'the system biometric prompt never showed',
   });
-  await touchSensor(fingerprintId);
+  await browser.waitUntil(
+    async () => {
+      if (await done()) return true;
+      // Outside a prompt, a touch on the sensor pulls the notification shade down.
+      if (await biometricPromptShown()) await touchSensor(fingerprintId);
+      return false;
+    },
+    { timeout: 30_000, interval: 1_500, timeoutMsg },
+  );
 }
 
 /**
@@ -99,14 +116,14 @@ async function enrolFingerprint(): Promise<void> {
   const next = 'android=new UiSelector().textMatches("(?i)more|i agree|next")';
   await browser.waitUntil(
     async () => {
-      if ((await enrolledFingerprints()) > 0) return true;
+      if ((await fingerprintCounts()).enrolled > 0) return true;
       // Intro screens have a button; the capture screens only want the sensor.
       if (await $(next).isExisting()) await $(next).click();
       else await touchSensor(ENROLLED_FINGER);
       return false;
     },
     {
-      timeout: 120_000,
+      timeout: 90_000,
       interval: 1_000,
       timeoutMsg: 'Settings never enrolled the fingerprint',
     },
@@ -183,10 +200,20 @@ describe('App lock on Android', () => {
   });
 
   describe('with a screen lock and a fingerprint', () => {
-    before(enrolFingerprint);
+    // Mocha runs a nested suite's hooks even when the outer `before` skipped it.
+    before(async function () {
+      if (browser.isIOS) return this.skip();
+      await enrolFingerprint();
+    });
     // Clearing the screen lock removes its fingerprints, as the other specs expect.
     after(async () => {
+      if (browser.isIOS) return;
       await shell('locksettings', ['clear', '--old', DEVICE_PIN]);
+      await shell('am', ['force-stop', 'com.android.settings']);
+      await browser.waitUntil(
+        async () => (await fingerprintCounts()).enrolled === 0,
+        { timeout: 15_000, timeoutMsg: 'the screen lock was not cleared' },
+      );
     });
 
     it('turns on after the fingerprint, and unlocks with it but not with an unknown finger', async () => {
@@ -197,8 +224,11 @@ describe('App lock on Android', () => {
 
       await openSecuritySettings();
       await tap('#app-lock-switch');
-      await touchSensorAtPrompt(ENROLLED_FINGER);
-      await expect($(pinDialog)).toBeDisplayed({ wait: 20_000 });
+      await touchSensorUntil(
+        ENROLLED_FINGER,
+        () => $(pinDialog).isDisplayed(),
+        'the fingerprint never led on to setting the PIN',
+      );
       await typeInto('#app-lock-pin-input', PIN);
       await typeInto('#app-lock-pin-confirm', PIN);
       await tap(`${pinDialog} [data-testid="app-lock-pin-submit"]`);
@@ -218,15 +248,19 @@ describe('App lock on Android', () => {
         timeoutMsg: 'the lock screen never opened',
       });
       await tap(`${cover} [data-testid="app-lock-unlock"]`);
-      await touchSensorAtPrompt(UNKNOWN_FINGER);
+      const { rejected } = await fingerprintCounts();
+      await touchSensorUntil(
+        UNKNOWN_FINGER,
+        async () => (await fingerprintCounts()).rejected > rejected,
+        'the sensor never rejected the unknown finger',
+      );
       // Android keeps its prompt up for another try; Trinity stays locked behind it.
-      await browser.pause(2_000);
       expect(await coverOpen()).toBe(true);
-      await touchSensorAtPrompt(ENROLLED_FINGER);
-      await browser.waitUntil(async () => !(await coverOpen()), {
-        timeout: 20_000,
-        timeoutMsg: 'the lock screen stayed open after the fingerprint',
-      });
+      await touchSensorUntil(
+        ENROLLED_FINGER,
+        async () => !(await coverOpen()),
+        'the lock screen stayed open after the fingerprint',
+      );
     });
   });
 });

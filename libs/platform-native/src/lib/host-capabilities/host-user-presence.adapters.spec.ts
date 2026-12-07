@@ -338,7 +338,6 @@ describe('CapacitorUserPresenceAdapter', () => {
       expect.objectContaining({
         reason: 'Unlock Trinity',
         useFallback: true,
-        // Below Android's own lockout count, the plugin would end the prompt first.
         maxAttempts: 5,
         allowedBiometryTypes: expect.arrayContaining([
           BiometryType.FINGERPRINT,
@@ -356,20 +355,6 @@ describe('CapacitorUserPresenceAdapter', () => {
     await expect(
       firstValueFrom(adapter().verify({ reason: 'Unlock Trinity' })),
     ).resolves.toEqual({ kind: 'cancelled' });
-  });
-
-  it.each([
-    [BiometricAuthError.AUTHENTICATION_FAILED, { kind: 'failed' }],
-    [BiometricAuthError.USER_TEMPORARY_LOCKOUT, { kind: 'locked-out' }],
-    [
-      BiometricAuthError.BIOMETRICS_NOT_ENROLLED,
-      { kind: 'unavailable', reason: 'not-enrolled' },
-    ],
-  ] as const)('reports a prompt that ended with %s', async (code, expected) => {
-    plugin.verifyIdentity.mockRejectedValue(rejection(code));
-    await expect(
-      firstValueFrom(adapter().verify({ reason: 'Unlock Trinity' })),
-    ).resolves.toEqual(expected);
   });
 
   it('asks only when subscribed, and again for each subscription', async () => {

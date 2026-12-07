@@ -128,18 +128,23 @@ export function parseSecureWindow(output: string): boolean {
   return Number(count) > 0;
 }
 
-/** The fingerprints enrolled for the current user, as `dumpsys fingerprint` counts them. */
-export const ENROLLED_FINGERPRINTS_COMMAND =
-  'dumpsys fingerprint | grep -o "\\"count\\":[0-9]*"; true';
+/**
+ * The first listed user's fingerprints, as `dumpsys fingerprint` counts them: how many are
+ * enrolled, and how many touches the sensor has rejected since boot.
+ */
+export const FINGERPRINT_COUNTS_COMMAND =
+  'dumpsys fingerprint | grep -oE "\\"(count|reject)\\":[0-9]+"; true';
 
-export function parseEnrolledFingerprints(output: string): number {
-  const match = /^"count":(\d+)$/mu.exec(output.trim());
-  if (!match) {
-    throw new Error(
-      `Unreadable enrolled-fingerprint count: ${JSON.stringify(output)}`,
-    );
+export function parseFingerprintCounts(output: string): {
+  readonly enrolled: number;
+  readonly rejected: number;
+} {
+  const enrolled = /^"count":(\d+)$/mu.exec(output);
+  const rejected = /^"reject":(\d+)$/mu.exec(output);
+  if (!enrolled || !rejected) {
+    throw new Error(`Unreadable fingerprint counts: ${JSON.stringify(output)}`);
   }
-  return Number(match[1]);
+  return { enrolled: Number(enrolled[1]), rejected: Number(rejected[1]) };
 }
 
 /** Whether the system's BiometricPrompt is on screen: SystemUI names its window for it. */
