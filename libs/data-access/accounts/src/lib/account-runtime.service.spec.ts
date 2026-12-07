@@ -159,6 +159,17 @@ function setup(test: TestAdapter, timeoutMs = 50): AccountRuntimeService {
   return TestBed.inject(AccountRuntimeService);
 }
 
+/** An adapter whose Active Account is `@old:hs`, about to switch to another saved Account. */
+function switching(accountIds = ['@old:hs', '@next:hs']) {
+  const test = testAdapter({
+    kind: 'available',
+    activeAccountId: '@old:hs',
+    accountIds,
+  });
+  test.activeAccountId.set('@old:hs');
+  return test;
+}
+
 describe('AccountRuntimeService', () => {
   afterEach(() => {
     vi.useRealTimers();
@@ -1702,12 +1713,7 @@ describe('AccountRuntimeService', () => {
   });
 
   it('prepares, commits, and acknowledges an Active Account switch', async () => {
-    const test = testAdapter({
-      kind: 'available',
-      activeAccountId: '@old:hs',
-      accountIds: ['@old:hs', '@next:hs'],
-    });
-    test.activeAccountId.set('@old:hs');
+    const test = switching();
     const runtime = setup(test);
 
     const result = await firstValueFrom(
@@ -1729,12 +1735,7 @@ describe('AccountRuntimeService', () => {
 
   it('joins an identical switch and rejects a conflicting rapid switch', async () => {
     const preparation = new Subject<AdapterAccountSwitchOutcome>();
-    const test = testAdapter({
-      kind: 'available',
-      activeAccountId: '@old:hs',
-      accountIds: ['@old:hs', '@next:hs'],
-    });
-    test.activeAccountId.set('@old:hs');
+    const test = switching();
     test.prepareActiveAccount.mockReturnValue(preparation);
     const runtime = setup(test);
 
@@ -1758,12 +1759,7 @@ describe('AccountRuntimeService', () => {
 
   it('cancels preparation without committing the Active Account', () => {
     const preparation = new Subject<AdapterAccountSwitchOutcome>();
-    const test = testAdapter({
-      kind: 'available',
-      activeAccountId: '@old:hs',
-      accountIds: ['@old:hs', '@next:hs'],
-    });
-    test.activeAccountId.set('@old:hs');
+    const test = switching();
     test.prepareActiveAccount.mockReturnValue(preparation);
     const runtime = setup(test);
 
@@ -1780,12 +1776,7 @@ describe('AccountRuntimeService', () => {
   it('announces the exact boundary where adapter preparation hands off to commit', async () => {
     const preparation = new Subject<AdapterAccountSwitchOutcome>();
     const onCommitStarted = vi.fn();
-    const test = testAdapter({
-      kind: 'available',
-      activeAccountId: '@old:hs',
-      accountIds: ['@old:hs', '@next:hs'],
-    });
-    test.activeAccountId.set('@old:hs');
+    const test = switching();
     test.prepareActiveAccount.mockReturnValue(preparation);
     test.commitActiveAccount.mockImplementation((accountId: string) => {
       expect(onCommitStarted).toHaveBeenCalledOnce();
@@ -1812,12 +1803,7 @@ describe('AccountRuntimeService', () => {
 
   it('finishes a committed switch after its caller unsubscribes', () => {
     const commit = new Subject<AdapterAccountSwitchOutcome>();
-    const test = testAdapter({
-      kind: 'available',
-      activeAccountId: '@old:hs',
-      accountIds: ['@old:hs', '@next:hs'],
-    });
-    test.activeAccountId.set('@old:hs');
+    const test = switching();
     test.commitActiveAccount.mockImplementation((accountId: string) =>
       commit.pipe(
         tap((outcome) => {
@@ -1843,12 +1829,7 @@ describe('AccountRuntimeService', () => {
     const barrier = new Subject<void>();
     let reconciliation = 0;
     const commit = new Subject<AdapterAccountSwitchOutcome>();
-    const test = testAdapter({
-      kind: 'available',
-      activeAccountId: '@old:hs',
-      accountIds: ['@old:hs', '@next:hs'],
-    });
-    test.activeAccountId.set('@old:hs');
+    const test = switching();
     test.commitActiveAccount.mockImplementation((accountId: string) =>
       commit.pipe(
         tap((outcome) => {
@@ -1891,12 +1872,7 @@ describe('AccountRuntimeService', () => {
   });
 
   it('settles an unavailable target as a typed failure', async () => {
-    const test = testAdapter({
-      kind: 'available',
-      activeAccountId: '@old:hs',
-      accountIds: ['@old:hs'],
-    });
-    test.activeAccountId.set('@old:hs');
+    const test = switching(['@old:hs']);
     test.prepareActiveAccount.mockReturnValue(
       of({ kind: 'failed', failure: 'account-unavailable' }),
     );
