@@ -1,6 +1,5 @@
 import {
   DestroyRef,
-  ErrorHandler,
   Injectable,
   computed,
   inject,
@@ -8,41 +7,28 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
-  EMPTY,
   Observable,
   Subject,
   catchError,
-  concat,
   defer,
   finalize,
-  from,
-  ignoreElements,
   map,
-  mergeMap,
   of,
   shareReplay,
-  switchMap,
   take,
   tap,
   throwError,
   throwIfEmpty,
-  toArray,
 } from 'rxjs';
 import {
-  ACCOUNT_RESTORE_POLICY,
   ACCOUNT_RUNTIME_ADAPTER,
   type AdapterAccountEstablishmentOutcome,
-  type SavedAccountsSnapshot,
 } from './account-runtime.adapter';
 import { AccountSwitchWorkflow } from './account-switch.workflow';
 import { AccountLifecycleWorkflow } from './account-lifecycle.workflow';
 import { InactiveAccountRestoreWorkflow } from './inactive-account-restore.workflow';
-import {
-  accountRestoreResultFor,
-  accountRestoreTransitionResult,
-  emptyAccountRestoreResult,
-} from './account-restore-results';
-import { restoreAccountWithinPolicy } from './account-restore-attempt';
+import { SavedAccountsRestoreWorkflow } from './saved-accounts-restore.workflow';
+import { accountRestoreResultFor } from './account-restore-results';
 import {
   AuthenticatedAccountGrant,
   authenticatedAccountGrantPayload,
@@ -53,7 +39,6 @@ import type {
   AccountLifecycleOperation,
   AccountEstablishmentOutcome,
   AccountRestoreOutcome,
-  AccountRestoreRole,
   AccountRestoreResult,
   AccountRuntimeOperation,
   AccountRuntimeState,
@@ -74,7 +59,7 @@ interface InFlightAccountEstablishment {
 @Injectable({ providedIn: 'root' })
 export class AccountRuntimeService {
   private readonly adapter = inject(ACCOUNT_RUNTIME_ADAPTER);
-  private readonly policy = inject(ACCOUNT_RESTORE_POLICY);
+  private readonly restoreWorkflow = inject(SavedAccountsRestoreWorkflow);
   private readonly switchWorkflow = inject(AccountSwitchWorkflow);
   private readonly lifecycleWorkflow = inject(AccountLifecycleWorkflow);
   private readonly inactiveRestore = inject(InactiveAccountRestoreWorkflow);
@@ -82,12 +67,8 @@ export class AccountRuntimeService {
     phase: 'idle',
   });
   private readonly destroyRef = inject(DestroyRef);
-  private readonly errors = inject(ErrorHandler);
   private readonly lateInactiveOutcomes = new Subject<AccountRestoreOutcome>();
   private establishment: InFlightAccountEstablishment | null = null;
-  private restoredOnce = false;
-  private readonly backgroundRestoring = signal(false);
-  private readonly pendingRestores = signal<ReadonlySet<string>>(new Set());
   /**
    * Each inactive Account's latest outcome since a start whose Active Account restored, kept
    * past a switch so a failed one stays retryable; one leaving never affects the others.
@@ -117,7 +98,10 @@ export class AccountRuntimeService {
    */
   readonly restoringAccountIds = computed<ReadonlySet<string>>(
     () =>
-      new Set([...this.pendingRestores(), ...this.inactiveRestore.retrying()]),
+      new Set([
+        ...this.restoreWorkflow.pending(),
+        ...this.inactiveRestore.retrying(),
+      ]),
   );
   /** Each inactive Account a start restored after it settled. Hot; never replays. */
   readonly inactiveRestoreOutcomes: Observable<AccountRestoreOutcome> =
@@ -136,89 +120,17 @@ export class AccountRuntimeService {
   }
 
   restoreSavedAccounts(): Observable<AccountRestoreResult> {
-    return defer(() => {
-      const operation = this.currentOperation();
-      if (operation) {
-        return of(accountRestoreTransitionResult(operation));
-      }
-      // Only a process's first restore: a later one can run after an offline sign-out, whose
-      // kept record still awaits its retry. What it skips waits for the next start.
-      const sweepsNativeTokens = !this.restoredOnce;
-      this.restoredOnce = true;
-      let termination: 'pending' | 'settled' | 'failed' = 'pending';
-      let activeAccountId: string | null = null;
-      let totalAccounts = 0;
-      const outcomes = new Map<string, AccountRestoreOutcome>();
-
-      this.runtimeState.set({
-        phase: 'restoring',
-        activeAccountId,
-        totalAccounts,
-        outcomes: [],
-      });
-
-      return this.adapter.sweepOrphanedStores().pipe(
-        catchError(() => of(void 0)),
-        switchMap(() => this.adapter.readSavedAccounts()),
-        switchMap((snapshot) => {
-          if (snapshot.kind === 'corrupt-local-state') {
-            return of({
-              result: emptyAccountRestoreResult('local-state-unavailable'),
-              background: null,
-            });
-          }
-          activeAccountId = snapshot.activeAccountId;
-          totalAccounts = snapshot.accountIds.length;
-          this.publishProgress(activeAccountId, totalAccounts, outcomes);
-          return this.restoreActive(snapshot, outcomes);
-        }),
-        // Without a background run, still restoring, so no sign-in can start until the sweep
-        // has read its list.
-        switchMap((restored) =>
-          restored.background ||
-          !sweepsNativeTokens ||
-          restored.result.kind === 'local-state-unavailable'
-            ? of(restored)
-            : this.adapter.sweepNativeTokens().pipe(
-                catchError(() => of(void 0)),
-                map(() => restored),
-              ),
-        ),
-        tap(({ result, background }) => {
-          termination = 'settled';
-          this.inactiveOutcomes.clear();
-          if (
-            result.kind === 'restored' ||
-            result.kind === 'restored-with-inactive-failures'
-          ) {
-            for (const account of result.accounts) {
-              if (account.role === 'inactive') {
-                this.inactiveOutcomes.set(account.accountId, account);
-              }
-            }
-          }
-          this.runtimeState.set({ phase: 'settled', result });
-          if (background) {
-            this.restoreInBackground(background, sweepsNativeTokens);
-          }
-        }),
-        map(({ result }) => result),
-        catchError((error: unknown) => {
-          termination = 'failed';
-          return throwError(() => error);
-        }),
-        finalize(() => {
-          if (termination !== 'settled') {
-            this.runtimeState.set({
-              phase: termination === 'failed' ? 'failed' : 'cancelled',
-              activeAccountId,
-              totalAccounts,
-              outcomes: [...outcomes.values()],
-            });
-          }
-        }),
-      );
-    });
+    return defer(() =>
+      this.restoreWorkflow.run(
+        this.currentOperation(),
+        (state) => this.runtimeState.set(state),
+        (result) => this.keepInactiveOutcomes(result),
+        (outcome) => {
+          this.publishInactiveOutcome(outcome);
+          this.lateInactiveOutcomes.next(outcome);
+        },
+      ),
+    );
   }
 
   retryInactiveAccount(
@@ -346,7 +258,8 @@ export class AccountRuntimeService {
   /** Whether inactive Accounts are still restoring after the start, or being retried. */
   restoringInBackground(): boolean {
     return (
-      this.backgroundRestoring() || this.inactiveRestore.retrying().size > 0
+      this.restoreWorkflow.inBackground() ||
+      this.inactiveRestore.retrying().size > 0
     );
   }
 
@@ -408,6 +321,21 @@ export class AccountRuntimeService {
     this.inactiveOutcomes.delete(accountId);
   }
 
+  /** The inactive Accounts a settled start leaves retryable replace the previous start's. */
+  private keepInactiveOutcomes(result: AccountRestoreResult): void {
+    this.inactiveOutcomes.clear();
+    if (
+      result.kind === 'restored' ||
+      result.kind === 'restored-with-inactive-failures'
+    ) {
+      for (const account of result.accounts) {
+        if (account.role === 'inactive') {
+          this.inactiveOutcomes.set(account.accountId, account);
+        }
+      }
+    }
+  }
+
   /** Kept for a retry, and merged into the start's result while the runtime state shows it. */
   private publishInactiveOutcome(outcome: AccountRestoreOutcome): void {
     this.inactiveOutcomes.set(outcome.accountId, outcome);
@@ -435,144 +363,6 @@ export class AccountRuntimeService {
       phase: 'settled',
       result: accountRestoreResultFor(result.activeAccountId, accounts),
     });
-  }
-
-  /**
-   * Settles once the Active Account is ready, naming the inactive Accounts left for the
-   * background. When it is not ready, the start is blocked anyway, so the inactive Accounts
-   * restore inside it and the recovery commands are not refused by a background run.
-   */
-  private restoreActive(
-    snapshot: Extract<SavedAccountsSnapshot, { kind: 'available' }>,
-    outcomes: Map<string, AccountRestoreOutcome>,
-  ): Observable<{
-    readonly result: AccountRestoreResult;
-    readonly background: readonly string[] | null;
-  }> {
-    if (snapshot.accountIds.length === 0) {
-      return of({
-        result: emptyAccountRestoreResult('no-accounts'),
-        background: null,
-      });
-    }
-    const activeAccountId = snapshot.activeAccountId;
-    if (
-      !activeAccountId ||
-      !snapshot.accountIds.includes(activeAccountId) ||
-      new Set(snapshot.accountIds).size !== snapshot.accountIds.length
-    ) {
-      return of({
-        result: emptyAccountRestoreResult('local-state-unavailable'),
-        background: null,
-      });
-    }
-    const orderedAccountIds = [
-      activeAccountId,
-      ...snapshot.accountIds.filter(
-        (accountId) => accountId !== activeAccountId,
-      ),
-    ];
-    const record = (outcome: AccountRestoreOutcome): void => {
-      outcomes.set(outcome.accountId, outcome);
-      this.publishProgress(activeAccountId, orderedAccountIds.length, outcomes);
-    };
-    // Alone, so the Active Account is first in the crypto setup queue.
-    return this.restoreOne(activeAccountId, 'active').pipe(
-      tap(record),
-      switchMap((active) =>
-        active.kind === 'ready'
-          ? of({
-              result: accountRestoreResultFor(activeAccountId, [active]),
-              background: orderedAccountIds.slice(1),
-            })
-          : from(orderedAccountIds.slice(1)).pipe(
-              mergeMap(
-                (accountId) =>
-                  this.restoreOne(accountId, 'inactive').pipe(tap(record)),
-                this.policy.concurrency,
-              ),
-              toArray(),
-              map(() => ({
-                result: accountRestoreResultFor(
-                  activeAccountId,
-                  orderedAccountIds.map((accountId) =>
-                    outcomes.get(accountId)!,
-                  ),
-                ),
-                background: null,
-              })),
-            ),
-      ),
-    );
-  }
-
-  /**
-   * After the start settles: the inactive Accounts, then the native token sweep. Sign-in and the
-   * lifecycle commands wait for both, so the sweep reads a list no sign-in changed; a switch
-   * waits only for its own target.
-   */
-  private restoreInBackground(
-    accountIds: readonly string[],
-    sweepsNativeTokens: boolean,
-  ): void {
-    if (accountIds.length === 0 && !sweepsNativeTokens) return;
-    this.backgroundRestoring.set(true);
-    this.pendingRestores.set(new Set(accountIds));
-    concat(
-      from(accountIds).pipe(
-        mergeMap(
-          (accountId) =>
-            this.restoreOne(accountId, 'inactive').pipe(
-              catchError((error: unknown) => {
-                this.errors.handleError(error);
-                // An outcome all the same, so health reports it and a retry can reach it.
-                return of({
-                  kind: 'failed' as const,
-                  failure: 'unexpected' as const,
-                  accountId,
-                  role: 'inactive' as const,
-                });
-              }),
-              tap((outcome) => {
-                this.publishInactiveOutcome(outcome);
-                this.pendingRestores.update((pending) => {
-                  const next = new Set(pending);
-                  next.delete(accountId);
-                  return next;
-                });
-                this.lateInactiveOutcomes.next(outcome);
-              }),
-            ),
-          this.policy.concurrency,
-        ),
-        ignoreElements(),
-      ),
-      sweepsNativeTokens
-        ? defer(() => this.adapter.sweepNativeTokens()).pipe(
-            catchError(() => EMPTY),
-          )
-        : EMPTY,
-    )
-      .pipe(
-        finalize(() => {
-          this.pendingRestores.set(new Set());
-          this.backgroundRestoring.set(false);
-        }),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe();
-  }
-
-  private restoreOne(
-    accountId: string,
-    role: AccountRestoreRole,
-  ): Observable<AccountRestoreOutcome> {
-    return restoreAccountWithinPolicy(
-      this.adapter,
-      this.policy,
-      accountId,
-      role,
-    );
   }
 
   private toEstablishmentOutcome(
@@ -605,18 +395,5 @@ export class AccountRuntimeService {
       left.liveAccounts === right.liveAccounts &&
       left.accountRecord === right.accountRecord
     );
-  }
-
-  private publishProgress(
-    activeAccountId: string | null,
-    totalAccounts: number,
-    outcomes: ReadonlyMap<string, AccountRestoreOutcome>,
-  ): void {
-    this.runtimeState.set({
-      phase: 'restoring',
-      activeAccountId,
-      totalAccounts,
-      outcomes: [...outcomes.values()],
-    });
   }
 }
