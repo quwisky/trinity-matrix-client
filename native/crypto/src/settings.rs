@@ -20,7 +20,7 @@ use serde_json::{Map, Value, json};
 
 use crate::error::{CallError, CallResult};
 use crate::events::algorithm;
-use crate::machine::RoomIdParams;
+use crate::sync::RoomIdParams;
 
 #[derive(Default, Deserialize)]
 #[serde(default, rename_all = "camelCase", deny_unknown_fields)]

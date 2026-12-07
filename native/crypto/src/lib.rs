@@ -18,11 +18,13 @@ mod events;
 mod host;
 #[cfg(feature = "jni")]
 mod jni;
+mod lease;
 mod machine;
 mod requests;
 mod responses;
 mod secrets;
 mod settings;
+mod sync;
 #[cfg(test)]
 mod tests;
 mod verification;
@@ -77,7 +79,7 @@ pub fn call(request_json: &str) -> String {
 pub fn call_batch(requests_json: &str) -> String {
     let response = match serde_json::from_str::<Vec<Value>>(requests_json) {
         Ok(requests) => {
-            machine::in_batch(|| Value::Array(requests.into_iter().map(call_value).collect()))
+            lease::in_batch(|| Value::Array(requests.into_iter().map(call_value).collect()))
         }
         Err(error) => respond(Err(error.into())),
     };
