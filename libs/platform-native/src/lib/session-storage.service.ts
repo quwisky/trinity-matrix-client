@@ -22,6 +22,7 @@ import {
 import {
   type SecureStorageRead,
   SecureStorageService,
+  SecureStorageUnavailableError,
 } from './secure-storage.service';
 import { CryptoStoreKeyService } from './crypto-store-key.service';
 import { deleteNativeCryptoStore, nativeCryptoHost } from './native-crypto';
@@ -715,10 +716,15 @@ export class SessionStorageService {
     if (!record) {
       return null;
     }
+    // `get`, not `read`: the keyring-less fallback reports any missing secret, such as a
+    // password login's refresh token, as unavailable. Only a refused read throws: a locked
+    // keychain is not a signed-out account, so it fails to be retried instead.
     const [accessToken, refreshToken] = await Promise.all([
       this.secure.get(this.tokenKey(targetId)),
       this.secure.get(this.refreshTokenKey(targetId)),
-    ]);
+    ]).catch(() => {
+      throw new SecureStorageUnavailableError();
+    });
     return accessToken
       ? { ...record, accessToken, ...(refreshToken ? { refreshToken } : {}) }
       : null;

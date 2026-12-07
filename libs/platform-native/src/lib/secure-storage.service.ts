@@ -30,6 +30,14 @@ export type SecureStorageRead =
 /** What this device's person was told about secrets stored without a keychain. */
 export type UnprotectedStorageAcknowledgement = 'consented' | 'notified';
 
+/** A secret that may exist but cannot be read right now (see {@link SecureStorageRead}). */
+export class SecureStorageUnavailableError extends Error {
+  constructor() {
+    super('Secure storage is unavailable right now.');
+    this.name = 'SecureStorageUnavailableError';
+  }
+}
+
 const UNPROTECTED_ACK_KEY = 'trinity.secure-storage.unprotected';
 
 const HOST_ANSWER_BUDGET_MS = 3000;
