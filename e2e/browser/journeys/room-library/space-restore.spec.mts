@@ -7,7 +7,11 @@ import {
   serverNameOf,
   urlSegment,
 } from '../../support/space-journey.mts';
-import { holdSync, waitForPersistedSync } from '../../support/sync-cache.mts';
+import {
+  holdSync,
+  keepSyncCacheStale,
+  waitForPersistedSync,
+} from '../../support/sync-cache.mts';
 
 // Covers issue #1401: a reload restores the URL before the account's sync has replayed, so a
 // space the cache does not hold yet used to read as gone. The restore fell back to Recent
@@ -39,8 +43,9 @@ test.describe('Restoring a space', () => {
     });
     await expect(outsideRow).toBeVisible({ timeout: 30_000 });
     // The cache a reload replays is saved now, before the space exists, and not again for
-    // five minutes.
+    // five minutes: not on the reload's hide either.
     await waitForPersistedSync(page, user);
+    await keepSyncCacheStale(page);
 
     const spaceName = `Team ${runId}`;
     const alpha = `Alpha ${runId}`;
