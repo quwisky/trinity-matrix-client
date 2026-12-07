@@ -41,7 +41,11 @@ import {
 } from './matrix-client.spec-harness';
 
 // A controllable fake sync store (the real IndexedDBStore needs a browser IDB).
-const storeMock = vi.hoisted(() => ({ startup: vi.fn(), destroy: vi.fn() }));
+const storeMock = vi.hoisted(() => ({
+  startup: vi.fn(),
+  destroy: vi.fn(),
+  save: vi.fn(),
+}));
 
 // Keep the real enums (ClientEvent/SyncState) but stub the client factory + store.
 vi.mock('matrix-js-sdk', async (importOriginal) => {
@@ -52,6 +56,7 @@ vi.mock('matrix-js-sdk', async (importOriginal) => {
     IndexedDBStore: class {
       startup = storeMock.startup;
       destroy = storeMock.destroy;
+      save = storeMock.save;
     },
   };
 });
@@ -2087,6 +2092,26 @@ describe('MatrixClientService', () => {
       sync(SyncState.Syncing, SyncState.Catchup, {});
       await Promise.resolve();
       expect(svc.catchingUp()).toBe(false);
+    });
+
+    it('saves the sync cache on request, once the account has synced with its homeserver', async () => {
+      vi.stubGlobal('indexedDB', {});
+      storeMock.startup.mockReset().mockResolvedValue(undefined);
+      storeMock.save.mockReset().mockResolvedValue(undefined);
+      const client = fakeClient();
+      const { svc } = setup(client);
+      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      const sync = syncWithDataOf(client);
+
+      sync(SyncState.Prepared, null, { fromCache: true });
+      await Promise.resolve();
+      svc.saveSyncCaches();
+      expect(storeMock.save).not.toHaveBeenCalled();
+
+      sync(SyncState.Syncing, SyncState.Prepared, {});
+      await Promise.resolve();
+      svc.saveSyncCaches();
+      expect(storeMock.save).toHaveBeenCalledExactlyOnceWith(true);
     });
 
     it('keeps it through RECONNECTING, ERROR and STOPPED', async () => {

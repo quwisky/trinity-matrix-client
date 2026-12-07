@@ -111,7 +111,19 @@ describe('BackgroundSync', () => {
 
     expect(matrix.suspendSync).not.toHaveBeenCalled();
     expect(matrix.resumeSync).not.toHaveBeenCalled();
-    expect(events.observed).toBe(false);
     subscription.unsubscribe();
   });
+
+  it.each([true, false])(
+    'saves the sync caches when the app is hidden (suspends: %s)',
+    (suspends) => {
+      const { events, matrix, subscription } = setup(suspends);
+
+      events.next({ kind: 'background' });
+      events.next({ kind: 'active' });
+
+      expect(matrix.saveSyncCaches).toHaveBeenCalledOnce();
+      subscription.unsubscribe();
+    },
+  );
 });

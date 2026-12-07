@@ -731,6 +731,20 @@ export class MatrixClientService {
   }
 
   /**
+   * Write every account's sync cache now. The SDK saves it once every five minutes and the
+   * next start replays the last save, so without this a start shows rooms up to five minutes
+   * older than the user left them and its first sync fetches that gap again.
+   */
+  saveSyncCaches(): void {
+    for (const account of this.clients.values()) {
+      // Before a server sync the cache holds only what it was loaded with.
+      if (account.serverSynced()) {
+        account.syncStore?.save(true).catch(() => undefined);
+      }
+    }
+  }
+
+  /**
    * Restart the loops {@link suspendSync} stopped, the active account's first, from where each
    * stopped. A session handover's pause stays: that tab is about to reload.
    */
