@@ -87,8 +87,8 @@ import {
 } from './convert';
 import { NativeDehydratedDevices } from './dehydrated';
 import { standIn } from './guard';
-import { KeysQueryWait } from './keys-query-wait';
 import { type IdentityJson, isIdentity, toIdentity } from './identity';
+import { KeysQueryWait } from './keys-query-wait';
 import {
   DROPPED,
   REPLAYABLE,

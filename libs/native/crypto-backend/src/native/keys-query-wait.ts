@@ -21,7 +21,10 @@ function queriedUsers(body: string): ReadonlySet<string> {
   }
 }
 
-/** One `outgoingRequests` call, from its start; exactly one of `answered` and `failed`, then `ended`. */
+/**
+ * One `outgoingRequests` call, from its start: `answered`, or `failed` when the call or
+ * `answered` throws; then `ended`.
+ */
 export interface KeysQueryFetch {
   answered(requests: readonly RequestJson[]): void;
   failed(): void;
