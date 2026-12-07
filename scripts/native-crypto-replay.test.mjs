@@ -1,7 +1,7 @@
 /**
  * What the shim relies on when it replays a sync input after the crate dropped a machine
- * (libs/native/crypto-backend/src/native/machine.ts, REPLAYABLE): the machine is reloaded from its
- * store with `init` and gets the same `receiveSyncChanges` input again.
+ * (libs/native/crypto-backend/src/native/replay-policy.ts, REPLAYABLE): the machine is reloaded
+ * from its store with `init` and gets the same `receiveSyncChanges` input again.
  */
 import { randomBytes } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
