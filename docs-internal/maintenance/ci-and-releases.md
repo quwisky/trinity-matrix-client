@@ -401,8 +401,9 @@ so even a `feat` merged into a release branch produces the next patch release. D
 to cut the same version twice.
 
 To start a new minor line on `main` without a `feat`, set `"release-as": "X.Y.0-next.0"` on the
-package in `release-please-config.next.json`. Only `main` reads that file. Remove the key once
-that release PR has merged: while it stays, every later release PR proposes the same version.
+package in `release-please-config.next.json`. Only `main` reads that file. Remove the key as soon as
+that release PR has merged, before the next change lands: while it stays, every later release PR
+proposes the same version, which is already tagged.
 
 ### Release a stable version
 
