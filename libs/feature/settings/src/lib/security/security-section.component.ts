@@ -41,6 +41,7 @@ import {
   TrackFileChooserDirective,
 } from '@trinity/platform-native';
 import { AppLockGroupComponent } from './app-lock-group/app-lock-group.component';
+import { EncryptionStatusGroupComponent } from './encryption-status-group/encryption-status-group.component';
 
 /**
  * Security settings sub-page: this account's end-to-end-encryption posture (secure backup
@@ -54,6 +55,7 @@ import { AppLockGroupComponent } from './app-lock-group/app-lock-group.component
   templateUrl: './security-section.component.html',
   imports: [
     AppLockGroupComponent,
+    EncryptionStatusGroupComponent,
     TrackFileChooserDirective,
     TrnSettingsGroupComponent,
     TrnButton,
