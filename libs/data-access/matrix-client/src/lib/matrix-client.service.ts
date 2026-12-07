@@ -182,6 +182,10 @@ interface AccountClient {
   readonly serverSynced: WritableSignal<boolean>;
   /** Whether this client has prepared its rooms, from its sync cache or its homeserver. */
   readonly roomsPrepared: WritableSignal<boolean>;
+  /** Whether its rooms are older than its homeserver's: see {@link MatrixClientService.catchingUp}. */
+  readonly catchingUp: WritableSignal<boolean>;
+  /** Starts {@link catchingUp} for a sync restarted from the background. */
+  readonly markCatchingUp: () => void;
   /** Projection Runtime lease owning sync-state attachment and reset. */
   readonly syncProjection: ProjectionLease;
   /** Its `HttpApiEvent.SessionLoggedOut` listener (server-side token revocation). */
@@ -378,6 +382,16 @@ export class MatrixClientService {
     // per-account signal even when the active id is unchanged.
     this._accountIds();
     return this.active()?.syncState() ?? null;
+  });
+
+  /**
+   * Whether the ACTIVE account shows rooms older than its homeserver's while a sync to catch
+   * up is on its way: after its sync cache replayed at a start, and after a return from a
+   * phone's background, until the next sync with its homeserver.
+   */
+  readonly catchingUp: Signal<boolean> = computed(() => {
+    this._accountIds();
+    return this.active()?.catchingUp() ?? false;
   });
 
   /**
@@ -721,6 +735,7 @@ export class MatrixClientService {
    * stopped. A session handover's pause stays: that tab is about to reload.
    */
   resumeSync(): void {
+    const suspended = this.syncSuspended;
     this.syncSuspended = false;
     if (this.syncPaused) return;
     const active = this.active();
@@ -729,6 +744,8 @@ export class MatrixClientService {
       ...[...this.clients.values()].filter((other) => other !== active),
     ]) {
       resumeClientSync(account.client);
+      // Only a loop that was stopped: one left running reports its next sync up to a poll later.
+      if (suspended) account.markCatchingUp();
     }
   }
 
@@ -987,6 +1004,8 @@ export class MatrixClientService {
       let latestServerSynced = false;
       const roomsPrepared = signal(false);
       let latestRoomsPrepared = false;
+      const catchingUp = signal(false);
+      let latestCatchingUp = false;
       const waitingCount = signal(0);
       // Only an echo entering or leaving NOT_SENT changes the count; most updates are an ordinary
       // send passing through other states, and the scan walks every room and thread.
@@ -1150,6 +1169,10 @@ export class MatrixClientService {
                 latestServerSynced ||= isServerSync(state, data);
                 latestRoomsPrepared ||=
                   state === SyncState.Prepared || state === SyncState.Syncing;
+                // A PREPARED that is not a server sync is the cache's replay.
+                latestCatchingUp =
+                  !isServerSync(state, data) &&
+                  (latestCatchingUp || state === SyncState.Prepared);
                 repairEncryption(state);
                 invalidate();
               };
@@ -1162,6 +1185,7 @@ export class MatrixClientService {
                   syncState.set(latestSyncState);
                   serverSynced.set(latestServerSynced);
                   roomsPrepared.set(latestRoomsPrepared);
+                  catchingUp.set(latestCatchingUp);
                 });
                 return of(void 0);
               }),
@@ -1169,6 +1193,7 @@ export class MatrixClientService {
               syncState.set(null);
               serverSynced.set(false);
               roomsPrepared.set(false);
+              catchingUp.set(false);
             },
             resources: () => ({
               listenerCount:
@@ -1235,6 +1260,11 @@ export class MatrixClientService {
             stopClientTrackers,
             serverSynced,
             roomsPrepared,
+            catchingUp,
+            markCatchingUp: () => {
+              latestCatchingUp = true;
+              catchingUp.set(true);
+            },
             syncProjection,
             onLoggedOut,
             holder,

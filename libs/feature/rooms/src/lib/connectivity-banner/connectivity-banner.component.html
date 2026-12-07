@@ -9,6 +9,9 @@
     @if (offline()) {
       <trn-icon trnBannerIcon name="cloud-off" />
       You’re offline. Reconnecting…
+    } @else if (updating()) {
+      <trn-icon trnBannerIcon name="loader-circle" />
+      Updating…
     }
     {{ waitingText() }}
   </trn-banner>
