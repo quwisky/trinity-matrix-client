@@ -34,8 +34,6 @@ import {
   readersFrom,
   reactionDetailsFor,
   RoomEncryptionFlags,
-  TYPING_REFRESH_MS,
-  TYPING_TIMEOUT_MS,
   liveRoomState,
   roomVia,
 } from '@trinity/util/matrix';
@@ -72,7 +70,9 @@ import { onWindowFocus, windowHasFocus } from './window-focus';
 import { TimelineRowCache } from './timeline-row-cache';
 import { revisionOf } from './event-revision';
 import { TimelinePaging, type JumpToDateResult } from './timeline-paging';
+import { TimelineTyping, type TypingOwner } from './timeline-typing';
 
+export type { TypingOwner } from './timeline-typing';
 export { JUMP_WAIT_MS, type JumpToDateResult } from './timeline-paging';
 
 const RETAINED_EVENT_BYTES = 64;
@@ -103,12 +103,6 @@ export interface TimelineContext {
   client: MatrixClient;
   room: Room;
 }
-
-/**
- * Which composer a typing report came from. `m.typing` is one flag per room, so the stop
- * is sent only when every surface has gone quiet.
- */
-export type TypingOwner = 'room' | 'thread';
 
 /**
  * Projects one immutable Conversation child's live timeline into a `messages` signal of
@@ -178,10 +172,12 @@ export class TimelineService {
   private readonly _oldestEventId = signal<string | null>(null);
   readonly oldestEventId = this._oldestEventId.asReadonly();
 
-  // Display names of the *other* members typing in the open room, from `m.typing`
-  // (RoomMemberEvent.Typing); drives the "X is typing" row.
-  private readonly _typingNames = signal<string[]>([]);
-  readonly typingNames = this._typingNames.asReadonly();
+  private readonly typing = new TimelineTyping({
+    openContext: () => this.openContext(),
+    client: () => this.connectedClient,
+    room: () => this.room,
+  });
+  readonly typingNames = this.typing.typingNames;
 
   // Whether the user's power level lets them redact OTHER users' messages. Recomputed on open
   // and on every power-levels change; the homeserver stays the authority and rejects a
@@ -194,18 +190,6 @@ export class TimelineService {
   // The open room's tombstone, or null; drives the banner linking to the successor room.
   private readonly _tombstone = signal<RoomTombstone | null>(null);
   readonly tombstone = this._tombstone.asReadonly();
-
-  // Time (ms) of the last `sendTyping(true)`, so the flag is refreshed at most every
-  // {@link TYPING_REFRESH_MS} rather than per keystroke; 0 means not marked as typing.
-  private typingSentAt = 0;
-
-  /**
-   * Which composers currently hold text. `m.typing` is one flag per room, fed by both the
-   * timeline composer and the thread panel's; with a single flag, sending in the thread
-   * cleared typing while the main composer still held a draft. The stop goes out when the
-   * LAST owner goes quiet.
-   */
-  private readonly typingOwners = new Set<TypingOwner>();
 
   private roomId: string | null = null;
   private visible = true;
@@ -437,7 +421,7 @@ export class TimelineService {
     if (!ctx) {
       return;
     }
-    this.setTypingNames(
+    this.typing.setTypingNames(
       ctx,
       event.getContent<{ user_ids?: string[] }>().user_ids ?? [],
     );
@@ -596,12 +580,12 @@ export class TimelineService {
     this.liveViewFrom = null;
     this.unsettle();
     if (!visible) {
-      this.stopTypingOnConnectedClient();
+      this.typing.stopTypingOnConnectedClient();
     }
     // A hidden room shows only its newest events but keeps every row until it is released,
     // so showing it again re-projects only what changed meanwhile.
     this.refresh();
-    this.refreshTyping();
+    this.typing.refreshTyping();
     if (visible && this.trust.waiting) this.trustCoalescer.schedule();
   }
 
@@ -632,7 +616,7 @@ export class TimelineService {
     // through the URL-driven open effect, so after an account switch that is already the
     // incoming client. Sending there PUTs typing into a room the new account may not be in
     // and leaves the outgoing account typing until the server's own timeout.
-    this.stopTypingOnConnectedClient();
+    this.typing.stopTypingOnConnectedClient();
     this.stopFocusListener?.();
     this.stopFocusListener = null;
     this.room?.off(RoomEvent.Timeline, this.onTimeline);
@@ -670,7 +654,7 @@ export class TimelineService {
     this.trust.reset();
     this.encryption = new RoomEncryptionFlags();
     this._messages.set([]);
-    this._typingNames.set([]);
+    this.typing.clearNames();
     this._canRedactOthers.set(false);
     this._canSendMessages.set(true);
     this._canLoadOlder.set(false);
@@ -735,108 +719,9 @@ export class TimelineService {
     return { client, room };
   }
 
-  /**
-   * Broadcast whether the local user is typing in the open room; fire-and-forget. Starts
-   * are throttled to one `sendTyping(true)` per {@link TYPING_REFRESH_MS}; the server keeps
-   * the flag alive for {@link TYPING_TIMEOUT_MS}, so it never lapses mid-compose. A no-op
-   * when no room is open.
-   */
+  /** Broadcast whether the local user is typing; see {@link TimelineTyping.setTyping}. */
   setTyping(typing: boolean, owner: TypingOwner = 'room'): void {
-    const ctx = this.openContext();
-    if (!ctx) {
-      return;
-    }
-    if (typing) {
-      this.typingOwners.add(owner);
-    } else {
-      this.typingOwners.delete(owner);
-      if (this.typingOwners.size) {
-        // Another composer still holds a draft: sending the stop would mark us not typing
-        // while its text sits there, and nothing re-announces until the next keystroke
-        // (unbounded, not TYPING_TIMEOUT_MS).
-        return;
-      }
-    }
-
-    const now = Date.now();
-    if (typing) {
-      if (this.typingSentAt && now - this.typingSentAt < TYPING_REFRESH_MS) {
-        return; // already marked typing and refreshed recently — nothing to do
-      }
-      this.typingSentAt = now;
-      void ctx.client.sendTyping(ctx.room.roomId, true, TYPING_TIMEOUT_MS);
-    } else {
-      if (!this.typingSentAt) {
-        return; // we weren't marked as typing — nothing to clear
-      }
-      this.typingSentAt = 0;
-      void ctx.client.sendTyping(ctx.room.roomId, false, 0);
-    }
-  }
-
-  /**
-   * The typing-stop {@link close} sends, bound to {@link connectedClient} rather than the
-   * active one. Local ownership is always cleared; the network stop is conditional because
-   * the final account may already be signed out by the time the deferred close runs.
-   */
-  private stopTypingOnConnectedClient(): void {
-    const client = this.connectedClient;
-    const room = this.room;
-    const hadSentTyping = this.typingSentAt !== 0;
-    this.typingSentAt = 0;
-    this.typingOwners.clear();
-    // `isInitialized` is not redundant: `connectedClient` is cleared only by close(), so
-    // after a sign-out it still holds a stopped, logged-out client and we would PUT typing
-    // on a revoked token. An account SWITCH leaves it true, so the account pinning holds.
-    if (!client || !room || !hadSentTyping || !this.matrix.isInitialized) {
-      return;
-    }
-    // Caught, unlike the composer's `setTyping`: this runs during teardown, where the room
-    // may be one the account has left and no surface remains to report on.
-    void client.sendTyping(room.roomId, false, 0).catch(() => undefined);
-  }
-
-  /** Re-read the open room's typing set into `typingNames`, excluding the local user. */
-  private refreshTyping(): void {
-    const ctx = this.openContext();
-    if (!ctx) {
-      this.publishTypingNames([]);
-      return;
-    }
-    this.setTypingNames(
-      ctx,
-      ctx.room
-        .getMembers()
-        .filter((member) => member.typing)
-        .map((member) => member.userId),
-    );
-  }
-
-  /** Names of the typing users who are loaded members, excluding the local user. */
-  private setTypingNames(
-    ctx: NonNullable<ReturnType<TimelineService['openContext']>>,
-    userIds: readonly string[],
-  ): void {
-    const selfId = ctx.client.getUserId();
-    const names: string[] = [];
-    for (const id of userIds) {
-      const name = id === selfId ? undefined : ctx.room.getMember(id)?.name;
-      if (name !== undefined) {
-        names.push(name);
-      }
-    }
-    this.publishTypingNames(names);
-  }
-
-  /** Publish only a changed list, so an unchanged typing event wakes no consumer. */
-  private publishTypingNames(names: string[]): void {
-    const current = this._typingNames();
-    if (
-      names.length !== current.length ||
-      names.some((name, i) => name !== current[i])
-    ) {
-      this._typingNames.set(names);
-    }
+    this.typing.setTyping(typing, owner);
   }
 
   /** The raw (effective) JSON of an event for "view source", or null if not loaded. */
