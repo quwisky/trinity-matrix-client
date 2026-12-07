@@ -77,7 +77,8 @@
   ],
   "packages": {
     ".": {
-      "prerelease-type": "next.0"
+      "prerelease-type": "next.0",
+      "release-as": "0.9.0-next.0"
     }
   }
 }
