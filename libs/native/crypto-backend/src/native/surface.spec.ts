@@ -7,15 +7,10 @@ import {
   NativeDehydratedDevices,
   NativeRehydratedDevice,
 } from './dehydrated';
+import { NativeOtherUserIdentity, NativeOwnUserIdentity } from './identity';
 import { SHIM_STATICS } from './install';
 import { NativeOlmMachine, NativeStoreHandle } from './machine';
-import {
-  NativeBackupKeys,
-  NativeDevice,
-  NativeOtherUserIdentity,
-  NativeOwnUserIdentity,
-  NativeUserDevices,
-} from './trust';
+import { NativeBackupKeys, NativeDevice, NativeUserDevices } from './trust';
 import { NativeQr, NativeSas, NativeVerificationRequest } from './verification';
 
 interface Entry {
