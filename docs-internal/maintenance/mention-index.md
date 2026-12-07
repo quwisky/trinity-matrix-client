@@ -46,7 +46,8 @@ person really left, and never synced, keeps its row until the row or age limit p
 harmless.
 
 **A deleted row can't come back through catch-up.** A client catches up from its saved sync
-position, which the SDK writes after its first sync and then at most every five minutes, and that
+position, which the SDK writes after its first sync and then at most every five minutes, and the
+app writes when it is hidden, and that
 catch-up reads as live. So `forgetAccount` keeps the IDs it deleted, per account and for the session,
 and each queued write checks them. It compares IDs, not times, because a sender's server sets
 `origin_server_ts` and nothing caps it. A recorder attached to a client that's already `Syncing` also

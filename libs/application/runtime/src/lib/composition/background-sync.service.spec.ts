@@ -119,6 +119,9 @@ describe('BackgroundSync', () => {
     (suspends) => {
       const { events, matrix, subscription } = setup(suspends);
 
+      events.next({ kind: 'active' });
+      expect(matrix.saveSyncCaches).not.toHaveBeenCalled();
+
       events.next({ kind: 'background' });
       events.next({ kind: 'active' });
 

@@ -106,6 +106,9 @@ const AUTH_METADATA_PATH = '/_matrix/client/v1/auth_metadata';
  */
 const NATIVE_TOKEN_COPY_TIMEOUT_MS = 3_000;
 
+/** The least time between two saves of the sync caches the app itself asks for. */
+export const SYNC_CACHE_SAVE_INTERVAL_MS = 30_000;
+
 /** Sync states that mean the homeserver could not be reached. */
 const DISCONNECTED: ReadonlySet<SyncState> = new Set([
   SyncState.Reconnecting,
@@ -257,6 +260,8 @@ export class MatrixClientService {
 
   private readonly clients = new Map<string, AccountClient>();
   private readonly logoutHolds = new Map<string, LogoutHoldState>();
+  /** When {@link saveSyncCaches} last saved. */
+  private syncCachesSavedAt = 0;
   /** Set by a session handover's {@link pauseSync}: a reconnect then resends nothing. */
   private syncPaused = false;
   /** Between {@link suspendSync} and {@link resumeSync}: the app is in a phone's background. */
@@ -733,12 +738,17 @@ export class MatrixClientService {
   /**
    * Write every account's sync cache now. The SDK saves it once every five minutes and the
    * next start replays the last save, so without this a start shows rooms up to five minutes
-   * older than the user left them and its first sync fetches that gap again.
+   * older than the user left them and its first sync fetches that gap again. Each save
+   * rewrites the whole cache, so a second call within {@link SYNC_CACHE_SAVE_INTERVAL_MS}
+   * (switching between tabs or windows) saves nothing.
    */
   saveSyncCaches(): void {
+    const now = Date.now();
+    if (now - this.syncCachesSavedAt < SYNC_CACHE_SAVE_INTERVAL_MS) return;
     for (const account of this.clients.values()) {
       // Before a server sync the cache holds only what it was loaded with.
       if (account.serverSynced()) {
+        this.syncCachesSavedAt = now;
         account.syncStore?.save(true).catch(() => undefined);
       }
     }

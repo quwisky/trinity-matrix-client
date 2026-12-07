@@ -20,6 +20,7 @@ import {
   MATRIX_SYNC_PROJECTION_BASELINE,
   MatrixClientService,
   isServerSync,
+  SYNC_CACHE_SAVE_INTERVAL_MS,
   type AccessTokenRotation,
 } from './matrix-client.service';
 import {
@@ -2112,6 +2113,31 @@ describe('MatrixClientService', () => {
       await Promise.resolve();
       svc.saveSyncCaches();
       expect(storeMock.save).toHaveBeenCalledExactlyOnceWith(true);
+    });
+
+    it('saves the sync cache again only after the interval', async () => {
+      vi.useFakeTimers();
+      try {
+        vi.stubGlobal('indexedDB', {});
+        storeMock.startup.mockReset().mockResolvedValue(undefined);
+        storeMock.save.mockReset().mockResolvedValue(undefined);
+        const client = fakeClient();
+        const { svc } = setup(client);
+        await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+        syncWithDataOf(client)(SyncState.Syncing, SyncState.Prepared, {});
+        await Promise.resolve();
+
+        svc.saveSyncCaches();
+        vi.advanceTimersByTime(SYNC_CACHE_SAVE_INTERVAL_MS - 1);
+        svc.saveSyncCaches();
+        expect(storeMock.save).toHaveBeenCalledOnce();
+
+        vi.advanceTimersByTime(1);
+        svc.saveSyncCaches();
+        expect(storeMock.save).toHaveBeenCalledTimes(2);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('keeps it through RECONNECTING, ERROR and STOPPED', async () => {
