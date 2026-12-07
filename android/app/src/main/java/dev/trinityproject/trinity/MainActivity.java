@@ -9,6 +9,7 @@ import android.util.Log;
 import android.view.ViewGroup;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebView;
+import androidx.activity.EdgeToEdge;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.WebViewListener;
 
@@ -37,6 +38,7 @@ public class MainActivity extends BridgeActivity {
             );
         }
         super.onCreate(savedInstanceState);
+        EdgeToEdge.enable(this);
         applyOrientationPolicy(getResources().getConfiguration());
         // Null when the WebView couldn't be created; BridgeActivity then shows its fallback screen.
         if (getBridge() == null) {

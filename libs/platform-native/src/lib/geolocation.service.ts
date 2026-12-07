@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
-import { Geolocation, type PositionOptions } from '@capacitor/geolocation';
+import type { PositionOptions } from '@capacitor/geolocation';
 import {
   type Observable,
   catchError,
@@ -69,7 +69,12 @@ export class GeolocationService {
             timeout: 10_000,
             maximumAge: 60_000,
           };
-      return from(Geolocation.getCurrentPosition(options));
+      // Loaded on demand: the plugin's entry registers a location-button element (about 300 kB).
+      return from(
+        import('@capacitor/geolocation').then(({ Geolocation }) =>
+          Geolocation.getCurrentPosition(options),
+        ),
+      );
     }).pipe(
       map((position) => ({
         lat: position.coords.latitude,

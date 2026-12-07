@@ -436,15 +436,20 @@ project(':capacitor-app').projectDir = new File('../node_modules/@capacitor/app/
     ]);
   });
 
-  it('finds the Swift packages of the app, the Xcode project and the linked plugins', () => {
+  it('finds the Swift packages of the app, the Xcode project and the linked plugins, except Capacitor itself', () => {
     tree({
       'ios/App/CapApp-SPM/Package.swift': `dependencies: [
-        .package(url: "https://github.com/ionic-team/capacitor-swift-pm.git", exact: "8.6.3"),
+        .package(name: "capacitor-ios", path: "../../../node_modules/@capacitor/ios"),
         .package(name: "CapacitorCamera", path: "../../../node_modules/@capacitor/camera"),
+        .package(name: "CapawesomeCapacitorBadge", path: "../../../node_modules/@capawesome/capacitor-badge"),
       ]`,
+      'node_modules/@capacitor/ios/Package.swift': 'dependencies: []',
       'node_modules/@capacitor/camera/Package.swift': `dependencies: [
-        .package(url: "https://github.com/ionic-team/capacitor-swift-pm.git", from: "8.0.0"),
+        .package(url: "https://github.com/ionic-team/capacitor.git", from: "9.0.0"),
         .package(url: "https://github.com/ionic-team/ion-ios-camera.git", .upToNextMinor(from: "2.0.0"))
+      ]`,
+      'node_modules/@capawesome/capacitor-badge/Package.swift': `dependencies: [
+        .package(url: "https://github.com/ionic-team/capacitor-swift-pm.git", from: "8.0.0")
       ]`,
       'ios/App/App.xcodeproj/project.pbxproj':
         'repositoryURL = "https://github.com/firebase/firebase-ios-sdk";',
@@ -452,7 +457,6 @@ project(':capacitor-app').projectDir = new File('../node_modules/@capacitor/app/
     expect(declaredNativeDependencies(root).missing).toEqual([]);
     expect(declaredNativeDependencies(root).swift).toEqual([
       'https://github.com/firebase/firebase-ios-sdk',
-      'https://github.com/ionic-team/capacitor-swift-pm',
       'https://github.com/ionic-team/ion-ios-camera',
     ]);
   });

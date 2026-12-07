@@ -94,7 +94,9 @@ prints one line per problem and fails:
 The check reads `implementation`, `api`, `runtimeOnly` and `release…` lines in `android/app/build.gradle`, in
 `libs/native/*/android/build.gradle` and in the plugin projects that
 `android/capacitor.settings.gradle` links, and the Swift packages in
-`ios/App/CapApp-SPM/Package.swift`, the plugin packages it links, and the Xcode project.
+`ios/App/CapApp-SPM/Package.swift`, the plugin packages it links, and the Xcode project. It skips
+Capacitor's own Swift package (`capacitor` and `capacitor-swift-pm`): `cap sync` points every plugin
+at `@capacitor/ios`, which the npm list covers.
 
 Renovate does not regenerate the file. A dependency update that changes the data fails the
 check until someone runs the generator on that branch.

@@ -42,12 +42,6 @@
     "source": "https://android.googlesource.com/platform/frameworks/support"
   },
   {
-    "name": "androidx.core:core-ktx",
-    "group": "android",
-    "license": "Apache-2.0",
-    "source": "https://android.googlesource.com/platform/frameworks/support"
-  },
-  {
     "name": "androidx.core:core-splashscreen",
     "group": "android",
     "license": "Apache-2.0",
@@ -103,12 +97,6 @@
     "source": "https://github.com/material-components/material-components-android"
   },
   {
-    "name": "com.google.code.gson:gson",
-    "group": "android",
-    "license": "Apache-2.0",
-    "source": "https://github.com/google/gson"
-  },
-  {
     "name": "com.google.firebase:firebase-messaging",
     "group": "android",
     "license": "Apache-2.0",
@@ -142,12 +130,6 @@
     "source": "https://github.com/leolin310148/ShortcutBadger"
   },
   {
-    "name": "org.apache.cordova:framework",
-    "group": "android",
-    "license": "Apache-2.0",
-    "source": "https://github.com/apache/cordova-android"
-  },
-  {
     "name": "org.jetbrains.kotlinx:kotlinx-coroutines-core",
     "group": "android",
     "license": "Apache-2.0",
@@ -158,13 +140,6 @@
     "group": "android",
     "license": "Apache-2.0",
     "source": "https://github.com/Kotlin/kotlinx.coroutines"
-  },
-  {
-    "name": "capacitor-swift-pm",
-    "group": "ios",
-    "license": "MIT",
-    "source": "https://github.com/ionic-team/capacitor-swift-pm",
-    "copyright": "Copyright (c) 2022-present Drifty Co."
   },
   {
     "name": "firebase-ios-sdk",
