@@ -2038,6 +2038,57 @@ describe('MatrixClientService', () => {
       expect(svc.serverSynced('@me:hs')).toBe(true);
     });
 
+    it('is catching up from the cache replay until the first server sync', async () => {
+      const client = fakeClient();
+      const { svc } = setup(client);
+      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      const sync = syncWithDataOf(client);
+      expect(svc.catchingUp()).toBe(false);
+
+      sync(SyncState.Prepared, null, { fromCache: true });
+      await Promise.resolve();
+      expect(svc.catchingUp()).toBe(true);
+
+      sync(SyncState.Reconnecting, SyncState.Prepared, {});
+      await Promise.resolve();
+      expect(svc.catchingUp()).toBe(true);
+
+      sync(SyncState.Syncing, SyncState.Reconnecting, {});
+      await Promise.resolve();
+      expect(svc.catchingUp()).toBe(false);
+    });
+
+    it('is not catching up after a first sync without a cache', async () => {
+      const client = fakeClient();
+      const { svc } = setup(client);
+      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+
+      syncWithDataOf(client)(SyncState.Prepared, null, {});
+      await Promise.resolve();
+
+      expect(svc.catchingUp()).toBe(false);
+    });
+
+    it('is catching up after a return from the background, until the next sync', async () => {
+      const client = fakeClient();
+      const { svc } = setup(client);
+      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      const sync = syncWithDataOf(client);
+      sync(SyncState.Syncing, SyncState.Prepared, {});
+      await Promise.resolve();
+
+      svc.resumeSync();
+      expect(svc.catchingUp()).toBe(false);
+
+      svc.suspendSync();
+      svc.resumeSync();
+      expect(svc.catchingUp()).toBe(true);
+
+      sync(SyncState.Syncing, SyncState.Catchup, {});
+      await Promise.resolve();
+      expect(svc.catchingUp()).toBe(false);
+    });
+
     it('keeps it through RECONNECTING, ERROR and STOPPED', async () => {
       const client = fakeClient();
       const { svc } = setup(client);
