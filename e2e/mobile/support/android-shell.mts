@@ -129,6 +129,39 @@ export function parseSecureWindow(output: string): boolean {
 }
 
 /**
+ * The first listed user's fingerprints, as `dumpsys fingerprint` counts them: how many are
+ * enrolled, and how many touches the sensor has rejected since boot.
+ */
+export const FINGERPRINT_COUNTS_COMMAND =
+  'dumpsys fingerprint | grep -oE "\\"(count|reject)\\":[0-9]+"; true';
+
+export function parseFingerprintCounts(output: string): {
+  readonly enrolled: number;
+  readonly rejected: number;
+} {
+  const enrolled = /^"count":(\d+)$/mu.exec(output);
+  const rejected = /^"reject":(\d+)$/mu.exec(output);
+  if (!enrolled || !rejected) {
+    throw new Error(`Unreadable fingerprint counts: ${JSON.stringify(output)}`);
+  }
+  return { enrolled: Number(enrolled[1]), rejected: Number(rejected[1]) };
+}
+
+/** Whether the system's BiometricPrompt is on screen: SystemUI names its window for it. */
+export const BIOMETRIC_PROMPT_COMMAND =
+  'dumpsys window windows | grep -c "BiometricPrompt"; true';
+
+export function parseBiometricPrompt(output: string): boolean {
+  const count = output.trim();
+  if (!/^\d+$/u.test(count)) {
+    throw new Error(
+      `Unreadable biometric-prompt count: ${JSON.stringify(output)}`,
+    );
+  }
+  return Number(count) > 0;
+}
+
+/**
  * Every file of the app's native crypto stores, listed as the app (`run-as`, so a debuggable
  * build): one `./<sha256(userId)>/<sha256(deviceId)>/<file>` line each, nothing when there is
  * no store. Their Keystore aliases cannot be listed from a shell.

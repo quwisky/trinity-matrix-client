@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BIOMETRIC_PROMPT_COMMAND,
+  FINGERPRINT_COUNTS_COMMAND,
   KEYBOARD_SHOWN_COMMAND,
   SECURE_WINDOW_COMMAND,
   SYSTEM_ERROR_DIALOGS_COMMAND,
   WEBVIEW_DEVTOOLS_UNFREEZE_COMMAND,
   nativeCryptoStoresCommand,
+  parseBiometricPrompt,
+  parseFingerprintCounts,
   parseKeyboardShown,
   parseNativeCryptoStores,
   parseSecureWindow,
@@ -94,6 +98,41 @@ describe('mobile E2E Android shell probes', () => {
       parseSecureWindow('/system/bin/sh: dumpsys: inaccessible'),
     ).toThrow(/dumpsys: inaccessible/);
     expect(() => parseSecureWindow('1 window')).toThrow(/secure-window count/);
+  });
+
+  it('reads the enrolled and rejected fingerprint counts from the fingerprint service', () => {
+    expect(FINGERPRINT_COUNTS_COMMAND).toBe(
+      'dumpsys fingerprint | grep -oE "\\"(count|reject)\\":[0-9]+"; true',
+    );
+    expect(parseFingerprintCounts('"count":1\n"reject":2\n')).toEqual({
+      enrolled: 1,
+      rejected: 2,
+    });
+    // A second user's lines follow the first's.
+    expect(
+      parseFingerprintCounts(
+        '"count":0\r\n"reject":0\r\n"count":3\n"reject":4',
+      ),
+    ).toEqual({ enrolled: 0, rejected: 0 });
+    expect(() => parseFingerprintCounts('')).toThrow(/fingerprint counts/);
+    expect(() => parseFingerprintCounts('"count":1\n')).toThrow(
+      /fingerprint counts/,
+    );
+    expect(() =>
+      parseFingerprintCounts("Can't find service: fingerprint"),
+    ).toThrow(/find service: fingerprint/);
+  });
+
+  it('reads whether the system biometric prompt is on screen', () => {
+    expect(BIOMETRIC_PROMPT_COMMAND).toBe(
+      'dumpsys window windows | grep -c "BiometricPrompt"; true',
+    );
+    expect(parseBiometricPrompt('1\n')).toBe(true);
+    expect(parseBiometricPrompt('0\n')).toBe(false);
+    expect(() => parseBiometricPrompt('')).toThrow(/biometric-prompt count/);
+    expect(() => parseBiometricPrompt('1 window')).toThrow(
+      /biometric-prompt count/,
+    );
   });
 
   it('lists the native crypto store files as the app, and nothing without a store', () => {

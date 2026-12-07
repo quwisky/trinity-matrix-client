@@ -88,6 +88,14 @@ describe('systemPresenceOf', () => {
       { kind: 'available', biometry: 'passcode-only' },
     ],
     [
+      check({ biometryType: BiometryType.IRIS_AUTHENTICATION }),
+      { kind: 'available', biometry: 'passcode-only' },
+    ],
+    [
+      check({ biometryType: BiometryType.NONE }),
+      { kind: 'available', biometry: 'passcode-only' },
+    ],
+    [
       check({ isAvailable: false, deviceIsSecure: false }),
       { kind: 'unavailable', reason: 'no-device-credential' },
     ],
@@ -123,6 +131,14 @@ describe('presenceOutcomeOfError', () => {
     ],
     [
       BiometricAuthError.INVALID_CONTEXT,
+      { kind: 'rejected', diagnostic: { code: 'presence-failed' } },
+    ],
+    [
+      BiometricAuthError.NOT_INTERACTIVE,
+      { kind: 'rejected', diagnostic: { code: 'presence-failed' } },
+    ],
+    [
+      BiometricAuthError.NO_PROTECTED_CREDENTIALS_FOUND,
       { kind: 'rejected', diagnostic: { code: 'presence-failed' } },
     ],
   ] as const)('maps %s', (code, expected) => {
@@ -322,7 +338,9 @@ describe('CapacitorUserPresenceAdapter', () => {
       expect.objectContaining({
         reason: 'Unlock Trinity',
         useFallback: true,
+        maxAttempts: 5,
         allowedBiometryTypes: expect.arrayContaining([
+          BiometryType.FINGERPRINT,
           BiometryType.FACE_AUTHENTICATION,
           BiometryType.DEVICE_CREDENTIAL,
         ]),
@@ -337,6 +355,15 @@ describe('CapacitorUserPresenceAdapter', () => {
     await expect(
       firstValueFrom(adapter().verify({ reason: 'Unlock Trinity' })),
     ).resolves.toEqual({ kind: 'cancelled' });
+  });
+
+  it('asks only when subscribed, and again for each subscription', async () => {
+    plugin.verifyIdentity.mockResolvedValue(undefined);
+    const verify = adapter().verify({ reason: 'Unlock Trinity' });
+    expect(plugin.verifyIdentity).not.toHaveBeenCalled();
+    await firstValueFrom(verify);
+    await firstValueFrom(verify);
+    expect(plugin.verifyIdentity).toHaveBeenCalledTimes(2);
   });
 
   it('treats an unreadable sensor state as no system prompt, keeping the PIN', async () => {
