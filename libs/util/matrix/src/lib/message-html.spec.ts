@@ -1,12 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  firstUrl,
   linkedUserIds,
-  linkifyText,
   mentionNamesIn,
   sanitizeMatrixHtml,
   sanitizeOutgoingHtml,
 } from './message-html';
+import { firstUrl, linkifyText } from './message-linkify';
 
 describe('firstUrl', () => {
   it('returns the first http(s) URL', () => {

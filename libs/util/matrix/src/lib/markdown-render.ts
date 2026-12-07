@@ -1,5 +1,6 @@
 import { Marked, Renderer, type Tokens } from 'marked';
-import { escapeHtml, sanitizeOutgoingHtml, taskGlyph } from './message-html';
+import { sanitizeOutgoingHtml, taskGlyph } from './message-html';
+import { escapeHtml } from './message-linkify';
 import { trimTrailing } from './trim-trailing';
 import { SHORTCODE_CHARACTERS, SHORTCODE_JOINER } from './shortcode';
 

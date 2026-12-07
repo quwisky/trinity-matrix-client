@@ -541,6 +541,8 @@ describe('MAS sign-in journeys', () => {
       'libs/platform-native/src/lib/file-save.service.ts',
       'libs/util/matrix/src/lib/message-view.ts',
       'libs/util/matrix/src/lib/message-html.ts',
+      'libs/util/matrix/src/lib/message-code-blocks.ts',
+      'libs/util/matrix/src/lib/message-linkify.ts',
       'libs/util/matrix/src/lib/markdown-render.ts',
       'e2e/support/homeserver/Caddyfile.mas',
       'e2e/browser/journeys/accounts/oidc-login.spec.mts',
