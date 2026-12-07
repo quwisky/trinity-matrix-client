@@ -715,6 +715,7 @@ describe('Call journey', () => {
       'e2e/support/account.mts',
       'e2e/support/message-composer.mts',
       'libs/feature/rooms/src/lib/room-header/room-header.component.html',
+      'libs/feature/rooms/src/lib/room-header/room-call-button/room-call-button.component.html',
       'libs/feature/rooms/src/lib/channel-sidebar/sidebar-room-list/sidebar-room-row/sidebar-room-row.component.html',
     ])('runs the journey when a pull request changes %s', (path) => {
       expect(detect(path)).toBe('run=true');

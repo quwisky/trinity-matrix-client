@@ -79,7 +79,9 @@ const roomNavigationTemplates = templates.filter(
     migratedRoomNavigationRoots.some((root) => file.startsWith(`${root}/`)) ||
     file === 'libs/feature/rooms/src/lib/rooms/rooms.page.html' ||
     file ===
-      'libs/feature/rooms/src/lib/room-header/room-header.component.html',
+      'libs/feature/rooms/src/lib/room-header/room-header.component.html' ||
+    file ===
+      'libs/feature/rooms/src/lib/room-header/room-call-button/room-call-button.component.html',
 );
 const conversationTemplates = templates.filter((file) =>
   migratedConversationRoots.some((root) => file.startsWith(`${root}/`)),
