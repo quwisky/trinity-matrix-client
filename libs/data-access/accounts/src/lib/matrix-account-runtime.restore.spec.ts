@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { setup } from './matrix-account-runtime.spec-harness';
 
 describe('restoring an account whose stored session cannot be read', () => {
-  // A locked keychain: retry once it is unlocked, and say so.
   it('reports a keychain that cannot be read right now as secure storage unavailable', async () => {
     const test = setup();
     vi.mocked(test.storage.load).mockReturnValue(
