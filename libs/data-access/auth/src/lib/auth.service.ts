@@ -74,7 +74,6 @@ export type SignInOutcome =
  * Components talk to this service, never to matrix-js-sdk directly. Async APIs are
  * cold Observables.
  */
-
 @Injectable({ providedIn: 'root' })
 export class AuthService implements QrSignInCompletion {
   private readonly matrix = inject(MatrixClientService);
