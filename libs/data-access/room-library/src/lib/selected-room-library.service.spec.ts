@@ -238,6 +238,23 @@ function setup(
   };
 }
 
+/** `@a:hs` and `@b:hs`, both selected and live, each over the client given for it. */
+function both(
+  a: FakeClient,
+  b: FakeClient,
+  overrides: Parameters<typeof setup>[0] = {},
+) {
+  return setup({
+    selected: new Set(['@a:hs', '@b:hs']),
+    live: ['@a:hs', '@b:hs'],
+    clients: new Map([
+      ['@a:hs', a],
+      ['@b:hs', b],
+    ]),
+    ...overrides,
+  });
+}
+
 /** Wait out the selected projection's coalescing window; needs fake timers. */
 async function flushProjection(): Promise<void> {
   await vi.advanceTimersByTimeAsync(100);
@@ -250,15 +267,7 @@ describe('SelectedRoomLibraryService', () => {
   it('attaches only for its owned lifetime and reconnects from empty state', () => {
     const a = fakeClient('@a:hs', [fakeRoom('!a:hs')]);
     const b = fakeClient('@b:hs', [fakeRoom('!b:hs')]);
-    const harness = setup({
-      selected: new Set(['@a:hs', '@b:hs']),
-      live: ['@a:hs', '@b:hs'],
-      clients: new Map([
-        ['@a:hs', a],
-        ['@b:hs', b],
-      ]),
-      connect: false,
-    });
+    const harness = both(a, b, { connect: false });
 
     expect(harness.service.view()).toMatchObject({
       mode: 'active',
@@ -396,14 +405,7 @@ describe('SelectedRoomLibraryService', () => {
           Promise.resolve(roomId === '!b:hs'),
       }),
     });
-    const harness = setup({
-      selected: new Set(['@a:hs', '@b:hs']),
-      live: ['@a:hs', '@b:hs'],
-      clients: new Map([
-        ['@a:hs', a],
-        ['@b:hs', b],
-      ]),
-    });
+    const harness = both(a, b);
     const lock = (id: string) =>
       harness.service.view().rooms.find((room) => room.id === id)?.encrypted;
 
@@ -426,14 +428,7 @@ describe('SelectedRoomLibraryService', () => {
         }),
       },
     );
-    const harness = setup({
-      selected: new Set(['@a:hs', '@b:hs']),
-      live: ['@a:hs', '@b:hs'],
-      clients: new Map([
-        ['@a:hs', client],
-        ['@b:hs', fakeClient('@b:hs', [fakeRoom('!b:hs')])],
-      ]),
-    });
+    const harness = both(client, fakeClient('@b:hs', [fakeRoom('!b:hs')]));
     TestBed.tick();
     await vi.advanceTimersByTimeAsync(0);
     const initial = client.getRooms.mock.calls.length;
@@ -463,14 +458,7 @@ describe('SelectedRoomLibraryService', () => {
       }),
     });
     const b = fakeClient('@b:hs', [fakeRoom('!b:hs')]);
-    const harness = setup({
-      selected: new Set(['@a:hs', '@b:hs']),
-      live: ['@a:hs', '@b:hs'],
-      clients: new Map([
-        ['@a:hs', first],
-        ['@b:hs', b],
-      ]),
-    });
+    const harness = both(first, b);
     const replacement = fakeClient('@a:hs', [fakeRoom('!a2:hs')]);
     harness.clients.set('@a:hs', replacement);
     b.emit('Room');
@@ -498,14 +486,7 @@ describe('SelectedRoomLibraryService', () => {
       fakeClient('@b:hs', [fakeRoom('!plain:hs', { message: 'hello' })]),
       store([]),
     );
-    const harness = setup({
-      selected: new Set(['@a:hs', '@b:hs']),
-      live: ['@a:hs', '@b:hs'],
-      clients: new Map([
-        ['@a:hs', a],
-        ['@b:hs', b],
-      ]),
-    });
+    const harness = both(a, b);
     const room = (id: string) =>
       harness.service.view().rooms.find((r) => r.id === id);
 
@@ -603,15 +584,7 @@ describe('SelectedRoomLibraryService', () => {
     const b = fakeClient('@b:hs', [
       fakeRoom('!shared:hs', { favourite: true }),
     ]);
-    const harness = setup({
-      selected: new Set(['@a:hs', '@b:hs']),
-      live: ['@a:hs', '@b:hs'],
-      active: '@a:hs',
-      clients: new Map([
-        ['@a:hs', a],
-        ['@b:hs', b],
-      ]),
-    });
+    const harness = both(a, b, { active: '@a:hs' });
 
     expect(harness.service.view().rooms[0]?.favourite).toBe(false);
 
@@ -626,15 +599,7 @@ describe('SelectedRoomLibraryService', () => {
     const room = fakeRoom('!room:hs');
     const a = fakeClient('@a:hs', [room]);
     const b = fakeClient('@b:hs', [fakeRoom('!other:hs')]);
-    const harness = setup({
-      selected: new Set(['@a:hs', '@b:hs']),
-      live: ['@a:hs', '@b:hs'],
-      active: '@a:hs',
-      clients: new Map([
-        ['@a:hs', a],
-        ['@b:hs', b],
-      ]),
-    });
+    const harness = both(a, b, { active: '@a:hs' });
     expect(
       harness.service.view().rooms.find((item) => item.id === '!room:hs')
         ?.markedUnread,
@@ -657,15 +622,7 @@ describe('SelectedRoomLibraryService', () => {
     vi.useFakeTimers();
     const a = fakeClient('@a:hs', [fakeRoom('!room:hs')]);
     const b = fakeClient('@b:hs', [fakeRoom('!room:hs')]);
-    const harness = setup({
-      selected: new Set(['@a:hs', '@b:hs']),
-      live: ['@a:hs', '@b:hs'],
-      active: '@a:hs',
-      clients: new Map([
-        ['@a:hs', a],
-        ['@b:hs', b],
-      ]),
-    });
+    const harness = both(a, b, { active: '@a:hs' });
 
     TestBed.inject(PendingUnreadMarks).set(asMatrixClient(b), '!room:hs', true);
     await flushProjection();
@@ -679,15 +636,7 @@ describe('SelectedRoomLibraryService', () => {
     vi.useFakeTimers();
     const a = fakeClient('@a:hs', [fakeRoom('!other:hs')]);
     const b = fakeClient('@b:hs', [fakeRoom('!room:hs')]);
-    const harness = setup({
-      selected: new Set(['@a:hs', '@b:hs']),
-      live: ['@a:hs', '@b:hs'],
-      active: '@a:hs',
-      clients: new Map([
-        ['@a:hs', a],
-        ['@b:hs', b],
-      ]),
-    });
+    const harness = both(a, b, { active: '@a:hs' });
     const marks = TestBed.inject(PendingUnreadMarks);
     const row = () =>
       harness.service.view().rooms.find((item) => item.id === '!room:hs');
@@ -732,14 +681,7 @@ describe('SelectedRoomLibraryService', () => {
     const b = fakeClient('@b:hs', [
       fakeRoom('!invite:hs', { kind: 'invite', name: 'Shared' }),
     ]);
-    const harness = setup({
-      selected: new Set(['@a:hs', '@b:hs']),
-      live: ['@a:hs', '@b:hs'],
-      clients: new Map([
-        ['@a:hs', a],
-        ['@b:hs', b],
-      ]),
-    });
+    const harness = both(a, b);
 
     expect(
       harness.service.view().invitations.map((invite) => invite.accountId),
@@ -776,14 +718,7 @@ describe('SelectedRoomLibraryService', () => {
     const read = { unread: 1 };
     const a = fakeClient('@a:hs', [fakeRoom('!a:hs', read)]);
     const b = fakeClient('@b:hs', [fakeRoom('!b:hs')]);
-    const harness = setup({
-      selected: new Set(['@a:hs', '@b:hs']),
-      live: ['@a:hs', '@b:hs'],
-      clients: new Map([
-        ['@a:hs', a],
-        ['@b:hs', b],
-      ]),
-    });
+    const harness = both(a, b);
     TestBed.tick(); // the selection effect's first projection
     const before = harness.service.view();
     a.getRooms.mockClear();
@@ -830,14 +765,7 @@ describe('SelectedRoomLibraryService', () => {
         ],
         ['!b-0:hs'],
       );
-      const harness = setup({
-        selected: new Set(['@a:hs', '@b:hs']),
-        live: ['@a:hs', '@b:hs'],
-        clients: new Map([
-          ['@a:hs', a],
-          ['@b:hs', b],
-        ]),
-      });
+      const harness = both(a, b);
       TestBed.tick(); // the selection effect's first projection
       let publishes = -1;
       const published = computed(() => {
@@ -957,14 +885,7 @@ describe('SelectedRoomLibraryService', () => {
     function mixed(rooms: ReturnType<typeof fakeRoom>[]) {
       const a = fakeClient('@a:hs', rooms);
       const b = fakeClient('@b:hs', [fakeRoom('!b:hs')]);
-      const harness = setup({
-        selected: new Set(['@a:hs', '@b:hs']),
-        live: ['@a:hs', '@b:hs'],
-        clients: new Map([
-          ['@a:hs', a],
-          ['@b:hs', b],
-        ]),
-      });
+      const harness = both(a, b);
       TestBed.tick(); // the selection effect's first projection
       a.getRooms.mockClear();
       return { a, harness };
@@ -1016,14 +937,7 @@ describe('SelectedRoomLibraryService', () => {
     const preview = { message: 'edited' };
     const a = fakeClient('@a:hs', [fakeRoom('!a:hs', preview)]);
     const b = fakeClient('@b:hs', [fakeRoom('!b:hs')]);
-    const harness = setup({
-      selected: new Set(['@a:hs', '@b:hs']),
-      live: ['@a:hs', '@b:hs'],
-      clients: new Map([
-        ['@a:hs', a],
-        ['@b:hs', b],
-      ]),
-    });
+    const harness = both(a, b);
     const before = harness.service.view();
 
     preview.message = 'original';
@@ -1037,14 +951,7 @@ describe('SelectedRoomLibraryService', () => {
     vi.useFakeTimers();
     const first = fakeClient('@a:hs', [fakeRoom('!a:hs')]);
     const b = fakeClient('@b:hs', [fakeRoom('!b:hs')]);
-    const harness = setup({
-      selected: new Set(['@a:hs', '@b:hs']),
-      live: ['@a:hs', '@b:hs'],
-      clients: new Map([
-        ['@a:hs', first],
-        ['@b:hs', b],
-      ]),
-    });
+    const harness = both(first, b);
     const replacement = fakeClient('@a:hs', [fakeRoom('!a2:hs')]);
     harness.clients.set('@a:hs', replacement);
 
@@ -1078,15 +985,7 @@ describe('SelectedRoomLibraryService', () => {
       fakeRoom('!shared:hs'),
       fakeRoom('!space:hs', { kind: 'space' }),
     ]);
-    const harness = setup({
-      selected: new Set(['@a:hs', '@b:hs']),
-      live: ['@a:hs', '@b:hs'],
-      active: '@a:hs',
-      clients: new Map([
-        ['@a:hs', a],
-        ['@b:hs', b],
-      ]),
-    });
+    const harness = both(a, b, { active: '@a:hs' });
     expect(harness.service.view().rooms[0].accountId).toBe('@a:hs');
     expect(harness.service.view().spaces[0].accountId).toBe('@a:hs');
 
@@ -1100,14 +999,7 @@ describe('SelectedRoomLibraryService', () => {
   it('does not churn listeners for an equal selected Account set', () => {
     const a = fakeClient('@a:hs', [fakeRoom('!a:hs')]);
     const b = fakeClient('@b:hs', [fakeRoom('!b:hs')]);
-    const harness = setup({
-      selected: new Set(['@a:hs', '@b:hs']),
-      live: ['@a:hs', '@b:hs'],
-      clients: new Map([
-        ['@a:hs', a],
-        ['@b:hs', b],
-      ]),
-    });
+    const harness = both(a, b);
 
     harness.selected.set(new Set(['@b:hs', '@a:hs']));
     TestBed.tick();
@@ -1120,14 +1012,7 @@ describe('SelectedRoomLibraryService', () => {
   it('detaches selected sources before returning to one active Account', () => {
     const a = fakeClient('@a:hs', [fakeRoom('!a:hs')]);
     const b = fakeClient('@b:hs', [fakeRoom('!b:hs')]);
-    const harness = setup({
-      selected: new Set(['@a:hs', '@b:hs']),
-      live: ['@a:hs', '@b:hs'],
-      clients: new Map([
-        ['@a:hs', a],
-        ['@b:hs', b],
-      ]),
-    });
+    const harness = both(a, b);
     expect(a.listenerCount()).toBe(16);
 
     harness.selected.set(new Set(['@a:hs']));
@@ -1147,14 +1032,7 @@ describe('SelectedRoomLibraryService', () => {
     vi.useFakeTimers();
     const a = fakeClient('@a:hs', [fakeRoom('!a:hs')]);
     const b = fakeClient('@b:hs', [fakeRoom('!b:hs')]);
-    setup({
-      selected: new Set(['@a:hs', '@b:hs']),
-      live: ['@a:hs', '@b:hs'],
-      clients: new Map([
-        ['@a:hs', a],
-        ['@b:hs', b],
-      ]),
-    });
+    both(a, b);
     a.emit(RoomEvent.Receipt);
 
     TestBed.resetTestingModule();
@@ -1314,25 +1192,15 @@ describe('SelectedRoomLibraryService', () => {
 
     // The SDK keeps a left or kicked room in its store, with a `leave` membership.
     it('makes a space the Account has left unavailable, though its client still stores it', () => {
-      const service = setup({
-        selected: new Set(['@a:hs', '@b:hs']),
-        live: ['@a:hs', '@b:hs'],
-        active: '@a:hs',
-        clients: new Map([
-          [
-            '@a:hs',
-            fakeClient('@a:hs', [
-              fakeRoom('!s:hs', { kind: 'space', membership: 'leave' }),
-            ]),
-          ],
-          [
-            '@b:hs',
-            fakeClient('@b:hs', [
-              fakeRoom('!s:hs', { kind: 'space', membership: 'leave' }),
-            ]),
-          ],
+      const service = both(
+        fakeClient('@a:hs', [
+          fakeRoom('!s:hs', { kind: 'space', membership: 'leave' }),
         ]),
-      }).service;
+        fakeClient('@b:hs', [
+          fakeRoom('!s:hs', { kind: 'space', membership: 'leave' }),
+        ]),
+        { active: '@a:hs' },
+      ).service;
 
       expect(service.spaceAvailability('@a:hs', '!s:hs')).toBe('unavailable');
       expect(service.spaceAvailability('@b:hs', '!s:hs')).toBe('unavailable');
@@ -1356,20 +1224,13 @@ describe('SelectedRoomLibraryService', () => {
     });
 
     it("does not count another selected Account's invitation", () => {
-      const service = setup({
-        selected: new Set(['@a:hs', '@b:hs']),
-        live: ['@a:hs', '@b:hs'],
-        active: '@b:hs',
-        clients: new Map([
-          [
-            '@a:hs',
-            fakeClient('@a:hs', [
-              fakeRoom('!s:hs', { kind: 'space', membership: 'invite' }),
-            ]),
-          ],
-          ['@b:hs', fakeClient('@b:hs', [fakeRoom('!r:hs')])],
+      const service = both(
+        fakeClient('@a:hs', [
+          fakeRoom('!s:hs', { kind: 'space', membership: 'invite' }),
         ]),
-      }).service;
+        fakeClient('@b:hs', [fakeRoom('!r:hs')]),
+        { active: '@b:hs' },
+      ).service;
 
       expect(service.spaceAvailability('@b:hs', '!s:hs')).toBe('unavailable');
     });
@@ -1385,14 +1246,8 @@ describe('SelectedRoomLibraryService', () => {
         vi.useFakeTimers();
         const space = fakeRoom('!s:hs', { kind: 'space' });
         const a = fakeClient('@a:hs', [space]);
-        const harness = setup({
-          selected: new Set(['@a:hs', '@b:hs']),
-          live: ['@a:hs', '@b:hs'],
+        const harness = both(a, fakeClient('@b:hs', [fakeRoom('!r:hs')]), {
           active: '@b:hs',
-          clients: new Map([
-            ['@a:hs', a],
-            ['@b:hs', fakeClient('@b:hs', [fakeRoom('!r:hs')])],
-          ]),
         });
         const availability = TestBed.runInInjectionContext(() =>
           computed(() => harness.service.spaceAvailability('@b:hs', '!s:hs')),
@@ -1426,20 +1281,11 @@ describe('SelectedRoomLibraryService', () => {
       });
 
       it('follows the first server sync, the cache replay and the selection', async () => {
-        const harness = setup({
-          selected: new Set(['@a:hs', '@b:hs']),
-          live: ['@a:hs', '@b:hs'],
-          synced: new Set(),
-          prepared: new Set(['@b:hs']),
-          active: '@b:hs',
-          clients: new Map([
-            [
-              '@a:hs',
-              fakeClient('@a:hs', [fakeRoom('!s:hs', { kind: 'space' })]),
-            ],
-            ['@b:hs', fakeClient('@b:hs', [fakeRoom('!r:hs')])],
-          ]),
-        });
+        const harness = both(
+          fakeClient('@a:hs', [fakeRoom('!s:hs', { kind: 'space' })]),
+          fakeClient('@b:hs', [fakeRoom('!r:hs')]),
+          { synced: new Set(), prepared: new Set(['@b:hs']), active: '@b:hs' },
+        );
         const availability = TestBed.runInInjectionContext(() =>
           computed(() => harness.service.spaceAvailability('@b:hs', '!t:hs')),
         );
