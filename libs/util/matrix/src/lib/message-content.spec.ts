@@ -6,15 +6,17 @@ import {
   locationMessageContent,
   mediaCaptionFields,
   messagePreview,
-  parseSlashCommand,
   placeMentions,
   replyMessageContent,
-  replyTextArt,
-  slashCommandContent,
-  slashCommandsFor,
   textMessageContent,
   type Mention,
 } from './message-content';
+import {
+  parseSlashCommand,
+  replyTextArt,
+  slashCommandContent,
+  slashCommandsFor,
+} from './slash-commands';
 import { renderMarkdown, type RenderedMarkdown } from './markdown-render';
 
 describe('custom emoji in content builders', () => {

@@ -84,7 +84,7 @@ imports or renders: `libs/feature/settings/`, `libs/components/overlay/`, `libs/
 `libs/theme-foundation/` (scrollbar tokens, theme values and the `no-scrollbar` utility), the shared
 scrollbar and code-block styles in `apps/trinity/src/global.scss` and `rendered-markdown.scss`, the code
 highlighter in `libs/feature/rooms/src/lib/message-presentation/`, the Markdown renderer and sanitizer that emit
-the code block's language class and attribute (`message-content.ts`, `message-view.ts`, `message-html.ts`, `message-code-blocks.ts`, `message-linkify.ts` and `markdown-render.ts` in `libs/util/matrix`),
+the code block's language class and attribute (`message-content.ts`, `slash-commands.ts`, `message-view.ts`, `message-html.ts`, `message-code-blocks.ts`, `message-linkify.ts` and `markdown-render.ts` in `libs/util/matrix`),
 the message row's template and styles,
 `e2e/components/scrollbars/`, its Playwright config, the `trinity-e2e-components` project file, the
 E2E registry, or the fixtures, homeserver harness and `e2e/support` files the suite loads, or when a
