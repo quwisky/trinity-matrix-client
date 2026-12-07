@@ -1,18 +1,20 @@
 import {
   NotificationCountType,
+  type MatrixClient,
   type MatrixEvent,
   type Room,
   type Thread,
 } from 'matrix-js-sdk';
-import { initialOf } from '@trinity/util/matrix';
-import { shownContent } from './shields';
-import type { ThreadParticipant } from './conversation-threads';
+import { initialOf, messagePreview } from '@trinity/util/matrix';
+import { shownContent, shownSubject } from './shields';
+import type { MessageShield } from './message-presentation';
+import type { ThreadParticipant, ThreadSummary } from './conversation-threads';
 
 /** Most participant avatars shown in a summary cluster before "+N". */
 const MAX_PARTICIPANTS = 8;
 
 /**
- * A compact fingerprint of every input {@link ThreadsService.summaryFor} reads that can
+ * A compact fingerprint of every input {@link summaryFor} reads that can
  * change for a thread: its reply count (also tracks new participants), its root and
  * latest-reply events (id/timestamp/redaction/decryption/body/sender + resolved name, so
  * edits and redactions are caught) and its unread counts. The summary is rebuilt only
@@ -106,4 +108,63 @@ export function participantsOf(
     }
   }
   return participants;
+}
+
+/**
+ * A thread's summary for the timeline indicator and the threads list: its root and latest
+ * reply previews, reply count, participants and unread counts.
+ */
+export function summaryFor(
+  client: MatrixClient,
+  room: Room,
+  thread: Thread,
+  unencryptedShield: (
+    event: MatrixEvent,
+    subject?: MatrixEvent,
+  ) => MessageShield | null,
+): ThreadSummary {
+  const root = thread.rootEvent ?? null;
+  const rootTs = root?.getTs() ?? 0;
+  let rootPreview: string | null = null;
+  let rootSenderName: string | null = null;
+  let rootShield: MessageShield | null = null;
+  if (root) {
+    // Each preview's shield marks unencrypted text, so the text itself stays readable.
+    rootPreview = messagePreview(root, shownContent(root));
+    rootShield = unencryptedShield(root, shownSubject(root));
+    const sender = root.getSender() ?? '';
+    rootSenderName = room.getMember(sender)?.name ?? sender;
+  }
+
+  const latest = thread.replyToEvent;
+  let latestReplyTs: number | null = null;
+  let latestReplyPreview: string | null = null;
+  let latestReplySenderName: string | null = null;
+  let latestReplyShield: MessageShield | null = null;
+  // Only treat it as a "latest reply" when it isn't the root itself (the SDK
+  // falls back to the root when every reply is redacted).
+  if (latest && latest.getId() !== thread.id) {
+    latestReplyTs = latest.getTs();
+    latestReplyPreview = messagePreview(latest, shownContent(latest));
+    latestReplyShield = unencryptedShield(latest, shownSubject(latest));
+    const sender = latest.getSender() ?? '';
+    latestReplySenderName = room.getMember(sender)?.name ?? sender;
+  }
+
+  const unread = threadUnread(room, thread.id);
+  return {
+    rootEventId: thread.id,
+    rootPreview,
+    rootSenderName,
+    rootShield,
+    replyCount: thread.length,
+    latestReplyTs,
+    latestActivityTs: latestReplyTs ?? rootTs,
+    latestReplyPreview,
+    latestReplySenderName,
+    latestReplyShield,
+    participants: participantsOf(room, thread),
+    unreadCount: unread.count,
+    highlight: unread.highlight,
+  };
 }
