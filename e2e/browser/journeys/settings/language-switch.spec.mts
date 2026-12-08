@@ -1,5 +1,5 @@
 import { testResourceId, test, expect, type Page } from '../../../fixtures.mts';
-import { login, homeserverSession } from '../../../support/app.mts';
+import { homeserverSession, settleSignIn } from '../../../support/app.mts';
 import { registerUser } from '../../../support/account.mts';
 import { openSettingsSection } from '../../../support/journeys/navigation.mts';
 
@@ -60,8 +60,8 @@ test.describe('Language switch', () => {
     await choose(page, 'login-language-select', PSEUDO);
     await expect(loginSelect).toHaveAccessibleName(BRACKETED);
     await expect(loginSelect).toHaveText(PSEUDO);
-    const continueButton = page.locator('button.login-card__submit');
-    await expect(continueButton).toHaveAccessibleName(BRACKETED);
+    const submit = page.locator('button.login-card__submit');
+    await expect(submit).toHaveAccessibleName(BRACKETED);
     // Accented letters do not match, so only text left in English does.
     await expect(
       page
@@ -71,16 +71,28 @@ test.describe('Language switch', () => {
     ).toHaveText(UNTRANSLATED);
     await unchanged();
 
-    // The sign-in helper finds the form by its English names.
-    await choose(page, 'login-language-select', 'English');
-    await expect(continueButton).toHaveAccessibleName('Continue');
-    await unchanged();
+    // Signs in still in `en-XA`, by element ids: the shared helper finds the form by its
+    // English names, and the choice made here must survive the sign-in.
+    await page.locator('#homeserver').fill(session.hs as string);
+    await submit.click();
+    await page.locator('#username').fill(user);
+    await page.locator('#password').fill(pass);
+    await expect(submit).toHaveAccessibleName(BRACKETED);
+    await submit.click();
+    await settleSignIn(page);
 
-    await login(page, { ...session, user, pass });
     await openSettingsSection(page, 'appearance');
+    const settingsSelect = page
+      .getByTestId('language-select')
+      .getByRole('combobox');
+    await expect(settingsSelect).toHaveText(PSEUDO);
+
     const label = page.locator('#appearance-language-heading');
-    await expect(label).toHaveText('Language');
+    await expect(label).toHaveText(BRACKETED);
     const settingsUnchanged = await markDocument(page);
+    await choose(page, 'language-select', 'English');
+    await expect(label).toHaveText('Language');
+    await settingsUnchanged();
 
     await choose(page, 'language-select', PSEUDO);
     await expect(label).toHaveText(BRACKETED);
