@@ -179,6 +179,10 @@ export default defineConfig({
               link: '/contributing/coding-conventions/',
             },
             {
+              label: 'Translations',
+              link: '/contributing/translations/',
+            },
+            {
               label: 'Branches and commits',
               link: '/contributing/branches-and-commits/',
             },
