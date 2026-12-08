@@ -292,11 +292,10 @@ export class TimelineActionsService {
   }
 
   /**
-   * Forward a message to another room: copy its type's content fields — dropping any
-   * reply/edit/thread relation so it lands as a standalone message, and mentioning nobody —
-   * and send it there. Errors for a type it cannot forward (a poll, say). Works across rooms
-   * and for media (an encrypted attachment carries its own key in the content, so the
-   * target room's members can still decrypt it). Cold: runs on subscribe.
+   * Forward a message to another room as a standalone message: its type's content fields,
+   * without any reply/edit/thread relation and mentioning nobody. Errors for a type it cannot
+   * forward (a poll, say). An encrypted attachment carries its own key in the content, so the
+   * target room's members can still decrypt it. Cold: runs on subscribe.
    */
   forwardMessage(
     sourceRoomId: string,

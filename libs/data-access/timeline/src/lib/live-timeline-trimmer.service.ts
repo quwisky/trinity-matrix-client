@@ -45,24 +45,18 @@ const REFILL_PAGE = 30;
 /**
  * Keeps the rooms of every live Account bounded while they receive events nobody reads.
  *
- * The SDK appends each event `/sync` delivers to the room's live timeline and only drops
- * them on a gappy sync or a restart, so a busy room left in the tray grows for as long as
- * the app runs. After each sync this records where the sync left every room, which is
- * the only place a live event can later be cut from, and trims a room that has passed
- * {@link TRIM_HIGH_WATER} events back to its latest ones. A room a Conversation handle
- * holds is left to {@link ConversationRuntime.trimHeld}: a retained room is trimmed when
- * its handle retires, and the focused room only while its view follows the newest message,
- * keeping what that view shows: while the window is hidden, or once that view has settled
- * there and the room holds more than `TRIM_CEILING` events. That room is tried as soon as
- * either begins, then after each sync. If its trim fails it is reported once and not
- * tried again while open; once nobody has it open, it is trimmed like any other room.
+ * The SDK appends each event `/sync` delivers to the room's live timeline and only drops them
+ * on a gappy sync or a restart. After each sync this records where the sync left every room,
+ * the only place a live event can later be cut from, and trims a room past
+ * {@link TRIM_HIGH_WATER} events back to its latest ones. A room a Conversation handle holds is
+ * left to {@link ConversationRuntime.trimHeld}; if the focused room's trim fails it is reported
+ * once and not tried again while open.
  *
  * It also rewinds rooms after the person unblocks someone; see {@link rewind}.
  *
  * Not bounded: a focused room whose view is scrolled back keeps what it holds until the view
- * returns to the newest messages, the person moves to another room and its handle retires,
- * or the app restarts. A trim also keeps the event the composer replies to or edits, and
- * everything after it.
+ * returns to the newest messages, its handle retires or the app restarts. A trim also keeps the
+ * event the composer replies to or edits, and everything after it.
  */
 @Injectable({ providedIn: 'root' })
 export class LiveTimelineTrimmer {

@@ -51,11 +51,9 @@ interface ContextRow {
 }
 
 /**
- * One message of the focused Conversation with the messages around it, read from the server
- * and never through the room's live timeline. Read-only: the window lives until it is closed
- * or replaced, its injection context is destroyed, or another Conversation (or none) takes
- * focus. Loaded by `loadConversationContext` and built in the showing view's injection
- * context.
+ * One message of the focused Conversation with the messages around it, read from the server and
+ * never through the room's live timeline. Read-only: the window lives until it is closed or
+ * replaced, its injection context is destroyed, or another Conversation (or none) takes focus.
  */
 export class ConversationContextController {
   private readonly runtime = inject(ConversationRuntime);

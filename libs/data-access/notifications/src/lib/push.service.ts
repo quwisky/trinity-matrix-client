@@ -107,15 +107,13 @@ function deviceErrorMessage(err: unknown): string {
 }
 
 /**
- * Registers the device for OS push (FCM/APNs via `@capacitor/push-notifications`) and a
- * matching **Matrix pusher on every signed-in account**, so each homeserver routes its
- * notifications through the configured push gateway. All accounts share the one device
- * token (pushkey); each pusher tags its account's user id in `data`. Native-only and
- * config-gated: a no-op on web/desktop or when no `PushConfig` is provided.
+ * Registers the device for OS push (FCM/APNs) and a matching Matrix pusher on every signed-in
+ * account. All accounts share the one device token (pushkey); each pusher tags its account's
+ * user id in `data`. Native-only and config-gated: a no-op on web/desktop or when no
+ * `PushConfig` is provided.
  *
- * Pair {@link register} (which also re-applies pushers for accounts added later) with
- * {@link unregister} (one account on sign-out, or all on full logout). An account that was
- * unregistered gets no pusher again while its client stays live: see {@link unregister}.
+ * An account that was unregistered gets no pusher again while its client stays live: see
+ * {@link unregister}.
  */
 @Injectable({ providedIn: 'root' })
 export class PushService {

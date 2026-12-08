@@ -75,21 +75,17 @@ export interface SpaceRoomOrderSnapshot {
 
 /**
  * How rooms are ordered inside a space: a per-account default plus per-space overrides.
+ * Device-scoped: both keys are suffixed with the user id, and nothing is written to Matrix
+ * account data.
  *
- * **Per account, device-scoped.** Both keys are suffixed with the user id, so two accounts on
- * one device keep separate orderings. Nothing is written to Matrix account data.
+ * A space's own override wins, otherwise the account's default, read through
+ * {@link snapshotFor} from the record of the space's owner in the selected view. The mixed
+ * projection makes the active account the owner whenever it holds the space, so an override set
+ * as `@me` is invisible to `@alt` even for a shared space.
  *
- * **A space's own override wins, otherwise the account's default**, read from one account's
- * record. The rooms shell reads it through {@link snapshotFor} for the space's owner in the
- * selected view. The mixed projection makes the active account the owner whenever it holds the
- * space, so an override set as `@me` is invisible to `@alt` even for a shared space (intended:
- * it is that account's view preference). Only a space the active account does not hold keeps
- * the other mixed-in account's ordering.
- *
- * Overrides for spaces you have **left are deliberately not pruned**, as
- * {@link AccountScopeService} keeps stale account ids: the space list is sync-derived and
- * momentarily empty on a cold start and on every account switch, so pruning would discard a
- * pick for a space that had not synced yet. The map is bounded by the spaces ever re-ordered.
+ * Overrides for spaces you have left are deliberately not pruned: the space list is
+ * sync-derived and momentarily empty on a cold start and on every account switch, so pruning
+ * would discard a pick for a space that had not synced yet.
  */
 @Injectable({ providedIn: 'root' })
 export class SpaceRoomOrderService {

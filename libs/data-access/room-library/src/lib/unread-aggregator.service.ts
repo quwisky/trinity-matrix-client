@@ -50,11 +50,11 @@ export interface UnreadRoom {
 }
 
 /**
- * Cross-account unread aggregator: sums every signed-in account's unread counts (app-icon badge). A lightweight
- * listener per account client reads notification counts directly, without a full room
- * projection, and the same pass publishes the per-room {@link unreadRooms} list. Rebuilds are
- * held for up to 100 ms, and run at the end of each account's sync, so one sync rebuilds once.
- * A timer, not an animation frame, so the app badge still updates in a hidden window.
+ * Cross-account unread aggregator: sums every signed-in account's unread counts (app-icon
+ * badge) and publishes the per-room {@link unreadRooms} list, from a lightweight listener per
+ * account client rather than a full room projection. Rebuilds are held for up to 100 ms and run
+ * at the end of each account's sync. A timer, not an animation frame, so the app badge still
+ * updates in a hidden window.
  */
 @Injectable({ providedIn: 'root' })
 export class UnreadAggregatorService {
