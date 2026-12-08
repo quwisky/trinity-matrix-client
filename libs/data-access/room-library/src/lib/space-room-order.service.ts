@@ -81,7 +81,7 @@ export interface SpaceRoomOrderSnapshot {
  * A space's own override wins, otherwise the account's default, read through
  * {@link snapshotFor} from the record of the space's owner in the selected view. The mixed
  * projection makes the active account the owner whenever it holds the space, so an override set
- * as `@me` is invisible to `@alt` even for a shared space.
+ * as `@me` is invisible to `@alt` even for a shared space (intended: it is that account's view preference).
  *
  * Overrides for spaces you have left are deliberately not pruned: the space list is
  * sync-derived and momentarily empty on a cold start and on every account switch, so pruning
