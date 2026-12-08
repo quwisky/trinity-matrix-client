@@ -145,7 +145,7 @@ export class ThreadCommands implements MessageListCommands {
     }
   }
 
-  /** The thread's half of the batch send — see `MessageActionsService.onSendMedia`. */
+  /** The thread's half of the batch send — see `MessageSendActions.onSendMedia`. */
   sendMedia({
     items,
     caption,
