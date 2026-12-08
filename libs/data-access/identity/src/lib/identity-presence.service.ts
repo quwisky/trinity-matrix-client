@@ -7,6 +7,7 @@ import {
   defer,
   from,
   map,
+  retry,
   switchMap,
   tap,
 } from 'rxjs';
@@ -315,15 +316,18 @@ export class IdentityPresenceService {
         }),
         // Last, so a server that rejects presence leaves no choice other devices would show.
         // `setAccountDataRaw`: `setAccountData` also waits for the event to come back with a
-        // sync, so a stalled sync would leave the command neither done nor failed.
+        // sync, so a stalled sync would leave the command neither done nor failed. Retried
+        // here, as that method does: a dropped write leaves the status on this device only.
         switchMap(() =>
-          client.setAccountDataRaw(
-            OWN_PRESENCE_CHOICE_EVENT as never,
-            ownPresenceChoiceContent({
-              presence,
-              statusMessage: trimmed,
-            }) as never,
-          ),
+          defer(() =>
+            client.setAccountDataRaw(
+              OWN_PRESENCE_CHOICE_EVENT as never,
+              ownPresenceChoiceContent({
+                presence,
+                statusMessage: trimmed,
+              }) as never,
+            ),
+          ).pipe(retry({ count: 2, delay: 1_000 })),
         ),
         map(() => undefined),
       );

@@ -794,14 +794,35 @@ describe('IdentityPresenceService', () => {
       expect(client.setAccountDataRaw).not.toHaveBeenCalled();
     });
 
+    it('retries a failed account-data write', async () => {
+      vi.useFakeTimers();
+      try {
+        const { svc, client } = setup();
+        client.setAccountDataRaw.mockRejectedValueOnce(new Error('offline'));
+
+        const saved = firstValueFrom(svc.setOwnPresence('unavailable', ''));
+        await vi.advanceTimersByTimeAsync(5_000);
+        await saved;
+
+        expect(client.setAccountDataRaw).toHaveBeenCalledTimes(2);
+        expect(client.setPresence).toHaveBeenCalledOnce();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it('reports a failed account-data write but keeps the status shown here', async () => {
       const { svc, client } = setup();
       svc.runProjection().subscribe();
-      client.setAccountDataRaw.mockRejectedValueOnce(new Error('500'));
-
-      await expect(
+      client.setAccountDataRaw.mockRejectedValue(new Error('500'));
+      vi.useFakeTimers();
+      const failed = expect(
         firstValueFrom(svc.setOwnPresence('unavailable', '')),
       ).rejects.toBeDefined();
+      await vi.advanceTimersByTimeAsync(5_000);
+      vi.useRealTimers();
+
+      await failed;
       presenceHandler(client)(undefined, { userId: SELF, presence: 'online' });
       await Promise.resolve();
 
