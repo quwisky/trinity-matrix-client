@@ -36,6 +36,10 @@
       "@trinity/runtime/preferences": [
         "./libs/runtime/preferences/src/index.ts"
       ],
+      "@trinity/runtime/i18n": ["./libs/runtime/i18n/src/index.ts"],
+      "@trinity/runtime/i18n-testing": [
+        "./libs/runtime/i18n-testing/src/index.ts"
+      ],
       "@trinity/data-access/matrix-client": [
         "./libs/data-access/matrix-client/src/index.ts"
       ],
