@@ -2,7 +2,7 @@
 
 <!-- Generated internally by `pnpm architecture:map`; do not edit by hand. -->
 
-This snapshot contains **87 Nx projects** and **341 dependencies**. No project cycles detected.
+This snapshot contains **87 Nx projects** and **343 dependencies**. No project cycles detected.
 
 ## Target dependency direction
 
@@ -182,11 +182,11 @@ The contract is in the `contracted` phase. Classification exceptions, secondary 
 | `native-capacitor-push-android`     | `libs/native/capacitor-push/android`     | role:adapter; capability:host                   |                   0 |
 | `native-capacitor-push-ios`         | `libs/native/capacitor-push/ios`         | role:adapter; capability:host                   |                   0 |
 | `native-crypto-backend`             | `libs/native/crypto-backend`             | role:kernel; capability:shared                  |                   0 |
-| `platform-native`                   | `libs/platform-native`                   | role:adapter; capability:host                   |                  10 |
+| `platform-native`                   | `libs/platform-native`                   | role:adapter; capability:host                   |                  11 |
 | `progress`                          | `libs/spartan/progress`                  | role:design-system; capability:design-system    |                   1 |
 | `projection-runtime`                | `libs/runtime/projection`                | role:kernel; capability:shared                  |                   0 |
 | `runtime-host`                      | `libs/runtime/host`                      | role:kernel; capability:host                    |                   0 |
-| `runtime-i18n`                      | `libs/runtime/i18n`                      | role:kernel; capability:i18n                    |                   0 |
+| `runtime-i18n`                      | `libs/runtime/i18n`                      | role:kernel; capability:i18n                    |                   1 |
 | `runtime-i18n-testing`              | `libs/runtime/i18n-testing`              | role:kernel; capability:i18n                    |                   1 |
 | `runtime-preferences`               | `libs/runtime/preferences`               | role:kernel; capability:preferences             |                   0 |
 | `scripts`                           | `scripts`                                | unmanaged tooling/test                          |                  10 |
