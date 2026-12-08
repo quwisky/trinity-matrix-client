@@ -19,6 +19,7 @@ import {
   required,
   validate,
 } from '@angular/forms/signals';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
   TrnButton,
@@ -38,7 +39,8 @@ import {
 import { isImeKeydown, shownError } from '@trinity/util/ui';
 import { finalize, type Observable } from 'rxjs';
 import { AuthCardComponent } from '../auth-card/auth-card.component';
-import { RESET_PASSWORD_COPY, refusalMessage } from './reset-password.copy';
+import { authMessageText, authTranslator } from '../auth-message';
+import { refusalMessage } from './reset-password.copy';
 
 type ResetStep = 'email' | 'sent' | 'password';
 
@@ -48,7 +50,9 @@ type ResetStep = 'email' | 'sent' | 'password';
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './reset-password.page.html',
   styleUrl: './reset-password.page.scss',
+  providers: [provideTranslocoScope('auth')],
   imports: [
+    TranslocoDirective,
     AuthCardComponent,
     FormField,
     RouterLink,
@@ -80,7 +84,9 @@ export class ResetPasswordPage {
   private resetDone = false;
   private waitTimer: ReturnType<typeof setInterval> | undefined;
 
-  protected readonly copy = RESET_PASSWORD_COPY;
+  private readonly translate = authTranslator();
+  /** A validation message that follows the language. */
+  private readonly text = (key: string) => () => this.translate()(key);
   protected readonly shownError = shownError;
 
   protected readonly step = signal<ResetStep>('email');
@@ -90,15 +96,22 @@ export class ResetPasswordPage {
   protected readonly busy = signal(false);
   protected readonly refusal = signal<ResetRefused | null>(null);
   protected readonly waitSeconds = signal(0);
-  protected readonly errorMessage = computed(() => {
-    const refusal = this.refusal();
-    return refusal ? refusalMessage(refusal) : '';
-  });
+  private readonly refusalText = authMessageText(
+    computed(() => {
+      const refusal = this.refusal();
+      return refusal ? refusalMessage(refusal) : null;
+    }),
+  );
+  protected readonly errorMessage = computed(() => this.refusalText() ?? '');
 
   private readonly emailModel = signal({ email: '' });
   protected readonly emailForm = form(this.emailModel, (path) => {
-    required(path.email, { message: RESET_PASSWORD_COPY.emailRequired });
-    email(path.email, { message: RESET_PASSWORD_COPY.emailInvalid });
+    required(path.email, {
+      message: this.text('auth.resetPassword.emailRequired'),
+    });
+    email(path.email, {
+      message: this.text('auth.resetPassword.emailInvalid'),
+    });
     disabled(path.email, { when: () => this.busy() });
   });
 
@@ -108,14 +121,19 @@ export class ResetPasswordPage {
     logoutDevices: true,
   });
   protected readonly passwordForm = form(this.passwordModel, (path) => {
-    required(path.password, { message: RESET_PASSWORD_COPY.passwordRequired });
+    required(path.password, {
+      message: this.text('auth.resetPassword.passwordRequired'),
+    });
     required(path.confirmation, {
-      message: RESET_PASSWORD_COPY.confirmRequired,
+      message: this.text('auth.resetPassword.confirmRequired'),
     });
     validate(path.confirmation, ({ value, valueOf }) =>
       value() === valueOf(path.password)
         ? undefined
-        : { kind: 'passwordMismatch', message: RESET_PASSWORD_COPY.mismatch },
+        : {
+            kind: 'passwordMismatch',
+            message: this.translate()('auth.resetPassword.mismatch'),
+          },
     );
     disabled(path.password, { when: () => this.busy() });
     disabled(path.confirmation, { when: () => this.busy() });
