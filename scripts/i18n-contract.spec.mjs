@@ -42,6 +42,25 @@ describe('translation contract', () => {
     ).toEqual([]);
   });
 
+  it('accepts an ordinary apostrophe', () => {
+    expect(
+      checkTranslation(
+        { a: { err: "Couldn't load {name}" } },
+        { a: { err: "Konnte {name} nicht laden, it's" } },
+      ),
+    ).toEqual([]);
+  });
+
+  it('accepts tag-like text and still checks its parameter', () => {
+    const english = { a: { b: '<b>{name}</b>' } };
+    expect(checkTranslation(english, { a: { b: '<b>{name}</b>' } })).toEqual(
+      [],
+    );
+    expect(checkTranslation(english, { a: { b: '<b>{nam}</b>' } })[0]).toMatch(
+      /a\.b.*nam/,
+    );
+  });
+
   it('finds a parameter nested in a plural branch', () => {
     expect(
       checkTranslation(en, {
