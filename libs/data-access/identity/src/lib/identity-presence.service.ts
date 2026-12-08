@@ -6,7 +6,7 @@ import {
   catchError,
   defer,
   from,
-  of,
+  map,
   switchMap,
   tap,
 } from 'rxjs';
@@ -26,12 +26,10 @@ import {
 import {
   OWN_PRESENCE_CHOICE_EVENT,
   type OwnPresenceChoice,
+  ownPresenceChoiceContent,
   parseOwnPresenceChoice,
 } from './own-presence-choice';
-import {
-  OWN_PRESENCE_PREFERENCE,
-  type SavedOwnPresence,
-} from './own-presence.preference';
+import { OWN_PRESENCE_PREFERENCE } from './own-presence.preference';
 
 export interface PresenceDetails {
   readonly state: PresenceState;
@@ -128,8 +126,12 @@ export class IdentityPresenceService {
     IdentityMatrixClient,
     PresenceState
   >();
-  private readonly restoredClients = new WeakSet<IdentityMatrixClient>();
-  private restore = Subscription.EMPTY;
+  private readonly copyCheckedClients = new WeakSet<IdentityMatrixClient>();
+  private savedCopy = Subscription.EMPTY;
+  private readonly onSync = (): void => {
+    const client = this.projection.client();
+    if (client) this.copySavedPresence(client);
+  };
 
   /**
    * Reactive presence for a user; unknown while the projection is unavailable. Safe to call
@@ -193,7 +195,11 @@ export class IdentityPresenceService {
       IDENTITY_MATRIX_EVENTS.presence,
       IDENTITY_MATRIX_EVENTS.accountData,
     ],
-    bind: (client) => this.restoreOwnPresence(client),
+    bind: (client) => {
+      client.on(IDENTITY_MATRIX_EVENTS.sync, this.onSync);
+      this.copySavedPresence(client);
+    },
+    unbind: (client) => client.off(IDENTITY_MATRIX_EVENTS.sync, this.onSync),
     // Re-seed tracked users: a re-login brings a fresh client whose users may differ.
     rebuild: (client) => {
       this.applyOwnChoice(client);
@@ -259,19 +265,15 @@ export class IdentityPresenceService {
    */
   setOwnPresence(presence: PresenceState, statusMsg: string): Observable<void> {
     return defer(() => {
-      // The user's choice wins: a restore still in flight must not send the old status after it.
-      this.restore.unsubscribe();
-      if (this.matrix.isAvailable()) {
-        this.restoredClients.add(this.matrix.active().client);
-      }
-      return this.publishOwnPresence(presence, statusMsg, false);
+      // The user's choice wins: a copy still in flight must not send the old status after it.
+      this.savedCopy.unsubscribe();
+      return this.publishOwnPresence(presence, statusMsg);
     });
   }
 
   private publishOwnPresence(
     presence: PresenceState,
     statusMsg: string,
-    restoring: boolean,
   ): Observable<void> {
     const trimmed = statusMsg.trim();
     return defer(() => {
@@ -304,54 +306,53 @@ export class IdentityPresenceService {
               eventAtWrite: choiceEventJson(client),
             };
           }
-          if (!restoring) this.saveOwnPresence(accountId, presence, trimmed);
         }),
+        // Last, so a server that rejects presence leaves no choice other devices would show.
+        // `setAccountData` rather than `setAccountDataRaw`: it retries.
+        switchMap(() =>
+          client.setAccountData(
+            OWN_PRESENCE_CHOICE_EVENT as never,
+            ownPresenceChoiceContent({
+              presence,
+              statusMessage: trimmed,
+            }) as never,
+          ),
+        ),
+        map(() => undefined),
       );
     }).pipe(recoverIdentityOperation('set-presence'));
   }
 
   /**
-   * Re-send the presence this Account last chose on this device: every new session starts
-   * online on the server otherwise. Best effort, and a choice made meanwhile wins.
+   * Copy a status saved on this device by an earlier version into the account's choice.
+   * Once per client and best effort, only when the account has no choice yet, and only after
+   * a sync: before the first one the choice may simply not have arrived, and copying then
+   * would overwrite a newer choice made on another device.
    */
-  private restoreOwnPresence(client: IdentityMatrixClient): void {
+  private copySavedPresence(client: IdentityMatrixClient): void {
+    const syncState: string | null = client.getSyncState();
     const accountId = client.getUserId();
-    // Once per client: switching back to an Account must not undo a status set elsewhere since.
-    // A restore cut short by a switch is not done, so it runs again on the way back.
-    this.restore.unsubscribe();
-    if (!accountId || this.restoredClients.has(client)) return;
-    this.restore = this.preferences
+    if (
+      !accountId ||
+      this.copyCheckedClients.has(client) ||
+      (syncState !== 'PREPARED' && syncState !== 'SYNCING')
+    ) {
+      return;
+    }
+    this.copyCheckedClients.add(client);
+    if (client.getAccountData(OWN_PRESENCE_CHOICE_EVENT as never)) return;
+    this.savedCopy = this.preferences
       .readSaved(OWN_PRESENCE_PREFERENCE, { kind: 'account', accountId })
       .pipe(
         switchMap((saved) =>
           saved &&
           this.ownWrittenAt === 0 &&
           this.matrix.activeAccountId() === accountId
-            ? this.publishOwnPresence(saved.presence, saved.statusMessage, true)
+            ? this.publishOwnPresence(saved.presence, saved.statusMessage)
             : EMPTY,
         ),
         catchError(() => EMPTY),
       )
-      .subscribe({ complete: () => this.restoredClients.add(client) });
-  }
-
-  private saveOwnPresence(
-    accountId: string,
-    presence: PresenceState,
-    statusMessage: string,
-  ): void {
-    const saved: SavedOwnPresence =
-      presence === 'online' && !statusMessage
-        ? null
-        : { presence, statusMessage };
-    // Best effort: a failed write only means the next session starts online.
-    this.preferences
-      .setPreference(
-        OWN_PRESENCE_PREFERENCE,
-        { kind: 'account', accountId },
-        saved,
-      )
-      .pipe(catchError(() => of(undefined)))
       .subscribe();
   }
 
