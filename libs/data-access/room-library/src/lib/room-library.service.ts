@@ -3,14 +3,10 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   ClientEvent,
   EventType,
-  HistoryVisibility,
   MatrixEventEvent,
-  Preset,
-  ReceiptType,
   RoomEvent,
   RoomMemberEvent,
   RoomStateEvent,
-  MatrixError,
   type EmittedEvents,
   type EventTimeline,
   type MatrixClient,
@@ -19,28 +15,13 @@ import {
   type RoomMember,
   type RoomState,
 } from 'matrix-js-sdk';
-import {
-  Observable,
-  catchError,
-  concatMap,
-  defer,
-  forkJoin,
-  from,
-  map,
-  of,
-  switchMap,
-  tap,
-  throwError,
-} from 'rxjs';
+import { Observable, defer, from, map, of, tap, throwError } from 'rxjs';
 import {
   MatrixClientService,
   projectFromClient,
 } from '@trinity/data-access/matrix-client';
-import { PrivacySettingsService } from '@trinity/platform-native';
 import {
   RoomEncryptionFlags,
-  isValidUserId,
-  roomEncryptionInitialState,
   type UnencryptedMark,
 } from '@trinity/util/matrix';
 import {
@@ -49,31 +30,25 @@ import {
   decryptionChangesRow,
   directMapOf,
   sdkMovedRow,
-  isMarkedUnread,
   reuseUnchanged,
   roomCall,
   sameRooms,
 } from './room-projection';
 import { PendingUnreadMarks } from './pending-unread-marks';
+import { type RoomLibraryGovernanceKey } from './room-library-governance-policy';
 import {
-  ROOM_LIBRARY_GOVERNANCE_POLICY,
-  assertRoomLibraryGovernance,
-  type RoomLibraryGovernanceKey,
-} from './room-library-governance-policy';
-import {
-  addToDirectMap,
-  createEncryptedRoom,
-  existingDirectRoom,
-} from './direct-rooms';
+  RoomCommands,
+  type CreateRoomOptions,
+  type InviteHistory,
+} from './room-commands';
+import { RoomReadState } from './room-read-state';
 import { RoomTyping } from './room-typing';
 
-/** Fields a {@link RoomLibraryService.createRoom} call accepts. */
-export interface CreateRoomOptions {
-  name: string;
-  topic?: string;
-  /** Public (discoverable + publicly joinable) vs the default invite-only room. */
-  isPublic?: boolean;
-}
+export {
+  InviteBlockedError,
+  type CreateRoomOptions,
+  type InviteHistory,
+} from './room-commands';
 
 /** Room Library's authoritative answer for one Account-and-Room selection. */
 export type RoomLibrarySelectionAvailability =
@@ -134,32 +109,6 @@ export interface RoomSummary {
   directUserId?: string;
 }
 
-/** The invitee blocks invites (MSC4380), so the invite was refused. Carries no user copy. */
-export class InviteBlockedError extends Error {
-  constructor(readonly userId: string) {
-    super('M_INVITE_BLOCKED');
-    this.name = 'InviteBlockedError';
-  }
-}
-
-const INVITE_BLOCKED_ERRCODES = new Set([
-  'M_INVITE_BLOCKED',
-  'ORG.MATRIX.MSC4155.INVITE_BLOCKED',
-]);
-
-function isInviteBlocked(error: unknown): boolean {
-  return (
-    error instanceof MatrixError &&
-    INVITE_BLOCKED_ERRCODES.has(error.errcode ?? '')
-  );
-}
-
-/**
- * Which earlier messages an invitee will be able to read in an encrypted room: everything the
- * room shares (when the inviter's device can share it), or only from their invite or join on.
- */
-export type InviteHistory = 'shared' | 'from-invite' | 'from-join';
-
 /**
  * Read model over the synced `MatrixClient`: joined rooms as plain view models (components
  * never touch `matrix-js-sdk`), recomputed as the client syncs; Application Runtime retains the
@@ -169,8 +118,6 @@ export type InviteHistory = 'shared' | 'from-invite' | 'from-join';
 @Injectable({ providedIn: 'root' })
 export class RoomLibraryService {
   private readonly matrix = inject(MatrixClientService);
-  private readonly privacy = inject(PrivacySettingsService);
-  private readonly governance = inject(ROOM_LIBRARY_GOVERNANCE_POLICY);
 
   /**
    * The other party in each of our DMs, refreshed by {@link refresh}. A DM has no
@@ -195,11 +142,11 @@ export class RoomLibraryService {
         this.refresh();
       }
     });
-  /** The last marked-unread write per client and room; the next one waits for it. */
-  private readonly unreadWrites = new WeakMap<
-    MatrixClient,
-    Map<string, Promise<unknown>>
-  >();
+  private readonly readState = new RoomReadState(
+    (accountId) => this.clientOwning(accountId),
+    () => this.refresh(),
+  );
+  private readonly commands = new RoomCommands();
   /** Room lock marks: the room state, or else the active Account's crypto store. */
   private encryption = new RoomEncryptionFlags();
 
@@ -518,187 +465,36 @@ export class RoomLibraryService {
     return this.matrix.isInitialized ? this.matrix.instance : null;
   }
 
-  /**
-   * Mark a room read: ack its latest confirmed event with a read receipt and fully-read marker.
-   * Cold; a no-op for an empty or unknown room. The client emits the receipt so {@link rooms}
-   * re-derives the badge.
-   */
+  /** Mark a room read; see {@link RoomReadState.markRead}. */
   markRead(roomId: string, accountId?: string): Observable<void> {
-    return defer(() => {
-      const client = this.clientOwning(accountId);
-      if (!client) {
-        return throwError(() => new Error('Not signed in.'));
-      }
-      const room = client.getRoom(roomId);
-      const latest = newestConfirmed(room?.getLiveTimeline().getEvents() ?? []);
-      // Clear the flag first, and unconditionally: an empty room returns early below, but a
-      // room flagged unread and then marked read must stop being flagged either way.
-      const latestId = latest?.getId();
-      if (!latest || !latestId) {
-        return this.clearMarkedUnreadOn(roomId, accountId);
-      }
-      // Honor the read-receipt privacy setting: when off, ack privately (`m.read.private`) so
-      // the badge clears without telling other members. Keep in step with
-      // TimelineService.markRead.
-      const receiptType = this.privacy.sendReadReceipts()
-        ? ReceiptType.Read
-        : ReceiptType.ReadPrivate;
-      // The row's count includes thread notifications, and the homeserver clears those only
-      // for an unthreaded receipt at or after the reply, so ack the room's newest event.
-      const reply = newestConfirmed(room?.getLastThread()?.events ?? []);
-      const newest = reply && reply.getTs() > latest.getTs() ? reply : latest;
-      return this.clearMarkedUnreadOn(roomId, accountId).pipe(
-        concatMap(() =>
-          forkJoin([
-            from(client.setRoomReadMarkers(roomId, latestId)),
-            from(client.sendReadReceipt(newest, receiptType, true)),
-            // "Newest" goes by the sender's clock. A reply dated ahead of later messages
-            // would leave those unread, so the main timeline is acked on its own as well.
-            ...(newest === latest
-              ? []
-              : [from(client.sendReadReceipt(latest, receiptType))]),
-          ]),
-        ),
-        map(() => void 0),
-      );
-    });
+    return this.readState.markRead(roomId, accountId);
   }
 
-  /**
-   * Flag a room to come back to, or clear that flag (`m.marked_unread`, MSC2867).
-   *
-   * Room account data, so it syncs to other devices and interops with Element. The read
-   * receipt is deliberately untouched: the flag says "I have seen this and still want it in
-   * front of me", which a receipt cannot express. Clearing writes `{unread: false}` rather
-   * than redacting, which is what other clients read back.
-   *
-   * Cold and finite like {@link setFavourite}: the optimistic {@link refresh} lands the change
-   * at once, the `RoomEvent.AccountData` listener covers the echo, and a write failure rolls
-   * the overlay back.
-   */
+  /** Flag a room to come back to, or clear it; see {@link RoomReadState.setMarkedUnread}. */
   setMarkedUnread(
     roomId: string,
     unread: boolean,
     accountId?: string,
   ): Observable<void> {
-    return defer(() => {
-      const client = this.clientOwning(accountId);
-      if (!client) {
-        return throwError(() => new Error('Not signed in.'));
-      }
-      // Shown before the server confirms: `setRoomAccountData` is a bare PUT with no local echo
-      // and `Room.accountData` is only written from /sync, so a post-write refresh alone
-      // re-reads the OLD value.
-      this.marks.set(client, roomId, unread);
-      // In order per room: a clear that overtook its mark would leave the server flagged.
-      let writes = this.unreadWrites.get(client);
-      if (!writes) {
-        writes = new Map();
-        this.unreadWrites.set(client, writes);
-      }
-      const roomWrites = writes;
-      const earlier = roomWrites.get(roomId);
-      const write = (earlier ?? Promise.resolve())
-        .catch(() => undefined)
-        .then(() =>
-          client.setRoomAccountData(roomId, EventType.MarkedUnread, {
-            unread,
-          }),
-        );
-      roomWrites.set(roomId, write);
-      // On the promise, not the returned stream: a caller can unsubscribe (forkJoin after
-      // another account fails) and the PUT still lands. A newer queued write owns the mark.
-      const latest = (): boolean => {
-        if (roomWrites.get(roomId) !== write) return false;
-        roomWrites.delete(roomId);
-        return true;
-      };
-      void write.then(
-        () => {
-          if (latest()) {
-            this.marks.written(client, roomId, unread, earlier !== undefined);
-          }
-        },
-        () => {
-          if (!latest()) return;
-          this.marks.delete(client, roomId, unread); // put the row back
-          this.refresh(); // now, not on the next rebuild: the user is waiting on this click
-        },
-      );
-      return from(write).pipe(map(() => void 0));
-    });
+    return this.readState.setMarkedUnread(roomId, unread, accountId);
   }
 
-  /**
-   * Drop a room's marked-unread flag wherever it is actually set.
-   *
-   * Sweeps every signed-in account: a row merged from two mixed accounts can be flagged on
-   * either, and clearing only the active one would leave the row reading as unread. Writes
-   * nothing for an account that does not hold the flag, so it is cheap on every room open.
-   */
+  /** Drop a room's marked-unread flag; see {@link RoomReadState.clearMarkedUnread}. */
   clearMarkedUnread(roomId: string): Observable<void> {
-    return defer(() => {
-      const clears = this.matrix
-        .accountIds()
-        .map((accountId) => this.clearMarkedUnreadOn(roomId, accountId));
-      return clears.length
-        ? forkJoin(clears).pipe(map(() => void 0))
-        : of(void 0);
-    });
+    return this.readState.clearMarkedUnread(roomId);
   }
 
-  /**
-   * Drop the flag on ONE account, and only if it is actually set.
-   *
-   * The single definition of "clear the flag", shared by {@link clearMarkedUnread} and
-   * {@link markRead} so the two cannot drift; checking first keeps it cheap on every room open.
-   * Cold and finite: a failed clear reaches the owning workflow, which may suppress room-open
-   * failures.
-   */
-  private clearMarkedUnreadOn(
-    roomId: string,
-    accountId?: string,
-  ): Observable<void> {
-    return defer(() => {
-      const client = this.clientOwning(accountId);
-      const room = client?.getRoom(roomId);
-      // An in-flight mark is already on the row before its /sync echo lands. A pending false
-      // is not trusted: off the active client nothing prunes it, and it could hide a new flag.
-      return client &&
-        room &&
-        (this.marks.get(client, roomId) === true || isMarkedUnread(room))
-        ? this.setMarkedUnread(roomId, false, accountId)
-        : of(void 0);
-    });
-  }
-
-  /**
-   * Create a standalone (not space-linked) E2EE room and resolve its room id. Like
-   * {@link SpacesService.createRoomInSpace} it carries `m.room.encryption` (Megolm) in its
-   * `initial_state`, so it is encrypted from the first event. It surfaces in {@link rooms}
-   * once the client syncs it. Cold.
-   */
+  /** Create a standalone encrypted room; see {@link RoomCommands.createRoom}. */
   createRoom(options: CreateRoomOptions): Observable<string> {
-    return defer(() => {
-      if (!this.matrix.isInitialized) {
-        return throwError(() => new Error('Not signed in.'));
-      }
-      return createEncryptedRoom(this.matrix.instance, options);
-    });
+    return this.commands.createRoom(options);
   }
 
-  /** Create an encrypted Room on one immutable Account, independent of later activation. */
+  /** Create an encrypted Room on one Account; see {@link RoomCommands.createRoomFor}. */
   createRoomFor(
     accountId: string,
     options: CreateRoomOptions,
   ): Observable<string> {
-    return defer(() => {
-      const client = this.matrix.clientFor(accountId);
-      if (!client) {
-        return throwError(() => new Error('Account unavailable.'));
-      }
-      return createEncryptedRoom(client, options);
-    });
+    return this.commands.createRoomFor(accountId, options);
   }
 
   /**
@@ -720,102 +516,24 @@ export class RoomLibraryService {
     });
   }
 
-  /**
-   * Open (or reuse) a 1:1 direct message with `userId` and resolve its room id.
-   *
-   * A DM that `m.direct` records with this user and that we have not left is reused, so
-   * repeated "message" actions don't spawn duplicates. Otherwise a new invite-only, encrypted
-   * room is created (`is_direct`, `trusted_private_chat` preset, the user invited, Megolm
-   * enabled) and registered in `m.direct` so both ends and future reuse treat it as a DM.
-   * Rejects when `userId` isn't a valid MXID. Cold.
-   */
+  /** Open or reuse a direct message; see {@link RoomCommands.createDirectMessage}. */
   createDirectMessage(userId: string): Observable<string> {
-    return defer(() => {
-      if (!isValidUserId(userId)) {
-        return throwError(() => new Error(`Invalid user id: ${userId}`));
-      }
-      const client = this.matrix.instance;
-      const existing = existingDirectRoom(client, userId);
-      if (existing) {
-        return of(existing);
-      }
-      return from(
-        client.createRoom({
-          is_direct: true,
-          invite: [userId],
-          preset: Preset.TrustedPrivateChat,
-          initial_state: [roomEncryptionInitialState()],
-        }),
-      ).pipe(
-        switchMap((res) =>
-          addToDirectMap(client, userId, res.room_id).pipe(
-            map(() => res.room_id),
-          ),
-        ),
-      );
-    });
+    return this.commands.createDirectMessage(userId);
   }
 
-  /**
-   * Invite `userId` to `roomId`, a room or a space alike. Rejects when `userId` isn't a valid
-   * MXID. Cold.
-   */
+  /** Invite a user to a room or space; see {@link RoomCommands.inviteUser}. */
   inviteUser(
     target: string | RoomLibraryGovernanceKey,
     userId: string,
   ): Observable<void> {
-    return defer(() => {
-      if (!isValidUserId(userId)) {
-        return throwError(() => new Error(`Invalid user id: ${userId}`));
-      }
-      const client = this.clientForTarget(target);
-      if (!client) {
-        return throwError(() => new Error('Not signed in.'));
-      }
-      const accountId = client.getUserId();
-      if (!accountId) return throwError(() => new Error('Not signed in.'));
-      const roomId = typeof target === 'string' ? target : target.roomId;
-      assertRoomLibraryGovernance(
-        this.governance.authorize({ accountId, roomId }, 'invite'),
-      );
-      return from(client.invite(roomId, userId)).pipe(
-        map(() => void 0),
-        catchError((error: unknown) =>
-          throwError(() =>
-            isInviteBlocked(error) ? new InviteBlockedError(userId) : error,
-          ),
-        ),
-      );
-    });
+    return this.commands.inviteUser(target, userId);
   }
 
-  /**
-   * What someone invited to `target` now will be able to read, or null for an unencrypted or
-   * unknown room. A synchronous read for the invite dialog's note.
-   */
+  /** What an invitee will be able to read; see {@link RoomCommands.inviteHistory}. */
   inviteHistory(
     target: string | RoomLibraryGovernanceKey,
   ): InviteHistory | null {
-    const roomId = typeof target === 'string' ? target : target.roomId;
-    const room = this.clientForTarget(target)?.getRoom(roomId);
-    if (!room?.hasEncryptionStateEvent()) return null;
-    switch (room.getHistoryVisibility()) {
-      case HistoryVisibility.Invited:
-        return 'from-invite';
-      case HistoryVisibility.Joined:
-        return 'from-join';
-      default:
-        return 'shared';
-    }
-  }
-
-  /** The active client for a bare room id, else the key's exact account. */
-  private clientForTarget(
-    target: string | RoomLibraryGovernanceKey,
-  ): MatrixClient | null {
-    if (typeof target !== 'string')
-      return this.matrix.clientFor(target.accountId);
-    return this.matrix.isInitialized ? this.matrix.instance : null;
+    return this.commands.inviteHistory(target);
   }
 
   /**
@@ -955,14 +673,4 @@ function sortKeyChanged(previous: RoomSummary, next: RoomSummary): boolean {
     previous.activityTs !== next.activityTs ||
     previous.name !== next.name
   );
-}
-
-/** The newest confirmed (non-local-echo) event; walks backward without copying the array. */
-function newestConfirmed(
-  events: readonly MatrixEvent[],
-): MatrixEvent | undefined {
-  for (let i = events.length - 1; i >= 0; i--) {
-    if (!events[i].status) return events[i];
-  }
-  return undefined;
 }
