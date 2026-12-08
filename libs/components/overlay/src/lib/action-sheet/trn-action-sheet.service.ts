@@ -24,12 +24,11 @@ export interface TrnActionSheetOptions {
  * Opens {@link TrnActionListComponent}, internal to the overlay library: features call
  * `TrnSurfaceService.openActions()`, which decides whether an anchor applies.
  *
- * `open()` returns its handle: the message timeline destroys a row when it is redacted,
- * edited or scrolled out of the virtual window, and a list still standing over a dead row
- * offers actions that quietly do nothing. The opener closes it.
+ * `open()` returns its handle: the message timeline destroys a row when it is redacted, edited
+ * or scrolled out of the virtual window, and a list still standing over a dead row offers
+ * actions that quietly do nothing. The opener closes it.
  *
- * The list and its menu code load on first use, so they stay out of the startup bundle. Once
- * loaded, a list opens within the call, as it did when the code was bundled.
+ * The list and its menu code load on first use, so they stay out of the startup bundle.
  */
 @Injectable({ providedIn: 'root' })
 export class TrnActionSheetService {

@@ -55,12 +55,10 @@ export class TrnDialogActions {
 }
 
 /**
- * The one dialog frame: a titled header with a close X, a scrolling body, and a footer band
- * for projected `[trnDialogActions]`.
- *
- * The layout follows the opening dialog's {@link TrnDialogRef.presentation}: a centred card,
- * a bottom sheet through `trn-sheet-frame` (handle and swipe), or a fullscreen surface. A sheet
- * centres its title, sets the actions as card rows and swaps the X for a Cancel block.
+ * The one dialog frame: a titled header with a close X, a scrolling body, and a footer band for
+ * projected `[trnDialogActions]`. The layout follows the opening dialog's
+ * {@link TrnDialogRef.presentation}: a centred card, a bottom sheet through `trn-sheet-frame`
+ * or a fullscreen surface.
  */
 @Component({
   selector: 'trn-dialog-shell',

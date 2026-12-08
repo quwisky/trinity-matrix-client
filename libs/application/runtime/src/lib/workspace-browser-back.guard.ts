@@ -33,7 +33,7 @@ export function workspaceBrowserBackGuard(): boolean | Observable<boolean> {
     if (active !== null && routed.owns(active)) return true;
     // A compact Conversation: the step lands on the entry below (its list, or the room hopped
     // from) and Workspace restores it. Dismissing here would navigate inside this popstate,
-    // supersede it and, as that cancels the dismissal, write the Conversation back (#1888).
+    // supersede it and, as that cancels the dismissal, write the Conversation back.
     if (active?.layer === 'conversation') return true;
     // A panel the URL names: the step lands on the entry below it, and Workspace restores
     // that, closing the panel, for the same reason.
