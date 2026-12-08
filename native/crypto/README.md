@@ -430,7 +430,7 @@ plugin's Gradle module runs it (task `buildNativeCrypto<Variant>`) for every And
 a prebuilt set whose `crate-sources.sha256` matches; it needs an Android NDK (28.2.13676358, the
 Android Gradle Plugin's default), the toolchain `rust-toolchain.toml` pins with
 `rustup target add <target>` per ABI, and `cargo install cargo-ndk --locked --version 4.1.2`,
-and says which is missing. `-PtrinityNativeCrypto=false` builds the app without it.
+and says which is missing.
 
 The release profile is for size: fat LTO, one codegen unit and `opt-level = "s"`, with the
 cryptography and JSON crates at `opt-level = 3`. Measured on the emulator against the former

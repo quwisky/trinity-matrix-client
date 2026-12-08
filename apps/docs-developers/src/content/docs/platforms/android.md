@@ -43,8 +43,8 @@ anything that old.
 One build setting, `-PtrinityAndroidAbis` or `TRINITY_ANDROID_ABIS` (comma-separated), sets the
 ABIs: it picks the native crypto libraries that are built and packaged, and it sets
 `ndk.abiFilters`, so the package declares only those ABIs and the native libraries other
-plugins bring are filtered the same way. That is also why a device whose ABI has no library
-never ends up on WASM with a native-marked account: it cannot install the app at all. Defaults:
+plugins bring are filtered the same way. A device whose ABI has no library
+cannot install the app at all. Defaults:
 `arm64-v8a` for release, `arm64-v8a,x86_64` for debug. The mobile E2E run sets
 `arm64-v8a,x86_64` and CI's emulator jobs `x86_64`; neither of those builds is published.
 
@@ -56,15 +56,14 @@ The Android app runs end-to-end encryption on the native crypto crate (`native/c
 - `cargo install cargo-ndk --locked --version 4.1.2`;
 - the NDK `28.2.13676358` (`sdkmanager "ndk;28.2.13676358"`), found through `ANDROID_NDK_HOME` or under `$ANDROID_HOME/ndk`.
 
-Without them the build fails and says what is missing; it never produces an app without native crypto by accident. The release profile is built for size (fat LTO, one codegen unit, `opt-level = "s"` with the cryptography and JSON crates at 3; see `native/crypto/Cargo.toml`): a cold build of both ABIs takes about four minutes on a 16-thread machine. The packaged arm64 library is about 12 MB. CI runs the crate's tests once more in that release profile on the host, and the mobile E2E suite runs the x86_64 library on the emulator; the arm64 library itself is exercised only on a real device. Gradle properties, or the environment variables beside them, change what is built:
+Without them the build fails and says what is missing; no build produces an app without native crypto. The release profile is built for size (fat LTO, one codegen unit, `opt-level = "s"` with the cryptography and JSON crates at 3; see `native/crypto/Cargo.toml`): a cold build of both ABIs takes about four minutes on a 16-thread machine. The packaged arm64 library is about 12 MB. CI runs the crate's tests once more in that release profile on the host, and the mobile E2E suite runs the x86_64 library on the emulator; the arm64 library itself is exercised only on a real device. Gradle properties, or the environment variables beside them, change what is built:
 
 | Property                              | Environment                            | Effect                                                                                                                                                                                                           |
 | ------------------------------------- | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `-PtrinityNativeCrypto=false`         | `TRINITY_NATIVE_CRYPTO=0`              | No library: the app runs crypto on WASM, as web and desktop do. Accounts signed in on the other kind of build refuse to start until signed in again.                                                             |
 | `-PtrinityAndroidAbis=x86_64`         | `TRINITY_ANDROID_ABIS=x86_64`          | The ABIs the app ships, for every build type; see [Supported architectures](#architectures).                                                                                                                     |
 | `-PtrinityNativeCryptoPrebuilt=<dir>` | `TRINITY_NATIVE_CRYPTO_PREBUILT=<dir>` | Packages `<dir>/<abi>/libtrinity_crypto.so` instead of building (what CI does). The build fails unless `<dir>/crate-sources.sha256`, which `native/crypto/build-android.sh` writes, matches the crate's sources. |
 
-`pnpm android:build:release` checks the bundle with `scripts/android-release-isolation.mjs`: native code for `arm64-v8a` only (or the ABIs `TRINITY_ANDROID_ABIS` sets), with the library for each and the `TrinityCrypto` plugin, or with `TRINITY_NATIVE_CRYPTO=0` no library at all, and never debug-only crypto code. A release build also stops on a call above the minimum API level (Android lint's `NewApi`, fatal for the release lint run).
+`pnpm android:build:release` checks the bundle with `scripts/android-release-isolation.mjs`: native code for `arm64-v8a` only (or the ABIs `TRINITY_ANDROID_ABIS` sets), with the library for each and the `TrinityCrypto` plugin, and never debug-only crypto code. A release build also stops on a call above the minimum API level (Android lint's `NewApi`, fatal for the release lint run).
 
 ## Push rendering {#push-rendering}
 

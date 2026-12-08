@@ -431,7 +431,7 @@ export function validateNativeHostContract(input, errors, selectedHosts) {
     );
   }
   // @trinity/capacitor-crypto too. A plugin cap sync misses answers no `available()`, so the
-  // host would run on WASM and refuse every native session.
+  // host would reject and no account could start.
   if (
     !/^@CapacitorPlugin\(\s*name\s*=\s*"TrinityCrypto"\s*\)\s+public\s+class TrinityCryptoPlugin\s+extends\s+Plugin\b/mu.test(
       withoutComments(input.androidCryptoPlugin, true),

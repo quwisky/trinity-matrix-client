@@ -29,10 +29,9 @@ public struct PushDecryption {
 
     private let storeKeys: StoreKeys
     private let root: URL
-    private let nativeCall: NativeCall?
+    private let nativeCall: NativeCall
 
-    /// `nativeCall` is nil in a build without the library.
-    public init(storeKeys: StoreKeys, root: URL, nativeCall: NativeCall?) {
+    public init(storeKeys: StoreKeys, root: URL, nativeCall: @escaping NativeCall) {
         self.storeKeys = storeKeys
         self.root = root
         self.nativeCall = nativeCall
@@ -73,7 +72,6 @@ public struct PushDecryption {
 
     /// The crate's answers to the batch `request`, or nil: the rules both entry points share.
     private func answers(_ userId: String, _ deviceId: String, _ request: String) -> String? {
-        guard let nativeCall else { return nil }
         let directory = CryptoStores.directory(root, userId, deviceId)
         guard var key = storeKeys.existing(directory) else { return nil }
         defer { StoreKeys.zero(&key) }

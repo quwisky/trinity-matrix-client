@@ -32,8 +32,6 @@ public class TrinityCryptoPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "wipeAll", returnType: CAPPluginReturnPromise),
     ]
 
-    private static let built = NativeCrypto.built
-
     /// How long a deletion waits for the machine's earlier calls before it reports failure.
     private static let closeWait: TimeInterval = 5
 
@@ -79,7 +77,7 @@ public class TrinityCryptoPlugin: CAPPlugin, CAPBridgedPlugin {
     private static let status = DispatchQueue(label: "dev.trinityproject.trinity.crypto.status")
 
     @objc func available(_ call: CAPPluginCall) {
-        call.resolve(["available": Self.built])
+        call.resolve(["available": true])
     }
 
     @objc func call(_ call: CAPPluginCall) {
@@ -184,10 +182,6 @@ public class TrinityCryptoPlugin: CAPPlugin, CAPBridgedPlugin {
             call.reject("userId, deviceId and \(argument) are required", "InvalidArguments")
             return
         }
-        guard Self.built else {
-            call.reject("native crypto is not in this build", "NotBuilt")
-            return
-        }
         let directory = CryptoStores.directory(Self.root, userId, deviceId)
         // Requests that may hold an `init`, which needs the store key. Only a hint to skip the
         // Keychain for every other batch: an `init` it misses gets no key and the crate
@@ -237,10 +231,9 @@ public class TrinityCryptoPlugin: CAPPlugin, CAPBridgedPlugin {
     /// Closes the machine in the crate; the files go anyway, and a machine left open fails its
     /// next call.
     private static func close(_ userId: String, _ deviceId: String) {
-        guard built,
-              let request = try? JSONSerialization.data(
-                  withJSONObject: ["method": "close", "userId": userId, "deviceId": deviceId]),
-              let json = String(data: request, encoding: .utf8)
+        guard let request = try? JSONSerialization.data(
+            withJSONObject: ["method": "close", "userId": userId, "deviceId": deviceId]),
+            let json = String(data: request, encoding: .utf8)
         else { return }
         _ = native(userId, deviceId, json, CryptoStores.directory(root, userId, deviceId).path, nil)
     }

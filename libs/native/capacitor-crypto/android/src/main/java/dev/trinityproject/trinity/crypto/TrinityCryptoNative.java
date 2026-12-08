@@ -2,7 +2,7 @@ package dev.trinityproject.trinity.crypto;
 
 /** The JNI entry point of native/crypto (`libtrinity_crypto.so`, packaged by the Gradle build). */
 final class TrinityCryptoNative {
-    /** Whether the library loaded: false in a build made with `trinityNativeCrypto=false`. */
+    /** Whether the library loaded. */
     static final boolean LOADED = load();
 
     private TrinityCryptoNative() {}

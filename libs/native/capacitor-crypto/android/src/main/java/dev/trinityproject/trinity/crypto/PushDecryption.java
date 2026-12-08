@@ -25,7 +25,7 @@ public final class PushDecryption {
     private final MachineExecutors executors;
     private final StoreKeys storeKeys;
     private final File noBackupDir;
-    /** Null in a build without the library. */
+    /** Null when the library did not load. */
     private final NativeCall nativeCall;
 
     PushDecryption(MachineExecutors executors, StoreKeys storeKeys, File noBackupDir, NativeCall nativeCall) {

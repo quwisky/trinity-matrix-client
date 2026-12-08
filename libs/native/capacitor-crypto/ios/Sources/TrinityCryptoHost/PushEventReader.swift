@@ -20,16 +20,12 @@ public final class PushEventReader {
         let location = NativeCrypto.location
         appPresence = yieldingToApp && location.shared ? AppPresence(root: location.root) : nil
         let sharedAs = location.shared ? holder : nil
-        var nativeCall: PushDecryption.NativeCall?
-        if NativeCrypto.built {
-            nativeCall = { userId, deviceId, request, path, key in
-                NativeCrypto.call(userId, deviceId, request, path, key, sharedAs: sharedAs)
-            }
-        }
         decryption = PushDecryption(
             storeKeys: StoreKeys(keychain: SystemKeychain(group: location.keychainGroup)),
             root: location.root,
-            nativeCall: nativeCall)
+            nativeCall: { userId, deviceId, request, path, key in
+                NativeCrypto.call(userId, deviceId, request, path, key, sharedAs: sharedAs)
+            })
     }
 
     /// The decrypted event as JSON, or nil for every failure; `missingKey` when the store has

@@ -40,6 +40,12 @@ vi.mock('@capacitor/core', async (importOriginal) => {
   };
 });
 
+// Crypto is not under test here, so no host is asked for.
+vi.mock('@trinity/platform-native', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@trinity/platform-native')>()),
+  nativeCryptoHost: async () => null,
+}));
+
 vi.mock('matrix-js-sdk', async (importOriginal) => {
   const actual = await importOriginal<typeof import('matrix-js-sdk')>();
   return {

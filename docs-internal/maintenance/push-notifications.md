@@ -247,9 +247,8 @@ out-of-repo setup and the device checks, and #1211 (part B) the checks for OAuth
 `TrinityPush` package it links fetch one `event_id_only` event (and the room's name and sender's
 member state) with the account's token. They never call `/keys/` or `sendToDevice`, and `/sync`
 only as the one fixed request of the catch-up below. The sync store and the to-device stream stay
-with the app's single `MatrixClient`. An account on WASM
-crypto keeps its crypto store in the WebView's IndexedDB, which the extension cannot reach. An
-account on native crypto keeps it in the App Group container with the store's key in the shared
+with the app's single `MatrixClient`. An
+account keeps its crypto store in the App Group container with the store's key in the shared
 keychain group, and for an `m.room.encrypted` event of such an account the extension opens that
 store as a second process (holder `nse`, under the store's lease) and decrypts that one event
 with the room keys already in it, by Android's rules below: only an existing store whose key the
@@ -263,8 +262,7 @@ messages given to the machine unless the app's process ran in the last 15 second
 `crypto-app-running` mark, written every five seconds), because iOS has no foreground service to
 keep a call's media keys from the push; no `/sync` is made then either. A message whose key
 arrives in the 15 seconds after the app was suspended therefore
-shows "Encrypted message" until the app has synced. So does every message of an
-account on WASM crypto, a build without the crate, and a read that waited 3 s for the app to give
+shows "Encrypted message" until the app has synced. So does a read that waited 3 s for the app to give
 up the store's lease. The state the two processes share and both write is an OAuth account's
 token vault record and its lease, and now the crypto store: a read writes the lease and whatever
 the machine saves when it opens. [`scripts/push-extension-boundary.spec.mjs`](../../scripts/push-extension-boundary.spec.mjs)
@@ -292,8 +290,7 @@ path never calls `/keys/`, `/room_keys/` or `sendToDevice` and sends none of the
 requests. It calls `/sync` in one form only, which reads and acknowledges nothing: the to-device
 catch-up of the next paragraph, for a message whose room key arrived after the app was closed. Such
 a message shows "Encrypted message" when the catch-up does not run or does not bring its key. So
-does a message of an account on WASM crypto (its store is in the WebView's IndexedDB), a build
-without the library (`TRINITY_NATIVE_CRYPTO=0`), a store that is absent or being deleted, a store
+does a store that is absent or being deleted, a store
 key that does not unwrap, and a decryption that does not finish in what is left of the 8 s budget.
 Nothing is decrypted under Always hide. A message that decrypts with
 a red shield (a device this phone does not know, a device its cross-signing owner did not sign, a
@@ -709,14 +706,14 @@ after each step.
   `push-render-android.e2e.mts` does, on the emulator through the debug probe: the app sends a
   message into an encrypted room and is terminated, a stub homeserver serves that event, and the
   notification must show its text; served under a session ID the device has no key for, it must
-  stay "Encrypted message". Both cases are skipped on a build without native crypto.
+  stay "Encrypted message".
 - iOS's decryption in a push has the same kinds of test and no more. `PushContentResolverTests`
   (`trinity-ios:test-push`) repeats the `PushResolverTest` cases above with a stand-in decryptor,
   and `PushDecryptionTests` (`trinity-ios:test-crypto`) the `PushDecryptionTest` cases for `read`
   with a stand-in for the crate: the batch, the shield rule, `missingKey`, no store or no key
-  never opened or made, a build without the library. Neither decrypts a real event, and neither
-  can see the key wiped. `push-render-ios.e2e.mts` (nightly, skipped on a build without native
-  crypto) does decrypt one: the app sends a message into an encrypted room and the debug probe
+  never opened or made. Neither decrypts a real event, and neither
+  can see the key wiped. `push-render-ios.e2e.mts` (nightly)
+  does decrypt one: the app sends a message into an encrypted room and the debug probe
   must show its text. The probe runs in the app's process on the app's own machine, so it shows
   the rules and the crate, not the extension: `NotificationService.swift`, the extension's link
   of the crate, the second holder `nse` and the lease between two processes are compiled by CI
@@ -741,7 +738,7 @@ after each step.
   each repeat answers "unable to decrypt" with no outgoing request and no missing session, a room
   event still decrypts, and a later key on the same Olm session arrives.
   `push-render-android.e2e.mts` gains the emulator case "shows the text of a message whose key
-  arrived after the app closed" (skipped on a build without native crypto): a second user with
+  arrived after the app closed": a second user with
   WASM crypto, run in the test's Node process, sends into an encrypted room once while the app is
   open, then, with the app terminated, discards its session and sends again; a stub homeserver
   serves that event and, for `/sync`, the app user's pending to-device messages, which the test

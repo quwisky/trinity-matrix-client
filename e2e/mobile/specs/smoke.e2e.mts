@@ -54,12 +54,7 @@ describe('mobile smoke', () => {
       { timeout: 20_000, timeoutMsg: 'message never reached the homeserver' },
     );
 
-    // Every phone build is native unless it was built with the off switch.
-    const native = !['0', 'false'].includes(
-      process.env['TRINITY_NATIVE_CRYPTO'] ?? '',
-    );
-    expect(await nativeCryptoBuild()).toBe(native);
-    if (!native) return;
+    expect(await nativeCryptoBuild()).toBe(true);
     // Read here because `storedAccount` expects the OIDC fields a password account lacks.
     const account = await browser.execute(async (key: string) => {
       const { Preferences } = (

@@ -19,8 +19,6 @@ cd native/crypto && rustup target add aarch64-apple-ios aarch64-apple-ios-sim &&
 native/crypto/build-ios.sh
 ```
 
-`TRINITY_NATIVE_CRYPTO=0` in the environment of `xcodebuild` (for example `TRINITY_NATIVE_CRYPTO=0 pnpm nx run trinity-ios:verify-native`) builds an app without it, which needs no framework and runs crypto on WASM. Accounts signed in on the other kind of build refuse to start until signed in again.
-
 ## Synchronize and open {#sync-open}
 
 ```bash
