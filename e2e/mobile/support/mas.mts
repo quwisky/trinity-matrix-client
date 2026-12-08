@@ -29,8 +29,6 @@ export interface StoredAccount {
   readonly clientId: string;
   readonly tokenEndpoint: string;
   readonly revocationEndpoint: string;
-  /** `native` when the device's crypto store is the native crate's, not in IndexedDB. */
-  readonly cryptoBackend?: string;
 }
 
 /** The vault's answer. The access token stays on the device: only its digest comes back. */
@@ -95,7 +93,6 @@ export async function storedAccount(): Promise<StoredAccount> {
             StoredAccount,
             'clientId' | 'tokenEndpoint' | 'revocationEndpoint'
           > & {
-            cryptoBackend?: string;
             oidc: Pick<
               StoredAccount,
               'clientId' | 'tokenEndpoint' | 'revocationEndpoint'
@@ -112,9 +109,6 @@ export async function storedAccount(): Promise<StoredAccount> {
             clientId: record.oidc.clientId,
             tokenEndpoint: record.oidc.tokenEndpoint,
             revocationEndpoint: record.oidc.revocationEndpoint,
-            ...(record.cryptoBackend
-              ? { cryptoBackend: record.cryptoBackend }
-              : {}),
           }
         : null;
     },
@@ -705,9 +699,7 @@ export async function seedAccountFromOlderBuild(
           revocationEndpoint: pair.revocationEndpoint,
         },
         cryptoPrefix,
-        ...(crypto === 'wasm'
-          ? { cryptoStoreKeyed: true }
-          : { cryptoBackend: 'native' }),
+        ...(crypto === 'wasm' ? { cryptoStoreKeyed: true } : {}),
         lineage,
       },
     ],

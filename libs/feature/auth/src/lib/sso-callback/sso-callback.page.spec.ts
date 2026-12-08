@@ -273,31 +273,6 @@ describe('SsoCallbackPage', () => {
       );
     });
 
-    it('sends a device whose store another build made to a new device', async () => {
-      const { cmp, navigateByUrl } = await renderPage({
-        auth: {
-          completeSsoLogin: vi.fn(() =>
-            of({ ...KEY_LOST, failure: 'crypto-backend-mismatch' as const }),
-          ),
-        },
-        params: { loginToken: 't', sso_state: 's' },
-        ssoStash: {
-          state: 's',
-          baseUrl: 'https://hs',
-          mode: 'add',
-          deviceId: 'OLDDEV',
-          expectedUserId: '@me:hs',
-        },
-      });
-
-      cmp.back();
-
-      expect(navigateByUrl).toHaveBeenCalledExactlyOnceWith(
-        '/login?reauth=%40me%3Ahs&device=new',
-        { replaceUrl: true },
-      );
-    });
-
     it('goes to the blank login with no such account', async () => {
       const { cmp, navigateByUrl } = await renderPage({ auth: {} });
 

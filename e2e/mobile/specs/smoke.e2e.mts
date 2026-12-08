@@ -74,12 +74,10 @@ describe('mobile smoke', () => {
           accounts: {
             userId: string;
             deviceId: string;
-            cryptoBackend?: string;
           }[];
         }
       ).accounts[0];
     }, REGISTRY_KEY);
-    expect(account?.cryptoBackend).toBe('native');
     expect(account && (await nativeKeyStatus(account))).toBe('present');
   });
 });

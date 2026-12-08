@@ -3,22 +3,6 @@ import type { MatrixSession } from '@trinity/util/matrix';
 import type { MatrixClient } from 'matrix-js-sdk';
 import type { MatrixClientStartupError } from './account-start-failure';
 
-/**
- * Which crypto backend opens a session's store. A new device's store is native whenever the
- * host has native crypto. An existing store opens only on the backend that created it: the
- * other kind is refused, never opened, and the account has to be signed in again on this build.
- * There is no migration between them (the mobile apps have no released users).
- */
-export function cryptoBackendFor(input: {
-  readonly nativeAvailable: boolean;
-  readonly mark: MatrixSession['cryptoBackend'];
-  readonly newDevice: boolean;
-}): 'native' | 'wasm' | 'refuse' {
-  if (input.newDevice) return input.nativeAvailable ? 'native' : 'wasm';
-  if ((input.mark === 'native') !== input.nativeAvailable) return 'refuse';
-  return input.nativeAvailable ? 'native' : 'wasm';
-}
-
 /** Plugin and crate codes of a native store that may open on a later try. */
 const TEMPORARY_CODES = new Set([
   'StoreUnavailable',
@@ -36,20 +20,11 @@ export interface CryptoLostOutcome {
   readonly failure: 'crypto-failure';
 }
 
-/** A session's crypto store was made by the other backend; nothing was opened. */
-export class CryptoBackendMismatchError extends Error {
-  constructor() {
-    super(
-      'Encryption was set up by another build: sign out and in again on this build.',
-    );
-  }
-}
-
 /**
  * The crypto step of a stored session's start, loaded lazily so startup holds none of it:
- * picks the backend (refusing a store of the other one), refuses an existing device's native
- * store that is missing or whose key is gone (`newDevice` creates one), installs the shim,
- * reacts to a lost machine, then opens the store with `open`. A lost machine stops this
+ * on a native host it refuses an existing device's store that is missing or whose key is gone
+ * (`newDevice` creates one), installs the shim and reacts to a lost machine; then it opens the
+ * store with `open` and resolves whether the host was native. A lost machine stops this
  * start's client; a running account's client is also reported through `lost`, as the
  * failed restore the account runtime publishes (in its role, from `activeUserId`); `onStop`
  * receives the listener's removal before the store opens. `storageKey`'s own rejection is
@@ -68,7 +43,7 @@ export async function startCrypto(
   onStop: (stop: () => void) => void,
   storageKey: Promise<Uint8Array | null>,
   open: (storageKey: Uint8Array | null) => Promise<void>,
-): Promise<void> {
+): Promise<boolean> {
   // The plugin's KeyUnavailable (its Keystore key or a store's wrapped key is gone, or a store
   // exists without one) leaves only a sign-in as a new session, like a lost WASM store key.
   // An outage (a key store that cannot be reached, a store another process holds, a full
@@ -92,22 +67,11 @@ export async function startCrypto(
       error,
     );
   };
+  let native: Awaited<ReturnType<typeof nativeCryptoHost>>;
   try {
-    const native = await host().catch((error: unknown) => {
+    native = await host().catch((error: unknown) => {
       throw new Failure('crypto-store-unavailable', error);
     });
-    if (
-      cryptoBackendFor({
-        nativeAvailable: native !== null,
-        mark: session.cryptoBackend,
-        newDevice: false,
-      }) === 'refuse'
-    ) {
-      throw new Failure(
-        'crypto-backend-mismatch',
-        new CryptoBackendMismatchError(),
-      );
-    }
     // The plugin makes a store and key for a missing one, so an existing device's store is
     // checked first: an empty store would publish new keys for a device others know.
     if (native && !newDevice) {
@@ -150,4 +114,5 @@ export async function startCrypto(
   await open(key).catch((error: unknown) => {
     throw cryptoFailure(error);
   });
+  return native !== null;
 }

@@ -119,38 +119,33 @@ describe('SessionStorageService', () => {
   });
 
   describe('on a host with native crypto', () => {
-    it('marks a new device native and creates no JavaScript store key', async () => {
+    it('creates no JavaScript store key for a new device', async () => {
       const { svc, keys } = setup({ nativeBridge: true, nativeCrypto: true });
       const stored = await firstValueFrom(save(svc, ALICE));
       expect(stored).toEqual({
         ...ALICE,
         cryptoPrefix: 'trinity-crypto:@alice:hs:DEV1',
-        cryptoBackend: 'native',
         lineage: expect.any(String),
       });
-      expect(stored.cryptoStoreKeyed).toBeUndefined();
       expect(keys.create).not.toHaveBeenCalled();
       expect(
         JSON.parse(prefs.get('matrix.accounts') ?? '').accounts[0],
-      ).toMatchObject({ cryptoBackend: 'native' });
+      ).not.toHaveProperty('cryptoStoreKeyed');
     });
 
-    it('keeps the mark on a same-device sign-in and deletes the old native store on a device change', async () => {
+    it('deletes the old native store on a device change only', async () => {
       const { svc, nativeStoresDeleted } = setup({
         nativeBridge: true,
         nativeCrypto: true,
       });
       await firstValueFrom(save(svc, ALICE));
-      const again = await firstValueFrom(save(svc, ALICE));
-      expect(again.cryptoBackend).toBe('native');
+      await firstValueFrom(save(svc, ALICE));
       expect(nativeStoresDeleted).toEqual([]);
       const moved = await firstValueFrom(
         save(svc, { ...ALICE, deviceId: 'DEV9' }),
       );
-      expect(moved).toMatchObject({
-        deviceId: 'DEV9',
-        cryptoBackend: 'native',
-      });
+      expect(moved.deviceId).toBe('DEV9');
+      expect(moved.cryptoStoreKeyed).toBeUndefined();
       await vi.waitFor(() =>
         expect(nativeStoresDeleted).toEqual(['@alice:hs|DEV1']),
       );
@@ -167,13 +162,23 @@ describe('SessionStorageService', () => {
       expect(prefs.get('matrix.accounts')).toBeUndefined();
     });
 
-    it('keeps an existing WASM record unmarked on a same-device sign-in', async () => {
+    it('reads a record an earlier build marked as native', async () => {
+      const { svc } = setup({ nativeBridge: true, nativeCrypto: true });
+      await firstValueFrom(save(svc, ALICE));
+      const registry = JSON.parse(prefs.get('matrix.accounts') ?? '');
+      registry.accounts[0].cryptoBackend = 'native';
+      prefs.set('matrix.accounts', JSON.stringify(registry));
+      const again = await firstValueFrom(save(svc, ALICE));
+      expect(again.deviceId).toBe('DEV1');
+      expect(again.cryptoStoreKeyed).toBeUndefined();
+    });
+
+    it('keeps an existing keyed record keyed on a same-device sign-in', async () => {
       const wasm = setup();
       await firstValueFrom(save(wasm.svc, ALICE));
       TestBed.resetTestingModule();
       const { svc, keys } = setup({ nativeBridge: true, nativeCrypto: true });
       const again = await firstValueFrom(save(svc, ALICE));
-      expect(again.cryptoBackend).toBeUndefined();
       expect(again.cryptoStoreKeyed).toBe(true);
       expect(keys.create).not.toHaveBeenCalled();
     });

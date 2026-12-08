@@ -175,7 +175,6 @@ describe('an OAuth account through the native token vault', () => {
   it('keeps everything when MAS ends the session, and moves the account to a new device', async function (this: Mocha.Context) {
     this.timeout(720_000);
     const account = signedInAccount(this);
-    expect(account.cryptoBackend).toBe('native');
     const databases = await accountDatabases(account.userId);
     const store = await deviceCryptoStore(account);
     // The native store's database and its wrapped key, which only the Keystore alias of that

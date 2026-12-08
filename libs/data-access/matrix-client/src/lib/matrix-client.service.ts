@@ -137,7 +137,7 @@ interface AccountClient {
   readonly cryptoStoreEncrypted: boolean;
   /** Names its native crypto store, where crypto is native. */
   readonly deviceId: string;
-  /** `deviceId` when the native crate created its crypto store (`MatrixSession.cryptoBackend`). */
+  /** `deviceId` where crypto is native. */
   readonly nativeDevice: string | undefined;
   /** The account's persistent sync store, retained so its IndexedDB can be closed. */
   readonly syncStore: IndexedDBStore | null;
@@ -544,12 +544,11 @@ export class MatrixClientService {
       catchError((error: unknown) =>
         error instanceof MatrixClientStartupError
           ? defer(() => {
-              // A lost store key, or a store another build made, also needs a sign-in as a
-              // new device, which the re-auth flow chooses, so it is no target.
+              // A lost store key also needs a sign-in as a new device, which the re-auth
+              // flow chooses, so it is no target.
               if (
                 error.failure === 'reauthentication-required' ||
-                error.failure === 'crypto-store-key-lost' ||
-                error.failure === 'crypto-backend-mismatch'
+                error.failure === 'crypto-store-key-lost'
               ) {
                 this.requireReauthentication(
                   session.userId,
@@ -950,6 +949,7 @@ export class MatrixClientService {
       // can't read or overwrite another account's key.
       const holder = new SecretStorageKeyHolder();
       let stopClientTrackers = (): void => undefined;
+      let nativeCrypto = false;
       /**
        * Undo whatever this attempt managed to do. Driven from `finalize`, so it covers the
        * error path AND the cancelled one: an unsubscribed start still reaches the end, and
@@ -1035,7 +1035,8 @@ export class MatrixClientService {
               this.initializeCrypto(created!, session.cryptoPrefix, storageKey),
           ),
         ),
-        tap(() => {
+        tap((native) => {
+          nativeCrypto = native;
           const client = created!;
           const repairEncryption = roomEncryptionRepair(client);
           syncProjection = this.projections.activate({
@@ -1158,10 +1159,9 @@ export class MatrixClientService {
             client: created!,
             cryptoPrefix: session.cryptoPrefix,
             cryptoStoreEncrypted:
-              session.cryptoStoreKeyed === true ||
-              session.cryptoBackend === 'native',
+              session.cryptoStoreKeyed === true || nativeCrypto,
             deviceId: session.deviceId,
-            nativeDevice: session.cryptoBackend && session.deviceId,
+            nativeDevice: nativeCrypto ? session.deviceId : undefined,
             syncStore: store,
             syncState,
             waitingCount,

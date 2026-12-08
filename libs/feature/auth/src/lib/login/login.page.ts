@@ -292,16 +292,11 @@ export class LoginPage {
               ? of(null)
               : this.storage.reusableDeviceId(record).pipe(
                   // The same device would reopen the same store and fail again, a loop of
-                  // sign-ins, when another build's backend made it or its native key is gone.
+                  // sign-ins, when its native store or key is gone.
                   switchMap((deviceId) =>
                     deviceId !== null
                       ? nativeCryptoHost().then(async (host) =>
-                          (record.cryptoBackend === 'native') !==
-                            (host !== null) ||
-                          (record.cryptoBackend === 'native' &&
-                            (await host?.keyLost(record)))
-                            ? null
-                            : deviceId,
+                          (await host?.keyLost(record)) ? null : deviceId,
                         )
                       : of(deviceId),
                   ),
@@ -559,8 +554,7 @@ export class LoginPage {
         // The checks kept the device, but its store proved unusable: retry as a new one.
         if (
           outcome.kind === 'failed' &&
-          (outcome.failure === 'crypto-store-key-lost' ||
-            outcome.failure === 'crypto-backend-mismatch') &&
+          outcome.failure === 'crypto-store-key-lost' &&
           this.reauthDeviceId
         ) {
           this.reauthDeviceId = null;
