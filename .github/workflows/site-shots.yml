@@ -115,6 +115,10 @@ jobs:
     needs: capture
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Captures of two tags would race on the push, and the loser's push is refused.
+    concurrency:
+      group: site-shots-store
+      cancel-in-progress: false
     permissions:
       contents: write
       actions: write

@@ -16,7 +16,7 @@ const scenes = ['hero', 'accounts', 'encryption', 'chat'].flatMap((s) =>
 );
 
 // Zip entries are untrusted: only the known names are ever read, and a path that could
-// escape the output directory fails the build instead of being skipped.
+// escape the output directory discards the whole archive.
 const isUnsafe = (name) =>
   name.startsWith('/') ||
   /^[A-Za-z]:/.test(name) ||
@@ -64,15 +64,15 @@ export async function prepare({ releases, shots = {}, download, outDir }) {
   rmSync(outDir, { recursive: true, force: true });
   mkdirSync(shotsDir, { recursive: true });
   const [release = null] = sorted;
-  if (!release) return { release, shotsFrom: null, missing: scenes };
+  const none = { release, shotsFrom: null, missing: scenes };
+  if (!release) return none;
   writeFileSync(
     join(outDir, 'release.json'),
     `${JSON.stringify(release, null, 2)}\n`,
   );
 
   const source = sorted.find((r) => shots[r.tag_name]);
-  if (!source) return { release, shotsFrom: null, missing: scenes };
-  const none = { release, shotsFrom: null, missing: scenes };
+  if (!source) return none;
   const tmp = mkdtempSync(join(tmpdir(), 'site-shots-'));
   try {
     const zip = join(tmp, ASSET);
@@ -94,6 +94,15 @@ export async function prepare({ releases, shots = {}, download, outDir }) {
     rmSync(tmp, { recursive: true, force: true });
   }
 }
+
+// Maps each stable tag in the site-shots branch listing to its blob URL, which names the
+// content: the branch's raw URL is cached and can serve the archive a recapture replaced.
+export const shotUrls = (listing) =>
+  Object.fromEntries(
+    listing
+      .filter((f) => /^v\d+\.\d+\.\d+\.zip$/.test(f.name))
+      .map((f) => [f.name.slice(0, -4), f.git_url]),
+  );
 
 export const summary = ({ release, shotsFrom, missing }) =>
   [
@@ -119,12 +128,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     'api',
     'repos/{owner}/{repo}/contents?ref=site-shots',
   ]).then(
-    ({ stdout }) =>
-      Object.fromEntries(
-        JSON.parse(stdout)
-          .filter((f) => /^v\d+\.\d+\.\d+\.zip$/.test(f.name))
-          .map((f) => [f.name.slice(0, -4), f.download_url]),
-      ),
+    ({ stdout }) => shotUrls(JSON.parse(stdout)),
     (error) => {
       console.warn(`::warning::Screenshots skipped: ${error.message}`);
       return {};
@@ -132,7 +136,15 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   );
   const outDir = join(import.meta.dirname, '../../apps/site/.generated');
   const download = async (url) => {
-    const res = await fetch(url, { signal: AbortSignal.timeout(60_000) });
+    const res = await fetch(url, {
+      headers: {
+        accept: 'application/vnd.github.raw',
+        ...(process.env.GH_TOKEN && {
+          authorization: `Bearer ${process.env.GH_TOKEN}`,
+        }),
+      },
+      signal: AbortSignal.timeout(60_000),
+    });
     if (!res.ok) throw new Error(`Download failed (${res.status}): ${url}`);
     return Buffer.from(await res.arrayBuffer());
   };

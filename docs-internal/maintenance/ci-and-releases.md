@@ -1027,9 +1027,11 @@ scenes from a published stable release and commits them to the `site-shots` bran
 `<tag>.zip`: the PNGs and `manifest.json` at the archive root, with `appVersion` set to
 the tag's version. The archive is not a release asset because a published release is
 immutable: GitHub refuses the upload. The branch holds only these archives, has no
-history in common with `main`, and is created by the first capture. The capture is `trinity-site-shots`. It seeds a
-disposable homeserver with synthetic accounts and rooms and shoots each scene on desktop
-and phone, in dark and light.
+history in common with `main`, and is created by the first capture. Captures of different
+tags store their archives one at a time.
+
+The capture is `trinity-site-shots`. It seeds a disposable homeserver with synthetic
+accounts and rooms and shoots each scene on desktop and phone, in dark and light.
 
 The workflow runs only on a `workflow_dispatch` from `main`. The `redeploy` job of
 `docs-pages.yml` dispatches it for every published stable release. It is not triggered
