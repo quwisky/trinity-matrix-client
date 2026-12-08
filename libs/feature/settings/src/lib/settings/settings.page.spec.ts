@@ -3,9 +3,14 @@ import { Component, type Provider } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter, type Routes } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { TranslocoService, type Translation } from '@jsverse/transloco';
+import { provideHttpClient } from '@angular/common/http';
+import {
+  HttpTestingController,
+  provideHttpClientTesting,
+} from '@angular/common/http/testing';
+import { TranslocoService } from '@jsverse/transloco';
+import { provideTrinityI18n } from '@trinity/runtime/i18n';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
-import { Subject } from 'rxjs';
 import {
   afterEach,
   beforeEach,
@@ -483,39 +488,80 @@ describe('SettingsPage (shell)', () => {
     expect(await settle(router, '/settings/devices')).toBe('/settings/devices');
   });
 
-  it('renders a section once the settings translations first arrive, and keeps it after', async () => {
-    stubViewport(true);
-    const scope$ = new Subject<Translation>();
-    TestBed.configureTestingModule({
-      providers: [
-        provideRouter(ROUTES),
-        provideI18nTesting(['common', 'settings']),
-        {
-          provide: BUILD_INFO,
-          useValue: { version: '9.9.9', commit: 'abc1234', builtAt: '' },
-        },
-      ],
+  describe('with the app translations', () => {
+    async function openWithTranslations(): Promise<{
+      root: HTMLElement;
+      harness: RouterTestingHarness;
+      http: HttpTestingController;
+      transloco: TranslocoService;
+    }> {
+      stubViewport(true);
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter(ROUTES),
+          provideHttpClient(),
+          provideHttpClientTesting(),
+          provideTrinityI18n({
+            languages: [
+              { tag: 'en', endonym: 'English' },
+              { tag: 'de', endonym: 'Deutsch' },
+            ],
+          }),
+          {
+            provide: BUILD_INFO,
+            useValue: { version: '9.9.9', commit: 'abc1234', builtAt: '' },
+          },
+        ],
+      });
+      const transloco = TestBed.inject(TranslocoService);
+      const http = TestBed.inject(HttpTestingController);
+      transloco.load('en').subscribe();
+      http.expectOne('assets/i18n/common/en.json').flush({});
+      const harness = await RouterTestingHarness.create();
+      await harness.navigateByUrl('/settings/appearance#code-blocks');
+      const root = harness.fixture.nativeElement as HTMLElement;
+      return { root, harness, http, transloco };
+    }
+
+    it('renders a section once the settings translations first arrive, and keeps it across a language change', async () => {
+      const { root, harness, http, transloco } = await openWithTranslations();
+      expect(root.querySelector('trn-stub-parts-section')).toBeNull();
+
+      // Transloco asks for the scope once as the language and once as its fallback.
+      for (const request of http.match('assets/i18n/settings/en.json')) {
+        request.flush({});
+      }
+      harness.detectChanges();
+      await flush();
+      const section = root.querySelector('trn-stub-parts-section');
+      expect(section).not.toBeNull();
+      expect(root.querySelectorAll('.settings-layout__part')).toHaveLength(2);
+
+      transloco.setActiveLang('de');
+      for (const request of http.match(() => true)) request.flush({});
+      harness.detectChanges();
+      await flush();
+      expect(transloco.getActiveLang()).toBe('de');
+      expect(root.querySelector('trn-stub-parts-section')).toBe(section);
     });
-    const transloco = TestBed.inject(TranslocoService);
-    const select = transloco.selectTranslation.bind(transloco);
-    vi.spyOn(transloco, 'selectTranslation').mockImplementation((lang) =>
-      lang === 'settings' ? scope$ : select(lang),
-    );
-    const harness = await RouterTestingHarness.create();
-    await harness.navigateByUrl('/settings/appearance#code-blocks');
-    const root = harness.fixture.nativeElement as HTMLElement;
-    expect(root.querySelector('trn-stub-parts-section')).toBeNull();
 
-    scope$.next({});
-    harness.detectChanges();
-    await flush();
-    const section = root.querySelector('trn-stub-parts-section');
-    expect(section).not.toBeNull();
-    expect(root.querySelectorAll('.settings-layout__part')).toHaveLength(2);
+    it('renders a section when the settings translations fail to load', async () => {
+      const { root, harness, http } = await openWithTranslations();
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
-    scope$.next({});
-    harness.detectChanges();
-    expect(root.querySelector('trn-stub-parts-section')).toBe(section);
+      // Fail every attempt, Transloco's retries included.
+      for (let attempt = 0; attempt < 10; attempt++) {
+        for (const request of http.match('assets/i18n/settings/en.json')) {
+          if (!request.cancelled) {
+            request.flush(null, { status: 404, statusText: 'Not Found' });
+          }
+        }
+      }
+      http.expectNone('assets/i18n/settings/en.json');
+      harness.detectChanges();
+      await flush();
+      expect(root.querySelector('trn-stub-parts-section')).not.toBeNull();
+    });
   });
 
   it('marks a section active when its detail is open', async () => {
