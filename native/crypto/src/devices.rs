@@ -18,9 +18,9 @@ use serde_json::{Map, Value, json};
 
 use crate::error::{CallError, CallResult};
 use crate::events::algorithm;
-use crate::machine::UsersParams;
 use crate::requests;
 use crate::settings::collect_strategy;
+use crate::sync::UsersParams;
 
 /// WASM `LocalTrust`.
 fn local_trust(trust: LocalTrust) -> u8 {
