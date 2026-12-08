@@ -6,7 +6,7 @@ import {
   chooseRegistrationFlow,
   readRegistrationPolicies,
   readRegistrationUiaChallenge,
-  registrationErrorMessage,
+  registrationError,
   registrationLocalpart,
   registrationProbeLocalpart,
 } from './registration-uia';
@@ -33,21 +33,21 @@ describe('registration username', () => {
   });
 });
 
-describe('registrationErrorMessage', () => {
-  it('shows the homeserver’s own words, or says that it refused', () => {
+describe('registrationError', () => {
+  it('keeps the homeserver’s own words, or says that it refused', () => {
     expect(
-      registrationErrorMessage(
+      registrationError(
         new MatrixError({ errcode: 'M_USER_IN_USE', error: 'Taken' }, 400),
       ),
-    ).toBe('Taken');
+    ).toEqual({ kind: 'rejected', serverMessage: 'Taken' });
     expect(
-      registrationErrorMessage(new MatrixError({ errcode: 'M_UNKNOWN' }, 500)),
-    ).toBe('The homeserver rejected this registration step.');
+      registrationError(new MatrixError({ errcode: 'M_UNKNOWN' }, 500)),
+    ).toEqual({ kind: 'rejected' });
   });
 
-  it('falls back to the error’s message, then to a plain failure', () => {
-    expect(registrationErrorMessage(new Error('offline'))).toBe('offline');
-    expect(registrationErrorMessage('boom')).toBe('Registration failed.');
+  it('reports any other error as a plain failure, without its raw message', () => {
+    expect(registrationError(new Error('offline'))).toEqual({ kind: 'failed' });
+    expect(registrationError('boom')).toEqual({ kind: 'failed' });
   });
 });
 
@@ -290,8 +290,7 @@ describe('authenticatedRegistrationResponse', () => {
     expect(thrown).toBeInstanceOf(RegistrationSessionError);
     expect(thrown).toMatchObject({
       retryable: false,
-      message:
-        'The homeserver created the account but did not return a login session.',
+      reason: 'no-login-session',
     });
   });
 

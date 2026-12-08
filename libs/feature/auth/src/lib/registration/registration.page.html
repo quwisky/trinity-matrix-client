@@ -1,10 +1,10 @@
 <!-- No trn-field-lock on these fields: see ui-and-theming.md#text-fields (Android keyboard). -->
-<trn-auth-card>
-  <h1 class="sr-only">Create a Trinity account</h1>
+<trn-auth-card *transloco="let t; prefix: 'auth.registration'">
+  <h1 class="sr-only">{{ t('title') }}</h1>
 
   <ng-container trnAuthCardSubtitle>
     <p trnCardDescription class="registration-card__subtitle">
-      Create an account on your Matrix homeserver
+      {{ t('subtitle') }}
     </p>
     @if (baseUrl(); as homeserver) {
       <p class="registration-card__homeserver">{{ homeserver }}</p>
@@ -18,7 +18,7 @@
       aria-live="polite"
     >
       <trn-spinner />
-      <p class="text-muted-foreground">Checking registration…</p>
+      <p class="text-muted-foreground">{{ t('checking') }}</p>
     </div>
   } @else if (baseUrl()) {
     @if (!started() || stage().kind === 'credentials') {
@@ -29,7 +29,7 @@
           emphasis="strong"
           [invalid]="!!usernameError"
         >
-          Username
+          {{ t('username') }}
         </trn-field-label>
         <input
           trnInput
@@ -60,7 +60,7 @@
           emphasis="strong"
           [invalid]="!!passwordError"
         >
-          Password
+          {{ t('password') }}
         </trn-field-label>
         <trn-password-input [disabled]="busy()">
           <input
@@ -93,7 +93,7 @@
           emphasis="strong"
           [invalid]="!!confirmPasswordError"
         >
-          Confirm password
+          {{ t('confirmPassword') }}
         </trn-field-label>
         <trn-password-input [disabled]="busy()">
           <input
@@ -127,7 +127,7 @@
         (click)="createAccount()"
         data-testid="register-submit"
       >
-        Create account
+        {{ t('createAccount') }}
       </button>
     } @else {
       @if (stageMessage(); as message) {
@@ -138,8 +138,7 @@
       @switch (stage().kind) {
         @case ('email-address') {
           <p class="registration-card__copy">
-            This homeserver requires an email address to verify your
-            registration.
+            {{ t('emailRequiredByServer') }}
           </p>
           @let emailError = shownError(emailForm.email);
           <trn-field class="registration-card__field" [invalid]="!!emailError">
@@ -148,7 +147,7 @@
               emphasis="strong"
               [invalid]="!!emailError"
             >
-              Email address
+              {{ t('email') }}
             </trn-field-label>
             <input
               trnInput
@@ -176,15 +175,15 @@
             [disabled]="busy()"
             (click)="provideEmail()"
           >
-            Send verification email
+            {{ t('sendVerification') }}
           </button>
         }
         @case ('email-verification') {
           <p class="registration-card__copy">
-            Open the verification link sent by the homeserver, then return here.
+            {{ t('openVerificationLink') }}
           </p>
           <button trnBtn class="w-full" [disabled]="busy()" (click)="poll()">
-            I verified my email
+            {{ t('emailVerified') }}
           </button>
           <button
             trnBtn
@@ -193,12 +192,12 @@
             [disabled]="busy()"
             (click)="resendEmail()"
           >
-            Resend email
+            {{ t('resendEmail') }}
           </button>
         }
         @case ('terms') {
           <p class="registration-card__copy">
-            Review the homeserver policies required to create this account.
+            {{ t('reviewPolicies') }}
           </p>
           <ul class="registration-card__policies">
             @for (policy of $any(stage()).policies; track policy.id) {
@@ -210,7 +209,12 @@
                     (checkedChange)="togglePolicy(policy, $event)"
                   />
                   <span>
-                    I accept {{ policy.name }} (version {{ policy.version }}).
+                    {{
+                      t('acceptPolicy', {
+                        name: policy.name,
+                        version: policy.version,
+                      })
+                    }}
                   </span>
                 </label>
                 <button
@@ -220,7 +224,7 @@
                   class="ml-8"
                   (click)="openPolicy(policy)"
                 >
-                  Read {{ policy.name }}
+                  {{ t('readPolicy', { name: policy.name }) }}
                 </button>
               </li>
             }
@@ -231,12 +235,12 @@
             [disabled]="busy() || !termsAccepted()"
             (click)="acceptTerms()"
           >
-            Accept and continue
+            {{ t('acceptAndContinue') }}
           </button>
         }
         @case ('registration-token') {
           <p class="registration-card__copy">
-            This homeserver requires an invitation or registration token.
+            {{ t('tokenRequired') }}
           </p>
           @let tokenError = shownError(tokenForm.token);
           <trn-field class="registration-card__field" [invalid]="!!tokenError">
@@ -245,7 +249,7 @@
               emphasis="strong"
               [invalid]="!!tokenError"
             >
-              Registration token
+              {{ t('token') }}
             </trn-field-label>
             <input
               trnInput
@@ -272,13 +276,12 @@
             [disabled]="busy()"
             (click)="submitToken()"
           >
-            Continue
+            {{ t('continue') }}
           </button>
         }
         @case ('fallback') {
           <p class="registration-card__copy">
-            Complete this homeserver verification step in your browser, then
-            return to Trinity.
+            {{ t('fallbackStep') }}
           </p>
           <button
             trnBtn
@@ -287,7 +290,7 @@
             (click)="openFallback($any(stage()).url)"
             data-testid="registration-fallback-open"
           >
-            Open verification
+            {{ t('openVerification') }}
           </button>
           <button
             trnBtn
@@ -296,14 +299,12 @@
             [disabled]="busy() || !fallbackOpened()"
             (click)="poll()"
           >
-            I completed this step
+            {{ t('stepCompleted') }}
           </button>
         }
         @case ('session-error') {
           <p class="registration-card__copy">
-            The Matrix account
-            <strong>{{ $any(stage()).userId }}</strong> exists on the
-            homeserver.
+            {{ t('accountExists', { userId: $any(stage()).userId }) }}
           </p>
           @if ($any(stage()).retryable) {
             <button
@@ -312,7 +313,7 @@
               [disabled]="busy()"
               (click)="retryEstablishment()"
             >
-              Retry local setup
+              {{ t('retrySetup') }}
             </button>
           }
         }
@@ -327,7 +328,7 @@
       aria-live="polite"
     >
       <trn-spinner />
-      <p class="text-muted-foreground">Working…</p>
+      <p class="text-muted-foreground">{{ t('working') }}</p>
     </div>
   }
 
@@ -344,6 +345,6 @@
     [disabled]="busy()"
     (click)="backToLogin()"
   >
-    Back to sign in
+    {{ t('backToSignIn') }}
   </button>
 </trn-auth-card>

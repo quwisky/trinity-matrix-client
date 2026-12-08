@@ -13,6 +13,7 @@ import { MockProvider } from 'ng-mocks';
 import { of } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { RegistrationPage } from './registration.page';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 
 describe('RegistrationPage', () => {
   let stage: WritableSignal<RegistrationStage>;
@@ -49,6 +50,7 @@ describe('RegistrationPage', () => {
     };
     const { fixture } = await render(RegistrationPage, {
       providers: [
+        provideI18nTesting(['common', 'auth']),
         MockProvider(AuthService, {
           getSupportedFlows: vi.fn(() => of(['m.login.password'])),
           getDelegatedAuthConfig: vi.fn(() => of(null)),

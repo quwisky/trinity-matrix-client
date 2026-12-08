@@ -6,6 +6,7 @@ import {
   type UIAFlow,
 } from 'matrix-js-sdk';
 import { isValidDeviceId, userIdServerName } from './account-establishment';
+import type { UnacceptableAccountError } from './account-errors';
 
 export const EMAIL_STAGE = AuthType.Email;
 export const NATIVE_REGISTRATION_STAGES = new Set<string>([
@@ -44,6 +45,23 @@ export type RegistrationStage =
       retryable: boolean;
     };
 
+/** Why a registration step failed; `rejected` carries the homeserver's own words when it gave any. */
+export type RegistrationError =
+  | { kind: 'rejected'; serverMessage?: string }
+  | { kind: 'failed' }
+  | { kind: 'not-signed-in' }
+  | { kind: 'nothing-stored' }
+  | { kind: 'replace-refused' }
+  | {
+      kind: 'unsafe-session';
+      reason: RegistrationSessionError['reason'] | 'unknown';
+    }
+  | {
+      kind: 'unacceptable-account';
+      reason: UnacceptableAccountError['reason'];
+      userId: string;
+    };
+
 export interface RegistrationUiaData extends IAuthData {
   session: string;
   flows: UIAFlow[];
@@ -73,11 +91,13 @@ export function registrationLocalpart(username: string): string {
   return colon >= 0 ? trimmed.slice(0, colon) : trimmed;
 }
 
-export function registrationErrorMessage(error: unknown): string {
+export function registrationError(error: unknown): RegistrationError {
   if (error instanceof MatrixError) {
-    return error.error || 'The homeserver rejected this registration step.';
+    return error.error
+      ? { kind: 'rejected', serverMessage: error.error }
+      : { kind: 'rejected' };
   }
-  return error instanceof Error ? error.message : 'Registration failed.';
+  return { kind: 'failed' };
 }
 
 /** Parse and defensively clone a registration UIA challenge. */
@@ -181,10 +201,7 @@ export function authenticatedRegistrationResponse(
     (response.expires_in_ms !== undefined &&
       (!Number.isFinite(response.expires_in_ms) || response.expires_in_ms < 0))
   ) {
-    throw new RegistrationSessionError(
-      'The homeserver created the account but did not return a login session.',
-      false,
-    );
+    throw new RegistrationSessionError('no-login-session', false);
   }
   const mxid = /^@([^:]+):/.exec(response.user_id);
   if (
@@ -212,18 +229,22 @@ function nonEmptyString(value: unknown): value is string {
 }
 
 export function registrationIdentityMismatch(): RegistrationSessionError {
-  return new RegistrationSessionError(
-    'The homeserver returned an account identity that did not match this registration.',
-    false,
-  );
+  return new RegistrationSessionError('identity-mismatch', false);
 }
+
+const SESSION_ERROR_DETAILS = {
+  'no-login-session':
+    'The homeserver created the account but did not return a login session.',
+  'identity-mismatch':
+    'The homeserver returned an account identity that did not match this registration.',
+} as const;
 
 export class RegistrationSessionError extends Error {
   constructor(
-    message: string,
+    readonly reason: keyof typeof SESSION_ERROR_DETAILS,
     readonly retryable: boolean,
   ) {
-    super(message);
+    super(SESSION_ERROR_DETAILS[reason]);
   }
 }
 
