@@ -59,7 +59,7 @@ export function many(n: number) {
 }
 
 // Reach the controllable ResizeObserver from test-setup so tests can fire resizes.
-export interface TestRO {
+interface TestRO {
   observed: Set<Element>;
   emit(entries: ResizeObserverEntry[]): void;
 }
