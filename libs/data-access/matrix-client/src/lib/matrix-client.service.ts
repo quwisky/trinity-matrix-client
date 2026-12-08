@@ -895,7 +895,7 @@ export class MatrixClientService {
 
   /**
    * Awaits a pending wipe for the same account, then builds, bootstraps and registers the
-   * client. `session` may carry {@link NATIVE_REFRESH_MARKER}, so it must not reach storage.
+   * client. `session` may carry `NATIVE_REFRESH_MARKER`, so it must not reach storage.
    */
   private startPrepared(
     session: MatrixSession,
