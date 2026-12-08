@@ -370,10 +370,13 @@ async function expectPage(page: Page, panel: Locator): Promise<void> {
   await expect(panel).toBeVisible({ timeout: 15_000 });
   const rounded = async (target: Locator) =>
     Object.values((await target.boundingBox())!).map(Math.round);
-  const main = await rounded(page.locator('main.main'));
-  expect(main[2]).toBe(page.viewportSize()!.width);
-  // Polled: the page lands as the panel renders.
-  await expect.poll(() => rounded(panel)).toEqual(main);
+  // Retried whole: the page lands as the panel renders, and the pane it is measured against
+  // may itself still be sliding in.
+  await expect(async () => {
+    const main = await rounded(page.locator('main.main'));
+    expect(main[2]).toBe(page.viewportSize()!.width);
+    expect(await rounded(panel)).toEqual(main);
+  }).toPass({ timeout: 5_000 });
   await expect(page.locator('trn-room-header')).toHaveAttribute('inert', '');
   // The room's list: a thread panel brings its own, which must stay live.
   await expect(
