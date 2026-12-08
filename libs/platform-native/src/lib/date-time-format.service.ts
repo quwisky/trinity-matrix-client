@@ -6,6 +6,7 @@ import {
   signal,
 } from '@angular/core';
 import { Preferences } from '@capacitor/preferences';
+import { systemLocales } from '@trinity/runtime/i18n';
 import {
   DEFAULT_DATE_FORMAT,
   DEFAULT_TIME_FORMAT,
@@ -30,52 +31,6 @@ import {
 
 const TIME_KEY = 'trinity.format.time';
 const DATE_KEY = 'trinity.format.date';
-
-/**
- * The reader's locale chain, most-preferred first. The full `navigator.languages` chain lets
- * `Intl` negotiate down when the engine lacks the first tag; a single tag would fall through
- * to the runtime default (`en-US` under jsdom and in the Electron shell).
- */
-function systemLocales(): readonly string[] | undefined {
-  if (typeof navigator === 'undefined') {
-    return undefined;
-  }
-  const chain = navigator.languages;
-  const raw = chain?.length
-    ? [...chain]
-    : navigator.language
-      ? [navigator.language]
-      : undefined;
-  return usable(raw);
-}
-
-/**
- * The tags `Intl` will actually accept, or `undefined` if none of them are.
- *
- * Needed in practice: Chromium derives `navigator.languages` from the OS locale, and a
- * POSIX-style one (`LANG=en_US`, `C`, an `@posix` modifier) arrives as `en-US@posix`, which
- * is not valid BCP-47. `new Intl.DateTimeFormat(...)` throws a `RangeError` on it, and since
- * timestamps format during render, the throw blanks the screen.
- *
- * Filtered per tag so one bad entry cannot cost the rest of the preference order.
- * `undefined` rather than `[]` when nothing survives: `[]` is a distinct cache key downstream.
- */
-function usable(
-  tags: readonly string[] | undefined,
-): readonly string[] | undefined {
-  if (!tags?.length) {
-    return undefined;
-  }
-  const accepted = tags.filter((tag) => {
-    try {
-      Intl.getCanonicalLocales(tag);
-      return true;
-    } catch {
-      return false;
-    }
-  });
-  return accepted.length ? accepted : undefined;
-}
 
 const YEAR_SECONDS = 365 * 86_400;
 

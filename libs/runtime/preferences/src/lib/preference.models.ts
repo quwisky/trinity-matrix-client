@@ -16,6 +16,7 @@ export type PreferenceOwner =
   | 'design-system'
   | 'discovery'
   | 'host'
+  | 'i18n'
   | 'identity'
   | 'notifications'
   | 'room-administration'
