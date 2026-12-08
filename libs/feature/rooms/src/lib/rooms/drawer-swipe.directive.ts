@@ -16,35 +16,19 @@ import { RIGHT_PANEL_PAGE } from '../side-panel/side-panel-header.component';
 /**
  * Swipe the right-hand drawer open, and swipe it away again.
  *
- * Only the layout below the `members` breakpoint has a drawer: there the right-hand slot is a
- * fixed overlay over the timeline. Above it the slot is a column sharing the row. Below `md` an
- * open panel is a page over the whole room with no close drag: a rightward drag there is
- * WebKit's Back peek, so the page leaves the gesture to the platform. The edge band still opens
- * the roster from the room.
+ * Only the layout below the `members` breakpoint has a drawer. Below `md` an open panel is a
+ * page with no close drag: a rightward drag there is WebKit's Back peek, so the page leaves the
+ * gesture to the platform. The edge band still opens the roster from the room. The room list is
+ * NOT handled here: below `md` it is a separate page, reached by the platform's back gesture: Android routes it to `backButton` and iOS has it since `MainViewController` enabled it.
  *
  * The slot also tells the panels inside it whether they are pages ({@link RIGHT_PANEL_PAGE}),
  * because it is the one element every panel sits under.
  *
- * The room list is deliberately NOT handled here. Below `md` it is a separate page keyed off
- * the open room in the URL, so "swipe back to the room list" is the platform's own back
- * gesture: Android routes it to `backButton` and iOS has it since `MainViewController`
- * enabled it.
+ * The drag writes one custom property, not a signal: a signal write per `pointermove` would put
+ * an Angular render between every frame. It has a consumer only in the CLOSING direction (see
+ * `rooms.page.scss`): an opening swipe starts before the slot holds anything to translate.
  *
- * ## Why the drag writes CSS
- *
- * For the same reason `PaneHandleComponent` does: the drawer is laid over the virtual-scroller
- * timeline, and a signal write per `pointermove` would put an Angular render between every
- * frame. So the drag writes one custom property, and the slot's own state is written once, at
- * the end.
- *
- * The property only has a consumer in the CLOSING direction (see `rooms.page.scss`): an
- * opening swipe starts before the slot holds anything, so there is no drawer to translate and
- * it arrives at the end of the gesture instead of tracking the finger.
- *
- * ## Deciding
- *
- * Distance OR speed: a slow drag past the halfway point is a decision, and so is a quick flick
- * that never gets there. Distance alone makes flicking feel broken, and speed alone makes a
+ * Distance OR speed commits: distance alone makes flicking feel broken, and speed alone makes a
  * careful drag impossible to abort.
  */
 

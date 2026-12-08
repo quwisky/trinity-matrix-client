@@ -1,10 +1,9 @@
 import { DestroyRef } from '@angular/core';
 
 /**
- * Opens an on-demand panel whose chunk loads first. One load at a time: a second request
- * while one is pending is dropped, since the dialog backdrop that used to stop a repeat
- * press only exists after the open. After the load it opens only if the owner is alive
- * and the context the request was made in is still current.
+ * Opens an on-demand panel whose chunk loads first. One load at a time: no dialog backdrop
+ * exists yet to stop a repeat press, so a second request while one is pending is dropped.
+ * It opens only if the owner is alive and the context of the request is still current.
  */
 export class LazyPanelOpener {
   private loading = false;
