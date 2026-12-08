@@ -13,7 +13,7 @@ const NO_SELECT = [
  *
  * The finger is still down when the sheet appears, and the browser carries the same touch on: iOS
  * WebKit turns the hold into a text selection and callout on whatever is now under it, and the lift
- * becomes a click on the sheet row or backdrop there (#1868). Until that pointer lifts this stops
+ * becomes a click on the sheet row or backdrop there. Until that pointer lifts this stops
  * selection, the callout and the lift's click, then clears any selection the hold still made. A new
  * press, or the fallback when no end arrives, hands everything back at once.
  *

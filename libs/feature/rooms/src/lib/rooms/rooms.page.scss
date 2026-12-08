@@ -310,14 +310,12 @@
     min-width: min(320px, 100%);
   }
 
-  // On a wide window the panel runs the full height of the room beside its header rather
-  // than under it, so the two 48px bars share one row. The row of [timeline, panel] becomes
-  // a grid: the header and up to three banners in the first column's rows, the timeline (or
-  // the call stage) in the last row, and the divider and panel spanning them all. The panel's
-  // track grows to the stored width only from what the first column's floor leaves, so a wide
-  // stored panel is squeezed rather than clipped. That track exists only while a panel is
-  // open: an empty `minmax(0, 360px)` track would still take its 360px. Narrower windows keep
-  // the panel in the row under the header.
+  // On a wide window the panel runs the full height of the room beside its header, so the two
+  // 48px bars share one row: [timeline, panel] becomes a grid with the header and up to three
+  // banners in the first column's rows, and the divider and panel spanning them all. The
+  // panel's track grows only from what the first column's floor leaves, so a wide stored
+  // panel is squeezed rather than clipped. It exists only while a panel is open: an empty
+  // `minmax(0, 360px)` track would still take its 360px.
   @media #{$xl} {
     .main {
       display: grid;
@@ -360,12 +358,9 @@
     }
   }
 
-  // Every surface the slot can show (the roster, threads, a thread, pinned, search) shares
-  // one frame and one width, so switching panels never moves the timeline.
-  // IN FLOW, sharing the row with the timeline rather than covering it. A panel taking layout
-  // space resizes the timeline, and a jump issued across that resize would land off screen:
-  // `MessageListBase` remembers a recent jump and re-applies it when the scroller's width
-  // actually changes, which is what lets the panels take their space.
+  // Every surface the slot can show shares one frame and one width, so switching panels never
+  // moves the timeline. IN FLOW, sharing the row with the timeline: that resizes it, which is
+  // safe because `MessageListBase` re-applies a recent jump when the scroller's width changes.
   // The bottom inset is cleared here, once, for every panel: the frame's rows and the thread's
   // composer reach that edge.
   .chat-members,

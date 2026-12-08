@@ -51,11 +51,9 @@ export class MessageRowModel {
   private rowPass = 0;
 
   /**
-   * Group consecutive messages from the same sender (Discord-style) and mark local day changes.
-   *
-   * Both derive over the FULL list: the windowed list renders a `slice()`, so anything derived
-   * from the previous *rendered* row would emit a spurious separator at every window top and
-   * lose the one where a window opens mid-day.
+   * Group consecutive messages from the same sender and mark local day changes. Both derive
+   * over the FULL list: derived from the previous *rendered* row of a windowed slice, every
+   * window top would get a spurious separator and a window opening mid-day would lose its own.
    */
   private readonly eventRows = computed<MessageRow[]>(() => {
     const GAP_MS = 5 * 60 * 1000;

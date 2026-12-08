@@ -49,16 +49,10 @@ export class MemberActionsService {
   }
 
   /**
-   * Show a member's info as a modal surface: a bottom sheet on a phone, a tablet or below
-   * `md`, otherwise a dialog hung from the top (the rule `TrnSurfaceService` applies).
-   *
-   * The Room surface slot is left alone, so the member list stays underneath. Closing, or a
-   * kick or ban landing, returns to that list with the change visible; "Message" closes it
-   * and opens the DM.
-   *
-   * It belongs to the open Conversation (`owner`), like the slot panels: Workspace
-   * navigation does not close overlays, so when another Room or Account becomes active this
-   * closes it, and nothing it started runs as the new Account.
+   * Show a member's info as a modal surface over the Room surface slot, so the member list
+   * stays underneath and shows a kick or ban once this closes. It belongs to the open
+   * Conversation (`owner`): Workspace navigation does not close overlays, so this closes it
+   * when another Room or Account becomes active, and nothing it started runs as the new one.
    */
   private openMemberInfo(
     member: MemberSummary,
@@ -125,10 +119,9 @@ export class MemberActionsService {
   }
 
   /**
-   * Open (or reuse) a direct message with `userId` from `accountId` and navigate to it.
-   * Refused unless `accountId` is still the active Account: a DM is created as the active
-   * Account, and must not be created as one that replaced the requester. The shown Account
-   * follows the client's active one a moment later, so both are read.
+   * Open (or reuse) a direct message with `userId` and navigate to it. Refused unless
+   * `accountId` is still the active Account, which is the one a DM is created as. The shown
+   * Account follows the client's active one a moment later, so both are read.
    */
   private startDirectMessage(userId: string, accountId: string): void {
     if (

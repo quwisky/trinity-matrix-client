@@ -40,19 +40,13 @@ export class ShellShortcutsService {
   private readonly destroyRef = inject(DestroyRef);
 
   /**
-   * Global keyboard shortcuts. One listener rather than many host bindings: it bails unless a
-   * modifier is held (so plain typing is untouched) and, for every shortcut but Lock Trinity,
-   * no overlay owns the screen (mirrors {@link openSwitcher}'s guard), then asks
-   * {@link KeyboardShortcutsService} which shortcut the chord triggers, honouring the user's
-   * custom bindings and the desktop-only gate. The bindings live in the registry (and the
-   * settings page); this only maps an id to its action.
+   * Global keyboard shortcuts, in one listener: it bails unless a modifier is held (so plain
+   * typing is untouched) and, for every shortcut but Lock Trinity, no overlay owns the
+   * screen. The bindings live in {@link KeyboardShortcutsService}; this maps an id to its action.
    *
-   * "An overlay owns the screen" is two questions: `hasOpen()` for dialogs, and
-   * `panelOwnsTheScreen()` for the right-hand slot, where threads, pinned messages and in-room
-   * search are plain components. A chord fired while typing in the search field would
-   * otherwise walk to another room and leave behind a panel about the room just left. The
-   * roster is deliberately NOT counted: a room change handles it, carrying the wide layout's
-   * column to the next room and dropping the phone's page.
+   * A slot panel (threads, pinned, in-room search) counts as an overlay: a chord fired while
+   * typing in the search field would otherwise walk to another room and leave a panel about
+   * the room just left. The roster is NOT counted: a room change handles it.
    */
   onGlobalKeydown(event: Event): void {
     // Locked: the cover stops keys at its dialog, and this guard covers anything that

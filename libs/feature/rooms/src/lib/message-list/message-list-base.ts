@@ -748,11 +748,8 @@ export abstract class MessageListBase {
   }
 
   /**
-   * A long press on a row (phone or tablet): offer its actions as a bottom sheet.
-   *
-   * The sheet is held by {@link MessageActionSheetService}, a root singleton keyed by owner token:
-   * this list opens it as its owner, so the thread's list and the room's each close only the sheet
-   * they opened. Dispatch goes through `onRowAction`, like the hover toolbar.
+   * A long press on a row (phone or tablet): offer its actions as a bottom sheet. This list
+   * opens it as its owner, so the thread's list and the room's each close only their own.
    */
   onRowLongPress(row: MessageRow, context?: MessageLongPressContext): void {
     this.messageSheet.open(
