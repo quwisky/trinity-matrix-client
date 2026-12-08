@@ -10,14 +10,11 @@ import {
   createClient,
   IndexedDBStore,
   MatrixClient,
-  isValidAuthMetadata,
   ClientEvent,
   EventStatus,
   HttpApiEvent,
   RoomEvent,
   SyncState,
-  type AccessTokens,
-  type ICreateClientOpts,
   type MatrixError,
   type MatrixEvent,
   type Room,
@@ -38,12 +35,10 @@ import {
   switchMap,
   tap,
   throwError,
-  timeout,
 } from 'rxjs';
 import {
   CryptoStoreKeyService,
   HostNetworkPolicyService,
-  NATIVE_REFRESH_MARKER,
   NativeTokenBridge,
   SessionStorageService,
   deleteDatabase,
@@ -56,13 +51,11 @@ import {
 } from '@trinity/runtime/projection';
 import {
   MatrixSession,
-  type OidcSessionBinding,
   preloadCryptoWasm,
   rustCryptoStoreDbNames,
   syncStoreDbName,
   syncStoreIndexedDbName,
   trackEncryptedNonMessages,
-  verifiedEndpoints,
 } from '@trinity/util/matrix';
 import { SecretStorageKeyHolder } from './secret-storage-key-holder';
 import { roomEncryptionRepair } from './room-encryption-repair';
@@ -81,13 +74,14 @@ import {
   MatrixClientStartupError,
   classifyCryptoStartupFailure,
   expectedClientStartFailure,
-  isRecord,
   type PersistedAccountStartOutcome,
 } from './account-start-failure';
 import type { CryptoLostOutcome } from './native-crypto-start';
+import { OAuthTokenOwner, type AccessTokenRotation } from './oauth-token-owner';
 
 export type { PersistedAccountStartOutcome } from './account-start-failure';
 export type { CryptoLostOutcome } from './native-crypto-start';
+export type { AccessTokenRotation } from './oauth-token-owner';
 
 /**
  * Default deadline for ordinary Matrix HTTP requests made by an account client. The
@@ -97,30 +91,12 @@ export type { CryptoLostOutcome } from './native-crypto-start';
  */
 export const MATRIX_REQUEST_TIMEOUT_MS = 30_000;
 
-/** Where matrix-js-sdk discovers an OAuth account's provider (`MatrixClient.getAuthMetadata`). */
-const AUTH_METADATA_PATH = '/_matrix/client/v1/auth_metadata';
-
-/**
- * How long a refresh waits for storage's copy of a pair native code already saved. Every
- * authenticated request queues behind the refresh, and the copy is not the authority.
- */
-const NATIVE_TOKEN_COPY_TIMEOUT_MS = 3_000;
-
 /** Sync states that mean the homeserver could not be reached. */
 const DISCONNECTED: ReadonlySet<SyncState> = new Set([
   SyncState.Reconnecting,
   SyncState.Error,
   SyncState.Catchup,
 ]);
-
-/** Whether an endpoint names the same URL once parsed; anything unparseable does not. */
-function sameEndpoint(a: unknown, b: string): boolean {
-  try {
-    return typeof a === 'string' && new URL(a).href === new URL(b).href;
-  } catch {
-    return false;
-  }
-}
 
 /**
  * Whether a sync state reports a sync completed with the homeserver. The SDK also emits
@@ -197,14 +173,6 @@ interface AccountClient {
 }
 
 /**
- * Which client a set of token options is for: one this service started (whose refreshes
- * move the account's tracked pair while it owns it) or a detached one (persist only).
- */
-type TokenRefreshOwner =
-  | { readonly kind: 'started'; readonly client: () => MatrixClient | null }
-  | { readonly kind: 'detached' };
-
-/**
  * Holds back the hard-logout wipe for one account while a deletion request is in flight:
  * a non-soft `M_UNKNOWN_TOKEN` then only stops the client and is recorded.
  */
@@ -231,12 +199,6 @@ interface LogoutHoldState {
   deleted: boolean;
 }
 
-/** An access token the SDK refreshed for one account, published after storage accepted it. */
-export interface AccessTokenRotation {
-  readonly userId: string;
-  readonly accessToken: string;
-}
-
 /**
  * Owns the live matrix-js-sdk clients and their lifecycle: a registry of accounts, all
  * syncing, with one **active**. {@link instance} returns the active account's client.
@@ -254,6 +216,7 @@ export class MatrixClientService {
   private readonly projections = inject(ProjectionRuntime);
   private readonly hostNetworkPolicy = inject(HostNetworkPolicyService);
   private readonly nativeTokens = inject(NativeTokenBridge);
+  private readonly oauth = new OAuthTokenOwner();
 
   private readonly clients = new Map<string, AccountClient>();
   private readonly logoutHolds = new Map<string, LogoutHoldState>();
@@ -323,35 +286,6 @@ export class MatrixClientService {
   readonly cryptoLost: Observable<CryptoLostOutcome> =
     this._cryptoLost.asObservable();
 
-  private readonly _accessTokenRotations = new Subject<AccessTokenRotation>();
-  /**
-   * Access tokens the SDK refreshed (OAuth sessions only), each published once storage has
-   * accepted the new pair, and only while the refreshing client is still the account's live
-   * or starting client. Never replays; the push handoff rewrites its copy from it.
-   */
-  readonly accessTokenRotations: Observable<AccessTokenRotation> =
-    this._accessTokenRotations.asObservable();
-
-  /**
-   * The access token Trinity last saw each OAuth account's client start with or persist,
-   * with its expiry (epoch ms) when the server gave one, and whether the sign-in has a
-   * refresh token. Moved to each refreshed pair once storage accepted it, before the
-   * rotation is published. Read through {@link accessTokenExpiry}.
-   *
-   * `client` is the start the entry belongs to. Only that client's refreshes move it and
-   * only its teardown drops it: a refresh from a replaced or torn-down client, or a
-   * teardown racing another start for the account, leaves it alone.
-   */
-  private readonly oauthTokens = new Map<
-    string,
-    {
-      readonly client: MatrixClient;
-      readonly accessToken: string;
-      readonly expiresAt: number | undefined;
-      readonly refreshable: boolean;
-    }
-  >();
-
   /**
    * In-flight background store wipes started by {@link remove}, keyed by
    * user id. Re-adding that account awaits its wipe first: the sync and Rust-crypto
@@ -359,6 +293,10 @@ export class MatrixClientService {
    * pending delete finishes would block (or race) it.
    */
   private readonly wipes = new Map<string, Promise<unknown>>();
+
+  /** See {@link OAuthTokenOwner.accessTokenRotations}. */
+  readonly accessTokenRotations: Observable<AccessTokenRotation> =
+    this.oauth.accessTokenRotations;
 
   /**
    * Starts that have not finished yet, keyed by user id; see {@link start} for why a second
@@ -481,15 +419,9 @@ export class MatrixClientService {
     return this.clients.get(userId)?.nativeDevice;
   }
 
-  /**
-   * When `accessToken` stops working (epoch ms), if it is the token Trinity last saw this
-   * account's client start with or persist and the server gave it a lifetime. Undefined
-   * for password and SSO tokens, a token without `expires_in`, and a token the client has
-   * already replaced, so an expiry never travels with the wrong token.
-   */
+  /** See {@link OAuthTokenOwner.accessTokenExpiry}. */
   accessTokenExpiry(userId: string, accessToken: string): number | undefined {
-    const held = this.oauthTokens.get(userId);
-    return held?.accessToken === accessToken ? held.expiresAt : undefined;
+    return this.oauth.accessTokenExpiry(userId, accessToken);
   }
 
   /**
@@ -542,10 +474,7 @@ export class MatrixClientService {
    * through OAuth and it or native code holds a refresh token.
    */
   canRefreshAccessToken(userId: string): boolean {
-    return (
-      this.clients.has(userId) &&
-      this.oauthTokens.get(userId)?.refreshable === true
-    );
+    return this.clients.has(userId) && this.oauth.refreshable(userId);
   }
 
   /**
@@ -581,7 +510,7 @@ export class MatrixClientService {
     },
   ): MatrixClient {
     const detached = this.nativeTokens.detachedSession(session);
-    const { onTokenRefresh, ...tokens } = this.tokenOptions(detached, {
+    const { onTokenRefresh, ...tokens } = this.oauth.tokenOptions(detached, {
       kind: 'detached',
     });
     const client = createClient({
@@ -595,21 +524,8 @@ export class MatrixClientService {
         ? { onTokenRefresh }
         : {}),
     });
-    this.bindNativeTokens(client, detached);
+    this.oauth.bindNativeTokens(client, detached);
     return client;
-  }
-
-  /** Hands a marked session's token exchanges to native, with the expiry it knows. */
-  private bindNativeTokens(client: MatrixClient, session: MatrixSession): void {
-    if (session.refreshToken !== NATIVE_REFRESH_MARKER) {
-      return;
-    }
-    client.http.opts.tokenHost = this.nativeTokens.host(session);
-    const expiresAt = session.accessTokenExpiresAt;
-    void client.http.adoptOAuthTokens({
-      accessToken: session.accessToken,
-      expiry: expiresAt === undefined ? undefined : new Date(expiresAt),
-    });
   }
 
   /** Start one persisted Account without leaking adapter errors into Account Runtime. */
@@ -979,7 +895,7 @@ export class MatrixClientService {
 
   /**
    * Awaits a pending wipe for the same account, then builds, bootstraps and registers the
-   * client. `session` may carry {@link NATIVE_REFRESH_MARKER}, so it must not reach storage.
+   * client. `session` may carry `NATIVE_REFRESH_MARKER`, so it must not reach storage.
    */
   private startPrepared(
     session: MatrixSession,
@@ -1053,7 +969,7 @@ export class MatrixClientService {
         stopClientTrackers();
         created?.stopClient();
         holder.clear();
-        this.forgetOAuthTokens(session.userId, created);
+        this.oauth.forgetOAuthTokens(session.userId, created);
         this.closeStore(store);
       };
       let pendingStorageKey: Promise<Uint8Array | null> = Promise.resolve(null);
@@ -1074,7 +990,7 @@ export class MatrixClientService {
             accessToken: session.accessToken,
             userId: session.userId,
             deviceId: session.deviceId,
-            ...this.tokenOptions(session, {
+            ...this.oauth.tokenOptions(session, {
               kind: 'started',
               client: () => created,
             }),
@@ -1088,15 +1004,8 @@ export class MatrixClientService {
           });
           // In flight during crypto setup; startClient() awaits the SDK's memoized request.
           void created.getVersions().catch(() => undefined);
-          this.bindNativeTokens(created, session);
-          if (session.oidc) {
-            this.oauthTokens.set(session.userId, {
-              client: created,
-              accessToken: session.accessToken,
-              expiresAt: session.accessTokenExpiresAt,
-              refreshable: !!session.refreshToken,
-            });
-          }
+          this.oauth.bindNativeTokens(created, session);
+          this.oauth.track(session, created);
           // A corrupt or blocked IndexedDB must NOT block login.
           return from(
             store ? store.startup().catch(() => undefined) : Promise.resolve(),
@@ -1311,189 +1220,6 @@ export class MatrixClientService {
   }
 
   /**
-   * What lets matrix-js-sdk own an OAuth-native session's tokens: it refreshes them on
-   * a 401 or near expiry, and `logout()` revokes them at the provider instead of calling
-   * `POST /logout`. Without `oauthClientId` the SDK does not refresh at all, and the first
-   * 401 ends the session.
-   *
-   * `onTokenRefresh` persists for THIS account only and returns the write: the SDK awaits
-   * it before adopting the new pair, so a failed write fails the refresh and the old
-   * tokens stay in memory.
-   *
-   * The write is a compare-and-swap on the sign-in the session came from (its
-   * {@link MatrixSession.lineage}): storage applies it only while the account's record still
-   * holds that sign-in. So a retired, rolled-back, stopped or removed client still saves the
-   * pair it rotated while its sign-in is the stored one (with refresh-token rotation those
-   * are the only valid next tokens), and a client a new sign-in replaced never writes over
-   * the new session.
-   *
-   * A `started` client's refresh then moves the tracked pair and publishes the rotation,
-   * only while that client still owns the tracked pair (it is live or starting). A
-   * `detached` client is never the live client, so its refresh is only persisted.
-   *
-   * Under {@link NATIVE_REFRESH_MARKER} native code already saved the pair, so a phone that
-   * locked during the refresh fails only this copy, and the refreshed token is still used.
-   */
-  private tokenOptions(
-    session: MatrixSession,
-    owner: TokenRefreshOwner,
-  ): Pick<
-    ICreateClientOpts,
-    'refreshToken' | 'oauthClientId' | 'onTokenRefresh' | 'fetchFn'
-  > {
-    return {
-      ...(session.refreshToken ? { refreshToken: session.refreshToken } : {}),
-      ...(session.oidc
-        ? {
-            oauthClientId: session.oidc.clientId,
-            fetchFn: this.pinnedProviderFetch(session, session.oidc),
-            onTokenRefresh: (tokens: AccessTokens): Promise<void> =>
-              this.saveRefreshedTokens(session, tokens).then(() => {
-                if (owner.kind === 'detached') {
-                  return;
-                }
-                // Checked after the write: the client may have been replaced meanwhile.
-                const client = owner.client();
-                const tracked = this.oauthTokens.get(session.userId);
-                if (!client || tracked?.client !== client) {
-                  return;
-                }
-                // Before publishing, so a reader of the rotation finds the new expiry.
-                this.oauthTokens.set(session.userId, {
-                  ...tracked,
-                  accessToken: tokens.accessToken,
-                  expiresAt: tokens.expiry?.getTime(),
-                });
-                this._accessTokenRotations.next({
-                  userId: session.userId,
-                  accessToken: tokens.accessToken,
-                });
-              }),
-          }
-        : {}),
-    };
-  }
-
-  private saveRefreshedTokens(
-    session: MatrixSession,
-    tokens: AccessTokens,
-  ): Promise<void> {
-    const native = session.refreshToken === NATIVE_REFRESH_MARKER;
-    const write = this.storage.updateTokens(
-      session.userId,
-      session.lineage,
-      tokens.accessToken,
-      native ? undefined : tokens.refreshToken,
-      tokens.expiry?.getTime(),
-    );
-    return native
-      ? firstValueFrom(write.pipe(timeout(NATIVE_TOKEN_COPY_TIMEOUT_MS))).catch(
-          () => undefined,
-        )
-      : firstValueFrom(write);
-  }
-
-  /**
-   * The client's fetch, refusing auth metadata that names another provider than the one
-   * the account signed in with, so the SDK never refreshes or revokes at a moved endpoint.
-   * A refused answer fails as a network error would, and the SDK retries later.
-   *
-   * A binding saved before endpoints were pinned pins, on first use, the endpoints of
-   * metadata naming its issuer: the issuer's own where it serves a document that agrees,
-   * else the homeserver's, only on the issuer's own origin. A later document never
-   * replaces the pin.
-   */
-  private pinnedProviderFetch(
-    session: MatrixSession,
-    signedIn: OidcSessionBinding,
-  ): typeof globalThis.fetch {
-    let binding = signedIn;
-    return async (input, init) => {
-      const response = await globalThis.fetch(input, init);
-      const url = new URL(input instanceof Request ? input.url : String(input));
-      if (
-        !response.ok ||
-        url.origin !== new URL(session.baseUrl).origin ||
-        !url.pathname.replace(/\/{2,}/g, '/').endsWith(AUTH_METADATA_PATH)
-      ) {
-        return response;
-      }
-      const body: unknown = await response
-        .clone()
-        .json()
-        .catch(() => null);
-      const live = isRecord(body) ? body : {};
-      const issuer = live['issuer'];
-      const tokenEndpoint = live['token_endpoint'];
-      const revocationEndpoint = live['revocation_endpoint'];
-      if (issuer !== binding.issuer) {
-        throw new TypeError('The homeserver names another sign-in provider.');
-      }
-      if (!binding.tokenEndpoint) {
-        // Invalid metadata passes through: the SDK refuses it itself.
-        if (!isValidAuthMetadata(body)) {
-          return response;
-        }
-        const verified = await verifiedEndpoints(
-          body,
-          binding.requiresIssuerConfirmation,
-        ).catch(() => undefined);
-        if (!verified) {
-          if (!binding.requiresIssuerConfirmation) {
-            binding = { ...binding, requiresIssuerConfirmation: true };
-            await this.saveOidcBinding(session, binding);
-          }
-          throw new TypeError(
-            "The homeserver's sign-in provider does not match the issuer's own metadata.",
-          );
-        }
-        // Another answer may have pinned while this one was checked; compare with that pin.
-        if (!binding.tokenEndpoint) {
-          const { tokenEndpoint, revocationEndpoint } = verified;
-          binding = {
-            ...binding,
-            tokenEndpoint,
-            ...(revocationEndpoint ? { revocationEndpoint } : {}),
-          };
-          await this.saveOidcBinding(session, binding);
-          return response;
-        }
-      }
-      if (
-        !sameEndpoint(tokenEndpoint, binding.tokenEndpoint) ||
-        (binding.revocationEndpoint !== undefined &&
-          revocationEndpoint !== undefined &&
-          !sameEndpoint(revocationEndpoint, binding.revocationEndpoint))
-      ) {
-        throw new TypeError('The homeserver names another sign-in provider.');
-      }
-      return response;
-    };
-  }
-
-  /**
-   * Persist a binding's pin or confirmation requirement. A failed write is not fatal: the
-   * client keeps it in memory, but the next launch decides again from scratch.
-   */
-  private async saveOidcBinding(
-    session: MatrixSession,
-    binding: OidcSessionBinding,
-  ): Promise<void> {
-    await firstValueFrom(
-      this.storage.updateOidcBinding(session.userId, session.lineage, binding),
-    ).catch((error: unknown) => {
-      console.warn("Couldn't save the account's sign-in provider.", error);
-    });
-  }
-
-  /** Drop an account's tracked OAuth pair if it still belongs to this client. */
-  private forgetOAuthTokens(userId: string, client: MatrixClient | null): void {
-    if (client && this.oauthTokens.get(userId)?.client === client) {
-      this.oauthTokens.delete(userId);
-    }
-  }
-
-  /**
    * The key a keyed store opens with, or null for a store created without one. A keyed
    * store is never opened without its key. A missing key fails as `crypto-store-key-lost`:
    * only a sign-in as a new device (a new store and key) recovers the account here. A key
@@ -1559,7 +1285,7 @@ export class MatrixClientService {
       account.holder.clear();
       this.closeStore(account.syncStore);
       // A start still in flight keeps its pair: it is not torn down here.
-      this.forgetOAuthTokens(account.userId, account.client);
+      this.oauth.forgetOAuthTokens(account.userId, account.client);
     }
     this.clients.clear();
     this._accountIds.set([]);
@@ -1585,7 +1311,7 @@ export class MatrixClientService {
     }
     const account = this.clients.get(userId);
     // Only the removed client's pair: a start in flight for this account keeps its own.
-    this.forgetOAuthTokens(userId, account?.client ?? null);
+    this.oauth.forgetOAuthTokens(userId, account?.client ?? null);
     if (!account) {
       if (wipe) {
         // Must still wipe when there is nothing to stop (a soft-logged-out account, or one
@@ -1700,7 +1426,7 @@ export class MatrixClientService {
     const reportedSoft =
       (err.data as { soft_logout?: boolean } | undefined)?.soft_logout === true;
     // Read before removeInternal forgets the account's tracked tokens.
-    const oauth = this.oauthTokens.has(userId);
+    const oauth = this.oauth.isOAuth(userId);
     const held = reportedSoft ? undefined : this.logoutHolds.get(userId);
     if (held) {
       this.clients.get(userId)?.client.stopClient();
