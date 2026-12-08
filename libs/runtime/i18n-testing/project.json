@@ -1,0 +1,9 @@
+{
+  "name": "runtime-i18n-testing",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/runtime/i18n-testing/src",
+  "prefix": "trn",
+  "projectType": "library",
+  "tags": ["type:platform", "scope:shared", "role:kernel", "capability:i18n"],
+  "targets": { "test": {}, "typecheck": {} }
+}

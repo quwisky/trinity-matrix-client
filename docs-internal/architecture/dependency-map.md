@@ -2,7 +2,7 @@
 
 <!-- Generated internally by `pnpm architecture:map`; do not edit by hand. -->
 
-This snapshot contains **85 Nx projects** and **340 dependencies**. No project cycles detected.
+This snapshot contains **87 Nx projects** and **341 dependencies**. No project cycles detected.
 
 ## Target dependency direction
 
@@ -34,7 +34,7 @@ Capability-to-capability dependencies are valid only inside the same named capab
 | `role:app`           |        5 | `role:app`, `role:application`, `role:capability`, `role:kernel`, `role:adapter`, `role:design-system` |
 | `role:application`   |        8 | `role:application`, `role:capability`, `role:kernel`, `role:adapter`, `role:design-system`             |
 | `role:capability`    |       18 | `role:capability`, `role:kernel`, `role:adapter`, `role:design-system`                                 |
-| `role:kernel`        |        6 | `role:kernel`                                                                                          |
+| `role:kernel`        |        8 | `role:kernel`                                                                                          |
 | `role:adapter`       |       13 | `role:adapter`, `role:kernel`                                                                          |
 | `role:design-system` |       19 | `role:design-system`, `role:kernel`, `role:adapter`                                                    |
 
@@ -108,6 +108,8 @@ Every classified library has exactly one explicit primary entrypoint. Additional
 | `utils`                           | `@trinity/helm/utils`                      | `./libs/spartan/utils/src/index.ts`                   |
 | `platform-native`                 | `@trinity/platform-native`                 | `./libs/platform-native/src/index.ts`                 |
 | `runtime-host`                    | `@trinity/runtime/host`                    | `./libs/runtime/host/src/index.ts`                    |
+| `runtime-i18n`                    | `@trinity/runtime/i18n`                    | `./libs/runtime/i18n/src/index.ts`                    |
+| `runtime-i18n-testing`            | `@trinity/runtime/i18n-testing`            | `./libs/runtime/i18n-testing/src/index.ts`            |
 | `runtime-preferences`             | `@trinity/runtime/preferences`             | `./libs/runtime/preferences/src/index.ts`             |
 | `projection-runtime`              | `@trinity/runtime/projection`              | `./libs/runtime/projection/src/index.ts`              |
 | `testing`                         | `@trinity/testing`                         | `./libs/testing/src/index.ts`                         |
@@ -184,6 +186,8 @@ The contract is in the `contracted` phase. Classification exceptions, secondary 
 | `progress`                          | `libs/spartan/progress`                  | role:design-system; capability:design-system    |                   1 |
 | `projection-runtime`                | `libs/runtime/projection`                | role:kernel; capability:shared                  |                   0 |
 | `runtime-host`                      | `libs/runtime/host`                      | role:kernel; capability:host                    |                   0 |
+| `runtime-i18n`                      | `libs/runtime/i18n`                      | role:kernel; capability:i18n                    |                   0 |
+| `runtime-i18n-testing`              | `libs/runtime/i18n-testing`              | role:kernel; capability:i18n                    |                   1 |
 | `runtime-preferences`               | `libs/runtime/preferences`               | role:kernel; capability:preferences             |                   0 |
 | `scripts`                           | `scripts`                                | unmanaged tooling/test                          |                  10 |
 | `select`                            | `libs/spartan/select`                    | role:design-system; capability:design-system    |                   1 |
