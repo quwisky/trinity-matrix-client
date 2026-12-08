@@ -119,7 +119,7 @@ export function checkAll(dir = I18N_DIR) {
 
 /**
  * Problems for quoted `'<scope>.<key>'` literals in non-spec TypeScript under `roots` that the
- * scope's en.json lacks. The keys manager sees keys only inside translate calls and templates,
+ * scope's en.json lacks, other than injection token descriptions. The keys manager sees keys only inside translate calls and templates,
  * so keys stored as data (preference descriptors, option catalogues) are checked here.
  */
 export function checkSourceKeys(
@@ -136,8 +136,9 @@ export function checkSourceKeys(
     );
   }
   if (known.size === 0) return [];
+  // An injection token's description may look like a key (`'auth.new-device-sign-in'`).
   const literal = new RegExp(
-    `'((?:${[...known.keys()].join('|')})(?:\\.[\\w-]+)+)'`,
+    `(?<!InjectionToken(?:<[^()]*>)?\\(\\s*)'((?:${[...known.keys()].join('|')})(?:\\.[\\w-]+)+)'`,
     'g',
   );
   const problems = [];
