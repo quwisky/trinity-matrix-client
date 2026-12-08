@@ -74,5 +74,6 @@ export type { ScanState } from './lib/history-scan';
 export { loadScannedHistoryStore } from './lib/load-scanned-history-store';
 export * from './lib/appearance-preferences';
 export * from './lib/timeline-avatar-presence.preference';
+export * from './lib/timeline-message-width.preference';
 export * from './lib/composer-expression-tab.preference';
 export * from './lib/conversation-attention.port';

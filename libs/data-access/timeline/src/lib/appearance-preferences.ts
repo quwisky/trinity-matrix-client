@@ -26,6 +26,16 @@ export const CODE_LINE_PRESENTATION_OPTIONS = Object.freeze([
 export type CodeLinePresentation =
   (typeof CODE_LINE_PRESENTATION_OPTIONS)[number]['id'];
 
+/** `measure` is the `--trinity-measure-prose` value; null keeps the token's default. */
+export const MESSAGE_WIDTH_OPTIONS = Object.freeze([
+  Object.freeze({ id: 'standard', label: 'Standard', measure: null }),
+  Object.freeze({ id: 'wide', label: 'Wide', measure: '100ch' }),
+  Object.freeze({ id: 'wider', label: 'Wider', measure: '125ch' }),
+  Object.freeze({ id: 'full', label: 'Full width', measure: '100%' }),
+] as const);
+
+export type MessageWidth = (typeof MESSAGE_WIDTH_OPTIONS)[number]['id'];
+
 export const CODE_SIZE_PREFERENCE = definePreference({
   id: 'conversations.appearance.code-size',
   owner: 'conversations',
@@ -83,11 +93,42 @@ export const CODE_LINE_PRESENTATION_PREFERENCE = definePreference({
   ),
 } satisfies PreferenceDescriptor<CodeLinePresentation>);
 
+export const MESSAGE_WIDTH_PREFERENCE = definePreference({
+  id: 'conversations.timeline.message-width',
+  owner: 'conversations',
+  section: 'timeline',
+  order: 20,
+  scope: 'installation',
+  defaultValue: 'standard',
+  sensitivity: 'public',
+  storage: 'device-preferences',
+  export: 'portable',
+  editor: {
+    kind: 'select',
+    label: 'Message width',
+    description: 'Let message text, code and tables use more of a wide window.',
+    testId: 'timeline-message-width',
+    options: MESSAGE_WIDTH_OPTIONS.map(({ id, label }) => ({
+      value: id,
+      label,
+    })),
+  },
+  persistence: {
+    key: 'trinity.timeline.message-width',
+    migration: closedStringMigration(isMessageWidth),
+  },
+  validate: closedStringValidation(
+    isMessageWidth,
+    'timeline-message-width-invalid',
+  ),
+} satisfies PreferenceDescriptor<MessageWidth>);
+
 export const CONVERSATION_APPEARANCE_PREFERENCE_DESCRIPTORS: readonly PreferenceDescriptor<PreferenceValue>[] =
   [
     CODE_SIZE_PREFERENCE,
     CODE_LINE_PRESENTATION_PREFERENCE,
     TIMELINE_AVATAR_PRESENCE_PREFERENCE,
+    MESSAGE_WIDTH_PREFERENCE,
   ];
 
 /** Contributes Conversations-owned presentation policy to the preference catalog. */
@@ -103,6 +144,10 @@ function isCodeSize(value: unknown): value is CodeSize {
 
 function isCodeLinePresentation(value: unknown): value is CodeLinePresentation {
   return CODE_LINE_PRESENTATION_OPTIONS.some(({ id }) => id === value);
+}
+
+function isMessageWidth(value: unknown): value is MessageWidth {
+  return MESSAGE_WIDTH_OPTIONS.some(({ id }) => id === value);
 }
 
 function closedStringValidation<T extends string>(

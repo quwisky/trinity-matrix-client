@@ -35,6 +35,7 @@ import { IdentityPresenceService } from '@trinity/data-access/identity';
 import { presenceLabel } from '@trinity/util/matrix';
 import {
   TimelineAvatarPresencePreference,
+  TimelineMessageWidthPreference,
   type MessageShield,
   type MessageView,
   type ThreadSummary,
@@ -184,7 +185,10 @@ let nextBodyId = 0;
   ],
   templateUrl: './message-row.component.html',
   styleUrl: './message-row.component.scss',
-  host: { '[class.msg-enter]': 'entering()' },
+  host: {
+    '[class.msg-enter]': 'entering()',
+    '[style.--trinity-measure-prose]': 'messageWidth.measure()',
+  },
 })
 export class MessageRowComponent {
   /** Timestamps go through the app-wide format preference, never a DatePipe. */
@@ -247,6 +251,7 @@ export class MessageRowComponent {
 
   /** The clamp wrapper's id, which the Show more button names in `aria-controls`. */
   protected readonly bodyId = `msg-body-${++nextBodyId}`;
+  protected readonly messageWidth = inject(TimelineMessageWidthPreference);
 
   /** Whether the pointer or focus is on this row, which is what mounts its toolbar. */
   readonly toolbarActive = signal(false);

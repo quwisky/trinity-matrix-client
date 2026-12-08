@@ -74,7 +74,7 @@ export interface AppearanceStartupWarning {
 }
 
 export type AppearanceHydrationOutcome =
-  | { readonly kind: 'ready'; readonly hydrated: 9 }
+  | { readonly kind: 'ready'; readonly hydrated: 10 }
   | {
       readonly kind: 'partial';
       readonly hydrated: number;
@@ -85,8 +85,8 @@ export type AppearanceHydrationOutcome =
 /**
  * Application-level read model over the eight Appearance axes, each a capability-owned
  * preference cell; persistence stays in PreferenceStoreService and each descriptor. Hydration
- * also loads the timeline's avatar-presence choice, which no axis reads, and reduces any
- * partial hydration to one warning for Application Runtime.
+ * also loads the timeline's avatar-presence and message-width choices, which no axis reads,
+ * and reduces any partial hydration to one warning for Application Runtime.
  */
 @Injectable({ providedIn: 'root' })
 export class AppearancePreferences {
@@ -127,7 +127,7 @@ export class AppearancePreferences {
       .pipe(
         map((outcome): AppearanceHydrationOutcome =>
           outcome.kind === 'ready'
-            ? { kind: 'ready', hydrated: 9 }
+            ? { kind: 'ready', hydrated: 10 }
             : {
                 ...outcome,
                 warning: {
@@ -170,7 +170,7 @@ export class AppearancePreferences {
       .pipe(
         map((outcome): AppearanceHydrationOutcome =>
           outcome.kind === 'ready'
-            ? { kind: 'ready', hydrated: 9 }
+            ? { kind: 'ready', hydrated: 10 }
             : {
                 ...outcome,
                 warning: {
@@ -214,7 +214,7 @@ export class AppearancePreferences {
   }
 }
 
-/** Contributes all nine descriptors without moving their capability ownership. */
+/** Contributes all ten descriptors without moving their capability ownership. */
 export function provideAppearancePreferences(): EnvironmentProviders {
   return makeEnvironmentProviders([
     provideDesignSystemAppearancePreferences(),

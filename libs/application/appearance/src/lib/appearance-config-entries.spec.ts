@@ -11,7 +11,10 @@ import {
 } from '@trinity/runtime/preferences';
 import { firstValueFrom, of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
-import { TimelineAvatarPresencePreference } from '@trinity/data-access/timeline';
+import {
+  TimelineAvatarPresencePreference,
+  TimelineMessageWidthPreference,
+} from '@trinity/data-access/timeline';
 import { provideAppearanceConfigEntries } from './appearance-config-entries';
 import {
   APPEARANCE_PREFERENCE_DESCRIPTORS,
@@ -54,7 +57,7 @@ async function setup() {
 }
 
 describe('Appearance config entries', () => {
-  it('derives nine portable paths, keys, choices, and defaults from descriptors', async () => {
+  it('derives ten portable paths, keys, choices, and defaults from descriptors', async () => {
     const { config } = await setup();
     const descriptorKeys = APPEARANCE_PREFERENCE_DESCRIPTORS.map(
       ({ persistence }) => persistence.key,
@@ -70,6 +73,7 @@ describe('Appearance config entries', () => {
       'appearance.theme',
       'appearance.trueBlack',
       'timeline.avatarPresence',
+      'timeline.messageWidth',
     ]);
     expect(config.entries.map(({ key }) => key).sort()).toEqual(descriptorKeys);
     expect(configSchemaDrift(config.entries)).toEqual([]);
@@ -95,7 +99,7 @@ describe('Appearance config entries', () => {
         theme: 'trinity',
         trueBlack: false,
       },
-      timeline: { avatarPresence: true },
+      timeline: { avatarPresence: true, messageWidth: 'standard' },
     });
     expect(config.exportJson()).not.toContain('palette');
     expect(config.exportJson()).not.toContain('textScale');
@@ -115,7 +119,7 @@ describe('Appearance config entries', () => {
           codeLinePresentation: 'always',
           trueBlack: true,
         },
-        timeline: { avatarPresence: false },
+        timeline: { avatarPresence: false, messageWidth: 'full' },
       },
     });
     if (!plan.ok) {
@@ -136,6 +140,7 @@ describe('Appearance config entries', () => {
     expect(TestBed.inject(TimelineAvatarPresencePreference).enabled()).toBe(
       false,
     );
+    expect(TestBed.inject(TimelineMessageWidthPreference).value()).toBe('full');
     expect(write.mock.calls.map(([request]) => request.key).sort()).toEqual(
       APPEARANCE_PREFERENCE_DESCRIPTORS.map(
         ({ persistence }) => persistence.key,
@@ -241,6 +246,31 @@ describe('Appearance config entries', () => {
     expect(plan.ok).toBe(false);
     expect(plan.ok === false && plan.problems).toEqual([
       "appearance.theme: 'removed-theme' is not a supported theme (expected trinity or amethyst)",
+    ]);
+  });
+
+  it('imports a message width and rejects an unknown one', async () => {
+    const { config } = await setup();
+
+    const wide = config.validate({
+      version: CONFIG_EXPORT_VERSION,
+      settings: { timeline: { messageWidth: 'wide' } },
+    });
+    expect(wide.ok && wide.changes).toEqual([
+      { path: 'timeline.messageWidth', from: 'standard', to: 'wide' },
+    ]);
+    if (!wide.ok) {
+      throw new Error(wide.problems.join(' / '));
+    }
+    await firstValueFrom(config.apply(wide));
+    expect(TestBed.inject(TimelineMessageWidthPreference).value()).toBe('wide');
+
+    const huge = config.validate({
+      version: CONFIG_EXPORT_VERSION,
+      settings: { timeline: { messageWidth: 'huge' } },
+    });
+    expect(huge.ok === false && huge.problems).toEqual([
+      "timeline.messageWidth: 'huge' is not a supported message width (expected standard, wide, wider or full)",
     ]);
   });
 

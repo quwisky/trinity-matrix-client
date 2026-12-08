@@ -13,6 +13,7 @@ import {
 import { IdentityPresenceService } from '@trinity/data-access/identity';
 import {
   TimelineAvatarPresencePreference,
+  TimelineMessageWidthPreference,
   UrlPreviewService,
   type ThreadSummary,
 } from '@trinity/data-access/timeline';
@@ -1585,6 +1586,30 @@ describe('MessageRowComponent', () => {
       vi.useRealTimers();
     });
   });
+  describe('message width', () => {
+    it('sets the prose measure on the row from the preference', async () => {
+      const measure = signal<string | null>(null);
+      const { fixture } = await renderRow({ row: row() }, {}, [
+        MockProvider(TimelineMessageWidthPreference, {
+          measure: measure.asReadonly(),
+        }),
+      ]);
+      const host = fixture.nativeElement as HTMLElement;
+      const applied = () =>
+        host.style.getPropertyValue('--trinity-measure-prose');
+
+      expect(applied()).toBe('');
+
+      measure.set('100ch');
+      fixture.detectChanges();
+      expect(applied()).toBe('100ch');
+
+      measure.set(null);
+      fixture.detectChanges();
+      expect(applied()).toBe('');
+    });
+  });
+
   describe('sender presence', () => {
     const dot = (container: Element) =>
       container.querySelector('.msg__avatar .presence-dot');
