@@ -2,7 +2,7 @@
 
 <!-- Generated internally by `pnpm architecture:map`; do not edit by hand. -->
 
-This snapshot contains **87 Nx projects** and **350 dependencies**. No project cycles detected.
+This snapshot contains **87 Nx projects** and **357 dependencies**. No project cycles detected.
 
 ## Target dependency direction
 
@@ -154,10 +154,10 @@ The contract is in the `contracted` phase. Classification exceptions, secondary 
 | `data-access-matrix-client`         | `libs/data-access/matrix-client`         | role:adapter; capability:matrix-runtime         |                   5 |
 | `data-access-media`                 | `libs/data-access/media`                 | role:adapter; capability:media                  |                   2 |
 | `data-access-notifications`         | `libs/data-access/notifications`         | role:capability; capability:notifications       |                   9 |
-| `data-access-room-administration`   | `libs/data-access/room-administration`   | role:capability; capability:room-administration |                   5 |
-| `data-access-room-library`          | `libs/data-access/room-library`          | role:capability; capability:room-library        |                   7 |
+| `data-access-room-administration`   | `libs/data-access/room-administration`   | role:capability; capability:room-administration |                   7 |
+| `data-access-room-library`          | `libs/data-access/room-library`          | role:capability; capability:room-library        |                   9 |
 | `data-access-timeline`              | `libs/data-access/timeline`              | role:capability; capability:conversations       |                   7 |
-| `data-access-trust`                 | `libs/data-access/trust`                 | role:capability; capability:trust               |                   5 |
+| `data-access-trust`                 | `libs/data-access/trust`                 | role:capability; capability:trust               |                   7 |
 | `data-access-whats-new`             | `libs/data-access/whats-new`             | role:capability; capability:whats-new           |                   1 |
 | `data-access-widgets`               | `libs/data-access/widgets`               | role:capability; capability:conversations       |                   3 |
 | `docs-developers`                   | `apps/docs-developers`                   | unmanaged tooling/test                          |                   1 |
@@ -167,7 +167,7 @@ The contract is in the `contracted` phase. Classification exceptions, secondary 
 | `dropdown-menu`                     | `libs/spartan/dropdown-menu`             | role:design-system; capability:design-system    |                   1 |
 | `feature-auth`                      | `libs/feature/auth`                      | role:capability; capability:accounts            |                  13 |
 | `feature-crypto`                    | `libs/feature/crypto`                    | role:capability; capability:trust               |                  11 |
-| `feature-rooms`                     | `libs/feature/rooms`                     | role:application; capability:workspace          |                  28 |
+| `feature-rooms`                     | `libs/feature/rooms`                     | role:application; capability:workspace          |                  29 |
 | `feature-settings`                  | `libs/feature/settings`                  | role:application; capability:settings           |                  28 |
 | `feature-whats-new`                 | `libs/feature/whats-new`                 | role:application; capability:whats-new          |                   7 |
 | `label`                             | `libs/spartan/label`                     | role:design-system; capability:design-system    |                   1 |

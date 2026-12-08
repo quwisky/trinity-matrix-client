@@ -306,6 +306,7 @@ export class SelectedAccountSourceRegistry {
 export function projectSelectedRooms(
   sources: readonly AccountSource[],
   activeAccountId: string | null,
+  collator: Intl.Collator,
   learnEncryption?: (accountId: string, roomIds: readonly string[]) => void,
   previous: readonly RoomSummary[] = [],
   /** In-flight marks (`PendingUnreadMarks`), applied before rows merge and cache. */
@@ -402,7 +403,7 @@ export function projectSelectedRooms(
   ) {
     return previous;
   }
-  const rooms = merged.sort(compareRoomSummaries);
+  const rooms = merged.sort((a, b) => compareRoomSummaries(a, b, collator));
   return sameRooms(previous, rooms) ? previous : rooms;
 }
 
@@ -418,6 +419,7 @@ export interface SelectedSpacesProjection {
 export function projectSelectedSpaces(
   sources: readonly AccountSource[],
   activeAccountId: string | null,
+  collator: Intl.Collator,
   previous?: SelectedSpacesProjection,
 ): SelectedSpacesProjection {
   const bySpaceId = new Map<string, SpaceSummary>();
@@ -431,7 +433,7 @@ export function projectSelectedSpaces(
 
       const mergedChildren =
         childrenBySpace.get(room.roomId) ?? new Set<string>();
-      for (const childId of spaceChildIdsOf(client, room)) {
+      for (const childId of spaceChildIdsOf(client, room, collator)) {
         accountChildIds.add(childId);
         mergedChildren.add(childId);
       }
@@ -465,7 +467,7 @@ export function projectSelectedSpaces(
       ...space,
       childRoomIds: [...(childrenBySpace.get(space.id) ?? [])],
     }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .sort((a, b) => collator.compare(a.name, b.name));
   const unchanged =
     previous &&
     sameSpaces(previous.spaces, spaces) &&
@@ -483,6 +485,7 @@ export function projectSelectedSpaces(
  */
 export function projectSelectedInvitations(
   sources: readonly AccountSource[],
+  collator: Intl.Collator,
   previous: readonly PendingInvite[] = [],
 ): readonly PendingInvite[] {
   const invitations: PendingInvite[] = [];
@@ -493,6 +496,6 @@ export function projectSelectedInvitations(
       }
     }
   }
-  invitations.sort((a, b) => a.name.localeCompare(b.name));
+  invitations.sort((a, b) => collator.compare(a.name, b.name));
   return sameInvites(previous, invitations) ? previous : invitations;
 }

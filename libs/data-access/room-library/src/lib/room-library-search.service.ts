@@ -1,4 +1,6 @@
 import { Injectable, computed, inject } from '@angular/core';
+import { injectNameCollator } from '@trinity/runtime/i18n';
+
 import { SelectedRoomLibraryService } from './selected-room-library.service';
 
 /** A local Room Library destination that can appear in application search. */
@@ -91,6 +93,7 @@ const DEFAULT_LIMIT = 30;
 @Injectable({ providedIn: 'root' })
 export class RoomLibrarySearchService {
   private readonly selected = inject(SelectedRoomLibraryService);
+  private readonly nameCollator = injectNameCollator();
 
   /**
    * Recomputed only when a source signal changes, so a keystroke re-filters this memoized,
@@ -173,6 +176,7 @@ export class RoomLibrarySearchService {
     const corpus = accountId
       ? this.entries().filter((entry) => entry.accountId === accountId)
       : this.entries();
+    const collator = this.nameCollator();
     const wordStart = new RegExp(`\\b${escapeRegExp(qLower)}`);
     return corpus
       .map((entry) => ({
@@ -184,7 +188,7 @@ export class RoomLibrarySearchService {
         (a, b) =>
           b.score - a.score ||
           b.entry.activityTs - a.entry.activityTs ||
-          a.entry.title.localeCompare(b.entry.title),
+          collator.compare(a.entry.title, b.entry.title),
       )
       .slice(0, limit)
       .map(({ entry, score }): RoomLibrarySearchResult => {

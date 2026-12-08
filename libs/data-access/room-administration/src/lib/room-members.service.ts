@@ -21,6 +21,7 @@ import {
   coalesce,
   projectFromClient,
 } from '@trinity/data-access/matrix-client';
+import { injectNameCollator } from '@trinity/runtime/i18n';
 import { initialOf, liveRoomState } from '@trinity/util/matrix';
 import { roomAdvancedInfo } from './room-advanced-info';
 import { Observable, of, switchMap } from 'rxjs';
@@ -106,7 +107,7 @@ export class RoomMembersService {
   private allDirty = false;
   private lastClient: MatrixClient | null = null;
   private retryRequested = false;
-  private readonly collator = new Intl.Collator();
+  private readonly nameCollator = injectNameCollator();
   private readonly memberCache = new Map<
     string,
     { readonly fingerprint: string; readonly members: readonly MemberSummary[] }
@@ -376,7 +377,7 @@ export class RoomMembersService {
     const members = joined
       .map((member) => this.toSummary(member, creators))
       .sort((a, b) =>
-        this.collator.compare(a.roomDisplayName, b.roomDisplayName),
+        this.nameCollator().compare(a.roomDisplayName, b.roomDisplayName),
       );
     this.memberCache.set(cacheKey, { fingerprint, members });
     return members;
@@ -437,7 +438,7 @@ export class RoomMembersService {
       return cached.members;
     }
     summaries.sort((a, b) =>
-      this.collator.compare(a.roomDisplayName, b.roomDisplayName),
+      this.nameCollator().compare(a.roomDisplayName, b.roomDisplayName),
     );
     this.bannedCache.set(cacheKey, { fingerprint, members: summaries });
     return summaries;
@@ -499,7 +500,7 @@ export class RoomMembersService {
       return cached.members;
     }
     requests.sort((a, b) =>
-      this.collator.compare(a.roomDisplayName, b.roomDisplayName),
+      this.nameCollator().compare(a.roomDisplayName, b.roomDisplayName),
     );
     this.knockCache.set(cacheKey, { fingerprint, members: requests });
     return requests;

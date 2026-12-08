@@ -18,6 +18,7 @@ import { RoomLibraryService, type RoomSummary } from './room-library.service';
 import { PendingUnreadMarks } from './pending-unread-marks';
 import { SelectedRoomLibraryService } from './selected-room-library.service';
 import { SpacesService, type SpaceSummary } from './spaces.service';
+import { provideLocaleStub } from '@trinity/runtime/i18n-testing';
 
 type Listener = (...args: unknown[]) => void;
 
@@ -209,6 +210,7 @@ function setup(
 
   TestBed.configureTestingModule({
     providers: [
+      provideLocaleStub(),
       SelectedRoomLibraryService,
       { provide: MatrixClientService, useValue: matrix },
       MockProvider(AccountScopeService, { selected, setSelected, toggle }),

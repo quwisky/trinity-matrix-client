@@ -11,6 +11,7 @@ import {
   MatrixClientService,
   projectFromClient,
 } from '@trinity/data-access/matrix-client';
+import { injectNameCollator } from '@trinity/runtime/i18n';
 import { initialOf, roomAvatarMxc } from '@trinity/util/matrix';
 
 /** A room we have been invited to but not yet joined (shown in the Invites group). */
@@ -44,6 +45,7 @@ export interface PendingInvite {
 @Injectable({ providedIn: 'root' })
 export class InvitesService {
   private readonly matrix = inject(MatrixClientService);
+  private readonly nameCollator = injectNameCollator();
 
   private readonly _pendingInvites = signal<PendingInvite[]>([], {
     equal: sameInvites,
@@ -148,12 +150,13 @@ export class InvitesService {
       return;
     }
     const client = this.matrix.instance;
+    const collator = this.nameCollator();
     this._pendingInvites.set(
       client
         .getRooms()
         .filter((r) => r.getMyMembership() === 'invite')
         .map((r) => this.toInvite(client, r, this.matrix.activeUserId() ?? ''))
-        .sort((a, b) => a.name.localeCompare(b.name)),
+        .sort((a, b) => collator.compare(a.name, b.name)),
     );
   }
 

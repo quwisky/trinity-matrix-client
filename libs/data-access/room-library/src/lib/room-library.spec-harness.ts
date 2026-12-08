@@ -11,6 +11,7 @@ import { RoomLibraryService } from './room-library.service';
 import { ROOM_LIBRARY_GOVERNANCE_POLICY } from './room-library-governance-policy';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { PrivacySettingsService } from '@trinity/platform-native';
+import { provideLocaleStub } from '@trinity/runtime/i18n-testing';
 
 // A live-timeline event shaped like the bits messagePreview() reads.
 export function timelineEvent(over: {
@@ -198,6 +199,7 @@ export function provideRooms(
   const activeUserId = signal<string | null>(null);
   TestBed.configureTestingModule({
     providers: [
+      provideLocaleStub(),
       RoomLibraryService,
       {
         provide: ROOM_LIBRARY_GOVERNANCE_POLICY,

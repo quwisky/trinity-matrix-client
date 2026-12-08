@@ -305,12 +305,16 @@ export function sameRooms(
  * and says nothing about precedence, so this is a choice: a starred room should not sink out of
  * sight because it was demoted at some point.
  */
-export function compareRoomSummaries(a: RoomSummary, b: RoomSummary): number {
+export function compareRoomSummaries(
+  a: RoomSummary,
+  b: RoomSummary,
+  collator: Intl.Collator,
+): number {
   return (
     favouriteFirst(a, b) ||
     lowPriorityLast(a, b) ||
     b.activityTs - a.activityTs ||
-    a.name.localeCompare(b.name)
+    collator.compare(a.name, b.name)
   );
 }
 
@@ -329,7 +333,11 @@ export function isJoinedSpace(room: Room): boolean {
  * joined — and removed/dangling child links — are dropped. Pure read of the space room,
  * shared by {@link SpacesService} (active account) and the selected-Account projector.
  */
-export function spaceChildIdsOf(client: MatrixClient, space: Room): string[] {
+export function spaceChildIdsOf(
+  client: MatrixClient,
+  space: Room,
+  collator: Intl.Collator,
+): string[] {
   const children = (
     liveRoomState(space)?.getStateEvents(SPACE_CHILD_EVENT) ?? []
   )
@@ -351,7 +359,8 @@ export function spaceChildIdsOf(client: MatrixClient, space: Room): string[] {
     .filter((entry): entry is ChildEntry => entry !== null);
 
   children.sort(
-    (a, b) => compareOrder(a.order, b.order) || a.name.localeCompare(b.name),
+    (a, b) =>
+      compareOrder(a.order, b.order) || collator.compare(a.name, b.name),
   );
   return children.map((entry) => entry.id);
 }
@@ -459,7 +468,8 @@ export function spaceRankOf(
  */
 export function comparatorFor(
   mode: RoomSortMode,
-  childIds: readonly string[] = [],
+  childIds: readonly string[],
+  collator: Intl.Collator,
 ): (a: RoomSummary, b: RoomSummary) => number {
   switch (mode) {
     case 'space': {
@@ -468,17 +478,17 @@ export function comparatorFor(
         favouriteFirst(a, b) ||
         lowPriorityLast(a, b) ||
         (rank.get(a.id) ?? UNRANKED) - (rank.get(b.id) ?? UNRANKED) ||
-        a.name.localeCompare(b.name);
+        collator.compare(a.name, b.name);
     }
     case 'alphabetical':
       return (a, b) =>
         favouriteFirst(a, b) ||
         lowPriorityLast(a, b) ||
-        a.name.localeCompare(b.name);
+        collator.compare(a.name, b.name);
     case 'recent':
     default:
-      // The app-wide comparator itself, so a space in this mode reads exactly like the
+      // The app-wide comparator, so a space in this mode reads exactly like the
       // Recent view filtered down to that space.
-      return compareRoomSummaries;
+      return (a, b) => compareRoomSummaries(a, b, collator);
   }
 }

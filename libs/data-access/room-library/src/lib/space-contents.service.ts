@@ -27,6 +27,7 @@ import {
   throwError,
 } from 'rxjs';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
+import { injectNameCollator } from '@trinity/runtime/i18n';
 import { initialOf, retryTransient, roomAvatarMxc } from '@trinity/util/matrix';
 import { directMapOf } from './room-projection';
 import { RoomLibraryService } from './room-library.service';
@@ -102,6 +103,7 @@ export type CreateSpaceContentResult =
 export class SpaceContentsService {
   private readonly matrix = inject(MatrixClientService);
   private readonly governance = inject(ROOM_LIBRARY_GOVERNANCE_POLICY);
+  private readonly nameCollator = injectNameCollator();
   private readonly rooms = inject(RoomLibraryService);
   private readonly spaces = inject(SpacesService);
   private readonly children = inject(SpaceChildrenService);
@@ -313,6 +315,7 @@ export class SpaceContentsService {
             client,
             rooms,
             current.curationLinks,
+            this.nameCollator(),
           ),
         };
       }),
@@ -364,7 +367,7 @@ export class SpaceContentsService {
           direct,
         };
       })
-      .sort((a, b) => a.name.localeCompare(b.name));
+      .sort((a, b) => this.nameCollator().compare(a.name, b.name));
     return {
       target,
       availability: 'available',
@@ -444,6 +447,7 @@ function projectHierarchy(
   client: MatrixClient,
   rooms: readonly HierarchyRoom[],
   childLinks: readonly SpaceChildLink[],
+  collator: Intl.Collator,
 ): SpaceContentsItem[] {
   // Names and membership come from hierarchy, but curation comes from the exact
   // Account's synced room state. That state event is the authoritative echo the UI must
@@ -473,7 +477,7 @@ function projectHierarchy(
     .sort(
       (a, b) =>
         compareOrder(a.order, b.order) ||
-        a.item.name.localeCompare(b.item.name),
+        collator.compare(a.item.name, b.item.name),
     )
     .map(({ item }) => item);
 }

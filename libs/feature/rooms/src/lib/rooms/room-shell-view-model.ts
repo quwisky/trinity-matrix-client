@@ -18,6 +18,7 @@ import {
   type RoomSummary,
   type SpaceSummary,
 } from '@trinity/data-access/room-library';
+import { injectNameCollator } from '@trinity/runtime/i18n';
 import { initialOf } from '@trinity/util/matrix';
 import { type WorkspaceNavigationScope } from '@trinity/application/workspace';
 import { type ExactRoomSelection } from '../shared/exact-selection';
@@ -53,6 +54,7 @@ import { type AccountSummary } from '../channel-sidebar/sidebar-user-panel/sideb
 @Injectable()
 export class RoomShellViewModel {
   private readonly store = inject(RoomShellStore);
+  private readonly nameCollator = injectNameCollator();
   private readonly rooms = inject(RoomLibraryService);
   private readonly selectedLibrary = inject(SelectedRoomLibraryService);
   private readonly membersProjection = inject(RoomMembersService);
@@ -122,7 +124,9 @@ export class RoomShellViewModel {
     const children = childIds
       .map((id) => byId.get(id))
       .filter((room): room is RoomSummary => room !== undefined);
-    return children.sort(comparatorFor(this.spaceSortMode(), childIds));
+    return children.sort(
+      comparatorFor(this.spaceSortMode(), childIds, this.nameCollator()),
+    );
   });
 
   /**

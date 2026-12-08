@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TrustOperationError } from './trust-operation-error';
 import { TrustUsersService, type UserSession } from './trust-users.service';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
+import { provideLocaleStub } from '@trinity/runtime/i18n-testing';
 
 const ALICE = '@alice:hs';
 const BOB = '@bob:hs';
@@ -101,6 +102,7 @@ function setup(client = fakeClient()) {
   activeUserId.set('@me:hs');
   TestBed.configureTestingModule({
     providers: [
+      provideLocaleStub(),
       TrustUsersService,
       MockProvider(MatrixClientService, {
         activeUserId: activeUserId.asReadonly(),
