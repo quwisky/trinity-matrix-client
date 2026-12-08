@@ -209,7 +209,22 @@ export function validateWebHostContract(input, errors) {
       'Web service worker must prefetch shared assets and crypto WASM',
     );
   }
+  // Angular applies asset globs in order, so the include must follow the i18n exclude.
+  const i18nGroup = ngsw.assetGroups?.find((group) => group.name === 'i18n');
+  const assetFiles = assetGroup?.resources?.files ?? [];
+  if (
+    i18nGroup?.installMode !== 'lazy' ||
+    i18nGroup.resources?.files?.includes(`!${ENGLISH_CATALOGS}`) !== true ||
+    assetFiles.lastIndexOf(ENGLISH_CATALOGS) <
+      assetFiles.lastIndexOf('!/assets/i18n/**')
+  ) {
+    errors.push(
+      'Web service worker must prefetch the English translation files and cache other languages lazily',
+    );
+  }
 }
+
+const ENGLISH_CATALOGS = '/assets/i18n/*/en.json';
 
 export function validateCurrentWebHost() {
   const errors = [];

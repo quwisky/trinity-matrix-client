@@ -82,9 +82,16 @@ function validInput() {
           resources: { files: LAZY_CHUNKS },
         },
         {
+          name: 'i18n',
+          installMode: 'lazy',
+          resources: { files: ['/assets/i18n/**', `!${ENGLISH_CATALOGS}`] },
+        },
+        {
           name: 'assets',
           installMode: 'prefetch',
-          resources: { files: ['/assets/**'] },
+          resources: {
+            files: ['/assets/**', '!/assets/i18n/**', ENGLISH_CATALOGS],
+          },
         },
       ],
     },
@@ -92,6 +99,7 @@ function validInput() {
 }
 
 const LAZY_CHUNKS = ['/config-editor.component-*.js'];
+const ENGLISH_CATALOGS = '/assets/i18n/*/en.json';
 
 function errorsAfter(mutate) {
   const input = validInput();
@@ -180,6 +188,27 @@ describe('web host contract', () => {
     expect(missing).toContain(
       'Web service worker must cache /config-editor.component-*.js lazily',
     );
+  });
+
+  it('prefetches the English catalogs and leaves other languages lazy', () => {
+    const lazyEnglish = errorsAfter((input) => {
+      const i18n = input.ngsw.assetGroups.find((g) => g.name === 'i18n');
+      i18n.resources.files = ['/assets/i18n/**'];
+    });
+    const excludedAfterInclude = errorsAfter((input) => {
+      const assets = input.ngsw.assetGroups.find((g) => g.name === 'assets');
+      assets.resources.files = [
+        '/assets/**',
+        ENGLISH_CATALOGS,
+        '!/assets/i18n/**',
+      ];
+    });
+    const message =
+      'Web service worker must prefetch the English translation files and cache other languages lazily';
+
+    expect(errorsAfter(() => undefined)).toEqual([]);
+    expect(lazyEnglish).toContain(message);
+    expect(excludedAfterInclude).toContain(message);
   });
 
   it('rejects a host artifact that diverges from wrapper input', () => {
