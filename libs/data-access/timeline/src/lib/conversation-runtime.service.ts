@@ -1,4 +1,3 @@
-import { roomVia } from '@trinity/util/matrix';
 import {
   DestroyRef,
   ErrorHandler,
@@ -44,7 +43,6 @@ import type {
   ConversationPinOutcome,
   ConversationPins,
 } from './conversation-pins';
-import { READY_LOAD_STATE } from './conversation-timeline-readiness';
 import { createConversationThreadChildren } from './conversation-thread-children';
 import {
   CONVERSATION_TIMELINE_FACTORY,
@@ -54,6 +52,15 @@ import {
 } from './conversation-timeline-factory';
 import { conversationDraftKey } from './conversation-draft-key';
 import { appendDraft } from './draft-text';
+import {
+  focusedCompose,
+  focusedMedia,
+  focusedMessages,
+  focusedPins,
+  focusedSearch,
+  focusedThreads,
+  focusedTimeline,
+} from './focused-conversation';
 
 export { CONVERSATION_TEXT_SENDER } from './conversation-text-sender.service';
 export type {
@@ -180,13 +187,15 @@ export class ConversationRuntime {
       ? 'settled'
       : null;
   });
-  readonly timeline = this.focusedTimeline();
-  readonly search = this.focusedSearch();
-  readonly compose = this.focusedCompose();
-  readonly messages = this.focusedMessages();
-  readonly media = this.focusedMedia();
-  readonly threads = this.focusedThreads();
-  readonly pins = this.focusedPins();
+  readonly timeline = focusedTimeline(this.focused, (oldestShownId) => {
+    this.listView = oldestShownId;
+  });
+  readonly search = focusedSearch(this.focused);
+  readonly compose = focusedCompose(this.focused);
+  readonly messages = focusedMessages(this.focused);
+  readonly media = focusedMedia(this.focused);
+  readonly threads = focusedThreads(this.focused);
+  readonly pins = focusedPins(this.focused);
   readonly diagnostics = computed<ConversationRuntimeDiagnostics>(() => {
     const entries = [...this.entries.values()].flatMap((account) => [
       ...account.values(),
@@ -677,229 +686,6 @@ export class ConversationRuntime {
     this.drafts.clear(key.roomId);
     this.drafts.set(draftKey, legacy);
     return legacy;
-  }
-
-  private focusedTimeline(): ConversationTimeline {
-    const focused = this.focusedHandle.asReadonly();
-    return {
-      messages: computed(() => focused()?.timeline.messages() ?? []),
-      loadingOlder: computed(() => focused()?.timeline.loadingOlder() ?? false),
-      canLoadOlder: computed(() => focused()?.timeline.canLoadOlder() ?? false),
-      loadState: computed(
-        () => focused()?.timeline.loadState() ?? READY_LOAD_STATE,
-      ),
-      retryLoad: () => focused()?.timeline.retryLoad(),
-      oldestEventId: computed(
-        () => focused()?.timeline.oldestEventId() ?? null,
-      ),
-      typingNames: computed(() => focused()?.timeline.typingNames() ?? []),
-      canSendMessages: computed(
-        () => focused()?.timeline.canSendMessages() ?? true,
-      ),
-      canRedactOthers: computed(
-        () => focused()?.timeline.canRedactOthers() ?? false,
-      ),
-      tombstone: computed(() => focused()?.timeline.tombstone() ?? null),
-      firstUnreadId: computed(
-        () => focused()?.timeline.firstUnreadId() ?? null,
-      ),
-      get openRoomId() {
-        return focused()?.key.roomId ?? null;
-      },
-      get roomEncrypted() {
-        return focused()?.timeline.roomEncrypted ?? false;
-      },
-      loadOlder: () =>
-        defer(() => focused()?.timeline.loadOlder() ?? of(void 0)),
-      jumpToDate: (dayStartMs) =>
-        defer(
-          () =>
-            focused()?.timeline.jumpToDate(dayStartMs) ??
-            of({ kind: 'no-event' as const }),
-        ),
-      loadEvent: (eventId) =>
-        defer(() => focused()?.timeline.loadEvent(eventId) ?? of(false)),
-      setLiveView: (oldestShownId) => {
-        this.listView = oldestShownId;
-        focused()?.timeline.setLiveView(oldestShownId);
-      },
-      setTyping: (typing, owner) =>
-        focused()?.timeline.setTyping(typing, owner),
-      rawEvent: (roomId, eventId) =>
-        focused()?.timeline.rawEvent(roomId, eventId) ?? null,
-      roomVia: (roomId) =>
-        focused()?.timeline.roomVia(roomId) ?? roomVia(roomId),
-      reactionDetails: (eventId) =>
-        focused()?.timeline.reactionDetails(eventId) ?? [],
-    };
-  }
-
-  private focusedSearch(): ConversationSearch {
-    const focused = this.focusedHandle.asReadonly();
-    const emptyLoaded = {
-      hits: [],
-      scanned: 0,
-      encrypted: false,
-      serverAvailable: false,
-    } as const;
-    const emptyServer = { hits: [], count: 0, nextBatch: null } as const;
-    const emptyOlder = {
-      state: 'idle',
-      reachedTs: null,
-      scanned: 0,
-      unreadable: 0,
-      hits: [],
-    } as const;
-    return {
-      searchLoaded: (query, sender) =>
-        focused()?.search.searchLoaded(query, sender) ?? emptyLoaded,
-      searchServer: (term, nextBatch, filter) =>
-        defer(
-          () =>
-            focused()?.search.searchServer(term, nextBatch, filter) ??
-            of(emptyServer),
-        ),
-      searchOlder: (query, sender) =>
-        focused()?.search.searchOlder(query, sender) ?? emptyOlder,
-      startOlderSearch: () => focused()?.search.startOlderSearch(),
-      stopOlderSearch: () => focused()?.search.stopOlderSearch(),
-    };
-  }
-
-  private focusedCompose(): ConversationCompose {
-    const focused = this.focusedHandle.asReadonly();
-    return {
-      draft: computed(() => focused()?.compose.draft() ?? ''),
-      intent: computed(
-        () => focused()?.compose.intent() ?? ({ kind: 'message' } as const),
-      ),
-      sending: computed(() => focused()?.compose.sending() ?? false),
-      setDraft: (draft) => focused()?.compose.setDraft(draft),
-      cancelIntent: () => focused()?.compose.cancelIntent(),
-      setTyping: (typing) => focused()?.compose.setTyping(typing),
-      submit: (mentions) =>
-        defer(
-          () =>
-            focused()?.compose.submit(mentions) ??
-            of({
-              kind: 'rejected' as const,
-              failure: 'conversation-unavailable' as const,
-              retryable: false,
-            }),
-        ),
-      sendMessage: (body, mentions) =>
-        defer(
-          () =>
-            focused()?.compose.sendMessage(body, mentions) ??
-            of({
-              kind: 'rejected' as const,
-              failure: 'conversation-unavailable' as const,
-              retryable: false,
-            }),
-        ),
-    };
-  }
-
-  private focusedMedia(): ConversationMedia {
-    const focused = this.focusedHandle.asReadonly();
-    return {
-      send: (media, caption) =>
-        defer(
-          () =>
-            focused()?.media.send(media, caption) ??
-            of({
-              kind: 'rejected' as const,
-              failure: 'conversation-unavailable' as const,
-              retryable: false,
-            }),
-        ),
-    };
-  }
-
-  private focusedThreads(): ConversationThreads {
-    const focused = this.focusedHandle.asReadonly();
-    return {
-      summaries: computed(() => focused()?.threads.summaries() ?? {}),
-      list: computed(() => focused()?.threads.list() ?? []),
-      forRoot: (rootEventId) => focused()?.threads.forRoot(rootEventId) ?? null,
-      loadRoot: (rootEventId) =>
-        defer(() => focused()?.threads.loadRoot(rootEventId) ?? of(false)),
-    };
-  }
-
-  private focusedPins(): ConversationPins {
-    const focused = this.focusedHandle.asReadonly();
-    const unavailable = (
-      operation: ConversationPinOperation,
-    ): ConversationPinOutcome => ({
-      kind: 'rejected',
-      operation,
-      failure: 'conversation-unavailable',
-      retryable: false,
-    });
-    return {
-      eventIds: computed(() => focused()?.pins.eventIds() ?? []),
-      messages: computed(() => focused()?.pins.messages() ?? []),
-      canMutate: computed(() => focused()?.pins.canMutate() ?? false),
-      isPinned: (eventId) => focused()?.pins.isPinned(eventId) ?? false,
-      retryFailed: () => focused()?.pins.retryFailed(),
-      pin: (eventId) =>
-        defer(() => focused()?.pins.pin(eventId) ?? of(unavailable('pin'))),
-      unpin: (eventId) =>
-        defer(() => focused()?.pins.unpin(eventId) ?? of(unavailable('unpin'))),
-    };
-  }
-
-  private focusedMessages(): ConversationMessages {
-    const focused = this.focusedHandle.asReadonly();
-    const unavailable = (
-      operation: ConversationMessageOperation,
-    ): ConversationMessageOutcome => ({
-      kind: 'rejected',
-      operation,
-      failure: 'conversation-unavailable',
-      retryable: false,
-    });
-    return {
-      beginReply: (messageId) =>
-        focused()?.messages.beginReply(messageId) ?? unavailable('reply'),
-      beginEdit: (messageId, draft) =>
-        focused()?.messages.beginEdit(messageId, draft) ?? unavailable('edit'),
-      toggleReaction: (messageId, reaction) =>
-        defer(
-          () =>
-            focused()?.messages.toggleReaction(messageId, reaction) ??
-            of(unavailable('reaction')),
-        ),
-      redact: (messageId) =>
-        defer(
-          () =>
-            focused()?.messages.redact(messageId) ??
-            of(unavailable('redaction')),
-        ),
-      retry: (messageId) =>
-        defer(
-          () =>
-            focused()?.messages.retry(messageId) ?? of(unavailable('retry')),
-        ),
-      cancel: (messageId) =>
-        defer(
-          () =>
-            focused()?.messages.cancel(messageId) ?? of(unavailable('cancel')),
-        ),
-      toComposer: (messageId) =>
-        defer(
-          () =>
-            focused()?.messages.toComposer(messageId) ??
-            of(unavailable('cancel')),
-        ),
-      acknowledge: (messageId) =>
-        defer(
-          () =>
-            focused()?.messages.acknowledge(messageId) ??
-            of(unavailable('receipt')),
-        ),
-    };
   }
 
   private entry(key: ConversationKey): ConversationEntry | null {
