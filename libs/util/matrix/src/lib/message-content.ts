@@ -7,7 +7,7 @@ import {
   type Room,
 } from 'matrix-js-sdk';
 import { renderMarkdown, type RenderedMarkdown } from './markdown-render';
-import { escapeHtml } from './message-html';
+import { escapeHtml } from './message-linkify';
 import { stripReplyFallbackText } from './message-view';
 import { displayContent } from './replacement';
 
