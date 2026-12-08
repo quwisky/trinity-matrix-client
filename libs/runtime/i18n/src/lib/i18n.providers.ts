@@ -38,7 +38,10 @@ class AssetTranslationLoader implements TranslocoLoader {
   }
 }
 
-/** Renders the source-language message when a translated ICU message fails to parse. */
+/**
+ * Renders the source-language message when a translated ICU message fails to parse.
+ * Outside dev mode a message that still cannot render shows its key instead of throwing.
+ */
 @Injectable()
 class SourceFallbackTranspiler extends MessageFormatTranspiler {
   private readonly injector = inject(Injector);
@@ -48,26 +51,37 @@ class SourceFallbackTranspiler extends MessageFormatTranspiler {
     try {
       return super.transpile(params);
     } catch (error) {
-      // TranslocoService depends on this transpiler, so it can only be resolved lazily.
-      const source = this.injector
-        .get(TranslocoService)
-        .getTranslation(SOURCE_LANGUAGE);
-      if (params.translation === source || !(params.key in source)) {
-        throw error;
+      try {
+        return this.transpileSource(params, error);
+      } catch (sourceError) {
+        if (!this.config.prodMode) {
+          throw sourceError;
+        }
+        return params.key;
       }
-      if (isDevMode() && !this.reportedKeys.has(params.key)) {
-        this.reportedKeys.add(params.key);
-        console.warn(
-          `Malformed translation for "${params.key}"; rendering the ${SOURCE_LANGUAGE} message.`,
-          error,
-        );
-      }
-      return super.transpile({
-        ...params,
-        value: source[params.key],
-        translation: source,
-      });
     }
+  }
+
+  private transpileSource(params: TranspileParams, error: unknown): unknown {
+    // TranslocoService depends on this transpiler, so it can only be resolved lazily.
+    const source = this.injector
+      .get(TranslocoService)
+      .getTranslation(SOURCE_LANGUAGE);
+    if (params.translation === source || !(params.key in source)) {
+      throw error;
+    }
+    if (!this.config.prodMode && !this.reportedKeys.has(params.key)) {
+      this.reportedKeys.add(params.key);
+      console.warn(
+        `Malformed translation for "${params.key}"; rendering the ${SOURCE_LANGUAGE} message.`,
+        error,
+      );
+    }
+    return super.transpile({
+      ...params,
+      value: source[params.key],
+      translation: source,
+    });
   }
 }
 

@@ -4,7 +4,7 @@ import {
   provideHttpClientTesting,
 } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { TranslocoService } from '@jsverse/transloco';
+import { TRANSLOCO_CONFIG, TranslocoService } from '@jsverse/transloco';
 
 import { provideTrinityI18n } from './i18n.providers';
 import { SUPPORTED_LANGUAGES } from './supported-languages';
@@ -19,7 +19,10 @@ const english = {
   probe: { items: '{count, plural, one {# item} other {# items}}' },
 };
 
-function activateGerman(german: object): TranslocoService {
+function activateGerman(
+  german: object,
+  source: object = english,
+): TranslocoService {
   TestBed.configureTestingModule({
     providers: [
       provideHttpClient(),
@@ -31,7 +34,7 @@ function activateGerman(german: object): TranslocoService {
   const http = TestBed.inject(HttpTestingController);
   transloco.load('de').subscribe();
   http.expectOne('assets/i18n/common/de.json').flush(german);
-  http.expectOne('assets/i18n/common/en.json').flush(english);
+  http.expectOne('assets/i18n/common/en.json').flush(source);
   http.verify();
   transloco.setActiveLang('de');
   return transloco;
@@ -63,5 +66,36 @@ describe('provideTrinityI18n', () => {
     expect(transloco.translate('probe.items', { count: 2 })).toBe('2 items');
     expect(transloco.translate('probe.items', { count: 1 })).toBe('1 item');
     expect(warn).toHaveBeenCalledOnce();
+  });
+
+  describe('when a message renders in neither language', () => {
+    const malformed = '{count, plural, one {# item';
+
+    it('renders the key outside dev mode when the English message is malformed', () => {
+      const transloco = activateGerman(
+        { probe: { items: malformed } },
+        { probe: { items: malformed } },
+      );
+      TestBed.inject(TRANSLOCO_CONFIG).prodMode = true;
+
+      expect(transloco.translate('probe.items', { count: 2 })).toBe(
+        'probe.items',
+      );
+    });
+
+    it('renders the key outside dev mode when English lacks the key', () => {
+      const transloco = activateGerman({ probe: { only: malformed } });
+      TestBed.inject(TRANSLOCO_CONFIG).prodMode = true;
+
+      expect(transloco.translate('probe.only', { count: 2 })).toBe(
+        'probe.only',
+      );
+    });
+
+    it('throws in dev mode', () => {
+      const transloco = activateGerman({ probe: { only: malformed } });
+
+      expect(() => transloco.translate('probe.only', { count: 2 })).toThrow();
+    });
   });
 });
