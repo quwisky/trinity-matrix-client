@@ -84,11 +84,9 @@ export type AppearanceHydrationOutcome =
 
 /**
  * Application-level read model over the eight Appearance axes, each a capability-owned
- * preference cell. Hydration also loads the timeline's avatar-presence choice, which no axis reads.
- *
- * Persistence remains in PreferenceStoreService and in each descriptor. This projection only
- * groups their committed values, preserves per-axis failure state, and reduces any partial
- * hydration to one warning for Application Runtime.
+ * preference cell; persistence stays in PreferenceStoreService and each descriptor. Hydration
+ * also loads the timeline's avatar-presence choice, which no axis reads, and reduces any
+ * partial hydration to one warning for Application Runtime.
  */
 @Injectable({ providedIn: 'root' })
 export class AppearancePreferences {

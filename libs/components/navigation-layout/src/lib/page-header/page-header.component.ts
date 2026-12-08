@@ -17,29 +17,15 @@ export type {
 } from './trn-page-header-recipe';
 
 /**
- * The shared routed-page header shell. Renders exactly one native `<header>` and one `<h1>`.
- *  - `layout="page"` (default): the standard settings / crypto / home header (`min-h-14`,
- *    page spacing).
- *  - `layout="toolbar"`: tighter spacing.
- *  Neither pads the top safe area: the application frame does, above every routed page.
- *  - `variant="neutral|accent"`: the surface treatment, independent of geometry.
+ * The shared routed-page header shell: exactly one native `<header>` and one `<h1>`. `layout`
+ * sets the geometry (`page`, the default, or the tighter `toolbar`) and `variant` the surface,
+ * independently. Neither layout pads the top safe area: the application frame does, above every
+ * routed page.
  *
  * Everything caller-specific is projected, so this shell imports nothing from helm or the
- * feature libs; projected nodes keep their origin component's style encapsulation.
- *
- * The `<h1>` is always rendered by the shell (the `title` string, else the `[trnHeaderTitle]`
- * slot), so a page never ends up with a heading nested inside another heading. Projected title
- * content must stay heading-free (inline spans and icons only).
- *
- * ```html
- * <trn-page-header title="Settings">
- *   <button trnHeaderLeading trnBtn variant="primary" presentation="ghost"
- *           shape="icon" size="md"
- *           trnTooltip="Back" aria-label="Back" (click)="goBack()">
- *     <trn-icon name="arrow-left" />
- *   </button>
- * </trn-page-header>
- * ```
+ * feature libs. The shell always renders the `<h1>` (the `title` string, else the
+ * `[trnHeaderTitle]` slot), so projected title content must stay heading-free (inline spans and
+ * icons only).
  */
 @Component({
   selector: 'trn-page-header',
