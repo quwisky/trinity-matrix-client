@@ -11,6 +11,7 @@ export type ConfigOwner =
   | 'data-access/trust'
   | 'data-access/identity'
   | 'runtime/projection'
+  | 'runtime/i18n'
   | 'feature/settings';
 
 /**
@@ -349,6 +350,16 @@ export const CONFIG_KEY_LEDGER: readonly ConfigKeyRecord[] = [
     disposition: 'exported',
     key: 'trinity.rail.unread-chats',
     owner: 'data-access/room-library',
+  },
+
+  // — runtime/i18n —
+  {
+    disposition: 'excluded',
+    key: 'trinity.language',
+    owner: 'runtime/i18n',
+    reason:
+      'Not in the config document yet: the language setting has no editor, so nothing writes it. ' +
+      'Add a config entry together with the setting.',
   },
 
   // — platform-native, retired —

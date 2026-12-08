@@ -216,11 +216,14 @@ describe('Appearance contraction', () => {
     // Pausing animations in a hidden window is not Appearance; it writes only that mark.
     const hiddenWindowWriter =
       'libs/application/runtime/src/lib/composition/hidden-window-animations.service.ts';
+    // The document language is not Appearance; the locale service writes only `lang`.
+    const languageWriter = 'libs/runtime/i18n/src/lib/locale.service.ts';
     expect(filesContaining('documentElement')).toEqual([
       adapter,
       hiddenWindowWriter,
       themeReader,
       keyboardInsetWriter,
+      languageWriter,
       viewportReader,
     ]);
     expect(read(hiddenWindowWriter)).not.toMatch(
@@ -228,6 +231,9 @@ describe('Appearance contraction', () => {
     );
     expect(read(keyboardInsetWriter)).not.toMatch(
       /'font-size'|classList|setAttribute\(/u,
+    );
+    expect(read(languageWriter)).not.toMatch(
+      /'font-size'|classList|\.style\s*(?:\.|\[)|setAttribute\(/u,
     );
     expect(read(themeReader)).not.toMatch(
       /\.style\s*(?:\.|\[)|classList\.(?:add|remove|toggle)|setAttribute\(/u,
