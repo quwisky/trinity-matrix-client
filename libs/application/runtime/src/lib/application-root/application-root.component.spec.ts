@@ -150,6 +150,7 @@ describe('ApplicationRootComponent', () => {
     const lockState = signal<SessionLockState>(lock);
     const requestHandover = vi.fn();
     let lockLifetimeStarted = 0;
+    let localeServiceCreated = 0;
     const lockLifetime = new Observable<never>(() => {
       lockLifetimeStarted += 1;
     });
@@ -158,7 +159,13 @@ describe('ApplicationRootComponent', () => {
         provideRouter(routes),
         provideTrnIcons(),
         provideI18nTesting(),
-        MockProvider(LocaleService),
+        {
+          provide: LocaleService,
+          useFactory: () => {
+            localeServiceCreated += 1;
+            return {};
+          },
+        },
         {
           provide: WORKSPACE_SYSTEM_STATUS,
           useValue: {
@@ -241,6 +248,7 @@ describe('ApplicationRootComponent', () => {
       lockState,
       requestHandover,
       lockLifetimeStarted: () => lockLifetimeStarted,
+      localeServiceCreated: () => localeServiceCreated,
       router: rendered.fixture.debugElement.injector.get(Router),
       health: rendered.fixture.debugElement.injector.get(
         CapabilityHealthService,
@@ -251,6 +259,11 @@ describe('ApplicationRootComponent', () => {
   it('runs App lock’s away timer from the first render, before anyone signs in', async () => {
     const { lockLifetimeStarted } = await setup({ phase: 'stopped' });
     expect(lockLifetimeStarted()).toBe(1);
+  });
+
+  it('creates the locale service at startup so its language effect runs', async () => {
+    const { localeServiceCreated } = await setup({ phase: 'stopped' });
+    expect(localeServiceCreated()).toBe(1);
   });
 
   it('mounts App lock’s cover outside the startup screens, closed while unlocked', async () => {
