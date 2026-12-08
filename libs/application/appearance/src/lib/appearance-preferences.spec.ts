@@ -293,7 +293,7 @@ describe('AppearancePreferences', () => {
 
     expect(outcome).toEqual({
       kind: 'partial',
-      hydrated: 7,
+      hydrated: 8,
       // True black reads the unknown Theme as its predecessor, so it fails with it.
       failures: [
         {
@@ -387,7 +387,7 @@ describe('AppearancePreferences', () => {
 
       await expect(firstValueFrom(appearance.hydrate())).resolves.toEqual({
         kind: 'ready',
-        hydrated: 9,
+        hydrated: 10,
       });
       expect(appearance.value()).toEqual(
         expect.objectContaining({ theme: 'trinity', trueBlack }),
@@ -454,7 +454,7 @@ describe('AppearancePreferences', () => {
     );
   });
 
-  it('contributes all nine descriptors once and returns no warning when ready', async () => {
+  it('contributes all ten descriptors once and returns no warning when ready', async () => {
     const adapter: PreferenceStorageAdapter = {
       read: () => of({ kind: 'missing' }),
       write: () => of({ kind: 'completed' }),
@@ -469,12 +469,12 @@ describe('AppearancePreferences', () => {
 
     await expect(firstValueFrom(appearance.hydrate())).resolves.toEqual({
       kind: 'ready',
-      hydrated: 9,
+      hydrated: 10,
     });
     expect([
       ...DESIGN_SYSTEM_APPEARANCE_PREFERENCE_DESCRIPTORS,
       ...CONVERSATION_APPEARANCE_PREFERENCE_DESCRIPTORS,
-    ]).toHaveLength(9);
+    ]).toHaveLength(10);
   });
 
   it('exposes descriptor editors and commits an axis only after persistence succeeds', async () => {
@@ -555,7 +555,7 @@ describe('AppearancePreferences', () => {
 
     await expect(
       firstValueFrom(appearance.recoverHydration(outcome.failures)),
-    ).resolves.toEqual({ kind: 'ready', hydrated: 9 });
+    ).resolves.toEqual({ kind: 'ready', hydrated: 10 });
     expect(appearance.axes.theme.value()).toBe(THEME_PREFERENCE.defaultValue);
     expect(appearance.axes.mode.value()).toBe('light');
   });

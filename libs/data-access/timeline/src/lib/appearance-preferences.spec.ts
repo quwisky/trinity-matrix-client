@@ -3,10 +3,11 @@ import {
   CODE_LINE_PRESENTATION_PREFERENCE,
   CODE_SIZE_PREFERENCE,
   CONVERSATION_APPEARANCE_PREFERENCE_DESCRIPTORS,
+  MESSAGE_WIDTH_PREFERENCE,
 } from './appearance-preferences';
 
 describe('Conversations Appearance preference descriptors', () => {
-  it('owns code size, code-line presentation and avatar presence as portable installation preferences', () => {
+  it('owns code size, code-line presentation, avatar presence and message width as portable installation preferences', () => {
     expect(CONVERSATION_APPEARANCE_PREFERENCE_DESCRIPTORS).toEqual([
       expect.objectContaining({
         id: 'conversations.appearance.code-size',
@@ -43,6 +44,11 @@ describe('Conversations Appearance preference descriptors', () => {
         section: 'timeline',
         defaultValue: true,
       }),
+      expect.objectContaining({
+        id: 'conversations.timeline.message-width',
+        section: 'timeline',
+        defaultValue: 'standard',
+      }),
     ]);
   });
 
@@ -64,6 +70,7 @@ describe('Conversations Appearance preference descriptors', () => {
   it.each([
     [CODE_SIZE_PREFERENCE, ['smaller', 'default', 'larger'], 'huge'],
     [CODE_LINE_PRESENTATION_PREFERENCE, ['off', 'auto', 'always'], 'some'],
+    [MESSAGE_WIDTH_PREFERENCE, ['standard', 'wide', 'wider', 'full'], 'huge'],
   ] as const)(
     'accepts only the closed values for $id',
     (descriptor, accepted, rejected) => {

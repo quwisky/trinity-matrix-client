@@ -178,10 +178,10 @@ describe('TrinityApplicationRuntimeAdapter', () => {
     lateInactiveOutcomes = new Subject<AccountRestoreOutcome>();
     hostManifest = new Subject<HostCapabilityManifest>();
     appearanceHydrate = vi.fn<() => Observable<AppearanceHydrationOutcome>>(
-      () => of({ kind: 'ready', hydrated: 9 }),
+      () => of({ kind: 'ready', hydrated: 10 }),
     );
     appearanceRecover = vi.fn<AppearancePreferences['recoverHydration']>(() =>
-      of({ kind: 'ready', hydrated: 9 }),
+      of({ kind: 'ready', hydrated: 10 }),
     );
     badgeSession = new Subject<HostOperationOutcome>();
     appearanceSession = new Subject<never>();

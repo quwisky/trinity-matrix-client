@@ -59,6 +59,7 @@ describe('config key ledger', () => {
       'trinity.appearance.code-size',
       'trinity.appearance.code-line-presentation',
       'trinity.timeline.avatar-presence',
+      'trinity.timeline.message-width',
     ]);
     expect(exportedKeysFor('data-access/gif')).toEqual(['trinity.gif.config']);
     expect(exportedKeysFor('data-access/notifications')).toEqual([]);

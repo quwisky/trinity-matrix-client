@@ -2,8 +2,10 @@ import { inject, type EnvironmentProviders } from '@angular/core';
 import {
   CODE_LINE_PRESENTATION_PREFERENCE,
   CODE_SIZE_PREFERENCE,
+  MESSAGE_WIDTH_PREFERENCE,
   TIMELINE_AVATAR_PRESENCE_PREFERENCE,
   TimelineAvatarPresencePreference,
+  TimelineMessageWidthPreference,
 } from '@trinity/data-access/timeline';
 import {
   choiceSetting,
@@ -31,6 +33,7 @@ export function provideAppearanceConfigEntries(): EnvironmentProviders {
   return provideConfigEntries(() => {
     const appearance = inject(AppearancePreferences);
     const avatarPresence = inject(TimelineAvatarPresencePreference);
+    const messageWidth = inject(TimelineMessageWidthPreference);
     const { editor: avatarPresenceEditor } =
       TIMELINE_AVATAR_PRESENCE_PREFERENCE;
     if (avatarPresenceEditor.kind !== 'toggle') {
@@ -89,6 +92,10 @@ export function provideAppearanceConfigEntries(): EnvironmentProviders {
           avatarPresence.set(TIMELINE_AVATAR_PRESENCE_PREFERENCE.defaultValue),
         ...flagSetting((on) => avatarPresence.set(on)),
       },
+      appearanceEntry('timeline.messageWidth', MESSAGE_WIDTH_PREFERENCE, {
+        value: messageWidth.value,
+        set: (value) => messageWidth.set(value),
+      }),
     ];
   });
 }
@@ -96,7 +103,7 @@ export function provideAppearanceConfigEntries(): EnvironmentProviders {
 function appearanceEntry<T extends string>(
   path: string,
   descriptor: PreferenceDescriptor<T>,
-  axis: AppearanceAxis<T>,
+  axis: Pick<AppearanceAxis<T>, 'value' | 'set'>,
   renames: Readonly<Record<string, string>> = {},
 ): ConfigEntry {
   if (descriptor.export !== 'portable' || descriptor.editor.kind !== 'select') {
