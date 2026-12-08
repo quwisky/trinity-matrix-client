@@ -830,54 +830,30 @@ describe('OidcClientService', () => {
         expect(tokenPosts(fetchMock)).toHaveLength(1);
       });
 
-      it('refuses when it names another token endpoint, without sending the code', async () => {
+      it.each([
+        [
+          'refuses when it names another token endpoint, without sending the code',
+          { token_endpoint: 'https://op.example/real-token' },
+        ],
+        [
+          'refuses when it names another authorization endpoint',
+          { authorization_endpoint: 'https://op.example/real-authorize' },
+        ],
+        [
+          'refuses when it names another revocation endpoint',
+          { revocation_endpoint: 'https://op.example/real-revoke' },
+        ],
+        [
+          'refuses an endpoint that is not a URL',
+          { token_endpoint: 'not a url' },
+        ],
+      ])('%s', async (_title, override) => {
         stubClient({ whoami: WHOAMI });
         const fetchMock = stubFetch(
           { token: () => jsonResponse(TOKEN) },
           {
             [RFC8414_DISCOVERY]: () =>
-              jsonResponse({
-                ...AUTH_METADATA,
-                token_endpoint: 'https://op.example/real-token',
-              }),
-          },
-        );
-
-        await expect(
-          firstValueFrom(svc.completeGrant('CODE', CONTEXT)),
-        ).rejects.toThrow(PROVIDER_ERROR);
-        expect(tokenPosts(fetchMock)).toHaveLength(0);
-      });
-
-      it('refuses when it names another authorization endpoint', async () => {
-        stubClient({ whoami: WHOAMI });
-        const fetchMock = stubFetch(
-          { token: () => jsonResponse(TOKEN) },
-          {
-            [RFC8414_DISCOVERY]: () =>
-              jsonResponse({
-                ...AUTH_METADATA,
-                authorization_endpoint: 'https://op.example/real-authorize',
-              }),
-          },
-        );
-
-        await expect(
-          firstValueFrom(svc.completeGrant('CODE', CONTEXT)),
-        ).rejects.toThrow(PROVIDER_ERROR);
-        expect(tokenPosts(fetchMock)).toHaveLength(0);
-      });
-
-      it('refuses when it names another revocation endpoint', async () => {
-        stubClient({ whoami: WHOAMI });
-        const fetchMock = stubFetch(
-          { token: () => jsonResponse(TOKEN) },
-          {
-            [RFC8414_DISCOVERY]: () =>
-              jsonResponse({
-                ...AUTH_METADATA,
-                revocation_endpoint: 'https://op.example/real-revoke',
-              }),
+              jsonResponse({ ...AUTH_METADATA, ...override }),
           },
         );
 
@@ -935,22 +911,6 @@ describe('OidcClientService', () => {
                 ...AUTH_METADATA,
                 token_endpoint: 'https://op.example/oauth2/token/',
               }),
-          },
-        );
-
-        await expect(
-          firstValueFrom(svc.completeGrant('CODE', CONTEXT)),
-        ).rejects.toThrow(PROVIDER_ERROR);
-        expect(tokenPosts(fetchMock)).toHaveLength(0);
-      });
-
-      it('refuses an endpoint that is not a URL', async () => {
-        stubClient({ whoami: WHOAMI });
-        const fetchMock = stubFetch(
-          { token: () => jsonResponse(TOKEN) },
-          {
-            [RFC8414_DISCOVERY]: () =>
-              jsonResponse({ ...AUTH_METADATA, token_endpoint: 'not a url' }),
           },
         );
 
