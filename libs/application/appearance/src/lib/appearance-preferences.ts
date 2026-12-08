@@ -214,7 +214,7 @@ export class AppearancePreferences {
   }
 }
 
-/** Contributes all nine descriptors without moving their capability ownership. */
+/** Contributes all ten descriptors without moving their capability ownership. */
 export function provideAppearancePreferences(): EnvironmentProviders {
   return makeEnvironmentProviders([
     provideDesignSystemAppearancePreferences(),
