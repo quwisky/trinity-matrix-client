@@ -16,7 +16,8 @@ import {
 import { Location } from '@angular/common';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { provideLocationMocks } from '@angular/common/testing';
-import { firstValueFrom } from 'rxjs';
+import { TranslocoService, type Translation } from '@jsverse/transloco';
+import { Subject, firstValueFrom } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { matchingSettingsSections } from '../settings-sections';
 import { SettingsDialogComponent } from './settings-dialog.component';
@@ -182,6 +183,47 @@ describe('SettingsDialogComponent', () => {
     expect(group).not.toBeNull();
     const registry = group.injector.get(TrnSettingsParts, null);
     expect(registry).not.toBeNull();
+    fixture.destroy();
+  });
+
+  it('renders a section once the settings translations first arrive, and keeps it after', async () => {
+    TestBed.overrideProvider(FeatureFlagsService, {
+      useValue: {
+        virtualTimeline: signal(false),
+        setVirtualTimeline: vi.fn(),
+        deferMediaWhileScrolling: signal(false),
+        setDeferMediaWhileScrolling: vi.fn(),
+        flingPlaceholders: signal(false),
+        setFlingPlaceholders: vi.fn(),
+      },
+    });
+    const scope$ = new Subject<Translation>();
+    const transloco = TestBed.inject(TranslocoService);
+    const select = transloco.selectTranslation.bind(transloco);
+    vi.spyOn(transloco, 'selectTranslation').mockImplementation((lang) =>
+      lang === 'settings' ? scope$ : select(lang),
+    );
+    const fixture = TestBed.createComponent(SettingsDialogComponent);
+    fixture.componentRef.setInput('initialSection', 'experimental');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(
+      fixture.debugElement.query(By.css('trn-experimental-settings')),
+    ).toBe(null);
+
+    scope$.next({});
+    fixture.detectChanges();
+    const section = fixture.debugElement.query(
+      By.css('trn-experimental-settings'),
+    )?.nativeElement;
+    expect(section).toBeDefined();
+
+    scope$.next({});
+    fixture.detectChanges();
+    expect(
+      fixture.debugElement.query(By.css('trn-experimental-settings'))
+        ?.nativeElement,
+    ).toBe(section);
     fixture.destroy();
   });
 

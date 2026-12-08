@@ -3,6 +3,9 @@ import { Component, type Provider } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter, type Routes } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { TranslocoService, type Translation } from '@jsverse/transloco';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
+import { Subject } from 'rxjs';
 import {
   afterEach,
   beforeEach,
@@ -109,6 +112,7 @@ async function harnessAt(
   TestBed.configureTestingModule({
     providers: [
       provideRouter(ROUTES),
+      provideI18nTesting(['common', 'settings']),
       ...extraProviders,
       {
         provide: BUILD_INFO,
@@ -463,6 +467,7 @@ describe('SettingsPage (shell)', () => {
     TestBed.configureTestingModule({
       providers: [
         provideRouter(ROUTES),
+        provideI18nTesting(['common', 'settings']),
         {
           provide: BUILD_INFO,
           useValue: { version: '9.9.9', commit: 'abc1234', builtAt: '' },
@@ -476,6 +481,41 @@ describe('SettingsPage (shell)', () => {
     // The effect must read the URL (not the not-yet-activated child route) and leave
     // the deep-linked section put, rather than hijacking it to the first section.
     expect(await settle(router, '/settings/devices')).toBe('/settings/devices');
+  });
+
+  it('renders a section once the settings translations first arrive, and keeps it after', async () => {
+    stubViewport(true);
+    const scope$ = new Subject<Translation>();
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter(ROUTES),
+        provideI18nTesting(['common', 'settings']),
+        {
+          provide: BUILD_INFO,
+          useValue: { version: '9.9.9', commit: 'abc1234', builtAt: '' },
+        },
+      ],
+    });
+    const transloco = TestBed.inject(TranslocoService);
+    const select = transloco.selectTranslation.bind(transloco);
+    vi.spyOn(transloco, 'selectTranslation').mockImplementation((lang) =>
+      lang === 'settings' ? scope$ : select(lang),
+    );
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/settings/appearance#code-blocks');
+    const root = harness.fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('trn-stub-parts-section')).toBeNull();
+
+    scope$.next({});
+    harness.detectChanges();
+    await flush();
+    const section = root.querySelector('trn-stub-parts-section');
+    expect(section).not.toBeNull();
+    expect(root.querySelectorAll('.settings-layout__part')).toHaveLength(2);
+
+    scope$.next({});
+    harness.detectChanges();
+    expect(root.querySelector('trn-stub-parts-section')).toBe(section);
   });
 
   it('marks a section active when its detail is open', async () => {
