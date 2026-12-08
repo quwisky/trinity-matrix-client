@@ -1,7 +1,7 @@
 import { ApplicationRef, computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MockProvider, ngMocks } from 'ng-mocks';
-import { UserEvent, type MatrixClient } from 'matrix-js-sdk';
+import { ClientEvent, UserEvent, type MatrixClient } from 'matrix-js-sdk';
 import { firstValueFrom, of } from 'rxjs';
 import {
   PREFERENCE_STORAGE_ADAPTER,
@@ -10,6 +10,7 @@ import {
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { toPresenceState } from '@trinity/util/matrix';
 import { IdentityPresenceService } from './identity-presence.service';
+import { OWN_PRESENCE_CHOICE_EVENT } from './own-presence-choice';
 import type { IdentitySdkUser } from '@trinity/data-access/matrix-client';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 
@@ -28,15 +29,25 @@ const presenceEvent = (content: Record<string, unknown>) => ({
 /** The signed-in user's id — distinct from the seeded co-members below. */
 const SELF = '@self:hs';
 
+const IDLE = 'org.continuwuity.presence_v2.msc4532.idle';
+
 /** A fake SDK client: getUser reports seeded presence; on/off track the listener. */
 function fakeClient(
   users: Record<string, string> = {},
   statuses: Record<string, string> = {},
 ) {
+  /** The account's shared choice event; undefined while the account has none. */
+  const choice: { content: unknown } = { content: undefined };
   return {
+    choice,
     on: vi.fn(),
     off: vi.fn(),
     getUserId: vi.fn(() => SELF),
+    getAccountData: vi.fn((type: string) =>
+      type === OWN_PRESENCE_CHOICE_EVENT && choice.content !== undefined
+        ? { getContent: () => choice.content }
+        : undefined,
+    ),
     getUser: vi.fn((id: string): IdentitySdkUser | null =>
       id in users
         ? {
@@ -119,6 +130,16 @@ function presenceHandler(client: ReturnType<typeof fakeClient>) {
     event: unknown,
     user: { userId: string; presence: string },
   ) => void;
+}
+
+/** Deliver an account-data event, as a sync that brought one would. */
+async function accountDataArrives(client: ReturnType<typeof fakeClient>) {
+  const handler = client.on.mock.calls.find(
+    (c) => c[0] === ClientEvent.AccountData,
+  )?.[1] as () => void;
+  handler();
+  await Promise.resolve();
+  await Promise.resolve();
 }
 
 describe('IdentityPresenceService', () => {
@@ -470,18 +491,19 @@ describe('IdentityPresenceService', () => {
       expect(svc.peekDetails(SELF)?.state).toBe('unavailable');
     });
 
-    it('restores the status the server reports for the signed-in user on connect', () => {
+    it('takes the state from the account and the message from the server on connect', () => {
       const { svc, client } = setup();
+      client.choice.content = { state_override: IDLE, status: { msg: 'old' } };
       client.getUser.mockImplementation((id: string) =>
         id === SELF
           ? {
               userId: SELF,
-              presence: 'unavailable',
+              presence: 'online',
               presenceStatusMsg: 'away for the day',
               lastPresenceTs: 1_000,
               events: {
                 presence: presenceEvent({
-                  presence: 'unavailable',
+                  presence: 'online',
                   status_msg: 'away for the day',
                 }),
               },
@@ -494,6 +516,94 @@ describe('IdentityPresenceService', () => {
       expect(state()).toBe('unavailable');
       expect(svc.myPresence()).toBe('unavailable');
       expect(svc.myStatusMessage()).toBe('away for the day');
+    });
+
+    it('shows and syncs the state another device chose', () => {
+      const { svc, client } = setup();
+      client.choice.content = {
+        state_override: IDLE,
+        status: { msg: 'Back at 3' },
+      };
+      svc.runProjection().subscribe();
+
+      expect(svc.myPresence()).toBe('unavailable');
+      expect(svc.myStatusMessage()).toBe('Back at 3');
+      expect(client.setSyncPresence).toHaveBeenCalledWith('unavailable');
+      expect(client.setPresence).not.toHaveBeenCalled();
+    });
+
+    it('returns to online when another device clears the choice', async () => {
+      const { svc, client } = setup();
+      client.choice.content = { state_override: IDLE };
+      svc.runProjection().subscribe();
+
+      client.choice.content = { status: { msg: '' } };
+      await accountDataArrives(client);
+
+      expect(svc.myPresence()).toBe('online');
+      expect(client.setSyncPresence).toHaveBeenLastCalledWith('online');
+      expect(client.setPresence).not.toHaveBeenCalled();
+    });
+
+    it('ignores account data of another type', async () => {
+      const { svc, client } = setup();
+      svc.runProjection().subscribe();
+
+      await accountDataArrives(client);
+
+      expect(client.setSyncPresence).not.toHaveBeenCalled();
+      expect(svc.myPresence()).toBe('online');
+    });
+
+    // Servers report the highest state among devices: another device syncing as online
+    // makes the report online, which is not what the user chose.
+    it('keeps the chosen state when the server reports the account online', async () => {
+      const { svc, client } = setup();
+      client.choice.content = { state_override: IDLE };
+      svc.runProjection().subscribe();
+      client.getUser.mockReturnValue({
+        userId: SELF,
+        presence: 'online',
+        lastPresenceTs: Date.now() + 1_000,
+        events: { presence: presenceEvent({ presence: 'online' }) },
+      });
+
+      presenceHandler(client)(undefined, { userId: SELF, presence: 'online' });
+      await Promise.resolve();
+
+      expect(svc.myPresence()).toBe('unavailable');
+    });
+
+    it('prefers a message the server reports over the stored one', () => {
+      const { svc, client } = setup();
+      client.choice.content = { status: { msg: 'old' } };
+      client.getUser.mockReturnValue({
+        userId: SELF,
+        presence: 'online',
+        lastPresenceTs: 1_000,
+        events: {
+          presence: presenceEvent({
+            presence: 'online',
+            status_msg: 'from another client',
+          }),
+        },
+      });
+      svc.runProjection().subscribe();
+
+      expect(svc.myStatusMessage()).toBe('from another client');
+    });
+
+    it('falls back to the stored message when the server never reports the account', () => {
+      const { svc, client } = setup();
+      client.choice.content = { status: { msg: 'stored' } };
+      client.getUser.mockReturnValue({
+        userId: SELF,
+        presence: 'offline',
+        lastPresenceTs: 0,
+      });
+      svc.runProjection().subscribe();
+
+      expect(svc.myStatusMessage()).toBe('stored');
     });
 
     it('ignores the SDK placeholder offline the server never reported', () => {
@@ -584,18 +694,16 @@ describe('IdentityPresenceService', () => {
       expect(state()).toBe('unavailable');
     });
 
-    it('seeds myPresence and myStatusMessage from the client', () => {
+    it('seeds myPresence and myStatusMessage for the settings control', () => {
       const { svc, client } = setup();
+      client.choice.content = { state_override: IDLE };
       client.getUser.mockReturnValue({
         userId: SELF,
-        presence: 'unavailable',
+        presence: 'online',
         presenceStatusMsg: 'brb',
         lastPresenceTs: 1_000,
         events: {
-          presence: presenceEvent({
-            presence: 'unavailable',
-            status_msg: 'brb',
-          }),
+          presence: presenceEvent({ presence: 'online', status_msg: 'brb' }),
         },
       });
       svc.loadOwnPresence();
