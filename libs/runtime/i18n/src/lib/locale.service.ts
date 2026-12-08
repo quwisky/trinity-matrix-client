@@ -17,6 +17,8 @@ import {
 
 import { LANGUAGE_PREFERENCE } from './language-preference';
 import {
+  SYSTEM_LANGUAGE,
+  isShipped,
   resolveFormatLocales,
   resolveLanguage,
   systemLocales,
@@ -47,7 +49,15 @@ export class LocaleService {
   );
 
   readonly formatLocales: Signal<readonly string[] | undefined> = computed(() =>
-    resolveFormatLocales(this.choice(), this.system),
+    resolveFormatLocales(
+      isShipped(
+        this.choice(),
+        this.languages.map(({ tag }) => tag),
+      )
+        ? this.choice()
+        : SYSTEM_LANGUAGE,
+      this.system,
+    ),
   );
 
   constructor() {

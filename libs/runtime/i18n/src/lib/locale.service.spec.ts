@@ -132,4 +132,18 @@ describe('LocaleService', () => {
 
     expect(service.language()).toBe('en');
   });
+
+  it('formats with the system chain when the stored language is not shipped', async () => {
+    systemLanguages('en-US', 'fr-CA');
+    const { service } = await setup('fr');
+
+    expect(service.formatLocales()).toEqual(['en-US', 'fr-CA']);
+  });
+
+  it('formats with the chosen shipped language first', async () => {
+    systemLanguages('en-US');
+    const { service } = await setup('de');
+
+    expect(service.formatLocales()).toEqual(['de', 'en-US']);
+  });
 });

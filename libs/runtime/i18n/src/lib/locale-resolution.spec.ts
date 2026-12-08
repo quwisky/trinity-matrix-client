@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  isShipped,
   resolveFormatLocales,
   resolveLanguage,
   systemLocales,
@@ -22,6 +23,18 @@ describe('resolveLanguage', () => {
     ['en-XA', ['en'], 'en'],
   ])('resolveLanguage(%s, %j) -> %s', (choice, system, expected) => {
     expect(resolveLanguage(choice, system, shipped)).toBe(expected);
+  });
+});
+
+describe('isShipped', () => {
+  it.each([
+    ['de', true],
+    ['de-CH', true],
+    ['zh-TW', false],
+    ['fr', false],
+    ['system', false],
+  ])('isShipped(%s) -> %s', (choice, expected) => {
+    expect(isShipped(choice, shipped)).toBe(expected);
   });
 });
 

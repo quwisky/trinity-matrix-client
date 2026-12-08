@@ -63,6 +63,11 @@ function sameLanguage(a: string, b: string): boolean {
   return key !== undefined && key === languageAndScript(b);
 }
 
+/** Whether a stored choice names a shipped language; `system` and unshipped tags do not. */
+export function isShipped(choice: string, shipped: readonly string[]): boolean {
+  return shipped.some((tag) => sameLanguage(tag, choice));
+}
+
 /** The shipped language for a stored choice; an unshipped choice resolves like `system`. */
 export function resolveLanguage(
   choice: string,
