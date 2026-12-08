@@ -785,12 +785,10 @@ export class MessageRowComponent {
   }
 
   /**
-   * Keyboard focus moving into a collapsed body (Tab to a link, mention, image or spoiler past the
-   * cut) shows it whole, so the focused control is never hidden behind the fade. Keyboard only
-   * (`:focus-visible`): a mouse press focuses links too, and expanding then would move the content
-   * (the list re-pins to the bottom) before the button is released, so the click would miss. The
-   * list brings the focused control into view after correcting its scroll for the taller row
-   * (`MessageListComponent.revealFocusIn`, in the timeline and the thread view alike).
+   * Keyboard focus moving into a collapsed body (Tab to a link, mention, image or spoiler past
+   * the cut) shows it whole. Keyboard only (`:focus-visible`): a mouse press focuses links too,
+   * and expanding then would move the content before the button is released, so the click would
+   * miss. The list then brings the focused control into view.
    */
   expandBodyForFocus(event: FocusEvent): void {
     const target = event.target;

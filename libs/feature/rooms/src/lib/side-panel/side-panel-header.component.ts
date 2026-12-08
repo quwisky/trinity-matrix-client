@@ -27,8 +27,7 @@ export const RIGHT_PANEL_PAGE = new InjectionToken<Signal<boolean>>(
 /**
  * The top bar every right-hand panel shares: the panel's icon, a title with an optional inline
  * subtitle, and a close button. Below md a room panel is a page, so the button leads the bar as
- * a Back arrow, like the room header's. Each inline padding composes its spacing and the
- * safe-area inset in one declaration.
+ * a Back arrow, like the room header's.
  */
 @Component({
   selector: 'trn-side-panel-header',

@@ -41,22 +41,14 @@ const FINGER_CLICK_WINDOW_MS = 500;
 const MOUSE_CLICK_TRAVEL_PX = 4;
 
 /**
- * A full-resolution image, filling the viewport over a dark backdrop.
+ * A full-resolution image, filling the viewport over a dark backdrop. Opened through
+ * {@link TrnSurfaceService}, not inline in the timeline row, for the CDK dialog's focus trap,
+ * inert page and top-of-stack overlay, which a row with clipping or stacking ancestors cannot
+ * give.
  *
- * Opened through {@link TrnSurfaceService}, not rendered inline in the timeline row, so it
- * gets the CDK dialog's focus trap, inert page behind it and top-of-stack overlay that a
- * row whose ancestors may clip it or open a stacking context cannot give.
- *
- * With a mouse the viewer fills the dialog pane. A click on the image zooms in (back to fit at
- * the maximum), the wheel or a trackpad pinch zooms at the pointer, a drag pans a zoomed image,
- * and `+`, `-` and `0` zoom from the keyboard. A click on the padded surround closes it, so that
- * surround is the usable backdrop; CDK's own backdrop sits behind the full-viewport pane and
- * still owns modal isolation.
- *
- * Touch works the way a phone's photo viewer does: a tap shows or hides the controls, a double
- * tap or pinch zooms, a zoomed image pans, and a swipe down drags the image away to dismiss.
- * The drag writes the transform straight to the element, as the other swipe gestures do, so no
- * render sits between a finger and a frame.
+ * A click on the padded surround closes it, so that surround is the usable backdrop; CDK's own
+ * backdrop sits behind the full-viewport pane and still owns modal isolation. A touch drag
+ * writes the transform straight to the element, so no render sits between a finger and a frame.
  */
 
 @Component({

@@ -13,14 +13,10 @@ import { type CaretReplacement } from './caret-replacement';
 const SLASH_TRIGGER = /^\/([a-z]*)$/i;
 
 /**
- * The composer's `/command` autocomplete.
- *
- * Owns the trigger, the filtered list, the highlighted index and the caret splice an
- * acceptance resolves to: everything except the textarea.
- *
- * The command list is the one the send path parses against, so a command renamed there stops
- * being offered here instead of being offered under a name that no longer works. `commands`
- * narrows it to what the composer's mode reads (a reply reads only the text art).
+ * The composer's `/command` autocomplete: the trigger, the filtered list, the highlighted index
+ * and the caret splice an acceptance resolves to. The list is the one the send path parses
+ * against, so a renamed command is never offered under a name that no longer works; `commands`
+ * narrows it to what the composer's mode reads.
  */
 export class SlashAutocomplete {
   constructor(

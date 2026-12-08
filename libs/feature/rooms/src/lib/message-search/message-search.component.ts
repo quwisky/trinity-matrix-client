@@ -78,12 +78,8 @@ const RESULT_PAGE = 200;
  *  - An **unencrypted** room also gets "Search all messages", the homeserver full-text
  *    search over the whole history, paged via `next_batch`.
  *
- * Presentational: it owns no panel state. It emits {@link selected} with the matched event
- * id and {@link dismissed} on close; the host owns the slot.
- *
- * It focuses the query field itself when the panel appears: rendered inline in the slot
- * there is no CDK focus pass, so a keyboard user would otherwise have to tab into the field.
- * The marker attribute stays the selector, so there is one definition of "the field to focus".
+ * Presentational: the host owns the slot. It focuses the query field itself when the panel
+ * appears: rendered inline in the slot there is no CDK focus pass.
  */
 @Component({
   selector: 'trn-message-search',

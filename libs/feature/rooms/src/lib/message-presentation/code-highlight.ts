@@ -4,11 +4,9 @@ import { linesFromRuns } from './code-lines';
 import { fitsCaps, tokenize } from './code-tokens';
 
 /**
- * Syntax highlighting for fenced code blocks, applied at the render leaf by CodeHighlightDirective.
- *
- * Never imported statically: the directive loads this module (highlight.js core) the first time a
- * rendered message holds a fenced block in a known language, then each grammar on first use
- * through `code-languages.ts`. A room without code downloads none of it.
+ * Syntax highlighting for fenced code blocks. Never imported statically: the directive loads
+ * this module (highlight.js core) the first time a rendered message holds a fenced block in a
+ * known language, then each grammar on first use. A room without code downloads none of it.
  */
 
 export { MAX_CODE_CHARS, MAX_LINE_CHARS } from './code-tokens';

@@ -90,14 +90,10 @@ export interface ComposerSubmit {
 let nextPickerId = 0;
 
 /**
- * Composer: Enter sends, Shift+Enter inserts a newline; on a phone or tablet Enter inserts a
- * newline and only the send button sends. In edit mode it is prefilled with the
- * message draft and Esc cancels. The emoji button opens one panel for GIFs, stickers and emoji;
- * an emoji inserts at the cursor.
- *
- * It owns the textarea: its value, its caret, the draft behind it and what a submit makes of
- * them. The autocompletes and every non-text attachment ({@link ComposerAttachmentsService})
- * live beside it, and the template's child components render what they hold.
+ * Composer: Enter sends and Shift+Enter inserts a newline; on a phone or tablet Enter inserts a
+ * newline and only the send button sends. It owns the textarea: its value, its caret, the draft
+ * behind it and what a submit makes of them. The autocompletes and every non-text attachment
+ * ({@link ComposerAttachmentsService}) live beside it.
  */
 @Component({
   selector: 'trn-message-composer',

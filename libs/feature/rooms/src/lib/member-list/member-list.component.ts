@@ -247,10 +247,9 @@ export class MemberListComponent {
   });
 
   /**
-   * Members grouped into sections: owners, admins and moderators by role, each ordered
-   * online-first, then everyone else as online and offline. The incoming list is already
-   * name-sorted and both the partition and the presence sort are stable, so members keep
-   * alphabetical order within each presence group. Empty sections are dropped.
+   * Members grouped into sections: owners, admins and moderators by role, then everyone else as
+   * online and offline; empty sections are dropped. The incoming list is name-sorted and both
+   * sorts are stable, so members stay alphabetical within each presence group.
    */
   readonly sections = computed<MemberSection[]>(() => {
     const rows = this.matchingRows();

@@ -62,13 +62,10 @@ import { MemberProfileTabComponent } from './member-profile-tab/member-profile-t
 import { MemberManageTabComponent } from './member-manage-tab/member-manage-tab.component';
 
 /**
- * A room-scoped info card for a member (avatar, name, id, live presence, role), shown
- * when a member row is clicked: a dialog on a large screen, a bottom sheet on a phone or
- * tablet or below `md`, or in place inside settings. It launches member actions:
- * **Message** (closes resolving the user id so the host opens/reuses a DM) and **Copy ID**,
- * both on the Profile tab, and, when the viewer's power permits, **change role** and
- * **remove / ban** on the Manage tab, which runs the moderation writes; the host only handles
- * the DM and computes the permission caps.
+ * A room-scoped info card for a member, shown as a dialog, as a bottom sheet (a phone, a tablet
+ * or below `md`) or in place inside settings. The Manage tab runs the moderation writes;
+ * **Message** closes resolving the user id, so the host only opens or reuses the DM and
+ * computes the permission caps.
  */
 @Component({
   selector: 'trn-member-info',

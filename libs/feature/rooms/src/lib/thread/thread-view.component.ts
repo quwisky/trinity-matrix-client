@@ -38,13 +38,11 @@ import type { MatrixLinkClick } from '../matrix-link/matrix-link.directive';
 import { BELOW_MEMBERS_QUERY, mediaQuerySignal } from '@trinity/util/ui';
 
 /**
- * Thread view: the root message plus its replies, rendered by the room timeline's
- * {@link MessageListComponent}, with an in-thread composer below it.
- *
- * The list's edit/reply state is {@link ThreadCommands} (through `MESSAGE_LIST_COMMANDS`), and
- * every command goes through the exact {@link ConversationThread} child, whose commands carry
- * the thread relation so sends/edits/replies stay in the thread. It closes nothing itself: it
- * announces {@link ThreadViewComponent.dismissed} and the rooms page empties the slot.
+ * Thread view: the root message plus its replies, rendered by {@link MessageListComponent},
+ * with an in-thread composer below. Every command goes through the exact
+ * {@link ConversationThread} child, so sends, edits and replies carry the thread relation. It
+ * closes nothing itself: the rooms page empties the slot on
+ * {@link ThreadViewComponent.dismissed}.
  */
 @Component({
   selector: 'trn-thread-view',
