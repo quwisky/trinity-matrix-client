@@ -1,5 +1,5 @@
 import { signal } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { within } from '@testing-library/dom';
 import { WorkspaceBackService } from '@trinity/application/workspace';
@@ -16,6 +16,13 @@ import {
 import { Location } from '@angular/common';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { provideLocationMocks } from '@angular/common/testing';
+import { provideHttpClient } from '@angular/common/http';
+import {
+  HttpTestingController,
+  provideHttpClientTesting,
+} from '@angular/common/http/testing';
+import { TranslocoService } from '@jsverse/transloco';
+import { provideTrinityI18n } from '@trinity/runtime/i18n';
 import { firstValueFrom } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { matchingSettingsSections } from '../settings-sections';
@@ -183,6 +190,98 @@ describe('SettingsDialogComponent', () => {
     const registry = group.injector.get(TrnSettingsParts, null);
     expect(registry).not.toBeNull();
     fixture.destroy();
+  });
+
+  describe('with the app translations', () => {
+    async function openWithTranslations(): Promise<{
+      fixture: ComponentFixture<SettingsDialogComponent>;
+      http: HttpTestingController;
+      transloco: TranslocoService;
+    }> {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        imports: [SettingsDialogComponent],
+        providers: [
+          provideHttpClient(),
+          provideHttpClientTesting(),
+          provideTrinityI18n({
+            languages: [
+              { tag: 'en', endonym: 'English' },
+              { tag: 'de', endonym: 'Deutsch' },
+            ],
+          }),
+          {
+            provide: BUILD_INFO,
+            useValue: { version: '1.0.0', commit: 'abc1234' },
+          },
+          { provide: TrnDialogRef, useValue: { close } },
+          {
+            provide: FeatureFlagsService,
+            useValue: {
+              virtualTimeline: signal(false),
+              setVirtualTimeline: vi.fn(),
+              deferMediaWhileScrolling: signal(false),
+              setDeferMediaWhileScrolling: vi.fn(),
+              flingPlaceholders: signal(false),
+              setFlingPlaceholders: vi.fn(),
+            },
+          },
+        ],
+      });
+      const transloco = TestBed.inject(TranslocoService);
+      const http = TestBed.inject(HttpTestingController);
+      transloco.load('en').subscribe();
+      http.expectOne('assets/i18n/common/en.json').flush({});
+      const fixture = TestBed.createComponent(SettingsDialogComponent);
+      fixture.componentRef.setInput('initialSection', 'experimental');
+      fixture.detectChanges();
+      await fixture.whenStable();
+      return { fixture, http, transloco };
+    }
+
+    const section = (
+      fixture: ComponentFixture<SettingsDialogComponent>,
+    ): HTMLElement | undefined =>
+      fixture.debugElement.query(By.css('trn-experimental-settings'))
+        ?.nativeElement;
+
+    it('renders a section once the settings translations first arrive, and keeps it across a language change', async () => {
+      const { fixture, http, transloco } = await openWithTranslations();
+      expect(section(fixture)).toBeUndefined();
+
+      // Transloco asks for the scope once as the language and once as its fallback.
+      for (const request of http.match('assets/i18n/settings/en.json')) {
+        request.flush({});
+      }
+      fixture.detectChanges();
+      const shown = section(fixture);
+      expect(shown).toBeDefined();
+
+      transloco.setActiveLang('de');
+      for (const request of http.match(() => true)) request.flush({});
+      fixture.detectChanges();
+      expect(transloco.getActiveLang()).toBe('de');
+      expect(section(fixture)).toBe(shown);
+      fixture.destroy();
+    });
+
+    it('renders a section when the settings translations fail to load', async () => {
+      const { fixture, http } = await openWithTranslations();
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+      // Fail every attempt, Transloco's retries included.
+      for (let attempt = 0; attempt < 10; attempt++) {
+        for (const request of http.match('assets/i18n/settings/en.json')) {
+          if (!request.cancelled) {
+            request.flush(null, { status: 404, statusText: 'Not Found' });
+          }
+        }
+      }
+      http.expectNone('assets/i18n/settings/en.json');
+      fixture.detectChanges();
+      expect(section(fixture)).toBeDefined();
+      fixture.destroy();
+    });
   });
 
   it('steps a phone sheet back from a section to the list on Back, then lets it close', async () => {
