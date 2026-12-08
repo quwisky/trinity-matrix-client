@@ -10,8 +10,11 @@ import {
   type TranslocoMissingHandler,
   TranslocoTestingModule,
 } from '@jsverse/transloco';
-import { provideTranslocoMessageformat } from '@jsverse/transloco-messageformat';
-import { type I18nScope, SOURCE_LANGUAGE } from '@trinity/runtime/i18n';
+import {
+  type I18nScope,
+  provideIcuTranspiler,
+  SOURCE_LANGUAGE,
+} from '@trinity/runtime/i18n';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -50,10 +53,11 @@ export function provideI18nTesting(
         translocoConfig: {
           availableLangs: [SOURCE_LANGUAGE],
           defaultLang: SOURCE_LANGUAGE,
+          prodMode: false,
         },
       }),
     ),
-    provideTranslocoMessageformat(),
+    provideIcuTranspiler(),
     provideTranslocoMissingHandler(ThrowingMissingHandler),
   ]);
 }
