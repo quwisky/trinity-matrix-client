@@ -396,16 +396,22 @@ export function projectSelectedRooms(
   const merged = [...byRoomId.values()].map((room) =>
     reuseUnchanged(previousById.get(room.id), room),
   );
-  // Every row kept: `previous` is already sorted.
+  // Every row kept: `previous` is already sorted, unless it was sorted with another collator.
   if (
+    sortedWith.get(previous) === collator &&
     merged.length === previous.length &&
     merged.every((room) => previousById.get(room.id) === room)
   ) {
     return previous;
   }
-  const rooms = merged.sort((a, b) => compareRoomSummaries(a, b, collator));
-  return sameRooms(previous, rooms) ? previous : rooms;
+  const sorted = merged.sort((a, b) => compareRoomSummaries(a, b, collator));
+  const rooms = sameRooms(previous, sorted) ? previous : sorted;
+  sortedWith.set(rooms, collator);
+  return rooms;
 }
+
+/** The collator each projected room list was sorted with. */
+const sortedWith = new WeakMap<readonly RoomSummary[], Intl.Collator>();
 
 export interface SelectedSpacesProjection {
   readonly spaces: readonly SpaceSummary[];

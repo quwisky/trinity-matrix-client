@@ -1,4 +1,5 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import {
   ClientEvent,
   EventType,
@@ -140,6 +141,14 @@ export class SpacesService {
   private readonly matrix = inject(MatrixClientService);
   private readonly governance = inject(ROOM_LIBRARY_GOVERNANCE_POLICY);
   private readonly nameCollator = injectNameCollator();
+  private sortedWith: Intl.Collator | null = null;
+  /** A language change re-sorts through the projection; the list is current for the collator it was built with. */
+  private readonly resortOnLanguageChange = toObservable(this.nameCollator)
+    .pipe(takeUntilDestroyed())
+    .subscribe((collator) => {
+      if (this.sortedWith && collator !== this.sortedWith)
+        this.projection.schedule();
+    });
 
   private readonly _spaces = signal<SpaceSummary[]>([], {
     equal: sameSpaces,
@@ -645,6 +654,7 @@ export class SpacesService {
     const client = this.matrix.instance;
     const rooms = client.getRooms();
     const collator = this.nameCollator();
+    this.sortedWith = collator;
     this._spaces.set(
       rooms
         .filter((r) => r.isSpaceRoom() && r.getMyMembership() === 'join')

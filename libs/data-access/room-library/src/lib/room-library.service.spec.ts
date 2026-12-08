@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { ApplicationRef, signal } from '@angular/core';
+import { ApplicationRef, signal, type WritableSignal } from '@angular/core';
 import {
   ClientEvent,
   MatrixEventEvent,
@@ -8,6 +8,7 @@ import {
   RoomStateEvent,
 } from 'matrix-js-sdk';
 import { EventEmitter } from 'node:events';
+import { LocaleService } from '@trinity/runtime/i18n';
 import { ngMocks } from 'ng-mocks';
 import { firstValueFrom } from 'rxjs';
 import { RoomLibraryService } from './room-library.service';
@@ -163,6 +164,27 @@ describe('RoomLibraryService', () => {
     await windowEnds();
 
     expect(svc.rooms()[0].avatarMxc).toBe('mxc://hs/bob');
+  });
+
+  it('re-sorts the room list when the language changes', async () => {
+    vi.useFakeTimers();
+    const svc = setup(
+      ['Zebra', 'Ärlig', 'Apple'].map((name) =>
+        fakeRoom({ roomId: `!${name}:hs`, name }),
+      ),
+    );
+    expect(svc.rooms().map((r) => r.name)).toEqual(['Apple', 'Ärlig', 'Zebra']);
+    await windowEnds();
+
+    (
+      TestBed.inject(LocaleService).formatLocales as WritableSignal<
+        readonly string[] | undefined
+      >
+    ).set(['sv']);
+    TestBed.inject(ApplicationRef).tick();
+    await windowEnds();
+
+    expect(svc.rooms().map((r) => r.name)).toEqual(['Apple', 'Zebra', 'Ärlig']);
   });
 
   describe('per-sync identity (#1292)', () => {

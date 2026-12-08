@@ -1,5 +1,5 @@
 import { Injectable, inject, signal, untracked } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import {
   ClientEvent,
   EventType,
@@ -129,6 +129,13 @@ export class RoomLibraryService {
 
   private readonly marks = inject(PendingUnreadMarks);
   private readonly nameCollator = injectNameCollator();
+  /** A language change re-sorts through the projection; the list is current for the collator it was built with. */
+  private readonly resortOnLanguageChange = toObservable(this.nameCollator)
+    .pipe(takeUntilDestroyed())
+    .subscribe((collator) => {
+      if (this.builtWithCollator && collator !== this.builtWithCollator)
+        this.projection.schedule();
+    });
   /**
    * A pending mark on the shown account redraws its row: at once when set, so the click lands,
    * and on the next rebuild when dropped, which can happen in the middle of applying a /sync.
@@ -342,6 +349,7 @@ export class RoomLibraryService {
       this.dirtyRooms = new Set();
       this.rebuildAll = true;
       this.builtAtSyncState = null;
+      this.builtWithCollator = null;
       this._directRoomIds.set(new Set());
       this.dmPeers = new Set();
       this.typing.reset();

@@ -110,15 +110,27 @@ export class RoomMembersService {
   private readonly nameCollator = injectNameCollator();
   private readonly memberCache = new Map<
     string,
-    { readonly fingerprint: string; readonly members: readonly MemberSummary[] }
+    {
+      readonly fingerprint: string;
+      readonly collator: Intl.Collator;
+      readonly members: readonly MemberSummary[];
+    }
   >();
   private readonly bannedCache = new Map<
     string,
-    { readonly fingerprint: string; readonly members: readonly BannedMember[] }
+    {
+      readonly fingerprint: string;
+      readonly collator: Intl.Collator;
+      readonly members: readonly BannedMember[];
+    }
   >();
   private readonly knockCache = new Map<
     string,
-    { readonly fingerprint: string; readonly members: readonly KnockRequest[] }
+    {
+      readonly fingerprint: string;
+      readonly collator: Intl.Collator;
+      readonly members: readonly KnockRequest[];
+    }
   >();
 
   private readonly flusher = coalesce(() => {
@@ -359,6 +371,7 @@ export class RoomMembersService {
       membership === KnownMembership.Join
         ? room.getJoinedMembers()
         : room.getMembersWithMembership(membership);
+    const collator = this.nameCollator();
     const fingerprint = joined
       .map(
         (member) =>
@@ -366,7 +379,7 @@ export class RoomMembersService {
       )
       .join('\x1e');
     const cached = this.memberCache.get(cacheKey);
-    if (cached?.fingerprint === fingerprint) {
+    if (cached?.fingerprint === fingerprint && cached.collator === collator) {
       return cached.members;
     }
     const creators = new Set(
@@ -376,10 +389,8 @@ export class RoomMembersService {
     );
     const members = joined
       .map((member) => this.toSummary(member, creators))
-      .sort((a, b) =>
-        this.nameCollator().compare(a.roomDisplayName, b.roomDisplayName),
-      );
-    this.memberCache.set(cacheKey, { fingerprint, members });
+      .sort((a, b) => collator.compare(a.roomDisplayName, b.roomDisplayName));
+    this.memberCache.set(cacheKey, { fingerprint, collator, members });
     return members;
   }
 
@@ -427,6 +438,7 @@ export class RoomMembersService {
         reason: typeof reason === 'string' && reason ? reason : null,
       } satisfies BannedMember;
     });
+    const collator = this.nameCollator();
     const fingerprint = summaries
       .map(
         (member) =>
@@ -434,13 +446,17 @@ export class RoomMembersService {
       )
       .join('\x1e');
     const cached = this.bannedCache.get(cacheKey);
-    if (cached?.fingerprint === fingerprint) {
+    if (cached?.fingerprint === fingerprint && cached.collator === collator) {
       return cached.members;
     }
     summaries.sort((a, b) =>
-      this.nameCollator().compare(a.roomDisplayName, b.roomDisplayName),
+      collator.compare(a.roomDisplayName, b.roomDisplayName),
     );
-    this.bannedCache.set(cacheKey, { fingerprint, members: summaries });
+    this.bannedCache.set(cacheKey, {
+      fingerprint,
+      collator,
+      members: summaries,
+    });
     return summaries;
   }
 
@@ -489,6 +505,7 @@ export class RoomMembersService {
           reason: typeof reason === 'string' && reason ? reason : null,
         } satisfies KnockRequest;
       });
+    const collator = this.nameCollator();
     const fingerprint = requests
       .map(
         (request) =>
@@ -496,13 +513,13 @@ export class RoomMembersService {
       )
       .join('\x1e');
     const cached = this.knockCache.get(cacheKey);
-    if (cached?.fingerprint === fingerprint) {
+    if (cached?.fingerprint === fingerprint && cached.collator === collator) {
       return cached.members;
     }
     requests.sort((a, b) =>
-      this.nameCollator().compare(a.roomDisplayName, b.roomDisplayName),
+      collator.compare(a.roomDisplayName, b.roomDisplayName),
     );
-    this.knockCache.set(cacheKey, { fingerprint, members: requests });
+    this.knockCache.set(cacheKey, { fingerprint, collator, members: requests });
     return requests;
   }
 

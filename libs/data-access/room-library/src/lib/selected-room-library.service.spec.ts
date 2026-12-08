@@ -1,4 +1,9 @@
-import { computed, signal, type WritableSignal } from '@angular/core';
+import {
+  ApplicationRef,
+  computed,
+  signal,
+  type WritableSignal,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import {
   ClientEvent,
@@ -18,6 +23,7 @@ import { RoomLibraryService, type RoomSummary } from './room-library.service';
 import { PendingUnreadMarks } from './pending-unread-marks';
 import { SelectedRoomLibraryService } from './selected-room-library.service';
 import { SpacesService, type SpaceSummary } from './spaces.service';
+import { LocaleService } from '@trinity/runtime/i18n';
 import { provideLocaleStub } from '@trinity/runtime/i18n-testing';
 
 type Listener = (...args: unknown[]) => void;
@@ -413,6 +419,30 @@ describe('SelectedRoomLibraryService', () => {
 
     await vi.waitFor(() => expect(lock('!b:hs')).toBe(true));
     expect(lock('!a:hs')).toBe(false);
+  });
+
+  it('re-sorts the merged rooms when the language changes', async () => {
+    vi.useFakeTimers();
+    const harness = both(
+      fakeClient('@a:hs', [
+        fakeRoom('!z:hs', { name: 'Zebra' }),
+        fakeRoom('!a:hs', { name: 'Apple' }),
+      ]),
+      fakeClient('@b:hs', [fakeRoom('!ä:hs', { name: 'Ärlig' })]),
+    );
+    const names = () => harness.service.view().rooms.map((room) => room.name);
+    await flushProjection();
+    expect(names()).toEqual(['Apple', 'Ärlig', 'Zebra']);
+
+    (
+      TestBed.inject(LocaleService).formatLocales as WritableSignal<
+        readonly string[] | undefined
+      >
+    ).set(['sv']);
+    TestBed.inject(ApplicationRef).tick();
+    await flushProjection();
+
+    expect(names()).toEqual(['Apple', 'Zebra', 'Ärlig']);
   });
 
   it('re-projects once after the crypto store answers for many unanswered rooms', async () => {
