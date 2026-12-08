@@ -26,18 +26,13 @@ const zipOf = (files) => {
   return readFileSync(zip);
 };
 
-const release = (tag, withZip) => ({
+const release = (tag) => ({
   tag_name: tag,
   html_url: `https://example.test/${tag}`,
-  assets: withZip
-    ? [
-        {
-          name: 'site-screenshots.zip',
-          browser_download_url: `https://x/${tag}.zip`,
-        },
-      ]
-    : [],
 });
+// The tags that have an archive on the site-shots branch, and where to fetch it.
+const shotsOf = (...tags) =>
+  Object.fromEntries(tags.map((tag) => [tag, `https://x/${tag}.zip`]));
 
 const setup = (zips) => ({
   outDir: join(tmp(), '.generated'),
@@ -46,7 +41,7 @@ const setup = (zips) => ({
 
 describe('prepare', () => {
   it('uses the latest stable release for downloads', async () => {
-    const releases = [release('v0.8.0', false), release('v0.7.0', false)];
+    const releases = [release('v0.8.0'), release('v0.7.0')];
     const { outDir, download } = setup({});
     const out = await prepare({ releases, download, outDir });
     expect(out.release).toEqual(releases[0]);
@@ -55,12 +50,13 @@ describe('prepare', () => {
     ).toEqual(releases[0]);
   });
 
-  it('takes screenshots from the newest release that has them', async () => {
+  it('takes screenshots from the newest release that has an archive', async () => {
     const { outDir, download } = setup({
       'v0.7.0': zipOf({ [scene('hero')]: 'x' }),
     });
     const out = await prepare({
-      releases: [release('v0.8.0', false), release('v0.7.0', true)],
+      releases: [release('v0.8.0'), release('v0.7.0')],
+      shots: shotsOf('v0.7.0'),
       download,
       outDir,
     });
@@ -71,7 +67,7 @@ describe('prepare', () => {
   it('builds with placeholders when no release has screenshots', async () => {
     const { outDir, download } = setup({});
     const out = await prepare({
-      releases: [release('v0.7.0', false)],
+      releases: [release('v0.7.0')],
       download,
       outDir,
     });
@@ -92,7 +88,8 @@ describe('prepare', () => {
       'v0.7.0': zipOf({ ...files, 'notes.txt': 'n', 'manifest.json': '{}' }),
     });
     const out = await prepare({
-      releases: [release('v0.7.0', true)],
+      releases: [release('v0.7.0')],
+      shots: shotsOf('v0.7.0'),
       download,
       outDir,
     });
@@ -111,7 +108,8 @@ describe('prepare', () => {
       const { outDir, download } = setup({ 'v0.7.0': readFileSync(zip) });
       const error = vi.spyOn(console, 'error').mockImplementation(() => {});
       const out = await prepare({
-        releases: [release('v0.7.0', true)],
+        releases: [release('v0.7.0')],
+        shots: shotsOf('v0.7.0'),
         download,
         outDir,
       });
@@ -129,7 +127,8 @@ describe('prepare', () => {
       throw new Error('HTTP 503');
     };
     const out = await prepare({
-      releases: [release('v0.7.0', true)],
+      releases: [release('v0.7.0')],
+      shots: shotsOf('v0.7.0'),
       download,
       outDir,
     });
@@ -143,13 +142,27 @@ describe('prepare', () => {
     const { outDir, download } = setup({ 'v0.7.0': Buffer.from('not a zip') });
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const out = await prepare({
-      releases: [release('v0.7.0', true)],
+      releases: [release('v0.7.0')],
+      shots: shotsOf('v0.7.0'),
       download,
       outDir,
     });
     expect(out.shotsFrom).toBeNull();
     expect(readdirSync(join(outDir, 'shots'))).toEqual([]);
     warn.mockRestore();
+  });
+
+  it('ignores an archive of a tag that is not a published stable release', async () => {
+    const { outDir, download } = setup({
+      'v9.9.9': zipOf({ [scene('hero')]: 'x' }),
+    });
+    const out = await prepare({
+      releases: [release('v0.7.0')],
+      shots: shotsOf('v9.9.9'),
+      download,
+      outDir,
+    });
+    expect(out.shotsFrom).toBeNull();
   });
 
   it('writes no release.json for an empty list', async () => {
@@ -162,11 +175,7 @@ describe('prepare', () => {
 
   it('chooses the highest version, not the newest created', async () => {
     const { outDir, download } = setup({});
-    const releases = [
-      release('v0.7.1', false),
-      release('v0.8.0', false),
-      release('v0.7.9', false),
-    ];
+    const releases = [release('v0.7.1'), release('v0.8.0'), release('v0.7.9')];
     const out = await prepare({ releases, download, outDir });
     expect(out.release.tag_name).toBe('v0.8.0');
   });
@@ -184,12 +193,13 @@ describe('prepare', () => {
       'v0.7.0': zipOf({ [scene('hero')]: 'x' }),
       'v0.6.0': zipOf({ [scene('hero')]: 'y' }),
     });
-    const releases = [
-      release('v0.6.0', true),
-      release('v0.8.0', false),
-      release('v0.7.0', true),
-    ];
-    const out = await prepare({ releases, download, outDir });
+    const releases = [release('v0.6.0'), release('v0.8.0'), release('v0.7.0')];
+    const out = await prepare({
+      releases,
+      shots: shotsOf('v0.6.0', 'v0.7.0'),
+      download,
+      outDir,
+    });
     expect(out.release.tag_name).toBe('v0.8.0');
     expect(out.shotsFrom).toBe('v0.7.0');
   });

@@ -54,7 +54,9 @@ const byVersionDesc = (a, b) => {
   return [0, 1, 2].map((i) => (y[i] ?? -1) - (x[i] ?? -1)).find(Boolean) ?? 0;
 };
 
-export async function prepare({ releases, download, outDir }) {
+// `shots` maps a stable tag to the URL of its archive on the site-shots branch. A published
+// release is immutable, so the archive cannot be one of its assets.
+export async function prepare({ releases, shots = {}, download, outDir }) {
   const sorted = releases
     .filter((r) => semver(r.tag_name).length)
     .sort(byVersionDesc);
@@ -68,16 +70,13 @@ export async function prepare({ releases, download, outDir }) {
     `${JSON.stringify(release, null, 2)}\n`,
   );
 
-  const source = sorted.find((r) => r.assets?.some((a) => a.name === ASSET));
+  const source = sorted.find((r) => shots[r.tag_name]);
   if (!source) return { release, shotsFrom: null, missing: scenes };
   const none = { release, shotsFrom: null, missing: scenes };
   const tmp = mkdtempSync(join(tmpdir(), 'site-shots-'));
   try {
-    const url = source.assets.find(
-      (a) => a.name === ASSET,
-    ).browser_download_url;
     const zip = join(tmp, ASSET);
-    writeFileSync(zip, await download(url));
+    writeFileSync(zip, await download(shots[source.tag_name]));
     return {
       release,
       shotsFrom: source.tag_name,
@@ -115,6 +114,22 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const releases = JSON.parse(stdout)
     .flat()
     .filter((r) => !r.draft && !r.prerelease);
+  // A missing branch or a failed listing builds with placeholders, like a failed download.
+  const shots = await run('gh', [
+    'api',
+    'repos/{owner}/{repo}/contents?ref=site-shots',
+  ]).then(
+    ({ stdout }) =>
+      Object.fromEntries(
+        JSON.parse(stdout)
+          .filter((f) => /^v\d+\.\d+\.\d+\.zip$/.test(f.name))
+          .map((f) => [f.name.slice(0, -4), f.download_url]),
+      ),
+    (error) => {
+      console.warn(`::warning::Screenshots skipped: ${error.message}`);
+      return {};
+    },
+  );
   const outDir = join(import.meta.dirname, '../../apps/site/.generated');
   const download = async (url) => {
     const res = await fetch(url, { signal: AbortSignal.timeout(60_000) });
@@ -123,6 +138,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   };
   const { release, shotsFrom, missing } = await prepare({
     releases,
+    shots,
     download,
     outDir,
   });

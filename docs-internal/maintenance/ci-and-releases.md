@@ -28,7 +28,7 @@ public developer guide.
 | [`e2e-synapse-nightly.yml`](../../.github/workflows/e2e-synapse-nightly.yml) | Daily at 02:47 UTC or a manual dispatch                                                                 | Browser, Electron, protocol, MAS and call suites against Synapse                                                                                                |
 | [`_renderer.yml`](../../.github/workflows/_renderer.yml)                     | Called by another workflow                                                                              | The verified production renderer artifact                                                                                                                       |
 | [`_nightly-alert.yml`](../../.github/workflows/_nightly-alert.yml)           | Called by a scheduled E2E workflow's `notify` job                                                       | Opens, updates and closes the nightly failure issue                                                                                                             |
-| [`site-shots.yml`](../../.github/workflows/site-shots.yml)                   | A manual dispatch from `main` with a stable `tag` input; `docs-pages.yml` sends one per stable release  | The landing-page screenshots, attached to the release as `site-screenshots.zip` (see [Landing-page screenshots](#landing-page-screenshots))                     |
+| [`site-shots.yml`](../../.github/workflows/site-shots.yml)                   | A manual dispatch from `main` with a stable `tag` input; `docs-pages.yml` sends one per stable release  | The landing-page screenshots, committed to the `site-shots` branch as `<tag>.zip` (see [Landing-page screenshots](#landing-page-screenshots))                   |
 
 The branch workflow accepts pushes to `main` and `release/**`; pull requests,
 Renovate updates included, are its usual review path. A newer run for
@@ -1023,9 +1023,11 @@ Watch these on the first run:
 ## Landing-page screenshots
 
 [`site-shots.yml`](../../.github/workflows/site-shots.yml) captures the landing page's 16
-scenes from a published stable release and attaches them to that release as
-`site-screenshots.zip`: the PNGs and `manifest.json` at the archive root, with
-`appVersion` set to the tag's version. The capture is `trinity-site-shots`. It seeds a
+scenes from a published stable release and commits them to the `site-shots` branch as
+`<tag>.zip`: the PNGs and `manifest.json` at the archive root, with `appVersion` set to
+the tag's version. The archive is not a release asset because a published release is
+immutable: GitHub refuses the upload. The branch holds only these archives, has no
+history in common with `main`, and is created by the first capture. The capture is `trinity-site-shots`. It seeds a
 disposable homeserver with synthetic accounts and rooms and shoots each scene on desktop
 and phone, in dark and light.
 
@@ -1039,11 +1041,11 @@ and runs `trinity-site-shots:capture-prebuilt`.
 
 It refuses a tag that is not `vX.Y.Z`, a draft and a prerelease. Only the `upload` job
 holds `contents: write`, and it runs no checked-out code. A failed capture uploads its
-Playwright traces and leaves the release's earlier archive in place. Running it again
-replaces the archive (`--clobber`). After a successful upload the `upload` job dispatches
+Playwright traces and leaves the tag's earlier archive in place. Running it again
+commits a new archive over the old one. After a successful push the `upload` job dispatches
 `docs-pages.yml` again (hence `actions: write`), because the deploy started with the release
-ran before the scenes existed; `site:prepare` then takes the shots from the newest release
-that has the archive.
+ran before the scenes existed; `site:prepare` then takes the shots from the newest stable
+release that has an archive on the branch.
 
 To capture a release by hand, for example a `v0.7.x` release published before this
 workflow existed:
