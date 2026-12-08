@@ -304,9 +304,6 @@ importers:
       '@jsverse/transloco':
         specifier: 8.4.0
         version: 8.4.0(@angular/core@22.3.2(@angular/compiler@22.3.2)(rxjs@7.8.2))(rxjs@7.8.2)(typescript@6.0.3)
-      '@jsverse/transloco-messageformat':
-        specifier: 8.4.0
-        version: 8.4.0(@angular/core@22.3.2(@angular/compiler@22.3.2)(rxjs@7.8.2))(@jsverse/transloco@8.4.0(@angular/core@22.3.2(@angular/compiler@22.3.2)(rxjs@7.8.2))(rxjs@7.8.2)(typescript@6.0.3))(@jsverse/utils@1.0.0-beta.5)(rxjs@7.8.2)
       '@lezer/common':
         specifier: ^1.5.2
         version: 1.5.7
@@ -352,6 +349,9 @@ importers:
       highlight.js:
         specifier: ^11.12.0
         version: 11.12.0
+      intl-messageformat:
+        specifier: 12.2.1
+        version: 12.2.1
       katex:
         specifier: 0.19.1
         version: 0.19.1
@@ -2375,6 +2375,15 @@ packages:
   '@expressive-code/plugin-text-markers@0.44.3':
     resolution: {integrity: sha512-4Ae2xRSDV5kdWPsi40xWbOtoihbzM0zLVjQKkDAnD5KzFXl+6/kd+VhuWOlTRVaJ5cqGk++vCbAaf0MR1XbZlw==}
 
+  '@formatjs/fast-memoize@3.1.8':
+    resolution: {integrity: sha512-Y9YFFfeBDkAWmLWD3LVNHbHlyELsP2lYRNoY6+QhtPh1/ujCiX5QYBzAqe0cWdkCxKVezHLt0qjWz1veEUV7UA==}
+
+  '@formatjs/icu-messageformat-parser@3.5.23':
+    resolution: {integrity: sha512-iB1fYfhtSGd8uH9A8b1m01Ujcv6QtQnJasefP3jPApmz72L/zNipzf3BdoinTMd1xuviVChjUJWL60iTwjUQ+w==}
+
+  '@formatjs/icu-skeleton-parser@2.1.13':
+    resolution: {integrity: sha512-IdAJ9NrHn7AF0zqncD9UpxQozTYyJtbwwrZnJMEKVxTcOOXtVkUb2XYTpNOGTAv58NCsk0rjRB9G+i2SvBmGAQ==}
+
   '@harperfast/extended-iterable@1.0.5':
     resolution: {integrity: sha512-4ScXlphaKEa49RpHmqwATq9QI9aUTdWVYDlJkzxhsD7ShJP+pHCYLznMO9n/wREY8jPjRZ59wLJY6HM5yB5Gkw==}
 
@@ -2817,14 +2826,6 @@ packages:
     engines: {node: '>=20.19.0'}
     hasBin: true
 
-  '@jsverse/transloco-messageformat@8.4.0':
-    resolution: {integrity: sha512-1ZIpGUnppDyZwpURqbH9ppURe1P5sLG7hXLZtUxrO6SJdhSboBFllzKnYdRUU7RYR5atw8w6uCEIquXrWgAJ8A==}
-    peerDependencies:
-      '@angular/core': '>=16.0.0'
-      '@jsverse/transloco': '>=8.0.0'
-      '@jsverse/utils': 1.0.0-beta.5
-      rxjs: '>=6.0.0'
-
   '@jsverse/transloco-utils@8.4.0':
     resolution: {integrity: sha512-0gJIpjX15a1UmBmwxHI3fXDu0VElU4FaunbYv6O13DOkhdSY8eV6Whdljokv5dJqXSLKdMxI624upkN13enKJg==}
     engines: {node: '>=18'}
@@ -2910,21 +2911,6 @@ packages:
 
   '@mdx-js/mdx@3.1.1':
     resolution: {integrity: sha512-f6ZO2ifpwAQIpzGWaBQT2TXxPv6z3RBzQKpVftEWN78Vl/YweF1uwussDx8ECAXVtr3Rs89fKyG9YlzUs9DyGQ==}
-
-  '@messageformat/core@3.4.1':
-    resolution: {integrity: sha512-98uXHLDjPe2WZ8Xr05MhFQGfpMRbUcJDEYgjLV5ZBTgnntIkKS0VKGE+g8ug/hbgggyPEAeZBRJryIsBUp1vvw==}
-
-  '@messageformat/date-skeleton@2.0.0-0':
-    resolution: {integrity: sha512-gkCatAK4MYlhjKYWxkfRM6Ql0M1VmA1DK6A9rszUBprZpQox/XqX987AI2w7YoEz0p5DgkPOpI6PK1mW08yNqQ==}
-
-  '@messageformat/number-skeleton@2.0.0-0':
-    resolution: {integrity: sha512-bDrIrVSKwn0sNrbU+N6tjwljV+Zl9pRCR/D9Xim6Q7lLzZ20nFYtuuKOZ3QKisN+vPxa9sTqu3ufJ+uwKNpHbQ==}
-
-  '@messageformat/parser@5.2.0':
-    resolution: {integrity: sha512-sc3hNZ0JtC32GhL5nUgPbh2ilcwji4G+Vmj/vhMd8hZaH//NDOvkfwKK1mFnRWG5h2DpksN8xr/HB5/+vMg3iw==}
-
-  '@messageformat/runtime@3.0.3':
-    resolution: {integrity: sha512-FE0hP0m15+9p/ia5HWQ/JsUSNLcxZkl1jl1HlRrWCiMAsgiulg7AuOFLaBR6dpPqtPWWuApY7VLo3rIAcrgrkA==}
 
   '@modelcontextprotocol/core@2.4.0':
     resolution: {integrity: sha512-z8QBKqdfXLPzkLQuG4xp8hrVEMm1PZ1IgxMN2sMbJiFiAKOWXnAzogXn2W4aqIBlP1ea6U5yiqVquvUNM1Cj6Q==}
@@ -7338,6 +7324,9 @@ packages:
       '@types/node':
         optional: true
 
+  intl-messageformat@12.2.1:
+    resolution: {integrity: sha512-GvlBHj5Blu0ro39QT/QEbX3I23GAYvDh9/B+l33NnXjmYe/UoqFgZjNZoqPa6QdWwAliP/i27y5JeKjFkqlbRA==}
+
   ipaddr.js@1.9.1:
     resolution: {integrity: sha512-0KI/607xoxSToH7GjN1FfSbLoU0+btTicjsQSWQlh/hZykN8KpmMf7uYwPW3R+akZ6R/w18ZlXSHBYXiYUPO3g==}
     engines: {node: '>= 0.10'}
@@ -7813,9 +7802,6 @@ packages:
     resolution: {integrity: sha512-IfpFq6UM39dUNiphpA6uDezNx/AvWyhwfICWPR3t1VspkgkMZrL+Rk1RbN1bx+aeNYwOrqGJgEgV3yotk+ZUVw==}
     engines: {node: '>=18'}
 
-  make-plural@7.5.0:
-    resolution: {integrity: sha512-0booA+aVYyVFoR67JBHdfVk0U08HmrBH2FrtmBqBa+NldlqXv/G2Z9VQuQq6Wgp2jDWdybEWGfBkk1cq5264WA==}
-
   markdown-extensions@2.0.0:
     resolution: {integrity: sha512-o5vL7aDWatOTX8LzaS1WMoaoxIiLRQJuIKKe2wAw6IeULDHaqbiqiggmx+pKvZDb1Sj+pE46Sn1T7lCqfFtg1Q==}
     engines: {node: '>=16'}
@@ -8111,9 +8097,6 @@ packages:
   modern-tar@0.8.6:
     resolution: {integrity: sha512-LYSks0tNVqbtez/9OB0YFP6qLRSqkdAxJWOQpVaR67lNTbj2zNLyYpowkRMia5lXLCZKzxwoxkxH2MbbBR2aEg==}
     engines: {node: '>=18.0.0'}
-
-  moo@0.5.3:
-    resolution: {integrity: sha512-m2fmM2dDm7GZQsY7KK2cme8agi+AAljILjQnof7p1ZMDe6dQ4bdnSMx0cPppudoeNv5hEFQirN6u+O4fDE0IWA==}
 
   morgan@1.12.1:
     resolution: {integrity: sha512-tljKC0ex20AjO58Ob/eZ53JloycbVswbVNCHx6V6VLGzqt/w8dIynVGL0G8qVjNKwiA7sYSogCrN6QtJ82IV+g==}
@@ -9081,9 +9064,6 @@ packages:
 
   safe-buffer@5.2.1:
     resolution: {integrity: sha512-rp3So07KcdmmKbGvgaNxQSJr7bGVSVk5S9Eq1F+ppbRo70+YeaDxkw5Dd8NPN+GD6bjnYm2VuPuCXmpuYvmCXQ==}
-
-  safe-identifier@0.4.2:
-    resolution: {integrity: sha512-6pNbSMW6OhAi9j+N8V+U715yBQsaWJ7eyEUaOrawX+isg5ZxhUlV1NipNtgaKHmFGiABwt+ZF04Ii+3Xjkg+8w==}
 
   safe-regex2@5.1.2:
     resolution: {integrity: sha512-tAtCGFPPP02VroDVzp4daGi6bC7jWG+41D47GKf18FeH/ubvKQHT9VmhAkvtjNOmJwqtApzWeUpEhkyEYULvmw==}
@@ -12865,6 +12845,14 @@ snapshots:
     dependencies:
       '@expressive-code/core': 0.44.3
 
+  '@formatjs/fast-memoize@3.1.8': {}
+
+  '@formatjs/icu-messageformat-parser@3.5.23':
+    dependencies:
+      '@formatjs/icu-skeleton-parser': 2.1.13
+
+  '@formatjs/icu-skeleton-parser@2.1.13': {}
+
   '@harperfast/extended-iterable@1.0.5':
     optional: true
 
@@ -13291,15 +13279,6 @@ snapshots:
       - supports-color
       - typescript
 
-  '@jsverse/transloco-messageformat@8.4.0(@angular/core@22.3.2(@angular/compiler@22.3.2)(rxjs@7.8.2))(@jsverse/transloco@8.4.0(@angular/core@22.3.2(@angular/compiler@22.3.2)(rxjs@7.8.2))(rxjs@7.8.2)(typescript@6.0.3))(@jsverse/utils@1.0.0-beta.5)(rxjs@7.8.2)':
-    dependencies:
-      '@angular/core': 22.3.2(@angular/compiler@22.3.2)(rxjs@7.8.2)
-      '@jsverse/transloco': 8.4.0(@angular/core@22.3.2(@angular/compiler@22.3.2)(rxjs@7.8.2))(rxjs@7.8.2)(typescript@6.0.3)
-      '@jsverse/utils': 1.0.0-beta.5
-      '@messageformat/core': 3.4.1
-      rxjs: 7.8.2
-      tslib: 2.9.1
-
   '@jsverse/transloco-utils@8.4.0(typescript@6.0.3)':
     dependencies:
       cosmiconfig: 8.3.6(typescript@6.0.3)
@@ -13405,27 +13384,6 @@ snapshots:
       vfile: 6.0.3
     transitivePeerDependencies:
       - supports-color
-
-  '@messageformat/core@3.4.1':
-    dependencies:
-      '@messageformat/date-skeleton': 2.0.0-0
-      '@messageformat/number-skeleton': 2.0.0-0
-      '@messageformat/parser': 5.2.0
-      '@messageformat/runtime': 3.0.3
-      make-plural: 7.5.0
-      safe-identifier: 0.4.2
-
-  '@messageformat/date-skeleton@2.0.0-0': {}
-
-  '@messageformat/number-skeleton@2.0.0-0': {}
-
-  '@messageformat/parser@5.2.0':
-    dependencies:
-      moo: 0.5.3
-
-  '@messageformat/runtime@3.0.3':
-    dependencies:
-      make-plural: 7.5.0
 
   '@modelcontextprotocol/core@2.4.0':
     dependencies:
@@ -17846,6 +17804,11 @@ snapshots:
     optionalDependencies:
       '@types/node': 26.6.11
 
+  intl-messageformat@12.2.1:
+    dependencies:
+      '@formatjs/fast-memoize': 3.1.8
+      '@formatjs/icu-messageformat-parser': 3.5.23
+
   ipaddr.js@1.9.1: {}
 
   iron-webcrypto@1.2.1: {}
@@ -18301,8 +18264,6 @@ snapshots:
 
   make-dir@5.1.0:
     optional: true
-
-  make-plural@7.5.0: {}
 
   markdown-extensions@2.0.0: {}
 
@@ -18899,8 +18860,6 @@ snapshots:
       workerpool: 10.0.3
 
   modern-tar@0.8.6: {}
-
-  moo@0.5.3: {}
 
   morgan@1.12.1(supports-color@8.1.1):
     dependencies:
@@ -20289,8 +20248,6 @@ snapshots:
   safe-buffer@5.1.2: {}
 
   safe-buffer@5.2.1: {}
-
-  safe-identifier@0.4.2: {}
 
   safe-regex2@5.1.2:
     dependencies:

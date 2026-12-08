@@ -12,6 +12,7 @@ import { SUPPORTED_LANGUAGES } from './supported-languages';
 const languages = [
   { tag: 'en', endonym: 'English' },
   { tag: 'de', endonym: 'Deutsch' },
+  { tag: 'pl', endonym: 'Polski' },
 ];
 
 const english = {
@@ -47,6 +48,59 @@ describe('provideTrinityI18n', () => {
     });
 
     expect(TestBed.inject(SUPPORTED_LANGUAGES)).toBe(languages);
+  });
+
+  it('formats plurals without evaluating code, as the CSP forbids it', () => {
+    const transloco = activateGerman({
+      probe: { items: '{count, plural, one {# Ding} other {# Dinge}}' },
+    });
+    const { Function: realFunction, eval: realEval } = globalThis;
+    // A function expression, not an arrow, so `new Function(...)` reaches the throw.
+    const forbidden = function (): never {
+      throw new EvalError('unsafe-eval is not allowed');
+    };
+    globalThis.Function = forbidden as unknown as FunctionConstructor;
+    globalThis.eval = forbidden;
+    try {
+      expect(transloco.translate('probe.items', { count: 1 })).toBe('1 Ding');
+      expect(transloco.translate('probe.items', { count: 3 })).toBe('3 Dinge');
+    } finally {
+      globalThis.Function = realFunction;
+      globalThis.eval = realEval;
+    }
+  });
+
+  it('keeps apostrophes in a message without ICU syntax', () => {
+    const transloco = activateGerman(
+      {},
+      { probe: { failed: "Couldn't load that language." } },
+    );
+
+    expect(transloco.translate('probe.failed')).toBe(
+      "Couldn't load that language.",
+    );
+  });
+
+  it("keeps apostrophes beside an ICU argument and unescapes ''", () => {
+    const transloco = activateGerman({
+      probe: { quoted: "{name}'s room isn''t '{'open'}'" },
+    });
+
+    expect(transloco.translate('probe.quoted', { name: 'Ana' })).toBe(
+      "Ana's room isn't {open}",
+    );
+  });
+
+  it('uses the plural rules of the active language for the same message', () => {
+    const message = '{count, plural, one {one} few {few} other {other}}';
+    const transloco = activateGerman({ probe: { kind: message } });
+    transloco.setTranslation({ probe: { kind: message } }, 'pl');
+
+    expect(transloco.translate('probe.kind', { count: 3 })).toBe('other');
+    transloco.setActiveLang('pl');
+    expect(transloco.translate('probe.kind', { count: 3 })).toBe('few');
+    transloco.setActiveLang('de');
+    expect(transloco.translate('probe.kind', { count: 3 })).toBe('other');
   });
 
   it('falls back to English when the active language lacks a key', () => {
