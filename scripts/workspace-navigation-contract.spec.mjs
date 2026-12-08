@@ -67,7 +67,10 @@ describe('Workspace semantic navigation boundary', () => {
   it('keeps Router access behind the internal Workspace location adapter', () => {
     const applicationSources = globSync(`${applicationRoot}/**/*.ts`, {
       cwd: workspaceRoot,
-    }).filter((file) => !file.endsWith('.spec.ts'));
+    }).filter(
+      (file) =>
+        !file.endsWith('.spec.ts') && !file.endsWith('.spec-harness.ts'),
+    );
     const routerOwners = applicationSources.filter((file) =>
       source(file).includes("from '@angular/router'"),
     );
