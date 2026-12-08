@@ -1,38 +1,69 @@
 import {
   CLEAR_DATA_CONFIRMATION_WORD,
   classifyClearDataIntent,
-  clearDataMessage,
   type ClearDataIntent,
   type InstallationResetOutcome,
 } from '@trinity/data-access/accounts';
+import type { TranslocoService } from '@jsverse/transloco';
 import type { TrnAlertService } from '@trinity/components/overlay';
 import { map, type Observable } from 'rxjs';
+import type { AuthMessage } from '../auth-message';
 
-export {
-  CLEAR_DATA_CONFIRMATION_WORD,
-  CLEAR_DATA_CONSEQUENCES,
-  CLEAR_DATA_MISTYPED_MESSAGE,
-  clearDataMessage,
-  signedInWarning,
-} from '@trinity/data-access/accounts';
+export { CLEAR_DATA_CONFIRMATION_WORD } from '@trinity/data-access/accounts';
 
 /** Logged with value-free scope identifiers when cleanup settles with residue. */
 export const CLEAR_DATA_RESIDUE_WARNING =
   'Trinity: some local data could not be cleared:';
 
+// The word stays untranslated: the gate compares what is typed against it.
+const word = { word: CLEAR_DATA_CONFIRMATION_WORD };
+
+/** Describe signed-in Accounts without claiming remote sessions will be removed. */
+export function signedInWarning(
+  transloco: TranslocoService,
+  userIds: readonly string[] | null,
+): string {
+  if (userIds === null) {
+    return transloco.translate('auth.erase.signedInUnknown');
+  }
+  if (userIds.length === 0) return '';
+  return transloco.translate('auth.erase.signedIn', {
+    count: userIds.length,
+    userIds: userIds.join(', '),
+  });
+}
+
+/** The complete installation-reset confirmation body, from permanent loss to what survives. */
+export function clearDataMessage(
+  transloco: TranslocoService,
+  userIds: readonly string[] | null,
+): string {
+  const warning = signedInWarning(transloco, userIds);
+  return [
+    ...(warning ? [warning] : []),
+    transloco.translate('auth.erase.consequences'),
+    transloco.translate('auth.erase.typeToConfirm', word),
+  ].join('\n\n');
+}
+
+export function clearDataMistypedMessage(): AuthMessage {
+  return { key: 'auth.erase.mistyped', params: word };
+}
+
 /** Ask for typed confirmation immediately before the reset command is dispatched. */
 export function confirmClearDataIntent(
   alert: TrnAlertService,
+  transloco: TranslocoService,
   signedInUserIds: readonly string[] | null,
 ): Observable<ClearDataIntent> {
   return alert
     .prompt$({
-      header: 'Erase all Trinity data',
-      message: clearDataMessage(signedInUserIds),
+      header: transloco.translate('auth.erase.header'),
+      message: clearDataMessage(transloco, signedInUserIds),
       placeholder: CLEAR_DATA_CONFIRMATION_WORD,
-      inputLabel: `Type ${CLEAR_DATA_CONFIRMATION_WORD} to confirm`,
-      confirmText: 'Erase everything',
-      cancelText: 'Cancel',
+      inputLabel: transloco.translate('auth.erase.inputLabel', word),
+      confirmText: transloco.translate('auth.erase.confirm'),
+      cancelText: transloco.translate('auth.erase.cancel'),
       variant: 'danger',
     })
     .pipe(map(classifyClearDataIntent));
@@ -45,19 +76,21 @@ export function confirmClearDataIntent(
  */
 export function installationResetFailureMessage(
   outcome: InstallationResetOutcome,
-): string | null {
+): AuthMessage | null {
   switch (outcome.kind) {
     case 'ready':
       return null;
     case 'transition-in-progress':
-      return 'Another account change is still in progress. Try again.';
+      return { key: 'auth.erase.transitionInProgress' };
     case 'uncertain-cleanup':
-      return 'Cleanup is still running. Closing this page does not cancel it; try again to check the same attempt.';
+      return { key: 'auth.erase.uncertainCleanup' };
     case 'partial-cleanup':
-      return outcome.issues.some(
-        ({ recovery }) => recovery === 'restart-application',
-      )
-        ? 'Some cleanup could not be completed. Restart Trinity before trying again.'
-        : 'Some cleanup could not be completed. Try again to retry only the remaining safe work.';
+      return {
+        key: outcome.issues.some(
+          ({ recovery }) => recovery === 'restart-application',
+        )
+          ? 'auth.erase.restartNeeded'
+          : 'auth.erase.retryRemaining',
+      };
   }
 }

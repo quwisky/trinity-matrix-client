@@ -12,6 +12,7 @@ import {
   type SsoStateStash,
 } from '@trinity/data-access/auth';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { MockProvider } from 'ng-mocks';
 import { from, of, throwError } from 'rxjs';
 import { describe, expect, it, type Mock, vi } from 'vitest';
@@ -94,6 +95,7 @@ async function renderPage(opts: {
 
   const { fixture } = await render(SsoCallbackPage, {
     providers: [
+      provideI18nTesting(['common', 'auth']),
       MockProvider(AuthService, opts.auth),
       MockProvider(MatrixClientService, {
         activeUserId: signal(opts.activeUserId ?? null).asReadonly(),

@@ -43,12 +43,6 @@
     text-align: center;
   }
 
-  .qr-sign-in__user-code {
-    color: var(--trinity-text-bright);
-    font-variant-numeric: tabular-nums;
-    overflow-wrap: anywhere;
-  }
-
   .qr-sign-in__busy {
     @include auth.busy;
 

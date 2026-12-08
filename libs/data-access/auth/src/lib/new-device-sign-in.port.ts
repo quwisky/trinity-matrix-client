@@ -27,7 +27,7 @@ export const NEW_DEVICE_SIGN_IN = new InjectionToken<NewDeviceSignInPort>(
 
 /** A sign-in stopped so a stored account keeps its device and room keys. */
 export class NewDeviceSignInCancelledError extends Error {
-  constructor(userId: string) {
+  constructor(readonly userId: string) {
     super(`Sign-in cancelled. ${userId} stays on this device with its keys.`);
     this.name = 'NewDeviceSignInCancelledError';
   }

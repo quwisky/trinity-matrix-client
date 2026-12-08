@@ -15,10 +15,17 @@ import {
 } from '@angular/core';
 import { FormField, disabled, form } from '@angular/forms/signals';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import {
+  provideTranslocoScope,
+  TranslocoDirective,
+  TranslocoService,
+} from '@jsverse/transloco';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
+  EMPTY,
   Observable,
   catchError,
+  defer,
   finalize,
   forkJoin,
   map,
@@ -36,14 +43,10 @@ import {
 import { TrnCardImports } from '@trinity/components/navigation-layout';
 import { TrnSpinnerComponent } from '@trinity/components/generic-content';
 import {
-  ReauthAccountMismatchError,
-  UnacceptableAccountError,
   AuthService,
   AUTHENTICATION_HOMESERVER_DISCOVERY,
-  NewDeviceSignInCancelledError,
   OidcStateStore,
   QrSignInAvailability,
-  UnprotectedStorageDeclinedError,
   RegistrationService,
   SignInRedirectService,
   isPartOfServer,
@@ -55,7 +58,6 @@ import {
 import {
   ACCOUNT_LIFECYCLE_PORT,
   AccountRuntimeService,
-  MENTION_HISTORY_LOSS,
 } from '@trinity/data-access/accounts';
 import {
   ACCOUNT_DELETION_LAUNCHER,
@@ -73,46 +75,41 @@ import {
   describeMatrixRequestFailure,
   type OidcSessionBinding,
 } from '@trinity/util/matrix';
-import { isImeKeydown, runWithBusy } from '@trinity/util/ui';
+import { isImeKeydown } from '@trinity/util/ui';
 import {
-  CLEAR_DATA_MISTYPED_MESSAGE,
   CLEAR_DATA_RESIDUE_WARNING,
+  clearDataMistypedMessage,
   confirmClearDataIntent,
   installationResetFailureMessage,
 } from './clear-all-data';
 import { AuthCardComponent } from '../auth-card/auth-card.component';
 import {
   accountEstablishmentError,
+  knownSignInError,
   signInDestination,
 } from '../account-establishment-outcome';
+import { authMessageText, type AuthMessage } from '../auth-message';
 import { LanguagePickerComponent } from './language-picker/language-picker.component';
 import { QrSignInPanelComponent } from './qr-sign-in-panel/qr-sign-in-panel.component';
 
-const ACCOUNT_NOT_STORED = 'That account is no longer stored.';
-const DISCOVERY_FALLBACK =
-  "We couldn't find a homeserver at that address. Check it and try again.";
-const SIGN_IN_FALLBACK = "We couldn't sign you in. Try again.";
-const REMOVAL_FAILED = 'Unable to remove this account right now.';
-const REMOVAL_STILL_RUNNING =
-  'Removal is still running. If this page doesn’t change, restart Trinity.';
+const DISCOVERY_FALLBACK = 'auth.login.error.discoveryFailed';
+const SIGN_IN_FALLBACK = 'auth.login.error.signInFailed';
+
+class AccountNotStoredError extends Error {}
 
 /**
  * Plain-language text for a failed discovery or sign-in request. A 401/403 from the
  * login endpoint means refused credentials, not "no permission", so it is mapped here.
  * Anything unrecognised gets the fallback: raw SDK messages carry status lines and URLs.
  */
-function describeSignInError(error: unknown, fallback: string): string {
-  if (
-    error instanceof ReauthAccountMismatchError ||
-    error instanceof UnacceptableAccountError ||
-    error instanceof NewDeviceSignInCancelledError ||
-    error instanceof UnprotectedStorageDeclinedError ||
-    (error instanceof Error && error.message === ACCOUNT_NOT_STORED)
-  ) {
-    return error.message;
+function describeSignInError(error: unknown, fallbackKey: string): AuthMessage {
+  const known = knownSignInError(error);
+  if (known) return known;
+  if (error instanceof AccountNotStoredError) {
+    return { key: 'auth.login.error.accountNotStored' };
   }
   if (error instanceof MatrixError && error.errcode === 'M_USER_DEACTIVATED') {
-    return 'This account has been deleted.';
+    return { key: 'auth.login.error.accountDeleted' };
   }
   if (
     error instanceof HTTPError &&
@@ -120,9 +117,13 @@ function describeSignInError(error: unknown, fallback: string): string {
       error.httpStatus === 403 ||
       (error instanceof MatrixError && error.errcode === 'M_FORBIDDEN'))
   ) {
-    return 'Incorrect username or password.';
+    return { key: 'auth.login.error.incorrectCredentials' };
   }
-  return describeMatrixRequestFailure(error, fallback).message;
+  const failure = describeMatrixRequestFailure(error);
+  // shortcut: the shared request-failure wording stays English until util-matrix is converted.
+  return failure.kind === 'http' || failure.kind === 'unexpected'
+    ? { key: fallbackKey }
+    : { text: failure.message };
 }
 
 /** A URL's host as shown to the user, or the value itself when it is not a URL. */
@@ -139,7 +140,9 @@ function hostOf(url: string): string {
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: 'login.page.html',
   styleUrl: 'login.page.scss',
+  providers: [provideTranslocoScope('auth')],
   imports: [
+    TranslocoDirective,
     AuthCardComponent,
     FormField,
     LanguagePickerComponent,
@@ -164,6 +167,7 @@ export class LoginPage {
   private readonly qrAvailability = inject(QrSignInAvailability);
   private readonly storage = inject(SessionStorageService);
   private readonly alert = inject(TrnAlertService);
+  private readonly transloco = inject(TranslocoService);
   private readonly accounts = inject(AccountRuntimeService);
   private readonly restart = inject(AppRestartService);
   private readonly accountRemoval = inject(ACCOUNT_REMOVAL_LAUNCHER);
@@ -239,7 +243,6 @@ export class LoginPage {
       this.reauthHasMentionHistory() &&
       (this.reauthAsNewDevice() || this.reauthMovesDevice()),
   );
-  protected readonly mentionHistoryLoss = MENTION_HISTORY_LOSS;
 
   /**
    * Accounts stored on this device, for the erase confirmation to name: `/login?add` is
@@ -283,7 +286,7 @@ export class LoginPage {
                 this.credentials.update((c) => ({ ...c, username: '' }));
                 void this.router.navigateByUrl('/login', { replaceUrl: true });
               }
-              return throwError(() => new Error(ACCOUNT_NOT_STORED));
+              return throwError(() => new AccountNotStoredError());
             }
             this.baseUrl.set(record.baseUrl);
             this.reauthBinding = record.oidc ?? null;
@@ -315,7 +318,7 @@ export class LoginPage {
             );
           }),
         ),
-        this.error,
+        this.errorMessage,
         DISCOVERY_FALLBACK,
       ).subscribe(({ flows, oidc, registration }) =>
         this.applyFlows(flows, oidc, registration),
@@ -360,9 +363,7 @@ export class LoginPage {
   readonly ssoSupported = signal(false);
   /** The homeserver offers legacy SSO, but this app can't (Android). */
   readonly ssoUnavailable = signal(false);
-  readonly ssoUnavailableNotice = isNativeAndroid()
-    ? "This server's single sign-on isn't supported in the Android app yet. Sign in on the web or desktop app."
-    : "This server's single sign-on isn't available in this app. Sign in on the web or desktop app.";
+  protected readonly nativeAndroid = isNativeAndroid();
   readonly passwordSupported = signal(false);
   readonly registrationAvailability =
     signal<RegistrationAvailability>('unknown');
@@ -395,12 +396,15 @@ export class LoginPage {
   } | null>(null);
 
   readonly busy = signal(false);
+  private readonly errorMessage = signal<AuthMessage | null>(null);
+  private readonly homeserverErrorMessage = signal<AuthMessage | null>(null);
+  private readonly credentialsErrorMessage = signal<AuthMessage | null>(null);
   /** Page-level failures with no field to attach to (erase, re-auth loading). */
-  readonly error = signal<string | null>(null);
+  readonly error = authMessageText(this.errorMessage);
   /** Why discovery failed, shown beside the homeserver field. */
-  readonly homeserverError = signal<string | null>(null);
+  readonly homeserverError = authMessageText(this.homeserverErrorMessage);
   /** Why sign-in failed, shown beside the password field. */
-  readonly credentialsError = signal<string | null>(null);
+  readonly credentialsError = authMessageText(this.credentialsErrorMessage);
   /**
    * The factory reset in flight, separate from {@link busy} on purpose: the escape hatch
    * must stay reachable while `busy` is stuck (unreachable homeserver; set from first
@@ -449,7 +453,7 @@ export class LoginPage {
             ),
           ),
         ),
-      this.homeserverError,
+      this.homeserverErrorMessage,
       DISCOVERY_FALLBACK,
     ).subscribe(({ domain, baseUrl, flows, oidc, registration }) => {
       this.enteredServerName = domain;
@@ -514,9 +518,7 @@ export class LoginPage {
       !this.ssoSupported() &&
       !this.ssoUnavailable()
     ) {
-      this.error.set(
-        "This homeserver doesn't offer a sign-in method Trinity supports.",
-      );
+      this.errorMessage.set({ key: 'auth.login.error.noSupportedMethod' });
     }
   }
 
@@ -547,12 +549,12 @@ export class LoginPage {
         this.reauthUserId() ?? undefined,
         this.enteredServerName ?? undefined,
       ),
-      this.credentialsError,
+      this.credentialsErrorMessage,
       SIGN_IN_FALLBACK,
     ).subscribe((outcome) => {
       const error = accountEstablishmentError(outcome);
       if (error) {
-        this.credentialsError.set(error);
+        this.credentialsErrorMessage.set(error);
         // The checks kept the device, but its store proved unusable: retry as a new one.
         if (
           outcome.kind === 'failed' &&
@@ -619,7 +621,7 @@ export class LoginPage {
   removeReauthAccount(): void {
     const accountId = this.reauthUserId();
     if (!accountId) return;
-    this.error.set(null);
+    this.errorMessage.set(null);
     this.removing.set(true);
     // Still running: a second press would only find the account gone.
     let running = false;
@@ -632,9 +634,11 @@ export class LoginPage {
       .subscribe((outcome) => {
         running = outcome.kind === 'still-running';
         if (outcome.kind === 'failed') {
-          this.error.set(REMOVAL_FAILED);
+          this.errorMessage.set({ key: 'auth.login.error.removalFailed' });
         } else if (running) {
-          this.error.set(REMOVAL_STILL_RUNNING);
+          this.errorMessage.set({
+            key: 'auth.login.error.removalStillRunning',
+          });
         } else if (outcome.kind === 'removed') {
           if (this.accounts.hasActiveAccount()) {
             void this.router.navigateByUrl('/rooms', { replaceUrl: true });
@@ -656,7 +660,7 @@ export class LoginPage {
         this.reauthDeviceId ?? undefined,
         this.reauthUserId() ?? undefined,
       ),
-      this.error,
+      this.errorMessage,
       SIGN_IN_FALLBACK,
     ).subscribe();
   }
@@ -750,7 +754,7 @@ export class LoginPage {
         ...(this.reauthDeviceId ? { deviceId: this.reauthDeviceId } : {}),
         expectedUserId: this.reauthUserId(),
       }),
-      this.error,
+      this.errorMessage,
       SIGN_IN_FALLBACK,
     ).subscribe();
   }
@@ -768,14 +772,14 @@ export class LoginPage {
    * never run and the app would silently not restart after its data is gone.
    */
   clearAllData(): void {
-    confirmClearDataIntent(this.alert, this.storedUserIds())
+    confirmClearDataIntent(this.alert, this.transloco, this.storedUserIds())
       .pipe(take(1), takeUntilDestroyed(this.destroyRef))
       .subscribe((intent) => {
         if (intent === 'cancelled') {
           return;
         }
         if (intent === 'mistyped') {
-          this.error.set(CLEAR_DATA_MISTYPED_MESSAGE);
+          this.errorMessage.set(clearDataMistypedMessage());
           return;
         }
 
@@ -784,7 +788,7 @@ export class LoginPage {
   }
 
   private beginInstallationReset(): void {
-    this.error.set(null);
+    this.errorMessage.set(null);
     this.erasing.set(true);
     // Account Runtime owns the attempt: it continues if this observer detaches, and a
     // reopened surface joins it.
@@ -808,20 +812,30 @@ export class LoginPage {
           return;
         }
         this.erasing.set(false);
-        this.error.set(failure);
+        this.errorMessage.set(failure);
       });
   }
 
-  /** Wrap a one-shot action with shared busy/error handling. */
+  /**
+   * Run a one-shot action: set `busy`, clear `error`, capture a failure as its message (and
+   * swallow it), and reset `busy` when it settles.
+   */
   private withBusy<T>(
     source: Observable<T>,
-    error: WritableSignal<string | null>,
-    fallback: string,
+    error: WritableSignal<AuthMessage | null>,
+    fallbackKey: string,
   ): Observable<T> {
-    return runWithBusy(
-      source,
-      { busy: this.busy, error, destroyRef: this.destroyRef },
-      { formatError: (err) => describeSignInError(err, fallback) },
-    );
+    return defer(() => {
+      this.busy.set(true);
+      error.set(null);
+      return source.pipe(
+        takeUntilDestroyed(this.destroyRef),
+        catchError((err: unknown) => {
+          error.set(describeSignInError(err, fallbackKey));
+          return EMPTY;
+        }),
+        finalize(() => this.busy.set(false)),
+      );
+    });
   }
 }
