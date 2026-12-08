@@ -406,15 +406,14 @@ describe('MessageListComponent', () => {
     // A browser-like scroller: the skeleton adds height, and scrollTop is clamped.
     const scrollHeight = () => 30 * EST + (hasSkeleton() ? SKELETON_PX : 0);
     let top = scrollHeight() - clientHeight;
-    Object.defineProperties(scroll, {
-      clientHeight: { value: clientHeight, configurable: true },
-      scrollHeight: { get: scrollHeight, configurable: true },
+    setScrollGeometry(scroll, {
+      clientHeight,
+      scrollHeight,
       scrollTop: {
         get: () => Math.min(top, scrollHeight() - clientHeight),
         set: (v: number) => {
           top = Math.max(0, Math.min(v, scrollHeight() - clientHeight));
         },
-        configurable: true,
       },
     });
     scroll.dispatchEvent(new Event('scroll'));
@@ -451,10 +450,10 @@ describe('MessageListComponent', () => {
     const scroll = container.querySelector('.scroll') as HTMLElement;
     let st = 100;
     let anchorTop = 120;
-    Object.defineProperties(scroll, {
+    setScrollGeometry(scroll, {
       scrollTop: { get: () => st, set: (value: number) => (st = value) },
-      scrollHeight: { value: 3000 },
-      clientHeight: { value: 600 },
+      scrollHeight: 3000,
+      clientHeight: 600,
     });
     scroll.getBoundingClientRect = () => rect(0);
     const anchor = scroll.querySelector('[data-mid="$0"]') as HTMLElement;
@@ -494,10 +493,10 @@ describe('MessageListComponent', () => {
     const cmp = fixture.componentInstance;
     const scroll = container.querySelector('.scroll') as HTMLElement;
     let st = 0;
-    Object.defineProperties(scroll, {
+    setScrollGeometry(scroll, {
       scrollTop: { get: () => st, set: (value: number) => (st = value) },
-      scrollHeight: { value: 3000 },
-      clientHeight: { value: 600 },
+      scrollHeight: 3000,
+      clientHeight: 600,
     });
     scroll.getBoundingClientRect = () => rect(0);
     // Content offsets: the page above (`prepended`) pushes both rows down, and rows between
@@ -545,10 +544,10 @@ describe('MessageListComponent', () => {
     const scroll = container.querySelector('.scroll') as HTMLElement;
     let st = 100;
     let anchorTop = 120;
-    Object.defineProperties(scroll, {
+    setScrollGeometry(scroll, {
       scrollTop: { get: () => st, set: (value: number) => (st = value) },
-      scrollHeight: { value: 3000 },
-      clientHeight: { value: 600 },
+      scrollHeight: 3000,
+      clientHeight: 600,
     });
     scroll.getBoundingClientRect = () => rect(0);
     const anchor = scroll.querySelector('[data-mid="$0"]') as HTMLElement;
@@ -587,10 +586,10 @@ describe('MessageListComponent', () => {
     });
     const scroll = container.querySelector('.scroll') as HTMLElement;
     let st = 0;
-    Object.defineProperties(scroll, {
+    setScrollGeometry(scroll, {
       scrollTop: { get: () => st, set: (value: number) => (st = value) },
-      scrollHeight: { value: 3000 },
-      clientHeight: { value: 600 },
+      scrollHeight: 3000,
+      clientHeight: 600,
     });
     const frames: FrameRequestCallback[] = [];
     vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => {
@@ -619,10 +618,10 @@ describe('MessageListComponent', () => {
     const cmp = fixture.componentInstance;
     const scroll = container.querySelector('.scroll') as HTMLElement;
     let st = 0;
-    Object.defineProperties(scroll, {
+    setScrollGeometry(scroll, {
       scrollTop: { get: () => st, set: (value: number) => (st = value) },
-      scrollHeight: { value: 3000 },
-      clientHeight: { value: 600 },
+      scrollHeight: 3000,
+      clientHeight: 600,
     });
     Element.prototype.scrollIntoView = vi.fn();
     cmp.jumpTo('$5');
@@ -708,10 +707,10 @@ describe('MessageListComponent', () => {
     const cmp = fixture.componentInstance;
     const scroll = container.querySelector('.scroll') as HTMLElement;
     let st = 0;
-    Object.defineProperties(scroll, {
+    setScrollGeometry(scroll, {
       scrollTop: { get: () => st, set: (value: number) => (st = value) },
-      scrollHeight: { value: 200 * EST },
-      clientHeight: { value: 600 },
+      scrollHeight: 200 * EST,
+      clientHeight: 600,
     });
     scroll.getBoundingClientRect = () => rect(0);
     (scroll.querySelector('.vpad') as HTMLElement).getBoundingClientRect = () =>
@@ -1126,14 +1125,14 @@ describe('MessageListComponent', () => {
         view.sh +
         (scroll.querySelector('.load-older') ? view.strip : 0) +
         (scroll.querySelector('[data-mid="$older"]') ? view.older : 0);
-      Object.defineProperties(scroll, {
+      setScrollGeometry(scroll, {
         scrollTop: {
           get: () => view.st,
           set: (value: number) =>
             (view.st = Math.max(0, Math.min(value, height() - 498))),
         },
-        scrollHeight: { get: height },
-        clientHeight: { value: 498 },
+        scrollHeight: height,
+        clientHeight: 498,
       });
       runFrames();
       const loadOlder = vi.fn();
@@ -1356,14 +1355,14 @@ describe('MessageListComponent', () => {
       const cmp = fixture.componentInstance;
       const scroll = container.querySelector('.scroll') as HTMLElement;
       const view = { st: 0, sh: 650, prepended: 0 };
-      Object.defineProperties(scroll, {
+      setScrollGeometry(scroll, {
         scrollTop: {
           get: () => view.st,
           set: (value: number) =>
             (view.st = Math.max(0, Math.min(value, view.sh - 600))),
         },
-        scrollHeight: { get: () => view.sh },
-        clientHeight: { value: 600 },
+        scrollHeight: () => view.sh,
+        clientHeight: 600,
       });
       scroll.getBoundingClientRect = () => rect(0);
       // The lead reaches into the viewport first; $0 sits right below it, and the page lands between.
@@ -1409,14 +1408,14 @@ describe('MessageListComponent', () => {
       const cmp = fixture.componentInstance;
       const scroll = container.querySelector('.scroll') as HTMLElement;
       const view = { st: 0, sh: 3700, prepended: 0, stale: 3000 };
-      Object.defineProperties(scroll, {
+      setScrollGeometry(scroll, {
         scrollTop: {
           get: () => view.st,
           set: (value: number) =>
             (view.st = Math.max(0, Math.min(value, view.sh - 600))),
         },
-        scrollHeight: { get: () => view.sh },
-        clientHeight: { value: 600 },
+        scrollHeight: () => view.sh,
+        clientHeight: 600,
       });
       scroll.getBoundingClientRect = () => rect(0);
       const rowTop = (i: number) =>
@@ -1458,14 +1457,14 @@ describe('MessageListComponent', () => {
       const cmp = fixture.componentInstance;
       const scroll = container.querySelector('.scroll') as HTMLElement;
       const view = { st: 100, sh: 3700, prepended: 0, stale: 0 };
-      Object.defineProperties(scroll, {
+      setScrollGeometry(scroll, {
         scrollTop: {
           get: () => view.st,
           set: (value: number) =>
             (view.st = Math.max(0, Math.min(value, view.sh - 600))),
         },
-        scrollHeight: { get: () => view.sh },
-        clientHeight: { value: 600 },
+        scrollHeight: () => view.sh,
+        clientHeight: 600,
       });
       scroll.getBoundingClientRect = () => rect(0);
       const rowTop = (i: number) =>
@@ -1513,14 +1512,14 @@ describe('MessageListComponent', () => {
       const cmp = fixture.componentInstance;
       const scroll = container.querySelector('.scroll') as HTMLElement;
       const view = { st: 0, sh: 700, prepended: 0 };
-      Object.defineProperties(scroll, {
+      setScrollGeometry(scroll, {
         scrollTop: {
           get: () => view.st,
           set: (value: number) =>
             (view.st = Math.max(0, Math.min(value, view.sh - 600))),
         },
-        scrollHeight: { get: () => view.sh },
-        clientHeight: { value: 600 },
+        scrollHeight: () => view.sh,
+        clientHeight: 600,
       });
       scroll.getBoundingClientRect = () => rect(0);
       // $0 is the first row reaching into the viewport: 40px below its top at scrollTop 100.
@@ -1614,14 +1613,14 @@ describe('MessageListComponent', () => {
       const { container } = await renderList({ messages: many(30) });
       const scroll = container.querySelector('.scroll') as HTMLElement;
       const view = { st: 0, sh: 3000 };
-      Object.defineProperties(scroll, {
+      setScrollGeometry(scroll, {
         scrollTop: {
           get: () => view.st,
           set: (value: number) =>
             (view.st = Math.max(0, Math.min(value, view.sh - 600))),
         },
-        scrollHeight: { get: () => view.sh },
-        clientHeight: { value: 600 },
+        scrollHeight: () => view.sh,
+        clientHeight: 600,
       });
       const newest = scroll.querySelector('[data-mid="$29"]') as HTMLElement;
       rowObserver().emit([resizeEntry(newest, 100)]);
