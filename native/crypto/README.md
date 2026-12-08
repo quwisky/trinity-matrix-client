@@ -130,7 +130,7 @@ Methods, parameter names and result shapes follow the
   `usersWithoutDevices` (`users`; not a WASM method) returns those of `users` with no known
   device but this one. The shim asks it about the users a key query may be on its way for,
   waits up to five seconds for those queries to be answered, and claims without the users
-  still waiting then (`libs/native/crypto-backend/src/native/machine.ts`).
+  still waiting then (`libs/native/crypto-backend/src/native/keys-query-wait.ts`).
 - Objects with identity are not handles. `getDevice` and `getUserDevices` return `Device`
   snapshots: every getter matrix-js-sdk reads (`userId`, `deviceId`, `displayName` when set,
   `keys` as key ID to base64, `algorithms`, `signatures` as signer to key ID to
