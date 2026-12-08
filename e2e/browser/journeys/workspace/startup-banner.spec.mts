@@ -494,7 +494,7 @@ test.describe('Global banner slot after sign-in', () => {
   /*
    * With persistent storage granted the notice never takes the slot, so without a
    * forecast the prompt would arrive in an empty slot after the first row and push the
-   * list down (case 3). On a restart the forecast holds the prompt's space from
+   * list down. On a restart the forecast holds the prompt's space from
    * the first frame instead: the slot goes straight from the hidden prompt to the
    * revealed one, the notice never shows, and the row never moves.
    */
