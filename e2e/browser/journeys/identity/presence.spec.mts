@@ -357,7 +357,7 @@ for (const mobile of [false, true]) {
           contentType: 'image/png',
         });
 
-        // A new session sends the remembered status with its syncs.
+        // A new session sends the account's chosen status with its syncs.
         const awaySync = page.waitForRequest(
           (r) =>
             r.url().includes('/_matrix/client/v3/sync') &&
@@ -379,6 +379,110 @@ for (const mobile of [false, true]) {
     },
   );
 }
+
+test.describe('Own status across devices', () => {
+  test.skip(!session.available, 'needs a homeserver (Docker)');
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test('shows a status chosen on one device on another, and keeps it after both reload', async ({
+    page,
+    request,
+    secondaryApp,
+  }, testInfo) => {
+    const hs = session.hs as string;
+    // A room: some homeservers report a user's own presence only once they are in one.
+    const { reader } = await seedRoomWithMember(
+      request,
+      hs,
+      testResourceId('synced-presence'),
+    );
+    const userDot = (device: Page) =>
+      device.getByTestId('user-menu-trigger').locator('.presence-dot');
+    const awaySync = (device: Page) =>
+      device.waitForRequest(
+        (r) =>
+          r.url().includes('/_matrix/client/v3/sync') &&
+          r.url().includes('set_presence=unavailable'),
+        { timeout: 60_000 },
+      );
+
+    await login(page, reader);
+    const deviceB = await secondaryApp.launch();
+    await login(deviceB, reader);
+    await expect(userDot(deviceB)).toHaveAttribute('data-presence', 'online', {
+      timeout: 30_000,
+    });
+    // Device B must follow the choice through its syncs alone: a presence write without
+    // the message would clear it.
+    const presenceWritesFromB: string[] = [];
+    deviceB.on('request', (r) => {
+      if (r.method() === 'PUT' && r.url().includes('/presence/')) {
+        presenceWritesFromB.push(r.url());
+      }
+    });
+
+    const followed = awaySync(deviceB);
+    await openSettingsSection(page, 'presence');
+    await page.getByTestId('presence-unavailable').click();
+    await page.getByTestId('presence-status').fill('Back at 3');
+    await page.getByTestId('presence-save').click();
+    await expect(page.getByTestId('presence-saved')).toBeVisible({
+      timeout: 15_000,
+    });
+
+    await expect(userDot(deviceB)).toHaveAttribute(
+      'data-presence',
+      'unavailable',
+      { timeout: 45_000 },
+    );
+    await (await followed).response();
+    await openSettingsSection(deviceB, 'presence');
+    await expect(
+      deviceB.getByTestId('presence-unavailable').getByRole('radio'),
+    ).toBeChecked();
+    await expect(deviceB.getByTestId('presence-status')).toHaveValue(
+      'Back at 3',
+    );
+    await testInfo.attach('own-presence-second-device', {
+      body: await deviceB.screenshot({ animations: 'disabled' }),
+      contentType: 'image/png',
+    });
+
+    const observer = await apiLogin(
+      request,
+      hs,
+      reader.user as string,
+      reader.pass as string,
+    );
+    const serverStatus = async () =>
+      (
+        await request.get(
+          `${hs}/_matrix/client/v3/presence/${encodeURIComponent(observer.userId)}/status`,
+          { headers: observer.headers },
+        )
+      ).json();
+    // Both devices now sync as away, so the merged state is away too.
+    await expect
+      .poll(async () => (await serverStatus()).presence, { timeout: 60_000 })
+      .toBe('unavailable');
+    expect((await serverStatus()).status_msg).toBe('Back at 3');
+
+    await closeSettings(page);
+    await closeSettings(deviceB);
+    for (const device of [page, deviceB]) {
+      const restored = awaySync(device);
+      await device.reload();
+      await (await restored).response();
+      await expect(userDot(device)).toHaveAttribute(
+        'data-presence',
+        'unavailable',
+        { timeout: 30_000 },
+      );
+    }
+    expect((await serverStatus()).status_msg).toBe('Back at 3');
+    expect(presenceWritesFromB).toEqual([]);
+  });
+});
 
 // Inject at the producer read seam using Angular's development-only debug API.
 // The actual Projection Runtime, Identity lifetime, health policy and UI retry run unchanged.

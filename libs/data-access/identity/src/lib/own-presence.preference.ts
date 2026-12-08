@@ -40,7 +40,10 @@ function migrateOwnPresence(
       };
 }
 
-/** Per Account on this device: the presence to restore when the Account signs in again. */
+/**
+ * Per Account on this device: the status an earlier version saved here. It is only read, once,
+ * to copy it into the account's shared choice (see `own-presence-choice.ts`).
+ */
 export const OWN_PRESENCE_PREFERENCE = definePreference<SavedOwnPresence>({
   id: 'identity.presence.own',
   owner: 'identity',
