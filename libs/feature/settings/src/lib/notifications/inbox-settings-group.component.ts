@@ -24,6 +24,7 @@ import {
   MentionIndexService,
   MentionInboxPreferences,
 } from '@trinity/data-access/notifications';
+import { DateTimeFormatService } from '@trinity/platform-native';
 import type { PreferenceCommandOutcome } from '@trinity/runtime/preferences';
 import {
   EMPTY,
@@ -46,13 +47,16 @@ const COUNT_READ_MS = 1_000;
 /** No layer below limits a write, and a hung one would hold both switches for good. */
 const SAVE_LIMIT_MS = 10_000;
 
-function recordQuestion(count: number | null): ConfirmOptions {
+function recordQuestion(
+  count: number | null,
+  dateTime: DateTimeFormatService,
+): ConfirmOptions {
   const record =
     count === null
       ? 'mentions'
       : count === 1
         ? '1 mention'
-        : `${count.toLocaleString('en')} mentions`;
+        : `${dateTime.formatNumber(count)} mentions`;
   return {
     header: "Delete this device's mention history?",
     message: `Trinity will delete its record of ${record} on this device. You can't get it back. Older mentions in encrypted rooms, and those from rooms set to mentions only, won't appear in the inbox again. Your messages themselves aren't deleted.`,
@@ -82,6 +86,7 @@ type SaveSwitch = (on: boolean) => Observable<PreferenceCommandOutcome>;
 export class InboxSettingsGroupComponent {
   private readonly preferences = inject(MentionInboxPreferences);
   private readonly index = inject(MentionIndexService);
+  private readonly dateTime = inject(DateTimeFormatService);
   private readonly alert = inject(TrnAlertService);
   private readonly toast = inject(TrnToastService);
   private readonly destroyRef = inject(DestroyRef);
@@ -170,7 +175,9 @@ export class InboxSettingsGroupComponent {
       timeout(COUNT_READ_MS),
       catchError(() => of(null)),
       switchMap((count) =>
-        count === 0 ? of(true) : this.alert.confirm$(recordQuestion(count)),
+        count === 0
+          ? of(true)
+          : this.alert.confirm$(recordQuestion(count, this.dateTime)),
       ),
       takeUntilDestroyed(this.destroyRef),
       // Past here the person has decided, and leaving the page mustn't abandon it.

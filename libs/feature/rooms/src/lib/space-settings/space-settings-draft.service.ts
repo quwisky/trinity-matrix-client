@@ -16,6 +16,7 @@ import {
   type RoomSettingsSnapshot,
   type RoomSettingsTarget,
 } from '@trinity/data-access/room-administration';
+import { DateTimeFormatService } from '@trinity/platform-native';
 import { applyRoomBasicsGates } from '../shared/room-basics-form';
 import {
   sectionSaver,
@@ -67,6 +68,7 @@ const OTHER_RULE_LABELS: Partial<Record<JoinRule, string>> = {
 export class SpaceSettingsDraftService {
   private readonly settings = inject(RoomSettingsService);
   private readonly toast = inject(TrnToastService);
+  private readonly dateTime = inject(DateTimeFormatService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly target = signal<RoomSettingsTarget | null>(null);
   private readonly baseline = signal<GeneralBaseline>({ name: '', topic: '' });
@@ -83,6 +85,7 @@ export class SpaceSettingsDraftService {
   private readonly saveSection = sectionSaver({
     emptyLabel: 'Space details',
     destroyRef: this.destroyRef,
+    locales: () => this.dateTime.prefs().locales,
     toast: this.toast,
     saving: this.savingState,
     feedback: {

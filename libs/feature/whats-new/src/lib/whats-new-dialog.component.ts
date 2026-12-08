@@ -5,7 +5,6 @@ import {
   inject,
   input,
 } from '@angular/core';
-import { DatePipe } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TrnButton } from '@trinity/components/controls';
 import {
@@ -16,6 +15,7 @@ import {
 } from '@trinity/components/overlay';
 import {
   BUG_REPORT_CONFIG,
+  DateTimeFormatService,
   ExternalBrowserService,
 } from '@trinity/platform-native';
 import type { ReleaseNote } from '@trinity/data-access/whats-new';
@@ -26,7 +26,6 @@ import type { ReleaseNote } from '@trinity/data-access/whats-new';
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './whats-new-dialog.component.html',
   imports: [
-    DatePipe,
     TrnButton,
     TrnDialogActions,
     TrnDialogDismiss,
@@ -37,6 +36,7 @@ export class WhatsNewDialogComponent {
   private readonly browser = inject(ExternalBrowserService);
   private readonly dialogRef = inject<TrnDialogRef<void>>(TrnDialogRef);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly dateTime = inject(DateTimeFormatService);
 
   readonly repositoryUrl = inject(BUG_REPORT_CONFIG).issueRepositoryUrl;
   readonly releases = input.required<readonly ReleaseNote[]>();
@@ -46,6 +46,11 @@ export class WhatsNewDialogComponent {
     ['changed', 'Changed'],
     ['reverted', 'Reverted'],
   ] as const;
+
+  /** A bare date parses as local midnight, so pin it to UTC; the formatter reads it in UTC. */
+  releaseDate(date: string): string {
+    return this.dateTime.formatDate(Date.parse(`${date}T00:00:00Z`), 'medium');
+  }
 
   openReleasePage(): void {
     this.browser

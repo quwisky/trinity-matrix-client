@@ -1,10 +1,27 @@
-const relativeTime = new Intl.RelativeTimeFormat('en', { style: 'short' });
+type Locales = readonly string[] | undefined;
+
+let cached: { locales: Locales; format: Intl.RelativeTimeFormat } | undefined;
+
+/** One formatter per locale chain; the chain keeps its identity until the language changes. */
+function relativeFormat(locales: Locales): Intl.RelativeTimeFormat {
+  if (cached && cached.locales === locales) return cached.format;
+  const format = new Intl.RelativeTimeFormat(locales as string[] | undefined, {
+    style: 'short',
+  });
+  cached = { locales, format };
+  return format;
+}
 
 /**
  * How long ago `timestamp` was, relative to `now`: "just now", then minutes, hours and days
  * ("2 min. ago", "1 hr. ago", "3 days ago"). A future timestamp reads "just now".
  */
-export function relativeTimeLabel(timestamp: number, now: number): string {
+export function relativeTimeLabel(
+  timestamp: number,
+  now: number,
+  locales: Locales,
+): string {
+  const relativeTime = relativeFormat(locales);
   const minutes = Math.floor(Math.max(0, now - timestamp) / 60_000);
   if (minutes === 0) return 'just now';
   if (minutes < 60) return relativeTime.format(-minutes, 'minute');

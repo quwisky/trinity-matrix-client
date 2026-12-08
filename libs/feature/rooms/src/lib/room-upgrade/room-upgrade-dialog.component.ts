@@ -32,6 +32,7 @@ import {
   type RoomUpgradeResult,
   type RoomUpgradeTarget,
 } from '@trinity/data-access/room-administration';
+import { DateTimeFormatService } from '@trinity/platform-native';
 
 /** Id of the warning; the opener passes it as the dialog's `ariaDescribedBy`. */
 export const ROOM_UPGRADE_WARNING_ID = 'room-upgrade-dialog-warning';
@@ -47,6 +48,7 @@ export function preselectedTarget(
 export function upgradeSummary(
   result: RoomUpgradeResult,
   spaceName: (spaceId: string) => string,
+  locales: readonly string[] | undefined,
 ): { message: string; options: ToastOptions } {
   const { inviteFailed, relinkFailed } = result;
   if (inviteFailed.length === 0 && relinkFailed.length === 0) {
@@ -64,10 +66,13 @@ export function upgradeSummary(
     .map((failure) => spaceName(failure.spaceId));
   const retry = [
     inviteFailed.length
-      ? `Invite again: ${list(inviteFailed.map((failure) => failure.userId))}.`
+      ? `Invite again: ${list(
+          inviteFailed.map((failure) => failure.userId),
+          locales,
+        )}.`
       : '',
-    unlinked.length ? `Add the new room to: ${list(unlinked)}.` : '',
-    twice.length ? `Remove the old room from: ${list(twice)}.` : '',
+    unlinked.length ? `Add the new room to: ${list(unlinked, locales)}.` : '',
+    twice.length ? `Remove the old room from: ${list(twice, locales)}.` : '',
   ].filter(Boolean);
   return {
     message: [`Upgraded; ${counts.join(' and ')} failed.`, ...retry].join(' '),
@@ -99,8 +104,13 @@ function count(n: number, noun: string): string | null {
   return n === 0 ? null : `${n} ${noun}${n === 1 ? '' : 's'}`;
 }
 
-function list(items: readonly string[]): string {
-  return new Intl.ListFormat('en', { type: 'conjunction' }).format(items);
+function list(
+  items: readonly string[],
+  locales: readonly string[] | undefined,
+): string {
+  return new Intl.ListFormat(locales as string[] | undefined, {
+    type: 'conjunction',
+  }).format(items);
 }
 
 /**
@@ -127,6 +137,7 @@ function list(items: readonly string[]): string {
 export class RoomUpgradeDialogComponent {
   private readonly upgrades = inject(RoomUpgradeService);
   private readonly toast = inject(TrnToastService);
+  private readonly dateTime = inject(DateTimeFormatService);
   private readonly dialogRef =
     inject<TrnDialogRef<RoomUpgradeResult>>(TrnDialogRef);
   private readonly destroyRef = inject(DestroyRef);
@@ -189,6 +200,7 @@ export class RoomUpgradeDialogComponent {
             (spaceId) =>
               this.plan().spaces.find((space) => space.spaceId === spaceId)
                 ?.name ?? spaceId,
+            this.dateTime.prefs().locales,
           );
           this.toast.show(message, options);
           this.dialogRef.close(result);

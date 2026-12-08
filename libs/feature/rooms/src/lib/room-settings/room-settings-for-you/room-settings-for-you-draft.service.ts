@@ -12,6 +12,7 @@ import {
   type RoomNotifyMode,
 } from '@trinity/data-access/notifications';
 import { RoomLibraryService } from '@trinity/data-access/room-library';
+import { DateTimeFormatService } from '@trinity/platform-native';
 import {
   saveFields,
   unsavedRemainderMessage,
@@ -46,6 +47,7 @@ export class RoomSettingsForYouDraftService {
   private readonly rooms = inject(RoomLibraryService);
   private readonly roomDraft = inject(RoomSettingsDraftService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly dateTime = inject(DateTimeFormatService);
 
   private readonly target = signal<RoomForYouTarget | null>(null);
   private readonly loadStateState = signal<PreferenceLoadState>('idle');
@@ -166,13 +168,17 @@ export class RoomSettingsForYouDraftService {
         if (failed.length === 0) {
           this.feedbackState.set({
             tone: 'success',
-            message: `${sentenceList(saved, 'Room details')} saved for this account.`,
+            message: `${sentenceList(saved, 'Room details', this.dateTime.prefs().locales)} saved for this account.`,
           });
           return;
         }
         const message = saved.length
-          ? unsavedRemainderMessage(saved, failed)
-          : `${sentenceList(failed, 'Room details')} could not be saved. Your changes are still here.`;
+          ? unsavedRemainderMessage(
+              saved,
+              failed,
+              this.dateTime.prefs().locales,
+            )
+          : `${sentenceList(failed, 'Room details', this.dateTime.prefs().locales)} could not be saved. Your changes are still here.`;
         this.feedbackState.set({ tone: 'danger', message });
       });
   }

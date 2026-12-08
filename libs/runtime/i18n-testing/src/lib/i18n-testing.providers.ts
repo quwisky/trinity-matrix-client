@@ -3,6 +3,8 @@ import {
   importProvidersFrom,
   Injectable,
   makeEnvironmentProviders,
+  signal,
+  type Provider,
 } from '@angular/core';
 import {
   provideTranslocoMissingHandler,
@@ -11,7 +13,12 @@ import {
   TranslocoTestingModule,
 } from '@jsverse/transloco';
 import { provideTranslocoMessageformat } from '@jsverse/transloco-messageformat';
-import { type I18nScope, SOURCE_LANGUAGE } from '@trinity/runtime/i18n';
+import {
+  type I18nScope,
+  LocaleService,
+  SOURCE_LANGUAGE,
+  systemLocales,
+} from '@trinity/runtime/i18n';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -30,6 +37,17 @@ class ThrowingMissingHandler implements TranslocoMissingHandler {
 function readSource(scope: I18nScope): Translation {
   const file = join(assetsRoot, scope, `${SOURCE_LANGUAGE}.json`);
   return JSON.parse(readFileSync(file, 'utf8')) as Translation;
+}
+
+/** A `LocaleService` that follows the device, for specs that render dates and numbers but not the language. */
+export function provideLocaleStub(): Provider {
+  return {
+    provide: LocaleService,
+    useValue: {
+      choice: signal('system'),
+      formatLocales: signal(systemLocales()),
+    },
+  };
 }
 
 /** Loads the real source-language catalogs for `scopes` and makes a missing key throw. */

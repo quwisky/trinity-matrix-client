@@ -88,6 +88,7 @@ describe('sectionSaver', () => {
     const save = sectionSaver({
       emptyLabel: 'Space details',
       destroyRef: { onDestroy: () => () => undefined } as unknown as DestroyRef,
+      locales: () => ['en'],
       toast: toast as unknown as TrnToastService,
       saving,
       feedback,

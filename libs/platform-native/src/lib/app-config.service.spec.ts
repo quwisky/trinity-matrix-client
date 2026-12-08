@@ -1,5 +1,7 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Preferences } from '@capacitor/preferences';
+import { LocaleService } from '@trinity/runtime/i18n';
 import {
   definePreference,
   type PreferenceDescriptor,
@@ -36,6 +38,11 @@ vi.mock('@capacitor/preferences', () => ({
 }));
 
 const set = vi.mocked(Preferences.set);
+
+const STUB_LOCALE = {
+  formatLocales: signal(undefined),
+  choice: signal('system'),
+};
 
 function testPrivacyPreference(
   id: string,
@@ -134,6 +141,7 @@ const TEST_PRIVACY_PREFERENCES: PrivacyPreferenceSet = {
 function setup(): AppConfigService {
   TestBed.configureTestingModule({
     providers: [
+      { provide: LocaleService, useValue: STUB_LOCALE },
       providePlatformConfigEntries(),
       provideCapacitorPreferenceStorage(),
       providePrivacyPreferenceSet(TEST_PRIVACY_PREFERENCES),
@@ -165,7 +173,10 @@ function setupWith(
   ...groups: readonly (readonly ConfigEntry[])[]
 ): AppConfigService {
   TestBed.configureTestingModule({
-    providers: groups.map((group) => provideConfigEntries(() => group)),
+    providers: [
+      { provide: LocaleService, useValue: STUB_LOCALE },
+      ...groups.map((group) => provideConfigEntries(() => group)),
+    ],
   });
   return TestBed.inject(AppConfigService);
 }

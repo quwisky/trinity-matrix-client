@@ -105,7 +105,7 @@ describe('upgradeSummary', () => {
     ({ '!design:hs': 'Design', '!ops:hs': 'Ops' })[spaceId] ?? spaceId;
 
   it('says the room was upgraded when everything landed', () => {
-    expect(upgradeSummary(RESULT, name)).toEqual({
+    expect(upgradeSummary(RESULT, name, ['en'])).toEqual({
       message: 'Room upgraded.',
       options: { variant: 'success' },
     });
@@ -127,6 +127,7 @@ describe('upgradeSummary', () => {
           ],
         },
         name,
+        ['en'],
       ),
     ).toEqual({
       message:
@@ -148,6 +149,7 @@ describe('upgradeSummary', () => {
           ],
         },
         name,
+        ['en'],
       ).message,
     ).toBe(
       'Upgraded; 2 space links failed. Add the new room to: Design and Ops.',

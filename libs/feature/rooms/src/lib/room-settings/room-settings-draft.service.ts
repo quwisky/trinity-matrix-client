@@ -17,6 +17,7 @@ import {
   type RoomSettingsTarget,
   takesAllowList,
 } from '@trinity/data-access/room-administration';
+import { DateTimeFormatService } from '@trinity/platform-native';
 import {
   sectionSaver,
   type FieldWrite,
@@ -41,6 +42,7 @@ import type { ParentSpace } from './room-settings.models';
 export class RoomSettingsDraftService {
   private readonly settings = inject(RoomSettingsService);
   private readonly toast = inject(TrnToastService);
+  private readonly dateTime = inject(DateTimeFormatService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly target = signal<RoomSettingsTarget | null>(null);
   private readonly parentSpaces = signal<readonly ParentSpace[]>([]);
@@ -69,6 +71,7 @@ export class RoomSettingsDraftService {
   private readonly saveSection = sectionSaver({
     emptyLabel: 'Room details',
     destroyRef: this.destroyRef,
+    locales: () => this.dateTime.prefs().locales,
     toast: this.toast,
     saving: this.savingState,
     feedback: {

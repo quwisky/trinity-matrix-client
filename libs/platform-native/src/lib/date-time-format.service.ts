@@ -3,10 +3,11 @@ import {
   Injectable,
   computed,
   inject,
+  linkedSignal,
   signal,
 } from '@angular/core';
 import { Preferences } from '@capacitor/preferences';
-import { systemLocales } from '@trinity/runtime/i18n';
+import { LocaleService, systemLocales } from '@trinity/runtime/i18n';
 import {
   DEFAULT_DATE_FORMAT,
   DEFAULT_TIME_FORMAT,
@@ -65,9 +66,16 @@ export class DateTimeFormatService {
   /** How a numeric date is ordered. */
   readonly dateFormat = this._dateFormat.asReadonly();
 
-  private readonly _locales = signal<readonly string[] | undefined>(
-    systemLocales(),
-  );
+  private readonly locale = inject(LocaleService);
+  // Writable so an OS language change can replace the chain; a new language choice resets it.
+  // Compared by content so an equal chain keeps `prefs` (and the timeline's row cache) stable.
+  private readonly _locales = linkedSignal({
+    source: this.locale.formatLocales,
+    computation: (locales) => locales,
+    equal: (a, b) =>
+      a === b ||
+      (!!a && !!b && a.length === b.length && a.every((t, i) => t === b[i])),
+  });
 
   /** The options to offer in the UI. */
   readonly timeFormats = TRINITY_TIME_FORMATS;
@@ -84,11 +92,17 @@ export class DateTimeFormatService {
     date: this._dateFormat(),
   }));
 
+  private readonly numberFormat = computed(
+    () => new Intl.NumberFormat(this.prefs().locales as string[]),
+  );
+
   constructor() {
     // The OS language can change under a running app, which moves what "Match system" means.
     // Guarded for non-DOM contexts.
     const target = typeof window !== 'undefined' ? window : null;
-    const onLanguageChange = () => this._locales.set(systemLocales());
+    const onLanguageChange = () => {
+      if (this.locale.choice() === 'system') this._locales.set(systemLocales());
+    };
     target?.addEventListener('languagechange', onLanguageChange);
     inject(DestroyRef).onDestroy(() =>
       target?.removeEventListener('languagechange', onLanguageChange),
@@ -162,6 +176,19 @@ export class DateTimeFormatService {
       if (count * size < next) return format.format(-count, unit);
     }
     return format.format(-Math.round(past / YEAR_SECONDS), 'year');
+  }
+
+  /** A whole number grouped the way the reader's locale writes it. */
+  formatNumber(value: number): string {
+    return this.numberFormat().format(value);
+  }
+
+  /** A calendar date in UTC, so a bare `YYYY-MM-DD` release date never shifts a day. */
+  formatDate(value: Date | number, style: 'medium' | 'long'): string {
+    return new Intl.DateTimeFormat(this.prefs().locales as string[], {
+      dateStyle: style,
+      timeZone: 'UTC',
+    }).format(value);
   }
 
   /** The short weekday, as "Wed", in the reader's language. */
