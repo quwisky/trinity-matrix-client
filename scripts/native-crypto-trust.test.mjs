@@ -11,12 +11,15 @@ import * as wasm from '@matrix-org/matrix-sdk-crypto-wasm';
 import {
   Homeserver,
   anonymise,
+  bootstrap,
   both,
   covered,
   each,
   expectSame,
+  fetchKeys,
   fromWasm,
   hasCargo,
+  result,
   shape,
   skipped,
   useDevices,
@@ -24,11 +27,6 @@ import {
 
 const { LocalTrust, RequestType, SignatureState } = wasm;
 const BACKUP_ALGORITHM = 'm.megolm_backup.v1.curve25519-aes-sha2';
-
-const result = (response) => {
-  expect(response.error).toBeUndefined();
-  return response.result;
-};
 
 /** Base64 keys (fresh on each side) in JSON keys, such as `ed25519:<key>`. */
 const freshKeys = (name) => name.replace(/[A-Za-z0-9+/]{43}/g, '<key>');
@@ -99,21 +97,6 @@ const trustOf = (answer) => trust(answer.result);
 /** A view for `expectSame`: an answered request by shape, for the device at each index. */
 const requestOf = (devices) => (answer, index) =>
   requestShape(answer.result, devices[index]);
-
-/** Creates and uploads `device`'s cross-signing keys and signs its device with them. */
-const bootstrap = async (server, device) => {
-  const requests = result(await device.bootstrapCrossSigning(true));
-  if (requests.uploadKeysRequest) {
-    await server.send(device, requests.uploadKeysRequest);
-  }
-  server.uploadSigningKeys(device, requests.uploadSigningKeysRequest);
-  await server.send(device, requests.uploadSignaturesRequest);
-  return requests;
-};
-
-/** `/keys/query` for `users` now, as matrix-js-sdk does with `queryKeysForUsers` (setup). */
-const fetchKeys = async (server, device, users) =>
-  server.send(device, result(await device.queryKeysForUsers(users)));
 
 /**
  * `/keys/query` for `users` on each device, compared: the request by shape (its ID is random)

@@ -14,9 +14,12 @@
 import * as wasm from '@matrix-org/matrix-sdk-crypto-wasm';
 import {
   Homeserver,
+  bootstrap,
   covered,
   expectSame,
+  fetchKeys,
   hasCargo,
+  result,
   skipped,
   useDevices,
 } from './native-crypto-harness.mjs';
@@ -43,11 +46,6 @@ const THREE = [
   ['wasm', 'wasm', 'native'],
   ['native', 'native', 'native'],
 ];
-
-const result = (answer) => {
-  expect(answer.error, JSON.stringify(answer.error)).toBeUndefined();
-  return answer.result;
-};
 
 const HEX_ID = /^[0-9a-f]{32}$/;
 const RANDOM = /^\$?[A-Za-z0-9+/=_-]{16,}$/;
@@ -162,23 +160,10 @@ const isVerification = (request) =>
   (request.type === RequestType.ToDevice &&
     request.event_type.startsWith('m.key.verification.'));
 
-/** Creates and uploads `device`'s cross-signing keys and signs its device with them. */
-const crossSign = async (server, device) => {
-  const requests = result(await device.bootstrapCrossSigning(true));
-  if (requests.uploadKeysRequest)
-    await server.send(device, requests.uploadKeysRequest);
-  server.uploadSigningKeys(device, requests.uploadSigningKeysRequest);
-  await server.send(device, requests.uploadSignaturesRequest);
-};
-
 const track = async (server, device, users) => {
   await device.updateTrackedUsers(users);
   await server.flush(device);
 };
-
-/** Fetches `users`' keys now (setup, not compared). */
-const fetchKeys = async (server, device, users) =>
-  server.send(device, result(await device.queryKeysForUsers(users)));
 
 let world = 0;
 
@@ -188,7 +173,7 @@ const twoUsers = async (device, [a, b]) => {
   const roles = { A: await device(a), B: await device(b) };
   for (const it of Object.values(roles)) {
     await server.flush(it);
-    await crossSign(server, it);
+    await bootstrap(server, it);
   }
   for (const it of Object.values(roles))
     await track(server, it, [roles.A.userId, roles.B.userId]);
@@ -210,7 +195,7 @@ const oneUser = async (device, kinds) => {
     });
     await server.flush(roles[name]);
   }
-  await crossSign(server, roles.B);
+  await bootstrap(server, roles.B);
   if (roles.C) {
     // Own verification requests go only to devices the user cross-signed.
     await fetchKeys(server, roles.B, [userId]);
