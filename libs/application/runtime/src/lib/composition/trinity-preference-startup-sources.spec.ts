@@ -1,3 +1,5 @@
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { AppearancePreferences } from '@trinity/application/appearance';
 import { GifSettingsService } from '@trinity/data-access/gif';
@@ -19,6 +21,11 @@ import {
   ShellLayoutService,
   SystemLineSettingsService,
 } from '@trinity/platform-native';
+import {
+  LocaleService,
+  provideLanguagePreference,
+  provideTrinityI18n,
+} from '@trinity/runtime/i18n';
 import {
   PREFERENCE_STORAGE_ADAPTER,
   type PreferenceStorageReadOutcome,
@@ -204,5 +211,42 @@ describe('TrinityPreferenceStartupSources', () => {
       expect(write).not.toHaveBeenCalled();
       expect(prefs.recordAllowed()).toBe(false);
     });
+  });
+
+  it('applies a stored language choice from the startup source', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideTrinityI18n({
+          languages: [
+            { tag: 'en', endonym: 'English' },
+            { tag: 'de', endonym: 'Deutsch' },
+          ],
+        }),
+        provideLanguagePreference(),
+        {
+          provide: PREFERENCE_STORAGE_ADAPTER,
+          useValue: {
+            read: () =>
+              of({
+                kind: 'found',
+                payload: JSON.stringify({ version: 1, value: 'de' }),
+              }),
+            write: () => of({ kind: 'completed' }),
+          },
+        },
+      ],
+    });
+    const locale = TestBed.inject(LocaleService);
+    expect(locale.choice()).toBe('system');
+
+    const sources = TestBed.inject(TrinityPreferenceStartupSources).sources();
+
+    await expect(firstValueFrom(sources.language())).resolves.toEqual({
+      kind: 'ready',
+    });
+    expect(locale.choice()).toBe('de');
+    expect(locale.language()).toBe('de');
   });
 });

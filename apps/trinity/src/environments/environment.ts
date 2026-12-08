@@ -4,6 +4,11 @@
 
 export const environment = {
   production: false,
+  // `en-XA` is the generated pseudo-locale; only builds that copy its files may list it.
+  languages: [
+    { tag: 'en', endonym: 'English' },
+    { tag: 'en-XA', endonym: '[Ƥşḗḗŭŭḓǿǿ]' },
+  ],
   // Native push through the Trinity push gateway
   // (https://github.com/quwisky/trinity-push-gateway). `appId` is the base pusher app id
   // (`.ios`/`.android` is appended) and is optional: it defaults to the bundle id

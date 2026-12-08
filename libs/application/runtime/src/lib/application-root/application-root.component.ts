@@ -24,6 +24,7 @@ import {
   Router,
   RouterOutlet,
 } from '@angular/router';
+import { TranslocoPipe } from '@jsverse/transloco';
 import { TrnButton } from '@trinity/components/controls';
 import {
   BannerComponent,
@@ -38,6 +39,7 @@ import {
 import { AccountRuntimeService } from '@trinity/data-access/accounts';
 import { AppLockService } from '@trinity/data-access/app-lock';
 import { SessionLockService } from '@trinity/platform-native';
+import { LocaleService } from '@trinity/runtime/i18n';
 import { markRoutedPage } from '@trinity/util/ui';
 import { filter, finalize, map, take } from 'rxjs';
 import { ApplicationRuntimeService } from '../application-runtime.service';
@@ -90,6 +92,7 @@ export const STARTUP_STALL_NOTICE_MS = 15_000;
     AppLockCoverComponent,
     CallHostComponent,
     CallRingComponent,
+    TranslocoPipe,
   ],
 })
 export class ApplicationRootComponent {
@@ -183,6 +186,8 @@ export class ApplicationRootComponent {
   );
 
   constructor() {
+    // Its effect keeps the active language and <html lang> in step once something creates it.
+    inject(LocaleService);
     this.session
       .runInteractions()
       .pipe(takeUntilDestroyed(this.destroyRef))

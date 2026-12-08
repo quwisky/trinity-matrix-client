@@ -6,6 +6,7 @@ import {
   type WritableSignal,
 } from '@angular/core';
 import { DeferBlockState, TestBed } from '@angular/core/testing';
+import { TranslocoService } from '@jsverse/transloco';
 import {
   WORKSPACE_SYSTEM_STATUS,
   WorkspaceBackService,
@@ -38,6 +39,8 @@ import {
   HostLockIntegrationService,
   NO_USER_PRESENCE,
 } from '@trinity/runtime/host';
+import { LocaleService } from '@trinity/runtime/i18n';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { render, screen, TIMERS, within } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
 import { EMPTY, NEVER, Observable, firstValueFrom, of } from 'rxjs';
@@ -154,6 +157,8 @@ describe('ApplicationRootComponent', () => {
       providers: [
         provideRouter(routes),
         provideTrnIcons(),
+        provideI18nTesting(),
+        MockProvider(LocaleService),
         {
           provide: WORKSPACE_SYSTEM_STATUS,
           useValue: {
@@ -369,6 +374,27 @@ describe('ApplicationRootComponent', () => {
     expect(
       getByTestId('system-status-access').closest('.app-frame'),
     ).not.toBeNull();
+  });
+
+  it('renders the System status entry from the translation catalog and follows a language change', async () => {
+    const { fixture, router, getByTestId } = await setup(READY, [
+      { path: 'login', component: RouteProbeComponent },
+    ]);
+    await router.navigateByUrl('/login');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const entry = getByTestId('system-status-access');
+    expect(entry.textContent?.trim()).toBe('System status');
+
+    const transloco = TestBed.inject(TranslocoService);
+    transloco.setAvailableLangs(['en', 'de']);
+    transloco.setTranslation({ shell: { systemStatus: 'Systemstatus' } }, 'de');
+    transloco.setActiveLang('de');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(getByTestId('system-status-access')).toBe(entry);
+    expect(entry.textContent?.trim()).toBe('Systemstatus');
   });
 
   it('keeps the healthy fallback on login and removes it across every shell URL', async () => {

@@ -86,6 +86,11 @@ import {
   providePrivacyPreferenceSet,
 } from '@trinity/platform-native';
 import { HostBadgeService } from '@trinity/runtime/host';
+import {
+  provideLanguagePreference,
+  provideTrinityI18n,
+  type SupportedLanguage,
+} from '@trinity/runtime/i18n';
 import { PreferenceStoreService } from '@trinity/runtime/preferences';
 import { catchError, map, of, switchMap, tap, timeout } from 'rxjs';
 import { appLockCovers, visibilityWhileLocked } from './app-lock.providers';
@@ -99,6 +104,7 @@ interface ApplicationCapabilityProviderOptions {
   readonly buildInfo: BuildInfo;
   readonly releaseNotes: readonly ReleaseNote[];
   readonly pushConfig: PushConfig | null;
+  readonly languages: readonly SupportedLanguage[];
 }
 
 /** Internal cross-capability bindings hidden behind the application provider interface. */
@@ -108,6 +114,8 @@ export function applicationCapabilityProviders(
   return [
     provideAppearancePreferences(),
     provideAppearanceConfigEntries(),
+    provideLanguagePreference(),
+    provideTrinityI18n({ languages: options.languages }),
     provideConversationPrivacyPreferences(),
     provideRoomLibraryPreferences(),
     provideMentionInboxPreferences(),

@@ -1,4 +1,7 @@
 {
+  "shell": {
+    "systemStatus": "System status"
+  },
   "language": {
     "systemDefault": "System default"
   },

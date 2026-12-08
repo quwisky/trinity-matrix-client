@@ -31,6 +31,7 @@ void bootstrapApplication(ApplicationRootComponent, {
     provideTrinityApplication({
       routes,
       pushConfig: environment.push,
+      languages: environment.languages,
       // matrix-js-sdk logs sync, crypto and request details at debug level; production
       // builds keep its warnings and errors only.
       matrixSdkLogLevel: environment.production ? 'warn' : 'debug',

@@ -50,6 +50,7 @@ export function provideI18nTesting(
         translocoConfig: {
           availableLangs: [SOURCE_LANGUAGE],
           defaultLang: SOURCE_LANGUAGE,
+          reRenderOnLangChange: true,
         },
       }),
     ),
