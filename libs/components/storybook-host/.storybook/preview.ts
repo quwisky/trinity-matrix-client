@@ -76,10 +76,15 @@ const withTheme: Decorator = (story, context) => {
 
 const preview: Preview = {
   decorators: [withTheme],
+  initialGlobals: {
+    theme: THEME_CATALOG.defaults.theme,
+    mode: defaultPreviewMode.id,
+    density: 'cosy',
+    trueBlack: 'off',
+  },
   globalTypes: {
     theme: {
       description: 'Theme',
-      defaultValue: THEME_CATALOG.defaults.theme,
       toolbar: {
         icon: 'paintbrush',
         items: THEME_CATALOG.themes.map(({ id, label }) => ({
@@ -91,7 +96,6 @@ const preview: Preview = {
     },
     mode: {
       description: 'Light / dark',
-      defaultValue: defaultPreviewMode.id,
       toolbar: {
         icon: 'contrast',
         items: previewModes.map(({ id, label }) => ({
@@ -103,7 +107,6 @@ const preview: Preview = {
     },
     density: {
       description: 'Component density',
-      defaultValue: 'cosy',
       toolbar: {
         icon: 'component',
         items: [
@@ -116,7 +119,6 @@ const preview: Preview = {
     },
     trueBlack: {
       description: 'True black backgrounds (dark Mode only)',
-      defaultValue: 'off',
       toolbar: {
         icon: 'circle',
         items: [
