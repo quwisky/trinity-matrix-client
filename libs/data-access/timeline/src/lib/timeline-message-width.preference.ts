@@ -22,7 +22,7 @@ export class TimelineMessageWidthPreference {
   readonly value = computed(() => this.state().value);
 
   /** The `--trinity-measure-prose` value for the choice; null leaves the token's default. */
-  readonly measure = computed(
+  readonly measure = computed<string | null>(
     () =>
       MESSAGE_WIDTH_OPTIONS.find(({ id }) => id === this.value())?.measure ??
       null,
