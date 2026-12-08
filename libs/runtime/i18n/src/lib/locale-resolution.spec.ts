@@ -24,6 +24,17 @@ describe('resolveLanguage', () => {
   ])('resolveLanguage(%s, %j) -> %s', (choice, system, expected) => {
     expect(resolveLanguage(choice, system, shipped)).toBe(expected);
   });
+
+  it.each([
+    ['en-XA', ['en-US'], 'en-XA'],
+    ['system', ['en-US'], 'en'],
+    ['en', ['en-US'], 'en'],
+  ])(
+    'prefers the exact shipped tag: resolveLanguage(%s, %j) -> %s',
+    (choice, system, expected) => {
+      expect(resolveLanguage(choice, system, ['en', 'en-XA'])).toBe(expected);
+    },
+  );
 });
 
 describe('isShipped', () => {

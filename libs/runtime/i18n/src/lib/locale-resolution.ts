@@ -77,7 +77,10 @@ export function resolveLanguage(
   const candidates =
     choice === SYSTEM_LANGUAGE ? (system ?? []) : [choice, ...(system ?? [])];
   for (const candidate of candidates) {
-    const match = shipped.find((tag) => sameLanguage(tag, candidate));
+    // Exact first: `en-XA` maximizes to the same language and script as `en`.
+    const match =
+      shipped.find((tag) => tag === candidate) ??
+      shipped.find((tag) => sameLanguage(tag, candidate));
     if (match) {
       return match;
     }
