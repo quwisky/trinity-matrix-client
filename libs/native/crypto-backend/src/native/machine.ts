@@ -87,16 +87,14 @@ import {
 } from './convert';
 import { NativeDehydratedDevices } from './dehydrated';
 import { standIn } from './guard';
+import { type IdentityJson, isIdentity, toIdentity } from './identity';
 import {
   type DeviceJson,
-  type IdentityJson,
   isDevice,
-  isIdentity,
   type MachineCall,
   NativeBackupKeys,
   NativeDevice,
   NativeUserDevices,
-  toIdentity,
 } from './trust';
 import {
   checked,
