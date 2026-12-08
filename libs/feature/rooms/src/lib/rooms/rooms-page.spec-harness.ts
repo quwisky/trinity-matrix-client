@@ -67,7 +67,10 @@ import { BehaviorSubject, Subject, of, switchMap } from 'rxjs';
 import { vi } from 'vitest';
 import { RoomsPage } from './rooms.page';
 import { RoomShellStore } from './room-shell-store';
-import { RoomSurfaceLifecycle } from './room-surface-lifecycle';
+import {
+  RoomSurfaceLifecycle,
+  type RenderedRoomSurface,
+} from './room-surface-lifecycle';
 import { ShellStatusService } from './shell-status.service';
 import { RoomShellViewModel } from './room-shell-view-model';
 import { RoomShellNavigationService } from './room-shell-navigation.service';
@@ -753,4 +756,26 @@ export async function panelCommitted(): Promise<void> {
 export async function settleWorkspace(): Promise<void> {
   await Promise.resolve();
   TestBed.tick();
+}
+
+export function showSurface(
+  shell: ReturnType<typeof shellFrom>,
+  surface: RenderedRoomSurface,
+): void {
+  if (surface.kind === 'thread') {
+    shell.surfaces.transition({
+      kind: 'open-thread',
+      rootEventId: surface.rootEventId,
+    });
+    return;
+  }
+  if (
+    surface.kind === 'threads' ||
+    surface.kind === 'pinned' ||
+    surface.kind === 'search'
+  ) {
+    shell.surfaces.transition({ kind: `open-${surface.kind}` });
+    return;
+  }
+  shell.surfaces.transition({ kind: 'open-members' });
 }
