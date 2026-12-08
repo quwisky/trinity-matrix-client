@@ -19,7 +19,7 @@ import { RIGHT_PANEL_PAGE } from '../side-panel/side-panel-header.component';
  * Only the layout below the `members` breakpoint has a drawer. Below `md` an open panel is a
  * page with no close drag: a rightward drag there is WebKit's Back peek, so the page leaves the
  * gesture to the platform. The edge band still opens the roster from the room. The room list is
- * NOT handled here: below `md` it is a separate page, reached by the platform's back gesture.
+ * NOT handled here: below `md` it is a separate page, reached by the platform's back gesture: Android routes it to `backButton` and iOS has it since `MainViewController` enabled it.
  *
  * The slot also tells the panels inside it whether they are pages ({@link RIGHT_PANEL_PAGE}),
  * because it is the one element every panel sits under.

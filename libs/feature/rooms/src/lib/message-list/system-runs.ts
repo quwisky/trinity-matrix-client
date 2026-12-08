@@ -52,7 +52,7 @@ function sameEvents(
  * Fold each run of 2+ adjacent system lines into one row. A day separator or the first unread
  * event starts a new run, so a group never hides either. Its id, `group:<last event>`, survives
  * back-pagination with the run's height and expanded state; its `key` is the FIRST event's, so
- * a run growing at the bottom keeps its DOM row and one growing at the start is recreated.
+ * a run growing at the bottom keeps its DOM row (the list moves that state to the new id) and one growing at the start is recreated.
  */
 export function groupSystemRuns(
   rows: readonly MessageRow[],

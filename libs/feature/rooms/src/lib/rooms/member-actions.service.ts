@@ -52,7 +52,7 @@ export class MemberActionsService {
    * Show a member's info as a modal surface over the Room surface slot, so the member list
    * stays underneath and shows a kick or ban once this closes. It belongs to the open
    * Conversation (`owner`): Workspace navigation does not close overlays, so this closes it
-   * when another Room or Account becomes active, and nothing it started runs as the new one.
+   * when another Room or Account becomes active, and nothing it started runs as the new Account.
    */
   private openMemberInfo(
     member: MemberSummary,

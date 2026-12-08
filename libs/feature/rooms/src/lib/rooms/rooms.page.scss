@@ -314,7 +314,7 @@
   // 48px bars share one row: [timeline, panel] becomes a grid with the header and up to three
   // banners in the first column's rows, and the divider and panel spanning them all. The
   // panel's track grows only from what the first column's floor leaves, so a wide stored
-  // panel is squeezed rather than clipped. It exists only while a panel is open: an empty
+  // panel is squeezed rather than clipped. That track exists only while a panel is open: an empty
   // `minmax(0, 360px)` track would still take its 360px.
   @media #{$xl} {
     .main {
