@@ -16,9 +16,8 @@ cd "$(dirname "$0")"
 [ $# -gt 0 ] || set -- arm64-v8a x86_64
 missing() {
   echo "native crypto: $1" >&2
-  echo 'Native end-to-end encryption is on by default for Android builds. Install the toolchain' >&2
-  echo '(platforms/android.md, "Native crypto toolchain"), or build a WASM-only app with' >&2
-  echo '-PtrinityNativeCrypto=false (or TRINITY_NATIVE_CRYPTO=0).' >&2
+  echo 'Every Android build needs native end-to-end encryption. Install the toolchain' >&2
+  echo '(platforms/android.md, "Native crypto toolchain").' >&2
   exit 1
 }
 command -v cargo > /dev/null || missing 'cargo is not on PATH'

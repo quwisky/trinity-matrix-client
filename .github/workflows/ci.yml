@@ -903,26 +903,20 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # A release bundle and APK from the verified renderer, with native crypto (the default) and
-  # without it (the escape hatch), each checked by scripts/android-release-isolation.mjs: native
-  # code for arm64-v8a only, with the library and the plugin, or no library at all; never
-  # debug-only code.
+  # A release bundle and APK from the verified renderer, checked by
+  # scripts/android-release-isolation.mjs: native code for arm64-v8a only, with the native
+  # crypto library and the plugin; never debug-only code.
   # Sizes per ABI go to the step summary.
   android-release:
     needs: [classify, renderer, native-crypto-android]
     if: ${{ !cancelled() && github.event_name != 'schedule' && needs.classify.outputs.mode != 'docs' && needs.renderer.result == 'success' && needs.native-crypto-android.result == 'success' }}
-    name: Android release build (native crypto ${{ matrix.native-crypto }})
+    name: Android release build
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read
       actions: read
-    strategy:
-      fail-fast: false
-      matrix:
-        native-crypto: ['on', 'off']
     env:
-      TRINITY_NATIVE_CRYPTO: ${{ matrix.native-crypto == 'on' && '1' || '0' }}
       TRINITY_NATIVE_CRYPTO_PREBUILT: ${{ github.workspace }}/dist/native-crypto-android
       # No TRINITY_ANDROID_ABIS: the release default, arm64-v8a only, which the isolation check
       # also expects by default.
@@ -960,7 +954,7 @@ jobs:
       - name: Record the sizes
         run: |
           {
-            echo "### Android release, native crypto $TRINITY_NATIVE_CRYPTO"
+            echo "### Android release"
             ls -l android/app/build/outputs/bundle/release/app-release.aab android/app/build/outputs/apk/release/app-release-unsigned.apk
             unzip -l android/app/build/outputs/apk/release/app-release-unsigned.apk 'lib/*' | awk '$4 ~ /^lib\// { split($4, p, "/"); size[p[2]] += $1 } END { for (abi in size) print abi, size[abi] }'
           } | tee -a "$GITHUB_STEP_SUMMARY"
@@ -1358,12 +1352,10 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # The simulator app with the native crypto crate, as it ships, and without it
-  # (TRINITY_NATIVE_CRYPTO=0, read by libs/native/capacitor-crypto/Package.swift). The off leg
-  # downloads no framework, so its build also shows that nothing else needs one. Each leg's
-  # app is then searched for the crate's two C symbols: there with it, absent without.
+  # The simulator app with the native crypto crate, as it ships. The app is then searched for
+  # the crate's two C symbols.
   ios-native-build:
-    name: iOS Native Build (native crypto ${{ matrix.native-crypto }})
+    name: iOS Native Build
     needs: [classify, renderer, native-crypto-ios]
     if: ${{ !cancelled() && github.event_name != 'schedule' && needs.classify.outputs.mode != 'docs' && needs.renderer.result == 'success' && needs.native-crypto-ios.result == 'success' }}
     runs-on: xcode-27
@@ -1371,12 +1363,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-    strategy:
-      fail-fast: false
-      matrix:
-        native-crypto: ['on', 'off']
-    env:
-      TRINITY_NATIVE_CRYPTO: ${{ matrix.native-crypto == 'on' && '1' || '0' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1390,8 +1376,7 @@ jobs:
           artifact-name: ${{ needs.renderer.outputs.artifact-name }}
           manifest-digest: ${{ needs.renderer.outputs.manifest-digest }}
           destination: dist/renderer-download
-      - if: matrix.native-crypto == 'on'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ needs.native-crypto-ios.outputs.artifact }}
           path: native/crypto/dist
@@ -1417,26 +1402,22 @@ jobs:
           symbols=$(find "$app" -type f -exec nm -m {} + 2> /dev/null || true)
           crate=$(grep -cE ' _trinity_crypto_(call_for_machine|free)$' <<< "$symbols" || true)
           {
-            echo "### iOS simulator app, native crypto $TRINITY_NATIVE_CRYPTO"
+            echo "### iOS simulator app"
             echo '```'
             echo "crate symbols: $crate"
             echo "app size (KiB): $(du -sk "$app" | cut -f1)"
             grep -E ' _sqlite3_open( |$)' <<< "$symbols" | sort | uniq -c || echo 'no sqlite3_open symbol'
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
-          if [ "$TRINITY_NATIVE_CRYPTO" = 1 ] && [ "$crate" -lt 2 ]; then
-            echo '::error::The app was built for native crypto but does not contain the crate.'
-            exit 1
-          fi
-          if [ "$TRINITY_NATIVE_CRYPTO" = 0 ] && [ "$crate" -ne 0 ]; then
-            echo '::error::The app was built without native crypto but contains the crate.'
+          if [ "$crate" -lt 2 ]; then
+            echo '::error::The app does not contain the native crypto crate.'
             exit 1
           fi
       - name: Retain Xcode diagnostics
         if: ${{ !cancelled() && steps.ios.outputs.started == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ios-native-${{ matrix.native-crypto }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
+          name: ios-native-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
           path: |
             dist/ios-native/xcodebuild.log
             dist/ios-native/run.*/build.xcresult/

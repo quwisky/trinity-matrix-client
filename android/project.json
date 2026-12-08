@@ -61,7 +61,7 @@
       }
     },
     "build-release": {
-      "//": "The isolation check fails the build unless the bundle carries native code for arm64-v8a only (TRINITY_ANDROID_ABIS changes both the build and the check), the native crypto library and the TrinityCrypto plugin (or, with TRINITY_NATIVE_CRYPTO=0, no library at all), and fails on any debug-only crypto code. CI runs the same check on its release bundles (ci.yml, android-build).",
+      "//": "The isolation check fails the build unless the bundle carries native code for arm64-v8a only (TRINITY_ANDROID_ABIS changes both the build and the check), the native crypto library and the TrinityCrypto plugin, and fails on any debug-only crypto code. CI runs the same check on its release bundles (ci.yml, android-build).",
       "cache": false,
       "dependsOn": ["sync"],
       "outputs": ["{projectRoot}/app/build/outputs/bundle/release"],

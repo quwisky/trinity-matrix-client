@@ -29,10 +29,7 @@ dependencies {
 
 // Native end-to-end encryption (native/crypto): the crate's libtrinity_crypto.so for every ABI
 // the build type ships (trinityAbisFor in android/variables.gradle), built here with cargo-ndk
-// (native/crypto/build-android.sh) or copied from a prebuilt set. On unless -PtrinityNativeCrypto=false or TRINITY_NATIVE_CRYPTO=0, which build an
-// app without it that runs crypto on WASM. See platforms/android.md.
-def nativeCryptoSetting = (project.findProperty('trinityNativeCrypto') ?: System.getenv('TRINITY_NATIVE_CRYPTO') ?: 'true').toString()
-def nativeCrypto = !(nativeCryptoSetting in ['false', '0'])
+// (native/crypto/build-android.sh) or copied from a prebuilt set. See platforms/android.md.
 // A directory of <abi>/libtrinity_crypto.so built elsewhere (CI builds them once per crate change).
 def nativeCryptoPrebuilt = project.findProperty('trinityNativeCryptoPrebuilt') ?: System.getenv('TRINITY_NATIVE_CRYPTO_PREBUILT')
 // A relative path is from android/app, as when the app module built the library.
@@ -85,22 +82,20 @@ abstract class BuildNativeCrypto extends DefaultTask {
     }
 }
 
-if (nativeCrypto) {
-    def crateDir = rootProject.layout.projectDirectory.dir('../native/crypto')
-    androidComponents {
-        onVariants(selector().all()) { variant ->
-            def name = variant.name.capitalize()
-            def buildNativeCrypto = tasks.register("buildNativeCrypto${name}", BuildNativeCrypto) {
-                abis.set(rootProject.ext.trinityAbisFor(variant.buildType))
-                sources.from(crateDir.file('Cargo.toml'), crateDir.file('Cargo.lock'), crateDir.file('build-android.sh'), crateDir.file('rust-toolchain.toml'), crateDir.dir('src'))
-                if (nativeCryptoPrebuilt) {
-                    prebuilt.set(prebuiltDir.path)
-                    sources.from(fileTree(prebuiltDir) { include '**/libtrinity_crypto.so', 'crate-sources.sha256' })
-                }
-                it.crateDir.set(crateDir)
-                outputDir.set(layout.buildDirectory.dir("generated/trinityCrypto/${variant.name}/jniLibs"))
+def crateDir = rootProject.layout.projectDirectory.dir('../native/crypto')
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        def name = variant.name.capitalize()
+        def buildNativeCrypto = tasks.register("buildNativeCrypto${name}", BuildNativeCrypto) {
+            abis.set(rootProject.ext.trinityAbisFor(variant.buildType))
+            sources.from(crateDir.file('Cargo.toml'), crateDir.file('Cargo.lock'), crateDir.file('build-android.sh'), crateDir.file('rust-toolchain.toml'), crateDir.dir('src'))
+            if (nativeCryptoPrebuilt) {
+                prebuilt.set(prebuiltDir.path)
+                sources.from(fileTree(prebuiltDir) { include '**/libtrinity_crypto.so', 'crate-sources.sha256' })
             }
-            variant.sources.jniLibs?.addGeneratedSourceDirectory(buildNativeCrypto) { it.outputDir }
+            it.crateDir.set(crateDir)
+            outputDir.set(layout.buildDirectory.dir("generated/trinityCrypto/${variant.name}/jniLibs"))
         }
+        variant.sources.jniLibs?.addGeneratedSourceDirectory(buildNativeCrypto) { it.outputDir }
     }
 }

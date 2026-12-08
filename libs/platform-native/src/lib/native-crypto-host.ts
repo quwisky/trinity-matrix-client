@@ -48,13 +48,16 @@ export const pluginBridge: NativeCryptoBridge = {
 };
 
 /**
- * The host when the plugin is there and its library loaded; null otherwise (WASM). A check that
- * fails rejects: it says nothing about this build, and a WASM answer would refuse its stores.
+ * The host of a phone app. Rejects when the plugin is missing or its library did not load,
+ * and when the check itself failed: the next start asks again.
  */
-export async function connect(): Promise<NativeCryptoHost | null> {
-  if (!Capacitor.isPluginAvailable('TrinityCrypto')) return null;
-  const { available } = await plugin.available();
-  if (!available) return null;
+export async function connect(): Promise<NativeCryptoHost> {
+  if (
+    !Capacitor.isPluginAvailable('TrinityCrypto') ||
+    !(await plugin.available()).available
+  ) {
+    throw new Error('Native crypto is not in this build.');
+  }
   const listeners = new Map<string, () => void>();
   let installed: Promise<void> | undefined;
   return {

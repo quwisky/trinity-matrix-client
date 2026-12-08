@@ -79,7 +79,7 @@ describe('TestFlight upload workflow', () => {
     expect(upload().needs).toEqual(['renderer', 'native-crypto']);
     expect(
       upload().steps.find(({ name }) => name === 'Archive').env,
-    ).toMatchObject({ TRINITY_NATIVE_CRYPTO: '1' });
+    ).not.toHaveProperty('TRINITY_NATIVE_CRYPTO');
     expect(upload()['runs-on']).toBe('xcode-27');
     expect(permissions).toEqual({ contents: 'read' });
     expect(concurrency['cancel-in-progress']).toBe(false);

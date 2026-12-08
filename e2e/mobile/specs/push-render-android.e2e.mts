@@ -14,7 +14,7 @@ import {
   sendMessage,
   uniqueId,
 } from '../support/matrix.mts';
-import { nativeCryptoBuild, REGISTRY_KEY } from '../support/mas.mts';
+import { REGISTRY_KEY } from '../support/mas.mts';
 import {
   APP_PACKAGE,
   native,
@@ -109,15 +109,6 @@ async function deliverPush(
   expect(sent).toContain('Broadcast completed');
 }
 
-/** Skips the test on a build without native crypto. Run once the sign-in page shows. */
-async function skipWithoutNativeCrypto(test: Mocha.Context): Promise<void> {
-  if (await nativeCryptoBuild()) return;
-  console.log(
-    `[mobile] skipped: ${test.test?.fullTitle() ?? ''} — the build has no native crypto, so a push decrypts nothing`,
-  );
-  test.skip();
-}
-
 /** The signed-in account, whose device must keep its crypto store in the native crate. */
 async function nativeAccount(): Promise<{ userId: string; deviceId: string }> {
   const { value } = (await pluginCall('Preferences', 'get', {
@@ -150,8 +141,7 @@ interface LateKeyRoom {
 
 /**
  * Signs the app in next to a sender on its own client in one encrypted room, waits until the
- * sender's first message shows in the app, and runs `body`. Skips the test on a build without
- * native crypto.
+ * sender's first message shows in the app, and runs `body`.
  */
 async function withSenderInEncryptedRoom(
   test: Mocha.Context,
@@ -159,7 +149,6 @@ async function withSenderInEncryptedRoom(
   body: (room: LateKeyRoom) => Promise<void>,
 ): Promise<void> {
   await signInPageShown();
-  await skipWithoutNativeCrypto(test);
   const user = uniqueId(prefix);
   const pass = `${user}-pass`;
   const sender = uniqueId(`${prefix}-sender`);
@@ -242,7 +231,7 @@ async function serveFromHomeserver(
 /**
  * Send `text` from the app into a new encrypted room, close the app, and deliver a push for
  * that event, which the stub homeserver answers with `served(event)`. Expects `shown` in the
- * notification. Skips the test on a build without native crypto.
+ * notification.
  */
 async function closedAppPushShows(
   test: Mocha.Context,
@@ -251,7 +240,6 @@ async function closedAppPushShows(
   shown: string,
 ): Promise<void> {
   await signInPageShown();
-  await skipWithoutNativeCrypto(test);
   const user = uniqueId('android-push-e2ee');
   const pass = `${user}-pass`;
   const roomName = `Room ${user}`;

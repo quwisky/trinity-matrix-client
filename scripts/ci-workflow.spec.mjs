@@ -1259,19 +1259,16 @@ describe('Native crypto on Android', () => {
     });
   });
 
-  it('hands the framework to the iOS build, and builds the app without it too', () => {
+  it('hands the framework to the iOS build, and checks the app for the crate', () => {
     const job = workflow.jobs['ios-native-build'];
     expect(job.needs).toContain('native-crypto-ios');
     expect(job.if).toContain("needs.native-crypto-ios.result == 'success'");
-    expect(job.strategy.matrix['native-crypto']).toEqual(['on', 'off']);
-    expect(job.env.TRINITY_NATIVE_CRYPTO).toBe(
-      "${{ matrix.native-crypto == 'on' && '1' || '0' }}",
-    );
+    expect(job.strategy).toBeUndefined();
+    expect(job.env?.TRINITY_NATIVE_CRYPTO).toBeUndefined();
     const download = job.steps.find(({ uses }) =>
       uses?.startsWith('actions/download-artifact@'),
     );
-    // Only the leg that wants the crate: the other must build with no framework on disk.
-    expect(download.if).toBe("matrix.native-crypto == 'on'");
+    expect(download.if).toBeUndefined();
     // From the uploading attempt's output: a later attempt that runs this job alone (a
     // re-run of one leg) would otherwise ask for a name the framework job never uploaded.
     expect(workflow.jobs['native-crypto-ios'].outputs.artifact).toBe(
@@ -1286,18 +1283,14 @@ describe('Native crypto on Android', () => {
     const check = job.steps[build + 1];
     expect(check.if).toBeUndefined();
     expect(check.run).toContain('_trinity_crypto_(call_for_machine|free)$');
-    expect(check.run).toContain(
-      '"$TRINITY_NATIVE_CRYPTO" = 1 ] && [ "$crate" -lt 2 ]',
-    );
-    expect(check.run).toContain(
-      '"$TRINITY_NATIVE_CRYPTO" = 0 ] && [ "$crate" -ne 0 ]',
-    );
-    // Where the plugin's package looks for the framework, and what turns it off.
+    expect(check.run).toContain('[ "$crate" -lt 2 ]');
+    expect(check.run).not.toContain('TRINITY_NATIVE_CRYPTO');
+    // Where the plugin's package looks for the framework, which nothing turns off.
     const manifest = readFileSync(
       resolve(root, 'libs/native/capacitor-crypto/Package.swift'),
       'utf8',
     );
-    expect(manifest).toContain('environment["TRINITY_NATIVE_CRYPTO"]');
+    expect(manifest).not.toContain('TRINITY_NATIVE_CRYPTO');
     expect(manifest).toContain('path: "../../../native/crypto"');
     expect(
       readFileSync(resolve(root, 'native/crypto/Package.swift'), 'utf8'),
@@ -1384,11 +1377,9 @@ describe('Native crypto on Android', () => {
     }
   });
 
-  it('builds a release with native crypto and without it, each checked for isolation', () => {
-    expect(release.strategy.matrix['native-crypto']).toEqual(['on', 'off']);
-    expect(release.env.TRINITY_NATIVE_CRYPTO).toBe(
-      "${{ matrix.native-crypto == 'on' && '1' || '0' }}",
-    );
+  it('builds a release with native crypto, checked for isolation', () => {
+    expect(release.strategy).toBeUndefined();
+    expect(release.env.TRINITY_NATIVE_CRYPTO).toBeUndefined();
     const runs = release.steps.map(({ run }) => run ?? '');
     const build = runs.findIndex((run) => run.includes('bundleRelease'));
     const check = runs.findIndex((run) =>

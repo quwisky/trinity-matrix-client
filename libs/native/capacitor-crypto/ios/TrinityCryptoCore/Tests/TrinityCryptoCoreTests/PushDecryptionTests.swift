@@ -224,12 +224,6 @@ final class PushDecryptionTests: StoreTestCase {
         XCTAssertEqual(read(answering: answers(["result": ["event": decrypted]])), nothing)
     }
 
-    func testABuildWithoutTheLibraryGivesNothing() throws {
-        try appStore()
-        let withoutLibrary = PushDecryption(storeKeys: keys, root: root, nativeCall: nil)
-        XCTAssertEqual(withoutLibrary.read(userId: user, deviceId: device, roomId: room, eventJson: event), nothing)
-    }
-
     func testAMissingKeyIsReportedAsSuch() throws {
         try appStore()
         for detail in [0, 1] {

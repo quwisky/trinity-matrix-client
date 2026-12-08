@@ -3,7 +3,6 @@ import { join } from 'node:path';
 import { browser, expect } from '@wdio/globals';
 import { SERVER_NAME } from '../../support/homeserver/start.mjs';
 import { login, signInPageShown } from '../support/app.mts';
-import { nativeCryptoBuild } from '../support/mas.mts';
 import {
   accessToken,
   createRoom,
@@ -209,7 +208,6 @@ describe('device-rendered push on iOS', () => {
   // second process, which only a real push on a device runs.
   it('shows the text of an encrypted message the device holds the key for', async function (this: Mocha.Context) {
     await signInPageShown();
-    if (!(await nativeCryptoBuild())) this.skip();
     const user = uniqueId('ios-push-e2ee');
     const pass = `${user}-pass`;
     const userId = `@${user}:${SERVER_NAME}`;

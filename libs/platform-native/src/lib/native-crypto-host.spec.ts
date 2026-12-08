@@ -40,9 +40,7 @@ const machine = { userId: '@a:hs', deviceId: 'D' };
 
 async function host() {
   const { connect } = await import('./native-crypto-host');
-  const connected = await connect();
-  if (!connected) throw new Error('no host');
-  return connected;
+  return connect();
 }
 
 describe('native crypto host key check', () => {
@@ -119,12 +117,16 @@ describe('native crypto host connection', () => {
     plugin.present = true;
   });
 
-  it('is no host when the plugin is not in this build, or its library did not load', async () => {
+  it('rejects when the plugin is not in this build, or its library did not load', async () => {
     const { connect } = await import('./native-crypto-host');
     available.mockResolvedValueOnce({ available: false });
-    expect(await connect()).toBeNull();
+    await expect(connect()).rejects.toThrow(
+      'Native crypto is not in this build.',
+    );
     plugin.present = false;
-    expect(await connect()).toBeNull();
+    await expect(connect()).rejects.toThrow(
+      'Native crypto is not in this build.',
+    );
   });
 
   it('passes on a check that failed, which proves nothing about this build', async () => {

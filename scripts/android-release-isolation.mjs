@@ -2,11 +2,10 @@
  * Checks the native contents of an Android release package (APK or AAB). Always: native code
  * for exactly the expected ABIs (`--abis=a,b`, or TRINITY_ANDROID_ABIS as for the Gradle build;
  * by default arm64-v8a, what a release for distribution ships), and no debug-only crypto code
- * (the retired TrinityCryptoDebug plugin). With native crypto on (the default):
- * `libtrinity_crypto.so` for every one of those ABIs, and the TrinityCrypto plugin. With it off
- * (`--native-crypto=off`, or TRINITY_NATIVE_CRYPTO=0 or false): no `libtrinity_crypto.so` at all.
+ * (the retired TrinityCryptoDebug plugin), `libtrinity_crypto.so` for every one of those ABIs,
+ * and the TrinityCrypto plugin.
  *
- * Usage: node scripts/android-release-isolation.mjs [--native-crypto=on|off] [--abis=a,b] <app-release.aab|apk> ...
+ * Usage: node scripts/android-release-isolation.mjs [--abis=a,b] <app-release.aab|apk> ...
  */
 import { execFileSync } from 'node:child_process';
 
@@ -36,15 +35,10 @@ export function abisFromEnv(env = process.env) {
   return abis.length > 0 ? abis : DISTRIBUTION_ABIS;
 }
 
-/** Whether a build with this environment packages native crypto (the Gradle default: yes). */
-export function nativeCryptoFromEnv(env = process.env) {
-  return !['0', 'false'].includes(env['TRINITY_NATIVE_CRYPTO'] ?? '');
-}
-
 /** What is wrong with the package's crypto contents; throws when it holds no dex file at all. */
 export function cryptoPackageProblems(
   packagePath,
-  { nativeCrypto, abis = DISTRIBUTION_ABIS },
+  { abis = DISTRIBUTION_ABIS } = {},
 ) {
   const entries = unzip(['-Z1', packagePath], 'utf8')
     .split('\n')
@@ -72,49 +66,39 @@ export function cryptoPackageProblems(
       if (dex.includes(marker)) problems.push(`${entry} contains ${marker}`);
     plugin ||= dex.includes(PLUGIN_MARKER);
   }
-  if (nativeCrypto) {
-    for (const abi of abis)
-      if (!(libraries.get(abi) ?? []).includes(NATIVE_LIBRARY))
-        problems.push(`no ${NATIVE_LIBRARY} for ${abi}`);
-    if (!plugin) problems.push('no TrinityCrypto plugin in any dex file');
-  } else {
-    for (const [abi, names] of libraries)
-      if (names.includes(NATIVE_LIBRARY))
-        problems.push(
-          `${NATIVE_LIBRARY} for ${abi} in a build without native crypto`,
-        );
-  }
+  for (const abi of abis)
+    if (!(libraries.get(abi) ?? []).includes(NATIVE_LIBRARY))
+      problems.push(`no ${NATIVE_LIBRARY} for ${abi}`);
+  if (!plugin) problems.push('no TrinityCrypto plugin in any dex file');
   return problems;
 }
 
 if (import.meta.main) {
   const args = process.argv.slice(2);
-  const flag = args.find((arg) => arg.startsWith('--native-crypto='));
   const abiFlag = args.find((arg) => arg.startsWith('--abis='));
-  const packages = args.filter((arg) => arg !== flag && arg !== abiFlag);
+  const packages = args.filter((arg) => arg !== abiFlag);
   if (
     packages.length === 0 ||
-    (flag && !/^--native-crypto=(on|off)$/.test(flag)) ||
+    packages.some((arg) => arg.startsWith('--')) ||
     (abiFlag && !/^--abis=[\w-]+(,[\w-]+)*$/.test(abiFlag))
   )
     throw new Error(
-      'Usage: node scripts/android-release-isolation.mjs [--native-crypto=on|off] [--abis=a,b] <app-release.aab|apk> ...',
+      'Usage: node scripts/android-release-isolation.mjs [--abis=a,b] <app-release.aab|apk> ...',
     );
-  const nativeCrypto = flag ? flag.endsWith('=on') : nativeCryptoFromEnv();
   const abis = abiFlag
     ? abiFlag.slice('--abis='.length).split(',')
     : abisFromEnv();
   let failed = false;
   for (const path of packages) {
-    const problems = cryptoPackageProblems(path, { nativeCrypto, abis });
+    const problems = cryptoPackageProblems(path, { abis });
     if (problems.length > 0) {
       failed = true;
       console.error(
-        `${path} (native crypto ${nativeCrypto ? 'on' : 'off'}, ABIs ${abis.join(', ')}):\n  ${problems.join('\n  ')}`,
+        `${path} (ABIs ${abis.join(', ')}):\n  ${problems.join('\n  ')}`,
       );
     } else {
       console.log(
-        `${path}: native code for ${abis.join(', ')} only, native crypto ${nativeCrypto ? 'packaged for each' : 'absent'}, no debug-only crypto code.`,
+        `${path}: native code for ${abis.join(', ')} only, native crypto packaged for each, no debug-only crypto code.`,
       );
     }
   }

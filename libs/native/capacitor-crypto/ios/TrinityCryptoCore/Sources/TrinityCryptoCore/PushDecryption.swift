@@ -29,17 +29,16 @@ public struct PushDecryption {
 
     private let storeKeys: StoreKeys
     private let root: URL
-    private let nativeCall: NativeCall?
+    private let nativeCall: NativeCall
 
-    /// `nativeCall` is nil in a build without the library.
-    public init(storeKeys: StoreKeys, root: URL, nativeCall: NativeCall?) {
+    public init(storeKeys: StoreKeys, root: URL, nativeCall: @escaping NativeCall) {
         self.storeKeys = storeKeys
         self.root = root
         self.nativeCall = nativeCall
     }
 
     /// The decrypted event (JSON with `type` and `content`), or none when it cannot be read:
-    /// no native library, no store for this device, no key for the store or for the event.
+    /// no store for this device, no key for the store or for the event.
     /// Blocks the calling thread.
     public func read(userId: String, deviceId: String, roomId: String, eventJson: String) -> Reading {
         guard let request = Self.request(userId, deviceId, roomId, eventJson),
@@ -73,7 +72,6 @@ public struct PushDecryption {
 
     /// The crate's answers to the batch `request`, or nil: the rules both entry points share.
     private func answers(_ userId: String, _ deviceId: String, _ request: String) -> String? {
-        guard let nativeCall else { return nil }
         let directory = CryptoStores.directory(root, userId, deviceId)
         guard var key = storeKeys.existing(directory) else { return nil }
         defer { StoreKeys.zero(&key) }
