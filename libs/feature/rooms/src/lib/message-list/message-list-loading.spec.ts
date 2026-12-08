@@ -251,21 +251,27 @@ describe('message list — conversation load state', () => {
     ).toContain('No posting.');
   });
 
-  it('blocks sending while loading or failed, not when settled', async () => {
+  it('blocks sending only while the room is missing or sync never started', async () => {
     const { fixture } = await create(loading());
     const composer = () =>
       fixture.debugElement.query(By.directive(MessageComposerComponent))
         .componentInstance as MessageComposerComponent;
-    expect(composer().sendBlocked()).toBe(true);
-    fixture.componentRef.setInput('loadState', { kind: 'ready' });
-    TestBed.tick();
-    expect(composer().sendBlocked()).toBe(false);
-    fixture.componentRef.setInput('loadState', {
-      kind: 'error',
-      reason: 'sync-stopped',
-    });
-    TestBed.tick();
-    expect(composer().sendBlocked()).toBe(true);
+    const blockedIn = (state: TimelineLoadState) => {
+      fixture.componentRef.setInput('loadState', state);
+      TestBed.tick();
+      return composer().sendBlocked();
+    };
+    expect(composer().sendBlocked()).toBe(false); // backfill
+    expect(
+      blockedIn({ kind: 'loading', reason: 'initial-sync', partial: true }),
+    ).toBe(false);
+    expect(blockedIn({ kind: 'error', reason: 'backfill-failed' })).toBe(false);
+    expect(blockedIn({ kind: 'ready' })).toBe(false);
+    expect(
+      blockedIn({ kind: 'loading', reason: 'room-pending', partial: false }),
+    ).toBe(true);
+    expect(blockedIn({ kind: 'error', reason: 'room-unavailable' })).toBe(true);
+    expect(blockedIn({ kind: 'error', reason: 'sync-stopped' })).toBe(true);
   });
 
   it('retries the viewport fill once when loading ends with the same messages', async () => {

@@ -194,7 +194,17 @@ export abstract class MessageListBase {
     const kind = this.loadState().kind;
     return kind === 'ready' || kind === 'empty';
   });
-  protected readonly sendBlocked = computed(() => !this.settled());
+  /**
+   * Only while the Room is not on the client, or its Account never got a sync going. History
+   * still loading (or failing to) leaves a Room that takes a message, so a draft restored at
+   * startup can be sent.
+   */
+  protected readonly sendBlocked = computed(() => {
+    const state = this.loadState();
+    return state.kind === 'loading'
+      ? state.reason === 'room-pending'
+      : state.kind === 'error' && state.reason !== 'backfill-failed';
+  });
   protected readonly loadError = computed(() => {
     const state = this.loadState();
     return state.kind === 'error' ? LOAD_ERROR_COPY[state.reason] : null;
