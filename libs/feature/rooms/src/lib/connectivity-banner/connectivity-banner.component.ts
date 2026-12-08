@@ -15,11 +15,9 @@ import { TrnIconComponent } from '@trinity/components/foundations';
 export const UPDATING_NOTICE_DELAY_MS = 1_000;
 
 /**
- * Slim banner shown in the rooms shell when the sync connection is lost, or while the app
- * shows cached rooms and a sync to catch up is on its way. The timeline keeps rendering from
- * the persistent IndexedDB sync store, so this tells the user that what they see is cached.
- * Reads {@link MatrixClientService.connectivity}, {@link MatrixClientService.catchingUp} and
- * the active account's waiting count; renders nothing when up to date with nothing waiting.
+ * Slim banner shown in the rooms shell when the sync connection is lost, or while the app shows
+ * cached rooms and a sync to catch up is on its way: it tells the user that what they see is
+ * cached. Renders nothing when up to date with nothing waiting.
  */
 @Component({
   selector: 'trn-connectivity-banner',

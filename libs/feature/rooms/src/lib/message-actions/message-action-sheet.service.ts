@@ -48,27 +48,15 @@ type PayloadFreeAction = Exclude<
  * A message's actions for the long press on a phone or tablet: a bottom sheet, or a menu beside
  * the row where one fits.
  *
- * ## Why a service, and not the component that was pressed
+ * A service, not the pressed component: a row is destroyed by a redaction, an edit, the
+ * local-echo id swap or scrolling out of the list's window behind the backdrop, and an
+ * `output()` on a destroyed component is a SILENT no-op. So the caller hands over a `dispatch`
+ * function closing over the pressed row (`message-list-sheet.spec.ts` removes the row first).
  *
- * A row is destroyed by a redaction, an edit, the local-echo id swap when your own send
- * lands, or scrolling out of the list's window behind the sheet's backdrop. An `output()`
- * on a destroyed component is a SILENT no-op, so a sheet holding the row's handlers would
- * be a menu where nothing happens. The caller therefore hands over a `dispatch` function
- * closing over the pressed row; nothing here depends on the component surviving
- * (`message-list-sheet.spec.ts` removes the row before picking an action).
- *
- * ## Why a service, and not a method on the list
- *
- * The room timeline and the thread view each host their own message list, and the sheet is a
- * CDK overlay that outlives either. Held here, one sheet at a time serves both lists.
- *
- * ## Why `open` and `close` take an owner
- *
- * One sheet at a time, in a `root` singleton with two lists that outlive each other in
- * either order. Without a token, a thread panel closing would shut the timeline's sheet
- * behind it. With one, a consumer can only dismiss the sheet it opened, so both can call
- * it unconditionally from teardown, which prevents an orphaned sheet: the overlay lives
- * outside the router outlet and survives the route change that destroys its opener.
+ * `open` and `close` take an owner: the room timeline and the thread view each host a list, and
+ * they outlive each other in either order. A consumer can only dismiss the sheet it opened, so
+ * both call `close` unconditionally from teardown: the overlay lives outside the router outlet
+ * and survives the route change that destroys its opener.
  */
 @Injectable({ providedIn: 'root' })
 export class MessageActionSheetService {

@@ -42,10 +42,8 @@ const reportSchema = schema<ReportModel>((path) => {
 });
 
 /**
- * Report a bug, opened from Settings › Advanced, the sign-in screen, System status or the
- * desktop title bar: describe the problem and open a GitHub issue pre-filled with it and the
- * app, platform and homeserver facts. The description only pre-fills the issue and is never
- * stored.
+ * Report a bug: describe the problem and open a GitHub issue pre-filled with it and the app,
+ * platform and homeserver facts. The description only pre-fills the issue and is never stored.
  */
 @Component({
   selector: 'trn-report-bug-dialog',

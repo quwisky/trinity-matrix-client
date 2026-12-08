@@ -39,10 +39,7 @@ interface ThreadGroup {
 
 /**
  * Threads-list panel: every thread in the active room, newest activity first, the unread ones
- * in their own group above the rest. Each row shows the root's author, its text, the unread
- * count, "Author · N replies · when" and the other participants.
- *
- * Presentational: it opens nothing itself. Tapping a row announces the chosen root id via
+ * in their own group above the rest. Presentational: a row announces its root id via
  * {@link ThreadsListComponent.selected} and the rooms page swaps the slot to a
  * {@link ThreadViewComponent}, so the two surfaces never stack.
  */

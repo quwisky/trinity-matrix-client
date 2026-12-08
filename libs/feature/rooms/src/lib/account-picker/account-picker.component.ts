@@ -21,9 +21,8 @@ import { type AccountSummary } from '../channel-sidebar/sidebar-user-panel/sideb
 
 /**
  * The "Accounts in view" page of the phone account sheet: the desktop submenu's rows as inset
- * checkboxes. Writes through {@link SelectedRoomLibraryService} directly: each tick applies at
- * once and the page stays open, as the submenu does. These writes do not pass through
- * `RoomsPage`, so they are invisible to anyone reading `rooms.page.html`.
+ * checkboxes. It writes through {@link SelectedRoomLibraryService} directly, not through
+ * `RoomsPage`: each tick applies at once and the page stays open, as the submenu does.
  */
 @Component({
   selector: 'trn-account-picker',
