@@ -47,6 +47,7 @@ import {
   type SettingsSectionDefinition,
 } from '../settings-sections';
 import { SettingsDirectorySearchComponent } from '../shared/settings-directory-search/settings-directory-search.component';
+import { settingsScopeLoaded } from '../shared/settings-translator';
 
 /** History-state key on an entry a compact Settings sheet pushed for one of its sections. */
 const SHEET_SECTION = 'trinitySettingsSection';
@@ -99,6 +100,7 @@ export class SettingsDialogComponent {
   private readonly notes = inject(WhatsNewService).all;
   private readonly whatsNew = inject(WHATS_NEW_LAUNCHER, { optional: true });
   private appliedInitialSection?: string;
+  protected readonly scopeLoaded = settingsScopeLoaded();
 
   readonly initialSection = input<string>();
   readonly initialSource = input<string>();
