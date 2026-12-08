@@ -10,7 +10,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { prepare, summary } from './prepare.mjs';
+import { prepare, shotUrls, summary } from './prepare.mjs';
 
 const scene = (n) => `${n}-${n === 'chat' ? 'phone' : 'desktop'}-dark.png`;
 const tmp = () => mkdtempSync(join(tmpdir(), 'prepare-spec-'));
@@ -202,5 +202,28 @@ describe('prepare', () => {
     });
     expect(out.release.tag_name).toBe('v0.8.0');
     expect(out.shotsFrom).toBe('v0.7.0');
+  });
+});
+
+describe('shotUrls', () => {
+  const file = (name, sha) => ({
+    name,
+    git_url: `https://api.test/git/blobs/${sha}`,
+    download_url: `https://raw.test/site-shots/${name}`,
+  });
+
+  // The blob URL names the content, so a recapture is never served from a cache.
+  it('maps each archive of the branch listing to its blob URL by tag', () => {
+    expect(
+      shotUrls([file('v0.8.0.zip', 'aaa'), file('v0.10.1.zip', 'bbb')]),
+    ).toEqual({
+      'v0.8.0': 'https://api.test/git/blobs/aaa',
+      'v0.10.1': 'https://api.test/git/blobs/bbb',
+    });
+  });
+
+  it('ignores every file that is not a stable tag archive', () => {
+    const names = ['README.md', 'v0.8.0-next.1.zip', 'v0.8.zip', 'xv0.8.0.zip'];
+    expect(shotUrls(names.map((name) => file(name, 'ccc')))).toEqual({});
   });
 });

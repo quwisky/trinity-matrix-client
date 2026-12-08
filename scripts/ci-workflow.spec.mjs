@@ -1623,12 +1623,22 @@ describe('Landing-page screenshot workflow', () => {
     const last = upload().steps.at(-1);
     expect(last.run).not.toContain('gh release upload');
     expect(last.run).toContain('cp site-screenshots.zip "store/$TAG.zip"');
-    expect(last.run).toContain('push origin HEAD:site-shots');
+    expect(last.run).toContain('git init --quiet store');
+    // A forced push would drop the archives of the other tags.
+    expect(last.run).toContain('git -C store push origin HEAD:site-shots\n');
+    expect(last.run).not.toMatch(/--force|\s-f\b/);
     expect(last.run.trim().split('\n').at(-1).trim()).toBe(
       'gh workflow run docs-pages.yml --ref main',
     );
     expect(last.env.TAG).toBe('${{ needs.capture.outputs.tag }}');
     expect(capture().outputs.tag).toBe('${{ steps.tag.outputs.tag }}');
+  });
+
+  it('stores one capture at a time, whatever the tag', () => {
+    expect(upload().concurrency).toEqual({
+      group: 'site-shots-store',
+      'cancel-in-progress': false,
+    });
   });
 
   it('is dispatched from main for every published stable release', () => {

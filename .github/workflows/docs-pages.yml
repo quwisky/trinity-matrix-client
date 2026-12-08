@@ -49,7 +49,7 @@ jobs:
           browsers: chromium
       - run: pnpm format:check
       - run: pnpm nx test scripts
-      # The latest stable release's downloads and, when a release carries them, its
+      # The latest stable release's downloads and, when the site-shots branch has them, its
       # landing-page screenshots. Pull requests skip this and build placeholders.
       - run: pnpm nx run site:prepare
         env:
