@@ -4,6 +4,7 @@ import {
   DestroyRef,
   computed,
   inject,
+  linkedSignal,
   signal,
 } from '@angular/core';
 import { TrnButton } from '@trinity/components/controls';
@@ -60,9 +61,12 @@ export class PresenceSectionComponent {
     }));
   readonly maxLength = MAX_STATUS_LENGTH;
 
-  /** Local drafts, committed on Save; seeded from the server's current state on open. */
-  readonly stateDraft = signal<PresenceState>(this.presence.myPresence());
-  readonly statusDraft = signal(this.presence.myStatusMessage());
+  /**
+   * Local drafts, committed on Save. They follow the published status, which another device
+   * can change while the form is open: Save must not publish the old values over it.
+   */
+  readonly stateDraft = linkedSignal(() => this.presence.myPresence());
+  readonly statusDraft = linkedSignal(() => this.presence.myStatusMessage());
   readonly saving = signal(false);
   readonly error = signal<string | null>(null);
   readonly justSaved = signal(false);
@@ -75,10 +79,7 @@ export class PresenceSectionComponent {
   );
 
   constructor() {
-    // Seed the form from the signed-in user's current server state.
     this.presence.loadOwnPresence();
-    this.stateDraft.set(this.presence.myPresence());
-    this.statusDraft.set(this.presence.myStatusMessage());
   }
 
   onStateChange(value: string): void {

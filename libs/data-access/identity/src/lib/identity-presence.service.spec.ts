@@ -1,7 +1,7 @@
 import { ApplicationRef, computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MockProvider, ngMocks } from 'ng-mocks';
-import { UserEvent, type MatrixClient } from 'matrix-js-sdk';
+import { ClientEvent, UserEvent, type MatrixClient } from 'matrix-js-sdk';
 import { firstValueFrom, of } from 'rxjs';
 import {
   PREFERENCE_STORAGE_ADAPTER,
@@ -10,6 +10,7 @@ import {
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { toPresenceState } from '@trinity/util/matrix';
 import { IdentityPresenceService } from './identity-presence.service';
+import { OWN_PRESENCE_CHOICE_EVENT } from './own-presence-choice';
 import type { IdentitySdkUser } from '@trinity/data-access/matrix-client';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 
@@ -28,15 +29,25 @@ const presenceEvent = (content: Record<string, unknown>) => ({
 /** The signed-in user's id — distinct from the seeded co-members below. */
 const SELF = '@self:hs';
 
+const IDLE = 'org.continuwuity.presence_v2.msc4532.idle';
+
 /** A fake SDK client: getUser reports seeded presence; on/off track the listener. */
 function fakeClient(
   users: Record<string, string> = {},
   statuses: Record<string, string> = {},
 ) {
+  /** The account's shared choice event; undefined while the account has none. */
+  const choice: { content: unknown } = { content: undefined };
   return {
+    choice,
     on: vi.fn(),
     off: vi.fn(),
     getUserId: vi.fn(() => SELF),
+    getAccountData: vi.fn((type: string) =>
+      type === OWN_PRESENCE_CHOICE_EVENT && choice.content !== undefined
+        ? { getContent: () => choice.content }
+        : undefined,
+    ),
     getUser: vi.fn((id: string): IdentitySdkUser | null =>
       id in users
         ? {
@@ -46,6 +57,11 @@ function fakeClient(
           }
         : null,
     ),
+    setAccountDataRaw: vi.fn((_type: string, content: unknown) => {
+      choice.content = content;
+      return Promise.resolve({});
+    }),
+    getSyncState: vi.fn((): string | null => 'SYNCING'),
     setPresence: vi.fn(() => Promise.resolve()),
     setSyncPresence: vi.fn(() => Promise.resolve()),
   };
@@ -119,6 +135,26 @@ function presenceHandler(client: ReturnType<typeof fakeClient>) {
     event: unknown,
     user: { userId: string; presence: string },
   ) => void;
+}
+
+/** Deliver an account-data event, as a sync that brought one would. */
+async function accountDataArrives(client: ReturnType<typeof fakeClient>) {
+  const handler = client.on.mock.calls.find(
+    (c) => c[0] === ClientEvent.AccountData,
+  )?.[1] as () => void;
+  handler();
+  await Promise.resolve();
+  await Promise.resolve();
+}
+
+/** Report a finished sync, as the client does after each one. */
+async function syncFinishes(client: ReturnType<typeof fakeClient>) {
+  const handler = client.on.mock.calls.find(
+    (c) => c[0] === ClientEvent.Sync,
+  )?.[1] as () => void;
+  handler();
+  await Promise.resolve();
+  await Promise.resolve();
 }
 
 describe('IdentityPresenceService', () => {
@@ -470,18 +506,19 @@ describe('IdentityPresenceService', () => {
       expect(svc.peekDetails(SELF)?.state).toBe('unavailable');
     });
 
-    it('restores the status the server reports for the signed-in user on connect', () => {
+    it('takes the state from the account and the message from the server on connect', () => {
       const { svc, client } = setup();
+      client.choice.content = { state_override: IDLE, status: { msg: 'old' } };
       client.getUser.mockImplementation((id: string) =>
         id === SELF
           ? {
               userId: SELF,
-              presence: 'unavailable',
+              presence: 'online',
               presenceStatusMsg: 'away for the day',
               lastPresenceTs: 1_000,
               events: {
                 presence: presenceEvent({
-                  presence: 'unavailable',
+                  presence: 'online',
                   status_msg: 'away for the day',
                 }),
               },
@@ -494,6 +531,118 @@ describe('IdentityPresenceService', () => {
       expect(state()).toBe('unavailable');
       expect(svc.myPresence()).toBe('unavailable');
       expect(svc.myStatusMessage()).toBe('away for the day');
+    });
+
+    it('shows and syncs the state another device chose', () => {
+      const { svc, client } = setup();
+      client.choice.content = {
+        state_override: IDLE,
+        status: { msg: 'Back at 3' },
+      };
+      svc.runProjection().subscribe();
+
+      expect(svc.myPresence()).toBe('unavailable');
+      expect(svc.myStatusMessage()).toBe('Back at 3');
+      expect(client.setSyncPresence).toHaveBeenCalledWith('unavailable');
+      expect(client.setPresence).not.toHaveBeenCalled();
+    });
+
+    it('returns to online when another device clears the choice', async () => {
+      const { svc, client } = setup();
+      client.choice.content = { state_override: IDLE };
+      svc.runProjection().subscribe();
+
+      client.choice.content = { status: { msg: '' } };
+      await accountDataArrives(client);
+
+      expect(svc.myPresence()).toBe('online');
+      expect(client.setSyncPresence).toHaveBeenLastCalledWith('online');
+      expect(client.setPresence).not.toHaveBeenCalled();
+    });
+
+    it('ignores account data of another type', async () => {
+      const { svc, client } = setup();
+      svc.runProjection().subscribe();
+
+      await accountDataArrives(client);
+
+      expect(client.setSyncPresence).not.toHaveBeenCalled();
+      expect(svc.myPresence()).toBe('online');
+    });
+
+    // Servers report the highest state among devices: another device syncing as online
+    // makes the report online, which is not what the user chose.
+    it('keeps the chosen state when the server reports the account online', async () => {
+      const { svc, client } = setup();
+      client.choice.content = { state_override: IDLE };
+      svc.runProjection().subscribe();
+      client.getUser.mockReturnValue({
+        userId: SELF,
+        presence: 'online',
+        lastPresenceTs: Date.now() + 1_000,
+        events: { presence: presenceEvent({ presence: 'online' }) },
+      });
+
+      presenceHandler(client)(undefined, { userId: SELF, presence: 'online' });
+      await Promise.resolve();
+
+      expect(svc.myPresence()).toBe('unavailable');
+    });
+
+    it('prefers a message the server reports over the stored one', () => {
+      const { svc, client } = setup();
+      client.choice.content = { status: { msg: 'old' } };
+      client.getUser.mockReturnValue({
+        userId: SELF,
+        presence: 'online',
+        lastPresenceTs: 1_000,
+        events: {
+          presence: presenceEvent({
+            presence: 'online',
+            status_msg: 'from another client',
+          }),
+        },
+      });
+      svc.runProjection().subscribe();
+
+      expect(svc.myStatusMessage()).toBe('from another client');
+    });
+
+    // A report replayed from the sync cache says nothing about a choice made since.
+    it('shows the message of a choice that arrived after the last server report', async () => {
+      const { svc, client } = setup();
+      client.choice.content = { status: { msg: 'Lunch' } };
+      client.getUser.mockReturnValue({
+        userId: SELF,
+        presence: 'online',
+        lastPresenceTs: Date.now() - 1_000,
+        events: {
+          presence: presenceEvent({ presence: 'online', status_msg: 'Lunch' }),
+        },
+      });
+      svc.runProjection().subscribe();
+      expect(svc.myStatusMessage()).toBe('Lunch');
+
+      client.choice.content = {
+        state_override: IDLE,
+        status: { msg: 'Back at 3' },
+      };
+      await accountDataArrives(client);
+
+      expect(svc.myStatusMessage()).toBe('Back at 3');
+    });
+
+    it('falls back to the stored message when the server never reports the account', () => {
+      const { svc, client } = setup();
+      client.choice.content = { status: { msg: 'stored' } };
+      client.getUser.mockReturnValue({
+        userId: SELF,
+        presence: 'offline',
+        lastPresenceTs: 0,
+      });
+      svc.runProjection().subscribe();
+
+      expect(svc.myStatusMessage()).toBe('stored');
     });
 
     it('ignores the SDK placeholder offline the server never reported', () => {
@@ -584,18 +733,16 @@ describe('IdentityPresenceService', () => {
       expect(state()).toBe('unavailable');
     });
 
-    it('seeds myPresence and myStatusMessage from the client', () => {
+    it('seeds myPresence and myStatusMessage for the settings control', () => {
       const { svc, client } = setup();
+      client.choice.content = { state_override: IDLE };
       client.getUser.mockReturnValue({
         userId: SELF,
-        presence: 'unavailable',
+        presence: 'online',
         presenceStatusMsg: 'brb',
         lastPresenceTs: 1_000,
         events: {
-          presence: presenceEvent({
-            presence: 'unavailable',
-            status_msg: 'brb',
-          }),
+          presence: presenceEvent({ presence: 'online', status_msg: 'brb' }),
         },
       });
       svc.loadOwnPresence();
@@ -629,18 +776,66 @@ describe('IdentityPresenceService', () => {
       expect(client.setSyncPresence).toHaveBeenCalledWith('unavailable');
     });
 
-    it('remembers the chosen status for the next session', async () => {
-      const { svc, storage } = setup();
-      await firstValueFrom(svc.setOwnPresence('unavailable', 'lunch'));
-      expect(storage.ownPresence()).toEqual({
-        presence: 'unavailable',
-        statusMessage: 'lunch',
-      });
-      await firstValueFrom(svc.setOwnPresence('online', ''));
-      expect(storage.ownPresence()).toBeNull();
+    it('writes the choice to account data after publishing it', async () => {
+      const { svc, client } = setup();
+      await firstValueFrom(svc.setOwnPresence('unavailable', ' Back at 3 '));
+      expect(client.setAccountDataRaw).toHaveBeenCalledWith(
+        OWN_PRESENCE_CHOICE_EVENT,
+        { state_override: IDLE, status: { msg: 'Back at 3' } },
+      );
     });
 
-    it('sends the remembered status when the account connects', async () => {
+    it('writes nothing to account data when the server rejects the status', async () => {
+      const { svc, client } = setup();
+      client.setPresence.mockRejectedValueOnce(new Error('403'));
+      await expect(
+        firstValueFrom(svc.setOwnPresence('offline', '')),
+      ).rejects.toBeDefined();
+      expect(client.setAccountDataRaw).not.toHaveBeenCalled();
+    });
+
+    it('retries a failed account-data write', async () => {
+      vi.useFakeTimers();
+      try {
+        const { svc, client } = setup();
+        client.setAccountDataRaw.mockRejectedValueOnce(new Error('offline'));
+
+        const saved = firstValueFrom(svc.setOwnPresence('unavailable', ''));
+        await vi.advanceTimersByTimeAsync(5_000);
+        await saved;
+
+        expect(client.setAccountDataRaw).toHaveBeenCalledTimes(2);
+        expect(client.setPresence).toHaveBeenCalledOnce();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('reports a failed account-data write but keeps the status shown here', async () => {
+      const { svc, client } = setup();
+      svc.runProjection().subscribe();
+      client.setAccountDataRaw.mockRejectedValue(new Error('500'));
+      vi.useFakeTimers();
+      const failed = expect(
+        firstValueFrom(svc.setOwnPresence('unavailable', '')),
+      ).rejects.toBeDefined();
+      await vi.advanceTimersByTimeAsync(5_000);
+      vi.useRealTimers();
+
+      await failed;
+      presenceHandler(client)(undefined, { userId: SELF, presence: 'online' });
+      await Promise.resolve();
+
+      expect(svc.myPresence()).toBe('unavailable');
+    });
+
+    it('no longer saves the status on the device', async () => {
+      const { svc, storage } = setup();
+      await firstValueFrom(svc.setOwnPresence('unavailable', 'lunch'));
+      expect(storage.ownPresence()).toBeUndefined();
+    });
+
+    it('copies a status saved on this device into account data once', async () => {
       const { svc, client, storage } = setup();
       storage.saveOwnPresence({
         presence: 'unavailable',
@@ -648,16 +843,66 @@ describe('IdentityPresenceService', () => {
       });
       svc.runProjection().subscribe();
       await vi.waitFor(() =>
-        expect(client.setSyncPresence).toHaveBeenCalledWith('unavailable'),
+        expect(client.setAccountDataRaw).toHaveBeenCalledWith(
+          OWN_PRESENCE_CHOICE_EVENT,
+          { state_override: IDLE, status: { msg: 'lunch' } },
+        ),
       );
       expect(client.setPresence).toHaveBeenCalledWith({
         presence: 'unavailable',
         status_msg: 'lunch',
       });
       expect(svc.myPresence()).toBe('unavailable');
+
+      await syncFinishes(client);
+      expect(client.setPresence).toHaveBeenCalledOnce();
     });
 
-    it('sends the remembered status only once per client, not on every account switch', async () => {
+    // On a cold start the account's choice arrives with the first sync. Copying before it
+    // would overwrite a newer choice made on another device with this device's old one.
+    it('does not copy the saved status before the first sync has finished', async () => {
+      const { svc, client, storage } = setup();
+      storage.saveOwnPresence({ presence: 'unavailable', statusMessage: '' });
+      // The state the sync cache alone yields, before the server has answered.
+      client.getSyncState.mockReturnValue('PREPARED');
+      svc.runProjection().subscribe();
+      await syncFinishes(client);
+      expect(client.setPresence).not.toHaveBeenCalled();
+
+      client.choice.content = { state_override: 'offline' };
+      client.getSyncState.mockReturnValue('SYNCING');
+      await syncFinishes(client);
+
+      expect(client.setPresence).not.toHaveBeenCalled();
+      expect(client.setAccountDataRaw).not.toHaveBeenCalled();
+    });
+
+    it('copies the saved status once the first sync has finished without a choice', async () => {
+      const { svc, client, storage } = setup();
+      storage.saveOwnPresence({ presence: 'unavailable', statusMessage: '' });
+      client.getSyncState.mockReturnValue('PREPARED');
+      svc.runProjection().subscribe();
+
+      client.getSyncState.mockReturnValue('SYNCING');
+      await syncFinishes(client);
+
+      await vi.waitFor(() =>
+        expect(client.setAccountDataRaw).toHaveBeenCalledOnce(),
+      );
+    });
+
+    it('does not copy the saved status when the account already has a choice', async () => {
+      const { svc, client, storage } = setup();
+      storage.saveOwnPresence({ presence: 'unavailable', statusMessage: '' });
+      client.choice.content = { status: { msg: '' } };
+      svc.runProjection().subscribe();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(client.setPresence).not.toHaveBeenCalled();
+      expect(svc.myPresence()).toBe('online');
+    });
+
+    it('copies the saved status only once per client, not on every account switch', async () => {
       const { svc, client, matrix, storage, activeUserId } = setup();
       storage.saveOwnPresence({ presence: 'unavailable', statusMessage: '' });
       svc.runProjection().subscribe();
@@ -679,48 +924,25 @@ describe('IdentityPresenceService', () => {
       expect(client.setPresence).toHaveBeenCalledOnce();
     });
 
-    it('sends the remembered status again when a switch cut it short', async () => {
-      const { svc, client, matrix, storage, activeUserId } = setup();
-      storage.saveOwnPresence({ presence: 'unavailable', statusMessage: '' });
-      client.setPresence.mockReturnValueOnce(
-        new Promise<void>(() => undefined),
-      );
-      svc.runProjection().subscribe();
-      TestBed.inject(ApplicationRef).tick();
-      await vi.waitFor(() => expect(client.setPresence).toHaveBeenCalledOnce());
-      const other = fakeClient();
-      other.getUserId.mockReturnValue('@other:hs');
-      ngMocks.stubMember(matrix, 'instance', asClient(other));
-      activeUserId.set('@other:hs');
-      TestBed.inject(ApplicationRef).tick();
-      ngMocks.stubMember(matrix, 'instance', asClient(client));
-      activeUserId.set(SELF);
-      TestBed.inject(ApplicationRef).tick();
-      await vi.waitFor(() =>
-        expect(client.setSyncPresence).toHaveBeenCalledWith('unavailable'),
-      );
-      expect(client.setPresence).toHaveBeenCalledTimes(2);
-    });
-
-    it('keeps a status chosen while the remembered one is being sent', async () => {
+    it('keeps a status chosen while the saved one is being copied', async () => {
       const { svc, client, storage } = setup();
       storage.saveOwnPresence({ presence: 'unavailable', statusMessage: '' });
-      let finishRestore!: () => void;
+      let finishCopy!: () => void;
       client.setPresence.mockReturnValueOnce(
-        new Promise<void>((resolve) => (finishRestore = resolve)),
+        new Promise<void>((resolve) => (finishCopy = resolve)),
       );
       svc.runProjection().subscribe();
       await vi.waitFor(() => expect(client.setPresence).toHaveBeenCalledOnce());
       await firstValueFrom(svc.setOwnPresence('offline', ''));
-      finishRestore();
+      finishCopy();
       await Promise.resolve();
       await Promise.resolve();
       expect(client.setSyncPresence).toHaveBeenLastCalledWith('offline');
       expect(client.setSyncPresence).not.toHaveBeenCalledWith('unavailable');
       expect(svc.myPresence()).toBe('offline');
-      expect(storage.ownPresence()).toEqual({
-        presence: 'offline',
-        statusMessage: '',
+      expect(client.choice.content).toEqual({
+        state_override: 'offline',
+        status: { msg: '' },
       });
     });
 
@@ -783,6 +1005,8 @@ describe('IdentityPresenceService', () => {
 
       expect(svc.myPresence()).toBe('online');
       expect(svc.myStatusMessage()).toBe('');
+      // The write still belongs to the account the command started on.
+      expect(client.setAccountDataRaw).toHaveBeenCalledOnce();
     });
 
     it('is cold — nothing is sent until subscribed', () => {

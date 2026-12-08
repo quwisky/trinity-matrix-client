@@ -6,7 +6,8 @@ import {
   catchError,
   defer,
   from,
-  of,
+  map,
+  retry,
   switchMap,
   tap,
 } from 'rxjs';
@@ -24,9 +25,12 @@ import {
   recoverIdentityOperation,
 } from './identity-operation-error';
 import {
-  OWN_PRESENCE_PREFERENCE,
-  type SavedOwnPresence,
-} from './own-presence.preference';
+  OWN_PRESENCE_CHOICE_EVENT,
+  type OwnPresenceChoice,
+  ownPresenceChoiceContent,
+  parseOwnPresenceChoice,
+} from './own-presence-choice';
+import { OWN_PRESENCE_PREFERENCE } from './own-presence.preference';
 
 export interface PresenceDetails {
   readonly state: PresenceState;
@@ -58,6 +62,13 @@ function samePresenceDetails(
 function reportedStatusMessage(user: IdentitySdkUser): string {
   const message = user.events?.presence?.getContent().status_msg;
   return typeof message === 'string' ? message : '';
+}
+
+/** The account's choice event as text, to tell whether it changed since a write. */
+function choiceEventJson(client: IdentityMatrixClient): string | undefined {
+  return JSON.stringify(
+    client.getAccountData(OWN_PRESENCE_CHOICE_EVENT as never)?.getContent(),
+  );
 }
 
 /** Projects authoritative Matrix presence; unavailable or unseen status remains unknown. */
@@ -93,16 +104,40 @@ export class IdentityPresenceService {
   private readonly _revision = signal(0);
   readonly revision = this._revision.asReadonly();
 
-  // The signed-in user's own presence and status message: what they set here, else what the
-  // server last reported, else online. Every read of the signed-in user's presence uses it.
+  // The signed-in user's own presence and status message. The state is the one they chose,
+  // shared by their devices through account data: servers report the highest state among
+  // devices, so a report cannot say what was chosen. The message is the server's latest
+  // report, else the chosen one. Every read of the signed-in user's presence uses these.
   private readonly _myPresence = signal<PresenceState>('online');
   readonly myPresence = this._myPresence.asReadonly();
   private readonly _myStatusMessage = signal('');
   readonly myStatusMessage = this._myStatusMessage.asReadonly();
   /** When this client last wrote its own presence; older server reports don't undo it. */
   private ownWrittenAt = 0;
-  private readonly restoredClients = new WeakSet<IdentityMatrixClient>();
-  private restore = Subscription.EMPTY;
+  /**
+   * A status set here, shown until the account's choice event changes: its write is still
+   * on the way, or failed and the status stays local to this device.
+   */
+  private heldChoice: {
+    readonly choice: OwnPresenceChoice;
+    readonly eventAtWrite: string | undefined;
+  } | null = null;
+  /** The choice event as last seen, and when it was seen to change; null before a first look. */
+  private seenChoice: {
+    readonly event: string | undefined;
+    readonly changedAt: number;
+  } | null = null;
+  /** The state each client's syncs carry, to leave them alone when nothing changed. */
+  private readonly syncedPresence = new WeakMap<
+    IdentityMatrixClient,
+    PresenceState
+  >();
+  private readonly copyCheckedClients = new WeakSet<IdentityMatrixClient>();
+  private savedCopy = Subscription.EMPTY;
+  private readonly onSync = (): void => {
+    const client = this.projection.client();
+    if (client) this.copySavedPresence(client);
+  };
 
   /**
    * Reactive presence for a user; unknown while the projection is unavailable. Safe to call
@@ -162,11 +197,18 @@ export class IdentityPresenceService {
   /** Coalesce SDK invalidations so read failures are observed by Projection Runtime. */
   private readonly projection = this.matrix.project({
     id: 'identity.presence',
-    events: [IDENTITY_MATRIX_EVENTS.presence],
-    bind: (client) => this.restoreOwnPresence(client),
+    events: [
+      IDENTITY_MATRIX_EVENTS.presence,
+      IDENTITY_MATRIX_EVENTS.accountData,
+    ],
+    bind: (client) => {
+      client.on(IDENTITY_MATRIX_EVENTS.sync, this.onSync);
+      this.copySavedPresence(client);
+    },
+    unbind: (client) => client.off(IDENTITY_MATRIX_EVENTS.sync, this.onSync),
     // Re-seed tracked users: a re-login brings a fresh client whose users may differ.
     rebuild: (client) => {
-      this.seedOwnPresence(client);
+      this.applyOwnChoice(client);
       for (const [userId, state] of this.states) {
         state.set(this.currentPresence(userId, client));
       }
@@ -187,6 +229,8 @@ export class IdentityPresenceService {
       this._myPresence.set('online');
       this._myStatusMessage.set('');
       this.ownWrittenAt = 0;
+      this.heldChoice = null;
+      this.seenChoice = null;
       this._revision.update((n) => n + 1);
     },
   });
@@ -211,13 +255,12 @@ export class IdentityPresenceService {
   }
 
   /**
-   * Seed {@link myPresence} / {@link myStatusMessage} from the signed-in user's current
-   * server state, for the presence-settings control to edit. A homeserver usually does
-   * not echo your own presence; without a server report the current value stays.
+   * Seed {@link myPresence} / {@link myStatusMessage} from the account's chosen status, for
+   * the presence-settings control to edit.
    */
   loadOwnPresence(): void {
     if (this.matrix.isAvailable()) {
-      this.seedOwnPresence(this.matrix.active().client);
+      this.applyOwnChoice(this.matrix.active().client);
     }
   }
 
@@ -229,19 +272,15 @@ export class IdentityPresenceService {
    */
   setOwnPresence(presence: PresenceState, statusMsg: string): Observable<void> {
     return defer(() => {
-      // The user's choice wins: a restore still in flight must not send the old status after it.
-      this.restore.unsubscribe();
-      if (this.matrix.isAvailable()) {
-        this.restoredClients.add(this.matrix.active().client);
-      }
-      return this.publishOwnPresence(presence, statusMsg, false);
+      // The user's choice wins: a copy still in flight must not send the old status after it.
+      this.savedCopy.unsubscribe();
+      return this.publishOwnPresence(presence, statusMsg);
     });
   }
 
   private publishOwnPresence(
     presence: PresenceState,
     statusMsg: string,
-    restoring: boolean,
   ): Observable<void> {
     const trimmed = statusMsg.trim();
     return defer(() => {
@@ -264,74 +303,111 @@ export class IdentityPresenceService {
         tap(() => {
           // The command may finish after an Account switch: its remote write belongs to the
           // captured Account but must not publish into the new Active Account's state.
+          this.syncedPresence.set(client, presence);
           if (this.matrix.activeAccountId() === accountId) {
             this._myPresence.set(presence);
             this._myStatusMessage.set(trimmed);
             this.ownWrittenAt = Date.now();
+            this.heldChoice = {
+              choice: { presence, statusMessage: trimmed },
+              eventAtWrite: choiceEventJson(client),
+            };
           }
-          if (!restoring) this.saveOwnPresence(accountId, presence, trimmed);
         }),
+        // Last, so a server that rejects presence leaves no choice other devices would show.
+        // `setAccountDataRaw`: `setAccountData` also waits for the event to come back with a
+        // sync, so a stalled sync would leave the command neither done nor failed. Retried
+        // here, as that method does: a dropped write leaves the status on this device only.
+        switchMap(() =>
+          defer(() =>
+            client.setAccountDataRaw(
+              OWN_PRESENCE_CHOICE_EVENT as never,
+              ownPresenceChoiceContent({
+                presence,
+                statusMessage: trimmed,
+              }) as never,
+            ),
+          ).pipe(retry({ count: 2, delay: 1_000 })),
+        ),
+        map(() => undefined),
       );
     }).pipe(recoverIdentityOperation('set-presence'));
   }
 
   /**
-   * Re-send the presence this Account last chose on this device: every new session starts
-   * online on the server otherwise. Best effort, and a choice made meanwhile wins.
+   * Copy a status saved on this device by an earlier version into the account's choice.
+   * Once per client and best effort, only when the account has no choice yet, and only after
+   * the server has answered a sync: before that the choice may simply not have arrived, and
+   * copying then would overwrite a newer choice made on another device. `PREPARED` is not
+   * enough, the sync cache alone yields it.
    */
-  private restoreOwnPresence(client: IdentityMatrixClient): void {
+  private copySavedPresence(client: IdentityMatrixClient): void {
+    const syncState: string | null = client.getSyncState();
     const accountId = client.getUserId();
-    // Once per client: switching back to an Account must not undo a status set elsewhere since.
-    // A restore cut short by a switch is not done, so it runs again on the way back.
-    this.restore.unsubscribe();
-    if (!accountId || this.restoredClients.has(client)) return;
-    this.restore = this.preferences
+    if (
+      !accountId ||
+      this.copyCheckedClients.has(client) ||
+      syncState !== 'SYNCING'
+    ) {
+      return;
+    }
+    this.copyCheckedClients.add(client);
+    if (client.getAccountData(OWN_PRESENCE_CHOICE_EVENT as never)) return;
+    this.savedCopy = this.preferences
       .readSaved(OWN_PRESENCE_PREFERENCE, { kind: 'account', accountId })
       .pipe(
         switchMap((saved) =>
           saved &&
           this.ownWrittenAt === 0 &&
           this.matrix.activeAccountId() === accountId
-            ? this.publishOwnPresence(saved.presence, saved.statusMessage, true)
+            ? this.publishOwnPresence(saved.presence, saved.statusMessage)
             : EMPTY,
         ),
         catchError(() => EMPTY),
       )
-      .subscribe({ complete: () => this.restoredClients.add(client) });
-  }
-
-  private saveOwnPresence(
-    accountId: string,
-    presence: PresenceState,
-    statusMessage: string,
-  ): void {
-    const saved: SavedOwnPresence =
-      presence === 'online' && !statusMessage
-        ? null
-        : { presence, statusMessage };
-    // Best effort: a failed write only means the next session starts online.
-    this.preferences
-      .setPreference(
-        OWN_PRESENCE_PREFERENCE,
-        { kind: 'account', accountId },
-        saved,
-      )
-      .pipe(catchError(() => of(undefined)))
       .subscribe();
   }
 
   /**
-   * Adopt the signed-in user's presence when the server has reported it. The SDK seeds
-   * every user as offline with `lastPresenceTs` 0, which is not a report, and a report
-   * older than this client's own write is stale.
+   * Show the account's chosen status and send its state with this client's syncs. Never
+   * writes presence: a write without the message would clear one set on another device.
    */
-  private seedOwnPresence(client: IdentityMatrixClient): void {
-    const user = client.getUser(client.getUserId() ?? '');
-    if (!user?.lastPresenceTs || user.lastPresenceTs <= this.ownWrittenAt) {
-      return;
+  private applyOwnChoice(client: IdentityMatrixClient): void {
+    const event = choiceEventJson(client);
+    if (this.heldChoice?.eventAtWrite !== event) {
+      this.heldChoice = null;
     }
-    this._myPresence.set(toPresenceState(user.presence ?? 'online'));
-    this._myStatusMessage.set(reportedStatusMessage(user));
+    if (!this.seenChoice || this.seenChoice.event !== event) {
+      // The first look is the starting point, not a change.
+      this.seenChoice = {
+        event,
+        changedAt: this.seenChoice ? Date.now() : 0,
+      };
+    }
+    const choice =
+      this.heldChoice?.choice ??
+      parseOwnPresenceChoice(
+        client.getAccountData(OWN_PRESENCE_CHOICE_EVENT as never)?.getContent(),
+      );
+    this._myPresence.set(choice.presence);
+    if ((this.syncedPresence.get(client) ?? 'online') !== choice.presence) {
+      this.syncedPresence.set(client, choice.presence);
+      void client.setSyncPresence(
+        choice.presence as Parameters<
+          IdentityMatrixClient['setSyncPresence']
+        >[0],
+      );
+    }
+    // The SDK seeds every user with `lastPresenceTs` 0, which is not a report, and a report
+    // older than this client's own write or the choice's last change is stale.
+    const user = client.getUser(client.getUserId() ?? '');
+    this._myStatusMessage.set(
+      user?.lastPresenceTs &&
+        user.lastPresenceTs >
+          Math.max(this.ownWrittenAt, this.seenChoice.changedAt)
+        ? reportedStatusMessage(user)
+        : choice.statusMessage,
+    );
   }
 
   private currentDetails(
