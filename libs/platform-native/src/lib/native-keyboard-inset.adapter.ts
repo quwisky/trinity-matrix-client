@@ -8,7 +8,7 @@ const KEYBOARD_DURATION = '--trinity-keyboard-duration';
 const KEYBOARD_EASING = '--trinity-keyboard-easing';
 const KEYBOARD_DELAY = '--trinity-keyboard-delay';
 // The keyboard starts moving a frame or two before the page's response reaches the screen
-// (Simulator recordings, #1868). Starting each move that far into its curve keeps the layout on
+// (Simulator recordings). Starting each move that far into its curve keeps the layout on
 // the keyboard's top edge instead of under it (show) or behind it (hide).
 // Measured at 60 Hz web frames, so a fixed time rather than a share of the move.
 const SHOW_HEAD_START = '-16ms';

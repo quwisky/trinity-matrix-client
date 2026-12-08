@@ -12,7 +12,7 @@ import {
  * Moves a room's membership forward when a live timeline `m.room.member` event replaces exactly
  * the event its state still holds. Synapse can send a `state_after` that lags the same response's
  * timeline (Bob's join beside his invite); the SDK applies only `state_after`, so in a
- * members-only room the next message's key skips him (#1986). A state that has moved on to any
+ * members-only room the next message's key skips him. A state that has moved on to any
  * other event is kept. Returns the call that stops listening.
  *
  * `replaces_state` is set by our own homeserver, which also writes `state_after`, so this trusts
