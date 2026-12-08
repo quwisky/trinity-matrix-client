@@ -118,6 +118,18 @@ describe('QrSignInPanelComponent', () => {
     );
   });
 
+  it('shows the user code on its own, emphasised, after the sentence that asks for it', async () => {
+    const { emit } = await renderPanel();
+
+    await emit({ kind: 'waiting-for-approval', userCode: 'ABCD-1234' });
+
+    const hint = screen.getByTestId('qr-sign-in-user-code');
+    expect(hint.querySelector('strong')?.textContent).toBe('ABCD-1234');
+    expect(hint.textContent).toMatch(
+      /If it asks for a code, enter this one:\s+ABCD-1234/,
+    );
+  });
+
   it('shows progress while it signs in', async () => {
     const { emit } = await renderPanel();
 
