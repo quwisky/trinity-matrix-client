@@ -977,17 +977,15 @@ describe('TrinityApplicationRuntimeAdapter', () => {
     });
 
     it.each([
-      {
-        title:
-          'offers a retry before removal when the active account cannot be read',
-        failure: 'corrupt-local-state',
-      },
-      {
-        title:
-          'offers a retry before removal when the native key store cannot be opened right now',
-        failure: 'crypto-store-unavailable',
-      },
-    ] as const)('$title', async ({ failure }) => {
+      [
+        'offers a retry before removal when the active account cannot be read',
+        'corrupt-local-state',
+      ],
+      [
+        'offers a retry before removal when the native key store cannot be opened right now',
+        'crypto-store-unavailable',
+      ],
+    ] as const)('%s', async (_title, failure) => {
       restoreAccounts.mockReturnValueOnce(
         of<AccountRestoreResult>({
           kind: 'active-account-unavailable',
