@@ -22,6 +22,7 @@ import {
   SecureStorageUnavailableError,
 } from './secure-storage.service';
 import { MatrixSession } from '@trinity/util/matrix';
+import { nativeCryptoHost } from './native-crypto';
 
 describe('SessionStorageService', () => {
   beforeEach(() => prefs.clear());
@@ -153,6 +154,17 @@ describe('SessionStorageService', () => {
       await vi.waitFor(() =>
         expect(nativeStoresDeleted).toEqual(['@alice:hs|DEV1']),
       );
+    });
+
+    it('saves nothing when native crypto cannot be asked', async () => {
+      const { svc } = setup({ nativeBridge: true, nativeCrypto: true });
+      vi.mocked(nativeCryptoHost).mockRejectedValue(
+        new Error('Native crypto is not in this build.'),
+      );
+      await expect(firstValueFrom(save(svc, ALICE))).rejects.toThrow(
+        'Native crypto is not in this build.',
+      );
+      expect(prefs.get('matrix.accounts')).toBeUndefined();
     });
 
     it('keeps an existing WASM record unmarked on a same-device sign-in', async () => {
