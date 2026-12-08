@@ -149,7 +149,7 @@ describe('MessageSearchComponent', () => {
   });
 
   // Closing the panel or replacing it with another destroys it; the CDK's input-modality
-  // detector kept the pressed field, and through it the whole detached panel (#1361).
+  // detector kept the pressed field, and through it the whole detached panel.
   it('lets go of the last pressed element inside it when it goes', async () => {
     const { fixture, container } = await build(loaded());
     const field = container.querySelector('[data-autofocus]') as HTMLElement;

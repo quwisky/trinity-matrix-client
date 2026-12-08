@@ -125,7 +125,7 @@ test.describe('Leaving a Space', () => {
       page.getByRole('button', { name: spaceName, exact: true }),
     ).toBeVisible();
 
-    // Leaving goes to the direct messages, once (#1402). Hold the leave's answer until the
+    // Leaving goes to the direct messages, once. Hold the leave's answer until the
     // sync dropping the space has landed, the order in which Workspace must leave the space
     // to the leave flow, and record whether Recent ever became current or was written.
     await recordRecent(page);

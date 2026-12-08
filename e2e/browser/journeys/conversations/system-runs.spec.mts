@@ -7,7 +7,7 @@ import {
 import { registerUser } from '../../../support/account.mts';
 import { createRoom } from '../../support/space-journey.mts';
 
-// Covers #986 L7: the state burst of a new room collapses into one summary that expands in
+// The state burst of a new room collapses into one summary that expands in
 // place. Needs a homeserver (Docker); self-skips.
 const session = homeserverSession();
 

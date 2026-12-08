@@ -11,7 +11,7 @@ import {
   registerUser,
 } from '../../../support/account.mts';
 
-// Issue #1225: a first encryption setup that is abandoned at the password prompt has
+// A first encryption setup that is abandoned at the password prompt has
 // already created the cross-signing keys on the device. Retrying used to find them,
 // upload nothing, and put the unpublished keys into a new secret storage: the device
 // read as set up while the homeserver had no identity, so the recovery key could not

@@ -591,7 +591,7 @@ describe('DraftStoreService', () => {
     await expect(svc.flush()).resolves.toBeUndefined();
   });
 
-  // A handover can land while startup is still loading the drafts (#1267).
+  // A handover can land while startup is still loading the drafts.
   describe('before init has loaded the stored drafts', () => {
     it('does not write the empty map over them on flush', async () => {
       get.mockReturnValue(new Promise(() => undefined));

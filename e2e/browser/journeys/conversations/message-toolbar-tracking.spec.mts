@@ -7,7 +7,7 @@ import {
 import { registerUser } from '../../../support/account.mts';
 import { createRoom } from '../../support/space-journey.mts';
 
-// #986 K6: the hover toolbar belongs to the row under the pointer, and only that row.
+// The hover toolbar belongs to the row under the pointer, and only that row.
 const session = homeserverSession();
 const toolbars = 'trn-message-toolbar';
 

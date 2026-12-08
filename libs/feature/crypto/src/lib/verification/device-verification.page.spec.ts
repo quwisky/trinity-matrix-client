@@ -710,7 +710,7 @@ describe('DeviceVerificationPage', () => {
     expect(close).not.toHaveBeenCalled();
   });
 
-  // #1223: an identity set up on another device, with no recovery, can only be verified
+  // An identity set up on another device, with no recovery, can only be verified
   // from that device. Someone who no longer has it must find the way on (the confirmed
   // reset in Security settings) from here; the dialog itself never offers the reset.
   describe('without another device to verify with', () => {

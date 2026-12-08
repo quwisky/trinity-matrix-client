@@ -209,7 +209,7 @@ test.describe('Mobile room navigation', () => {
     await expect(page.locator('.chat-members')).toBeHidden();
 
     // Reopen and pick the buddy: member info opens over the drawer, which stays open under
-    // it, and closing it goes back to the drawer (#1041).
+    // it, and closing it goes back to the drawer.
     await page.getByTestId('toggle-members').click();
     await expect(page.locator('.chat-members')).toBeVisible();
     await page.locator('.members .member', { hasText: buddyName }).click();

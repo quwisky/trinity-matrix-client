@@ -228,7 +228,7 @@ describe('RoomsPage space filtering', () => {
     expect(shell.vm.activeSpaceName()).toBe('!s:hs');
   });
 
-  // #1369: the sidebar's row click and the Alt+↑/↓ walk pick from the list on screen, so
+  // The sidebar's row click and the Alt+↑/↓ walk pick from the list on screen, so
   // the room is in the space and the space must stay selected, not fall back to Recent.
   it("keeps the space selected when a room is opened from the space's list", async () => {
     const shell = build();
@@ -269,7 +269,7 @@ describe('RoomsPage space filtering', () => {
     expect(shell.store.recentView()).toBe(false);
   });
 
-  // #1402: removed from the space, it deleted or left on another device. Workspace returns
+  // Removed from the space, it deleted or left on another device. Workspace returns
   // the rail to Recent instead of an empty list titled "Direct messages".
   it('a selected space that disappears returns the rail to Recent activity and keeps the open room', async () => {
     const shell = build();
@@ -293,7 +293,7 @@ describe('RoomsPage space filtering', () => {
     expect(shell.vm.sidebarTitle()).toBe('Recent activity');
   });
 
-  // #1401: a room opened from a space is reloaded before the account's first sync brings
+  // A room opened from a space is reloaded before the account's first sync brings
   // the space. The sidebar says it is loading rather than "Direct messages", then lists it.
   it('a restored space the account has not synced shows Loading, then its rooms', async () => {
     setRouteRoom('!b:hs', { space: '!s:hs' });

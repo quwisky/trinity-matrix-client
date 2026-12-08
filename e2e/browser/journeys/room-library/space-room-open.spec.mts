@@ -3,7 +3,7 @@ import { login, homeserverSession } from '../../../support/app.mts';
 import { passwordLogin, registerUser } from '../../../support/account.mts';
 import { createRoom, linkChild } from '../../support/space-journey.mts';
 
-// Covers issue #1369: with a space selected in the rail, opening one of its rooms from the
+// With a space selected in the rail, opening one of its rooms from the
 // sidebar — by click or by the Alt+↑/↓ list walk — keeps the space selected and its list in
 // the sidebar. It used to switch the rail back to Recent activity.
 //

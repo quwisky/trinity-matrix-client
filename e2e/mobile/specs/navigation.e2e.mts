@@ -228,7 +228,7 @@ describe('mobile navigation', () => {
     await expect($('[data-testid="composer-input"]')).toBeDisplayed({
       wait: 20_000,
     });
-    // The room sits on the list as one history entry, so the swipe stays on (#1113).
+    // The room sits on the list as one history entry, so the swipe stays on.
     await browser.waitUntil(
       async () => (await historyGestures()).at(-1) === true,
       {
@@ -451,7 +451,7 @@ describe('mobile navigation', () => {
     await waitForRooms();
     await expect($('trn-rooms')).toBeDisplayed({ wait: 20_000 });
     // The phone layout hides the pane holding the shell's <h1>; focus must still
-    // land inside Rooms rather than on <body> (#859).
+    // land inside Rooms rather than on <body>.
     try {
       await browser.waitUntil(
         () =>
@@ -506,7 +506,7 @@ describe('mobile navigation', () => {
     await expect(verify).not.toBeDisplayed({ wait: 10_000 });
     await expect($(settingsDialog)).toBeDisplayed();
     // The stacked dialog restores focus to the control that opened it, also on iOS,
-    // where the tap never focused it (#1109).
+    // where the tap never focused it.
     await expect($('[data-testid="security-verify"]')).toBeFocused({
       wait: 10_000,
     });

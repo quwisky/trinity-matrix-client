@@ -92,7 +92,7 @@ describe('TrnInput', () => {
   });
 
   it('keeps the consumer’s aria-describedby, which the kit silently wiped once', async () => {
-    // #153: BrnFieldControlDescribedBy owns [attr.aria-describedby] as a host binding, so a
+    // BrnFieldControlDescribedBy owns [attr.aria-describedby] as a host binding, so a
     // consumer's value is computed as null and removed unless the composed entry publishes
     // the input. This asserts `trnInput` still lists it in its `hostDirectives` entry.
     const { container } = await render(HostComponent);

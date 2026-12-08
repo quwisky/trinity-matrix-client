@@ -4,7 +4,7 @@ import { passwordLogin, registerUser } from '../../../support/account.mts';
 import { DESIGN_VIEWPORTS } from '../../support/design-viewports.mts';
 import { createRoom } from '../../support/space-journey.mts';
 
-// A touch screen keeps matching `:hover` after the finger lifts, so rows stayed shaded (#1868).
+// A touch screen keeps matching `:hover` after the finger lifts, so rows stayed shaded.
 // Chromium reports `(hover: none)` for a context that is both `isMobile` and `hasTouch`; the
 // media query itself is asserted so the premise cannot silently stop holding.
 const session = homeserverSession();

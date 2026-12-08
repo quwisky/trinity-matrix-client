@@ -886,7 +886,7 @@ describe('ThreadViewComponent reveal', () => {
 
 describe('ThreadViewComponent', () => {
   // A thread closed with a press on its close button left the CDK's input-modality detector
-  // holding that button, and through it the whole detached panel (#1361).
+  // holding that button, and through it the whole detached panel.
   it('lets go of the last pressed element inside it when it closes', async () => {
     const { fixture } = await build();
     const close = (fixture.nativeElement as HTMLElement).querySelector(
@@ -1126,7 +1126,7 @@ describe('ThreadViewComponent', () => {
     expect(store.get('$root')).toBe('draft A');
   });
 
-  // A session handover writes unsent thread replies under `threadDraftKey` (#1267).
+  // A session handover writes unsent thread replies under `threadDraftKey`.
   it('opens a thread with the draft stored under its thread draft key', async () => {
     const { fixture } = await build();
     const store = TestBed.inject(DraftStoreService);

@@ -115,7 +115,7 @@ test.describe('The open room lives in the URL', () => {
       timeout: 15_000,
     });
 
-    // A Room this account has not synced stays in the URL and says so (#968), instead of
+    // A Room this account has not synced stays in the URL and says so, instead of
     // replacing the history entry with the list.
     const listUrl = new URL(page.url());
     const missingRoom = Buffer.from('!missing:example.org').toString(

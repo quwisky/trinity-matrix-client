@@ -502,7 +502,7 @@ describe('AppLockLifecycleBinding', () => {
   });
 
   it('tells the cover a locked window that reloads hidden is away until it shows', () => {
-    // A crash reload in the tray: the host's one-time answer says hidden (#1343).
+    // A crash reload in the tray: the host's one-time answer says hidden.
     const { lifecycle } = setup({ desktop: true, locked: true });
     const { seen, visits } = recordVisits();
     lifecycle.next({ kind: 'background' });

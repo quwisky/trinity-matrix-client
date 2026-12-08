@@ -635,7 +635,7 @@ describe('MessageComposerComponent — the emoji picker, GIFs, the insert tray a
       TestBed.tick();
       // The emoji grid loads behind `@defer`, so this waits for the vendor chunk. Cold, that
       // includes transforming emoji-mart and its data: about 13 s here, past 20 s on a loaded
-      // CI runner (#1339), so the limits are set by that cost rather than by the steps.
+      // CI runner, so the limits are set by that cost rather than by the steps.
       await vi.waitFor(
         () => {
           TestBed.tick();

@@ -22,7 +22,7 @@ import { expectForecastStored } from '../../support/encryption-journey.mts';
 import { createRoom } from '../../support/space-journey.mts';
 import { settleOpenedRoom } from '../../../support/message-composer.mts';
 
-// Swiping a message row sideways to edit or reply to it (#222), on a real phone profile.
+// Swiping a message row sideways to edit or reply to it, on a real phone profile.
 //
 // `devices['Pixel 5']` and not `hasTouch`: the gesture is gated on `isMobileOs()`, which
 // reads the PLATFORM. A touch-emulated desktop Chromium keeps its desktop user agent, takes

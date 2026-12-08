@@ -6,7 +6,7 @@ import {
 } from '../../../support/app.mts';
 import { registerUser } from '../../../support/account.mts';
 
-// Message actions for keyboard users, and the lazy toolbar behind them (#958).
+// Message actions for keyboard users, and the lazy toolbar behind them.
 //
 // Each action-capable message is ONE tab stop. Focusing it mounts and shows its toolbar, and
 // Tab moves into the toolbar's buttons. The toolbar used to be mounted, invisible, on every

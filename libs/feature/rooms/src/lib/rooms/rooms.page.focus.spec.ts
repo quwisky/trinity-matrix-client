@@ -384,7 +384,7 @@ function showSurface(
 
 describe('RoomsPage rendered right-panel focus', () => {
   it('keeps the rendered roster and its focused row when a row opens member info', () => {
-    // Member info is a modal surface over the roster (#1041): the row asks for it and the
+    // Member info is a modal surface over the roster: the row asks for it and the
     // slot keeps the list, so the dialog's focus restore has a row to come back to.
     const { fixture, memberActions } = buildPage();
     fixture.debugElement.injector

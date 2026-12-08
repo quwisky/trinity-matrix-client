@@ -17,7 +17,7 @@ import {
   sendComposerLines,
 } from '../../../support/message-composer.mts';
 
-// Covers the room banner for members whose cryptographic identity changed (#1271) and
+// Covers the room banner for members whose cryptographic identity changed and
 // acknowledging it. Each member's identity is published over the API and later replaced, so
 // Alice's client first records one identity and then sees a new one: an identity change she
 // hadn't verified, which needs acknowledging. A previously verified identity that changes

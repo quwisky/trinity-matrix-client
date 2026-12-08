@@ -144,7 +144,7 @@ test.describe('Message grouping', () => {
     // The hover toolbar floats over the trailing row boundary instead of reserving a permanent
     // action gutter. Measure a CONTINUATION row specifically: it has no author header or group
     // padding to disguise either a lost strip of message width or excessive vertical overlap.
-    // The bar is mounted only on the hovered or focused row (#958), so hover one first.
+    // The bar is mounted only on the hovered or focused row, so hover one first.
     await page
       .locator('.msg--cont')
       .first()
@@ -454,7 +454,7 @@ test.describe('Message grouping', () => {
       pointerType: 'mouse',
     });
     // The row was scrolled into view just above, and a row entered while the timeline
-    // scrolls mounts its toolbar only once the scroll settles (#1288).
+    // scrolls mounts its toolbar only once the scroll settles.
     await expect(restingActionRow.locator('.msg__toolbar')).toBeAttached();
 
     const compact = await page.evaluate((restingBody) => {

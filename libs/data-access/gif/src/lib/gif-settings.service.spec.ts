@@ -79,7 +79,7 @@ describe('GifSettingsService', () => {
 
   describe('migrating off a retired provider', () => {
     it('moves a stored Tenor config to KLIPY and drops the dead key', async () => {
-      // The bug this pins (#136). `configured` only asks whether a key is non-empty, so
+      // The bug this pins. `configured` only asks whether a key is non-empty, so
       // hydrating the two fields independently would open the picker against KLIPY holding
       // a Tenor key: every search 401s and it reads as a broken new provider.
       prefs.get.mockResolvedValue({

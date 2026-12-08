@@ -10,7 +10,7 @@ export interface AppiumContext {
  *
  * Switching into a context to read its URL is what the details spare: once a spec has opened
  * Safari (or an `SFSafariViewController` sheet), Safari's pages are `WEBVIEW_*` contexts too,
- * and switching into one can hang the session for the next spec (#1347). A context owned by
+ * and switching into one can hang the session for the next spec. A context owned by
  * another app is skipped by its `bundleId`; one with no `bundleId` is judged by its URL alone.
  */
 export function pickAppWebview(

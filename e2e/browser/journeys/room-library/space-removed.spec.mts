@@ -18,7 +18,7 @@ import {
   urlSegment,
 } from '../../support/space-journey.mts';
 
-// Covers issue #1402: when the selected space disappeared (removed from it, deleted, or left
+// When the selected space disappeared (removed from it, deleted, or left
 // on another device), the sidebar kept it selected as an empty list titled "Direct
 // messages". Now the rail returns to Recent activity, replacing the history entry, and the
 // open room stays open.

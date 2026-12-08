@@ -14,7 +14,7 @@ import { createRoom } from '../../support/space-journey.mts';
 
 // On a phone the status bar's clock and battery sit over the top of the page
 // (`viewport-fit=cover`), so the strip behind them must be the colour of the bar directly
-// below (#1868). Chromium reports no safe area, so the journey gives the page an iPhone's inset
+// below. Chromium reports no safe area, so the journey gives the page an iPhone's inset
 // over CDP and compares the pixels in that strip with the pixels just below it, column by
 // column: the room list has two columns, and mid-slide the room covers part of the list. The
 // browser's theme colour (an installed PWA's status bar) must be the strip's colour too.

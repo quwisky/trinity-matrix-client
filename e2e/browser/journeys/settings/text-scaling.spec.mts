@@ -22,7 +22,7 @@ import { createRoom } from '../../support/space-journey.mts';
 // component later hard-coded a size onto the message body, which is exactly the regression
 // this setting exists to avoid.
 //
-// The room list scales too (#928): it is sized in rem, so the sidebar room name must grow
+// The room list scales too: it is sized in rem, so the sidebar room name must grow
 // with the setting. Chrome that still hard-codes px is converted surface by surface.
 //
 // Needs a Synapse homeserver (Docker) and self-skips otherwise.
@@ -147,7 +147,7 @@ test.describe('Text size', () => {
     expect(await px(scaled)).toBe(20);
     expect(await lineHeightPx(scaled)).toBe(30);
 
-    // Sidebar chrome is rem-sized too (#928, WCAG 1.4.4), so the room list grows with the
+    // Sidebar chrome is rem-sized too (WCAG 1.4.4), so the room list grows with the
     // setting instead of staying at its px size while the conversation scales.
     expect(await px(page.locator('.channel__name').first())).toBeGreaterThan(
       chromeBefore,

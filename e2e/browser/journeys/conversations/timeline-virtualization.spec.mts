@@ -207,7 +207,7 @@ test.describe('Timeline virtualization', () => {
   });
 });
 
-// #959: a reader who asked for reduced motion reopened a room whose history they had paged
+// A reader who asked for reduced motion reopened a room whose history they had paged
 // in at the TOP of that history. The app's reduced-motion reset gives every element a
 // 0.01ms transition, and the spacers' new heights only applied a frame later — so the
 // bottom pin landed on a stale scroll height and the next scroll event unpinned it.

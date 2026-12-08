@@ -181,7 +181,7 @@ describe('RoomAliasesComponent', () => {
     );
   });
 
-  // #1227: a directory read that started before an add must not erase the new address.
+  // A directory read that started before an add must not erase the new address.
   it('keeps an added alias when an older directory read answers after it', async () => {
     const directory = new Subject<string[]>();
     const { cmp } = await build({}, { localAliases: vi.fn(() => directory) });

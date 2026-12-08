@@ -40,7 +40,7 @@ const afterLift = () =>
     };
   }, SHEET);
 
-// #1868: the finger that opens the sheet is still down when it appears under it. XCUITest's
+// The finger that opens the sheet is still down when it appears under it. XCUITest's
 // synthesized hold did not reproduce the selection on the iOS 27.2 Simulator even without the
 // guard, so this pins the real-touch path rather than proving the device report.
 describe('long press on a message', function () {

@@ -44,7 +44,7 @@ async function expectPaintedRing(
 }
 
 /**
- * #1217: a solid action on an attention surface inverts, so its fill stands out from the
+ * A solid action on an attention surface inverts, so its fill stands out from the
  * surface at rest and on hover, its label stays readable on both, and its focus ring stands
  * apart from it across a transparent gap that shows the surface. Returns the resolved
  * attention hover fill.
@@ -119,7 +119,7 @@ async function expectAttentionAction(
 }
 
 /**
- * #1224: every focusable on an attention surface sits on the accent, so the surface switches
+ * Every focusable on an attention surface sits on the accent, so the surface switches
  * them all to the on-attention ring. A text field (transparent, so its own background is the
  * accent) and a ghost action both use it, at 3:1 or more against the surface.
  */
@@ -162,7 +162,7 @@ interface AttentionControlRatios {
 }
 
 /**
- * #1241: form controls on an attention surface use the attention control roles. The field's
+ * Form controls on an attention surface use the attention control roles. The field's
  * placeholder clears 4.5:1 and its resting border 3:1 against the surface; the segmented
  * track stays the surface colour, so the selected option's inverted fill and the on-attention
  * ring (drawn on a gap in the track colour) clear 3:1 against what is directly behind them;
@@ -454,7 +454,7 @@ function expectRatioFloors(ratios: Record<string, number>): void {
 }
 
 /**
- * #1244: an outline button, a checkbox, a switch and a file input on an attention surface. The
+ * An outline button, a checkbox, a switch and a file input on an attention surface. The
  * outline button stays transparent with the attention control border and foreground and
  * hovers like a solid action. The unchecked checkbox border and switch track use the
  * attention control border; checked, both invert to the attention action roles like a solid
@@ -600,7 +600,7 @@ async function expectAttentionChoices(
 }
 
 /**
- * #1244: invalid fields, an invalid select and an invalid checkbox on an attention surface
+ * Invalid fields, an invalid select and an invalid checkbox on an attention surface
  * take the attention danger role, which clears 3:1 against the accent. Each also paints an
  * opaque danger ring of 2px or more, so the state does not rely on hue alone, and the error
  * messages stay readable. Focus replaces the danger ring with the on-attention ring, and a
@@ -717,7 +717,7 @@ async function expectAttentionFieldStates(
 }
 
 /**
- * #1244: a list radio group and segmented option descriptions on an attention surface. The
+ * A list radio group and segmented option descriptions on an attention surface. The
  * idle ring uses the attention control border, the checked dot and the labels the attention
  * foreground, and the focused ring the on-attention ring. A segmented description follows its
  * option's foreground, so it stays readable on the track and on the inverted selected fill.
@@ -907,7 +907,7 @@ test.describe('semantic design foundations', () => {
         .poll(() => computedColour(linkAction, 'background-color'))
         .toEqual(hoverSurface);
 
-      // #1224: the accent page header and accent overlay surface paint the same attention
+      // The accent page header and accent overlay surface paint the same attention
       // surface, so a solid action in either inverts the same way. The toolbar layout's
       // own background loses to the accent, so it is checked as well.
       for (const layout of ['page', 'toolbar'] as const) {
@@ -928,7 +928,7 @@ test.describe('semantic design foundations', () => {
         );
       }
 
-      // #1241: form controls on the accent header, in both layouts, and the accent overlay.
+      // Form controls on the accent header, in both layouts, and the accent overlay.
       for (const layout of ['page', 'toolbar'] as const) {
         await openStory(
           page,
@@ -1020,7 +1020,7 @@ test.describe('semantic design foundations', () => {
       const header = page.locator('header[data-trn-variant="accent"]');
       const evidence: Record<string, Record<string, number>> = {};
 
-      // #1244: inline controls on the accent header, in both layouts.
+      // Inline controls on the accent header, in both layouts.
       for (const layout of ['page', 'toolbar'] as const) {
         await openStory(
           page,

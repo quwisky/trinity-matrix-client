@@ -219,7 +219,7 @@ test.describe('Global banner slot after sign-in', () => {
    * With persistent storage granted the notice never takes the slot, so the prompt
    * arrives in an empty slot and replaces nothing. It then keeps its own one-row height
    * instead of the notice's wrapped two-row height, which would push the room list
-   * further down for no swap (#1430).
+   * further down for no swap.
    */
   test('the prompt keeps its own height when no notice preceded it at 390px', async ({
     page,
@@ -268,7 +268,7 @@ test.describe('Global banner slot after sign-in', () => {
 
   /*
    * On a phone, a banner that arrives once Rooms is on screen waits for the next page switch
-   * instead of pushing the page down (#1868). With persistent storage granted no notice holds
+   * instead of pushing the page down. With persistent storage granted no notice holds
    * the slot, so a fresh account's prompt arrives after the first row: the row must not move
    * while it is held, the prompt must show after the next switch (open a room, then back), and
    * must be one line there.
@@ -409,7 +409,7 @@ test.describe('Global banner slot after sign-in', () => {
   /*
    * On a restart the device already knows which prompt the Account needed last time, so
    * the slot holds that prompt, laid out but hidden, from the first frame, and the live
-   * status only reveals it in place (#1433). Neither the notice nor an empty slot may come
+   * status only reveals it in place. Neither the notice nor an empty slot may come
    * first, and neither the row nor the prompt's box may change when it is revealed.
    *
    * Here the restored session reads its status before Rooms draws, so the read of the
@@ -494,7 +494,7 @@ test.describe('Global banner slot after sign-in', () => {
   /*
    * With persistent storage granted the notice never takes the slot, so without a
    * forecast the prompt would arrive in an empty slot after the first row and push the
-   * list down (#1433, case 3). On a restart the forecast holds the prompt's space from
+   * list down. On a restart the forecast holds the prompt's space from
    * the first frame instead: the slot goes straight from the hidden prompt to the
    * revealed one, the notice never shows, and the row never moves.
    */

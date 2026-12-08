@@ -7,7 +7,7 @@ import {
 import { registerUser, apiLogin } from '../../../support/account.mts';
 import { createRoom } from '../../support/space-journey.mts';
 
-// Regression for #282: a failed outbound invite or incoming room join must release
+// A failed outbound invite or incoming room join must release
 // request state, show actionable guidance, and allow the same action to be retried
 // without reloading Trinity. Needs the disposable Synapse homeserver.
 const session = homeserverSession();
