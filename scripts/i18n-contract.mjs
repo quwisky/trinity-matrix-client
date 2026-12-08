@@ -86,7 +86,7 @@ function readObject(path) {
   return value;
 }
 
-/** Problems in every `<scope>/<lang>.json` under `dir`, other than en and the generated en-XA. */
+/** ICU problems in each `<scope>/en.json`, then problems in every other `<scope>/<lang>.json` except the generated en-XA. */
 export function checkAll(dir = I18N_DIR) {
   const problems = [];
   for (const scope of readdirSync(dir)) {
@@ -98,6 +98,15 @@ export function checkAll(dir = I18N_DIR) {
     } catch (error) {
       problems.push(`${scope}/en.json: ${firstLine(error)}`);
       continue;
+    }
+    for (const [key, message] of flatten(english)) {
+      try {
+        parseMessage(message);
+      } catch (error) {
+        problems.push(
+          `${scope}/en.json: ${key}: not valid ICU (${firstLine(error)})`,
+        );
+      }
     }
     for (const file of readdirSync(scopeDir)) {
       if (!file.endsWith('.json') || GENERATED.has(file.slice(0, -5))) continue;

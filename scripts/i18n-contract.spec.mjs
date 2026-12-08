@@ -128,6 +128,15 @@ describe('checkAll', () => {
     expect(checkAll(root)).toEqual([expect.stringContaining('common/de.json')]);
   });
 
+  it('reports malformed English ICU when English is the only language', () => {
+    const root = tree({
+      'common/en.json': JSON.stringify({ a: { bad: '{count, plural, one' } }),
+    });
+    expect(checkAll(root)).toEqual([
+      expect.stringMatching(/^common\/en\.json: a\.bad: not valid ICU \(/),
+    ]);
+  });
+
   it('prefixes problems with the file', () => {
     const root = tree({
       'common/en.json': english,
