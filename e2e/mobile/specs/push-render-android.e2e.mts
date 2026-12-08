@@ -14,7 +14,7 @@ import {
   sendMessage,
   uniqueId,
 } from '../support/matrix.mts';
-import { REGISTRY_KEY } from '../support/mas.mts';
+import { nativeKeyStatus, REGISTRY_KEY } from '../support/mas.mts';
 import {
   APP_PACKAGE,
   native,
@@ -116,11 +116,11 @@ async function nativeAccount(): Promise<{ userId: string; deviceId: string }> {
   })) as { value: string };
   const account = (
     JSON.parse(value) as {
-      accounts: { userId: string; deviceId: string; cryptoBackend?: string }[];
+      accounts: { userId: string; deviceId: string }[];
     }
   ).accounts[0];
   if (!account) throw new Error('the app has no stored account');
-  expect(account.cryptoBackend).toBe('native');
+  expect(await nativeKeyStatus(account)).toBe('present');
   return account;
 }
 

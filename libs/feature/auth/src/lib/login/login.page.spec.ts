@@ -528,7 +528,6 @@ describe('LoginPage', () => {
             userId: '@bob:hs',
             deviceId: 'OLDDEV',
             cryptoPrefix: 'trinity-crypto:@bob:hs:OLDDEV',
-            cryptoBackend: 'native',
           },
         },
       );
@@ -572,70 +571,6 @@ describe('LoginPage', () => {
         2,
       );
       expect(deviceIds).toEqual(['OLDDEV', undefined]);
-    });
-
-    async function reauthOnBuild(
-      cryptoBackend: 'native' | undefined,
-      nativeHere: boolean,
-      loginWithPassword: ReturnType<typeof vi.fn> = vi.fn(() =>
-        of(READY_OUTCOME),
-      ),
-      attempts = 1,
-    ) {
-      nativeKey.lost = nativeHere ? vi.fn(async () => false) : null;
-      const { cmp } = await renderLogin(
-        {
-          loginWithPassword,
-          getSupportedFlows: vi.fn(() => of(['m.login.password'])),
-          getDelegatedAuthConfig: vi.fn(() => of(null)),
-        } as unknown as Partial<AuthService>,
-        {
-          reauth: '@bob:hs',
-          record: {
-            baseUrl: 'https://hs.example',
-            userId: '@bob:hs',
-            deviceId: 'OLDDEV',
-            cryptoPrefix: 'trinity-crypto:@bob:hs:OLDDEV',
-            ...(cryptoBackend ? { cryptoBackend } : {}),
-          },
-        },
-      );
-      cmp.credentialsForm.password().value.set('hunter2');
-      for (let i = 0; i < attempts; i++) cmp.loginPassword();
-      return loginWithPassword.mock.calls.map((call) => call[4]);
-    }
-
-    it.each([
-      ['a native store on a build without native crypto', 'native', false],
-      ['a WASM store on a build with native crypto', undefined, true],
-    ] as const)(
-      'signs in as a new device for %s',
-      async (_case, cryptoBackend, nativeHere) => {
-        // The same device would reopen a store this build cannot open: a loop of sign-ins.
-        expect(await reauthOnBuild(cryptoBackend, nativeHere)).toEqual([
-          undefined,
-        ]);
-      },
-    );
-
-    it('keeps the device of a store this build opens', async () => {
-      expect(await reauthOnBuild('native', true)).toEqual(['OLDDEV']);
-      TestBed.resetTestingModule();
-      expect(await reauthOnBuild(undefined, false)).toEqual(['OLDDEV']);
-    });
-
-    it('moves to a new device when the kept device then fails as made by another build', async () => {
-      const loginWithPassword = vi.fn(() =>
-        of({
-          kind: 'failed' as const,
-          accountId: '@bob:hs',
-          placement: 'active' as const,
-          failure: 'crypto-backend-mismatch' as const,
-        }),
-      );
-      expect(await reauthOnBuild('native', true, loginWithPassword, 2)).toEqual(
-        ['OLDDEV', undefined],
-      );
     });
   });
 

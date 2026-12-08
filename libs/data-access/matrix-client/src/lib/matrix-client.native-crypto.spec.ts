@@ -57,7 +57,6 @@ vi.mock('@trinity/util/matrix', async (importOriginal) => {
 const NATIVE: MatrixSession = {
   ...SESSION,
   cryptoPrefix: 'trinity-crypto:@me:hs:DEV',
-  cryptoBackend: 'native',
 };
 
 /** A native host whose machine-lost listeners the test can fire. */
@@ -140,20 +139,18 @@ describe('MatrixClientService on native crypto', () => {
     expect(wasm.svc.nativeDevice(SESSION.userId)).toBeUndefined();
   });
 
-  it.each([
-    ['an unmarked session on a native host', fakeHost().host, SESSION],
-    ['a native session where crypto is not native', null, NATIVE],
-  ])('refuses %s and opens no store', async (_case, host, session) => {
+  it('asks for a sign-in when a phone session has no native store, and opens nothing', async () => {
+    const { host } = fakeHost();
+    host.keyLost.mockResolvedValue(true);
     const { svc, client } = setup(host);
 
     await expect(
-      firstValueFrom(svc.restorePersisted(session, 'activate')),
-    ).resolves.toEqual({ kind: 'failed', failure: 'crypto-backend-mismatch' });
+      firstValueFrom(svc.restorePersisted(SESSION, 'activate')),
+    ).resolves.toEqual({ kind: 'failed', failure: 'crypto-store-key-lost' });
 
     expect(client.initRustCrypto).not.toHaveBeenCalled();
-    if (host) expect(host.install).not.toHaveBeenCalled();
-    // Only a sign-in on this build helps, so the account asks for one.
-    expect(svc.softLoggedOut()).toEqual([session.userId]);
+    expect(host.install).not.toHaveBeenCalled();
+    expect(svc.softLoggedOut()).toEqual([SESSION.userId]);
   });
 
   it('stops the client and reports the account when its machine is lost', async () => {

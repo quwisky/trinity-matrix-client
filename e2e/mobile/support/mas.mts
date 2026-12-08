@@ -29,8 +29,6 @@ export interface StoredAccount {
   readonly clientId: string;
   readonly tokenEndpoint: string;
   readonly revocationEndpoint: string;
-  /** `native` when the device's crypto store is the native crate's, not in IndexedDB. */
-  readonly cryptoBackend?: string;
 }
 
 /** The vault's answer. The access token stays on the device: only its digest comes back. */
@@ -95,7 +93,6 @@ export async function storedAccount(): Promise<StoredAccount> {
             StoredAccount,
             'clientId' | 'tokenEndpoint' | 'revocationEndpoint'
           > & {
-            cryptoBackend?: string;
             oidc: Pick<
               StoredAccount,
               'clientId' | 'tokenEndpoint' | 'revocationEndpoint'
@@ -112,9 +109,6 @@ export async function storedAccount(): Promise<StoredAccount> {
             clientId: record.oidc.clientId,
             tokenEndpoint: record.oidc.tokenEndpoint,
             revocationEndpoint: record.oidc.revocationEndpoint,
-            ...(record.cryptoBackend
-              ? { cryptoBackend: record.cryptoBackend }
-              : {}),
           }
         : null;
     },
@@ -663,7 +657,7 @@ export async function masTokenPair(account: MasAccount): Promise<MasTokenPair> {
  * the registry record as SessionStorageService saved it, both tokens in the secure store, and no
  * vault record. `crypto` is the store the record names: `wasm`, an IndexedDB store with its key
  * in the secure store (what such a build wrote), which does not exist yet, or `native`, a native
- * store marked on the record and made by the plugin as a native build's first start made it,
+ * store made by the plugin as a native build's first start made it,
  * because a restored native session whose store is missing is refused, never given a new one.
  * MAS made the device at the code exchange and nothing uploaded its keys, so the app's first
  * start does.
@@ -705,9 +699,7 @@ export async function seedAccountFromOlderBuild(
           revocationEndpoint: pair.revocationEndpoint,
         },
         cryptoPrefix,
-        ...(crypto === 'wasm'
-          ? { cryptoStoreKeyed: true }
-          : { cryptoBackend: 'native' }),
+        ...(crypto === 'wasm' ? { cryptoStoreKeyed: true } : {}),
         lineage,
       },
     ],

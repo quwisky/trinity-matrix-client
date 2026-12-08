@@ -3,45 +3,7 @@ import type { MatrixSession } from '@trinity/util/matrix';
 import type { MatrixClient } from 'matrix-js-sdk';
 import { describe, expect, it, vi } from 'vitest';
 import { MatrixClientStartupError } from './account-start-failure';
-import {
-  CryptoBackendMismatchError,
-  cryptoBackendFor,
-  startCrypto,
-} from './native-crypto-start';
-
-describe('cryptoBackendFor', () => {
-  it.each([
-    // nativeAvailable, mark, newDevice → backend
-    [true, undefined, true, 'native'],
-    [true, 'native', true, 'native'],
-    [false, undefined, true, 'wasm'],
-    [false, 'native', true, 'wasm'],
-    [true, 'native', false, 'native'],
-    [true, undefined, false, 'refuse'],
-    [false, 'native', false, 'refuse'],
-    [false, undefined, false, 'wasm'],
-  ] as const)(
-    'native %s, mark %s, new device %s: %s',
-    (nativeAvailable, mark, newDevice, backend) => {
-      expect(cryptoBackendFor({ nativeAvailable, mark, newDevice })).toBe(
-        backend,
-      );
-    },
-  );
-
-  it('keeps a session saved before the mark existed on WASM', () => {
-    const stored = JSON.parse(
-      '{"baseUrl":"https://hs","userId":"@a:hs","deviceId":"D","cryptoStoreKeyed":true}',
-    ) as { cryptoBackend?: 'native' };
-    expect(
-      cryptoBackendFor({
-        nativeAvailable: false,
-        mark: stored.cryptoBackend,
-        newDevice: false,
-      }),
-    ).toBe('wasm');
-  });
-});
+import { startCrypto } from './native-crypto-start';
 
 const SESSION = {
   baseUrl: 'https://hs',
@@ -83,38 +45,34 @@ const nativeHost = () =>
   };
 
 describe('startCrypto', () => {
-  it('installs the shim for a native session on a native host, then opens the store', async () => {
+  it('installs the shim on a native host, then opens the store', async () => {
     const host = nativeHost();
     const open = vi.fn(async () => undefined);
-    await start(host, { ...SESSION, cryptoBackend: 'native' }, open);
+    await start(host, SESSION, open);
     expect(host.install).toHaveBeenCalledTimes(1);
     expect(open).toHaveBeenCalledWith(null);
   });
 
-  it('opens an unmarked session on WASM where crypto is not native', async () => {
+  it('opens the store on WASM where crypto is not native', async () => {
     const open = vi.fn(async () => undefined);
     await start(null, SESSION, open);
     expect(open).toHaveBeenCalledTimes(1);
   });
 
-  it('refuses a session made by the other backend, opening nothing', async () => {
+  it('asks to sign in again for a phone session with no native store, opening nothing', async () => {
     const host = nativeHost();
+    host.keyLost.mockResolvedValue(true);
     const open = vi.fn(async () => undefined);
-    const refused = await start(host, SESSION, open).catch((e: unknown) => e);
-    expect(refused).toBeInstanceOf(MatrixClientStartupError);
-    expect((refused as MatrixClientStartupError).failure).toBe(
-      'crypto-backend-mismatch',
-    );
-    expect((refused as MatrixClientStartupError).original).toBeInstanceOf(
-      CryptoBackendMismatchError,
-    );
-    expect(host.install).not.toHaveBeenCalled();
-    await expect(
-      start(null, { ...SESSION, cryptoBackend: 'native' }, open),
-    ).rejects.toMatchObject({
-      original: { message: expect.stringMatching(/sign out and in again/) },
+    await expect(start(host, SESSION, open)).rejects.toMatchObject({
+      failure: 'crypto-store-key-lost',
     });
+    expect(host.install).not.toHaveBeenCalled();
     expect(open).not.toHaveBeenCalled();
+  });
+
+  it('says which backend ran', async () => {
+    await expect(start(nativeHost(), SESSION)).resolves.toBe(true);
+    await expect(start(null, SESSION)).resolves.toBe(false);
   });
 
   it('reports a failed open as a crypto failure, a lost native key as a lost store key, and passes a store key failure on', async () => {
@@ -146,7 +104,7 @@ describe('startCrypto', () => {
     'reports the plugin’s temporary %s as a store that cannot be opened right now',
     async (code) => {
       await expect(
-        start(nativeHost(), { ...SESSION, cryptoBackend: 'native' }, () =>
+        start(nativeHost(), SESSION, () =>
           Promise.reject(Object.assign(new Error('bridge'), { code })),
         ),
       ).rejects.toMatchObject({ failure: 'crypto-store-unavailable' });
@@ -162,9 +120,7 @@ describe('startCrypto', () => {
       Object.assign(new Error('lost'), { name: 'NativeMachineLostError' }),
     ]) {
       await expect(
-        start(nativeHost(), { ...SESSION, cryptoBackend: 'native' }, () =>
-          Promise.reject(error),
-        ),
+        start(nativeHost(), SESSION, () => Promise.reject(error)),
       ).rejects.toMatchObject({ failure: 'crypto-store-unavailable' });
     }
   });
@@ -175,7 +131,7 @@ describe('startCrypto', () => {
       startCrypto(
         MatrixClientStartupError,
         () => Promise.reject(new Error('bridge')),
-        { ...SESSION, cryptoBackend: 'native' },
+        SESSION,
         false,
         () => null,
         new Map(),
@@ -192,14 +148,14 @@ describe('startCrypto', () => {
   it('reports a shim that could not be installed as temporary', async () => {
     const host = nativeHost();
     host.install.mockRejectedValueOnce(new Error('chunk failed to load'));
-    await expect(
-      start(host, { ...SESSION, cryptoBackend: 'native' }),
-    ).rejects.toMatchObject({ failure: 'crypto-store-unavailable' });
+    await expect(start(host, SESSION)).rejects.toMatchObject({
+      failure: 'crypto-store-unavailable',
+    });
   });
 
   it('keeps a native store error that is not temporary a crypto failure', async () => {
     await expect(
-      start(nativeHost(), { ...SESSION, cryptoBackend: 'native' }, () =>
+      start(nativeHost(), SESSION, () =>
         Promise.reject(Object.assign(new Error('db'), { code: 'StoreError' })),
       ),
     ).rejects.toMatchObject({ failure: 'crypto-failure' });
@@ -209,9 +165,9 @@ describe('startCrypto', () => {
     const host = nativeHost();
     host.keyLost.mockResolvedValueOnce(true);
     const open = vi.fn(async () => undefined);
-    await expect(
-      start(host, { ...SESSION, cryptoBackend: 'native' }, open),
-    ).rejects.toMatchObject({ failure: 'crypto-store-key-lost' });
+    await expect(start(host, SESSION, open)).rejects.toMatchObject({
+      failure: 'crypto-store-key-lost',
+    });
     // The start waits for the check as long as for the open it guards.
     expect(host.keyLost).toHaveBeenCalledWith(
       expect.objectContaining({ userId: '@a:hs', deviceId: 'D' }),
@@ -225,9 +181,9 @@ describe('startCrypto', () => {
     const host = nativeHost();
     host.keyLost.mockResolvedValueOnce(null);
     const open = vi.fn(async () => undefined);
-    await expect(
-      start(host, { ...SESSION, cryptoBackend: 'native' }, open),
-    ).rejects.toMatchObject({ failure: 'crypto-store-unavailable' });
+    await expect(start(host, SESSION, open)).rejects.toMatchObject({
+      failure: 'crypto-store-unavailable',
+    });
     expect(open).not.toHaveBeenCalled();
   });
 
@@ -235,13 +191,7 @@ describe('startCrypto', () => {
     const host = nativeHost();
     host.keyLost.mockResolvedValue(true);
     const open = vi.fn(async () => undefined);
-    await start(
-      host,
-      { ...SESSION, cryptoBackend: 'native' },
-      open,
-      undefined,
-      true,
-    );
+    await start(host, SESSION, open, undefined, true);
     expect(host.keyLost).not.toHaveBeenCalled();
     expect(open).toHaveBeenCalledTimes(1);
   });
