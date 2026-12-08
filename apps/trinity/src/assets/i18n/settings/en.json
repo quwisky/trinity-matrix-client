@@ -1,5 +1,8 @@
 {
   "preference": {
+    "select": {
+      "placeholder": "Select {label}"
+    },
     "design-system": {
       "appearance": {
         "theme": {
@@ -48,7 +51,8 @@
         },
         "true-black": {
           "label": "True black backgrounds",
-          "description": "Pure black in dark mode saves battery on OLED screens."
+          "description": "Pure black in dark mode saves battery on OLED screens.",
+          "description-light": "Pure black in dark mode saves battery on OLED screens. Takes effect in dark mode."
         }
       }
     },

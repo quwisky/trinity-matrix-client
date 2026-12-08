@@ -233,6 +233,11 @@ const SAMPLE_SELECT = definePreference({
       : { kind: 'rejected', diagnostic: { code: 'x' } },
 } satisfies PreferenceDescriptor<'a' | 'b'>);
 
+function selectOf(fixture: ComponentFixture<unknown>) {
+  return fixture.debugElement.query(By.directive(TrnSelectComponent))
+    .componentInstance as TrnSelectComponent<string>;
+}
+
 describe('PreferenceCatalogSectionComponent translation', () => {
   async function renderTranslated() {
     TestBed.resetTestingModule();
@@ -250,7 +255,7 @@ describe('PreferenceCatalogSectionComponent translation', () => {
   }
 
   it('renders the English text of the descriptor keys', async () => {
-    const { container } = await renderTranslated();
+    const { container, fixture } = await renderTranslated();
     const row = container.querySelector('[data-testid=sample-choice]')!;
 
     expect(
@@ -262,6 +267,7 @@ describe('PreferenceCatalogSectionComponent translation', () => {
     expect(
       row.querySelector('[data-testid=sample-choice-select]')?.textContent,
     ).toContain('Light');
+    expect(selectOf(fixture).placeholder()).toBe('Select Mode');
   });
 
   it('follows a language change without re-creating the component', async () => {
@@ -271,6 +277,7 @@ describe('PreferenceCatalogSectionComponent translation', () => {
     transloco.setTranslation(
       {
         preference: {
+          select: { placeholder: '{label} auswählen' },
           'design-system': {
             appearance: {
               mode: {
@@ -296,6 +303,7 @@ describe('PreferenceCatalogSectionComponent translation', () => {
     expect(
       row.querySelector('[data-testid=sample-choice-select]')?.textContent,
     ).toContain('Hell');
+    expect(selectOf(fixture).placeholder()).toBe('Modus auswählen');
   });
 });
 
@@ -317,11 +325,6 @@ describe('PreferenceCatalogSectionComponent select editor', () => {
       ],
     });
     return { ...rendered, write };
-  }
-
-  function selectOf(fixture: ComponentFixture<unknown>) {
-    return fixture.debugElement.query(By.directive(TrnSelectComponent))
-      .componentInstance as TrnSelectComponent<string>;
   }
 
   it('names the select by its row label and shows the current value', async () => {

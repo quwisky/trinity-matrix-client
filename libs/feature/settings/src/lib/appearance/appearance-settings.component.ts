@@ -126,12 +126,11 @@ export class AppearanceSettingsComponent {
 
   /** Kept enabled in light mode, so the hint says when it applies. */
   readonly trueBlackDescription = computed(() => {
-    const description = this.translate()(
-      this.appearance.axes.trueBlack.editor.descriptionKey,
+    return this.translate()(
+      this.resolvedMode() === 'light'
+        ? 'settings.preference.design-system.appearance.true-black.description-light'
+        : this.appearance.axes.trueBlack.editor.descriptionKey,
     );
-    return this.resolvedMode() === 'light'
-      ? `${description} Takes effect in dark mode.`
-      : description;
   });
 
   /** Persist the chosen Mode; projection observes it only after the command commits. */

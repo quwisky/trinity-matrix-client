@@ -16,6 +16,16 @@ const defaultPreviewMode = THEME_CATALOG.modes.find(
   ({ previewClass }) => previewClass === 'dark',
 );
 
+// The catalog holds translation keys; the toolbar shows the English names.
+const THEME_TITLES: Record<ThemeId, string> = {
+  trinity: 'Graphite',
+  amethyst: 'Amethyst',
+};
+const MODE_TITLES: Record<ResolvedThemeMode, string> = {
+  light: 'Light',
+  dark: 'Dark',
+};
+
 if (!defaultPreviewMode) {
   throw new Error(
     'Theme Foundation must provide a dark Storybook preview Mode.',
@@ -84,7 +94,7 @@ const preview: Preview = {
         icon: 'paintbrush',
         items: THEME_CATALOG.themes.map(({ id }) => ({
           value: id,
-          title: id,
+          title: THEME_TITLES[id],
         })),
         dynamicTitle: true,
       },
@@ -96,7 +106,7 @@ const preview: Preview = {
         icon: 'contrast',
         items: previewModes.map(({ id }) => ({
           value: id,
-          title: id,
+          title: MODE_TITLES[id],
         })),
         dynamicTitle: true,
       },

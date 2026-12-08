@@ -7,6 +7,7 @@ import {
   type ResolvedAppearance,
   provideAppearancePreferences,
 } from '@trinity/application/appearance';
+import { TranslocoService } from '@jsverse/transloco';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { render } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
@@ -230,15 +231,55 @@ describe('AppearanceSettingsComponent', () => {
     const { container, fixture } = await renderPage();
 
     expect(
-      container.querySelector('#true-black-switch-description')?.textContent,
-    ).toContain('Takes effect in dark mode.');
+      container
+        .querySelector('#true-black-switch-description')
+        ?.textContent?.trim(),
+    ).toBe(
+      'Pure black in dark mode saves battery on OLED screens. Takes effect in dark mode.',
+    );
     expect(switchFor(fixture, 'true-black')!.disabled()).toBe(false);
 
     resolved.update((value) => value && { ...value, mode: 'dark' });
     await fixture.whenStable();
     expect(
-      container.querySelector('#true-black-switch-description')?.textContent,
-    ).not.toContain('Takes effect in dark mode.');
+      container
+        .querySelector('#true-black-switch-description')
+        ?.textContent?.trim(),
+    ).toBe('Pure black in dark mode saves battery on OLED screens.');
+  });
+
+  it('shows the light-mode true black hint as one translated sentence', async () => {
+    resolved.update((value) => value && { ...value, mode: 'light' });
+    const { container, fixture } = await renderPage();
+    const transloco = TestBed.inject(TranslocoService);
+    transloco.setAvailableLangs(['en', 'de']);
+    // English underneath, so the keys this test does not stub still resolve.
+    transloco.setTranslation(transloco.getTranslation('en'), 'de');
+    transloco.setTranslation(
+      {
+        preference: {
+          'design-system': {
+            appearance: {
+              'true-black': {
+                description: 'Reines Schwarz im dunklen Modus.',
+                'description-light':
+                  'Reines Schwarz, sobald der Modus dunkel ist.',
+              },
+            },
+          },
+        },
+      },
+      'settings/de',
+    );
+    transloco.setActiveLang('de');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(
+      container
+        .querySelector('#true-black-switch-description')
+        ?.textContent?.trim(),
+    ).toBe('Reines Schwarz, sobald der Modus dunkel ist.');
   });
 
   it('applies the chosen Mode on change', async () => {

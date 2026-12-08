@@ -44,7 +44,8 @@
               [attr.data-testid]="entry.editor.testId + '-select'"
               [aria-labelledby]="entry.editor.testId + '-heading'"
               [placeholder]="
-                'Select ' + (entry.editor.labelKey | transloco).toLowerCase()
+                'settings.preference.select.placeholder'
+                  | transloco: { label: entry.editor.labelKey | transloco }
               "
               [options]="selectOptions().get(entry.id) ?? []"
               [value]="selected(entry)"
