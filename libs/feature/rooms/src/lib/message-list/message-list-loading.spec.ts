@@ -251,7 +251,7 @@ describe('message list — conversation load state', () => {
     ).toContain('No posting.');
   });
 
-  it('blocks sending only while the room is missing or sync never started', async () => {
+  it('blocks sending only while the room is missing or sync has stopped', async () => {
     const { fixture } = await create(loading());
     const composer = () =>
       fixture.debugElement.query(By.directive(MessageComposerComponent))

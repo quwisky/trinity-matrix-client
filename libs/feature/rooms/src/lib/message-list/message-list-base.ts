@@ -195,9 +195,9 @@ export abstract class MessageListBase {
     return kind === 'ready' || kind === 'empty';
   });
   /**
-   * Only while the Room is not on the client, or its Account never got a sync going. History
-   * still loading (or failing to) leaves a Room that takes a message, so a draft restored at
-   * startup can be sent.
+   * Only while the Room is not on the client, or its Account's sync has stopped. A first sync
+   * or history still loading (or failing to) leaves a Room that takes a message, so a draft
+   * restored at startup can be sent.
    */
   protected readonly sendBlocked = computed(() => {
     const state = this.loadState();
