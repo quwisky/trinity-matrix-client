@@ -12,10 +12,10 @@ import {
   type TranslocoMissingHandler,
   TranslocoTestingModule,
 } from '@jsverse/transloco';
-import { provideTranslocoMessageformat } from '@jsverse/transloco-messageformat';
 import {
   type I18nScope,
   LocaleService,
+  provideIcuTranspiler,
   SOURCE_LANGUAGE,
   systemLocales,
 } from '@trinity/runtime/i18n';
@@ -69,10 +69,11 @@ export function provideI18nTesting(
           availableLangs: [SOURCE_LANGUAGE],
           defaultLang: SOURCE_LANGUAGE,
           reRenderOnLangChange: true,
+          prodMode: false,
         },
       }),
     ),
-    provideTranslocoMessageformat(),
+    provideIcuTranspiler(),
     provideTranslocoMissingHandler(ThrowingMissingHandler),
   ]);
 }

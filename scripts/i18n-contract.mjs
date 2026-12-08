@@ -1,7 +1,7 @@
 // Checks community translations against the English catalogs: a translation may only use
 // keys and parameters that English defines, and each message must parse as ICU.
 // `pnpm run i18n:check` runs it after the keys manager has checked the keys used in code.
-import { parse } from '@messageformat/parser';
+import { parse, TYPE } from '@formatjs/icu-messageformat-parser';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
@@ -14,10 +14,17 @@ const GENERATED = new Set(['en', 'en-XA']);
 const isPlainObject = (value) =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-function parameters(tokens, found = new Set()) {
-  for (const token of tokens) {
-    if ('arg' in token) found.add(token.arg);
-    for (const branch of token.cases ?? []) parameters(branch.tokens, found);
+// The runtime parses with `ignoreTag: true`, so `<b>` is plain text there and here.
+const parseMessage = (message) => parse(message, { ignoreTag: true });
+
+function parameters(elements, found = new Set()) {
+  for (const element of elements) {
+    if (element.type !== TYPE.literal && element.type !== TYPE.pound) {
+      found.add(element.value);
+    }
+    for (const option of Object.values(element.options ?? {})) {
+      parameters(option.value, found);
+    }
   }
   return found;
 }
@@ -49,7 +56,7 @@ export function checkTranslation(enMessages, otherMessages) {
     }
     let allowed;
     try {
-      allowed = parameters(parse(source));
+      allowed = parameters(parseMessage(source));
     } catch (error) {
       problems.push(
         `${key}: the English message is not valid ICU (${firstLine(error)})`,
@@ -58,7 +65,7 @@ export function checkTranslation(enMessages, otherMessages) {
     }
     let used;
     try {
-      used = parameters(parse(message));
+      used = parameters(parseMessage(message));
     } catch (error) {
       problems.push(`${key}: not valid ICU (${firstLine(error)})`);
       continue;
