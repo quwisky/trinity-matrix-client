@@ -76,7 +76,13 @@ describe('Selected Room Library boundary', () => {
   });
 
   it('keeps page fan-out and source-choice branching out of every selected caller', () => {
-    const page = source('libs/feature/rooms/src/lib/rooms/rooms.page.ts');
+    const page = [
+      'libs/feature/rooms/src/lib/rooms/rooms.page.ts',
+      'libs/feature/rooms/src/lib/rooms/room-call-view.ts',
+      'libs/feature/rooms/src/lib/rooms/shell-slides.ts',
+    ]
+      .map(source)
+      .join('\n');
     const viewModel = source(
       'libs/feature/rooms/src/lib/rooms/room-shell-view-model.ts',
     );

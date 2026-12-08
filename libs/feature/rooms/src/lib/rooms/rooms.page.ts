@@ -8,36 +8,25 @@ import {
   DestroyRef,
   computed,
   ElementRef,
-  type Signal,
   Injector,
   afterNextRender,
   effect,
-  linkedSignal,
   untracked,
   signal,
   inject,
   viewChild,
 } from '@angular/core';
 import { Router } from '@angular/router';
-import {
-  takeUntilDestroyed,
-  toObservable,
-  toSignal,
-} from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   InboundRoomLinkService,
   roomTitle,
   TitleBarState,
   WORKSPACE_SYSTEM_STATUS,
-  WorkspaceNavigationService,
 } from '@trinity/application/workspace';
 import { BELOW_MD_QUERY, mediaQuerySignal } from '@trinity/util/ui';
-import { CallService } from '@trinity/data-access/calls';
-import { TrnAlertService } from '@trinity/components/overlay';
-import { filter, of, switchMap, type Observable } from 'rxjs';
 import { CallStageDirective } from '../room-call/call-stage.directive';
 import { CallCardComponent } from '../call-card/call-card.component';
-import { RootThemeObserver } from '../message-presentation/root-theme';
 import { TrnButton } from '@trinity/components/controls';
 import { EmptyStateComponent } from '@trinity/components/generic-content';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
@@ -80,10 +69,9 @@ import { JoinRequestsBannerComponent } from '../join-requests-banner/join-reques
 import { type SwipeDirection } from '../message-row/message-row.component';
 import { showRoomIntro } from './room-intro';
 import { RoomShellStore } from './room-shell-store';
-import {
-  RoomSurfaceLifecycle,
-  type RenderedRoomSurface,
-} from './room-surface-lifecycle';
+import { RoomCallView } from './room-call-view';
+import { RoomSurfaceLifecycle } from './room-surface-lifecycle';
+import { ShellSlides } from './shell-slides';
 import { ShellStatusService } from './shell-status.service';
 import { RoomShellViewModel } from './room-shell-view-model';
 import { RoomShellNavigationService } from './room-shell-navigation.service';
@@ -259,33 +247,10 @@ export class RoomsPage {
   private readonly injector = inject(Injector);
   private readonly inboundRoomLink = inject(InboundRoomLinkService);
   private readonly appLock = inject(AppLockService);
-  private readonly workspace = inject(WorkspaceNavigationService);
   readonly store = inject(RoomShellStore);
 
-  /**
-   * The compact pane switch sliding right now, which keeps the leaving pane rendered until
-   * `.main` lands (`rooms.page.scss`). Null for a history traversal, whose edge swipe has
-   * already drawn the same motion natively.
-   */
-  protected readonly paneSlide = linkedSignal<
-    'list' | 'conversation',
-    'open' | 'close' | null
-  >({
-    source: this.store.pane,
-    computation: (pane, previous) => {
-      if (
-        !previous ||
-        previous.source === pane ||
-        !this.workspace.committedInApp ||
-        !this.store.activeRoomId() ||
-        // A tracked read: crossing md mid-slide must clear it, as no animation would end it.
-        !this.mobileMasterDetail()
-      ) {
-        return null;
-      }
-      return pane === 'conversation' ? 'open' : 'close';
-    },
-  });
+  private readonly slides = new ShellSlides(this.mobileMasterDetail);
+  protected readonly paneSlide = this.slides.paneSlide;
 
   readonly roomSurfaces = inject(RoomSurfaceLifecycle);
   /** Below md an open panel is a page over the room, which stays mounted but inert. */
@@ -293,60 +258,9 @@ export class RoomsPage {
     () => this.mobileMasterDetail() && !!this.roomSurfaces.renderedSurface(),
   );
 
-  /**
-   * A panel page pushed over its room, or popped off it, slides the way a room does over its
-   * list ({@link paneSlide}). Moving between pages, such as threads to a thread, happens in
-   * place. Null for a history traversal, whose edge swipe draws the motion natively, and for a
-   * page arriving with the room, which rides the room's own slide.
-   */
-  protected readonly panelSlide = linkedSignal<
-    { readonly open: boolean; readonly room: string },
-    'open' | 'close' | null
-  >({
-    source: computed(
-      () => ({
-        open: !!this.roomSurfaces.renderedSurface(),
-        room: `${this.store.activeAccountId()} ${this.store.activeRoomId()}`,
-      }),
-      { equal: (a, b) => a.open === b.open && a.room === b.room },
-    ),
-    computation: (source, previous) => {
-      if (
-        !previous ||
-        // Tracked, as in `paneSlide`: crossing md mid-slide must clear it.
-        !this.mobileMasterDetail()
-      ) {
-        return null;
-      }
-      // Only crossing md re-runs this with the same source: a resize starts no slide.
-      if (previous.source === source) return previous.value;
-      if (
-        // A page closed by a room change in place leaves at once, not over the new room.
-        previous.source.room !== source.room ||
-        !this.workspace.committedInApp ||
-        untracked(this.paneSlide) !== null
-      ) {
-        return null;
-      }
-      return source.open ? 'open' : 'close';
-    },
-  });
-
-  /** The panel on screen: the open one, or the one sliding off until its slide ends. */
-  protected readonly shownSurface = linkedSignal<
-    RenderedRoomSurface | null,
-    RenderedRoomSurface | null
-  >({
-    source: () => this.roomSurfaces.renderedSurface(),
-    computation: (surface, previous) =>
-      surface ??
-      (this.panelSlide() === 'close' ? (previous?.value ?? null) : null),
-  });
-
-  /** The shown panel is only sliding away; it takes no input. */
-  protected readonly panelLeaving = computed(
-    () => !!this.shownSurface() && !this.roomSurfaces.renderedSurface(),
-  );
+  protected readonly panelSlide = this.slides.panelSlide;
+  protected readonly shownSurface = this.slides.shownSurface;
+  protected readonly panelLeaving = this.slides.panelLeaving;
   readonly status = inject(ShellStatusService);
   readonly vm = inject(RoomShellViewModel);
   readonly nav = inject(RoomShellNavigationService);
@@ -375,10 +289,10 @@ export class RoomsPage {
   protected readonly titleBar = inject(TitleBarState);
   private readonly presence = inject(IdentityPresenceService);
   private readonly reporting = inject(ContentReportingService);
-  private readonly alert = inject(TrnAlertService);
-  private readonly rootTheme = inject(RootThemeObserver);
-  private readonly destroyRef = inject(DestroyRef);
-  protected readonly calls = inject(CallService);
+  private readonly callView = new RoomCallView(
+    this.mobileMasterDetail,
+    this.shownSurface,
+  );
   /** The active account's own presence for the user-panel avatar; null while unknown. */
   protected readonly ownPresence = computed(() => {
     const userId = this.vm.activeAccountId();
@@ -436,83 +350,19 @@ export class RoomsPage {
     () => this.roomSurfaces.renderedSurface()?.kind ?? null,
   );
 
-  /**
-   * This room's call is running here, or a compatible call is saying how it ended; an ending or
-   * failed one is not.
-   */
-  private readonly callLiveInOpenRoom = computed(() => {
-    const call = this.calls.activeCall();
-    return (
-      call?.roomId === this.store.activeRoomId() &&
-      (call.state === 'loading' ||
-        call.state === 'joined' ||
-        (call.kind === 'legacy' && call.state === 'ended'))
-    );
-  });
-
-  /**
-   * The call fills the conversation area only in its own room, while it runs, and not while a
-   * panel page is on screen below md, sliding off included: the host's fixed frame would sit on
-   * that page, and hiding `.chat-body` mid-slide would cancel the slide's `animationend`.
-   */
-  protected readonly callExpanded = computed(
-    () =>
-      this.callLiveInOpenRoom() &&
-      !(this.mobileMasterDetail() && this.shownSurface()),
-  );
-  protected readonly inActiveCall = computed(
-    () =>
-      this.callLiveInOpenRoom() && this.calls.activeCall()?.state !== 'ended',
-  );
-
-  /** The docked card, wherever the room list is on screen and the call is not on its stage. */
-  protected readonly callCardShown = computed(() => {
-    const state = this.calls.activeCall()?.state;
-    if (state !== 'loading' && state !== 'joined' && state !== 'failed')
-      return false;
-    // Below md the list and the room are separate pages: the stage is off screen on the list.
-    return this.mobileMasterDetail()
-      ? this.store.pane() !== 'conversation'
-      : !this.callExpanded();
-  });
-  protected readonly callCardHeight = signal(0);
-
-  /** Ids only, so a summary refreshed by unread or typing does not restart the watches. */
-  private readonly openRoomCall = computed(
-    () => {
-      const room = this.vm.activeRoom();
-      return room ? { accountId: room.accountId, roomId: room.id } : null;
-    },
-    {
-      equal: (a, b) => a?.accountId === b?.accountId && a?.roomId === b?.roomId,
-    },
-  );
-  private watchCall<T>(
-    watch: (accountId: string, roomId: string) => Observable<T>,
-    none: T,
-  ): Signal<T> {
-    return toSignal(
-      toObservable(this.openRoomCall).pipe(
-        switchMap((r) => (r ? watch(r.accountId, r.roomId) : of(none))),
-      ),
-      { initialValue: none },
-    );
-  }
-  protected readonly callParticipants = this.watchCall(
-    (a, r) => this.calls.participants(a, r),
-    0,
-  );
-  protected readonly callAvailable = this.watchCall(
-    (a, r) => this.calls.callAvailable(a, r),
-    true,
-  );
+  protected readonly callExpanded = this.callView.callExpanded;
+  protected readonly inActiveCall = this.callView.inActiveCall;
+  protected readonly callCardShown = this.callView.callCardShown;
+  protected readonly callCardHeight = this.callView.callCardHeight;
+  protected readonly callParticipants = this.callView.callParticipants;
+  protected readonly callAvailable = this.callView.callAvailable;
 
   protected onHeaderAction(action: RoomHeaderAction): void {
     switch (action.type) {
       case 'back':
         return this.backToList();
       case 'call':
-        return this.startCall(action.video, action.legacy);
+        return this.callView.startCall(action.video, action.legacy);
       case 'threads':
         return this.messageActions.openThreadsList();
       case 'pinned':
@@ -532,44 +382,6 @@ export class RoomsPage {
       case 'system-status':
         return this.systemStatus.show();
     }
-  }
-
-  /** One call at a time: a call elsewhere is left only once the user agrees. */
-  private startCall(video: boolean, legacy?: true): void {
-    const room = this.vm.activeRoom();
-    if (!room) return;
-    const active = this.calls.activeCall();
-    const running =
-      active &&
-      active.state !== 'failed' &&
-      active.state !== 'ending' &&
-      active.state !== 'ended'
-        ? active
-        : null;
-    // Already in this room's call: the frame is expanded here.
-    if (running?.roomId === room.id) return;
-    const start = () =>
-      legacy
-        ? this.calls.startLegacy(room.id, { video, roomName: room.name })
-        : this.calls.start(room.id, {
-            video,
-            dm: !!room.directUserId,
-            roomName: room.name,
-            theme: this.rootTheme.key().startsWith('dark') ? 'dark' : 'light',
-          });
-    if (!running) return start();
-    const callRoom =
-      this.nav.knownRooms().find((known) => known.id === running.roomId)
-        ?.name ?? 'another room';
-    this.alert
-      .confirm$({
-        header: `Leave the call in ${callRoom}?`,
-        confirmText: 'Leave',
-        cancelText: 'Cancel',
-        variant: 'danger',
-      })
-      .pipe(filter(Boolean), takeUntilDestroyed(this.destroyRef))
-      .subscribe(start);
   }
 
   constructor() {
@@ -700,15 +512,8 @@ export class RoomsPage {
     this.nav.closeOpenRoom();
   }
 
-  /** Descendants' animations bubble here too; only `.main`'s own ends the slide. */
   protected onMainAnimationEnd(event: AnimationEvent): void {
-    if (event.target === event.currentTarget) this.paneSlide.set(null);
-    if (
-      event.target instanceof Element &&
-      event.target.hasAttribute('data-right-panel-surface')
-    ) {
-      this.panelSlide.set(null);
-    }
+    this.slides.onMainAnimationEnd(event);
   }
 
   /**
