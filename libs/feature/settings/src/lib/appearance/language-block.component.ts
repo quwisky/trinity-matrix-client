@@ -9,8 +9,12 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { provideTranslocoScope, TranslocoPipe } from '@jsverse/transloco';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import {
+  provideTranslocoScope,
+  TranslocoPipe,
+  TranslocoService,
+} from '@jsverse/transloco';
 import {
   TrnSelectComponent,
   type TrnSelectOption,
@@ -18,7 +22,6 @@ import {
 import { TrnSettingsRowComponent } from '@trinity/components/overlay';
 import { LocaleService, SYSTEM_LANGUAGE } from '@trinity/runtime/i18n';
 import { SaveFailureComponent } from './save-failure/save-failure.component';
-import { settingsTranslator } from '../shared/settings-translator';
 
 /** The Language row of Appearance; hidden while only one language ships. */
 @Component({
@@ -38,16 +41,18 @@ export class LanguageBlockComponent {
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
   private readonly locale = inject(LocaleService);
-  private readonly translate = settingsTranslator();
+  private readonly transloco = inject(TranslocoService);
+  // translateSignal would prefix this common key with the component's `settings` scope.
+  private readonly systemDefault = toSignal(
+    this.transloco.selectTranslate('language.systemDefault'),
+    { initialValue: '' },
+  );
   private readonly select = viewChild.required(TrnSelectComponent);
 
   protected readonly shown = this.locale.languages.length > 1;
   protected readonly options = computed<readonly TrnSelectOption<string>[]>(
     () => [
-      {
-        value: SYSTEM_LANGUAGE,
-        label: this.translate()('language.systemDefault'),
-      },
+      { value: SYSTEM_LANGUAGE, label: this.systemDefault() },
       ...this.locale.languages.map(({ tag, endonym }) => ({
         value: tag,
         label: endonym,
