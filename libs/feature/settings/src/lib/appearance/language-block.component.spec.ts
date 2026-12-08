@@ -8,7 +8,7 @@ import {
 } from '@trinity/runtime/i18n-testing';
 import { type PreferenceCommandOutcome } from '@trinity/runtime/preferences';
 import { render } from '@trinity/testing';
-import { Subject, take } from 'rxjs';
+import { Subject, of, take } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LanguageBlockComponent } from './language-block.component';
 
@@ -16,6 +16,13 @@ const TWO_LANGUAGES: readonly SupportedLanguage[] = [
   { tag: 'en', endonym: 'English' },
   { tag: 'de', endonym: 'Deutsch' },
 ];
+const FAILURE: PreferenceCommandOutcome = {
+  kind: 'unavailable',
+  recovery: 'retry-storage',
+  diagnostic: { code: 'preference-storage-unavailable' },
+};
+const LOAD_FAILED =
+  "Couldn't load that language. Check your connection and try again.";
 
 describe('LanguageBlockComponent', () => {
   beforeEach(() => {
@@ -74,16 +81,18 @@ describe('LanguageBlockComponent', () => {
     const { outcome } = await setup();
     await choose('Deutsch');
     expect(select()).toHaveTextContent('Deutsch');
-    outcome.next({
-      kind: 'unavailable',
-      recovery: 'retry-storage',
-      diagnostic: { code: 'preference-storage-unavailable' },
-    });
-    expect(
-      await screen.findByText(
-        "Couldn't load that language. Check your connection and try again.",
-      ),
-    ).toBeVisible();
+    outcome.next(FAILURE);
+    expect(await screen.findByText(LOAD_FAILED)).toBeVisible();
     expect(select()).toHaveTextContent('System default');
+  });
+
+  it('reverts when the failure arrives before the pick has rendered', async () => {
+    // A cached language file and a storage that refuses at once fail synchronously.
+    const { setChoice } = await setup();
+    setChoice.mockReturnValueOnce(of(FAILURE));
+    await choose('Deutsch');
+    expect(await screen.findByText(LOAD_FAILED)).toBeVisible();
+    expect(select()).toHaveTextContent('System default');
+    expect(setChoice).toHaveBeenCalledExactlyOnceWith('de');
   });
 });

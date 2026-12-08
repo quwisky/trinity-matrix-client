@@ -2,6 +2,8 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  Injector,
+  afterNextRender,
   computed,
   inject,
   signal,
@@ -13,30 +15,28 @@ import {
   TrnSelectComponent,
   type TrnSelectOption,
 } from '@trinity/components/controls';
-import {
-  TrnSettingsGroupComponent,
-  TrnSettingsRowComponent,
-} from '@trinity/components/overlay';
+import { TrnSettingsRowComponent } from '@trinity/components/overlay';
 import { LocaleService, SYSTEM_LANGUAGE } from '@trinity/runtime/i18n';
 import { SaveFailureComponent } from './save-failure/save-failure.component';
 import { settingsTranslator } from '../shared/settings-translator';
 
-/** The language Trinity is shown in; hidden while only one language ships. */
+/** The Language row of Appearance; hidden while only one language ships. */
 @Component({
   selector: 'trn-language-block',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './language-block.component.html',
+  host: { class: 'block' },
   providers: [provideTranslocoScope('settings')],
   imports: [
     TranslocoPipe,
     SaveFailureComponent,
     TrnSelectComponent,
-    TrnSettingsGroupComponent,
     TrnSettingsRowComponent,
   ],
 })
 export class LanguageBlockComponent {
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
   private readonly locale = inject(LocaleService);
   private readonly translate = settingsTranslator();
   private readonly select = viewChild.required(TrnSelectComponent);
@@ -58,15 +58,19 @@ export class LanguageBlockComponent {
   protected readonly failed = signal(false);
 
   protected choose(choice: string | null): void {
-    if (choice === null) return;
+    // The revert below writes the stored choice back through the model, which emits again.
+    if (choice === null || choice === this.locale.choice()) return;
     this.failed.set(false);
     this.locale
       .setChoice(choice)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((outcome) => {
         if (outcome.kind !== 'completed') {
-          // The stored choice did not change, so its binding will not reset the select.
-          this.select().value.set(this.locale.choice());
+          // The stored choice did not change, so its binding will not reset the select; and a
+          // synchronous failure lands before the pick has rendered, so wait for that render.
+          afterNextRender(() => this.select().value.set(this.locale.choice()), {
+            injector: this.injector,
+          });
           this.failed.set(true);
         }
       });

@@ -1,26 +1,27 @@
 @if (shown) {
-  <trn-settings-group data-testid="appearance-language">
-    <trn-settings-row
-      labelId="appearance-language-heading"
-      [label]="'settings.language.label' | transloco"
-      [description]="'settings.language.description' | transloco"
-    >
+  <trn-settings-row
+    data-testid="appearance-language"
+    labelId="appearance-language-heading"
+    [label]="'settings.language.label' | transloco"
+    [description]="'settings.language.description' | transloco"
+  >
+    <div class="min-w-0">
       <trn-select
-        class="w-48 max-sm:w-full"
+        class="w-48"
         data-testid="language-select"
         aria-labelledby="appearance-language-heading"
         [options]="options()"
         [value]="choice()"
         (valueChange)="choose($event)"
       />
-    </trn-settings-row>
-    @if (failed()) {
-      <trn-save-failure
-        class="justify-end py-2"
-        data-testid="language-failure"
-        [retryable]="false"
-        >{{ 'language.loadFailed' | transloco }}</trn-save-failure
-      >
-    }
-  </trn-settings-group>
+      @if (failed()) {
+        <trn-save-failure
+          class="mt-2 justify-end"
+          data-testid="language-failure"
+          [retryable]="false"
+          >{{ 'language.loadFailed' | transloco }}</trn-save-failure
+        >
+      }
+    </div>
+  </trn-settings-row>
 }

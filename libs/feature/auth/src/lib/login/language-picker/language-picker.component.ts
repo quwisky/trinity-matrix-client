@@ -2,6 +2,8 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  Injector,
+  afterNextRender,
   computed,
   inject,
   signal,
@@ -24,6 +26,7 @@ import { LocaleService, SYSTEM_LANGUAGE } from '@trinity/runtime/i18n';
 })
 export class LanguagePickerComponent {
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
   private readonly locale = inject(LocaleService);
   private readonly systemDefault = translateSignal('language.systemDefault');
   private readonly select = viewChild.required(TrnSelectComponent);
@@ -42,15 +45,19 @@ export class LanguagePickerComponent {
   protected readonly failed = signal(false);
 
   protected choose(choice: string | null): void {
-    if (choice === null) return;
+    // The revert below writes the stored choice back through the model, which emits again.
+    if (choice === null || choice === this.locale.choice()) return;
     this.failed.set(false);
     this.locale
       .setChoice(choice)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((outcome) => {
         if (outcome.kind !== 'completed') {
-          // The stored choice did not change, so its binding will not reset the select.
-          this.select().value.set(this.locale.choice());
+          // The stored choice did not change, so its binding will not reset the select; and a
+          // synchronous failure lands before the pick has rendered, so wait for that render.
+          afterNextRender(() => this.select().value.set(this.locale.choice()), {
+            injector: this.injector,
+          });
           this.failed.set(true);
         }
       });
