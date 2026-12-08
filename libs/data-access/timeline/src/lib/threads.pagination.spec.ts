@@ -5,9 +5,14 @@ import {
   fakeEvent,
   type FakeEvent,
   fakeThread,
-  stubPaginate,
   setup,
 } from './threads.spec-harness';
+
+function stubPaginate(client: unknown, fn: () => Promise<boolean>): void {
+  (
+    client as { paginateEventTimeline: () => Promise<boolean> }
+  ).paginateEventTimeline = fn;
+}
 
 describe('ThreadsService', () => {
   beforeEach(() => {

@@ -134,15 +134,6 @@ export function fakeThread(o: {
 
 type FakeThread = ReturnType<typeof fakeThread>;
 
-export function stubPaginate(
-  client: unknown,
-  fn: () => Promise<boolean>,
-): void {
-  (
-    client as { paginateEventTimeline: () => Promise<boolean> }
-  ).paginateEventTimeline = fn;
-}
-
 /** A MediaService stub whose uploadMedia echoes a plaintext-url image descriptor. */
 export function fakeMediaService() {
   return {
