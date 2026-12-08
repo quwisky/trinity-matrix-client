@@ -1,11 +1,4 @@
-import {
-  Injectable,
-  computed,
-  effect,
-  inject,
-  signal,
-  untracked,
-} from '@angular/core';
+import { Injectable, effect, inject, signal, untracked } from '@angular/core';
 import {
   Direction,
   EventType,
@@ -58,23 +51,18 @@ import {
 import { eventRevision } from './event-revision';
 import { onWindowFocus, windowHasFocus } from './window-focus';
 import { projectMessage } from './project-message';
-import type { MessageShield, MessageView } from './message-presentation';
+import type { MessageView } from './message-presentation';
 import type { ConversationKey } from './conversation-messages';
 import { CONVERSATION_MESSAGE_ADAPTER } from './conversation-message-adapter.service';
 import { CONVERSATION_ATTENTION } from './conversation-attention.port';
-import type { ThreadRootState, ThreadSummary } from './conversation-threads';
+import type { ThreadRootState } from './conversation-threads';
 import { DraftStoreService } from '@trinity/platform-native';
 import { threadDraftKey } from './conversation-draft-key';
 import { sendEdit } from './edit-echo';
 import { keepWhileWaiting } from './waiting-draft';
-import {
-  participantsOf,
-  threadSummaryRevision,
-  threadUnread,
-} from './thread-summary';
+import { ThreadSummariesProjection } from './thread-summaries-projection';
 import {
   editMessageContent,
-  messagePreview,
   renderMarkdown,
   replyMessageContent,
   replyTextArt,
@@ -118,21 +106,15 @@ export class ThreadsService {
   });
   private conversationKey: ConversationKey | null = null;
 
-  private readonly _summaries = signal<Record<string, ThreadSummary>>({});
+  private readonly summaryProjection = new ThreadSummariesProjection();
   /** Thread summaries for the active room, keyed by thread-root event id. */
-  readonly summaries = this._summaries.asReadonly();
+  readonly summaries = this.summaryProjection.summaries;
 
   /**
    * The active room's threads as a flat list, newest activity first (drives the threads-list
    * panel); derived from {@link summaries}.
    */
-  readonly threadList = computed<ThreadSummary[]>(() =>
-    Object.values(this._summaries()).sort(
-      (a, b) =>
-        b.latestActivityTs - a.latestActivityTs ||
-        a.rootEventId.localeCompare(b.rootEventId),
-    ),
-  );
+  readonly threadList = this.summaryProjection.threadList;
 
   private readonly _threadMessages = signal<MessageView[]>([]);
   /** Live, decrypted messages of the opened thread (root first, then replies). */
@@ -171,57 +153,6 @@ export class ThreadsService {
   private readonly onThreadFocus = (): void => this.markThreadRead();
   private stopThreadFocusListener: (() => void) | null = null;
 
-  // --- Summaries (active room) ---------------------------------------------
-  /**
-   * The exact Account client {@link attach} bound; re-reading a mutable active pointer on
-   * close would detach from the new client and leak this listener on the old one.
-   */
-  private summariesClient: MatrixClient | null = null;
-  private summariesRoom: Room | null = null;
-  private summariesRoomId: string | null = null;
-  /** Whether the summaries' room counts as encrypted: its state, or else its crypto store. */
-  private summariesEncryption = new RoomEncryptionFlags();
-
-  // Per-thread summary cache by thread-root id: the summary plus a `rev` fingerprint of
-  // everything {@link summaryFor} reads (see {@link threadSummaryRevision}). A summary is
-  // rebuilt only when its fingerprint changes, so a message in one thread doesn't rebuild
-  // the others and unchanged thread-root rows keep their identity.
-  private readonly summaryCache = new Map<
-    string,
-    { rev: string; summary: ThreadSummary }
-  >();
-
-  private readonly onSummariesChanged = (): void => this.refreshSummaries();
-  private readonly onSummaryEventChanged = (event: MatrixEvent): void => {
-    if (event.getRoomId() === this.summariesRoomId) {
-      this.refreshSummaries();
-    }
-  };
-  // A summary renders participant and root/latest sender names + avatars resolved from
-  // membership, which can arrive (lazy loading) or change later. The revision deliberately
-  // does NOT walk participant avatars (a member scan on every refresh), so drop the
-  // summaries the changed member takes part in and let refreshSummaries rebuild just those.
-  // The cached participant list is the gate: an unreferenced member matches nothing.
-  private readonly onSummariesMember = (
-    _event: MatrixEvent,
-    _state: RoomState,
-    member: RoomMember,
-  ): void => {
-    if (member.roomId !== this.summariesRoomId) {
-      return;
-    }
-    let invalidated = false;
-    for (const [id, entry] of this.summaryCache) {
-      if (entry.summary.participants.some((p) => p.id === member.userId)) {
-        this.summaryCache.delete(id);
-        invalidated = true;
-      }
-    }
-    if (invalidated) {
-      this.refreshSummaries();
-    }
-  };
-
   // --- Opened thread --------------------------------------------------------
   private thread: Thread | null = null;
   /** Root of the open thread once an empty page led nowhere new, so no further page is offered. */
@@ -229,7 +160,7 @@ export class ThreadsService {
   /** Backward tokens the open thread was paged from, to catch a server cycling through empty pages. */
   private readonly pagedThreadTokens = new Set<string | null>();
   private emptyThreadPages = 0;
-  /** The exact Account client {@link attachThreadRoot} inherited — see {@link summariesClient}. */
+  /** The exact Account client {@link attachThreadRoot} inherited — see {@link ThreadSummariesProjection.client}. */
   private threadClient: MatrixClient | null = null;
   private threadRoom: Room | null = null;
   private threadRoomId: string | null = null;
@@ -339,31 +270,28 @@ export class ThreadsService {
   }
 
   resources(): { listenerCount: number; retainedBytes: number } {
-    const summaryListeners = this.summariesRoom ? 7 : 0;
-    const summaryClientListeners = this.summariesClient ? 2 : 0;
+    const summaries = this.summaryProjection.resources();
     const threadRoomListeners = this.threadRoom ? 4 : 0;
     const threadClientListeners = this.threadClient ? 5 : 0;
     const threadListeners = this.thread ? 3 : 0;
     const threadFocusListeners = this.stopThreadFocusListener ? 1 : 0;
     return {
       listenerCount:
-        summaryListeners +
-        summaryClientListeners +
+        summaries.listenerCount +
         threadRoomListeners +
         threadClientListeners +
         threadListeners +
         threadFocusListeners,
       retainedBytes:
-        this._threadMessages().length * 8 +
-        Object.keys(this._summaries()).length * 8,
+        this._threadMessages().length * 8 + summaries.retainedBytes,
     };
   }
 
   /** Start projecting a room's thread summaries; attaches live + decryption listeners. */
   attach(key: ConversationKey, client: MatrixClient): void {
     if (
-      this.summariesRoomId === key.roomId &&
-      this.summariesClient === client
+      this.summaryProjection.roomId === key.roomId &&
+      this.summaryProjection.client === client
     ) {
       return;
     }
@@ -374,60 +302,13 @@ export class ThreadsService {
     }
 
     this.conversationKey = Object.freeze({ ...key });
-    this.summariesRoomId = key.roomId;
-    this.summariesRoom = room;
-    this.summariesClient = client;
-    this.summariesEncryption = new RoomEncryptionFlags();
-    void this.summariesEncryption
-      .refresh(client.getCrypto?.(), room.roomId)
-      .then((encrypted) => {
-        if (encrypted && this.summariesRoom === room) this.refreshSummaries();
-      });
-    // The room re-emits its threads' Update/NewReply + Timeline, so listening at
-    // the room level covers new threads, new replies, and reply-count changes.
-    room.on(ThreadEvent.New, this.onSummariesChanged);
-    room.on(ThreadEvent.Update, this.onSummariesChanged);
-    room.on(ThreadEvent.NewReply, this.onSummariesChanged);
-    room.on(RoomEvent.Timeline, this.onSummariesChanged);
-    // Per-thread unread badges: UnreadNotifications fires when a thread's counts
-    // change, and Receipt fires when our (or another) read receipt clears them.
-    room.on(RoomEvent.UnreadNotifications, this.onSummariesChanged);
-    room.on(RoomEvent.Receipt, this.onSummariesChanged);
-    // Participant names/avatars resolve from membership, which can load/change late.
-    room.on(RoomStateEvent.Members, this.onSummariesMember);
-    client.on(MatrixEventEvent.Decrypted, this.onSummaryEventChanged);
-    // Which edit a message resolves to can change with no new event: a cancelled echo.
-    client.on(MatrixEventEvent.Replaced, this.onSummaryEventChanged);
-    this.refreshSummaries();
+    this.summaryProjection.attach(key.roomId, room, client);
   }
 
   /** Detach summary listeners and clear the summaries map. */
   close(): void {
-    const room = this.summariesRoom;
-    if (room) {
-      room.off(ThreadEvent.New, this.onSummariesChanged);
-      room.off(ThreadEvent.Update, this.onSummariesChanged);
-      room.off(ThreadEvent.NewReply, this.onSummariesChanged);
-      room.off(RoomEvent.Timeline, this.onSummariesChanged);
-      room.off(RoomEvent.UnreadNotifications, this.onSummariesChanged);
-      room.off(RoomEvent.Receipt, this.onSummariesChanged);
-      room.off(RoomStateEvent.Members, this.onSummariesMember);
-    }
-    // Detach from the exact Account client attach() bound.
-    this.summariesClient?.off(
-      MatrixEventEvent.Decrypted,
-      this.onSummaryEventChanged,
-    );
-    this.summariesClient?.off(
-      MatrixEventEvent.Replaced,
-      this.onSummaryEventChanged,
-    );
-    this.summariesClient = null;
+    this.summaryProjection.close();
     this.conversationKey = null;
-    this.summariesRoom = null;
-    this.summariesRoomId = null;
-    this.summaryCache.clear();
-    this._summaries.set({});
   }
 
   /**
@@ -436,8 +317,8 @@ export class ThreadsService {
    */
   attachThreadRoot(rootEventId: string): void {
     this.closeThread();
-    const client = this.summariesClient;
-    const room = this.summariesRoom;
+    const client = this.summaryProjection.client;
+    const room = this.summaryProjection.room;
     if (!client || !room || !rootEventId) {
       return;
     }
@@ -646,10 +527,10 @@ export class ThreadsService {
    */
   loadThreadRoot(rootEventId: string): Observable<boolean> {
     return defer(() =>
-      this.summariesRoom && this.summariesClient
+      this.summaryProjection.room && this.summaryProjection.client
         ? this.findOrCreateThread(
-            this.summariesClient,
-            this.summariesRoom,
+            this.summaryProjection.client,
+            this.summaryProjection.room,
             rootEventId,
           )
         : of(null),
@@ -671,7 +552,7 @@ export class ThreadsService {
     if (local) return of(room.createThread(rootEventId, local, [], false));
     return from(client.fetchRoomEvent(room.roomId, rootEventId)).pipe(
       map((raw) =>
-        this.summariesRoom === room
+        this.summaryProjection.room === room
           ? room.createThread(
               rootEventId,
               // The default mapper, not `preventReEmit`: the root joins the room's thread, whose
@@ -816,41 +697,6 @@ export class ThreadsService {
       roomId: room.roomId,
       threadId,
     };
-  }
-
-  private refreshSummaries(): void {
-    const room = this.summariesRoom;
-    if (!room) {
-      return;
-    }
-    const client = this.summariesClient;
-    if (!client) return;
-    const summaries: Record<string, ThreadSummary> = {};
-    const seen = new Set<string>();
-    const encrypted = this.summariesEncryption.isEncrypted(room);
-    const unencryptedShield = unencryptedShieldFor(room, encrypted);
-    for (const thread of room.getThreads()) {
-      const id = thread.id;
-      seen.add(id);
-      // Reuse the cached summary (preserving its identity) unless this thread's
-      // fingerprint changed; only the affected thread is rebuilt + merged in.
-      const rev = `${threadSummaryRevision(room, thread)}\x1f${encrypted}`;
-      const cached = this.summaryCache.get(id);
-      if (cached && cached.rev === rev) {
-        summaries[id] = cached.summary;
-        continue;
-      }
-      const summary = this.summaryFor(client, room, thread, unencryptedShield);
-      this.summaryCache.set(id, { rev, summary });
-      summaries[id] = summary;
-    }
-    // Drop cache entries for threads no longer present.
-    for (const id of [...this.summaryCache.keys()]) {
-      if (!seen.has(id)) {
-        this.summaryCache.delete(id);
-      }
-    }
-    this._summaries.set(summaries);
   }
 
   private refreshThread(): void {
@@ -1071,60 +917,5 @@ export class ThreadsService {
           this.lastReadEventId = null;
         }
       });
-  }
-
-  private summaryFor(
-    client: MatrixClient,
-    room: Room,
-    thread: Thread,
-    unencryptedShield: (
-      event: MatrixEvent,
-      subject?: MatrixEvent,
-    ) => MessageShield | null,
-  ): ThreadSummary {
-    const root = thread.rootEvent ?? null;
-    const rootTs = root?.getTs() ?? 0;
-    let rootPreview: string | null = null;
-    let rootSenderName: string | null = null;
-    let rootShield: MessageShield | null = null;
-    if (root) {
-      // Each preview's shield marks unencrypted text, so the text itself stays readable.
-      rootPreview = messagePreview(root, shownContent(root));
-      rootShield = unencryptedShield(root, shownSubject(root));
-      const sender = root.getSender() ?? '';
-      rootSenderName = room.getMember(sender)?.name ?? sender;
-    }
-
-    const latest = thread.replyToEvent;
-    let latestReplyTs: number | null = null;
-    let latestReplyPreview: string | null = null;
-    let latestReplySenderName: string | null = null;
-    let latestReplyShield: MessageShield | null = null;
-    // Only treat it as a "latest reply" when it isn't the root itself (the SDK
-    // falls back to the root when every reply is redacted).
-    if (latest && latest.getId() !== thread.id) {
-      latestReplyTs = latest.getTs();
-      latestReplyPreview = messagePreview(latest, shownContent(latest));
-      latestReplyShield = unencryptedShield(latest, shownSubject(latest));
-      const sender = latest.getSender() ?? '';
-      latestReplySenderName = room.getMember(sender)?.name ?? sender;
-    }
-
-    const unread = threadUnread(room, thread.id);
-    return {
-      rootEventId: thread.id,
-      rootPreview,
-      rootSenderName,
-      rootShield,
-      replyCount: thread.length,
-      latestReplyTs,
-      latestActivityTs: latestReplyTs ?? rootTs,
-      latestReplyPreview,
-      latestReplySenderName,
-      latestReplyShield,
-      participants: participantsOf(room, thread),
-      unreadCount: unread.count,
-      highlight: unread.highlight,
-    };
   }
 }
