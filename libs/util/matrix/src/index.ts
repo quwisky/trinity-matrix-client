@@ -16,6 +16,7 @@ export * from './lib/session.model';
 export * from './lib/rust-crypto-store';
 export * from './lib/presence';
 export * from './lib/message-content';
+export * from './lib/slash-commands';
 export * from './lib/markdown-render';
 export * from './lib/shortcode';
 export * from './lib/markdown-edit';
