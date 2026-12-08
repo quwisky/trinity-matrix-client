@@ -228,6 +228,7 @@ jobs:
       - run: pnpm stylelint
       # `format:check` verifies and exits non-zero on drift, where `pnpm format` fixes.
       - run: pnpm format:check
+      - run: pnpm i18n:check
       # Specs are excluded from every project's tsconfig.json AND from the type-aware
       # ESLint block, and Vitest transpiles them without checking — so this is the only CI
       # step that runs the compiler over test files. It checks every project here, in the

@@ -422,6 +422,9 @@ importers:
       '@jsverse/transloco-keys-manager':
         specifier: 8.1.1
         version: 8.1.1(supports-color@8.1.1)(typescript@6.0.3)
+      '@messageformat/parser':
+        specifier: 5.2.0
+        version: 5.2.0
       '@nx/angular':
         specifier: 24.1.1
         version: 24.1.1(@angular-devkit/core@22.3.0(chokidar@6.0.0))(@angular-devkit/schematics@22.3.0(chokidar@6.0.0))(@angular/build@22.3.0(ac8259b6fceb3eb54413cfd68c43b5a9))(@babel/traverse@7.29.12(supports-color@8.1.1))(@nx/playwright@24.1.1(@babel/traverse@7.29.12(supports-color@8.1.1))(@playwright/test@1.65.2)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(@schematics/angular@22.3.0(chokidar@6.0.0))(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(ng-packagr@22.3.0(@angular/compiler-cli@22.3.2(@angular/compiler@22.3.2)(typescript@6.0.3))(@volar/typescript@2.4.30(typescript@6.0.3))(oxc-resolver@11.21.2)(supports-color@8.1.1)(tailwindcss@4.3.5)(tslib@2.9.1)(typescript@6.0.3))(nx@24.1.1(typescript@6.0.3))(rxjs@7.8.2)(supports-color@8.1.1)(typescript@6.0.3)
