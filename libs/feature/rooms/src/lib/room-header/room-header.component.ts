@@ -23,13 +23,13 @@ import { PageHeaderComponent } from '@trinity/components/navigation-layout';
 import {
   TrnDropdownMenu,
   TrnDropdownMenuItem,
-  TrnDropdownMenuLabel,
   TrnDropdownMenuSeparator,
   TrnDropdownMenuTrigger,
 } from '@trinity/components/overlay';
 import { type ActionAvailability } from '@trinity/data-access/room-administration';
 import { type RoomSummary } from '@trinity/data-access/room-library';
 import { type RenderedRoomSurface } from '../rooms/room-surface-lifecycle';
+import { RoomCallButtonComponent } from './room-call-button/room-call-button.component';
 import { escapeHtml, linkifyMessageText } from '@trinity/util/matrix';
 import {
   MatrixLinkDirective,
@@ -76,12 +76,12 @@ export interface RoomHeaderActingAs {
     TrnActionAvailability,
     TrnDropdownMenu,
     TrnDropdownMenuItem,
-    TrnDropdownMenuLabel,
     TrnDropdownMenuSeparator,
     TrnDropdownMenuTrigger,
     TrnTooltip,
     TrnIconComponent,
     AvatarComponent,
+    RoomCallButtonComponent,
   ],
   templateUrl: './room-header.component.html',
   styleUrl: './room-header.component.scss',
@@ -126,17 +126,8 @@ export class RoomHeaderComponent {
       : 'Pinned messages',
   );
 
-  protected readonly callUnavailableReason =
-    "Your server isn't set up for calls";
-
   protected readonly legacyCallAvailable = computed(
     () => this.room()?.memberCount === 2,
-  );
-
-  protected readonly callLabel = computed(() =>
-    this.callParticipants() > 0
-      ? `Join call · ${this.callParticipants()}`
-      : 'Start call',
   );
 
   /**
