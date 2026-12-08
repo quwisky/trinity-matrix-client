@@ -84,10 +84,13 @@
         </p>
         @if (current.kind === 'waiting-for-approval') {
           <p
-            class="qr-sign-in__hint [overflow-wrap:anywhere] text-muted-foreground"
+            class="qr-sign-in__hint text-muted-foreground"
             data-testid="qr-sign-in-user-code"
           >
-            {{ t('approve', { userCode: current.userCode }) }}
+            {{ t('approve') }}
+            <strong class="qr-sign-in__user-code">{{
+              current.userCode
+            }}</strong>
           </p>
         }
       </div>

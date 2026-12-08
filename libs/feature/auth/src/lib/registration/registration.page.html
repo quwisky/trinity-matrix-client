@@ -304,7 +304,8 @@
         }
         @case ('session-error') {
           <p class="registration-card__copy">
-            {{ t('accountExists', { userId: $any(stage()).userId }) }}
+            {{ t('accountExists') }}
+            <strong>{{ $any(stage()).userId }}</strong>
           </p>
           @if ($any(stage()).retryable) {
             <button

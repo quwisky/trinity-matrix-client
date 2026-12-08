@@ -307,6 +307,27 @@ describe('RegistrationPage', () => {
     );
   });
 
+  it('names the account that exists on the homeserver after the sentence', async () => {
+    const { fixture, cmp } = await renderPage();
+    cmp.started.set(true);
+    stage.set({
+      kind: 'session-error',
+      userId: '@alice:example.org',
+      retryable: true,
+    });
+    await fixture.whenStable();
+
+    const copy = (fixture.nativeElement as HTMLElement).querySelector(
+      '.registration-card__copy',
+    );
+    expect(copy?.querySelector('strong')?.textContent).toBe(
+      '@alice:example.org',
+    );
+    expect(copy?.textContent).toMatch(
+      /This Matrix account exists on the homeserver:\s+@alice:example\.org/,
+    );
+  });
+
   it('opens hosted fallback externally before enabling its completion poll', async () => {
     const { fixture, cmp, registration, browser } = await renderPage();
     cmp.started.set(true);
