@@ -243,11 +243,9 @@ export function roomCall(
 }
 
 /**
- * `next`, or `previous` when it describes the room identically.
- *
- * Every sync rebuilds every joined room's summary. Handing back the previous object for a room
- * the sync didn't change keeps its OnPush sidebar row from re-rendering, and lets
- * {@link sameRooms} keep the whole list when no room changed at all.
+ * `next`, or `previous` when it describes the room identically. Every sync rebuilds every
+ * joined room's summary; the previous object keeps an unchanged room's OnPush sidebar row from
+ * re-rendering, and lets {@link sameRooms} keep the whole list when no room changed at all.
  */
 export function reuseUnchanged(
   previous: RoomSummary | undefined,
