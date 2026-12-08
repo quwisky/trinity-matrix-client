@@ -2114,12 +2114,15 @@ describe('Landing-page screenshot workflow', () => {
     ]);
   });
 
-  it('uploads the archive to the tag, replacing an earlier one', () => {
+  // A published release is immutable, so the archive cannot be one of its assets.
+  it('commits the archive to the site-shots branch as <tag>.zip, then redeploys', () => {
     const last = upload().steps.at(-1);
-    expect(last.run.trim().split('\n')).toEqual([
-      'gh release upload "$TAG" site-screenshots.zip --clobber',
+    expect(last.run).not.toContain('gh release upload');
+    expect(last.run).toContain('cp site-screenshots.zip "store/$TAG.zip"');
+    expect(last.run).toContain('push origin HEAD:site-shots');
+    expect(last.run.trim().split('\n').at(-1).trim()).toBe(
       'gh workflow run docs-pages.yml --ref main',
-    ]);
+    );
     expect(last.env.TAG).toBe('${{ needs.capture.outputs.tag }}');
     expect(capture().outputs.tag).toBe('${{ steps.tag.outputs.tag }}');
   });

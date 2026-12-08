@@ -1,6 +1,7 @@
 name: Landing-page screenshots
-# Captures the landing page's 16 scenes from a published stable release and attaches them to
-# that release as site-screenshots.zip, which the Pages deploy downloads. docs-pages.yml
+# Captures the landing page's 16 scenes from a published stable release and commits them to
+# the site-shots branch as <tag>.zip, which the Pages deploy downloads. A published release
+# is immutable, so the archive cannot be one of its assets. docs-pages.yml
 # dispatches it for every published stable release; dispatch it by hand to recapture one.
 #
 # Dispatch-only, always from main: a `release` event would run the workflow file of the tagged
@@ -110,7 +111,7 @@ jobs:
           retention-days: 1
 
   upload:
-    name: Attach the scenes to the release
+    name: Store the scenes on the site-shots branch
     needs: capture
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -125,7 +126,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.capture.outputs.tag }}
-        # The deploy dispatched with the release ran before these scenes existed.
+        # The branch holds only archives and is created on the first capture. The deploy
+        # dispatched with the release ran before these scenes existed.
         run: |
-          gh release upload "$TAG" site-screenshots.zip --clobber
+          remote="https://x-access-token:${GH_TOKEN}@github.com/${GH_REPO}.git"
+          if ! git clone --quiet --depth 1 --branch site-shots "$remote" store; then
+            git init --quiet store
+            git -C store remote add origin "$remote"
+          fi
+          cp site-screenshots.zip "store/$TAG.zip"
+          git -C store add "$TAG.zip"
+          if ! git -C store diff --cached --quiet; then
+            git -C store -c user.name='github-actions[bot]' \
+              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit --quiet -m "$TAG"
+            git -C store push origin HEAD:site-shots
+          fi
           gh workflow run docs-pages.yml --ref main
