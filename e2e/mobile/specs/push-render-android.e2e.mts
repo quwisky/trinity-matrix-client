@@ -141,8 +141,7 @@ interface LateKeyRoom {
 
 /**
  * Signs the app in next to a sender on its own client in one encrypted room, waits until the
- * sender's first message shows in the app, and runs `body`. Skips the test on a build without
- * native crypto.
+ * sender's first message shows in the app, and runs `body`.
  */
 async function withSenderInEncryptedRoom(
   test: Mocha.Context,

@@ -38,7 +38,7 @@ public struct PushDecryption {
     }
 
     /// The decrypted event (JSON with `type` and `content`), or none when it cannot be read:
-    /// no native library, no store for this device, no key for the store or for the event.
+    /// no store for this device, no key for the store or for the event.
     /// Blocks the calling thread.
     public func read(userId: String, deviceId: String, roomId: String, eventJson: String) -> Reading {
         guard let request = Self.request(userId, deviceId, roomId, eventJson),

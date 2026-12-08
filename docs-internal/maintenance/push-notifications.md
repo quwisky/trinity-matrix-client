@@ -649,7 +649,7 @@ Nothing here has run on a device or against matrix.org; the suites above use loc
 ## Device checks for encrypted pushes on iOS
 
 Nothing of the extension's decryption has run on an iPhone, and the Simulator never starts the
-extension. These need a signed build with native crypto on, an account on native crypto in an
+extension. These need a signed build, an account in an
 encrypted room, and a second account to send from. Watch the device in Console.app (filter
 `NotificationService`) and read Settings, Privacy & Security, Analytics Data for new reports
 after each step.
@@ -701,8 +701,8 @@ after each step.
   decrypted without a crypto device ID or under Always hide, injected clear text still hidden),
   the `decrypted` cases of `push-render-cases.json` (XCTest runs them too) and, in the crypto
   module, `PushDecryptionTest` (no store or a store being deleted is never opened or made, the
-  call runs on the machine's own executor, the timeout, the wiped key, a build without the
-  library). `PushDecryptionTest` stands in for the crate, so these tests decrypt no real event.
+  call runs on the machine's own executor, the timeout, the wiped key, a library that
+  did not load). `PushDecryptionTest` stands in for the crate, so these tests decrypt no real event.
   `push-render-android.e2e.mts` does, on the emulator through the debug probe: the app sends a
   message into an encrypted room and is terminated, a stub homeserver serves that event, and the
   notification must show its text; served under a session ID the device has no key for, it must
