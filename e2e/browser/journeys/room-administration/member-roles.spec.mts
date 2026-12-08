@@ -634,7 +634,7 @@ test.describe('Unavailable action touch feedback', () => {
     });
 
     await expect(kick).toBeVisible();
-    // On this phone member info is a bottom sheet (#1041) that slides up on entry; a forced
+    // On this phone member info is a bottom sheet that slides up on entry; a forced
     // tap does not wait for it, so wait until the sheet is seated at the bottom edge.
     const sheet = page
       .getByRole('dialog', { name: 'Member info' })

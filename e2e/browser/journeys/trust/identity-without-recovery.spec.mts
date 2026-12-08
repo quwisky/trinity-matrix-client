@@ -109,7 +109,7 @@ test.describe('An identity set up elsewhere without recovery', () => {
     await expect(banner.getByRole('button', { name: /reset/i })).toHaveCount(0);
 
     // With no other device to answer, the verify dialog the banner opens is the way on:
-    // it leads to Security settings, which holds the confirmed reset (#1223). Settings
+    // it leads to Security settings, which holds the confirmed reset. Settings
     // opens over the rooms shell, so the same app instance shows the banner going away
     // once the reset has finished.
     await banner

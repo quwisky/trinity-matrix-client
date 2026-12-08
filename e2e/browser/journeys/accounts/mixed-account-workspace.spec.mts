@@ -278,7 +278,7 @@ test.describe('Multiple accounts', () => {
   // #1369 in the mixed view. A and B both hold a space, and B has filed a room only B has
   // joined, so the space's list shows B's row while A is the account on screen. Opening
   // that row acts as B and keeps the space and its list. A reload is not asserted here: a
-  // restored space races the cached sync on startup (#1401), which owns that coverage.
+  // restored space races the cached sync on startup, which owns that coverage.
   test('a space keeps its list when one of its rooms opens on the other account', async ({
     page,
     request,

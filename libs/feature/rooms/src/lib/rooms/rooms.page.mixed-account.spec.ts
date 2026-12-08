@@ -598,7 +598,7 @@ describe('RoomsPage mixed-account view', () => {
     expect(shell.vm.spaceSortMode()).toBe('alphabetical');
   });
 
-  // #1402: unticking the account that holds the space leaves no shown account holding it.
+  // Unticking the account that holds the space leaves no shown account holding it.
   it('unticking the account that holds the selected space returns to Recent with the room open', async () => {
     const shell = build(['@me:hs', '@alt:hs']);
     shownAccounts.set(new Set(['@me:hs', '@alt:hs']));

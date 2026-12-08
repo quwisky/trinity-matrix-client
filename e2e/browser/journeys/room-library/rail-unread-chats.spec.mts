@@ -25,7 +25,7 @@ import {
 import { sendWithRetry } from '../../support/cs-api.mts';
 import { openSection } from '../../support/settings-journey.mts';
 
-// End-to-end for the space rail's unread chats (issue #893): chats with new messages from
+// End-to-end for the space rail's unread chats: chats with new messages from
 // EVERY signed-in account are listed under Rooms, newest first, each naming its account when
 // it is not the one on screen. Reading a chat takes it off the rail, the entry count follows
 // the "Space rail" setting, and the choice is saved per device and exported with the rest of
@@ -513,7 +513,7 @@ test.describe('Space rail unread chats', () => {
   // The mixed view: only A holds the space, which files a room A and B have both joined.
   // B's unread chat there keeps the space while acting as B, though B does not hold it.
   // Clicking the space's pill again stays on B and the chat, and B cannot leave a space it
-  // does not hold. A reload is not asserted: it races the cached sync on startup (#1401).
+  // does not hold. A reload is not asserted: it races the cached sync on startup.
   test('another account’s rail chat keeps the space whose list shows it', async ({
     page,
     request,

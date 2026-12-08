@@ -13,7 +13,7 @@ import { createRoom } from '../../support/space-journey.mts';
 // (data-testid="member-row") opens a room-scoped info card
 // (data-testid="member-info") with the member's name, id, role, and a Message /
 // Copy ID action on its Profile tab. It is a centred dialog on a large screen and a bottom sheet
-// on a phone-sized window, over the member list either way (#1041). Two users so
+// on a phone-sized window, over the member list either way. Two users so
 // there's a member to click that isn't the viewer. Needs a Synapse homeserver
 // (Docker); self-skips otherwise.
 const session = homeserverSession();
@@ -139,7 +139,7 @@ test.describe('Member info', () => {
     await memberRow.first().click();
 
     // Member info is a centred dialog on a large screen, on top of the member list rather
-    // than in its place (#1041): the column stays where it was behind the dialog.
+    // than in its place: the column stays where it was behind the dialog.
     const dialog = page.getByRole('dialog', { name: 'Member info' });
     const panel = dialog.getByTestId('member-info');
     await expect(panel).toBeVisible({ timeout: 10_000 });

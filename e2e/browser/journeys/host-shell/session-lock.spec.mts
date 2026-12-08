@@ -14,7 +14,7 @@ import {
   waitingNotice,
 } from '../../support/session-tabs.mts';
 
-// #1267: on the web, one tab runs Trinity's Matrix clients and crypto stores. Two pages of ONE
+// On the web, one tab runs Trinity's Matrix clients and crypto stores. Two pages of ONE
 // browser context share storage and Web Locks like two tabs of one browser profile.
 const session = homeserverSession();
 

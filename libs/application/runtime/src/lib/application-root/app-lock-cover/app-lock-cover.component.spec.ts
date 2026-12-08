@@ -643,8 +643,8 @@ describe('AppLockCoverComponent', () => {
     });
 
     it('waits for the window to show when a locked app starts hidden', async () => {
-      // A crashed renderer reloads in a window hidden to the tray or minimised (#1342); the
-      // binding hears it is hidden (#1343) before the host answers the support read.
+      // A crashed renderer reloads in a window hidden to the tray or minimised; the
+      // binding hears it is hidden before the host answers the support read.
       const { unlockWithSystem, visits, settle, answerRefreshes } = await setup(
         {
           refresh: 'held',

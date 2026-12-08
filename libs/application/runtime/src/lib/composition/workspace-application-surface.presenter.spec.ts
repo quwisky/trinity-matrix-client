@@ -268,7 +268,7 @@ describe('Workspace application-surface composition adapter', () => {
     expect(settingsClose).toHaveBeenCalledOnce();
   });
 
-  // #1223: the verify dialog cannot reach Settings itself (the trust capability does not
+  // The verify dialog cannot reach Settings itself (the trust capability does not
   // depend on Workspace), so it closes asking to manage the identity and the opener shows
   // Security settings. It offers that only where the opener can actually show it.
   describe('a trust dialog asking to manage the identity', () => {

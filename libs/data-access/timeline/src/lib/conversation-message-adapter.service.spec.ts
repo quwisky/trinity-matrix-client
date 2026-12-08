@@ -362,7 +362,7 @@ describe('MatrixConversationMessageAdapter', () => {
     });
   });
 
-  // #1868: the SDK keeps a resent echo where it was first added, but the server stamps it with
+  // The SDK keeps a resent echo where it was first added, but the server stamps it with
   // the time of the resend, so a 11:09 message sat above an 11:08 one.
   it('moves a retried echo to the end of the timeline, where its new send time belongs', async () => {
     const { adapter, room } = setup({

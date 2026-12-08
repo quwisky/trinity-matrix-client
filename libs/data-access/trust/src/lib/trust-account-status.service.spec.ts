@@ -219,7 +219,7 @@ describe('TrustAccountStatusService', () => {
     );
 
     accounts['@b:hs'] = fakeAccount({ defaultKeyId: 'k', verified: true });
-    // Matrix Runtime publishes a new array when it replaces a client (#1233).
+    // Matrix Runtime publishes a new array when it replaces a client.
     liveAccountIds.set(['@b:hs']);
     TestBed.tick();
 

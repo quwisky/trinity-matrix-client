@@ -20,7 +20,7 @@ import {
 } from '../../../support/touch-platform.mts';
 import { createRoom } from '../../support/space-journey.mts';
 
-// The message action sheet (#220), which no other spec can see. Every authenticated spec
+// The message action sheet, which no other spec can see. Every authenticated spec
 // runs the desktop Chromium project, where a message's actions are a bar revealed by
 // :hover — a surface that on a phone covered the message it acted on, closed on any
 // scroll, and opened its reaction picker off the top of the scroller.
@@ -668,7 +668,7 @@ test.describe('Message actions on a phone', () => {
     request,
   }) => {
     // The finger is still down when the sheet opens under it, and the browser carries the same
-    // touch on (#1868): iOS WebKit into a selection and callout there, Chromium into a click on
+    // touch on: iOS WebKit into a selection and callout there, Chromium into a click on
     // the sheet row its lift lands on. A real touch, held through the opening, nudged and lifted.
     const rowSel = await openRoomWithMessage(page, request, 'sel');
     const row = page.locator(rowSel);

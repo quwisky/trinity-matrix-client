@@ -84,7 +84,7 @@ function unpinButton(container: HTMLElement, senderName: string) {
 
 describe('PinnedMessagesPanelComponent', () => {
   // Closing the panel or replacing it with another destroys it; the CDK's input-modality
-  // detector kept the pressed row, and through it the whole detached panel (#1361).
+  // detector kept the pressed row, and through it the whole detached panel.
   it('lets go of the last pressed element inside it when it goes', async () => {
     const { fixture, container } = await renderPanel({ pinned: [pin()] });
     const row = jumpButton(container, 'Alice') as HTMLElement;

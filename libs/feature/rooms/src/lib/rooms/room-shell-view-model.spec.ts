@@ -294,7 +294,7 @@ describe('RoomShellViewModel inbox', () => {
 });
 
 describe('RoomShellViewModel room list loading', () => {
-  // #1868: "No rooms here yet." flashed between sign-in and the first sync.
+  // "No rooms here yet." flashed between sign-in and the first sync.
   it('is loading until the account has prepared its rooms, then stays settled', () => {
     const { vm, prepared } = build();
 
@@ -320,7 +320,7 @@ describe('RoomShellViewModel selected space', () => {
     initial: 'T',
   });
 
-  // #1401: a restored space can be named before the account's sync lists it.
+  // A restored space can be named before the account's sync lists it.
   it("titles a selected space it cannot list yet 'Loading space…', never 'Direct messages'", () => {
     const { vm, selectSpace, selectedView } = build();
 

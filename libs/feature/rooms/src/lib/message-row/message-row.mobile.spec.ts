@@ -242,7 +242,7 @@ describe('MessageRowComponent — the long press on a mobile OS', () => {
   it('still opens the overflow menu on a right-click everywhere else', async () => {
     state.mobile = false;
     const { container, fixture } = await renderRow();
-    // The bar mounts on hover (#958); the right-click below reuses the mounted one.
+    // The bar mounts on hover; the right-click below reuses the mounted one.
     container.querySelector('.msg')?.dispatchEvent(new Event('pointerenter'));
     TestBed.tick();
     // `toolbar` is a private viewChild; reached the same way `message-list-base.spec.ts`

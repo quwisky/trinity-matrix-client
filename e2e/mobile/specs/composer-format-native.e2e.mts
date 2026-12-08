@@ -39,7 +39,7 @@ describe('mobile composer formatting', () => {
     await waitForRooms();
     await $('[data-testid="rail-rooms"]').click();
     // A `button`, not `*`: `*` matches the outer `.channel-row` first, whose centre XCUITest
-    // atom clicks do not hit-test onto the button (#933 smoke).
+    // atom clicks do not hit-test onto the button.
     const room = $(
       `//button[contains(@class,"channel")][contains(.,"${roomName}")]`,
     );
@@ -50,7 +50,7 @@ describe('mobile composer formatting', () => {
 
     await tap('[data-testid="composer-input"]');
     if (browser.isIOS) {
-      // WebDriverAgent's native typing can't reach a script-focused WKWebView textarea (#933 smoke).
+      // WebDriverAgent's native typing can't reach a script-focused WKWebView textarea.
       await $('[data-testid="composer-input"]').addValue('say hello');
     } else {
       await browser.keys('say hello');

@@ -161,7 +161,7 @@ describe('MessageRowComponent — Show more', () => {
   });
 
   // The list's observer keeps a row's measurement only while something needs it, so the row
-  // holds its id for as long as it reads it, and lets go when it goes (#1361).
+  // holds its id for as long as it reads it, and lets go when it goes.
   it('holds its measurement while rendered and lets go when it goes', async () => {
     const { fixture, overflow, release } = await renderRow({ long: true });
 

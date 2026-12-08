@@ -302,7 +302,7 @@ describe('MemberManageTabComponent', () => {
   });
 
   it('aims moderation at the owning Account once another Account is active', async () => {
-    // #1041: member info outlives nothing on purpose, but between an Account switch and the
+    // Member info outlives nothing on purpose, but between an Account switch and the
     // host closing it a command must still reach the Account it was opened for.
     const { cmp, fixture, kick, ban, setPowerLevel } = await build(member(), {
       canKick: true,

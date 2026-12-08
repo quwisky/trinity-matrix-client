@@ -267,7 +267,7 @@ test.describe('Mobile navigation (separate list/chat pages)', () => {
     await expect(shellSide(page)).toBeVisible();
   });
 
-  // #1113: a room opened from the list is one history entry on top of that list, so the
+  // A room opened from the list is one history entry on top of that list, so the
   // browser's (and iOS WebKit's edge-swipe) Back is the same step as the in-app button.
   test('browser Back returns to the list a room was opened from', async ({
     page,
@@ -287,7 +287,7 @@ test.describe('Mobile navigation (separate list/chat pages)', () => {
     expect(new URL(page.url()).searchParams.get('pane')).toBe('list');
   });
 
-  // #1888: a room hopped to has no list below it. Back must still visibly leave it, and
+  // A room hopped to has no list below it. Back must still visibly leave it, and
   // the browser drew its own motion for the step, so the shell must not slide again.
   test('Back after a room hop leaves the room', async ({ page }) => {
     const first = page.locator('button.channel', { hasText: ROOM_NAME });

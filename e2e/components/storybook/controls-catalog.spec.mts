@@ -142,7 +142,7 @@ for (const preview of STORYBOOK_THEME_PREVIEWS) {
     }
 
     // A disabled solid primary or danger button draws its state with the disabled roles, not
-    // a fade (#1355); a solid secondary, outline, ghost or link button keeps the fade.
+    // a fade; a solid secondary, outline, ghost or link button keeps the fade.
     for (const testId of [
       'catalog-button-loading',
       'catalog-button-unavailable',

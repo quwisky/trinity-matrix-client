@@ -132,7 +132,7 @@ describe('AvatarService', () => {
     const photo = new File([identifyingJpeg(6)], 'me.jpg', {
       type: 'image/jpeg',
     });
-    // The opt-in reaches Media only as a message attachment's upload policy (#1178).
+    // The opt-in reaches Media only as a message attachment's upload policy.
     await firstValueFrom(
       TestBed.inject(MediaService).uploadMedia(
         photo,

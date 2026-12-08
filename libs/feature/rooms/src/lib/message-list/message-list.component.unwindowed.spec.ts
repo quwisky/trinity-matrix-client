@@ -988,7 +988,7 @@ describe('MessageListComponent with windowing off', () => {
       // The slot stays: it is what keeps the scroll region from resizing.
       expect(container.querySelector('.typing-slot')).not.toBeNull();
 
-      // The list owns the typing announcement; only the thread panel opts out (#1056).
+      // The list owns the typing announcement; only the thread panel opts out.
       const indicator = fixture.debugElement.query(
         By.directive(TypingIndicatorComponent),
       );

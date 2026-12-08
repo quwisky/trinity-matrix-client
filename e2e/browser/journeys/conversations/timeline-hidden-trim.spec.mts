@@ -15,7 +15,7 @@ import { registerUser } from '../../../support/account.mts';
 import { createRoom } from '../../support/space-journey.mts';
 
 // While the window is hidden, the open room's history is trimmed like a room nobody has
-// open, but only while its view follows the newest message (#1366). These journeys page a
+// open, but only while its view follows the newest message. These journeys page a
 // busy room in completely and hide the window (the web host reads `visibilitychange`) for
 // the release delay. The first checks both halves of the rule: a room scrolled back keeps
 // its history, and a room at its newest message is trimmed at the release with its list

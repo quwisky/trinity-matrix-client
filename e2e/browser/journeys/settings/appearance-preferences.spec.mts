@@ -360,7 +360,7 @@ test.describe('Settings', () => {
     await amethyst.click();
     await expect.poll(() => themeAttr(page)).toBe('amethyst');
     await expect(amethyst).toHaveCount(0); // closed after selecting
-    // #168: and the closed trigger reads the label, not the stored id `amethyst`.
+    // And the closed trigger reads the label, not the stored id `amethyst`.
     await expect(trigger).toHaveText('Amethyst');
     await expect.poll(accentToken).not.toBe(initialAccent);
 

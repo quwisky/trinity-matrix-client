@@ -21,7 +21,7 @@ import {
 } from '../../../support/journeys/navigation.mts';
 import { createRoom } from '../../support/space-journey.mts';
 
-// A photo (#1140) or video (#1179) sent from the composer reaches the homeserver without
+// A photo or video sent from the composer reaches the homeserver without
 // its location, unless the person chose Settings → Privacy → Keep photo and video metadata
 // (#1178), which never applies to their profile photo. Uploads round-trip through the real disposable
 // Synapse; the journey then downloads what the server stored and inspects the bytes.

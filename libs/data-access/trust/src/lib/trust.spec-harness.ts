@@ -63,7 +63,7 @@ interface CryptoOpts {
   /**
    * Whether `/keys/query` returns a master key for the account. Defaults to
    * `identityOnServer`. Set false for the device a cancelled first setup left with keys
-   * it never published (#1225).
+   * it never published.
    */
   masterKeyOnServer?: boolean;
   /** The master key this device's identity has; the server publishes `MASTER`. */

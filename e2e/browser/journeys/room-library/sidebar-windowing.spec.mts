@@ -2,7 +2,7 @@ import { testResourceId, test, expect } from '../../../fixtures.mts';
 import { login, homeserverSession } from '../../../support/app.mts';
 import { registerUser } from '../../../support/account.mts';
 
-// The room sidebar windows a long list (#1312): with enough rooms, only the rows near its
+// The room sidebar windows a long list: with enough rooms, only the rows near its
 // viewport are in the DOM, between two spacers, so a large account does not carry every
 // row through each room switch's style pass. These checks are the real-browser half the
 // unit tests cannot do (jsdom has no layout): the DOM stays bounded, scrolling reaches every

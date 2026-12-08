@@ -117,7 +117,7 @@ describe('PageHeaderComponent', () => {
     expect(header().hasAttribute('data-trn-surface')).toBe(false);
 
     // Accent paints the attention surface, the same colour as a solid primary fill, so it
-    // tells trnBtn to use the on-attention action roles instead (#1224).
+    // tells trnBtn to use the on-attention action roles instead.
     fixture.componentRef.setInput('variant', 'accent');
     await fixture.whenStable();
     expect(header().getAttribute('data-trn-surface')).toBe('attention');

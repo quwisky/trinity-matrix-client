@@ -151,7 +151,7 @@ describe('TrnTooltip', () => {
 
     it('does not open when focus-visible focus follows a touch', async () => {
       // In Playwright on macOS WebKit a tap focuses nothing, so focus restored after it still
-      // matches :focus-visible (#1216).
+      // matches :focus-visible.
       expect(await focusWith(true, touch)).toBeNull();
     });
 

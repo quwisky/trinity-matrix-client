@@ -161,7 +161,7 @@ test.describe('Inline images', () => {
   });
 
   // An inline image declares no file name or type: it saves under its alt text with the
-  // extension its bytes declare, and the viewer hides the app behind it (#1338).
+  // extension its bytes declare, and the viewer hides the app behind it.
   test('saves an inline image under its alt text with the extension its bytes declare', async ({
     page,
     request,

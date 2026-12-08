@@ -109,7 +109,7 @@ describe('Trinity overlay surface recipe', () => {
 
     // Accent paints the attention surface, the same colour as a solid primary fill, so it
     // tells trnBtn to use the on-attention action roles instead, including for the
-    // surface's own primary action (#1224).
+    // surface's own primary action.
     fixture.componentInstance.variant.set('accent');
     await fixture.whenStable();
     expect(surface.getAttribute('data-trn-surface')).toBe('attention');

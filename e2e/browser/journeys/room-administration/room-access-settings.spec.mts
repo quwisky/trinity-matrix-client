@@ -137,7 +137,7 @@ test.describe('Room settings', () => {
     });
   });
 
-  // #1726: a dropdown's overlay stays attached while its close animation runs, and an Escape
+  // A dropdown's overlay stays attached while its close animation runs, and an Escape
   // pressed in that window went to it instead of the dialog, so the dialog stayed open.
   test('Escape closes Room settings straight after a dropdown choice', async ({
     page,

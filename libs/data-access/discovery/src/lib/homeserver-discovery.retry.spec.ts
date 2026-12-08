@@ -6,7 +6,7 @@ import { HostNetworkPolicyService } from '@trinity/platform-native';
 import { HomeserverDiscoveryService } from './homeserver-discovery.service';
 
 // Runs the real SDK `AutoDiscovery` against a stubbed `fetch`, because the SDK swallows every
-// fetch failure into the same FAIL_PROMPT a definitive negative produces (#978).
+// fetch failure into the same FAIL_PROMPT a definitive negative produces.
 const WELL_KNOWN = 'https://example.org/.well-known/matrix/client';
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status });

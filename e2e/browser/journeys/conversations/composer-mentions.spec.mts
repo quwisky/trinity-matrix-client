@@ -166,7 +166,7 @@ test.describe('Composer @-mentions', () => {
     page,
     request,
   }) => {
-    // Members sync lazily (#1295): the first sync names only the senders of the events it
+    // Members sync lazily: the first sync names only the senders of the events it
     // carries, plus the room's heroes. Six earlier joiners take the hero places, and 120
     // messages after the member joined keep that join out of both the 20-event window and
     // the history the list backfills to fill the screen, so the room must load its full

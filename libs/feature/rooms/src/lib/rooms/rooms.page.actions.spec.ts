@@ -520,7 +520,7 @@ describe('RoomsPage space actions', () => {
 
   it('stays on the room while this tab hands its session to another tab', () => {
     // The handover stops every client, then reloads this URL: a redirect would race the
-    // reload and could leave the tab on the sign-in page instead of the room (#1267).
+    // reload and could leave the tab on the sign-in page instead of the room.
     const shell = build();
     const router = TestBed.inject(Router);
 
@@ -1125,7 +1125,7 @@ describe('RoomsPage room / DM / invite actions', () => {
     );
   });
 
-  // Member info from the list is a modal surface through `TrnSurfaceService` (#1041): the
+  // Member info from the list is a modal surface through `TrnSurfaceService`: the
   // roster keeps its place in the Room surface slot and the dialog or sheet sits on top.
   // `member-actions.service.spec.ts` renders the real surface stack for its placement and
   // for the Account ownership rules.

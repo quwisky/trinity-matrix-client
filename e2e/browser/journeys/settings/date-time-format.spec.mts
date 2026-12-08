@@ -66,7 +66,7 @@ test.describe('Date and time format', () => {
     await chooseFormat(page, 'time-format-select', 'time-format-h24');
     await chooseFormat(page, 'date-format-select', 'date-format-iso');
 
-    // #168: what each CLOSED dropdown then reads. This suite addresses options by
+    // What each CLOSED dropdown then reads. This suite addresses options by
     // data-testid and never looked at the trigger, which is how it stayed green while the
     // trigger showed the stored id — `h24`, `iso` — instead of the option just clicked.
     await expect(
@@ -88,7 +88,7 @@ test.describe('Date and time format', () => {
       timeout: 20_000,
     });
     await expect(firstTimestamp(page)).not.toContainText(/AM|PM/);
-    // The date lives in the tooltip now (#986).
+    // The date lives in the tooltip now.
     await firstTimestamp(page).hover();
     await expect(page.locator('.cdk-overlay-container')).toContainText(
       /\d{4}-\d{2}-\d{2}, \d{2}:\d{2}/,

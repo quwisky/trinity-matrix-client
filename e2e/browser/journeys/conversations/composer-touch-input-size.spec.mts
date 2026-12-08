@@ -12,7 +12,7 @@ import {
 } from '../../../support/journeys/navigation.mts';
 import { createRoom } from '../../support/space-journey.mts';
 
-// iOS WebKit zooms the page when a focused text field computes below 16px (#974), so on
+// iOS WebKit zooms the page when a focused text field computes below 16px, so on
 // touch devices (`pointer: coarse`) every text-entry control resolves to at least 16px,
 // while a fine pointer keeps the compact desktop sizes. Chromium reports
 // `pointer: coarse` for a context that is both `isMobile` and `hasTouch`; the media query

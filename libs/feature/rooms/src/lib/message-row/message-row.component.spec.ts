@@ -813,7 +813,7 @@ describe('MessageRowComponent', () => {
 
   it('renders the message body without mounting the hover toolbar', async () => {
     // The toolbar is ~33 nodes and ~32 listeners; mounting it on every row made it most of a
-    // long room's DOM (#958). It exists only on the row being hovered, focused or revealed.
+    // long room's DOM. It exists only on the row being hovered, focused or revealed.
     const { container } = await renderRow({ row: row() });
 
     expect(container.querySelector('.msg')).toBeTruthy();

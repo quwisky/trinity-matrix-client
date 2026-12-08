@@ -90,7 +90,7 @@ export async function keyboardShown(): Promise<boolean> {
  * WKWebView contexts are WEBVIEW_<pid>.<page>, and the first page can still be about:blank:
  * take the one that has loaded the bundled app. It is chosen from Appium's details (its URL
  * and owning bundle) without switching into any page: once a spec has opened Safari, its pages
- * are WEBVIEW_ contexts too, and switching into one can hang the session (#1347). See
+ * are WEBVIEW_ contexts too, and switching into one can hang the session. See
  * `pickAppWebview`. No certificate bypass exists here; the
  * runner trusts Caddy's root in the Simulator keychain instead.
  */
@@ -254,7 +254,7 @@ const CONTAINER_METADATA = '.com.apple.mobile_container_manager.metadata.plist';
  * store). Keychain items and privacy grants survive, as they do a Simulator reinstall.
  * Delivered notifications and the notification grant survive too; only {@link reinstallApp}
  * resets them. About 8 s a reset (median) against 14-28 s for a reinstall and FrontBoard's
- * re-registration (#1636).
+ * re-registration.
  */
 async function clearIosAppData(): Promise<void> {
   const udid = requiredEnv('TRINITY_IOS_UDID');

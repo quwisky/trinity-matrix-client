@@ -71,7 +71,7 @@ describe('BannerComponent', () => {
     ).toBe('Do it');
   });
 
-  // The stylesheet hides empty slots with :empty so they take no basis or gap (#1221).
+  // The stylesheet hides empty slots with :empty so they take no basis or gap.
   it('leaves the icon and message slots empty for a lone action', async () => {
     const actionOnly = await render(ActionOnlyHostComponent);
     expect(
@@ -130,7 +130,7 @@ describe('BannerComponent', () => {
     expect(banner()?.hasAttribute('data-trn-surface')).toBe(false);
 
     // Accent paints the attention surface, the same colour as a solid primary fill, so it
-    // tells trnBtn to use the on-attention action roles instead (#1217).
+    // tells trnBtn to use the on-attention action roles instead.
     fixture.componentRef.setInput('variant', 'accent');
     fixture.detectChanges();
     expect(banner()?.getAttribute('data-trn-surface')).toBe('attention');

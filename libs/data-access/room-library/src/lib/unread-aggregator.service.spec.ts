@@ -189,7 +189,7 @@ describe('UnreadAggregatorService', () => {
     client.emit(ClientEvent.Sync);
     await flush();
 
-    // Every badge reading the totals would otherwise recompute on every sync (#1292).
+    // Every badge reading the totals would otherwise recompute on every sync.
     expect(svc.unreadByAccount()).toBe(before);
   });
 
