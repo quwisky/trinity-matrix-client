@@ -435,7 +435,7 @@ test.describe('Own status across devices', () => {
       'unavailable',
       { timeout: 45_000 },
     );
-    await (await followed).response();
+    await followed;
     await openSettingsSection(deviceB, 'presence');
     await expect(
       deviceB.getByTestId('presence-unavailable').getByRole('radio'),
@@ -472,7 +472,7 @@ test.describe('Own status across devices', () => {
     for (const device of [page, deviceB]) {
       const restored = awaySync(device);
       await device.reload();
-      await (await restored).response();
+      await restored;
       await expect(userDot(device)).toHaveAttribute(
         'data-presence',
         'unavailable',

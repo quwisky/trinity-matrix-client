@@ -45,7 +45,7 @@ export type IdentityMatrixClient = Pick<
   | 'isUserIgnored'
   | 'off'
   | 'on'
-  | 'setAccountData'
+  | 'setAccountDataRaw'
   | 'setAvatarUrl'
   | 'setDisplayName'
   | 'setIgnoredUsers'

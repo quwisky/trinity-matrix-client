@@ -15,18 +15,20 @@ function providers(
   } = {},
 ) {
   const setOwnPresence = over.setOwnPresence ?? vi.fn(() => of(undefined));
+  const published = signal<PresenceState>(over.presence ?? 'online');
+  const publishedStatus = signal(over.status ?? '');
   return {
     list: [
       MockProvider(IdentityPresenceService, {
-        myPresence: signal<PresenceState>(
-          over.presence ?? 'online',
-        ).asReadonly(),
-        myStatusMessage: signal(over.status ?? '').asReadonly(),
+        myPresence: published.asReadonly(),
+        myStatusMessage: publishedStatus.asReadonly(),
         loadOwnPresence: vi.fn(),
         setOwnPresence,
       }),
     ],
     setOwnPresence,
+    published,
+    publishedStatus,
   };
 }
 
@@ -88,5 +90,28 @@ describe('PresenceSectionComponent', () => {
     });
     expect(fixture.componentInstance.stateDraft()).toBe('unavailable');
     expect(fixture.componentInstance.statusDraft()).toBe('brb');
+  });
+
+  // Save would otherwise publish the form's old values over the newer choice.
+  it('follows a status chosen on another device while the form is open', async () => {
+    const { list, published, publishedStatus } = providers();
+    const { fixture, container } = await render(PresenceSectionComponent, {
+      providers: list,
+    });
+
+    published.set('unavailable');
+    publishedStatus.set('Back at 3');
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.stateDraft()).toBe('unavailable');
+    expect(
+      container.querySelector<HTMLInputElement>(
+        '[data-testid=presence-status]',
+      )!.value,
+    ).toBe('Back at 3');
+    expect(
+      container.querySelector<HTMLButtonElement>('[data-testid=presence-save]')!
+        .disabled,
+    ).toBe(true);
   });
 });

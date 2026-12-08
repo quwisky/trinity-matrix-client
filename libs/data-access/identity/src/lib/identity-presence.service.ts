@@ -121,6 +121,11 @@ export class IdentityPresenceService {
     readonly choice: OwnPresenceChoice;
     readonly eventAtWrite: string | undefined;
   } | null = null;
+  /** The choice event as last seen, and when it was seen to change; null before a first look. */
+  private seenChoice: {
+    readonly event: string | undefined;
+    readonly changedAt: number;
+  } | null = null;
   /** The state each client's syncs carry, to leave them alone when nothing changed. */
   private readonly syncedPresence = new WeakMap<
     IdentityMatrixClient,
@@ -224,6 +229,7 @@ export class IdentityPresenceService {
       this._myStatusMessage.set('');
       this.ownWrittenAt = 0;
       this.heldChoice = null;
+      this.seenChoice = null;
       this._revision.update((n) => n + 1);
     },
   });
@@ -308,9 +314,10 @@ export class IdentityPresenceService {
           }
         }),
         // Last, so a server that rejects presence leaves no choice other devices would show.
-        // `setAccountData` rather than `setAccountDataRaw`: it retries.
+        // `setAccountDataRaw`: `setAccountData` also waits for the event to come back with a
+        // sync, so a stalled sync would leave the command neither done nor failed.
         switchMap(() =>
-          client.setAccountData(
+          client.setAccountDataRaw(
             OWN_PRESENCE_CHOICE_EVENT as never,
             ownPresenceChoiceContent({
               presence,
@@ -326,8 +333,9 @@ export class IdentityPresenceService {
   /**
    * Copy a status saved on this device by an earlier version into the account's choice.
    * Once per client and best effort, only when the account has no choice yet, and only after
-   * a sync: before the first one the choice may simply not have arrived, and copying then
-   * would overwrite a newer choice made on another device.
+   * the server has answered a sync: before that the choice may simply not have arrived, and
+   * copying then would overwrite a newer choice made on another device. `PREPARED` is not
+   * enough, the sync cache alone yields it.
    */
   private copySavedPresence(client: IdentityMatrixClient): void {
     const syncState: string | null = client.getSyncState();
@@ -335,7 +343,7 @@ export class IdentityPresenceService {
     if (
       !accountId ||
       this.copyCheckedClients.has(client) ||
-      (syncState !== 'PREPARED' && syncState !== 'SYNCING')
+      syncState !== 'SYNCING'
     ) {
       return;
     }
@@ -361,8 +369,16 @@ export class IdentityPresenceService {
    * writes presence: a write without the message would clear one set on another device.
    */
   private applyOwnChoice(client: IdentityMatrixClient): void {
-    if (this.heldChoice?.eventAtWrite !== choiceEventJson(client)) {
+    const event = choiceEventJson(client);
+    if (this.heldChoice?.eventAtWrite !== event) {
       this.heldChoice = null;
+    }
+    if (!this.seenChoice || this.seenChoice.event !== event) {
+      // The first look is the starting point, not a change.
+      this.seenChoice = {
+        event,
+        changedAt: this.seenChoice ? Date.now() : 0,
+      };
     }
     const choice =
       this.heldChoice?.choice ??
@@ -379,10 +395,12 @@ export class IdentityPresenceService {
       );
     }
     // The SDK seeds every user with `lastPresenceTs` 0, which is not a report, and a report
-    // older than this client's own write is stale.
+    // older than this client's own write or the choice's last change is stale.
     const user = client.getUser(client.getUserId() ?? '');
     this._myStatusMessage.set(
-      user?.lastPresenceTs && user.lastPresenceTs > this.ownWrittenAt
+      user?.lastPresenceTs &&
+        user.lastPresenceTs >
+          Math.max(this.ownWrittenAt, this.seenChoice.changedAt)
         ? reportedStatusMessage(user)
         : choice.statusMessage,
     );
