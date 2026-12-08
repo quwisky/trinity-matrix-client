@@ -30,6 +30,7 @@ import { TimelineScrollActivity } from '../shared/timeline-scroll-activity';
 import { TimelineMediaGate } from '../shared/timeline-media-gate';
 import { FlingRows } from './fling-rows';
 import { NativeScrollHold } from './native-scroll-hold';
+import { RowEntrance } from './row-entrance';
 import { isIosWebKit } from '@trinity/platform-native';
 import { prefersReducedMotion, scrollBehavior } from '@trinity/util/ui';
 import { TrnFileDropDirective } from '../shared/file-drop.directive';
@@ -88,11 +89,7 @@ const SMALL_LIST_ROWS = 80;
 /** How long after the last scroll event a row under the pointer gets its hover work. */
 const SCROLL_IDLE_MS = 150;
 
-/** How long a new row keeps `msg-enter`: the `--trinity-duration-base` entrance plus margin. */
-export const ENTER_CLEAR_MS = 260;
-
-/** How long a marked row may take to mount (the pin moving the window to it) before its mark is dropped. */
-const ENTER_MOUNT_WAIT_MS = 1_000;
+export { ENTER_CLEAR_MS } from './row-entrance';
 
 /**
  * The room timeline. With `windowed` on (the default) it renders only the rows in and near the
@@ -197,9 +194,6 @@ export class MessageListComponent extends MessageListBase {
   private keyIds: ReadonlyMap<string, string> = new Map();
   /** A control keyboard focus moved into while its body was collapsed: the growth is its doing. */
   private focusExpanded: Element | null = null;
-  private readonly enterTimers = new Set<ReturnType<typeof setTimeout>>();
-  /** Marked batches whose rows have not mounted yet; see {@link startEnterClears}. */
-  private unmounted: { keys: readonly string[] }[] = [];
 
   private readonly destroyRef = inject(DestroyRef);
   private readonly scrollActivity = inject(TimelineScrollActivity);
@@ -355,8 +349,12 @@ export class MessageListComponent extends MessageListBase {
   /** Reactive mirror of `!atBottom` for the template's jump-to-latest pill. */
   protected readonly notAtBottom = computed(() => !this.atBottomSig());
 
-  /** Keys of rows that arrived live; each slides in and loses its mark after {@link ENTER_CLEAR_MS}. */
-  protected readonly enteringKeys = signal<ReadonlySet<string>>(new Set());
+  private readonly entrance = new RowEntrance(this.windowedRows, () => {
+    const landing = this.landingJumpId;
+    this.landingJumpId = null;
+    return landing;
+  });
+  protected readonly enteringKeys = this.entrance.enteringKeys;
 
   private lastChrome = '';
 
@@ -446,7 +444,7 @@ export class MessageListComponent extends MessageListBase {
       const newestChanged = !!newest && newest !== this.lastId;
       this.lastId = newest || this.lastId;
       if (hadPrevious && !this.jumpedRecently() && !prefersReducedMotion()) {
-        this.markEntering(
+        this.entrance.markEntering(
           rows,
           previousKeys,
           untracked(() => this.atBottomSig()),
@@ -532,7 +530,7 @@ export class MessageListComponent extends MessageListBase {
     // A marked row rendered into the window starts its clear.
     afterRenderEffect(() => {
       this.windowedRows();
-      untracked(() => this.startEnterClears());
+      untracked(() => this.entrance.startEnterClears());
     });
 
     // An effect, not a computed: turning the flag off must also release the loads the gate holds,
@@ -606,7 +604,6 @@ export class MessageListComponent extends MessageListBase {
       this.ro?.disconnect();
       if (this.scrollIdle !== null) clearTimeout(this.scrollIdle);
       if (this.jumpIdle !== null) clearTimeout(this.jumpIdle);
-      this.enterTimers.forEach(clearTimeout);
     });
   }
 
@@ -636,10 +633,7 @@ export class MessageListComponent extends MessageListBase {
     // Forget the old room's measured heights and scroll position: the new room starts from the top.
     this.measured.clear();
     this.keyIds = new Map();
-    this.enterTimers.forEach(clearTimeout);
-    this.enterTimers.clear();
-    this.unmounted = [];
-    this.enteringKeys.set(new Set());
+    this.entrance.reset();
     this.bodyOverflow.clear();
     this.scrollActivity.reset();
     this.fling.end();
@@ -690,74 +684,6 @@ export class MessageListComponent extends MessageListBase {
     }
     this.heightVersion.update((v) => v + 1);
     return previous;
-  }
-
-  /**
-   * Mark the rows appended below the previous update's rows to slide in: all of them at the
-   * bottom, only your own while scrolled up. A list with no previous row left (a replaced window)
-   * marks none.
-   */
-  private markEntering(
-    rows: readonly MessageRow[],
-    previous: ReadonlyMap<string, string>,
-    atBottom: boolean,
-  ): void {
-    let first = rows.length;
-    while (first > 0 && !previous.has(rows[first - 1].key)) first--;
-    if (first === 0) return;
-    const landing = this.landingJumpId;
-    this.landingJumpId = null;
-    const keys = rows
-      .slice(first)
-      .filter(
-        (row) =>
-          // Scrolled up, only a send that ends the update is pinned to, so only it shows.
-          (atBottom || (row === rows[rows.length - 1] && row.isOwn)) &&
-          row.id !== landing &&
-          !row.systemRun?.events.some((event) => event.id === landing),
-      )
-      .map((row) => row.key);
-    if (keys.length === 0) return;
-    this.enteringKeys.update((marked) => new Set([...marked, ...keys]));
-    const batch = { keys };
-    this.unmounted.push(batch);
-    const drop = setTimeout(() => {
-      this.enterTimers.delete(drop);
-      if (!this.unmounted.includes(batch)) return;
-      this.unmounted = this.unmounted.filter((other) => other !== batch);
-      this.unmark(keys);
-    }, ENTER_MOUNT_WAIT_MS);
-    this.enterTimers.add(drop);
-    this.startEnterClears();
-  }
-
-  /**
-   * Start each marked batch's clear once its rows are in the window, so the whole entrance plays:
-   * an own send while scrolled far up mounts only after the pin has moved the window to it. A batch
-   * that has not mounted within {@link ENTER_MOUNT_WAIT_MS} loses its mark unplayed.
-   */
-  private startEnterClears(): void {
-    if (this.unmounted.length === 0) return;
-    const rendered = new Set(
-      untracked(() => this.windowedRows()).map((row) => row.key),
-    );
-    this.unmounted = this.unmounted.filter(({ keys }) => {
-      if (!rendered.has(keys[keys.length - 1])) return true;
-      const timer = setTimeout(() => {
-        this.enterTimers.delete(timer);
-        this.unmark(keys);
-      }, ENTER_CLEAR_MS);
-      this.enterTimers.add(timer);
-      return false;
-    });
-  }
-
-  private unmark(keys: readonly string[]): void {
-    this.enteringKeys.update((marked) => {
-      const next = new Set(marked);
-      for (const key of keys) next.delete(key);
-      return next;
-    });
   }
 
   /**
