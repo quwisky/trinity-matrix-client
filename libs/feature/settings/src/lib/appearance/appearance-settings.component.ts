@@ -6,6 +6,7 @@ import {
   inject,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { provideTranslocoScope, TranslocoPipe } from '@jsverse/transloco';
 import {
   TrnButton,
   TrnRadioGroupComponent,
@@ -38,6 +39,7 @@ import {
 } from '@trinity/components/overlay';
 import { SaveFailureComponent } from './save-failure/save-failure.component';
 import { PreferenceCatalogSectionComponent } from '../shared/preference-catalog-section/preference-catalog-section.component';
+import { settingsTranslator } from '../shared/settings-translator';
 
 /**
  * Appearance settings sub-page: Mode, Theme, text and code size, how dates and times are
@@ -47,8 +49,9 @@ import { PreferenceCatalogSectionComponent } from '../shared/preference-catalog-
   selector: 'trn-appearance-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './appearance-settings.component.html',
-  providers: [AppearanceSettingsController],
+  providers: [AppearanceSettingsController, provideTranslocoScope('settings')],
   imports: [
+    TranslocoPipe,
     PreferenceCatalogSectionComponent,
     SaveFailureComponent,
     TrnButton,
@@ -65,15 +68,20 @@ import { PreferenceCatalogSectionComponent } from '../shared/preference-catalog-
 })
 export class AppearanceSettingsComponent {
   private readonly destroyRef = inject(DestroyRef);
+  private readonly translate = settingsTranslator();
 
   readonly appearance = inject(AppearanceSettingsController);
   /** Light/dark/system, in the shape the radio group takes. */
-  readonly modeOptions: readonly TrnRadioOption<string>[] =
-    this.appearance.axes.mode.editor.options.map(({ value, label }) => ({
-      value,
-      label,
-      testId: `mode-${value}`,
-    }));
+  readonly modeOptions = computed<readonly TrnRadioOption<string>[]>(() => {
+    const translate = this.translate();
+    return this.appearance.axes.mode.editor.options.map(
+      ({ value, labelKey }) => ({
+        value,
+        label: translate(labelKey),
+        testId: `mode-${value}`,
+      }),
+    );
+  });
   readonly themeField = {
     axis: 'theme',
     headingId: 'appearance-theme-heading',
@@ -118,7 +126,9 @@ export class AppearanceSettingsComponent {
 
   /** Kept enabled in light mode, so the hint says when it applies. */
   readonly trueBlackDescription = computed(() => {
-    const { description } = this.appearance.axes.trueBlack.editor;
+    const description = this.translate()(
+      this.appearance.axes.trueBlack.editor.descriptionKey,
+    );
     return this.resolvedMode() === 'light'
       ? `${description} Takes effect in dark mode.`
       : description;
@@ -137,21 +147,25 @@ export class AppearanceSettingsComponent {
    * locale while the live template re-renders in the new one.
    */
   readonly timeFormatOptions = computed<readonly TrnSelectOption<string>[]>(
-    () =>
-      this.format.timeFormats.map((option) => ({
+    () => {
+      const translate = this.translate();
+      return this.format.timeFormats.map((option) => ({
         value: option.id,
-        label: `${option.label} (${this.format.sampleTime(this.sample, option.id)})`,
+        label: `${translate(option.labelKey)} (${this.format.sampleTime(this.sample, option.id)})`,
         testId: `time-format-${option.id}`,
-      })),
+      }));
+    },
   );
   /** Reactive for the same reason as {@link timeFormatOptions}. */
   readonly dateFormatOptions = computed<readonly TrnSelectOption<string>[]>(
-    () =>
-      this.format.dateFormats.map((option) => ({
+    () => {
+      const translate = this.translate();
+      return this.format.dateFormats.map((option) => ({
         value: option.id,
-        label: `${option.label} (${this.format.sampleDate(this.sample, option.id)})`,
+        label: `${translate(option.labelKey)} (${this.format.sampleDate(this.sample, option.id)})`,
         testId: `date-format-${option.id}`,
-      })),
+      }));
+    },
   );
   readonly spaceOrderOptions: readonly TrnSelectOption<string>[] =
     TRINITY_ROOM_SORTS.map((option) => ({

@@ -13,6 +13,8 @@ import {
   type PreferenceStorageWriteOutcome,
 } from '@trinity/runtime/preferences';
 import { provideConversationPrivacyPreferences } from '@trinity/data-access/timeline';
+import { TranslocoService } from '@jsverse/transloco';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { render } from '@trinity/testing';
 import { of, Subject } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -32,6 +34,7 @@ describe('PreferenceCatalogSectionComponent', () => {
     return render(PreferenceCatalogSectionComponent, {
       inputs: { section: 'privacy' },
       providers: [
+        provideI18nTesting(['common', 'settings']),
         provideConversationPrivacyPreferences(),
         {
           provide: PREFERENCE_STORAGE_ADAPTER,
@@ -192,6 +195,8 @@ describe('PreferenceCatalogSectionComponent', () => {
   });
 });
 
+const MODE_KEYS = 'settings.preference.design-system.appearance.mode';
+
 const SAMPLE_SELECT = definePreference({
   id: 'test.sample-select',
   owner: 'workspace',
@@ -204,12 +209,12 @@ const SAMPLE_SELECT = definePreference({
   export: 'excluded',
   editor: {
     kind: 'select',
-    label: 'Sample choice',
-    description: 'Pick one.',
+    labelKey: `${MODE_KEYS}.label`,
+    descriptionKey: `${MODE_KEYS}.description`,
     testId: 'sample-choice',
     options: [
-      { value: 'a', label: 'Option A' },
-      { value: 'b', label: 'Option B' },
+      { value: 'a', labelKey: `${MODE_KEYS}.option.light` },
+      { value: 'b', labelKey: `${MODE_KEYS}.option.dark` },
     ],
   },
   persistence: {
@@ -228,6 +233,72 @@ const SAMPLE_SELECT = definePreference({
       : { kind: 'rejected', diagnostic: { code: 'x' } },
 } satisfies PreferenceDescriptor<'a' | 'b'>);
 
+describe('PreferenceCatalogSectionComponent translation', () => {
+  async function renderTranslated() {
+    TestBed.resetTestingModule();
+    return render(PreferenceCatalogSectionComponent, {
+      inputs: { section: 'sample' },
+      providers: [
+        provideI18nTesting(['common', 'settings']),
+        providePreferenceDescriptors(() => [SAMPLE_SELECT]),
+        {
+          provide: PREFERENCE_STORAGE_ADAPTER,
+          useValue: { read: () => of({ kind: 'missing' }), write: vi.fn() },
+        },
+      ],
+    });
+  }
+
+  it('renders the English text of the descriptor keys', async () => {
+    const { container } = await renderTranslated();
+    const row = container.querySelector('[data-testid=sample-choice]')!;
+
+    expect(
+      row.querySelector('#sample-choice-heading')?.textContent?.trim(),
+    ).toBe('Mode');
+    expect(row.textContent).toContain(
+      'Follow the system color scheme or choose light or dark.',
+    );
+    expect(
+      row.querySelector('[data-testid=sample-choice-select]')?.textContent,
+    ).toContain('Light');
+  });
+
+  it('follows a language change without re-creating the component', async () => {
+    const { container, fixture } = await renderTranslated();
+    const transloco = TestBed.inject(TranslocoService);
+    transloco.setAvailableLangs(['en', 'de']);
+    transloco.setTranslation(
+      {
+        preference: {
+          'design-system': {
+            appearance: {
+              mode: {
+                label: 'Modus',
+                description: 'Dem System folgen oder hell oder dunkel wählen.',
+                option: { light: 'Hell', dark: 'Dunkel' },
+              },
+            },
+          },
+        },
+      },
+      'settings/de',
+    );
+
+    transloco.setActiveLang('de');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const row = container.querySelector('[data-testid=sample-choice]')!;
+    expect(
+      row.querySelector('#sample-choice-heading')?.textContent?.trim(),
+    ).toBe('Modus');
+    expect(
+      row.querySelector('[data-testid=sample-choice-select]')?.textContent,
+    ).toContain('Hell');
+  });
+});
+
 describe('PreferenceCatalogSectionComponent select editor', () => {
   async function renderSelect(
     outcome: PreferenceStorageWriteOutcome = { kind: 'completed' },
@@ -237,6 +308,7 @@ describe('PreferenceCatalogSectionComponent select editor', () => {
     const rendered = await render(PreferenceCatalogSectionComponent, {
       inputs: { section: 'sample' },
       providers: [
+        provideI18nTesting(['common', 'settings']),
         providePreferenceDescriptors(() => [SAMPLE_SELECT]),
         {
           provide: PREFERENCE_STORAGE_ADAPTER,
@@ -260,14 +332,14 @@ describe('PreferenceCatalogSectionComponent select editor', () => {
 
     expect(
       container.querySelector('#sample-choice-heading')?.textContent,
-    ).toContain('Sample choice');
+    ).toContain('Mode');
     expect(combobox.getAttribute('aria-labelledby')).toBe(
       'sample-choice-heading',
     );
     expect(
       container.querySelector('[data-testid=sample-choice-select]')
         ?.textContent,
-    ).toContain('Option A');
+    ).toContain('Light');
   });
 
   it('saves the chosen option', async () => {
@@ -314,7 +386,7 @@ describe('PreferenceCatalogSectionComponent select editor', () => {
     expect(
       container.querySelector('[data-testid=sample-choice-select]')
         ?.textContent,
-    ).toContain('Option A');
+    ).toContain('Light');
     expect(write).toHaveBeenCalledTimes(1);
   });
 

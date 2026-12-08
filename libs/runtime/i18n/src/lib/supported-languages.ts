@@ -12,6 +12,6 @@ export const SUPPORTED_LANGUAGES = new InjectionToken<
 export const SOURCE_LANGUAGE = 'en';
 
 /** Translation scopes, one `assets/i18n/<scope>/` folder each; `common` is the root scope. */
-export const I18N_SCOPES = ['common'] as const;
+export const I18N_SCOPES = ['common', 'settings'] as const;
 
 export type I18nScope = (typeof I18N_SCOPES)[number];

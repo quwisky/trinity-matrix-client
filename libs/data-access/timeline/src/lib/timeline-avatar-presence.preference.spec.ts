@@ -45,7 +45,8 @@ describe('TIMELINE_AVATAR_PRESENCE_PREFERENCE', () => {
       export: 'portable',
       editor: {
         kind: 'toggle',
-        label: 'Show presence on message avatars',
+        labelKey:
+          'settings.preference.conversations.timeline.avatar-presence.label',
         testId: 'timeline-avatar-presence',
       },
       persistence: { key: 'trinity.timeline.avatar-presence' },

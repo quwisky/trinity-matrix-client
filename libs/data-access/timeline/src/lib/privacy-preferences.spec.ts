@@ -1,3 +1,6 @@
+import { TestBed } from '@angular/core/testing';
+import { TranslocoService } from '@jsverse/transloco';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { describe, expect, it } from 'vitest';
 import {
   ENCRYPTED_LINK_PREVIEWS_PREFERENCE,
@@ -73,7 +76,8 @@ describe('privacy preference descriptors', () => {
         export: 'portable',
         editor: expect.objectContaining({
           kind: 'toggle',
-          label: "Save photos and videos I take to this device's gallery",
+          labelKey:
+            'settings.preference.conversations.privacy.save-captures-to-gallery.label',
           testId: 'privacy-save-captures-to-gallery',
         }),
       }),
@@ -89,7 +93,8 @@ describe('privacy preference descriptors', () => {
         export: 'portable',
         editor: expect.objectContaining({
           kind: 'toggle',
-          label: 'Keep photo and video metadata',
+          labelKey:
+            'settings.preference.conversations.privacy.keep-photo-metadata.label',
           testId: 'privacy-keep-photo-metadata',
         }),
       }),
@@ -114,15 +119,21 @@ describe('privacy preference descriptors', () => {
   it('explains what keeping photo and video metadata shares and that profile and room photos never keep it', () => {
     const editor = KEEP_PHOTO_METADATA_PREFERENCE.editor;
     if (editor.kind !== 'toggle') throw new Error('expected a toggle');
+    TestBed.configureTestingModule({
+      providers: [provideI18nTesting(['common', 'settings'])],
+    });
+    const description = TestBed.inject(TranslocoService).translate(
+      editor.descriptionKey,
+    );
 
     // Flagged like the other opt-in that weakens privacy, encrypted link previews.
-    expect(editor.description).toMatch(/^⚠ Off by default\./);
-    expect(editor.description).toMatch(/photos and videos/);
-    expect(editor.description).toMatch(/where/);
-    expect(editor.description).toMatch(/device/);
-    expect(editor.description).toMatch(/HDR/);
-    expect(editor.description).toMatch(/Motion Photo/);
-    expect(editor.description).toMatch(/[Pp]rofile and room photos/);
+    expect(description).toMatch(/^⚠ Off by default\./);
+    expect(description).toMatch(/photos and videos/);
+    expect(description).toMatch(/where/);
+    expect(description).toMatch(/device/);
+    expect(description).toMatch(/HDR/);
+    expect(description).toMatch(/Motion Photo/);
+    expect(description).toMatch(/[Pp]rofile and room photos/);
   });
 
   it.each([

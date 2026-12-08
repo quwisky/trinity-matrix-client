@@ -22,6 +22,18 @@ describe('provideI18nTesting', () => {
     expect(transloco.translate('probe.items', { count: 3 })).toBe('3 items');
   });
 
+  it('translates a key of another scope under its scope prefix', () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [provideI18nTesting(['common', 'settings'])],
+    });
+    expect(
+      TestBed.inject(TranslocoService).translate(
+        'settings.preference.design-system.appearance.mode.label',
+      ),
+    ).toBe('Mode');
+  });
+
   it('throws on a missing key', () => {
     expect(() => transloco.translate('nope.missing')).toThrow(
       'Missing translation key: nope.missing',

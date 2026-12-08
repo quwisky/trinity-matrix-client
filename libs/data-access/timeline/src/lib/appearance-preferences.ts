@@ -10,17 +10,44 @@ import {
 import { TIMELINE_AVATAR_PRESENCE_PREFERENCE } from './timeline-avatar-presence.preference';
 
 export const CODE_SIZE_OPTIONS = Object.freeze([
-  Object.freeze({ id: 'smaller', label: 'Smaller', factor: 0.875 }),
-  Object.freeze({ id: 'default', label: 'Default', factor: 1 }),
-  Object.freeze({ id: 'larger', label: 'Larger', factor: 1.15 }),
+  Object.freeze({
+    id: 'smaller',
+    labelKey:
+      'settings.preference.conversations.appearance.code-size.option.smaller',
+    factor: 0.875,
+  }),
+  Object.freeze({
+    id: 'default',
+    labelKey:
+      'settings.preference.conversations.appearance.code-size.option.default',
+    factor: 1,
+  }),
+  Object.freeze({
+    id: 'larger',
+    labelKey:
+      'settings.preference.conversations.appearance.code-size.option.larger',
+    factor: 1.15,
+  }),
 ] as const);
 
 export type CodeSize = (typeof CODE_SIZE_OPTIONS)[number]['id'];
 
 export const CODE_LINE_PRESENTATION_OPTIONS = Object.freeze([
-  Object.freeze({ id: 'off', label: 'Off' }),
-  Object.freeze({ id: 'auto', label: 'Blocks over 5 lines' }),
-  Object.freeze({ id: 'always', label: 'Always' }),
+  Object.freeze({
+    id: 'off',
+    labelKey:
+      'settings.preference.conversations.appearance.code-line-presentation.option.off',
+  }),
+  Object.freeze({
+    id: 'auto',
+    labelKey:
+      'settings.preference.conversations.appearance.code-line-presentation.option.auto',
+  }),
+  Object.freeze({
+    id: 'always',
+    labelKey:
+      'settings.preference.conversations.appearance.code-line-presentation.option.always',
+  }),
 ] as const);
 
 export type CodeLinePresentation =
@@ -28,10 +55,30 @@ export type CodeLinePresentation =
 
 /** `measure` is the `--trinity-measure-prose` value; null keeps the token's default. */
 export const MESSAGE_WIDTH_OPTIONS = Object.freeze([
-  Object.freeze({ id: 'standard', label: 'Standard', measure: null }),
-  Object.freeze({ id: 'wide', label: 'Wide', measure: '100ch' }),
-  Object.freeze({ id: 'wider', label: 'Wider', measure: '125ch' }),
-  Object.freeze({ id: 'full', label: 'Full width', measure: '100%' }),
+  Object.freeze({
+    id: 'standard',
+    labelKey:
+      'settings.preference.conversations.timeline.message-width.option.standard',
+    measure: null,
+  }),
+  Object.freeze({
+    id: 'wide',
+    labelKey:
+      'settings.preference.conversations.timeline.message-width.option.wide',
+    measure: '100ch',
+  }),
+  Object.freeze({
+    id: 'wider',
+    labelKey:
+      'settings.preference.conversations.timeline.message-width.option.wider',
+    measure: '125ch',
+  }),
+  Object.freeze({
+    id: 'full',
+    labelKey:
+      'settings.preference.conversations.timeline.message-width.option.full',
+    measure: '100%',
+  }),
 ] as const);
 
 export type MessageWidth = (typeof MESSAGE_WIDTH_OPTIONS)[number]['id'];
@@ -48,11 +95,14 @@ export const CODE_SIZE_PREFERENCE = definePreference({
   export: 'portable',
   editor: {
     kind: 'select',
-    label: 'Code size',
-    description:
-      'Scale code inside rendered messages independently from the application text size.',
+    labelKey: 'settings.preference.conversations.appearance.code-size.label',
+    descriptionKey:
+      'settings.preference.conversations.appearance.code-size.description',
     testId: 'code-size-select',
-    options: CODE_SIZE_OPTIONS.map(({ id, label }) => ({ value: id, label })),
+    options: CODE_SIZE_OPTIONS.map(({ id, labelKey }) => ({
+      value: id,
+      labelKey,
+    })),
   },
   persistence: {
     key: 'trinity.appearance.code-size',
@@ -74,12 +124,14 @@ export const CODE_LINE_PRESENTATION_PREFERENCE = definePreference({
   export: 'portable',
   editor: {
     kind: 'select',
-    label: 'Code line numbers',
-    description: 'Choose when rendered code blocks show a line-number gutter.',
+    labelKey:
+      'settings.preference.conversations.appearance.code-line-presentation.label',
+    descriptionKey:
+      'settings.preference.conversations.appearance.code-line-presentation.description',
     testId: 'code-lines-select',
-    options: CODE_LINE_PRESENTATION_OPTIONS.map(({ id, label }) => ({
+    options: CODE_LINE_PRESENTATION_OPTIONS.map(({ id, labelKey }) => ({
       value: id,
-      label,
+      labelKey,
     })),
   },
   persistence: {
@@ -105,12 +157,13 @@ export const MESSAGE_WIDTH_PREFERENCE = definePreference({
   export: 'portable',
   editor: {
     kind: 'select',
-    label: 'Message width',
-    description: 'Let message text, code and tables use more of a wide window.',
+    labelKey: 'settings.preference.conversations.timeline.message-width.label',
+    descriptionKey:
+      'settings.preference.conversations.timeline.message-width.description',
     testId: 'timeline-message-width',
-    options: MESSAGE_WIDTH_OPTIONS.map(({ id, label }) => ({
+    options: MESSAGE_WIDTH_OPTIONS.map(({ id, labelKey }) => ({
       value: id,
-      label,
+      labelKey,
     })),
   },
   persistence: {

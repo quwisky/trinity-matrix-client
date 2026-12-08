@@ -10,6 +10,7 @@ import {
   PREFERENCE_STORAGE_ADAPTER,
   type PreferenceStorageAdapter,
 } from '@trinity/runtime/preferences';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { render } from '@trinity/testing';
 import { NEVER, firstValueFrom, of, type Observable } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
@@ -67,6 +68,7 @@ async function renderField(
   const rendered = await render(AppearancePreferenceFieldComponent, {
     inputs: { field: THEME_FIELD },
     providers: [
+      provideI18nTesting(['common', 'settings']),
       AppearanceSettingsController,
       provideAppearancePreferences(),
       {

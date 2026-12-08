@@ -11,6 +11,7 @@ import {
   providePrivacyPreferenceSet,
 } from '@trinity/platform-native';
 import { PREFERENCE_STORAGE_ADAPTER } from '@trinity/runtime/preferences';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { render, screen } from '@trinity/testing';
 import { TrnToastService } from '@trinity/components/overlay';
 import { IgnoredUsersService } from '@trinity/data-access/identity';
@@ -36,6 +37,7 @@ describe('PrivacySettingsComponent', () => {
   function renderPage(captureSupported = false) {
     return render(PrivacySettingsComponent, {
       providers: [
+        provideI18nTesting(['common', 'settings']),
         provideConversationPrivacyPreferences(),
         providePrivacyPreferenceSet(CONVERSATION_PRIVACY_PREFERENCES),
         {

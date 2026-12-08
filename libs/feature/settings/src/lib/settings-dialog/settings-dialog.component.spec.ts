@@ -14,6 +14,7 @@ import {
   TrnSurfaceService,
 } from '@trinity/components/overlay';
 import { Location } from '@angular/common';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { provideLocationMocks } from '@angular/common/testing';
 import { firstValueFrom } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -35,6 +36,7 @@ describe('SettingsDialogComponent', () => {
     TestBed.configureTestingModule({
       imports: [SettingsDialogComponent],
       providers: [
+        provideI18nTesting(['common', 'settings']),
         {
           provide: BUILD_INFO,
           useValue: { version: '1.0.0', commit: 'abc1234' },

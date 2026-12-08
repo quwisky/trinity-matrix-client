@@ -37,7 +37,7 @@
     <trn-radio-group
       layout="segmented"
       aria-labelledby="appearance-mode-heading"
-      [options]="modeOptions"
+      [options]="modeOptions()"
       [value]="appearance.axes.mode.value()"
       [disabled]="appearance.hydrationBusy() || appearance.status.mode.busy()"
       (valueChange)="onModeChange($event)"
@@ -52,7 +52,7 @@
     />
   }
   <trn-settings-row
-    [label]="appearance.axes.trueBlack.editor.label"
+    [label]="appearance.axes.trueBlack.editor.labelKey | transloco"
     [description]="trueBlackDescription()"
     for="true-black-switch"
     data-testid="true-black"

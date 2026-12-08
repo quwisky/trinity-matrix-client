@@ -7,8 +7,16 @@ import {
 
 /** How long the text read by a search of older encrypted messages stays in memory. */
 export const SEARCH_MEMORY_MODES = [
-  { id: 'room-open', label: 'While the room is open' },
-  { id: 'session', label: 'Until I sign out or close Trinity' },
+  {
+    id: 'room-open',
+    labelKey:
+      'settings.preference.conversations.privacy.search-memory.option.room-open',
+  },
+  {
+    id: 'session',
+    labelKey:
+      'settings.preference.conversations.privacy.search-memory.option.session',
+  },
 ] as const;
 
 export type SearchMemoryMode = (typeof SEARCH_MEMORY_MODES)[number]['id'];
@@ -34,13 +42,13 @@ export const SEARCH_MEMORY_PREFERENCE = definePreference({
   export: 'excluded',
   editor: {
     kind: 'select',
-    label: 'Keep searched messages in memory',
-    description:
-      'Searching older messages in an encrypted room reads and decrypts them. This sets how long that text stays in memory. It is never saved to disk.',
+    labelKey: 'settings.preference.conversations.privacy.search-memory.label',
+    descriptionKey:
+      'settings.preference.conversations.privacy.search-memory.description',
     testId: 'privacy-search-memory',
-    options: SEARCH_MEMORY_MODES.map(({ id, label }) => ({
+    options: SEARCH_MEMORY_MODES.map(({ id, labelKey }) => ({
       value: id,
-      label,
+      labelKey,
     })),
   },
   persistence: {

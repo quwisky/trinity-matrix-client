@@ -8,6 +8,7 @@ import {
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { provideTranslocoScope, TranslocoPipe } from '@jsverse/transloco';
 import {
   TrnSelectComponent,
   TrnSwitchComponent,
@@ -24,6 +25,7 @@ import {
 } from '@trinity/runtime/preferences';
 import { finalize, take } from 'rxjs';
 import { TrnSettingsRowComponent } from '@trinity/components/overlay';
+import { settingsTranslator } from '../settings-translator';
 
 const SAVE_FAILED_MESSAGE = 'This preference could not be saved. Try again.';
 
@@ -32,7 +34,9 @@ const SAVE_FAILED_MESSAGE = 'This preference could not be saved. Try again.';
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
   templateUrl: './preference-catalog-section.component.html',
+  providers: [provideTranslocoScope('settings')],
   imports: [
+    TranslocoPipe,
     TrnFieldLockComponent,
     TrnSelectComponent,
     TrnSettingsRowComponent,
@@ -42,6 +46,7 @@ const SAVE_FAILED_MESSAGE = 'This preference could not be saved. Try again.';
 export class PreferenceCatalogSectionComponent {
   private readonly store = inject(PreferenceStoreService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly translate = settingsTranslator();
   // Values shown while their save is in flight, so a controlled control does not snap back;
   // dropped when the save settles, leaving the store's value (the old one after a failure).
   private readonly pendingById = signal<ReadonlyMap<string, PreferenceValue>>(
@@ -55,17 +60,19 @@ export class PreferenceCatalogSectionComponent {
     this.store.entries(this.section(), this.context()),
   );
 
-  /** Options per select entry, built once per catalog read so the select keeps one array. */
+  /** Options per select entry, built once per catalog read and language so the select keeps one array. */
   readonly selectOptions = computed(() => {
     const byId = new Map<string, readonly TrnSelectOption<string>[]>();
+    const translate = this.translate();
     for (const entry of this.entries()) {
       if (entry.editor.kind !== 'select') continue;
       const testId = entry.editor.testId;
       byId.set(
         entry.id,
-        entry.editor.options.map((option) => ({
-          ...option,
-          testId: `${testId}-${option.value}`,
+        entry.editor.options.map(({ value, labelKey }) => ({
+          value,
+          label: translate(labelKey),
+          testId: `${testId}-${value}`,
         })),
       );
     }

@@ -55,17 +55,34 @@ describe('MESSAGE_WIDTH_PREFERENCE', () => {
       export: 'portable',
       editor: {
         kind: 'select',
-        label: 'Message width',
+        labelKey:
+          'settings.preference.conversations.timeline.message-width.label',
         testId: 'timeline-message-width',
       },
       persistence: { key: 'trinity.timeline.message-width' },
     });
     expect(MESSAGE_WIDTH_PREFERENCE.editor).toMatchObject({
       options: [
-        { value: 'standard', label: 'Standard' },
-        { value: 'wide', label: 'Wide' },
-        { value: 'wider', label: 'Wider' },
-        { value: 'full', label: 'Full width' },
+        {
+          value: 'standard',
+          labelKey:
+            'settings.preference.conversations.timeline.message-width.option.standard',
+        },
+        {
+          value: 'wide',
+          labelKey:
+            'settings.preference.conversations.timeline.message-width.option.wide',
+        },
+        {
+          value: 'wider',
+          labelKey:
+            'settings.preference.conversations.timeline.message-width.option.wider',
+        },
+        {
+          value: 'full',
+          labelKey:
+            'settings.preference.conversations.timeline.message-width.option.full',
+        },
       ],
     });
   });

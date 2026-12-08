@@ -90,27 +90,27 @@ export type PreferenceVisibility = {
 export type PreferenceEditor = (
   | {
       readonly kind: 'toggle';
-      readonly label: string;
-      readonly description: string;
+      readonly labelKey: string;
+      readonly descriptionKey: string;
       readonly testId: string;
       readonly nested?: boolean;
-      readonly warning?: string;
+      readonly warningKey?: string;
       readonly visibleWhen?: PreferenceVisibility;
     }
   | {
       readonly kind: 'select';
-      readonly label: string;
-      readonly description: string;
+      readonly labelKey: string;
+      readonly descriptionKey: string;
       readonly testId: string;
       readonly options: readonly {
         readonly value: string;
-        readonly label: string;
+        readonly labelKey: string;
       }[];
     }
   | {
       readonly kind: 'text';
-      readonly label: string;
-      readonly description: string;
+      readonly labelKey: string;
+      readonly descriptionKey: string;
       readonly testId: string;
       readonly secret?: boolean;
     }

@@ -2,7 +2,12 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { checkAll, checkConfig, checkTranslation } from './i18n-contract.mjs';
+import {
+  checkAll,
+  checkConfig,
+  checkSourceKeys,
+  checkTranslation,
+} from './i18n-contract.mjs';
 
 const en = {
   a: {
@@ -153,5 +158,41 @@ describe('checkConfig', () => {
       expect.stringContaining('i18n/common/en.json'),
       expect.stringContaining('src'),
     ]);
+  });
+});
+
+describe('checkSourceKeys', () => {
+  const catalogs = {
+    'i18n/common/en.json': '{}',
+    'i18n/settings/en.json': JSON.stringify({ a: { label: 'A' } }),
+  };
+  const check = (root) =>
+    checkSourceKeys(join(root, 'i18n'), [join(root, 'libs')]);
+
+  it('accepts a quoted scope key that its catalog defines', () => {
+    const root = tree({
+      ...catalogs,
+      'libs/x.ts': "const editor = { labelKey: 'settings.a.label' };",
+    });
+    expect(check(root)).toEqual([]);
+  });
+
+  it('reports a quoted scope key its catalog lacks, with the file', () => {
+    const root = tree({
+      ...catalogs,
+      'libs/x.ts': "const editor = { labelKey: 'settings.a.lable' };",
+    });
+    expect(check(root)).toEqual([
+      expect.stringMatching(/x\.ts: settings\.a\.lable/),
+    ]);
+  });
+
+  it('ignores specs and strings that only start like a key', () => {
+    const root = tree({
+      ...catalogs,
+      'libs/x.spec.ts': "const key = 'settings.missing';",
+      'libs/y.ts': "const text = 'settings.page.scss is a file';",
+    });
+    expect(check(root)).toEqual([]);
   });
 });

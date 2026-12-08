@@ -14,9 +14,19 @@ import type { Observable } from 'rxjs';
 
 /** What the space rail shows of the chats with new messages. */
 export const RAIL_UNREAD_CHAT_MODES = Object.freeze([
-  Object.freeze({ id: 'up-to-5', label: 'Up to 5' }),
-  Object.freeze({ id: 'all', label: 'All' }),
-  Object.freeze({ id: 'off', label: 'Off' }),
+  Object.freeze({
+    id: 'up-to-5',
+    labelKey:
+      'settings.preference.room-library.rail-unread-chats.option.up-to-5',
+  }),
+  Object.freeze({
+    id: 'all',
+    labelKey: 'settings.preference.room-library.rail-unread-chats.option.all',
+  }),
+  Object.freeze({
+    id: 'off',
+    labelKey: 'settings.preference.room-library.rail-unread-chats.option.off',
+  }),
 ] as const);
 
 export type RailUnreadChatMode = (typeof RAIL_UNREAD_CHAT_MODES)[number]['id'];
@@ -59,12 +69,13 @@ export const RAIL_UNREAD_CHATS_PREFERENCE = definePreference({
   export: 'portable',
   editor: {
     kind: 'select',
-    label: 'Unread chats in the space rail',
-    description: 'Chats with new messages, newest first, under Rooms.',
+    labelKey: 'settings.preference.room-library.rail-unread-chats.label',
+    descriptionKey:
+      'settings.preference.room-library.rail-unread-chats.description',
     testId: 'space-rail-unread-chats',
-    options: RAIL_UNREAD_CHAT_MODES.map(({ id, label }) => ({
+    options: RAIL_UNREAD_CHAT_MODES.map(({ id, labelKey }) => ({
       value: id,
-      label,
+      labelKey,
     })),
   },
   persistence: {

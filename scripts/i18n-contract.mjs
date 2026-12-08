@@ -118,6 +118,44 @@ export function checkAll(dir = I18N_DIR) {
 }
 
 /**
+ * Problems for quoted `'<scope>.<key>'` literals in non-spec TypeScript under `roots` that the
+ * scope's en.json lacks. The keys manager sees keys only inside translate calls and templates,
+ * so keys stored as data (preference descriptors, option catalogues) are checked here.
+ */
+export function checkSourceKeys(
+  dir = I18N_DIR,
+  roots = [join(ROOT, 'libs'), join(ROOT, 'apps/trinity/src')],
+) {
+  const known = new Map();
+  for (const scope of readdirSync(dir)) {
+    const file = join(dir, scope, 'en.json');
+    if (scope === 'common' || !existsSync(file)) continue;
+    known.set(
+      scope,
+      new Set(flatten(readObject(file)).map(([key]) => `${scope}.${key}`)),
+    );
+  }
+  if (known.size === 0) return [];
+  const literal = new RegExp(
+    `'((?:${[...known.keys()].join('|')})(?:\\.[\\w-]+)+)'`,
+    'g',
+  );
+  const problems = [];
+  for (const root of roots) {
+    for (const file of readdirSync(root, { recursive: true })) {
+      if (!file.endsWith('.ts') || file.endsWith('.spec.ts')) continue;
+      const source = readFileSync(join(root, file), 'utf8');
+      for (const [, key] of source.matchAll(literal)) {
+        if (!known.get(key.split('.')[0]).has(key)) {
+          problems.push(`${file}: ${key} is not in en`);
+        }
+      }
+    }
+  }
+  return problems;
+}
+
+/**
  * The keys manager exits 0 with "No translation files found" when its paths match nothing,
  * so a wrong path in the config would pass silently.
  */
@@ -133,7 +171,11 @@ export function checkConfig(config, root = ROOT) {
 
 if (import.meta.main) {
   const config = createRequire(import.meta.url)('../transloco.config.cjs');
-  const problems = [...checkConfig(config), ...checkAll()];
+  const problems = [
+    ...checkConfig(config),
+    ...checkAll(),
+    ...checkSourceKeys(),
+  ];
   for (const problem of problems) console.error(problem);
   process.exitCode = problems.length > 0 ? 1 : 0;
 }

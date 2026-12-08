@@ -53,7 +53,8 @@ describe('Design System Appearance preference descriptors', () => {
         export: 'portable',
         editor: expect.objectContaining({
           kind: 'toggle',
-          label: 'True black backgrounds',
+          labelKey:
+            'settings.preference.design-system.appearance.true-black.label',
           testId: 'true-black',
         }),
       }),
@@ -159,10 +160,17 @@ describe('Design System Appearance preference descriptors', () => {
     expect(ROOM_LIST_PREFERENCE.defaultValue).toBe('rich');
     expect(ROOM_LIST_PREFERENCE.editor).toEqual(
       expect.objectContaining({
-        label: 'Room list',
         options: [
-          { value: 'rich', label: 'Rich' },
-          { value: 'compact', label: 'Compact' },
+          {
+            value: 'rich',
+            labelKey:
+              'settings.preference.design-system.appearance.room-list.option.rich',
+          },
+          {
+            value: 'compact',
+            labelKey:
+              'settings.preference.design-system.appearance.room-list.option.compact',
+          },
         ],
       }),
     );
@@ -172,9 +180,21 @@ describe('Design System Appearance preference descriptors', () => {
     expect(DENSITY_PREFERENCE.editor).toEqual(
       expect.objectContaining({
         options: [
-          { value: 'cosy', label: 'Cosy' },
-          { value: 'compact', label: 'Compact' },
-          { value: 'spacious', label: 'Spacious' },
+          {
+            value: 'cosy',
+            labelKey:
+              'settings.preference.design-system.appearance.density.option.cosy',
+          },
+          {
+            value: 'compact',
+            labelKey:
+              'settings.preference.design-system.appearance.density.option.compact',
+          },
+          {
+            value: 'spacious',
+            labelKey:
+              'settings.preference.design-system.appearance.density.option.spacious',
+          },
         ],
       }),
     );
@@ -183,17 +203,17 @@ describe('Design System Appearance preference descriptors', () => {
   it('derives Mode and Theme validation and editor options from Theme Foundation', () => {
     expect(MODE_PREFERENCE.editor).toEqual(
       expect.objectContaining({
-        options: THEME_CATALOG.modes.map(({ id, label }) => ({
+        options: THEME_CATALOG.modes.map(({ id, labelKey }) => ({
           value: id,
-          label,
+          labelKey,
         })),
       }),
     );
     expect(THEME_PREFERENCE.editor).toEqual(
       expect.objectContaining({
-        options: THEME_CATALOG.themes.map(({ id, label }) => ({
+        options: THEME_CATALOG.themes.map(({ id, labelKey }) => ({
           value: id,
-          label,
+          labelKey,
         })),
       }),
     );

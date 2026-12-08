@@ -1,14 +1,16 @@
 <trn-settings-row
-  [label]="model().editor.label"
+  [label]="model().editor.labelKey | transloco"
   [labelId]="field().headingId"
-  [description]="model().editor.description"
+  [description]="model().editor.descriptionKey | transloco"
 >
   <div class="min-w-0">
     <trn-field-lock class="w-48 max-sm:w-full">
       <trn-select
         [attr.data-testid]="field().testId"
         [aria-labelledby]="field().headingId"
-        [placeholder]="'Select ' + model().editor.label.toLowerCase()"
+        [placeholder]="
+          'Select ' + (model().editor.labelKey | transloco).toLowerCase()
+        "
         [options]="options()"
         [value]="model().value()"
         [disabled]="hydrationBusy() || status().busy()"

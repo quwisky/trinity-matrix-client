@@ -14,25 +14,65 @@ import {
 } from '@trinity/theme-foundation';
 
 export const TEXT_SIZE_OPTIONS = Object.freeze([
-  Object.freeze({ id: 'small', label: 'Small', percent: 87.5 }),
-  Object.freeze({ id: 'default', label: 'Default', percent: 100 }),
-  Object.freeze({ id: 'large', label: 'Large', percent: 112.5 }),
-  Object.freeze({ id: 'larger', label: 'Larger', percent: 125 }),
+  Object.freeze({
+    id: 'small',
+    labelKey:
+      'settings.preference.design-system.appearance.text-size.option.small',
+    percent: 87.5,
+  }),
+  Object.freeze({
+    id: 'default',
+    labelKey:
+      'settings.preference.design-system.appearance.text-size.option.default',
+    percent: 100,
+  }),
+  Object.freeze({
+    id: 'large',
+    labelKey:
+      'settings.preference.design-system.appearance.text-size.option.large',
+    percent: 112.5,
+  }),
+  Object.freeze({
+    id: 'larger',
+    labelKey:
+      'settings.preference.design-system.appearance.text-size.option.larger',
+    percent: 125,
+  }),
 ] as const);
 
 export type TextSize = (typeof TEXT_SIZE_OPTIONS)[number]['id'];
 
 const DENSITY_OPTIONS = Object.freeze([
-  Object.freeze({ id: 'cosy', label: 'Cosy' }),
-  Object.freeze({ id: 'compact', label: 'Compact' }),
-  Object.freeze({ id: 'spacious', label: 'Spacious' }),
+  Object.freeze({
+    id: 'cosy',
+    labelKey:
+      'settings.preference.design-system.appearance.density.option.cosy',
+  }),
+  Object.freeze({
+    id: 'compact',
+    labelKey:
+      'settings.preference.design-system.appearance.density.option.compact',
+  }),
+  Object.freeze({
+    id: 'spacious',
+    labelKey:
+      'settings.preference.design-system.appearance.density.option.spacious',
+  }),
 ] as const);
 
 export type AppearanceDensity = (typeof DENSITY_OPTIONS)[number]['id'];
 
 const ROOM_LIST_OPTIONS = Object.freeze([
-  Object.freeze({ id: 'rich', label: 'Rich' }),
-  Object.freeze({ id: 'compact', label: 'Compact' }),
+  Object.freeze({
+    id: 'rich',
+    labelKey:
+      'settings.preference.design-system.appearance.room-list.option.rich',
+  }),
+  Object.freeze({
+    id: 'compact',
+    labelKey:
+      'settings.preference.design-system.appearance.room-list.option.compact',
+  }),
 ] as const);
 
 export type AppearanceRoomList = (typeof ROOM_LIST_OPTIONS)[number]['id'];
@@ -49,10 +89,14 @@ export const MODE_PREFERENCE = definePreference({
   export: 'portable',
   editor: {
     kind: 'select',
-    label: 'Mode',
-    description: 'Follow the system color scheme or choose light or dark.',
+    labelKey: 'settings.preference.design-system.appearance.mode.label',
+    descriptionKey:
+      'settings.preference.design-system.appearance.mode.description',
     testId: 'theme-mode-select',
-    options: THEME_CATALOG.modes.map(({ id, label }) => ({ value: id, label })),
+    options: THEME_CATALOG.modes.map(({ id, labelKey }) => ({
+      value: id,
+      labelKey,
+    })),
   },
   persistence: {
     key: 'trinity.appearance.mode',
@@ -84,13 +128,13 @@ export const THEME_PREFERENCE = definePreference({
   export: 'portable',
   editor: {
     kind: 'select',
-    label: 'Theme',
-    description:
-      'Choose the visual token set independently from light or dark mode.',
+    labelKey: 'settings.preference.design-system.appearance.theme.label',
+    descriptionKey:
+      'settings.preference.design-system.appearance.theme.description',
     testId: 'theme-select',
-    options: THEME_CATALOG.themes.map(({ id, label }) => ({
+    options: THEME_CATALOG.themes.map(({ id, labelKey }) => ({
       value: id,
-      label,
+      labelKey,
     })),
   },
   persistence: {
@@ -113,11 +157,14 @@ export const TEXT_SIZE_PREFERENCE = definePreference({
   export: 'portable',
   editor: {
     kind: 'select',
-    label: 'Text size',
-    description:
-      'Scale application text relative to the browser or device default.',
+    labelKey: 'settings.preference.design-system.appearance.text-size.label',
+    descriptionKey:
+      'settings.preference.design-system.appearance.text-size.description',
     testId: 'text-scale-select',
-    options: TEXT_SIZE_OPTIONS.map(({ id, label }) => ({ value: id, label })),
+    options: TEXT_SIZE_OPTIONS.map(({ id, labelKey }) => ({
+      value: id,
+      labelKey,
+    })),
   },
   persistence: {
     key: 'trinity.appearance.text-size',
@@ -139,10 +186,14 @@ export const DENSITY_PREFERENCE = definePreference({
   export: 'portable',
   editor: {
     kind: 'select',
-    label: 'Conversation density',
-    description: 'Choose comfortable, compact or spacious application spacing.',
+    labelKey: 'settings.preference.design-system.appearance.density.label',
+    descriptionKey:
+      'settings.preference.design-system.appearance.density.description',
     testId: 'density-select',
-    options: DENSITY_OPTIONS.map(({ id, label }) => ({ value: id, label })),
+    options: DENSITY_OPTIONS.map(({ id, labelKey }) => ({
+      value: id,
+      labelKey,
+    })),
   },
   persistence: {
     key: 'trinity.appearance.density',
@@ -167,11 +218,14 @@ export const ROOM_LIST_PREFERENCE = definePreference({
   export: 'portable',
   editor: {
     kind: 'select',
-    label: 'Room list',
-    description:
-      "Rich rows show each room's last message; compact rows fit more rooms.",
+    labelKey: 'settings.preference.design-system.appearance.room-list.label',
+    descriptionKey:
+      'settings.preference.design-system.appearance.room-list.description',
     testId: 'room-list-select',
-    options: ROOM_LIST_OPTIONS.map(({ id, label }) => ({ value: id, label })),
+    options: ROOM_LIST_OPTIONS.map(({ id, labelKey }) => ({
+      value: id,
+      labelKey,
+    })),
   },
   persistence: {
     key: 'trinity.appearance.room-list',
@@ -196,8 +250,9 @@ export const TRUE_BLACK_PREFERENCE = definePreference({
   export: 'portable',
   editor: {
     kind: 'toggle',
-    label: 'True black backgrounds',
-    description: 'Pure black in dark mode saves battery on OLED screens.',
+    labelKey: 'settings.preference.design-system.appearance.true-black.label',
+    descriptionKey:
+      'settings.preference.design-system.appearance.true-black.description',
     testId: 'true-black',
   },
   persistence: {

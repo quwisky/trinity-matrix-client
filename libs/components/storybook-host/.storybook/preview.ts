@@ -82,9 +82,9 @@ const preview: Preview = {
       defaultValue: THEME_CATALOG.defaults.theme,
       toolbar: {
         icon: 'paintbrush',
-        items: THEME_CATALOG.themes.map(({ id, label }) => ({
+        items: THEME_CATALOG.themes.map(({ id }) => ({
           value: id,
-          title: label,
+          title: id,
         })),
         dynamicTitle: true,
       },
@@ -94,9 +94,9 @@ const preview: Preview = {
       defaultValue: defaultPreviewMode.id,
       toolbar: {
         icon: 'contrast',
-        items: previewModes.map(({ id, label }) => ({
+        items: previewModes.map(({ id }) => ({
           value: id,
-          title: label,
+          title: id,
         })),
         dynamicTitle: true,
       },

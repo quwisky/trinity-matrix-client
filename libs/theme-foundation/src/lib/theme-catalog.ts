@@ -1,7 +1,7 @@
 /** Metadata used to activate and preview one bundled Theme without copying CSS values. */
 export interface ThemeCatalogEntry {
   readonly id: string;
-  readonly label: string;
+  readonly labelKey: string;
   /** Absent for Trinity so the default Theme leaves no carrier on the document root. */
   readonly dataTheme: string | null;
 }
@@ -9,24 +9,42 @@ export interface ThemeCatalogEntry {
 /** A user-selectable Mode. `system` resolves to one of the two previewable Modes. */
 export interface ThemeModeCatalogEntry {
   readonly id: string;
-  readonly label: string;
+  readonly labelKey: string;
   /** The root class for a fixed preview, or null when the OS resolves the Mode. */
   readonly previewClass: 'dark' | '' | null;
 }
 
 const themes = Object.freeze([
-  Object.freeze({ id: 'trinity', label: 'Graphite', dataTheme: null }),
-  Object.freeze({ id: 'amethyst', label: 'Amethyst', dataTheme: 'amethyst' }),
+  Object.freeze({
+    id: 'trinity',
+    labelKey:
+      'settings.preference.design-system.appearance.theme.option.trinity',
+    dataTheme: null,
+  }),
+  Object.freeze({
+    id: 'amethyst',
+    labelKey:
+      'settings.preference.design-system.appearance.theme.option.amethyst',
+    dataTheme: 'amethyst',
+  }),
 ] as const satisfies readonly ThemeCatalogEntry[]);
 
 const modes = Object.freeze([
   Object.freeze({
     id: 'system',
-    label: 'Use system setting',
+    labelKey: 'settings.preference.design-system.appearance.mode.option.system',
     previewClass: null,
   }),
-  Object.freeze({ id: 'light', label: 'Light', previewClass: '' }),
-  Object.freeze({ id: 'dark', label: 'Dark', previewClass: 'dark' }),
+  Object.freeze({
+    id: 'light',
+    labelKey: 'settings.preference.design-system.appearance.mode.option.light',
+    previewClass: '',
+  }),
+  Object.freeze({
+    id: 'dark',
+    labelKey: 'settings.preference.design-system.appearance.mode.option.dark',
+    previewClass: 'dark',
+  }),
 ] as const satisfies readonly ThemeModeCatalogEntry[]);
 
 /** The named visual token set selected independently from Mode. */

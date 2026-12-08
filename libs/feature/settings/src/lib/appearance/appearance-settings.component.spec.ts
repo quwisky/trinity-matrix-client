@@ -7,6 +7,7 @@ import {
   type ResolvedAppearance,
   provideAppearancePreferences,
 } from '@trinity/application/appearance';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { render } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
 import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
@@ -68,6 +69,7 @@ describe('AppearanceSettingsComponent', () => {
   async function renderPage() {
     const rendered = await render(AppearanceSettingsComponent, {
       providers: [
+        provideI18nTesting(['common', 'settings']),
         provideAppearancePreferences(),
         provideRoomLibraryPreferences(),
         {
