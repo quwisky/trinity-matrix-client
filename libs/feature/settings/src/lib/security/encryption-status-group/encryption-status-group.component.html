@@ -1,0 +1,120 @@
+<trn-settings-group
+  description="Check encryption, session verification and independent room-key backups."
+  data-testid="security-encryption"
+>
+  <div class="flex flex-col items-start gap-2 py-3">
+    @switch (status()) {
+      @case ('ready') {
+        <p class="m-0 text-sm text-muted-foreground">
+          Your messages are secured with end-to-end encryption on this device.
+        </p>
+      }
+      @case ('needs-setup') {
+        @if (setupElsewhere()) {
+          <p
+            class="m-0 text-sm text-muted-foreground"
+            data-testid="security-setup-elsewhere"
+          >
+            This device is verified, but it doesn’t hold the keys to set up
+            recovery. Set up recovery on the device where you first set up
+            encryption.
+          </p>
+          <!-- No "Set up recovery" here: setup would replace the identity the other
+             device holds. The reset is the explicit, separately confirmed way out. -->
+          <button
+            trnBtn
+            variant="danger"
+            presentation="outline"
+            size="sm"
+            (click)="resetRecovery.emit()"
+            data-testid="security-reset-identity"
+          >
+            Reset my identity
+          </button>
+        } @else {
+          <p class="m-0 text-sm text-muted-foreground">
+            Set up secure backup so you never lose access to your encrypted
+            messages.
+          </p>
+          <button
+            trnBtn
+            size="sm"
+            (click)="setUp.emit()"
+            data-testid="security-setup"
+          >
+            Set up recovery
+          </button>
+        }
+      }
+      @case ('needs-recovery') {
+        <p class="m-0 text-sm text-muted-foreground">
+          This device isn’t verified yet. Restore access with your recovery key,
+          or verify with another signed-in session below.
+        </p>
+        <button
+          trnBtn
+          size="sm"
+          (click)="unlock.emit()"
+          data-testid="security-unlock"
+        >
+          Enter recovery key
+        </button>
+        <!-- A second door to the unlock screen, which owns the irreversible reset (one
+           implementation); someone who lost their key would not guess it lives behind
+           "Enter recovery key". -->
+        <button
+          trnBtn
+          variant="danger"
+          presentation="ghost"
+          size="sm"
+          (click)="resetRecovery.emit()"
+          data-testid="security-reset-recovery"
+        >
+          I’ve lost my recovery key
+        </button>
+      }
+      @case ('needs-verification') {
+        <p
+          class="m-0 text-sm text-muted-foreground"
+          data-testid="security-needs-verification"
+        >
+          This account already has encryption set up on another device. Verify
+          this device with that one to read and send encrypted messages here.
+        </p>
+        <button
+          trnBtn
+          size="sm"
+          (click)="verifySession.emit()"
+          data-testid="security-verify-device"
+        >
+          Verify with another device
+        </button>
+        <!-- No "Set up recovery" here: setup would replace the identity the other
+           device holds. The reset is the explicit, separately confirmed way out. -->
+        <button
+          trnBtn
+          variant="danger"
+          presentation="outline"
+          size="sm"
+          (click)="resetRecovery.emit()"
+          data-testid="security-reset-identity"
+        >
+          Reset my identity
+        </button>
+      }
+      @default {
+        <p
+          class="m-0 text-sm text-muted-foreground"
+          data-testid="security-encryption-unavailable"
+        >
+          @if (health().availability === 'stale') {
+            Current encryption status is unavailable. The last known status may
+            be outdated.
+          } @else {
+            Current encryption status is unavailable.
+          }
+        </p>
+      }
+    }
+  </div>
+</trn-settings-group>
