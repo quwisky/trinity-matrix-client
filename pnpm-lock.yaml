@@ -419,6 +419,9 @@ importers:
       '@commitlint/config-conventional':
         specifier: ^21.2.0
         version: 21.3.0
+      '@formatjs/icu-messageformat-parser':
+        specifier: 3.5.23
+        version: 3.5.23
       '@jsverse/transloco-keys-manager':
         specifier: 8.1.1
         version: 8.1.1(supports-color@8.1.1)(typescript@6.0.3)

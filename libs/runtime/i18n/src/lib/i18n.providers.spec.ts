@@ -41,6 +41,12 @@ function activateGerman(
   return transloco;
 }
 
+// Keys these tests define themselves. Variables keep the key extractor, which scans specs and
+// cannot exclude them, from reading them as keys missing from English.
+const failed = 'probe.failed';
+const quoted = 'probe.quoted';
+const kind = 'probe.kind';
+
 describe('provideTrinityI18n', () => {
   it('provides the supported languages', () => {
     TestBed.configureTestingModule({
@@ -76,9 +82,7 @@ describe('provideTrinityI18n', () => {
       { probe: { failed: "Couldn't load that language." } },
     );
 
-    expect(transloco.translate('probe.failed')).toBe(
-      "Couldn't load that language.",
-    );
+    expect(transloco.translate(failed)).toBe("Couldn't load that language.");
   });
 
   it("keeps apostrophes beside an ICU argument and unescapes ''", () => {
@@ -86,7 +90,7 @@ describe('provideTrinityI18n', () => {
       probe: { quoted: "{name}'s room isn''t '{'open'}'" },
     });
 
-    expect(transloco.translate('probe.quoted', { name: 'Ana' })).toBe(
+    expect(transloco.translate(quoted, { name: 'Ana' })).toBe(
       "Ana's room isn't {open}",
     );
   });
@@ -96,11 +100,11 @@ describe('provideTrinityI18n', () => {
     const transloco = activateGerman({ probe: { kind: message } });
     transloco.setTranslation({ probe: { kind: message } }, 'pl');
 
-    expect(transloco.translate('probe.kind', { count: 3 })).toBe('other');
+    expect(transloco.translate(kind, { count: 3 })).toBe('other');
     transloco.setActiveLang('pl');
-    expect(transloco.translate('probe.kind', { count: 3 })).toBe('few');
+    expect(transloco.translate(kind, { count: 3 })).toBe('few');
     transloco.setActiveLang('de');
-    expect(transloco.translate('probe.kind', { count: 3 })).toBe('other');
+    expect(transloco.translate(kind, { count: 3 })).toBe('other');
   });
 
   it('falls back to English when the active language lacks a key', () => {
@@ -124,6 +128,7 @@ describe('provideTrinityI18n', () => {
 
   describe('when a message renders in neither language', () => {
     const malformed = '{count, plural, one {# item';
+    const onlyInGerman = 'probe.only';
 
     it('renders the key outside dev mode when the English message is malformed', () => {
       const transloco = activateGerman(
@@ -141,15 +146,15 @@ describe('provideTrinityI18n', () => {
       const transloco = activateGerman({ probe: { only: malformed } });
       TestBed.inject(TRANSLOCO_CONFIG).prodMode = true;
 
-      expect(transloco.translate('probe.only', { count: 2 })).toBe(
-        'probe.only',
+      expect(transloco.translate(onlyInGerman, { count: 2 })).toBe(
+        onlyInGerman,
       );
     });
 
     it('throws in dev mode', () => {
       const transloco = activateGerman({ probe: { only: malformed } });
 
-      expect(() => transloco.translate('probe.only', { count: 2 })).toThrow();
+      expect(() => transloco.translate(onlyInGerman, { count: 2 })).toThrow();
     });
   });
 });

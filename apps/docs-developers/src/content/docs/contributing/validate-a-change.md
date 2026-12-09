@@ -33,6 +33,7 @@ pnpm stylelint
 pnpm format:check
 pnpm build
 pnpm architecture:check
+pnpm i18n:check
 ```
 
 `pnpm stylelint` also rejects new literal sizes, spacing and hex colours; see [use tokens, not literals](../../development/styling-and-responsive-ui/#token-literals).

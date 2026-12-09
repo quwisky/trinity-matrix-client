@@ -1,0 +1,157 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { checkAll, checkConfig, checkTranslation } from './i18n-contract.mjs';
+
+const en = {
+  a: {
+    hello: 'Hello {name}',
+    n: '{count, plural, one {# item} other {# items}}',
+  },
+};
+
+describe('translation contract', () => {
+  it('accepts a faithful translation', () => {
+    expect(checkTranslation(en, { a: { hello: 'Hallo {name}' } })).toEqual([]);
+  });
+
+  it('reports an unknown key', () => {
+    expect(checkTranslation(en, { a: { bye: 'Tschüss' } })[0]).toMatch(
+      /a\.bye.*not in en/,
+    );
+  });
+
+  it('reports an unknown parameter', () => {
+    expect(checkTranslation(en, { a: { hello: 'Hallo {nam}' } })[0]).toMatch(
+      /a\.hello.*nam/,
+    );
+  });
+
+  it('reports unparseable ICU', () => {
+    expect(
+      checkTranslation(en, { a: { n: '{count, plural, one {# Ding' } })[0],
+    ).toMatch(/a\.n/);
+  });
+
+  it('allows extra plural categories', () => {
+    expect(
+      checkTranslation(en, {
+        a: { n: '{count, plural, one {#} few {#} many {#} other {#}}' },
+      }),
+    ).toEqual([]);
+  });
+
+  it('accepts an ordinary apostrophe', () => {
+    expect(
+      checkTranslation(
+        { a: { err: "Couldn't load {name}" } },
+        { a: { err: "Konnte {name} nicht laden, it's" } },
+      ),
+    ).toEqual([]);
+  });
+
+  it('accepts tag-like text and still checks its parameter', () => {
+    const english = { a: { b: '<b>{name}</b>' } };
+    expect(checkTranslation(english, { a: { b: '<b>{name}</b>' } })).toEqual(
+      [],
+    );
+    expect(checkTranslation(english, { a: { b: '<b>{nam}</b>' } })[0]).toMatch(
+      /a\.b.*nam/,
+    );
+  });
+
+  it('finds a parameter nested in a plural branch', () => {
+    expect(
+      checkTranslation(en, {
+        a: { n: '{count, plural, one {{who} has #} other {#}}' },
+      })[0],
+    ).toMatch(/a\.n.*who/);
+  });
+
+  it.each([5, true, null, ['x']])('reports %j as not a string', (value) => {
+    expect(checkTranslation(en, { a: { hello: value } })[0]).toMatch(
+      /a\.hello.*not a string/,
+    );
+  });
+
+  it('reports a non-string value under an unknown key too', () => {
+    expect(checkTranslation(en, { a: { bye: 5 } })[0]).toMatch(/a\.bye/);
+  });
+
+  it('reports a malformed English message instead of throwing', () => {
+    expect(
+      checkTranslation(
+        { a: { hello: 'Hi {name' } },
+        { a: { hello: 'Hallo' } },
+      )[0],
+    ).toMatch(/a\.hello.*English/);
+  });
+});
+
+function tree(files) {
+  const root = mkdtempSync(join(tmpdir(), 'i18n-contract-'));
+  for (const [path, content] of Object.entries(files)) {
+    mkdirSync(join(root, dirname(path)), { recursive: true });
+    writeFileSync(join(root, path), content);
+  }
+  return root;
+}
+
+describe('checkAll', () => {
+  const english = JSON.stringify(en);
+
+  it('accepts sound catalogs and skips en and en-XA', () => {
+    const root = tree({
+      'common/en.json': english,
+      'common/en-XA.json': '{ not json',
+      'common/de.json': JSON.stringify({ a: { hello: 'Hallo {name}' } }),
+    });
+    expect(checkAll(root)).toEqual([]);
+  });
+
+  it.each([
+    ['an empty file', ''],
+    ['an array', '[]'],
+    ['null', 'null'],
+    ['a number', '5'],
+  ])('reports %s as a problem', (_name, content) => {
+    const root = tree({
+      'common/en.json': english,
+      'common/de.json': content,
+    });
+    expect(checkAll(root)).toEqual([expect.stringContaining('common/de.json')]);
+  });
+
+  it('prefixes problems with the file', () => {
+    const root = tree({
+      'common/en.json': english,
+      'common/de.json': JSON.stringify({ a: { bye: 'x' } }),
+    });
+    expect(checkAll(root)[0]).toMatch(/^common\/de\.json: a\.bye/);
+  });
+
+  it('reports a scope without en.json instead of crashing', () => {
+    const root = tree({ 'auth/de.json': '{}' });
+    expect(checkAll(root)).toEqual([expect.stringContaining('auth/en.json')]);
+  });
+});
+
+describe('checkConfig', () => {
+  const config = {
+    rootTranslationsPath: 'i18n/common',
+    keysManager: { input: ['src'] },
+  };
+
+  it('accepts a config whose paths exist', () => {
+    const root = tree({ 'i18n/common/en.json': '{}', 'src/a.ts': '' });
+    expect(checkConfig(config, root)).toEqual([]);
+  });
+
+  it('reports a missing catalog and a missing input directory', () => {
+    expect(checkConfig(config, tree({}))).toEqual([
+      expect.stringContaining('i18n/common/en.json'),
+      expect.stringContaining('src'),
+    ]);
+  });
+});
