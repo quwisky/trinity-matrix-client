@@ -354,6 +354,7 @@ mod tests {
         assert!(!response.is_null());
         // SAFETY: the entry returned a NUL-terminated string that is freed once, below.
         let answer = serde_json::from_slice(unsafe { CStr::from_ptr(response) }.to_bytes());
+        // SAFETY: the pointer came from the entry and nothing reads it after this.
         unsafe { crate::trinity_crypto_free(response) };
         answer.unwrap()
     }

@@ -12,6 +12,7 @@ Needs Rust and cargo (see `rust-version` of the pinned crates; 1.96 or newer).
 cd native/crypto
 cargo fmt --check
 cargo clippy --all-targets --all-features -- -D warnings
+cargo machete # unused dependencies; `cargo install cargo-machete`
 cargo test --all-features
 ```
 

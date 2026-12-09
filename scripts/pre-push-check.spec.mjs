@@ -201,13 +201,21 @@ describe('changedFiles', () => {
 
 describe('plan', () => {
   it('sends each tool only the files it covers', () => {
-    const files = ['apps/x/a.ts', 'libs/y/b.scss', 'tools/c.ts', 'd.json'];
+    const files = [
+      'apps/x/a.ts',
+      'libs/y/b.scss',
+      'tools/c.ts',
+      'd.json',
+      'native/crypto/src/e.rs',
+      'tools/f.rs',
+    ];
     expect(
       plan(files).map(({ tool, files: covered }) => [tool, covered]),
     ).toEqual([
       ['prettier', files],
       ['eslint', ['apps/x/a.ts']],
       ['stylelint', ['libs/y/b.scss']],
+      ['rustfmt', ['native/crypto/src/e.rs']],
     ]);
   });
 });
@@ -239,6 +247,8 @@ describe('parity with lint-staged', () => {
     'index.html',
     'z.css',
     'b.png',
+    'native/crypto/src/lib.rs',
+    'native/crypto/src/tests/mod.rs',
   ];
 
   it('runs only tools the hook knows', () => {
@@ -247,7 +257,12 @@ describe('parity with lint-staged', () => {
         [tasks].flat().map((task) => task.split(' ')[0]),
       ),
     );
-    expect([...tools].sort()).toEqual(['eslint', 'prettier', 'stylelint']);
+    expect([...tools].sort()).toEqual([
+      'eslint',
+      'prettier',
+      'rustfmt',
+      'stylelint',
+    ]);
   });
 
   it.each(samples)(
@@ -255,7 +270,7 @@ describe('parity with lint-staged', () => {
     (path) => {
       const hookTools = plan([path]).map(({ tool }) => tool);
       const stagedTools = lintStaged(path);
-      for (const tool of ['eslint', 'stylelint'])
+      for (const tool of ['eslint', 'rustfmt', 'stylelint'])
         expect(hookTools.includes(tool)).toBe(stagedTools.includes(tool));
       // The hook also formats what lint-staged leaves alone, as CI's format check does.
       if (stagedTools.includes('prettier'))

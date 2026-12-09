@@ -99,6 +99,13 @@ export function plan(files) {
       files: files.filter((file) => file.endsWith('.scss')),
       args: ['--allow-empty-input'],
     },
+    {
+      tool: 'rustfmt',
+      // From the Rust toolchain on PATH, not node_modules.
+      command: 'rustfmt',
+      files: files.filter((file) => /^native\/crypto\/.+\.rs$/.test(file)),
+      args: ['--check'],
+    },
   ].filter((check) => check.files.length > 0);
 }
 
@@ -157,18 +164,18 @@ export function main(stdin, cwd = process.cwd()) {
 
   console.error(`pre-push: checking ${files.size} changed file(s)...`);
   let failed = false;
-  for (const { tool, files: covered, args } of checks) {
+  for (const { tool, command, files: covered, args } of checks) {
     let output = '';
     let toolFailed = false;
     for (let i = 0; i < covered.length; i += CHUNK) {
       const result = spawnSync(
-        join(root, 'node_modules/.bin', tool),
+        command ?? join(root, 'node_modules/.bin', tool),
         [...args, '--', ...covered.slice(i, i + CHUNK)],
         { cwd, encoding: 'utf8', maxBuffer: 1 << 26 },
       );
       if (result.error) {
         console.error(
-          `pre-push: could not run ${tool}: ${result.error.message} - run \`pnpm install\`; skipping ${tool} (CI still checks it).`,
+          `pre-push: could not run ${tool}: ${result.error.message} - ${command ? 'install the Rust toolchain' : 'run `pnpm install`'}; skipping ${tool} (CI still checks it).`,
         );
         break;
       }
