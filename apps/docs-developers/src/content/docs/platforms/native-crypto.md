@@ -16,6 +16,7 @@ platforms: [android, ios]
 cd native/crypto
 cargo fmt --check
 cargo clippy --all-targets --all-features -- -D warnings
+cargo machete # unused dependencies; `cargo install cargo-machete`
 cargo test --all-features
 cd ../..
 pnpm nx run scripts:native-crypto-interop

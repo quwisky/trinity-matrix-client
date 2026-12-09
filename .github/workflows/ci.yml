@@ -278,6 +278,7 @@ jobs:
     env:
       RUSTUP_TOOLCHAIN: 1.100.1
       CARGO_DENY_VERSION: 0.22.3
+      CARGO_MACHETE_VERSION: 0.10.1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
@@ -289,6 +290,10 @@ jobs:
       - run: cargo fmt --check
         working-directory: native/crypto
       - run: cargo clippy --locked --all-targets --all-features -- -D warnings
+        working-directory: native/crypto
+      # A dependency Cargo.toml declares and no source uses still costs size in the Android library.
+      - run: cargo install cargo-machete --locked --version "$CARGO_MACHETE_VERSION"
+      - run: cargo machete
         working-directory: native/crypto
       - run: cargo test --locked --all-features
         working-directory: native/crypto
