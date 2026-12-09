@@ -34,6 +34,10 @@ import {
   type AccountRemovalOutcome,
 } from '@trinity/platform-native';
 import { TrnAlertService } from '@trinity/components/overlay';
+import {
+  provideI18nTesting,
+  provideLocaleStub,
+} from '@trinity/runtime/i18n-testing';
 import { render } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
 import { EMPTY, NEVER, map, of, throwError, type Observable } from 'rxjs';
@@ -116,6 +120,8 @@ export async function renderLogin(
   const { fixture } = await render(LoginPage, {
     providers: [
       provideHostCapabilities(),
+      provideI18nTesting(),
+      provideLocaleStub(),
       MockProvider(AuthService, auth),
       {
         provide: ACCOUNT_LIFECYCLE_PORT,

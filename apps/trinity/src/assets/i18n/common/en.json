@@ -3,7 +3,9 @@
     "systemStatus": "System status"
   },
   "language": {
-    "systemDefault": "System default"
+    "label": "Language",
+    "systemDefault": "System default",
+    "loadFailed": "Couldn't load that language. Check your connection and try again."
   },
   "probe": {
     "items": "{count, plural, one {# item} other {# items}}"

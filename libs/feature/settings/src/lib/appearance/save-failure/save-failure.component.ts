@@ -8,7 +8,7 @@ import { TrnButton } from '@trinity/components/controls';
 
 /**
  * The inline "This choice could not be saved." alert under an Appearance control, with an
- * optional Try again button.
+ * optional Try again button. Projected content replaces the message.
  *
  * The host is the alert, so callers put `data-testid`, spacing and `justify-*` on the element.
  */

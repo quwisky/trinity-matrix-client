@@ -152,5 +152,9 @@
         "iso": "ISO"
       }
     }
+  },
+  "language": {
+    "label": "Language",
+    "description": "Choose the language Trinity is shown in."
   }
 }

@@ -85,6 +85,7 @@ import {
   accountEstablishmentError,
   signInDestination,
 } from '../account-establishment-outcome';
+import { LanguagePickerComponent } from './language-picker/language-picker.component';
 import { QrSignInPanelComponent } from './qr-sign-in-panel/qr-sign-in-panel.component';
 
 const ACCOUNT_NOT_STORED = 'That account is no longer stored.';
@@ -141,6 +142,7 @@ function hostOf(url: string): string {
   imports: [
     AuthCardComponent,
     FormField,
+    LanguagePickerComponent,
     QrSignInPanelComponent,
     RouterLink,
     TrnButton,

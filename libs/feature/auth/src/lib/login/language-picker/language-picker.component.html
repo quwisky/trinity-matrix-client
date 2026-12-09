@@ -1,0 +1,25 @@
+@if (shown) {
+  <div class="flex items-center justify-center gap-2 text-sm">
+    <span id="login-language-label" class="text-muted-foreground">{{
+      'language.label' | transloco
+    }}</span>
+    <trn-select
+      class="w-40"
+      size="sm"
+      data-testid="login-language-select"
+      aria-labelledby="login-language-label"
+      [options]="options()"
+      [value]="choice()"
+      (valueChange)="choose($event)"
+    />
+  </div>
+  @if (failed()) {
+    <p
+      class="m-0 text-center text-sm text-danger"
+      role="alert"
+      data-testid="login-language-failure"
+    >
+      {{ 'language.loadFailed' | transloco }}
+    </p>
+  }
+}

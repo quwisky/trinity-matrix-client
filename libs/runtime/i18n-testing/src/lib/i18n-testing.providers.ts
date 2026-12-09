@@ -39,13 +39,22 @@ function readSource(scope: I18nScope): Translation {
   return JSON.parse(readFileSync(file, 'utf8')) as Translation;
 }
 
-/** A `LocaleService` that follows the device, for specs that render dates and numbers but not the language. */
-export function provideLocaleStub(): Provider {
+/**
+ * A `LocaleService` that follows the device and ships English only, for specs that render dates
+ * and numbers but not the language; `overrides` stand in for the language controls' members.
+ */
+export function provideLocaleStub(
+  overrides: Partial<
+    Pick<LocaleService, 'choice' | 'languages' | 'setChoice'>
+  > = {},
+): Provider {
   return {
     provide: LocaleService,
     useValue: {
       choice: signal('system'),
       formatLocales: signal(systemLocales()),
+      languages: [{ tag: SOURCE_LANGUAGE, endonym: 'English' }],
+      ...overrides,
     },
   };
 }

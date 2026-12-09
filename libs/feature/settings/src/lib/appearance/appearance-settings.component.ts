@@ -31,6 +31,7 @@ import {
   type AppearancePreferenceField,
 } from './appearance-preference-field/appearance-preference-field.component';
 import { AppearanceSettingsController } from './appearance-settings.controller';
+import { LanguageBlockComponent } from './language-block.component';
 import { MessageGesturesBlockComponent } from './message-gestures-block.component';
 import { SystemTitleBarBlockComponent } from './system-title-bar-block.component';
 import {
@@ -60,6 +61,7 @@ import { settingsTranslator } from '../shared/settings-translator';
     TrnSwitchComponent,
     CodeAppearanceBlockComponent,
     AppearancePreferenceFieldComponent,
+    LanguageBlockComponent,
     MessageGesturesBlockComponent,
     SystemTitleBarBlockComponent,
     TrnSettingsGroupComponent,
