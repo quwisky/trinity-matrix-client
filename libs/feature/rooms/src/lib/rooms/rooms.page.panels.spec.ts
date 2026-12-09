@@ -49,6 +49,7 @@ import { RoomDirectoryComponent } from '../room-directory/room-directory.compone
 import { QuickSwitcherService } from '../quick-switcher/quick-switcher.service';
 import { JumpToDateService } from '../jump-to-date/jump-to-date.service';
 import { roomSummary } from '../testing/room-summary.fixture';
+import { provideLocaleStub } from '@trinity/runtime/i18n-testing';
 
 // The open room is the URL now, and the route the store reads outlives any one TestBed —
 // it is one stream in the harness, shared by every test in this file. Without this reset a
@@ -117,6 +118,7 @@ describe('RoomsPage panels, pins and media', () => {
     waitForRoom = vi.fn(() => of(void 0));
     TestBed.configureTestingModule({
       providers: [
+        provideLocaleStub(),
         RoomsPage,
         ...SHARED_MOCKS,
         selectedRoomLibraryProvider(),

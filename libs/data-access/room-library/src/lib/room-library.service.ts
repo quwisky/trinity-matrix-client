@@ -1,5 +1,5 @@
 import { Injectable, inject, signal, untracked } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import {
   ClientEvent,
   EventType,
@@ -20,6 +20,7 @@ import {
   MatrixClientService,
   projectFromClient,
 } from '@trinity/data-access/matrix-client';
+import { injectNameCollator } from '@trinity/runtime/i18n';
 import {
   RoomEncryptionFlags,
   type UnencryptedMark,
@@ -127,6 +128,14 @@ export class RoomLibraryService {
   private dmPeers: ReadonlySet<string> = new Set();
 
   private readonly marks = inject(PendingUnreadMarks);
+  private readonly nameCollator = injectNameCollator();
+  /** A language change re-sorts through the projection; the list is current for the collator it was built with. */
+  private readonly resortOnLanguageChange = toObservable(this.nameCollator)
+    .pipe(takeUntilDestroyed())
+    .subscribe((collator) => {
+      if (this.builtWithCollator && collator !== this.builtWithCollator)
+        this.projection.schedule();
+    });
   /**
    * A pending mark on the shown account redraws its row: at once when set, so the click lands,
    * and on the next rebuild when dropped, which can happen in the middle of applying a /sync.
@@ -184,6 +193,7 @@ export class RoomLibraryService {
   private rebuildAll = true;
   /** Sync state of the last rebuild; a change (a reconnect, a catch-up) rebuilds every row. */
   private builtAtSyncState: string | null = null;
+  private builtWithCollator: Intl.Collator | null = null;
 
   /** Mark a room's row for the next rebuild, or every row when the event names no room. */
   private markDirty(roomId: string | undefined): void {
@@ -339,6 +349,7 @@ export class RoomLibraryService {
       this.dirtyRooms = new Set();
       this.rebuildAll = true;
       this.builtAtSyncState = null;
+      this.builtWithCollator = null;
       this._directRoomIds.set(new Set());
       this.dmPeers = new Set();
       this.typing.reset();
@@ -548,6 +559,7 @@ export class RoomLibraryService {
     }
     const client = this.matrix.instance;
     const accountId = this.matrix.activeUserId() ?? client.getUserId?.() ?? '';
+    const collator = this.nameCollator();
     const { ids: direct, userByRoom } = directMapOf(client);
     const syncState = client.getSyncState?.() ?? null;
 
@@ -564,6 +576,7 @@ export class RoomLibraryService {
     const all =
       this.rebuildAll ||
       syncState !== this.builtAtSyncState ||
+      collator !== this.builtWithCollator ||
       joined.length !== previous.size ||
       joined.some((room) => !previous.has(room.roomId));
     const build = (room: Room): RoomSummary =>
@@ -585,7 +598,9 @@ export class RoomLibraryService {
     let rooms: RoomSummary[];
     if (all) {
       rebuilt = joined;
-      rooms = joined.map(build).sort(compareRoomSummaries);
+      rooms = joined
+        .map(build)
+        .sort((a, b) => compareRoomSummaries(a, b, collator));
       this.builtFrom = new Map();
     } else {
       const byId = new Map(joined.map((room) => [room.roomId, room] as const));
@@ -599,12 +614,13 @@ export class RoomLibraryService {
         resort ||= next !== row && sortKeyChanged(row, next);
         return next;
       });
-      if (resort) rooms.sort(compareRoomSummaries);
+      if (resort) rooms.sort((a, b) => compareRoomSummaries(a, b, collator));
     }
     this._rooms.set(rooms);
     this.dirtyRooms = new Set();
     this.rebuildAll = false;
     this.builtAtSyncState = syncState;
+    this.builtWithCollator = collator;
 
     const unanswered = joined
       .filter(

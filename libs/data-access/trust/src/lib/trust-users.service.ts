@@ -20,6 +20,7 @@ import {
   recoverTrustOperation,
   type TrustOperation,
 } from './trust-operation-error';
+import { injectNameCollator } from '@trinity/runtime/i18n';
 import { displayText, visibleId } from './trust-display-text';
 
 /**
@@ -92,27 +93,32 @@ interface SessionsEntry {
   holders: number;
 }
 
-const byName = (a: UserSession, b: UserSession): number =>
-  a.name.localeCompare(b.name) || a.deviceId.localeCompare(b.deviceId);
+const byName =
+  (collator: Intl.Collator) =>
+  (a: UserSession, b: UserSession): number =>
+    collator.compare(a.name, b.name) || a.deviceId.localeCompare(b.deviceId);
 
 /** What a member's session list may claim is decided here, from the person's trust alone. */
 const toUserSessions = (
   read: SessionsRead | null,
   trust: UserTrust | null,
+  collator: Intl.Collator,
 ): UserSessions | null => {
+  const byNameThenDevice = byName(collator);
   if (read?.kind !== 'read') return read;
   if (trust !== 'verified') {
     return {
       kind: 'unchecked',
       sessions: read.sessions
         .map(({ deviceId, shownId, name }) => ({ deviceId, shownId, name }))
-        .sort(byName),
+        .sort(byNameThenDevice),
     };
   }
   return {
     kind: 'checked',
     sessions: [...read.sessions].sort(
-      (a, b) => Number(a.verified) - Number(b.verified) || byName(a, b),
+      (a, b) =>
+        Number(a.verified) - Number(b.verified) || byNameThenDevice(a, b),
     ),
     notVerified: read.sessions.filter((session) => !session.verified).length,
   };
@@ -122,6 +128,7 @@ const toUserSessions = (
 @Injectable({ providedIn: 'root' })
 export class TrustUsersService {
   private readonly cryptoPort = inject(TrustCryptoPort);
+  private readonly nameCollator = injectNameCollator();
 
   /** One writable signal per tracked user id, updated in place as trust changes. */
   private readonly states = new Map<string, WritableSignal<UserTrust | null>>();
@@ -298,7 +305,9 @@ export class TrustUsersService {
     const read = signal<SessionsRead | null>(null);
     const entry: SessionsEntry = {
       read,
-      view: computed(() => toUserSessions(read(), trust())),
+      view: computed(() =>
+        toUserSessions(read(), trust(), this.nameCollator()),
+      ),
       generation: 0,
       opened: false,
       holders: 0,

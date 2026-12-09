@@ -306,6 +306,7 @@ export class SelectedAccountSourceRegistry {
 export function projectSelectedRooms(
   sources: readonly AccountSource[],
   activeAccountId: string | null,
+  collator: Intl.Collator,
   learnEncryption?: (accountId: string, roomIds: readonly string[]) => void,
   previous: readonly RoomSummary[] = [],
   /** In-flight marks (`PendingUnreadMarks`), applied before rows merge and cache. */
@@ -395,16 +396,22 @@ export function projectSelectedRooms(
   const merged = [...byRoomId.values()].map((room) =>
     reuseUnchanged(previousById.get(room.id), room),
   );
-  // Every row kept: `previous` is already sorted.
+  // Every row kept: `previous` is already sorted, unless it was sorted with another collator.
   if (
+    sortedWith.get(previous) === collator &&
     merged.length === previous.length &&
     merged.every((room) => previousById.get(room.id) === room)
   ) {
     return previous;
   }
-  const rooms = merged.sort(compareRoomSummaries);
-  return sameRooms(previous, rooms) ? previous : rooms;
+  const sorted = merged.sort((a, b) => compareRoomSummaries(a, b, collator));
+  const rooms = sameRooms(previous, sorted) ? previous : sorted;
+  sortedWith.set(rooms, collator);
+  return rooms;
 }
+
+/** The collator each projected room list was sorted with. */
+const sortedWith = new WeakMap<readonly RoomSummary[], Intl.Collator>();
 
 export interface SelectedSpacesProjection {
   readonly spaces: readonly SpaceSummary[];
@@ -418,6 +425,7 @@ export interface SelectedSpacesProjection {
 export function projectSelectedSpaces(
   sources: readonly AccountSource[],
   activeAccountId: string | null,
+  collator: Intl.Collator,
   previous?: SelectedSpacesProjection,
 ): SelectedSpacesProjection {
   const bySpaceId = new Map<string, SpaceSummary>();
@@ -431,7 +439,7 @@ export function projectSelectedSpaces(
 
       const mergedChildren =
         childrenBySpace.get(room.roomId) ?? new Set<string>();
-      for (const childId of spaceChildIdsOf(client, room)) {
+      for (const childId of spaceChildIdsOf(client, room, collator)) {
         accountChildIds.add(childId);
         mergedChildren.add(childId);
       }
@@ -465,7 +473,7 @@ export function projectSelectedSpaces(
       ...space,
       childRoomIds: [...(childrenBySpace.get(space.id) ?? [])],
     }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .sort((a, b) => collator.compare(a.name, b.name));
   const unchanged =
     previous &&
     sameSpaces(previous.spaces, spaces) &&
@@ -483,6 +491,7 @@ export function projectSelectedSpaces(
  */
 export function projectSelectedInvitations(
   sources: readonly AccountSource[],
+  collator: Intl.Collator,
   previous: readonly PendingInvite[] = [],
 ): readonly PendingInvite[] {
   const invitations: PendingInvite[] = [];
@@ -493,6 +502,6 @@ export function projectSelectedInvitations(
       }
     }
   }
-  invitations.sort((a, b) => a.name.localeCompare(b.name));
+  invitations.sort((a, b) => collator.compare(a.name, b.name));
   return sameInvites(previous, invitations) ? previous : invitations;
 }

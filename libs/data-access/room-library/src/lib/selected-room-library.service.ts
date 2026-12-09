@@ -14,6 +14,7 @@ import {
   MatrixClientService,
   coalesce,
 } from '@trinity/data-access/matrix-client';
+import { injectNameCollator } from '@trinity/runtime/i18n';
 import { type PreferenceCommandOutcome } from '@trinity/runtime/preferences';
 import { ownedProjection } from '@trinity/runtime/projection';
 import { AccountScopeService } from './account-scope.service';
@@ -74,6 +75,7 @@ export class SelectedRoomLibraryService {
   private readonly matrix = inject(MatrixClientService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly marks = inject(PendingUnreadMarks);
+  private readonly nameCollator = injectNameCollator();
 
   private readonly pendingDomains = new Set<SelectedProjectionDomain>();
   private readonly sources = new SelectedAccountSourceRegistry(
@@ -260,8 +262,14 @@ export class SelectedRoomLibraryService {
       spaces: previous.spaces,
       childRoomIdsByAccount: previous.spaceChildRoomIdsByAccount,
     };
+    const collator = this.nameCollator();
     const spaces = domains.has('spaces')
-      ? projectSelectedSpaces(sources, activeAccountId, previousSpaces)
+      ? projectSelectedSpaces(
+          sources,
+          activeAccountId,
+          collator,
+          previousSpaces,
+        )
       : previousSpaces;
 
     publish({
@@ -271,6 +279,7 @@ export class SelectedRoomLibraryService {
         ? projectSelectedRooms(
             sources,
             activeAccountId,
+            collator,
             (accountId, roomId) =>
               this.sources.learnEncryption(accountId, roomId),
             previous.rooms,
@@ -280,7 +289,7 @@ export class SelectedRoomLibraryService {
       spaces: spaces.spaces,
       spaceChildRoomIdsByAccount: spaces.childRoomIdsByAccount,
       invitations: domains.has('invitations')
-        ? projectSelectedInvitations(sources, previous.invitations)
+        ? projectSelectedInvitations(sources, collator, previous.invitations)
         : previous.invitations,
     });
   }

@@ -1,4 +1,5 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import {
   ClientEvent,
   EventType,
@@ -29,6 +30,7 @@ import {
   MatrixClientService,
   projectFromClient,
 } from '@trinity/data-access/matrix-client';
+import { injectNameCollator } from '@trinity/runtime/i18n';
 import {
   initialOf,
   roomEncryptionInitialState,
@@ -138,6 +140,15 @@ type SpaceChildBase = Omit<SpaceChildRoom, 'joined'>;
 export class SpacesService {
   private readonly matrix = inject(MatrixClientService);
   private readonly governance = inject(ROOM_LIBRARY_GOVERNANCE_POLICY);
+  private readonly nameCollator = injectNameCollator();
+  private sortedWith: Intl.Collator | null = null;
+  /** A language change re-sorts through the projection; the list is current for the collator it was built with. */
+  private readonly resortOnLanguageChange = toObservable(this.nameCollator)
+    .pipe(takeUntilDestroyed())
+    .subscribe((collator) => {
+      if (this.sortedWith && collator !== this.sortedWith)
+        this.projection.schedule();
+    });
 
   private readonly _spaces = signal<SpaceSummary[]>([], {
     equal: sameSpaces,
@@ -588,6 +599,7 @@ export class SpacesService {
     spaceId: string,
     rooms: HierarchyRoom[],
   ): SpaceChildBase[] {
+    const collator = this.nameCollator();
     const root = rooms.find((r) => r.room_id === spaceId);
     const links = new Map<
       string,
@@ -630,7 +642,7 @@ export class SpacesService {
       .sort(
         (a, b) =>
           compareOrder(a.order, b.order) ||
-          a.base.name.localeCompare(b.base.name),
+          collator.compare(a.base.name, b.base.name),
       )
       .map((entry) => entry.base);
   }
@@ -641,11 +653,13 @@ export class SpacesService {
     }
     const client = this.matrix.instance;
     const rooms = client.getRooms();
+    const collator = this.nameCollator();
+    this.sortedWith = collator;
     this._spaces.set(
       rooms
         .filter((r) => r.isSpaceRoom() && r.getMyMembership() === 'join')
         .map((r) => this.toSpace(client, r))
-        .sort((a, b) => a.name.localeCompare(b.name)),
+        .sort((a, b) => collator.compare(a.name, b.name)),
     );
     // Every joined room, spaces included (a child of the open space may be either):
     // `openSpaceChildren` derives its `joined` flag from this. Structural equality stops an
@@ -669,7 +683,7 @@ export class SpacesService {
       name,
       initial: initialOf(name),
       avatarMxc: room.getMxcAvatarUrl(),
-      childRoomIds: spaceChildIdsOf(client, room),
+      childRoomIds: spaceChildIdsOf(client, room, this.nameCollator()),
     };
   }
 }

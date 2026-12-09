@@ -1,4 +1,5 @@
 import { Injectable, inject, signal } from '@angular/core';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import {
   ClientEvent,
   KnownMembership,
@@ -11,6 +12,7 @@ import {
   MatrixClientService,
   projectFromClient,
 } from '@trinity/data-access/matrix-client';
+import { injectNameCollator } from '@trinity/runtime/i18n';
 import { initialOf, roomAvatarMxc } from '@trinity/util/matrix';
 
 /** A room we have been invited to but not yet joined (shown in the Invites group). */
@@ -44,6 +46,15 @@ export interface PendingInvite {
 @Injectable({ providedIn: 'root' })
 export class InvitesService {
   private readonly matrix = inject(MatrixClientService);
+  private readonly nameCollator = injectNameCollator();
+  private sortedWith: Intl.Collator | null = null;
+  /** A language change re-sorts through the projection; the list is current for the collator it was built with. */
+  private readonly resortOnLanguageChange = toObservable(this.nameCollator)
+    .pipe(takeUntilDestroyed())
+    .subscribe((collator) => {
+      if (this.sortedWith && collator !== this.sortedWith)
+        this.projection.schedule();
+    });
 
   private readonly _pendingInvites = signal<PendingInvite[]>([], {
     equal: sameInvites,
@@ -148,12 +159,14 @@ export class InvitesService {
       return;
     }
     const client = this.matrix.instance;
+    const collator = this.nameCollator();
+    this.sortedWith = collator;
     this._pendingInvites.set(
       client
         .getRooms()
         .filter((r) => r.getMyMembership() === 'invite')
         .map((r) => this.toInvite(client, r, this.matrix.activeUserId() ?? ''))
-        .sort((a, b) => a.name.localeCompare(b.name)),
+        .sort((a, b) => collator.compare(a.name, b.name)),
     );
   }
 

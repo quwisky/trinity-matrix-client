@@ -23,6 +23,7 @@ import {
   MatrixClientService,
   mutualRoomIds,
 } from '@trinity/data-access/matrix-client';
+import { injectNameCollator } from '@trinity/runtime/i18n';
 import { initialOf, roomAvatarMxc } from '@trinity/util/matrix';
 import { RoomLibraryService } from './room-library.service';
 import { directMapOf, isJoinedSpace } from './room-projection';
@@ -77,6 +78,7 @@ function sameCommonRooms(a: CommonRooms, b: CommonRooms): boolean {
 export class RoomsInCommonService {
   private readonly matrix = inject(MatrixClientService);
   private readonly library = inject(RoomLibraryService);
+  private readonly nameCollator = injectNameCollator({ sensitivity: 'base' });
 
   private readonly views = new Map<string, CommonView>();
   /** User ids some view lists rooms for; other people's member events are ignored. */
@@ -185,6 +187,7 @@ export class RoomsInCommonService {
     server: ReadonlySet<string> | null,
   ): readonly CommonRoom[] {
     const { userByRoom } = directMapOf(client);
+    const collator = this.nameCollator();
     return client
       .getRooms()
       .filter((room) => {
@@ -199,9 +202,7 @@ export class RoomsInCommonService {
         return membership ? membership === 'join' : !!server?.has(room.roomId);
       })
       .map((room) => toCommonRoom(room, owner, userByRoom.has(room.roomId)))
-      .sort((a, b) =>
-        a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }),
-      );
+      .sort((a, b) => collator.compare(a.name, b.name));
   }
 
   private fetch(entry: CommonView): void {

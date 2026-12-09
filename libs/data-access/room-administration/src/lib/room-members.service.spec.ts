@@ -1,9 +1,10 @@
-import { ApplicationRef, signal } from '@angular/core';
+import { ApplicationRef, signal, type WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ClientEvent, type MatrixClient } from 'matrix-js-sdk';
 import { MockProvider, ngMocks } from 'ng-mocks';
 import { describe, expect, it, type Mock, vi } from 'vitest';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
+import { LocaleService } from '@trinity/runtime/i18n';
 import { liveConsumers } from '@trinity/testing';
 import { ProjectionRuntime } from '@trinity/runtime/projection';
 import { RoomMembersService } from './room-members.service';
@@ -155,6 +156,37 @@ function fireMemberChange(
 }
 
 describe('RoomMembersService', () => {
+  it('re-sorts unchanged members, bans and knocks when the language changes', () => {
+    const names = ['Zebra', 'Ärlig', 'Apple'];
+    const source = room(
+      '!room:hs',
+      names.map((name) => member(`@${name}:hs`, name)),
+      null,
+      names.map((name) => bannedMember(`@${name}:hs`, name)),
+      [],
+      names.map((name) => knockingMember(`@${name}:hs`, name)),
+    );
+    const { service } = setup(client([source]));
+    const orders = () =>
+      [
+        service.membersOf('!room:hs'),
+        service.bannedMembersOf('!room:hs'),
+        service.knockingMembersOf('!room:hs'),
+      ].map((list) => list.map((entry) => entry.roomDisplayName));
+    const english = ['Apple', 'Ärlig', 'Zebra'];
+
+    expect(orders()).toEqual([english, english, english]);
+
+    (
+      TestBed.inject(LocaleService).formatLocales as WritableSignal<
+        readonly string[] | undefined
+      >
+    ).set(['sv']);
+    const swedish = ['Apple', 'Zebra', 'Ärlig'];
+
+    expect(orders()).toEqual([swedish, swedish, swedish]);
+  });
+
   it('does not leave a watcher behind for each closed member list', () => {
     const opening = client([room('!shared:hs', [member('@ada:hs', 'Ada')])]);
     const accountIds = signal<readonly string[]>(['@opening:hs']);

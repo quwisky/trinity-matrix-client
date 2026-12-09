@@ -6,6 +6,7 @@ import {
   comparatorFor,
   compareRoomSummaries,
   isRoomSortMode,
+  type RoomSortMode,
   spaceChildIdsOf,
   spaceRankOf,
 } from './room-projection';
@@ -44,12 +45,19 @@ const ALPHA = room({ id: '!a:hs', name: 'alpha', activityTs: 100 });
 const MIKE = room({ id: '!m:hs', name: 'mike', activityTs: 300 });
 const CURATED = ['!z:hs', '!a:hs', '!m:hs'];
 
+const ENGLISH = new Intl.Collator('en');
+const SWEDISH = new Intl.Collator('sv');
+
 /** Sorts a copy, so the shared fixture array is never reordered between tests. */
 function sorted(
   rooms: readonly RoomSummary[],
-  ...args: Parameters<typeof comparatorFor>
+  mode: RoomSortMode,
+  childIds: readonly string[] = [],
+  collator = ENGLISH,
 ): string[] {
-  return [...rooms].sort(comparatorFor(...args)).map((entry) => entry.name);
+  return [...rooms]
+    .sort(comparatorFor(mode, childIds, collator))
+    .map((entry) => entry.name);
 }
 
 describe('room sort modes', () => {
@@ -143,7 +151,10 @@ describe('spaceChildIdsOf', () => {
       { id: '!upper:hs', name: 'zulu', order: 'B' },
       { id: '!lower:hs', name: 'alpha', order: 'a' },
     ]);
-    expect(spaceChildIdsOf(client, space)).toEqual(['!upper:hs', '!lower:hs']);
+    expect(spaceChildIdsOf(client, space, ENGLISH)).toEqual([
+      '!upper:hs',
+      '!lower:hs',
+    ]);
   });
 
   it('sorts a child with no order key after the children that have one', () => {
@@ -153,7 +164,7 @@ describe('spaceChildIdsOf', () => {
       { id: '!unordered:hs', name: 'alpha' },
       { id: '!ordered:hs', name: 'zulu', order: 'z' },
     ]);
-    expect(spaceChildIdsOf(client, space)).toEqual([
+    expect(spaceChildIdsOf(client, space, ENGLISH)).toEqual([
       '!ordered:hs',
       '!unordered:hs',
     ]);
@@ -179,9 +190,32 @@ describe('comparatorFor', () => {
     expect(sorted(rooms, 'space', CURATED)).toEqual(['zulu', 'alpha', 'mike']);
   });
 
-  it('reuses the app-wide comparator for recency, by identity', () => {
+  it('reuses the app-wide comparator for recency', () => {
     // So "recent inside a space" cannot drift from the order every other list uses.
-    expect(comparatorFor('recent')).toBe(compareRoomSummaries);
+    const recent = comparatorFor('recent', [], ENGLISH);
+    for (const [a, b] of [
+      [ZULU, ALPHA],
+      [ALPHA, MIKE],
+      [MIKE, ZULU],
+    ]) {
+      expect(recent(a, b)).toBe(compareRoomSummaries(a, b, ENGLISH));
+    }
+  });
+
+  it('collates names with the given locale', () => {
+    const names = ['Zebra', 'Ärlig', 'Apple'].map((name) =>
+      room({ id: `!${name}:hs`, name, activityTs: 0 }),
+    );
+    expect(sorted(names, 'alphabetical', [], SWEDISH)).toEqual([
+      'Apple',
+      'Zebra',
+      'Ärlig',
+    ]);
+    expect(sorted(names, 'alphabetical', [], ENGLISH)).toEqual([
+      'Apple',
+      'Ärlig',
+      'Zebra',
+    ]);
   });
 
   it('floats favourites above everything in every mode', () => {
@@ -255,7 +289,7 @@ describe('comparatorFor', () => {
       // `undefined - undefined` would be NaN, which makes `sort`'s result
       // implementation-defined and the list order irreproducible between runs.
       const other = room({ id: '!y:hs', name: 'yankee' });
-      const compare = comparatorFor('space', CURATED);
+      const compare = comparatorFor('space', CURATED, ENGLISH);
       expect(Number.isNaN(compare(stray, other))).toBe(false);
       expect(sorted([other, stray], 'space', CURATED)).toEqual([
         'xray',

@@ -7,6 +7,7 @@ import { RoomLibrarySearchService } from './room-library-search.service';
 import { type RoomSummary } from './room-library.service';
 import { SelectedRoomLibraryService } from './selected-room-library.service';
 import { type SpaceSummary } from './spaces.service';
+import { provideLocaleStub } from '@trinity/runtime/i18n-testing';
 
 function room(over: Partial<RoomSummary> = {}): RoomSummary {
   return {
@@ -55,6 +56,7 @@ function setup(
 ): RoomLibrarySearchService {
   TestBed.configureTestingModule({
     providers: [
+      provideLocaleStub(),
       RoomLibrarySearchService,
       MockProvider(SelectedRoomLibraryService, {
         view: signal({

@@ -1,9 +1,10 @@
-import { ApplicationRef, signal } from '@angular/core';
+import { ApplicationRef, signal, type WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { type MatrixClient } from 'matrix-js-sdk';
 import { MockProvider, ngMocks } from 'ng-mocks';
 import { firstValueFrom } from 'rxjs';
 import { describe, expect, it, type Mock, vi } from 'vitest';
+import { LocaleService } from '@trinity/runtime/i18n';
 import { SpacesService } from './spaces.service';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { ROOM_LIBRARY_GOVERNANCE_POLICY } from './room-library-governance-policy';
@@ -106,6 +107,26 @@ function handlerFor(client: { on: Mock }, event: string) {
 }
 
 describe('SpacesService', () => {
+  it('re-sorts the spaces when the language changes', async () => {
+    const { svc } = setup(
+      ['Zebra', 'Ärlig', 'Apple'].map((name) =>
+        fakeRoom({ roomId: `!${name}:hs`, name, space: true }),
+      ),
+    );
+    const names = () => svc.spaces().map((space) => space.name);
+    expect(names()).toEqual(['Apple', 'Ärlig', 'Zebra']);
+
+    (
+      TestBed.inject(LocaleService).formatLocales as WritableSignal<
+        readonly string[] | undefined
+      >
+    ).set(['sv']);
+    TestBed.inject(ApplicationRef).tick();
+    await Promise.resolve();
+
+    expect(names()).toEqual(['Apple', 'Zebra', 'Ärlig']);
+  });
+
   it('lists only joined spaces, sorted by name', () => {
     const { svc } = setup([
       fakeRoom({ roomId: '!b:hs', name: 'Beta', space: true }),

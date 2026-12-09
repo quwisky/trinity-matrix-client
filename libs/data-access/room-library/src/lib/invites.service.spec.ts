@@ -1,9 +1,10 @@
-import { ApplicationRef, signal } from '@angular/core';
+import { ApplicationRef, signal, type WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ClientEvent, RoomEvent, type MatrixClient } from 'matrix-js-sdk';
 import { MockProvider, ngMocks } from 'ng-mocks';
 import { firstValueFrom } from 'rxjs';
 import { describe, expect, it, type Mock, vi } from 'vitest';
+import { LocaleService } from '@trinity/runtime/i18n';
 import { InvitesService } from './invites.service';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 
@@ -102,6 +103,26 @@ function handlerFor(client: { on: Mock }, event: string) {
 }
 
 describe('InvitesService', () => {
+  it('re-sorts the invites when the language changes', async () => {
+    const { svc } = setup(
+      ['Zebra', 'Ärlig', 'Apple'].map((name) =>
+        fakeRoom({ roomId: `!${name}:hs`, name }, '@me:hs'),
+      ),
+    );
+    const names = () => svc.pendingInvites().map((invite) => invite.name);
+    expect(names()).toEqual(['Apple', 'Ärlig', 'Zebra']);
+
+    (
+      TestBed.inject(LocaleService).formatLocales as WritableSignal<
+        readonly string[] | undefined
+      >
+    ).set(['sv']);
+    TestBed.inject(ApplicationRef).tick();
+    await Promise.resolve();
+
+    expect(names()).toEqual(['Apple', 'Zebra', 'Ärlig']);
+  });
+
   it('projects only invite-membership rooms, sorted by name', () => {
     const { svc } = setup([
       fakeRoom(
