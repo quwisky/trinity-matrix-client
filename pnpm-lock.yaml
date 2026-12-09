@@ -297,7 +297,7 @@ importers:
         specifier: ^6.43.8
         version: 6.44.2
       '@ctrl/ngx-emoji-mart':
-        specifier: ^9.3.0
+        specifier: 9.3.0
         version: 9.3.0(patch_hash=4d506eef6b9b44e36ca18f16eba0a7f341de02c0100116ea377a328e5f890b0e)(@angular/core@22.3.2(@angular/compiler@22.3.2)(rxjs@7.8.2))
       '@element-hq/element-call-embedded':
         specifier: 0.29.0
