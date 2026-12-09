@@ -64,7 +64,7 @@ allowBuilds:
 overrides:
   '@matrix-org/matrix-sdk-crypto-wasm': link:libs/native/crypto-backend
   # Starlight asks for ^1.5.2; the patch below is for 1.5.2 alone.
-  pagefind: 1.5.2
+  pagefind: 1.6.0
 
 patchedDependencies:
   '@capacitor/privacy-screen@3.0.0': patches/@capacitor__privacy-screen@3.0.0.patch
