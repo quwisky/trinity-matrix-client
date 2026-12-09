@@ -277,6 +277,7 @@ jobs:
     timeout-minutes: 40
     env:
       RUSTUP_TOOLCHAIN: 1.100.1
+      CARGO_DENY_VERSION: 0.22.3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
@@ -290,6 +291,11 @@ jobs:
       - run: cargo clippy --locked --all-targets --all-features -- -D warnings
         working-directory: native/crypto
       - run: cargo test --locked --all-features
+        working-directory: native/crypto
+      # RustSec advisories against Cargo.lock; native/crypto/deny.toml holds the dated exceptions.
+      # After the tests, so a new advisory does not hide whether the change itself works.
+      - run: cargo install cargo-deny --locked --version "$CARGO_DENY_VERSION"
+      - run: cargo deny --locked --all-features check advisories
         working-directory: native/crypto
       # Again in the release profile the Android libraries ship with (fat LTO, opt-level "s"),
       # on the host: nothing else runs that profile's code; the arm64 library itself runs only

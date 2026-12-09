@@ -13,10 +13,14 @@ const manifest = (
   crypto = '=0.19.1',
   common = crypto,
   sqlite = crypto,
+  ahead = [],
 ) => `
 [package.metadata.trinity.wasm-pin]
 matrix-sdk-crypto-wasm = "${wasm}"
 matrix-sdk-crypto = "0.19.1"
+ahead = [
+${ahead.map((entry) => `  "${entry}", # RUSTSEC-0000-0000`).join('\n')}
+]
 
 [dependencies]
 matrix-sdk-common = { version = "${common}", features = ["x"] }
@@ -62,13 +66,14 @@ const check = ({
   sqlite,
   locked = '0.19.1',
   extra,
+  ahead,
   snapshot = wasmLock(),
 } = {}) =>
   checkNativeCryptoPin({
     packageJson: packageJson(wasm),
     facadePackageJson: facade,
     jsSdkPackageJson: packageJson(sdk),
-    cargoToml: manifest(recorded, crypto, common, sqlite),
+    cargoToml: manifest(recorded, crypto, common, sqlite, ahead),
     cargoLock: lock(locked, extra),
     wasmLock: snapshot,
   });
@@ -159,6 +164,20 @@ describe('native crypto pin', () => {
     ]);
     const onlyOurs = '\n[[package]]\nname = "rusqlite"\nversion = "0.40.2"\n';
     expect(check({ extra: onlyOurs })).toEqual([]);
+  });
+
+  it('lets a crate listed as ahead differ, and fails a listed crate that is not ahead', () => {
+    const zeroize = '\n[[package]]\nname = "zeroize"\nversion = "1.9.1"\n';
+    expect(check({ extra: zeroize, ahead: ['zeroize@1.9.1'] })).toEqual([]);
+    // Another version than the listed one is still a mismatch, and the entry is stale.
+    expect(check({ extra: zeroize, ahead: ['zeroize@1.9.2'] })).toEqual([
+      'native/crypto/Cargo.toml lists zeroize@1.9.2 as ahead of the WASM lock, but it is not: drop it',
+      'native/crypto/Cargo.lock has zeroize 1.9.1, the WASM 18.9.0 lock has 1.9.0',
+    ]);
+    // The WASM release caught up.
+    expect(check({ ahead: ['vodozemac@0.11.0'] })).toEqual([
+      expect.stringContaining('vodozemac@0.11.0 as ahead'),
+    ]);
   });
 
   it('fails when the WASM lock snapshot is for another release', () => {

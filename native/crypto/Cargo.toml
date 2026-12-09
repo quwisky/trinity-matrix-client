@@ -11,6 +11,18 @@ version = "0.0.0"
 [package.metadata.trinity.wasm-pin]
 matrix-sdk-crypto-wasm = "18.9.2"
 matrix-sdk-crypto = "0.19.1"
+# Crates Cargo.lock holds ahead of that release's lock, each for a security advisory the WASM
+# version still has. The pin check fails when an entry is no longer ahead: drop it then.
+ahead = [
+  "ctutils@0.4.9", # RUSTSEC-2026-0385
+  "curve25519-dalek@5.1.0", # RUSTSEC-2026-0620
+  "form_urlencoded@1.2.3", # moves with url
+  "rustls@0.23.48", # RUSTSEC-2026-0346 to 0349
+  "rustls-webpki@0.103.17", # RUSTSEC-2026-0382
+  "serde_json@1.0.157", # RUSTSEC-2026-0649, 0650, 0659
+  "tokio@1.54.1", # RUSTSEC-2026-0386
+  "url@2.5.9", # RUSTSEC-2026-0592
+]
 
 [lib]
 name = "trinity_crypto"

@@ -498,8 +498,13 @@ pins together: `[package.metadata.trinity.wasm-pin]` in `Cargo.toml` records the
 `wasm-lock.json` is a snapshot of that release's `Cargo.lock`, and
 `node scripts/native-crypto-pin.mjs` (also part of `pnpm nx test scripts`) fails when
 `package.json`, the pins or `Cargo.lock` disagree with the pairing, or when a crate in both
-lock files has another version here than in the snapshot. On a WASM bump, refresh the snapshot
-with the commands at the top of that script, then move the pins and the lock to match.
+lock files has another version here than in the snapshot. The exception is a security fix the
+WASM release lacks: `cargo update -p <crate>` and name the result in the pairing's `ahead` list
+with its advisory. The check fails once a listed crate is no longer ahead.
+`cargo deny check advisories` (`cargo install cargo-deny`; CI runs it) reports the advisories
+against `Cargo.lock`, and `deny.toml` holds the ones no compatible release fixes, each with an
+expiry. On a WASM bump, refresh the snapshot with the commands at the top of that script, then
+move the pins and the lock to match and empty what you can of both lists.
 Renovate leaves this crate and its lock file alone until it ships in a release build.
 
 ## Licence
