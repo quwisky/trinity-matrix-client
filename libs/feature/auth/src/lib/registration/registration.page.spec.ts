@@ -13,6 +13,7 @@ import { MockProvider } from 'ng-mocks';
 import { of } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { RegistrationPage } from './registration.page';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 
 describe('RegistrationPage', () => {
   let stage: WritableSignal<RegistrationStage>;
@@ -49,6 +50,7 @@ describe('RegistrationPage', () => {
     };
     const { fixture } = await render(RegistrationPage, {
       providers: [
+        provideI18nTesting(['common', 'auth']),
         MockProvider(AuthService, {
           getSupportedFlows: vi.fn(() => of(['m.login.password'])),
           getDelegatedAuthConfig: vi.fn(() => of(null)),
@@ -302,6 +304,27 @@ describe('RegistrationPage', () => {
     );
     expect(alert?.textContent).toContain(
       'That registration token has expired.',
+    );
+  });
+
+  it('names the account that exists on the homeserver after the sentence', async () => {
+    const { fixture, cmp } = await renderPage();
+    cmp.started.set(true);
+    stage.set({
+      kind: 'session-error',
+      userId: '@alice:example.org',
+      retryable: true,
+    });
+    await fixture.whenStable();
+
+    const copy = (fixture.nativeElement as HTMLElement).querySelector(
+      '.registration-card__copy',
+    );
+    expect(copy?.querySelector('strong')?.textContent).toBe(
+      '@alice:example.org',
+    );
+    expect(copy?.textContent).toMatch(
+      /This Matrix account exists on the homeserver:\s+@alice:example\.org/,
     );
   });
 

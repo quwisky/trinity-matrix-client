@@ -195,4 +195,13 @@ describe('checkSourceKeys', () => {
     });
     expect(check(root)).toEqual([]);
   });
+
+  it('ignores an injection token named like a key', () => {
+    const root = tree({
+      ...catalogs,
+      'libs/x.ts':
+        "export const PORT = new InjectionToken<Port>(\n  'settings.port',\n);",
+    });
+    expect(check(root)).toEqual([]);
+  });
 });

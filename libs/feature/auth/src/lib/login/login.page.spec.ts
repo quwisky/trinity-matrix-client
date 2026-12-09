@@ -9,7 +9,8 @@ import {
   RegistrationService,
   UnprotectedStorageDeclinedError,
 } from '@trinity/data-access/auth';
-import { fireEvent } from '@trinity/testing';
+import { TranslocoService } from '@jsverse/transloco';
+import { fireEvent, screen } from '@trinity/testing';
 import { NEVER, Subject, of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { READY_OUTCOME, renderLogin } from './login-page.spec-harness';
@@ -95,6 +96,29 @@ describe('LoginPage', () => {
     expect(cmp.passwordSupported()).toBe(true);
     expect(cmp.ssoSupported()).toBe(true);
     expect(cmp.oidcSupported()).toBe(false);
+  });
+
+  it('names the sign-in button in the active language', async () => {
+    const { fixture, cmp } = await renderLogin({
+      discoverHomeserver: vi.fn(() => of('https://hs.example')),
+      getSupportedFlows: vi.fn(() => of(['m.login.password'])),
+      getDelegatedAuthConfig: vi.fn(() => of(null)),
+    } as unknown as Partial<AuthService>);
+    cmp.discover();
+    await fixture.whenStable();
+    const transloco = TestBed.inject(TranslocoService);
+    const english = transloco.getTranslation('auth/en');
+
+    transloco.setAvailableLangs(['en', 'de']);
+    transloco.setTranslation({}, 'de');
+    transloco.setTranslation(
+      { ...english, login: { ...english['login'], signIn: 'Anmelden' } },
+      'auth/de',
+    );
+    transloco.setActiveLang('de');
+    await fixture.whenStable();
+
+    expect(screen.getByRole('button', { name: 'Anmelden' })).toBeTruthy();
   });
 
   it('does not start a second discovery when Continue is pressed while one is running', async () => {

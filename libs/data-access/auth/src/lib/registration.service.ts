@@ -36,7 +36,8 @@ import {
   chooseRegistrationFlow,
   readRegistrationPolicies,
   readRegistrationUiaChallenge,
-  registrationErrorMessage,
+  registrationError,
+  type RegistrationError,
   registrationIdentityMismatch,
   registrationLocalpart,
   registrationProbeLocalpart,
@@ -60,6 +61,7 @@ import { HostAuthenticationHandoffService } from '@trinity/runtime/host';
 
 export type {
   RegistrationAvailability,
+  RegistrationError,
   RegistrationPolicy,
   RegistrationStage,
 } from './registration-uia';
@@ -86,7 +88,7 @@ export class RegistrationService {
   readonly stage = this.stageState.asReadonly();
   private readonly busyState = signal(false);
   readonly busy = this.busyState.asReadonly();
-  private readonly errorState = signal<string | null>(null);
+  private readonly errorState = signal<RegistrationError | null>(null);
   readonly error = this.errorState.asReadonly();
 
   private readonly attempt = latestGuard();
@@ -519,27 +521,31 @@ export class RegistrationService {
       });
       this.errorState.set(
         !retryable
-          ? `${this.nonretryableSessionMessage(error)} No local account data was changed.`
+          ? {
+              kind: 'unsafe-session',
+              reason:
+                error instanceof RegistrationSessionError
+                  ? error.reason
+                  : 'unknown',
+            }
           : error instanceof UnacceptableAccountError
-            ? error.message
-            : 'Your account was created, but Trinity could not finish signing in. ' +
-              'Retry local setup or sign in normally.',
+            ? {
+                kind: 'unacceptable-account',
+                reason: error.reason,
+                userId: error.userId,
+              }
+            : { kind: 'not-signed-in' },
       );
       return EMPTY;
     }
     this.stageState.set({ kind: 'credentials' });
-    this.errorState.set(registrationErrorMessage(error));
+    this.errorState.set(registrationError(error));
     return EMPTY;
   }
 
   private handleActionFailure(error: unknown): Observable<never> {
-    this.errorState.set(registrationErrorMessage(error));
+    this.errorState.set(registrationError(error));
     return EMPTY;
-  }
-
-  private nonretryableSessionMessage(error: unknown): string {
-    if (error instanceof RegistrationSessionError) return error.message;
-    return 'Trinity could not safely establish this registration session.';
   }
 
   private handleEstablishmentOutcome(
@@ -555,9 +561,7 @@ export class RegistrationService {
         userId: outcome.accountId,
         retryable: false,
       });
-      this.errorState.set(
-        'Your account was created, but nothing was stored on this device. Sign in when you’re ready.',
-      );
+      this.errorState.set({ kind: 'nothing-stored' });
       return;
     }
     const retryable =
@@ -568,11 +572,7 @@ export class RegistrationService {
       retryable,
     });
     this.errorState.set(
-      retryable
-        ? 'Your account was created, but Trinity could not finish signing in. ' +
-            'Retry local setup or sign in normally.'
-        : 'Trinity refused to replace an account already stored on this device. ' +
-            'No local account data was changed.',
+      retryable ? { kind: 'not-signed-in' } : { kind: 'replace-refused' },
     );
   }
 

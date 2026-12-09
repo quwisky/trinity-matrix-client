@@ -15,9 +15,9 @@ import {
   type OnInit,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { TranslocoDirective, TranslocoPipe } from '@jsverse/transloco';
 import type { Subscription } from 'rxjs';
 import {
-  QR_SIGN_IN_FAILURE_MESSAGES,
   QrSignInService,
   type NewDeviceState,
   type QrSignInFailure,
@@ -25,6 +25,7 @@ import {
 import { DateTimeFormatService, QrCodeService } from '@trinity/platform-native';
 import { TrnButton } from '@trinity/components/controls';
 import { TrnSpinnerComponent } from '@trinity/components/generic-content';
+import { authTranslator, type AuthMessage } from '../../auth-message';
 
 /** Failures a new code cannot fix; "Sign in another way" is their next action. */
 const FINAL_FAILURES: ReadonlySet<QrSignInFailure> = new Set([
@@ -33,13 +34,25 @@ const FINAL_FAILURES: ReadonlySet<QrSignInFailure> = new Set([
   'other-server',
 ]);
 
+const FAILURE_KEYS = {
+  expired: 'auth.qr.failure.expired',
+  declined: 'auth.qr.failure.declined',
+  insecure: 'auth.qr.failure.insecure',
+  unsupported: 'auth.qr.failure.unsupported',
+  // Here it is this device that already holds the account.
+  'already-signed-in': 'auth.qr.failure.alreadySignedIn',
+  'other-server': 'auth.qr.failure.otherServer',
+  network: 'auth.qr.failure.network',
+  unknown: 'auth.qr.failure.unknown',
+} as const satisfies Record<QrSignInFailure, string>;
+
 /** The new device's side of a QR sign-in: shows the code, then follows the other device. */
 @Component({
   selector: 'trn-qr-sign-in-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: 'qr-sign-in-panel.component.html',
   styleUrl: 'qr-sign-in-panel.component.scss',
-  imports: [TrnButton, TrnSpinnerComponent],
+  imports: [TranslocoDirective, TranslocoPipe, TrnButton, TrnSpinnerComponent],
   host: { '(keydown.escape)': 'onEscape($event)' },
 })
 export class QrSignInPanelComponent implements OnInit {
@@ -48,6 +61,7 @@ export class QrSignInPanelComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   protected readonly dateTime = inject(DateTimeFormatService);
   private readonly injector = inject(Injector);
+  private readonly translate = authTranslator();
   private readonly stepHeading =
     viewChild<ElementRef<HTMLElement>>('stepHeading');
   private flow: Subscription | null = null;
@@ -76,11 +90,7 @@ export class QrSignInPanelComponent implements OnInit {
   );
   /** What the live region says; written after each render, never on insertion. */
   readonly announcement = signal('');
-  readonly failureMessages = {
-    ...QR_SIGN_IN_FAILURE_MESSAGES,
-    // Here it is this device that already holds the account.
-    'already-signed-in': 'This account is already signed in on this device.',
-  };
+  readonly failureKeys = FAILURE_KEYS;
   readonly finalFailures = FINAL_FAILURES;
 
   constructor() {
@@ -91,7 +101,7 @@ export class QrSignInPanelComponent implements OnInit {
       });
     });
     effect(() => {
-      const text = this.announcementFor(this.state());
+      const text = this.translate()(this.announcementFor(this.state()));
       afterNextRender(() => this.announcement.set(text), {
         injector: this.injector,
       });
@@ -131,23 +141,24 @@ export class QrSignInPanelComponent implements OnInit {
     this.back.emit();
   }
 
-  private announcementFor(state: NewDeviceState): string {
+  private announcementFor(state: NewDeviceState): AuthMessage {
+    const code = { code: this.spokenCheckCode() };
     switch (state.kind) {
       case 'creating':
-        return 'Creating a code…';
+        return { key: 'auth.qr.creating' };
       case 'showing-code':
-        return 'Your sign-in code is ready to scan.';
+        return { key: 'auth.qr.ready' };
       case 'confirm-check-code':
-        return `Check code: ${this.spokenCheckCode()}`;
+        return { key: 'auth.qr.checkCode', params: code };
       case 'waiting-for-approval':
-        return `Check code: ${this.spokenCheckCode()}. Then approve the sign-in on your other device.`;
+        return { key: 'auth.qr.checkCodeThenApprove', params: code };
       case 'signing-in':
-        return 'Signing in…';
+        return { key: 'auth.qr.signingIn' };
       case 'done':
-        return 'Signed in.';
+        return { key: 'auth.qr.signedIn' };
       case 'failed':
         // The failure's own alert speaks for it.
-        return '';
+        return { text: '' };
     }
   }
 

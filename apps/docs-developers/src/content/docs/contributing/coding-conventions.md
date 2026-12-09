@@ -57,4 +57,6 @@ The domain language in `CONTEXT.md` capitalises Account, Room and Space for code
 - **Menu items on a message** use the bare verb ("Reply", "Report", "Delete"). Add an object only when the verb is ambiguous ("Copy text", "Copy link").
 - **Errors name the cause in plain language** and never show SDK text, status lines or URLs. Route Matrix failures through `describeMatrixRequestFailure` or `matrixRequestErrorHandling`, and show the message next to the field it concerns, linked with `aria-describedby`.
 
+In a feature that has been converted to translation files, new text goes into its `en.json`, not the template; follow [translations](../translations/).
+
 Run formatting, affected project checks, and architecture guards appropriate to the change. Read [Angular components](../../development/angular-components/) and [testing strategy](../../testing/testing-strategy/) for implementation detail.

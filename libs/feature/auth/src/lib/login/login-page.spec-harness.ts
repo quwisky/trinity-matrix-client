@@ -120,7 +120,7 @@ export async function renderLogin(
   const { fixture } = await render(LoginPage, {
     providers: [
       provideHostCapabilities(),
-      provideI18nTesting(),
+      provideI18nTesting(['common', 'auth']),
       provideLocaleStub(),
       MockProvider(AuthService, auth),
       {

@@ -43,6 +43,7 @@ function activateGerman(
 
 // Keys these tests define themselves. Variables keep the key extractor, which scans specs and
 // cannot exclude them, from reading them as keys missing from English.
+const items = 'probe.items';
 const failed = 'probe.failed';
 const quoted = 'probe.quoted';
 const kind = 'probe.kind';
@@ -68,8 +69,8 @@ describe('provideTrinityI18n', () => {
     globalThis.Function = forbidden as unknown as FunctionConstructor;
     globalThis.eval = forbidden;
     try {
-      expect(transloco.translate('probe.items', { count: 1 })).toBe('1 Ding');
-      expect(transloco.translate('probe.items', { count: 3 })).toBe('3 Dinge');
+      expect(transloco.translate(items, { count: 1 })).toBe('1 Ding');
+      expect(transloco.translate(items, { count: 3 })).toBe('3 Dinge');
     } finally {
       globalThis.Function = realFunction;
       globalThis.eval = realEval;
@@ -121,8 +122,8 @@ describe('provideTrinityI18n', () => {
       probe: { items: '{count, plural, one {# Ding' },
     });
 
-    expect(transloco.translate('probe.items', { count: 2 })).toBe('2 items');
-    expect(transloco.translate('probe.items', { count: 1 })).toBe('1 item');
+    expect(transloco.translate(items, { count: 2 })).toBe('2 items');
+    expect(transloco.translate(items, { count: 1 })).toBe('1 item');
     expect(warn).toHaveBeenCalledOnce();
   });
 
@@ -137,9 +138,7 @@ describe('provideTrinityI18n', () => {
       );
       TestBed.inject(TRANSLOCO_CONFIG).prodMode = true;
 
-      expect(transloco.translate('probe.items', { count: 2 })).toBe(
-        'probe.items',
-      );
+      expect(transloco.translate(items, { count: 2 })).toBe(items);
     });
 
     it('renders the key outside dev mode when English lacks the key', () => {

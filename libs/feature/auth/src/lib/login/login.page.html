@@ -1,7 +1,7 @@
 <!-- No trn-field-lock on these fields: see ui-and-theming.md#text-fields (Android keyboard). -->
-<trn-auth-card>
+<trn-auth-card *transloco="let t; prefix: 'auth.login'">
   <!-- Visually hidden page title for assistive technology. -->
-  <h1 class="sr-only">Sign in to Trinity</h1>
+  <h1 class="sr-only">{{ t('title') }}</h1>
 
   @if (deletedAccountId(); as deletedAccountId) {
     <h2
@@ -10,7 +10,7 @@
       class="m-0 rounded-md border border-border p-3 text-sm font-semibold"
       data-testid="login-account-deleted"
     >
-      Your account {{ deletedAccountId }} was deleted.
+      {{ t('accountDeleted', { accountId: deletedAccountId }) }}
     </h2>
   }
 
@@ -21,7 +21,7 @@
       class="m-0 rounded-md border border-border p-3 text-sm font-semibold"
       data-testid="login-password-reset"
     >
-      Your password was changed. Sign in with your new password.
+      {{ t('passwordChanged') }}
     </h2>
   }
 
@@ -30,11 +30,11 @@
     @if (!baseUrl()) {
       <p trnCardDescription class="login-card__subtitle">
         @if (reauthUserId()) {
-          Reconnecting your account…
+          {{ t('reconnecting') }}
         } @else if (addMode) {
-          Add another account — enter its homeserver to continue.
+          {{ t('addHomeserver') }}
         } @else {
-          Enter your homeserver to continue.
+          {{ t('enterHomeserver') }}
         }
       </p>
     } @else {
@@ -45,22 +45,17 @@
         class="login-card__subtitle"
       >
         @if (reauthUserId() && reauthAsNewDevice()) {
-          Sign in again to reconnect this account. This device will need to be
-          verified again. Messages that aren't in key backup won't be readable
-          on this device afterwards.
-          @if (reauthDeletesMentionHistory()) {
-            {{ mentionHistoryLoss }}
-          }
-        } @else if (reauthDeletesMentionHistory()) {
-          Sign in again to reconnect this account. {{ mentionHistoryLoss }}
-        } @else if (reauthUserId()) {
-          Sign in again to reconnect this account
-        } @else {
           {{
-            addMode
-              ? 'Sign in to the account to add'
-              : 'Sign in to your account'
+            reauthDeletesMentionHistory()
+              ? t('reauthNewDeviceMentions')
+              : t('reauthNewDevice')
           }}
+        } @else if (reauthDeletesMentionHistory()) {
+          {{ t('reauthMentions') }}
+        } @else if (reauthUserId()) {
+          {{ t('reauth') }}
+        } @else {
+          {{ addMode ? t('signInToAdd') : t('signInToYours') }}
         }
       </p>
       @if (reauthRemovable()) {
@@ -83,7 +78,7 @@
         emphasis="strong"
         [invalid]="!!homeserverError()"
       >
-        Homeserver
+        {{ t('homeserver') }}
       </trn-field-label>
       <input
         trnInput
@@ -114,7 +109,7 @@
       [disabled]="busy()"
       (click)="discover()"
     >
-      Continue
+      {{ t('continue') }}
     </button>
   } @else if (showingQr(); as qr) {
     <trn-qr-sign-in-panel
@@ -127,7 +122,7 @@
     @if (passwordSupported()) {
       <trn-field class="login-card__field">
         <trn-field-label controlId="username" emphasis="strong">
-          Username
+          {{ t('username') }}
         </trn-field-label>
         <input
           #usernameInput
@@ -147,7 +142,7 @@
           emphasis="strong"
           [invalid]="!!credentialsError()"
         >
-          Password
+          {{ t('password') }}
         </trn-field-label>
         <trn-password-input [disabled]="busy()">
           <input
@@ -180,7 +175,7 @@
                 : { homeserver: homeserverModel().homeserver }
             "
           >
-            Forgot password?
+            {{ t('forgotPassword') }}
           </a>
         }
       </trn-field>
@@ -192,7 +187,7 @@
         [disabled]="busy()"
         (click)="loginPassword()"
       >
-        Sign in
+        {{ t('signIn') }}
       </button>
     }
 
@@ -205,13 +200,13 @@
         [disabled]="busy()"
         (click)="startSso()"
       >
-        Continue with SSO
+        {{ t('continueWithSso') }}
       </button>
     }
 
     @if (ssoUnavailable()) {
       <p class="text-sm text-muted-foreground" data-testid="sso-unavailable">
-        {{ ssoUnavailableNotice }}
+        {{ nativeAndroid ? t('ssoUnsupportedAndroid') : t('ssoUnavailable') }}
       </p>
     }
 
@@ -227,7 +222,7 @@
         (click)="startRegistration()"
         data-testid="password-register"
       >
-        Create account
+        {{ t('createAccount') }}
       </button>
     }
 
@@ -239,9 +234,12 @@
         class="m-0 rounded-md border border-border p-3 text-sm"
         data-testid="oidc-other-site"
       >
-        You’ll sign in with {{ held.provider }}, which isn’t part of
-        {{ held.homeserver }}. Continue only if you expect
-        {{ held.homeserver }} to use this provider.
+        {{
+          t('otherSite', {
+            provider: held.provider,
+            homeserver: held.homeserver,
+          })
+        }}
       </p>
       <button
         trnBtn
@@ -252,7 +250,7 @@
         (click)="confirmOtherSite()"
         data-testid="oidc-other-site-continue"
       >
-        Continue
+        {{ t('continue') }}
       </button>
       <button
         trnBtn
@@ -263,7 +261,7 @@
         (click)="cancelOtherSite()"
         data-testid="oidc-other-site-cancel"
       >
-        Cancel
+        {{ t('cancel') }}
       </button>
     } @else if (oidcSupported()) {
       <button
@@ -274,7 +272,7 @@
         (click)="startOidc()"
         data-testid="oidc-continue"
       >
-        Continue
+        {{ t('continue') }}
       </button>
 
       @if (oidcRegistrationSupported() && !reauthUserId()) {
@@ -287,7 +285,7 @@
           (click)="startOidc('create')"
           data-testid="oidc-register"
         >
-          Create account
+          {{ t('createAccount') }}
         </button>
       }
     }
@@ -303,7 +301,7 @@
         #qrSignInButton
         data-testid="qr-sign-in"
       >
-        Sign in with QR code
+        {{ t('signInWithQr') }}
       </button>
     }
   }
@@ -311,7 +309,7 @@
   @if (busy()) {
     <div class="login-card__busy text-center" role="status" aria-live="polite">
       <trn-spinner />
-      <p class="text-muted-foreground">Working…</p>
+      <p class="text-muted-foreground">{{ t('working') }}</p>
     </div>
   }
 
@@ -330,7 +328,7 @@
       (click)="cancelAdd()"
       data-testid="cancel-add"
     >
-      Cancel
+      {{ t('cancel') }}
     </button>
   }
 
@@ -344,7 +342,7 @@
       (click)="removeReauthAccount()"
       data-testid="remove-reauth-account"
     >
-      Remove this account
+      {{ t('removeAccount') }}
     </button>
   }
 
@@ -363,7 +361,7 @@
         (click)="reportBug()"
         data-testid="login-report-bug"
       >
-        Report a bug
+        {{ t('reportBug') }}
       </button>
     }
     <button
@@ -376,7 +374,7 @@
       (click)="clearAllData()"
       data-testid="clear-all-data"
     >
-      Erase all data on this device
+      {{ t('eraseData') }}
     </button>
   </div>
 </trn-auth-card>

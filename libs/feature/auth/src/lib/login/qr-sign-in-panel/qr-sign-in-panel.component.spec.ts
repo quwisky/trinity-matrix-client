@@ -9,6 +9,7 @@ import { MockProvider } from 'ng-mocks';
 import { Observable, Subject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { QrSignInPanelComponent } from './qr-sign-in-panel.component';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 
 /** A fake sign-in whose every subscription is one flow the test drives. */
 function fakeSignIn() {
@@ -38,6 +39,7 @@ async function renderPanel() {
     inputs: { homeserverUrl: 'https://hs.example', serverName: 'example' },
     on: { signedIn, back },
     providers: [
+      provideI18nTesting(['common', 'auth']),
       MockProvider(QrSignInService, fake.service),
       MockProvider(QrCodeService, {
         createDataUrl: vi.fn(async () => 'data:image/gif;base64,R0lG'),
@@ -113,6 +115,18 @@ describe('QrSignInPanelComponent', () => {
     ).toBe('42');
     expect(screen.getByTestId('qr-sign-in-user-code').textContent).toContain(
       'ABCD-1234',
+    );
+  });
+
+  it('shows the user code on its own, emphasised, after the sentence that asks for it', async () => {
+    const { emit } = await renderPanel();
+
+    await emit({ kind: 'waiting-for-approval', userCode: 'ABCD-1234' });
+
+    const hint = screen.getByTestId('qr-sign-in-user-code');
+    expect(hint.querySelector('strong')?.textContent).toBe('ABCD-1234');
+    expect(hint.textContent).toMatch(
+      /If it asks for a code, enter this one:\s+ABCD-1234/,
     );
   });
 

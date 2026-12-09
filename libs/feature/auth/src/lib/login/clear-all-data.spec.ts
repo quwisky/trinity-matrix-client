@@ -1,18 +1,46 @@
-import { describe, expect, it, vi } from 'vitest';
+import { TestBed } from '@angular/core/testing';
+import { TranslocoService } from '@jsverse/transloco';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TrnAlertService } from '@trinity/components/overlay';
+import type { InstallationResetOutcome } from '@trinity/data-access/accounts';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { firstValueFrom, of } from 'rxjs';
 import {
   CLEAR_DATA_CONFIRMATION_WORD,
-  CLEAR_DATA_CONSEQUENCES,
-  CLEAR_DATA_MISTYPED_MESSAGE,
-  clearDataMessage,
-  confirmClearDataIntent,
-  installationResetFailureMessage,
-  signedInWarning,
+  clearDataMessage as clearDataMessageIn,
+  clearDataMistypedMessage,
+  confirmClearDataIntent as confirmClearDataIntentIn,
+  installationResetFailureMessage as installationResetFailureKey,
+  signedInWarning as signedInWarningIn,
 } from './clear-all-data';
+import type { AuthMessage } from '../auth-message';
 
 const alertWith = (typed: string | null) =>
   ({ prompt$: vi.fn(() => of(typed)) }) as unknown as TrnAlertService;
+
+let transloco: TranslocoService;
+beforeEach(() => {
+  TestBed.configureTestingModule({
+    providers: [provideI18nTesting(['common', 'auth'])],
+  });
+  transloco = TestBed.inject(TranslocoService);
+});
+
+const text = (message: AuthMessage | null) =>
+  message &&
+  ('text' in message
+    ? message.text
+    : transloco.translate(message.key, message.params));
+const signedInWarning = (userIds: readonly string[] | null) =>
+  signedInWarningIn(transloco, userIds);
+const clearDataMessage = (userIds: readonly string[] | null) =>
+  clearDataMessageIn(transloco, userIds);
+const confirmClearDataIntent = (
+  alert: TrnAlertService,
+  userIds: readonly string[] | null,
+) => confirmClearDataIntentIn(alert, transloco, userIds);
+const installationResetFailureMessage = (outcome: InstallationResetOutcome) =>
+  text(installationResetFailureKey(outcome));
 
 describe('clear-all-data copy', () => {
   it('asks for RESET TRINITY', () => {
@@ -23,6 +51,9 @@ describe('clear-all-data copy', () => {
   });
 
   it('leads with the permanent loss and ends with what survives', () => {
+    const CLEAR_DATA_CONSEQUENCES = transloco.translate(
+      'auth.erase.consequences',
+    );
     const paragraphs = CLEAR_DATA_CONSEQUENCES.split('\n\n');
 
     expect(paragraphs).toHaveLength(4);
@@ -71,6 +102,7 @@ describe('clear-all-data copy', () => {
   });
 
   it('tells a mistyper exactly what to type, naming the same word', () => {
+    const CLEAR_DATA_MISTYPED_MESSAGE = text(clearDataMistypedMessage());
     // Only ever asserted through login.page.spec's regex until now, so the message and the
     // word it must quote could drift apart — leaving someone who fat-fingered it reading
     // instructions for a word the gate no longer accepts.

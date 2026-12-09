@@ -24,7 +24,7 @@ Use the [testing strategy](./testing/testing-strategy/) to choose checks that ob
 
 ## Prepare a contribution {#contributing}
 
-Follow [choose the change owner](./contributing/choose-the-change-owner/), then [prepare a pull request](./contributing/prepare-a-pull-request/) after validation.
+Follow [choose the change owner](./contributing/choose-the-change-owner/), then [prepare a pull request](./contributing/prepare-a-pull-request/) after validation. Text a user reads follows [translations](./contributing/translations/).
 
 ## Work on a platform {#platforms}
 

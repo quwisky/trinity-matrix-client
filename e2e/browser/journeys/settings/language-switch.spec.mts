@@ -1,5 +1,5 @@
 import { testResourceId, test, expect, type Page } from '../../../fixtures.mts';
-import { login, homeserverSession } from '../../../support/app.mts';
+import { homeserverSession, settleSignIn } from '../../../support/app.mts';
 import { registerUser } from '../../../support/account.mts';
 import { openSettingsSection } from '../../../support/journeys/navigation.mts';
 
@@ -11,6 +11,12 @@ const session = homeserverSession();
 /** `en-XA`'s endonym, as `apps/trinity/src/environments/environment.ts` lists it. */
 const PSEUDO = '[Ƥşḗḗŭŭḓǿǿ]';
 const BRACKETED = /^\s*\[.*\]\s*$/;
+/**
+ * Visible text on the sign-in page that stays unbracketed in `en-XA`: the app name. The
+ * homeserver field holds its value, not text, and no server has been asked anything yet.
+ * The shell's notices around the page are not part of it and are converted with the shell.
+ */
+const UNTRANSLATED = ['Trinity'];
 
 async function choose(page: Page, select: string, option: string) {
   await page.getByTestId(select).getByRole('combobox').click();
@@ -52,12 +58,29 @@ test.describe('Language switch', () => {
     await expect(loginSelect).toBeVisible();
     const unchanged = await markDocument(page);
     await choose(page, 'login-language-select', PSEUDO);
-    // The sign-in form is not translated yet; the picker's own label is.
     await expect(loginSelect).toHaveAccessibleName(BRACKETED);
     await expect(loginSelect).toHaveText(PSEUDO);
+    const submit = page.locator('button.login-card__submit');
+    await expect(submit).toHaveAccessibleName(BRACKETED);
+    // Accented letters do not match, so only text left in English does.
+    await expect(
+      page
+        .getByRole('main')
+        .getByText(/[A-Za-z]{4,}/)
+        .filter({ visible: true }),
+    ).toHaveText(UNTRANSLATED);
     await unchanged();
 
-    await login(page, { ...session, user, pass });
+    // Signs in still in `en-XA`, by element ids: the shared helper finds the form by its
+    // English names, and the choice made here must survive the sign-in.
+    await page.locator('#homeserver').fill(session.hs as string);
+    await submit.click();
+    await page.locator('#username').fill(user);
+    await page.locator('#password').fill(pass);
+    await expect(submit).toHaveAccessibleName(BRACKETED);
+    await submit.click();
+    await settleSignIn(page);
+
     await openSettingsSection(page, 'appearance');
     const settingsSelect = page
       .getByTestId('language-select')
@@ -73,6 +96,7 @@ test.describe('Language switch', () => {
 
     await choose(page, 'language-select', PSEUDO);
     await expect(label).toHaveText(BRACKETED);
+    await settingsUnchanged();
     await page.reload();
     await openSettingsSection(page, 'appearance');
     await expect(page.locator('html')).toHaveAttribute('lang', 'en-XA');

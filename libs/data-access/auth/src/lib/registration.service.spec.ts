@@ -587,7 +587,10 @@ describe('RegistrationService', () => {
       userId: '@victim:other-server',
       retryable: false,
     });
-    expect(service.error()).toMatch(/identity.*did not match/i);
+    expect(service.error()).toEqual({
+      kind: 'unsafe-session',
+      reason: 'identity-mismatch',
+    });
     expect(accounts.establishAuthenticatedAccount).not.toHaveBeenCalled();
     expect(registerRequest).toHaveBeenCalledOnce();
   });
@@ -630,9 +633,11 @@ describe('RegistrationService', () => {
       userId: '@new:example.org',
       retryable: true,
     });
-    expect(service.error()).toMatch(
-      /couldn't confirm that @new:example\.org belongs to this server/,
-    );
+    expect(service.error()).toEqual({
+      kind: 'unacceptable-account',
+      reason: 'unconfirmed',
+      userId: '@new:example.org',
+    });
     expect(accounts.establishAuthenticatedAccount).not.toHaveBeenCalled();
   });
 
@@ -747,7 +752,7 @@ describe('RegistrationService', () => {
       userId: '@new:hs',
       retryable: false,
     });
-    expect(service.error()).toMatch(/nothing was stored on this device/i);
+    expect(service.error()).toEqual({ kind: 'nothing-stored' });
   });
 
   it('refuses to overwrite an account already stored under the returned MXID', async () => {
@@ -771,7 +776,7 @@ describe('RegistrationService', () => {
       userId: '@new:hs',
       retryable: false,
     });
-    expect(service.error()).toMatch(/refused to replace/i);
+    expect(service.error()).toEqual({ kind: 'replace-refused' });
     expect(registerRequest).toHaveBeenCalledOnce();
   });
 
@@ -786,7 +791,8 @@ describe('RegistrationService', () => {
     });
 
     expect(service.stage().kind).toBe('credentials');
-    expect(service.error()).toMatch(/invalid registration UIA challenge/i);
+    // The challenge is malformed, so there is no step for the person to correct.
+    expect(service.error()).toEqual({ kind: 'failed' });
   });
 
   it('ignores a registration response that arrives after cancel', async () => {
@@ -853,9 +859,7 @@ describe('RegistrationService', () => {
 
     expect(error).not.toHaveBeenCalled();
     expect(complete).toHaveBeenCalledOnce();
-    expect(service.error()).toBe(
-      'The desktop shell did not report its app identity.',
-    );
+    expect(service.error()).toEqual({ kind: 'failed' });
     expect(service.stage().kind).toBe('credentials');
     expect(service.busy()).toBe(false);
     expect(matrixClient.registerRequest).not.toHaveBeenCalled();

@@ -18,8 +18,25 @@ describe('provideI18nTesting', () => {
   });
 
   it('formats ICU plurals', () => {
-    expect(transloco.translate('probe.items', { count: 1 })).toBe('1 item');
-    expect(transloco.translate('probe.items', { count: 3 })).toBe('3 items');
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [provideI18nTesting(['common', 'auth'])],
+    });
+    const scoped = TestBed.inject(TranslocoService);
+    // A variable: the key extractor does not see this spec's `auth` scope.
+    const key = 'auth.erase.signedIn';
+    const signedIn = (userIds: string[]) =>
+      scoped.translate(key, {
+        count: userIds.length,
+        userIds: userIds.join(', '),
+      });
+
+    expect(signedIn(['@a:hs'])).toMatch(
+      /^This account is signed in on this device: @a:hs\./,
+    );
+    expect(signedIn(['@a:hs', '@b:hs'])).toMatch(
+      /^2 accounts are signed in on this device: @a:hs, @b:hs\./,
+    );
   });
 
   it('translates a key of another scope under its scope prefix', () => {

@@ -8,6 +8,7 @@ import {
 } from '@angular/core';
 import { Location } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { ActivatedRoute, Router, type ParamMap } from '@angular/router';
 import { timer } from 'rxjs';
 import { TrnButton } from '@trinity/components/controls';
@@ -24,8 +25,14 @@ import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { AuthCardComponent } from '../auth-card/auth-card.component';
 import {
   accountEstablishmentError,
+  knownSignInError,
   signInDestination,
 } from '../account-establishment-outcome';
+import { authMessageText, type AuthMessage } from '../auth-message';
+
+function rawMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
 
 /** How long a web callback that matches no live stash waits for one that does. */
 export const UNMATCHED_CALLBACK_WAIT_MS = 3_000;
@@ -45,7 +52,13 @@ export const UNMATCHED_CALLBACK_WAIT_MS = 3_000;
   selector: 'trn-sso-callback',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './sso-callback.page.html',
-  imports: [TrnButton, TrnSpinnerComponent, AuthCardComponent],
+  providers: [provideTranslocoScope('auth')],
+  imports: [
+    TranslocoDirective,
+    TrnButton,
+    TrnSpinnerComponent,
+    AuthCardComponent,
+  ],
 })
 export class SsoCallbackPage implements OnInit {
   private readonly auth = inject(AuthService);
@@ -58,7 +71,8 @@ export class SsoCallbackPage implements OnInit {
   private readonly signInRedirect = inject(SignInRedirectService);
   private readonly destroyRef = inject(DestroyRef);
 
-  readonly error = signal<string | null>(null);
+  private readonly errorMessage = signal<AuthMessage | null>(null);
+  readonly error = authMessageText(this.errorMessage);
   /** Set once a callback's state matches and the exchange begins; later ones are ignored. */
   private claimed = false;
   /** Tail of the serialized handler chain; see the comment in {@link ngOnInit}. */
@@ -81,9 +95,9 @@ export class SsoCallbackPage implements OnInit {
           // has claimed the exchange: that one owns the outcome.
           .catch(() => {
             if (!this.claimed) {
-              this.error.set(
-                'This sign-in could not be completed. Please sign in again.',
-              );
+              this.errorMessage.set({
+                key: 'auth.ssoCallback.error.notCompleted',
+              });
             }
           });
       });
@@ -126,14 +140,14 @@ export class SsoCallbackPage implements OnInit {
     }
     this.claimed = true;
     // A genuine callback is in charge: drop any message an earlier straggler left.
-    this.error.set(null);
+    this.errorMessage.set(null);
     // Best effort: the state is verified and claimed, so a failed clear must not strand it.
     await this.ssoState.clear().catch(() => undefined);
 
     if (!loginToken || !stash.baseUrl) {
-      this.error.set(
-        'Missing SSO login token or homeserver. Please sign in again.',
-      );
+      this.errorMessage.set({
+        key: 'auth.ssoCallback.error.missingSsoToken',
+      });
       return;
     }
     this.auth
@@ -147,8 +161,7 @@ export class SsoCallbackPage implements OnInit {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (outcome) => this.finish(outcome),
-        error: (err) =>
-          this.error.set(err instanceof Error ? err.message : String(err)),
+        error: (err) => this.errorMessage.set(this.messageOf(err)),
       });
   }
 
@@ -168,13 +181,19 @@ export class SsoCallbackPage implements OnInit {
     }
     this.claimed = true;
     // A genuine callback is in charge: drop any message an earlier straggler left.
-    this.error.set(null);
+    this.errorMessage.set(null);
     // Best effort: the state is verified and claimed, so a failed clear must not strand it.
     await this.oidcState.clear().catch(() => undefined);
 
     if (authError) {
-      this.error.set(
-        params.get('error_description') || `Sign-in failed (${authError}).`,
+      const description = params.get('error_description');
+      this.errorMessage.set(
+        description
+          ? { text: description }
+          : {
+              key: 'auth.ssoCallback.error.providerFailed',
+              params: { error: authError },
+            },
       );
       return;
     }
@@ -191,7 +210,7 @@ export class SsoCallbackPage implements OnInit {
       !stash.authorizationEndpoint ||
       !stash.tokenEndpoint
     ) {
-      this.error.set('Missing sign-in details. Please sign in again.');
+      this.errorMessage.set({ key: 'auth.ssoCallback.error.missingDetails' });
       return;
     }
 
@@ -220,13 +239,13 @@ export class SsoCallbackPage implements OnInit {
         error: (err) => {
           // A provider that pruned our dynamic registration fails with invalid_client
           // forever; forget the cached client id so the next attempt re-registers.
-          if (/invalid_client/i.test(this.messageOf(err))) {
+          if (/invalid_client/i.test(rawMessage(err))) {
             this.auth
               .forgetOidcClientId(context.baseUrl, context.issuer)
               .pipe(takeUntilDestroyed(this.destroyRef))
               .subscribe({ error: () => undefined });
           }
-          this.error.set(this.messageOf(err));
+          this.errorMessage.set(this.messageOf(err));
         },
       });
   }
@@ -238,9 +257,7 @@ export class SsoCallbackPage implements OnInit {
    */
   private reportUnverified(pendingState: string | null): void {
     const report = () =>
-      this.error.set(
-        'This sign-in could not be verified. Please sign in again.',
-      );
+      this.errorMessage.set({ key: 'auth.ssoCallback.error.notVerified' });
     if (!pendingState) {
       report();
       return;
@@ -261,7 +278,7 @@ export class SsoCallbackPage implements OnInit {
       });
       return;
     }
-    this.error.set(error);
+    this.errorMessage.set(error);
     // The checks kept the device, but its store proved unusable: the same device fails again.
     if (
       outcome.kind === 'failed' &&
@@ -271,8 +288,9 @@ export class SsoCallbackPage implements OnInit {
     }
   }
 
-  private messageOf(err: unknown): string {
-    return err instanceof Error ? err.message : String(err);
+  /** Errors the auth library does not name keep their own words: the provider's, mostly. */
+  private messageOf(err: unknown): AuthMessage {
+    return knownSignInError(err) ?? { text: rawMessage(err) };
   }
 
   back(): void {

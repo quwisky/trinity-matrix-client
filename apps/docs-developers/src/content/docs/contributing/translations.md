@@ -1,0 +1,54 @@
+---
+title: Translations
+description: Move a feature's text into translation files, write messages translators can work with, and check the result.
+audience: developer
+contentChannel: develop
+canonicalTopic: contributing-translations
+pageType: how-to
+platforms: [web, desktop, android, ios]
+---
+
+Trinity shows text through [Transloco](https://jsverse.gitbook.io/transloco). English is the source language. Features are converted one at a time; the sign-in, registration and password reset screens (`libs/feature/auth`) are the worked example for the steps below.
+
+## Where the files live {#files}
+
+Each scope has a folder under `apps/trinity/src/assets/i18n/<scope>/` with one `<language>.json` per language. `common` holds text used across the app. Every other folder is a feature scope, such as `settings` or `auth`, loaded when that feature first renders. Add a new scope to `I18N_SCOPES` in `@trinity/runtime/i18n` as well.
+
+Write English in `en.json` only. Translations into other languages come from the community; `en-XA` is generated and never committed.
+
+## Convert a feature {#convert}
+
+1. Provide the scope on each page that owns it, with `provideTranslocoScope('<scope>')` in the component's `providers`. Child components inherit it.
+2. Put one `*transloco="let t; prefix: '<scope>.<area>'"` on the template's root element and replace every literal with `t('key')`. Move the English text into `en.json` unchanged.
+3. Translate attributes the same way: `[attr.aria-label]="t('close')"`, `[title]`, `[placeholder]` and `[alt]`.
+4. Write a sentence that contains a value as one message with named parameters: `t('accountDeleted', { accountId })`. Never build a sentence from translated pieces in code or in the template. Use ICU `plural` for counts.
+5. Keep keys, not English, in TypeScript copy tables (`labelKey`, `messageKey`, a `{ key, params }` message). The component translates when it renders, so the text follows a language change. `libs/feature/auth/src/lib/auth-message.ts` shows one way to do that for error messages.
+6. Data-access and util libraries return keys or typed outcomes, such as `{ kind: 'replace-refused' }`, never English. The feature maps each outcome to its message. Text the homeserver sends, such as its error message or a policy name, is shown as it is.
+7. Add `provideI18nTesting(['common', '<scope>'])` to the component's specs. It loads the real English files and fails on a missing key, so assertions on English text stay as they are.
+8. Run the app in the pseudo-language (see [below](#pseudo-language)). Any text that is not in brackets was not converted.
+
+## Write messages for translators {#messages}
+
+Messages use ICU MessageFormat:
+
+- A parameter is `{name}`, not `{{ name }}`.
+- A count uses `plural`: `{count, plural, one {# account} other {# accounts}}`. Languages have different plural forms, so put the whole phrase inside each branch.
+- A single `'` is an apostrophe and stays as it is. `''` also produces `'`.
+- HTML tags are plain text. Do not put markup in a message; if part of a sentence needs styling, rewrite the sentence so it doesn't.
+- Use a separate message for each variant of a sentence rather than a message that adds a clause to another one.
+
+## Check your work {#check}
+
+```bash
+pnpm i18n:check
+```
+
+It fails when a key used in code or a template is missing from English, when a quoted `'<scope>.…'` key in TypeScript is missing from its `en.json`, or when a community translation uses a key or parameter English does not have or is not valid ICU. Keys it lists as extra are only a warning; a key used only through a variable shows up there.
+
+The key finder knows a scope only from `provideTranslocoScope(...)` in the same code, and it reads literal keys in specs as used keys. When a spec needs a key that no English file defines, hold it in a variable.
+
+## Use the pseudo-language {#pseudo-language}
+
+A development build (`pnpm start`) generates `en-XA` from English: every letter is accented, words are longer and each message is in brackets. Choose **[Ƥşḗḗŭŭḓǿǿ]** in the language picker on the sign-in screen or in Settings › Appearance. Text still in plain English was not converted, and text cut off or overflowing shows where a longer translation will not fit.
+
+`e2e/browser/journeys/settings/language-switch.spec.mts` checks the sign-in page this way.

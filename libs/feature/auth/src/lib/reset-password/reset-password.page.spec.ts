@@ -7,6 +7,7 @@ import {
   type ResetLinkResult,
   type ResetResult,
 } from '@trinity/data-access/auth';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { TIMERS, fireEvent, render, screen } from '@trinity/testing';
 import { Subject, of, throwError, type Observable } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
@@ -42,6 +43,7 @@ async function renderPage(options: Options = {}) {
   };
   const { fixture } = await render(ResetPasswordPage, {
     providers: [
+      provideI18nTesting(['common', 'auth']),
       { provide: PasswordResetWorkflow, useValue: workflow },
       {
         provide: AUTHENTICATION_HOMESERVER_DISCOVERY,
