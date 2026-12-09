@@ -217,6 +217,8 @@ describe('plan', () => {
       ['stylelint', ['libs/y/b.scss']],
       ['rustfmt', ['native/crypto/src/e.rs']],
     ]);
+    // Without it the hook looks in node_modules/.bin, finds nothing and skips rustfmt.
+    expect(plan(files).at(-1).command).toBe('rustfmt');
   });
 });
 

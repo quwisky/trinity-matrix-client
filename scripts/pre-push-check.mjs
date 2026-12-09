@@ -102,6 +102,8 @@ export function plan(files) {
     {
       tool: 'rustfmt',
       // From the Rust toolchain on PATH, not node_modules.
+      // shortcut: rustfmt also checks the modules a file declares, so an uncommitted sibling can
+      // fail the push; check stdin per file if that bites.
       command: 'rustfmt',
       files: files.filter((file) => /^native\/crypto\/.+\.rs$/.test(file)),
       args: ['--check'],
