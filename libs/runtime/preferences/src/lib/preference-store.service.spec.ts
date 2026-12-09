@@ -35,8 +35,8 @@ function booleanPreference(
     export: 'portable',
     editor: {
       kind: 'toggle',
-      label: 'Test flag',
-      description: 'A test preference.',
+      labelKey: 'test.flag.label',
+      descriptionKey: 'test.flag.description',
       testId: 'test-flag',
     },
     persistence: {

@@ -45,12 +45,24 @@ describe('RAIL_UNREAD_CHATS_PREFERENCE', () => {
       defaultValue: 'up-to-5',
       editor: {
         kind: 'select',
-        label: 'Unread chats in the space rail',
+        labelKey: 'settings.preference.room-library.rail-unread-chats.label',
         testId: 'space-rail-unread-chats',
         options: [
-          { value: 'up-to-5', label: 'Up to 5' },
-          { value: 'all', label: 'All' },
-          { value: 'off', label: 'Off' },
+          {
+            value: 'up-to-5',
+            labelKey:
+              'settings.preference.room-library.rail-unread-chats.option.up-to-5',
+          },
+          {
+            value: 'all',
+            labelKey:
+              'settings.preference.room-library.rail-unread-chats.option.all',
+          },
+          {
+            value: 'off',
+            labelKey:
+              'settings.preference.room-library.rail-unread-chats.option.off',
+          },
         ],
       },
       persistence: { key: 'trinity.rail.unread-chats' },

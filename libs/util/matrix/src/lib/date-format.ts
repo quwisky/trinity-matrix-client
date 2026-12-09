@@ -10,9 +10,9 @@
 
 /** How the clock is rendered. `system` lets the locale decide 12- vs 24-hour. */
 export const TRINITY_TIME_FORMATS = [
-  { id: 'system', label: 'Match system' },
-  { id: 'h12', label: '12-hour' },
-  { id: 'h24', label: '24-hour' },
+  { id: 'system', labelKey: 'settings.format.time.option.system' },
+  { id: 'h12', labelKey: 'settings.format.time.option.h12' },
+  { id: 'h24', labelKey: 'settings.format.time.option.h24' },
 ] as const;
 
 export type TimeFormat = (typeof TRINITY_TIME_FORMATS)[number]['id'];
@@ -21,10 +21,10 @@ export const DEFAULT_TIME_FORMAT: TimeFormat = 'system';
 
 /** How a numeric date is ordered. `system` lets the locale decide order and separator. */
 export const TRINITY_DATE_FORMATS = [
-  { id: 'system', label: 'Match system' },
-  { id: 'dmy', label: 'Day first' },
-  { id: 'mdy', label: 'Month first' },
-  { id: 'iso', label: 'ISO' },
+  { id: 'system', labelKey: 'settings.format.date.option.system' },
+  { id: 'dmy', labelKey: 'settings.format.date.option.dmy' },
+  { id: 'mdy', labelKey: 'settings.format.date.option.mdy' },
+  { id: 'iso', labelKey: 'settings.format.date.option.iso' },
 ] as const;
 
 export type DateFormat = (typeof TRINITY_DATE_FORMATS)[number]['id'];

@@ -3,8 +3,8 @@
     @switch (entry.editor.kind) {
       @case ('toggle') {
         <trn-settings-row
-          [label]="entry.editor.label"
-          [description]="entry.editor.description"
+          [label]="entry.editor.labelKey | transloco"
+          [description]="entry.editor.descriptionKey | transloco"
           [for]="entry.editor.testId + '-switch'"
           [attr.data-testid]="entry.editor.testId"
         >
@@ -16,9 +16,9 @@
             (checkedChange)="update(entry, $event)"
           />
         </trn-settings-row>
-        @if (entry.editor.warning) {
+        @if (entry.editor.warningKey; as warningKey) {
           <p class="m-0 py-3 text-sm text-muted-foreground">
-            ⚠ {{ entry.editor.warning }}
+            ⚠ {{ warningKey | transloco }}
           </p>
         }
         @if (failure(entry.id); as message) {
@@ -33,9 +33,9 @@
       }
       @case ('select') {
         <trn-settings-row
-          [label]="entry.editor.label"
+          [label]="entry.editor.labelKey | transloco"
           [labelId]="entry.editor.testId + '-heading'"
-          [description]="entry.editor.description"
+          [description]="entry.editor.descriptionKey | transloco"
           [attr.data-testid]="entry.editor.testId"
         >
           <trn-field-lock class="w-48 max-sm:w-full">
@@ -43,7 +43,10 @@
               #control
               [attr.data-testid]="entry.editor.testId + '-select'"
               [aria-labelledby]="entry.editor.testId + '-heading'"
-              [placeholder]="'Select ' + entry.editor.label.toLowerCase()"
+              [placeholder]="
+                'settings.preference.select.placeholder'
+                  | transloco: { label: entry.editor.labelKey | transloco }
+              "
               [options]="selectOptions().get(entry.id) ?? []"
               [value]="selected(entry)"
               [disabled]="busy(entry.id)"

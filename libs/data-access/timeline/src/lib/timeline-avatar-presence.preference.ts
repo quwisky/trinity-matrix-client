@@ -21,9 +21,10 @@ export const TIMELINE_AVATAR_PRESENCE_PREFERENCE = definePreference({
   export: 'portable',
   editor: {
     kind: 'toggle',
-    label: 'Show presence on message avatars',
-    description:
-      'Show whether the sender is online or away on their avatar in the timeline.',
+    labelKey:
+      'settings.preference.conversations.timeline.avatar-presence.label',
+    descriptionKey:
+      'settings.preference.conversations.timeline.avatar-presence.description',
     testId: 'timeline-avatar-presence',
   },
   persistence: {

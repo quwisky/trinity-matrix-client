@@ -64,14 +64,10 @@ function authoredStatements(body: string): readonly string[] {
 describe('Theme Foundation catalog', () => {
   it('offers Graphite as the default and Amethyst', () => {
     expect(
-      THEME_CATALOG.themes.map(({ id, label, dataTheme }) => ({
-        id,
-        label,
-        dataTheme,
-      })),
+      THEME_CATALOG.themes.map(({ id, dataTheme }) => ({ id, dataTheme })),
     ).toEqual([
-      { id: 'trinity', label: 'Graphite', dataTheme: null },
-      { id: 'amethyst', label: 'Amethyst', dataTheme: 'amethyst' },
+      { id: 'trinity', dataTheme: null },
+      { id: 'amethyst', dataTheme: 'amethyst' },
     ]);
     expect(THEME_CATALOG.defaults.theme).toBe('trinity');
   });
@@ -116,7 +112,8 @@ describe('Theme Foundation catalog', () => {
   it('derives previews for a sparse synthetic Theme from metadata alone', () => {
     const syntheticTheme = Object.freeze({
       id: 'contract-proof',
-      label: 'Contract proof',
+      labelKey:
+        'settings.preference.design-system.appearance.theme.option.contract-proof',
       dataTheme: 'contract-proof',
     });
 

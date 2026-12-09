@@ -25,7 +25,7 @@
     [results]="results()"
     (resultSelected)="openResult($event)"
   />
-  @if (selectedSection(); as section) {
+  @if (scopeLoaded() && selectedSection(); as section) {
     <ng-container
       [ngComponentOutlet]="section.component"
       [ngComponentOutletInputs]="sectionInputs()"

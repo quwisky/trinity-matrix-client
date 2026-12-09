@@ -5,6 +5,7 @@ import {
   inject,
   input,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoPipe } from '@jsverse/transloco';
 import {
   TrnSelectComponent,
   type TrnSelectOption,
@@ -16,6 +17,7 @@ import {
   type AppearanceAxisKey,
 } from '../appearance-settings.controller';
 import { SaveFailureComponent } from '../save-failure/save-failure.component';
+import { settingsTranslator } from '../../shared/settings-translator';
 
 export interface AppearancePreferenceField {
   readonly axis: Exclude<AppearanceAxisKey, 'trueBlack'>;
@@ -30,7 +32,9 @@ export interface AppearancePreferenceField {
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './appearance-preference-field.component.html',
   host: { class: 'block' },
+  providers: [provideTranslocoScope('settings')],
   imports: [
+    TranslocoPipe,
     TrnFieldLockComponent,
     SaveFailureComponent,
     TrnSelectComponent,
@@ -39,6 +43,7 @@ export interface AppearancePreferenceField {
 })
 export class AppearancePreferenceFieldComponent {
   private readonly controller = inject(AppearanceSettingsController);
+  private readonly translate = settingsTranslator();
 
   protected readonly model = computed(
     () => this.controller.axes[this.field().axis],
@@ -47,11 +52,14 @@ export class AppearancePreferenceFieldComponent {
     () => this.controller.status[this.field().axis],
   );
   protected readonly options = computed<readonly TrnSelectOption<string>[]>(
-    () =>
-      this.model().editor.options.map((option) => ({
-        ...option,
-        testId: `${this.field().optionTestIdPrefix}-${option.value}`,
-      })),
+    () => {
+      const translate = this.translate();
+      return this.model().editor.options.map(({ value, labelKey }) => ({
+        value,
+        label: translate(labelKey),
+        testId: `${this.field().optionTestIdPrefix}-${value}`,
+      }));
+    },
   );
   protected readonly hydrationBusy = this.controller.hydrationBusy;
 

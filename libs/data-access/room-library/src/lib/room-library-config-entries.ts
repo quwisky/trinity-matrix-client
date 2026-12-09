@@ -33,7 +33,7 @@ export function provideRoomLibraryConfigEntries(): EnvironmentProviders {
       {
         path: 'spaceRail.unreadChats',
         key: descriptor.persistence.key,
-        description: editor.description,
+        description: 'Chats with new messages, newest first, under Rooms.',
         read: () => rail.mode(),
         reset: () => rail.set(descriptor.defaultValue),
         ...choice,

@@ -19,9 +19,10 @@ export const SEND_READ_RECEIPTS_PREFERENCE = definePreference({
   export: 'portable',
   editor: {
     kind: 'toggle',
-    label: 'Send read receipts',
-    description:
-      "Let others see when you've read their messages. When off, your unread badges still clear, but your reading stays private to you on this device.",
+    labelKey:
+      'settings.preference.conversations.privacy.send-read-receipts.label',
+    descriptionKey:
+      'settings.preference.conversations.privacy.send-read-receipts.description',
     testId: 'privacy-send-read-receipts',
   },
   persistence: {
@@ -43,9 +44,9 @@ export const LINK_PREVIEWS_PREFERENCE = definePreference({
   export: 'portable',
   editor: {
     kind: 'toggle',
-    label: 'Show link previews',
-    description:
-      "Show a preview for links in messages. Previews are fetched through your homeserver — in an unencrypted room, that's a link it can already see.",
+    labelKey: 'settings.preference.conversations.privacy.link-previews.label',
+    descriptionKey:
+      'settings.preference.conversations.privacy.link-previews.description',
     testId: 'privacy-link-previews',
   },
   persistence: {
@@ -67,9 +68,10 @@ export const ENCRYPTED_LINK_PREVIEWS_PREFERENCE = definePreference({
   export: 'portable',
   editor: {
     kind: 'toggle',
-    label: 'Show link previews in encrypted rooms',
-    description:
-      "⚠ Off by default. Turning this on sends links from your encrypted messages to your homeserver to fetch a preview — disclosing a link it otherwise couldn't see.",
+    labelKey:
+      'settings.preference.conversations.privacy.link-previews-encrypted.label',
+    descriptionKey:
+      'settings.preference.conversations.privacy.link-previews-encrypted.description',
     testId: 'privacy-link-previews-encrypted',
     nested: true,
     visibleWhen: {
@@ -101,9 +103,10 @@ export const SAVE_CAPTURES_TO_GALLERY_PREFERENCE = definePreference({
   export: 'portable',
   editor: {
     kind: 'toggle',
-    label: "Save photos and videos I take to this device's gallery",
-    description:
-      'Off by default. When on, a photo or video you take in Trinity is also kept in your photo library, outside Trinity.',
+    labelKey:
+      'settings.preference.conversations.privacy.save-captures-to-gallery.label',
+    descriptionKey:
+      'settings.preference.conversations.privacy.save-captures-to-gallery.description',
     testId: 'privacy-save-captures-to-gallery',
   },
   persistence: {
@@ -130,9 +133,10 @@ export const KEEP_PHOTO_METADATA_PREFERENCE = definePreference({
   export: 'portable',
   editor: {
     kind: 'toggle',
-    label: 'Keep photo and video metadata',
-    description:
-      "⚠ Off by default. When on, photos and videos you send in messages go out unchanged: anyone in the room can see where and on what device they were taken, and HDR and Motion Photo data is kept. Profile and room photos are always sent without it, because they're public and stay up.",
+    labelKey:
+      'settings.preference.conversations.privacy.keep-photo-metadata.label',
+    descriptionKey:
+      'settings.preference.conversations.privacy.keep-photo-metadata.description',
     testId: 'privacy-keep-photo-metadata',
   },
   persistence: {

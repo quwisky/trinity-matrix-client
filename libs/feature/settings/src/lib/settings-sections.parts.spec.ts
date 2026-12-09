@@ -62,6 +62,7 @@ import {
 } from '@trinity/platform-native';
 import { PREFERENCE_STORAGE_ADAPTER } from '@trinity/runtime/preferences';
 import { HostFileExportService } from '@trinity/runtime/host';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { desktopBridgeFixture, render } from '@trinity/testing';
 import { MockComponent, MockProvider } from 'ng-mocks';
 import { NEVER, of } from 'rxjs';
@@ -380,6 +381,7 @@ describe('SETTINGS_SECTIONS parts', () => {
       const { fixture } = await render(section.component, {
         imports: [...(setup.imports ?? [])],
         providers: [
+          provideI18nTesting(['common', 'settings']),
           provideTrnIcons(),
           { provide: TrnSettingsParts, useValue: parts },
           ...setup.providers,

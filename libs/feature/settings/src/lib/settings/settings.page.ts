@@ -40,6 +40,7 @@ import {
   type SettingsSearchResult,
 } from '../settings-sections';
 import { SettingsDirectorySearchComponent } from '../shared/settings-directory-search/settings-directory-search.component';
+import { settingsScopeLoaded } from '../shared/settings-translator';
 
 /**
  * Settings shell: a section submenu beside a routed detail outlet. Wide (≥768px) shows both
@@ -80,6 +81,7 @@ export class SettingsPage {
   private lastFocusedSection: string | null = null;
   /** The step up to the list, taken once the section has slid off. */
   private afterSlide: (() => void) | null = null;
+  protected readonly scopeLoaded = settingsScopeLoaded();
 
   readonly query = signal('');
   readonly results = computed(() =>

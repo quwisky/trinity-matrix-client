@@ -1,4 +1,6 @@
 import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { TranslocoService } from '@jsverse/transloco';
 import {
   AppearanceEffects,
   provideAppearancePreferences,
@@ -11,6 +13,7 @@ import {
   PREFERENCE_STORAGE_ADAPTER,
   type PreferenceStorageAdapter,
 } from '@trinity/runtime/preferences';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { render } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
 import { NEVER, of } from 'rxjs';
@@ -47,17 +50,19 @@ describe('CodeAppearanceBlockComponent', () => {
     ).axes;
 
     expect(axes.codeSize.editor.options).toEqual(
-      CODE_SIZE_OPTIONS.map(({ id, label }) => ({ value: id, label })),
+      CODE_SIZE_OPTIONS.map(({ id, labelKey }) => ({ value: id, labelKey })),
     );
     expect(axes.codeLinePresentation.editor.options).toEqual(
-      CODE_LINE_PRESENTATION_OPTIONS.map(({ id, label }) => ({
+      CODE_LINE_PRESENTATION_OPTIONS.map(({ id, labelKey }) => ({
         value: id,
-        label,
+        labelKey,
       })),
     );
-    expect(axes.codeLinePresentation.editor.options[1]?.label).toBe(
-      'Blocks over 5 lines',
-    );
+    expect(
+      TestBed.inject(TranslocoService).translate(
+        axes.codeLinePresentation.editor.options[1]!.labelKey,
+      ),
+    ).toBe('Blocks over 5 lines');
   });
 });
 
@@ -68,6 +73,7 @@ function renderBlock() {
   };
   return render(CodeAppearanceBlockComponent, {
     providers: [
+      provideI18nTesting(['common', 'settings']),
       AppearanceSettingsController,
       provideAppearancePreferences(),
       { provide: PREFERENCE_STORAGE_ADAPTER, useValue: adapter },

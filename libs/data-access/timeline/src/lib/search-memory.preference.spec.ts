@@ -12,13 +12,22 @@ describe('SEARCH_MEMORY_PREFERENCE', () => {
       persistence: { key: 'trinity.privacy.search-memory' },
       editor: {
         kind: 'select',
-        label: 'Keep searched messages in memory',
-        description:
-          'Searching older messages in an encrypted room reads and decrypts them. This sets how long that text stays in memory. It is never saved to disk.',
+        labelKey:
+          'settings.preference.conversations.privacy.search-memory.label',
+        descriptionKey:
+          'settings.preference.conversations.privacy.search-memory.description',
         testId: 'privacy-search-memory',
         options: [
-          { value: 'room-open', label: 'While the room is open' },
-          { value: 'session', label: 'Until I sign out or close Trinity' },
+          {
+            value: 'room-open',
+            labelKey:
+              'settings.preference.conversations.privacy.search-memory.option.room-open',
+          },
+          {
+            value: 'session',
+            labelKey:
+              'settings.preference.conversations.privacy.search-memory.option.session',
+          },
         ],
       },
     });
