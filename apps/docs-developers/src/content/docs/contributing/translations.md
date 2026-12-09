@@ -14,12 +14,14 @@ Trinity shows text through [Transloco](https://jsverse.gitbook.io/transloco). En
 
 Each scope has a folder under `apps/trinity/src/assets/i18n/<scope>/` with one `<language>.json` per language. `common` holds text used across the app. Every other folder is a feature scope, such as `settings` or `auth`, loaded when that feature first renders. Add a new scope to `I18N_SCOPES` in `@trinity/runtime/i18n` as well.
 
+The service worker prefetches every `en.json`, so English works offline. Other languages are fetched the first time they are used.
+
 Write English in `en.json` only. Translations into other languages come from the community; `en-XA` is generated and never committed.
 
 ## Convert a feature {#convert}
 
 1. Provide the scope on each page that owns it, with `provideTranslocoScope('<scope>')` in the component's `providers`. Child components inherit it.
-2. Put one `*transloco="let t; prefix: '<scope>.<area>'"` on the template's root element and replace every literal with `t('key')`. Move the English text into `en.json` unchanged.
+2. Put one `*transloco="let t; prefix: '<scope>.<area>'"` on the template's root element and replace every literal with `t('key')`. Move the English text into `en.json` unchanged. `*transloco` withholds the template until its scope has loaded. Autofocus and `viewChild` queries therefore resolve later, and the element stays absent if the file cannot load.
 3. Translate attributes the same way: `[attr.aria-label]="t('close')"`, `[title]`, `[placeholder]` and `[alt]`.
 4. Write a sentence that contains a value as one message with named parameters: `t('accountDeleted', { accountId })`. Never build a sentence from translated pieces in code or in the template. Use ICU `plural` for counts.
 5. Keep keys, not English, in TypeScript copy tables (`labelKey`, `messageKey`, a `{ key, params }` message). The component translates when it renders, so the text follows a language change. `libs/feature/auth/src/lib/auth-message.ts` shows one way to do that for error messages.
@@ -43,9 +45,11 @@ Messages use ICU MessageFormat:
 pnpm i18n:check
 ```
 
-It fails when a key used in code or a template is missing from English, when a quoted `'<scope>.…'` key in TypeScript is missing from its `en.json`, or when a community translation uses a key or parameter English does not have or is not valid ICU. Keys it lists as extra are only a warning; a key used only through a variable shows up there.
+It fails when a key used in code or a template is missing from English, when a quoted `'<scope>.…'` key in TypeScript is missing from its `en.json`, when an English message is not valid ICU, or when a community translation uses a key or parameter English does not have or is not valid ICU. Keys it lists as extra are only a warning; a key used only through a variable shows up there.
 
-The key finder knows a scope only from `provideTranslocoScope(...)` in the same code, and it reads literal keys in specs as used keys. When a spec needs a key that no English file defines, hold it in a variable.
+The key finder learns a scope only from `provideTranslocoScope(...)` or a `TRANSLOCO_SCOPE` provider in the same code, and it reads literal keys in specs as used keys. When a spec needs a key that no English file defines, hold it in a variable.
+
+At runtime a missing key falls back to English, then to the key itself. A development build also logs it, and `provideI18nTesting` makes it throw in tests.
 
 ## Use the pseudo-language {#pseudo-language}
 

@@ -9,8 +9,8 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { TranslocoPipe, translateSignal } from '@jsverse/transloco';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import {
   TrnSelectComponent,
   type TrnSelectOption,
@@ -28,7 +28,12 @@ export class LanguagePickerComponent {
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
   private readonly locale = inject(LocaleService);
-  private readonly systemDefault = translateSignal('language.systemDefault');
+  private readonly transloco = inject(TranslocoService);
+  // translateSignal would prefix this common key with login.page's `auth` scope.
+  private readonly systemDefault = toSignal(
+    this.transloco.selectTranslate('language.systemDefault'),
+    { initialValue: '' },
+  );
   private readonly select = viewChild.required(TrnSelectComponent);
 
   protected readonly shown = this.locale.languages.length > 1;

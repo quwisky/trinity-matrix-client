@@ -35,7 +35,7 @@ export const LANGUAGE_PREFERENCE = definePreference({
   defaultValue: SYSTEM_LANGUAGE,
   sensitivity: 'public',
   storage: 'device-preferences',
-  export: 'portable',
+  export: 'excluded',
   editor: { kind: 'none' },
   persistence: {
     key: 'trinity.language',

@@ -1,5 +1,6 @@
 import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { provideTranslocoScope } from '@jsverse/transloco';
 import { fireEvent, screen } from '@testing-library/angular';
 import { type SupportedLanguage } from '@trinity/runtime/i18n';
 import {
@@ -41,7 +42,9 @@ describe('LanguagePickerComponent', () => {
     const setChoice = vi.fn(() => outcome.pipe(take(1)));
     await render(LanguagePickerComponent, {
       providers: [
-        provideI18nTesting(['common']),
+        // login.page provides the auth scope; the picker's keys must still resolve from common.
+        provideTranslocoScope('auth'),
+        provideI18nTesting(['common', 'auth']),
         provideLocaleStub({ languages, setChoice }),
       ],
     });

@@ -358,8 +358,8 @@ export const CONFIG_KEY_LEDGER: readonly ConfigKeyRecord[] = [
     key: 'trinity.language',
     owner: 'runtime/i18n',
     reason:
-      'Not in the config document yet: the language setting has no editor, so nothing writes it. ' +
-      'Add a config entry together with the setting.',
+      'Not in the config document yet: the language control stays hidden while only one ' +
+      'language ships. Add a config entry when a second language ships.',
   },
 
   // — platform-native, retired —
