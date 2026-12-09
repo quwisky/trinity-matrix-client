@@ -126,7 +126,8 @@ async function adbRun(...args: string[]): Promise<string> {
     serial ? ['-s', serial, ...args] : args,
     {
       cwd: workspaceRoot,
-      maxBuffer: 20 * 1024 * 1024,
+      // `logcat -b all -d` after a system restart has exceeded 20 MB and lost the whole log.
+      maxBuffer: 200 * 1024 * 1024,
       signal: commandSignal(),
       timeout: isCleaningUp() ? 15_000 : undefined,
     },
@@ -579,6 +580,19 @@ async function captureDiagnostics(): Promise<void> {
     ['device-properties.txt', ['shell', 'getprop']],
     ['logcat-final.txt', ['logcat', '-b', 'all', '-d']],
     ['crash-final.txt', ['logcat', '-b', 'crash', '-d']],
+    // The thread dumps of a watchdog kill or an ANR, which logcat only announces.
+    [
+      'watchdog-final.txt',
+      ['shell', 'dumpsys', 'dropbox', '--print', 'system_server_watchdog'],
+    ],
+    [
+      'system-anr-final.txt',
+      ['shell', 'dumpsys', 'dropbox', '--print', 'system_server_anr'],
+    ],
+    [
+      'app-anr-final.txt',
+      ['shell', 'dumpsys', 'dropbox', '--print', 'data_app_anr'],
+    ],
     ['activity-final.txt', ['shell', 'dumpsys', 'activity', 'activities']],
     ['window-final.txt', ['shell', 'dumpsys', 'window', 'windows']],
     ['package-final.txt', ['shell', 'dumpsys', 'package', packageName]],
