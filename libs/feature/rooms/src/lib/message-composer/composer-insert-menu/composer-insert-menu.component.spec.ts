@@ -222,6 +222,7 @@ describe('ComposerInsertMenuComponent', () => {
     expect(trigger?.getAttribute('aria-haspopup')).toBe('dialog');
     expect(trigger?.getAttribute('aria-expanded')).toBe('false');
     trigger?.click();
+    await vi.dynamicImportSettled();
     await fixture.whenStable();
 
     expect(trigger?.getAttribute('aria-expanded')).toBe('true');
@@ -258,6 +259,7 @@ describe('ComposerInsertMenuComponent', () => {
     )!;
     trigger.focus();
     trigger.click();
+    await vi.dynamicImportSettled();
     await fixture.whenStable();
 
     const cancel = [
@@ -300,6 +302,7 @@ describe('ComposerInsertMenuComponent', () => {
         '[data-testid=composer-insert]',
       );
       trigger?.click();
+      await vi.dynamicImportSettled();
       await fixture.whenStable();
       expect(document.querySelector('trn-action-list')).not.toBeNull();
 
@@ -377,6 +380,7 @@ describe('ComposerInsertMenuComponent', () => {
       container
         .querySelector<HTMLButtonElement>('[data-testid=composer-insert]')
         ?.click();
+      await vi.dynamicImportSettled();
       await fixture.whenStable();
       const rows = sheetItems();
       expect(
@@ -395,6 +399,7 @@ describe('ComposerInsertMenuComponent', () => {
     );
 
     trigger?.click();
+    await vi.dynamicImportSettled();
     await fixture.whenStable();
     document.querySelector<HTMLButtonElement>('.cdk-overlay-backdrop')?.click();
     await fixture.whenStable();
@@ -402,6 +407,7 @@ describe('ComposerInsertMenuComponent', () => {
     expect(document.activeElement).toBe(trigger);
 
     trigger?.click();
+    await vi.dynamicImportSettled();
     await fixture.whenStable();
     sheetItems()
       .find((item) => item.dataset['testid'] === 'insert-location')
@@ -421,6 +427,7 @@ describe('ComposerInsertMenuComponent', () => {
       '[data-testid=composer-insert]',
     );
     trigger?.click();
+    await vi.dynamicImportSettled();
     await fixture.whenStable();
     sheetItems()
       .find((item) => item.dataset['testid'] === 'insert-poll')
