@@ -256,8 +256,11 @@ test.describe('Timeline loading states', () => {
     await login(page, f.me);
     await openNamedRoom(page, name);
     await expect(page.getByTestId('timeline-skeleton')).toBeVisible();
+    // History still loading does not hold a message back.
     await page.getByTestId('composer-input').fill('typing while loading');
-    await expect(page.getByTestId('composer-send')).toBeDisabled();
+    await expect(page.getByTestId('composer-send')).toBeEnabled();
+    // Still loading: Send was not merely enabled by the load finishing.
+    await expect(page.getByTestId('timeline-skeleton')).toBeVisible();
     await expect(
       page.locator('.msg__text', { hasText: bodies[2] }),
     ).toBeVisible({ timeout: 30_000 });
