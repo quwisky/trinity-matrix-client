@@ -347,11 +347,19 @@ for (const mobile of [false, true]) {
           reader.user as string,
           reader.pass as string,
         );
-        const status = await request.get(
-          `${session.hs}/_matrix/client/v3/presence/${encodeURIComponent(observer.userId)}/status`,
-          { headers: observer.headers },
-        );
-        expect((await status.json()).presence).toBe('unavailable');
+        const serverPresence = async (): Promise<unknown> =>
+          (
+            await request
+              .get(
+                `${session.hs}/_matrix/client/v3/presence/${encodeURIComponent(observer.userId)}/status`,
+                { headers: observer.headers },
+              )
+              .then((response) => response.json())
+          ).presence;
+        // Tuwunel marks a read receipt's sender online until their next sync sends the status again.
+        await expect
+          .poll(serverPresence, { timeout: 15_000 })
+          .toBe('unavailable');
         await testInfo.attach('own-presence-away', {
           body: await page.screenshot({ animations: 'disabled' }),
           contentType: 'image/png',
@@ -370,11 +378,9 @@ for (const mobile of [false, true]) {
         await expect(dot).toHaveAttribute('data-presence', 'unavailable', {
           timeout: 30_000,
         });
-        const afterReload = await request.get(
-          `${session.hs}/_matrix/client/v3/presence/${encodeURIComponent(observer.userId)}/status`,
-          { headers: observer.headers },
-        );
-        expect((await afterReload.json()).presence).toBe('unavailable');
+        await expect
+          .poll(serverPresence, { timeout: 15_000 })
+          .toBe('unavailable');
       });
     },
   );
