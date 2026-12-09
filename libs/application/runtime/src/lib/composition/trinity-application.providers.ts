@@ -1,3 +1,4 @@
+import { provideHttpClient } from '@angular/common/http';
 import {
   ErrorHandler,
   computed,
@@ -33,6 +34,7 @@ import {
   IMAGE_PACK_EDITOR,
 } from '@trinity/data-access/media';
 import type { PushConfig } from '@trinity/data-access/notifications';
+import type { SupportedLanguage } from '@trinity/runtime/i18n';
 import {
   WHATS_NEW_LAUNCHER,
   type ReleaseNote,
@@ -92,6 +94,8 @@ export interface TrinityApplicationDialogLoaders {
 export interface TrinityApplicationProviderOptions {
   readonly routes: Routes;
   readonly pushConfig: PushConfig | null;
+  /** The languages this build ships; the development build adds the `en-XA` pseudo-locale. */
+  readonly languages: readonly SupportedLanguage[];
   /** matrix-js-sdk console verbosity; applied before any client is created. */
   readonly matrixSdkLogLevel: MatrixSdkLogLevel;
   /**
@@ -126,6 +130,7 @@ export function provideTrinityApplication(
     }),
     provideZonelessChangeDetection(),
     provideHostCapabilities(),
+    provideHttpClient(),
     provideCapacitorPreferenceStorage(),
     ...applicationCapabilityProviders(options),
     appLockProviders(),

@@ -16,6 +16,11 @@ import {
   SystemLineSettingsService,
   type PreferenceInitializationOutcome,
 } from '@trinity/platform-native';
+import { LANGUAGE_PREFERENCE } from '@trinity/runtime/i18n';
+import {
+  INSTALLATION_PREFERENCE_CONTEXT,
+  PreferenceStoreService,
+} from '@trinity/runtime/preferences';
 import { Observable, defer, map } from 'rxjs';
 import type {
   PreferencePreparationEvidence,
@@ -39,6 +44,7 @@ export class TrinityPreferenceStartupSources {
   private readonly accountScope = inject(AccountScopeService);
   private readonly railUnread = inject(RailUnreadChatsPreference);
   private readonly mentionInbox = inject(MentionInboxPreferences);
+  private readonly preferences = inject(PreferenceStoreService);
 
   sources(): PreferenceStartupSources {
     const initialized = (
@@ -173,6 +179,21 @@ export class TrinityPreferenceStartupSources {
                 },
           ),
         ),
+      language: () =>
+        this.preferences
+          .hydrateDescriptors(INSTALLATION_PREFERENCE_CONTEXT, [
+            LANGUAGE_PREFERENCE,
+          ])
+          .pipe(
+            map((outcome): PreferencePreparationEvidence =>
+              outcome.kind === 'ready'
+                ? { kind: 'ready' }
+                : {
+                    kind: 'defaulted',
+                    code: 'language-preference-hydration-partial',
+                  },
+            ),
+          ),
     };
   }
 }

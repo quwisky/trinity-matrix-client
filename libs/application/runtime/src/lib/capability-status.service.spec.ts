@@ -110,6 +110,7 @@ describe('CapabilityStatusService', () => {
         'preferences:hydrate-feature-flags',
         'preferences:hydrate-gestures',
         'preferences:hydrate-gifs',
+        'preferences:hydrate-language',
         'preferences:hydrate-privacy',
         'preferences:hydrate-mention-inbox',
         'preferences:hydrate-rail-unread',

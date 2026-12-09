@@ -50,6 +50,14 @@
       }
     },
     {
+      "name": "i18n",
+      "installMode": "lazy",
+      "updateMode": "prefetch",
+      "resources": {
+        "files": ["/assets/i18n/**"]
+      }
+    },
+    {
       "name": "assets",
       "installMode": "prefetch",
       "updateMode": "prefetch",
@@ -58,6 +66,7 @@
           "/assets/**",
           "!/assets/heif/**",
           "!/assets/licences/**",
+          "!/assets/i18n/**",
           "/*.(svg|cur|jpg|jpeg|png|apng|webp|avif|gif|otf|ttf|woff|woff2|wasm)"
         ]
       }

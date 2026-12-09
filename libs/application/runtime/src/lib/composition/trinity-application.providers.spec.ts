@@ -121,6 +121,7 @@ describe('Trinity application provider composition', () => {
           buildInfo: {} as BuildInfo,
           releaseNotes: [],
           pushConfig: null,
+          languages: [{ tag: 'en', endonym: 'English' }],
         }),
       ],
     });
@@ -152,6 +153,7 @@ describe('Trinity application provider composition', () => {
         provideTrinityApplication({
           routes: [],
           pushConfig: null,
+          languages: [{ tag: 'en', endonym: 'English' }],
           matrixSdkLogLevel: 'warn',
           issueRepositoryUrl: null,
           buildInfo: {} as BuildInfo,
@@ -193,6 +195,7 @@ describe('Trinity application provider composition', () => {
             buildInfo: {} as BuildInfo,
             releaseNotes: [],
             pushConfig: null,
+            languages: [{ tag: 'en', endonym: 'English' }],
           }),
           MockProvider(AppLockService, {
             status: status.asReadonly() as never,
@@ -228,6 +231,7 @@ describe('Trinity application provider composition', () => {
         provideTrinityApplication({
           routes: [],
           pushConfig: null,
+          languages: [{ tag: 'en', endonym: 'English' }],
           matrixSdkLogLevel: 'warn',
           issueRepositoryUrl:
             'https://github.com/quwisky/trinity-matrix-client',
@@ -261,6 +265,7 @@ describe('Trinity application provider composition', () => {
         provideTrinityApplication({
           routes: [],
           pushConfig: null,
+          languages: [{ tag: 'en', endonym: 'English' }],
           matrixSdkLogLevel: 'warn',
           issueRepositoryUrl: null,
           buildInfo: {} as BuildInfo,
@@ -291,6 +296,7 @@ describe('Trinity application provider composition', () => {
         provideTrinityApplication({
           routes: [],
           pushConfig: null,
+          languages: [{ tag: 'en', endonym: 'English' }],
           matrixSdkLogLevel: 'warn',
           issueRepositoryUrl: null,
           buildInfo: {} as BuildInfo,
@@ -323,6 +329,7 @@ describe('Trinity application provider composition', () => {
         provideTrinityApplication({
           routes: [],
           pushConfig: null,
+          languages: [{ tag: 'en', endonym: 'English' }],
           matrixSdkLogLevel: 'warn',
           issueRepositoryUrl: null,
           buildInfo: {} as BuildInfo,
@@ -355,6 +362,7 @@ describe('Trinity application provider composition', () => {
         provideTrinityApplication({
           routes: [],
           pushConfig: null,
+          languages: [{ tag: 'en', endonym: 'English' }],
           matrixSdkLogLevel: 'warn',
           issueRepositoryUrl: null,
           buildInfo: {} as BuildInfo,
@@ -389,6 +397,7 @@ describe('Trinity application provider composition', () => {
     const base = {
       routes: [],
       pushConfig: null,
+      languages: [{ tag: 'en', endonym: 'English' }],
       matrixSdkLogLevel: 'warn' as const,
       issueRepositoryUrl: null,
       buildInfo: {} as BuildInfo,
@@ -426,6 +435,7 @@ describe('Trinity application provider composition', () => {
         provideTrinityApplication({
           routes: [],
           pushConfig: null,
+          languages: [{ tag: 'en', endonym: 'English' }],
           matrixSdkLogLevel: 'warn',
           issueRepositoryUrl:
             'https://github.com/quwisky/trinity-matrix-client',

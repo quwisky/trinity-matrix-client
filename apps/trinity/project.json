@@ -28,9 +28,27 @@
         "command": "node scripts/gen-release-notes.mjs"
       }
     },
+    "i18n-pseudo-locale": {
+      "//": "The build copies dist/i18n-pseudo into its assets. Only the development configuration generates the en-XA files; every other configuration empties the folder.",
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "node scripts/i18n-pseudo-locale.mjs --clear"
+      },
+      "configurations": {
+        "development": {
+          "command": "node scripts/i18n-pseudo-locale.mjs"
+        }
+      }
+    },
     "build": {
       "executor": "@angular/build:application",
-      "dependsOn": ["build-info", "release-notes", "licence-packages"],
+      "dependsOn": [
+        "build-info",
+        "release-notes",
+        "licence-packages",
+        "i18n-pseudo-locale"
+      ],
       "//": "release-notes.ts is git-ignored, so the notes that scripts/gen-release-notes.mjs bundles reach the cache hash only through these variables.",
       "inputs": [
         "production",
@@ -54,6 +72,11 @@
             "glob": "**/*",
             "input": "apps/trinity/src/assets",
             "output": "assets"
+          },
+          {
+            "glob": "**/*",
+            "input": "dist/i18n-pseudo",
+            "output": "assets/i18n"
           },
           {
             "glob": "manifest.webmanifest",
@@ -112,7 +135,7 @@
             {
               "type": "initial",
               "maximumWarning": "2mb",
-              "maximumError": "2.7mb"
+              "maximumError": "2.73mb"
             },
             {
               "type": "anyScript",
@@ -159,7 +182,12 @@
     },
     "serve": {
       "executor": "@angular/build:dev-server",
-      "dependsOn": ["build-info", "release-notes", "licence-packages"],
+      "dependsOn": [
+        "build-info",
+        "release-notes",
+        "licence-packages",
+        "i18n-pseudo-locale"
+      ],
       "configurations": {
         "production": {
           "buildTarget": "trinity:build:production"

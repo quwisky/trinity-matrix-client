@@ -168,7 +168,7 @@
         data-testid="system-status-access"
         (click)="status.show()"
       >
-        System status
+        {{ 'shell.systemStatus' | transloco }}
       </button>
     }
     <router-outlet #outlet (activate)="markRoutedPage(outlet)" />

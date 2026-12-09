@@ -42,6 +42,7 @@ function lifecyclePort(
     buildInfo: {} as BuildInfo,
     releaseNotes: [],
     pushConfig: null,
+    languages: [{ tag: 'en', endonym: 'English' }],
   }).find(
     (provider): provider is FactoryProvider =>
       'provide' in provider && provider.provide === ACCOUNT_LIFECYCLE_PORT,

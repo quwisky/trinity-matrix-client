@@ -6,6 +6,7 @@ import {
   type WritableSignal,
 } from '@angular/core';
 import { DeferBlockState, TestBed } from '@angular/core/testing';
+import { TranslocoService } from '@jsverse/transloco';
 import {
   WORKSPACE_SYSTEM_STATUS,
   WorkspaceBackService,
@@ -38,6 +39,8 @@ import {
   HostLockIntegrationService,
   NO_USER_PRESENCE,
 } from '@trinity/runtime/host';
+import { LocaleService } from '@trinity/runtime/i18n';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { render, screen, TIMERS, within } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
 import { EMPTY, NEVER, Observable, firstValueFrom, of } from 'rxjs';
@@ -147,6 +150,7 @@ describe('ApplicationRootComponent', () => {
     const lockState = signal<SessionLockState>(lock);
     const requestHandover = vi.fn();
     let lockLifetimeStarted = 0;
+    let localeServiceCreated = 0;
     const lockLifetime = new Observable<never>(() => {
       lockLifetimeStarted += 1;
     });
@@ -154,6 +158,14 @@ describe('ApplicationRootComponent', () => {
       providers: [
         provideRouter(routes),
         provideTrnIcons(),
+        provideI18nTesting(),
+        {
+          provide: LocaleService,
+          useFactory: () => {
+            localeServiceCreated += 1;
+            return {};
+          },
+        },
         {
           provide: WORKSPACE_SYSTEM_STATUS,
           useValue: {
@@ -236,6 +248,7 @@ describe('ApplicationRootComponent', () => {
       lockState,
       requestHandover,
       lockLifetimeStarted: () => lockLifetimeStarted,
+      localeServiceCreated: () => localeServiceCreated,
       router: rendered.fixture.debugElement.injector.get(Router),
       health: rendered.fixture.debugElement.injector.get(
         CapabilityHealthService,
@@ -246,6 +259,11 @@ describe('ApplicationRootComponent', () => {
   it('runs App lock’s away timer from the first render, before anyone signs in', async () => {
     const { lockLifetimeStarted } = await setup({ phase: 'stopped' });
     expect(lockLifetimeStarted()).toBe(1);
+  });
+
+  it('creates the locale service at startup so its language effect runs', async () => {
+    const { localeServiceCreated } = await setup({ phase: 'stopped' });
+    expect(localeServiceCreated()).toBe(1);
   });
 
   it('mounts App lock’s cover outside the startup screens, closed while unlocked', async () => {
@@ -369,6 +387,27 @@ describe('ApplicationRootComponent', () => {
     expect(
       getByTestId('system-status-access').closest('.app-frame'),
     ).not.toBeNull();
+  });
+
+  it('renders the System status entry from the translation catalog and follows a language change', async () => {
+    const { fixture, router, getByTestId } = await setup(READY, [
+      { path: 'login', component: RouteProbeComponent },
+    ]);
+    await router.navigateByUrl('/login');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const entry = getByTestId('system-status-access');
+    expect(entry.textContent?.trim()).toBe('System status');
+
+    const transloco = TestBed.inject(TranslocoService);
+    transloco.setAvailableLangs(['en', 'de']);
+    transloco.setTranslation({ shell: { systemStatus: 'Systemstatus' } }, 'de');
+    transloco.setActiveLang('de');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(getByTestId('system-status-access')).toBe(entry);
+    expect(entry.textContent?.trim()).toBe('Systemstatus');
   });
 
   it('keeps the healthy fallback on login and removes it across every shell URL', async () => {

@@ -13,6 +13,7 @@ export const PREFERENCE_STARTUP_PRODUCERS = [
   'account-scope',
   'rail-unread',
   'mention-inbox',
+  'language',
 ] as const;
 
 export type PreferenceStartupProducer =
@@ -55,7 +56,8 @@ export type PreferenceSafeDefaultKey =
   | 'gifs-klipy-unconfigured'
   | 'account-scope-active-only'
   | 'rail-unread-up-to-five'
-  | 'mention-inbox-record-off';
+  | 'mention-inbox-record-off'
+  | 'language-system-default';
 
 function policy(
   producer: PreferenceStartupProducer,
@@ -87,4 +89,5 @@ export const PREFERENCE_STARTUP_PRODUCER_POLICIES = {
   'account-scope': policy('account-scope', 'account-scope-active-only'),
   'rail-unread': policy('rail-unread', 'rail-unread-up-to-five'),
   'mention-inbox': policy('mention-inbox', 'mention-inbox-record-off'),
+  language: policy('language', 'language-system-default'),
 } satisfies Record<PreferenceStartupProducer, PreferenceStartupProducerPolicy>;
