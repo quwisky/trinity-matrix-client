@@ -19,7 +19,7 @@
       class="qr-sign-in__hint text-center text-muted-foreground"
       data-testid="qr-sign-in-expiry"
     >
-      The code expires at {{ current.expiresAt | date: 'shortTime' }}.
+      The code expires at {{ dateTime.time(current.expiresAt) }}.
     </p>
   }
   @case ('signing-in') {

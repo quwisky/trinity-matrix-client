@@ -22,6 +22,7 @@ import { TrnToastService } from '@trinity/components/overlay';
 import { type PresenceDetails } from '@trinity/data-access/identity';
 import { type MemberSummary } from '@trinity/data-access/room-administration';
 import { type UserSessions, type UserTrust } from '@trinity/data-access/trust';
+import { DateTimeFormatService } from '@trinity/platform-native';
 import { relativeTimeLabel } from '../../shared/relative-time';
 import { VerifyNeedsSetupComponent } from '../../shared/verify-needs-setup.component';
 import { IdentityChangeActionsComponent } from '../../identity-change/identity-change-actions.component';
@@ -55,6 +56,7 @@ let nextSessionsPanelId = 0;
 })
 export class MemberProfileTabComponent {
   private readonly toast = inject(TrnToastService);
+  private readonly dateTime = inject(DateTimeFormatService);
   private readonly now = toSignal(clock, { initialValue: Date.now() });
   private readonly sessionsToggle =
     viewChild<ElementRef<HTMLElement>>('sessionsToggle');
@@ -147,7 +149,7 @@ export class MemberProfileTabComponent {
     if (!presence) return null;
     const state =
       presence.state === 'offline' && presence.lastActiveAt !== null
-        ? `Last seen ${relativeTimeLabel(presence.lastActiveAt, this.now())}`
+        ? `Last seen ${relativeTimeLabel(presence.lastActiveAt, this.now(), this.dateTime.prefs().locales)}`
         : PRESENCE_LABEL[presence.state];
     return presence.statusMessage
       ? `${state} · ${presence.statusMessage}`

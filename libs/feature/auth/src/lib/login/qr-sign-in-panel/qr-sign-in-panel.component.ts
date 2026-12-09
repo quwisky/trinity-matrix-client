@@ -1,4 +1,3 @@
-import { DatePipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -23,7 +22,7 @@ import {
   type NewDeviceState,
   type QrSignInFailure,
 } from '@trinity/data-access/auth';
-import { QrCodeService } from '@trinity/platform-native';
+import { DateTimeFormatService, QrCodeService } from '@trinity/platform-native';
 import { TrnButton } from '@trinity/components/controls';
 import { TrnSpinnerComponent } from '@trinity/components/generic-content';
 
@@ -40,13 +39,14 @@ const FINAL_FAILURES: ReadonlySet<QrSignInFailure> = new Set([
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: 'qr-sign-in-panel.component.html',
   styleUrl: 'qr-sign-in-panel.component.scss',
-  imports: [DatePipe, TrnButton, TrnSpinnerComponent],
+  imports: [TrnButton, TrnSpinnerComponent],
   host: { '(keydown.escape)': 'onEscape($event)' },
 })
 export class QrSignInPanelComponent implements OnInit {
   private readonly qrSignIn = inject(QrSignInService);
   private readonly qrCode = inject(QrCodeService);
   private readonly destroyRef = inject(DestroyRef);
+  protected readonly dateTime = inject(DateTimeFormatService);
   private readonly injector = inject(Injector);
   private readonly stepHeading =
     viewChild<ElementRef<HTMLElement>>('stepHeading');

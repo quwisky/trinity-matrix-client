@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  inject,
   input,
   output,
 } from '@angular/core';
@@ -9,6 +10,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { map, shareReplay, timer } from 'rxjs';
 import { TrnIconComponent } from '@trinity/components/foundations';
 import { TrnBadge } from '@trinity/components/generic-content';
+import { DateTimeFormatService } from '@trinity/platform-native';
 import { type ThreadSummary } from '@trinity/data-access/timeline';
 import { relativeTimeLabel } from '../shared/relative-time';
 import { UnencryptedMarkComponent } from '../shared/unencrypted-mark/unencrypted-mark.component';
@@ -27,6 +29,7 @@ const clock = timer(60_000, 60_000).pipe(
   styleUrl: './message-thread-summary.component.scss',
 })
 export class MessageThreadSummaryComponent {
+  private readonly dateTime = inject(DateTimeFormatService);
   private readonly now = toSignal(clock, { initialValue: Date.now() });
 
   readonly summary = input.required<ThreadSummary>();
@@ -35,7 +38,9 @@ export class MessageThreadSummaryComponent {
 
   readonly relativeReplyTime = computed(() => {
     const timestamp = this.summary().latestReplyTs;
-    return timestamp ? relativeTimeLabel(timestamp, this.now()) : null;
+    return timestamp
+      ? relativeTimeLabel(timestamp, this.now(), this.dateTime.prefs().locales)
+      : null;
   });
 
   readonly label = computed(() => {

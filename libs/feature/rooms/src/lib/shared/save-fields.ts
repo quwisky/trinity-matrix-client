@@ -57,11 +57,12 @@ export interface SettingsFeedback {
 export function sentenceList(
   fields: readonly string[],
   whenEmpty: string,
+  locales: readonly string[] | undefined,
 ): string {
   if (fields.length === 0) return whenEmpty;
-  const sentence = new Intl.ListFormat('en', { type: 'conjunction' }).format(
-    fields,
-  );
+  const sentence = new Intl.ListFormat(locales as string[] | undefined, {
+    type: 'conjunction',
+  }).format(fields);
   return sentence.charAt(0).toUpperCase() + sentence.slice(1);
 }
 
@@ -69,14 +70,17 @@ export function sentenceList(
 export function unsavedRemainderMessage(
   saved: readonly string[],
   remaining: readonly string[],
+  locales: readonly string[] | undefined,
 ): string {
-  return `${sentenceList(saved, '')} saved. ${sentenceList(remaining, '')} ${remaining.length === 1 ? 'is' : 'are'} still unsaved; retry saves only what remains.`;
+  return `${sentenceList(saved, '', locales)} saved. ${sentenceList(remaining, '', locales)} ${remaining.length === 1 ? 'is' : 'are'} still unsaved; retry saves only what remains.`;
 }
 
 export interface SectionSaverOptions {
   /** Subject used when no field name is available, e.g. `'Room details'`. */
   emptyLabel: string;
   destroyRef: DestroyRef;
+  /** The reader's locale chain, read when a message is built. */
+  locales: () => readonly string[] | undefined;
   toast: TrnToastService;
   /** Which section is saving right now, if any. */
   saving: WritableSignal<'general' | 'access' | null>;
@@ -102,7 +106,7 @@ export function sectionSaver(o: SectionSaverOptions) {
     if (writes.length === 0) {
       setFeedback({
         tone: 'danger',
-        message: `${sentenceList(blocked, o.emptyLabel)} could not be saved with your current permissions. Your edits are still here.`,
+        message: `${sentenceList(blocked, o.emptyLabel, o.locales())} could not be saved with your current permissions. Your edits are still here.`,
       });
       return;
     }
@@ -117,13 +121,13 @@ export function sectionSaver(o: SectionSaverOptions) {
         if (remaining.length === 0) {
           setFeedback({
             tone: 'success',
-            message: `${sentenceList(saved, o.emptyLabel)} saved.`,
+            message: `${sentenceList(saved, o.emptyLabel, o.locales())} saved.`,
           });
           return;
         }
         const message = saved.length
-          ? unsavedRemainderMessage(saved, remaining)
-          : `${sentenceList(remaining, o.emptyLabel)} could not be saved. Your edits are still here.`;
+          ? unsavedRemainderMessage(saved, remaining, o.locales())
+          : `${sentenceList(remaining, o.emptyLabel, o.locales())} could not be saved. Your edits are still here.`;
         setFeedback({ tone: 'danger', message });
         o.toast.show(message, { duration: 5000, variant: 'danger' });
       });

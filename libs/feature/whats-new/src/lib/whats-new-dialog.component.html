@@ -9,10 +9,9 @@
   <div class="flex flex-col gap-5">
     @for (release of releases(); track release.version) {
       <section>
-        <!-- A bare date parses as local midnight, so pin it to UTC before formatting in UTC. -->
         <h3 class="m-0 text-base font-semibold">
           v{{ release.version }} ·
-          {{ release.date + 'T00:00:00Z' | date: 'mediumDate' : 'UTC' }}
+          {{ releaseDate(release.date) }}
         </h3>
         @for (section of sections; track section[0]) {
           @if (release.sections[section[0]]; as entries) {

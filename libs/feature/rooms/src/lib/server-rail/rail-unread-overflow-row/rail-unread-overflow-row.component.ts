@@ -2,9 +2,11 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  inject,
   input,
 } from '@angular/core';
 import { AvatarComponent, TrnBadge } from '@trinity/components/generic-content';
+import { DateTimeFormatService } from '@trinity/platform-native';
 import { relativeTimeLabel } from '../../shared/relative-time';
 import { type RailUnreadChat } from '../rail-unread-chats';
 
@@ -23,6 +25,7 @@ import { type RailUnreadChat } from '../rail-unread-chats';
   host: { class: 'flex w-full min-w-0 items-center gap-3 text-start' },
 })
 export class RailUnreadOverflowRowComponent {
+  private readonly dateTime = inject(DateTimeFormatService);
   private readonly renderedAt = Date.now();
 
   readonly chat = input.required<RailUnreadChat>();
@@ -34,7 +37,11 @@ export class RailUnreadOverflowRowComponent {
       chat.countLabel === null
         ? 'Marked unread'
         : chat.activityTs > 0
-          ? relativeTimeLabel(chat.activityTs, this.renderedAt)
+          ? relativeTimeLabel(
+              chat.activityTs,
+              this.renderedAt,
+              this.dateTime.prefs().locales,
+            )
           : null;
     return [chat.accountBadge?.name, when].filter(Boolean).join(' · ');
   });

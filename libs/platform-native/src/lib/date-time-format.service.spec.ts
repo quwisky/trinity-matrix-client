@@ -1,4 +1,6 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { LocaleService, systemLocales } from '@trinity/runtime/i18n';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DateTimeFormatService } from './date-time-format.service';
 
@@ -37,9 +39,19 @@ describe('DateTimeFormatService', () => {
     vi.restoreAllMocks();
   });
 
+  let formatLocales = signal<readonly string[] | undefined>(undefined);
+  let choice = signal('system');
+
   function make(): DateTimeFormatService {
+    formatLocales = signal(systemLocales());
+    choice = signal('system');
     TestBed.resetTestingModule();
-    TestBed.configureTestingModule({ providers: [DateTimeFormatService] });
+    TestBed.configureTestingModule({
+      providers: [
+        DateTimeFormatService,
+        { provide: LocaleService, useValue: { formatLocales, choice } },
+      ],
+    });
     return TestBed.inject(DateTimeFormatService);
   }
 
@@ -186,6 +198,51 @@ describe('DateTimeFormatService', () => {
     // cache key in date-format.ts distinguishes them.
     expect(svc.prefs().locales).toBeUndefined();
     expect(() => new Intl.DateTimeFormat(undefined)).not.toThrow();
+  });
+
+  describe('under a chosen language', () => {
+    it('formats numbers in the chosen language', () => {
+      const svc = make();
+      choice.set('de');
+      formatLocales.set(['de']);
+
+      expect(svc.formatNumber(1234567)).toBe('1.234.567');
+    });
+
+    it('re-formats when the language changes', () => {
+      const svc = make();
+      formatLocales.set(['de']);
+      expect(svc.formatNumber(1234567)).toBe('1.234.567');
+
+      formatLocales.set(['en-US']);
+      expect(svc.formatNumber(1234567)).toBe('1,234,567');
+    });
+
+    it('formats a UTC calendar date in the chosen language', () => {
+      const svc = make();
+      formatLocales.set(['de']);
+
+      expect(svc.formatDate(Date.UTC(2026, 6, 4), 'medium')).toBe('04.07.2026');
+    });
+
+    it('keeps the 12/24-hour setting', () => {
+      const svc = make();
+      formatLocales.set(['en-US']);
+      svc.setTimeFormat('h24');
+
+      expect(svc.time(AFTERNOON)).toBe('15:45');
+      expect(svc.time(AFTERNOON)).not.toMatch(/AM|PM/i);
+    });
+
+    it('keeps prefs identity when the chain is replaced by an equal one', () => {
+      const svc = make();
+      formatLocales.set(['de', 'en']);
+      const before = svc.prefs();
+
+      formatLocales.set(['de', 'en']);
+
+      expect(svc.prefs()).toBe(before);
+    });
   });
 
   describe('relative and calendar labels', () => {

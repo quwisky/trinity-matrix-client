@@ -24,6 +24,7 @@ import { finalize } from 'rxjs';
 import {
   BUG_REPORT_CONFIG,
   BugReportFactsService,
+  DateTimeFormatService,
   ExternalBrowserService,
   buildBugReportUrl,
 } from '@trinity/platform-native';
@@ -35,11 +36,13 @@ interface ReportModel {
   description: string;
 }
 
-const reportSchema = schema<ReportModel>((path) => {
-  maxLength(path.description, REPORT_DESCRIPTION_MAX_LENGTH, {
-    message: `Keep this under ${REPORT_DESCRIPTION_MAX_LENGTH.toLocaleString('en-US')} characters; you can add more on GitHub.`,
+const reportSchema = (dateTime: DateTimeFormatService) =>
+  schema<ReportModel>((path) => {
+    maxLength(path.description, REPORT_DESCRIPTION_MAX_LENGTH, {
+      message: () =>
+        `Keep this under ${dateTime.formatNumber(REPORT_DESCRIPTION_MAX_LENGTH)} characters; you can add more on GitHub.`,
+    });
   });
-});
 
 /**
  * Report a bug: describe the problem and open a GitHub issue pre-filled with it and the app,
@@ -64,11 +67,12 @@ export class ReportBugDialogComponent {
   private readonly config = inject(BUG_REPORT_CONFIG);
   private readonly dialogRef = inject<TrnDialogRef<void>>(TrnDialogRef);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly dateTime = inject(DateTimeFormatService);
   private readonly model = signal<ReportModel>({ description: '' });
   /** Undefined until the homeservers answer or the probe budget runs out. */
   private readonly facts = toSignal(inject(BugReportFactsService).facts());
 
-  readonly reportForm = form(this.model, reportSchema);
+  readonly reportForm = form(this.model, reportSchema(this.dateTime));
   readonly canOpenGitHub = computed(
     () => this.facts() !== undefined && !this.reportForm().invalid(),
   );
