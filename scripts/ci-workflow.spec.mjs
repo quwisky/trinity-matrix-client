@@ -1029,6 +1029,8 @@ describe('native crypto job', () => {
       'node scripts/third-party-licenses.mjs --check',
       'cargo fmt --check',
       'cargo clippy --locked --all-targets --all-features -- -D warnings',
+      'cargo install cargo-machete --locked --version "$CARGO_MACHETE_VERSION"',
+      'cargo machete',
       'cargo test --locked --all-features',
       // The profile the Android libraries ship with, which nothing else runs.
       'cargo test --locked --release --all-features',

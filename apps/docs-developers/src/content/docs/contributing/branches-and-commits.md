@@ -35,7 +35,7 @@ git commit -m "docs(developers): clarify Matrix test ownership"
 
 Use a body when the motivation or behavior change is not self-evident. Mark breaking changes with `!` and a `BREAKING CHANGE:` footer. Do not add tool attribution or generated-by footers.
 
-The `pre-commit` hook formats and lints the staged files, but Git skips it for commits made by `git rebase --continue`, cherry-picks and `--no-verify`. A `pre-push` hook (`scripts/pre-push-check.mjs`) therefore runs Prettier, ESLint and Stylelint in check mode on the committed files your push adds to the checked-out branch, so commit or stash your edits first. When a check fails it prints the `lint-staged` command that fixes the files; skip the check with `git push --no-verify` and let CI judge.
+The `pre-commit` hook formats and lints the staged files, but Git skips it for commits made by `git rebase --continue`, cherry-picks and `--no-verify`. A `pre-push` hook (`scripts/pre-push-check.mjs`) therefore runs Prettier, ESLint, Stylelint and rustfmt in check mode on the committed files your push adds to the checked-out branch, so commit or stash your edits first. When a check fails it prints the `lint-staged` command that fixes the files; skip the check with `git push --no-verify` and let CI judge.
 
 ## Release lines {#release-lines}
 

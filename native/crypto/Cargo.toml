@@ -21,6 +21,14 @@ crate-type = ["cdylib", "rlib"]
 # The JNI entry point for the Android plugin.
 jni = ["dep:jni", "dep:simd_cesu8"]
 
+# `warn` here is an error in CI, which runs clippy with `-D warnings`. clippy.toml lets the tests
+# unwrap.
+[lints.clippy]
+dbg_macro = "warn"
+todo = "warn"
+undocumented_unsafe_blocks = "warn"
+unwrap_used = "warn"
+
 # The Android libraries (build-android.sh builds `--release`; the CLI and the tests build in the
 # dev profile). Size first: fat LTO, one codegen unit and opt-level "s" take the arm64 library
 # from about 19 MB to about 12 MB. The crates that do the cryptography and the JSON stay at
