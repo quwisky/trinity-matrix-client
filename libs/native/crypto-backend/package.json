@@ -13,6 +13,6 @@
     }
   },
   "dependencies": {
-    "@matrix-org/matrix-sdk-crypto-wasm-real": "npm:@matrix-org/matrix-sdk-crypto-wasm@18.9.0"
+    "@matrix-org/matrix-sdk-crypto-wasm-real": "npm:@matrix-org/matrix-sdk-crypto-wasm@18.9.2"
   }
 }

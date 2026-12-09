@@ -1265,7 +1265,7 @@ Dependency Dashboard approvals only when the maintainer asks.
 
 ### The matrix-js-sdk patch
 
-`patches/matrix-js-sdk@45.0.0.patch` is named for one SDK version, so a `matrix-js-sdk`
+`patches/matrix-js-sdk@45.2.0.patch` is named for one SDK version, so a `matrix-js-sdk`
 update must carry it forward: `pnpm patch matrix-js-sdk@<new>`, re-apply each change by hand
 where a hunk no longer fits, then `pnpm patch-commit`, which registers the new patch file.
 Its token-refresh changes are described in the [push notification reference](push-notifications.md).
