@@ -11,6 +11,7 @@ import {
   isDoubleTap,
   isTap,
   shouldDismiss,
+  swipeStep,
   wheelScale,
   zoomAbout,
 } from './lightbox-gestures';
@@ -77,6 +78,13 @@ describe('lightbox gestures', () => {
     expect(shouldDismiss(60, 80, 800)).toBe(true);
     expect(shouldDismiss(60, 600, 800)).toBe(false);
     expect(shouldDismiss(20, 10, 800)).toBe(false);
+  });
+
+  it('reads a sideways swipe, not a short or a slanted one', () => {
+    expect(swipeStep(-120, 10)).toBe(-1);
+    expect(swipeStep(120, -10)).toBe(1);
+    expect(swipeStep(30, 0)).toBe(0);
+    expect(swipeStep(120, 90)).toBe(0);
   });
 
   it('dims the backdrop as the image is dragged, never fully', () => {

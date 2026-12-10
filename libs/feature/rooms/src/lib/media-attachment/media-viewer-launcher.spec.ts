@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { TrnSurfaceService } from '@trinity/components/overlay';
 import {
@@ -6,8 +7,15 @@ import {
 } from '@trinity/data-access/media';
 import { EMPTY, Subject, firstValueFrom, of, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { LightboxComponent } from './lightbox/lightbox.component';
-import { MediaViewerLauncher } from './media-viewer-launcher';
+import {
+  LightboxComponent,
+  type LightboxSequence,
+} from './lightbox/lightbox.component';
+import {
+  MediaViewerLauncher,
+  type MediaViewerSequenceItem,
+} from './media-viewer-launcher';
+import { type AttachmentsState } from '@trinity/data-access/timeline';
 
 const image = {
   id: 'presented-media-image',
@@ -20,6 +28,7 @@ describe('MediaViewerLauncher', () => {
   let closed: Subject<void>;
   const pipeline = {
     resolveMedia: vi.fn(),
+    sameMedia: vi.fn(() => false),
     pin: vi.fn(),
     unpin: vi.fn(),
     drop: vi.fn(),
@@ -186,5 +195,195 @@ describe('MediaViewerLauncher', () => {
     expect(pipeline.drop).toHaveBeenCalledExactlyOnceWith(image, 'full', null);
     launcher.ngOnDestroy();
     expect(pipeline.drop).toHaveBeenCalledTimes(1);
+  });
+
+  describe('through a list', () => {
+    const photo = (name: string): MediaViewerSequenceItem => ({
+      eventId: `$${name}`,
+      media: { ...image, id: name, filename: `${name}.png` },
+    });
+    const [a, b, c, d] = ['a', 'b', 'c', 'd'].map(photo);
+
+    /** Open `from` out of a list, newest first, and hand back what the viewer was given. */
+    async function openFrom(
+      from: MediaViewerSequenceItem,
+      list: MediaViewerSequenceItem[],
+      initial: AttachmentsState = 'done',
+    ) {
+      const items = signal<readonly MediaViewerSequenceItem[]>(list);
+      const state = signal(initial);
+      const loadMore = vi.fn(() => state.set('loading'));
+      pipeline.resolveMedia.mockImplementation(
+        (media: PresentedMediaReference) => of(`blob:${media.id}`),
+      );
+      await firstValueFrom(
+        TestBed.inject(MediaViewerLauncher).open(from.media, {
+          items,
+          state,
+          loadMore,
+        }),
+      );
+      const viewer = dialogs.open.mock.calls[0][1].inputs
+        .sequence as LightboxSequence;
+      return { viewer, items, state, loadMore };
+    }
+
+    it('steps to the older and the newer image, pinning the one shown and dropping the one left', async () => {
+      const { viewer } = await openFrom(b, [a, b, c]);
+      expect(viewer.shown()).toEqual({ src: 'blob:b', media: b.media });
+
+      viewer.step('next');
+
+      expect(viewer.shown()).toEqual({ src: 'blob:c', media: c.media });
+      expect(pipeline.pin).toHaveBeenLastCalledWith('blob:c');
+      expect(pipeline.drop).toHaveBeenCalledExactlyOnceWith(
+        b.media,
+        'full',
+        'blob:b',
+      );
+
+      viewer.step('previous');
+      viewer.step('previous');
+
+      expect(viewer.shown().media).toBe(a.media);
+      expect(dialogs.open).toHaveBeenCalledTimes(1);
+
+      TestBed.inject(MediaViewerLauncher).close();
+      expect(pipeline.drop).toHaveBeenLastCalledWith(a.media, 'full', 'blob:a');
+    });
+
+    it('has no Previous at the newest image and no Next at the oldest of a list read to its end', async () => {
+      const { viewer } = await openFrom(a, [a, b]);
+      expect(viewer.previous()).toBe(false);
+      expect(viewer.next()).toBe('ready');
+
+      viewer.step('previous');
+      expect(viewer.shown().media).toBe(a.media);
+
+      viewer.step('next');
+      expect(viewer.previous()).toBe(true);
+      expect(viewer.next()).toBe('none');
+
+      viewer.step('next');
+      expect(viewer.shown().media).toBe(b.media);
+    });
+
+    it('reads further back for Next at the oldest image and goes on when one arrives', async () => {
+      const { viewer, items, state, loadMore } = await openFrom(
+        c,
+        [a, b, c],
+        'more',
+      );
+      expect(viewer.next()).toBe('ready');
+
+      viewer.step('next');
+      TestBed.tick();
+
+      expect(loadMore).toHaveBeenCalledOnce();
+      expect(viewer.next()).toBe('loading');
+      expect(viewer.shown().media).toBe(c.media);
+
+      items.update((list) => [...list, d]);
+      state.set('more');
+      TestBed.tick();
+
+      expect(viewer.shown()).toEqual({ src: 'blob:d', media: d.media });
+      expect(viewer.next()).toBe('ready');
+    });
+
+    it('offers Next again after a read that brought no image, without stepping later', async () => {
+      const { viewer, items, state, loadMore } = await openFrom(
+        c,
+        [a, b, c],
+        'more',
+      );
+
+      viewer.step('next');
+      TestBed.tick();
+      state.set('more');
+      TestBed.tick();
+
+      expect(viewer.next()).toBe('ready');
+
+      // An image that arrives once the reader is no longer waiting is theirs to step to.
+      items.update((list) => [...list, d]);
+      TestBed.tick();
+      expect(viewer.shown().media).toBe(c.media);
+      expect(loadMore).toHaveBeenCalledOnce();
+
+      state.set('done');
+      items.set([a, b, c]);
+      expect(viewer.next()).toBe('none');
+    });
+
+    it('does not show an image whose step was overtaken by a later one', async () => {
+      const { viewer } = await openFrom(a, [a, b, c]);
+      const full = { b: new Subject<string>(), c: new Subject<string>() };
+      pipeline.resolveMedia.mockImplementation(
+        (media: PresentedMediaReference) => full[media.id as 'b' | 'c'],
+      );
+
+      viewer.step('next');
+      viewer.step('next');
+      full.b.next('blob:b');
+
+      expect(full.b.observed).toBe(false);
+      expect(viewer.shown().media).toBe(a.media);
+      expect(pipeline.drop).toHaveBeenCalledExactlyOnceWith(
+        b.media,
+        'full',
+        null,
+      );
+
+      full.c.next('blob:c');
+
+      expect(viewer.shown()).toEqual({ src: 'blob:c', media: c.media });
+    });
+
+    it('stays at its image when one that cannot be loaded is stepped to', async () => {
+      const { viewer } = await openFrom(a, [a, b]);
+      pipeline.resolveMedia.mockReturnValue(
+        throwError(() => new Error('offline')),
+      );
+
+      viewer.step('next');
+
+      expect(viewer.shown().media).toBe(a.media);
+      expect(viewer.previous()).toBe(false);
+      expect(viewer.next()).toBe('ready');
+    });
+
+    it('keeps its image and its place when the list changes under it', async () => {
+      const { viewer, items } = await openFrom(b, [a, b, c]);
+      const newest = photo('newest');
+
+      // A new attachment at the top, and every item projected again.
+      items.set([newest, ...[a, b, c].map((item) => ({ ...item }))]);
+      items.update((list) =>
+        list.map((item) => ({ ...item, media: { ...item.media } })),
+      );
+
+      expect(viewer.shown()).toEqual({ src: 'blob:b', media: b.media });
+      expect(ref.close).not.toHaveBeenCalled();
+
+      viewer.step('previous');
+      expect(viewer.shown().media.filename).toBe('a.png');
+      viewer.step('previous');
+      expect(viewer.shown().media.filename).toBe('newest.png');
+      expect(viewer.previous()).toBe(false);
+    });
+
+    it('cancels a step still loading when the viewer closes', async () => {
+      const { viewer } = await openFrom(a, [a, b]);
+      const full = new Subject<string>();
+      pipeline.resolveMedia.mockReturnValue(full);
+
+      viewer.step('next');
+      TestBed.inject(MediaViewerLauncher).close();
+
+      expect(full.observed).toBe(false);
+      expect(pipeline.drop).toHaveBeenCalledWith(b.media, 'full', null);
+      expect(pipeline.drop).toHaveBeenCalledWith(a.media, 'full', 'blob:a');
+    });
   });
 });

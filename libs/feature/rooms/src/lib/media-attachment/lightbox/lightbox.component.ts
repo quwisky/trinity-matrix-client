@@ -7,6 +7,7 @@ import {
   input,
   signal,
   viewChild,
+  type Signal,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
@@ -29,6 +30,7 @@ import {
   isDoubleTap,
   isTap,
   shouldDismiss,
+  swipeStep,
   wheelScale,
   zoomAbout,
   type ImageView,
@@ -39,6 +41,23 @@ import {
 const FINGER_CLICK_WINDOW_MS = 500;
 /** A mouse press that moves further than this is a pan, and its click does not zoom. */
 const MOUSE_CLICK_TRAVEL_PX = 4;
+
+export type LightboxStep = 'previous' | 'next';
+
+/**
+ * The list a viewer steps through, held by whoever opened it: a dialog's inputs are set once,
+ * so the image to show arrives as a signal and a step is asked for through {@link step}.
+ */
+export interface LightboxSequence {
+  readonly shown: Signal<{
+    readonly src: string;
+    readonly media: PresentedMediaReference;
+  }>;
+  readonly previous: Signal<boolean>;
+  /** `loading` while the list reads further back for the next image. */
+  readonly next: Signal<'ready' | 'loading' | 'none'>;
+  step(to: LightboxStep): void;
+}
 
 /**
  * A full-resolution image, filling the viewport over a dark backdrop. Opened through
@@ -112,9 +131,16 @@ export class LightboxComponent {
   /** When a mouse drag that moved ended; the click it produces follows at once, a later one is new. */
   private draggedAt = -Infinity;
 
+  /** The image on screen: the sequence's current one, or the single image opened. */
+  protected readonly shown = computed(() => {
+    const shown = this.sequence()?.shown();
+    return shown
+      ? { ...shown, filename: shown.media.filename }
+      : { src: this.src(), media: this.media(), filename: this.filename() };
+  });
   /** Whether THIS item is being saved; other items' saves do not affect the button. */
   protected readonly busy = computed(() =>
-    this.mediaSave.isSaving(this.media()),
+    this.mediaSave.isSaving(this.shown().media),
   );
   /** The phone shows the controls only until a tap hides them; a mouse always has them. */
   protected readonly controls = signal(true);
@@ -131,13 +157,15 @@ export class LightboxComponent {
   readonly filename = input<string>('');
   /** The attachment being viewed; what the download button saves. */
   readonly media = input.required<PresentedMediaReference>();
+  /** Set when the image was opened from a list: adds Previous and Next. */
+  readonly sequence = input<LightboxSequence>();
 
   /** Save without letting the click reach the host, which closes the viewer on any click. */
   protected download(event: Event): void {
     event.stopPropagation();
     // Kept enabled (aria-disabled) while busy so focus stays put and a tap does not fall
     // through to the close-on-click host.
-    if (!this.busy()) this.mediaSave.save(this.media());
+    if (!this.busy()) this.mediaSave.save(this.shown().media);
   }
 
   protected close(): void {
@@ -178,6 +206,18 @@ export class LightboxComponent {
     this.zoomBy(factor);
   }
 
+  /** Previous and Next: kept enabled (aria-disabled) at an end, like {@link download}. */
+  protected step(to: LightboxStep, event?: Event): void {
+    event?.stopPropagation();
+    const sequence = this.sequence();
+    if (!sequence) return;
+    if (to === 'next' ? sequence.next() !== 'ready' : !sequence.previous()) {
+      return;
+    }
+    this.resetZoom();
+    sequence.step(to);
+  }
+
   protected keydown(event: KeyboardEvent): void {
     if (!this.ownsKey(event)) return;
     // Hidden controls come back for a keyboard or screen reader user reaching for them.
@@ -188,6 +228,12 @@ export class LightboxComponent {
       '=': () => this.zoomBy(ZOOM_STEP),
       '-': () => this.zoomBy(1 / ZOOM_STEP),
       '0': () => this.resetZoom(),
+      // Not while zoomed, where the image is being panned.
+      ...(this.sequence() &&
+        this.view.scale === 1 && {
+          ArrowLeft: () => this.step(this.rtl() ? 'next' : 'previous'),
+          ArrowRight: () => this.step(this.rtl() ? 'previous' : 'next'),
+        }),
     };
     const action = zoom[event.key];
     if (!action) return;
@@ -376,6 +422,11 @@ export class LightboxComponent {
         return;
       }
       this.settle(start.view);
+    } else if (this.view.scale === 1) {
+      const end = this.point(event);
+      // As if the row of images were dragged: a swipe towards the left asks for the one on the right.
+      const towards = swipeStep(end.x - start.point.x, end.y - start.point.y);
+      if (towards) this.step(towards < 0 !== this.rtl() ? 'next' : 'previous');
     }
   }
 
@@ -395,7 +446,7 @@ export class LightboxComponent {
   private toggleControls(): void {
     if (this.controls()) {
       const focused = document.activeElement;
-      if (focused && focused.closest('.lightbox__actions')) {
+      if (focused && focused.closest('.lightbox__actions, .lightbox__nav')) {
         this.host.nativeElement
           .closest<HTMLElement>('[role="dialog"]')
           ?.focus();
@@ -403,6 +454,10 @@ export class LightboxComponent {
       }
     }
     this.controls.update((shown) => !shown);
+  }
+
+  private rtl(): boolean {
+    return getComputedStyle(this.host.nativeElement).direction === 'rtl';
   }
 
   /** Back to the view the gesture began with, easing there. */

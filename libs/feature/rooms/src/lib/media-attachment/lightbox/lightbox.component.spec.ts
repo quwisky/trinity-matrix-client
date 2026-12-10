@@ -4,7 +4,7 @@ import { TrnDialogRef } from '@trinity/components/overlay';
 import { type PresentedMediaReference } from '@trinity/data-access/media';
 import { describe, expect, it, vi } from 'vitest';
 import { MediaSaveService } from '../media-save.service';
-import { LightboxComponent } from './lightbox.component';
+import { LightboxComponent, type LightboxSequence } from './lightbox.component';
 
 const media = {
   id: 'm',
@@ -13,14 +13,17 @@ const media = {
   mimeType: 'image/png',
 } as PresentedMediaReference;
 
-async function renderLightbox(saving = signal(false)) {
+async function renderLightbox(
+  saving = signal(false),
+  sequence?: LightboxSequence,
+) {
   const isSaving = vi.fn(
     (m: PresentedMediaReference) => m === media && saving(),
   );
   const saveMedia = vi.fn();
   const close = vi.fn();
   const view = await render(LightboxComponent, {
-    inputs: { src: 'blob:full', filename: 'pic.png', media },
+    inputs: { src: 'blob:full', filename: 'pic.png', media, sequence },
     providers: [
       { provide: TrnDialogRef, useValue: { close } },
       { provide: MediaSaveService, useValue: { save: saveMedia, isSaving } },
@@ -388,5 +391,155 @@ describe('LightboxComponent zoom', () => {
       }),
     );
     expect(image.style.transform).toBe('translate(0px) scale(1.5)');
+  });
+});
+
+describe('LightboxComponent sequence', () => {
+  const other = { ...media, id: 'o', filename: 'older.png' };
+  const key = (value: string) => {
+    const event = new KeyboardEvent('keydown', {
+      key: value,
+      bubbles: true,
+      cancelable: true,
+    });
+    document.body.dispatchEvent(event);
+    return event;
+  };
+  const touch = (host: Element, type: string, clientX: number) =>
+    host.dispatchEvent(
+      new PointerEvent(type, {
+        pointerType: 'touch',
+        pointerId: 1,
+        clientX,
+        clientY: 200,
+        bubbles: true,
+      }),
+    );
+
+  async function renderSequence() {
+    const shown = signal({ src: 'blob:full', media });
+    const previous = signal(true);
+    const next = signal<'ready' | 'loading' | 'none'>('ready');
+    const step = vi.fn();
+    const view = await renderLightbox(signal(false), {
+      shown,
+      previous,
+      next,
+      step,
+    });
+    const root = view.fixture.nativeElement as HTMLElement;
+    const button = (name: string) =>
+      root.querySelector<HTMLButtonElement>(
+        `[data-testid="lightbox-${name}"]`,
+      )!;
+    return { ...view, root, button, shown, previous, next, step };
+  }
+
+  it('has no Previous or Next for an image opened on its own, and leaves the arrows alone', async () => {
+    const { fixture } = await renderLightbox();
+    const root = fixture.nativeElement as HTMLElement;
+
+    expect(root.querySelector('[data-testid="lightbox-next"]')).toBeNull();
+    expect(root.querySelector('[data-testid="lightbox-previous"]')).toBeNull();
+    expect(key('ArrowRight').defaultPrevented).toBe(false);
+    expect(key('ArrowLeft').defaultPrevented).toBe(false);
+  });
+
+  it('steps with the named buttons without closing the viewer', async () => {
+    const { button, step, close } = await renderSequence();
+
+    expect(button('previous').getAttribute('aria-label')).toBe(
+      'Previous photo',
+    );
+    expect(button('next').getAttribute('aria-label')).toBe('Next photo');
+    button('next').click();
+    button('previous').click();
+
+    expect(step.mock.calls).toEqual([['next'], ['previous']]);
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it('steps with the arrow keys: right for the next, left for the previous', async () => {
+    const { step } = await renderSequence();
+
+    expect(key('ArrowRight').defaultPrevented).toBe(true);
+    key('ArrowLeft');
+
+    expect(step.mock.calls).toEqual([['next'], ['previous']]);
+  });
+
+  it('mirrors the arrow keys where the app reads right to left', async () => {
+    const { root, step } = await renderSequence();
+    root.style.direction = 'rtl';
+
+    key('ArrowRight');
+
+    expect(step.mock.calls).toEqual([['previous']]);
+  });
+
+  it('leaves the arrows to a zoomed image, and fits the image before a button steps', async () => {
+    const { root, button, step } = await renderSequence();
+    const image = root.querySelector<HTMLImageElement>('.lightbox__image')!;
+
+    key('+');
+    key('ArrowRight');
+    expect(step).not.toHaveBeenCalled();
+
+    button('next').click();
+    expect(step).toHaveBeenCalledExactlyOnceWith('next');
+    expect(image.style.transform).toContain('scale(1)');
+  });
+
+  it('marks an end and a read in progress, and does not step there', async () => {
+    const { fixture, button, previous, next, step, close } =
+      await renderSequence();
+
+    previous.set(false);
+    next.set('loading');
+    fixture.detectChanges();
+
+    expect(button('previous').getAttribute('aria-disabled')).toBe('true');
+    expect(button('next').getAttribute('aria-disabled')).toBe('true');
+    expect(button('next').getAttribute('aria-busy')).toBe('true');
+
+    button('previous').click();
+    button('next').click();
+    key('ArrowLeft');
+    key('ArrowRight');
+    expect(step).not.toHaveBeenCalled();
+    expect(close).not.toHaveBeenCalled();
+
+    next.set('none');
+    fixture.detectChanges();
+    expect(button('next').getAttribute('aria-disabled')).toBe('true');
+    expect(button('next').getAttribute('aria-busy')).toBeNull();
+  });
+
+  it('shows, names and downloads the image the sequence is at', async () => {
+    const { fixture, root, shown, saveMedia } = await renderSequence();
+
+    shown.set({ src: 'blob:older', media: other });
+    fixture.detectChanges();
+
+    const image = root.querySelector<HTMLImageElement>('.lightbox__image')!;
+    expect(image.getAttribute('src')).toBe('blob:older');
+    expect(image.alt).toBe('older.png');
+    root
+      .querySelector<HTMLButtonElement>('[data-testid="lightbox-download"]')!
+      .click();
+    expect(saveMedia).toHaveBeenCalledExactlyOnceWith(other);
+  });
+
+  it('steps on a sideways swipe at rest: towards the left for the next', async () => {
+    const { root, step } = await renderSequence();
+
+    touch(root, 'pointerdown', 300);
+    touch(root, 'pointermove', 150);
+    touch(root, 'pointerup', 150);
+    touch(root, 'pointerdown', 100);
+    touch(root, 'pointermove', 250);
+    touch(root, 'pointerup', 250);
+
+    expect(step.mock.calls).toEqual([['next'], ['previous']]);
   });
 });

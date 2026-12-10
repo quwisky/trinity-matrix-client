@@ -41,7 +41,7 @@
     shape="icon"
     size="lg"
     class="lightbox__action lightbox__download"
-    [attr.aria-label]="(shares() ? 'Share ' : 'Download ') + media().kind"
+    [attr.aria-label]="(shares() ? 'Share ' : 'Download ') + shown().media.kind"
     [loading]="busy()"
     [attr.aria-disabled]="busy() ? 'true' : null"
     (click)="download($event)"
@@ -75,6 +75,42 @@
   decoding="async"
   draggable="false"
   class="lightbox__image"
-  [src]="src()"
-  [alt]="filename()"
+  [src]="shown().src"
+  [alt]="shown().filename"
 />
+
+<!-- After the image, so they paint over it while a finger moves it. -->
+@if (sequence(); as sequence) {
+  <button
+    trnBtn
+    type="button"
+    variant="secondary"
+    presentation="solid"
+    shape="icon"
+    size="lg"
+    class="lightbox__action lightbox__nav lightbox__nav--previous"
+    aria-label="Previous photo"
+    [attr.aria-disabled]="sequence.previous() ? null : 'true'"
+    (click)="step('previous', $event)"
+    data-testid="lightbox-previous"
+  >
+    <trn-icon name="chevron-left" motion="pop" />
+  </button>
+
+  <button
+    trnBtn
+    type="button"
+    variant="secondary"
+    presentation="solid"
+    shape="icon"
+    size="lg"
+    class="lightbox__action lightbox__nav lightbox__nav--next"
+    aria-label="Next photo"
+    [loading]="sequence.next() === 'loading'"
+    [attr.aria-disabled]="sequence.next() === 'ready' ? null : 'true'"
+    (click)="step('next', $event)"
+    data-testid="lightbox-next"
+  >
+    <trn-icon name="chevron-right" motion="pop" />
+  </button>
+}

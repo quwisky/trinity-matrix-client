@@ -24,6 +24,7 @@ export const TRN_ICON_NAMES = [
   'check',
   'check-check',
   'chevron-down',
+  'chevron-left',
   'chevron-right',
   'chevron-up',
   'circle-dot',
