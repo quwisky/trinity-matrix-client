@@ -375,6 +375,59 @@ describe('MessageListComponent', () => {
     vi.useRealTimers();
   });
 
+  describe('history paged in above a reader that did not ask for it (a jump)', () => {
+    async function listWithOlderHistoryLanding(scrollTopBefore: number) {
+      const frames: FrameRequestCallback[] = [];
+      vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+        frames.push(cb);
+        return 0;
+      });
+      const flush = () => frames.splice(0).forEach((cb) => cb(0));
+      const newest = many(30);
+      const { fixture, container } = await renderList({ messages: newest });
+      const scroll = container.querySelector('.scroll') as HTMLElement;
+      const clientHeight = 600;
+      let rows = newest.length;
+      let top = 0;
+      setScrollGeometry(scroll, {
+        clientHeight,
+        scrollHeight: () => rows * EST,
+        scrollTop: {
+          get: () => top,
+          set: (v: number) => {
+            top = Math.max(0, Math.min(v, rows * EST - clientHeight));
+          },
+        },
+      });
+      flush(); // the opening pin to the newest message
+      top = scrollTopBefore;
+      scroll.dispatchEvent(new Event('scroll'));
+
+      const older = Array.from({ length: 600 }, (_, i) =>
+        msg(`$older${i}`, '@a:hs', 'A', i),
+      );
+      rows += older.length;
+      fixture.componentRef.setInput('loadingOlder', true);
+      fixture.componentRef.setInput('messages', [...older, ...newest]);
+      TestBed.tick();
+      flush();
+      return { bottom: rows * EST - clientHeight, scrollTop: () => top };
+    }
+
+    it('keeps a reader at the bottom on the newest message', async () => {
+      const atBottom = 30 * EST - 600;
+      const { bottom, scrollTop } = await listWithOlderHistoryLanding(atBottom);
+
+      expect(scrollTop()).toBe(bottom);
+    });
+
+    it('leaves a reader who has scrolled up where they are', async () => {
+      const { scrollTop } = await listWithOlderHistoryLanding(400);
+
+      expect(scrollTop()).toBe(400);
+    });
+  });
+
   it('keeps a latest-message jump when an older-history correction is queued', async () => {
     const { fixture, container } = await renderList({
       messages: many(30),
