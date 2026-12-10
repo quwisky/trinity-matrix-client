@@ -453,6 +453,38 @@ describe('ConversationAttachmentsController', () => {
     expect(c.items()[0].eventId).toBe('$f');
   });
 
+  it("keeps an attachment another member's edit claims to replace", async () => {
+    const s = historyServer();
+    cryptoRoom(s, null);
+    s.clear.set('$f', attachment('m.file', 'report.pdf'));
+    s.clear.set('$bogus', {
+      type: 'm.room.message',
+      content: {
+        msgtype: 'm.text',
+        body: '* gone',
+        'm.new_content': { msgtype: 'm.text', body: 'gone' },
+      },
+    });
+    s.pages.set(
+      'b:null',
+      page([
+        encrypted(
+          '$bogus',
+          20,
+          { 'm.relates_to': { rel_type: 'm.replace', event_id: '$f' } },
+          '@mallory:hs',
+        ),
+        encrypted('$f', 10),
+      ]),
+    );
+    const c = setup(s);
+
+    c.open();
+    await finish(c);
+
+    expect(names(c)).toEqual(['report.pdf']);
+  });
+
   it('carries the authenticity shield the timeline row would show', async () => {
     const s = historyServer();
     cryptoRoom(s, {

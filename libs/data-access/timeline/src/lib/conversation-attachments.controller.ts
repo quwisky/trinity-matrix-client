@@ -13,7 +13,11 @@ import {
   MediaPipeline,
   type PresentedMediaReference,
 } from '@trinity/data-access/media';
-import { isRoomEncrypted, validReplacement } from '@trinity/util/matrix';
+import {
+  displayContent,
+  isRoomEncrypted,
+  validReplacement,
+} from '@trinity/util/matrix';
 import type { ConversationKey } from './conversation-messages';
 import type { MessageShield } from './message-presentation';
 import { projectMessage } from './project-message';
@@ -385,7 +389,11 @@ export class ConversationAttachmentsController {
         if (!pages.isReaction(event)) unreadable++;
       } else if (original) {
         const shown = original.replacingEvent();
-        if (!shown || shown.getTs() <= event.getTs()) {
+        // Only an edit that may replace it: any member can send one naming it.
+        if (
+          validReplacement(original, event) &&
+          (!shown || shown.getTs() <= event.getTs())
+        ) {
           original.makeReplaced(event);
           messages.push(original);
         }
@@ -398,15 +406,25 @@ export class ConversationAttachmentsController {
     for (const event of messages) {
       const id = event.getId() ?? '';
       const edit = this.edits.get(id);
-      // A valid bundled edit wins, as in `recordOf`.
-      if (edit && !validReplacement(event)) event.makeReplaced(edit);
+      // A valid bundled edit wins, as in `recordOf`. An event the room holds keeps the
+      // edits the room gave it: it is the object the timeline shows.
+      if (
+        edit &&
+        !validReplacement(event) &&
+        validReplacement(event, edit) &&
+        room.findEventById(id) !== event
+      ) {
+        event.makeReplaced(edit);
+      }
       this.edits.delete(id);
     }
     // Only what carries a file: a shield costs a crypto call per message.
-    const carriers = messages.filter((event) => {
-      const content = event.getContent();
-      return Boolean(content['url'] ?? content['file']);
-    });
+    // Either content: `getContent()` would trust any edit attached, another sender's too.
+    const carriers = messages.filter((event) =>
+      [event.getOriginalContent(), displayContent(event)].some((content) =>
+        Boolean(content['url'] ?? content['file']),
+      ),
+    );
     if (crypto) {
       await resolveShieldsInto(
         crypto,
