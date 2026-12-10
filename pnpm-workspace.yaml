@@ -63,8 +63,6 @@ allowBuilds:
 # alias, the root package.json and the installed SDK name the same version.
 overrides:
   '@matrix-org/matrix-sdk-crypto-wasm': link:libs/native/crypto-backend
-  # Starlight asks for ^1.5.2; the patch below is for 1.5.2 alone.
-  pagefind: 1.5.2
 
 patchedDependencies:
   '@capacitor/privacy-screen@3.0.0': patches/@capacitor__privacy-screen@3.0.0.patch
@@ -72,7 +70,6 @@ patchedDependencies:
   '@spartan-ng/brain@1.11.2': patches/@spartan-ng__brain@1.11.2.patch
   matrix-js-sdk@45.2.0: patches/matrix-js-sdk@45.2.0.patch
   matrix-widget-api@1.20.0: patches/matrix-widget-api@1.20.0.patch
-  pagefind@1.5.2: patches/pagefind@1.5.2.patch
 minimumReleaseAgeExclude:
   # Renovate security update: dompurify@3.5.0
   - dompurify@3.5.0
