@@ -1,9 +1,13 @@
 import { Injectable, inject, signal } from '@angular/core';
 import {
+  ClientEvent,
   Direction,
   Filter,
+  RoomEvent,
+  type EventTimelineSet,
   type MatrixClient,
   type MatrixEvent,
+  type Room,
 } from 'matrix-js-sdk';
 import {
   MediaPipeline,
@@ -29,6 +33,8 @@ const loadHistoryPages = () => import('./history-pages');
 const WANTED = 30;
 /** Pages one `loadMore` reads at most: an encrypted room with few attachments stops here. */
 const PAGE_CAP = 5;
+/** Pages a catch-up reads before it gives up and reads the list afresh. */
+const CATCH_UP_CAP = 3;
 /** How long one page may take before the read fails. */
 const PAGE_TIMEOUT_MS = 30_000;
 
@@ -72,10 +78,22 @@ export interface AttachmentItem {
 /** `more`: the last read stopped before the room's start. */
 export type AttachmentsState = 'idle' | 'loading' | 'more' | 'done' | 'failed';
 
+/** What one read or one sync's event is judged with. */
+interface Reading {
+  readonly client: MatrixClient;
+  readonly room: Room;
+  readonly crypto: ReturnType<MatrixClient['getCrypto']>;
+  readonly encrypted: boolean;
+  /** The server cannot see inside an encrypted event, so there it filters nothing. */
+  readonly filter: Filter | undefined;
+  readonly pages: Awaited<ReturnType<typeof loadHistoryPages>>;
+}
+
 /**
  * One Conversation's images, videos and files, read from its history a page at a time
  * without adding anything to the room. The homeserver filters an unencrypted room
- * (`contains_url`); an encrypted room's pages are decrypted and filtered here.
+ * (`contains_url`); an encrypted room's pages are decrypted and filtered here. Once opened
+ * it also takes in what each sync brings, until it is released.
  */
 @Injectable()
 export class ConversationAttachmentsController {
@@ -87,17 +105,48 @@ export class ConversationAttachmentsController {
   private client: MatrixClient | null = null;
   /** Where the next read starts; null reads from the newest event. */
   private token: string | null = null;
-  /** Bumped by reset, so a superseded read lands nowhere. */
+  /** Bumped by reset, so a superseded read or sync event lands nowhere. */
   private run = 0;
-  /** The room's newest event when the held items began to be read. */
+  /** The room's newest event when the newest end was last read. */
   private head: string | null = null;
+  /** The newest event a read from the newest end returned: where a catch-up may stop. */
+  private top: string | null = null;
   /** Edits read before the messages they replace, which are older; see `keepNewer`. */
   private readonly edits = new Map<string, MatrixEvent>();
+  /** The event behind each held item, for an edit that arrives later. */
+  private readonly sources = new Map<string, MatrixEvent>();
+  private listening = false;
+  private catching = false;
+  /** Sync events are judged one at a time, so they keep the order they came in. */
+  private live: Promise<void> = Promise.resolve();
 
   readonly items = this.itemsSignal.asReadonly();
   readonly state = this.stateSignal.asReadonly();
   /** Messages read that could not be decrypted, so may hide an attachment. */
   readonly unreadable = this.unreadableSignal.asReadonly();
+
+  // Not `RoomEvent.Timeline`: a thread made while scrolling back reports its old replies as
+  // live. This is each event of a sync, thread replies included, under its server id.
+  private readonly onEvent = (event: MatrixEvent): void => {
+    if (event.getRoomId() !== this.key?.roomId || !event.getId()) return;
+    const run = this.run;
+    this.live = this.live
+      .then(() => this.receive(event, run))
+      .catch(() => undefined);
+  };
+
+  /** A gappy sync replaced the live timeline: what fell into the gap never arrives here. */
+  private readonly onReset = (
+    room: Room | undefined,
+    timelineSet: EventTimelineSet,
+  ): void => {
+    if (
+      room?.roomId === this.key?.roomId &&
+      timelineSet === room?.getUnfilteredTimelineSet()
+    ) {
+      void this.catchUp();
+    }
+  };
 
   attach(key: ConversationKey, client: MatrixClient): void {
     if (
@@ -113,26 +162,39 @@ export class ConversationAttachmentsController {
   }
 
   release(): void {
+    if (this.listening) {
+      this.client?.off(ClientEvent.Event, this.onEvent);
+      this.client?.off(RoomEvent.TimelineReset, this.onReset);
+      this.listening = false;
+    }
     this.key = null;
     this.client = null;
     this.reset();
   }
 
   /**
-   * The panel opened: read the newest attachments, unless what is held is still current.
-   * Kept across a close, so going to a message and back does not lose the place.
+   * The panel opened: read the newest attachments, or only those newer than the held ones
+   * when the room has moved on. Kept across a close, so going to a message and back does
+   * not lose the place.
    */
   open(): void {
-    if (this.stateSignal() !== 'idle' && this.head !== this.newestEventId()) {
-      this.reset();
+    const state = this.stateSignal();
+    if (state === 'idle') {
+      this.loadMore();
+    } else if (state !== 'loading' && this.head !== this.newestEventId()) {
+      void this.catchUp();
     }
-    if (this.stateSignal() === 'idle') this.loadMore();
   }
 
   loadMore(): void {
     const { client, key } = this;
     const state = this.stateSignal();
     if (!client || !key || state === 'loading' || state === 'done') return;
+    if (!this.listening) {
+      this.listening = true;
+      client.on(ClientEvent.Event, this.onEvent);
+      client.on(RoomEvent.TimelineReset, this.onReset);
+    }
     const run = this.run;
     if (this.token === null) this.head = this.newestEventId();
     this.stateSignal.set('loading');
@@ -154,10 +216,49 @@ export class ConversationAttachmentsController {
   private reset(): void {
     this.run++;
     this.token = null;
+    this.top = null;
+    this.catching = false;
     this.edits.clear();
+    this.sources.clear();
     this.itemsSignal.set([]);
     this.unreadableSignal.set(0);
     this.stateSignal.set('idle');
+  }
+
+  private async reading(
+    client: MatrixClient,
+    roomId: string,
+  ): Promise<Reading> {
+    const room = client.getRoom(roomId);
+    // Not an empty room: fail, so the panel offers to try again once the room has arrived.
+    if (!room) throw new Error('Room not loaded');
+    const crypto = client.getCrypto?.();
+    const [pages, encrypted] = await Promise.all([
+      loadHistoryPages(),
+      isRoomEncrypted(room, crypto),
+    ]);
+    const filter = encrypted
+      ? undefined
+      : Filter.fromJson(client.getUserId(), 'attachments', {
+          room: { timeline: { contains_url: true } },
+        });
+    return { client, room, crypto, encrypted, filter, pages };
+  }
+
+  private page(
+    { client, room, filter, pages }: Reading,
+    from: string | null,
+  ): Promise<{ events: readonly MatrixEvent[]; nextToken: string | null }> {
+    return bounded(
+      pages.fetchHistoryEvents(
+        client,
+        room.roomId,
+        from,
+        Direction.Backward,
+        undefined,
+        filter,
+      ),
+    );
   }
 
   private async read(
@@ -165,111 +266,212 @@ export class ConversationAttachmentsController {
     roomId: string,
     run: number,
   ): Promise<'more' | 'done'> {
-    const room = client.getRoom(roomId);
-    // Not an empty room: fail, so the panel offers to try again once the room has arrived.
-    if (!room) throw new Error('Room not loaded');
-    const crypto = client.getCrypto?.();
-    const [
-      {
-        decryptBundledEdits,
-        editTarget,
-        fetchHistoryEvents,
-        isReaction,
-        keepNewer,
-      },
-      encrypted,
-    ] = await Promise.all([loadHistoryPages(), isRoomEncrypted(room, crypto)]);
+    const reading = await this.reading(client, roomId);
     if (run !== this.run) return 'done';
-    const shieldFor = unencryptedShieldFor(room, encrypted);
-    // The server cannot see inside an encrypted event, so there it filters nothing.
-    const filter = encrypted
-      ? undefined
-      : Filter.fromJson(client.getUserId(), 'attachments', {
-          room: { timeline: { contains_url: true } },
-        });
     let found = 0;
     for (let page = 0; page < PAGE_CAP && found < WANTED; page++) {
-      const { events, nextToken } = await bounded(
-        fetchHistoryEvents(
-          client,
-          roomId,
-          this.token,
-          Direction.Backward,
-          undefined,
-          filter,
-        ),
-      );
-      await decryptBundledEdits(client, events);
-      if (run !== this.run) return 'done';
-      const messages: MatrixEvent[] = [];
-      let unreadable = 0;
-      for (const event of events) {
-        if (event.isDecryptionFailure()) {
-          if (!isReaction(event)) unreadable++;
-        } else if (editTarget(event)) {
-          keepNewer(this.edits, event);
-        } else if (!event.isRedacted()) {
-          messages.push(event);
-        }
-      }
-      for (const event of messages) {
-        const id = event.getId() ?? '';
-        const edit = this.edits.get(id);
-        // A valid bundled edit wins, as in `recordOf`.
-        if (edit && !validReplacement(event)) event.makeReplaced(edit);
-        this.edits.delete(id);
-      }
-      // Only what carries a file: a shield costs a crypto call per message.
-      const carriers = messages.filter((event) => {
-        const content = event.getContent();
-        return Boolean(content['url'] ?? content['file']);
-      });
-      if (crypto) {
-        await resolveShieldsInto(
-          crypto,
-          carriers.flatMap(shieldsToCheck),
-          resolvedShields,
-          { force: false, isStale: () => run !== this.run },
-        );
-        if (run !== this.run) return 'done';
-      }
-      const items: AttachmentItem[] = [];
-      for (const event of carriers) {
-        const shown = shownSubject(event);
-        const view = projectMessage(
-          client,
-          room,
-          event,
-          shieldFor(event, shown) ?? shownShield(shown),
-          encrypted,
-          this.pipeline,
-        );
-        // A voice message is a message spoken, not a file shared.
-        if (
-          !view?.media ||
-          view.media.isVoice ||
-          !ATTACHMENT_KINDS.has(view.kind)
-        ) {
-          continue;
-        }
-        const root = event.threadRootId;
-        items.push({
-          eventId: view.id,
-          senderName: view.senderName,
-          ts: view.timestamp,
-          media: view.media,
-          shield: view.shield ?? null,
-          threadRootId: root && root !== view.id ? root : null,
-        });
-      }
-      found += items.length;
+      const newestEnd = this.token === null;
+      const { events, nextToken } = await this.page(reading, this.token);
+      const taken = await this.take(reading, events, run);
+      if (!taken) return 'done';
+      if (newestEnd) this.top = events[0]?.getId() ?? null;
+      found += taken.items.length;
       this.token = nextToken;
-      if (items.length > 0) {
-        this.itemsSignal.update((held) => [...held, ...items]);
+      this.put(taken.items, (held) => held.length);
+      if (taken.unreadable > 0) {
+        this.unreadableSignal.update((n) => n + taken.unreadable);
       }
-      if (unreadable > 0) this.unreadableSignal.update((n) => n + unreadable);
       if (!nextToken) return 'done';
     }
     return 'more';
+  }
+
+  /**
+   * Reads from the newest event back to one already read and puts what is new above the
+   * held items; the older end and its token stay. Too far to meet one: reads afresh.
+   */
+  private async catchUp(): Promise<void> {
+    const { client, key } = this;
+    if (!client || !key || this.catching) return;
+    const known = new Set(this.sources.keys());
+    if (this.top) known.add(this.top);
+    if (known.size === 0) {
+      this.restart();
+      return;
+    }
+    const run = this.run;
+    const head = this.newestEventId();
+    this.catching = true;
+    try {
+      const reading = await this.reading(client, key.roomId);
+      const fresh: AttachmentItem[] = [];
+      let unreadable = 0;
+      let top: string | null = null;
+      let from: string | null = null;
+      for (let page = 0; page < CATCH_UP_CAP; page++) {
+        if (run !== this.run) return;
+        const { events, nextToken } = await this.page(reading, from);
+        const met = events.findIndex((event) => known.has(event.getId() ?? ''));
+        const taken = await this.take(
+          reading,
+          met < 0 ? events : events.slice(0, met),
+          run,
+        );
+        if (!taken) return;
+        top ??= events[0]?.getId() ?? null;
+        fresh.push(...taken.items);
+        unreadable += taken.unreadable;
+        if (met >= 0 || !nextToken) {
+          this.head = head;
+          this.top = top ?? this.top;
+          this.put(fresh, (held) => {
+            const at = held.findIndex((item) => known.has(item.eventId));
+            return at < 0 ? held.length : at;
+          });
+          if (unreadable > 0)
+            this.unreadableSignal.update((n) => n + unreadable);
+          return;
+        }
+        from = nextToken;
+      }
+      this.restart();
+    } catch {
+      // What is held stays; the next opening tries again.
+    } finally {
+      if (run === this.run) this.catching = false;
+    }
+  }
+
+  private restart(): void {
+    this.reset();
+    this.loadMore();
+  }
+
+  private async receive(event: MatrixEvent, run: number): Promise<void> {
+    const { client, key } = this;
+    if (!client || !key || run !== this.run) return;
+    await client.decryptEventIfNeeded(event).catch(() => undefined);
+    const reading = await this.reading(client, key.roomId);
+    if (run !== this.run) return;
+    // Its message is held already or was never an attachment: a read brings an older
+    // message with its edit bundled.
+    const edited = reading.pages.editTarget(event);
+    if (edited && !this.sources.has(edited)) return;
+    // Not history that was read: an undecryptable one is not counted.
+    const taken = await this.take(reading, [event], run);
+    if (taken) this.put(taken.items, () => 0);
+  }
+
+  /**
+   * The attachments among `events`, which are newest first. A redaction drops the held
+   * item it names; an edit of a held item returns that item again, as edited. Null once
+   * superseded.
+   */
+  private async take(
+    { client, room, crypto, encrypted, pages }: Reading,
+    events: readonly MatrixEvent[],
+    run: number,
+  ): Promise<{ items: AttachmentItem[]; unreadable: number } | null> {
+    await pages.decryptBundledEdits(client, events);
+    if (run !== this.run) return null;
+    const messages: MatrixEvent[] = [];
+    let unreadable = 0;
+    for (const event of events) {
+      const edited = pages.editTarget(event);
+      const original = edited && this.sources.get(edited);
+      if (event.isRedaction()) {
+        this.drop(event.getAssociatedId());
+      } else if (event.isDecryptionFailure()) {
+        if (!pages.isReaction(event)) unreadable++;
+      } else if (original) {
+        const shown = original.replacingEvent();
+        if (!shown || shown.getTs() <= event.getTs()) {
+          original.makeReplaced(event);
+          messages.push(original);
+        }
+      } else if (edited) {
+        pages.keepNewer(this.edits, event);
+      } else if (!event.isRedacted()) {
+        messages.push(event);
+      }
+    }
+    for (const event of messages) {
+      const id = event.getId() ?? '';
+      const edit = this.edits.get(id);
+      // A valid bundled edit wins, as in `recordOf`.
+      if (edit && !validReplacement(event)) event.makeReplaced(edit);
+      this.edits.delete(id);
+    }
+    // Only what carries a file: a shield costs a crypto call per message.
+    const carriers = messages.filter((event) => {
+      const content = event.getContent();
+      return Boolean(content['url'] ?? content['file']);
+    });
+    if (crypto) {
+      await resolveShieldsInto(
+        crypto,
+        carriers.flatMap(shieldsToCheck),
+        resolvedShields,
+        { force: false, isStale: () => run !== this.run },
+      );
+      if (run !== this.run) return null;
+    }
+    const shieldFor = unencryptedShieldFor(room, encrypted);
+    const items: AttachmentItem[] = [];
+    for (const event of carriers) {
+      const shown = shownSubject(event);
+      const view = projectMessage(
+        client,
+        room,
+        event,
+        shieldFor(event, shown) ?? shownShield(shown),
+        encrypted,
+        this.pipeline,
+      );
+      // A voice message is a message spoken, not a file shared.
+      if (
+        !view?.media ||
+        view.media.isVoice ||
+        !ATTACHMENT_KINDS.has(view.kind)
+      ) {
+        continue;
+      }
+      const root = event.threadRootId;
+      this.sources.set(view.id, event);
+      items.push({
+        eventId: view.id,
+        senderName: view.senderName,
+        ts: view.timestamp,
+        media: view.media,
+        shield: view.shield ?? null,
+        threadRootId: root && root !== view.id ? root : null,
+      });
+    }
+    return { items, unreadable };
+  }
+
+  /** Replaces each held item `fresh` has again where it is; the rest go in at `at`. */
+  private put(
+    fresh: readonly AttachmentItem[],
+    at: (held: readonly AttachmentItem[]) => number,
+  ): void {
+    if (fresh.length === 0) return;
+    this.itemsSignal.update((held) => {
+      const added = new Map(fresh.map((item) => [item.eventId, item]));
+      const next = held.map((item) => {
+        const again = added.get(item.eventId);
+        added.delete(item.eventId);
+        return again ?? item;
+      });
+      next.splice(at(next), 0, ...added.values());
+      return next;
+    });
+  }
+
+  private drop(eventId: string | undefined): void {
+    if (!eventId || !this.sources.delete(eventId)) return;
+    this.itemsSignal.update((held) =>
+      held.filter((item) => item.eventId !== eventId),
+    );
   }
 }

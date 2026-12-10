@@ -394,6 +394,9 @@ room's images and videos by month, newest first; the **Files** tab lists its fil
 Open, play or download each one as you would in the chat, or choose **Show in chat** to go to
 the message it came with.
 
+The view keeps up with the room while you have it open: a new attachment appears at the top,
+and one that is deleted goes.
+
 Trinity reads the room's history a part at a time. If what you are looking for is older,
 choose **Look further back**. In an encrypted room Trinity has to decrypt each message to see
 whether it carries an attachment, so a room with few attachments takes more of these steps,
