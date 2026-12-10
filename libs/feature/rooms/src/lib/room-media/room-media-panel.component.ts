@@ -75,6 +75,7 @@ const KEPT = 'video, [aria-busy="true"], :focus';
     TrnTooltip,
   ],
   providers: [TimelineScrollActivity, TimelineMediaGate, MediaViewerLauncher],
+  host: { '(focusout)': 'release($event.relatedTarget)' },
   templateUrl: './room-media-panel.component.html',
   styleUrl: './room-media-panel.component.scss',
 })
@@ -86,6 +87,8 @@ export class RoomMediaPanelComponent {
   private readonly gate = inject(TimelineMediaGate);
   private readonly cells = viewChildren<ElementRef<HTMLElement>>('cell');
   private observer: IntersectionObserver | null = null;
+  /** The cells last reported beyond {@link NEAR_MARGIN}: those still near are only {@link KEPT}. */
+  private readonly outside = new Set<Element>();
   private readonly viewer = inject(MediaViewerLauncher);
   private readonly photos: MediaViewerSequence = {
     items: computed(() =>
@@ -170,14 +173,16 @@ export class RoomMediaPanelComponent {
   private watch(cells: readonly HTMLElement[]): void {
     this.observer?.disconnect();
     this.observer = null;
+    this.outside.clear();
+    const root = cells[0]?.closest<HTMLElement>('.side-panel__body--scroll');
+    // Before the fallback: an enabled gate without a root starts no load at all.
+    if (root) this.gate.connect(root);
     if (typeof IntersectionObserver === 'undefined') {
       this.near.set(new Set(cells));
       return;
     }
     this.near.update((near) => new Set(cells.filter((cell) => near.has(cell))));
-    const root = cells[0]?.closest<HTMLElement>('.side-panel__body--scroll');
     if (!root) return;
-    this.gate.connect(root);
     this.observer = new IntersectionObserver(
       (entries) => this.onIntersection(entries),
       { root, rootMargin: NEAR_MARGIN },
@@ -186,12 +191,38 @@ export class RoomMediaPanelComponent {
   }
 
   private onIntersection(entries: readonly IntersectionObserverEntry[]): void {
-    this.near.update((near) => {
-      const next = new Set(near);
-      for (const { target, isIntersecting } of entries) {
-        if (isIntersecting) next.add(target);
-        else if (!target.querySelector(KEPT)) next.delete(target);
+    const arrived: Element[] = [];
+    for (const { target, isIntersecting } of entries) {
+      if (isIntersecting) {
+        this.outside.delete(target);
+        arrived.push(target);
+      } else {
+        this.outside.add(target);
       }
+    }
+    this.release(null, arrived);
+  }
+
+  /**
+   * Let go of the tiles outside the margin that nothing keeps any more. Nothing reports the end
+   * of a reason, so every report of the observer asks again, and so does focus leaving an
+   * element: `focusTarget` is where it goes, which `:focus` does not match yet.
+   */
+  protected release(
+    focusTarget: EventTarget | null,
+    arrived: readonly Element[] = [],
+  ): void {
+    const to = focusTarget instanceof Node ? focusTarget : null;
+    const freed = [...this.outside].filter(
+      (cell) =>
+        this.near().has(cell) &&
+        !cell.querySelector(KEPT) &&
+        !cell.contains(to),
+    );
+    if (freed.length === 0 && arrived.length === 0) return;
+    this.near.update((near) => {
+      const next = new Set([...near, ...arrived]);
+      for (const cell of freed) next.delete(cell);
       return next;
     });
   }

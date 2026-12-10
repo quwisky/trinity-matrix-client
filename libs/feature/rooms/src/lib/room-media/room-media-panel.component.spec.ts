@@ -185,6 +185,62 @@ describe('RoomMediaPanelComponent', () => {
 
       expect(cell.querySelector('video')).not.toBeNull();
     });
+
+    it('lets a tile kept for focus go when focus leaves it', async () => {
+      const { container, fixture } = await renderPanel({
+        items: [item('$photo', 'image')],
+      });
+      const [cell] = all(container, 'room-media-item');
+      report(cell, true);
+      fixture.detectChanges();
+      const button = cell.querySelector<HTMLElement>('button.media--image')!;
+      button.focus();
+      report(cell, false);
+      fixture.detectChanges();
+      expect(tile(cell)).not.toBeNull();
+
+      button.blur();
+      fixture.detectChanges();
+
+      expect(tile(cell)).toBeNull();
+    });
+
+    it('lets a tile kept for its video go at the next report after the video ended', async () => {
+      const { container, fixture } = await renderPanel({
+        items: [item('$clip', 'video'), item('$other', 'image')],
+        resolveMedia: () => of('blob:clip'),
+      });
+      const [cell, other] = all(container, 'room-media-item');
+      report(cell, true);
+      fixture.detectChanges();
+      fireEvent.click(cell.querySelector('.media--poster')!);
+      fixture.detectChanges();
+      report(cell, false);
+      fixture.detectChanges();
+      fireEvent(cell.querySelector('video')!, new Event('ended'));
+      fixture.detectChanges();
+      expect(tile(cell)).not.toBeNull();
+
+      report(other, true);
+      fixture.detectChanges();
+
+      expect(tile(cell)).toBeNull();
+      expect(tile(other)).not.toBeNull();
+    });
+
+    it('renders every tile and loads it where nothing can observe the viewport', async () => {
+      vi.stubGlobal('IntersectionObserver', undefined);
+      const resolveMedia = vi.fn(() => of('blob:photo'));
+      const { container, fixture } = await renderPanel({
+        items: [item('$photo', 'image'), item('$other', 'image')],
+        resolveMedia,
+      });
+      fixture.detectChanges();
+
+      const cells = all(container, 'room-media-item');
+      expect(cells.map(tile)).not.toContain(null);
+      expect(resolveMedia).toHaveBeenCalledTimes(2);
+    });
   });
 
   it('reads the attachments again each time it opens', async () => {
@@ -352,6 +408,23 @@ describe('RoomMediaPanelComponent', () => {
     TestBed.tick();
 
     expect(shown()).toBe('blob:$older');
+  });
+
+  it('keeps the viewer open, and stepping, when the tile it was opened from is no longer near', async () => {
+    const { container, fixture } = await openFirstPhoto({
+      items: [item('$new', 'image'), item('$old', 'image')],
+    });
+    const [cell] = all(container, 'room-media-item');
+    expect(shown()).toBe('blob:$new');
+
+    report(cell, false);
+    fixture.detectChanges();
+    expect(cell.querySelector('trn-media-attachment')).toBeNull();
+    expect(shown()).toBe('blob:$new');
+
+    fireEvent.click(step('next'));
+    TestBed.tick();
+    expect(shown()).toBe('blob:$old');
   });
 
   it('closes the viewer when the panel goes away', async () => {
