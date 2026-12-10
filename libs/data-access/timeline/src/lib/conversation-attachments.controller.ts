@@ -3,6 +3,7 @@ import {
   ClientEvent,
   Direction,
   Filter,
+  MatrixEventEvent,
   RoomEvent,
   type EventTimelineSet,
   type MatrixClient,
@@ -113,8 +114,12 @@ export class ConversationAttachmentsController {
   private run = 0;
   /** The room's newest event when the newest end was last read. */
   private head: string | null = null;
-  /** The newest event a read from the newest end returned: where a catch-up may stop. */
+  /** The newest event known to follow what is held without a gap: where a catch-up may stop. */
   private top: string | null = null;
+  /** Where a catch-up could stop before a gap that is not read yet; null without one. */
+  private gap: ReadonlySet<string> | null = null;
+  /** A gap opened while a catch-up was reading, so that one may have missed it. */
+  private again = false;
   /** Edits read before the messages they replace, which are older; see `keepNewer`. */
   private readonly edits = new Map<string, MatrixEvent>();
   /** The event behind each held item, for an edit that arrives later. */
@@ -132,10 +137,18 @@ export class ConversationAttachmentsController {
   // Not `RoomEvent.Timeline`: a thread made while scrolling back reports its old replies as
   // live. This is each event of a sync, thread replies included, under its server id.
   private readonly onEvent = (event: MatrixEvent): void => {
-    if (event.getRoomId() !== this.key?.roomId || !event.getId()) return;
+    const id = event.getId();
+    if (event.getRoomId() !== this.key?.roomId || !id) return;
     const run = this.run;
     this.live = this.live
-      .then(() => this.receive(event, run))
+      .then(() => {
+        if (run !== this.run) return undefined;
+        // It follows the one before it; `onReset` marks where that does not hold. Not a
+        // state event: a sync also sends old ones, for the members it mentions.
+        if (!event.isState()) this.top = id;
+        this.head = this.newestEventId();
+        return this.receive(event, run);
+      })
       .catch(() => undefined);
   };
 
@@ -145,11 +158,32 @@ export class ConversationAttachmentsController {
     timelineSet: EventTimelineSet,
   ): void => {
     if (
-      room?.roomId === this.key?.roomId &&
-      timelineSet === room?.getUnfilteredTimelineSet()
+      room?.roomId !== this.key?.roomId ||
+      timelineSet !== room?.getUnfilteredTimelineSet()
     ) {
-      void this.catchUp();
+      return;
     }
+    const run = this.run;
+    // In turn: after the events from before the gap, and before those from after it.
+    this.live = this.live.then(() => {
+      const newest = this.newestEventId();
+      // The app's own trim resets the timeline too, and keeps its newest events.
+      if (run !== this.run || (newest && newest === this.head)) return;
+      // An earlier gap still unread: its catch-up has to reach back past this one too.
+      this.gap ??= this.known();
+      if (this.catching) this.again = true;
+      else void this.catchUp();
+    });
+  };
+
+  // The room applies an edit, or takes a redacted one off, on the events it holds, some
+  // time after the sync's event.
+  private readonly onReplaced = (event: MatrixEvent): void => {
+    if (this.sources.get(event.getId() ?? '') !== event) return;
+    const run = this.run;
+    this.live = this.live
+      .then(() => this.receive(event, run))
+      .catch(() => undefined);
   };
 
   attach(key: ConversationKey, client: MatrixClient): void {
@@ -169,6 +203,7 @@ export class ConversationAttachmentsController {
     if (this.listening) {
       this.client?.off(ClientEvent.Event, this.onEvent);
       this.client?.off(RoomEvent.TimelineReset, this.onReset);
+      this.client?.off(MatrixEventEvent.Replaced, this.onReplaced);
       this.listening = false;
     }
     this.key = null;
@@ -185,7 +220,10 @@ export class ConversationAttachmentsController {
     const state = this.stateSignal();
     if (state === 'idle') {
       this.loadMore();
-    } else if (state !== 'loading' && this.head !== this.newestEventId()) {
+    } else if (
+      state !== 'loading' &&
+      (this.gap || this.head !== this.newestEventId())
+    ) {
       void this.catchUp();
     }
   }
@@ -198,6 +236,7 @@ export class ConversationAttachmentsController {
       this.listening = true;
       client.on(ClientEvent.Event, this.onEvent);
       client.on(RoomEvent.TimelineReset, this.onReset);
+      client.on(MatrixEventEvent.Replaced, this.onReplaced);
     }
     const run = this.run;
     if (this.token === null) this.head = this.newestEventId();
@@ -217,10 +256,19 @@ export class ConversationAttachmentsController {
     return room?.getLiveTimeline().getEvents().at(-1)?.getId() ?? null;
   }
 
+  /** The ids a catch-up may stop at. Not `sources`: a failed catch-up leaves some unheld. */
+  private known(): Set<string> {
+    const known = new Set(this.itemsSignal().map((item) => item.eventId));
+    if (this.top) known.add(this.top);
+    return known;
+  }
+
   private reset(): void {
     this.run++;
     this.token = null;
     this.top = null;
+    this.gap = null;
+    this.again = false;
     this.catching = false;
     this.edits.clear();
     this.sources.clear();
@@ -297,14 +345,12 @@ export class ConversationAttachmentsController {
   private async catchUp(): Promise<void> {
     const { client, key } = this;
     if (!client || !key || this.catching) return;
-    const known = new Set(this.sources.keys());
-    if (this.top) known.add(this.top);
+    const known = this.gap ?? this.known();
     if (known.size === 0) {
       this.restart();
       return;
     }
     const run = this.run;
-    const head = this.newestEventId();
     this.catching = true;
     try {
       const reading = await this.reading(client, key.roomId);
@@ -326,8 +372,9 @@ export class ConversationAttachmentsController {
         fresh.push(...taken.items);
         unreadable += taken.unreadable;
         if (met >= 0 || !nextToken) {
-          this.head = head;
+          this.head = this.newestEventId();
           this.top = top ?? this.top;
+          if (!this.again) this.gap = null;
           this.put(fresh, (held) => {
             const at = held.findIndex((item) => known.has(item.eventId));
             return at < 0 ? held.length : at;
@@ -340,9 +387,22 @@ export class ConversationAttachmentsController {
       }
       this.restart();
     } catch {
-      // What is held stays; the next opening tries again.
+      // What is held stays; the next opening tries again. What the pages read so far
+      // brought is not held, so it must not stop that catch-up.
+      if (run === this.run) {
+        const held = this.known();
+        for (const id of this.sources.keys()) {
+          if (!held.has(id)) this.sources.delete(id);
+        }
+      }
     } finally {
-      if (run === this.run) this.catching = false;
+      if (run === this.run) {
+        this.catching = false;
+        if (this.again) {
+          this.again = false;
+          void this.catchUp();
+        }
+      }
     }
   }
 
@@ -384,13 +444,21 @@ export class ConversationAttachmentsController {
       const edited = pages.editTarget(event);
       const original = edited && this.sources.get(edited);
       if (event.isRedaction()) {
-        this.drop(event.getAssociatedId());
+        const redacted: unknown =
+          event.getAssociatedId() ?? event.getContent()['redacts'];
+        if (typeof redacted === 'string') {
+          this.drop(redacted);
+          const unedited = this.unedit(room, redacted);
+          if (unedited) messages.push(unedited);
+        }
       } else if (event.isDecryptionFailure()) {
         if (!pages.isReaction(event)) unreadable++;
       } else if (original) {
         const shown = original.replacingEvent();
-        // Only an edit that may replace it: any member can send one naming it.
+        // Only an edit that may replace it: any member can send one naming it. An event
+        // the room holds gets its edits from the room; see `onReplaced`.
         if (
+          room.findEventById(original.getId() ?? '') !== original &&
           validReplacement(original, event) &&
           (!shown || shown.getTs() <= event.getTs())
         ) {
@@ -486,8 +554,28 @@ export class ConversationAttachmentsController {
     });
   }
 
-  private drop(eventId: string | undefined): void {
-    if (!eventId || !this.sources.delete(eventId)) return;
+  /**
+   * Forgets the edit `editId`, which was redacted, and returns the held message that showed
+   * it, now without it. An earlier edit of that message was not kept, so it shows as sent.
+   */
+  private unedit(room: Room, editId: string): MatrixEvent | undefined {
+    for (const [target, edit] of this.edits) {
+      if (edit.getId() === editId) this.edits.delete(target);
+    }
+    for (const [id, source] of this.sources) {
+      if (
+        source.replacingEvent()?.getId() === editId &&
+        room.findEventById(id) !== source
+      ) {
+        source.makeReplaced();
+        return source;
+      }
+    }
+    return undefined;
+  }
+
+  private drop(eventId: string): void {
+    if (!this.sources.delete(eventId)) return;
     this.itemsSignal.update((held) =>
       held.filter((item) => item.eventId !== eventId),
     );
