@@ -107,6 +107,10 @@ export class ShareIntoRoomService {
       switchMap((limit) =>
         share.fileCount > 0
           ? from(share.load(limit.bytes)).pipe(
+              // The text still reaches the draft when the files cannot be read at all.
+              catchError(() =>
+                of({ files: [], oversized: 0, unreadable: share.fileCount }),
+              ),
               map((loaded) => ({ loaded, limit })),
             )
           : of({ loaded: { files: [], oversized: 0, unreadable: 0 }, limit }),

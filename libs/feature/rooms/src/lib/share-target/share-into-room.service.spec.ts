@@ -140,10 +140,11 @@ describe('ShareIntoRoomService', () => {
     expect(inbox.waiting()).toBeNull();
   });
 
-  it('says so when the files cannot be read, and sends nothing on', async () => {
-    const { inbox, deliver, navigate, toast } = setup();
+  it('still adds the text when none of the files can be read', async () => {
+    const { inbox, deliver, keepDraft, navigate, toast } = setup();
     const shared = share({
-      fileCount: 1,
+      text: 'see attached',
+      fileCount: 2,
       load: vi.fn(async () => {
         throw new Error('gone');
       }),
@@ -151,8 +152,12 @@ describe('ShareIntoRoomService', () => {
 
     await deliver(shared);
 
-    expect(toast.mock.calls[0][0]).toBe('Could not read what was shared.');
-    expect(navigate).not.toHaveBeenCalled();
+    expect(toast.mock.calls[0][0]).toBe('2 shared files could not be read.');
+    expect(keepDraft).toHaveBeenCalledWith(
+      { accountId: '@me:hs', roomId: '!r:hs' },
+      'see attached',
+    );
+    expect(navigate).toHaveBeenCalledWith(ROOM);
     expect(inbox.waiting()).toBeNull();
   });
 });

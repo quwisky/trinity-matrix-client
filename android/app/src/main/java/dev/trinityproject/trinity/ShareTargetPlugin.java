@@ -216,7 +216,14 @@ public class ShareTargetPlugin extends Plugin {
         // Trinity's own here; under this profile's id it is the bare authority respelled.
         int at = authority.lastIndexOf('@');
         if (at >= 0) {
-            if (!authority.substring(0, at).equals(String.valueOf(Process.myUid() / PER_USER_UIDS))) return true;
+            // Read as Android reads it: "00" is user 0, and a negative id means "this user".
+            int user;
+            try {
+                user = Integer.parseInt(authority.substring(0, at));
+            } catch (NumberFormatException malformed) {
+                return false;
+            }
+            if (user >= 0 && user != Process.myUid() / PER_USER_UIDS) return true;
             authority = authority.substring(at + 1);
         }
         ProviderInfo provider = getContext().getPackageManager().resolveContentProvider(authority, 0);

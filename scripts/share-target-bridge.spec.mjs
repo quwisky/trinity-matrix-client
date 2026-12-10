@@ -55,6 +55,8 @@ describe('share target bridge', () => {
     expect(plugin).toContain(
       'ContentResolver.SCHEME_CONTENT.equals(uri.getScheme())',
     );
+    // The profile id is parsed as Android parses it, so "00@" is not another profile.
+    expect(plugin).toContain('Integer.parseInt(authority.substring(0, at))');
     expect(plugin).toContain(
       '!getContext().getPackageName().equals(provider.packageName)',
     );
