@@ -12,6 +12,7 @@ import {
   EMPTY,
   catchError,
   defaultIfEmpty,
+  finalize,
   from,
   map,
   of,
@@ -51,7 +52,6 @@ export class ShareIntoRoomService {
     return this.switcher.pick$().pipe(
       switchMap((selection) => {
         if (selection?.kind !== 'conversation') {
-          share.discard();
           if (selection) this.fail('Choose a room or a chat to share into.');
           return EMPTY;
         }
@@ -86,10 +86,11 @@ export class ShareIntoRoomService {
         );
       }),
       catchError(() => {
-        share.discard();
         this.fail('Could not read what was shared.');
         return EMPTY;
       }),
+      // However it ends, the host's copy of the share is no longer needed.
+      finalize(() => share.discard()),
     );
   }
 

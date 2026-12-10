@@ -61,13 +61,15 @@ describe('ShareIntoRoomService', () => {
   it('adds shared text to the picked conversation draft and opens it', async () => {
     const { inbox, deliver, keepDraft, navigate } = setup();
 
-    await deliver(share({ text: 'https://example.org' }));
+    const shared = share({ text: 'https://example.org' });
+    await deliver(shared);
 
     expect(keepDraft).toHaveBeenCalledWith(
       { accountId: '@me:hs', roomId: '!r:hs' },
       'https://example.org',
     );
     expect(navigate).toHaveBeenCalledWith(ROOM);
+    expect(shared.discard).toHaveBeenCalledOnce();
     expect(inbox.waiting()).toBeNull();
   });
 
@@ -119,7 +121,7 @@ describe('ShareIntoRoomService', () => {
 
   it('leaves no files waiting when the conversation does not open', async () => {
     const { inbox, deliver, toast } = setup({
-      navigated: { kind: 'navigation-rejected' },
+      navigated: { kind: 'unavailable' },
     });
     const file = new File(['x'], 'a.png');
 

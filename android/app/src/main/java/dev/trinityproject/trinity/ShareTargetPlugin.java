@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.content.pm.ProviderInfo;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.Process;
 import android.provider.OpenableColumns;
 import androidx.core.content.IntentCompat;
 import com.getcapacitor.JSArray;
@@ -36,13 +37,19 @@ import org.json.JSONObject;
 public class ShareTargetPlugin extends Plugin {
     private static final String CACHE_DIR = "shared";
     private static final int COPY_BUFFER_BYTES = 64 * 1024;
-
-    private static final int MAX_NAME_CHARS = 100;
+    /** Android gives each user (profile) a block of this many uids. */
+    private static final int PER_USER_UIDS = 100000;
 
     /** The share not yet handed to the web app. Set on the main thread, taken on the plugin's. */
     private volatile Intent waiting;
     /** Shares handed over, by id, with the streams still to copy. A second can arrive while the first is read. */
-    private final Map<String, List<Uri>> taken = new ConcurrentHashMap<>();
+    private final Map<String, Taken> taken = new ConcurrentHashMap<>();
+
+    private static final class Taken {
+        final List<Uri> streams = new ArrayList<>();
+        /** Streams Trinity will not read; reported with the ones it cannot. */
+        int refused;
+    }
 
     @Override
     public void load() {
@@ -88,15 +95,28 @@ public class ShareTargetPlugin extends Plugin {
                     .addCategory(Intent.CATEGORY_LAUNCHER)
                     .setClass(getContext(), MainActivity.class)
             );
-        String id = UUID.randomUUID().toString();
-        List<Uri> streams = streams(intent);
-        taken.put(id, streams);
+        // And a restored one: Android hands it the intent the activity was first started with.
+        if (getActivity() instanceof MainActivity) ((MainActivity) getActivity()).markLaunchIntentHandled();
+        Taken share = new Taken();
+        for (Uri uri : streams(intent)) {
+            if (fromAnotherApp(uri)) share.streams.add(uri);
+            else share.refused++;
+        }
         CharSequence text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
-        JSObject share = new JSObject();
-        share.put("id", id);
-        share.put("text", text == null ? "" : text.toString());
-        share.put("fileCount", streams.size());
-        result.put("share", share);
+        int fileCount = share.streams.size() + share.refused;
+        if (fileCount == 0 && (text == null || text.length() == 0)) {
+            result.put("share", JSONObject.NULL);
+            call.resolve(result);
+            return;
+        }
+        String id = UUID.randomUUID().toString();
+        taken.put(id, share);
+        JSObject described = new JSObject();
+        described.put("id", id);
+        described.put("text", text == null ? "" : text.toString());
+        // Refused streams count: the person is told they could not be read.
+        described.put("fileCount", fileCount);
+        result.put("share", described);
         call.resolve(result);
     }
 
@@ -104,8 +124,8 @@ public class ShareTargetPlugin extends Plugin {
     public void copy(PluginCall call) {
         String id = call.getString("id");
         Double limit = call.getDouble("maxBytes");
-        List<Uri> streams = id == null ? null : taken.get(id);
-        if (streams == null || limit == null) {
+        Taken share = id == null ? null : taken.get(id);
+        if (share == null || limit == null) {
             call.reject("No such share");
             return;
         }
@@ -113,7 +133,8 @@ public class ShareTargetPlugin extends Plugin {
         File dir = new File(new File(getContext().getCacheDir(), CACHE_DIR), id);
         JSArray files = new JSArray();
         int oversized = 0;
-        int unreadable = 0;
+        int unreadable = share.refused;
+        List<Uri> streams = share.streams;
         if (!dir.mkdirs() && !dir.isDirectory()) {
             call.reject("No room for the shared files");
             return;
@@ -124,7 +145,8 @@ public class ShareTargetPlugin extends Plugin {
         for (int index = 0; index < streams.size(); index++) {
             Uri uri = streams.get(index);
             String name = displayName(resolver, uri, index);
-            File target = new File(dir, index + "-" + name);
+            // Named by position: the sender's name may be longer than a file name can be.
+            File target = new File(dir, String.valueOf(index));
             try {
                 if (!copy(resolver, uri, target, maxBytes)) {
                     oversized++;
@@ -159,11 +181,8 @@ public class ShareTargetPlugin extends Plugin {
         call.resolve();
     }
 
-    /**
-     * The shared streams another app may hand over. Only content URIs: a file URI, or one of
-     * Trinity's own provider, could name Trinity's private files and have the user send them.
-     */
-    private List<Uri> streams(Intent intent) {
+    /** Every stream the intent names, usable or not. */
+    private static List<Uri> streams(Intent intent) {
         List<Uri> found = new ArrayList<>();
         ClipData clip = intent.getClipData();
         if (clip != null) {
@@ -181,18 +200,25 @@ public class ShareTargetPlugin extends Plugin {
                 if (one != null) found.add(one);
             }
         }
-        List<Uri> allowed = new ArrayList<>();
-        for (Uri uri : found) {
-            if (fromAnotherApp(uri)) allowed.add(uri);
-        }
-        return allowed;
+        return found;
     }
 
+    /**
+     * Whether the stream may be read. Only content URIs of another app's provider: a file URI,
+     * or one of Trinity's own provider, could name Trinity's private files and have the user
+     * send them.
+     */
     private boolean fromAnotherApp(Uri uri) {
         if (uri == null || !ContentResolver.SCHEME_CONTENT.equals(uri.getScheme())) return false;
         String authority = uri.getAuthority();
-        // "user@authority" names the same provider under another spelling: refuse it unresolved.
-        if (authority == null || authority.contains("@")) return false;
+        if (authority == null) return false;
+        // "user@authority" is how Android spells another profile's provider, which cannot be
+        // Trinity's own here; under this profile's id it is the bare authority respelled.
+        int at = authority.lastIndexOf('@');
+        if (at >= 0) {
+            if (!authority.substring(0, at).equals(String.valueOf(Process.myUid() / PER_USER_UIDS))) return true;
+            authority = authority.substring(at + 1);
+        }
         ProviderInfo provider = getContext().getPackageManager().resolveContentProvider(authority, 0);
         return provider != null && !getContext().getPackageName().equals(provider.packageName);
     }
@@ -216,8 +242,6 @@ public class ShareTargetPlugin extends Plugin {
             // Falls back to a generic name below.
         }
         if (name != null) name = name.replaceAll("[/\\\\\\u0000]", "_").trim();
-        // A file name has a length limit; the end carries the extension.
-        if (name != null && name.length() > MAX_NAME_CHARS) name = name.substring(name.length() - MAX_NAME_CHARS).trim();
         return name == null || name.isEmpty() || name.startsWith(".") ? "file-" + (index + 1) : name;
     }
 
