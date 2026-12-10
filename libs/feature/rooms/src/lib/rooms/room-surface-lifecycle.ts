@@ -72,7 +72,9 @@ export type RoomSurfaceTransition =
   | { readonly kind: 'dismiss' }
   | { readonly kind: 'clear' }
   | { readonly kind: 'escape' }
-  | { readonly kind: 'reveal-message'; readonly eventId: string };
+  | { readonly kind: 'reveal-message'; readonly eventId: string }
+  | { readonly kind: 'show-far-message'; readonly eventId: string }
+  | { readonly kind: 'close-far-message' };
 
 export type RoomSurfaceTransitionOutcome =
   | { readonly kind: 'applied' }
@@ -210,6 +212,16 @@ export class RoomSurfaceLifecycle {
     if (panel.kind !== 'thread') return SURFACES[panel.kind];
     return thread?.rootEventId === panel.root ? thread : this.loadingThread();
   });
+  /** Dropped with the panel it is shown in, and with the Conversation. */
+  private readonly writableFarTarget = linkedSignal<unknown, string | null>({
+    source: () => [this.activeConversation(), this.renderedSurface()],
+    computation: () => null,
+  });
+  /**
+   * A message picked in the pinned or media panel that the timeline could not page back to;
+   * the panel shows it in context instead.
+   */
+  readonly farTarget = this.writableFarTarget.asReadonly();
   /** The roster is visible, not merely remembered behind a temporary surface. */
   readonly membersVisible = computed(
     () => this.renderedSurface()?.kind === 'members',
@@ -218,7 +230,12 @@ export class RoomSurfaceLifecycle {
   constructor() {
     // Any way the panel closes, Back included, ends what lay below it.
     effect(() => {
-      if (!this.panel()) untracked(() => this.membersBelow.set(false));
+      if (this.panel()) return;
+      untracked(() => {
+        this.membersBelow.set(false);
+        // A panel reopened is the same surface object, which the far target's source can't see.
+        this.writableFarTarget.set(null);
+      });
     });
     // Reveal once the panel's close has committed, so the row is measured without it. A
     // newer panel means the close was dropped, and so is the reveal.
@@ -316,6 +333,19 @@ export class RoomSurfaceLifecycle {
         });
         return { kind: 'applied' };
       }
+
+      case 'show-far-message': {
+        const shown = this.renderedSurface()?.kind;
+        if (shown !== 'pinned' && shown !== 'media') {
+          return { kind: 'unchanged' };
+        }
+        this.writableFarTarget.set(intent.eventId);
+        return { kind: 'applied' };
+      }
+
+      case 'close-far-message':
+        this.writableFarTarget.set(null);
+        return { kind: 'applied' };
     }
   }
 

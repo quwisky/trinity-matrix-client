@@ -2,8 +2,11 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  Injector,
+  afterNextRender,
   computed,
   inject,
+  input,
   output,
 } from '@angular/core';
 import { SidePanelComponent } from '../side-panel/side-panel.component';
@@ -20,6 +23,8 @@ import { ConversationRuntime } from '@trinity/data-access/timeline';
 import { initialOf } from '@trinity/util/matrix';
 import { AvatarComponent } from '@trinity/components/generic-content';
 import { TrnIconComponent } from '@trinity/components/foundations';
+import type { MatrixLinkClick } from '../matrix-link/matrix-link.directive';
+import { MessageContextComponent } from '../message-context/message-context.component';
 import { UnencryptedMarkComponent } from '../shared/unencrypted-mark/unencrypted-mark.component';
 
 /**
@@ -36,6 +41,7 @@ import { UnencryptedMarkComponent } from '../shared/unencrypted-mark/unencrypted
   selector: 'trn-pinned-messages-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    MessageContextComponent,
     UnencryptedMarkComponent,
     SidePanelComponent,
     SidePanelEmptyComponent,
@@ -54,6 +60,8 @@ export class PinnedMessagesPanelComponent {
   private readonly pins = inject(ConversationRuntime).pins;
   private readonly toast = inject(TrnToastService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
+  private jumpedFrom: HTMLElement | null = null;
 
   readonly pinned = this.pins.messages;
   protected readonly initialOf = initialOf;
@@ -64,8 +72,13 @@ export class PinnedMessagesPanelComponent {
   });
   readonly canPin = this.pins.canMutate;
 
+  readonly roomId = input.required<string>();
+  /** A picked pin the timeline cannot reach, shown in context; the list stays mounted, hidden, underneath. */
+  readonly farTarget = input<string | null>(null);
   /** The user picked a pinned message: its event id, for the host to jump to. */
   readonly selected = output<string>();
+  readonly farTargetClosed = output<void>();
+  readonly matrixLink = output<MatrixLinkClick>();
   /** The user closed the panel without picking a pinned message. */
   readonly dismissed = output<void>();
 
@@ -82,8 +95,15 @@ export class PinnedMessagesPanelComponent {
     this.pins.retryFailed();
   }
 
-  jumpTo(eventId: string): void {
+  jumpTo(eventId: string, from: HTMLElement): void {
+    this.jumpedFrom = from;
     this.selected.emit(eventId);
+  }
+
+  protected closeContext(): void {
+    this.farTargetClosed.emit();
+    const from = this.jumpedFrom;
+    afterNextRender(() => from?.focus(), { injector: this.injector });
   }
 
   /** Unpin a message in place; the live projection drops the row on success. */

@@ -177,6 +177,7 @@ describe('RoomSurfaceLifecycle', () => {
       | 'renderedSurface'
       | 'jumpTarget'
       | 'jumpRevision'
+      | 'farTarget'
       | 'transition'
     >();
     expectTypeOf<RoomSurfaceLifecycle['renderedSurface']>().toEqualTypeOf<

@@ -3,7 +3,7 @@
   heading="Message in context"
   [subtitle]="date()"
   icon="message-square"
-  closeLabel="Back to search"
+  [closeLabel]="backLabel()"
   [focusClose]="true"
   [scroll]="false"
   [loading]="opening()"
@@ -68,16 +68,18 @@
           Load newer messages
         </button>
       }
-      <button
-        trnBtn
-        type="button"
-        variant="secondary"
-        presentation="outline"
-        size="sm"
-        (click)="openInRoom.emit(eventId())"
-      >
-        Open in room
-      </button>
+      @if (canOpenInRoom()) {
+        <button
+          trnBtn
+          type="button"
+          variant="secondary"
+          presentation="outline"
+          size="sm"
+          (click)="openInRoom.emit(eventId())"
+        >
+          Open in room
+        </button>
+      }
     </div>
   }
 </trn-side-panel>

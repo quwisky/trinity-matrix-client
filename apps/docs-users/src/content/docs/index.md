@@ -392,7 +392,8 @@ provider, you manage your addresses at the provider, and the group says so.
 Open the ⋮ menu in a room's header and choose **Media and files**. The **Media** tab shows the
 room's images and videos by month, newest first; the **Files** tab lists its files and audio.
 Open, play or download each one as you would in the chat, or choose **Show in chat** to go to
-the message it came with.
+the message it came with. A message too far back for the chat to scroll to opens in the panel
+instead, with the messages around it; **Back to media and files** returns to the list.
 
 Trinity reads the room's history a part at a time. If what you are looking for is older,
 choose **Look further back**. In an encrypted room Trinity has to decrypt each message to see

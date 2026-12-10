@@ -14,6 +14,7 @@ import {
   takeUntil,
   throwError,
   type MonoTypeOperatorFunction,
+  type Subscription,
 } from 'rxjs';
 import { JumpToDateService } from '../jump-to-date/jump-to-date.service';
 import { type MatrixLinkClick } from '../matrix-link/matrix-link.directive';
@@ -35,6 +36,7 @@ import { MessageSendActions } from './message-send-actions';
  */
 @Injectable()
 export class MessageActionsService {
+  private panelJump?: Subscription;
   private readonly store = inject(RoomShellStore);
   private readonly roomSurfaces = inject(RoomSurfaceLifecycle);
   private readonly routing = inject(AccountRoutingService);
@@ -173,20 +175,35 @@ export class MessageActionsService {
    * timeline that is about to get ~480px wider — the row is scrolled to a position it no
    * longer occupies once the panel goes, and lands off screen. `afterNextRender` puts the
    * jump after the layout it depends on.
+   *
+   * A message the timeline cannot page back to stays in the pinned or media panel it was
+   * picked in, shown in context there.
    */
   onPanelJump(eventId: string): void {
+    const from = this.roomSurfaces.renderedSurface();
+    // The latest pick wins: an earlier one still paging would act under the reader.
+    this.panelJump?.unsubscribe();
     // A pin or hit may be older than the loaded timeline; page it in first, or the
     // list has no row to scroll to. Already-loaded events resolve synchronously.
-    this.timeline
+    this.panelJump = this.timeline
       .loadEvent(eventId)
       .pipe(this.untilRoomChanges(), takeUntilDestroyed(this.destroyRef))
       .subscribe((loaded) => {
         if (loaded) {
           this.roomSurfaces.transition({ kind: 'reveal-message', eventId });
-        } else {
+        } else if (
+          this.roomSurfaces.renderedSurface() !== from ||
+          this.roomSurfaces.transition({ kind: 'show-far-message', eventId })
+            .kind !== 'applied'
+        ) {
           void this.status.showError('Could not load that message.');
         }
       });
+  }
+
+  /** Back from a message shown in context to the panel's own list. */
+  closeFarMessage(): void {
+    this.roomSurfaces.transition({ kind: 'close-far-message' });
   }
 
   /** Open the thread a search result replied in, at that reply. */
@@ -346,12 +363,15 @@ export class MessageActionsService {
 
   /**
    * End a jump when the person leaves its room: its outcome would be shown in the room
-   * they moved to, and unsubscribing stops its paging. The room is also read on each
-   * outcome, since `activeRoomId$` only emits on the next effect run.
+   * they moved to, and unsubscribing stops its paging. The room and account are also read
+   * on each outcome, since `activeRoomId$` only emits on the next effect run.
    */
   private untilRoomChanges<T>(): MonoTypeOperatorFunction<T> {
     const roomId = this.store.activeRoomId();
-    const stillThere = () => this.store.activeRoomId() === roomId;
+    const accountId = this.store.activeAccountId();
+    const stillThere = () =>
+      this.store.activeRoomId() === roomId &&
+      this.store.activeAccountId() === accountId;
     return (source) =>
       source.pipe(
         filter(stillThere),
