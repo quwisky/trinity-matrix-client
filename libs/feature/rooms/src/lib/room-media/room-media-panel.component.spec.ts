@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import {
   MediaPipeline,
   type PresentedMediaReference,
@@ -10,12 +11,14 @@ import {
   type AttachmentsState,
 } from '@trinity/data-access/timeline';
 import { fireEvent, render } from '@trinity/testing';
+import { MockComponent } from 'ng-mocks';
 import { EMPTY, NEVER, of, type Observable } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   TestIntersectionObserver,
   stubIntersectionObserver,
 } from '../testing/intersection-observer.stub';
+import { MessageContextComponent } from '../message-context/message-context.component';
 import { RoomMediaPanelComponent } from './room-media-panel.component';
 
 const MARCH = Date.UTC(2026, 2, 10, 12);
@@ -51,6 +54,7 @@ async function renderPanel(
       media: PresentedMediaReference,
       variant: string,
     ) => Observable<string>;
+    farTarget?: string | null;
   } = {},
 ) {
   const items = signal<readonly AttachmentItem[]>(options.items ?? []);
@@ -66,8 +70,18 @@ async function renderPanel(
   const selected: string[] = [];
   const threads: { rootEventId: string; eventId: string }[] = [];
   const drop = vi.fn();
+  let farTargetClosed = 0;
+  // The view has its own spec; here only its inputs and outputs matter.
+  TestBed.overrideComponent(RoomMediaPanelComponent, {
+    remove: { imports: [MessageContextComponent] },
+    add: { imports: [MockComponent(MessageContextComponent)] },
+  });
   const view = await render(RoomMediaPanelComponent, {
+    inputs: { roomId: '!r:hs', farTarget: options.farTarget ?? null },
     on: {
+      farTargetClosed: () => {
+        farTargetClosed += 1;
+      },
       selected: (eventId: string) => selected.push(eventId),
       selectedThread: (hit: { rootEventId: string; eventId: string }) =>
         threads.push(hit),
@@ -95,6 +109,9 @@ async function renderPanel(
     selected,
     threads,
     drop,
+    farTargetClosed: () => farTargetClosed,
+    contextView: () =>
+      view.fixture.debugElement.query(By.directive(MessageContextComponent)),
   };
 }
 
@@ -286,6 +303,53 @@ describe('RoomMediaPanelComponent', () => {
     expect(files[0].textContent).toContain('Alice');
   });
 
+  it('shows no context view while nothing is too far back', async () => {
+    const { container, contextView } = await renderPanel({
+      items: [item('$photo', 'image')],
+    });
+
+    expect(contextView()).toBeNull();
+    expect(
+      container.querySelector<HTMLElement>('trn-side-panel')!.style.display,
+    ).toBe('');
+  });
+
+  it('shows a message too far back in context, over the hidden list', async () => {
+    const { container, contextView } = await renderPanel({
+      items: [item('$photo', 'image')],
+      farTarget: '$photo',
+    });
+
+    const context = contextView().componentInstance;
+    expect(context.eventId()).toBe('$photo');
+    expect(context.roomId()).toBe('!r:hs');
+    expect(context.backLabel()).toBe('Back to media and files');
+    expect(context.canOpenInRoom()).toBe(false);
+    expect(
+      container.querySelector<HTMLElement>('trn-side-panel')!.style.display,
+    ).toBe('none');
+    expect(all(container, 'room-media-item')).toHaveLength(1);
+  });
+
+  it('returns to the list, on the button that was pressed, on back', async () => {
+    const { container, fixture, contextView, farTargetClosed } =
+      await renderPanel({ items: [item('$photo', 'image')] });
+    const [show] = all(container, 'room-media-show');
+    fireEvent.click(show);
+    fixture.componentRef.setInput('farTarget', '$photo');
+    fixture.detectChanges();
+
+    contextView().componentInstance.back.emit();
+    fixture.componentRef.setInput('farTarget', null);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(farTargetClosed()).toBe(1);
+    expect(contextView()).toBeNull();
+    expect(all(container, 'room-media-show')[0]).toBe(show);
+    expect(document.activeElement).toBe(show);
+  });
+
   it('shows a message in the chat, or in its thread', async () => {
     const { container, selected, threads } = await renderPanel({
       items: [
@@ -300,6 +364,41 @@ describe('RoomMediaPanelComponent', () => {
 
     expect(selected).toEqual(['$photo']);
     expect(threads).toEqual([{ rootEventId: '$root', eventId: '$reply' }]);
+  });
+
+  it('marks an attachment of doubtful authenticity, on its tile and its file row', async () => {
+    const shield = {
+      level: 'grey',
+      reason: 'Sent from a device its owner hasn’t verified.',
+      explanation: 'Only its owner can confirm the device is theirs.',
+    } as const;
+    const { container, fixture } = await renderPanel({
+      items: [
+        item('$photo', 'image', { shield }),
+        item('$notes', 'file', { shield }),
+      ],
+    });
+    const marked = () =>
+      all(container, 'room-media-item').map((row) => [
+        row.querySelector('[data-testid="unencrypted-mark-grey"]') !== null,
+        row
+          .querySelector('[data-testid="room-media-show"]')
+          ?.getAttribute('aria-label'),
+      ]);
+    const expected = (name: string) => [
+      [
+        true,
+        `Show ${name} in chat, sent from a device its owner hasn’t verified.`,
+      ],
+    ];
+
+    expect(marked()).toEqual(expected('photo.bin'));
+
+    fireEvent.click(all(container, 'room-media-tab-files')[0]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(marked()).toEqual(expected('notes.bin'));
   });
 
   it('offers to look further back while the room has more history', async () => {

@@ -96,7 +96,9 @@ export async function fetchHistoryEvents(
   );
   const events = await mapAndDecrypt(client, response.chunk);
   const end = response.end;
-  const exhausted = events.length === 0 || !end || end === fromToken;
+  // A filtered chunk can be empty while older events still match.
+  const exhausted =
+    !end || end === fromToken || (!filter && events.length === 0);
   return { events, nextToken: exhausted ? null : end };
 }
 
@@ -164,6 +166,19 @@ export function isReaction(event: MatrixEvent): boolean {
   return relation?.rel_type === RelationType.Annotation;
 }
 
+/** The mapper starts a bundled edit's decryption but does not wait for it. */
+export async function decryptBundledEdits(
+  client: MatrixClient,
+  events: readonly MatrixEvent[],
+): Promise<void> {
+  await Promise.all(
+    events.map((event) => {
+      const edit = event.replacingEvent();
+      return edit && client.decryptEventIfNeeded(edit).catch(() => undefined);
+    }),
+  );
+}
+
 /**
  * One backward `/messages` page of `room` as records, never added to the room. `newer` are
  * edits from pages read before, applied to their originals here.
@@ -180,13 +195,7 @@ export async function readHistoryPage(
     fromToken,
     Direction.Backward,
   );
-  // The mapper starts a bundled edit's decryption but does not wait for it.
-  await Promise.all(
-    events.map((event) => {
-      const edit = event.replacingEvent();
-      return edit && client.decryptEventIfNeeded(edit).catch(() => undefined);
-    }),
-  );
+  await decryptBundledEdits(client, events);
   const pending: MatrixEvent[] = [];
   const edits = new Map<string, MatrixEvent>();
   const messages: MatrixEvent[] = [];

@@ -234,6 +234,7 @@
   <trn-message-context
     [roomId]="roomId()"
     [eventId]="eventId"
+    backLabel="Back to search"
     (back)="closeContext()"
     (openInRoom)="selected.emit($event)"
     (matrixLink)="matrixLink.emit($event)"

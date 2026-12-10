@@ -1,4 +1,5 @@
 <trn-side-panel
+  [style.display]="farTarget() ? 'none' : null"
   data-testid="pinned-panel"
   heading="Pinned messages"
   icon="pin"
@@ -16,7 +17,8 @@
             type="button"
             class="pin-item__main"
             data-testid="pinned-item"
-            (click)="jumpTo(p.id)"
+            #row
+            (click)="jumpTo(p.id, row)"
             [attr.aria-label]="
               'Jump to pinned message from ' +
               p.senderName +
@@ -128,3 +130,13 @@
     />
   }
 </trn-side-panel>
+@if (farTarget(); as eventId) {
+  <trn-message-context
+    [roomId]="roomId()"
+    [eventId]="eventId"
+    backLabel="Back to pinned messages"
+    [canOpenInRoom]="false"
+    (back)="closeContext()"
+    (matrixLink)="matrixLink.emit($event)"
+  />
+}
