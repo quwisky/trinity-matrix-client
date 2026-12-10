@@ -17,7 +17,7 @@ function share(over: Partial<InboundShare> = {}): InboundShare {
   return {
     text: '',
     fileCount: 0,
-    load: vi.fn(async () => ({ files: [], oversized: 0 })),
+    load: vi.fn(async () => ({ files: [], oversized: 0, unreadable: 0 })),
     discard: vi.fn(),
     ...over,
   };
@@ -76,13 +76,14 @@ describe('ShareIntoRoomService', () => {
     const file = new File(['x'], 'a.png');
     const shared = share({
       fileCount: 2,
-      load: vi.fn(async () => ({ files: [file], oversized: 1 })),
+      load: vi.fn(async () => ({ files: [file], oversized: 1, unreadable: 2 })),
     });
 
     await deliver(shared);
 
     expect(shared.load).toHaveBeenCalledWith(10 * MB);
     expect(toast.mock.calls[0][0]).toContain('too large');
+    expect(toast.mock.calls[1][0]).toBe('2 shared files could not be read.');
     expect(inbox.take('@me:hs', '!other:hs')).toBeNull();
     expect(inbox.take('@me:hs', '!r:hs')).toEqual([file]);
     expect(inbox.take('@me:hs', '!r:hs')).toBeNull();
@@ -115,6 +116,27 @@ describe('ShareIntoRoomService', () => {
       expect(toast).toHaveBeenCalledTimes(said);
     },
   );
+
+  it('leaves no files waiting when the conversation does not open', async () => {
+    const { inbox, deliver, toast } = setup({
+      navigated: { kind: 'navigation-rejected' },
+    });
+    const file = new File(['x'], 'a.png');
+
+    await deliver(
+      share({
+        fileCount: 1,
+        load: vi.fn(async () => ({
+          files: [file],
+          oversized: 0,
+          unreadable: 0,
+        })),
+      }),
+    );
+
+    expect(toast.mock.calls[0][0]).toBe('Could not open that conversation.');
+    expect(inbox.waiting()).toBeNull();
+  });
 
   it('says so when the files cannot be read, and sends nothing on', async () => {
     const { inbox, deliver, navigate, toast } = setup();

@@ -45,6 +45,8 @@ describe('share target bridge', () => {
     const start = activity.indexOf('super.onCreate(savedInstanceState)');
     expect(register).toBeGreaterThan(-1);
     expect(register).toBeLessThan(start);
+    // A restored activity must not offer the share it was started with again.
+    expect(activity).toContain('ShareTargetPlugin.isShare(getIntent())');
   });
 
   it("reads only another app's content URIs", () => {
@@ -53,6 +55,9 @@ describe('share target bridge', () => {
     expect(plugin).toContain(
       'ContentResolver.SCHEME_CONTENT.equals(uri.getScheme())',
     );
-    expect(plugin).toContain('!authority.startsWith(own)');
+    expect(plugin).toContain('authority.contains("@")');
+    expect(plugin).toContain(
+      '!getContext().getPackageName().equals(provider.packageName)',
+    );
   });
 });

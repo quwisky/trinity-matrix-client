@@ -710,4 +710,23 @@ describe('MessageComposerComponent — files shared from another app', () => {
     expect(stagedFiles(fixture.componentInstance)).toEqual([file]);
     expect(inbox.waiting()).toBeNull();
   });
+
+  it('keeps the files waiting while a message is being edited', async () => {
+    const file = png('shared.png');
+    const { fixture } = await renderComposer({
+      accountId: '@a:hs',
+      roomId: '!r:hs',
+      conversationDraft: true,
+      editing: true,
+    });
+    const inbox = TestBed.inject(SharedFilesInbox);
+
+    inbox.put({ accountId: '@a:hs', roomId: '!r:hs', files: [file] });
+    fixture.detectChanges();
+    expect(inbox.waiting()).not.toBeNull();
+
+    fixture.componentRef.setInput('editing', false);
+    fixture.detectChanges();
+    expect(stagedFiles(fixture.componentInstance)).toEqual([file]);
+  });
 });

@@ -38,6 +38,8 @@ export interface InboundShare {
 export interface InboundShareFiles {
   readonly files: readonly File[];
   readonly oversized: number;
+  /** Files the sending app withdrew or that could not be read. */
+  readonly unreadable: number;
 }
 
 const record = (value: unknown): Record<string, unknown> | null =>
@@ -63,16 +65,16 @@ function shareOf(answer: unknown): InboundShare | null {
       try {
         const copied = record(await shareTarget.copy({ id, maxBytes }));
         const entries = Array.isArray(copied?.['files']) ? copied['files'] : [];
+        const count = (key: string) =>
+          typeof copied?.[key] === 'number' ? copied[key] : 0;
         const files: File[] = [];
+        let unreadable = count('unreadable');
         for (const entry of entries) {
-          const file = await fileOf(record(entry));
+          const file = await fileOf(record(entry)).catch(() => null);
           if (file) files.push(file);
+          else unreadable++;
         }
-        const oversized = copied?.['oversized'];
-        return {
-          files,
-          oversized: typeof oversized === 'number' ? oversized : 0,
-        };
+        return { files, oversized: count('oversized'), unreadable };
       } finally {
         discard();
       }

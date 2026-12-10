@@ -61,20 +61,29 @@ export class ShareIntoRoomService {
             if (loaded.oversized > 0) {
               this.fail(tooLargeMessage('file', limit, loaded.oversized));
             }
+            if (loaded.unreadable > 0) {
+              this.fail(
+                loaded.unreadable === 1
+                  ? 'One shared file could not be read.'
+                  : `${loaded.unreadable} shared files could not be read.`,
+              );
+            }
             if (share.text) {
               this.runtime.keepDraft({ accountId, roomId }, share.text);
             }
-            if (loaded.files.length > 0) {
-              this.inbox.put({ accountId, roomId, files: loaded.files });
-            }
-            return this.workspace.navigate(selection);
+            return this.workspace.navigate(selection).pipe(
+              map((outcome) => {
+                if (outcome.kind !== 'ready') {
+                  this.fail('Could not open that conversation.');
+                } else if (loaded.files.length > 0) {
+                  // Only once the conversation is open: files left waiting would be staged
+                  // whenever it next opened.
+                  this.inbox.put({ accountId, roomId, files: loaded.files });
+                }
+              }),
+            );
           }),
         );
-      }),
-      map((outcome) => {
-        if (outcome.kind !== 'ready') {
-          this.fail('Could not open that conversation.');
-        }
       }),
       catchError(() => {
         share.discard();
@@ -99,7 +108,7 @@ export class ShareIntoRoomService {
           ? from(share.load(limit.bytes)).pipe(
               map((loaded) => ({ loaded, limit })),
             )
-          : of({ loaded: { files: [], oversized: 0 }, limit }),
+          : of({ loaded: { files: [], oversized: 0, unreadable: 0 }, limit }),
       ),
     );
   }

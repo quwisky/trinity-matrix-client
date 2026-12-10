@@ -18,17 +18,18 @@ import {
 /** Share plain text into the app the way another app's share sheet does. */
 async function shareText(text: string): Promise<void> {
   await native();
+  // `mobile: shell` goes through the device shell, which would split the text at its spaces.
   const started = await shell('am', [
     'start',
+    '-n',
+    `${APP_PACKAGE}/.MainActivity`,
     '-a',
     'android.intent.action.SEND',
     '-t',
     'text/plain',
     '--es',
     'android.intent.extra.TEXT',
-    text,
-    '-n',
-    `${APP_PACKAGE}/.MainActivity`,
+    `'${text}'`,
   ]);
   if (/error/i.test(started)) throw new Error(`am start failed: ${started}`);
   await webview();
@@ -37,7 +38,8 @@ async function shareText(text: string): Promise<void> {
 /** Pick the conversation in the switcher the share raises. */
 async function pickRoom(name: string): Promise<void> {
   const input = $('[data-testid="switcher-input"]');
-  await expect(input).toBeDisplayed({ wait: 30_000 });
+  // A stopped app restores its session before the share is asked for.
+  await expect(input).toBeDisplayed({ wait: 60_000 });
   await input.setValue(name);
   const result = $(
     `//*[@data-testid="switcher-result"][contains(.,"${name}")]`,

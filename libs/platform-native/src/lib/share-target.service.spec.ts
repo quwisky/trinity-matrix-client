@@ -125,6 +125,8 @@ describe('ShareTargetService', () => {
       'https://localhost/_file_file:///cache/0-a.png',
     );
     expect(loaded.oversized).toBe(1);
+    // The entry the host could not describe.
+    expect(loaded.unreadable).toBe(1);
     expect(
       loaded.files.map((file) => [file.name, file.type, file.size]),
     ).toEqual([['a.png', 'image/png', 3]]);

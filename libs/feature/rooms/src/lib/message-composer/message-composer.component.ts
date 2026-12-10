@@ -565,6 +565,8 @@ export class MessageComposerComponent {
       const roomId = this.roomId();
       if (
         !this.conversationDraft() ||
+        // An edit takes no attachments: the files wait until it ends.
+        this.editing() ||
         !accountId ||
         !roomId ||
         !this.shares.waiting()

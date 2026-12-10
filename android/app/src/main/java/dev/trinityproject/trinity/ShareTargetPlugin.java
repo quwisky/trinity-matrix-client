@@ -3,6 +3,7 @@ package dev.trinityproject.trinity;
 import android.content.ClipData;
 import android.content.ContentResolver;
 import android.content.Intent;
+import android.content.pm.ProviderInfo;
 import android.database.Cursor;
 import android.net.Uri;
 import android.provider.OpenableColumns;
@@ -20,6 +21,8 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.UUID;
 import org.json.JSONObject;
 
@@ -34,11 +37,12 @@ public class ShareTargetPlugin extends Plugin {
     private static final String CACHE_DIR = "shared";
     private static final int COPY_BUFFER_BYTES = 64 * 1024;
 
-    /** The share not yet handed to the web app. */
-    private Intent waiting;
-    /** The share handed over: its id, and the streams still to copy. */
-    private String takenId;
-    private List<Uri> takenStreams = new ArrayList<>();
+    private static final int MAX_NAME_CHARS = 100;
+
+    /** The share not yet handed to the web app. Set on the main thread, taken on the plugin's. */
+    private volatile Intent waiting;
+    /** Shares handed over, by id, with the streams still to copy. A second can arrive while the first is read. */
+    private final Map<String, List<Uri>> taken = new ConcurrentHashMap<>();
 
     @Override
     public void load() {
@@ -53,12 +57,14 @@ public class ShareTargetPlugin extends Plugin {
         if (offer(intent)) notifyListeners("shareReceived", new JSObject());
     }
 
-    private boolean offer(Intent intent) {
+    static boolean isShare(Intent intent) {
         if (intent == null) return false;
         String action = intent.getAction();
-        if (!Intent.ACTION_SEND.equals(action) && !Intent.ACTION_SEND_MULTIPLE.equals(action)) {
-            return false;
-        }
+        return Intent.ACTION_SEND.equals(action) || Intent.ACTION_SEND_MULTIPLE.equals(action);
+    }
+
+    private boolean offer(Intent intent) {
+        if (!isShare(intent)) return false;
         // Reopened from Recents: the share it was started with was already handled.
         if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return false;
         waiting = intent;
@@ -82,14 +88,14 @@ public class ShareTargetPlugin extends Plugin {
                     .addCategory(Intent.CATEGORY_LAUNCHER)
                     .setClass(getContext(), MainActivity.class)
             );
-        discardTaken();
-        takenId = UUID.randomUUID().toString();
-        takenStreams = streams(intent);
+        String id = UUID.randomUUID().toString();
+        List<Uri> streams = streams(intent);
+        taken.put(id, streams);
         CharSequence text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
         JSObject share = new JSObject();
-        share.put("id", takenId);
+        share.put("id", id);
         share.put("text", text == null ? "" : text.toString());
-        share.put("fileCount", takenStreams.size());
+        share.put("fileCount", streams.size());
         result.put("share", share);
         call.resolve(result);
     }
@@ -98,7 +104,8 @@ public class ShareTargetPlugin extends Plugin {
     public void copy(PluginCall call) {
         String id = call.getString("id");
         Double limit = call.getDouble("maxBytes");
-        if (id == null || !id.equals(takenId) || limit == null) {
+        List<Uri> streams = id == null ? null : taken.get(id);
+        if (streams == null || limit == null) {
             call.reject("No such share");
             return;
         }
@@ -106,13 +113,16 @@ public class ShareTargetPlugin extends Plugin {
         File dir = new File(new File(getContext().getCacheDir(), CACHE_DIR), id);
         JSArray files = new JSArray();
         int oversized = 0;
+        int unreadable = 0;
         if (!dir.mkdirs() && !dir.isDirectory()) {
             call.reject("No room for the shared files");
             return;
         }
         ContentResolver resolver = getContext().getContentResolver();
-        for (int index = 0; index < takenStreams.size(); index++) {
-            Uri uri = takenStreams.get(index);
+        // shortcut: copies on Capacitor's one plugin thread, so other plugin calls wait behind a
+        // large share; move to a worker if that shows.
+        for (int index = 0; index < streams.size(); index++) {
+            Uri uri = streams.get(index);
             String name = displayName(resolver, uri, index);
             File target = new File(dir, index + "-" + name);
             try {
@@ -120,9 +130,10 @@ public class ShareTargetPlugin extends Plugin {
                     oversized++;
                     continue;
                 }
-            } catch (IOException | RuntimeException unreadable) {
+            } catch (IOException | RuntimeException withdrawn) {
                 // The sending app withdrew it, or never granted it: leave that one out.
                 delete(target);
+                unreadable++;
                 continue;
             }
             JSObject file = new JSObject();
@@ -135,22 +146,17 @@ public class ShareTargetPlugin extends Plugin {
         JSObject result = new JSObject();
         result.put("files", files);
         result.put("oversized", oversized);
+        result.put("unreadable", unreadable);
         call.resolve(result);
     }
 
     @PluginMethod
     public void discard(PluginCall call) {
         String id = call.getString("id");
-        if (id != null && id.equals(takenId)) discardTaken();
-        call.resolve();
-    }
-
-    private void discardTaken() {
-        if (takenId != null) {
-            delete(new File(new File(getContext().getCacheDir(), CACHE_DIR), takenId));
+        if (id != null && taken.remove(id) != null) {
+            delete(new File(new File(getContext().getCacheDir(), CACHE_DIR), id));
         }
-        takenId = null;
-        takenStreams = new ArrayList<>();
+        call.resolve();
     }
 
     /**
@@ -175,20 +181,20 @@ public class ShareTargetPlugin extends Plugin {
                 if (one != null) found.add(one);
             }
         }
-        String own = getContext().getPackageName();
         List<Uri> allowed = new ArrayList<>();
         for (Uri uri : found) {
-            String authority = uri == null ? null : uri.getAuthority();
-            if (
-                uri != null &&
-                ContentResolver.SCHEME_CONTENT.equals(uri.getScheme()) &&
-                authority != null &&
-                !authority.startsWith(own)
-            ) {
-                allowed.add(uri);
-            }
+            if (fromAnotherApp(uri)) allowed.add(uri);
         }
         return allowed;
+    }
+
+    private boolean fromAnotherApp(Uri uri) {
+        if (uri == null || !ContentResolver.SCHEME_CONTENT.equals(uri.getScheme())) return false;
+        String authority = uri.getAuthority();
+        // "user@authority" names the same provider under another spelling: refuse it unresolved.
+        if (authority == null || authority.contains("@")) return false;
+        ProviderInfo provider = getContext().getPackageManager().resolveContentProvider(authority, 0);
+        return provider != null && !getContext().getPackageName().equals(provider.packageName);
     }
 
     /** The name the sending app gives the stream, without any path. */
@@ -210,6 +216,8 @@ public class ShareTargetPlugin extends Plugin {
             // Falls back to a generic name below.
         }
         if (name != null) name = name.replaceAll("[/\\\\\\u0000]", "_").trim();
+        // A file name has a length limit; the end carries the extension.
+        if (name != null && name.length() > MAX_NAME_CHARS) name = name.substring(name.length() - MAX_NAME_CHARS).trim();
         return name == null || name.isEmpty() || name.startsWith(".") ? "file-" + (index + 1) : name;
     }
 

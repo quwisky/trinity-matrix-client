@@ -29,7 +29,10 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ShareTargetPlugin.class);
         launchIntentHandled =
             savedInstanceState != null && savedInstanceState.getBoolean(LAUNCH_INTENT_HANDLED);
-        if (launchIntentHandled) {
+        // A restored activity is handed the intent it was first started with, so a share that
+        // started it would be offered again.
+        boolean restoredShare = savedInstanceState != null && ShareTargetPlugin.isShare(getIntent());
+        if (launchIntentHandled || restoredShare) {
             // The launch intent survives recreate(); without this the reload opens its link or
             // notification again.
             setIntent(
