@@ -91,6 +91,7 @@ export type WorkspaceRoomSurface =
       readonly revealEventId?: string;
     }
   | { readonly kind: 'pinned' }
+  | { readonly kind: 'media' }
   | { readonly kind: 'search' };
 
 /** The compact master-detail Conversation, below Room surfaces in the Back order. */
@@ -128,7 +129,7 @@ export type WorkspaceBackOutcome =
 
 /** A panel open beside or over one Room, described by the Workspace destination. */
 export type WorkspacePanel =
-  | { readonly kind: 'members' | 'threads' | 'pinned' | 'search' }
+  | { readonly kind: 'members' | 'threads' | 'pinned' | 'media' | 'search' }
   | { readonly kind: 'thread'; readonly root: string };
 
 export function sameWorkspacePanel(

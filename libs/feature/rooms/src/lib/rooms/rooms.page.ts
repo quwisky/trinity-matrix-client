@@ -55,6 +55,7 @@ import { MemberListComponent } from '../member-list/member-list.component';
 import { ThreadsListComponent } from '../thread/threads-list.component';
 import { ThreadViewComponent } from '../thread/thread-view.component';
 import { PinnedMessagesPanelComponent } from '../pinned/pinned-messages-panel.component';
+import { RoomMediaPanelComponent } from '../room-media/room-media-panel.component';
 import { MessageSearchComponent } from '../message-search/message-search.component';
 import { PaneHandleComponent } from './pane-handle.component';
 import { DrawerSwipeDirective } from './drawer-swipe.directive';
@@ -139,6 +140,7 @@ const PANEL_DRAWER_PX = 360;
     ThreadsListComponent,
     ThreadViewComponent,
     PinnedMessagesPanelComponent,
+    RoomMediaPanelComponent,
     MessageSearchComponent,
     PaneHandleComponent,
     DrawerSwipeDirective,
@@ -367,6 +369,8 @@ export class RoomsPage {
         return this.messageActions.openThreadsList();
       case 'pinned':
         return this.messageActions.openPinnedPanel();
+      case 'media':
+        return this.messageActions.openMediaPanel();
       case 'members':
         return this.toggleMembers();
       case 'search':

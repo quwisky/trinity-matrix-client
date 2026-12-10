@@ -1,0 +1,116 @@
+import { testResourceId, test, expect } from '../../../fixtures.mts';
+import {
+  login,
+  homeserverSession,
+  type HomeserverSession,
+} from '../../../support/app.mts';
+import { registerUser } from '../../../support/account.mts';
+import { openNamedRoom as openRoom } from '../../../support/message-composer.mts';
+import { createRoom } from '../../support/space-journey.mts';
+
+// Covers the room's "Media and files" panel against a real homeserver: the header menu
+// opens it, the homeserver's `contains_url` filter picks the attachments out of the room's
+// history, an image opens in the lightbox, a file is listed under its own tab, and "Show in
+// chat" scrolls the timeline to the message. Needs Synapse (Docker).
+const session = homeserverSession();
+const IMAGE = 'gallery-photo.png';
+const FILE = 'gallery-notes.txt';
+const PNG_1X1 = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64',
+);
+
+test.describe('Room media and files panel', () => {
+  test.skip(!session.available, 'needs a Synapse homeserver (Docker)');
+
+  test('lists the images and files shared in a room', async ({
+    page,
+    request,
+  }) => {
+    const hs = session.hs as string;
+    const runId = `${testResourceId('run')}gal`;
+    const user = `gallery-${runId}`;
+    const pass = `${user}-pass`;
+    const roomName = `Gallery ${runId}`;
+
+    await registerUser(request, user, pass);
+    const { access_token: token } = (await (
+      await request.post(`${hs}/_matrix/client/v3/login`, {
+        data: {
+          type: 'm.login.password',
+          identifier: { type: 'm.id.user', user },
+          password: pass,
+        },
+      })
+    ).json()) as { access_token: string };
+    const headers = { Authorization: `Bearer ${token}` };
+    const roomId = await createRoom(
+      request,
+      hs,
+      { accessToken: token },
+      roomName,
+    );
+    const upload = async (name: string, type: string, data: Buffer) =>
+      (
+        (await (
+          await request.post(
+            `${hs}/_matrix/media/v3/upload?filename=${encodeURIComponent(name)}`,
+            { headers: { ...headers, 'Content-Type': type }, data },
+          )
+        ).json()) as { content_uri: string }
+      ).content_uri;
+    const send = async (txn: string, content: Record<string, unknown>) => {
+      const sent = await request.put(
+        `${hs}/_matrix/client/v3/rooms/${encodeURIComponent(roomId)}/send/m.room.message/${runId}${txn}`,
+        { headers, data: content },
+      );
+      expect(sent.ok()).toBe(true);
+    };
+    await send('a', {
+      msgtype: 'm.image',
+      body: IMAGE,
+      url: await upload(IMAGE, 'image/png', PNG_1X1),
+      info: { mimetype: 'image/png', size: PNG_1X1.length, w: 1, h: 1 },
+    });
+    await send('b', {
+      msgtype: 'm.file',
+      body: FILE,
+      url: await upload(FILE, 'text/plain', Buffer.from('notes')),
+      info: { mimetype: 'text/plain', size: 5 },
+    });
+    await send('c', { msgtype: 'm.text', body: 'no attachment here' });
+
+    await login(page, { available: true, hs, user, pass } as HomeserverSession);
+    await openRoom(page, roomName);
+
+    await page.getByTestId('room-actions-overflow').click();
+    await page.getByTestId('overflow-open-media').click();
+    const panel = page.getByTestId('room-media-panel');
+    await expect(panel).toBeVisible({ timeout: 30_000 });
+    await expect(page).toHaveURL(/panel=media/);
+
+    // Media tab: the one image, as a tile that opens the lightbox.
+    const tiles = panel.getByTestId('room-media-item');
+    await expect(tiles).toHaveCount(1, { timeout: 30_000 });
+    await panel.getByRole('button', { name: `Open image ${IMAGE}` }).click();
+    const lightbox = page.getByRole('dialog', { name: IMAGE });
+    await expect(lightbox).toBeVisible({ timeout: 20_000 });
+    await page.keyboard.press('Escape');
+    await expect(lightbox).toBeHidden();
+
+    // Files tab: the one file, and never the text message.
+    await panel.getByTestId('room-media-tab-files').click();
+    await expect(tiles).toHaveCount(1);
+    await expect(
+      panel.getByRole('button', { name: `Download ${FILE}` }),
+    ).toBeVisible();
+
+    // "Show in chat" marks the message's row in the timeline.
+    await panel.getByTestId('room-media-show').click();
+    await expect(
+      page.locator('.scroll .msg', {
+        has: page.getByRole('button', { name: `Download ${FILE}` }),
+      }),
+    ).toBeVisible();
+  });
+});

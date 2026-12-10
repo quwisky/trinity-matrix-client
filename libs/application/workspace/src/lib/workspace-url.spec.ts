@@ -212,6 +212,7 @@ describe('Workspace URL projection', () => {
       { kind: 'members' },
       { kind: 'threads' },
       { kind: 'pinned' },
+      { kind: 'media' },
       { kind: 'search' },
       { kind: 'thread', root: '$root:example.org' },
     ] as const)('round-trips the $kind panel', (panel) => {

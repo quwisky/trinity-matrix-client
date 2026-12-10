@@ -1,0 +1,84 @@
+@use '../styles/mixins' as *;
+
+@layer components {
+  .room-media__month {
+    @include panel-section-label;
+  }
+
+  .room-media__grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--trinity-space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .room-media__cell {
+    position: relative;
+    aspect-ratio: 1;
+    min-width: 0;
+  }
+
+  .room-media__tile {
+    display: block;
+    height: 100%;
+  }
+
+  // Over the tile's corner. Always shown where there is no hover to reveal it.
+  .room-media__jump {
+    position: absolute;
+    inset-block-end: var(--trinity-space-2);
+    inset-inline-end: var(--trinity-space-2);
+
+    @media (hover: hover) {
+      opacity: 0;
+
+      .room-media__cell:hover &,
+      &:focus-visible {
+        opacity: 1;
+      }
+    }
+  }
+
+  .room-media__files {
+    display: flex;
+    flex-direction: column;
+    gap: var(--trinity-space-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .room-media__file-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--trinity-space-3);
+    min-width: 0;
+  }
+
+  .room-media__file-from {
+    @include panel-row-meta;
+    @include ellipsis;
+  }
+
+  .room-media__more {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--trinity-space-3);
+    padding-block: var(--trinity-space-4);
+
+    &:not(:has(*)) {
+      display: none;
+    }
+  }
+
+  .room-media__note {
+    @include panel-row-meta;
+
+    margin: 0;
+    text-align: center;
+  }
+}

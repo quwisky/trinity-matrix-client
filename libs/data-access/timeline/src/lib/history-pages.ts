@@ -3,6 +3,7 @@ import {
   HTTPError,
   Method,
   RelationType,
+  type Filter,
   type IEvent,
   type MatrixClient,
   type MatrixEvent,
@@ -77,18 +78,21 @@ async function mapAndDecrypt(
   return events;
 }
 
+/** A null `fromToken` reads from the room's newest event; `filter` narrows what the server returns. */
 export async function fetchHistoryEvents(
   client: MatrixClient,
   roomId: string,
-  fromToken: string,
+  fromToken: string | null,
   direction: Direction,
   limit = HISTORY_PAGE_SIZE,
+  filter?: Filter,
 ): Promise<HistoryEvents> {
   const response = await client.createMessagesRequest(
     roomId,
     fromToken,
     limit,
     direction,
+    ...(filter ? [filter] : []),
   );
   const events = await mapAndDecrypt(client, response.chunk);
   const end = response.end;
@@ -154,7 +158,7 @@ export function keepNewer(
   if (!known || known.getTs() < edit.getTs()) edits.set(target, edit);
 }
 
-function isReaction(event: MatrixEvent): boolean {
+export function isReaction(event: MatrixEvent): boolean {
   const relation = event.getWireContent()['m.relates_to'] as
     { rel_type?: unknown } | undefined;
   return relation?.rel_type === RelationType.Annotation;

@@ -4,6 +4,23 @@
     max-width: min(20rem, 100%);
   }
 
+  // Both sizes are set, so the shape bound on the element no longer decides the height.
+  :host(.media-tile) {
+    max-width: none;
+    height: 100%;
+
+    .media--image,
+    .media--video {
+      height: 100%;
+      min-height: 0;
+      max-height: none;
+    }
+
+    .media__img {
+      object-fit: cover;
+    }
+  }
+
   .media {
     display: block;
     border: 0;
