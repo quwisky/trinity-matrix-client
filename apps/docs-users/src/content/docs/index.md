@@ -448,6 +448,17 @@ says "Your server isn't set up for calls"; other servers find out when a call st
 In rooms Trinity creates, every member can join calls. In other rooms, a member needs
 permission to send `org.matrix.msc3401.call.member` state, which a room admin can grant.
 
+## Share into Trinity from another app {#share-into-trinity}
+
+In the Android app, Trinity appears in other apps' share sheets. Share a link, text, photos or
+files to it, pick the room or chat, and what you shared is put in that conversation's message
+box: text in the draft, files as attachments. Nothing is sent until you press **Send**, so you
+can add a caption or remove a file first. Cancelling the picker drops the share.
+
+A file larger than your server's upload limit is left out, and Trinity says so. If
+[App lock](#app-lock) is on, you unlock first. The web, desktop and iOS apps do not receive
+shares yet.
+
 ## Get help {#get-help}
 
 Report problems on [GitHub Issues](https://github.com/quwisky/trinity-matrix-client/issues).

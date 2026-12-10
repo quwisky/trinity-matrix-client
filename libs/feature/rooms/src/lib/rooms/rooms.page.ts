@@ -17,7 +17,8 @@ import {
   viewChild,
 } from '@angular/core';
 import { Router } from '@angular/router';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import { EMPTY, concatMap, switchMap } from 'rxjs';
 import {
   InboundRoomLinkService,
   roomTitle,
@@ -40,6 +41,7 @@ import {
   FeatureFlagsService,
   SessionLockService,
   ShellLayoutService,
+  ShareTargetService,
 } from '@trinity/platform-native';
 import {
   RoomHeaderComponent,
@@ -55,6 +57,7 @@ import { MemberListComponent } from '../member-list/member-list.component';
 import { ThreadsListComponent } from '../thread/threads-list.component';
 import { ThreadViewComponent } from '../thread/thread-view.component';
 import { PinnedMessagesPanelComponent } from '../pinned/pinned-messages-panel.component';
+import { ShareIntoRoomService } from '../share-target/share-into-room.service';
 import { MessageSearchComponent } from '../message-search/message-search.component';
 import { PaneHandleComponent } from './pane-handle.component';
 import { DrawerSwipeDirective } from './drawer-swipe.directive';
@@ -246,6 +249,7 @@ export class RoomsPage {
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
   private readonly inboundRoomLink = inject(InboundRoomLinkService);
+  private readonly shareTarget = inject(ShareTargetService);
   private readonly appLock = inject(AppLockService);
   readonly store = inject(RoomShellStore);
 
@@ -446,6 +450,17 @@ export class RoomsPage {
         );
       }
     });
+    // What another app shared waits in the host, behind App lock, until it is asked for here.
+    // The delivery workflow is resolved when a share arrives: most sessions never see one.
+    toObservable(this.appLock.locked)
+      .pipe(
+        switchMap((locked) => (locked ? EMPTY : this.shareTarget.received)),
+        concatMap((share) =>
+          this.injector.get(ShareIntoRoomService).deliver$(share),
+        ),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
     // A link handed over by the host (cold start or warm) opens like a tapped matrix.to link.
     // It waits behind App lock and opens once the person unlocks.
     effect(() => {
