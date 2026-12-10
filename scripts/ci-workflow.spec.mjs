@@ -746,6 +746,7 @@ describe('Call journey', () => {
         'true',
         "'@element-hq/element-call-embedded@0.28.3':\n",
       ],
+      ['package.json', 'true', '"matrix-js-sdk": "45.2.0"\n'],
       ['package.json', 'false', '"rxjs": "^7.8.0"\n'],
     ])(
       'answers for a manifest change to %s: run=%s',
@@ -1100,7 +1101,7 @@ describe('native crypto job', () => {
       'libs/native/crypto-backend/package.json',
       'scripts/native-crypto-pin.mjs',
       'scripts/native-crypto-sdk.e2e.mjs',
-      'patches/matrix-js-sdk@45.0.0.patch',
+      'patches/matrix-js-sdk@45.2.0.patch',
       'e2e/support/homeserver/lease.mts',
       'e2e/mobile/support/matrix.mts',
       'libs/data-access/matrix-client/src/lib/stale-membership-repair.ts',

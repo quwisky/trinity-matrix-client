@@ -405,7 +405,7 @@ every bound account whose token has an expiry and that holds a refresh token
 (`MatrixClientService.canRefreshAccessToken`), unless that token rotated within the last
 minute, so the copy in the store lives one full lifetime from then. The refresh starts in the
 SDK's own token manager (`client.http.refreshOAuthTokens()`, added by
-`patches/matrix-js-sdk@45.0.0.patch`), so it joins a refresh already in flight and reaches the
+`patches/matrix-js-sdk@45.2.0.patch`), so it joins a refresh already in flight and reaches the
 store as an ordinary rotation. On iOS and Android it then runs through
 `PushHandoff.refreshTokens`: native code reads the record, makes the grant and writes the
 result, and the SDK adopts the answer (`NativeTokenBridge.host`, the client's `tokenHost`).

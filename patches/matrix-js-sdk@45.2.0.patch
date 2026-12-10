@@ -1,10 +1,10 @@
 diff --git a/lib/client.js b/lib/client.js
-index 9b5dac4f0b3d4cf7948ab07c84f04bd4135601e9..b240659d6f94312c3760a684d1a7ea5e277837bb 100644
+index d1cbfe6476b4dafe0805ee23a9a424b88606f52a..732ba4dd1b4cf7d66b7c459f2d3b13f24a332fd7 100644
 --- a/lib/client.js
 +++ b/lib/client.js
-@@ -25,10 +25,7 @@ limitations under the License.
+@@ -26,10 +26,7 @@ limitations under the License.
  import { SyncApi, SyncState } from "./sync.js";
- import { EventStatus, MatrixEvent, MatrixEventEvent } from "./models/event.js";
+ import { EventStatus, isValidStickyDuration, MatrixEvent, MatrixEventEvent } from "./models/event.js";
  import { StubStore } from "./store/stub.js";
 -import { createNewMatrixCall, supportsMatrixCall } from "./webrtc/call.js";
  import { Filter } from "./filter.js";
@@ -13,7 +13,7 @@ index 9b5dac4f0b3d4cf7948ab07c84f04bd4135601e9..b240659d6f94312c3760a684d1a7ea5e
  import * as utils from "./utils.js";
  import { deepCompare, noUnsafeEventProps, replaceParam, safeSet, sleep } from "./utils.js";
  import { Direction, EventTimeline } from "./models/event-timeline.js";
-@@ -53,8 +50,6 @@ import { secureRandomString } from "./randomstring.js";
+@@ -54,8 +51,6 @@ import { secureRandomString } from "./randomstring.js";
  import { DEFAULT_TREE_POWER_LEVELS_TEMPLATE, MSC3089TreeSpace } from "./models/MSC3089TreeSpace.js";
  import { SearchOrderBy } from "./@types/search.js";
  import { PushRuleActionName, PushRuleKind } from "./@types/PushRules.js";
@@ -22,7 +22,7 @@ index 9b5dac4f0b3d4cf7948ab07c84f04bd4135601e9..b240659d6f94312c3760a684d1a7ea5e
  import { TypedEventEmitter } from "./models/typed-event-emitter.js";
  import { MAIN_ROOM_TIMELINE, ReceiptType } from "./@types/read_receipts.js";
  import { SlidingSyncSdk } from "./sliding-sync-sdk.js";
-@@ -67,17 +62,18 @@ import { buildFeatureSupportMap, Feature, ServerSupport } from "./feature.js";
+@@ -69,17 +64,18 @@ import { buildFeatureSupportMap, Feature, ServerSupport } from "./feature.js";
  import { RUST_SDK_STORE_PREFIX } from "./rust-crypto/constants.js";
  import { CryptoEvent } from "./crypto-api/index.js";
  import { ServerSideSecretStorageImpl } from "./secret-storage.js";
@@ -32,7 +32,7 @@ index 9b5dac4f0b3d4cf7948ab07c84f04bd4135601e9..b240659d6f94312c3760a684d1a7ea5e
  import { ServerCapabilities } from "./serverCapabilities.js";
  import { sha256 } from "./digest.js";
  import { OAuth2Error, isValidAuthMetadata } from "./oauth/index.js";
- import { UnsupportedDelayedEventsEndpointError, UnsupportedStickyEventsEndpointError } from "./errors.js";
+ import { ClientStoppedError, TimeoutError, UnsupportedDelayedEventsEndpointError, UnsupportedStickyEventsEndpointError } from "./errors.js";
 -import { RTC_NOTIFICATION_MAX_LIFETIME_MS } from "./matrixrtc/types.js";
  import { RetentionPolicyService } from "./retentionPolicy.js";
  import { fetchRoomSummary } from "./room-summary-api.js";
@@ -43,7 +43,7 @@ index 9b5dac4f0b3d4cf7948ab07c84f04bd4135601e9..b240659d6f94312c3760a684d1a7ea5e
  import { createWellKnownCachedValue } from "./wellKnownCachedValue.js";
  const SCROLLBACK_DELAY_MS = 3000;
  const TURN_CHECK_INTERVAL = 10 * 60 * 1000; // poll for turn credentials every 10 minutes
-@@ -418,7 +414,6 @@ export class MatrixClient extends TypedEventEmitter {
+@@ -425,7 +421,6 @@ export class MatrixClient extends TypedEventEmitter {
      _defineProperty(this, "turnServersExpiry", 0);
      _defineProperty(this, "checkTurnServersIntervalID", void 0);
      _defineProperty(this, "txnCtr", 0);
@@ -51,7 +51,7 @@ index 9b5dac4f0b3d4cf7948ab07c84f04bd4135601e9..b240659d6f94312c3760a684d1a7ea5e
      _defineProperty(this, "sessionId", void 0);
      /** IDs of events which are currently being encrypted.
       *
-@@ -438,21 +433,6 @@ export class MatrixClient extends TypedEventEmitter {
+@@ -445,21 +440,6 @@ export class MatrixClient extends TypedEventEmitter {
      _defineProperty(this, "_unstable_shouldApplyMessageRetention", void 0);
      _defineProperty(this, "cachedRtcTransports", void 0);
      _defineProperty(this, "cachedWellKnown", void 0);
@@ -73,7 +73,7 @@ index 9b5dac4f0b3d4cf7948ab07c84f04bd4135601e9..b240659d6f94312c3760a684d1a7ea5e
      /**
       * Once the client has been initialised, we want to clear notifications we
       * know for a fact should be here.
-@@ -537,19 +517,6 @@ export class MatrixClient extends TypedEventEmitter {
+@@ -544,19 +524,6 @@ export class MatrixClient extends TypedEventEmitter {
        });
      }
      this.disableVoip = opts.disableVoip ?? false;
@@ -93,7 +93,7 @@ index 9b5dac4f0b3d4cf7948ab07c84f04bd4135601e9..b240659d6f94312c3760a684d1a7ea5e
      this.serverCapabilitiesService = new ServerCapabilities(this.logger, this.http);
      this.retentionPolicyService = new RetentionPolicyService(this.logger, this.http);
      this._unstable_shouldApplyMessageRetention = opts.unstableMSC1763Retention ?? false;
-@@ -605,7 +572,6 @@ export class MatrixClient extends TypedEventEmitter {
+@@ -612,7 +579,6 @@ export class MatrixClient extends TypedEventEmitter {
        return;
      }
      this.clientRunning = true;
@@ -101,7 +101,7 @@ index 9b5dac4f0b3d4cf7948ab07c84f04bd4135601e9..b240659d6f94312c3760a684d1a7ea5e
  
      // Create our own user object artificially (instead of waiting for sync)
      // so it's always available, even if the user is not in any rooms etc.
-@@ -686,7 +652,6 @@ export class MatrixClient extends TypedEventEmitter {
+@@ -693,7 +659,6 @@ export class MatrixClient extends TypedEventEmitter {
    stopClient() {
      this.cryptoBackend?.stop(); // crypto might have been initialised even if the client wasn't fully started
  
@@ -109,7 +109,7 @@ index 9b5dac4f0b3d4cf7948ab07c84f04bd4135601e9..b240659d6f94312c3760a684d1a7ea5e
      if (!this.clientRunning) return; // already stopped
  
      this.logger.debug("stopping MatrixClient");
-@@ -701,7 +666,6 @@ export class MatrixClient extends TypedEventEmitter {
+@@ -708,7 +673,6 @@ export class MatrixClient extends TypedEventEmitter {
      globalThis.clearInterval(this.checkTurnServersIntervalID);
      this.checkTurnServersIntervalID = undefined;
      this.toDeviceMessageQueue.stop();
@@ -117,7 +117,7 @@ index 9b5dac4f0b3d4cf7948ab07c84f04bd4135601e9..b240659d6f94312c3760a684d1a7ea5e
      this.serverCapabilitiesService.stop();
      this.retentionPolicyService?.stop();
      this.cachedRtcTransports.stop();
-@@ -832,7 +796,8 @@ export class MatrixClient extends TypedEventEmitter {
+@@ -839,7 +803,8 @@ export class MatrixClient extends TypedEventEmitter {
     * @returns
     */
    getMediaHandler() {
@@ -127,7 +127,7 @@ index 9b5dac4f0b3d4cf7948ab07c84f04bd4135601e9..b240659d6f94312c3760a684d1a7ea5e
    }
  
    /**
-@@ -870,7 +835,7 @@ export class MatrixClient extends TypedEventEmitter {
+@@ -877,7 +842,7 @@ export class MatrixClient extends TypedEventEmitter {
     * @returns the call or null if the browser doesn't support calling.
     */
    createCall(roomId) {
@@ -136,7 +136,7 @@ index 9b5dac4f0b3d4cf7948ab07c84f04bd4135601e9..b240659d6f94312c3760a684d1a7ea5e
    }
  
    /**
-@@ -880,17 +845,7 @@ export class MatrixClient extends TypedEventEmitter {
+@@ -887,17 +852,7 @@ export class MatrixClient extends TypedEventEmitter {
     * @param roomId - The room the call is to be placed in.
     */
    async createGroupCall(roomId, type, isPtt, intent, dataChannelsEnabled, dataChannelOptions) {
@@ -155,7 +155,7 @@ index 9b5dac4f0b3d4cf7948ab07c84f04bd4135601e9..b240659d6f94312c3760a684d1a7ea5e
    }
    getLivekitServiceURL() {
      return this.livekitServiceURL;
-@@ -2634,7 +2589,7 @@ export class MatrixClient extends TypedEventEmitter {
+@@ -2795,7 +2750,7 @@ export class MatrixClient extends TypedEventEmitter {
     * @throws May throw a `MatrixSafetyError` if content is deemed unsafe.
     * @see MatrixSafetyError
     */
@@ -165,7 +165,7 @@ index 9b5dac4f0b3d4cf7948ab07c84f04bd4135601e9..b240659d6f94312c3760a684d1a7ea5e
        "m.relates_to": {
          event_id: notificationEventId,
 diff --git a/lib/http-api/fetch.d.ts b/lib/http-api/fetch.d.ts
-index 70dc3337d28e22f122bb05b221ed9d1823c25f75..b6b1f630027dc6e39b02864f0310fcd894989088 100644
+index 19e3a3a664c26599c863c0b3ac41ad1ccf6a6197..bfc8bdfbe0352be250914f2b673860922eb9b587 100644
 --- a/lib/http-api/fetch.d.ts
 +++ b/lib/http-api/fetch.d.ts
 @@ -15,6 +15,24 @@ export declare class FetchHttpApi<O extends IHttpOpts> {
@@ -194,7 +194,7 @@ index 70dc3337d28e22f122bb05b221ed9d1823c25f75..b6b1f630027dc6e39b02864f0310fcd8
      /**
       * Sets the base URL for the identity server
 diff --git a/lib/http-api/fetch.js b/lib/http-api/fetch.js
-index 0beec8077ebcfd57ec96e30765874c25c2d9fb7f..4580d9e7e994b368511e2044ac00347b0ebc73d3 100644
+index bf301030a888060aa65745c936ef717fbc7e9061..9709b5e7cb58ad2dc3edaa675a53db4f25b21d38 100644
 --- a/lib/http-api/fetch.js
 +++ b/lib/http-api/fetch.js
 @@ -56,6 +56,24 @@ export class FetchHttpApi {
@@ -312,7 +312,7 @@ index 7561cea4dd1ea743c8d84125d4e799f2deb35b72..ecd2f9a66ef30697794321f4136ebd10
      /**
       * Attempt to refresh access tokens.
 diff --git a/lib/http-api/refresh.js b/lib/http-api/refresh.js
-index 33663e12c92d0f2edebc32c26651ba109a5023b5..35adfa45d010543c9ef3e93e7f83ec84ac248b99 100644
+index 7b39e73c50d4e8f26ee2982075ace522e546b361..d08647da37dabe5f4f88139a74d34fa6d560e273 100644
 --- a/lib/http-api/refresh.js
 +++ b/lib/http-api/refresh.js
 @@ -36,6 +36,10 @@ const REFRESH_IF_TOKEN_EXPIRES_WITHIN_MS = 500;
@@ -451,20 +451,7 @@ index 33663e12c92d0f2edebc32c26651ba109a5023b5..35adfa45d010543c9ef3e93e7f83ec84
        });
        this.opts.accessToken = accessToken;
        this.opts.refreshToken = refreshToken;
-@@ -164,8 +251,10 @@ export class TokenManager {
-       // successfully got new tokens
-       return TokenRefreshOutcome.Success;
-     } catch (error) {
--      // If we get a TokenError or MatrixError, we should log out, otherwise assume transient
--      if (error instanceof TokenRefreshLogoutError || error instanceof MatrixError) {
-+      // Trinity patch: a temporary server error during token refresh must not end the session.
-+      // Only the token endpoint's OAuth 400/401 refusal (TokenRefreshLogoutError) logs out; a
-+      // MatrixError (any JSON error body, e.g. from auth_metadata discovery) is retried later.
-+      if (error instanceof TokenRefreshLogoutError) {
-         this.opts.logger?.error("Failed to refresh token", error);
-         return TokenRefreshOutcome.Logout;
-       }
-@@ -181,12 +270,14 @@ export class TokenManager {
+@@ -181,12 +268,14 @@ export class TokenManager {
     * @throws when discovery of the auth server metadata, or revocation of either token, fails
     */
    async revokeTokens() {
@@ -481,7 +468,7 @@ index 33663e12c92d0f2edebc32c26651ba109a5023b5..35adfa45d010543c9ef3e93e7f83ec84
  
    /**
 diff --git a/lib/matrix.d.ts b/lib/matrix.d.ts
-index 847c2910715bb7d6b12f11872beb4102f39b1b10..171239d83a1af802292a3a3b4d0e07b438ee1ec5 100644
+index d5ec3e44519daf2c55063d3407bf56072c473592..34937248073a6327fd3998fe602daa054d26ab96 100644
 --- a/lib/matrix.d.ts
 +++ b/lib/matrix.d.ts
 @@ -1,10 +1,9 @@
@@ -497,7 +484,7 @@ index 847c2910715bb7d6b12f11872beb4102f39b1b10..171239d83a1af802292a3a3b4d0e07b4
  export * from "./http-api/index.ts";
  export * from "./autodiscovery.ts";
  export * from "./sync-accumulator.ts";
-@@ -100,19 +99,5 @@ export declare function setCryptoStoreFactory(fac: () => CryptoStore): void;
+@@ -106,19 +105,5 @@ export declare function preloadRustCrypto(): Promise<void>;
   * `opts`.
   */
  export declare function createClient(opts: ICreateClientOpts): MatrixClient;
@@ -520,7 +507,7 @@ index 847c2910715bb7d6b12f11872beb4102f39b1b10..171239d83a1af802292a3a3b4d0e07b4
  //# sourceMappingURL=matrix.d.ts.map
 \ No newline at end of file
 diff --git a/lib/matrix.js b/lib/matrix.js
-index d48e3a17c0e732e390ecb85ad90052335445018d..faf577f24489b05dc0e97103fade230e5a1b216d 100644
+index 77f13bbe7e256f427972166772753f05adbbbfa2..45a3dd6810d0dbc967d2af93bfaa01eeecb07ebe 100644
 --- a/lib/matrix.js
 +++ b/lib/matrix.js
 @@ -18,10 +18,10 @@ import { MemoryCryptoStore } from "./crypto/store/memory-crypto-store.js";
@@ -551,7 +538,7 @@ index d48e3a17c0e732e390ecb85ad90052335445018d..faf577f24489b05dc0e97103fade230e
  export { Relations, RelationsEvent } from "./models/relations.js";
  export { TypedEventEmitter } from "./models/typed-event-emitter.js";
  export { LocalStorageErrors, localStorageErrorsEventsEmitter } from "./store/local-storage-events-emitter.js";
-@@ -121,21 +117,5 @@ export function createClient(opts) {
+@@ -131,21 +127,5 @@ export function createClient(opts) {
    return new MatrixClient(amendClientOpts(opts));
  }
  
@@ -576,7 +563,7 @@ index d48e3a17c0e732e390ecb85ad90052335445018d..faf577f24489b05dc0e97103fade230e
  //# sourceMappingURL=matrix.js.map
 \ No newline at end of file
 diff --git a/lib/models/thread.js b/lib/models/thread.js
-index b3da3c475f9581fccdfca4249f3d34c8e8760cc9..0a4e98383c2af51a7a40be73991e24607e74081d 100644
+index 8b8e526e9e3828d48436fc446d9148cfcf97980c..bc5454958523525604563ad5e1371d3dc4bc0557 100644
 --- a/lib/models/thread.js
 +++ b/lib/models/thread.js
 @@ -119,6 +119,8 @@ export class Thread extends ReadReceipt {
@@ -599,7 +586,7 @@ index b3da3c475f9581fccdfca4249f3d34c8e8760cc9..0a4e98383c2af51a7a40be73991e2460
            this.replyCount++;
          }
        }
-@@ -491,6 +495,7 @@ export class Thread extends ReadReceipt {
+@@ -495,6 +499,7 @@ export class Thread extends ReadReceipt {
      const bundledRelationship = this.getRootEventBundledRelationship();
      if (Thread.hasServerSideSupport && bundledRelationship) {
        this.replyCount = bundledRelationship.count;
@@ -985,7 +972,7 @@ index bdb3f153ebc554acf115e92840ffa2be56870d9b..c65488cf99f1e24084d95879b47ae8b1
        };
        this.emit(VerifierEvent.ShowSas, this.callbacks);
 diff --git a/src/http-api/fetch.ts b/src/http-api/fetch.ts
-index f52b7d4b31298925ff8c51ae0579131da69562c9..b0bd31ed2090671be267084199b26cd936366eca 100644
+index 0e3baa59beaea7daa74080e15a2a961cd182415e..81a160cee24ee0bc367700d1fc3328ec025df2f8 100644
 --- a/src/http-api/fetch.ts
 +++ b/src/http-api/fetch.ts
 @@ -68,6 +68,25 @@ export class FetchHttpApi<O extends IHttpOpts> {
@@ -1057,7 +1044,7 @@ index bc71d861a8364199e7351d65896424afef498515..b759274b50c87376feb99d00743ef81f
       * Configuration needed to refresh (given refreshToken) and revoke (e.g. on logout) tokens for an
       * OAuth2-native session. Optional; if omitted, tokens will not be refreshed or revoked by the SDK.
 diff --git a/src/http-api/refresh.ts b/src/http-api/refresh.ts
-index 04cc1c46c80490248d9602d3dabfbb23405faa94..a854a7a12bb65c366c491e41bee2943e28e26b70 100644
+index b344a20672c070abd279c983bc8c4848dee4d7d6..71e1fb74e000e3f961998dbed7568597fc6a49d6 100644
 --- a/src/http-api/refresh.ts
 +++ b/src/http-api/refresh.ts
 @@ -35,6 +35,10 @@ const REFRESH_IF_TOKEN_EXPIRES_WITHIN_MS = 500;
@@ -1208,20 +1195,7 @@ index 04cc1c46c80490248d9602d3dabfbb23405faa94..a854a7a12bb65c366c491e41bee2943e
              });
              this.opts.accessToken = accessToken;
              this.opts.refreshToken = refreshToken;
-@@ -187,8 +279,10 @@ export class TokenManager {
-             // successfully got new tokens
-             return TokenRefreshOutcome.Success;
-         } catch (error) {
--            // If we get a TokenError or MatrixError, we should log out, otherwise assume transient
--            if (error instanceof TokenRefreshLogoutError || error instanceof MatrixError) {
-+            // Trinity patch: a temporary server error during token refresh must not end the session.
-+            // Only the token endpoint's OAuth 400/401 refusal (TokenRefreshLogoutError) logs out; a
-+            // MatrixError (any JSON error body, e.g. from auth_metadata discovery) is retried later.
-+            if (error instanceof TokenRefreshLogoutError) {
-                 this.opts.logger?.error("Failed to refresh token", error);
-                 return TokenRefreshOutcome.Logout;
-             }
-@@ -205,6 +299,8 @@ export class TokenManager {
+@@ -205,6 +297,8 @@ export class TokenManager {
       * @throws when discovery of the auth server metadata, or revocation of either token, fails
       */
      public async revokeTokens(): Promise<void> {
@@ -1230,7 +1204,7 @@ index 04cc1c46c80490248d9602d3dabfbb23405faa94..a854a7a12bb65c366c491e41bee2943e
          const tokenRefresher = await this.ensureTokenRefresher();
          if (!tokenRefresher) return;
  
-@@ -214,7 +310,7 @@ export class TokenManager {
+@@ -214,7 +308,7 @@ export class TokenManager {
                  this.opts.accessToken
                      ? tokenRefresher.revokeToken(this.opts.accessToken, "access_token", requestOpts)
                      : undefined,
@@ -1240,7 +1214,7 @@ index 04cc1c46c80490248d9602d3dabfbb23405faa94..a854a7a12bb65c366c491e41bee2943e
                      : undefined,
              ].filter((p): p is Promise<void> => p !== undefined),
 diff --git a/src/matrix.ts b/src/matrix.ts
-index 249d5156ad098720a05b3f2a53e1dd59290fa8ae..9c6773947ae7ed78ff971152e4b1702c8f13a88a 100644
+index 67182e07ce84a552d8affff6055282d58f4098c6..b3a2d61fe01b6f90db2495e2ff56ddd51615a035 100644
 --- a/src/matrix.ts
 +++ b/src/matrix.ts
 @@ -14,18 +14,16 @@ See the License for the specific language governing permissions and
@@ -1264,7 +1238,7 @@ index 249d5156ad098720a05b3f2a53e1dd59290fa8ae..9c6773947ae7ed78ff971152e4b1702c
  export * from "./http-api/index.ts";
  export * from "./autodiscovery.ts";
  export * from "./sync-accumulator.ts";
-@@ -150,26 +148,4 @@ export function createClient(opts: ICreateClientOpts): MatrixClient {
+@@ -160,26 +158,4 @@ export function createClient(opts: ICreateClientOpts): MatrixClient {
      return new MatrixClient(amendClientOpts(opts));
  }
  
@@ -1293,7 +1267,7 @@ index 249d5156ad098720a05b3f2a53e1dd59290fa8ae..9c6773947ae7ed78ff971152e4b1702c
 -}
 +// Trinity patch: createRoomWidgetClient removed with the embedded.js re-export.
 diff --git a/src/models/thread.ts b/src/models/thread.ts
-index 3e9f798b6dae8c49bd9e2284a02ecd80d5ec0af1..ce9ca506c102480c640897db7d0cfcdd9211516e 100644
+index 664081edb98f96144d39d0cf82e0a4735aa41aee..32bb44ccbc240fcffc9f24d36b42df59dbb0a3bc 100644
 --- a/src/models/thread.ts
 +++ b/src/models/thread.ts
 @@ -141,6 +141,8 @@ export class Thread extends ReadReceipt<ThreadEmittedEvents, ThreadEventHandlerM
@@ -1320,7 +1294,7 @@ index 3e9f798b6dae8c49bd9e2284a02ecd80d5ec0af1..ce9ca506c102480c640897db7d0cfcdd
                  this.replyCount++;
              }
          }
-@@ -576,6 +584,7 @@ export class Thread extends ReadReceipt<ThreadEmittedEvents, ThreadEventHandlerM
+@@ -580,6 +588,7 @@ export class Thread extends ReadReceipt<ThreadEmittedEvents, ThreadEventHandlerM
          const bundledRelationship = this.getRootEventBundledRelationship();
          if (Thread.hasServerSideSupport && bundledRelationship) {
              this.replyCount = bundledRelationship.count;

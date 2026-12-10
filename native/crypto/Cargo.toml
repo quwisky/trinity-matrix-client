@@ -9,7 +9,7 @@ version = "0.0.0"
 # The WASM release this crate follows and the matrix-sdk-crypto in its Cargo.lock;
 # scripts/native-crypto-pin.mjs checks package.json and the pins below against it.
 [package.metadata.trinity.wasm-pin]
-matrix-sdk-crypto-wasm = "18.9.0"
+matrix-sdk-crypto-wasm = "18.9.2"
 matrix-sdk-crypto = "0.19.1"
 
 [lib]

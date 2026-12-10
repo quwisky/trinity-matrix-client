@@ -1,6 +1,6 @@
 {
-  "matrix-sdk-crypto-wasm": "18.9.0",
-  "commit": "a3d573d1aa41b9d593a9615837e812cb77cff336",
+  "matrix-sdk-crypto-wasm": "18.9.2",
+  "commit": "d9d901fa9d54a25be986fbb87f6a3b749c83cff0",
   "packages": [
     "accessory@2.1.1",
     "aead@0.6.1",
@@ -279,7 +279,7 @@
     "vergen-lib@9.1.0",
     "vergen@9.1.0",
     "version_check@0.9.5",
-    "vodozemac@0.11.0",
+    "vodozemac@0.11.2",
     "walkdir@2.5.0",
     "wasi@0.11.1+wasi-snapshot-preview1",
     "wasip2@1.0.4+wasi-0.2.12",

@@ -68,7 +68,7 @@ A `calls` step decides the same way whether `calls-e2e` runs: `true` for a pull 
 `apps/trinity/src/element-call/`, the call stack (`e2e/support/homeserver/calls/`), the Synapse adapter
 or a shared harness file it layers on (including the shared `docker-compose.yml`), the support files the
 journey imports (`e2e/support/` `session.mts`, `app.mts`, `account.mts`, `message-composer.mts`), or `e2e/browser/journeys/conversations/call.spec.mts`, or an
-`@element-hq/element-call-embedded` line in a manifest. Pushes answer `false`; the Synapse nightly runs
+`@element-hq/element-call-embedded` or `matrix-js-sdk` line in a manifest. Pushes answer `false`; the Synapse nightly runs
 the journey against `main`.
 
 An `android-mas` step of `classify` decides the same way whether `mobile-mas-e2e` runs: `true` when the
@@ -1265,7 +1265,7 @@ Dependency Dashboard approvals only when the maintainer asks.
 
 ### The matrix-js-sdk patch
 
-`patches/matrix-js-sdk@45.0.0.patch` is named for one SDK version, so a `matrix-js-sdk`
+`patches/matrix-js-sdk@45.2.0.patch` is named for one SDK version, so a `matrix-js-sdk`
 update must carry it forward: `pnpm patch matrix-js-sdk@<new>`, re-apply each change by hand
 where a hunk no longer fits, then `pnpm patch-commit`, which registers the new patch file.
 Its token-refresh changes are described in the [push notification reference](push-notifications.md).
