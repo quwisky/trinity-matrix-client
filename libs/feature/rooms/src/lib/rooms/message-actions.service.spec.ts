@@ -755,6 +755,118 @@ describe('MessageActionsService', () => {
         expect.anything(),
       );
     });
+
+    it('reveals a message the timeline reaches, with nothing left in the panel', () => {
+      const { actions, surfaces, openRoom } = build();
+      openRoom('!r:hs');
+      TestBed.tick();
+      actions.openMediaPanel();
+
+      actions.onPanelJump('$near');
+
+      expect(surfaces.farTarget()).toBeNull();
+      expect(surfaces.renderedSurface()).toBeNull();
+      expect(toastShow).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['media', (actions: MessageActionsService) => actions.openMediaPanel()],
+      ['pinned', (actions: MessageActionsService) => actions.openPinnedPanel()],
+    ] as const)(
+      'keeps a message too far back in the %s panel, without a toast',
+      (kind, open) => {
+        const { actions, surfaces, openRoom } = build();
+        openRoom('!r:hs');
+        TestBed.tick();
+        open(actions);
+        loadEvent.mockReturnValueOnce(of(false));
+
+        actions.onPanelJump('$far');
+
+        expect(surfaces.farTarget()).toBe('$far');
+        expect(surfaces.renderedSurface()).toEqual({ kind });
+        expect(toastShow).not.toHaveBeenCalled();
+
+        actions.closeFarMessage();
+
+        expect(surfaces.farTarget()).toBeNull();
+        expect(surfaces.renderedSurface()).toEqual({ kind });
+      },
+    );
+
+    it('drops the far message with its panel, and with its room', () => {
+      const { actions, surfaces, openRoom } = build();
+      openRoom('!r:hs');
+      TestBed.tick();
+      actions.openMediaPanel();
+      loadEvent.mockReturnValue(of(false));
+
+      actions.onPanelJump('$far');
+      actions.openPinnedPanel();
+      expect(surfaces.farTarget()).toBeNull();
+
+      actions.onPanelJump('$far');
+      surfaces.transition({ kind: 'clear' });
+      TestBed.tick();
+      actions.openPinnedPanel();
+      expect(surfaces.farTarget()).toBeNull();
+
+      actions.onPanelJump('$far');
+      openRoom('!other:hs');
+      expect(surfaces.farTarget()).toBeNull();
+      loadEvent.mockReset().mockImplementation(() => of(true));
+    });
+
+    it('sets no far message once the room has changed during the jump', () => {
+      const { actions, surfaces, openRoom } = build();
+      openRoom('!r:hs');
+      TestBed.tick();
+      actions.openMediaPanel();
+      const event = new Subject<boolean>();
+      loadEvent.mockReturnValueOnce(event);
+
+      actions.onPanelJump('$far');
+      openRoom('!other:hs');
+      event.next(false);
+
+      expect(surfaces.farTarget()).toBeNull();
+      expect(toastShow).not.toHaveBeenCalled();
+    });
+
+    it('reports a failed jump from search, which shows messages in context itself', () => {
+      const { actions, surfaces, openRoom } = build();
+      openRoom('!r:hs');
+      TestBed.tick();
+      actions.openMessageSearch();
+      loadEvent.mockReturnValueOnce(of(false));
+
+      actions.onPanelJump('$far');
+
+      expect(surfaces.farTarget()).toBeNull();
+      expect(toastShow).toHaveBeenCalledWith(
+        'Could not load that message.',
+        expect.anything(),
+      );
+    });
+
+    it('reports a failed jump whose panel was replaced meanwhile', () => {
+      const { actions, surfaces, openRoom } = build();
+      openRoom('!r:hs');
+      TestBed.tick();
+      actions.openMediaPanel();
+      const event = new Subject<boolean>();
+      loadEvent.mockReturnValueOnce(event);
+
+      actions.onPanelJump('$far');
+      actions.openPinnedPanel();
+      event.next(false);
+
+      expect(surfaces.farTarget()).toBeNull();
+      expect(toastShow).toHaveBeenCalledWith(
+        'Could not load that message.',
+        expect.anything(),
+      );
+    });
   });
 
   describe('uploading attachments', () => {

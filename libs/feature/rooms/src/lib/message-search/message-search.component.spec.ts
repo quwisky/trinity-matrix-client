@@ -588,6 +588,9 @@ describe('MessageSearchComponent', () => {
 
       expect(contextView(fixture).componentInstance.eventId()).toBe('$far');
       expect(contextView(fixture).componentInstance.roomId()).toBe('!r:hs');
+      expect(contextView(fixture).componentInstance.backLabel()).toBe(
+        'Back to search',
+      );
       expect(selected).toEqual([]);
     });
 

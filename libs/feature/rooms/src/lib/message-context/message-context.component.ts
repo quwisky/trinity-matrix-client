@@ -86,6 +86,9 @@ export class MessageContextComponent {
 
   readonly roomId = input.required<string>();
   readonly eventId = input.required<string>();
+  readonly backLabel = input.required<string>();
+  /** Off where the room's timeline is known not to reach the message. */
+  readonly canOpenInRoom = input(true);
   readonly back = output<void>();
   readonly openInRoom = output<string>();
   readonly matrixLink = output<MatrixLinkClick>();
