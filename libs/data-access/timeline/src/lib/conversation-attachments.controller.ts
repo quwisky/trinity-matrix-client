@@ -1,14 +1,26 @@
 import { Injectable, inject, signal } from '@angular/core';
-import { Direction, Filter, type MatrixClient } from 'matrix-js-sdk';
+import {
+  Direction,
+  Filter,
+  type MatrixClient,
+  type MatrixEvent,
+} from 'matrix-js-sdk';
 import {
   MediaPipeline,
   type PresentedMediaReference,
 } from '@trinity/data-access/media';
-import { isRoomEncrypted } from '@trinity/util/matrix';
+import { isRoomEncrypted, validReplacement } from '@trinity/util/matrix';
 import type { ConversationKey } from './conversation-messages';
 import type { MessageShield } from './message-presentation';
 import { projectMessage } from './project-message';
-import { unencryptedShieldFor } from './shields';
+import {
+  resolveShieldsInto,
+  resolvedShields,
+  shieldsToCheck,
+  shownShield,
+  shownSubject,
+  unencryptedShieldFor,
+} from './shields';
 
 /** Kept out of the first bundle, as for search and message context. */
 const loadHistoryPages = () => import('./history-pages');
@@ -17,6 +29,26 @@ const loadHistoryPages = () => import('./history-pages');
 const WANTED = 30;
 /** Pages one `loadMore` reads at most: an encrypted room with few attachments stops here. */
 const PAGE_CAP = 5;
+/** How long one page may take before the read fails. */
+const PAGE_TIMEOUT_MS = 30_000;
+
+/** Rejects once `work` has taken {@link PAGE_TIMEOUT_MS}; its late result is dropped. */
+async function bounded<T>(work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      work,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error('Timed out reading history')),
+          PAGE_TIMEOUT_MS,
+        );
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 const ATTACHMENT_KINDS: ReadonlySet<string> = new Set([
   'image',
@@ -31,7 +63,7 @@ export interface AttachmentItem {
   readonly senderName: string;
   readonly ts: number;
   readonly media: PresentedMediaReference;
-  /** The unencrypted mark, as the message's timeline row carries it. */
+  /** The shield the message's timeline row shows: not encrypted, or of doubtful authenticity. */
   readonly shield: MessageShield | null;
   /** The thread the message is in; null for one in the room's main timeline. */
   readonly threadRootId: string | null;
@@ -59,6 +91,8 @@ export class ConversationAttachmentsController {
   private run = 0;
   /** The room's newest event when the held items began to be read. */
   private head: string | null = null;
+  /** Edits read before the messages they replace, which are older; see `keepNewer`. */
+  private readonly edits = new Map<string, MatrixEvent>();
 
   readonly items = this.itemsSignal.asReadonly();
   readonly state = this.stateSignal.asReadonly();
@@ -100,7 +134,7 @@ export class ConversationAttachmentsController {
     const state = this.stateSignal();
     if (!client || !key || state === 'loading' || state === 'done') return;
     const run = this.run;
-    if (state === 'idle') this.head = this.newestEventId();
+    if (this.token === null) this.head = this.newestEventId();
     this.stateSignal.set('loading');
     this.read(client, key.roomId, run).then(
       (next) => {
@@ -120,6 +154,7 @@ export class ConversationAttachmentsController {
   private reset(): void {
     this.run++;
     this.token = null;
+    this.edits.clear();
     this.itemsSignal.set([]);
     this.unreadableSignal.set(0);
     this.stateSignal.set('idle');
@@ -133,11 +168,17 @@ export class ConversationAttachmentsController {
     const room = client.getRoom(roomId);
     // Not an empty room: fail, so the panel offers to try again once the room has arrived.
     if (!room) throw new Error('Room not loaded');
-    const [{ editTarget, fetchHistoryEvents, isReaction }, encrypted] =
-      await Promise.all([
-        loadHistoryPages(),
-        isRoomEncrypted(room, client.getCrypto?.()),
-      ]);
+    const crypto = client.getCrypto?.();
+    const [
+      {
+        decryptBundledEdits,
+        editTarget,
+        fetchHistoryEvents,
+        isReaction,
+        keepNewer,
+      },
+      encrypted,
+    ] = await Promise.all([loadHistoryPages(), isRoomEncrypted(room, crypto)]);
     if (run !== this.run) return 'done';
     const shieldFor = unencryptedShieldFor(room, encrypted);
     // The server cannot see inside an encrypted event, so there it filters nothing.
@@ -148,28 +189,58 @@ export class ConversationAttachmentsController {
         });
     let found = 0;
     for (let page = 0; page < PAGE_CAP && found < WANTED; page++) {
-      const { events, nextToken } = await fetchHistoryEvents(
-        client,
-        roomId,
-        this.token,
-        Direction.Backward,
-        undefined,
-        filter,
+      const { events, nextToken } = await bounded(
+        fetchHistoryEvents(
+          client,
+          roomId,
+          this.token,
+          Direction.Backward,
+          undefined,
+          filter,
+        ),
       );
+      await decryptBundledEdits(client, events);
       if (run !== this.run) return 'done';
-      const items: AttachmentItem[] = [];
+      const messages: MatrixEvent[] = [];
       let unreadable = 0;
       for (const event of events) {
         if (event.isDecryptionFailure()) {
           if (!isReaction(event)) unreadable++;
-          continue;
+        } else if (editTarget(event)) {
+          keepNewer(this.edits, event);
+        } else if (!event.isRedacted()) {
+          messages.push(event);
         }
-        if (event.isRedacted() || editTarget(event)) continue;
+      }
+      for (const event of messages) {
+        const id = event.getId() ?? '';
+        const edit = this.edits.get(id);
+        // A valid bundled edit wins, as in `recordOf`.
+        if (edit && !validReplacement(event)) event.makeReplaced(edit);
+        this.edits.delete(id);
+      }
+      // Only what carries a file: a shield costs a crypto call per message.
+      const carriers = messages.filter((event) => {
+        const content = event.getContent();
+        return Boolean(content['url'] ?? content['file']);
+      });
+      if (crypto) {
+        await resolveShieldsInto(
+          crypto,
+          carriers.flatMap(shieldsToCheck),
+          resolvedShields,
+          { force: false, isStale: () => run !== this.run },
+        );
+        if (run !== this.run) return 'done';
+      }
+      const items: AttachmentItem[] = [];
+      for (const event of carriers) {
+        const shown = shownSubject(event);
         const view = projectMessage(
           client,
           room,
           event,
-          shieldFor(event),
+          shieldFor(event, shown) ?? shownShield(shown),
           encrypted,
           this.pipeline,
         );

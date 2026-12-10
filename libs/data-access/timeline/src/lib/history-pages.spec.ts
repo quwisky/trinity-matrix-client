@@ -3,6 +3,7 @@ import {
   HTTPError,
   MatrixEvent,
   Method,
+  type Filter,
   type IRoomEvent,
   type IStateEvent,
   type MatrixClient,
@@ -130,6 +131,21 @@ describe('fetchHistoryEvents', () => {
         )
       ).nextToken,
     ).toBeNull();
+  });
+
+  it('reads on past an empty chunk when the server filtered it', async () => {
+    const read = (messages: { chunk: { id: string }[]; end?: string }) =>
+      fetchHistoryEvents(
+        asClient(fakeClient({ messages }).client),
+        '!r',
+        't1',
+        Direction.Backward,
+        undefined,
+        {} as Filter,
+      );
+    expect((await read({ chunk: [], end: 't2' })).nextToken).toBe('t2');
+    expect((await read({ chunk: [], end: 't1' })).nextToken).toBeNull();
+    expect((await read({ chunk: [] })).nextToken).toBeNull();
   });
 
   it('keeps the token of a short chunk', async () => {

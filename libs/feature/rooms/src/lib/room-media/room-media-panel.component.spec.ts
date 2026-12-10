@@ -151,6 +151,41 @@ describe('RoomMediaPanelComponent', () => {
     expect(threads).toEqual([{ rootEventId: '$root', eventId: '$reply' }]);
   });
 
+  it('marks an attachment of doubtful authenticity, on its tile and its file row', async () => {
+    const shield = {
+      level: 'grey',
+      reason: 'Sent from a device its owner hasn’t verified.',
+      explanation: 'Only its owner can confirm the device is theirs.',
+    } as const;
+    const { container, fixture } = await renderPanel({
+      items: [
+        item('$photo', 'image', { shield }),
+        item('$notes', 'file', { shield }),
+      ],
+    });
+    const marked = () =>
+      all(container, 'room-media-item').map((row) => [
+        row.querySelector('[data-testid="unencrypted-mark-grey"]') !== null,
+        row
+          .querySelector('[data-testid="room-media-show"]')
+          ?.getAttribute('aria-label'),
+      ]);
+    const expected = (name: string) => [
+      [
+        true,
+        `Show ${name} in chat, sent from a device its owner hasn’t verified.`,
+      ],
+    ];
+
+    expect(marked()).toEqual(expected('photo.bin'));
+
+    fireEvent.click(all(container, 'room-media-tab-files')[0]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(marked()).toEqual(expected('notes.bin'));
+  });
+
   it('offers to look further back while the room has more history', async () => {
     const { container, attachments } = await renderPanel({ state: 'more' });
 
