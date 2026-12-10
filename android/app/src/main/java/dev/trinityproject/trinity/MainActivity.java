@@ -19,13 +19,19 @@ public class MainActivity extends BridgeActivity {
     private static final RendererRecoveries rendererRecoveries = new RendererRecoveries();
     // In saved state, so it reaches only the activity recreate() builds, and every restore of it.
     private static final String LAUNCH_INTENT_HANDLED = "launchIntentHandled";
-    private boolean launchIntentHandled = false;
+    private volatile boolean launchIntentHandled = false;
+
+    /** The launch intent was acted on: a restored activity must not be handed it again. */
+    void markLaunchIntentHandled() {
+        launchIntentHandled = true;
+    }
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         // Local plugins must register before super.onCreate() builds the bridge.
         registerPlugin(AppSettingsPlugin.class);
         registerPlugin(CallSessionPlugin.class);
+        registerPlugin(ShareTargetPlugin.class);
         launchIntentHandled =
             savedInstanceState != null && savedInstanceState.getBoolean(LAUNCH_INTENT_HANDLED);
         if (launchIntentHandled) {

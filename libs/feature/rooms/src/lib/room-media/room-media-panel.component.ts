@@ -1,9 +1,12 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  Injector,
+  afterNextRender,
   computed,
   effect,
   inject,
+  input,
   output,
   signal,
   untracked,
@@ -17,7 +20,9 @@ import {
   type AttachmentItem,
 } from '@trinity/data-access/timeline';
 import { DateTimeFormatService } from '@trinity/platform-native';
+import type { MatrixLinkClick } from '../matrix-link/matrix-link.directive';
 import { MediaAttachmentComponent } from '../media-attachment/media-attachment.component';
+import { MessageContextComponent } from '../message-context/message-context.component';
 import { SidePanelEmptyComponent } from '../side-panel/side-panel-empty.component';
 import { UnencryptedMarkComponent } from '../shared/unencrypted-mark/unencrypted-mark.component';
 import { SidePanelComponent } from '../side-panel/side-panel.component';
@@ -40,6 +45,7 @@ interface MonthGroup {
     SidePanelComponent,
     SidePanelEmptyComponent,
     MediaAttachmentComponent,
+    MessageContextComponent,
     UnencryptedMarkComponent,
     TrnTabsImports,
     TrnButton,
@@ -54,6 +60,8 @@ export class RoomMediaPanelComponent {
   protected readonly fmt = inject(DateTimeFormatService);
   private readonly runtime = inject(ConversationRuntime);
   private readonly attachments = this.runtime.attachments;
+  private readonly injector = inject(Injector);
+  private shownFrom: HTMLElement | null = null;
 
   protected readonly tab = signal<string | undefined>('media');
   protected readonly state = this.attachments.state;
@@ -84,8 +92,13 @@ export class RoomMediaPanelComponent {
     return groups as readonly MonthGroup[];
   });
 
+  readonly roomId = input.required<string>();
+  /** A picked message the timeline cannot reach, shown in context; the list stays mounted, hidden, underneath. */
+  readonly farTarget = input<string | null>(null);
   readonly selected = output<string>();
   readonly selectedThread = output<{ rootEventId: string; eventId: string }>();
+  readonly farTargetClosed = output<void>();
+  readonly matrixLink = output<MatrixLinkClick>();
   readonly dismissed = output<void>();
 
   constructor() {
@@ -108,7 +121,8 @@ export class RoomMediaPanelComponent {
     this.attachments.loadMore();
   }
 
-  protected showInChat(item: AttachmentItem): void {
+  protected showInChat(item: AttachmentItem, from: HTMLElement): void {
+    this.shownFrom = from;
     if (item.threadRootId) {
       this.selectedThread.emit({
         rootEventId: item.threadRootId,
@@ -117,5 +131,11 @@ export class RoomMediaPanelComponent {
     } else {
       this.selected.emit(item.eventId);
     }
+  }
+
+  protected closeContext(): void {
+    this.farTargetClosed.emit();
+    const from = this.shownFrom;
+    afterNextRender(() => from?.focus(), { injector: this.injector });
   }
 }

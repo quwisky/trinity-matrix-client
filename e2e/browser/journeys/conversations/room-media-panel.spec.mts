@@ -12,7 +12,8 @@ import { createRoom } from '../../support/space-journey.mts';
 // Covers the room's "Media and files" panel against a real homeserver: the header menu
 // opens it, the homeserver's `contains_url` filter picks the attachments out of the room's
 // history, an image opens in the lightbox, a file is listed under its own tab, and "Show in
-// chat" scrolls the timeline to the message. Needs Synapse (Docker).
+// chat" scrolls the timeline to the message, or shows it in context in the panel when it is
+// further back than the timeline pages. Needs Synapse (Docker).
 const session = homeserverSession();
 const IMAGE = 'gallery-photo.png';
 const FILE = 'gallery-notes.txt';
@@ -121,7 +122,7 @@ test.describe('Room media and files panel', () => {
     ).toBeVisible();
   });
 
-  test('keeps the timeline on screen when an attachment is too far back to scroll to', async ({
+  test('shows an attachment too far back to scroll to in context, keeping the timeline on screen', async ({
     page,
     request,
   }) => {
@@ -200,10 +201,26 @@ test.describe('Room media and files panel', () => {
     await expect(show).toHaveCount(1, { timeout: 60_000 });
     await show.click();
 
-    // The jump gives up after its pages; the timeline still shows the newest message.
-    await expect(page.getByText('Could not load that message.')).toBeVisible({
-      timeout: 120_000,
-    });
+    // The jump gives up after its pages; the panel stays and shows the message instead.
+    const context = page.getByTestId('message-context');
+    await expect(
+      context.getByRole('heading', { name: 'Message in context' }),
+    ).toBeVisible({ timeout: 120_000 });
+    // History paged in above a reader at the newest message; the timeline stays on it.
     await expect(newestRow).toBeInViewport();
+    await expect(
+      context.getByRole('button', { name: `Download ${FILE}` }),
+    ).toBeInViewport({ timeout: 30_000 });
+    await expect(page).toHaveURL(/panel=media/);
+    await expect(
+      context.getByRole('button', { name: 'Open in room' }),
+    ).toHaveCount(0);
+
+    await context
+      .getByRole('button', { name: 'Back to media and files' })
+      .click();
+    await expect(context).toBeHidden();
+    await expect(panel).toBeVisible();
+    await expect(show).toBeFocused();
   });
 });

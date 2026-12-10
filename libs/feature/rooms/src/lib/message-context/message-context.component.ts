@@ -2,7 +2,9 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  ElementRef,
   Injector,
+  afterNextRender,
   computed,
   inject,
   input,
@@ -86,6 +88,9 @@ export class MessageContextComponent {
 
   readonly roomId = input.required<string>();
   readonly eventId = input.required<string>();
+  readonly backLabel = input.required<string>();
+  /** Off where the room's timeline is known not to reach the message. */
+  readonly canOpenInRoom = input(true);
   readonly back = output<void>();
   readonly openInRoom = output<string>();
   readonly matrixLink = output<MatrixLinkClick>();
@@ -116,6 +121,15 @@ export class MessageContextComponent {
   });
 
   constructor() {
+    const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+    // This view takes the place of the list its trigger was in: without this, focus is left
+    // on a hidden button. Focus held elsewhere (the composer) is not taken.
+    afterNextRender(() => {
+      const active = host.ownerDocument.activeElement;
+      if (!active || active.getClientRects().length === 0) {
+        host.querySelector<HTMLElement>('[data-right-panel-focus]')?.focus();
+      }
+    });
     merge(
       toObservable(this.eventId),
       this.retries.pipe(map(() => this.eventId())),
