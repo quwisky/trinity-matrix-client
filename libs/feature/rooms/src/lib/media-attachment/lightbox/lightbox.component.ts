@@ -13,6 +13,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { TrnButton } from '@trinity/components/controls';
 import { TrnIconComponent } from '@trinity/components/foundations';
+import { BannerComponent } from '@trinity/components/generic-content';
 import { TrnDialogRef } from '@trinity/components/overlay';
 import { type PresentedMediaReference } from '@trinity/data-access/media';
 import { FileSaveService } from '@trinity/platform-native';
@@ -56,6 +57,10 @@ export interface LightboxSequence {
   readonly previous: Signal<boolean>;
   /** `loading` while the list reads further back for the next image. */
   readonly next: Signal<'ready' | 'loading' | 'none'>;
+  /** The step whose image is still on its way; a further one the same way is ignored. */
+  readonly pending: Signal<LightboxStep | null>;
+  /** The last step's image could not be loaded; the one before it is still shown. */
+  readonly failed: Signal<boolean>;
   step(to: LightboxStep): void;
 }
 
@@ -73,7 +78,7 @@ export interface LightboxSequence {
 @Component({
   selector: 'trn-lightbox',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TrnButton, TrnIconComponent],
+  imports: [TrnButton, TrnIconComponent, BannerComponent],
   host: {
     class: 'lightbox',
     '[class.lightbox--bare]': '!controls()',
@@ -137,6 +142,12 @@ export class LightboxComponent {
     return shown
       ? { ...shown, filename: shown.media.filename }
       : { src: this.src(), media: this.media(), filename: this.filename() };
+  });
+  /** What a screen reader hears as the sequence moves; the dialog's own name cannot change. */
+  protected readonly announcement = computed(() => {
+    const sequence = this.sequence();
+    if (sequence?.failed()) return 'Could not open image';
+    return sequence?.pending() ? 'Loading photo…' : this.shown().filename;
   });
   /** Whether THIS item is being saved; other items' saves do not affect the button. */
   protected readonly busy = computed(() =>
@@ -211,7 +222,10 @@ export class LightboxComponent {
     event?.stopPropagation();
     const sequence = this.sequence();
     if (!sequence) return;
-    if (to === 'next' ? sequence.next() !== 'ready' : !sequence.previous()) {
+    if (
+      sequence.pending() === to ||
+      (to === 'next' ? sequence.next() !== 'ready' : !sequence.previous())
+    ) {
       return;
     }
     this.resetZoom();
@@ -238,6 +252,8 @@ export class LightboxComponent {
     const action = zoom[event.key];
     if (!action) return;
     event.preventDefault();
+    // A held arrow would run through the list, and on into reading the room's history.
+    if (event.repeat && event.key.startsWith('Arrow')) return;
     action();
   }
 

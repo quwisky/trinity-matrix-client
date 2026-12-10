@@ -23,6 +23,7 @@ import { Observable, Subscription, finalize, take } from 'rxjs';
 import {
   LightboxComponent,
   type LightboxSequence,
+  type LightboxStep,
 } from './lightbox/lightbox.component';
 
 /** How a request to view an image ended. */
@@ -91,9 +92,16 @@ export class MediaViewerLauncher implements OnDestroy {
   ): Observable<MediaViewerOutcome> {
     return new Observable<MediaViewerOutcome>((subscriber) => {
       if (this.lightbox) {
-        subscriber.next('busy');
-        subscriber.complete();
-        return undefined;
+        // A list's tiles share this launcher: another of them tapped while the first's image
+        // is still on its way takes its place. A launcher of its own never passes a sequence.
+        const superseded =
+          !!sequence && !this.ref && this.lightbox.media !== media;
+        if (!superseded) {
+          subscriber.next('busy');
+          subscriber.complete();
+          return undefined;
+        }
+        this.dropLightbox();
       }
       const lightbox: OpenRendition = {
         media,
@@ -202,21 +210,26 @@ export class MediaViewerLauncher implements OnDestroy {
       index() < 0 ? undefined : items().at(index() + 1),
     );
     const awaitingMore = signal(false);
+    const stepping = signal<LightboxStep | null>(null);
+    const failed = signal(false);
+    // A failed read can be tried again, as the list's own "Try again" does.
+    const canReadOn = (): boolean => state() === 'more' || state() === 'failed';
 
-    const go = (item: MediaViewerSequenceItem): void => {
+    const go = (item: MediaViewerSequenceItem, to: LightboxStep): void => {
       at.set(item.eventId);
-      // A step overtaken by this one must not show its image when it arrives.
-      this.release(this.pending);
+      stepping.set(to);
       const next: OpenRendition = {
         media: item.media,
         url: null,
         sub: Subscription.EMPTY,
       };
       this.pending = next;
-      const failed = (): void => {
+      const fail = (): void => {
         if (this.pending !== next) return;
         this.pending = null;
         at.set(shownId);
+        stepping.set(null);
+        failed.set(true);
       };
       next.sub = this.pipeline
         .resolveMedia(item.media, 'full')
@@ -227,15 +240,16 @@ export class MediaViewerLauncher implements OnDestroy {
             this.pipeline.pin(full);
             next.url = full;
             this.pending = null;
+            stepping.set(null);
             const previous = this.lightbox;
             this.lightbox = next;
             shownId = item.eventId;
             shown.set({ src: full, media: item.media });
             this.release(previous);
           },
-          error: failed,
+          error: fail,
           complete: () => {
-            if (next.url === null) failed();
+            if (next.url === null) fail();
           },
         });
     };
@@ -246,7 +260,7 @@ export class MediaViewerLauncher implements OnDestroy {
         const next = older();
         const reading = state() === 'loading';
         untracked(() => {
-          if (next) go(next);
+          if (next) go(next, 'next');
           // A read can end without an image: the button then says what the list can still do.
           if (next || !reading) awaitingMore.set(false);
         });
@@ -261,14 +275,27 @@ export class MediaViewerLauncher implements OnDestroy {
         if (older()) return 'ready';
         if (index() < 0) return 'none';
         if (awaitingMore() || state() === 'loading') return 'loading';
-        return state() === 'more' ? 'ready' : 'none';
+        return canReadOn() ? 'ready' : 'none';
       }),
+      pending: computed(() => stepping() ?? (awaitingMore() ? 'next' : null)),
+      failed: failed.asReadonly(),
       step: (to) => {
+        const loading = stepping();
+        if (loading === to) return;
+        failed.set(false);
+        if (loading) {
+          // The other way while an image is on its way: back to the one still shown.
+          this.release(this.pending);
+          this.pending = null;
+          stepping.set(null);
+          at.set(shownId);
+          return;
+        }
         awaitingMore.set(false);
         const target = to === 'next' ? older() : items()[index() - 1];
         if (target) {
-          go(target);
-        } else if (to === 'next' && index() >= 0 && state() === 'more') {
+          go(target, to);
+        } else if (to === 'next' && index() >= 0 && canReadOn()) {
           awaitingMore.set(true);
           sequence.loadMore();
         }

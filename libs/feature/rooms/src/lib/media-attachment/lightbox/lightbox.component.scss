@@ -62,6 +62,13 @@
     transform: scaleX(-1);
   }
 
+  .lightbox__notice {
+    position: absolute;
+    inset-block-end: max(var(--trinity-space-5), env(safe-area-inset-bottom));
+    overflow: hidden;
+    border-radius: var(--trinity-shape-container-radius);
+  }
+
   /* Laid out as if the zoom buttons were direct children of the actions row. */
   .lightbox__zoom {
     display: contents;

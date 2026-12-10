@@ -396,9 +396,10 @@ describe('LightboxComponent zoom', () => {
 
 describe('LightboxComponent sequence', () => {
   const other = { ...media, id: 'o', filename: 'older.png' };
-  const key = (value: string) => {
+  const key = (value: string, repeat = false) => {
     const event = new KeyboardEvent('keydown', {
       key: value,
+      repeat,
       bubbles: true,
       cancelable: true,
     });
@@ -420,11 +421,15 @@ describe('LightboxComponent sequence', () => {
     const shown = signal({ src: 'blob:full', media });
     const previous = signal(true);
     const next = signal<'ready' | 'loading' | 'none'>('ready');
+    const pending = signal<'previous' | 'next' | null>(null);
+    const failed = signal(false);
     const step = vi.fn();
     const view = await renderLightbox(signal(false), {
       shown,
       previous,
       next,
+      pending,
+      failed,
       step,
     });
     const root = view.fixture.nativeElement as HTMLElement;
@@ -432,7 +437,19 @@ describe('LightboxComponent sequence', () => {
       root.querySelector<HTMLButtonElement>(
         `[data-testid="lightbox-${name}"]`,
       )!;
-    return { ...view, root, button, shown, previous, next, step };
+    const status = () => root.querySelector('[data-testid="lightbox-status"]');
+    return {
+      ...view,
+      root,
+      button,
+      status,
+      shown,
+      previous,
+      next,
+      pending,
+      failed,
+      step,
+    };
   }
 
   it('has no Previous or Next for an image opened on its own, and leaves the arrows alone', async () => {
@@ -441,6 +458,7 @@ describe('LightboxComponent sequence', () => {
 
     expect(root.querySelector('[data-testid="lightbox-next"]')).toBeNull();
     expect(root.querySelector('[data-testid="lightbox-previous"]')).toBeNull();
+    expect(root.querySelector('[aria-live]')).toBeNull();
     expect(key('ArrowRight').defaultPrevented).toBe(false);
     expect(key('ArrowLeft').defaultPrevented).toBe(false);
   });
@@ -513,6 +531,66 @@ describe('LightboxComponent sequence', () => {
     fixture.detectChanges();
     expect(button('next').getAttribute('aria-disabled')).toBe('true');
     expect(button('next').getAttribute('aria-busy')).toBeNull();
+  });
+
+  it('does not step on a held arrow key', async () => {
+    const { step } = await renderSequence();
+
+    expect(key('ArrowRight', true).defaultPrevented).toBe(true);
+    key('ArrowLeft', true);
+
+    expect(step).not.toHaveBeenCalled();
+  });
+
+  it('marks the button whose image is loading, and does not step that way again', async () => {
+    const { fixture, button, status, pending, step } = await renderSequence();
+
+    pending.set('previous');
+    fixture.detectChanges();
+
+    expect(button('previous').getAttribute('aria-busy')).toBe('true');
+    expect(button('previous').getAttribute('aria-disabled')).toBe('true');
+    expect(button('next').getAttribute('aria-busy')).toBeNull();
+    expect(status()?.textContent).toBe('Loading photo…');
+
+    button('previous').click();
+    key('ArrowLeft');
+    expect(step).not.toHaveBeenCalled();
+
+    button('next').click();
+    expect(step).toHaveBeenCalledExactlyOnceWith('next');
+
+    pending.set('next');
+    fixture.detectChanges();
+    expect(button('next').getAttribute('aria-busy')).toBe('true');
+    expect(button('next').getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('shows and announces a step that failed, over the image it kept', async () => {
+    const { fixture, root, status, failed } = await renderSequence();
+    const notice = () => root.querySelector('[data-testid="lightbox-failed"]');
+    expect(notice()).toBeNull();
+
+    failed.set(true);
+    fixture.detectChanges();
+
+    expect(notice()?.textContent).toContain('Could not open image');
+    expect(status()?.textContent).toBe('Could not open image');
+    expect(root.querySelector('.lightbox__image')?.getAttribute('src')).toBe(
+      'blob:full',
+    );
+  });
+
+  it('announces the image shown, politely, as the sequence moves', async () => {
+    const { fixture, status, shown } = await renderSequence();
+    expect(status()?.getAttribute('aria-live')).toBe('polite');
+    expect(status()?.classList).toContain('sr-only');
+    expect(status()?.textContent).toBe('pic.png');
+
+    shown.set({ src: 'blob:older', media: other });
+    fixture.detectChanges();
+
+    expect(status()?.textContent).toBe('older.png');
   });
 
   it('shows, names and downloads the image the sequence is at', async () => {

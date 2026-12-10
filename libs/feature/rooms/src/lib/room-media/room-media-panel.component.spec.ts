@@ -51,9 +51,10 @@ async function renderPanel(
   } = {},
 ) {
   const items = signal<readonly AttachmentItem[]>(options.items ?? []);
+  const state = signal(options.state ?? 'done');
   const attachments = {
     items: items.asReadonly(),
-    state: signal(options.state ?? 'done').asReadonly(),
+    state: state.asReadonly(),
     unreadable: signal(options.unreadable ?? 0).asReadonly(),
     open: vi.fn(),
     loadMore: vi.fn(),
@@ -81,7 +82,7 @@ async function renderPanel(
       },
     ],
   });
-  return { ...view, attachments, items, focused, selected, threads };
+  return { ...view, attachments, items, state, focused, selected, threads };
 }
 
 const all = (container: HTMLElement, testId: string) => [
@@ -189,33 +190,43 @@ describe('RoomMediaPanelComponent', () => {
     expect(attachments.loadMore).toHaveBeenCalledOnce();
   });
 
+  const shown = () =>
+    document
+      .querySelector('.cdk-overlay-container trn-lightbox img')
+      ?.getAttribute('src');
+  const step = (name: string) =>
+    document.querySelector<HTMLButtonElement>(
+      `.cdk-overlay-container [data-testid="lightbox-${name}"]`,
+    )!;
+
+  /** Render the panel's tiles and open the first photo of the grid. */
+  async function openFirstPhoto(
+    options: Parameters<typeof renderPanel>[0],
+  ): Promise<Awaited<ReturnType<typeof renderPanel>>> {
+    const view = await renderPanel({
+      resolveMedia: (media) => of(`blob:${media.id}`),
+      ...options,
+    });
+    for (const observer of TestIntersectionObserver.instances) {
+      for (const target of [...observer.observed]) {
+        observer.report(target, true);
+      }
+    }
+    await view.fixture.whenStable();
+    fireEvent.click(view.container.querySelector('button.media--image')!);
+    TestBed.tick();
+    return view;
+  }
+
   it('steps a photo opened from the grid through the room’s photos, past a video and through a change of the list', async () => {
-    const { container, fixture, items } = await renderPanel({
+    const { items } = await openFirstPhoto({
       items: [
         item('$new', 'image'),
         item('$clip', 'video'),
         item('$old', 'image'),
         item('$notes', 'file'),
       ],
-      resolveMedia: (media) => of(`blob:${media.id}`),
     });
-    const shown = () =>
-      document
-        .querySelector('.cdk-overlay-container trn-lightbox img')
-        ?.getAttribute('src');
-    const step = (name: string) =>
-      document.querySelector<HTMLButtonElement>(
-        `.cdk-overlay-container [data-testid="lightbox-${name}"]`,
-      )!;
-    for (const observer of TestIntersectionObserver.instances) {
-      for (const target of [...observer.observed]) {
-        observer.report(target, true);
-      }
-    }
-    await fixture.whenStable();
-
-    fireEvent.click(container.querySelector('button.media--image')!);
-    TestBed.tick();
     expect(shown()).toBe('blob:$new');
     expect(step('previous').getAttribute('aria-disabled')).toBe('true');
 
@@ -233,5 +244,37 @@ describe('RoomMediaPanelComponent', () => {
     fireEvent.click(step('previous'));
     TestBed.tick();
     expect(shown()).toBe('blob:$newest');
+  });
+
+  it('reads further back for Next at the oldest photo, and goes on to the one that arrives', async () => {
+    const { attachments, items, state } = await openFirstPhoto({
+      items: [item('$only', 'image')],
+      state: 'more',
+    });
+    attachments.loadMore.mockImplementation(() => state.set('loading'));
+
+    fireEvent.click(step('next'));
+    TestBed.tick();
+
+    expect(attachments.loadMore).toHaveBeenCalledOnce();
+    expect(step('next').getAttribute('aria-busy')).toBe('true');
+    expect(shown()).toBe('blob:$only');
+
+    items.update((list) => [...list, item('$older', 'image')]);
+    state.set('more');
+    TestBed.tick();
+
+    expect(shown()).toBe('blob:$older');
+  });
+
+  it('closes the viewer when the panel goes away', async () => {
+    const { fixture } = await openFirstPhoto({
+      items: [item('$photo', 'image')],
+    });
+    expect(shown()).toBe('blob:$photo');
+
+    fixture.destroy();
+
+    expect(document.querySelector('trn-lightbox')).toBeNull();
   });
 });

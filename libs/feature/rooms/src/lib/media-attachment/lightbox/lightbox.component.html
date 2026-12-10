@@ -90,7 +90,10 @@
     size="lg"
     class="lightbox__action lightbox__nav lightbox__nav--previous"
     aria-label="Previous photo"
-    [attr.aria-disabled]="sequence.previous() ? null : 'true'"
+    [loading]="sequence.pending() === 'previous'"
+    [attr.aria-disabled]="
+      sequence.previous() && sequence.pending() !== 'previous' ? null : 'true'
+    "
     (click)="step('previous', $event)"
     data-testid="lightbox-previous"
   >
@@ -106,11 +109,25 @@
     size="lg"
     class="lightbox__action lightbox__nav lightbox__nav--next"
     aria-label="Next photo"
-    [loading]="sequence.next() === 'loading'"
-    [attr.aria-disabled]="sequence.next() === 'ready' ? null : 'true'"
+    [loading]="sequence.next() === 'loading' || sequence.pending() === 'next'"
+    [attr.aria-disabled]="
+      sequence.next() === 'ready' && sequence.pending() !== 'next'
+        ? null
+        : 'true'
+    "
     (click)="step('next', $event)"
     data-testid="lightbox-next"
   >
     <trn-icon name="chevron-right" motion="pop" />
   </button>
+
+  <!-- Persistent, so each change is announced; `trn-banner` leaves announcing to its consumer. -->
+  <span class="sr-only" aria-live="polite" data-testid="lightbox-status">{{
+    announcement()
+  }}</span>
+  @if (sequence.failed()) {
+    <trn-banner class="lightbox__notice" data-testid="lightbox-failed">
+      Could not open image
+    </trn-banner>
+  }
 }

@@ -316,28 +316,45 @@ describe('MediaViewerLauncher', () => {
       expect(viewer.next()).toBe('none');
     });
 
-    it('does not show an image whose step was overtaken by a later one', async () => {
+    it('says which step is loading and ignores another the same way, so no image is skipped', async () => {
       const { viewer } = await openFrom(a, [a, b, c]);
-      const full = { b: new Subject<string>(), c: new Subject<string>() };
-      pipeline.resolveMedia.mockImplementation(
-        (media: PresentedMediaReference) => full[media.id as 'b' | 'c'],
+      const full = new Subject<string>();
+      pipeline.resolveMedia.mockReturnValue(full);
+      pipeline.resolveMedia.mockClear();
+
+      viewer.step('next');
+      viewer.step('next');
+
+      expect(viewer.pending()).toBe('next');
+      expect(pipeline.resolveMedia).toHaveBeenCalledExactlyOnceWith(
+        b.media,
+        'full',
       );
-
-      viewer.step('next');
-      viewer.step('next');
-      full.b.next('blob:b');
-
-      expect(full.b.observed).toBe(false);
       expect(viewer.shown().media).toBe(a.media);
+
+      full.next('blob:b');
+
+      expect(viewer.pending()).toBeNull();
+      expect(viewer.shown()).toEqual({ src: 'blob:b', media: b.media });
+    });
+
+    it('goes back to the image shown when stepped the other way while one loads', async () => {
+      const { viewer } = await openFrom(a, [a, b, c]);
+      const full = new Subject<string>();
+      pipeline.resolveMedia.mockReturnValue(full);
+
+      viewer.step('next');
+      viewer.step('previous');
+
+      expect(full.observed).toBe(false);
       expect(pipeline.drop).toHaveBeenCalledExactlyOnceWith(
         b.media,
         'full',
         null,
       );
-
-      full.c.next('blob:c');
-
-      expect(viewer.shown()).toEqual({ src: 'blob:c', media: c.media });
+      expect(viewer.pending()).toBeNull();
+      expect(viewer.shown().media).toBe(a.media);
+      expect(viewer.previous()).toBe(false);
     });
 
     it('stays at its image when one that cannot be loaded is stepped to', async () => {
@@ -348,9 +365,67 @@ describe('MediaViewerLauncher', () => {
 
       viewer.step('next');
 
+      expect(viewer.failed()).toBe(true);
+      expect(viewer.pending()).toBeNull();
       expect(viewer.shown().media).toBe(a.media);
       expect(viewer.previous()).toBe(false);
       expect(viewer.next()).toBe('ready');
+
+      pipeline.resolveMedia.mockReturnValue(of('blob:b'));
+      viewer.step('next');
+
+      expect(viewer.failed()).toBe(false);
+      expect(viewer.shown().media).toBe(b.media);
+    });
+
+    it('reads again for Next at the oldest image after a read that failed', async () => {
+      const { viewer, loadMore } = await openFrom(b, [a, b], 'failed');
+      expect(viewer.next()).toBe('ready');
+
+      viewer.step('next');
+
+      expect(loadMore).toHaveBeenCalledOnce();
+      expect(viewer.pending()).toBe('next');
+    });
+
+    it('opens the tile tapped last while an earlier one is still loading, and lets that one go', async () => {
+      const full = { a: new Subject<string>(), b: new Subject<string>() };
+      pipeline.resolveMedia.mockImplementation(
+        (media: PresentedMediaReference) => full[media.id as 'a' | 'b'],
+      );
+      const launcher = TestBed.inject(MediaViewerLauncher);
+      const list = {
+        items: signal([a, b]),
+        state: signal<AttachmentsState>('done'),
+        loadMore: vi.fn(),
+      };
+      const first: string[] = [];
+      const second: string[] = [];
+
+      const request = launcher
+        .open(a.media, list)
+        .subscribe((outcome) => first.push(outcome));
+      launcher.open(b.media, list).subscribe((outcome) => second.push(outcome));
+
+      expect(full.a.observed).toBe(false);
+      expect(request.closed).toBe(true);
+      expect(pipeline.drop).toHaveBeenCalledExactlyOnceWith(
+        a.media,
+        'full',
+        null,
+      );
+
+      full.a.next('blob:a');
+      full.b.next('blob:b');
+
+      expect(first).toEqual([]);
+      expect(second).toEqual(['opened']);
+      expect(dialogs.open).toHaveBeenCalledTimes(1);
+      expect(dialogs.open.mock.calls[0][1].inputs.src).toBe('blob:b');
+      expect(pipeline.pin).toHaveBeenCalledExactlyOnceWith('blob:b');
+
+      // The same tile tapped twice is still one request.
+      expect(await firstValueFrom(launcher.open(b.media, list))).toBe('busy');
     });
 
     it('keeps its image and its place when the list changes under it', async () => {
