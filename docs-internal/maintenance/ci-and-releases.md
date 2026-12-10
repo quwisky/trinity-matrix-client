@@ -68,7 +68,7 @@ A `calls` step decides the same way whether `calls-e2e` runs: `true` for a pull 
 `apps/trinity/src/element-call/`, the call stack (`e2e/support/homeserver/calls/`), the Synapse adapter
 or a shared harness file it layers on (including the shared `docker-compose.yml`), the support files the
 journey imports (`e2e/support/` `session.mts`, `app.mts`, `account.mts`, `message-composer.mts`), or `e2e/browser/journeys/conversations/call.spec.mts`, or an
-`@element-hq/element-call-embedded` line in a manifest. Pushes answer `false`; the Synapse nightly runs
+`@element-hq/element-call-embedded` or `matrix-js-sdk` line in a manifest. Pushes answer `false`; the Synapse nightly runs
 the journey against `main`.
 
 An `android-mas` step of `classify` decides the same way whether `mobile-mas-e2e` runs: `true` when the
