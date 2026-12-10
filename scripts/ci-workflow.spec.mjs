@@ -1033,6 +1033,8 @@ describe('native crypto job', () => {
       'cargo install cargo-machete --locked --version "$CARGO_MACHETE_VERSION"',
       'cargo machete',
       'cargo test --locked --all-features',
+      'cargo install cargo-deny --locked --version "$CARGO_DENY_VERSION"',
+      'cargo deny --locked --all-features check advisories',
       // The profile the Android libraries ship with, which nothing else runs.
       'cargo test --locked --release --all-features',
       'pnpm nx run scripts:native-crypto-interop',

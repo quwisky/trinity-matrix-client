@@ -3,7 +3,8 @@
 // on. native/crypto/Cargo.toml records that pairing under [package.metadata.trinity.wasm-pin]
 // (read off the WASM release's own Cargo.lock); this fails when either side moves alone, and
 // when a crate in both lock files has another version here than in native/crypto/wasm-lock.json,
-// the snapshot of that WASM lock.
+// the snapshot of that WASM lock. The pairing's `ahead` list names the exceptions: crates held at
+// a newer version here for a security fix the WASM release lacks.
 //
 // The WASM package name resolves to the facade libs/native/crypto-backend (a pnpm override),
 // which installs the real package under an `npm:` alias. The override also replaces
@@ -41,21 +42,37 @@ export const snapshotWasmLock = (cargoLock, wasm, commit) =>
     2,
   )}\n`;
 
-const sharedVersionErrors = (cargoLock, snapshot) => {
+// shortcut: "ahead" is checked as "differs from the snapshot", not as a newer version, so a
+// listed downgrade passes; compare versions if entries stop being hand-reviewed advisory fixes.
+const sharedVersionErrors = (cargoLock, snapshot, ahead) => {
+  const ours = lockPackages(cargoLock);
+  const stale = ahead
+    .filter(
+      (entry) => !ours.includes(entry) || snapshot.packages.includes(entry),
+    )
+    .map(
+      (entry) =>
+        `native/crypto/Cargo.toml lists ${entry} as ahead of the WASM lock, but it is not: drop it`,
+    );
   const theirs = new Map();
   for (const entry of snapshot.packages) {
     const at = entry.lastIndexOf('@');
     const name = entry.slice(0, at);
     theirs.set(name, [...(theirs.get(name) ?? []), entry.slice(at + 1)]);
   }
-  return lockPackages(cargoLock)
-    .filter((entry) => !snapshot.packages.includes(entry))
-    .map((entry) => entry.split('@'))
-    .filter(([name]) => theirs.has(name))
-    .map(
-      ([name, version]) =>
-        `native/crypto/Cargo.lock has ${name} ${version}, the WASM ${snapshot['matrix-sdk-crypto-wasm']} lock has ${theirs.get(name).join(', ')}`,
-    );
+  return [
+    ...stale,
+    ...ours
+      .filter(
+        (entry) => !snapshot.packages.includes(entry) && !ahead.includes(entry),
+      )
+      .map((entry) => entry.split('@'))
+      .filter(([name]) => theirs.has(name))
+      .map(
+        ([name, version]) =>
+          `native/crypto/Cargo.lock has ${name} ${version}, the WASM ${snapshot['matrix-sdk-crypto-wasm']} lock has ${theirs.get(name).join(', ')}`,
+      ),
+  ];
 };
 
 const tomlString = (text, key) =>
@@ -136,7 +153,10 @@ export const checkNativeCryptoPin = ({
     );
     return errors;
   }
-  return [...errors, ...sharedVersionErrors(cargoLock, snapshot)];
+  const ahead = [
+    ...(pin.match(/^ahead = \[([^\]]*)\]/m)?.[1] ?? '').matchAll(/"([^"]+)"/g),
+  ].map(([, entry]) => entry);
+  return [...errors, ...sharedVersionErrors(cargoLock, snapshot, ahead)];
 };
 
 if (import.meta.main) {
