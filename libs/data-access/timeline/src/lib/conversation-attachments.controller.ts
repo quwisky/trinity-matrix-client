@@ -124,6 +124,10 @@ export class ConversationAttachmentsController {
   private readonly edits = new Map<string, MatrixEvent>();
   /** The event behind each held item, for an edit that arrives later. */
   private readonly sources = new Map<string, MatrixEvent>();
+  /** Ids a redaction named: a read in flight may still hold one as it was fetched. */
+  private readonly redacted = new Set<string>();
+  /** Edits a sync brought for a message a read in flight may be about to bring unedited. */
+  private readonly missed: MatrixEvent[] = [];
   private listening = false;
   private catching = false;
   /** Sync events are judged one at a time, so they keep the order they came in. */
@@ -272,6 +276,8 @@ export class ConversationAttachmentsController {
     this.catching = false;
     this.edits.clear();
     this.sources.clear();
+    this.redacted.clear();
+    this.missed.length = 0;
     this.itemsSignal.set([]);
     this.unreadableSignal.set(0);
     this.stateSignal.set('idle');
@@ -330,6 +336,7 @@ export class ConversationAttachmentsController {
       found += taken.items.length;
       this.token = nextToken;
       this.put(taken.items, (held) => held.length);
+      this.replay(run);
       if (taken.unreadable > 0) {
         this.unreadableSignal.update((n) => n + taken.unreadable);
       }
@@ -379,6 +386,7 @@ export class ConversationAttachmentsController {
             const at = held.findIndex((item) => known.has(item.eventId));
             return at < 0 ? held.length : at;
           });
+          this.replay(run);
           if (unreadable > 0)
             this.unreadableSignal.update((n) => n + unreadable);
           return;
@@ -420,7 +428,12 @@ export class ConversationAttachmentsController {
     // Its message is held already or was never an attachment: a read brings an older
     // message with its edit bundled.
     const edited = reading.pages.editTarget(event);
-    if (edited && !this.sources.has(edited)) return;
+    if (edited && !this.itemsSignal().some((item) => item.eventId === edited)) {
+      if (this.catching || this.stateSignal() === 'loading') {
+        this.missed.push(event);
+      }
+      return;
+    }
     // Not history that was read: an undecryptable one is not counted.
     const taken = await this.take(reading, [event], run);
     if (taken) this.put(taken.items, () => 0);
@@ -536,20 +549,40 @@ export class ConversationAttachmentsController {
     return { items, unreadable };
   }
 
-  /** Replaces each held item `fresh` has again where it is; the rest go in at `at`. */
+  /** Judges the edits a read in flight left out again, now that its items are held. */
+  private replay(run: number): void {
+    for (const event of this.missed.splice(0)) {
+      this.live = this.live
+        .then(() => this.receive(event, run))
+        .catch(() => undefined);
+    }
+  }
+
+  /**
+   * Replaces each held item `fresh`, newest first, has again where it is. Each other one
+   * goes in above the held item that follows it in `fresh`, or at `at` when none does.
+   */
   private put(
     fresh: readonly AttachmentItem[],
     at: (held: readonly AttachmentItem[]) => number,
   ): void {
-    if (fresh.length === 0) return;
+    const added = new Map<string, AttachmentItem>();
+    for (const item of fresh) {
+      if (!this.redacted.has(item.eventId)) added.set(item.eventId, item);
+    }
+    if (added.size === 0) return;
     this.itemsSignal.update((held) => {
-      const added = new Map(fresh.map((item) => [item.eventId, item]));
-      const next = held.map((item) => {
-        const again = added.get(item.eventId);
-        added.delete(item.eventId);
-        return again ?? item;
-      });
-      next.splice(at(next), 0, ...added.values());
+      const next = [...held];
+      let slot = at(next);
+      for (const item of [...added.values()].reverse()) {
+        const index = next.findIndex((other) => other.eventId === item.eventId);
+        if (index < 0) {
+          next.splice(slot, 0, item);
+        } else {
+          next[index] = item;
+          slot = index;
+        }
+      }
       return next;
     });
   }
@@ -575,6 +608,7 @@ export class ConversationAttachmentsController {
   }
 
   private drop(eventId: string): void {
+    this.redacted.add(eventId);
     if (!this.sources.delete(eventId)) return;
     this.itemsSignal.update((held) =>
       held.filter((item) => item.eventId !== eventId),

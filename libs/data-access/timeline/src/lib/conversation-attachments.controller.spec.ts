@@ -532,6 +532,99 @@ describe('ConversationAttachmentsController', () => {
     expect(names(c)).toEqual(['notes.pdf']);
   });
 
+  it('leaves out an attachment deleted while its page is being read', async () => {
+    const s = historyServer();
+    unencryptedRoom(s);
+    const wait = held();
+    s.pages.set('b:null', wait.answer);
+    const c = setup(s);
+    c.open();
+    for (let n = 0; n < 50 && s.requests.length < 1; n++) await settle();
+
+    await sync(s, redaction('$gone', 30, '$i'));
+    wait.send({
+      chunk: [
+        plain('$i', 20, 'm.image', 'cat.png'),
+        plain('$f', 10, 'm.file', 'notes.pdf'),
+      ],
+      start: 'x',
+    });
+    await finish(c);
+
+    expect(names(c)).toEqual(['notes.pdf']);
+  });
+
+  it('leaves out an attachment deleted while a catch-up is reading it', async () => {
+    const s = historyServer();
+    unencryptedRoom(s);
+    s.pages.set('b:null', page([plain('$i', 10, 'm.image', 'cat.png')]));
+    const c = setup(s);
+    c.open();
+    await finish(c);
+
+    const wait = held();
+    s.pages.set('b:null', wait.answer);
+    resetTimeline(s);
+    for (let n = 0; n < 50 && s.requests.length < 2; n++) await settle();
+    await sync(s, redaction('$gone', 30, '$j'));
+    wait.send({
+      chunk: [
+        plain('$j', 20, 'm.image', 'dog.png'),
+        plain('$i', 10, 'm.image', 'cat.png'),
+      ],
+      start: 'x',
+    });
+    for (let n = 0; n < 6; n++) await settle();
+
+    expect(names(c)).toEqual(['cat.png']);
+  });
+
+  it('shows an attachment as edited when the edit came while its page was being read', async () => {
+    const s = historyServer();
+    cryptoRoom(s, null);
+    s.clear.set('$f', attachment('m.file', 'draft.pdf'));
+    s.clear.set('$e', editedTo('final.pdf'));
+    const wait = held();
+    s.pages.set('b:null', wait.answer);
+    const c = setup(s);
+    c.open();
+    for (let n = 0; n < 50 && s.requests.length < 1; n++) await settle();
+
+    await sync(s, encrypted('$e', 30, replaces('$f')));
+    wait.send({ chunk: [encrypted('$f', 10)], start: 'x' });
+    await finish(c);
+    for (let n = 0; n < 6; n++) await settle();
+
+    expect(names(c)).toEqual(['final.pdf']);
+  });
+
+  it('keeps the newest first when a second gap follows a catch-up that added attachments', async () => {
+    const s = historyServer();
+    unencryptedRoom(s);
+    const cat = plain('$i', 10, 'm.image', 'cat.png');
+    const one = plain('$g1', 20, 'm.file', 'one.zip');
+    s.pages.set('b:null', page([cat]));
+    const c = setup(s);
+    c.open();
+    await finish(c);
+
+    const wait = held();
+    s.pages.set('b:null', wait.answer);
+    resetTimeline(s);
+    for (let n = 0; n < 50 && s.requests.length < 2; n++) await settle();
+    resetTimeline(s);
+    await settle();
+    s.pages.set(
+      'b:null',
+      page([plain('$g2', 30, 'm.file', 'two.zip'), one, cat]),
+    );
+    wait.send({ chunk: [one, cat], start: 'x' });
+    for (let n = 0; n < 50 && s.requests.length < 3; n++) await settle();
+    for (let n = 0; n < 4; n++) await settle();
+
+    expect(names(c)).toEqual(['two.zip', 'one.zip', 'cat.png']);
+  });
+
   it('shows an attachment as it was sent once its edit is deleted', async () => {
     const s = historyServer();
     cryptoRoom(s, null);
