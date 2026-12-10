@@ -535,6 +535,7 @@ export class ConversationAttachmentsController {
       ) {
         continue;
       }
+      if (this.redacted.has(view.id)) continue;
       const root = event.threadRootId;
       this.sources.set(view.id, event);
       items.push({
@@ -568,6 +569,8 @@ export class ConversationAttachmentsController {
   ): void {
     const added = new Map<string, AttachmentItem>();
     for (const item of fresh) {
+      // Its last place is its own: an edit brings it again above that.
+      added.delete(item.eventId);
       if (!this.redacted.has(item.eventId)) added.set(item.eventId, item);
     }
     if (added.size === 0) return;
@@ -580,7 +583,8 @@ export class ConversationAttachmentsController {
           next.splice(slot, 0, item);
         } else {
           next[index] = item;
-          slot = index;
+          // One below the slot is an older item an edit or a redaction brought again.
+          slot = Math.min(slot, index);
         }
       }
       return next;

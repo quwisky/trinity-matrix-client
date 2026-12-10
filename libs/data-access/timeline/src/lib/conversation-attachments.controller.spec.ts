@@ -625,6 +625,32 @@ describe('ConversationAttachmentsController', () => {
     expect(names(c)).toEqual(['two.zip', 'one.zip', 'cat.png']);
   });
 
+  it('keeps a new attachment on top when a catch-up also reads an edit of an older one', async () => {
+    const s = historyServer();
+    cryptoRoom(s, null);
+    s.clear.set('$a', attachment('m.image', 'cat.png'));
+    s.clear.set('$d', attachment('m.file', 'draft.pdf'));
+    s.clear.set('$e', editedTo('final.pdf'));
+    s.clear.set('$n', attachment('m.file', 'new.zip'));
+    s.pages.set('b:null', page([encrypted('$a', 20), encrypted('$d', 10)]));
+    const c = setup(s);
+    c.open();
+    await finish(c);
+
+    s.pages.set(
+      'b:null',
+      page([
+        encrypted('$n', 40),
+        encrypted('$e', 30, replaces('$d')),
+        encrypted('$a', 20),
+      ]),
+    );
+    resetTimeline(s);
+    for (let n = 0; n < 6; n++) await settle();
+
+    expect(names(c)).toEqual(['new.zip', 'cat.png', 'final.pdf']);
+  });
+
   it('shows an attachment as it was sent once its edit is deleted', async () => {
     const s = historyServer();
     cryptoRoom(s, null);
