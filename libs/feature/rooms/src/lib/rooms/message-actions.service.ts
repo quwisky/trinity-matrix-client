@@ -14,6 +14,7 @@ import {
   takeUntil,
   throwError,
   type MonoTypeOperatorFunction,
+  type Subscription,
 } from 'rxjs';
 import { JumpToDateService } from '../jump-to-date/jump-to-date.service';
 import { type MatrixLinkClick } from '../matrix-link/matrix-link.directive';
@@ -35,6 +36,7 @@ import { MessageSendActions } from './message-send-actions';
  */
 @Injectable()
 export class MessageActionsService {
+  private panelJump?: Subscription;
   private readonly store = inject(RoomShellStore);
   private readonly roomSurfaces = inject(RoomSurfaceLifecycle);
   private readonly routing = inject(AccountRoutingService);
@@ -179,9 +181,11 @@ export class MessageActionsService {
    */
   onPanelJump(eventId: string): void {
     const from = this.roomSurfaces.renderedSurface();
+    // The latest pick wins: an earlier one still paging would act under the reader.
+    this.panelJump?.unsubscribe();
     // A pin or hit may be older than the loaded timeline; page it in first, or the
     // list has no row to scroll to. Already-loaded events resolve synchronously.
-    this.timeline
+    this.panelJump = this.timeline
       .loadEvent(eventId)
       .pipe(this.untilRoomChanges(), takeUntilDestroyed(this.destroyRef))
       .subscribe((loaded) => {
