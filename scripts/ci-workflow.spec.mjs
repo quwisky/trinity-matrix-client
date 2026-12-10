@@ -746,6 +746,7 @@ describe('Call journey', () => {
         'true',
         "'@element-hq/element-call-embedded@0.28.3':\n",
       ],
+      ['package.json', 'true', '"matrix-js-sdk": "45.2.0"\n'],
       ['package.json', 'false', '"rxjs": "^7.8.0"\n'],
     ])(
       'answers for a manifest change to %s: run=%s',
