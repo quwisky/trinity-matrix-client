@@ -6,8 +6,12 @@ import {
   type AttachmentsState,
 } from '@trinity/data-access/timeline';
 import { fireEvent, render } from '@trinity/testing';
-import { EMPTY } from 'rxjs';
+import { EMPTY, NEVER, of, type Observable } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  TestIntersectionObserver,
+  stubIntersectionObserver,
+} from '../testing/intersection-observer.stub';
 import { RoomMediaPanelComponent } from './room-media-panel.component';
 
 const MARCH = Date.UTC(2026, 2, 10, 12);
@@ -39,6 +43,7 @@ async function renderPanel(
     items?: AttachmentItem[];
     state?: AttachmentsState;
     unreadable?: number;
+    resolveMedia?: (media: unknown, variant: string) => Observable<string>;
   } = {},
 ) {
   const attachments = {
@@ -51,6 +56,7 @@ async function renderPanel(
   const focused = signal<object | null>({});
   const selected: string[] = [];
   const threads: { rootEventId: string; eventId: string }[] = [];
+  const drop = vi.fn();
   const view = await render(RoomMediaPanelComponent, {
     on: {
       selected: (eventId: string) => selected.push(eventId),
@@ -62,35 +68,100 @@ async function renderPanel(
       {
         provide: MediaPipeline,
         useValue: {
-          resolveMedia: () => EMPTY,
+          resolveMedia: options.resolveMedia ?? (() => EMPTY),
           sameMedia: () => false,
           pin: () => undefined,
           unpin: () => undefined,
-          drop: () => undefined,
+          drop,
         },
       },
     ],
   });
-  return { ...view, attachments, focused, selected, threads };
+  return { ...view, attachments, focused, selected, threads, drop };
 }
 
 const all = (container: HTMLElement, testId: string) => [
   ...container.querySelectorAll<HTMLElement>(`[data-testid="${testId}"]`),
 ];
 
+/** Report `target` near its scroller (or not) to whichever observer watches it. */
+function report(target: Element, near: boolean): void {
+  for (const observer of TestIntersectionObserver.instances) {
+    observer.report(target, near);
+  }
+}
+
 describe('RoomMediaPanelComponent', () => {
   // jsdom has none, and a tile waits for one to say it is near the viewport.
-  beforeEach(() =>
-    vi.stubGlobal(
-      'IntersectionObserver',
-      class {
-        observe = () => undefined;
-        unobserve = () => undefined;
-        disconnect = () => undefined;
-      },
-    ),
-  );
+  beforeEach(() => stubIntersectionObserver());
   afterEach(() => vi.unstubAllGlobals());
+
+  describe('a tile and the viewport', () => {
+    const tile = (cell: Element) => cell.querySelector('trn-media-attachment');
+    const placeholder = (cell: Element) =>
+      cell.querySelector('.room-media__placeholder');
+
+    it('shows its attachment only while it is near, over a placeholder in the same cell', async () => {
+      const { container, fixture } = await renderPanel({
+        items: [item('$photo', 'image'), item('$other', 'image')],
+      });
+      const [cell, other] = all(container, 'room-media-item');
+      expect(tile(cell)).toBeNull();
+      expect(placeholder(cell)).not.toBeNull();
+
+      report(cell, true);
+      fixture.detectChanges();
+      expect(tile(cell)).not.toBeNull();
+      expect(placeholder(cell)).toBeNull();
+      expect(tile(other)).toBeNull();
+
+      report(cell, false);
+      fixture.detectChanges();
+      expect(tile(cell)).toBeNull();
+      expect(placeholder(cell)).not.toBeNull();
+      expect(all(container, 'room-media-item')[0]).toBe(cell);
+
+      report(cell, true);
+      fixture.detectChanges();
+      expect(tile(cell)).not.toBeNull();
+    });
+
+    it('cancels a thumbnail still loading when its tile scrolls away', async () => {
+      const photo = item('$photo', 'image');
+      const { container, fixture, drop } = await renderPanel({
+        items: [photo],
+        resolveMedia: () => NEVER,
+      });
+      const [cell] = all(container, 'room-media-item');
+      report(cell, true);
+      fixture.detectChanges();
+      report(tile(cell)!, true);
+      expect(drop).not.toHaveBeenCalled();
+
+      report(cell, false);
+      fixture.detectChanges();
+
+      expect(drop).toHaveBeenCalledWith(photo.media, 'thumbnail', null);
+    });
+
+    it('keeps a tile whose video was started', async () => {
+      const { container, fixture } = await renderPanel({
+        items: [item('$clip', 'video')],
+        resolveMedia: () => of('blob:clip'),
+      });
+      const [cell] = all(container, 'room-media-item');
+      report(cell, true);
+      fixture.detectChanges();
+      fireEvent.click(cell.querySelector('.media--poster')!);
+      fixture.detectChanges();
+      expect(cell.querySelector('video')).not.toBeNull();
+
+      report(cell, false);
+      fixture.detectChanges();
+
+      expect(cell.querySelector('video')).not.toBeNull();
+    });
+  });
 
   it('reads the attachments again each time it opens', async () => {
     const { attachments } = await renderPanel();

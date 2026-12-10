@@ -207,6 +207,23 @@ describe('TimelineMediaGate', () => {
     expect(start).toHaveBeenCalledOnce();
   });
 
+  it('watches the rows still waiting against a viewport element that replaced the first', () => {
+    gate.setEnabled(true);
+    gate.connect(scroller);
+    const el = target();
+    const start = vi.fn();
+    gate.whenReady(el, start);
+    const next = document.createElement('div');
+
+    gate.connect(next);
+
+    const [first, second] = TestIntersectionObserver.instances;
+    expect(first.disconnected).toBe(true);
+    expect(second.root).toBe(next);
+    second.report(el, true);
+    expect(start).toHaveBeenCalledOnce();
+  });
+
   it('counts every row as near where IntersectionObserver is missing', () => {
     vi.stubGlobal('IntersectionObserver', undefined);
     gate.setEnabled(true);

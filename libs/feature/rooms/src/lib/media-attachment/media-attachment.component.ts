@@ -69,7 +69,7 @@ export class MediaAttachmentComponent {
   private readonly mediaSave = inject(MediaSaveService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  /** The timeline's gate for image loads; absent outside a message list. */
+  /** The gate for image loads; absent outside a message list and the media view. */
   private readonly gate = inject(TimelineMediaGate, { optional: true });
 
   readonly src = signal<string | null>(null);

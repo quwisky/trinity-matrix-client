@@ -1,12 +1,15 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
+  type ElementRef,
   computed,
   effect,
   inject,
   output,
   signal,
   untracked,
+  viewChildren,
 } from '@angular/core';
 import { TrnButton, TrnTabsImports } from '@trinity/components/controls';
 import { TrnIconComponent } from '@trinity/components/foundations';
@@ -21,17 +24,34 @@ import { MediaAttachmentComponent } from '../media-attachment/media-attachment.c
 import { SidePanelEmptyComponent } from '../side-panel/side-panel-empty.component';
 import { UnencryptedMarkComponent } from '../shared/unencrypted-mark/unencrypted-mark.component';
 import { SidePanelComponent } from '../side-panel/side-panel.component';
+import { TimelineMediaGate } from '../shared/timeline-media-gate';
+import { TimelineScrollActivity } from '../shared/timeline-scroll-activity';
 
 interface MonthGroup {
   readonly label: string;
   readonly items: readonly AttachmentItem[];
 }
 
+/** How far beyond the panel's viewport a tile keeps its thumbnail: half its height above and below. */
+const NEAR_MARGIN = '50% 0px';
+
+/**
+ * What keeps a tile that scrolled away: a video the reader started (loading or in its player),
+ * which would stop, and keyboard focus, which would be lost with the element.
+ */
+const KEPT = 'video, [aria-busy="true"], :focus';
+
 /**
  * The room's images and videos as a grid and its files as a list, newest first, read from
  * the room's history by Conversation Runtime. Each one opens, plays or downloads as it does
  * in the timeline, and can be shown in the chat: {@link selected} carries a message of the
  * room's main timeline, {@link selectedThread} one inside a thread.
+ *
+ * A tile shows its thumbnail only while it is {@link near} the panel's viewport: in an encrypted
+ * room a thumbnail can be the whole original, downloaded, decrypted and pinned in memory. A tile
+ * that scrolls away gives its thumbnail back to the media cache, and one still loading is
+ * cancelled, which the attachment does only under an enabled {@link TimelineMediaGate}. The gate
+ * is never told a scroll speed here, so it holds nothing back.
  */
 @Component({
   selector: 'trn-room-media-panel',
@@ -46,6 +66,7 @@ interface MonthGroup {
     TrnIconComponent,
     TrnTooltip,
   ],
+  providers: [TimelineScrollActivity, TimelineMediaGate],
   templateUrl: './room-media-panel.component.html',
   styleUrl: './room-media-panel.component.scss',
 })
@@ -54,7 +75,12 @@ export class RoomMediaPanelComponent {
   protected readonly fmt = inject(DateTimeFormatService);
   private readonly runtime = inject(ConversationRuntime);
   private readonly attachments = this.runtime.attachments;
+  private readonly gate = inject(TimelineMediaGate);
+  private readonly cells = viewChildren<ElementRef<HTMLElement>>('cell');
+  private observer: IntersectionObserver | null = null;
 
+  /** The grid cells within {@link NEAR_MARGIN} of the viewport, and those {@link KEPT}. */
+  protected readonly near = signal<ReadonlySet<Element>>(new Set());
   protected readonly tab = signal<string | undefined>('media');
   protected readonly state = this.attachments.state;
   protected readonly unreadable = this.attachments.unreadable;
@@ -101,11 +127,50 @@ export class RoomMediaPanelComponent {
       this.runtime.focused();
       untracked(() => this.attachments.open());
     });
+    this.gate.setEnabled(true);
+    effect(() => {
+      const cells = this.cells().map((cell) => cell.nativeElement);
+      untracked(() => this.watch(cells));
+    });
+    inject(DestroyRef).onDestroy(() => this.observer?.disconnect());
     releaseInputTargetOnDestroy();
   }
 
   protected loadMore(): void {
     this.attachments.loadMore();
+  }
+
+  /**
+   * Watch the grid's cells against the panel's scrolling body. Anew for each set of cells: the
+   * body is another element after the frame's skeleton, and a tab's cells are new each time.
+   */
+  private watch(cells: readonly HTMLElement[]): void {
+    this.observer?.disconnect();
+    this.observer = null;
+    if (typeof IntersectionObserver === 'undefined') {
+      this.near.set(new Set(cells));
+      return;
+    }
+    this.near.update((near) => new Set(cells.filter((cell) => near.has(cell))));
+    const root = cells[0]?.closest<HTMLElement>('.side-panel__body--scroll');
+    if (!root) return;
+    this.gate.connect(root);
+    this.observer = new IntersectionObserver(
+      (entries) => this.onIntersection(entries),
+      { root, rootMargin: NEAR_MARGIN },
+    );
+    for (const cell of cells) this.observer.observe(cell);
+  }
+
+  private onIntersection(entries: readonly IntersectionObserverEntry[]): void {
+    this.near.update((near) => {
+      const next = new Set(near);
+      for (const { target, isIntersecting } of entries) {
+        if (isIntersecting) next.add(target);
+        else if (!target.querySelector(KEPT)) next.delete(target);
+      }
+      return next;
+    });
   }
 
   protected showInChat(item: AttachmentItem): void {

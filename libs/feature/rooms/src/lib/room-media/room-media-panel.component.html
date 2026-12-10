@@ -21,16 +21,14 @@
         <h3 class="room-media__month">{{ month.label }}</h3>
         <ul class="room-media__grid">
           @for (item of month.items; track item.eventId) {
-            <li class="room-media__cell" data-testid="room-media-item">
-              <!-- Only a tile scrolled near resolves its thumbnail: in an encrypted room
-                   that can be the whole original, downloaded and decrypted. -->
-              @defer (on viewport) {
+            <li #cell class="room-media__cell" data-testid="room-media-item">
+              @if (near().has(cell)) {
                 <trn-media-attachment
                   class="room-media__tile"
                   [media]="item.media"
                   [tile]="true"
                 />
-              } @placeholder {
+              } @else {
                 <span class="room-media__placeholder"></span>
               }
               @if (item.shield; as shield) {
