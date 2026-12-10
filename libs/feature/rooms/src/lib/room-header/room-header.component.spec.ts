@@ -334,6 +334,7 @@ describe('RoomHeaderComponent actions and search field', () => {
     ['overflow-invite-people', 'invite'],
     ['overflow-open-room-settings', 'settings'],
     ['overflow-open-pinned', 'pinned'],
+    ['overflow-open-media', 'media'],
     ['overflow-jump-to-date', 'jump-to-date'],
     ['overflow-toggle-members', 'members'],
     ['overflow-open-system-status', 'system-status'],

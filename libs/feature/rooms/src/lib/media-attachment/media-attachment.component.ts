@@ -61,6 +61,8 @@ interface OpenRendition {
 })
 export class MediaAttachmentComponent {
   readonly media = input.required<PresentedMediaReference>();
+  /** See {@link MediaBubbleComponent.tile}. */
+  readonly tile = input(false);
 
   private readonly mediaPipeline = inject(MediaPipeline);
   private readonly viewer = inject(MediaViewerLauncher);

@@ -392,6 +392,20 @@
                     (dismissed)="closeRightPanel()"
                   />
                 }
+                @case ('media') {
+                  <trn-room-media-panel
+                    class="chat-panel"
+                    [attr.inert]="panelLeaving() ? '' : null"
+                    data-right-panel-surface
+                    role="complementary"
+                    aria-label="Media and files"
+                    (selected)="messageActions.onPanelJump($event)"
+                    (selectedThread)="
+                      messageActions.onSearchHitInThread($event)
+                    "
+                    (dismissed)="closeRightPanel()"
+                  />
+                }
                 @case ('search') {
                   <trn-message-search
                     class="chat-panel"

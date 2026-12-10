@@ -1,0 +1,181 @@
+<trn-side-panel
+  trnTabs
+  [(value)]="tab"
+  data-testid="room-media-panel"
+  heading="Media and files"
+  icon="image"
+  closeLabel="Close media and files"
+  closeTestId="room-media-close"
+  [loading]="loading()"
+  loadingLabel="Loading media and files"
+  (closed)="dismissed.emit()"
+>
+  <div sidePanelStrip trnTabList aria-label="Kind of attachment">
+    <button trnTab="media" data-testid="room-media-tab-media">Media</button>
+    <button trnTab="files" data-testid="room-media-tab-files">Files</button>
+  </div>
+
+  <div trnTabPanel="media" [focusable]="false">
+    @if (tab() === 'media') {
+      @for (month of months(); track month.items[0].eventId) {
+        <h3 class="room-media__month">{{ month.label }}</h3>
+        <ul class="room-media__grid">
+          @for (item of month.items; track item.eventId) {
+            <li class="room-media__cell" data-testid="room-media-item">
+              <!-- Only a tile scrolled near resolves its thumbnail: in an encrypted room
+                   that can be the whole original, downloaded and decrypted. -->
+              @defer (on viewport) {
+                <trn-media-attachment
+                  class="room-media__tile"
+                  [media]="item.media"
+                  [tile]="true"
+                />
+              } @placeholder {
+                <span class="room-media__placeholder"></span>
+              }
+              @if (item.shield; as shield) {
+                <trn-unencrypted-mark
+                  class="room-media__mark"
+                  [shield]="shield"
+                />
+              }
+              <button
+                trnBtn
+                variant="secondary"
+                shape="icon"
+                size="sm"
+                class="room-media__jump"
+                data-testid="room-media-show"
+                trnTooltip="Show in chat"
+                [attr.aria-label]="
+                  'Show ' +
+                  item.media.filename +
+                  ' in chat' +
+                  (item.shield ? ', ' + item.shield.reason.toLowerCase() : '')
+                "
+                (click)="showInChat(item)"
+              >
+                <trn-icon name="message-square" size="sm" motion="pop" />
+              </button>
+            </li>
+          }
+        </ul>
+      } @empty {
+        @if (settled()) {
+          <trn-side-panel-empty
+            icon="image"
+            [heading]="
+              state() === 'done'
+                ? 'No images or videos yet'
+                : 'No images or videos in the latest messages'
+            "
+            [body]="
+              state() === 'done'
+                ? 'Images and videos shared in this room appear here.'
+                : ''
+            "
+            data-testid="room-media-empty"
+          />
+        }
+      }
+    }
+  </div>
+
+  <div trnTabPanel="files" [focusable]="false">
+    @if (tab() === 'files') {
+      <ul class="room-media__files">
+        @for (item of files(); track item.eventId) {
+          <li class="room-media__file" data-testid="room-media-item">
+            <trn-media-attachment [media]="item.media" />
+            <span class="room-media__file-meta">
+              <span class="room-media__file-from">
+                @if (item.shield; as shield) {
+                  <trn-unencrypted-mark [shield]="shield" />
+                }
+                {{ item.senderName }} · {{ fmt.dateTime(item.ts) }}
+              </span>
+              <button
+                trnBtn
+                variant="secondary"
+                presentation="ghost"
+                shape="icon"
+                size="sm"
+                data-testid="room-media-show"
+                trnTooltip="Show in chat"
+                [attr.aria-label]="
+                  'Show ' +
+                  item.media.filename +
+                  ' in chat' +
+                  (item.shield ? ', ' + item.shield.reason.toLowerCase() : '')
+                "
+                (click)="showInChat(item)"
+              >
+                <trn-icon name="message-square" size="sm" motion="pop" />
+              </button>
+            </span>
+          </li>
+        } @empty {
+          @if (settled()) {
+            <li>
+              <trn-side-panel-empty
+                icon="paperclip"
+                [heading]="
+                  state() === 'done'
+                    ? 'No files yet'
+                    : 'No files in the latest messages'
+                "
+                [body]="
+                  state() === 'done'
+                    ? 'Files and audio shared in this room appear here.'
+                    : ''
+                "
+                data-testid="room-media-empty"
+              />
+            </li>
+          }
+        }
+      </ul>
+    }
+  </div>
+
+  <div class="room-media__more">
+    @if (unreadable() > 0) {
+      <p class="room-media__note" data-testid="room-media-unreadable">
+        {{ unreadable() }}
+        {{ unreadable() === 1 ? 'message' : 'messages' }} could not be
+        decrypted, so {{ unreadable() === 1 ? 'its' : 'their' }} attachments are
+        not shown.
+      </p>
+    }
+    @switch (state()) {
+      @case ('more') {
+        <button
+          trnBtn
+          variant="secondary"
+          size="sm"
+          data-testid="room-media-load-more"
+          (click)="loadMore()"
+        >
+          Look further back
+        </button>
+      }
+      @case ('loading') {
+        <p class="room-media__note" role="status">Looking further back…</p>
+      }
+      @case ('failed') {
+        <p class="room-media__note" role="alert">
+          Could not read this room's history.
+        </p>
+        <button
+          trnBtn
+          variant="secondary"
+          size="sm"
+          data-testid="room-media-retry"
+          (click)="loadMore()"
+        >
+          Try again
+        </button>
+      }
+    }
+  </div>
+</trn-side-panel>

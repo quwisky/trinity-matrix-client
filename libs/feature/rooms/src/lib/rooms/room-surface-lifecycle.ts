@@ -34,7 +34,7 @@ import { RoomPanelFocus } from './room-panel-focus';
 /** Member info is not here: it opens as a modal surface over the roster. */
 type TemporaryRoomSurface = Extract<
   WorkspaceRoomSurface,
-  { readonly kind: 'threads' | 'thread' | 'pinned' | 'search' }
+  { readonly kind: 'threads' | 'thread' | 'pinned' | 'media' | 'search' }
 >;
 type MembersRoomSurface = { readonly kind: 'members' };
 type ThreadRoomSurface = Extract<TemporaryRoomSurface, { kind: 'thread' }>;
@@ -65,6 +65,7 @@ export type RoomSurfaceTransition =
       readonly revealEventId?: string;
     }
   | { readonly kind: 'open-pinned' }
+  | { readonly kind: 'open-media' }
   | { readonly kind: 'open-search' }
   | { readonly kind: 'open-members' }
   | { readonly kind: 'toggle-members' }
@@ -86,6 +87,7 @@ const SURFACES = {
   members: { kind: 'members' },
   threads: { kind: 'threads' },
   pinned: { kind: 'pinned' },
+  media: { kind: 'media' },
   search: { kind: 'search' },
 } as const satisfies Record<
   Exclude<RenderedRoomSurface['kind'], 'thread'>,
@@ -260,6 +262,7 @@ export class RoomSurfaceLifecycle {
     switch (intent.kind) {
       case 'open-threads':
       case 'open-pinned':
+      case 'open-media':
       case 'open-search':
       case 'open-members':
         return this.open({ kind: OPENED_KIND[intent.kind] });
@@ -428,6 +431,7 @@ export class RoomSurfaceLifecycle {
 const OPENED_KIND = {
   'open-threads': 'threads',
   'open-pinned': 'pinned',
+  'open-media': 'media',
   'open-search': 'search',
   'open-members': 'members',
 } as const;

@@ -387,6 +387,19 @@ still let people find you by it.
 If your server doesn't allow changes, the list is read-only and says so. If you sign in through a
 provider, you manage your addresses at the provider, and the group says so.
 
+## Find a room's media and files {#media-and-files}
+
+Open the ⋮ menu in a room's header and choose **Media and files**. The **Media** tab shows the
+room's images and videos by month, newest first; the **Files** tab lists its files and audio.
+Open, play or download each one as you would in the chat, or choose **Show in chat** to go to
+the message it came with.
+
+Trinity reads the room's history a part at a time. If what you are looking for is older,
+choose **Look further back**. In an encrypted room Trinity has to decrypt each message to see
+whether it carries an attachment, so a room with few attachments takes more of these steps,
+and messages this device cannot decrypt are counted but not shown. Voice messages are not
+listed.
+
 ## Voice and video calls {#calls}
 
 Open a room and choose **Start call** in its header, then

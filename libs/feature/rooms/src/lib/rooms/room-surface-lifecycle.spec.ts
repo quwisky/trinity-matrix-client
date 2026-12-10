@@ -369,6 +369,7 @@ describe('RoomSurfaceLifecycle', () => {
         { kind: 'thread', root: '$root' },
       ],
       [{ kind: 'open-pinned' }, { kind: 'pinned' }],
+      [{ kind: 'open-media' }, { kind: 'media' }],
       [{ kind: 'open-search' }, { kind: 'search' }],
     ];
 
@@ -383,7 +384,13 @@ describe('RoomSurfaceLifecycle', () => {
     stubMedia();
     const { lifecycle, openPanel, panel } = build();
 
-    for (const kind of ['members', 'threads', 'pinned', 'search'] as const) {
+    for (const kind of [
+      'members',
+      'threads',
+      'pinned',
+      'media',
+      'search',
+    ] as const) {
       panel.set({ kind });
       expect(lifecycle.renderedSurface()).toEqual({ kind });
     }

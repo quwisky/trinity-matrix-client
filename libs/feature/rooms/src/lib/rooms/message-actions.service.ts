@@ -236,6 +236,11 @@ export class MessageActionsService {
     });
   }
 
+  /** Show the room's media and files in the slot; a pick arrives back via {@link onPanelJump}. */
+  openMediaPanel(): void {
+    this.roomSurfaces.transition({ kind: 'open-media' });
+  }
+
   loadOlder(): void {
     this.timeline
       .loadOlder()

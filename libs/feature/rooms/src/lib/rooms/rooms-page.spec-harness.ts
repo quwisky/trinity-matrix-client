@@ -298,6 +298,13 @@ export const SHARED_MOCKS: Provider[] = [
           of({ kind: 'applied' as const, operation: 'receipt' as const }),
         ),
       };
+      const attachments = {
+        items: signal([]).asReadonly(),
+        state: signal('idle' as const).asReadonly(),
+        unreadable: signal(0).asReadonly(),
+        open: vi.fn(),
+        loadMore: vi.fn(),
+      };
       const search = {
         searchLoaded: vi.fn(() => ({
           hits: [],
@@ -348,6 +355,7 @@ export const SHARED_MOCKS: Provider[] = [
         compose,
         messages,
         search,
+        attachments,
         media,
         threads,
         pins,
@@ -362,6 +370,7 @@ export const SHARED_MOCKS: Provider[] = [
             compose,
             messages,
             search,
+            attachments,
             media,
             threads,
             pins,
@@ -772,6 +781,7 @@ export function showSurface(
   if (
     surface.kind === 'threads' ||
     surface.kind === 'pinned' ||
+    surface.kind === 'media' ||
     surface.kind === 'search'
   ) {
     shell.surfaces.transition({ kind: `open-${surface.kind}` });

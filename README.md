@@ -122,7 +122,8 @@ connecting when their access token expires but keep their local encryption keys;
 [Server requirements](https://trinity.trinityproject.dev/users/#server-requirements).
 
 Trinity also supports polls, voice messages, location sharing, stickers, custom emoji
-and GIFs, room widgets, jump to date, pinned messages, room key export and import,
+and GIFs, room widgets, jump to date, pinned messages, a media and files view for each
+room, room key export and import,
 desktop notifications, and
 [signing in on a new device with a QR code](https://trinity.trinityproject.dev/users/#qr-sign-in)
 on servers that support it.
