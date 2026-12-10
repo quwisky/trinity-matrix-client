@@ -5,7 +5,7 @@
 # pairing (see README.md, "The pin rule"). The expiry makes the job fail so they are looked at
 # again; `cargo deny` also warns once an entry no longer matches anything.
 ignore = [
-  { id = "RUSTSEC-2026-0459", reason = "bundled SQLite before 3.54.0; fixed from libsqlite3-sys 0.40, held back by matrix-sdk-sqlite 0.19.1", expiry = "2027-03-01" },
+  { id = "RUSTSEC-2026-0459", reason = "bundled SQLite before 3.54.0; fixed from libsqlite3-sys 0.39 (rusqlite 0.41), held back by matrix-sdk-sqlite 0.19.1", expiry = "2027-03-01" },
   { id = "RUSTSEC-2026-0588", reason = "ruma-identifiers-validation 0.12 has no fixed release; held back by ruma 0.17 in matrix-sdk 0.19.1", expiry = "2027-03-01" },
   { id = "RUSTSEC-2026-0589", reason = "ruma-identifiers-validation 0.12 has no fixed release; held back by ruma 0.17 in matrix-sdk 0.19.1", expiry = "2027-03-01" },
 ]

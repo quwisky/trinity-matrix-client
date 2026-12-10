@@ -299,7 +299,7 @@ jobs:
       - run: cargo test --locked --all-features
         working-directory: native/crypto
       # RustSec advisories against Cargo.lock; native/crypto/deny.toml holds the dated exceptions.
-      # After the tests, so a new advisory does not hide whether the change itself works.
+      # After the unit tests, so a new advisory does not hide whether the change itself works.
       - run: cargo install cargo-deny --locked --version "$CARGO_DENY_VERSION"
       - run: cargo deny --locked --all-features check advisories
         working-directory: native/crypto

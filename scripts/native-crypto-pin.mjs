@@ -42,6 +42,8 @@ export const snapshotWasmLock = (cargoLock, wasm, commit) =>
     2,
   )}\n`;
 
+// shortcut: "ahead" is checked as "differs from the snapshot", not as a newer version, so a
+// listed downgrade passes; compare versions if entries stop being hand-reviewed advisory fixes.
 const sharedVersionErrors = (cargoLock, snapshot, ahead) => {
   const ours = lockPackages(cargoLock);
   const stale = ahead
