@@ -2,9 +2,11 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   inject,
   output,
   signal,
+  untracked,
 } from '@angular/core';
 import { TrnButton, TrnTabsImports } from '@trinity/components/controls';
 import { TrnIconComponent } from '@trinity/components/foundations';
@@ -17,6 +19,7 @@ import {
 import { DateTimeFormatService } from '@trinity/platform-native';
 import { MediaAttachmentComponent } from '../media-attachment/media-attachment.component';
 import { SidePanelEmptyComponent } from '../side-panel/side-panel-empty.component';
+import { UnencryptedMarkComponent } from '../shared/unencrypted-mark/unencrypted-mark.component';
 import { SidePanelComponent } from '../side-panel/side-panel.component';
 
 interface MonthGroup {
@@ -37,6 +40,7 @@ interface MonthGroup {
     SidePanelComponent,
     SidePanelEmptyComponent,
     MediaAttachmentComponent,
+    UnencryptedMarkComponent,
     TrnTabsImports,
     TrnButton,
     TrnIconComponent,
@@ -56,6 +60,10 @@ export class RoomMediaPanelComponent {
   /** Nothing to show yet, so the frame's skeleton stands in for the rows. */
   protected readonly loading = computed(
     () => this.state() === 'loading' && this.attachments.items().length === 0,
+  );
+  /** A read ended, so an empty tab is the room's answer rather than a wait or a failure. */
+  protected readonly settled = computed(
+    () => this.state() === 'more' || this.state() === 'done',
   );
   protected readonly files = computed(() =>
     this.attachments
@@ -80,8 +88,12 @@ export class RoomMediaPanelComponent {
   readonly dismissed = output<void>();
 
   constructor() {
-    // Each opening reads again: what was shared since the last one is not followed live.
-    this.attachments.restart();
+    // Also when the conversation under an open panel is replaced, as on a new sign-in or a
+    // URL that names another room: its attachments have not been read yet.
+    effect(() => {
+      if (this.state() === 'idle') untracked(() => this.attachments.open());
+    });
+    untracked(() => this.attachments.open());
     releaseInputTargetOnDestroy();
   }
 

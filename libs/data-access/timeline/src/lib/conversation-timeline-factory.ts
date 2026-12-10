@@ -59,7 +59,7 @@ export type ConversationSearch = Pick<
 
 export type ConversationAttachments = Pick<
   ConversationAttachmentsController,
-  'items' | 'state' | 'unreadable' | 'restart' | 'loadMore'
+  'items' | 'state' | 'unreadable' | 'open' | 'loadMore'
 >;
 
 export interface ConversationResources {

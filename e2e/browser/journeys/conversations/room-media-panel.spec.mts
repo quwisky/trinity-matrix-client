@@ -105,8 +105,10 @@ test.describe('Room media and files panel', () => {
       panel.getByRole('button', { name: `Download ${FILE}` }),
     ).toBeVisible();
 
-    // "Show in chat" marks the message's row in the timeline.
+    // "Show in chat" closes the panel on the message's row in the timeline.
     await panel.getByTestId('room-media-show').click();
+    await expect(page).not.toHaveURL(/panel=media/);
+    await expect(panel).toBeHidden();
     await expect(
       page.locator('.scroll .msg', {
         has: page.getByRole('button', { name: `Download ${FILE}` }),

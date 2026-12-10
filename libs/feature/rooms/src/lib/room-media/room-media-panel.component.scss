@@ -20,22 +20,35 @@
     min-width: 0;
   }
 
-  .room-media__tile {
+  .room-media__tile,
+  .room-media__placeholder {
     display: block;
     height: 100%;
   }
 
-  // Over the tile's corner. Always shown where there is no hover to reveal it.
+  .room-media__placeholder {
+    border-radius: var(--trinity-shape-container-radius);
+    background: var(--trinity-state-hover-surface);
+  }
+
+  .room-media__mark {
+    position: absolute;
+    inset-block-start: var(--trinity-space-2);
+    inset-inline-start: var(--trinity-space-2);
+  }
+
+  // Over the tile's top corner, clear of a playing video's controls. Always shown where
+  // there is no hover to reveal it.
   .room-media__jump {
     position: absolute;
-    inset-block-end: var(--trinity-space-2);
+    inset-block-start: var(--trinity-space-2);
     inset-inline-end: var(--trinity-space-2);
 
     @media (hover: hover) {
       opacity: 0;
 
       .room-media__cell:hover &,
-      &:focus-visible {
+      .room-media__cell:focus-within & {
         opacity: 1;
       }
     }

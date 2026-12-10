@@ -302,7 +302,7 @@ export const SHARED_MOCKS: Provider[] = [
         items: signal([]).asReadonly(),
         state: signal('idle' as const).asReadonly(),
         unreadable: signal(0).asReadonly(),
-        restart: vi.fn(),
+        open: vi.fn(),
         loadMore: vi.fn(),
       };
       const search = {

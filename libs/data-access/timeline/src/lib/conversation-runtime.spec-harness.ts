@@ -142,7 +142,7 @@ export function setup(
           items: signal([]).asReadonly(),
           state: signal('idle' as const).asReadonly(),
           unreadable: signal(0).asReadonly(),
-          restart: () => undefined,
+          open: () => undefined,
           loadMore: () => undefined,
         },
         search: {

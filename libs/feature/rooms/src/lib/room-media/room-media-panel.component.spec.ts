@@ -7,7 +7,7 @@ import {
 } from '@trinity/data-access/timeline';
 import { fireEvent, render } from '@trinity/testing';
 import { EMPTY } from 'rxjs';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RoomMediaPanelComponent } from './room-media-panel.component';
 
 const MARCH = Date.UTC(2026, 2, 10, 12);
@@ -28,6 +28,7 @@ function item(
       filename: `${eventId.slice(1)}.bin`,
       mimeType: 'application/octet-stream',
     } as AttachmentItem['media'],
+    shield: null,
     threadRootId: null,
     ...over,
   };
@@ -44,7 +45,7 @@ async function renderPanel(
     items: signal(options.items ?? []).asReadonly(),
     state: signal(options.state ?? 'done').asReadonly(),
     unreadable: signal(options.unreadable ?? 0).asReadonly(),
-    restart: vi.fn(),
+    open: vi.fn(),
     loadMore: vi.fn(),
   };
   const selected: string[] = [];
@@ -77,9 +78,22 @@ const all = (container: HTMLElement, testId: string) => [
 ];
 
 describe('RoomMediaPanelComponent', () => {
+  // jsdom has none, and a tile waits for one to say it is near the viewport.
+  beforeEach(() =>
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        observe = () => undefined;
+        unobserve = () => undefined;
+        disconnect = () => undefined;
+      },
+    ),
+  );
+  afterEach(() => vi.unstubAllGlobals());
+
   it('reads the attachments again each time it opens', async () => {
     const { attachments } = await renderPanel();
-    expect(attachments.restart).toHaveBeenCalledOnce();
+    expect(attachments.open).toHaveBeenCalledOnce();
   });
 
   it('shows images and videos by month, and files under their own tab', async () => {

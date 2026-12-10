@@ -6,7 +6,9 @@ import {
 } from '@trinity/data-access/media';
 import { isRoomEncrypted } from '@trinity/util/matrix';
 import type { ConversationKey } from './conversation-messages';
+import type { MessageShield } from './message-presentation';
 import { projectMessage } from './project-message';
+import { unencryptedShieldFor } from './shields';
 
 /** Kept out of the first bundle, as for search and message context. */
 const loadHistoryPages = () => import('./history-pages');
@@ -29,6 +31,8 @@ export interface AttachmentItem {
   readonly senderName: string;
   readonly ts: number;
   readonly media: PresentedMediaReference;
+  /** The unencrypted mark, as the message's timeline row carries it. */
+  readonly shield: MessageShield | null;
   /** The thread the message is in; null for one in the room's main timeline. */
   readonly threadRootId: string | null;
 }
@@ -51,8 +55,10 @@ export class ConversationAttachmentsController {
   private client: MatrixClient | null = null;
   /** Where the next read starts; null reads from the newest event. */
   private token: string | null = null;
-  /** Bumped by restart and release, so a superseded read lands nowhere. */
+  /** Bumped by reset, so a superseded read lands nowhere. */
   private run = 0;
+  /** The room's newest event when the held items began to be read. */
+  private head: string | null = null;
 
   readonly items = this.itemsSignal.asReadonly();
   readonly state = this.stateSignal.asReadonly();
@@ -78,10 +84,15 @@ export class ConversationAttachmentsController {
     this.reset();
   }
 
-  /** Forget what was read and read the newest attachments again. */
-  restart(): void {
-    this.reset();
-    this.loadMore();
+  /**
+   * The panel opened: read the newest attachments, unless what is held is still current.
+   * Kept across a close, so going to a message and back does not lose the place.
+   */
+  open(): void {
+    if (this.stateSignal() !== 'idle' && this.head !== this.newestEventId()) {
+      this.reset();
+    }
+    if (this.stateSignal() === 'idle') this.loadMore();
   }
 
   loadMore(): void {
@@ -89,6 +100,7 @@ export class ConversationAttachmentsController {
     const state = this.stateSignal();
     if (!client || !key || state === 'loading' || state === 'done') return;
     const run = this.run;
+    if (state === 'idle') this.head = this.newestEventId();
     this.stateSignal.set('loading');
     this.read(client, key.roomId, run).then(
       (next) => {
@@ -98,6 +110,11 @@ export class ConversationAttachmentsController {
         if (run === this.run) this.stateSignal.set('failed');
       },
     );
+  }
+
+  private newestEventId(): string | null {
+    const room = this.key && this.client?.getRoom(this.key.roomId);
+    return room?.getLiveTimeline().getEvents().at(-1)?.getId() ?? null;
   }
 
   private reset(): void {
@@ -120,6 +137,8 @@ export class ConversationAttachmentsController {
         loadHistoryPages(),
         isRoomEncrypted(room, client.getCrypto?.()),
       ]);
+    if (run !== this.run) return 'done';
+    const shieldFor = unencryptedShieldFor(room, encrypted);
     // The server cannot see inside an encrypted event, so there it filters nothing.
     const filter = encrypted
       ? undefined
@@ -149,7 +168,7 @@ export class ConversationAttachmentsController {
           client,
           room,
           event,
-          null,
+          shieldFor(event),
           encrypted,
           this.pipeline,
         );
@@ -167,6 +186,7 @@ export class ConversationAttachmentsController {
           senderName: view.senderName,
           ts: view.timestamp,
           media: view.media,
+          shield: view.shield ?? null,
           threadRootId: root && root !== view.id ? root : null,
         });
       }

@@ -8,6 +8,7 @@ import {
   ROOM,
   encrypted,
   historyServer,
+  loadIntoRoom,
   lock,
   page,
   settle,
@@ -81,7 +82,7 @@ describe('ConversationAttachmentsController', () => {
     );
     const c = setup(s);
 
-    c.restart();
+    c.open();
     await finish(c);
 
     expect(names(c)).toEqual(['cat.png', 'notes.pdf']);
@@ -115,7 +116,7 @@ describe('ConversationAttachmentsController', () => {
     s.pages.set('b:null', page(chunk));
     const c = setup(s);
 
-    c.restart();
+    c.open();
     await finish(c);
 
     expect(names(c)).toEqual(['cat.png']);
@@ -136,7 +137,7 @@ describe('ConversationAttachmentsController', () => {
     s.clear.set('$t5', attachment('m.file', 'last.zip'));
     const c = setup(s);
 
-    c.restart();
+    c.open();
     await finish(c);
     expect(c.state()).toBe('more');
     expect(names(c)).toEqual([]);
@@ -148,13 +149,45 @@ describe('ConversationAttachmentsController', () => {
     expect(s.backwardFroms()).toEqual(tokens);
   });
 
+  it('keeps what it read across a reopening, until the room has a newer message', async () => {
+    const s = historyServer();
+    s.clear.set('$i', attachment('m.image', 'cat.png'));
+    s.pages.set('b:null', page([encrypted('$i', 10)]));
+    const c = setup(s);
+    c.open();
+    await finish(c);
+
+    c.open();
+    expect(s.requests).toHaveLength(1);
+    expect(names(c)).toEqual(['cat.png']);
+
+    s.clear.set('$j', attachment('m.image', 'dog.png'));
+    s.pages.set('b:null', page([encrypted('$j', 20), encrypted('$i', 10)]));
+    await loadIntoRoom(s, [encrypted('$j', 20)]);
+    c.open();
+    await finish(c);
+
+    expect(names(c)).toEqual(['dog.png', 'cat.png']);
+  });
+
+  it('marks an unencrypted attachment in an encrypted room', async () => {
+    const s = historyServer();
+    s.pages.set('b:null', page([plain('$i', 10, 'm.image', 'cat.png')]));
+    const c = setup(s);
+
+    c.open();
+    await finish(c);
+
+    expect(c.items()[0].shield).not.toBeNull();
+  });
+
   it('drops a read still in flight when the conversation is released', async () => {
     const s = historyServer();
     s.clear.set('$i', attachment('m.image', 'cat.png'));
     s.pages.set('b:null', page([encrypted('$i', 10)]));
     const c = setup(s);
 
-    c.restart();
+    c.open();
     c.release();
     await settle();
     await settle();
