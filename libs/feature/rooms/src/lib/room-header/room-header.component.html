@@ -247,6 +247,14 @@
           </button>
           <button
             trnDropdownMenuItem
+            (triggered)="action.emit({ type: 'media' })"
+            data-testid="overflow-open-media"
+          >
+            <trn-icon name="image" />
+            Media and files
+          </button>
+          <button
+            trnDropdownMenuItem
             (triggered)="action.emit({ type: 'jump-to-date' })"
             data-testid="overflow-jump-to-date"
           >

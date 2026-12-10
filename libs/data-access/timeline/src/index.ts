@@ -56,6 +56,7 @@ export type {
 } from './lib/conversation-context.controller';
 export { loadConversationContext } from './lib/load-conversation-context';
 export type {
+  ConversationAttachments,
   ConversationResources,
   ConversationSearch,
   ConversationTimeline,
@@ -64,6 +65,10 @@ export * from './lib/timeline-actions.service';
 export * from './lib/url-preview.service';
 export * from './lib/edit-history.service';
 export * from './lib/conversation-search.service';
+export type {
+  AttachmentItem,
+  AttachmentsState,
+} from './lib/conversation-attachments.controller';
 export * from './lib/message-presentation';
 export { unencryptedShield } from './lib/shields';
 export * from './lib/privacy-preferences';

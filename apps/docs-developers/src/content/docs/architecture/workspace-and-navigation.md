@@ -38,7 +38,7 @@ Conversation Runtime retains the exact account-and-room timeline handle associat
 
 ## Present room panels {#room-panels}
 
-The open room panel (members, the threads list, a thread, pinned messages or search) is part of the Workspace destination, written as `?panel=` and, for a thread, `&root=`. `WorkspaceNavigationService.openPanel` and `closePanel` change it, and history follows the panel: opening one pushes an entry, and Back steps back through them at every width. Changing room drops the panel, except that the wide layout's roster follows to the account's next room; below `md` the roster drops too.
+The open room panel (members, the threads list, a thread, pinned messages, media and files or search) is part of the Workspace destination, written as `?panel=` and, for a thread, `&root=`. `WorkspaceNavigationService.openPanel` and `closePanel` change it, and history follows the panel: opening one pushes an entry, and Back steps back through them at every width. Changing room drops the panel, except that the wide layout's roster follows to the account's next room; below `md` the roster drops too.
 
 Width decides only how the panel is presented, so a resize adds no history:
 

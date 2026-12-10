@@ -623,6 +623,7 @@ describe('RoomsPage panels, pins and media', () => {
         { panel: 'thread', root: '$root:hs' },
       ],
       [() => shell.messages.openPinnedPanel(), { panel: 'pinned' }],
+      [() => shell.messages.openMediaPanel(), { panel: 'media' }],
       [() => shell.messages.openMessageSearch(), { panel: 'search' }],
     ];
 
@@ -640,7 +641,13 @@ describe('RoomsPage panels, pins and media', () => {
 
   it('restores each panel a reloaded URL names', async () => {
     const shell = build();
-    for (const kind of ['members', 'threads', 'pinned', 'search'] as const) {
+    for (const kind of [
+      'members',
+      'threads',
+      'pinned',
+      'media',
+      'search',
+    ] as const) {
       setRouteRoom('!r:hs', { query: { panel: kind } });
       await settleWorkspace();
       expect(shell.surfaces.renderedSurface()).toEqual({ kind });

@@ -42,6 +42,7 @@ export type RoomHeaderAction =
   | { type: 'call'; video: boolean; legacy?: true }
   | { type: 'threads' }
   | { type: 'pinned' }
+  | { type: 'media' }
   | { type: 'members' }
   /** Open the search panel: the icon button, or the inline field gaining text. */
   | { type: 'search' }
