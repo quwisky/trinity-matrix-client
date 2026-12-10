@@ -41,6 +41,34 @@
     border: 1px solid var(--trinity-border-control);
   }
 
+  /* Beside the image at mid-height, clear of the actions in the top corner. */
+  .lightbox__nav {
+    position: absolute;
+    inset-block: 0;
+    margin-block: auto;
+    transition: opacity var(--trinity-duration-overlay) ease-out;
+  }
+
+  .lightbox__nav--previous {
+    inset-inline-start: max(var(--trinity-space-5), env(safe-area-inset-left));
+  }
+
+  .lightbox__nav--next {
+    inset-inline-end: max(var(--trinity-space-5), env(safe-area-inset-right));
+  }
+
+  /* Previous sits on the right there, so its chevron points right. */
+  .lightbox__nav trn-icon:dir(rtl) {
+    transform: scaleX(-1);
+  }
+
+  .lightbox__notice {
+    position: absolute;
+    inset-block-end: max(var(--trinity-space-5), env(safe-area-inset-bottom));
+    overflow: hidden;
+    border-radius: var(--trinity-shape-container-radius);
+  }
+
   /* Laid out as if the zoom buttons were direct children of the actions row. */
   .lightbox__zoom {
     display: contents;
@@ -91,7 +119,8 @@
 
   /* Faded, not removed: the buttons stay in the tab order and the accessibility tree, and
    * focus or a key press brings them back. A finger's touch passes through to the viewer. */
-  :host(.lightbox--bare) .lightbox__actions {
+  :host(.lightbox--bare) .lightbox__actions,
+  :host(.lightbox--bare) .lightbox__nav {
     opacity: 0;
     pointer-events: none;
   }

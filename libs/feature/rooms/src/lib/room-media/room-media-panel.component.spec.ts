@@ -1,5 +1,9 @@
 import { signal } from '@angular/core';
-import { MediaPipeline } from '@trinity/data-access/media';
+import { TestBed } from '@angular/core/testing';
+import {
+  MediaPipeline,
+  type PresentedMediaReference,
+} from '@trinity/data-access/media';
 import {
   ConversationRuntime,
   type AttachmentItem,
@@ -43,12 +47,17 @@ async function renderPanel(
     items?: AttachmentItem[];
     state?: AttachmentsState;
     unreadable?: number;
-    resolveMedia?: (media: unknown, variant: string) => Observable<string>;
+    resolveMedia?: (
+      media: PresentedMediaReference,
+      variant: string,
+    ) => Observable<string>;
   } = {},
 ) {
+  const items = signal<readonly AttachmentItem[]>(options.items ?? []);
+  const state = signal(options.state ?? 'done');
   const attachments = {
-    items: signal(options.items ?? []).asReadonly(),
-    state: signal(options.state ?? 'done').asReadonly(),
+    items: items.asReadonly(),
+    state: state.asReadonly(),
     unreadable: signal(options.unreadable ?? 0).asReadonly(),
     open: vi.fn(),
     loadMore: vi.fn(),
@@ -77,7 +86,16 @@ async function renderPanel(
       },
     ],
   });
-  return { ...view, attachments, focused, selected, threads, drop };
+  return {
+    ...view,
+    attachments,
+    items,
+    state,
+    focused,
+    selected,
+    threads,
+    drop,
+  };
 }
 
 const all = (container: HTMLElement, testId: string) => [
@@ -94,7 +112,13 @@ function report(target: Element, near: boolean): void {
 describe('RoomMediaPanelComponent', () => {
   // jsdom has none, and a tile waits for one to say it is near the viewport.
   beforeEach(() => stubIntersectionObserver());
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    // The overlay outlives the fixture.
+    document
+      .querySelectorAll('.cdk-overlay-container')
+      .forEach((el) => el.remove());
+  });
 
   describe('a tile and the viewport', () => {
     const tile = (cell: Element) => cell.querySelector('trn-media-attachment');
@@ -251,5 +275,93 @@ describe('RoomMediaPanelComponent', () => {
     fireEvent.click(all(container, 'room-media-retry')[0]);
 
     expect(attachments.loadMore).toHaveBeenCalledOnce();
+  });
+
+  const shown = () =>
+    document
+      .querySelector('.cdk-overlay-container trn-lightbox img')
+      ?.getAttribute('src');
+  const step = (name: string) =>
+    document.querySelector<HTMLButtonElement>(
+      `.cdk-overlay-container [data-testid="lightbox-${name}"]`,
+    )!;
+
+  /** Render the panel's tiles and open the first photo of the grid. */
+  async function openFirstPhoto(
+    options: Parameters<typeof renderPanel>[0],
+  ): Promise<Awaited<ReturnType<typeof renderPanel>>> {
+    const view = await renderPanel({
+      resolveMedia: (media) => of(`blob:${media.id}`),
+      ...options,
+    });
+    for (const observer of TestIntersectionObserver.instances) {
+      for (const target of [...observer.observed]) {
+        observer.report(target, true);
+      }
+    }
+    await view.fixture.whenStable();
+    fireEvent.click(view.container.querySelector('button.media--image')!);
+    TestBed.tick();
+    return view;
+  }
+
+  it('steps a photo opened from the grid through the room’s photos, past a video and through a change of the list', async () => {
+    const { items } = await openFirstPhoto({
+      items: [
+        item('$new', 'image'),
+        item('$clip', 'video'),
+        item('$old', 'image'),
+        item('$notes', 'file'),
+      ],
+    });
+    expect(shown()).toBe('blob:$new');
+    expect(step('previous').getAttribute('aria-disabled')).toBe('true');
+
+    fireEvent.click(step('next'));
+    TestBed.tick();
+    expect(shown()).toBe('blob:$old');
+    expect(step('next').getAttribute('aria-disabled')).toBe('true');
+
+    // A photo arrives: its month, and the tile the viewer was opened from, render again.
+    items.update((list) => [item('$newest', 'image'), ...list]);
+    TestBed.tick();
+    expect(shown()).toBe('blob:$old');
+
+    fireEvent.click(step('previous'));
+    fireEvent.click(step('previous'));
+    TestBed.tick();
+    expect(shown()).toBe('blob:$newest');
+  });
+
+  it('reads further back for Next at the oldest photo, and goes on to the one that arrives', async () => {
+    const { attachments, items, state } = await openFirstPhoto({
+      items: [item('$only', 'image')],
+      state: 'more',
+    });
+    attachments.loadMore.mockImplementation(() => state.set('loading'));
+
+    fireEvent.click(step('next'));
+    TestBed.tick();
+
+    expect(attachments.loadMore).toHaveBeenCalledOnce();
+    expect(step('next').getAttribute('aria-busy')).toBe('true');
+    expect(shown()).toBe('blob:$only');
+
+    items.update((list) => [...list, item('$older', 'image')]);
+    state.set('more');
+    TestBed.tick();
+
+    expect(shown()).toBe('blob:$older');
+  });
+
+  it('closes the viewer when the panel goes away', async () => {
+    const { fixture } = await openFirstPhoto({
+      items: [item('$photo', 'image')],
+    });
+    expect(shown()).toBe('blob:$photo');
+
+    fixture.destroy();
+
+    expect(document.querySelector('trn-lightbox')).toBeNull();
   });
 });

@@ -20,7 +20,12 @@ import {
   type AttachmentItem,
 } from '@trinity/data-access/timeline';
 import { DateTimeFormatService } from '@trinity/platform-native';
+import { type PresentedMediaReference } from '@trinity/data-access/media';
 import { MediaAttachmentComponent } from '../media-attachment/media-attachment.component';
+import {
+  MediaViewerLauncher,
+  type MediaViewerSequence,
+} from '../media-attachment/media-viewer-launcher';
 import { SidePanelEmptyComponent } from '../side-panel/side-panel-empty.component';
 import { UnencryptedMarkComponent } from '../shared/unencrypted-mark/unencrypted-mark.component';
 import { SidePanelComponent } from '../side-panel/side-panel.component';
@@ -52,6 +57,9 @@ const KEPT = 'video, [aria-busy="true"], :focus';
  * that scrolls away gives its thumbnail back to the media cache, and one still loading is
  * cancelled, which the attachment does only under an enabled {@link TimelineMediaGate}. The gate
  * is never told a scroll speed here, so it holds nothing back.
+ *
+ * An image opened from the grid steps through the grid's images. That viewer is the panel's,
+ * not the tile's: a new attachment re-renders the month it lands in, tiles included.
  */
 @Component({
   selector: 'trn-room-media-panel',
@@ -66,7 +74,7 @@ const KEPT = 'video, [aria-busy="true"], :focus';
     TrnIconComponent,
     TrnTooltip,
   ],
-  providers: [TimelineScrollActivity, TimelineMediaGate],
+  providers: [TimelineScrollActivity, TimelineMediaGate, MediaViewerLauncher],
   templateUrl: './room-media-panel.component.html',
   styleUrl: './room-media-panel.component.scss',
 })
@@ -78,6 +86,14 @@ export class RoomMediaPanelComponent {
   private readonly gate = inject(TimelineMediaGate);
   private readonly cells = viewChildren<ElementRef<HTMLElement>>('cell');
   private observer: IntersectionObserver | null = null;
+  private readonly viewer = inject(MediaViewerLauncher);
+  private readonly photos: MediaViewerSequence = {
+    items: computed(() =>
+      this.attachments.items().filter(({ media }) => media.kind === 'image'),
+    ),
+    state: this.attachments.state,
+    loadMore: () => this.attachments.loadMore(),
+  };
 
   /** The grid cells within {@link NEAR_MARGIN} of the viewport, and those {@link KEPT}. */
   protected readonly near = signal<ReadonlySet<Element>>(new Set());
@@ -110,6 +126,9 @@ export class RoomMediaPanelComponent {
     return groups as readonly MonthGroup[];
   });
 
+  protected readonly openPhoto = (media: PresentedMediaReference) =>
+    this.viewer.open(media, this.photos);
+
   readonly selected = output<string>();
   readonly selectedThread = output<{ rootEventId: string; eventId: string }>();
   readonly dismissed = output<void>();
@@ -125,7 +144,11 @@ export class RoomMediaPanelComponent {
     // cannot tell apart.
     effect(() => {
       this.runtime.focused();
-      untracked(() => this.attachments.open());
+      untracked(() => {
+        // Its photo belongs to the conversation that left.
+        this.viewer.close();
+        this.attachments.open();
+      });
     });
     this.gate.setEnabled(true);
     effect(() => {
