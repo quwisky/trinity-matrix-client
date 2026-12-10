@@ -1,13 +1,16 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { lastInputTarget } from '@trinity/components/overlay';
 import { render, fireEvent } from '@trinity/testing';
 import {
   ConversationRuntime,
   type PinnedMessageView,
 } from '@trinity/data-access/timeline';
+import { MockComponent } from 'ng-mocks';
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
+import { MessageContextComponent } from '../message-context/message-context.component';
 import { PinnedMessagesPanelComponent } from './pinned-messages-panel.component';
 
 function pin(over: Partial<PinnedMessageView> = {}): PinnedMessageView {
@@ -31,7 +34,11 @@ function pin(over: Partial<PinnedMessageView> = {}): PinnedMessageView {
  * It is presentational: `selected` / `dismissed` are the whole contract with the host.
  */
 async function renderPanel(
-  options: { pinned?: PinnedMessageView[]; canPin?: boolean } = {},
+  options: {
+    pinned?: PinnedMessageView[];
+    canPin?: boolean;
+    farTarget?: string | null;
+  } = {},
 ) {
   const retryFailed = vi.fn();
   const selected: string[] = [];
@@ -39,8 +46,18 @@ async function renderPanel(
   const unpin = vi.fn(() =>
     of({ kind: 'applied' as const, operation: 'unpin' as const }),
   );
+  let farTargetClosed = 0;
+  // The view has its own spec; here only its inputs and outputs matter.
+  TestBed.overrideComponent(PinnedMessagesPanelComponent, {
+    remove: { imports: [MessageContextComponent] },
+    add: { imports: [MockComponent(MessageContextComponent)] },
+  });
   const { fixture, container } = await render(PinnedMessagesPanelComponent, {
+    inputs: { roomId: '!r:hs', farTarget: options.farTarget ?? null },
     on: {
+      farTargetClosed: () => {
+        farTargetClosed += 1;
+      },
       selected: (eventId: string) => selected.push(eventId),
       dismissed: () => {
         dismissals += 1;
@@ -67,6 +84,9 @@ async function renderPanel(
     unpin,
     retryFailed,
     dismissals: () => dismissals,
+    farTargetClosed: () => farTargetClosed,
+    contextView: () =>
+      fixture.debugElement.query(By.directive(MessageContextComponent)),
   };
 }
 
@@ -260,6 +280,43 @@ describe('PinnedMessagesPanelComponent', () => {
 
     expect(container.textContent).toContain('No pinned messages');
     expect(container.querySelectorAll('.pin-item')).toHaveLength(0);
+  });
+
+  it('shows a pin too far back in context, over the hidden list', async () => {
+    const { container, contextView } = await renderPanel({
+      pinned: [pin({ id: '$target' })],
+      farTarget: '$target',
+    });
+
+    const context = contextView().componentInstance;
+    expect(context.eventId()).toBe('$target');
+    expect(context.roomId()).toBe('!r:hs');
+    expect(context.backLabel()).toBe('Back to pinned messages');
+    expect(context.canOpenInRoom()).toBe(false);
+    expect(
+      container.querySelector<HTMLElement>('trn-side-panel')!.style.display,
+    ).toBe('none');
+    expect(jumpButton(container, 'Alice')).not.toBeNull();
+  });
+
+  it('returns to the pins, on the row that was pressed, on back', async () => {
+    const { container, fixture, contextView, farTargetClosed } =
+      await renderPanel({ pinned: [pin({ id: '$target' })] });
+    expect(contextView()).toBeNull();
+    const row = jumpButton(container, 'Alice')!;
+    fireEvent.click(row);
+    fixture.componentRef.setInput('farTarget', '$target');
+    fixture.detectChanges();
+
+    contextView().componentInstance.back.emit();
+    fixture.componentRef.setInput('farTarget', null);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(farTargetClosed()).toBe(1);
+    expect(contextView()).toBeNull();
+    expect(jumpButton(container, 'Alice')).toBe(row);
+    expect(document.activeElement).toBe(row);
   });
 
   it('emits the chosen event id so the host can jump the timeline', async () => {

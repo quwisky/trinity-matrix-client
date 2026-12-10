@@ -17,6 +17,7 @@ import { type BatchItem } from '../shared/send-media-batch';
 import { MockProvider } from 'ng-mocks';
 import { TrnToastService } from '@trinity/components/overlay';
 import { MediaPickerService } from '@trinity/platform-native';
+import { SharedFilesInbox } from '../share-target/shared-files-inbox';
 
 describe('MessageComposerComponent — staging files for the next send', () => {
   beforeEach(() => stubObjectUrls());
@@ -685,5 +686,47 @@ describe('MessageComposerComponent — staging files for the next send', () => {
     cmp.stageFiles([png('while-editing.png')]);
 
     expect(stagedFiles(cmp)).toEqual([]);
+  });
+});
+
+describe('MessageComposerComponent — files shared from another app', () => {
+  beforeEach(() => stubObjectUrls());
+
+  it('stages the files waiting for its conversation, and leaves another room’s alone', async () => {
+    const file = png('shared.png');
+    const { fixture } = await renderComposer({
+      accountId: '@a:hs',
+      roomId: '!other:hs',
+      conversationDraft: true,
+    });
+    const inbox = TestBed.inject(SharedFilesInbox);
+    inbox.put({ accountId: '@a:hs', roomId: '!r:hs', files: [file] });
+    fixture.detectChanges();
+    expect(stagedFiles(fixture.componentInstance)).toEqual([]);
+
+    fixture.componentRef.setInput('roomId', '!r:hs');
+    fixture.detectChanges();
+
+    expect(stagedFiles(fixture.componentInstance)).toEqual([file]);
+    expect(inbox.waiting()).toBeNull();
+  });
+
+  it('keeps the files waiting while a message is being edited', async () => {
+    const file = png('shared.png');
+    const { fixture } = await renderComposer({
+      accountId: '@a:hs',
+      roomId: '!r:hs',
+      conversationDraft: true,
+      editing: true,
+    });
+    const inbox = TestBed.inject(SharedFilesInbox);
+
+    inbox.put({ accountId: '@a:hs', roomId: '!r:hs', files: [file] });
+    fixture.detectChanges();
+    expect(inbox.waiting()).not.toBeNull();
+
+    fixture.componentRef.setInput('editing', false);
+    fixture.detectChanges();
+    expect(stagedFiles(fixture.componentInstance)).toEqual([file]);
   });
 });

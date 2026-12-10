@@ -1,5 +1,10 @@
 import { TestBed } from '@angular/core/testing';
 import type { IRoomEvent } from 'matrix-js-sdk';
+import {
+  EventShieldColour,
+  EventShieldReason,
+  type EventEncryptionInfo,
+} from 'matrix-js-sdk/lib/crypto-api';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MediaPipeline } from '@trinity/data-access/media';
 import type { MediaPayload } from '@trinity/util/matrix';
@@ -7,6 +12,7 @@ import { ConversationAttachmentsController } from './conversation-attachments.co
 import {
   ROOM,
   encrypted,
+  held,
   historyServer,
   loadIntoRoom,
   lock,
@@ -67,7 +73,18 @@ function unencryptedRoom(s: HistoryServer): void {
   } as unknown as ReturnType<HistoryServer['client']['getCrypto']>);
 }
 
-afterEach(() => vi.restoreAllMocks());
+/** A crypto backend that answers every authenticity check with `info`. */
+function cryptoRoom(s: HistoryServer, info: EventEncryptionInfo | null): void {
+  vi.spyOn(s.client, 'getCrypto').mockReturnValue({
+    isEncryptionEnabledInRoom: async () => true,
+    getEncryptionInfoForEvent: async () => info,
+  } as unknown as ReturnType<HistoryServer['client']['getCrypto']>);
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 describe('ConversationAttachmentsController', () => {
   it('asks the server for only attachments in an unencrypted room', async () => {
@@ -179,6 +196,158 @@ describe('ConversationAttachmentsController', () => {
     await finish(c);
 
     expect(c.items()[0].shield).not.toBeNull();
+  });
+
+  it('shows an attachment as its newest edit, read a page before it', async () => {
+    const s = historyServer();
+    cryptoRoom(s, null);
+    const replaces = {
+      'm.relates_to': { rel_type: 'm.replace', event_id: '$f' },
+    };
+    const edited = (name: string) => ({
+      type: 'm.room.message',
+      content: {
+        ...attachment('m.file', `* ${name}`).content,
+        'm.new_content': attachment('m.file', name).content,
+      },
+    });
+    s.clear.set('$f', attachment('m.file', 'draft.pdf'));
+    s.clear.set('$e1', edited('second.pdf'));
+    s.clear.set('$e2', edited('final.pdf'));
+    s.pages.set(
+      'b:null',
+      page(
+        [encrypted('$e2', 30, replaces), encrypted('$e1', 20, replaces)],
+        't1',
+      ),
+    );
+    s.pages.set('b:t1', page([encrypted('$f', 10)]));
+    const c = setup(s);
+
+    c.open();
+    await finish(c);
+
+    expect(names(c)).toEqual(['final.pdf']);
+    expect(c.items()[0].eventId).toBe('$f');
+  });
+
+  it("keeps an attachment another member's edit claims to replace", async () => {
+    const s = historyServer();
+    cryptoRoom(s, null);
+    s.clear.set('$f', attachment('m.file', 'report.pdf'));
+    s.clear.set('$bogus', {
+      type: 'm.room.message',
+      content: {
+        msgtype: 'm.text',
+        body: '* gone',
+        'm.new_content': { msgtype: 'm.text', body: 'gone' },
+      },
+    });
+    s.pages.set(
+      'b:null',
+      page([
+        encrypted(
+          '$bogus',
+          20,
+          { 'm.relates_to': { rel_type: 'm.replace', event_id: '$f' } },
+          '@mallory:hs',
+        ),
+        encrypted('$f', 10),
+      ]),
+    );
+    const c = setup(s);
+
+    c.open();
+    await finish(c);
+
+    expect(names(c)).toEqual(['report.pdf']);
+  });
+
+  it('carries the authenticity shield the timeline row would show', async () => {
+    const s = historyServer();
+    cryptoRoom(s, {
+      shieldColour: EventShieldColour.GREY,
+      shieldReason: EventShieldReason.UNSIGNED_DEVICE,
+    });
+    s.clear.set('$i', attachment('m.image', 'cat.png'));
+    s.pages.set('b:null', page([encrypted('$i', 10)]));
+    const c = setup(s);
+
+    c.open();
+    await finish(c);
+
+    expect(c.items()[0].shield).toMatchObject({
+      level: 'grey',
+      reason: 'Sent from a device its owner hasn’t verified.',
+    });
+  });
+
+  it('reads past empty filtered pages, and stops at the cap with more to read', async () => {
+    const s = historyServer();
+    unencryptedRoom(s);
+    const tokens = [null, 't1', 't2', 't3', 't4', 't5'];
+    tokens.forEach((from, i) =>
+      s.pages.set(
+        `b:${from}`,
+        page(
+          i === 5 ? [plain('$f', 10, 'm.file', 'old.zip')] : [],
+          tokens[i + 1] ?? undefined,
+        ),
+      ),
+    );
+    const c = setup(s);
+
+    c.open();
+    await finish(c);
+    expect(c.state()).toBe('more');
+    expect(s.requests).toHaveLength(5);
+
+    c.loadMore();
+    await finish(c);
+    expect(names(c)).toEqual(['old.zip']);
+    expect(c.state()).toBe('done');
+  });
+
+  it('keeps a list read on a retry, though the room grew after the failed read', async () => {
+    const s = historyServer();
+    await loadIntoRoom(s, [encrypted('$a', 10)]);
+    const c = setup(s);
+    c.open();
+    await finish(c);
+    expect(c.state()).toBe('failed');
+
+    await loadIntoRoom(s, [encrypted('$b', 20)]);
+    s.clear.set('$b', attachment('m.image', 'dog.png'));
+    s.pages.set('b:null', page([encrypted('$b', 20)]));
+    c.loadMore();
+    await finish(c);
+    const read = s.requests.length;
+
+    c.open();
+
+    expect(s.requests).toHaveLength(read);
+    expect(names(c)).toEqual(['dog.png']);
+  });
+
+  it('fails a read the server never answers, and drops its late answer', async () => {
+    const s = historyServer();
+    const wait = held();
+    s.pages.set('b:null', wait.answer);
+    s.clear.set('$i', attachment('m.image', 'cat.png'));
+    await import('./history-pages');
+    vi.useFakeTimers();
+    const c = setup(s);
+
+    c.open();
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(c.state()).toBe('loading');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(c.state()).toBe('failed');
+
+    wait.send({ chunk: [encrypted('$i', 10)], start: 'x' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(c.items()).toEqual([]);
+    expect(c.state()).toBe('failed');
   });
 
   it('drops a read still in flight when the conversation is released', async () => {

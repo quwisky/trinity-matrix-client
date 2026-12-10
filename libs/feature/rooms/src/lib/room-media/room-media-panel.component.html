@@ -1,5 +1,6 @@
 <trn-side-panel
   trnTabs
+  [style.display]="farTarget() ? 'none' : null"
   [(value)]="tab"
   data-testid="room-media-panel"
   heading="Media and files"
@@ -54,7 +55,8 @@
                   ' in chat' +
                   (item.shield ? ', ' + item.shield.reason.toLowerCase() : '')
                 "
-                (click)="showInChat(item)"
+                #show
+                (click)="showInChat(item, show)"
               >
                 <trn-icon name="message-square" size="sm" motion="pop" />
               </button>
@@ -109,7 +111,8 @@
                   ' in chat' +
                   (item.shield ? ', ' + item.shield.reason.toLowerCase() : '')
                 "
-                (click)="showInChat(item)"
+                #show
+                (click)="showInChat(item, show)"
               >
                 <trn-icon name="message-square" size="sm" motion="pop" />
               </button>
@@ -180,3 +183,13 @@
     }
   </div>
 </trn-side-panel>
+@if (farTarget(); as eventId) {
+  <trn-message-context
+    [roomId]="roomId()"
+    [eventId]="eventId"
+    backLabel="Back to media and files"
+    [canOpenInRoom]="false"
+    (back)="closeContext()"
+    (matrixLink)="matrixLink.emit($event)"
+  />
+}

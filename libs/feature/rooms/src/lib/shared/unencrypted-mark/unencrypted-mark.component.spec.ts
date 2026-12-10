@@ -40,4 +40,25 @@ describe('UnencryptedMarkComponent', () => {
     );
     expect(icon?.classList).toContain('text-muted-foreground');
   });
+
+  it.each([
+    ['grey', 'shield-question', 'text-muted-foreground'],
+    ['red', 'shield-alert', 'text-danger'],
+  ] as const)(
+    'draws a %s authenticity shield as the timeline row does',
+    async (level, icon, tone) => {
+      const { container, fixture } = await render(UnencryptedMarkComponent, {
+        inputs: {
+          shield: {
+            level,
+            reason: 'Sent from a device its owner hasn’t verified.',
+            explanation: 'Only its owner can confirm the device is theirs.',
+          },
+        },
+      });
+
+      expect(fixture.componentInstance.icon()).toBe(icon);
+      expect(container.querySelector('trn-icon')?.classList).toContain(tone);
+    },
+  );
 });

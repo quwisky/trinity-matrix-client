@@ -1,9 +1,12 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  Injector,
+  afterNextRender,
   computed,
   effect,
   inject,
+  input,
   output,
   signal,
   untracked,
@@ -23,6 +26,8 @@ import {
   MediaViewerLauncher,
   type MediaViewerSequence,
 } from '../media-attachment/media-viewer-launcher';
+import type { MatrixLinkClick } from '../matrix-link/matrix-link.directive';
+import { MessageContextComponent } from '../message-context/message-context.component';
 import { SidePanelEmptyComponent } from '../side-panel/side-panel-empty.component';
 import { UnencryptedMarkComponent } from '../shared/unencrypted-mark/unencrypted-mark.component';
 import { SidePanelComponent } from '../side-panel/side-panel.component';
@@ -48,6 +53,7 @@ interface MonthGroup {
     SidePanelComponent,
     SidePanelEmptyComponent,
     MediaAttachmentComponent,
+    MessageContextComponent,
     UnencryptedMarkComponent,
     TrnTabsImports,
     TrnButton,
@@ -71,6 +77,8 @@ export class RoomMediaPanelComponent {
     state: this.attachments.state,
     loadMore: () => this.attachments.loadMore(),
   };
+  private readonly injector = inject(Injector);
+  private shownFrom: HTMLElement | null = null;
 
   protected readonly tab = signal<string | undefined>('media');
   protected readonly state = this.attachments.state;
@@ -104,8 +112,13 @@ export class RoomMediaPanelComponent {
   protected readonly openPhoto = (media: PresentedMediaReference) =>
     this.viewer.open(media, this.photos);
 
+  readonly roomId = input.required<string>();
+  /** A picked message the timeline cannot reach, shown in context; the list stays mounted, hidden, underneath. */
+  readonly farTarget = input<string | null>(null);
   readonly selected = output<string>();
   readonly selectedThread = output<{ rootEventId: string; eventId: string }>();
+  readonly farTargetClosed = output<void>();
+  readonly matrixLink = output<MatrixLinkClick>();
   readonly dismissed = output<void>();
 
   constructor() {
@@ -132,7 +145,8 @@ export class RoomMediaPanelComponent {
     this.attachments.loadMore();
   }
 
-  protected showInChat(item: AttachmentItem): void {
+  protected showInChat(item: AttachmentItem, from: HTMLElement): void {
+    this.shownFrom = from;
     if (item.threadRootId) {
       this.selectedThread.emit({
         rootEventId: item.threadRootId,
@@ -141,5 +155,11 @@ export class RoomMediaPanelComponent {
     } else {
       this.selected.emit(item.eventId);
     }
+  }
+
+  protected closeContext(): void {
+    this.farTargetClosed.emit();
+    const from = this.shownFrom;
+    afterNextRender(() => from?.focus(), { injector: this.injector });
   }
 }

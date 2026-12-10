@@ -388,7 +388,11 @@
                     data-right-panel-surface
                     role="complementary"
                     aria-label="Pinned messages"
+                    [roomId]="room.id"
+                    [farTarget]="roomSurfaces.farTarget()"
                     (selected)="messageActions.onPanelJump($event)"
+                    (farTargetClosed)="messageActions.closeFarMessage()"
+                    (matrixLink)="messageActions.onMatrixLink($event)"
                     (dismissed)="closeRightPanel()"
                   />
                 }
@@ -399,7 +403,11 @@
                     data-right-panel-surface
                     role="complementary"
                     aria-label="Media and files"
+                    [roomId]="room.id"
+                    [farTarget]="roomSurfaces.farTarget()"
                     (selected)="messageActions.onPanelJump($event)"
+                    (farTargetClosed)="messageActions.closeFarMessage()"
+                    (matrixLink)="messageActions.onMatrixLink($event)"
                     (selectedThread)="
                       messageActions.onSearchHitInThread($event)
                     "
