@@ -1028,6 +1028,7 @@ jobs:
               ./specs/push-render-ios.e2e.mts,
               ./specs/session.e2e.mts,
               ./specs/share.e2e.mts,
+              ./specs/share-target.e2e.mts,
               ./specs/smoke.e2e.mts,
               ./specs/sso.e2e.mts,
               ./specs/token-refresh-dex.e2e.mts

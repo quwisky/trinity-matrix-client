@@ -44,6 +44,7 @@ import { ComposerBannerComponent } from './composer-banner/composer-banner.compo
 import { ComposerVoiceBarComponent } from './composer-voice-bar/composer-voice-bar.component';
 import { MatrixHtmlDirective } from '../message-presentation/matrix-html.directive';
 import { ComposerAttachmentsService } from './composer-attachments.service';
+import { SharedFilesInbox } from '../share-target/shared-files-inbox';
 import {
   type BatchItem,
   type BatchOutcome,
@@ -245,6 +246,7 @@ export class MessageComposerComponent {
    * `attachments.x`; its methods are wrapped below where they need composer state.
    */
   protected readonly attachments = inject(ComposerAttachmentsService);
+  private readonly shares = inject(SharedFilesInbox);
 
   /** Whether the expression panel (GIFs, stickers and emoji) is open. */
   readonly pickerOpen = signal(false);
@@ -553,6 +555,28 @@ export class MessageComposerComponent {
         el?.focus();
         el?.setSelectionRange(el.value.length, el.value.length);
       },
+    });
+
+    // Files another app shared into this conversation: staged here, where the room the
+    // attachments belong to is this composer's own. A thread's composer takes none. Declared
+    // after the drafts' room-change cleanup, which clears staged files and must run first.
+    effect(() => {
+      const accountId = this.accountId();
+      const roomId = this.roomId();
+      if (
+        !this.conversationDraft() ||
+        // An edit takes no attachments: the files wait until it ends.
+        this.editing() ||
+        !accountId ||
+        !roomId ||
+        !this.shares.waiting()
+      ) {
+        return;
+      }
+      untracked(() => {
+        const files = this.shares.take(accountId, roomId);
+        if (files) this.stageFiles(files);
+      });
     });
 
     this.formatting = new ComposerFormatting(
