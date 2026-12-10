@@ -48,6 +48,7 @@ async function renderPanel(
     open: vi.fn(),
     loadMore: vi.fn(),
   };
+  const focused = signal<object | null>({});
   const selected: string[] = [];
   const threads: { rootEventId: string; eventId: string }[] = [];
   const view = await render(RoomMediaPanelComponent, {
@@ -57,7 +58,7 @@ async function renderPanel(
         threads.push(hit),
     },
     providers: [
-      { provide: ConversationRuntime, useValue: { attachments } },
+      { provide: ConversationRuntime, useValue: { attachments, focused } },
       {
         provide: MediaPipeline,
         useValue: {
@@ -70,7 +71,7 @@ async function renderPanel(
       },
     ],
   });
-  return { ...view, attachments, selected, threads };
+  return { ...view, attachments, focused, selected, threads };
 }
 
 const all = (container: HTMLElement, testId: string) => [
@@ -94,6 +95,17 @@ describe('RoomMediaPanelComponent', () => {
   it('reads the attachments again each time it opens', async () => {
     const { attachments } = await renderPanel();
     expect(attachments.open).toHaveBeenCalledOnce();
+  });
+
+  it('reads again when another conversation takes this one’s place', async () => {
+    const { attachments, focused, fixture } = await renderPanel();
+
+    focused.set(null);
+    fixture.detectChanges();
+    focused.set({});
+    fixture.detectChanges();
+
+    expect(attachments.open).toHaveBeenCalledTimes(3);
   });
 
   it('shows images and videos by month, and files under their own tab', async () => {

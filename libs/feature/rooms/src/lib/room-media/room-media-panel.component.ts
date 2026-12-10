@@ -52,7 +52,8 @@ interface MonthGroup {
 export class RoomMediaPanelComponent {
   /** Timestamps go through the app-wide format preference, never a DatePipe. */
   protected readonly fmt = inject(DateTimeFormatService);
-  private readonly attachments = inject(ConversationRuntime).attachments;
+  private readonly runtime = inject(ConversationRuntime);
+  private readonly attachments = this.runtime.attachments;
 
   protected readonly tab = signal<string | undefined>('media');
   protected readonly state = this.attachments.state;
@@ -93,7 +94,13 @@ export class RoomMediaPanelComponent {
     effect(() => {
       if (this.state() === 'idle') untracked(() => this.attachments.open());
     });
-    untracked(() => this.attachments.open());
+    // On opening, and for each conversation that takes this one's place: a conversation that
+    // arrives a moment after the old one left reads 'idle' both times, which the effect above
+    // cannot tell apart.
+    effect(() => {
+      this.runtime.focused();
+      untracked(() => this.attachments.open());
+    });
     releaseInputTargetOnDestroy();
   }
 

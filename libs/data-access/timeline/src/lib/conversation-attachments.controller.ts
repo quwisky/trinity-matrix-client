@@ -131,7 +131,8 @@ export class ConversationAttachmentsController {
     run: number,
   ): Promise<'more' | 'done'> {
     const room = client.getRoom(roomId);
-    if (!room) return 'done';
+    // Not an empty room: fail, so the panel offers to try again once the room has arrived.
+    if (!room) throw new Error('Room not loaded');
     const [{ editTarget, fetchHistoryEvents, isReaction }, encrypted] =
       await Promise.all([
         loadHistoryPages(),
