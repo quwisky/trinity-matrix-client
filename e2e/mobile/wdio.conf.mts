@@ -17,11 +17,11 @@ export const config = mobileWdioConfig({
       workspaceRoot,
       '.appium/chromedriver',
     ),
-    // With either of these on, every context lookup or switch runs `dumpsys activity cao`.
-    // On Android 16 that dump takes the freezer lock and then the process lock, while an app
-    // start takes them in the other order: the system server deadlocks, its watchdog restarts
-    // it, and the WebView context never appears. The app's context is picked by package name
-    // and chromedriver finds its own version, so neither needs the details.
+    // With either of these on, every WebView lookup or switch runs `dumpsys activity cao`.
+    // On Android 16 that dump takes the freezer settings lock and then the process lock, and
+    // a process state update (an app start causes many) takes them in the other order: the
+    // system server deadlocks, its watchdog restarts it, and the WebView context never
+    // appears. session.mts unfreezes WebView owners itself.
     'appium:ensureWebviewsHavePages': false,
     'appium:enableWebviewDetailsCollection': false,
     // A chromedriver that fails to attach after an app relaunch ("chrome not reachable" at
