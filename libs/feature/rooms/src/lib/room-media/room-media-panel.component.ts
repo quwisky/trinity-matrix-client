@@ -14,10 +14,18 @@ import {
   untracked,
   viewChildren,
 } from '@angular/core';
-import { TrnButton, TrnTabsImports } from '@trinity/components/controls';
+import {
+  TrnButton,
+  TrnInput,
+  TrnTabsImports,
+} from '@trinity/components/controls';
 import { TrnIconComponent } from '@trinity/components/foundations';
 import { TrnTooltip } from '@trinity/components/generic-content';
 import { releaseInputTargetOnDestroy } from '@trinity/components/overlay';
+import {
+  matchesRoomFilter,
+  normalizeRoomFilter,
+} from '@trinity/data-access/room-library';
 import {
   ConversationRuntime,
   type AttachmentItem,
@@ -63,6 +71,9 @@ const KEPT = 'video, [aria-busy="true"], :focus';
  * cancelled, which the attachment does only under an enabled {@link TimelineMediaGate}. The gate
  * is never told a scroll speed here, so it holds nothing back.
  *
+ * {@link query} narrows both tabs to the attachments already read whose filename or sender
+ * matches; it asks the homeserver nothing.
+ *
  * An image opened from the grid steps through the grid's images. That viewer is the panel's,
  * not the tile's: a new attachment re-renders the month it lands in, tiles included.
  */
@@ -77,6 +88,7 @@ const KEPT = 'video, [aria-busy="true"], :focus';
     UnencryptedMarkComponent,
     TrnTabsImports,
     TrnButton,
+    TrnInput,
     TrnIconComponent,
     TrnTooltip,
   ],
@@ -96,9 +108,22 @@ export class RoomMediaPanelComponent {
   /** The cells last reported beyond {@link NEAR_MARGIN}: those still near are only {@link KEPT}. */
   private readonly outside = new Set<Element>();
   private readonly viewer = inject(MediaViewerLauncher);
+  private readonly needle = computed(() => normalizeRoomFilter(this.query()));
+  /** What has been read of the room's history and the filter admits. */
+  private readonly shown = computed(() => {
+    const needle = this.needle();
+    const items = this.attachments.items();
+    return needle
+      ? items.filter((item) =>
+          [item.media.filename, item.senderName, item.senderId].some((text) =>
+            matchesRoomFilter(text, needle),
+          ),
+        )
+      : items;
+  });
   private readonly photos: MediaViewerSequence = {
     items: computed(() =>
-      this.attachments.items().filter(({ media }) => media.kind === 'image'),
+      this.shown().filter(({ media }) => media.kind === 'image'),
     ),
     state: this.attachments.state,
     loadMore: () => this.attachments.loadMore(),
@@ -109,6 +134,16 @@ export class RoomMediaPanelComponent {
   /** The grid cells within {@link NEAR_MARGIN} of the viewport, and those {@link KEPT}. */
   protected readonly near = signal<ReadonlySet<Element>>(new Set());
   protected readonly tab = signal<string | undefined>('media');
+  /** What the reader typed into the filter, matched against filename, sender name and user id. */
+  protected readonly query = signal('');
+  protected readonly filtering = computed(() => this.needle() !== '');
+  /** Under an empty tab while filtering: only a finished read can say the room has no match. */
+  protected readonly noMatch = computed(() => {
+    const typed = `“${this.query().trim()}”`;
+    return this.state() === 'done'
+      ? `Nothing shared in this room matches ${typed}.`
+      : `Nothing read so far matches ${typed}. Older messages have not been searched.`;
+  });
   protected readonly state = this.attachments.state;
   protected readonly unreadable = this.attachments.unreadable;
   /** Nothing to show yet, so the frame's skeleton stands in for the rows. */
@@ -120,14 +155,14 @@ export class RoomMediaPanelComponent {
     () => this.state() === 'more' || this.state() === 'done',
   );
   protected readonly files = computed(() =>
-    this.attachments
-      .items()
-      .filter(({ media }) => media.kind === 'file' || media.kind === 'audio'),
+    this.shown().filter(
+      ({ media }) => media.kind === 'file' || media.kind === 'audio',
+    ),
   );
   /** Images and videos by month; the items arrive newest first, so the months do too. */
   protected readonly months = computed(() => {
     const groups: { label: string; items: AttachmentItem[] }[] = [];
-    for (const item of this.attachments.items()) {
+    for (const item of this.shown()) {
       if (item.media.kind !== 'image' && item.media.kind !== 'video') continue;
       const label = this.fmt.month(item.ts, true);
       const last = groups.at(-1);
@@ -163,6 +198,7 @@ export class RoomMediaPanelComponent {
       untracked(() => {
         // Its photo belongs to the conversation that left.
         this.viewer.close();
+        this.query.set('');
         this.attachments.open();
       });
     });

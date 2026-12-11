@@ -1,6 +1,10 @@
 @use '../styles/mixins' as *;
 
 @layer components {
+  .room-media__filter {
+    @include panel-search-field;
+  }
+
   .room-media__month {
     @include panel-section-label;
   }

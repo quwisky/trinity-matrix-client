@@ -397,6 +397,12 @@ instead, with the messages around it; **Back to media and files** returns to the
 opened from the **Media** tab has **Previous photo** and **Next photo** buttons (or use the
 arrow keys, or swipe) to go through the room's photos; **Next photo** goes to the older one.
 
+To find one attachment, type part of its filename or of its sender's name or user ID in the
+filter above the tabs; it narrows both tabs, and upper case and accents make no difference.
+While you filter, the photo buttons go through the photos that match. The filter looks only
+at the history Trinity has read so far: if nothing matches, choose **Look further back** and
+it takes in the older attachments as they arrive.
+
 The view keeps up with the room while you have it open: a new attachment appears at the top,
 and one that is deleted goes.
 

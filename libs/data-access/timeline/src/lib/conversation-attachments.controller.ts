@@ -71,6 +71,7 @@ const ATTACHMENT_KINDS: ReadonlySet<string> = new Set([
 /** One attachment of a room's history, newest first in {@link ConversationAttachments.items}. */
 export interface AttachmentItem {
   readonly eventId: string;
+  readonly senderId: string;
   readonly senderName: string;
   readonly ts: number;
   readonly media: PresentedMediaReference;
@@ -540,6 +541,7 @@ export class ConversationAttachmentsController {
       this.sources.set(view.id, event);
       items.push({
         eventId: view.id,
+        senderId: view.senderId,
         senderName: view.senderName,
         ts: view.timestamp,
         media: view.media,
