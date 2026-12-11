@@ -2,7 +2,7 @@ import { signal } from '@angular/core';
 import { render } from '@trinity/testing';
 import { TrnDialogRef } from '@trinity/components/overlay';
 import { type PresentedMediaReference } from '@trinity/data-access/media';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { MediaSaveService } from '../media-save.service';
 import { LightboxComponent, type LightboxSequence } from './lightbox.component';
 
@@ -161,6 +161,11 @@ describe('LightboxComponent touch', () => {
     const { fixture } = await renderLightbox();
     const root = fixture.nativeElement as HTMLElement;
     sized(root, 400, 800);
+    // jsdom knows one pointer only and refuses to capture a second.
+    const capture = vi
+      .spyOn(Element.prototype, 'setPointerCapture')
+      .mockImplementation(() => undefined);
+    onTestFinished(() => capture.mockRestore());
     touch(root, 'pointerdown', { pointerId: 1, clientX: 100, clientY: 0 });
     touch(root, 'pointerdown', { pointerId: 2, clientX: 200, clientY: 0 });
     touch(root, 'pointermove', { pointerId: 2, clientX: 300, clientY: 0 });
