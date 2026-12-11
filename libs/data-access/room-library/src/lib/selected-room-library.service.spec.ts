@@ -68,6 +68,7 @@ function fakeRoom(id: string, options: FakeRoomOptions = {}) {
     getLastActiveTimestamp: () => 0,
     hasUserReadEvent: (_userId: string, eventId: string) =>
       options.read?.includes(eventId) ?? false,
+    _unstable_getStickyEvents: () => [],
     getLiveTimeline: () => ({
       getEvents: () =>
         options.message === undefined
