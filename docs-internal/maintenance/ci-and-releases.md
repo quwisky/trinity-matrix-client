@@ -986,15 +986,15 @@ The build number is `github.run_number`, and both numbers are written to the job
 number, so after an upload that went through, dispatch again rather than re-running. Renaming
 or deleting the workflow file would restart the count, and App Store Connect would refuse lower
 build numbers for the same version. The command-line `MARKETING_VERSION` and
-`CURRENT_PROJECT_VERSION` reach the NotificationService extension too, so the two match, and
+`CURRENT_PROJECT_VERSION` reach the NotificationService and ShareExtension extensions too, so all three match, and
 `manageAppVersionAndBuildNumber` is `false` so Xcode cannot change the number.
 
 `ios/App/App/PrivacyInfo.xcprivacy` declares the required-reason APIs the app target uses, from
 [Apple's list](https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api):
 user defaults for the app alone (`CA92.1`, the Preferences and Badge plugins), system boot time
 to measure elapsed time (`35F9.1`, `PushHandoffPlugin`) and file metadata inside the app
-container (`C617.1`, the Filesystem plugin's `stat`). The NotificationService extension's binary
-references none of them, so it has no manifest. Add a reason when new code uses one of these APIs.
+container (`C617.1`, the Filesystem plugin's `stat`). The NotificationService and ShareExtension
+binaries reference none of them, so they have no manifest. Add a reason when new code uses one of these APIs.
 
 A fresh setup needs all of these (done for this repository):
 
@@ -1002,6 +1002,9 @@ A fresh setup needs all of these (done for this repository):
       App IDs for the app and the NotificationService extension with their capabilities (App
       Group, Keychain Sharing, push), and at least one registered device, because archive
       signing uses a development identity (`CODE_SIGN_IDENTITY` in `project.pbxproj`).
+- [ ] The App ID `dev.trinityproject.trinity.ShareExtension` with the App Group
+      `group.dev.trinityproject.trinity` (not done yet; see
+      [signing the share extension](../../apps/docs-developers/src/content/docs/platforms/ios.md#share-target-signing)).
 - [ ] An App Store Connect app record for `dev.trinityproject.trinity`.
 - [ ] An App Store Connect API key with the Admin role, because cloud signing with an API key
       has no narrower option: this is reported in Apple's developer forums

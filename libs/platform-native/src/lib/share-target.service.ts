@@ -100,7 +100,7 @@ async function fileOf(
 
 /**
  * Text and files another app shares into Trinity through the system share sheet. Backed by
- * the local `ShareTarget` plugin in the Android host; no other host shares into Trinity yet.
+ * the local `ShareTarget` plugin in the Android and iOS hosts; no other host has one.
  * The host holds a share until it is asked for, so one that started the app is not lost.
  */
 @Injectable({ providedIn: 'root' })
