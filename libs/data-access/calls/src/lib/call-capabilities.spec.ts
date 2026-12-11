@@ -40,6 +40,7 @@ describe('callCapabilities', () => {
       'm.rtc.notification',
       'org.matrix.msc4310.rtc.decline',
       'org.matrix.msc4143.rtc.member',
+      'm.rtc.member',
     ]) {
       expect(caps).toContain(`org.matrix.msc2762.send.event:${type}`);
       expect(caps).toContain(`org.matrix.msc2762.receive.event:${type}`);
@@ -52,6 +53,7 @@ describe('callCapabilities', () => {
       'm.room.create',
       'm.room.encryption',
       'm.room.name',
+      'io.element.functional_members',
       'org.matrix.msc3401.call',
       member,
     ]) {
@@ -59,13 +61,14 @@ describe('callCapabilities', () => {
     }
   });
 
-  it('exchanges encryption keys to-device', () => {
-    expect(caps).toContain(
-      'org.matrix.msc3819.send.to_device:io.element.call.encryption_keys',
-    );
-    expect(caps).toContain(
-      'org.matrix.msc3819.receive.to_device:io.element.call.encryption_keys',
-    );
+  it('exchanges encryption keys to-device under the legacy and the stable type', () => {
+    for (const type of [
+      'io.element.call.encryption_keys',
+      'm.rtc.encryption_key',
+    ]) {
+      expect(caps).toContain(`org.matrix.msc3819.send.to_device:${type}`);
+      expect(caps).toContain(`org.matrix.msc3819.receive.to_device:${type}`);
+    }
   });
 
   it('grants the MatrixRTC capabilities', () => {

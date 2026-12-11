@@ -1,5 +1,7 @@
 const CALL_MEMBER = 'org.matrix.msc3401.call.member';
 const ENCRYPTION_KEYS = 'io.element.call.encryption_keys';
+/** To-device only: Element Call sends keys under it to members who joined with `m.rtc.member`. */
+const RTC_ENCRYPTION_KEY = 'm.rtc.encryption_key';
 
 /** Room events Element Call both sends and receives. */
 const ROOM_EVENTS = [
@@ -12,6 +14,7 @@ const ROOM_EVENTS = [
   'm.rtc.notification',
   'org.matrix.msc4310.rtc.decline',
   'org.matrix.msc4143.rtc.member',
+  'm.rtc.member',
 ];
 
 const RECEIVED_STATE = [
@@ -19,6 +22,7 @@ const RECEIVED_STATE = [
   'm.room.create',
   'm.room.encryption',
   'm.room.name',
+  'io.element.functional_members',
   'org.matrix.msc3401.call',
   CALL_MEMBER,
 ];
@@ -52,8 +56,10 @@ export function callCapabilities(
     ...RECEIVED_STATE.map(
       (type) => `org.matrix.msc2762.receive.state_event:${type}`,
     ),
-    `org.matrix.msc3819.send.to_device:${ENCRYPTION_KEYS}`,
-    `org.matrix.msc3819.receive.to_device:${ENCRYPTION_KEYS}`,
+    ...[ENCRYPTION_KEYS, RTC_ENCRYPTION_KEY].flatMap((type) => [
+      `org.matrix.msc3819.send.to_device:${type}`,
+      `org.matrix.msc3819.receive.to_device:${type}`,
+    ]),
     'org.matrix.msc4157.send.delayed_event',
     'org.matrix.msc4157.update_delayed_event',
     'org.matrix.msc4407.send.sticky_event',
