@@ -35,6 +35,12 @@ Use Web Host adapters for browser implementations and expected unavailable opera
 
 Run focused unit and browser journeys for product behavior, then add build, typecheck, lint, stylelint, and architecture checks as the change requires. Read [component and browser tests](../../testing/component-and-browser-tests/) for evidence selection.
 
+## Receiving shares {#share-target}
+
+`manifest.webmanifest` declares a `share_target` with `GET` and the `title`, `text` and `url` parameters, so an installed PWA is listed in the system share sheet for text and links. [Only Chromium-based browsers implement it](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Manifest/Reference/share_target#browser_compatibility); Safari and Firefox ignore the member. Files would need `POST` and a service worker handler and are not declared.
+
+The browser opens `/share?title=…&text=…&url=…`. `captureWebShare` (`libs/platform-native`) runs in `main.ts` before the router: it joins the parts into one text without repeating a link or title the text already holds, drops control characters, bounds it to 10 000 characters, keeps it in session storage and replaces the address with `/`. Session storage carries it through the sign-in redirect, an SSO round trip and a reload. `ShareTargetService.received` hands it over once to the same `ShareIntoRoomService` flow the [Android share](../android/#share-target) uses, when the rooms page is shown and App lock is open. The parameters are read on `/share` only, and anyone can link to that address: the text reaches a draft only after the person picks a conversation, and is never sent for them. The service worker answers `/share` with `index.html` because Angular matches navigation URLs without the query string, so a shared link's dots do not matter. `web-share-target.spec.mts` covers the launch address; the system share sheet itself is untested.
+
 ## Self-host a release {#self-host-release}
 
 Every Trinity release ships the web app in two forms. Both contain the same files.

@@ -98,10 +98,67 @@ async function fileOf(
   });
 }
 
+/** The manifest's `share_target.action`: an installed PWA is opened here with what was shared. */
+const WEB_SHARE_PATH = '/share';
+const WEB_SHARE_KEY = 'trinity.share-target.text';
+const WEB_SHARE_MAX_CHARS = 10_000;
+
+/** One draft from a web share's `title`, `text` and `url`, without repeating a part. */
+export function webShareText(params: URLSearchParams): string {
+  const parts: string[] = [];
+  for (const name of ['text', 'url', 'title']) {
+    const part = (params.get(name) ?? '')
+      // Whoever builds the link chooses these: keep text, tabs and line breaks only.
+      .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '')
+      .trim();
+    // Android Chrome puts the link in `text`, and some apps repeat the title there.
+    if (!part || parts.some((kept) => kept.includes(part))) continue;
+    if (name === 'title') parts.unshift(part);
+    else parts.push(part);
+  }
+  return parts.join('\n').slice(0, WEB_SHARE_MAX_CHARS);
+}
+
 /**
- * Text and files another app shares into Trinity through the system share sheet. Backed by
- * the local `ShareTarget` plugin in the Android host; no other host shares into Trinity yet.
- * The host holds a share until it is asked for, so one that started the app is not lost.
+ * Call before the router starts. Keeps what an installed PWA was opened with for
+ * `ShareTargetService` and takes it out of the address, so a reload does not share again.
+ * Session storage holds it through the sign-in redirect, which drops query parameters and
+ * may leave the page.
+ */
+export function captureWebShare(): void {
+  if (location.pathname !== WEB_SHARE_PATH) return;
+  const text = webShareText(new URLSearchParams(location.search));
+  try {
+    if (text) sessionStorage.setItem(WEB_SHARE_KEY, text);
+  } catch {
+    // Storage is blocked or full: the share is dropped and the app opens as usual.
+  }
+  history.replaceState(null, '', '/');
+}
+
+/** The captured web share, handed over once. */
+function takeWebShare(): InboundShare | null {
+  let text: string | null = null;
+  try {
+    text = sessionStorage.getItem(WEB_SHARE_KEY);
+    sessionStorage.removeItem(WEB_SHARE_KEY);
+  } catch {
+    // No storage, no share.
+  }
+  if (!text) return null;
+  return {
+    text,
+    fileCount: 0,
+    load: async () => ({ files: [], oversized: 0, unreadable: 0 }),
+    discard: () => undefined,
+  };
+}
+
+/**
+ * Text and files another app shares into Trinity through the system share sheet. The Android
+ * host's local `ShareTarget` plugin holds a share until it is asked for, so one that started the
+ * app is not lost. An installed PWA receives text and links through the manifest's
+ * `share_target`, captured at launch by `captureWebShare`. No other host shares into Trinity yet.
  */
 @Injectable({ providedIn: 'root' })
 export class ShareTargetService {
@@ -110,6 +167,8 @@ export class ShareTargetService {
 
   /** The share waiting in the host, then each one that arrives while subscribed. */
   readonly received = new Observable<InboundShare>((subscriber) => {
+    const fromWeb = takeWebShare();
+    if (fromWeb) subscriber.next(fromWeb);
     if (!this.available) return undefined;
     let handle: PluginListenerHandle | undefined;
     let cancelled = false;

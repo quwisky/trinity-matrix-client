@@ -9,7 +9,12 @@ import {
   vi,
   type Mock,
 } from 'vitest';
-import { ShareTargetService, type InboundShare } from './share-target.service';
+import {
+  ShareTargetService,
+  captureWebShare,
+  webShareText,
+  type InboundShare,
+} from './share-target.service';
 
 const plugin = vi.hoisted(() => ({
   pending: vi.fn(),
@@ -144,5 +149,59 @@ describe('ShareTargetService', () => {
 
     await expect(seen[0].load(1000)).rejects.toThrow('gone');
     expect(plugin.discard).toHaveBeenCalledWith({ id: 'a' });
+  });
+});
+
+describe('a share into the installed web app', () => {
+  beforeEach(() => {
+    (Capacitor.isNativePlatform as unknown as Mock).mockReturnValue(false);
+    sessionStorage.clear();
+  });
+  afterEach(() => history.replaceState(null, '', '/'));
+
+  const text = (query: string) => webShareText(new URLSearchParams(query));
+
+  it('joins the title, the text and the link', () => {
+    expect(
+      text('title=News&text=Read+this&url=https%3A%2F%2Fexample.org'),
+    ).toBe('News\nRead this\nhttps://example.org');
+  });
+
+  it('keeps one copy of a link or title the text already holds', () => {
+    expect(
+      text(
+        'title=News&text=News+https%3A%2F%2Fexample.org&url=https%3A%2F%2Fexample.org',
+      ),
+    ).toBe('News https://example.org');
+  });
+
+  it('drops control characters and bounds the length', () => {
+    expect(text('text=a%00%1Bb%0Ac')).toBe('ab\nc');
+    expect(text(`text=${'x'.repeat(20_000)}`)).toHaveLength(10_000);
+  });
+
+  it('hands the launch share over once and takes it out of the address', () => {
+    history.replaceState(null, '', '/share?text=https%3A%2F%2Fexample.org');
+    captureWebShare();
+    expect(location.pathname + location.search).toBe('/');
+
+    // A reload, or the return from a sign-in page: the address is clean, the share still waits.
+    captureWebShare();
+    const seen: string[] = [];
+    const shares = service();
+    shares.received.subscribe((share) => seen.push(share.text));
+    shares.received.subscribe((share) => seen.push(share.text));
+
+    expect(seen).toEqual(['https://example.org']);
+  });
+
+  it('reads share parameters on the share address only', () => {
+    history.replaceState(null, '', '/rooms?text=hello');
+    captureWebShare();
+    const seen: InboundShare[] = [];
+    service().received.subscribe((share) => seen.push(share));
+
+    expect(location.search).toBe('?text=hello');
+    expect(seen).toEqual([]);
   });
 });
