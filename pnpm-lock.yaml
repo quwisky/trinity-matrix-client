@@ -426,7 +426,7 @@ importers:
         version: 8.1.1(supports-color@8.1.1)(typescript@6.0.3)
       '@nx/angular':
         specifier: 24.1.1
-        version: 24.1.1(@angular-devkit/core@22.3.1(chokidar@6.0.0))(@angular-devkit/schematics@22.3.1(chokidar@6.0.0))(@angular/build@22.3.0(518374db099295a5d2ec0684e8215186))(@babel/traverse@7.29.18(supports-color@8.1.1))(@nx/playwright@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@playwright/test@1.65.2)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(@schematics/angular@22.3.0(chokidar@6.0.0))(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(ng-packagr@22.3.0(@angular/compiler-cli@22.3.2(@angular/compiler@22.3.2)(typescript@6.0.3))(@volar/typescript@2.4.33(typescript@6.0.3))(oxc-resolver@11.25.0)(supports-color@8.1.1)(tailwindcss@4.3.5)(tslib@2.9.1)(typescript@6.0.3))(nx@24.1.1(typescript@6.0.3))(rxjs@7.8.2)(supports-color@8.1.1)(typescript@6.0.3)
+        version: 24.1.1(@angular-devkit/core@22.3.1(chokidar@6.0.0))(@angular-devkit/schematics@22.3.1(chokidar@6.0.0))(@angular/build@22.3.0(518374db099295a5d2ec0684e8215186))(@babel/traverse@7.29.18(supports-color@8.1.1))(@nx/playwright@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@playwright/test@1.66.0)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(@schematics/angular@22.3.0(chokidar@6.0.0))(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(ng-packagr@22.3.0(@angular/compiler-cli@22.3.2(@angular/compiler@22.3.2)(typescript@6.0.3))(@volar/typescript@2.4.33(typescript@6.0.3))(oxc-resolver@11.25.0)(supports-color@8.1.1)(tailwindcss@4.3.5)(tslib@2.9.1)(typescript@6.0.3))(nx@24.1.1(typescript@6.0.3))(rxjs@7.8.2)(supports-color@8.1.1)(typescript@6.0.3)
       '@nx/eslint':
         specifier: 24.1.1
         version: 24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)
@@ -438,16 +438,16 @@ importers:
         version: 24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3)
       '@nx/playwright':
         specifier: 24.1.1
-        version: 24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@playwright/test@1.65.2)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3)
+        version: 24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@playwright/test@1.66.0)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3)
       '@nx/storybook':
         specifier: 24.1.1
-        version: 24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@nx/web@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@nx/eslint@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1))(@nx/playwright@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@playwright/test@1.65.2)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(debug@4.4.3(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(storybook@10.6.10(prettier@3.10.2)(react@19.3.1))(supports-color@8.1.1)(typescript@6.0.3)
+        version: 24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@nx/web@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@nx/eslint@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1))(@nx/playwright@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@playwright/test@1.66.0)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(debug@4.4.3(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(storybook@10.6.10(prettier@3.10.2)(react@19.3.1))(supports-color@8.1.1)(typescript@6.0.3)
       '@nx/web':
         specifier: 24.1.1
-        version: 24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@nx/eslint@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1))(@nx/playwright@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@playwright/test@1.65.2)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(debug@4.4.3(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3)
+        version: 24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@nx/eslint@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1))(@nx/playwright@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@playwright/test@1.66.0)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(debug@4.4.3(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3)
       '@playwright/test':
         specifier: ^1.62.1
-        version: 1.65.2
+        version: 1.66.0
       '@resvg/resvg-js':
         specifier: 2.6.2
         version: 2.6.2
@@ -456,7 +456,7 @@ importers:
         version: 22.3.0(chokidar@6.0.0)
       '@spartan-ng/cli':
         specifier: 1.11.3
-        version: 1.11.3(@angular-devkit/core@22.3.1(chokidar@6.0.0))(@angular-devkit/schematics@22.3.1(chokidar@6.0.0))(@angular/build@22.3.0(518374db099295a5d2ec0684e8215186))(@angular/compiler@22.3.2)(@babel/traverse@7.29.18(supports-color@8.1.1))(@nx/playwright@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@playwright/test@1.65.2)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(ng-packagr@22.3.0(@angular/compiler-cli@22.3.2(@angular/compiler@22.3.2)(typescript@6.0.3))(@volar/typescript@2.4.33(typescript@6.0.3))(oxc-resolver@11.25.0)(supports-color@8.1.1)(tailwindcss@4.3.5)(tslib@2.9.1)(typescript@6.0.3))(rxjs@7.8.2)(supports-color@8.1.1)(tslib@2.9.1)
+        version: 1.11.3(@angular-devkit/core@22.3.1(chokidar@6.0.0))(@angular-devkit/schematics@22.3.1(chokidar@6.0.0))(@angular/build@22.3.0(518374db099295a5d2ec0684e8215186))(@angular/compiler@22.3.2)(@babel/traverse@7.29.18(supports-color@8.1.1))(@nx/playwright@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@playwright/test@1.66.0)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(ng-packagr@22.3.0(@angular/compiler-cli@22.3.2(@angular/compiler@22.3.2)(typescript@6.0.3))(@volar/typescript@2.4.33(typescript@6.0.3))(oxc-resolver@11.25.0)(supports-color@8.1.1)(tailwindcss@4.3.5)(tslib@2.9.1)(typescript@6.0.3))(rxjs@7.8.2)(supports-color@8.1.1)(tslib@2.9.1)
       '@storybook/addon-a11y':
         specifier: 10.6.10
         version: 10.6.10(storybook@10.6.10(prettier@3.10.2)(react@19.3.1))
@@ -549,7 +549,7 @@ importers:
         version: 1.0.10
       playwright:
         specifier: ^1.62.1
-        version: 1.65.2
+        version: 1.66.0
       postcss:
         specifier: ^8.5.25
         version: 8.5.34
@@ -4234,8 +4234,8 @@ packages:
     resolution: {integrity: sha512-SEeaJLb3qBNF/OaXnaR1NmmBbFYk1zC0ZH/52fATcRPLFg/p791YrcyFFy44Bo9sLaGuSuLp5Q6axbb/O+v/RA==}
     engines: {node: ^14.18.0 || >=16.0.0}
 
-  '@playwright/test@1.65.2':
-    resolution: {integrity: sha512-YCNiTHPXCL7V3SOXfjAW27WcmwhqtInvsSbz8by1nRKZ7n6/GGgZfXtEx2ALLs+yUpiMptPFCT9V4HskTVw8Tg==}
+  '@playwright/test@1.66.0':
+    resolution: {integrity: sha512-P+EWb/ZNUIcVi5ohPAEZaNk1udV7Q+aW+AuQ4P2QKKOrU90AGjBL4TV0zZKNTON7KkEX6i7OQJisgwIqfozbAw==}
     engines: {node: '>=20'}
     hasBin: true
 
@@ -8410,8 +8410,8 @@ packages:
   node-mock-http@1.0.5:
     resolution: {integrity: sha512-KQyt/wLjG3TAc7DOUhpqWzgd4ERxR80JOlTK5VE5R1S12IaPVN5qkj4klBce9HPG1Njuup4Sb5bljaT34lIyjw==}
 
-  node-releases@2.0.68:
-    resolution: {integrity: sha512-lZJDB8ekFEoJtlzAyNZnUXcMYT+bXeLvC4IwVJf4J1rCUfDlMPphEVPzj9b7ysEJqIglwP5qS92CXFqDCg5VxA==}
+  node-releases@2.0.69:
+    resolution: {integrity: sha512-d5F42lBs2joQkGNrIMVwWvM9wfSqvU/a3Lg+1GJMbNhflgOE6riYjwjkfCyNzNpvblWPeLIUn5Z78Rx6mAGXBg==}
     engines: {node: '>=18'}
 
   non-error@0.1.0:
@@ -8729,13 +8729,13 @@ packages:
   pkg-types@2.4.0:
     resolution: {integrity: sha512-07Fys7iVx0X6TcviMOgogM1Lk33ZyqOezMnU79S+kffWqwolG/5W9V8EgQSeYCIfFTYVgssRbnH630Oa2+soBA==}
 
-  playwright-core@1.65.2:
-    resolution: {integrity: sha512-aHu9F46Mx5ha9iiB+VLZMUUtex3PBw4am9MHptc0IXaJhz++6YXsH96eEyThwCwMkIUiB8TdZcwXqnb3xKDzmA==}
+  playwright-core@1.66.0:
+    resolution: {integrity: sha512-VjAtmvoI0E5oNYeas7l4sVNybr2Q0fW67YLQGdXQgYvG4YV2DivtSDRaKnVuJuRYhqE6lBs/Mbq7B0FELupSjA==}
     engines: {node: '>=20'}
     hasBin: true
 
-  playwright@1.65.2:
-    resolution: {integrity: sha512-Bfg9lfUnqknFzjWrvz2GMckl656TWYwDHiR+T8MQK1V+Sp1D+ODuxpcsnMQ31BYH+LBiKs6kXRMInesqO8F41w==}
+  playwright@1.66.0:
+    resolution: {integrity: sha512-GG19jftmeefQi14e+ovv4xQP+ZSZubqV7ZMcszvP27vE9Ke2SX/RlwmToHvq+IWCTZnidHuEWgdG3j8tqgwTfg==}
     engines: {node: '>=20'}
     hasBin: true
 
@@ -13799,7 +13799,7 @@ snapshots:
       '@nodelib/fs.scandir': 2.1.5
       fastq: 1.20.3
 
-  '@nx/angular@24.1.1(@angular-devkit/core@22.3.1(chokidar@6.0.0))(@angular-devkit/schematics@22.3.1(chokidar@6.0.0))(@angular/build@22.3.0(518374db099295a5d2ec0684e8215186))(@babel/traverse@7.29.18(supports-color@8.1.1))(@nx/playwright@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@playwright/test@1.65.2)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(@schematics/angular@21.2.14)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(ng-packagr@22.3.0(@angular/compiler-cli@22.3.2(@angular/compiler@22.3.2)(typescript@6.0.3))(@volar/typescript@2.4.33(typescript@6.0.3))(oxc-resolver@11.25.0)(supports-color@8.1.1)(tailwindcss@4.3.5)(tslib@2.9.1)(typescript@6.0.3))(nx@24.1.1(typescript@6.0.3))(rxjs@7.8.2)(supports-color@8.1.1)(typescript@6.0.3)':
+  '@nx/angular@24.1.1(@angular-devkit/core@22.3.1(chokidar@6.0.0))(@angular-devkit/schematics@22.3.1(chokidar@6.0.0))(@angular/build@22.3.0(518374db099295a5d2ec0684e8215186))(@babel/traverse@7.29.18(supports-color@8.1.1))(@nx/playwright@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@playwright/test@1.66.0)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(@schematics/angular@21.2.14)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(ng-packagr@22.3.0(@angular/compiler-cli@22.3.2(@angular/compiler@22.3.2)(typescript@6.0.3))(@volar/typescript@2.4.33(typescript@6.0.3))(oxc-resolver@11.25.0)(supports-color@8.1.1)(tailwindcss@4.3.5)(tslib@2.9.1)(typescript@6.0.3))(nx@24.1.1(typescript@6.0.3))(rxjs@7.8.2)(supports-color@8.1.1)(typescript@6.0.3)':
     dependencies:
       '@angular-devkit/core': 22.3.1(chokidar@6.0.0)
       '@angular-devkit/schematics': 22.3.1(chokidar@6.0.0)
@@ -13818,7 +13818,7 @@ snapshots:
       tslib: 2.9.1
     optionalDependencies:
       '@angular/build': 22.3.0(518374db099295a5d2ec0684e8215186)
-      '@nx/playwright': 24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@playwright/test@1.65.2)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3)
+      '@nx/playwright': 24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@playwright/test@1.66.0)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3)
       ng-packagr: 22.3.0(@angular/compiler-cli@22.3.2(@angular/compiler@22.3.2)(typescript@6.0.3))(@volar/typescript@2.4.33(typescript@6.0.3))(oxc-resolver@11.25.0)(supports-color@8.1.1)(tailwindcss@4.3.5)(tslib@2.9.1)(typescript@6.0.3)
     transitivePeerDependencies:
       - '@babel/traverse'
@@ -13834,7 +13834,7 @@ snapshots:
       - typescript
       - verdaccio
 
-  '@nx/angular@24.1.1(@angular-devkit/core@22.3.1(chokidar@6.0.0))(@angular-devkit/schematics@22.3.1(chokidar@6.0.0))(@angular/build@22.3.0(518374db099295a5d2ec0684e8215186))(@babel/traverse@7.29.18(supports-color@8.1.1))(@nx/playwright@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@playwright/test@1.65.2)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(@schematics/angular@22.3.0(chokidar@6.0.0))(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(ng-packagr@22.3.0(@angular/compiler-cli@22.3.2(@angular/compiler@22.3.2)(typescript@6.0.3))(@volar/typescript@2.4.33(typescript@6.0.3))(oxc-resolver@11.25.0)(supports-color@8.1.1)(tailwindcss@4.3.5)(tslib@2.9.1)(typescript@6.0.3))(nx@24.1.1(typescript@6.0.3))(rxjs@7.8.2)(supports-color@8.1.1)(typescript@6.0.3)':
+  '@nx/angular@24.1.1(@angular-devkit/core@22.3.1(chokidar@6.0.0))(@angular-devkit/schematics@22.3.1(chokidar@6.0.0))(@angular/build@22.3.0(518374db099295a5d2ec0684e8215186))(@babel/traverse@7.29.18(supports-color@8.1.1))(@nx/playwright@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@playwright/test@1.66.0)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(@schematics/angular@22.3.0(chokidar@6.0.0))(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(ng-packagr@22.3.0(@angular/compiler-cli@22.3.2(@angular/compiler@22.3.2)(typescript@6.0.3))(@volar/typescript@2.4.33(typescript@6.0.3))(oxc-resolver@11.25.0)(supports-color@8.1.1)(tailwindcss@4.3.5)(tslib@2.9.1)(typescript@6.0.3))(nx@24.1.1(typescript@6.0.3))(rxjs@7.8.2)(supports-color@8.1.1)(typescript@6.0.3)':
     dependencies:
       '@angular-devkit/core': 22.3.1(chokidar@6.0.0)
       '@angular-devkit/schematics': 22.3.1(chokidar@6.0.0)
@@ -13853,7 +13853,7 @@ snapshots:
       tslib: 2.9.1
     optionalDependencies:
       '@angular/build': 22.3.0(518374db099295a5d2ec0684e8215186)
-      '@nx/playwright': 24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@playwright/test@1.65.2)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3)
+      '@nx/playwright': 24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@playwright/test@1.66.0)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3)
       ng-packagr: 22.3.0(@angular/compiler-cli@22.3.2(@angular/compiler@22.3.2)(typescript@6.0.3))(@volar/typescript@2.4.33(typescript@6.0.3))(oxc-resolver@11.25.0)(supports-color@8.1.1)(tailwindcss@4.3.5)(tslib@2.9.1)(typescript@6.0.3)
     transitivePeerDependencies:
       - '@babel/traverse'
@@ -13995,7 +13995,7 @@ snapshots:
   '@nx/nx-win32-x64-msvc@24.1.1':
     optional: true
 
-  '@nx/playwright@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@playwright/test@1.65.2)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3)':
+  '@nx/playwright@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@playwright/test@1.66.0)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3)':
     dependencies:
       '@nx/devkit': 24.1.1(nx@24.1.1(typescript@6.0.3))
       '@nx/eslint': 24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)
@@ -14005,7 +14005,7 @@ snapshots:
       semver: 7.8.6
       tslib: 2.9.1
     optionalDependencies:
-      '@playwright/test': 1.65.2
+      '@playwright/test': 1.66.0
     transitivePeerDependencies:
       - '@babel/traverse'
       - '@nx/jest'
@@ -14019,7 +14019,7 @@ snapshots:
       - typescript
       - verdaccio
 
-  '@nx/storybook@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@nx/web@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@nx/eslint@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1))(@nx/playwright@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@playwright/test@1.65.2)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(debug@4.4.3(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(storybook@10.6.10(prettier@3.10.2)(react@19.3.1))(supports-color@8.1.1)(typescript@6.0.3)':
+  '@nx/storybook@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@nx/web@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@nx/eslint@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1))(@nx/playwright@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@playwright/test@1.66.0)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(debug@4.4.3(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(storybook@10.6.10(prettier@3.10.2)(react@19.3.1))(supports-color@8.1.1)(typescript@6.0.3)':
     dependencies:
       '@nx/devkit': 24.1.1(nx@24.1.1(typescript@6.0.3))
       '@nx/eslint': 24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)
@@ -14029,7 +14029,7 @@ snapshots:
       storybook: 10.6.10(prettier@3.10.2)(react@19.3.1)
       tslib: 2.9.1
     optionalDependencies:
-      '@nx/web': 24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@nx/eslint@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1))(@nx/playwright@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@playwright/test@1.65.2)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(debug@4.4.3(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3)
+      '@nx/web': 24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@nx/eslint@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1))(@nx/playwright@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@playwright/test@1.66.0)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(debug@4.4.3(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3)
       typescript: 6.0.3
     transitivePeerDependencies:
       - '@babel/traverse'
@@ -14043,7 +14043,7 @@ snapshots:
       - supports-color
       - verdaccio
 
-  '@nx/web@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@nx/eslint@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1))(@nx/playwright@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@playwright/test@1.65.2)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(debug@4.4.3(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3)':
+  '@nx/web@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@nx/eslint@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1))(@nx/playwright@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@playwright/test@1.66.0)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(debug@4.4.3(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3)':
     dependencies:
       '@nx/devkit': 24.1.1(nx@24.1.1(typescript@6.0.3))
       '@nx/js': 24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3)
@@ -14053,7 +14053,7 @@ snapshots:
       tslib: 2.9.1
     optionalDependencies:
       '@nx/eslint': 24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)
-      '@nx/playwright': 24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@playwright/test@1.65.2)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3)
+      '@nx/playwright': 24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@playwright/test@1.66.0)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3)
     transitivePeerDependencies:
       - '@babel/traverse'
       - '@swc-node/register'
@@ -14565,9 +14565,9 @@ snapshots:
 
   '@pkgr/core@0.3.6': {}
 
-  '@playwright/test@1.65.2':
+  '@playwright/test@1.66.0':
     dependencies:
-      playwright: 1.65.2
+      playwright: 1.66.0
 
   '@promptbook/utils@0.69.5':
     dependencies:
@@ -14979,10 +14979,10 @@ snapshots:
       tslib: 2.9.1
       tw-animate-css: 1.4.0
 
-  '@spartan-ng/cli@1.11.3(@angular-devkit/core@22.3.1(chokidar@6.0.0))(@angular-devkit/schematics@22.3.1(chokidar@6.0.0))(@angular/build@22.3.0(518374db099295a5d2ec0684e8215186))(@angular/compiler@22.3.2)(@babel/traverse@7.29.18(supports-color@8.1.1))(@nx/playwright@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@playwright/test@1.65.2)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(ng-packagr@22.3.0(@angular/compiler-cli@22.3.2(@angular/compiler@22.3.2)(typescript@6.0.3))(@volar/typescript@2.4.33(typescript@6.0.3))(oxc-resolver@11.25.0)(supports-color@8.1.1)(tailwindcss@4.3.5)(tslib@2.9.1)(typescript@6.0.3))(rxjs@7.8.2)(supports-color@8.1.1)(tslib@2.9.1)':
+  '@spartan-ng/cli@1.11.3(@angular-devkit/core@22.3.1(chokidar@6.0.0))(@angular-devkit/schematics@22.3.1(chokidar@6.0.0))(@angular/build@22.3.0(518374db099295a5d2ec0684e8215186))(@angular/compiler@22.3.2)(@babel/traverse@7.29.18(supports-color@8.1.1))(@nx/playwright@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@playwright/test@1.66.0)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(ng-packagr@22.3.0(@angular/compiler-cli@22.3.2(@angular/compiler@22.3.2)(typescript@6.0.3))(@volar/typescript@2.4.33(typescript@6.0.3))(oxc-resolver@11.25.0)(supports-color@8.1.1)(tailwindcss@4.3.5)(tslib@2.9.1)(typescript@6.0.3))(rxjs@7.8.2)(supports-color@8.1.1)(tslib@2.9.1)':
     dependencies:
       '@angular/core': 22.3.2(@angular/compiler@22.3.2)(rxjs@7.8.2)
-      '@nx/angular': 24.1.1(@angular-devkit/core@22.3.1(chokidar@6.0.0))(@angular-devkit/schematics@22.3.1(chokidar@6.0.0))(@angular/build@22.3.0(518374db099295a5d2ec0684e8215186))(@babel/traverse@7.29.18(supports-color@8.1.1))(@nx/playwright@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@playwright/test@1.65.2)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(@schematics/angular@21.2.14)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(ng-packagr@22.3.0(@angular/compiler-cli@22.3.2(@angular/compiler@22.3.2)(typescript@6.0.3))(@volar/typescript@2.4.33(typescript@6.0.3))(oxc-resolver@11.25.0)(supports-color@8.1.1)(tailwindcss@4.3.5)(tslib@2.9.1)(typescript@6.0.3))(nx@24.1.1(typescript@6.0.3))(rxjs@7.8.2)(supports-color@8.1.1)(typescript@6.0.3)
+      '@nx/angular': 24.1.1(@angular-devkit/core@22.3.1(chokidar@6.0.0))(@angular-devkit/schematics@22.3.1(chokidar@6.0.0))(@angular/build@22.3.0(518374db099295a5d2ec0684e8215186))(@babel/traverse@7.29.18(supports-color@8.1.1))(@nx/playwright@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@playwright/test@1.66.0)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(@schematics/angular@21.2.14)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@8.1.1))(ng-packagr@22.3.0(@angular/compiler-cli@22.3.2(@angular/compiler@22.3.2)(typescript@6.0.3))(@volar/typescript@2.4.33(typescript@6.0.3))(oxc-resolver@11.25.0)(supports-color@8.1.1)(tailwindcss@4.3.5)(tslib@2.9.1)(typescript@6.0.3))(nx@24.1.1(typescript@6.0.3))(rxjs@7.8.2)(supports-color@8.1.1)(typescript@6.0.3)
       '@nx/devkit': 24.1.1(nx@24.1.1(typescript@6.0.3))
       '@nx/js': 24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3)
       '@nx/workspace': 24.1.1(typescript@6.0.3)
@@ -16448,7 +16448,7 @@ snapshots:
       baseline-browser-mapping: 2.11.43
       caniuse-lite: 1.0.30001832
       electron-to-chromium: 1.5.505
-      node-releases: 2.0.68
+      node-releases: 2.0.69
       update-browserslist-db: 1.4.0(browserslist@4.29.6)
 
   bs58@6.0.0:
@@ -19262,7 +19262,7 @@ snapshots:
 
   node-mock-http@1.0.5: {}
 
-  node-releases@2.0.68: {}
+  node-releases@2.0.69: {}
 
   non-error@0.1.0: {}
 
@@ -19840,11 +19840,11 @@ snapshots:
       exsolve: 1.2.0
       pathe: 2.0.3
 
-  playwright-core@1.65.2: {}
+  playwright-core@1.66.0: {}
 
-  playwright@1.65.2:
+  playwright@1.66.0:
     dependencies:
-      playwright-core: 1.65.2
+      playwright-core: 1.66.0
 
   plist@3.1.1:
     dependencies:
