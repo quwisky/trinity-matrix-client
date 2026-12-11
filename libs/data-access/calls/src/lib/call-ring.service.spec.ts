@@ -361,6 +361,35 @@ describe('CallRingService', () => {
       expect(vi.getTimerCount()).toBe(0);
     });
 
+    it('does not ring for a waiting ring the user declined on another device', () => {
+      const c = clients['@me:hs'];
+      c.members.length = 0;
+      live(c, ringEv());
+      live(c, {
+        type: DECLINE,
+        id: '$d',
+        sender: '@me:hs',
+        room: '!dm:hs',
+        content: { 'm.relates_to': { event_id: '$ring' } },
+      });
+      update(c, stickyEv('@bob:hs', 'B'));
+      expect(service.incomingRing()).toBeNull();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('does not bring back a waiting ring after a later ring was shown and dismissed', () => {
+      const c = clients['@me:hs'];
+      c.members.length = 0;
+      live(c, ringEv());
+      c.sticky.push(stickyEv('@bob:hs', 'B'));
+      live(c, ringEv({ id: '$ring2' }));
+      expect(service.incomingRing()?.id).toBe('$ring2');
+
+      service.dismiss();
+      update(c, stickyEv('@bob:hs', 'B'));
+      expect(service.incomingRing()).toBeNull();
+    });
+
     it('does not ring when the user is already in the call', () => {
       const c = clients['@me:hs'];
       c.sticky.push(stickyEv('@me:hs', 'OTHER'));

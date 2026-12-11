@@ -220,7 +220,10 @@ export class CallRingService implements OnDestroy {
         event.getContent()['m.relates_to'] as { event_id?: unknown } | undefined
       )?.event_id;
       const ring = this.ring();
-      if (sender === userId && ring && ring.id === target) this.clear();
+      if (sender !== userId) return;
+      // A declined ring must not show once its caller's membership arrives.
+      this.bindings.get(userId)?.stopWaiting?.();
+      if (ring && ring.id === target) this.clear();
       return;
     }
     if (!RING_EVENT_TYPES.includes(type) || sender === userId) return;
@@ -250,6 +253,8 @@ export class CallRingService implements OnDestroy {
       return;
     }
     this.clear();
+    // An older ring still waiting for its caller would replace this one.
+    this.bindings.get(userId)?.stopWaiting?.();
     this.ring.set({
       kind: 'rtc',
       id,
