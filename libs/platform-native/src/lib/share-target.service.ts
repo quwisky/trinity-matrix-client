@@ -108,6 +108,13 @@ export class ShareTargetService {
   readonly available =
     Capacitor.isNativePlatform() && Capacitor.isPluginAvailable(PLUGIN_NAME);
 
+  /**
+   * Shares the host handed over after their subscriber had left, as when App lock comes down
+   * between the question and the answer. The host no longer offers them: the next subscriber
+   * gets them.
+   */
+  private readonly unclaimed: InboundShare[] = [];
+
   /** The share waiting in the host, then each one that arrives while subscribed. */
   readonly received = new Observable<InboundShare>((subscriber) => {
     if (!this.available) return undefined;
@@ -119,10 +126,14 @@ export class ShareTargetService {
         .then((answer) => {
           const share = shareOf(answer);
           if (!share) return;
-          if (cancelled) share.discard();
-          else subscriber.next(share);
+          if (cancelled) {
+            this.unclaimed.push(share);
+            return;
+          }
+          subscriber.next(share);
         })
         .catch(() => undefined);
+    for (const share of this.unclaimed.splice(0)) subscriber.next(share);
     void shareTarget
       .addListener('shareReceived', take)
       .then((value) => {

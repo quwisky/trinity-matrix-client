@@ -86,6 +86,23 @@ describe('ShareTargetService', () => {
     expect(remove).toHaveBeenCalledOnce();
   });
 
+  it('keeps a share the host hands over after the subscriber left, for the next one', async () => {
+    plugin.pending.mockResolvedValueOnce({
+      share: { id: 'a', text: 'shared as the app locked', fileCount: 0 },
+    });
+    const target = service();
+    // App lock came down between the question and the host's answer.
+    target.received.subscribe().unsubscribe();
+    await settle();
+    expect(plugin.discard).not.toHaveBeenCalled();
+
+    const seen: InboundShare[] = [];
+    target.received.subscribe((share) => seen.push(share));
+    await settle();
+
+    expect(seen.map(({ text }) => text)).toEqual(['shared as the app locked']);
+  });
+
   it.each([
     null,
     { share: null },
