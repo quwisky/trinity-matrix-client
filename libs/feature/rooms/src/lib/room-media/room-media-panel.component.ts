@@ -1,6 +1,8 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
+  type ElementRef,
   Injector,
   afterNextRender,
   computed,
@@ -10,6 +12,7 @@ import {
   output,
   signal,
   untracked,
+  viewChildren,
 } from '@angular/core';
 import { TrnButton, TrnTabsImports } from '@trinity/components/controls';
 import { TrnIconComponent } from '@trinity/components/foundations';
@@ -31,17 +34,34 @@ import { MessageContextComponent } from '../message-context/message-context.comp
 import { SidePanelEmptyComponent } from '../side-panel/side-panel-empty.component';
 import { UnencryptedMarkComponent } from '../shared/unencrypted-mark/unencrypted-mark.component';
 import { SidePanelComponent } from '../side-panel/side-panel.component';
+import { TimelineMediaGate } from '../shared/timeline-media-gate';
+import { TimelineScrollActivity } from '../shared/timeline-scroll-activity';
 
 interface MonthGroup {
   readonly label: string;
   readonly items: readonly AttachmentItem[];
 }
 
+/** How far beyond the panel's viewport a tile keeps its thumbnail: half its height above and below. */
+const NEAR_MARGIN = '50% 0px';
+
+/**
+ * What keeps a tile that scrolled away: a video the reader started (loading or in its player),
+ * which would stop, and keyboard focus, which would be lost with the element.
+ */
+const KEPT = 'video, [aria-busy="true"], :focus';
+
 /**
  * The room's images and videos as a grid and its files as a list, newest first, read from
  * the room's history by Conversation Runtime. Each one opens, plays or downloads as it does
  * in the timeline, and can be shown in the chat: {@link selected} carries a message of the
  * room's main timeline, {@link selectedThread} one inside a thread.
+ *
+ * A tile shows its thumbnail only while it is {@link near} the panel's viewport: in an encrypted
+ * room a thumbnail can be the whole original, downloaded, decrypted and pinned in memory. A tile
+ * that scrolls away gives its thumbnail back to the media cache, and one still loading is
+ * cancelled, which the attachment does only under an enabled {@link TimelineMediaGate}. The gate
+ * is never told a scroll speed here, so it holds nothing back.
  *
  * An image opened from the grid steps through the grid's images. That viewer is the panel's,
  * not the tile's: a new attachment re-renders the month it lands in, tiles included.
@@ -60,7 +80,8 @@ interface MonthGroup {
     TrnIconComponent,
     TrnTooltip,
   ],
-  providers: [MediaViewerLauncher],
+  providers: [TimelineScrollActivity, TimelineMediaGate, MediaViewerLauncher],
+  host: { '(focusout)': 'release($event.relatedTarget)' },
   templateUrl: './room-media-panel.component.html',
   styleUrl: './room-media-panel.component.scss',
 })
@@ -69,6 +90,11 @@ export class RoomMediaPanelComponent {
   protected readonly fmt = inject(DateTimeFormatService);
   private readonly runtime = inject(ConversationRuntime);
   private readonly attachments = this.runtime.attachments;
+  private readonly gate = inject(TimelineMediaGate);
+  private readonly cells = viewChildren<ElementRef<HTMLElement>>('cell');
+  private observer: IntersectionObserver | null = null;
+  /** The cells last reported beyond {@link NEAR_MARGIN}: those still near are only {@link KEPT}. */
+  private readonly outside = new Set<Element>();
   private readonly viewer = inject(MediaViewerLauncher);
   private readonly photos: MediaViewerSequence = {
     items: computed(() =>
@@ -80,6 +106,8 @@ export class RoomMediaPanelComponent {
   private readonly injector = inject(Injector);
   private shownFrom: HTMLElement | null = null;
 
+  /** The grid cells within {@link NEAR_MARGIN} of the viewport, and those {@link KEPT}. */
+  protected readonly near = signal<ReadonlySet<Element>>(new Set());
   protected readonly tab = signal<string | undefined>('media');
   protected readonly state = this.attachments.state;
   protected readonly unreadable = this.attachments.unreadable;
@@ -138,11 +166,78 @@ export class RoomMediaPanelComponent {
         this.attachments.open();
       });
     });
+    this.gate.setEnabled(true);
+    effect(() => {
+      const cells = this.cells().map((cell) => cell.nativeElement);
+      untracked(() => this.watch(cells));
+    });
+    inject(DestroyRef).onDestroy(() => this.observer?.disconnect());
     releaseInputTargetOnDestroy();
   }
 
   protected loadMore(): void {
     this.attachments.loadMore();
+  }
+
+  /**
+   * Watch the grid's cells against the panel's scrolling body. Anew for each set of cells: the
+   * body is another element after the frame's skeleton, and a tab's cells are new each time.
+   */
+  private watch(cells: readonly HTMLElement[]): void {
+    this.observer?.disconnect();
+    this.observer = null;
+    this.outside.clear();
+    const root = cells[0]?.closest<HTMLElement>('.side-panel__body--scroll');
+    // Before the fallback: an enabled gate without a root starts no load at all.
+    if (root) this.gate.connect(root);
+    if (typeof IntersectionObserver === 'undefined') {
+      this.near.set(new Set(cells));
+      return;
+    }
+    this.near.update((near) => new Set(cells.filter((cell) => near.has(cell))));
+    if (!root) return;
+    this.observer = new IntersectionObserver(
+      (entries) => this.onIntersection(entries),
+      { root, rootMargin: NEAR_MARGIN },
+    );
+    for (const cell of cells) this.observer.observe(cell);
+  }
+
+  private onIntersection(entries: readonly IntersectionObserverEntry[]): void {
+    const arrived: Element[] = [];
+    for (const { target, isIntersecting } of entries) {
+      if (isIntersecting) {
+        this.outside.delete(target);
+        arrived.push(target);
+      } else {
+        this.outside.add(target);
+      }
+    }
+    this.release(null, arrived);
+  }
+
+  /**
+   * Let go of the tiles outside the margin that nothing keeps any more. Nothing reports the end
+   * of a reason, so every report of the observer asks again, and so does focus leaving an
+   * element: `focusTarget` is where it goes, which `:focus` does not match yet.
+   */
+  protected release(
+    focusTarget: EventTarget | null,
+    arrived: readonly Element[] = [],
+  ): void {
+    const to = focusTarget instanceof Node ? focusTarget : null;
+    const freed = [...this.outside].filter(
+      (cell) =>
+        this.near().has(cell) &&
+        !cell.querySelector(KEPT) &&
+        !cell.contains(to),
+    );
+    if (freed.length === 0 && arrived.length === 0) return;
+    this.near.update((near) => {
+      const next = new Set([...near, ...arrived]);
+      for (const cell of freed) next.delete(cell);
+      return next;
+    });
   }
 
   protected showInChat(item: AttachmentItem, from: HTMLElement): void {
