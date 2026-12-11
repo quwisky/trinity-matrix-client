@@ -48,6 +48,7 @@ interface Binding {
   incoming: Subscription | null;
   /** Stops waiting for the caller of a ring that arrived ahead of the caller's sticky membership. */
   stopWaiting: (() => void) | null;
+  waitingRingId: string | null;
   readonly onTimeline: (
     event: MatrixEvent,
     room: unknown,
@@ -160,6 +161,7 @@ export class CallRingService implements OnDestroy {
       calls: new Map(),
       incoming: null,
       stopWaiting: null,
+      waitingRingId: null,
       onTimeline: guard((event, _room, _toStart, _removed, data) => {
         if (data?.liveEvent !== true) return;
         if (event.getType() === ENCRYPTED_TYPE) {
@@ -222,7 +224,8 @@ export class CallRingService implements OnDestroy {
       const ring = this.ring();
       if (sender !== userId) return;
       // A declined ring must not show once its caller's membership arrives.
-      this.bindings.get(userId)?.stopWaiting?.();
+      const binding = this.bindings.get(userId);
+      if (binding && binding.waitingRingId === target) binding.stopWaiting?.();
       if (ring && ring.id === target) this.clear();
       return;
     }
@@ -299,6 +302,7 @@ export class CallRingService implements OnDestroy {
       clearTimeout(timer);
       room.off(RoomStickyEventsEvent.Update, retry);
       binding.stopWaiting = null;
+      binding.waitingRingId = null;
     };
     const retry = guard(() => {
       stop();
@@ -307,6 +311,7 @@ export class CallRingService implements OnDestroy {
     const timer = setTimeout(stop, lifetimeMs);
     room.on(RoomStickyEventsEvent.Update, retry);
     binding.stopWaiting = stop;
+    binding.waitingRingId = ring.getId() ?? null;
   }
 
   /** Loads the call runtime for an invite and hands it the events it missed while loading. */

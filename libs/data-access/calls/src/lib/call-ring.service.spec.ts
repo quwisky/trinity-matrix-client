@@ -377,6 +377,22 @@ describe('CallRingService', () => {
       expect(vi.getTimerCount()).toBe(0);
     });
 
+    it('keeps a waiting ring when the user declines a different ring', () => {
+      const c = clients['@me:hs'];
+      c.members.length = 0;
+      live(c, ringEv());
+      live(c, {
+        type: DECLINE,
+        id: '$d',
+        sender: '@me:hs',
+        room: '!dm:hs',
+        content: { 'm.relates_to': { event_id: '$other' } },
+      });
+      c.sticky.push(stickyEv('@bob:hs', 'B'));
+      update(c, stickyEv('@bob:hs', 'B'));
+      expect(service.incomingRing()?.id).toBe('$ring');
+    });
+
     it('does not bring back a waiting ring after a later ring was shown and dismissed', () => {
       const c = clients['@me:hs'];
       c.members.length = 0;
