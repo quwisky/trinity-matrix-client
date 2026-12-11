@@ -59,8 +59,8 @@ async function simctl(...args: string[]): Promise<string> {
 }
 
 /**
- * Every Appium context switch or lookup opens each WebView DevTools socket on the device.
- * Run this first so no frozen owner leaves those connections hanging.
+ * A switch into a WebView attaches chromedriver to its DevTools socket on the device. Run
+ * this first so no frozen owner leaves that connection hanging.
  */
 async function unfreezeWebviewOwners(): Promise<void> {
   const { sockets, frozen } = parseWebviewDevtoolsUnfreeze(
