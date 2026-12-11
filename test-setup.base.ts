@@ -128,12 +128,12 @@ URL.revokeObjectURL = () => undefined;
 // Subclassing MouseEvent keeps the event's mouse-ness: brn reads clientX/clientY off the
 // same object for overlay positioning.
 //
-// Two things this does NOT solve, both verified against jsdom 30:
-//   - jsdom still implements no pointer *capture*. setPointerCapture, hasPointerCapture
-//     and releasePointerCapture are absent from its DOM, so a spec driving brain's
-//     sonner/drawer/slider swipe paths (all of which call
-//     `target.setPointerCapture(event.pointerId)`) needs those three stubbed too,
-//     whatever this shim carries.
+// Two things this does NOT solve:
+//   - jsdom's pointer *capture* (31.1 and later) knows the mouse pointer, id 1, only:
+//     setPointerCapture and releasePointerCapture throw NotFoundError for any other id. A
+//     spec that drives a second pointer through code calling
+//     `target.setPointerCapture(event.pointerId)` needs them stubbed, whatever this shim
+//     carries.
 //   - `element.click()` fires a NATIVE PointerEvent on jsdom >= 27, so an event from a
 //     click is not an instance of the class stubbed here. Nothing in the tree does
 //     `instanceof PointerEvent` today (checked across brain, CDK and core), so this is
