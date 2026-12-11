@@ -9,7 +9,7 @@ import { Observable } from 'rxjs';
 const PLUGIN_NAME = 'ShareTarget';
 
 interface ShareTargetPlugin {
-  /** The share not yet handed over, or `{ share: null }`. Hands it over once. */
+  /** The oldest share not yet handed over, or `{ share: null }`. Hands each over once. */
   pending(): Promise<{ share: unknown }>;
   /** Copies the share's files of at most `maxBytes` each to where the WebView can read them. */
   copy(options: { id: string; maxBytes: number }): Promise<unknown>;
@@ -115,7 +115,7 @@ export class ShareTargetService {
    */
   private readonly unclaimed: InboundShare[] = [];
 
-  /** The share waiting in the host, then each one that arrives while subscribed. */
+  /** The shares waiting in the host, then each one that arrives while subscribed. */
   readonly received = new Observable<InboundShare>((subscriber) => {
     if (!this.available) return undefined;
     let handle: PluginListenerHandle | undefined;
@@ -131,6 +131,8 @@ export class ShareTargetService {
             return;
           }
           subscriber.next(share);
+          // The host hands over one at a time: ask until it has none.
+          take();
         })
         .catch(() => undefined);
     for (const share of this.unclaimed.splice(0)) subscriber.next(share);

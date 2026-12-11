@@ -86,6 +86,18 @@ describe('ShareTargetService', () => {
     expect(remove).toHaveBeenCalledOnce();
   });
 
+  it('takes every share that waits, not only the first', async () => {
+    plugin.pending
+      .mockResolvedValueOnce({ share: { id: 'a', text: 'one', fileCount: 0 } })
+      .mockResolvedValueOnce({ share: { id: 'b', text: 'two', fileCount: 0 } });
+    const seen: InboundShare[] = [];
+
+    service().received.subscribe((share) => seen.push(share));
+    await settle();
+
+    expect(seen.map(({ text }) => text)).toEqual(['one', 'two']);
+  });
+
   it('keeps a share the host hands over after the subscriber left, for the next one', async () => {
     plugin.pending.mockResolvedValueOnce({
       share: { id: 'a', text: 'shared as the app locked', fileCount: 0 },

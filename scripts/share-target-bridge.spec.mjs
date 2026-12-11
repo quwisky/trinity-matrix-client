@@ -49,6 +49,19 @@ describe('share target bridge', () => {
     expect(plugin).toContain('markLaunchIntentHandled()');
   });
 
+  it('keeps every waiting share, handed over one per question', () => {
+    const plugin = read(`${javaDir}/ShareTargetPlugin.java`);
+    const service = read(
+      'libs/platform-native/src/lib/share-target.service.ts',
+    );
+
+    // A second share before the first is asked for must not replace it.
+    expect(plugin).toContain('Queue<Intent> waiting');
+    expect(plugin).toContain('waiting.add(intent)');
+    // So the web side asks again after each share it is handed.
+    expect(service).toMatch(/subscriber\.next\(share\);[^}]*take\(\);/);
+  });
+
   it("reads only another app's content URIs", () => {
     const plugin = read(`${javaDir}/ShareTargetPlugin.java`);
 
