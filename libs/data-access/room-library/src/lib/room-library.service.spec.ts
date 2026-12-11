@@ -551,7 +551,12 @@ describe('RoomLibraryService', () => {
         content: {
           slot_id: 'm.call#ROOM',
           application: { type: 'm.call' },
-          member: { user_id: '@a:hs', device_id: 'A', id: 'a' },
+          member: {
+            user_id: '@a:hs',
+            device_id: 'A',
+            id: 'a',
+            membership: 'join',
+          },
           transports: { published: [], can_subscribe: [] },
           msc4354_sticky_key: 'a',
         },

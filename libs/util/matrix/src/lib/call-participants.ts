@@ -1,6 +1,6 @@
 const CALL_MEMBER_TYPE = 'org.matrix.msc3401.call.member';
-// Element Call 0.30 publishes the stable name; older clients the unstable one.
-const RTC_MEMBER_TYPES = ['m.rtc.member', 'org.matrix.msc4143.rtc.member'];
+// The name the embedded Element Call reads; a member under the older unstable name is invisible to it.
+const RTC_MEMBER_TYPE = 'm.rtc.member';
 const CALL_APPLICATION = 'm.call';
 const CALL_SLOT = `${CALL_APPLICATION}#ROOM`;
 
@@ -26,31 +26,41 @@ function rtcMemberDevice(event: CallMemberEvent): string | null {
   const content: unknown = event.content;
   if (!isRecord(content)) return null;
   const { member, application, transports } = content;
-  const stickyKeys = [
-    content['sticky_key'],
-    content['msc4354_sticky_key'],
-  ].filter((key) => key !== undefined);
-  return isRecord(member) &&
-    isRecord(application) &&
-    isRecord(transports) &&
-    application['type'] === CALL_APPLICATION &&
-    content['slot_id'] === CALL_SLOT &&
-    event.sender !== undefined &&
-    member['user_id'] === event.sender &&
-    typeof member['device_id'] === 'string' &&
-    typeof member['id'] === 'string' &&
-    (member['membership'] === undefined || member['membership'] === 'join') &&
-    Array.isArray(transports['published']) &&
-    transports['published'].every(
+  if (!isRecord(member) || !isRecord(application) || !isRecord(transports)) {
+    return null;
+  }
+  if (
+    application['type'] !== CALL_APPLICATION ||
+    content['slot_id'] !== CALL_SLOT
+  ) {
+    return null;
+  }
+  // The SDK files an event without this key as unkeyed, where a leave never replaces it.
+  if (typeof content['msc4354_sticky_key'] !== 'string') return null;
+  if (event.sender === undefined || member['user_id'] !== event.sender) {
+    return null;
+  }
+  if (member['membership'] !== undefined && member['membership'] !== 'join') {
+    return null;
+  }
+  const { published, can_subscribe: canSubscribe } = transports;
+  if (
+    !Array.isArray(published) ||
+    !published.every(
       (transport: unknown) =>
         isRecord(transport) && typeof transport['type'] === 'string',
-    ) &&
-    Array.isArray(transports['can_subscribe']) &&
-    transports['can_subscribe'].every(
-      (transport: unknown) => typeof transport === 'string',
-    ) &&
-    stickyKeys.length > 0 &&
-    stickyKeys.every((key) => typeof key === 'string' && key === stickyKeys[0])
+    )
+  ) {
+    return null;
+  }
+  if (
+    !Array.isArray(canSubscribe) ||
+    !canSubscribe.every((transport: unknown) => typeof transport === 'string')
+  ) {
+    return null;
+  }
+  return typeof member['id'] === 'string' &&
+    typeof member['device_id'] === 'string'
     ? member['device_id']
     : null;
 }
@@ -67,7 +77,7 @@ export function callParticipants(
   const stickyKeys = new Set<unknown>();
   const stickyDevices = new Set<string>();
   for (const event of memberEvents) {
-    if (!RTC_MEMBER_TYPES.includes(event.type)) continue;
+    if (event.type !== RTC_MEMBER_TYPE) continue;
     const content: unknown = event.content;
     if (isRecord(content)) stickyKeys.add(content['msc4354_sticky_key']);
     const device = rtcMemberDevice(event);

@@ -266,7 +266,12 @@ describe('CallRingService', () => {
           : {
               slot_id: 'm.call#ROOM',
               application: { type: 'm.call' },
-              member: { user_id: sender, device_id: device, id: device },
+              member: {
+                user_id: sender,
+                device_id: device,
+                id: device,
+                membership: 'join',
+              },
               transports: { published: [], can_subscribe: [] },
               msc4354_sticky_key: device,
             },
@@ -308,6 +313,52 @@ describe('CallRingService', () => {
       const c = ringing();
       update(c, stickyEv('@bob:hs', 'B'), stickyEv('@me:hs', 'OTHER'));
       expect(service.incomingRing()).toBeNull();
+    });
+
+    it('rings once the store has the join of a ring delivered ahead of it, as in one sync', () => {
+      const c = clients['@me:hs'];
+      c.members.length = 0;
+      live(c, ringEv());
+      expect(service.incomingRing()).toBeNull();
+
+      update(c, stickyEv('@bob:hs', 'B'));
+      expect(service.incomingRing()?.id).toBe('$ring');
+      // Only the shown ring's own listener is left.
+      expect(c.room.listenerCount('RoomStickyEvents.Update')).toBe(1);
+    });
+
+    it('keeps waiting through an update that does not bring the caller', () => {
+      const c = clients['@me:hs'];
+      c.members.length = 0;
+      live(c, ringEv());
+      update(c);
+      expect(service.incomingRing()).toBeNull();
+
+      update(c, stickyEv('@bob:hs', 'B'));
+      expect(service.incomingRing()?.id).toBe('$ring');
+    });
+
+    it('stops waiting at the expiry of a ring whose caller never joins', () => {
+      const c = clients['@me:hs'];
+      c.members.length = 0;
+      live(c, ringEv());
+      expect(c.room.listenerCount('RoomStickyEvents.Update')).toBe(1);
+
+      vi.advanceTimersByTime(30_000);
+      expect(c.room.listenerCount('RoomStickyEvents.Update')).toBe(0);
+      update(c, stickyEv('@bob:hs', 'B'));
+      expect(service.incomingRing()).toBeNull();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('stops waiting when the account signs out', () => {
+      const c = clients['@me:hs'];
+      c.members.length = 0;
+      live(c, ringEv());
+      accountIds.set([]);
+      TestBed.tick();
+      expect(c.room.listenerCount('RoomStickyEvents.Update')).toBe(0);
+      expect(vi.getTimerCount()).toBe(0);
     });
 
     it('does not ring when the user is already in the call', () => {

@@ -124,7 +124,12 @@ const stickyMember = (sender: string, device: string, leave = false) => ({
       ? { member: { id: device, membership: 'leave' } }
       : {
           application: { type: 'm.call' },
-          member: { user_id: sender, device_id: device, id: device },
+          member: {
+            user_id: sender,
+            device_id: device,
+            id: device,
+            membership: 'join',
+          },
           transports: { published: [], can_subscribe: [] },
         }),
   },

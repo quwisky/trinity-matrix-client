@@ -46,6 +46,8 @@ interface Binding {
   /** Live call events by call id, invite first, while no runtime sees them. */
   readonly calls: Map<string, { at: number; events: MatrixEvent[] }>;
   incoming: Subscription | null;
+  /** Stops waiting for the caller of a ring that arrived ahead of the caller's sticky membership. */
+  stopWaiting: (() => void) | null;
   readonly onTimeline: (
     event: MatrixEvent,
     room: unknown,
@@ -157,6 +159,7 @@ export class CallRingService implements OnDestroy {
       pending,
       calls: new Map(),
       incoming: null,
+      stopWaiting: null,
       onTimeline: guard((event, _room, _toStart, _removed, data) => {
         if (data?.liveEvent !== true) return;
         if (event.getType() === ENCRYPTED_TYPE) {
@@ -192,6 +195,7 @@ export class CallRingService implements OnDestroy {
     binding.client.off(MatrixEventEvent.Decrypted, binding.onDecrypted);
     binding.client.off(RoomStateEvent.Events, binding.onState);
     binding.incoming?.unsubscribe();
+    binding.stopWaiting?.();
     this.bindings.delete(userId);
     if (this.ring()?.accountId === userId) this.clear();
   }
@@ -237,10 +241,14 @@ export class CallRingService implements OnDestroy {
     const room = client.getRoom(roomId);
     const isLive = (who: string): boolean =>
       this.isInCall(client, roomId, who, now);
-    // A ring replayed by a reload must not outlive the caller's call. Safe to require the caller's
-    // membership: Element Call sends the ring after its own membership echo, and membership is
-    // unencrypted state applied before later timeline events of the same sync.
-    if (isLive(userId) || !isLive(sender)) return;
+    if (isLive(userId)) return;
+    // A ring replayed by a reload must not outlive the caller's call, so the caller must be in
+    // it. A state membership is applied before the timeline events of its sync; a sticky one
+    // enters the room's sticky events only after them, so the ring waits for it.
+    if (!isLive(sender)) {
+      this.awaitCaller(userId, client, event, expiresAt - now);
+      return;
+    }
     this.clear();
     this.ring.set({
       kind: 'rtc',
@@ -269,6 +277,31 @@ export class CallRingService implements OnDestroy {
     room?.on(RoomStickyEventsEvent.Update, onSticky);
     this.unwatchSticky = () =>
       room?.off(RoomStickyEventsEvent.Update, onSticky);
+  }
+
+  /** Considers `ring` again on its room's next sticky update, unless the ring expires first. */
+  private awaitCaller(
+    userId: string,
+    client: MatrixClient,
+    ring: MatrixEvent,
+    lifetimeMs: number,
+  ): void {
+    const binding = this.bindings.get(userId);
+    const room = client.getRoom(ring.getRoomId());
+    if (!binding || !room) return;
+    binding.stopWaiting?.();
+    const stop = (): void => {
+      clearTimeout(timer);
+      room.off(RoomStickyEventsEvent.Update, retry);
+      binding.stopWaiting = null;
+    };
+    const retry = guard(() => {
+      stop();
+      this.consider(userId, client, ring);
+    });
+    const timer = setTimeout(stop, lifetimeMs);
+    room.on(RoomStickyEventsEvent.Update, retry);
+    binding.stopWaiting = stop;
   }
 
   /** Loads the call runtime for an invite and hands it the events it missed while loading. */
