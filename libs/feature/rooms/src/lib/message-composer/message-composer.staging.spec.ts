@@ -708,7 +708,7 @@ describe('MessageComposerComponent — files shared from another app', () => {
     fixture.detectChanges();
 
     expect(stagedFiles(fixture.componentInstance)).toEqual([file]);
-    expect(inbox.waiting()).toBeNull();
+    expect(inbox.waiting()).toEqual([]);
   });
 
   it('keeps the files waiting while a message is being edited', async () => {
@@ -723,10 +723,32 @@ describe('MessageComposerComponent — files shared from another app', () => {
 
     inbox.put({ accountId: '@a:hs', roomId: '!r:hs', files: [file] });
     fixture.detectChanges();
-    expect(inbox.waiting()).not.toBeNull();
+    expect(inbox.waiting()).toHaveLength(1);
 
     fixture.componentRef.setInput('editing', false);
     fixture.detectChanges();
     expect(stagedFiles(fixture.componentInstance)).toEqual([file]);
+  });
+
+  it('stages a second share after the first that still waits, and keeps another room’s', async () => {
+    const [first, second, elsewhere] = ['1.png', '2.png', '3.png'].map(png);
+    const { fixture } = await renderComposer({
+      accountId: '@a:hs',
+      roomId: '!r:hs',
+      conversationDraft: true,
+      editing: true,
+    });
+    const inbox = TestBed.inject(SharedFilesInbox);
+
+    inbox.put({ accountId: '@a:hs', roomId: '!r:hs', files: [first] });
+    inbox.put({ accountId: '@a:hs', roomId: '!other:hs', files: [elsewhere] });
+    inbox.put({ accountId: '@a:hs', roomId: '!r:hs', files: [second] });
+    fixture.componentRef.setInput('editing', false);
+    fixture.detectChanges();
+
+    expect(stagedFiles(fixture.componentInstance)).toEqual([first, second]);
+    expect(inbox.waiting().flatMap((shared) => shared.files)).toEqual([
+      elsewhere,
+    ]);
   });
 });

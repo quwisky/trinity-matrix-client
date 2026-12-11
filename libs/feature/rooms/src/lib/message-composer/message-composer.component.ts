@@ -569,7 +569,7 @@ export class MessageComposerComponent {
         this.editing() ||
         !accountId ||
         !roomId ||
-        !this.shares.waiting()
+        this.shares.waiting().length === 0
       ) {
         return;
       }

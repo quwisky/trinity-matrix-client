@@ -23,14 +23,17 @@ import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Queue;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.UUID;
 import org.json.JSONObject;
 
 /**
  * Text and files another app sends to Trinity through the share sheet (ACTION_SEND and
- * ACTION_SEND_MULTIPLE). A share waits here until the web app asks for it, so one that started
- * the app, or arrived while it was locked, is not lost. Its files are copied into the cache,
+ * ACTION_SEND_MULTIPLE). Shares wait here, in the order they came, until the web app asks for
+ * them, so one that started the app, or arrived while it was locked, is not lost, nor replaced
+ * by the next. A share's files are copied into the cache,
  * where the WebView can read them, only when asked and only up to the size the app will send.
  */
 @CapacitorPlugin(name = "ShareTarget")
@@ -40,8 +43,8 @@ public class ShareTargetPlugin extends Plugin {
     /** Android gives each user (profile) a block of this many uids. */
     private static final int PER_USER_UIDS = 100000;
 
-    /** The share not yet handed to the web app. Set on the main thread, taken on the plugin's. */
-    private volatile Intent waiting;
+    /** The shares not yet handed to the web app. Added on the main thread, taken on the plugin's. */
+    private final Queue<Intent> waiting = new ConcurrentLinkedQueue<>();
     /** Shares handed over, by id, with the streams still to copy. A second can arrive while the first is read. */
     private final Map<String, Taken> taken = new ConcurrentHashMap<>();
 
@@ -74,20 +77,26 @@ public class ShareTargetPlugin extends Plugin {
         if (!isShare(intent)) return false;
         // Reopened from Recents: the share it was started with was already handled.
         if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return false;
-        waiting = intent;
+        // A share that starts the app comes twice: from load() and, as the same object, from the
+        // onNewIntent() BridgeActivity calls with the launch intent.
+        if (waiting.contains(intent)) return false;
+        waiting.add(intent);
         return true;
     }
 
     @PluginMethod
     public void pending(PluginCall call) {
         JSObject result = new JSObject();
-        Intent intent = waiting;
-        waiting = null;
-        if (intent == null) {
-            result.put("share", JSONObject.NULL);
-            call.resolve(result);
-            return;
-        }
+        JSObject share = null;
+        // One with nothing to hand over must not hide the shares behind it.
+        Intent intent;
+        while (share == null && (intent = waiting.poll()) != null) share = take(intent);
+        result.put("share", share == null ? JSONObject.NULL : share);
+        call.resolve(result);
+    }
+
+    /** Hands the share over and describes it; null when it holds neither text nor a stream. */
+    private JSObject take(Intent intent) {
         // A recreated activity would be handed the same intent again.
         getActivity()
             .setIntent(
@@ -104,11 +113,7 @@ public class ShareTargetPlugin extends Plugin {
         }
         CharSequence text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
         int fileCount = share.streams.size() + share.refused;
-        if (fileCount == 0 && (text == null || text.length() == 0)) {
-            result.put("share", JSONObject.NULL);
-            call.resolve(result);
-            return;
-        }
+        if (fileCount == 0 && (text == null || text.length() == 0)) return null;
         String id = UUID.randomUUID().toString();
         taken.put(id, share);
         JSObject described = new JSObject();
@@ -116,8 +121,7 @@ public class ShareTargetPlugin extends Plugin {
         described.put("text", text == null ? "" : text.toString());
         // Refused streams count: the person is told they could not be read.
         described.put("fileCount", fileCount);
-        result.put("share", described);
-        call.resolve(result);
+        return described;
     }
 
     @PluginMethod

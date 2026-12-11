@@ -4,12 +4,12 @@ import {
   registerPlugin,
   type PluginListenerHandle,
 } from '@capacitor/core';
-import { Observable } from 'rxjs';
+import { Observable, type Subscriber } from 'rxjs';
 
 const PLUGIN_NAME = 'ShareTarget';
 
 interface ShareTargetPlugin {
-  /** The share not yet handed over, or `{ share: null }`. Hands it over once. */
+  /** The oldest share not yet handed over, or `{ share: null }`. Hands each over once. */
   pending(): Promise<{ share: unknown }>;
   /** Copies the share's files of at most `maxBytes` each to where the WebView can read them. */
   copy(options: { id: string; maxBytes: number }): Promise<unknown>;
@@ -31,7 +31,7 @@ export interface InboundShare {
    * The host's copies are discarded once read, so this works once.
    */
   load(maxBytes: number): Promise<InboundShareFiles>;
-  /** Drop the share unread. */
+  /** Drop the share unread, or its copies once placed: the next share waits for this. */
   discard(): void;
 }
 
@@ -174,34 +174,71 @@ export class ShareTargetService {
   readonly available =
     Capacitor.isNativePlatform() && Capacitor.isPluginAvailable(PLUGIN_NAME);
 
-  /** The share waiting in the host, then each one that arrives while subscribed. */
+  /**
+   * Shares the host handed over that no subscriber has been given yet: their subscriber had
+   * left, as when App lock comes down between the question and the answer, or an earlier share
+   * is still being placed. The host no longer offers them.
+   */
+  private readonly unclaimed: InboundShare[] = [];
+  private live: Subscriber<InboundShare> | null = null;
+  /** A share is with the subscriber, not yet discarded. */
+  private out = false;
+
+  /**
+   * The shares waiting in the host, then each one that arrives while subscribed, one at a time:
+   * the next is asked for once the subscriber has discarded the one before, so the rest stay
+   * in the host if the subscriber goes away. One subscriber at a time.
+   */
   readonly received = new Observable<InboundShare>((subscriber) => {
     const fromWeb = takeWebShare();
     if (fromWeb) subscriber.next(fromWeb);
     if (!this.available) return undefined;
     let handle: PluginListenerHandle | undefined;
     let cancelled = false;
-    const take = () =>
-      void shareTarget
-        .pending()
-        .then((answer) => {
-          const share = shareOf(answer);
-          if (!share) return;
-          if (cancelled) share.discard();
-          else subscriber.next(share);
-        })
-        .catch(() => undefined);
+    this.live = subscriber;
     void shareTarget
-      .addListener('shareReceived', take)
+      .addListener('shareReceived', () => this.next())
       .then((value) => {
         handle = value;
         if (cancelled) void value.remove().catch(() => undefined);
       })
       .catch(() => undefined);
-    take();
+    this.next();
     return () => {
       cancelled = true;
+      if (this.live === subscriber) this.live = null;
       void handle?.remove().catch(() => undefined);
     };
   });
+
+  private next(): void {
+    const live = this.live;
+    if (this.out || !live) return;
+    const share = this.unclaimed.shift();
+    if (!share) {
+      void shareTarget
+        .pending()
+        .then((answer) => {
+          const taken = shareOf(answer);
+          if (!taken) return;
+          // Whoever subscribes by now gets it, not only the subscriber that asked.
+          this.unclaimed.push(taken);
+          this.next();
+        })
+        .catch(() => undefined);
+      return;
+    }
+    this.out = true;
+    let done = false;
+    live.next({
+      ...share,
+      discard: () => {
+        share.discard();
+        if (done) return;
+        done = true;
+        this.out = false;
+        this.next();
+      },
+    });
+  }
 }

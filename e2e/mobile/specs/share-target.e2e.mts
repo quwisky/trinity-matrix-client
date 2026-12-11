@@ -1,4 +1,4 @@
-import { expect } from '@wdio/globals';
+import { browser, expect } from '@wdio/globals';
 import { login, tap, waitForRooms } from '../support/app.mts';
 import {
   accessToken,
@@ -89,5 +89,8 @@ describe('sharing into Trinity from another app', () => {
       'shared from a cold start',
       { wait: 30_000 },
     );
+    // The host sees the launch intent twice; a second picker would follow the first share.
+    await browser.pause(2_000);
+    await expect($('[data-testid="switcher-input"]')).not.toBeDisplayed();
   });
 });
