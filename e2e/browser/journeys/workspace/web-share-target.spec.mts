@@ -49,8 +49,12 @@ test.describe('Sharing text into the web app', () => {
       timeout: 15_000,
     });
 
-    // The share was handed over once: a reload does not ask again.
+    // The share was handed over once: a reload does not ask again. The picker opens when the
+    // rooms page is created, so a room list and an open composer come after it would have.
     await page.reload();
+    await expect(page.locator('.channel', { hasText: roomName })).toBeVisible({
+      timeout: 30_000,
+    });
     await expect(page.getByTestId('composer-input')).toBeVisible({
       timeout: 30_000,
     });

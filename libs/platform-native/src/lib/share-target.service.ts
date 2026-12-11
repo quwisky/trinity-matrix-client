@@ -105,18 +105,27 @@ const WEB_SHARE_MAX_CHARS = 10_000;
 
 /** One draft from a web share's `title`, `text` and `url`, without repeating a part. */
 export function webShareText(params: URLSearchParams): string {
-  const parts: string[] = [];
-  for (const name of ['text', 'url', 'title']) {
-    const part = (params.get(name) ?? '')
+  const [title, text, url] = ['title', 'text', 'url'].map((name) =>
+    (params.get(name) ?? '')
       // Whoever builds the link chooses these: keep text, tabs and line breaks only.
       .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '')
-      .trim();
-    // Android Chrome puts the link in `text`, and some apps repeat the title there.
-    if (!part || parts.some((kept) => kept.includes(part))) continue;
-    if (name === 'title') parts.unshift(part);
-    else parts.push(part);
-  }
-  return parts.join('\n').slice(0, WEB_SHARE_MAX_CHARS);
+      .trim(),
+  );
+  const bare = (link: string) => link.replace(/\/$/, '');
+  // Android Chrome puts the link in `text`, and some apps repeat the title there. Only a whole
+  // word or line is a repeat: `example` is not a copy of `https://example.org`.
+  const linkInText = text.split(/\s+/).some((word) => bare(word) === bare(url));
+  const titleInBody = [...text.split('\n'), url].some(
+    (line) => line.trim() === title,
+  );
+  return (
+    [titleInBody ? '' : title, text, linkInText ? '' : url]
+      .filter(Boolean)
+      .join('\n')
+      .slice(0, WEB_SHARE_MAX_CHARS)
+      // The cut may fall inside a surrogate pair.
+      .replace(/[\ud800-\udbff]$/, '')
+  );
 }
 
 /**

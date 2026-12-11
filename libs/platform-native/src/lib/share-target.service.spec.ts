@@ -170,9 +170,27 @@ describe('a share into the installed web app', () => {
   it('keeps one copy of a link or title the text already holds', () => {
     expect(
       text(
-        'title=News&text=News+https%3A%2F%2Fexample.org&url=https%3A%2F%2Fexample.org',
+        'title=News&text=News%0Asee+https%3A%2F%2Fexample.org%2F&url=https%3A%2F%2Fexample.org',
       ),
-    ).toBe('News https://example.org');
+    ).toBe('News\nsee https://example.org/');
+    expect(text('title=News&text=News')).toBe('News');
+  });
+
+  it('keeps a title or link that only resembles another part', () => {
+    expect(text('title=example&url=https%3A%2F%2Fexample.org')).toBe(
+      'example\nhttps://example.org',
+    );
+    expect(
+      text(
+        'text=see+https%3A%2F%2Fexample.org%2Fpage2&url=https%3A%2F%2Fexample.org%2Fpage',
+      ),
+    ).toBe('see https://example.org/page2\nhttps://example.org/page');
+    expect(text('title=News&text=News+today')).toBe('News\nNews today');
+  });
+
+  it('does not end the bounded text inside a surrogate pair', () => {
+    const cut = text(`text=${'x'.repeat(9_999)}${encodeURIComponent('😀')}`);
+    expect(cut).toBe('x'.repeat(9_999));
   });
 
   it('drops control characters and bounds the length', () => {

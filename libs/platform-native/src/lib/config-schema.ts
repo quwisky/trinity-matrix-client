@@ -308,6 +308,14 @@ export const CONFIG_KEY_LEDGER: readonly ConfigKeyRecord[] = [
       'question there.',
   },
   {
+    disposition: 'excluded',
+    key: 'trinity.share-target.text',
+    owner: 'platform-native',
+    reason:
+      'Text shared to the installed web app, kept in session storage until the rooms page ' +
+      'asks where it goes. It is one pending action, not a preference.',
+  },
+  {
     disposition: 'internal',
     key: 'trinity.message.private',
     owner: 'platform-native',
