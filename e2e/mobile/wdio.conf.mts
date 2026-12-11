@@ -17,7 +17,13 @@ export const config = mobileWdioConfig({
       workspaceRoot,
       '.appium/chromedriver',
     ),
-    'appium:ensureWebviewsHavePages': true,
+    // With either of these on, every context lookup or switch runs `dumpsys activity cao`.
+    // On Android 16 that dump takes the freezer lock and then the process lock, while an app
+    // start takes them in the other order: the system server deadlocks, its watchdog restarts
+    // it, and the WebView context never appears. The app's context is picked by package name
+    // and chromedriver finds its own version, so neither needs the details.
+    'appium:ensureWebviewsHavePages': false,
+    'appium:enableWebviewDetailsCollection': false,
     // A chromedriver that fails to attach after an app relaunch ("chrome not reachable" at
     // 60 s) must not stay cached: stop it on leaving the WebView, so connectionRetryCount's
     // retry of the switch starts a fresh one for the running app.
