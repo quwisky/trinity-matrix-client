@@ -476,8 +476,14 @@ export class MessageListComponent extends MessageListBase {
       const stickToBottom =
         (newestChanged &&
           (untracked(() => this.atBottomSig()) || !!latest?.isOwn)) ||
-        // Content appeared or vanished above the rows: a pinned reader stays pinned.
-        (chromeToggled && untracked(() => this.atBottomSig()));
+        // Content appeared or vanished above the rows: a pinned reader stays pinned. Older rows
+        // too: history paged in for a jump or a refill is no fill, and the window follows the
+        // newest row, so an unmoved reader would be left looking at the spacer above it.
+        ((chromeToggled ||
+          (firstBefore !== null &&
+            firstBefore !== ids[0] &&
+            ids.includes(firstBefore))) &&
+          untracked(() => this.atBottomSig()));
       const jumpsBefore = this.jumpsRequested;
 
       requestAnimationFrame(() => {

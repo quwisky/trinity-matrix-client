@@ -125,7 +125,7 @@ test.describe('Room media and files panel', () => {
     ).toBeVisible();
   });
 
-  test('shows an attachment too far back to scroll to in context, and returns to the list', async ({
+  test('shows an attachment too far back to scroll to in context, keeping the timeline on screen', async ({
     page,
     request,
   }) => {
@@ -186,9 +186,14 @@ test.describe('Room media and files panel', () => {
         ),
       );
     }
+    // Sent last and alone, so it is the newest message whatever order a batch landed in.
+    const newest = `newest ${runId}`;
+    await send('newest', { msgtype: 'm.text', body: newest });
 
     await login(page, { available: true, hs, user, pass } as HomeserverSession);
     await openRoom(page, roomName);
+    const newestRow = page.locator('.scroll .msg', { hasText: newest });
+    await expect(newestRow).toBeInViewport({ timeout: 30_000 });
 
     await page.getByTestId('room-actions-overflow').click();
     await page.getByTestId('overflow-open-media').click();
@@ -204,6 +209,8 @@ test.describe('Room media and files panel', () => {
     await expect(
       context.getByRole('heading', { name: 'Message in context' }),
     ).toBeVisible({ timeout: 120_000 });
+    // History paged in above a reader at the newest message; the timeline stays on it.
+    await expect(newestRow).toBeInViewport();
     await expect(
       context.getByRole('button', { name: `Download ${FILE}` }),
     ).toBeInViewport({ timeout: 30_000 });
