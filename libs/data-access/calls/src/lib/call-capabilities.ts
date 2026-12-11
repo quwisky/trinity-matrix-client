@@ -22,6 +22,7 @@ const RECEIVED_STATE = [
   'm.room.create',
   'm.room.encryption',
   'm.room.name',
+  'io.element.functional_members',
   'org.matrix.msc3401.call',
   CALL_MEMBER,
 ];
