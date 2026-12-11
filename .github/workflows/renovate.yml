@@ -78,7 +78,7 @@ jobs:
       # .github/renovate.json, which Renovate discovers by itself when it processes the
       # repository. Passing it as the global file makes repo-level options like
       # baseBranches behave in confusing ways.
-      - uses: renovatebot/github-action@6ade2f452bcca36cb9f578a9ca21cb1f16894fa5 # v48.0.1
+      - uses: renovatebot/github-action@0f8f1d776438c9c3eac685549bef128e74fc332d # v48.0.2
         with:
           # The App installation token — NOT the default GITHUB_TOKEN. Pull requests
           # opened with GITHUB_TOKEN do not trigger other workflows, so every Renovate
