@@ -58,8 +58,10 @@ describe('share target bridge', () => {
     // A second share before the first is asked for must not replace it.
     expect(plugin).toContain('Queue<Intent> waiting');
     expect(plugin).toContain('waiting.add(intent)');
-    // So the web side asks again after each share it is handed.
-    expect(service).toMatch(/subscriber\.next\(share\);[^}]*take\(\);/);
+    // Capacitor passes the launch intent to load() and then to handleOnNewIntent().
+    expect(plugin).toContain('if (waiting.contains(intent)) return false;');
+    // So the web side asks again once it is done with the share it was handed.
+    expect(service).toMatch(/this\.out = false;\s*this\.next\(\);/);
   });
 
   it("reads only another app's content URIs", () => {
