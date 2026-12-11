@@ -28,12 +28,12 @@ export function trustSystemCaCommand(certificateFile: string): string {
 }
 
 /**
- * UiAutomator2 lists contexts by opening every `webview_devtools_remote_<pid>` socket in
- * /proc/net/unix. Android's cached-app freezer freezes background WebView processes (the
- * Google app, or Trinity behind another app); a frozen owner keeps a socket that accepts but
- * never answers. On hosted emulators, the adb transport dropped right after such CDP
- * timeouts. Unfreeze every owner sticky, so a running one is not frozen again, and report
- * how many stayed frozen.
+ * Chromedriver attaches through a `webview_devtools_remote_<pid>` socket from /proc/net/unix.
+ * Android's cached-app freezer freezes background WebView processes (the Google app, or
+ * Trinity behind another app); a frozen owner keeps a socket that accepts but never answers.
+ * On hosted emulators, the adb transport dropped right after such CDP timeouts. Appium could
+ * skip frozen owners itself, but its check is off (see wdio.conf.mts). Unfreeze every owner
+ * sticky, so a running one is not frozen again, and report how many stayed frozen.
  */
 export const WEBVIEW_DEVTOOLS_UNFREEZE_COMMAND =
   'pids=$(grep -o "webview_devtools_remote_[0-9]*" /proc/net/unix | sed "s/.*_//" | sort -u); ' +
