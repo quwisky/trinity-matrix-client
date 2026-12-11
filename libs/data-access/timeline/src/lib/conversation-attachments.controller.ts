@@ -1,4 +1,10 @@
-import { Injectable, inject, signal } from '@angular/core';
+import {
+  Injectable,
+  computed,
+  inject,
+  signal,
+  type WritableSignal,
+} from '@angular/core';
 import {
   ClientEvent,
   Direction,
@@ -16,6 +22,7 @@ import {
 } from '@trinity/data-access/media';
 import {
   displayContent,
+  externalLinks,
   isRoomEncrypted,
   validReplacement,
 } from '@trinity/util/matrix';
@@ -34,7 +41,11 @@ import {
 /** Kept out of the first bundle, as for search and message context. */
 const loadHistoryPages = () => import('./history-pages');
 
-/** Attachments one {@link ConversationAttachmentsController.loadMore} tries to add. */
+/**
+ * What one {@link ConversationAttachmentsController.loadMore} tries to add: attachments, or
+ * messages with links where it reads an unencrypted room's text. A message with links never
+ * counts towards the attachments, so a chatty room reads as far for them as it did without.
+ */
 const WANTED = 30;
 /** Pages one `loadMore` reads at most: an encrypted room with few attachments stops here. */
 const PAGE_CAP = 5;
@@ -68,7 +79,10 @@ const ATTACHMENT_KINDS: ReadonlySet<string> = new Set([
   'file',
 ]);
 
-/** One attachment of a room's history, newest first in {@link ConversationAttachments.items}. */
+/** A sign that a text may show a link; rendering it finds them. */
+const MAY_LINK = /https?:/i;
+
+/** One attachment of a room's history, newest first in {@link ConversationAttachmentsController.items}. */
 export interface AttachmentItem {
   readonly eventId: string;
   readonly senderId: string;
@@ -81,6 +95,17 @@ export interface AttachmentItem {
   readonly threadRootId: string | null;
 }
 
+/**
+ * A text message of a room's history and the links it shows, newest first in
+ * {@link ConversationAttachmentsController.links}.
+ */
+export interface LinkItem extends Omit<AttachmentItem, 'media'> {
+  /** Each `http(s)` address the message links to, once, in the order shown. */
+  readonly urls: readonly string[];
+}
+
+type Held = AttachmentItem | LinkItem;
+
 /** `more`: the last read stopped before the room's start. */
 export type AttachmentsState = 'idle' | 'loading' | 'more' | 'done' | 'failed';
 
@@ -92,25 +117,55 @@ interface Reading {
   readonly encrypted: boolean;
   /** The server cannot see inside an encrypted event, so there it filters nothing. */
   readonly filter: Filter | undefined;
+  /**
+   * An unencrypted room's messages, for those `filter` leaves out. The files come too: the
+   * SDK sends no `contains_url: false`.
+   */
+  readonly textFilter: Filter | undefined;
   readonly pages: Awaited<ReturnType<typeof loadHistoryPages>>;
 }
+
+/** How far back one reading of the history has got. */
+interface Lane {
+  /** Where its next read starts; null reads from the newest event. */
+  token: string | null;
+  readonly state: WritableSignal<AttachmentsState>;
+  readonly texts: boolean;
+}
+
+const isLinks = (item: Held): item is LinkItem => 'urls' in item;
 
 /**
  * One Conversation's images, videos and files, read from its history a page at a time
  * without adding anything to the room. The homeserver filters an unencrypted room
  * (`contains_url`); an encrypted room's pages are decrypted and filtered here. Once opened
  * it also takes in what each sync brings, until it is released.
+ *
+ * The links of text messages come from the same pages in an encrypted room. An unencrypted
+ * room's filtered pages hold no text, so there {@link loadMore} reads the messages apart,
+ * and only when asked for links.
  */
 @Injectable()
 export class ConversationAttachmentsController {
   private readonly pipeline = inject(MediaPipeline);
-  private readonly itemsSignal = signal<readonly AttachmentItem[]>([]);
-  private readonly stateSignal = signal<AttachmentsState>('idle');
+  /** Attachments and messages with links together, each kind newest first. */
+  private readonly held = signal<readonly Held[]>([]);
+  private readonly files: Lane = {
+    token: null,
+    state: signal<AttachmentsState>('idle'),
+    texts: false,
+  };
+  /** Only read in an unencrypted room. */
+  private readonly texts: Lane = {
+    token: null,
+    state: signal<AttachmentsState>('idle'),
+    texts: true,
+  };
+  /** The room read last was unencrypted, so its links are in {@link texts}. */
+  private readonly split = signal(false);
   private readonly unreadableSignal = signal(0);
   private key: ConversationKey | null = null;
   private client: MatrixClient | null = null;
-  /** Where the next read starts; null reads from the newest event. */
-  private token: string | null = null;
   /** Bumped by reset, so a superseded read or sync event lands nowhere. */
   private run = 0;
   /** The room's newest event when the newest end was last read. */
@@ -134,8 +189,20 @@ export class ConversationAttachmentsController {
   /** Sync events are judged one at a time, so they keep the order they came in. */
   private live: Promise<void> = Promise.resolve();
 
-  readonly items = this.itemsSignal.asReadonly();
-  readonly state = this.stateSignal.asReadonly();
+  readonly items = computed(() =>
+    this.held().filter((item): item is AttachmentItem => !isLinks(item)),
+  );
+  readonly state = this.files.state.asReadonly();
+  /** Not a held message an edit left without links. */
+  readonly links = computed(() =>
+    this.held().filter(
+      (item): item is LinkItem => isLinks(item) && item.urls.length > 0,
+    ),
+  );
+  /** As {@link state}, for the reading the links come from. */
+  readonly linksState = computed(() =>
+    (this.split() ? this.texts : this.files).state(),
+  );
   /** Messages read that could not be decrypted, so may hide an attachment. */
   readonly unreadable = this.unreadableSignal.asReadonly();
 
@@ -222,7 +289,7 @@ export class ConversationAttachmentsController {
    * not lose the place.
    */
   open(): void {
-    const state = this.stateSignal();
+    const state = this.state();
     if (state === 'idle') {
       this.loadMore();
     } else if (
@@ -233,9 +300,11 @@ export class ConversationAttachmentsController {
     }
   }
 
-  loadMore(): void {
+  /** `links`: read on for the links, which is another reading in an unencrypted room. */
+  loadMore(links = false): void {
     const { client, key } = this;
-    const state = this.stateSignal();
+    const lane = links && this.split() ? this.texts : this.files;
+    const state = lane.state();
     if (!client || !key || state === 'loading' || state === 'done') return;
     if (!this.listening) {
       this.listening = true;
@@ -244,14 +313,14 @@ export class ConversationAttachmentsController {
       client.on(MatrixEventEvent.Replaced, this.onReplaced);
     }
     const run = this.run;
-    if (this.token === null) this.head = this.newestEventId();
-    this.stateSignal.set('loading');
-    this.read(client, key.roomId, run).then(
+    if (lane.token === null) this.head = this.newestEventId();
+    lane.state.set('loading');
+    this.read(client, key.roomId, run, lane).then(
       (next) => {
-        if (run === this.run) this.stateSignal.set(next);
+        if (run === this.run) lane.state.set(next);
       },
       () => {
-        if (run === this.run) this.stateSignal.set('failed');
+        if (run === this.run) lane.state.set('failed');
       },
     );
   }
@@ -263,14 +332,18 @@ export class ConversationAttachmentsController {
 
   /** The ids a catch-up may stop at. Not `sources`: a failed catch-up leaves some unheld. */
   private known(): Set<string> {
-    const known = new Set(this.itemsSignal().map((item) => item.eventId));
+    const known = new Set(this.held().map((item) => item.eventId));
     if (this.top) known.add(this.top);
     return known;
   }
 
   private reset(): void {
     this.run++;
-    this.token = null;
+    this.split.set(false);
+    for (const lane of [this.files, this.texts]) {
+      lane.token = null;
+      lane.state.set('idle');
+    }
     this.top = null;
     this.gap = null;
     this.again = false;
@@ -279,9 +352,8 @@ export class ConversationAttachmentsController {
     this.sources.clear();
     this.redacted.clear();
     this.missed.length = 0;
-    this.itemsSignal.set([]);
+    this.held.set([]);
     this.unreadableSignal.set(0);
-    this.stateSignal.set('idle');
   }
 
   private async reading(
@@ -296,16 +368,20 @@ export class ConversationAttachmentsController {
       loadHistoryPages(),
       isRoomEncrypted(room, crypto),
     ]);
-    const filter = encrypted
-      ? undefined
-      : Filter.fromJson(client.getUserId(), 'attachments', {
-          room: { timeline: { contains_url: true } },
-        });
-    return { client, room, crypto, encrypted, filter, pages };
+    const [filter, textFilter] = encrypted
+      ? []
+      : [{ contains_url: true }, { types: ['m.room.message'] }].map(
+          (timeline) =>
+            Filter.fromJson(client.getUserId(), 'attachments', {
+              room: { timeline },
+            }),
+        );
+    return { client, room, crypto, encrypted, filter, textFilter, pages };
   }
 
   private page(
-    { client, room, filter, pages }: Reading,
+    { client, room, filter, textFilter, pages }: Reading,
+    lane: Lane,
     from: string | null,
   ): Promise<{ events: readonly MatrixEvent[]; nextToken: string | null }> {
     return bounded(
@@ -315,7 +391,7 @@ export class ConversationAttachmentsController {
         from,
         Direction.Backward,
         undefined,
-        filter,
+        lane.texts ? textFilter : filter,
       ),
     );
   }
@@ -324,18 +400,22 @@ export class ConversationAttachmentsController {
     client: MatrixClient,
     roomId: string,
     run: number,
+    lane: Lane,
   ): Promise<'more' | 'done'> {
     const reading = await this.reading(client, roomId);
     if (run !== this.run) return 'done';
+    this.split.set(!reading.encrypted);
     let found = 0;
     for (let page = 0; page < PAGE_CAP && found < WANTED; page++) {
-      const newestEnd = this.token === null;
-      const { events, nextToken } = await this.page(reading, this.token);
-      const taken = await this.take(reading, events, run);
+      const newestEnd = lane.token === null;
+      const { events, nextToken } = await this.page(reading, lane, lane.token);
+      const taken = await this.take(reading, events, run, lane.texts);
       if (!taken) return 'done';
       if (newestEnd) this.top = events[0]?.getId() ?? null;
-      found += taken.items.length;
-      this.token = nextToken;
+      found += taken.items.filter(
+        (item) => isLinks(item) === lane.texts,
+      ).length;
+      lane.token = nextToken;
       this.put(taken.items, (held) => held.length);
       this.replay(run);
       if (taken.unreadable > 0) {
@@ -362,39 +442,30 @@ export class ConversationAttachmentsController {
     this.catching = true;
     try {
       const reading = await this.reading(client, key.roomId);
-      const fresh: AttachmentItem[] = [];
+      const fresh: Held[] = [];
       let unreadable = 0;
       let top: string | null = null;
-      let from: string | null = null;
-      for (let page = 0; page < CATCH_UP_CAP; page++) {
-        if (run !== this.run) return;
-        const { events, nextToken } = await this.page(reading, from);
-        const met = events.findIndex((event) => known.has(event.getId() ?? ''));
-        const taken = await this.take(
-          reading,
-          met < 0 ? events : events.slice(0, met),
-          run,
-        );
-        if (!taken) return;
-        top ??= events[0]?.getId() ?? null;
-        fresh.push(...taken.items);
-        unreadable += taken.unreadable;
-        if (met >= 0 || !nextToken) {
-          this.head = this.newestEventId();
-          this.top = top ?? this.top;
-          if (!this.again) this.gap = null;
-          this.put(fresh, (held) => {
-            const at = held.findIndex((item) => known.has(item.eventId));
-            return at < 0 ? held.length : at;
-          });
-          this.replay(run);
-          if (unreadable > 0)
-            this.unreadableSignal.update((n) => n + unreadable);
+      for (const lane of [this.files, this.texts]) {
+        if (lane.texts && (reading.encrypted || lane.state() === 'idle')) break;
+        const newer = await this.newer(reading, lane, known, run);
+        if (!newer) return;
+        if (newer === 'far') {
+          this.restart();
           return;
         }
-        from = nextToken;
+        fresh.push(...newer.items);
+        unreadable += newer.unreadable;
+        top ??= newer.top;
       }
-      this.restart();
+      this.head = this.newestEventId();
+      this.top = top ?? this.top;
+      if (!this.again) this.gap = null;
+      this.put(fresh, (held) => {
+        const at = held.findIndex((item) => known.has(item.eventId));
+        return at < 0 ? held.length : at;
+      });
+      this.replay(run);
+      if (unreadable > 0) this.unreadableSignal.update((n) => n + unreadable);
     } catch {
       // What is held stays; the next opening tries again. What the pages read so far
       // brought is not held, so it must not stop that catch-up.
@@ -415,6 +486,42 @@ export class ConversationAttachmentsController {
     }
   }
 
+  /**
+   * What `lane` holds above the first event in `known`, and its newest event. `far` when its
+   * pages do not reach one; null once superseded.
+   */
+  private async newer(
+    reading: Reading,
+    lane: Lane,
+    known: ReadonlySet<string>,
+    run: number,
+  ): Promise<
+    { items: Held[]; unreadable: number; top: string | null } | 'far' | null
+  > {
+    const items: Held[] = [];
+    let unreadable = 0;
+    let top: string | null = null;
+    let from: string | null = null;
+    for (let page = 0; page < CATCH_UP_CAP; page++) {
+      if (run !== this.run) return null;
+      const { events, nextToken } = await this.page(reading, lane, from);
+      const met = events.findIndex((event) => known.has(event.getId() ?? ''));
+      const taken = await this.take(
+        reading,
+        met < 0 ? events : events.slice(0, met),
+        run,
+        lane.texts,
+      );
+      if (!taken) return null;
+      top ??= events[0]?.getId() ?? null;
+      items.push(...taken.items);
+      unreadable += taken.unreadable;
+      if (met >= 0 || !nextToken) return { items, unreadable, top };
+      from = nextToken;
+    }
+    return 'far';
+  }
+
   private restart(): void {
     this.reset();
     this.loadMore();
@@ -428,9 +535,14 @@ export class ConversationAttachmentsController {
     if (run !== this.run) return;
     // Its message is held already or was never an attachment: a read brings an older
     // message with its edit bundled.
+    // shortcut: an edit that gives a message its first link is left out until the list is
+    // read afresh, upgrade if links added by edits are missed in practice.
     const edited = reading.pages.editTarget(event);
-    if (edited && !this.itemsSignal().some((item) => item.eventId === edited)) {
-      if (this.catching || this.stateSignal() === 'loading') {
+    if (edited && !this.held().some((item) => item.eventId === edited)) {
+      if (
+        this.catching ||
+        [this.files, this.texts].some((lane) => lane.state() === 'loading')
+      ) {
         this.missed.push(event);
       }
       return;
@@ -441,15 +553,19 @@ export class ConversationAttachmentsController {
   }
 
   /**
-   * The attachments among `events`, which are newest first. A redaction drops the held
-   * item it names; an edit of a held item returns that item again, as edited. Null once
-   * superseded.
+   * The attachments and the messages with links among `events`, which are newest first. A
+   * redaction drops the held item it names; an edit of a held item returns that item again,
+   * as edited. Null once superseded.
+   *
+   * `linksOnly` leaves the attachments to the other reading: put from this one, where they
+   * stand in another order, they would move the links around them.
    */
   private async take(
     { client, room, crypto, encrypted, pages }: Reading,
     events: readonly MatrixEvent[],
     run: number,
-  ): Promise<{ items: AttachmentItem[]; unreadable: number } | null> {
+    linksOnly = false,
+  ): Promise<{ items: Held[]; unreadable: number } | null> {
     await pages.decryptBundledEdits(client, events);
     if (run !== this.run) return null;
     const messages: MatrixEvent[] = [];
@@ -500,12 +616,17 @@ export class ConversationAttachmentsController {
       }
       this.edits.delete(id);
     }
-    // Only what carries a file: a shield costs a crypto call per message.
+    // Only what carries a file or may link, and what is held, which an edit may have left
+    // with neither: a shield costs a crypto call per message, a text one rendering.
     // Either content: `getContent()` would trust any edit attached, another sender's too.
-    const carriers = messages.filter((event) =>
-      [event.getOriginalContent(), displayContent(event)].some((content) =>
-        Boolean(content['url'] ?? content['file']),
-      ),
+    const carriers = messages.filter(
+      (event) =>
+        this.sources.has(event.getId() ?? '') ||
+        [event.getOriginalContent(), displayContent(event)].some(
+          (content) =>
+            Boolean(content['url'] ?? content['file']) ||
+            MAY_LINK.test(`${content['body']} ${content['formatted_body']}`),
+        ),
     );
     if (crypto) {
       await resolveShieldsInto(
@@ -517,7 +638,7 @@ export class ConversationAttachmentsController {
       if (run !== this.run) return null;
     }
     const shieldFor = unencryptedShieldFor(room, encrypted);
-    const items: AttachmentItem[] = [];
+    const items: Held[] = [];
     for (const event of carriers) {
       const shown = shownSubject(event);
       const view = projectMessage(
@@ -528,26 +649,29 @@ export class ConversationAttachmentsController {
         encrypted,
         this.pipeline,
       );
+      if (!view || this.redacted.has(view.id)) continue;
+      if (linksOnly && view.media) continue;
       // A voice message is a message spoken, not a file shared.
-      if (
-        !view?.media ||
-        view.media.isVoice ||
-        !ATTACHMENT_KINDS.has(view.kind)
-      ) {
-        continue;
-      }
-      if (this.redacted.has(view.id)) continue;
+      const media =
+        view.media && !view.media.isVoice && ATTACHMENT_KINDS.has(view.kind)
+          ? view.media
+          : null;
+      // shortcut: a caption's links are not listed (the timeline does not link them either),
+      // upgrade if captions become linked.
+      const urls = view.html ? externalLinks(view.html) : [];
+      // A held message is put again though an edit left it nothing to list.
+      if (!media && urls.length === 0 && !this.sources.has(view.id)) continue;
       const root = event.threadRootId;
       this.sources.set(view.id, event);
-      items.push({
+      const item = {
         eventId: view.id,
         senderId: view.senderId,
         senderName: view.senderName,
         ts: view.timestamp,
-        media: view.media,
         shield: view.shield ?? null,
         threadRootId: root && root !== view.id ? root : null,
-      });
+      };
+      items.push(media ? { ...item, media } : { ...item, urls });
     }
     return { items, unreadable };
   }
@@ -566,17 +690,17 @@ export class ConversationAttachmentsController {
    * goes in above the held item that follows it in `fresh`, or at `at` when none does.
    */
   private put(
-    fresh: readonly AttachmentItem[],
-    at: (held: readonly AttachmentItem[]) => number,
+    fresh: readonly Held[],
+    at: (held: readonly Held[]) => number,
   ): void {
-    const added = new Map<string, AttachmentItem>();
+    const added = new Map<string, Held>();
     for (const item of fresh) {
       // Its last place is its own: an edit brings it again above that.
       added.delete(item.eventId);
       if (!this.redacted.has(item.eventId)) added.set(item.eventId, item);
     }
     if (added.size === 0) return;
-    this.itemsSignal.update((held) => {
+    this.held.update((held) => {
       const next = [...held];
       let slot = at(next);
       for (const item of [...added.values()].reverse()) {
@@ -616,8 +740,6 @@ export class ConversationAttachmentsController {
   private drop(eventId: string): void {
     this.redacted.add(eventId);
     if (!this.sources.delete(eventId)) return;
-    this.itemsSignal.update((held) =>
-      held.filter((item) => item.eventId !== eventId),
-    );
+    this.held.update((held) => held.filter((item) => item.eventId !== eventId));
   }
 }

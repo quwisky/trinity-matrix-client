@@ -301,6 +301,8 @@ export const SHARED_MOCKS: Provider[] = [
       const attachments = {
         items: signal([]).asReadonly(),
         state: signal('idle' as const).asReadonly(),
+        links: signal([]).asReadonly(),
+        linksState: signal('idle' as const).asReadonly(),
         unreadable: signal(0).asReadonly(),
         open: vi.fn(),
         loadMore: vi.fn(),

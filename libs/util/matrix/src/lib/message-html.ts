@@ -397,6 +397,25 @@ export function linkifyMessageText(text: string): string | null {
   );
 }
 
+/**
+ * The addresses of the links in rendered message HTML that leave Trinity, each once, in the
+ * order shown: those {@link markExternalLinks} marked, so never a Matrix link or a mention.
+ * Not one behind a spoiler, which a list of them would give away.
+ */
+export function externalLinks(html: string): string[] {
+  const doc = new DOMParser().parseFromString(
+    `<!doctype html><body>${html}`,
+    'text/html',
+  );
+  return [
+    ...new Set(
+      [...doc.querySelectorAll('a[target="_blank"][href]')]
+        .filter((anchor) => !anchor.closest('.mx-spoiler'))
+        .map((anchor) => anchor.getAttribute('href') ?? ''),
+    ),
+  ];
+}
+
 /** Images one message may show inline; past it the rest read as their alt text. */
 const MAX_INLINE_IMAGES = 10;
 

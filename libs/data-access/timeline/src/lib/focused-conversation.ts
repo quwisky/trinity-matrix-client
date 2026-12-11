@@ -116,9 +116,11 @@ export function focusedAttachments(focused: Focused): ConversationAttachments {
   return {
     items: computed(() => focused()?.attachments.items() ?? []),
     state: computed(() => focused()?.attachments.state() ?? 'idle'),
+    links: computed(() => focused()?.attachments.links() ?? []),
+    linksState: computed(() => focused()?.attachments.linksState() ?? 'idle'),
     unreadable: computed(() => focused()?.attachments.unreadable() ?? 0),
     open: () => focused()?.attachments.open(),
-    loadMore: () => focused()?.attachments.loadMore(),
+    loadMore: (links) => focused()?.attachments.loadMore(links),
   };
 }
 

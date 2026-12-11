@@ -20,6 +20,7 @@ import { createRoom } from '../../support/space-journey.mts';
 // history, an image opens in the lightbox, a file is listed under its own tab, and "Show in
 // chat" scrolls the timeline to the message, or shows it in context in the panel when it is
 // further back than the timeline pages, and the filter narrows the list by filename or sender.
+// The Links tab reads the room's text messages apart and lists the links they show.
 // Needs Synapse (Docker).
 const session = homeserverSession();
 const IMAGE = 'gallery-photo.png';
@@ -242,5 +243,50 @@ test.describe('Room media and files panel', () => {
 
     await filter.fill('');
     await expect(rows).toHaveCount(2);
+  });
+
+  test('lists the links shared in a room and filters them', async ({
+    page,
+    request,
+  }) => {
+    const room = await seedRoom(request, 'lnk');
+    await room.send('a', {
+      msgtype: 'm.text',
+      body: 'the plan: https://example.org/plan',
+    });
+    await room.send('b', {
+      msgtype: 'm.text',
+      body: 'and https://example.net/budget for later',
+    });
+    await room.send('c', { msgtype: 'm.text', body: 'no link here' });
+    await room.sendFile(FILE);
+
+    await enterRoom(page, room);
+    const panel = await openPanel(page);
+    await panel.getByTestId('room-media-tab-links').click();
+    const rows = panel.getByTestId('room-media-item');
+    await expect(rows).toHaveCount(2, { timeout: 30_000 });
+    // Newest first, and never the file or the message without a link.
+    await expect(rows.getByRole('link')).toHaveText([
+      'https://example.net/budget',
+      'https://example.org/plan',
+    ]);
+    await expect(rows.first().getByRole('link')).toHaveAttribute(
+      'rel',
+      'noopener noreferrer',
+    );
+
+    const filter = panel.getByRole('searchbox', {
+      name: 'Filter media and files',
+    });
+    await filter.fill('PLAN');
+    await expect(rows.getByRole('link')).toHaveText([
+      'https://example.org/plan',
+    ]);
+
+    await filter.fill('no-such-link');
+    await expect(panel.getByTestId('room-media-no-match')).toContainText(
+      'No links match',
+    );
   });
 });

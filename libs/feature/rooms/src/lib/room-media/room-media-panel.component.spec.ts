@@ -9,6 +9,7 @@ import {
   ConversationRuntime,
   type AttachmentItem,
   type AttachmentsState,
+  type LinkItem,
 } from '@trinity/data-access/timeline';
 import { fireEvent, render } from '@trinity/testing';
 import { MockComponent } from 'ng-mocks';
@@ -46,10 +47,29 @@ function item(
   };
 }
 
+function link(
+  eventId: string,
+  urls: string[],
+  over: Partial<LinkItem> = {},
+): LinkItem {
+  return {
+    eventId,
+    senderId: '@alice:hs',
+    senderName: 'Alice',
+    ts: MARCH,
+    shield: null,
+    threadRootId: null,
+    urls,
+    ...over,
+  };
+}
+
 async function renderPanel(
   options: {
     items?: AttachmentItem[];
+    links?: LinkItem[];
     state?: AttachmentsState;
+    linksState?: AttachmentsState;
     unreadable?: number;
     resolveMedia?: (
       media: PresentedMediaReference,
@@ -60,9 +80,12 @@ async function renderPanel(
 ) {
   const items = signal<readonly AttachmentItem[]>(options.items ?? []);
   const state = signal(options.state ?? 'done');
+  const linksState = signal(options.linksState ?? options.state ?? 'done');
   const attachments = {
     items: items.asReadonly(),
     state: state.asReadonly(),
+    links: signal<readonly LinkItem[]>(options.links ?? []).asReadonly(),
+    linksState: linksState.asReadonly(),
     unreadable: signal(options.unreadable ?? 0).asReadonly(),
     open: vi.fn(),
     loadMore: vi.fn(),
@@ -106,6 +129,7 @@ async function renderPanel(
     attachments,
     items,
     state,
+    linksState,
     focused,
     selected,
     threads,
@@ -758,6 +782,136 @@ describe('RoomMediaPanelComponent', () => {
 
       expect(filter(view.container).value).toBe('');
       expect(all(view.container, 'room-media-item')).toHaveLength(1);
+    });
+  });
+
+  describe('the links tab', () => {
+    async function renderLinks(
+      options: Parameters<typeof renderPanel>[0] = {},
+    ) {
+      const view = await renderPanel(options);
+      fireEvent.click(all(view.container, 'room-media-tab-links')[0]);
+      view.fixture.detectChanges();
+      await view.fixture.whenStable();
+      return view;
+    }
+    const anchors = (container: HTMLElement) => [
+      ...container.querySelectorAll<HTMLAnchorElement>('a.room-media__link'),
+    ];
+    const LINKS = [
+      link('$a', ['https://a.example/one', 'https://a.example/two']),
+      link('$b', ['https://b.example/'], {
+        senderId: '@bob:hs',
+        senderName: 'Bob',
+        threadRootId: '$root',
+      }),
+    ];
+
+    it('lists each link with its sender and date, a message with several on several rows', async () => {
+      const { container } = await renderLinks({ links: LINKS });
+
+      expect(anchors(container).map((a) => a.textContent)).toEqual([
+        'https://a.example/one',
+        'https://a.example/two',
+        'https://b.example/',
+      ]);
+      const rows = all(container, 'room-media-item');
+      expect(rows[0].textContent).toContain('Alice ·');
+      expect(rows[2].textContent).toContain('Bob ·');
+      expect(all(container, 'room-media-show')[2].ariaLabel).toBe(
+        'Show the message with https://b.example/ in chat',
+      );
+    });
+
+    it('opens a link as the timeline does: in a new tab, without an opener or a referrer', async () => {
+      const open = vi.spyOn(window, 'open').mockReturnValue(null);
+      const { container } = await renderLinks({ links: LINKS });
+      const [anchor] = anchors(container);
+      expect(anchor.target).toBe('_blank');
+      expect(anchor.rel).toBe('noopener noreferrer');
+
+      const click = new MouseEvent('click', {
+        bubbles: true,
+        cancelable: true,
+      });
+      anchor.dispatchEvent(click);
+
+      expect(click.defaultPrevented).toBe(true);
+      expect(open).toHaveBeenCalledWith(
+        'https://a.example/one',
+        '_blank',
+        'noopener,noreferrer',
+      );
+    });
+
+    it('shows a link’s message in the chat, or in its thread', async () => {
+      const { container, selected, threads } = await renderLinks({
+        links: LINKS,
+      });
+      const show = all(container, 'room-media-show');
+
+      fireEvent.click(show[1]);
+      fireEvent.click(show[2]);
+
+      expect(selected).toEqual(['$a']);
+      expect(threads).toEqual([{ rootEventId: '$root', eventId: '$b' }]);
+    });
+
+    it('narrows the links by address or sender', async () => {
+      const view = await renderLinks({ links: LINKS });
+      const type = (value: string) => {
+        fireEvent.input(all(view.container, 'room-media-filter')[0], {
+          target: { value },
+        });
+        view.fixture.detectChanges();
+      };
+
+      type('example/TWO');
+      expect(anchors(view.container).map((a) => a.textContent)).toEqual([
+        'https://a.example/two',
+      ]);
+
+      type('bob');
+      expect(anchors(view.container).map((a) => a.textContent)).toEqual([
+        'https://b.example/',
+      ]);
+
+      type('zzz');
+      const empty = all(view.container, 'room-media-no-match')[0];
+      expect(empty.textContent).toContain('No links match');
+      expect(empty.textContent).toContain(
+        'Nothing shared in this room matches “zzz”.',
+      );
+    });
+
+    it('says so when the room has no links, or none in what was read', async () => {
+      const view = await renderLinks({ linksState: 'more' });
+      expect(all(view.container, 'room-media-empty')[0].textContent).toContain(
+        'No links in the latest messages',
+      );
+
+      fireEvent.click(all(view.container, 'room-media-load-more')[0]);
+      expect(view.attachments.loadMore).toHaveBeenCalledWith(true);
+
+      view.linksState.set('done');
+      view.fixture.detectChanges();
+      expect(all(view.container, 'room-media-empty')[0].textContent).toContain(
+        'No links yet',
+      );
+      expect(all(view.container, 'room-media-load-more')).toHaveLength(0);
+    });
+
+    it('reads the links once the tab is looked at, where they are read apart', async () => {
+      const view = await renderPanel({ linksState: 'idle' });
+      expect(view.attachments.loadMore).not.toHaveBeenCalled();
+
+      fireEvent.click(all(view.container, 'room-media-tab-links')[0]);
+      view.fixture.detectChanges();
+      await view.fixture.whenStable();
+
+      expect(view.attachments.loadMore).toHaveBeenCalledExactlyOnceWith(true);
+      // The other tabs' reading is done; this one's is not, and its tab shows no answer yet.
+      expect(all(view.container, 'room-media-empty')).toHaveLength(0);
     });
   });
 });

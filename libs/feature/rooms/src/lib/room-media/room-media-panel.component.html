@@ -18,7 +18,11 @@
       trnInput
       type="search"
       class="w-full ps-8"
-      placeholder="Filter by filename or sender"
+      [placeholder]="
+        tab() === 'links'
+          ? 'Filter by link or sender'
+          : 'Filter by filename or sender'
+      "
       autocomplete="off"
       [value]="query()"
       (input)="query.set($any($event.target).value)"
@@ -28,6 +32,7 @@
   <div sidePanelStrip trnTabList aria-label="Kind of attachment">
     <button trnTab="media" data-testid="room-media-tab-media">Media</button>
     <button trnTab="files" data-testid="room-media-tab-files">Files</button>
+    <button trnTab="links" data-testid="room-media-tab-links">Links</button>
   </div>
 
   <div trnTabPanel="media" [focusable]="false">
@@ -170,13 +175,88 @@
     }
   </div>
 
+  <div trnTabPanel="links" [focusable]="false">
+    @if (tab() === 'links') {
+      <ul class="room-media__files" trnMatrixLink>
+        @for (row of links(); track row.item.eventId + ' ' + row.url) {
+          <li class="room-media__file" data-testid="room-media-item">
+            <a
+              class="room-media__link"
+              [href]="row.url"
+              target="_blank"
+              rel="noopener noreferrer"
+              >{{ row.url }}</a
+            >
+            <span class="room-media__file-meta">
+              <span class="room-media__file-from">
+                @if (row.item.shield; as shield) {
+                  <trn-unencrypted-mark [shield]="shield" />
+                }
+                {{ row.item.senderName }} · {{ fmt.dateTime(row.item.ts) }}
+              </span>
+              <button
+                trnBtn
+                variant="secondary"
+                presentation="ghost"
+                shape="icon"
+                size="sm"
+                data-testid="room-media-show"
+                trnTooltip="Show in chat"
+                [attr.aria-label]="
+                  'Show the message with ' +
+                  row.url +
+                  ' in chat' +
+                  (row.item.shield
+                    ? ', ' + row.item.shield.reason.toLowerCase()
+                    : '')
+                "
+                #show
+                (click)="showInChat(row.item, show)"
+              >
+                <trn-icon name="message-square" size="sm" motion="pop" />
+              </button>
+            </span>
+          </li>
+        } @empty {
+          @if (unmatched()) {
+            <li>
+              <trn-side-panel-empty
+                icon="search"
+                heading="No links match"
+                [body]="noMatch()"
+                data-testid="room-media-no-match"
+              />
+            </li>
+          } @else if (settled()) {
+            <li>
+              <trn-side-panel-empty
+                icon="link"
+                [heading]="
+                  state() === 'done'
+                    ? 'No links yet'
+                    : 'No links in the latest messages'
+                "
+                [body]="
+                  state() === 'done'
+                    ? 'Links shared in this room appear here.'
+                    : ''
+                "
+                data-testid="room-media-empty"
+              />
+            </li>
+          }
+        }
+      </ul>
+    }
+  </div>
+
   <div class="room-media__more">
     @if (unreadable() > 0) {
       <p class="room-media__note" data-testid="room-media-unreadable">
         {{ unreadable() }}
         {{ unreadable() === 1 ? 'message' : 'messages' }} could not be
-        decrypted, so {{ unreadable() === 1 ? 'its' : 'their' }} attachments are
-        not shown.
+        decrypted, so {{ unreadable() === 1 ? 'its' : 'their' }}
+        {{ tab() === 'links' ? 'links' : 'attachments' }} are not shown.
       </p>
     }
     @switch (state()) {

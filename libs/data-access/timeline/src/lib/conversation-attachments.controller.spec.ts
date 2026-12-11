@@ -19,6 +19,7 @@ import { ConversationAttachmentsController } from './conversation-attachments.co
 import {
   ME,
   ROOM,
+  edit,
   encrypted,
   held,
   historyServer,
@@ -949,5 +950,297 @@ describe('ConversationAttachmentsController', () => {
 
     expect(c.items()).toEqual([]);
     expect(c.state()).toBe('idle');
+  });
+  describe('the links of text messages', () => {
+    const said = (body: string, extra: Record<string, unknown> = {}) => ({
+      type: 'm.room.message',
+      content: { msgtype: 'm.text', body, ...extra },
+    });
+    const says = (id: string, ts: number, body: string): IRoomEvent => ({
+      ...text(id, ts),
+      content: said(body).content,
+    });
+    const urls = (c: ConversationAttachmentsController) =>
+      c.links().map((item) => item.urls);
+    const filterOf = (request: string) =>
+      JSON.parse(
+        new URL(request, 'https://hs').searchParams.get('filter') ?? '{}',
+      ) as unknown;
+    async function finishLinks(
+      c: ConversationAttachmentsController,
+    ): Promise<void> {
+      for (let i = 0; i < 50 && c.linksState() === 'loading'; i++) {
+        await settle();
+      }
+    }
+
+    it('come from the pages the attachments are read from in an encrypted room', async () => {
+      const s = historyServer();
+      cryptoRoom(s, null);
+      s.clear.set(
+        '$two',
+        said(
+          'see https://a.example/x, https://b.example and https://a.example/x again',
+        ),
+      );
+      s.clear.set('$i', attachment('m.image', 'cat.png'));
+      s.clear.set(
+        '$rich',
+        said('docs and Alice', {
+          format: 'org.matrix.custom.html',
+          formatted_body:
+            '<a href="https://docs.example/start">docs</a> and ' +
+            '<a href="https://matrix.to/#/@alice:hs">Alice</a> ' +
+            '<a href="https://matrix.to/#/!r:hs/$e">there</a> ' +
+            '<span data-mx-spoiler><a href="https://hidden.example">x</a></span> ' +
+            '<code>https://code.example</code>',
+        }),
+      );
+      s.clear.set(
+        '$mail',
+        said('write to mailto:a@b.example or ftp://f.example'),
+      );
+      s.pages.set(
+        'b:null',
+        page([
+          encrypted('$two', 50),
+          encrypted('$i', 40),
+          encrypted('$rich', 30),
+          encrypted('$mail', 20),
+          encrypted('$none', 10),
+        ]),
+      );
+      const c = setup(s);
+
+      c.open();
+      await finish(c);
+
+      expect(urls(c)).toEqual([
+        ['https://a.example/x', 'https://b.example'],
+        ['https://docs.example/start'],
+      ]);
+      expect(c.links()[0]).toMatchObject({
+        eventId: '$two',
+        senderId: '@alice:hs',
+        senderName: 'Alice',
+        ts: 50,
+        threadRootId: null,
+      });
+      expect(names(c)).toEqual(['cat.png']);
+      expect(c.linksState()).toBe('done');
+      expect(s.requests).toHaveLength(1);
+    });
+
+    it('are read apart in an unencrypted room, and only when asked for', async () => {
+      const s = historyServer();
+      unencryptedRoom(s);
+      s.pages.set('b:null', page([plain('$i', 30, 'm.image', 'cat.png')]));
+      const c = setup(s);
+      c.open();
+      await finish(c);
+      expect(c.linksState()).toBe('idle');
+      expect(s.requests).toHaveLength(1);
+
+      // The files come with the messages, and stay the other reading's.
+      s.pages.set(
+        'b:null',
+        page([
+          says('$l', 40, 'https://a.example'),
+          plain('$i', 30, 'm.image', 'cat.png'),
+          plain('$old', 20, 'm.file', 'https://old.example/notes.pdf'),
+          says('$k', 10, 'and https://b.example'),
+        ]),
+      );
+      c.loadMore(true);
+      await finishLinks(c);
+
+      expect(urls(c)).toEqual([['https://a.example'], ['https://b.example']]);
+      expect(names(c)).toEqual(['cat.png']);
+      expect(c.linksState()).toBe('done');
+      expect(s.requests.map(filterOf)).toEqual([
+        expect.objectContaining({ contains_url: true }),
+        expect.objectContaining({ types: ['m.room.message'] }),
+      ]);
+      expect(filterOf(s.requests[1])).not.toHaveProperty('contains_url');
+    });
+
+    it('leave out what a reply quotes', async () => {
+      const s = historyServer();
+      cryptoRoom(s, null);
+      const reply = { 'm.relates_to': { 'm.in_reply_to': { event_id: '$q' } } };
+      s.clear.set(
+        '$plain',
+        said(
+          '> <@alice:hs> https://quoted.example\n\nhttps://own.example',
+          reply,
+        ),
+      );
+      s.clear.set(
+        '$rich',
+        said('> <@alice:hs> https://quoted.example\n\nmine', {
+          ...reply,
+          format: 'org.matrix.custom.html',
+          formatted_body:
+            '<mx-reply><blockquote><a href="https://quoted.example">q</a>' +
+            '</blockquote></mx-reply><a href="https://mine.example">mine</a>',
+        }),
+      );
+      s.clear.set(
+        '$only',
+        said('> <@alice:hs> https://quoted.example\n\nok', reply),
+      );
+      s.pages.set(
+        'b:null',
+        page([
+          encrypted('$plain', 30, reply),
+          encrypted('$rich', 20, reply),
+          encrypted('$only', 10, reply),
+        ]),
+      );
+      const c = setup(s);
+
+      c.open();
+      await finish(c);
+
+      expect(urls(c)).toEqual([
+        ['https://own.example'],
+        ['https://mine.example/'],
+      ]);
+    });
+
+    it('follow an edit, to other links and to none, and go with a deleted message', async () => {
+      const s = historyServer();
+      cryptoRoom(s, null);
+      s.clear.set('$a', said('https://a.example'));
+      s.clear.set('$b', said('https://b.example'));
+      s.pages.set('b:null', page([encrypted('$a', 20), encrypted('$b', 10)]));
+      const c = setup(s);
+      c.open();
+      await finish(c);
+
+      const changed = edit('$e1', 30, '$b', 'now https://c.example');
+      s.clear.set('$e1', changed.clear);
+      await sync(s, changed.wire);
+      expect(urls(c)).toEqual([['https://a.example'], ['https://c.example']]);
+
+      const emptied = edit('$e2', 40, '$b', 'never mind');
+      s.clear.set('$e2', emptied.clear);
+      await sync(s, emptied.wire);
+      expect(urls(c)).toEqual([['https://a.example']]);
+
+      const again = edit('$e3', 50, '$b', 'https://d.example after all');
+      s.clear.set('$e3', again.clear);
+      await sync(s, again.wire);
+      expect(urls(c)).toEqual([['https://a.example'], ['https://d.example']]);
+
+      await sync(s, redaction('$r', 60, '$a'));
+      expect(urls(c)).toEqual([['https://d.example']]);
+    });
+
+    it('put what a sync brings on top, in the order it came', async () => {
+      const s = historyServer();
+      unencryptedRoom(s);
+      s.pages.set('b:null', page([says('$a', 10, 'https://a.example')]));
+      const c = setup(s);
+      c.open();
+      await finish(c);
+      c.loadMore(true);
+      await finishLinks(c);
+
+      await sync(s, says('$b', 20, 'https://b.example'));
+      await sync(s, says('$t', 30, 'no link'));
+      await sync(s, says('$c', 40, 'https://c.example'));
+
+      expect(urls(c)).toEqual([
+        ['https://c.example'],
+        ['https://b.example'],
+        ['https://a.example'],
+      ]);
+    });
+
+    it('never count towards the attachments a read looks for', async () => {
+      const s = historyServer();
+      cryptoRoom(s, null);
+      const chatty = Array.from({ length: 40 }, (_, n) => `$l${n}`);
+      for (const id of chatty) s.clear.set(id, said(`https://x.example/${id}`));
+      s.clear.set('$f', attachment('m.file', 'old.zip'));
+      s.pages.set(
+        'b:null',
+        page(
+          chatty.map((id, n) => encrypted(id, 100 - n)),
+          't1',
+        ),
+      );
+      s.pages.set('b:t1', page([encrypted('$f', 10)]));
+      const c = setup(s);
+
+      c.open();
+      await finish(c);
+
+      expect(c.links()).toHaveLength(40);
+      expect(names(c)).toEqual(['old.zip']);
+      expect(s.backwardFroms()).toEqual([null, 't1']);
+    });
+
+    it('stop an unencrypted room’s read for links once it found enough', async () => {
+      const s = historyServer();
+      unencryptedRoom(s);
+      s.pages.set('b:null', page([]));
+      const c = setup(s);
+      c.open();
+      await finish(c);
+      expect(c.state()).toBe('done');
+
+      s.pages.set(
+        'b:null',
+        page(
+          Array.from({ length: 30 }, (_, n) =>
+            says(`$l${n}`, 100 - n, `https://x.example/${n}`),
+          ),
+          't1',
+        ),
+      );
+      s.pages.set('b:t1', page([says('$old', 1, 'https://old.example')]));
+      c.loadMore(true);
+      await finishLinks(c);
+
+      expect(c.links()).toHaveLength(30);
+      expect(c.linksState()).toBe('more');
+      // The attachments' reading had reached the room's start, and stays there.
+      expect(c.state()).toBe('done');
+
+      c.loadMore(true);
+      await finishLinks(c);
+      expect(c.links()).toHaveLength(31);
+      expect(c.linksState()).toBe('done');
+    });
+
+    it('reads what a gappy sync skipped in both readings of an unencrypted room', async () => {
+      const s = historyServer();
+      unencryptedRoom(s);
+      s.pages.set('b:null', page([plain('$i', 10, 'm.image', 'cat.png')]));
+      const c = setup(s);
+      c.open();
+      await finish(c);
+      s.pages.set('b:null', page([says('$a', 20, 'https://a.example')]));
+      c.loadMore(true);
+      await finishLinks(c);
+
+      await loadIntoRoom(s, [says('$late', 50, 'after the gap')]);
+      s.pages.set(
+        'b:null',
+        page([
+          says('$b', 40, 'https://b.example'),
+          plain('$j', 30, 'm.image', 'dog.png'),
+          says('$a', 20, 'https://a.example'),
+          plain('$i', 10, 'm.image', 'cat.png'),
+        ]),
+      );
+      resetTimeline(s);
+      for (let i = 0; i < 10; i++) await settle();
+
+      expect(urls(c)).toEqual([['https://b.example'], ['https://a.example']]);
+      expect(names(c)).toEqual(['dog.png', 'cat.png']);
+    });
   });
 });
