@@ -3,6 +3,7 @@ import {
   distinctUntilChanged,
   filter,
   map,
+  merge,
   skipWhile,
   startWith,
   switchMap,
@@ -20,15 +21,27 @@ export const OWN_MEMBERSHIP_ALONE_GRACE_MS = 3_000;
 // tab, and Element Call rejoins on a later round trip.
 export const OWN_MEMBERSHIP_SHARED_GRACE_MS = 30_000;
 
-/**
- * Emits once this device's membership, after it was first seen, stays gone for the grace period.
- * shortcut: reads only `call.member` state; in sticky-event mode (`org.matrix.msc4143.rtc.member`)
- * the membership never reaches state, so this never arms. Read sticky members when Element Call
- * runs in that mode here.
- */
+/** The room's call memberships in both forms: `call.member` state and sticky events. */
+export function readCallMembers(transport: CallTransport): RawCallEvent[] {
+  return [
+    ...transport.readState(CALL_MEMBER_TYPE),
+    ...transport.readStickyEvents(),
+  ];
+}
+
+/** Emits when a call membership of either form may have changed. */
+export function callMemberChanges(
+  transport: CallTransport,
+): Observable<unknown> {
+  return merge(
+    transport.roomEvents().pipe(filter((e) => e.type === CALL_MEMBER_TYPE)),
+    transport.stickyUpdates(),
+  );
+}
+
+/** Emits once this device's membership, after it was first seen, stays gone for the grace period. */
 export function ownMembershipLost(transport: CallTransport): Observable<void> {
-  return transport.roomEvents().pipe(
-    filter((event) => event.type === CALL_MEMBER_TYPE),
+  return callMemberChanges(transport).pipe(
     startWith(null),
     map(() => ownMembershipState(transport, Date.now())),
     distinctUntilChanged(),
@@ -51,7 +64,7 @@ function ownMembershipState(
   now: number,
 ): 'live' | 'gone-alone' | 'gone-with-others' {
   let others = false;
-  for (const event of transport.readState(CALL_MEMBER_TYPE)) {
+  for (const event of readCallMembers(transport)) {
     if (callParticipants([event], now).count === 0) continue;
     if (isOwnDevice(event, transport)) return 'live';
     others = true;

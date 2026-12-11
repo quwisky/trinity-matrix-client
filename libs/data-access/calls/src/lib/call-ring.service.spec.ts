@@ -32,6 +32,7 @@ const ev = (f: Fake) => ({
   getId: () => f.id,
   getSender: () => f.sender,
   getRoomId: () => f.room,
+  getStateKey: () => undefined,
   getContent: () => f.content,
   getTs: () => f.ts ?? NOW,
   getLocalAge: () => f.age ?? 0,
@@ -64,19 +65,24 @@ function makeClient() {
       content: { memberships: [{ application: 'm.call' }] },
     }),
   ];
+  const sticky: unknown[] = [];
+  const room = Object.assign(new EventEmitter(), {
+    getJoinedMemberCount: () => 2,
+    getMember: () => ({ name: 'Bob' }),
+    getLiveTimeline: () => ({
+      getState: () => ({ getStateEvents: () => members }),
+    }),
+    _unstable_getStickyEvents: () => sticky,
+  });
   const client = Object.assign(bus, {
     members,
+    sticky,
+    room,
     sendEvent: vi.fn().mockResolvedValue({}),
     getAccountData: () => ({
       getContent: () => ({ '@bob:hs': ['!dm:hs'] }),
     }),
-    getRoom: () => ({
-      getJoinedMemberCount: () => 2,
-      getMember: () => ({ name: 'Bob' }),
-      getLiveTimeline: () => ({
-        getState: () => ({ getStateEvents: () => members }),
-      }),
-    }),
+    getRoom: () => room,
   });
   return client;
 }
@@ -242,6 +248,74 @@ describe('CallRingService', () => {
     expect(service.incomingRing()).not.toBeNull();
     c.emit('RoomState.events', memberEv('@me:hs', { memberships: [{}] }));
     expect(service.incomingRing()).toBeNull();
+  });
+
+  describe('sticky memberships', () => {
+    const stickyEv = (sender: string, device: string, leave = false) =>
+      ev({
+        type: 'm.rtc.member',
+        id: device,
+        sender,
+        room: '!dm:hs',
+        content: leave
+          ? {
+              slot_id: 'm.call#ROOM',
+              member: { id: device, membership: 'leave' },
+              msc4354_sticky_key: device,
+            }
+          : {
+              slot_id: 'm.call#ROOM',
+              application: { type: 'm.call' },
+              member: { user_id: sender, device_id: device, id: device },
+              transports: { published: [], can_subscribe: [] },
+              msc4354_sticky_key: device,
+            },
+      });
+    /** A ring from a caller whose only membership is sticky. */
+    const ringing = (): FakeClient => {
+      const c = clients['@me:hs'];
+      c.members.length = 0;
+      c.sticky.push(stickyEv('@bob:hs', 'B'));
+      live(c, ringEv());
+      expect(service.incomingRing()?.id).toBe('$ring');
+      return c;
+    };
+    const update = (c: FakeClient, ...sticky: unknown[]): void => {
+      c.sticky.length = 0;
+      c.sticky.push(...sticky);
+      c.room.emit('RoomStickyEvents.Update', [], [], []);
+    };
+
+    it('rings for a caller in the call, and clears when the caller leaves', () => {
+      const c = ringing();
+      update(c, stickyEv('@bob:hs', 'B', true));
+      expect(service.incomingRing()).toBeNull();
+      expect(c.room.listenerCount('RoomStickyEvents.Update')).toBe(0);
+    });
+
+    it("clears when the caller's membership expires", () => {
+      update(ringing());
+      expect(service.incomingRing()).toBeNull();
+    });
+
+    it('keeps ringing while another caller device is still in the call', () => {
+      const c = ringing();
+      update(c, stickyEv('@bob:hs', 'B', true), stickyEv('@bob:hs', 'B2'));
+      expect(service.incomingRing()).not.toBeNull();
+    });
+
+    it('clears when the user joins on another device', () => {
+      const c = ringing();
+      update(c, stickyEv('@bob:hs', 'B'), stickyEv('@me:hs', 'OTHER'));
+      expect(service.incomingRing()).toBeNull();
+    });
+
+    it('does not ring when the user is already in the call', () => {
+      const c = clients['@me:hs'];
+      c.sticky.push(stickyEv('@me:hs', 'OTHER'));
+      live(c, ringEv());
+      expect(service.incomingRing()).toBeNull();
+    });
   });
 
   it('clears on an own decline of that ring only', () => {

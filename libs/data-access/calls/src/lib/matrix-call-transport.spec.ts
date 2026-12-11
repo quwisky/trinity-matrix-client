@@ -51,8 +51,11 @@ function setup() {
     type: 'org.matrix.msc3401.call.member',
     state_key: '@a:hs',
   });
+  const roomEmitter = new EventEmitter();
   const room = {
     roomId: ROOM,
+    on: roomEmitter.on.bind(roomEmitter),
+    off: roomEmitter.off.bind(roomEmitter),
     getLiveTimeline: () => ({
       getEvents: () => timeline,
       getState: () => ({
@@ -105,6 +108,7 @@ function setup() {
     stub,
     crypto,
     emitter,
+    roomEmitter,
     member,
     transport: matrixCallTransport(client, ROOM),
   };
@@ -276,6 +280,15 @@ describe('matrixCallTransport', () => {
   it('reads decrypted sticky events only', () => {
     const { transport } = setup();
     expect(transport.readStickyEvents().map((e) => e.event_id)).toEqual(['$m']);
+  });
+
+  it('reports sticky updates of its room until unsubscribed', () => {
+    const { transport, roomEmitter } = setup();
+    const { values, subscription } = collect(transport.stickyUpdates());
+    roomEmitter.emit('RoomStickyEvents.Update', [], [], []);
+    expect(values).toHaveLength(1);
+    subscription.unsubscribe();
+    expect(roomEmitter.listenerCount('RoomStickyEvents.Update')).toBe(0);
   });
 
   it('reads relations of an event in its room', async () => {

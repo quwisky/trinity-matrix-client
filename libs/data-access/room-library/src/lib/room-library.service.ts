@@ -7,6 +7,7 @@ import {
   RoomEvent,
   RoomMemberEvent,
   RoomStateEvent,
+  RoomStickyEventsEvent,
   type EmittedEvents,
   type EventTimeline,
   type MatrixClient,
@@ -184,11 +185,8 @@ export class RoomLibraryService {
    * Events mark a room here rather than rebuilding it, so a sync rebuilds the rooms it touched.
    */
   private dirtyRooms = new Set<string>();
-  /** One timer per room with a live call, re-reading its row when the earliest membership expires. */
-  private readonly callExpiryTimers = new Map<
-    string,
-    ReturnType<typeof setTimeout>
-  >();
+  /** Per room, stops what re-reads its row when a call membership changes with no client event. */
+  private readonly callWatches = new Map<string, () => void>();
   /** Rebuild every row next time: something that no single room names has changed. */
   private rebuildAll = true;
   /** Sync state of the last rebuild; a change (a reconnect, a catch-up) rebuilds every row. */
@@ -353,7 +351,7 @@ export class RoomLibraryService {
       this._directRoomIds.set(new Set());
       this.dmPeers = new Set();
       this.typing.reset();
-      this.clearCallExpiryTimers();
+      this.clearCallWatches();
     },
   });
 
@@ -641,10 +639,10 @@ export class RoomLibraryService {
           if (answered > 0) rebuild();
         });
     }
-    if (all) this.clearCallExpiryTimers();
+    if (all) this.clearCallWatches();
     const now = Date.now();
     for (const room of rebuilt) {
-      this.armCallExpiry(room, now);
+      this.watchCall(room, now);
       const timeline = room.getLiveTimeline();
       this.builtFrom.set(
         room.roomId,
@@ -655,29 +653,33 @@ export class RoomLibraryService {
     this.dmPeers = new Set(userByRoom.values());
   }
 
-  /** A membership can end by expiry alone, with no event to rebuild the row. */
-  private armCallExpiry(room: Room, now: number): void {
-    clearTimeout(this.callExpiryTimers.get(room.roomId));
-    this.callExpiryTimers.delete(room.roomId);
-    const { nextExpiryMs } = roomCall(room, now);
-    if (nextExpiryMs === null) return;
+  /**
+   * A state membership can end by expiry alone, and a sticky one changes or expires in an
+   * update only its room emits: neither reaches the client's listeners to rebuild the row.
+   */
+  private watchCall(room: Room, now: number): void {
     const roomId = room.roomId;
-    this.callExpiryTimers.set(
-      roomId,
-      setTimeout(
-        () => {
-          this.callExpiryTimers.delete(roomId);
-          this.onRoomChanged(roomId);
-        },
-        // setTimeout fires at once past 2**31-1 ms; a clamped timer just rebuilds and re-arms.
-        Math.min(nextExpiryMs - now + 1, 2 ** 31 - 1),
-      ),
-    );
+    this.callWatches.get(roomId)?.();
+    const rebuild = (): void => this.onRoomChanged(roomId);
+    room.on(RoomStickyEventsEvent.Update, rebuild);
+    const { nextExpiryMs } = roomCall(room, now);
+    const timer =
+      nextExpiryMs === null
+        ? undefined
+        : setTimeout(
+            rebuild,
+            // setTimeout fires at once past 2**31-1 ms; a clamped timer just rebuilds and re-arms.
+            Math.min(nextExpiryMs - now + 1, 2 ** 31 - 1),
+          );
+    this.callWatches.set(roomId, () => {
+      clearTimeout(timer);
+      room.off(RoomStickyEventsEvent.Update, rebuild);
+    });
   }
 
-  private clearCallExpiryTimers(): void {
-    for (const timer of this.callExpiryTimers.values()) clearTimeout(timer);
-    this.callExpiryTimers.clear();
+  private clearCallWatches(): void {
+    for (const stop of this.callWatches.values()) stop();
+    this.callWatches.clear();
   }
 }
 

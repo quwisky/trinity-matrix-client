@@ -10,6 +10,97 @@ describe('callParticipants', () => {
     content,
   });
 
+  const sticky = (
+    device: string,
+    content: Record<string, unknown> = {},
+    sender = '@a:hs',
+  ): CallMemberEvent => ({
+    type: 'm.rtc.member',
+    origin_server_ts: 1000,
+    sender,
+    content: {
+      slot_id: 'm.call#ROOM',
+      application: { type: 'm.call' },
+      member: { user_id: sender, device_id: device, id: `id-${device}` },
+      transports: { published: [{ type: 'livekit' }], can_subscribe: [] },
+      msc4354_sticky_key: `id-${device}`,
+      ...content,
+    },
+  });
+
+  describe('sticky members', () => {
+    it('counts a joined member under either event name, without expiry', () => {
+      expect(
+        callParticipants(
+          [
+            sticky('A'),
+            { ...sticky('B'), type: 'org.matrix.msc4143.rtc.member' },
+          ],
+          5000,
+        ),
+      ).toEqual({ count: 2, nextExpiryMs: null });
+    });
+
+    it('skips a member that left', () => {
+      const leave = { id: 'id-A', membership: 'leave' };
+      expect(
+        callParticipants(
+          [
+            sticky('A', { member: leave }),
+            {
+              ...sticky('B'),
+              content: { slot_id: 'm.call#ROOM', msc4354_sticky_key: 'id-B' },
+            },
+          ],
+          5000,
+        ).count,
+      ).toBe(0);
+    });
+
+    it.each([
+      ['another application', { application: { type: 'm.other' } }],
+      ['another slot', { slot_id: 'm.call#other' }],
+      ["another user's id", { member: { user_id: '@b:hs', device_id: 'A' } }],
+      ['no transports', { transports: undefined }],
+      ['no sticky key', { msc4354_sticky_key: undefined }],
+    ])('skips a member with %s', (_, content) => {
+      expect(callParticipants([sticky('A', content)], 5000).count).toBe(0);
+    });
+
+    it('counts a device once when it is in both forms', () => {
+      const state = (device: string, stateKey: string): CallMemberEvent => ({
+        ...member({ device_id: device, application: 'm.call' }),
+        sender: '@a:hs',
+        state_key: stateKey,
+      });
+      expect(
+        callParticipants(
+          [state('A', '_@a:hs_A_m.call'), sticky('A'), state('B', 'b')],
+          5000,
+        ).count,
+      ).toBe(2);
+      expect(
+        callParticipants(
+          [
+            sticky('A'),
+            { ...sticky('A'), type: 'org.matrix.msc4143.rtc.member' },
+          ],
+          5000,
+        ).count,
+      ).toBe(1);
+    });
+
+    it('drops the state event a sticky event shares its key with, as the SDK does', () => {
+      const state: CallMemberEvent = {
+        ...member({ device_id: 'A' }),
+        sender: '@a:hs',
+        state_key: 'id-A',
+      };
+      const left = sticky('A', { member: { id: 'id-A', membership: 'leave' } });
+      expect(callParticipants([state, left], 5000).count).toBe(0);
+    });
+  });
+
   it('counts live members and reports the earliest expiry', () => {
     expect(
       callParticipants(

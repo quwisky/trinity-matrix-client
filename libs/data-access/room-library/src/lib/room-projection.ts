@@ -225,19 +225,22 @@ export function buildRoomSummary(
   };
 }
 
-/** The room's live call members and their earliest expiry, from its `call.member` state. */
+/** The room's live call members, from `call.member` state and sticky events, and their earliest expiry. */
 export function roomCall(
   room: Room,
   nowMs: number,
 ): { count: number; nextExpiryMs: number | null } {
   return callParticipants(
-    (liveRoomState(room)?.getStateEvents(CALL_MEMBER_EVENT) ?? []).map(
-      (event) => ({
-        type: CALL_MEMBER_EVENT,
-        origin_server_ts: event.getTs(),
-        content: event.getContent(),
-      }),
-    ),
+    [
+      ...(liveRoomState(room)?.getStateEvents(CALL_MEMBER_EVENT) ?? []),
+      ...room._unstable_getStickyEvents(),
+    ].map((event) => ({
+      type: event.getType(),
+      origin_server_ts: event.getTs(),
+      content: event.getContent(),
+      sender: event.getSender(),
+      state_key: event.getStateKey(),
+    })),
     nowMs,
   );
 }

@@ -100,9 +100,30 @@ export function fakeRoom(opts: {
   threads?: { rootTs: number; replyTs?: number }[];
   /** The room's `org.matrix.msc3401.call.member` state events. */
   callMembers?: { ts: number; content: Record<string, unknown> }[];
+  /** The room's unexpired sticky events. */
+  stickyEvents?: {
+    type: string;
+    sender: string;
+    content: Record<string, unknown>;
+  }[];
 }) {
+  const stickyListeners = new Set<() => void>();
   return {
     roomId: opts.roomId,
+    on: (_event: string, listener: () => void) => stickyListeners.add(listener),
+    off: (_event: string, listener: () => void) =>
+      stickyListeners.delete(listener),
+    /** What the SDK emits when a sticky event is added, replaced or expires. */
+    emitStickyUpdate: () => stickyListeners.forEach((listener) => listener()),
+    stickyListenerCount: () => stickyListeners.size,
+    _unstable_getStickyEvents: () =>
+      (opts.stickyEvents ?? []).map((event) => ({
+        getType: () => event.type,
+        getTs: () => 0,
+        getContent: () => event.content,
+        getSender: () => event.sender,
+        getStateKey: () => undefined,
+      })),
     name: opts.name,
     // Mirror matrix-js-sdk's `Room.tags`; `m.favourite` and `m.lowpriority` drive the
     // favourite and low-priority flags.
@@ -159,6 +180,8 @@ export function fakeRoom(opts: {
               getType: () => type,
               getTs: () => m.ts,
               getContent: () => m.content,
+              getSender: () => undefined,
+              getStateKey: () => undefined,
             }));
           }
           if (type === 'm.space.child' && stateKey === undefined) {

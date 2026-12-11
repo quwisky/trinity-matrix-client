@@ -24,6 +24,8 @@ const runtime = vi.hoisted(() => ({
   }[],
   start: vi.fn(),
   members: [] as unknown[],
+  sticky: [] as unknown[],
+  stickyUpdates: new Set<() => void>(),
   gate: null as Promise<void> | null,
   listeners: new Set<(event: unknown) => void>(),
   advertisedRtcTransports: vi.fn(),
@@ -90,6 +92,13 @@ vi.mock('./matrix-call-transport', () => ({
       runtime.reads++;
       return runtime.members;
     },
+    readStickyEvents: () => runtime.sticky,
+    stickyUpdates: () =>
+      new Observable<void>((subscriber) => {
+        const listener = () => subscriber.next();
+        runtime.stickyUpdates.add(listener);
+        return () => runtime.stickyUpdates.delete(listener);
+      }),
     roomEvents: () =>
       new Observable((subscriber) => {
         const listener = (event: unknown) => subscriber.next(event);
@@ -103,6 +112,28 @@ vi.mock('./matrix-call-transport', () => ({
 const widgetUrl = (call: ActiveCall | null): string =>
   call?.kind === 'rtc' ? call.widgetUrl : '';
 
+/** A sticky membership of the room's call, or the replacement a leaving device publishes. */
+const stickyMember = (sender: string, device: string, leave = false) => ({
+  type: 'm.rtc.member',
+  sender,
+  origin_server_ts: 0,
+  content: {
+    slot_id: 'm.call#ROOM',
+    msc4354_sticky_key: device,
+    ...(leave
+      ? { member: { id: device, membership: 'leave' } }
+      : {
+          application: { type: 'm.call' },
+          member: { user_id: sender, device_id: device, id: device },
+          transports: { published: [], can_subscribe: [] },
+        }),
+  },
+});
+const updateSticky = (sticky: unknown[]): void => {
+  runtime.sticky = sticky;
+  runtime.stickyUpdates.forEach((listener) => listener());
+};
+
 describe('CallService', () => {
   const activeUserId = signal<string | null>('@me:hs');
   const hasClient = signal(true);
@@ -114,6 +145,8 @@ describe('CallService', () => {
     runtime.gate = null;
     runtime.sessions.length = 0;
     runtime.members = [];
+    runtime.sticky = [];
+    runtime.stickyUpdates.clear();
     runtime.listeners.clear();
     runtime.reads = 0;
     runtime.advertisedRtcTransports.mockReset();
@@ -183,6 +216,24 @@ describe('CallService', () => {
     expect(
       new URL(widgetUrl(service.activeCall())).searchParams.get('intent'),
     ).toBe('join_existing');
+  });
+
+  it('joins an existing call when a live sticky member exists', () => {
+    runtime.sticky = [stickyMember('@bob:hs', 'B')];
+    const service = TestBed.inject(CallService);
+    service.start('!r', opts);
+    expect(
+      new URL(widgetUrl(service.activeCall())).searchParams.get('intent'),
+    ).toBe('join_existing');
+  });
+
+  it('starts a call when the only sticky member has left', () => {
+    runtime.sticky = [stickyMember('@bob:hs', 'B', true)];
+    const service = TestBed.inject(CallService);
+    service.start('!r', opts);
+    expect(
+      new URL(widgetUrl(service.activeCall())).searchParams.get('intent'),
+    ).toBe('start_call');
   });
 
   it('does nothing without a client for the active account', () => {
@@ -585,6 +636,37 @@ describe('CallService', () => {
       endsAfterAloneGrace(service);
     });
 
+    it('ends 3 s after its sticky membership is replaced by a leave', async () => {
+      runtime.sticky = [stickyMember('@me:hs', 'DEV')];
+      const service = await joined([]);
+      updateSticky([stickyMember('@me:hs', 'DEV', true)]);
+      TestBed.tick();
+      endsAfterAloneGrace(service);
+    });
+
+    it('waits 30 s after its sticky membership expires while someone else is in the call', async () => {
+      const bobSticky = stickyMember('@bob:hs', 'B');
+      runtime.sticky = [stickyMember('@me:hs', 'DEV'), bobSticky];
+      await joined([]);
+      updateSticky([bobSticky]);
+      TestBed.tick();
+      vi.advanceTimersByTime(29_999);
+      expect(hangUps()).toBe(0);
+      vi.advanceTimersByTime(1);
+      expect(hangUps()).toBe(1);
+    });
+
+    it('arms once its sticky membership is published after the join', async () => {
+      const service = await joined([]);
+      vi.advanceTimersByTime(10_000);
+      expect(hangUps()).toBe(0);
+
+      updateSticky([stickyMember('@me:hs', 'DEV')]);
+      updateSticky([]);
+      TestBed.tick();
+      endsAfterAloneGrace(service);
+    });
+
     it('drops the grace timer when the account switches', async () => {
       await joined([live]);
       publish([left]);
@@ -652,6 +734,27 @@ describe('CallService', () => {
       } finally {
         vi.useRealTimers();
       }
+    });
+
+    it('tracks sticky joins, leaves and expiries, counting a device in both forms once', () => {
+      runtime.members = [
+        { ...member({ device_id: 'A' }), sender: '@a:hs', state_key: 'a' },
+      ];
+      runtime.sticky = [stickyMember('@a:hs', 'A')];
+      const counts: number[] = [];
+      const subscription = TestBed.inject(CallService)
+        .participants('@me:hs', '!r')
+        .subscribe((count) => counts.push(count));
+      updateSticky([stickyMember('@a:hs', 'A'), stickyMember('@b:hs', 'B')]);
+      updateSticky([
+        stickyMember('@a:hs', 'A'),
+        stickyMember('@b:hs', 'B', true),
+      ]);
+      runtime.members = [];
+      updateSticky([]);
+      expect(counts).toEqual([1, 2, 1, 0]);
+      subscription.unsubscribe();
+      expect(runtime.stickyUpdates.size).toBe(0);
     });
 
     it('does not spin on an expiry beyond the timer limit', () => {
