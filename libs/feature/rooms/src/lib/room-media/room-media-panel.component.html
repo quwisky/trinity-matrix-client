@@ -11,6 +11,20 @@
   loadingLabel="Loading media and files"
   (closed)="dismissed.emit()"
 >
+  <label sidePanelStrip class="room-media__filter">
+    <span class="sr-only">Filter media and files</span>
+    <trn-icon name="search" size="sm" />
+    <input
+      trnInput
+      type="search"
+      class="w-full ps-8"
+      placeholder="Filter by filename or sender"
+      autocomplete="off"
+      [value]="query()"
+      (input)="query.set($any($event.target).value)"
+      data-testid="room-media-filter"
+    />
+  </label>
   <div sidePanelStrip trnTabList aria-label="Kind of attachment">
     <button trnTab="media" data-testid="room-media-tab-media">Media</button>
     <button trnTab="files" data-testid="room-media-tab-files">Files</button>
@@ -18,7 +32,7 @@
 
   <div trnTabPanel="media" [focusable]="false">
     @if (tab() === 'media') {
-      @for (month of months(); track month.items[0].eventId) {
+      @for (month of months(); track month.key) {
         <h3 class="room-media__month">{{ month.label }}</h3>
         <ul class="room-media__grid">
           @for (item of month.items; track item.eventId) {
@@ -62,7 +76,14 @@
           }
         </ul>
       } @empty {
-        @if (settled()) {
+        @if (unmatched()) {
+          <trn-side-panel-empty
+            icon="search"
+            heading="No images or videos match"
+            [body]="noMatch()"
+            data-testid="room-media-no-match"
+          />
+        } @else if (settled()) {
           <trn-side-panel-empty
             icon="image"
             [heading]="
@@ -117,7 +138,16 @@
             </span>
           </li>
         } @empty {
-          @if (settled()) {
+          @if (unmatched()) {
+            <li>
+              <trn-side-panel-empty
+                icon="search"
+                heading="No files match"
+                [body]="noMatch()"
+                data-testid="room-media-no-match"
+              />
+            </li>
+          } @else if (settled()) {
             <li>
               <trn-side-panel-empty
                 icon="paperclip"

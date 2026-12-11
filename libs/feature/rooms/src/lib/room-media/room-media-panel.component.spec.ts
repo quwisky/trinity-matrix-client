@@ -31,6 +31,7 @@ function item(
 ): AttachmentItem {
   return {
     eventId,
+    senderId: '@alice:hs',
     senderName: 'Alice',
     ts: MARCH,
     media: {
@@ -535,5 +536,228 @@ describe('RoomMediaPanelComponent', () => {
     fixture.destroy();
 
     expect(document.querySelector('trn-lightbox')).toBeNull();
+  });
+
+  describe('the filter', () => {
+    const named = (
+      eventId: string,
+      kind: AttachmentItem['media']['kind'],
+      filename: string,
+      over: Partial<AttachmentItem> = {},
+    ) => {
+      const base = item(eventId, kind, over);
+      return { ...base, media: { ...base.media, filename } } as AttachmentItem;
+    };
+    const filter = (container: HTMLElement) =>
+      container.querySelector<HTMLInputElement>(
+        '[data-testid="room-media-filter"]',
+      )!;
+    function type(
+      view: Awaited<ReturnType<typeof renderPanel>>,
+      value: string,
+    ): void {
+      fireEvent.input(filter(view.container), { target: { value } });
+      view.fixture.detectChanges();
+    }
+    const labels = (container: HTMLElement) =>
+      all(container, 'room-media-show').map((button) =>
+        button.getAttribute('aria-label'),
+      );
+
+    it('has an accessible name', async () => {
+      const { container } = await renderPanel();
+      expect(filter(container).labels?.[0].textContent).toContain(
+        'Filter media and files',
+      );
+    });
+
+    it('narrows both tabs by filename or sender, whatever the case or accents', async () => {
+      const view = await renderPanel({
+        items: [
+          named('$a', 'image', 'Café-menu.png'),
+          named('$b', 'image', 'holiday.png', {
+            senderId: '@bob:hs',
+            senderName: 'Bob',
+            ts: FEBRUARY,
+          }),
+          named('$c', 'file', 'cafe-prices.pdf'),
+          named('$d', 'audio', 'song.ogg', {
+            senderId: '@bob:hs',
+            senderName: 'Róbert',
+          }),
+        ],
+      });
+
+      type(view, '  CAFE ');
+      expect(labels(view.container)).toEqual(['Show Café-menu.png in chat']);
+      expect(
+        view.container.querySelectorAll('.room-media__month'),
+      ).toHaveLength(1);
+
+      type(view, 'bob');
+      expect(labels(view.container)).toEqual(['Show holiday.png in chat']);
+
+      fireEvent.click(all(view.container, 'room-media-tab-files')[0]);
+      view.fixture.detectChanges();
+      await view.fixture.whenStable();
+      // By user id: this sender's display name does not contain it.
+      expect(labels(view.container)).toEqual(['Show song.ogg in chat']);
+
+      type(view, 'robert');
+      expect(labels(view.container)).toEqual(['Show song.ogg in chat']);
+
+      type(view, 'cafe');
+      expect(labels(view.container)).toEqual(['Show cafe-prices.pdf in chat']);
+
+      type(view, '');
+      expect(all(view.container, 'room-media-item')).toHaveLength(2);
+    });
+
+    it('says nothing matches in what was read so far, and still offers to look further back', async () => {
+      const view = await renderPanel({
+        items: [item('$photo', 'image'), item('$notes', 'file')],
+        state: 'more',
+      });
+
+      type(view, 'zzz');
+
+      const empty = all(view.container, 'room-media-no-match')[0];
+      expect(empty.textContent).toContain('No images or videos match');
+      expect(empty.textContent).toContain(
+        'Nothing read so far matches “zzz”. Older messages have not been searched.',
+      );
+      expect(all(view.container, 'room-media-empty')).toHaveLength(0);
+      fireEvent.click(all(view.container, 'room-media-load-more')[0]);
+      expect(view.attachments.loadMore).toHaveBeenCalledOnce();
+
+      fireEvent.click(all(view.container, 'room-media-tab-files')[0]);
+      view.fixture.detectChanges();
+      await view.fixture.whenStable();
+      expect(
+        all(view.container, 'room-media-no-match')[0].textContent,
+      ).toContain('No files match');
+
+      view.state.set('done');
+      view.fixture.detectChanges();
+      expect(
+        all(view.container, 'room-media-no-match')[0].textContent,
+      ).toContain('Nothing shared in this room matches “zzz”.');
+
+      type(view, '');
+      expect(all(view.container, 'room-media-no-match')).toHaveLength(0);
+      expect(all(view.container, 'room-media-item')).toHaveLength(1);
+    });
+
+    it('claims only what it could read when some messages could not be decrypted', async () => {
+      const view = await renderPanel({
+        items: [item('$photo', 'image')],
+        unreadable: 2,
+      });
+
+      type(view, 'zzz');
+
+      expect(
+        all(view.container, 'room-media-no-match')[0].textContent,
+      ).toContain('Nothing readable in this room matches “zzz”.');
+    });
+
+    it('shows only the failure when nothing could be read', async () => {
+      const view = await renderPanel({ state: 'failed' });
+
+      type(view, 'zzz');
+
+      expect(all(view.container, 'room-media-no-match')).toHaveLength(0);
+      expect(view.container.querySelector('[role="alert"]')).not.toBeNull();
+
+      view.items.set([item('$photo', 'image')]);
+      view.fixture.detectChanges();
+      expect(all(view.container, 'room-media-no-match')).toHaveLength(1);
+    });
+
+    it('keeps a matching tile when the filter takes its month’s first item away', async () => {
+      const view = await renderPanel({
+        items: [
+          named('$a', 'image', 'one.png'),
+          named('$b', 'image', 'two.png'),
+        ],
+      });
+      const tile = (cell: Element) =>
+        cell.querySelector('trn-media-attachment');
+      const match = all(view.container, 'room-media-item')[1];
+      report(match, true);
+      view.fixture.detectChanges();
+      const shown = tile(match);
+      expect(shown).not.toBeNull();
+
+      type(view, 'two');
+      await view.fixture.whenStable();
+      expect(all(view.container, 'room-media-item')).toEqual([match]);
+      expect(tile(match)).toBe(shown);
+
+      // The cell that comes back is new and waits its turn; the one that stayed is still watched.
+      type(view, '');
+      await view.fixture.whenStable();
+      const cells = all(view.container, 'room-media-item');
+      expect(cells[1]).toBe(match);
+      expect(cells.map(tile)).toEqual([null, shown]);
+      report(cells[0], true);
+      report(match, false);
+      view.fixture.detectChanges();
+      expect(tile(cells[0])).not.toBeNull();
+      expect(tile(match)).toBeNull();
+    });
+
+    it('keeps the months apart when a late timestamp repeats one', async () => {
+      const view = await renderPanel({
+        items: [
+          item('$a', 'image'),
+          item('$b', 'image', { ts: FEBRUARY }),
+          item('$c', 'image'),
+        ],
+      });
+
+      expect(
+        view.container.querySelectorAll('.room-media__month'),
+      ).toHaveLength(3);
+      type(view, 'c.bin');
+      expect(all(view.container, 'room-media-item')).toHaveLength(1);
+    });
+
+    it('steps the viewer through the photos the filter shows', async () => {
+      const view = await renderPanel({
+        resolveMedia: (media) => of(`blob:${media.id}`),
+        items: [
+          named('$a', 'image', 'trip-1.png'),
+          named('$b', 'image', 'receipt.png'),
+          named('$c', 'image', 'trip-2.png'),
+        ],
+      });
+      type(view, 'trip');
+      await view.fixture.whenStable();
+      for (const cell of all(view.container, 'room-media-item')) {
+        report(cell, true);
+      }
+      view.fixture.detectChanges();
+      await view.fixture.whenStable();
+      fireEvent.click(view.container.querySelector('button.media--image')!);
+      TestBed.tick();
+      expect(shown()).toBe('blob:$a');
+
+      fireEvent.click(step('next'));
+      TestBed.tick();
+      expect(shown()).toBe('blob:$c');
+      expect(step('next').getAttribute('aria-disabled')).toBe('true');
+    });
+
+    it('starts empty for the conversation that takes this one’s place', async () => {
+      const view = await renderPanel({ items: [item('$photo', 'image')] });
+      type(view, 'zzz');
+
+      view.focused.set({});
+      view.fixture.detectChanges();
+
+      expect(filter(view.container).value).toBe('');
+      expect(all(view.container, 'room-media-item')).toHaveLength(1);
+    });
   });
 });

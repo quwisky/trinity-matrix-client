@@ -1,4 +1,10 @@
-import { testResourceId, test, expect } from '../../../fixtures.mts';
+import {
+  testResourceId,
+  test,
+  expect,
+  type APIRequestContext,
+  type Page,
+} from '../../../fixtures.mts';
 import {
   login,
   homeserverSession,
@@ -13,7 +19,8 @@ import { createRoom } from '../../support/space-journey.mts';
 // opens it, the homeserver's `contains_url` filter picks the attachments out of the room's
 // history, an image opens in the lightbox, a file is listed under its own tab, and "Show in
 // chat" scrolls the timeline to the message, or shows it in context in the panel when it is
-// further back than the timeline pages. Needs Synapse (Docker).
+// further back than the timeline pages, and the filter narrows the list by filename or sender.
+// Needs Synapse (Docker).
 const session = homeserverSession();
 const IMAGE = 'gallery-photo.png';
 const FILE = 'gallery-notes.txt';
@@ -26,6 +33,74 @@ const FILLERS = 700;
 // The e2e Synapse allows 100 messages a second per user (burst 100).
 const BATCH = 50;
 
+/** A new user with a room of their own, and what fills it over the Client-Server API. */
+async function seedRoom(request: APIRequestContext, suffix: string) {
+  const hs = session.hs as string;
+  const runId = `${testResourceId('run')}${suffix}`;
+  const user = `gallery-${runId}`;
+  const pass = `${user}-pass`;
+  const roomName = `Gallery ${runId}`;
+
+  await registerUser(request, user, pass);
+  const { access_token: token } = (await (
+    await request.post(`${hs}/_matrix/client/v3/login`, {
+      data: {
+        type: 'm.login.password',
+        identifier: { type: 'm.id.user', user },
+        password: pass,
+      },
+    })
+  ).json()) as { access_token: string };
+  const headers = { Authorization: `Bearer ${token}` };
+  const roomId = await createRoom(
+    request,
+    hs,
+    { accessToken: token },
+    roomName,
+  );
+  const send = (txn: string, content: Record<string, unknown>) =>
+    sendWithRetry(`send ${txn}`, () =>
+      request.put(
+        `${hs}/_matrix/client/v3/rooms/${encodeURIComponent(roomId)}/send/m.room.message/${runId}${txn}`,
+        { headers, data: content },
+      ),
+    );
+  const upload = async (name: string, type: string, data: Buffer) =>
+    (
+      (await (
+        await request.post(
+          `${hs}/_matrix/media/v3/upload?filename=${encodeURIComponent(name)}`,
+          { headers: { ...headers, 'Content-Type': type }, data },
+        )
+      ).json()) as { content_uri: string }
+    ).content_uri;
+  const sendFile = async (name: string) =>
+    send(name, {
+      msgtype: 'm.file',
+      body: name,
+      url: await upload(name, 'text/plain', Buffer.from('notes')),
+      info: { mimetype: 'text/plain', size: 5 },
+    });
+  return { hs, runId, user, pass, roomName, send, upload, sendFile };
+}
+
+/** Signs the seeded user in and opens their room. */
+async function enterRoom(
+  page: Page,
+  { hs, user, pass, roomName }: Awaited<ReturnType<typeof seedRoom>>,
+) {
+  await login(page, { available: true, hs, user, pass } as HomeserverSession);
+  await openRoom(page, roomName);
+}
+
+async function openPanel(page: Page) {
+  await page.getByTestId('room-actions-overflow').click();
+  await page.getByTestId('overflow-open-media').click();
+  const panel = page.getByTestId('room-media-panel');
+  await expect(panel).toBeVisible({ timeout: 30_000 });
+  return panel;
+}
+
 test.describe('Room media and files panel', () => {
   test.skip(!session.available, 'needs a Synapse homeserver (Docker)');
 
@@ -33,66 +108,19 @@ test.describe('Room media and files panel', () => {
     page,
     request,
   }) => {
-    const hs = session.hs as string;
-    const runId = `${testResourceId('run')}gal`;
-    const user = `gallery-${runId}`;
-    const pass = `${user}-pass`;
-    const roomName = `Gallery ${runId}`;
-
-    await registerUser(request, user, pass);
-    const { access_token: token } = (await (
-      await request.post(`${hs}/_matrix/client/v3/login`, {
-        data: {
-          type: 'm.login.password',
-          identifier: { type: 'm.id.user', user },
-          password: pass,
-        },
-      })
-    ).json()) as { access_token: string };
-    const headers = { Authorization: `Bearer ${token}` };
-    const roomId = await createRoom(
-      request,
-      hs,
-      { accessToken: token },
-      roomName,
-    );
-    const upload = async (name: string, type: string, data: Buffer) =>
-      (
-        (await (
-          await request.post(
-            `${hs}/_matrix/media/v3/upload?filename=${encodeURIComponent(name)}`,
-            { headers: { ...headers, 'Content-Type': type }, data },
-          )
-        ).json()) as { content_uri: string }
-      ).content_uri;
-    const send = async (txn: string, content: Record<string, unknown>) => {
-      const sent = await request.put(
-        `${hs}/_matrix/client/v3/rooms/${encodeURIComponent(roomId)}/send/m.room.message/${runId}${txn}`,
-        { headers, data: content },
-      );
-      expect(sent.ok()).toBe(true);
-    };
+    const room = await seedRoom(request, 'gal');
+    const { send, upload, sendFile } = room;
     await send('a', {
       msgtype: 'm.image',
       body: IMAGE,
       url: await upload(IMAGE, 'image/png', PNG_1X1),
       info: { mimetype: 'image/png', size: PNG_1X1.length, w: 1, h: 1 },
     });
-    await send('b', {
-      msgtype: 'm.file',
-      body: FILE,
-      url: await upload(FILE, 'text/plain', Buffer.from('notes')),
-      info: { mimetype: 'text/plain', size: 5 },
-    });
+    await sendFile(FILE);
     await send('c', { msgtype: 'm.text', body: 'no attachment here' });
 
-    await login(page, { available: true, hs, user, pass } as HomeserverSession);
-    await openRoom(page, roomName);
-
-    await page.getByTestId('room-actions-overflow').click();
-    await page.getByTestId('overflow-open-media').click();
-    const panel = page.getByTestId('room-media-panel');
-    await expect(panel).toBeVisible({ timeout: 30_000 });
+    await enterRoom(page, room);
+    const panel = await openPanel(page);
     await expect(page).toHaveURL(/panel=media/);
 
     // Media tab: the one image, as a tile that opens the lightbox.
@@ -131,51 +159,9 @@ test.describe('Room media and files panel', () => {
   }) => {
     test.slow(); // seeds 700 messages over the API, then pages the timeline back through 600
 
-    const hs = session.hs as string;
-    const runId = `${testResourceId('run')}far`;
-    const user = `gallery-${runId}`;
-    const pass = `${user}-pass`;
-    const roomName = `Gallery ${runId}`;
-
-    await registerUser(request, user, pass);
-    const { access_token: token } = (await (
-      await request.post(`${hs}/_matrix/client/v3/login`, {
-        data: {
-          type: 'm.login.password',
-          identifier: { type: 'm.id.user', user },
-          password: pass,
-        },
-      })
-    ).json()) as { access_token: string };
-    const headers = { Authorization: `Bearer ${token}` };
-    const roomId = await createRoom(
-      request,
-      hs,
-      { accessToken: token },
-      roomName,
-    );
-    const send = (txn: string, content: Record<string, unknown>) =>
-      sendWithRetry(`send ${txn}`, () =>
-        request.put(
-          `${hs}/_matrix/client/v3/rooms/${encodeURIComponent(roomId)}/send/m.room.message/${runId}${txn}`,
-          { headers, data: content },
-        ),
-      );
-    const uploaded = (await (
-      await request.post(
-        `${hs}/_matrix/media/v3/upload?filename=${encodeURIComponent(FILE)}`,
-        {
-          headers: { ...headers, 'Content-Type': 'text/plain' },
-          data: Buffer.from('notes'),
-        },
-      )
-    ).json()) as { content_uri: string };
-    await send('file', {
-      msgtype: 'm.file',
-      body: FILE,
-      url: uploaded.content_uri,
-      info: { mimetype: 'text/plain', size: 5 },
-    });
+    const room = await seedRoom(request, 'far');
+    const { runId, send } = room;
+    await room.sendFile(FILE);
     for (let batch = 0; batch < FILLERS; batch += BATCH) {
       await Promise.all(
         Array.from({ length: BATCH }, (_, n) =>
@@ -190,15 +176,10 @@ test.describe('Room media and files panel', () => {
     const newest = `newest ${runId}`;
     await send('newest', { msgtype: 'm.text', body: newest });
 
-    await login(page, { available: true, hs, user, pass } as HomeserverSession);
-    await openRoom(page, roomName);
+    await enterRoom(page, room);
     const newestRow = page.locator('.scroll .msg', { hasText: newest });
     await expect(newestRow).toBeInViewport({ timeout: 30_000 });
-
-    await page.getByTestId('room-actions-overflow').click();
-    await page.getByTestId('overflow-open-media').click();
-    const panel = page.getByTestId('room-media-panel');
-    await expect(panel).toBeVisible({ timeout: 30_000 });
+    const panel = await openPanel(page);
     await panel.getByTestId('room-media-tab-files').click();
     const show = panel.getByTestId('room-media-show');
     await expect(show).toHaveCount(1, { timeout: 60_000 });
@@ -225,5 +206,41 @@ test.describe('Room media and files panel', () => {
     await expect(context).toBeHidden();
     await expect(panel).toBeVisible();
     await expect(show).toBeFocused();
+  });
+
+  test('filters the attachments by filename or sender', async ({
+    page,
+    request,
+  }) => {
+    const room = await seedRoom(request, 'flt');
+    await room.sendFile('budget-report.txt');
+    await room.sendFile(FILE);
+
+    await enterRoom(page, room);
+    const panel = await openPanel(page);
+    await panel.getByTestId('room-media-tab-files').click();
+    const rows = panel.getByTestId('room-media-item');
+    await expect(rows).toHaveCount(2, { timeout: 30_000 });
+
+    const filter = panel.getByRole('searchbox', {
+      name: 'Filter media and files',
+    });
+    await filter.fill('BUDGET');
+    await expect(rows).toHaveCount(1);
+    await expect(
+      panel.getByRole('button', { name: 'Download budget-report.txt' }),
+    ).toBeVisible();
+
+    // The sender's user id matches both.
+    await filter.fill(room.user);
+    await expect(rows).toHaveCount(2);
+
+    await filter.fill('no-such-file');
+    await expect(panel.getByTestId('room-media-no-match')).toContainText(
+      'No files match',
+    );
+
+    await filter.fill('');
+    await expect(rows).toHaveCount(2);
   });
 });
