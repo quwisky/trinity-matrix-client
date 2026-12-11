@@ -68,6 +68,7 @@ export * from './lib/conversation-search.service';
 export type {
   AttachmentItem,
   AttachmentsState,
+  LinkItem,
 } from './lib/conversation-attachments.controller';
 export * from './lib/message-presentation';
 export { unencryptedShield } from './lib/shields';

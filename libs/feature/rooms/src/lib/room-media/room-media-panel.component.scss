@@ -67,6 +67,17 @@
     list-style: none;
   }
 
+  // An address has no spaces to break at, and can be longer than the panel is tall.
+  .room-media__link {
+    display: -webkit-box;
+    overflow: hidden;
+    font-size: var(--trinity-panel-row-size);
+    color: var(--trinity-link);
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+  }
+
   .room-media__file-meta {
     display: flex;
     align-items: center;

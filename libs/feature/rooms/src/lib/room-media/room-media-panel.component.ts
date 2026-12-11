@@ -37,7 +37,10 @@ import {
   MediaViewerLauncher,
   type MediaViewerSequence,
 } from '../media-attachment/media-viewer-launcher';
-import type { MatrixLinkClick } from '../matrix-link/matrix-link.directive';
+import {
+  MatrixLinkDirective,
+  type MatrixLinkClick,
+} from '../matrix-link/matrix-link.directive';
 import { MessageContextComponent } from '../message-context/message-context.component';
 import { SidePanelEmptyComponent } from '../side-panel/side-panel-empty.component';
 import { UnencryptedMarkComponent } from '../shared/unencrypted-mark/unencrypted-mark.component';
@@ -73,7 +76,10 @@ const KEPT = 'video, [aria-busy="true"], :focus';
  * cancelled, which the attachment does only under an enabled {@link TimelineMediaGate}. The gate
  * is never told a scroll speed here, so it holds nothing back.
  *
- * {@link query} narrows both tabs to the attachments already read whose filename or sender
+ * The links tab lists the links of the room's text messages, each opening as it does in the
+ * timeline. An unencrypted room's are read apart, so that tab has its own {@link state}.
+ *
+ * {@link query} narrows every tab to what was already read whose filename, link or sender
  * matches; it asks the homeserver nothing.
  *
  * An image opened from the grid steps through the grid's images. That viewer is the panel's,
@@ -87,6 +93,7 @@ const KEPT = 'video, [aria-busy="true"], :focus';
     SidePanelEmptyComponent,
     MediaAttachmentComponent,
     MessageContextComponent,
+    MatrixLinkDirective,
     UnencryptedMarkComponent,
     TrnTabsImports,
     TrnButton,
@@ -111,6 +118,11 @@ export class RoomMediaPanelComponent {
   private readonly outside = new Set<Element>();
   private readonly viewer = inject(MediaViewerLauncher);
   private readonly needle = computed(() => normalizeRoomFilter(this.query()));
+  private readonly onLinks = computed(() => this.tab() === 'links');
+  /** What the tab's reading of the room's history has found, whatever the filter. */
+  private readonly read = computed(() =>
+    this.onLinks() ? this.attachments.links() : this.attachments.items(),
+  );
   /** What has been read of the room's history and the filter admits. */
   private readonly shown = computed(() => {
     const needle = this.needle();
@@ -151,13 +163,16 @@ export class RoomMediaPanelComponent {
   protected readonly unmatched = computed(
     () =>
       this.needle() !== '' &&
-      !(this.state() === 'failed' && this.attachments.items().length === 0),
+      !(this.state() === 'failed' && this.read().length === 0),
   );
-  protected readonly state = this.attachments.state;
+  /** Of the reading the tab shows. */
+  protected readonly state = computed(() =>
+    this.onLinks() ? this.attachments.linksState() : this.attachments.state(),
+  );
   protected readonly unreadable = this.attachments.unreadable;
   /** Nothing to show yet, so the frame's skeleton stands in for the rows. */
   protected readonly loading = computed(
-    () => this.state() === 'loading' && this.attachments.items().length === 0,
+    () => this.state() === 'loading' && this.read().length === 0,
   );
   /** A read ended, so an empty tab is the room's answer rather than a wait or a failure. */
   protected readonly settled = computed(
@@ -168,6 +183,23 @@ export class RoomMediaPanelComponent {
       ({ media }) => media.kind === 'file' || media.kind === 'audio',
     ),
   );
+  /** One row a link: a message with several gives several. */
+  protected readonly links = computed(() => {
+    const needle = this.needle();
+    return this.attachments
+      .links()
+      .flatMap((item) =>
+        item.urls
+          .filter(
+            (url) =>
+              !needle ||
+              [url, item.senderName, item.senderId].some((text) =>
+                matchesRoomFilter(text, needle),
+              ),
+          )
+          .map((url) => ({ item, url })),
+      );
+  });
   /** Images and videos by month; the items arrive newest first, so the months do too. */
   protected readonly months = computed(() => {
     const groups: { key: string; label: string; items: AttachmentItem[] }[] =
@@ -201,7 +233,15 @@ export class RoomMediaPanelComponent {
     // Also when the conversation under an open panel is replaced, as on a new sign-in or a
     // URL that names another room: its attachments have not been read yet.
     effect(() => {
-      if (this.state() === 'idle') untracked(() => this.attachments.open());
+      if (this.attachments.state() === 'idle') {
+        untracked(() => this.attachments.open());
+      }
+    });
+    // An unencrypted room's links are read only once their tab is looked at.
+    effect(() => {
+      if (this.onLinks() && this.attachments.linksState() === 'idle') {
+        untracked(() => this.attachments.loadMore(true));
+      }
     });
     // On opening, and for each conversation that takes this one's place: a conversation that
     // arrives a moment after the old one left reads 'idle' both times, which the effect above
@@ -225,7 +265,7 @@ export class RoomMediaPanelComponent {
   }
 
   protected loadMore(): void {
-    this.attachments.loadMore();
+    this.attachments.loadMore(this.onLinks());
   }
 
   /**
@@ -289,7 +329,10 @@ export class RoomMediaPanelComponent {
     });
   }
 
-  protected showInChat(item: AttachmentItem, from: HTMLElement): void {
+  protected showInChat(
+    item: Pick<AttachmentItem, 'eventId' | 'threadRootId'>,
+    from: HTMLElement,
+  ): void {
     this.shownFrom = from;
     if (item.threadRootId) {
       this.selectedThread.emit({

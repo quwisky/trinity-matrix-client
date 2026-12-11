@@ -390,21 +390,27 @@ provider, you manage your addresses at the provider, and the group says so.
 ## Find a room's media and files {#media-and-files}
 
 Open the ⋮ menu in a room's header and choose **Media and files**. The **Media** tab shows the
-room's images and videos by month, newest first; the **Files** tab lists its files and audio.
+room's images and videos by month, newest first; the **Files** tab lists its files and audio;
+the **Links** tab lists the web links in the room's messages, each with who sent it and when.
+A link opens in your browser as it does from the chat.
 Open, play or download each one as you would in the chat, or choose **Show in chat** to go to
 the message it came with. A message too far back for the chat to scroll to opens in the panel
 instead, with the messages around it; **Back to media and files** returns to the list. A photo
 opened from the **Media** tab has **Previous photo** and **Next photo** buttons (or use the
 arrow keys, or swipe) to go through the room's photos; **Next photo** goes to the older one.
 
-To find one attachment, type part of its filename or of its sender's name or user ID in the
-filter above the tabs; it narrows both tabs, and upper case and accents make no difference.
+To find one attachment or link, type part of its filename, of its address or of its sender's
+name or user ID in the filter above the tabs; it narrows every tab, and upper case and accents
+make no difference.
 While you filter, the photo buttons go through the photos that match. The filter looks only
 at the history Trinity has read so far: if nothing matches, choose **Look further back** and
-it takes in the older attachments as they arrive.
+it takes in the older attachments and links as they arrive.
 
-The view keeps up with the room while you have it open: a new attachment appears at the top,
-and one that is deleted goes.
+The view keeps up with the room while you have it open: a new attachment or link appears at
+the top, one that is deleted goes, and a message that is edited shows the links it has now.
+A message that had no link until it was edited is listed the next time the list is read.
+Links to rooms, people and messages on Matrix, links in a photo's caption and links hidden as
+spoilers are not listed.
 
 Trinity reads the room's history a part at a time. If what you are looking for is older,
 choose **Look further back**. In an encrypted room Trinity has to decrypt each message to see
