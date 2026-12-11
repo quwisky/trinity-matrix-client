@@ -46,6 +46,8 @@ import { TimelineMediaGate } from '../shared/timeline-media-gate';
 import { TimelineScrollActivity } from '../shared/timeline-scroll-activity';
 
 interface MonthGroup {
+  /** The label, numbered among the groups that share it: a late timestamp can repeat a month. */
+  readonly key: string;
   readonly label: string;
   readonly items: readonly AttachmentItem[];
 }
@@ -75,7 +77,7 @@ const KEPT = 'video, [aria-busy="true"], :focus';
  * matches; it asks the homeserver nothing.
  *
  * An image opened from the grid steps through the grid's images. That viewer is the panel's,
- * not the tile's: a new attachment re-renders the month it lands in, tiles included.
+ * not the tile's: a tile goes with its cell, as when the filter stops admitting it.
  */
 @Component({
   selector: 'trn-room-media-panel',
@@ -136,14 +138,21 @@ export class RoomMediaPanelComponent {
   protected readonly tab = signal<string | undefined>('media');
   /** What the reader typed into the filter, matched against filename, sender name and user id. */
   protected readonly query = signal('');
-  protected readonly filtering = computed(() => this.needle() !== '');
   /** Under an empty tab while filtering: only a finished read can say the room has no match. */
   protected readonly noMatch = computed(() => {
     const typed = `“${this.query().trim()}”`;
-    return this.state() === 'done'
-      ? `Nothing shared in this room matches ${typed}.`
-      : `Nothing read so far matches ${typed}. Older messages have not been searched.`;
+    if (this.state() !== 'done') {
+      return `Nothing read so far matches ${typed}. Older messages have not been searched.`;
+    }
+    // A message that could not be decrypted may hold a match.
+    return `Nothing ${this.unreadable() > 0 ? 'readable' : 'shared'} in this room matches ${typed}.`;
   });
+  /** An empty tab is the filter's doing. Not after a failure that read nothing: that says it alone. */
+  protected readonly unmatched = computed(
+    () =>
+      this.needle() !== '' &&
+      !(this.state() === 'failed' && this.attachments.items().length === 0),
+  );
   protected readonly state = this.attachments.state;
   protected readonly unreadable = this.attachments.unreadable;
   /** Nothing to show yet, so the frame's skeleton stands in for the rows. */
@@ -161,13 +170,17 @@ export class RoomMediaPanelComponent {
   );
   /** Images and videos by month; the items arrive newest first, so the months do too. */
   protected readonly months = computed(() => {
-    const groups: { label: string; items: AttachmentItem[] }[] = [];
+    const groups: { key: string; label: string; items: AttachmentItem[] }[] =
+      [];
     for (const item of this.shown()) {
       if (item.media.kind !== 'image' && item.media.kind !== 'video') continue;
       const label = this.fmt.month(item.ts, true);
       const last = groups.at(-1);
       if (last?.label === label) last.items.push(item);
-      else groups.push({ label, items: [item] });
+      else {
+        const nth = groups.filter((group) => group.label === label).length;
+        groups.push({ key: `${label}#${nth}`, label, items: [item] });
+      }
     }
     return groups as readonly MonthGroup[];
   });

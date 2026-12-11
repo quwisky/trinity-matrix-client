@@ -32,7 +32,7 @@
 
   <div trnTabPanel="media" [focusable]="false">
     @if (tab() === 'media') {
-      @for (month of months(); track month.items[0].eventId) {
+      @for (month of months(); track month.key) {
         <h3 class="room-media__month">{{ month.label }}</h3>
         <ul class="room-media__grid">
           @for (item of month.items; track item.eventId) {
@@ -76,7 +76,7 @@
           }
         </ul>
       } @empty {
-        @if (filtering()) {
+        @if (unmatched()) {
           <trn-side-panel-empty
             icon="search"
             heading="No images or videos match"
@@ -138,7 +138,7 @@
             </span>
           </li>
         } @empty {
-          @if (filtering()) {
+          @if (unmatched()) {
             <li>
               <trn-side-panel-empty
                 icon="search"

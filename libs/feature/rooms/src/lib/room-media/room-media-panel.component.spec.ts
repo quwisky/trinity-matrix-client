@@ -648,7 +648,33 @@ describe('RoomMediaPanelComponent', () => {
       expect(all(view.container, 'room-media-item')).toHaveLength(1);
     });
 
-    it('watches the cells anew each time the filter changes the grid', async () => {
+    it('claims only what it could read when some messages could not be decrypted', async () => {
+      const view = await renderPanel({
+        items: [item('$photo', 'image')],
+        unreadable: 2,
+      });
+
+      type(view, 'zzz');
+
+      expect(
+        all(view.container, 'room-media-no-match')[0].textContent,
+      ).toContain('Nothing readable in this room matches “zzz”.');
+    });
+
+    it('shows only the failure when nothing could be read', async () => {
+      const view = await renderPanel({ state: 'failed' });
+
+      type(view, 'zzz');
+
+      expect(all(view.container, 'room-media-no-match')).toHaveLength(0);
+      expect(view.container.querySelector('[role="alert"]')).not.toBeNull();
+
+      view.items.set([item('$photo', 'image')]);
+      view.fixture.detectChanges();
+      expect(all(view.container, 'room-media-no-match')).toHaveLength(1);
+    });
+
+    it('keeps a matching tile when the filter takes its month’s first item away', async () => {
       const view = await renderPanel({
         items: [
           named('$a', 'image', 'one.png'),
@@ -657,25 +683,44 @@ describe('RoomMediaPanelComponent', () => {
       });
       const tile = (cell: Element) =>
         cell.querySelector('trn-media-attachment');
+      const match = all(view.container, 'room-media-item')[1];
+      report(match, true);
+      view.fixture.detectChanges();
+      const shown = tile(match);
+      expect(shown).not.toBeNull();
 
       type(view, 'two');
       await view.fixture.whenStable();
-      const [match] = all(view.container, 'room-media-item');
-      expect(tile(match)).toBeNull();
-      report(match, true);
-      view.fixture.detectChanges();
-      expect(tile(match)).not.toBeNull();
+      expect(all(view.container, 'room-media-item')).toEqual([match]);
+      expect(tile(match)).toBe(shown);
 
-      // The month renders again with its first item, so both cells are new and wait their turn.
+      // The cell that comes back is new and waits its turn; the one that stayed is still watched.
       type(view, '');
       await view.fixture.whenStable();
       const cells = all(view.container, 'room-media-item');
-      expect(cells).toHaveLength(2);
-      expect(cells.map(tile)).toEqual([null, null]);
+      expect(cells[1]).toBe(match);
+      expect(cells.map(tile)).toEqual([null, shown]);
       report(cells[0], true);
+      report(match, false);
       view.fixture.detectChanges();
       expect(tile(cells[0])).not.toBeNull();
-      expect(tile(cells[1])).toBeNull();
+      expect(tile(match)).toBeNull();
+    });
+
+    it('keeps the months apart when a late timestamp repeats one', async () => {
+      const view = await renderPanel({
+        items: [
+          item('$a', 'image'),
+          item('$b', 'image', { ts: FEBRUARY }),
+          item('$c', 'image'),
+        ],
+      });
+
+      expect(
+        view.container.querySelectorAll('.room-media__month'),
+      ).toHaveLength(3);
+      type(view, 'c.bin');
+      expect(all(view.container, 'room-media-item')).toHaveLength(1);
     });
 
     it('steps the viewer through the photos the filter shows', async () => {
