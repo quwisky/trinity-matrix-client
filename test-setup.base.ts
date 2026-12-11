@@ -62,19 +62,23 @@ if (virtualConsole) {
   };
 }
 
-// jsdom has no matchMedia. brain-sonner's toaster reads it in an afterRender hook
-// (theme / reduced-motion), so rendering <hlm-toaster> throws a TypeError there;
-// stub it so the toaster initializes fully instead of surviving on render ordering.
-vi.stubGlobal('matchMedia', (query: string) => ({
-  matches: false,
-  media: query,
-  onchange: null,
-  addEventListener: () => undefined,
-  removeEventListener: () => undefined,
-  addListener: () => undefined,
-  removeListener: () => undefined,
-  dispatchEvent: () => false,
-}));
+// No query matches by default. jsdom's own matchMedia answers for a 1024px window, which is
+// below some of the app's breakpoints. Defined directly instead of with vi.stubGlobal, so a
+// spec's vi.unstubAllGlobals() returns to this default and not to jsdom's.
+Object.defineProperty(globalThis, 'matchMedia', {
+  configurable: true,
+  writable: true,
+  value: (query: string) => ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    addListener: () => undefined,
+    removeListener: () => undefined,
+    dispatchEvent: () => false,
+  }),
+});
 
 // jsdom has no ResizeObserver. Most component specs only need the browser API to
 // exist so layout-aware dependencies can initialize; projects that assert resize
