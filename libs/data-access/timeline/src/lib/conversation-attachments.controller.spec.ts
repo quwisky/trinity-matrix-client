@@ -1,5 +1,12 @@
 import { TestBed } from '@angular/core/testing';
-import type { IRoomEvent } from 'matrix-js-sdk';
+import {
+  ClientEvent,
+  EventStatus,
+  MatrixEvent,
+  MatrixEventEvent,
+  RoomEvent,
+  type IRoomEvent,
+} from 'matrix-js-sdk';
 import {
   EventShieldColour,
   EventShieldReason,
@@ -10,6 +17,7 @@ import { MediaPipeline } from '@trinity/data-access/media';
 import type { MediaPayload } from '@trinity/util/matrix';
 import { ConversationAttachmentsController } from './conversation-attachments.controller';
 import {
+  ME,
   ROOM,
   encrypted,
   held,
@@ -62,6 +70,43 @@ function setup(s: HistoryServer): ConversationAttachmentsController {
 
 async function finish(c: ConversationAttachmentsController): Promise<void> {
   for (let i = 0; i < 50 && c.state() === 'loading'; i++) await settle();
+}
+
+/** Hands the controller an event as a sync does, and waits until it is judged. */
+async function sync(s: HistoryServer, event: IRoomEvent): Promise<void> {
+  s.client.emit(ClientEvent.Event, new MatrixEvent(event));
+  for (let i = 0; i < 4; i++) await settle();
+}
+
+/** What the SDK emits when it replaces the room's live timeline. */
+function resetTimeline(s: HistoryServer): void {
+  s.client.emit(
+    RoomEvent.TimelineReset,
+    s.room,
+    s.room.getUnfilteredTimelineSet(),
+    false,
+  );
+}
+
+function redaction(id: string, ts: number, redacts: string): IRoomEvent {
+  return { ...text(id, ts), type: 'm.room.redaction', content: { redacts } };
+}
+
+const replaces = (id: string) => ({
+  'm.relates_to': { rel_type: 'm.replace', event_id: id },
+});
+
+function editedTo(name: string): {
+  type: string;
+  content: Record<string, unknown>;
+} {
+  return {
+    type: 'm.room.message',
+    content: {
+      ...attachment('m.file', `* ${name}`).content,
+      'm.new_content': attachment('m.file', name).content,
+    },
+  };
 }
 
 const names = (c: ConversationAttachmentsController) =>
@@ -166,7 +211,47 @@ describe('ConversationAttachmentsController', () => {
     expect(s.backwardFroms()).toEqual(tokens);
   });
 
-  it('keeps what it read across a reopening, until the room has a newer message', async () => {
+  it('keeps what it read across a reopening, and adds what is newer once the room has moved on', async () => {
+    const s = historyServer();
+    s.clear.set('$i', attachment('m.image', 'cat.png'));
+    s.clear.set('$old', attachment('m.image', 'old.png'));
+    const tokens = [null, 't1', 't2', 't3', 't4', 't5'];
+    tokens.forEach((from, n) => {
+      const id = n === 0 ? '$i' : n === 5 ? '$old' : `$t${n}`;
+      s.pages.set(
+        `b:${from}`,
+        page([encrypted(id, 10 - n)], tokens[n + 1] ?? undefined),
+      );
+    });
+    const c = setup(s);
+    c.open();
+    await finish(c);
+
+    c.open();
+    expect(s.requests).toHaveLength(5);
+    expect(names(c)).toEqual(['cat.png']);
+
+    s.clear.set('$j', attachment('m.image', 'dog.png'));
+    s.clear.set('$k', attachment('m.file', 'new.pdf'));
+    s.pages.set(
+      'b:null',
+      page([encrypted('$k', 30), encrypted('$j', 20), encrypted('$i', 10)]),
+    );
+    await loadIntoRoom(s, [encrypted('$k', 30)]);
+    c.open();
+    expect(c.state()).toBe('more');
+    await settle();
+    await settle();
+
+    expect(names(c)).toEqual(['new.pdf', 'dog.png', 'cat.png']);
+
+    c.loadMore();
+    await finish(c);
+    expect(names(c)).toEqual(['new.pdf', 'dog.png', 'cat.png', 'old.png']);
+    expect(s.backwardFroms()).toEqual([...tokens.slice(0, 5), null, 't5']);
+  });
+
+  it('reads afresh when a reopening finds the held attachments too far back', async () => {
     const s = historyServer();
     s.clear.set('$i', attachment('m.image', 'cat.png'));
     s.pages.set('b:null', page([encrypted('$i', 10)]));
@@ -174,17 +259,518 @@ describe('ConversationAttachmentsController', () => {
     c.open();
     await finish(c);
 
+    const tokens = [null, 'c1', 'c2', 'c3'];
+    tokens.forEach((from, n) => {
+      const id = n === 3 ? '$i' : `$n${n}`;
+      if (n < 3) s.clear.set(id, attachment('m.file', `n${n}.zip`));
+      s.pages.set(
+        `b:${from}`,
+        page([encrypted(id, 50 - n)], tokens[n + 1] ?? undefined),
+      );
+    });
+    await loadIntoRoom(s, [encrypted('$n0', 50)]);
     c.open();
-    expect(s.requests).toHaveLength(1);
-    expect(names(c)).toEqual(['cat.png']);
+    for (let n = 0; n < 50 && s.requests.length < 5; n++) await settle();
+    await finish(c);
 
-    s.clear.set('$j', attachment('m.image', 'dog.png'));
-    s.pages.set('b:null', page([encrypted('$j', 20), encrypted('$i', 10)]));
-    await loadIntoRoom(s, [encrypted('$j', 20)]);
+    expect(names(c)).toEqual(['n0.zip', 'n1.zip', 'n2.zip', 'cat.png']);
+    expect(c.state()).toBe('done');
+    expect(s.backwardFroms()).toEqual([null, ...tokens.slice(0, 3), ...tokens]);
+  });
+
+  it('reads what a gappy sync skipped', async () => {
+    const s = historyServer();
+    s.clear.set('$i', attachment('m.image', 'cat.png'));
+    s.pages.set('b:null', page([encrypted('$i', 10)]));
+    const c = setup(s);
     c.open();
     await finish(c);
 
+    s.clear.set('$j', attachment('m.image', 'dog.png'));
+    s.pages.set('b:null', page([encrypted('$j', 20), encrypted('$i', 10)]));
+    resetTimeline(s);
+    await settle();
+    await settle();
+
     expect(names(c)).toEqual(['dog.png', 'cat.png']);
+  });
+
+  it('shows what a catch-up read before it failed, once a later one succeeds', async () => {
+    const s = historyServer();
+    s.clear.set('$i', attachment('m.image', 'cat.png'));
+    s.pages.set('b:null', page([encrypted('$i', 10)]));
+    const c = setup(s);
+    c.open();
+    await finish(c);
+
+    s.clear.set('$n', attachment('m.file', 'new.zip'));
+    s.pages.set('b:null', page([encrypted('$n', 30)], 'c1'));
+    resetTimeline(s);
+    for (let n = 0; n < 50 && s.requests.length < 3; n++) await settle();
+    await settle();
+    expect(names(c)).toEqual(['cat.png']);
+
+    s.pages.set('b:c1', page([encrypted('$i', 10)]));
+    c.open();
+    for (let n = 0; n < 50 && s.requests.length < 5; n++) await settle();
+    await settle();
+
+    expect(names(c)).toEqual(['new.zip', 'cat.png']);
+  });
+
+  it('reads a gap whose first catch-up failed, though newer attachments came since', async () => {
+    const s = historyServer();
+    s.clear.set('$i', attachment('m.image', 'cat.png'));
+    s.pages.set('b:null', page([encrypted('$i', 10)]));
+    const c = setup(s);
+    c.open();
+    await finish(c);
+
+    s.pages.delete('b:null');
+    resetTimeline(s);
+    for (let n = 0; n < 50 && s.requests.length < 2; n++) await settle();
+    s.clear.set('$live', attachment('m.image', 'live.png'));
+    await sync(s, encrypted('$live', 30));
+    expect(names(c)).toEqual(['live.png', 'cat.png']);
+
+    s.clear.set('$gap', attachment('m.file', 'gap.zip'));
+    s.pages.set(
+      'b:null',
+      page([
+        encrypted('$live', 30),
+        encrypted('$gap', 20),
+        encrypted('$i', 10),
+      ]),
+    );
+    c.open();
+    for (let n = 0; n < 50 && s.requests.length < 3; n++) await settle();
+    await settle();
+
+    expect(names(c)).toEqual(['live.png', 'gap.zip', 'cat.png']);
+  });
+
+  it('catches up again for a gap that opens while a catch-up is reading', async () => {
+    const s = historyServer();
+    s.clear.set('$i', attachment('m.image', 'cat.png'));
+    s.pages.set('b:null', page([encrypted('$i', 10)]));
+    const c = setup(s);
+    c.open();
+    await finish(c);
+
+    const wait = held();
+    s.pages.set('b:null', wait.answer);
+    resetTimeline(s);
+    for (let n = 0; n < 50 && s.requests.length < 2; n++) await settle();
+    resetTimeline(s);
+    await settle();
+    s.clear.set('$j', attachment('m.image', 'dog.png'));
+    s.pages.set('b:null', page([encrypted('$j', 20), encrypted('$i', 10)]));
+    wait.send({ chunk: [encrypted('$i', 10)], start: 'x' });
+    for (let n = 0; n < 50 && s.requests.length < 3; n++) await settle();
+    await settle();
+
+    expect(names(c)).toEqual(['dog.png', 'cat.png']);
+    expect(s.requests).toHaveLength(3);
+  });
+
+  it('reads nothing when the timeline is reset with its newest event kept, as a trim does', async () => {
+    const s = historyServer();
+    s.clear.set('$i', attachment('m.image', 'cat.png'));
+    s.clear.set('$f', attachment('m.file', 'notes.pdf'));
+    const chunk = [encrypted('$i', 20), encrypted('$f', 10)];
+    await loadIntoRoom(s, [...chunk].reverse());
+    s.pages.set('b:null', page(chunk));
+    const c = setup(s);
+    c.open();
+    await finish(c);
+
+    resetTimeline(s);
+    for (let n = 0; n < 4; n++) await settle();
+    c.open();
+    await settle();
+
+    expect(s.requests).toHaveLength(1);
+    expect(names(c)).toEqual(['cat.png', 'notes.pdf']);
+  });
+
+  it('keeps the list when a reopening follows hundreds of messages a sync brought', async () => {
+    const s = historyServer();
+    s.clear.set('$i', attachment('m.image', 'cat.png'));
+    s.pages.set('b:null', page([encrypted('$i', 10)]));
+    const c = setup(s);
+    c.open();
+    await finish(c);
+
+    const live = Array.from({ length: 301 }, (_, n) =>
+      encrypted(`$t${n}`, 100 + n),
+    );
+    await loadIntoRoom(s, live);
+    for (const event of live) {
+      s.client.emit(ClientEvent.Event, new MatrixEvent(event));
+    }
+    for (let n = 0; n < 500 && !s.mapped.has('$t300'); n++) await settle();
+    for (let n = 0; n < 4; n++) await settle();
+    c.open();
+    await settle();
+    expect(s.requests).toHaveLength(1);
+
+    // One the listener never saw: the catch-up meets the last it did see on its first page.
+    await loadIntoRoom(s, [encrypted('$u', 500)]);
+    s.pages.set(
+      'b:null',
+      page([encrypted('$u', 500), encrypted('$t300', 400)], 'c1'),
+    );
+    s.pages.set('b:c1', page([encrypted('$t200', 300)], 'c2'));
+    s.pages.set('b:c2', page([encrypted('$t100', 200)], 'c3'));
+    c.open();
+    for (let n = 0; n < 10; n++) await settle();
+
+    expect(s.backwardFroms()).toEqual([null, null]);
+    expect(names(c)).toEqual(['cat.png']);
+  });
+
+  it('puts an attachment a sync brings on top, and leaves other messages out', async () => {
+    const s = historyServer();
+    unencryptedRoom(s);
+    s.pages.set('b:null', page([plain('$i', 10, 'm.image', 'cat.png')]));
+    const c = setup(s);
+    c.open();
+    await finish(c);
+
+    await sync(s, text('$t', 20));
+    await sync(s, plain('$j', 30, 'm.file', 'notes.pdf'));
+    await sync(s, plain('$j', 30, 'm.file', 'notes.pdf'));
+    await sync(s, { ...plain('$x', 40, 'm.file', 'x.pdf'), room_id: '!o:hs' });
+
+    expect(names(c)).toEqual(['notes.pdf', 'cat.png']);
+  });
+
+  it('decrypts what a sync brings, and does not count one it cannot read', async () => {
+    const s = historyServer();
+    s.pages.set('b:null', page([]));
+    s.clear.set('$j', attachment('m.image', 'dog.png'));
+    lock(s, '$locked');
+    const c = setup(s);
+    c.open();
+    await finish(c);
+
+    await sync(s, encrypted('$locked', 20));
+    await sync(s, encrypted('$j', 30));
+
+    expect(names(c)).toEqual(['dog.png']);
+    expect(c.unreadable()).toBe(0);
+  });
+
+  it('takes in an attachment sent in a thread', async () => {
+    const s = historyServer();
+    s.pages.set('b:null', page([]));
+    s.clear.set('$r', attachment('m.file', 'reply.pdf'));
+    const c = setup(s);
+    c.open();
+    await finish(c);
+
+    await sync(
+      s,
+      encrypted('$r', 20, {
+        'm.relates_to': { rel_type: 'm.thread', event_id: '$root' },
+      }),
+    );
+
+    expect(c.items()).toMatchObject([{ eventId: '$r', threadRootId: '$root' }]);
+  });
+
+  it('shows a sent attachment once, under the id the server gave it', async () => {
+    const s = historyServer();
+    unencryptedRoom(s);
+    s.pages.set('b:null', page([]));
+    const c = setup(s);
+    c.open();
+    await finish(c);
+
+    // As a client does for its rooms: what a listener for the room's rows would hear.
+    s.room.on(RoomEvent.Timeline, (...args) =>
+      s.client.emit(RoomEvent.Timeline, ...args),
+    );
+    s.room.on(RoomEvent.LocalEchoUpdated, (...args) =>
+      s.client.emit(RoomEvent.LocalEchoUpdated, ...args),
+    );
+    const sent = plain('$sent', 20, 'm.image', 'mine.png');
+    const echo = new MatrixEvent({ ...sent, sender: ME, event_id: '~echo' });
+    echo.setStatus(EventStatus.SENDING);
+    s.room.addPendingEvent(echo, 'txn');
+    for (let i = 0; i < 4; i++) await settle();
+    expect(c.items()).toEqual([]);
+
+    const remote = { ...sent, sender: ME, unsigned: { transaction_id: 'txn' } };
+    await loadIntoRoom(s, [remote]);
+    await sync(s, remote);
+
+    expect(c.items().map((item) => item.eventId)).toEqual(['$sent']);
+  });
+
+  it('removes an attachment that is deleted', async () => {
+    const s = historyServer();
+    unencryptedRoom(s);
+    s.pages.set(
+      'b:null',
+      page([
+        plain('$i', 20, 'm.image', 'cat.png'),
+        plain('$f', 10, 'm.file', 'notes.pdf'),
+      ]),
+    );
+    const c = setup(s);
+    c.open();
+    await finish(c);
+
+    await sync(s, {
+      ...text('$gone', 30),
+      type: 'm.room.redaction',
+      content: {},
+      redacts: '$i',
+    } as IRoomEvent);
+
+    expect(names(c)).toEqual(['notes.pdf']);
+  });
+
+  it('leaves out an attachment deleted while its page is being read', async () => {
+    const s = historyServer();
+    unencryptedRoom(s);
+    const wait = held();
+    s.pages.set('b:null', wait.answer);
+    const c = setup(s);
+    c.open();
+    for (let n = 0; n < 50 && s.requests.length < 1; n++) await settle();
+
+    await sync(s, redaction('$gone', 30, '$i'));
+    wait.send({
+      chunk: [
+        plain('$i', 20, 'm.image', 'cat.png'),
+        plain('$f', 10, 'm.file', 'notes.pdf'),
+      ],
+      start: 'x',
+    });
+    await finish(c);
+
+    expect(names(c)).toEqual(['notes.pdf']);
+  });
+
+  it('leaves out an attachment deleted while a catch-up is reading it', async () => {
+    const s = historyServer();
+    unencryptedRoom(s);
+    s.pages.set('b:null', page([plain('$i', 10, 'm.image', 'cat.png')]));
+    const c = setup(s);
+    c.open();
+    await finish(c);
+
+    const wait = held();
+    s.pages.set('b:null', wait.answer);
+    resetTimeline(s);
+    for (let n = 0; n < 50 && s.requests.length < 2; n++) await settle();
+    await sync(s, redaction('$gone', 30, '$j'));
+    wait.send({
+      chunk: [
+        plain('$j', 20, 'm.image', 'dog.png'),
+        plain('$i', 10, 'm.image', 'cat.png'),
+      ],
+      start: 'x',
+    });
+    for (let n = 0; n < 6; n++) await settle();
+
+    expect(names(c)).toEqual(['cat.png']);
+  });
+
+  it('shows an attachment as edited when the edit came while its page was being read', async () => {
+    const s = historyServer();
+    cryptoRoom(s, null);
+    s.clear.set('$f', attachment('m.file', 'draft.pdf'));
+    s.clear.set('$e', editedTo('final.pdf'));
+    const wait = held();
+    s.pages.set('b:null', wait.answer);
+    const c = setup(s);
+    c.open();
+    for (let n = 0; n < 50 && s.requests.length < 1; n++) await settle();
+
+    await sync(s, encrypted('$e', 30, replaces('$f')));
+    wait.send({ chunk: [encrypted('$f', 10)], start: 'x' });
+    await finish(c);
+    for (let n = 0; n < 6; n++) await settle();
+
+    expect(names(c)).toEqual(['final.pdf']);
+  });
+
+  it('keeps the newest first when a second gap follows a catch-up that added attachments', async () => {
+    const s = historyServer();
+    unencryptedRoom(s);
+    const cat = plain('$i', 10, 'm.image', 'cat.png');
+    const one = plain('$g1', 20, 'm.file', 'one.zip');
+    s.pages.set('b:null', page([cat]));
+    const c = setup(s);
+    c.open();
+    await finish(c);
+
+    const wait = held();
+    s.pages.set('b:null', wait.answer);
+    resetTimeline(s);
+    for (let n = 0; n < 50 && s.requests.length < 2; n++) await settle();
+    resetTimeline(s);
+    await settle();
+    s.pages.set(
+      'b:null',
+      page([plain('$g2', 30, 'm.file', 'two.zip'), one, cat]),
+    );
+    wait.send({ chunk: [one, cat], start: 'x' });
+    for (let n = 0; n < 50 && s.requests.length < 3; n++) await settle();
+    for (let n = 0; n < 4; n++) await settle();
+
+    expect(names(c)).toEqual(['two.zip', 'one.zip', 'cat.png']);
+  });
+
+  it('keeps a new attachment on top when a catch-up also reads an edit of an older one', async () => {
+    const s = historyServer();
+    cryptoRoom(s, null);
+    s.clear.set('$a', attachment('m.image', 'cat.png'));
+    s.clear.set('$d', attachment('m.file', 'draft.pdf'));
+    s.clear.set('$e', editedTo('final.pdf'));
+    s.clear.set('$n', attachment('m.file', 'new.zip'));
+    s.pages.set('b:null', page([encrypted('$a', 20), encrypted('$d', 10)]));
+    const c = setup(s);
+    c.open();
+    await finish(c);
+
+    s.pages.set(
+      'b:null',
+      page([
+        encrypted('$n', 40),
+        encrypted('$e', 30, replaces('$d')),
+        encrypted('$a', 20),
+      ]),
+    );
+    resetTimeline(s);
+    for (let n = 0; n < 6; n++) await settle();
+
+    expect(names(c)).toEqual(['new.zip', 'cat.png', 'final.pdf']);
+  });
+
+  it('shows an attachment as it was sent once its edit is deleted', async () => {
+    const s = historyServer();
+    cryptoRoom(s, null);
+    s.clear.set('$f', attachment('m.file', 'draft.pdf'));
+    s.clear.set('$e', editedTo('final.pdf'));
+    s.pages.set('b:null', page([encrypted('$f', 10)]));
+    const c = setup(s);
+    c.open();
+    await finish(c);
+    await sync(s, encrypted('$e', 30, replaces('$f')));
+    expect(names(c)).toEqual(['final.pdf']);
+
+    await sync(s, redaction('$r', 40, '$e'));
+
+    expect(names(c)).toEqual(['draft.pdf']);
+  });
+
+  it('drops an edit read before its message when the edit is deleted meanwhile', async () => {
+    const s = historyServer();
+    cryptoRoom(s, null);
+    s.clear.set('$f', attachment('m.file', 'draft.pdf'));
+    s.clear.set('$e', editedTo('final.pdf'));
+    const tokens = [null, 't1', 't2', 't3', 't4', 't5'];
+    tokens.forEach((from, n) => {
+      const event =
+        n === 0
+          ? encrypted('$e', 30, replaces('$f'))
+          : encrypted(n === 5 ? '$f' : `$t${n}`, 10 - n);
+      s.pages.set(`b:${from}`, page([event], tokens[n + 1] ?? undefined));
+    });
+    const c = setup(s);
+    c.open();
+    await finish(c);
+    expect(c.state()).toBe('more');
+
+    await sync(s, redaction('$r', 40, '$e'));
+    c.loadMore();
+    await finish(c);
+
+    expect(names(c)).toEqual(['draft.pdf']);
+  });
+
+  it('shows the edits the room gives an attachment it holds, without replacing it itself', async () => {
+    const s = historyServer();
+    cryptoRoom(s, null);
+    s.pages.set('b:null', page([]));
+    s.clear.set('$f', attachment('m.file', 'draft.pdf'));
+    s.clear.set('$e', editedTo('final.pdf'));
+    const c = setup(s);
+    c.open();
+    await finish(c);
+    // As sync does: the room holds the very event object the client emits.
+    const arrive = async (raw: IRoomEvent): Promise<MatrixEvent> => {
+      const event = s.client.getEventMapper()(raw);
+      await s.room.addLiveEvents([event], { addToState: false });
+      s.client.emit(ClientEvent.Event, event);
+      for (let n = 0; n < 6; n++) await settle();
+      return event;
+    };
+    const original = await arrive(encrypted('$f', 10));
+    expect(names(c)).toEqual(['draft.pdf']);
+    const replaced = vi.spyOn(original, 'makeReplaced');
+
+    const edit = await arrive(encrypted('$e', 30, replaces('$f')));
+
+    expect(names(c)).toEqual(['final.pdf']);
+    expect(replaced.mock.calls).toEqual([[edit]]);
+
+    // The SDK reads only the top-level `redacts`, which servers still send alongside.
+    await arrive({ ...redaction('$r', 40, '$e'), redacts: '$e' } as IRoomEvent);
+
+    expect(names(c)).toEqual(['draft.pdf']);
+  });
+
+  it('shows an edit a sync brings in the place of the attachment it replaces', async () => {
+    const s = historyServer();
+    cryptoRoom(s, null);
+    s.clear.set('$i', attachment('m.image', 'cat.png'));
+    s.clear.set('$f', attachment('m.file', 'draft.pdf'));
+    s.clear.set('$e', {
+      type: 'm.room.message',
+      content: {
+        ...attachment('m.file', '* final.pdf').content,
+        'm.new_content': attachment('m.file', 'final.pdf').content,
+      },
+    });
+    s.pages.set('b:null', page([encrypted('$i', 20), encrypted('$f', 10)]));
+    const c = setup(s);
+    c.open();
+    await finish(c);
+
+    await sync(
+      s,
+      encrypted('$e', 30, {
+        'm.relates_to': { rel_type: 'm.replace', event_id: '$f' },
+      }),
+    );
+
+    expect(names(c)).toEqual(['cat.png', 'final.pdf']);
+    expect(c.items()[1].eventId).toBe('$f');
+  });
+
+  it('listens to nothing before it is opened or after it is released', async () => {
+    const s = historyServer();
+    s.pages.set('b:null', page([]));
+    const listeners = () =>
+      s.client.listenerCount(ClientEvent.Event) +
+      s.client.listenerCount(RoomEvent.TimelineReset) +
+      s.client.listenerCount(MatrixEventEvent.Replaced);
+    const before = listeners();
+    const c = setup(s);
+    expect(listeners()).toBe(before);
+
+    c.open();
+    await finish(c);
+    c.loadMore();
+    expect(listeners()).toBe(before + 3);
+
+    c.release();
+    expect(listeners()).toBe(before);
   });
 
   it('marks an unencrypted attachment in an encrypted room', async () => {
