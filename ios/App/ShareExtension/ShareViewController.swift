@@ -26,7 +26,10 @@ final class ShareViewController: UIViewController {
         let items = extensionContext?.inputItems.compactMap { $0 as? NSExtensionItem } ?? []
         saving = Task {
             let saved = await ShareInbox.save(items.flatMap { $0.attachments ?? [] })
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else {
+                extensionContext?.cancelRequest(withError: CancellationError())
+                return
+            }
             let alert = UIAlertController(
                 title: saved ? "Saved for Trinity" : "Trinity could not take this",
                 message: saved ? "Open Trinity to choose the room." : nil,
@@ -74,7 +77,7 @@ enum ShareInbox {
             // A file some apps offer as a plain URL is copied, not pasted as a link; so is text
             // that only loads as a file.
             if let words, let loaded = await string(from: provider, as: words),
-               words != .url || URL(string: loaded)?.isFileURL != true {
+               URL(string: loaded)?.isFileURL != true {
                 text.append(loaded)
             } else if let file = await copy(provider, to: target) {
                 files.append(file)
