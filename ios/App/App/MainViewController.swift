@@ -207,7 +207,8 @@ class CallSessionPlugin: CAPInstancePlugin, CAPBridgedPlugin {
  * as a directory in the App Group's `share-inbox` (`ShareInbox`); they wait there, oldest first,
  * until the web app asks, so one shared while Trinity was closed or locked is not lost. The
  * WebView reads the files where they lie, and `discard` deletes the share. One the web app took
- * and never discarded, because the app was closed first, is offered again at the next start.
+ * and never discarded, because the app was closed first, is offered again at the next start;
+ * one nobody placed within seven days is deleted.
  */
 @objc(ShareTargetPlugin)
 class ShareTargetPlugin: CAPInstancePlugin, CAPBridgedPlugin {
@@ -220,6 +221,8 @@ class ShareTargetPlugin: CAPInstancePlugin, CAPBridgedPlugin {
     ]
     /// An unfinished share older than this was left by an extension that iOS ended.
     private static let abandonedAfterMilliseconds: Int64 = 60 * 60 * 1000
+    /// A finished share nobody put in a room for this long is deleted: seven days.
+    private static let expiredAfterMilliseconds: Int64 = 7 * 24 * 60 * 60 * 1000
 
     /// The shares handed to the web app. Read and written on the bridge's queue only.
     private var taken = Set<String>()
@@ -256,13 +259,14 @@ class ShareTargetPlugin: CAPInstancePlugin, CAPBridgedPlugin {
         let waiting = (root.flatMap { try? fileManager.contentsOfDirectory(atPath: $0.path) } ?? []).sorted()
         for id in waiting where !taken.contains(id) {
             guard let directory = root?.appendingPathComponent(id) else { break }
-            guard let manifest = readManifest(id) else {
-                // Still being written, unless it has been for too long.
-                if now - (Int64(id.prefix(13)) ?? 0) > Self.abandonedAfterMilliseconds {
-                    try? fileManager.removeItem(at: directory)
-                }
+            let manifest = readManifest(id)
+            let keptFor = manifest == nil ? Self.abandonedAfterMilliseconds : Self.expiredAfterMilliseconds
+            if now - (Int64(id.prefix(13)) ?? 0) > keptFor {
+                try? fileManager.removeItem(at: directory)
                 continue
             }
+            // Still being written.
+            guard let manifest else { continue }
             let text = manifest["text"] as? String ?? ""
             let fileCount = entries(in: manifest).count + (manifest["unreadable"] as? Int ?? 0)
             // One with nothing to hand over must not hide the shares behind it.
@@ -301,7 +305,8 @@ class ShareTargetPlugin: CAPInstancePlugin, CAPBridgedPlugin {
             files.append([
                 "path": file.absoluteString,
                 "name": entry["name"] ?? "file-\(index + 1)",
-                "mimeType": entry["mimeType"] ?? ""
+                // Stored without an extension, the WebView would serve an unnamed type as text/html.
+                "mimeType": entry["mimeType"].flatMap { $0.isEmpty ? nil : $0 } ?? "application/octet-stream"
             ])
         }
         call.resolve(["files": files, "oversized": oversized, "unreadable": unreadable])

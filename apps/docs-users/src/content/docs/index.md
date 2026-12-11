@@ -477,7 +477,8 @@ so you can add a caption or remove a file first. Cancelling the picker drops the
 On iPhone and iPad, the share sheet says "Saved for Trinity" and stays in the app you shared
 from: open Trinity yourself, and it asks for the room or chat then. Trinity takes up to 20
 photos, 10 videos or 10 files in one share; with more selected, it is missing from the share
-sheet.
+sheet. A share you have not put in a room or chat after seven days is
+deleted.
 
 A file larger than your server's upload limit is left out, and Trinity says so. If
 [App lock](#app-lock) is on, you unlock first. The web and desktop apps do not receive shares

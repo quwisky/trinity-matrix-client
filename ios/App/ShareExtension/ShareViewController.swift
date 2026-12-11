@@ -6,15 +6,27 @@ import UniformTypeIdentifiers
 /// lets only Today and iMessage extensions open their app (`NSExtensionContext.open`), so the
 /// person switches to Trinity, which then asks for the room. Signs in nowhere and sends nothing.
 final class ShareViewController: UIViewController {
-    private var started = false
+    private var saving: Task<Void, Never>?
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .systemBackground
+        let spinner = UIActivityIndicatorView(style: .large)
+        spinner.center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
+        spinner.autoresizingMask = [
+            .flexibleTopMargin, .flexibleBottomMargin, .flexibleLeftMargin, .flexibleRightMargin,
+        ]
+        spinner.startAnimating()
+        view.addSubview(spinner)
+    }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        guard !started else { return }
-        started = true
+        guard saving == nil else { return }
         let items = extensionContext?.inputItems.compactMap { $0 as? NSExtensionItem } ?? []
-        Task {
+        saving = Task {
             let saved = await ShareInbox.save(items.flatMap { $0.attachments ?? [] })
+            guard !Task.isCancelled else { return }
             let alert = UIAlertController(
                 title: saved ? "Saved for Trinity" : "Trinity could not take this",
                 message: saved ? "Open Trinity to choose the room." : nil,
@@ -26,11 +38,17 @@ final class ShareViewController: UIViewController {
             present(alert, animated: true)
         }
     }
+
+    /// The sheet was swiped away: a share still being saved is dropped, not delivered later.
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        saving?.cancel()
+    }
 }
 
 /// One share is one directory, `<milliseconds>-<uuid>`, so the app reads them oldest first:
 /// the files named by position, and `manifest.json`, written last, which makes the share
-/// visible to the app.
+/// visible to the app. A cancelled task leaves no share.
 enum ShareInbox {
     static func save(_ providers: [NSItemProvider]) async -> Bool {
         let fileManager = FileManager.default
@@ -47,15 +65,22 @@ enum ShareInbox {
         var text: [String] = []
         var files: [[String: String]] = []
         var unreadable = 0
-        for provider in providers {
+        for provider in providers where !Task.isCancelled {
+            let target = directory.appendingPathComponent(String(files.count))
             let isFile = provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier)
-            if !isFile, provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
-                if let link = await string(from: provider, as: NSURL.self) { text.append(link) }
-            } else if !isFile, provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier) {
-                if let selection = await string(from: provider, as: NSString.self) { text.append(selection) }
-            } else if let file = await copy(provider, to: directory.appendingPathComponent(String(files.count))) {
+            let words = isFile ? nil : [UTType.url, .plainText].first {
+                provider.hasItemConformingToTypeIdentifier($0.identifier)
+            }
+            // A file some apps offer as a plain URL is copied, not pasted as a link; so is text
+            // that only loads as a file.
+            if let words, let loaded = await string(from: provider, as: words),
+               words != .url || URL(string: loaded)?.isFileURL != true {
+                text.append(loaded)
+            } else if let file = await copy(provider, to: target) {
                 files.append(file)
             } else {
+                // A failed copy may leave part of the file, where the next one would go.
+                try? fileManager.removeItem(at: target)
                 unreadable += 1
             }
         }
@@ -64,7 +89,7 @@ enum ShareInbox {
             "files": files,
             "unreadable": unreadable,
         ]
-        guard !text.isEmpty || !files.isEmpty || unreadable > 0,
+        guard !Task.isCancelled, !text.isEmpty || !files.isEmpty || unreadable > 0,
               let data = try? JSONSerialization.data(withJSONObject: manifest),
               (try? data.write(to: directory.appendingPathComponent("manifest.json"), options: .atomic)) != nil
         else {
@@ -83,7 +108,7 @@ enum ShareInbox {
             .first { $0.conforms(to: .data) && !$0.conforms(to: .url) }
         guard let type = known else {
             // Offered by its URL alone, as a file of a type iOS does not know.
-            guard let location = await string(from: provider, as: NSURL.self),
+            guard let location = await string(from: provider, as: .url),
                   let url = URL(string: location), url.isFileURL
             else { return nil }
             let scoped = url.startAccessingSecurityScopedResource()
@@ -107,10 +132,18 @@ enum ShareInbox {
         return name.map { ["name": $0, "mimeType": type.preferredMIMEType ?? ""] }
     }
 
-    private static func string(from provider: NSItemProvider, as type: NSItemProviderReading.Type) async -> String? {
+    /// `loadItem` is what Apple documents for an extension's attachments; `loadObject(ofClass:)`
+    /// is not documented to match a provider registered as `public.plain-text`.
+    private static func string(from provider: NSItemProvider, as type: UTType) async -> String? {
         await withCheckedContinuation { done in
-            _ = provider.loadObject(ofClass: type) { object, _ in
-                done.resume(returning: (object as? NSURL)?.absoluteString ?? (object as? String))
+            provider.loadItem(forTypeIdentifier: type.identifier, options: nil) { item, _ in
+                switch item {
+                case let url as URL: done.resume(returning: url.absoluteString)
+                case let plain as String: done.resume(returning: plain)
+                case let rich as NSAttributedString: done.resume(returning: rich.string)
+                case let data as Data: done.resume(returning: String(data: data, encoding: .utf8))
+                default: done.resume(returning: nil)
+                }
             }
         }
     }
