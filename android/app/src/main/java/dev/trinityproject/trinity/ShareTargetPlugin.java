@@ -77,6 +77,9 @@ public class ShareTargetPlugin extends Plugin {
         if (!isShare(intent)) return false;
         // Reopened from Recents: the share it was started with was already handled.
         if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return false;
+        // A share that starts the app comes twice: from load() and, as the same object, from the
+        // onNewIntent() BridgeActivity calls with the launch intent.
+        if (waiting.contains(intent)) return false;
         waiting.add(intent);
         return true;
     }
