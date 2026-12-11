@@ -212,6 +212,8 @@ async function assertHttpContract(baseURL, indexBytes, wasmBytes) {
     '/reset-password',
     '/sso-callback',
     '/rooms',
+    '/share',
+    '/share?text=a.b&url=https%3A%2F%2Fexample.org%2Fc.html',
     '/settings',
     '/settings/profile',
     '/settings/presence',

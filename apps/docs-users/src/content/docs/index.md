@@ -481,8 +481,13 @@ sheet. A share you have not put in a room or chat after seven days is
 deleted.
 
 A file larger than your server's upload limit is left out, and Trinity says so. If
-[App lock](#app-lock) is on, you unlock first. The web and desktop apps do not receive shares
-yet.
+[App lock](#app-lock) is on, you unlock first.
+
+The web app receives links and text, not files, once you install it from Chrome, Edge or
+another Chromium-based browser, on Android or on a computer whose system has a share sheet.
+Safari and Firefox do not offer installed web apps as share targets, so this does not work on
+iPhone or iPad. If you are signed out, sign in and the picker opens afterwards. The desktop
+app does not receive shares yet.
 
 ## Get help {#get-help}
 
