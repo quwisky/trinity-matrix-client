@@ -20,8 +20,8 @@ final class ShareViewController: UIViewController {
                 message: saved ? "Open Trinity to choose the room." : nil,
                 preferredStyle: .alert
             )
-            alert.addAction(UIAlertAction(title: "OK", style: .default) { [weak self] _ in
-                self?.extensionContext?.completeRequest(returningItems: nil)
+            alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in
+                self.extensionContext?.completeRequest(returningItems: nil)
             })
             present(alert, animated: true)
         }

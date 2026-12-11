@@ -129,8 +129,9 @@ describe('share target bridge', () => {
     }
     expect(info).toContain('com.apple.share-services');
     expect(info).toContain('$(PRODUCT_MODULE_NAME).ShareViewController');
-    // App Review rejects an extension that claims everything.
-    expect(info.replace(/<!--[\s\S]*?-->/g, '')).not.toContain('TRUEPREDICATE');
+    // A dictionary of what is handled, never a predicate string: App Review rejects
+    // TRUEPREDICATE.
+    expect(info).toMatch(/<key>NSExtensionActivationRule<\/key>\s*<dict>/);
   });
 
   it('builds and embeds the iOS extension as it does NotificationService', () => {
