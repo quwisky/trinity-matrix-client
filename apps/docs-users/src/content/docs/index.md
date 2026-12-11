@@ -395,6 +395,9 @@ Open, play or download each one as you would in the chat, or choose **Show in ch
 the message it came with. A message too far back for the chat to scroll to opens in the panel
 instead, with the messages around it; **Back to media and files** returns to the list.
 
+The view keeps up with the room while you have it open: a new attachment appears at the top,
+and one that is deleted goes.
+
 Trinity reads the room's history a part at a time. If what you are looking for is older,
 choose **Look further back**. In an encrypted room Trinity has to decrypt each message to see
 whether it carries an attachment, so a room with few attachments takes more of these steps,
