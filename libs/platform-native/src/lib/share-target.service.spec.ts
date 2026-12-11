@@ -76,6 +76,10 @@ describe('ShareTargetService', () => {
     });
     arrive();
     await settle();
+    // The second stays in the host until the first has been placed.
+    expect(seen).toHaveLength(1);
+    seen[0].discard();
+    await settle();
 
     expect(seen.map(({ text, fileCount }) => ({ text, fileCount }))).toEqual([
       { text: 'https://example.org', fileCount: 0 },
@@ -84,6 +88,104 @@ describe('ShareTargetService', () => {
     sub.unsubscribe();
     await settle();
     expect(remove).toHaveBeenCalledOnce();
+  });
+
+  it('takes every share that waits, not only the first', async () => {
+    plugin.pending
+      .mockResolvedValueOnce({ share: { id: 'a', text: 'one', fileCount: 0 } })
+      .mockResolvedValueOnce({ share: { id: 'b', text: 'two', fileCount: 0 } });
+    const seen: InboundShare[] = [];
+
+    service().received.subscribe((share) => seen.push(share));
+    await settle();
+    expect(seen.map(({ text }) => text)).toEqual(['one']);
+    expect(plugin.pending).toHaveBeenCalledOnce();
+
+    seen[0].discard();
+    await settle();
+
+    expect(seen.map(({ text }) => text)).toEqual(['one', 'two']);
+  });
+
+  it('leaves the rest in the host when the subscriber leaves while a share is placed', async () => {
+    plugin.pending.mockResolvedValue({
+      share: { id: 'a', text: 'one', fileCount: 0 },
+    });
+    const seen: InboundShare[] = [];
+    const sub = service().received.subscribe((share) => seen.push(share));
+    await settle();
+
+    sub.unsubscribe();
+    seen[0].discard();
+    await settle();
+
+    expect(plugin.pending).toHaveBeenCalledOnce();
+  });
+
+  it('keeps a share the host hands over after the subscriber left, for the next one', async () => {
+    plugin.pending.mockResolvedValueOnce({
+      share: { id: 'a', text: 'shared as the app locked', fileCount: 0 },
+    });
+    const target = service();
+    // App lock came down between the question and the host's answer.
+    target.received.subscribe().unsubscribe();
+    await settle();
+    expect(plugin.discard).not.toHaveBeenCalled();
+
+    const seen: InboundShare[] = [];
+    target.received.subscribe((share) => seen.push(share));
+    await settle();
+
+    expect(seen.map(({ text }) => text)).toEqual(['shared as the app locked']);
+  });
+
+  it('hands a late answer to the subscriber that is there by then', async () => {
+    plugin.pending.mockResolvedValueOnce({
+      share: { id: 'a', text: 'shared as the app locked', fileCount: 0 },
+    });
+    const target = service();
+    const seen: InboundShare[] = [];
+    // Locked and unlocked again before the host answered.
+    target.received.subscribe().unsubscribe();
+    target.received.subscribe((share) => seen.push(share));
+    await settle();
+
+    expect(seen.map(({ text }) => text)).toEqual(['shared as the app locked']);
+  });
+
+  it('hands over a kept share before the ones still in the host', async () => {
+    plugin.pending
+      .mockResolvedValueOnce({ share: { id: 'a', text: 'kept', fileCount: 0 } })
+      .mockResolvedValueOnce({ share: { id: 'b', text: 'new', fileCount: 0 } });
+    const target = service();
+    target.received.subscribe().unsubscribe();
+    await settle();
+
+    const seen: InboundShare[] = [];
+    target.received.subscribe((share) => seen.push(share));
+    await settle();
+    seen[0].discard();
+    await settle();
+
+    expect(seen.map(({ text }) => text)).toEqual(['kept', 'new']);
+  });
+
+  it('stops quietly when the host fails, and asks for the rest at the next share', async () => {
+    plugin.pending
+      .mockResolvedValueOnce({ share: { id: 'a', text: 'one', fileCount: 0 } })
+      .mockRejectedValueOnce(new Error('host busy'))
+      .mockResolvedValueOnce({ share: { id: 'b', text: 'two', fileCount: 0 } });
+    const seen: InboundShare[] = [];
+    service().received.subscribe((share) => seen.push(share));
+    await settle();
+    seen[0].discard();
+    await settle();
+    expect(seen.map(({ text }) => text)).toEqual(['one']);
+
+    arrive();
+    await settle();
+
+    expect(seen.map(({ text }) => text)).toEqual(['one', 'two']);
   });
 
   it.each([

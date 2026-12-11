@@ -55,6 +55,21 @@ describe('share target bridge', () => {
     expect(plugin).toContain('markLaunchIntentHandled()');
   });
 
+  it('keeps every waiting share, handed over one per question', () => {
+    const plugin = read(`${javaDir}/ShareTargetPlugin.java`);
+    const service = read(
+      'libs/platform-native/src/lib/share-target.service.ts',
+    );
+
+    // A second share before the first is asked for must not replace it.
+    expect(plugin).toContain('Queue<Intent> waiting');
+    expect(plugin).toContain('waiting.add(intent)');
+    // Capacitor passes the launch intent to load() and then to handleOnNewIntent().
+    expect(plugin).toContain('if (waiting.contains(intent)) return false;');
+    // So the web side asks again once it is done with the share it was handed.
+    expect(service).toMatch(/this\.out = false;\s*this\.next\(\);/);
+  });
+
   it("reads only another app's content URIs", () => {
     const plugin = read(`${javaDir}/ShareTargetPlugin.java`);
 

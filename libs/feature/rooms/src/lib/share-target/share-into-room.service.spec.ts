@@ -70,7 +70,7 @@ describe('ShareIntoRoomService', () => {
     );
     expect(navigate).toHaveBeenCalledWith(ROOM);
     expect(shared.discard).toHaveBeenCalledOnce();
-    expect(inbox.waiting()).toBeNull();
+    expect(inbox.waiting()).toEqual([]);
   });
 
   it('reads the files up to the homeserver limit and hands them to that conversation once', async () => {
@@ -137,7 +137,7 @@ describe('ShareIntoRoomService', () => {
     );
 
     expect(toast.mock.calls[0][0]).toBe('Could not open that conversation.');
-    expect(inbox.waiting()).toBeNull();
+    expect(inbox.waiting()).toEqual([]);
   });
 
   it('still adds the text when none of the files can be read', async () => {
@@ -158,6 +158,6 @@ describe('ShareIntoRoomService', () => {
       'see attached',
     );
     expect(navigate).toHaveBeenCalledWith(ROOM);
-    expect(inbox.waiting()).toBeNull();
+    expect(inbox.waiting()).toEqual([]);
   });
 });
