@@ -487,8 +487,13 @@ box: text in the draft, files as attachments. Nothing is sent until you press **
 can add a caption or remove a file first. Cancelling the picker drops the share.
 
 A file larger than your server's upload limit is left out, and Trinity says so. If
-[App lock](#app-lock) is on, you unlock first. The web, desktop and iOS apps do not receive
-shares yet.
+[App lock](#app-lock) is on, you unlock first.
+
+The web app receives links and text, not files, once you install it from Chrome, Edge or
+another Chromium-based browser, on Android or on a computer whose system has a share sheet.
+Safari and Firefox do not offer installed web apps as share targets, so this does not work on
+iPhone or iPad. If you are signed out, sign in and the picker opens afterwards. The desktop
+and iOS apps do not receive shares yet.
 
 ## Get help {#get-help}
 

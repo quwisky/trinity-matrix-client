@@ -7,6 +7,7 @@ import {
   startApplicationRuntime,
 } from '@trinity/application/runtime';
 import {
+  captureWebShare,
   isElectronRenderer,
   isInstalledNativePlatform,
 } from '@trinity/platform-native';
@@ -25,6 +26,7 @@ const serviceWorkerEnabled =
   !isElectronRenderer();
 
 seedSystemColourMode();
+captureWebShare();
 
 void bootstrapApplication(ApplicationRootComponent, {
   providers: [
