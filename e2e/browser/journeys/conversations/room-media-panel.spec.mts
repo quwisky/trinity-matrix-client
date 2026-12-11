@@ -99,8 +99,11 @@ test.describe('Room media and files panel', () => {
     const tiles = panel.getByTestId('room-media-item');
     await expect(tiles).toHaveCount(1, { timeout: 30_000 });
     await panel.getByRole('button', { name: `Open image ${IMAGE}` }).click();
-    const lightbox = page.getByRole('dialog', { name: IMAGE });
-    await expect(lightbox).toBeVisible({ timeout: 20_000 });
+    // Opened from the grid the viewer steps through photos, so it is named for the set.
+    const lightbox = page.getByRole('dialog', { name: 'Photos' });
+    await expect(lightbox.getByRole('img', { name: IMAGE })).toBeVisible({
+      timeout: 20_000,
+    });
     await page.keyboard.press('Escape');
     await expect(lightbox).toBeHidden();
 

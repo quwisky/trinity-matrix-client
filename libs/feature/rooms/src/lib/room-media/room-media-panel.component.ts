@@ -20,8 +20,13 @@ import {
   type AttachmentItem,
 } from '@trinity/data-access/timeline';
 import { DateTimeFormatService } from '@trinity/platform-native';
-import type { MatrixLinkClick } from '../matrix-link/matrix-link.directive';
+import { type PresentedMediaReference } from '@trinity/data-access/media';
 import { MediaAttachmentComponent } from '../media-attachment/media-attachment.component';
+import {
+  MediaViewerLauncher,
+  type MediaViewerSequence,
+} from '../media-attachment/media-viewer-launcher';
+import type { MatrixLinkClick } from '../matrix-link/matrix-link.directive';
 import { MessageContextComponent } from '../message-context/message-context.component';
 import { SidePanelEmptyComponent } from '../side-panel/side-panel-empty.component';
 import { UnencryptedMarkComponent } from '../shared/unencrypted-mark/unencrypted-mark.component';
@@ -37,6 +42,9 @@ interface MonthGroup {
  * the room's history by Conversation Runtime. Each one opens, plays or downloads as it does
  * in the timeline, and can be shown in the chat: {@link selected} carries a message of the
  * room's main timeline, {@link selectedThread} one inside a thread.
+ *
+ * An image opened from the grid steps through the grid's images. That viewer is the panel's,
+ * not the tile's: a new attachment re-renders the month it lands in, tiles included.
  */
 @Component({
   selector: 'trn-room-media-panel',
@@ -52,6 +60,7 @@ interface MonthGroup {
     TrnIconComponent,
     TrnTooltip,
   ],
+  providers: [MediaViewerLauncher],
   templateUrl: './room-media-panel.component.html',
   styleUrl: './room-media-panel.component.scss',
 })
@@ -60,6 +69,14 @@ export class RoomMediaPanelComponent {
   protected readonly fmt = inject(DateTimeFormatService);
   private readonly runtime = inject(ConversationRuntime);
   private readonly attachments = this.runtime.attachments;
+  private readonly viewer = inject(MediaViewerLauncher);
+  private readonly photos: MediaViewerSequence = {
+    items: computed(() =>
+      this.attachments.items().filter(({ media }) => media.kind === 'image'),
+    ),
+    state: this.attachments.state,
+    loadMore: () => this.attachments.loadMore(),
+  };
   private readonly injector = inject(Injector);
   private shownFrom: HTMLElement | null = null;
 
@@ -92,6 +109,9 @@ export class RoomMediaPanelComponent {
     return groups as readonly MonthGroup[];
   });
 
+  protected readonly openPhoto = (media: PresentedMediaReference) =>
+    this.viewer.open(media, this.photos);
+
   readonly roomId = input.required<string>();
   /** A picked message the timeline cannot reach, shown in context; the list stays mounted, hidden, underneath. */
   readonly farTarget = input<string | null>(null);
@@ -112,7 +132,11 @@ export class RoomMediaPanelComponent {
     // cannot tell apart.
     effect(() => {
       this.runtime.focused();
-      untracked(() => this.attachments.open());
+      untracked(() => {
+        // Its photo belongs to the conversation that left.
+        this.viewer.close();
+        this.attachments.open();
+      });
     });
     releaseInputTargetOnDestroy();
   }

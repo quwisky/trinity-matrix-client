@@ -393,7 +393,9 @@ Open the ⋮ menu in a room's header and choose **Media and files**. The **Media
 room's images and videos by month, newest first; the **Files** tab lists its files and audio.
 Open, play or download each one as you would in the chat, or choose **Show in chat** to go to
 the message it came with. A message too far back for the chat to scroll to opens in the panel
-instead, with the messages around it; **Back to media and files** returns to the list.
+instead, with the messages around it; **Back to media and files** returns to the list. A photo
+opened from the **Media** tab has **Previous photo** and **Next photo** buttons (or use the
+arrow keys, or swipe) to go through the room's photos; **Next photo** goes to the older one.
 
 The view keeps up with the room while you have it open: a new attachment appears at the top,
 and one that is deleted goes.

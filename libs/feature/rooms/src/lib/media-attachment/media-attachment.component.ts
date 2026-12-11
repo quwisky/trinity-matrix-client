@@ -63,6 +63,12 @@ export class MediaAttachmentComponent {
   readonly media = input.required<PresentedMediaReference>();
   /** See {@link MediaBubbleComponent.tile}. */
   readonly tile = input(false);
+  /**
+   * Opens this image in a viewer the surrounding list owns, in place of this row's own: one
+   * that steps through the list has to outlive the row it was opened from.
+   */
+  readonly opener =
+    input<(media: PresentedMediaReference) => Observable<MediaViewerOutcome>>();
 
   private readonly mediaPipeline = inject(MediaPipeline);
   private readonly viewer = inject(MediaViewerLauncher);
@@ -209,8 +215,8 @@ export class MediaAttachmentComponent {
     if (this.media().kind !== 'image') {
       return;
     }
-    this.viewer
-      .open(this.media())
+    const open = this.opener() ?? ((media) => this.viewer.open(media));
+    open(this.media())
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((outcome) => this.onViewerOutcome(outcome));
   }
