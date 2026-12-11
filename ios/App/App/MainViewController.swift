@@ -35,6 +35,7 @@ class MainViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(AppSettingsPlugin())
         bridge?.registerPluginInstance(KeyboardFramePlugin())
         bridge?.registerPluginInstance(CallSessionPlugin())
+        bridge?.registerPluginInstance(ShareTargetPlugin())
     }
 }
 
@@ -197,5 +198,135 @@ class CallSessionPlugin: CAPInstancePlugin, CAPBridgedPlugin {
         // Back to the default category, so later app sounds follow the silent switch again.
         try? session.setCategory(.soloAmbient)
         call.resolve()
+    }
+}
+
+/**
+ * Text and files another app sends to Trinity through the share sheet (`ShareTargetService`),
+ * with the contract of Android's `ShareTargetPlugin`. The ShareExtension target leaves each share
+ * as a directory in the App Group's `share-inbox` (`ShareInbox`); they wait there, oldest first,
+ * until the web app asks, so one shared while Trinity was closed or locked is not lost. The
+ * WebView reads the files where they lie, and `discard` deletes the share. One the web app took
+ * and never discarded, because the app was closed first, is offered again at the next start;
+ * one nobody placed within seven days is deleted.
+ */
+@objc(ShareTargetPlugin)
+class ShareTargetPlugin: CAPInstancePlugin, CAPBridgedPlugin {
+    let identifier = "ShareTargetPlugin"
+    let jsName = "ShareTarget"
+    let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "pending", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "copy", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "discard", returnType: CAPPluginReturnPromise)
+    ]
+    /// An unfinished share older than this was left by an extension that iOS ended.
+    private static let abandonedAfterMilliseconds: Int64 = 60 * 60 * 1000
+    /// A finished share nobody put in a room for this long is deleted: seven days.
+    private static let expiredAfterMilliseconds: Int64 = 7 * 24 * 60 * 60 * 1000
+
+    /// The shares handed to the web app. Read and written on the bridge's queue only.
+    private var taken = Set<String>()
+
+    private var inbox: URL? {
+        guard let group = Bundle.main.object(forInfoDictionaryKey: "TrinityAppGroup") as? String else { return nil }
+        return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)?
+            .appendingPathComponent("share-inbox", isDirectory: true)
+    }
+
+    override func load() {
+        // The extension cannot open Trinity, so a share is found when the person comes back.
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(didBecomeActive),
+            name: UIApplication.didBecomeActiveNotification,
+            object: nil
+        )
+    }
+
+    @objc func didBecomeActive() {
+        // Any directory counts, taken or unfinished: `pending` answers which one, on its queue.
+        guard let inbox, let shares = try? FileManager.default.contentsOfDirectory(atPath: inbox.path),
+              !shares.isEmpty
+        else { return }
+        notifyListeners("shareReceived", data: [:])
+    }
+
+    @objc func pending(_ call: CAPPluginCall) {
+        var share: Any = NSNull()
+        let fileManager = FileManager.default
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let root = inbox
+        let waiting = (root.flatMap { try? fileManager.contentsOfDirectory(atPath: $0.path) } ?? []).sorted()
+        for id in waiting where !taken.contains(id) {
+            guard let directory = root?.appendingPathComponent(id) else { break }
+            let manifest = readManifest(id)
+            let keptFor = manifest == nil ? Self.abandonedAfterMilliseconds : Self.expiredAfterMilliseconds
+            if now - (Int64(id.prefix(13)) ?? 0) > keptFor {
+                try? fileManager.removeItem(at: directory)
+                continue
+            }
+            // Still being written.
+            guard let manifest else { continue }
+            let text = manifest["text"] as? String ?? ""
+            let fileCount = entries(in: manifest).count + (manifest["unreadable"] as? Int ?? 0)
+            // One with nothing to hand over must not hide the shares behind it.
+            if text.isEmpty && fileCount == 0 {
+                try? fileManager.removeItem(at: directory)
+                continue
+            }
+            taken.insert(id)
+            share = ["id": id, "text": text, "fileCount": fileCount] as [String: Any]
+            break
+        }
+        call.resolve(["share": share])
+    }
+
+    @objc func copy(_ call: CAPPluginCall) {
+        guard let id = call.getString("id"), taken.contains(id), let maxBytes = call.getDouble("maxBytes"),
+              let directory = inbox?.appendingPathComponent(id), let manifest = readManifest(id)
+        else {
+            call.reject("No such share")
+            return
+        }
+        var files: [[String: String]] = []
+        var oversized = 0
+        var unreadable = manifest["unreadable"] as? Int ?? 0
+        for (index, entry) in entries(in: manifest).enumerated() {
+            let file = directory.appendingPathComponent(String(index))
+            guard let size = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.size] as? NSNumber
+            else {
+                unreadable += 1
+                continue
+            }
+            if size.doubleValue > maxBytes {
+                oversized += 1
+                continue
+            }
+            files.append([
+                "path": file.absoluteString,
+                "name": entry["name"] ?? "file-\(index + 1)",
+                // Stored without an extension, the WebView would serve an unnamed type as text/html.
+                "mimeType": entry["mimeType"].flatMap { $0.isEmpty ? nil : $0 } ?? "application/octet-stream"
+            ])
+        }
+        call.resolve(["files": files, "oversized": oversized, "unreadable": unreadable])
+    }
+
+    @objc func discard(_ call: CAPPluginCall) {
+        if let id = call.getString("id"), taken.remove(id) != nil, let inbox {
+            try? FileManager.default.removeItem(at: inbox.appendingPathComponent(id))
+        }
+        call.resolve()
+    }
+
+    private func readManifest(_ id: String) -> [String: Any]? {
+        guard let file = inbox?.appendingPathComponent(id).appendingPathComponent("manifest.json"),
+              let data = try? Data(contentsOf: file)
+        else { return nil }
+        return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+    }
+
+    private func entries(in manifest: [String: Any]) -> [[String: String]] {
+        manifest["files"] as? [[String: String]] ?? []
     }
 }

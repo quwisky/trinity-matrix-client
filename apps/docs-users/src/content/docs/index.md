@@ -475,10 +475,16 @@ permission to send `org.matrix.msc3401.call.member` state, which a room admin ca
 
 ## Share into Trinity from another app {#share-into-trinity}
 
-In the Android app, Trinity appears in other apps' share sheets. Share a link, text, photos or
-files to it, pick the room or chat, and what you shared is put in that conversation's message
-box: text in the draft, files as attachments. Nothing is sent until you press **Send**, so you
-can add a caption or remove a file first. Cancelling the picker drops the share.
+In the Android and iOS apps, Trinity appears in other apps' share sheets. Share a link, text,
+photos or files to it, pick the room or chat, and what you shared is put in that conversation's
+message box: text in the draft, files as attachments. Nothing is sent until you press **Send**,
+so you can add a caption or remove a file first. Cancelling the picker drops the share.
+
+On iPhone and iPad, the share sheet says "Saved for Trinity" and stays in the app you shared
+from: open Trinity yourself, and it asks for the room or chat then. Trinity takes up to 20
+photos, 10 videos or 10 files in one share; with more selected, it is missing from the share
+sheet. A share you have not put in a room or chat after seven days is
+deleted.
 
 A file larger than your server's upload limit is left out, and Trinity says so. If
 [App lock](#app-lock) is on, you unlock first.
@@ -487,7 +493,7 @@ The web app receives links and text, not files, once you install it from Chrome,
 another Chromium-based browser, on Android or on a computer whose system has a share sheet.
 Safari and Firefox do not offer installed web apps as share targets, so this does not work on
 iPhone or iPad. If you are signed out, sign in and the picker opens afterwards. The desktop
-and iOS apps do not receive shares yet.
+app does not receive shares yet.
 
 ## Get help {#get-help}
 

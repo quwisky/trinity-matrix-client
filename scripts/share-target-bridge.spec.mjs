@@ -7,11 +7,17 @@ const read = (path) => readFileSync(join(workspaceRoot, path), 'utf8');
 const androidMain = 'android/app/src/main';
 const javaDir = `${androidMain}/java/dev/trinityproject/trinity`;
 
+const iosApp = 'ios/App';
+
+/** The keys of the Swift dictionary literals handed to `call.resolve` and of a share. */
+const swiftKeys = (source) =>
+  [...source.matchAll(/"(\w+)": /g)].map(([, key]) => key);
+
 /**
- * Structural coverage for the native half of sharing into Trinity. It cannot compile Java on
- * Linux CI; it keeps the plugin registered under the name Angular calls, the share actions
- * declared, and the rule that only another app's content URIs are read. Launch proof stays on
- * the host.
+ * Structural coverage for the native half of sharing into Trinity. It cannot compile Java or
+ * Swift on Linux CI; it keeps the plugins registered under the name Angular calls, with the
+ * same methods, event and answer keys, the share actions declared, and the rule that only
+ * another app's content URIs are read. Launch proof stays on the host.
  */
 describe('share target bridge', () => {
   it('declares the share actions on the main activity', () => {
@@ -75,5 +81,103 @@ describe('share target bridge', () => {
     expect(plugin).toContain(
       '!getContext().getPackageName().equals(provider.packageName)',
     );
+  });
+
+  it('holds the iOS plugin to the Android contract', () => {
+    const host = read(`${iosApp}/App/MainViewController.swift`);
+    const plugin = host.slice(host.indexOf('@objc(ShareTargetPlugin)'));
+    const java = read(`${javaDir}/ShareTargetPlugin.java`);
+
+    expect(host).toContain(
+      'bridge?.registerPluginInstance(ShareTargetPlugin())',
+    );
+    expect(plugin).toContain('let jsName = "ShareTarget"');
+    for (const method of ['pending', 'copy', 'discard']) {
+      expect(plugin).toContain(
+        `CAPPluginMethod(name: "${method}", returnType: CAPPluginReturnPromise)`,
+      );
+      expect(plugin).toContain(`@objc func ${method}(_ call: CAPPluginCall)`);
+    }
+    expect(plugin).toContain('notifyListeners("shareReceived"');
+    // Every key either host answers with, so neither can rename one alone.
+    const javaKeys = [...java.matchAll(/\.put\("(\w+)"/g)].map(
+      ([, key]) => key,
+    );
+    expect(new Set(swiftKeys(plugin))).toEqual(new Set(javaKeys));
+    expect(javaKeys).toEqual(
+      expect.arrayContaining(['share', 'id', 'text', 'fileCount', 'files']),
+    );
+    for (const option of ['id', 'maxBytes']) {
+      expect(plugin).toMatch(new RegExp(`call\\.get\\w+\\("${option}"\\)`));
+      expect(java).toMatch(new RegExp(`call\\.get\\w+\\("${option}"\\)`));
+    }
+    // Oldest first, and a share is gone only once the web app discards it.
+    expect(plugin).toContain('.sorted()');
+    expect(plugin).toContain('taken.remove(id) != nil');
+  });
+
+  it('gives the iOS extension and the app one inbox in one App Group', () => {
+    const extension = read(
+      `${iosApp}/ShareExtension/ShareViewController.swift`,
+    );
+    const info = read(`${iosApp}/ShareExtension/Info.plist`);
+    const host = read(`${iosApp}/App/MainViewController.swift`);
+    const group = '<string>group.dev.trinityproject.trinity</string>';
+
+    for (const source of [extension, host]) {
+      expect(source).toContain('forInfoDictionaryKey: "TrinityAppGroup"');
+      expect(source).toContain('"share-inbox"');
+      expect(source).toContain('"manifest.json"');
+    }
+    for (const path of [
+      'App/Info.plist',
+      'App/App.entitlements',
+      'ShareExtension/Info.plist',
+      'ShareExtension/ShareExtension.entitlements',
+    ]) {
+      expect(read(`${iosApp}/${path}`)).toContain(group);
+    }
+    // What the extension writes is what the plugin reads.
+    for (const key of ['text', 'files', 'unreadable', 'name', 'mimeType']) {
+      expect(extension).toContain(`"${key}": `);
+      expect(host).toContain(`["${key}"]`);
+    }
+    expect(info).toContain('com.apple.share-services');
+    expect(info).toContain('$(PRODUCT_MODULE_NAME).ShareViewController');
+    // A dictionary of what is handled, never a predicate string: App Review rejects
+    // TRUEPREDICATE.
+    expect(info).toMatch(/<key>NSExtensionActivationRule<\/key>\s*<dict>/);
+  });
+
+  it('builds and embeds the iOS extension as it does NotificationService', () => {
+    const project = read(`${iosApp}/App.xcodeproj/project.pbxproj`);
+
+    for (const target of ['NotificationService', 'ShareExtension']) {
+      expect(project).toContain(
+        `/* ${target}.appex in Embed Foundation Extensions */,`,
+      );
+      expect(project).toContain(`remoteInfo = ${target};`);
+      expect(
+        project.split(
+          `PRODUCT_BUNDLE_IDENTIFIER = dev.trinityproject.trinity.${target};`,
+        ),
+      ).toHaveLength(3);
+      expect(
+        project.split(
+          `CODE_SIGN_ENTITLEMENTS = ${target}/${target}.entitlements;`,
+        ),
+      ).toHaveLength(3);
+    }
+    expect(project).toContain('/* ShareViewController.swift in Sources */,');
+    // Every object id is defined once, and every id used is defined.
+    const defined = [...project.matchAll(/^\t\t([0-9A-F]{24}) .*?= \{/gm)].map(
+      ([, id]) => id,
+    );
+    expect(new Set(defined).size).toBe(defined.length);
+    expect(
+      [...new Set(project.match(/\b[0-9A-F]{24}\b/g))].filter(
+        (id) => !defined.includes(id),
+      ),
+    ).toEqual([]);
   });
 });

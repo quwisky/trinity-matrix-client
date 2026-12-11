@@ -71,7 +71,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     /// `Library/WebKit` holds the web view's IndexedDB and localStorage (the Matrix crypto and
     /// sync stores); `Library/NoCloud` holds the composer drafts (Filesystem's
     /// `LibraryNoCloud`); the App Group's `push-handoff/` holds room and contact names, which
-    /// its own writes also exclude. The attribute on a directory covers everything later
+    /// its own writes also exclude, and its `share-inbox/` what other apps shared into Trinity
+    /// until it is put in a room. The attribute on a directory covers everything later
     /// created in it. Best-effort: a failure leaves that directory as it was until the next
     /// launch.
     private func keepStoredDataOnThisDevice() {
@@ -82,7 +83,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         }
         if let appGroup = Bundle.main.object(forInfoDictionaryKey: "TrinityAppGroup") as? String,
            let container = fileManager.containerURL(forSecurityApplicationGroupIdentifier: appGroup) {
-            directories.append(container.appendingPathComponent("push-handoff", isDirectory: true))
+            directories += ["push-handoff", "share-inbox"].map { container.appendingPathComponent($0, isDirectory: true) }
         }
         for var directory in directories {
             try? fileManager.createDirectory(at: directory, withIntermediateDirectories: true)

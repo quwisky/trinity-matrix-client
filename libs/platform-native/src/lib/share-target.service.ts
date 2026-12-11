@@ -165,8 +165,8 @@ function takeWebShare(): InboundShare | null {
 
 /**
  * Text and files another app shares into Trinity through the system share sheet. The Android
- * host's local `ShareTarget` plugin holds a share until it is asked for, so one that started the
- * app is not lost. An installed PWA receives text and links through the manifest's
+ * and iOS hosts' local `ShareTarget` plugin holds a share until it is asked for, so one that
+ * started the app is not lost. An installed PWA receives text and links through the manifest's
  * `share_target`, captured at launch by `captureWebShare`. No other host shares into Trinity yet.
  */
 @Injectable({ providedIn: 'root' })
