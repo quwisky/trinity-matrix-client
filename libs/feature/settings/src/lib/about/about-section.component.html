@@ -1,5 +1,5 @@
 <ng-container *transloco="let t; prefix: 'settings.about'">
-  <trn-settings-group [title]="t('trinity')">
+  <trn-settings-group [title]="t('trinity')" partId="trinity">
     <p class="m-0 py-3 text-sm" data-testid="about-version">
       {{ versionLine() }}
     </p>
@@ -37,6 +37,7 @@
 
   <trn-settings-group
     [title]="t('thirdParty.title')"
+    partId="third-party-licences"
     [description]="t('thirdParty.description')"
   >
     @let current = state();

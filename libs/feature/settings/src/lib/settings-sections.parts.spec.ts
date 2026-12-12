@@ -15,6 +15,7 @@ import { provideTrnIcons } from '@trinity/components/foundations';
 import {
   TrnAlertService,
   TrnSurfaceService,
+  TrnSettingsGroupComponent,
   TrnSettingsParts,
   TrnToastService,
 } from '@trinity/components/overlay';
@@ -66,6 +67,7 @@ import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { desktopBridgeFixture, render } from '@trinity/testing';
 import { MockComponent, MockProvider } from 'ng-mocks';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { TranslocoService } from '@jsverse/transloco';
 import { NEVER, of } from 'rxjs';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -395,6 +397,14 @@ describe('SETTINGS_SECTIONS parts', () => {
 
       const rendered = parts.parts().map((part) => part.id);
       expect(rendered).toEqual(section.parts.map((part) => part.id));
+      // A translated title has another slug: the id must be given, never derived from it.
+      expect(
+        fixture.debugElement
+          .queryAll(By.directive(TrnSettingsGroupComponent))
+          .map((group) => group.componentInstance as TrnSettingsGroupComponent)
+          .filter((group) => group.title())
+          .map((group) => group.partId()),
+      ).toEqual(rendered);
       // Labels shown in search are the headings people see in the page.
       if (section.parts.length) {
         expect(parts.parts().map((part) => part.label)).toEqual(

@@ -152,7 +152,10 @@
     }
   </trn-settings-group>
 
-  <trn-settings-group [title]="t('leavesOut.title')">
+  <trn-settings-group
+    [title]="t('leavesOut.title')"
+    partId="what-this-document-leaves-out"
+  >
     <ul class="m-0 list-none p-0 pt-3" data-testid="advanced-exclusions">
       @for (note of exclusions; track note.what) {
         <li class="py-1 text-13 text-muted-foreground">
