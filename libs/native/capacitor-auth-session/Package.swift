@@ -11,7 +11,7 @@ let package = Package(
         .library(name: "TrinityCapacitorAuthSession", targets: ["AuthSessionPlugin"])
     ],
     dependencies: [
-        .package(name: "capacitor-ios", path: "../../../node_modules/@capacitor/ios")
+        .package(name: "capacitor-ios", path: "../../../ios/App/CapApp-SPM/symlinks/capacitor-ios")
     ],
     targets: [
         .target(
