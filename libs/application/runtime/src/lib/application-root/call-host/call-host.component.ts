@@ -13,7 +13,6 @@ import {
   type Signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { TranslocoDirective } from '@jsverse/transloco';
 import { WorkspaceNavigationService } from '@trinity/application/workspace';
 import { TrnButton } from '@trinity/components/controls';
 import { TrnIconComponent } from '@trinity/components/foundations';
@@ -83,13 +82,14 @@ const hasArea = (rect: Rect | null): rect is Rect =>
  * re-creating the iframe would reload Element Call and drop the call. Without a card, a strip
  * under the title bar stands in for it.
  */
+import { commonTranslator } from '../../common-translation';
+
 @Component({
   selector: 'trn-call-host',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     AsyncPipe,
     LegacyCallViewComponent,
-    TranslocoDirective,
     TrnButton,
     TrnIconComponent,
     TrnSpinnerComponent,
@@ -107,6 +107,7 @@ export class CallHostComponent {
   private readonly stageRect = trackRect(this.callStage.element);
   private readonly dockRect = trackRect(this.callStage.dockElement);
 
+  protected readonly t = commonTranslator();
   protected readonly call = this.calls.activeCall;
   // Cold: the strip's async pipes subscribe only while it renders.
   protected readonly elapsed$ = this.calls.elapsed();

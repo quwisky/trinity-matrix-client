@@ -1,76 +1,73 @@
-<ng-container *transloco="let t; prefix: 'call'">
-  <p class="sr-only" role="status">
-    {{ t(status(), { name: name() }) }}
-  </p>
+<p class="sr-only" role="status">
+  {{ t('call.' + status(), { name: name() }) }}
+</p>
+<video
+  class="legacy-call__remote"
+  autoplay
+  playsinline
+  [hidden]="!showRemoteVideo()"
+  [srcObject]="call().remoteStream()"
+></video>
+@if (!showRemoteVideo() || ended()) {
+  <div class="legacy-call__avatar" [class.legacy-call__avatar--ended]="ended()">
+    <trn-avatar size="xl" [name]="name()" [initial]="initial()" />
+    @if (ended(); as text) {
+      <p class="legacy-call__ended" aria-hidden="true">
+        {{ t('call.' + text) }}
+      </p>
+    }
+  </div>
+}
+@if (call().video() && !ended()) {
   <video
-    class="legacy-call__remote"
+    class="legacy-call__local"
     autoplay
     playsinline
-    [hidden]="!showRemoteVideo()"
-    [srcObject]="call().remoteStream()"
+    [muted]="true"
+    [hidden]="call().cameraOff()"
+    [srcObject]="call().localStream()"
   ></video>
-  @if (!showRemoteVideo() || ended()) {
-    <div
-      class="legacy-call__avatar"
-      [class.legacy-call__avatar--ended]="ended()"
+}
+@if (!ended()) {
+  <div class="legacy-call__controls">
+    <button
+      trnBtn
+      shape="icon"
+      presentation="ghost"
+      variant="secondary"
+      [attr.aria-pressed]="call().micMuted()"
+      [attr.aria-label]="call().micMuted() ? t('call.unmute') : t('call.mute')"
+      (click)="call().setMicMuted(!call().micMuted())"
     >
-      <trn-avatar size="xl" [name]="name()" [initial]="initial()" />
-      @if (ended(); as text) {
-        <p class="legacy-call__ended" aria-hidden="true">{{ t(text) }}</p>
-      }
-    </div>
-  }
-  @if (call().video() && !ended()) {
-    <video
-      class="legacy-call__local"
-      autoplay
-      playsinline
-      [muted]="true"
-      [hidden]="call().cameraOff()"
-      [srcObject]="call().localStream()"
-    ></video>
-  }
-  @if (!ended()) {
-    <div class="legacy-call__controls">
+      <trn-icon [name]="call().micMuted() ? 'mic-off' : 'mic'" motion="pop" />
+    </button>
+    @if (call().video()) {
       <button
         trnBtn
         shape="icon"
         presentation="ghost"
         variant="secondary"
-        [attr.aria-pressed]="call().micMuted()"
-        [attr.aria-label]="call().micMuted() ? t('unmute') : t('mute')"
-        (click)="call().setMicMuted(!call().micMuted())"
+        [attr.aria-pressed]="call().cameraOff()"
+        [attr.aria-label]="
+          call().cameraOff() ? t('call.cameraOn') : t('call.cameraOff')
+        "
+        (click)="call().setCameraOff(!call().cameraOff())"
       >
-        <trn-icon [name]="call().micMuted() ? 'mic-off' : 'mic'" motion="pop" />
+        <trn-icon
+          [name]="call().cameraOff() ? 'video-off' : 'video'"
+          motion="pop"
+        />
       </button>
-      @if (call().video()) {
-        <button
-          trnBtn
-          shape="icon"
-          presentation="ghost"
-          variant="secondary"
-          [attr.aria-pressed]="call().cameraOff()"
-          [attr.aria-label]="
-            call().cameraOff() ? t('cameraOn') : t('cameraOff')
-          "
-          (click)="call().setCameraOff(!call().cameraOff())"
-        >
-          <trn-icon
-            [name]="call().cameraOff() ? 'video-off' : 'video'"
-            motion="pop"
-          />
-        </button>
-      }
-      <button
-        trnBtn
-        shape="icon"
-        presentation="ghost"
-        variant="danger"
-        [attr.aria-label]="t('hangUp')"
-        (click)="hangUp.emit()"
-      >
-        <trn-icon name="phone-off" motion="pop" />
-      </button>
-    </div>
-  }
-</ng-container>
+    }
+    <button
+      trnBtn
+      shape="icon"
+      presentation="ghost"
+      variant="danger"
+      [attr.aria-label]="t('call.hangUp')"
+      (click)="hangUp.emit()"
+    >
+      <trn-icon name="phone-off" motion="pop" />
+    </button>
+  </div>
+}

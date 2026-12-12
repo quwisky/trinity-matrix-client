@@ -5,7 +5,6 @@ import {
   input,
   output,
 } from '@angular/core';
-import { TranslocoDirective } from '@jsverse/transloco';
 import { TrnButton } from '@trinity/components/controls';
 import { TrnIconComponent } from '@trinity/components/foundations';
 import { AvatarComponent } from '@trinity/components/generic-content';
@@ -23,10 +22,12 @@ const END_TEXT: Record<LegacyCallEndReason, string> = {
 };
 
 /** A legacy 1:1 call's remote video or caller avatar, self-view and controls. */
+import { commonTranslator } from '../../../common-translation';
+
 @Component({
   selector: 'trn-legacy-call-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AvatarComponent, TranslocoDirective, TrnButton, TrnIconComponent],
+  imports: [AvatarComponent, TrnButton, TrnIconComponent],
   templateUrl: './legacy-call-view.component.html',
   styleUrl: './legacy-call-view.component.scss',
 })
@@ -35,6 +36,7 @@ export class LegacyCallViewComponent {
   readonly name = input('');
   readonly hangUp = output();
 
+  protected readonly t = commonTranslator();
   protected readonly initial = computed(
     () => this.name().trim().charAt(0).toUpperCase() || '?',
   );

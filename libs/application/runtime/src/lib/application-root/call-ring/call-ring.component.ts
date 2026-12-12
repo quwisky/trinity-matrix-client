@@ -12,7 +12,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
+import { TranslocoService } from '@jsverse/transloco';
 import { AppearanceEffects } from '@trinity/application/appearance';
 import { WorkspaceNavigationService } from '@trinity/application/workspace';
 import { TrnButton } from '@trinity/components/controls';
@@ -31,11 +31,13 @@ import { RingToneService } from './ring-tone.service';
 const TOP_BARS =
   '.app-frame > :is(trn-title-bar, trn-banner), .call-host__strip, .rooms-shell > :not(.rooms-workspace)';
 
+import { commonTranslator } from '../../common-translation';
+
 /** The prompt and ring tone for a call coming in on any signed-in account. */
 @Component({
   selector: 'trn-call-ring',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslocoDirective, TrnButton],
+  imports: [TrnButton],
   templateUrl: './call-ring.component.html',
 })
 export class CallRingComponent {
@@ -53,6 +55,7 @@ export class CallRingComponent {
   private readonly transloco = inject(TranslocoService);
   private readonly join = viewChild<ElementRef<HTMLButtonElement>>('join');
 
+  protected readonly t = commonTranslator();
   protected readonly ring = this.ringService.incomingRing;
   /** Viewport offset of the lowest top bar's bottom edge, so the prompt covers none of them. */
   protected readonly barsBottom = signal(0);

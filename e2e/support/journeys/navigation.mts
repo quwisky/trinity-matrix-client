@@ -10,7 +10,6 @@ const click: Activate = async (control) => {
 export async function openSettingsFromRooms(
   page: Page,
   activate: Activate = click,
-  name: string | RegExp = 'Settings',
 ): Promise<void> {
   // Login first lands on the legacy `/rooms` spelling, then Workspace replaces it with
   // the canonical Account-qualified URL. Capture only after that startup repair settles;
@@ -22,7 +21,8 @@ export async function openSettingsFromRooms(
     { timeout: 20_000 },
   );
   const currentUrl = page.url();
-  const dialog = page.getByRole('dialog', { name });
+  // By test id: the dialog's name is translated.
+  const dialog = page.getByTestId('settings-dialog');
   if (!(await dialog.isVisible())) {
     await activate(page.getByTestId('open-settings'));
   }
@@ -36,9 +36,8 @@ export async function openSettingsFromRooms(
 export async function openSettingsSection(
   page: Page,
   section: string,
-  name?: string | RegExp,
 ): Promise<void> {
-  await openSettingsFromRooms(page, undefined, name);
+  await openSettingsFromRooms(page);
   await page.getByTestId(`settings-nav-${section}`).click();
   await expect(page.getByTestId('settings-detail')).not.toBeEmpty();
 }
