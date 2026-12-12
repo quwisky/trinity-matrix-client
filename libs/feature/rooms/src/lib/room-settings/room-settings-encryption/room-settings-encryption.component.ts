@@ -129,6 +129,7 @@ export class RoomSettingsEncryptionComponent {
       from === 'late'
         ? of(true)
         : this.alert.confirm$({
+            cancelText: this.translate('roomSettings.encryption.cancel'),
             header: this.translate('roomSettings.encryption.confirmHeader'),
             message,
             confirmText: this.translate('roomSettings.encryption.turnOn'),

@@ -1,6 +1,8 @@
 <trn-dialog-shell
   *transloco="let t; prefix: 'roomSettings.addToSpace'"
   [title]="t('title', { space: spaceName() })"
+  [closeLabel]="t('close')"
+  [cancelText]="t('cancel')"
   (closed)="close()"
   data-testid="add-to-space"
 >

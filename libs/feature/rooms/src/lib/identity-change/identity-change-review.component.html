@@ -1,6 +1,8 @@
 <trn-dialog-shell
   *transloco="let t; prefix: 'roomSettings.identity'"
   [title]="t('reviewTitle')"
+  [closeLabel]="t('close')"
+  [cancelText]="t('cancel')"
   (closed)="close()"
 >
   <p class="m-0 mb-3 text-xs text-[var(--trinity-text-muted)]">

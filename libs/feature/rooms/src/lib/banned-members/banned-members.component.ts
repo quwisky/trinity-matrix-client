@@ -117,6 +117,7 @@ export class BannedMembersComponent {
     const account = this.accountId();
     this.alert
       .confirm$({
+        cancelText: this.translate('roomSettings.banned.cancel'),
         header: this.translate('roomSettings.banned.unbanHeader', { kind }),
         message: this.translate(
           account

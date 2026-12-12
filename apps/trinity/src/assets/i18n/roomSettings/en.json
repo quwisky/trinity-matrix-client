@@ -11,7 +11,8 @@
     "groupOverview": "Overview",
     "groupPersonal": "Personal",
     "groupManage": "Manage",
-    "groupDeveloper": "Developer"
+    "groupDeveloper": "Developer",
+    "closeSettings": "Close settings"
   },
   "verify": {
     "checking": "Checking this device…"
@@ -57,7 +58,8 @@
     "lockOutHeader": "Lose permission to edit permissions?",
     "lockOutMessage": "Your role comes from “New members start as”. After this change you won't be able to change permissions here.",
     "saveAnyway": "Save anyway",
-    "saveFailed": "Could not save permissions."
+    "saveFailed": "Could not save permissions.",
+    "cancel": "Cancel"
   },
   "fields": {
     "name": "name",
@@ -204,7 +206,8 @@
     "on": "Encryption is on.",
     "confirmHeader": "Turn on encryption?",
     "turnOn": "Turn on encryption",
-    "failed": "Couldn't turn on encryption. Try again."
+    "failed": "Couldn't turn on encryption. Try again.",
+    "cancel": "Cancel"
   },
   "directory": {
     "checking": "Checking…",
@@ -309,7 +312,8 @@
     "removeConflict": "This widget changed before it could be removed. Review it and try again.",
     "removeForbidden": "You no longer have permission to remove widgets.",
     "removeCallWidget": "Call widgets cannot be removed here.",
-    "removeFailed": "Could not remove the widget. Try again."
+    "removeFailed": "Could not remove the widget. Try again.",
+    "cancel": "Cancel"
   },
   "spaceForYou": {
     "loading": "Loading your space preference…",
@@ -420,7 +424,8 @@
     "revokeHeader": "Revoke {name}'s invite?",
     "revokeMessage": "They won't be able to join with this invite.",
     "revokeFailed": "Couldn't revoke {name}'s invite.",
-    "reasonOptional": "Reason (optional)"
+    "reasonOptional": "Reason (optional)",
+    "cancel": "Cancel"
   },
   "banned": {
     "title": "Banned members",
@@ -435,7 +440,8 @@
     "unbanMessage": "{kind, select, space {Unban {name} from {target} using account {account}? They may be invited or join again according to this space's access policy.} other {Unban {name} from {target} using account {account}? They may be invited or join again according to this room's access policy.}}",
     "unbanMessageActive": "{kind, select, space {Unban {name} from {target} using account currently active? They may be invited or join again according to this space's access policy.} other {Unban {name} from {target} using account currently active? They may be invited or join again according to this room's access policy.}}",
     "unbanned": "Unbanned {name}.",
-    "unbanFailed": "Could not unban {name}."
+    "unbanFailed": "Could not unban {name}.",
+    "cancel": "Cancel"
   },
   "aliases": {
     "primary": "Primary",
@@ -517,7 +523,8 @@
     "waitForFinish": "Wait for the upgrade to finish",
     "creatorsYou": "Creators of the new room: you",
     "creatorsWithOthers": "Creators of the new room: you, {names}",
-    "serverDefault": "{version} (server default)"
+    "serverDefault": "{version} (server default)",
+    "close": "Close"
   },
   "addToSpace": {
     "title": "Add rooms to {space}",
@@ -533,7 +540,8 @@
     "added": "Added {name} to {space}.",
     "addedCount": "{count, plural, one {Added # room to {space}.} other {Added # rooms to {space}.}}",
     "addedSomeFailed": "Added {saved}, but couldn’t add {failed}.",
-    "addFailed": "Could not add {failed}."
+    "addFailed": "Could not add {failed}.",
+    "close": "Close"
   },
   "userCard": {
     "message": "Message"
@@ -561,7 +569,9 @@
     "withdrawFailed": "Couldn't withdraw verification for {name}.",
     "notWithdrawnSwitched": "Verification not withdrawn: you switched account while this was open.",
     "notStartedSwitched": "Verification not started: you switched account while this was open.",
-    "startFailed": "Could not start verification."
+    "startFailed": "Could not start verification.",
+    "close": "Close",
+    "cancel": "Cancel"
   },
   "memberList": {
     "title": "Members",
@@ -649,6 +659,7 @@
     "roleMessage": "Change {name}'s role in {target} to {role} using account {account}?",
     "roleMessageActive": "Change {name}'s role in {target} to {role} using account currently active?",
     "change": "Change",
-    "roleFailed": "Could not change their role."
+    "roleFailed": "Could not change their role.",
+    "cancel": "Cancel"
   }
 }

@@ -150,6 +150,7 @@ export class PendingMembersComponent {
     if (!this.canKick(person.userId).available) return;
     this.alert
       .prompt$({
+        cancelText: this.translate('roomSettings.members.cancel'),
         header,
         message,
         confirmText,

@@ -92,7 +92,9 @@
            well as off it. -->
         <div aria-live="polite">
           @if (searching()) {
-            <trn-empty-state><trn-spinner /></trn-empty-state>
+            <trn-empty-state
+              ><trn-spinner [aria-label]="t('spinnerLabel')"
+            /></trn-empty-state>
           } @else {
             <trn-empty-state
               [body]="query().trim() ? t('noMatches') : t('hint')"

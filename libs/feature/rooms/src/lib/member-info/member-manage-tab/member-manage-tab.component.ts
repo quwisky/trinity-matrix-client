@@ -274,6 +274,7 @@ export class MemberManageTabComponent {
     }
     this.alert
       .prompt$({
+        cancelText: this.translate('roomSettings.memberInfo.cancel'),
         header: this.translate('roomSettings.memberInfo.removeFrom', {
           kind: this.noun().toLowerCase(),
         }),
@@ -308,6 +309,7 @@ export class MemberManageTabComponent {
     }
     this.alert
       .prompt$({
+        cancelText: this.translate('roomSettings.memberInfo.cancel'),
         header: this.translate('roomSettings.memberInfo.banFrom', {
           kind: this.noun().toLowerCase(),
         }),
@@ -342,6 +344,7 @@ export class MemberManageTabComponent {
     }
     this.alert
       .confirm$({
+        cancelText: this.translate('roomSettings.memberInfo.cancel'),
         header: this.translate('roomSettings.memberInfo.changeRole'),
         message: this.confirmMessage(
           'roomSettings.memberInfo.roleMessage',

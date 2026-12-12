@@ -5,7 +5,12 @@
   (submit)="upgrade()"
   data-testid="room-upgrade-dialog"
 >
-  <trn-dialog-shell [title]="t('title')" (closed)="cancel()">
+  <trn-dialog-shell
+    [title]="t('title')"
+    [closeLabel]="t('close')"
+    [cancelText]="t('cancel')"
+    (closed)="cancel()"
+  >
     <div class="flex flex-col gap-3">
       <p
         class="text-sm text-muted-foreground"

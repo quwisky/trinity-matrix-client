@@ -62,6 +62,7 @@ export class SpaceActionsService {
     this.status.error.set(null); // don't carry a stale error into a fresh action
     this.alert
       .prompt$({
+        cancelText: this.translate('rooms.shell.cancel'),
         header: this.translate('rooms.shell.createSpace'),
         message: this.translate('rooms.shell.createSpaceNote'),
         placeholder: this.translate('rooms.shell.spaceName'),
@@ -89,6 +90,7 @@ export class SpaceActionsService {
     this.status.error.set(null);
     this.alert
       .prompt$({
+        cancelText: this.translate('rooms.shell.cancel'),
         header: this.translate('rooms.shell.createSubspace'),
         message: this.translate('rooms.shell.createSubspaceNote', {
           space: this.vm.activeSpaceName(),
@@ -119,6 +121,7 @@ export class SpaceActionsService {
     this.status.error.set(null);
     this.alert
       .prompt$({
+        cancelText: this.translate('rooms.shell.cancel'),
         header: this.translate('rooms.shell.createRoom'),
         message: this.translate('rooms.shell.createRoomInSpaceNote', {
           space: this.vm.activeSpaceName(),
@@ -154,6 +157,7 @@ export class SpaceActionsService {
     this.status.error.set(null);
     this.alert
       .confirm$({
+        cancelText: this.translate('rooms.shell.cancel'),
         header: this.translate('rooms.shell.leaveSpace'),
         message: this.translate('rooms.shell.leaveSpaceMessage', {
           space: spaceName,
@@ -274,6 +278,7 @@ export class SpaceActionsService {
       this.translate('rooms.shell.thisRoom');
     this.alert
       .confirm$({
+        cancelText: this.translate('rooms.shell.cancel'),
         header: this.translate('rooms.shell.removeFromSpace'),
         message: this.translate('rooms.shell.removeFromSpaceMessage', {
           room: name,

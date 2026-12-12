@@ -1,6 +1,7 @@
 <trn-dialog-shell
   *transloco="let t; prefix: 'timeline.roomLink'"
   [title]="t('title')"
+  [closeLabel]="t('close')"
   [cancelText]="t('close')"
   (closed)="close()"
   data-testid="room-link-preview"
@@ -15,7 +16,7 @@
       >
         <trn-spinner
           class="mx-auto mb-2 block"
-          [attr.aria-label]="t('loadingLabel')"
+          [aria-label]="t('loadingLabel')"
         />
         {{ t('loading') }}
       </trn-empty-state>
@@ -149,7 +150,10 @@
           (click)="runPrimaryAction()"
         >
           @if (acting()) {
-            <trn-spinner class="room-preview__button-spinner" />
+            <trn-spinner
+              [aria-label]="t('spinnerLabel')"
+              class="room-preview__button-spinner"
+            />
           }
           @switch (primaryAction()) {
             @case ('open') {

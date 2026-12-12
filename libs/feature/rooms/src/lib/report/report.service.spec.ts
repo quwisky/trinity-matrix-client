@@ -163,6 +163,7 @@ describe('ReportService', () => {
         placeholder: 'Reason (optional)',
         maxLength: 1000,
         confirmText: 'Report',
+        cancelText: 'Cancel',
         variant: 'danger',
       });
     });
@@ -370,6 +371,7 @@ describe('ReportService', () => {
         placeholder: 'Reason (optional)',
         maxLength: 1000,
         confirmText: 'Decline and report',
+        cancelText: 'Cancel',
         variant: 'danger',
         closeWhen: settled,
       });

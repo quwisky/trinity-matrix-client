@@ -32,6 +32,7 @@ import {
     <trn-dialog-shell
       *transloco="let t"
       [title]="t('timeline.source.title')"
+      [closeLabel]="t('timeline.source.close')"
       size="xl"
       [cancelText]="t('timeline.source.close')"
       (closed)="close()"

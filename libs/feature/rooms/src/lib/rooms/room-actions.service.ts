@@ -116,6 +116,7 @@ export class RoomActionsService {
         : this.translate('rooms.shell.leaveRoomMessage', { name });
     this.alert
       .confirm$({
+        cancelText: this.translate('rooms.shell.cancel'),
         header: this.translate('rooms.shell.leaveRoom'),
         message,
         confirmText: this.translate('rooms.shell.leave'),
@@ -330,6 +331,7 @@ export class RoomActionsService {
     if (!accountId) return;
     this.alert
       .prompt$({
+        cancelText: this.translate('rooms.shell.cancel'),
         header: this.translate('rooms.shell.createRoom'),
         message: this.translate('rooms.shell.createRoomNote'),
         placeholder: this.translate('rooms.shell.roomName'),

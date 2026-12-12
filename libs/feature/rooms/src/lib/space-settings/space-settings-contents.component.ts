@@ -186,6 +186,7 @@ export class SpaceSettingsContentsComponent implements OnInit {
     if (this.actionsBusy()) return;
     this.alert
       .prompt$({
+        cancelText: this.translate('roomSettings.contents.cancel'),
         header: this.translate('roomSettings.contents.createHeader', { kind }),
         message: this.translate('roomSettings.contents.createMessage', {
           kind,
@@ -208,6 +209,7 @@ export class SpaceSettingsContentsComponent implements OnInit {
     if (this.actionsBusy()) return;
     this.alert
       .confirm$({
+        cancelText: this.translate('roomSettings.contents.cancel'),
         header: this.translate('roomSettings.contents.unlinkHeader', {
           kind: item.kind,
         }),

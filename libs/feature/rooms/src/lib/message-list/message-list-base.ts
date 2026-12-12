@@ -852,6 +852,7 @@ export abstract class MessageListBase {
   private onDiscard(row: MessageRow): void {
     this.alert
       .confirm$({
+        cancelText: this.translate()('timeline.list.cancel'),
         header: this.translate()('timeline.list.discard.header'),
         message: isComposerText(row)
           ? this.translate()('timeline.list.discard.messageText')

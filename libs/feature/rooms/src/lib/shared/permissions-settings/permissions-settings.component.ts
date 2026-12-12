@@ -262,6 +262,7 @@ export class PermissionsSettingsComponent {
     this.error.set(null);
     (locksOut
       ? this.alerts.confirm$({
+          cancelText: this.translate()('roomSettings.permissions.cancel'),
           header: this.translate()('roomSettings.permissions.lockOutHeader'),
           message: this.translate()('roomSettings.permissions.lockOutMessage'),
           confirmText: this.translate()('roomSettings.permissions.saveAnyway'),

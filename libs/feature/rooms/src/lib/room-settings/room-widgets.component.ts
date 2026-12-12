@@ -217,6 +217,7 @@ export class RoomWidgetsComponent implements OnInit {
     this.confirmingRemoval.update((pending) => new Set(pending).add(widget.id));
     this.alert
       .confirm$({
+        cancelText: this.translate('roomSettings.widgets.cancel'),
         header: this.translate('roomSettings.widgets.remove'),
         message: origin
           ? this.translate('roomSettings.widgets.removeMessageOrigin', {
