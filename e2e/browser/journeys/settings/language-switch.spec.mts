@@ -81,7 +81,7 @@ test.describe('Language switch', () => {
     await submit.click();
     await settleSignIn(page);
 
-    await openSettingsSection(page, 'appearance');
+    await openSettingsSection(page, 'appearance', BRACKETED);
     const settingsSelect = page
       .getByTestId('language-select')
       .getByRole('combobox');
@@ -98,7 +98,7 @@ test.describe('Language switch', () => {
     await expect(label).toHaveText(BRACKETED);
     await settingsUnchanged();
     await page.reload();
-    await openSettingsSection(page, 'appearance');
+    await openSettingsSection(page, 'appearance', BRACKETED);
     await expect(page.locator('html')).toHaveAttribute('lang', 'en-XA');
     await expect(page.locator('#appearance-language-heading')).toHaveText(
       BRACKETED,
