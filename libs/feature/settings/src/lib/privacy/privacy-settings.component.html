@@ -1,6 +1,7 @@
 <trn-settings-group
-  title="General"
-  description="Control receipts, link previews, photo and video metadata and what Trinity keeps on this device."
+  *transloco="let t; prefix: 'settings.privacy'"
+  [title]="t('general')"
+  [description]="t('description')"
 >
   <trn-preference-catalog-section section="privacy" />
 
@@ -13,7 +14,7 @@
       class="m-0 py-3 text-13 text-muted-foreground"
       data-testid="privacy-link-previews-unsupported"
     >
-      ⚠ Your homeserver doesn't provide link previews, so none will appear.
+      {{ t('noLinkPreviews') }}
     </p>
   }
 </trn-settings-group>

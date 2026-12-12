@@ -1,12 +1,13 @@
 <trn-settings-group
-  description="Check encryption, session verification and independent room-key backups."
+  *transloco="let t; prefix: 'settings.security.encryption'"
+  [description]="t('description')"
   data-testid="security-encryption"
 >
   <div class="flex flex-col items-start gap-2 py-3">
     @switch (status()) {
       @case ('ready') {
         <p class="m-0 text-sm text-muted-foreground">
-          Your messages are secured with end-to-end encryption on this device.
+          {{ t('ready') }}
         </p>
       }
       @case ('needs-setup') {
@@ -15,9 +16,7 @@
             class="m-0 text-sm text-muted-foreground"
             data-testid="security-setup-elsewhere"
           >
-            This device is verified, but it doesn’t hold the keys to set up
-            recovery. Set up recovery on the device where you first set up
-            encryption.
+            {{ t('setupElsewhere') }}
           </p>
           <!-- No "Set up recovery" here: setup would replace the identity the other
              device holds. The reset is the explicit, separately confirmed way out. -->
@@ -29,12 +28,11 @@
             (click)="resetRecovery.emit()"
             data-testid="security-reset-identity"
           >
-            Reset my identity
+            {{ t('resetIdentity') }}
           </button>
         } @else {
           <p class="m-0 text-sm text-muted-foreground">
-            Set up secure backup so you never lose access to your encrypted
-            messages.
+            {{ t('needsSetup') }}
           </p>
           <button
             trnBtn
@@ -42,14 +40,13 @@
             (click)="setUp.emit()"
             data-testid="security-setup"
           >
-            Set up recovery
+            {{ t('setUpRecovery') }}
           </button>
         }
       }
       @case ('needs-recovery') {
         <p class="m-0 text-sm text-muted-foreground">
-          This device isn’t verified yet. Restore access with your recovery key,
-          or verify with another signed-in session below.
+          {{ t('needsRecovery') }}
         </p>
         <button
           trnBtn
@@ -57,7 +54,7 @@
           (click)="unlock.emit()"
           data-testid="security-unlock"
         >
-          Enter recovery key
+          {{ t('enterRecoveryKey') }}
         </button>
         <!-- A second door to the unlock screen, which owns the irreversible reset (one
            implementation); someone who lost their key would not guess it lives behind
@@ -70,7 +67,7 @@
           (click)="resetRecovery.emit()"
           data-testid="security-reset-recovery"
         >
-          I’ve lost my recovery key
+          {{ t('lostRecoveryKey') }}
         </button>
       }
       @case ('needs-verification') {
@@ -78,8 +75,7 @@
           class="m-0 text-sm text-muted-foreground"
           data-testid="security-needs-verification"
         >
-          This account already has encryption set up on another device. Verify
-          this device with that one to read and send encrypted messages here.
+          {{ t('needsVerification') }}
         </p>
         <button
           trnBtn
@@ -87,7 +83,7 @@
           (click)="verifySession.emit()"
           data-testid="security-verify-device"
         >
-          Verify with another device
+          {{ t('verifyWithDevice') }}
         </button>
         <!-- No "Set up recovery" here: setup would replace the identity the other
            device holds. The reset is the explicit, separately confirmed way out. -->
@@ -99,7 +95,7 @@
           (click)="resetRecovery.emit()"
           data-testid="security-reset-identity"
         >
-          Reset my identity
+          {{ t('resetIdentity') }}
         </button>
       }
       @default {
@@ -108,10 +104,9 @@
           data-testid="security-encryption-unavailable"
         >
           @if (health().availability === 'stale') {
-            Current encryption status is unavailable. The last known status may
-            be outdated.
+            {{ t('stale') }}
           } @else {
-            Current encryption status is unavailable.
+            {{ t('unavailable') }}
           }
         </p>
       }

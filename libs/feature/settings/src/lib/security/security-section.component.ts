@@ -13,6 +13,7 @@ import {
   toObservable,
   toSignal,
 } from '@angular/core/rxjs-interop';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { WorkspaceApplicationSurfaceService } from '@trinity/application/workspace';
 import { TrnButton } from '@trinity/components/controls';
 import { TrustService } from '@trinity/data-access/trust';
@@ -40,6 +41,7 @@ import {
   StoragePersistenceService,
   TrackFileChooserDirective,
 } from '@trinity/platform-native';
+import { settingsTranslator } from '../shared/settings-translator';
 import { AppLockGroupComponent } from './app-lock-group/app-lock-group.component';
 import { EncryptionStatusGroupComponent } from './encryption-status-group/encryption-status-group.component';
 
@@ -53,7 +55,9 @@ import { EncryptionStatusGroupComponent } from './encryption-status-group/encryp
   selector: 'trn-security-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './security-section.component.html',
+  providers: [provideTranslocoScope('settings')],
   imports: [
+    TranslocoDirective,
     AppLockGroupComponent,
     EncryptionStatusGroupComponent,
     TrackFileChooserDirective,
@@ -75,6 +79,7 @@ export class SecuritySectionComponent {
   private readonly storagePersistence = inject(StoragePersistenceService);
   private readonly accountId = this.matrix.activeUserId;
   private readonly accountId$ = toObservable(this.accountId);
+  private readonly translate = settingsTranslator();
   private destroyed = false;
   /** The Account shown when the key file chooser was opened. */
   private keyFileAccount: string | null = null;
@@ -173,21 +178,18 @@ export class SecuritySectionComponent {
     if (!account) {
       return;
     }
-    const pin = this.pinTo(
-      account,
-      'Keys not exported: you switched account while this was open.',
-    );
+    const text = this.translate();
+    const pin = this.pinTo(account, text('settings.security.exportSwitched'));
     // The file is named for its Account; ":" is not allowed in a file name everywhere.
     const owner = account.replace(/^@/, '').replace(/[^\w.-]/g, '_');
     this.alert
       .prompt$({
-        header: 'Export room keys',
-        message:
-          'Choose a passphrase to protect the file. You’ll need it to import the keys again.',
-        placeholder: 'Passphrase',
-        inputLabel: 'Passphrase',
+        header: text('settings.security.exportKeys'),
+        message: text('settings.security.exportPassphraseMessage'),
+        placeholder: text('settings.security.passphrase'),
+        inputLabel: text('settings.security.passphrase'),
         inputType: 'password',
-        confirmText: 'Export',
+        confirmText: text('settings.security.export'),
         closeWhen: pin.switched,
       })
       .pipe(
@@ -197,13 +199,13 @@ export class SecuritySectionComponent {
         switchMap((passphrase) =>
           this.alert
             .prompt$({
-              header: 'Export room keys',
-              message: 'Enter the passphrase again to confirm it.',
-              placeholder: 'Repeat passphrase',
-              inputLabel: 'Repeat passphrase',
+              header: text('settings.security.exportKeys'),
+              message: text('settings.security.exportRepeatMessage'),
+              placeholder: text('settings.security.repeatPassphrase'),
+              inputLabel: text('settings.security.repeatPassphrase'),
               inputType: 'password',
               required: true,
-              confirmText: 'Export',
+              confirmText: text('settings.security.export'),
               closeWhen: pin.switched,
             })
             .pipe(
@@ -212,10 +214,10 @@ export class SecuritySectionComponent {
               filter((repeated) => {
                 const matches = repeated === passphrase;
                 if (!matches) {
-                  this.toast.show('Passphrases don’t match.', {
-                    duration: 4000,
-                    variant: 'danger',
-                  });
+                  this.toast.show(
+                    text('settings.security.passphraseMismatch'),
+                    { duration: 4000, variant: 'danger' },
+                  );
                 }
                 return matches;
               }),
@@ -238,8 +240,8 @@ export class SecuritySectionComponent {
           if (outcome.kind === 'cancelled') return;
           this.toast.show(
             outcome.kind === 'completed'
-              ? `Room keys exported for ${account}.`
-              : `Could not export the room keys for ${account}.`,
+              ? text('settings.security.exported', { account })
+              : text('settings.security.exportFailed', { account }),
             {
               duration: outcome.kind === 'completed' ? 3000 : 4000,
               variant: outcome.kind === 'completed' ? 'success' : 'danger',
@@ -247,7 +249,7 @@ export class SecuritySectionComponent {
           );
         },
         error: () => {
-          this.toast.show(`Could not export the room keys for ${account}.`, {
+          this.toast.show(text('settings.security.exportFailed', { account }), {
             duration: 4000,
             variant: 'danger',
           });
@@ -272,20 +274,18 @@ export class SecuritySectionComponent {
     if (!file || !account) {
       return;
     }
-    const pin = this.pinTo(
-      account,
-      'Keys not imported: you switched account while this was open.',
-    );
+    const text = this.translate();
+    const pin = this.pinTo(account, text('settings.security.importSwitched'));
     of(null)
       .pipe(
         pin.whileShown(),
         switchMap(() =>
           this.alert.prompt$({
-            header: 'Import room keys',
-            message: 'Enter the passphrase this file was exported with.',
-            placeholder: 'Passphrase',
+            header: text('settings.security.importKeys'),
+            message: text('settings.security.importPassphraseMessage'),
+            placeholder: text('settings.security.passphrase'),
             inputType: 'password',
-            confirmText: 'Import',
+            confirmText: text('settings.security.import'),
             closeWhen: pin.switched,
           }),
         ),
@@ -304,7 +304,7 @@ export class SecuritySectionComponent {
       )
       .subscribe({
         next: () => {
-          this.toast.show(`Room keys imported for ${account}.`, {
+          this.toast.show(text('settings.security.imported', { account }), {
             duration: 3000,
             variant: 'success',
           });
@@ -312,9 +312,12 @@ export class SecuritySectionComponent {
         error: (err: unknown) => {
           // Named, since the answer can arrive after another Account became the shown one.
           this.toast.show(
-            `Room keys not imported for ${account}: ${
-              err instanceof Error ? err.message : 'the file could not be read.'
-            }`,
+            err instanceof Error
+              ? text('settings.security.importFailed', {
+                  account,
+                  error: err.message,
+                })
+              : text('settings.security.importUnreadable', { account }),
             { duration: 4000, variant: 'danger' },
           );
         },

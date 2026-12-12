@@ -5,6 +5,7 @@ import {
 } from '@trinity/platform-native';
 import { HostLifecycleService } from '@trinity/runtime/host';
 import { fireEvent, render, screen } from '@trinity/testing';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { MockProvider } from 'ng-mocks';
 import { Subject, of, type Observable } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
@@ -49,6 +50,7 @@ async function setup(
     },
     on: { valueChange: chosen },
     providers: [
+      provideI18nTesting(['common', 'settings']),
       MockProvider(AppSettingsService, appSettings as never),
       MockProvider(HostLifecycleService, {
         events: options.lifecycle ?? of<LifecycleEvent>(),

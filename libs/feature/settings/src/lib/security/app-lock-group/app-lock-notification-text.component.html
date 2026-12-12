@@ -1,5 +1,6 @@
 <trn-settings-row
-  label="Notification text"
+  *transloco="let t; prefix: 'settings.security.appLock.notificationText'"
+  [label]="t('label')"
   labelId="app-lock-text-label"
   data-testid="app-lock-notification-text"
 >
@@ -17,8 +18,7 @@
           class="m-0 text-sm text-muted-foreground"
           data-testid="app-lock-text-previews"
         >
-          Your iPhone currently shows previews on the lock screen. Set Show
-          Previews to When Unlocked.
+          {{ t('previews') }}
         </p>
       }
       @if (canOpenSettings) {
@@ -30,7 +30,7 @@
           (click)="openSettings()"
           data-testid="app-lock-notification-settings"
         >
-          Open notification settings
+          {{ t('openSettings') }}
         </button>
       }
     }

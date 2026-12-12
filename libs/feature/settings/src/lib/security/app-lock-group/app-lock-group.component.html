@@ -1,196 +1,196 @@
-@switch (view()) {
-  @case ('controls') {
-    <trn-settings-group
-      title="App lock"
-      [description]="groupDescription"
-      data-testid="app-lock-group"
-    >
-      <trn-settings-row
-        [label]="'Lock ' + appName"
-        [description]="switchDescription()"
-        for="app-lock-switch"
-        [divider]="enabled()"
-        data-testid="app-lock-enabled"
+<ng-container *transloco="let t; prefix: 'settings.security.appLock'">
+  @switch (view()) {
+    @case ('controls') {
+      <trn-settings-group
+        [title]="t('title')"
+        [description]="t('groupDescription', { appName })"
+        data-testid="app-lock-group"
       >
-        <trn-switch
-          inputId="app-lock-switch"
-          aria-describedby="app-lock-switch-description"
-          [checked]="enabled()"
-          [disabled]="busy()"
-          (checkedChange)="toggle($event)"
-          data-testid="app-lock-switch"
-        />
-      </trn-settings-row>
-
-      @if (enabled()) {
         <trn-settings-row
-          label="Lock after"
-          labelId="app-lock-after-label"
-          data-testid="app-lock-after"
+          [label]="t('lockLabel', { appName })"
+          [description]="switchDescription()"
+          for="app-lock-switch"
+          [divider]="enabled()"
+          data-testid="app-lock-enabled"
         >
-          <trn-field-lock>
-            <trn-select
-              aria-labelledby="app-lock-after-label"
-              [options]="lockAfterOptions"
-              [value]="shownLockAfter()"
-              [disabled]="busy()"
-              disabledReason="Wait for this change to save"
-              (valueChange)="changeLockAfter($event)"
-              data-testid="app-lock-after-select"
-            />
-          </trn-field-lock>
-        </trn-settings-row>
-        <trn-app-lock-notification-text
-          [value]="shownNotificationText()"
-          [lockScreenOffered]="lockScreenTextOffered"
-          [disabled]="busy()"
-          (valueChange)="changeNotificationText($event)"
-        />
-        <trn-settings-row
-          [label]="appName + ' PIN'"
-          [description]="pinDescription()"
-          [divider]="false"
-        >
-          <button
-            trnBtn
-            size="sm"
-            presentation="outline"
-            type="button"
-            [disabled]="busy() || !canChangePin()"
-            (click)="changePin()"
-            data-testid="app-lock-change-pin"
-          >
-            Change PIN
-          </button>
-        </trn-settings-row>
-
-        @if (screenPrivacyNote(); as note) {
-          <p
-            class="m-0 py-3 text-sm text-muted-foreground"
-            data-testid="app-lock-screen-privacy"
-          >
-            {{ note }}
-          </p>
-        }
-        @if (noScreenLock()) {
-          <p
-            class="m-0 py-3 text-sm text-muted-foreground"
-            data-testid="app-lock-screen-lock-hint"
-          >
-            This device has no screen lock, so {{ appName }} unlocks with your
-            PIN only. Setting a screen lock in your device’s settings protects
-            the rest of the device too.
-          </p>
-        }
-        @if (pinState() === 'unreadable') {
-          <ng-container
-            *ngTemplateOutlet="
-              retry;
-              context: { $implicit: pinUnreadableNote(), clear: false }
-            "
+          <trn-switch
+            inputId="app-lock-switch"
+            aria-describedby="app-lock-switch-description"
+            [checked]="enabled()"
+            [disabled]="busy()"
+            (checkedChange)="toggle($event)"
+            data-testid="app-lock-switch"
           />
-        } @else if (noPinToCheck()) {
-          <p
-            class="m-0 py-3 text-sm text-muted-foreground"
-            data-testid="app-lock-no-pin"
-          >
-            {{ noPinNote }}
-          </p>
-        } @else if (pinState() === 'not-supported') {
-          <p
-            class="m-0 py-3 text-sm text-muted-foreground"
-            data-testid="app-lock-keyring"
-          >
-            {{ keyringNote }}
-          </p>
-        }
-      }
+        </trn-settings-row>
 
-      <ng-container *ngTemplateOutlet="messages" />
-    </trn-settings-group>
-  }
-  @case ('pin-unreadable') {
-    <!-- A PIN store that exists but can't be read (a damaged record, a locked keyring) while
-         App lock is off. The host refuses a new PIN over it, so there is no switch: Try again
-         first, then clearing it where the setting was read, else the reset. -->
-    <trn-settings-group title="App lock" data-testid="app-lock-group">
-      <ng-container
-        *ngTemplateOutlet="
-          retry;
-          context: {
-            $implicit: storedPinUnreadableNote(),
-            clear: canClearPin(),
+        @if (enabled()) {
+          <trn-settings-row
+            [label]="t('lockAfter')"
+            labelId="app-lock-after-label"
+            data-testid="app-lock-after"
+          >
+            <trn-field-lock>
+              <trn-select
+                aria-labelledby="app-lock-after-label"
+                [options]="lockAfterOptions()"
+                [value]="shownLockAfter()"
+                [disabled]="busy()"
+                [disabledReason]="t('waitForSave')"
+                (valueChange)="changeLockAfter($event)"
+                data-testid="app-lock-after-select"
+              />
+            </trn-field-lock>
+          </trn-settings-row>
+          <trn-app-lock-notification-text
+            [value]="shownNotificationText()"
+            [lockScreenOffered]="lockScreenTextOffered"
+            [disabled]="busy()"
+            (valueChange)="changeNotificationText($event)"
+          />
+          <trn-settings-row
+            [label]="t('pinLabel', { appName })"
+            [description]="pinDescription()"
+            [divider]="false"
+          >
+            <button
+              trnBtn
+              size="sm"
+              presentation="outline"
+              type="button"
+              [disabled]="busy() || !canChangePin()"
+              (click)="changePin()"
+              data-testid="app-lock-change-pin"
+            >
+              {{ t('changePin') }}
+            </button>
+          </trn-settings-row>
+
+          @if (screenPrivacyNote(); as note) {
+            <p
+              class="m-0 py-3 text-sm text-muted-foreground"
+              data-testid="app-lock-screen-privacy"
+            >
+              {{ note }}
+            </p>
           }
-        "
-      />
-      <ng-container *ngTemplateOutlet="messages" />
-    </trn-settings-group>
-  }
-  @case ('keyring') {
-    <!-- No PIN store: a desktop without usable encryption (Linux `basic_text`). -->
-    <trn-settings-group title="App lock" data-testid="app-lock-group">
-      <p
-        class="m-0 py-3 text-sm text-muted-foreground"
-        data-testid="app-lock-keyring"
-      >
-        {{ keyringNote }}
-      </p>
-    </trn-settings-group>
-  }
-}
+          @if (noScreenLock()) {
+            <p
+              class="m-0 py-3 text-sm text-muted-foreground"
+              data-testid="app-lock-screen-lock-hint"
+            >
+              {{ t('noScreenLock', { appName }) }}
+            </p>
+          }
+          @if (pinState() === 'unreadable') {
+            <ng-container
+              *ngTemplateOutlet="
+                retry;
+                context: { $implicit: pinUnreadableNote(), clear: false }
+              "
+            />
+          } @else if (noPinToCheck()) {
+            <p
+              class="m-0 py-3 text-sm text-muted-foreground"
+              data-testid="app-lock-no-pin"
+            >
+              {{ t('noPin', { appName }) }}
+            </p>
+          } @else if (pinState() === 'not-supported') {
+            <p
+              class="m-0 py-3 text-sm text-muted-foreground"
+              data-testid="app-lock-keyring"
+            >
+              {{ t('keyring', { appName }) }}
+            </p>
+          }
+        }
 
-<ng-template #retry let-note let-clear="clear">
-  <div
-    class="flex flex-col items-start gap-2 py-3"
-    data-testid="app-lock-pin-unreadable"
-  >
-    <p class="m-0 text-sm text-muted-foreground">{{ note }}</p>
-    <div class="flex flex-wrap gap-2">
-      <button
-        trnBtn
-        size="sm"
-        presentation="outline"
-        type="button"
-        [disabled]="busy()"
-        (click)="retryPin()"
-        data-testid="app-lock-retry"
-      >
-        Try again
-      </button>
-      @if (clear) {
+        <ng-container *ngTemplateOutlet="messages" />
+      </trn-settings-group>
+    }
+    @case ('pin-unreadable') {
+      <!-- A PIN store that exists but can't be read (a damaged record, a locked keyring) while
+           App lock is off. The host refuses a new PIN over it, so there is no switch: Try again
+           first, then clearing it where the setting was read, else the reset. -->
+      <trn-settings-group [title]="t('title')" data-testid="app-lock-group">
+        <ng-container
+          *ngTemplateOutlet="
+            retry;
+            context: {
+              $implicit: storedPinUnreadableNote(),
+              clear: canClearPin(),
+            }
+          "
+        />
+        <ng-container *ngTemplateOutlet="messages" />
+      </trn-settings-group>
+    }
+    @case ('keyring') {
+      <!-- No PIN store: a desktop without usable encryption (Linux `basic_text`). -->
+      <trn-settings-group [title]="t('title')" data-testid="app-lock-group">
+        <p
+          class="m-0 py-3 text-sm text-muted-foreground"
+          data-testid="app-lock-keyring"
+        >
+          {{ t('keyring', { appName }) }}
+        </p>
+      </trn-settings-group>
+    }
+  }
+
+  <ng-template #retry let-note let-clear="clear">
+    <div
+      class="flex flex-col items-start gap-2 py-3"
+      data-testid="app-lock-pin-unreadable"
+    >
+      <p class="m-0 text-sm text-muted-foreground">{{ note }}</p>
+      <div class="flex flex-wrap gap-2">
         <button
           trnBtn
           size="sm"
           presentation="outline"
           type="button"
           [disabled]="busy()"
-          (click)="clearStoredPin()"
-          data-testid="app-lock-clear-pin"
+          (click)="retryPin()"
+          data-testid="app-lock-retry"
         >
-          Clear the stored PIN
+          {{ t('tryAgain') }}
         </button>
-      }
+        @if (clear) {
+          <button
+            trnBtn
+            size="sm"
+            presentation="outline"
+            type="button"
+            [disabled]="busy()"
+            (click)="clearStoredPin()"
+            data-testid="app-lock-clear-pin"
+          >
+            {{ t('clearStoredPin') }}
+          </button>
+        }
+      </div>
     </div>
-  </div>
-</ng-template>
+  </ng-template>
 
-<ng-template #messages>
-  @if (error(); as message) {
+  <ng-template #messages>
+    @if (error(); as message) {
+      <p
+        class="m-0 py-3 text-sm text-danger"
+        role="alert"
+        data-testid="app-lock-error"
+      >
+        {{ message }}
+      </p>
+    }
+    <!-- Present before it has anything to say, so the live region is heard; visible once it does. -->
     <p
-      class="m-0 py-3 text-sm text-danger"
-      role="alert"
-      data-testid="app-lock-error"
+      class="m-0 pb-3 text-sm text-muted-foreground"
+      [class.sr-only]="!status()"
+      role="status"
+      data-testid="app-lock-status"
     >
-      {{ message }}
+      {{ status() }}
     </p>
-  }
-  <!-- Present before it has anything to say, so the live region is heard; visible once it does. -->
-  <p
-    class="m-0 pb-3 text-sm text-muted-foreground"
-    [class.sr-only]="!status()"
-    role="status"
-    data-testid="app-lock-status"
-  >
-    {{ status() }}
-  </p>
-</ng-template>
+  </ng-template>
+</ng-container>

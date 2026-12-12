@@ -1,23 +1,25 @@
 <trn-settings-group
-  description="Review, verify, rename and sign out devices connected to this account."
+  *transloco="let t; prefix: 'settings.devices'"
+  [description]="t('description')"
 >
   @for (device of devices(); track device.id) {
     <trn-settings-row
       [label]="device.displayName"
       [description]="
-        device.id +
-        (device.lastSeenIp ? ' · Last seen from ' + device.lastSeenIp : '')
+        device.lastSeenIp
+          ? t('lastSeen', { id: device.id, ip: device.lastSeenIp })
+          : device.id
       "
       data-testid="device-row"
     >
       <div class="flex flex-wrap items-center justify-end gap-1.5">
         @if (device.isCurrent) {
-          <span trnBadge>This device</span>
+          <span trnBadge>{{ t('thisDevice') }}</span>
         }
         @if (device.isVerified) {
-          <span trnBadge variant="success">Verified</span>
+          <span trnBadge variant="success">{{ t('verified') }}</span>
         } @else {
-          <span trnBadge variant="warning">Unverified</span>
+          <span trnBadge variant="warning">{{ t('unverified') }}</span>
         }
         <button
           trnBtn
@@ -25,8 +27,8 @@
           shape="icon"
           size="md"
           [disabled]="busy()"
-          [trnTooltip]="'Rename ' + device.displayName"
-          [attr.aria-label]="'Rename ' + device.displayName"
+          [trnTooltip]="t('renameLabel', { name: device.displayName })"
+          [attr.aria-label]="t('renameLabel', { name: device.displayName })"
           data-testid="rename-device"
           (click)="rename(device)"
         >
@@ -40,8 +42,8 @@
             shape="icon"
             size="md"
             [disabled]="busy()"
-            [trnTooltip]="'Sign out ' + device.displayName"
-            [attr.aria-label]="'Sign out ' + device.displayName"
+            [trnTooltip]="t('signOutLabel', { name: device.displayName })"
+            [attr.aria-label]="t('signOutLabel', { name: device.displayName })"
             data-testid="remove-device"
             (click)="remove(device)"
           >
@@ -53,7 +55,7 @@
   } @empty {
     @if (loading()) {
       <p class="m-0 py-3 text-13 text-muted-foreground" aria-live="polite">
-        Loading devices…
+        {{ t('loading') }}
       </p>
     }
   }
@@ -84,7 +86,7 @@
         (click)="openLink()"
       >
         <trn-icon name="monitor-smartphone" size="md" />
-        Link a new device
+        {{ t('linkNew') }}
       </button>
     </div>
   }
@@ -99,7 +101,7 @@
         (click)="verifyDevices()"
       >
         <trn-icon name="shield-check" size="md" />
-        Verify another session
+        {{ t('verifyAnother') }}
       </button>
     </div>
   }

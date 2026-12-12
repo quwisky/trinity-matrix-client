@@ -14,10 +14,11 @@ import {
   switchMap,
   take,
 } from 'rxjs';
+import { settingsTranslator } from '../../shared/settings-translator';
 import {
   failureMessage,
-  methodWarningName,
   noPinToCheckMessage,
+  warningMethodBranch,
 } from './app-lock-group.copy';
 import {
   AppLockPinDialogComponent,
@@ -45,10 +46,11 @@ export class AppLockFlows {
   private readonly appLock = inject(AppLockService);
   private readonly surfaces = inject(TrnSurfaceService);
   private readonly appName = this.appLock.appName;
+  private readonly translate = settingsTranslator();
   /** Everything the system prompt accepts, for the forgotten-PIN warning. */
   private readonly warningMethod = computed(() => {
     const system = this.appLock.support().system;
-    return system.kind === 'available' ? methodWarningName(system) : null;
+    return system.kind === 'available' ? warningMethodBranch(system) : null;
   });
 
   turnOn(): Observable<AppLockFlowEnd> {
@@ -141,7 +143,11 @@ export class AppLockFlows {
             case 'use-pin':
               return of<AppLockFlowEnd>({
                 kind: 'refused',
-                message: noPinToCheckMessage('unreadable', this.appName),
+                message: noPinToCheckMessage(
+                  this.translate(),
+                  'unreadable',
+                  this.appName,
+                ),
               });
             default: {
               const unhandled: never = guard;
@@ -183,7 +189,12 @@ export class AppLockFlows {
       case 'rejected':
         return {
           kind: 'refused',
-          message: failureMessage('enable', 'not-verified', this.appName),
+          message: failureMessage(
+            this.translate(),
+            'enable',
+            'not-verified',
+            this.appName,
+          ),
         };
       default: {
         const unhandled: never = outcome;
@@ -201,7 +212,7 @@ export class AppLockFlows {
     if (pin !== 'ready') {
       return of<AppLockFlowEnd>({
         kind: 'refused',
-        message: noPinToCheckMessage(pin, this.appName),
+        message: noPinToCheckMessage(this.translate(), pin, this.appName),
       });
     }
     return this.askPin('verify').pipe(
@@ -225,16 +236,18 @@ export class AppLockFlows {
         .open<AppLockPinDialogResult, AppLockPinDialogComponent>(
           AppLockPinDialogComponent,
           {
-            ariaLabel:
+            ariaLabel: this.translate()(
               mode === 'set'
-                ? `Set a ${this.appName} PIN`
-                : `Enter your ${this.appName} PIN`,
+                ? 'settings.security.appLock.pin.setTitle'
+                : 'settings.security.appLock.pin.enterTitle',
+              { appName: this.appName },
+            ),
             // The forgotten-PIN warning describes the set dialog.
             ...(mode === 'set'
               ? { ariaDescribedBy: 'app-lock-pin-warning' }
               : {}),
             autoFocus: '[data-autofocus]',
-            inputs: { mode, methodName: this.warningMethod() },
+            inputs: { mode, method: this.warningMethod() },
           },
         )
         .closed.pipe(

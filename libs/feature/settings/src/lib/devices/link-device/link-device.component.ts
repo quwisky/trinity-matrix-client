@@ -15,17 +15,30 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import type { Subscription } from 'rxjs';
-import {
-  QR_SIGN_IN_FAILURE_MESSAGES,
-  type ExistingDeviceLink,
-  type ExistingDeviceState,
-  type QrDeviceLinker,
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
+import type {
+  ExistingDeviceLink,
+  ExistingDeviceState,
+  QrDeviceLinker,
+  QrSignInFailure,
 } from '@trinity/data-access/auth';
 import { QrScannerComponent, TrnButton } from '@trinity/components/controls';
 import { TrnSpinnerComponent } from '@trinity/components/generic-content';
 import { ExternalBrowserService } from '@trinity/platform-native';
+import { settingsTranslator } from '../../shared/settings-translator';
 
 type LinkState = { kind: 'scanning' } | ExistingDeviceState;
+
+const FAILURE_KEYS = {
+  expired: 'settings.devices.link.failure.expired',
+  declined: 'settings.devices.link.failure.declined',
+  insecure: 'settings.devices.link.failure.insecure',
+  unsupported: 'settings.devices.link.failure.unsupported',
+  'already-signed-in': 'settings.devices.link.failure.alreadySignedIn',
+  'other-server': 'settings.devices.link.failure.otherServer',
+  network: 'settings.devices.link.failure.network',
+  unknown: 'settings.devices.link.failure.unknown',
+} as const satisfies Record<QrSignInFailure, string>;
 
 /** The existing device's side of a QR sign-in: scans the new device's code and links it. */
 @Component({
@@ -33,7 +46,13 @@ type LinkState = { kind: 'scanning' } | ExistingDeviceState;
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: 'link-device.component.html',
   styleUrl: 'link-device.component.scss',
-  imports: [QrScannerComponent, TrnButton, TrnSpinnerComponent],
+  providers: [provideTranslocoScope('settings')],
+  imports: [
+    TranslocoDirective,
+    QrScannerComponent,
+    TrnButton,
+    TrnSpinnerComponent,
+  ],
   host: { '(keydown.escape)': 'onEscape($event)' },
 })
 export class LinkDeviceComponent {
@@ -42,6 +61,7 @@ export class LinkDeviceComponent {
   private readonly injector = inject(Injector);
   private readonly stepHeading =
     viewChild<ElementRef<HTMLElement>>('stepHeading');
+  private readonly translate = settingsTranslator();
   private link: ExistingDeviceLink | null = null;
   private flow: Subscription | null = null;
 
@@ -68,7 +88,12 @@ export class LinkDeviceComponent {
   );
   /** What the live region says; written after each render, never on insertion. */
   readonly announcement = signal('');
-  readonly failureMessages = QR_SIGN_IN_FAILURE_MESSAGES;
+  readonly failureMessage = computed(() => {
+    const state = this.state();
+    return state.kind === 'failed'
+      ? this.translate()(FAILURE_KEYS[state.reason])
+      : '';
+  });
 
   constructor() {
     effect(() => {
@@ -134,7 +159,7 @@ export class LinkDeviceComponent {
   private apply(state: ExistingDeviceState): void {
     if (state.kind === 'not-sign-in-code') {
       this.reset();
-      this.notice.set("That's not a Trinity sign-in code");
+      this.notice.set(this.translate()('settings.devices.link.notSignInCode'));
       return;
     }
     if (state.kind === 'confirm-check-code') this.checkCode.set(state.code);
@@ -154,20 +179,23 @@ export class LinkDeviceComponent {
   }
 
   private announcementFor(state: LinkState, notice: string | null): string {
+    const text = this.translate();
     switch (state.kind) {
       case 'scanning':
         // The scanner announces its own status.
         return notice ?? '';
       case 'connecting':
       case 'not-sign-in-code':
-        return 'Connecting to your new device…';
+        return text('settings.devices.link.connecting');
       case 'confirm-check-code':
-        return `Check code: ${this.spokenCheckCode()}`;
+        return text('settings.devices.link.checkCodeSpoken', {
+          code: this.spokenCheckCode(),
+        });
       case 'approve-in-browser':
       case 'sharing-secrets':
-        return 'Open the approval page and approve the sign-in.';
+        return text('settings.devices.link.approveAnnouncement');
       case 'done':
-        return 'Device linked.';
+        return text('settings.devices.link.linked');
       case 'failed':
         // The failure's own alert speaks for it.
         return '';

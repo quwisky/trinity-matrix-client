@@ -1,5 +1,6 @@
 <!-- `[formRoot]` sets novalidate and prevents the native submit. -->
 <form
+  *transloco="let t; prefix: 'settings.security.appLock.pin'"
   [formRoot]="pinForm"
   (submit)="submitPin()"
   data-testid="app-lock-pin-dialog"
@@ -15,25 +16,20 @@
           class="m-0 text-sm text-muted-foreground"
           data-testid="app-lock-pin-warning"
         >
-          @if (methodName(); as method) {
-            Keep this PIN somewhere safe. If you can’t use {{ method }} and you
-            forget this PIN, the only way back into {{ appName }} is to erase
-            all data on this device.
+          @if (method(); as method) {
+            {{ t('warningMethod', { method, appName }) }}
           } @else {
-            If you forget this PIN, the only way back into {{ appName }} is to
-            erase all data on this device.
+            {{ t('warning', { appName }) }}
           }
-          That signs out every account. Encrypted messages are lost unless you
-          have your recovery key or another signed-in device.
         </p>
       }
 
       @let pinError = shownError(pinForm.pin);
       <trn-field [invalid]="!!pinError">
         <trn-field-label controlId="app-lock-pin-input" [invalid]="!!pinError">
-          {{ mode() === 'set' ? 'New PIN' : appName + ' PIN' }}
+          {{ mode() === 'set' ? t('newPin') : t('currentPin', { appName }) }}
         </trn-field-label>
-        <trn-password-input label="PIN">
+        <trn-password-input [label]="t('pin')">
           <input
             #pinInput
             trnInput
@@ -65,7 +61,7 @@
             id="app-lock-pin-input-hint"
             class="m-0 text-sm text-muted-foreground"
           >
-            4 to 16 digits. Use {{ suggested }} or more if you can.
+            {{ t('hint', { suggested }) }}
           </p>
         }
       </trn-field>
@@ -77,9 +73,9 @@
             controlId="app-lock-pin-confirm"
             [invalid]="!!confirmError"
           >
-            Confirm PIN
+            {{ t('confirmPin') }}
           </trn-field-label>
-          <trn-password-input label="PIN">
+          <trn-password-input [label]="t('pin')">
             <input
               #confirmInput
               trnInput
@@ -122,7 +118,7 @@
         data-testid="app-lock-pin-cancel"
         (click)="cancel()"
       >
-        Cancel
+        {{ t('cancel') }}
       </button>
       <button
         trnBtn
@@ -131,7 +127,7 @@
         [disabled]="busy() || waiting()"
         data-testid="app-lock-pin-submit"
       >
-        {{ mode() === 'set' ? 'Set PIN' : 'Confirm' }}
+        {{ mode() === 'set' ? t('setPin') : t('confirm') }}
       </button>
     </div>
   </trn-dialog-shell>

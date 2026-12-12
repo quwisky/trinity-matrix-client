@@ -2,6 +2,7 @@ import { signal } from '@angular/core';
 import { InvitePermissionService } from '@trinity/data-access/room-library';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { render, screen } from '@trinity/testing';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { MockProvider } from 'ng-mocks';
 import { Subject, of, type Observable } from 'rxjs';
 import { describe, expect, it, vi, type Mock } from 'vitest';
@@ -28,6 +29,7 @@ async function setup(
     });
   const view = await render(InvitePermissionSettingComponent, {
     providers: [
+      provideI18nTesting(['common', 'settings']),
       MockProvider(InvitePermissionService, {
         supported: supported.asReadonly(),
         blocked: blocked.asReadonly(),
