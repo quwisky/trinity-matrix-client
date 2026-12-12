@@ -20,6 +20,7 @@ import {
   Router,
   RouterOutlet,
 } from '@angular/router';
+import { provideTranslocoScope, TranslocoPipe } from '@jsverse/transloco';
 import { filter, map } from 'rxjs';
 import {
   TrnSettingsLayoutComponent,
@@ -40,7 +41,10 @@ import {
   type SettingsSearchResult,
 } from '../settings-sections';
 import { SettingsDirectorySearchComponent } from '../shared/settings-directory-search/settings-directory-search.component';
-import { settingsScopeLoaded } from '../shared/settings-translator';
+import {
+  settingsScopeLoaded,
+  settingsTranslator,
+} from '../shared/settings-translator';
 
 /**
  * Settings shell: a section submenu beside a routed detail outlet. Wide (≥768px) shows both
@@ -59,7 +63,9 @@ import { settingsScopeLoaded } from '../shared/settings-translator';
     class: 'settings-page',
     '(keydown.escape)': 'onEscape($event)',
   },
+  providers: [provideTranslocoScope('settings')],
   imports: [
+    TranslocoPipe,
     SettingsDirectorySearchComponent,
     TrnSettingsLayoutComponent,
     RouterOutlet,
@@ -81,23 +87,25 @@ export class SettingsPage {
   private lastFocusedSection: string | null = null;
   /** The step up to the list, taken once the section has slid off. */
   private afterSlide: (() => void) | null = null;
+  private readonly translate = settingsTranslator();
   protected readonly scopeLoaded = settingsScopeLoaded();
 
   readonly query = signal('');
   readonly results = computed(() =>
-    matchingSettingsSections(this.query(), this.hiddenParts),
+    matchingSettingsSections(this.query(), this.translate(), this.hiddenParts),
   );
   readonly menu = computed(() => sectionsOfResults(this.results()));
   protected readonly layoutSections = computed<
     readonly TrnSettingsLayoutSection[]
-  >(() =>
-    this.menu().map(({ path, label, icon, group }) => ({
+  >(() => {
+    const text = this.translate();
+    return this.menu().map(({ path, labelKey, icon, groupKey }) => ({
       id: path,
-      label,
+      label: text(labelKey),
       icon,
-      group,
-    })),
-  );
+      group: text(groupKey),
+    }));
+  });
   /**
    * A narrow section sliding over the list or off it, as a room slides over its list. A
    * history step gets none: the platform's swipe draws its own.
@@ -135,11 +143,12 @@ export class SettingsPage {
   );
 
   /** The open section's name, the page's h1. */
-  protected readonly activeLabel = computed(
-    () =>
-      SETTINGS_SECTIONS.find((item) => item.path === this.activePath())
-        ?.label ?? null,
-  );
+  protected readonly activeLabel = computed(() => {
+    const section = SETTINGS_SECTIONS.find(
+      (item) => item.path === this.activePath(),
+    );
+    return section ? this.translate()(section.labelKey) : null;
+  });
 
   /** Whether a section detail is open — drives the mobile list ↔ detail swap. */
   readonly sectionActive = computed(() => this.activePath() !== null);

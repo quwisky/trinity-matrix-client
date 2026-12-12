@@ -16,9 +16,10 @@
         [value]="model().value()"
         [disabled]="hydrationBusy() || status().busy()"
         [disabledReason]="
-          hydrationBusy()
-            ? 'Wait while your settings load'
-            : 'Wait for this change to save'
+          (hydrationBusy()
+            ? 'settings.preference.wait.loading'
+            : 'settings.preference.wait.saving'
+          ) | transloco
         "
         (valueChange)="update($event)"
       />

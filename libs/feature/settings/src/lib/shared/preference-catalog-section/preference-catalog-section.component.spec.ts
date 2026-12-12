@@ -278,6 +278,7 @@ describe('PreferenceCatalogSectionComponent translation', () => {
       {
         preference: {
           select: { placeholder: '{label} auswählen' },
+          wait: { saving: 'Warten, bis die Änderung gespeichert ist' },
           'design-system': {
             appearance: {
               mode: {

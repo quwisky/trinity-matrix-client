@@ -127,7 +127,9 @@ describe('SettingsDialogComponent', () => {
     const fixture = TestBed.createComponent(SettingsDialogComponent);
     fixture.detectChanges();
     const dialog = fixture.componentInstance;
-    const [result] = matchingSettingsSections('code');
+    const [result] = matchingSettingsSections('code', (key) =>
+      TestBed.inject(TranslocoService).translate(key),
+    );
 
     dialog.openResult(result);
     expect(dialog.selectedPath()).toBe('appearance');

@@ -1,4 +1,5 @@
 import { signal } from '@angular/core';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { render } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
 import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
@@ -21,6 +22,7 @@ describe('MessageGesturesBlockComponent', () => {
   function renderBlock() {
     return render(MessageGesturesBlockComponent, {
       providers: [
+        provideI18nTesting(['common', 'settings']),
         MockProvider(MessageGestureSettingsService, {
           messageSwipe,
           // An instance FIELD, so `MockProvider` cannot infer it — the component's

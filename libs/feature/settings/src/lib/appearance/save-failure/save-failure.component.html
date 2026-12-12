@@ -1,4 +1,8 @@
-<span><ng-content>This choice could not be saved.</ng-content></span>
+<span
+  ><ng-content>{{
+    'settings.appearance.saveFailed' | transloco
+  }}</ng-content></span
+>
 @if (retryable()) {
   <button
     trnBtn
@@ -8,6 +12,6 @@
     [attr.data-testid]="retryTestId()"
     (click)="retry.emit()"
   >
-    Try again
+    {{ 'settings.appearance.tryAgain' | transloco }}
   </button>
 }

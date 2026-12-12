@@ -27,7 +27,7 @@
             class="m-0 py-3 text-sm text-danger"
             [attr.data-testid]="entry.editor.testId + '-failure'"
           >
-            {{ message }}
+            {{ message | transloco }}
           </p>
         }
       }
@@ -50,7 +50,7 @@
               [options]="selectOptions().get(entry.id) ?? []"
               [value]="selected(entry)"
               [disabled]="busy(entry.id)"
-              disabledReason="Wait for this change to save"
+              [disabledReason]="'settings.preference.wait.saving' | transloco"
               (valueChange)="choose(entry, $event, control)"
             />
           </trn-field-lock>
@@ -61,7 +61,7 @@
             class="m-0 py-3 text-sm text-danger"
             [attr.data-testid]="entry.editor.testId + '-failure'"
           >
-            {{ message }}
+            {{ message | transloco }}
           </p>
         }
       }

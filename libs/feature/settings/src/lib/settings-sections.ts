@@ -1,6 +1,7 @@
 import type { BugReportConfig } from '@trinity/platform-native';
 import type { Type } from '@angular/core';
 import type { TrnIconName } from '@trinity/components/foundations';
+import type { SettingsTranslate } from './shared/settings-translator';
 import { AboutSectionComponent } from './about/about-section.component';
 import { AccountSectionComponent } from './account/account-section.component';
 import { AdvancedSettingsComponent } from './advanced/advanced-settings.component';
@@ -18,19 +19,23 @@ import { ServerSectionComponent } from './server/server-section.component';
 import { ShortcutsSectionComponent } from './shortcuts/shortcuts-section.component';
 
 export type SettingsSectionGroup =
-  'Account' | 'Preferences' | 'App' | 'Developer';
+  | 'settings.sections.group.account'
+  | 'settings.sections.group.preferences'
+  | 'settings.sections.group.app'
+  | 'settings.sections.group.developer';
 
 /** A named group of one section, in page order; it is what search and the nav list. */
 export interface SettingsSectionPart {
   readonly id: string;
-  readonly label: string;
+  /** The key of the group's title; a converted section's own title key where it has one. */
+  readonly labelKey: string;
 }
 
 export interface SettingsSectionDefinition {
   readonly path: string;
-  readonly label: string;
+  readonly labelKey: string;
   readonly icon: TrnIconName;
-  readonly group: SettingsSectionGroup;
+  readonly groupKey: SettingsSectionGroup;
   readonly component: Type<unknown>;
   /**
    * The groups the section renders, in order; none for a section whose whole page is one
@@ -50,158 +55,175 @@ export interface SettingsSearchResult {
 export const SETTINGS_SECTIONS: readonly SettingsSectionDefinition[] = [
   {
     path: 'profile',
-    label: 'Profile',
+    labelKey: 'settings.sections.label.profile',
     icon: 'user',
-    group: 'Account',
+    groupKey: 'settings.sections.group.account',
     component: ProfileSettingsComponent,
     parts: [],
   },
   {
     path: 'presence',
-    label: 'Presence',
+    labelKey: 'settings.sections.label.presence',
     icon: 'circle-dot',
-    group: 'Account',
+    groupKey: 'settings.sections.group.account',
     component: PresenceSectionComponent,
     parts: [],
   },
   {
     path: 'devices',
-    label: 'Devices',
+    labelKey: 'settings.sections.label.devices',
     icon: 'monitor-smartphone',
-    group: 'Account',
+    groupKey: 'settings.sections.group.account',
     component: DevicesSectionComponent,
     parts: [],
   },
   {
     path: 'account',
-    label: 'Account',
+    labelKey: 'settings.sections.label.account',
     icon: 'key-round',
-    group: 'Account',
+    groupKey: 'settings.sections.group.account',
     component: AccountSectionComponent,
     parts: [
-      { id: 'email-addresses', label: 'Email addresses' },
-      { id: 'delete-account', label: 'Delete account' },
+      { id: 'email-addresses', labelKey: 'settings.account.emails.title' },
+      { id: 'delete-account', labelKey: 'settings.account.delete.title' },
     ],
   },
   {
     path: 'security',
-    label: 'Security',
+    labelKey: 'settings.sections.label.security',
     icon: 'lock',
-    group: 'Account',
+    groupKey: 'settings.sections.group.account',
     component: SecuritySectionComponent,
     parts: [
-      { id: 'this-session', label: 'This session' },
-      { id: 'key-backup', label: 'Key backup' },
-      { id: 'encrypted-key-export', label: 'Encrypted key export' },
-      { id: 'app-lock', label: 'App lock' },
+      { id: 'this-session', labelKey: 'settings.security.thisSession' },
+      { id: 'key-backup', labelKey: 'settings.security.keyBackup' },
+      { id: 'encrypted-key-export', labelKey: 'settings.security.keyExport' },
+      { id: 'app-lock', labelKey: 'settings.security.appLock.title' },
     ],
   },
   {
     path: 'appearance',
-    label: 'Appearance',
+    labelKey: 'settings.sections.label.appearance',
     icon: 'palette',
-    group: 'Preferences',
+    groupKey: 'settings.sections.group.preferences',
     component: AppearanceSettingsComponent,
     parts: [
-      { id: 'mode-and-theme', label: 'Mode and theme' },
-      { id: 'layout', label: 'Layout' },
-      { id: 'code-blocks', label: 'Code blocks' },
-      { id: 'date-and-time', label: 'Date and time' },
-      { id: 'room-lists', label: 'Room lists' },
-      { id: 'space-rail', label: 'Space rail' },
-      { id: 'timeline', label: 'Timeline' },
-      { id: 'message-gestures', label: 'Message gestures' },
-      { id: 'window', label: 'Window' },
+      { id: 'mode-and-theme', labelKey: 'settings.appearance.modeTheme.title' },
+      { id: 'layout', labelKey: 'settings.appearance.layout.title' },
+      { id: 'code-blocks', labelKey: 'settings.appearance.codeBlocks.title' },
+      { id: 'date-and-time', labelKey: 'settings.appearance.dateTime.title' },
+      { id: 'room-lists', labelKey: 'settings.appearance.roomLists.title' },
+      { id: 'space-rail', labelKey: 'settings.appearance.spaceRail.title' },
+      { id: 'timeline', labelKey: 'settings.appearance.timeline.title' },
+      {
+        id: 'message-gestures',
+        labelKey: 'settings.appearance.gestures.title',
+      },
+      { id: 'window', labelKey: 'settings.appearance.window.title' },
     ],
   },
   {
     path: 'notifications',
-    label: 'Notifications',
+    labelKey: 'settings.sections.label.notifications',
     icon: 'bell',
-    group: 'Preferences',
+    groupKey: 'settings.sections.group.preferences',
     component: NotificationsSectionComponent,
     parts: [
-      { id: 'keywords', label: 'Keywords' },
-      { id: 'inbox', label: 'Inbox' },
+      { id: 'keywords', labelKey: 'settings.sections.part.keywords' },
+      { id: 'inbox', labelKey: 'settings.sections.part.inbox' },
     ],
   },
   {
     path: 'privacy',
-    label: 'Privacy',
+    labelKey: 'settings.sections.label.privacy',
     icon: 'shield',
-    group: 'Preferences',
+    groupKey: 'settings.sections.group.preferences',
     component: PrivacySettingsComponent,
     // Invites renders only where the server enforces invite blocking.
     parts: [
-      { id: 'general', label: 'General' },
-      { id: 'invites', label: 'Invites' },
-      { id: 'blocked-users', label: 'Blocked users' },
+      { id: 'general', labelKey: 'settings.privacy.general' },
+      { id: 'invites', labelKey: 'settings.privacy.invites.title' },
+      { id: 'blocked-users', labelKey: 'settings.privacy.blocked.title' },
     ],
   },
   {
     path: 'server',
-    label: 'Server',
+    labelKey: 'settings.sections.label.server',
     icon: 'server',
-    group: 'App',
+    groupKey: 'settings.sections.group.app',
     component: ServerSectionComponent,
     parts: [],
   },
   {
     path: 'gifs',
-    label: 'GIFs',
+    labelKey: 'settings.sections.label.gifs',
     icon: 'image',
-    group: 'App',
+    groupKey: 'settings.sections.group.app',
     component: GifsSectionComponent,
     parts: [],
   },
   {
     path: 'stickers',
-    label: 'Stickers & emoji',
+    labelKey: 'settings.sections.label.stickers',
     icon: 'smile',
-    group: 'App',
+    groupKey: 'settings.sections.group.app',
     component: ImagePacksSectionComponent,
-    parts: [{ id: 'install-from-a-room', label: 'Install from a room' }],
+    parts: [
+      {
+        id: 'install-from-a-room',
+        labelKey: 'settings.sections.part.installFromRoom',
+      },
+    ],
   },
   {
     path: 'shortcuts',
-    label: 'Keyboard shortcuts',
+    labelKey: 'settings.sections.label.shortcuts',
     icon: 'keyboard',
-    group: 'App',
+    groupKey: 'settings.sections.group.app',
     component: ShortcutsSectionComponent,
     parts: [],
   },
   {
     path: 'about',
-    label: 'About',
+    labelKey: 'settings.sections.label.about',
     icon: 'info',
-    group: 'App',
+    groupKey: 'settings.sections.group.app',
     component: AboutSectionComponent,
     parts: [
-      { id: 'trinity', label: 'Trinity' },
-      { id: 'third-party-licences', label: 'Third-party licences' },
+      { id: 'trinity', labelKey: 'settings.about.trinity' },
+      {
+        id: 'third-party-licences',
+        labelKey: 'settings.about.thirdParty.title',
+      },
     ],
   },
   {
     path: 'experimental',
-    label: 'Experimental',
+    labelKey: 'settings.sections.label.experimental',
     icon: 'flask-conical',
-    group: 'Developer',
+    groupKey: 'settings.sections.group.developer',
     component: ExperimentalSettingsComponent,
     parts: [],
   },
   {
     path: 'advanced',
-    label: 'Advanced',
+    labelKey: 'settings.sections.label.advanced',
     icon: 'braces',
-    group: 'Developer',
+    groupKey: 'settings.sections.group.developer',
     component: AdvancedSettingsComponent,
     parts: [
       {
         id: 'what-this-document-leaves-out',
-        label: 'What this document leaves out',
+        labelKey: 'settings.sections.part.documentLeavesOut',
       },
-      { id: 'reset-to-defaults', label: 'Reset to defaults' },
-      { id: 'report-a-problem', label: 'Report a problem' },
+      {
+        id: 'reset-to-defaults',
+        labelKey: 'settings.sections.part.resetToDefaults',
+      },
+      {
+        id: 'report-a-problem',
+        labelKey: 'settings.sections.part.reportProblem',
+      },
     ],
   },
 ];
@@ -214,24 +236,26 @@ export function hiddenSettingsParts(
 }
 
 /**
- * Search only directory metadata. A section matches by its label or group; a part matches
- * by its title and follows its section's own result. `hiddenParts` are never offered.
+ * Search only directory metadata, in the language `text` translates to. A section matches by
+ * its label or group; a part matches by its title and follows its section's own result.
+ * `hiddenParts` are never offered.
  */
 export function matchingSettingsSections(
   query: string,
+  text: SettingsTranslate,
   hiddenParts: readonly string[] = [],
 ): readonly SettingsSearchResult[] {
   const term = query.trim().toLowerCase();
   const results: SettingsSearchResult[] = [];
   for (const section of SETTINGS_SECTIONS) {
     if (
-      section.label.toLowerCase().includes(term) ||
-      section.group.toLowerCase().includes(term)
+      text(section.labelKey).toLowerCase().includes(term) ||
+      text(section.groupKey).toLowerCase().includes(term)
     ) {
       results.push({ section });
     }
     for (const part of section.parts) {
-      const label = part.label.toLowerCase();
+      const label = text(part.labelKey).toLowerCase();
       if (term && label.includes(term) && !hiddenParts.includes(part.id)) {
         results.push({ section, part });
       }

@@ -11,6 +11,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnButton, TrnInput } from '@trinity/components/controls';
 import { TrnIconComponent } from '@trinity/components/foundations';
 import { TrnSettingsGroupComponent } from '@trinity/components/overlay';
@@ -21,14 +22,15 @@ import {
   type ThirdPartyGroup,
   type ThirdPartyLicences,
 } from './third-party-licences';
+import { settingsTranslator } from '../shared/settings-translator';
 
-/** Groups in page order, with the heading each one shows. */
+/** Groups in page order, with the key of the heading each one shows. */
 const GROUPS: readonly (readonly [ThirdPartyGroup, string])[] = [
-  ['app', 'App'],
-  ['crypto', 'Encryption library'],
-  ['android', 'Android'],
-  ['ios', 'iOS'],
-  ['desktop', 'Desktop'],
+  ['app', 'settings.about.thirdParty.group.app'],
+  ['crypto', 'settings.about.thirdParty.group.crypto'],
+  ['android', 'settings.about.thirdParty.group.android'],
+  ['ios', 'settings.about.thirdParty.group.ios'],
+  ['desktop', 'settings.about.thirdParty.group.desktop'],
 ];
 
 interface LicenceGroup {
@@ -43,8 +45,14 @@ interface LicenceGroup {
   selector: 'trn-about-section',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './about-section.component.html',
-  imports: [TrnSettingsGroupComponent, TrnButton, TrnInput, TrnIconComponent],
-  providers: [ThirdPartyLicencesService],
+  imports: [
+    TranslocoDirective,
+    TrnSettingsGroupComponent,
+    TrnButton,
+    TrnInput,
+    TrnIconComponent,
+  ],
+  providers: [ThirdPartyLicencesService, provideTranslocoScope('settings')],
 })
 export class AboutSectionComponent {
   private readonly licences = inject(ThirdPartyLicencesService);
@@ -52,6 +60,7 @@ export class AboutSectionComponent {
   private readonly externalBrowser = inject(ExternalBrowserService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
+  private readonly translate = settingsTranslator();
   /** Whichever of the search field, retry button or "not included" line a load leaves. */
   private readonly afterRetry = viewChild('afterRetry', {
     read: ElementRef<HTMLElement>,
@@ -59,7 +68,7 @@ export class AboutSectionComponent {
   /** A live region announces a change of its text, not text it is inserted with. */
   private readonly rendered = signal(false);
 
-  protected readonly versionLine = this.describeBuild();
+  protected readonly versionLine = computed(() => this.describeBuild());
   protected readonly trinityLicence = signal<string | null>(null);
   protected readonly trinityLicenceOpen = signal(false);
   protected readonly state = signal<ThirdPartyLicences | 'loading'>('loading');
@@ -86,9 +95,10 @@ export class AboutSectionComponent {
         component.license.toLowerCase().includes(query),
     );
     const openGroups = this.openGroups();
-    return GROUPS.map(([group, heading]) => ({
+    const text = this.translate();
+    return GROUPS.map(([group, headingKey]) => ({
       id: group,
-      heading,
+      heading: text(headingKey),
       // A search shows what it finds.
       open: query !== '' || openGroups.has(group),
       components: matching.filter((component) => component.group === group),
@@ -97,13 +107,17 @@ export class AboutSectionComponent {
 
   protected readonly status = computed(() => {
     if (this.state() === 'loading')
-      return this.rendered() ? 'Loading licences…' : '';
+      return this.rendered()
+        ? this.translate()('settings.about.thirdParty.loading')
+        : '';
     if (!this.term()) return '';
     const found = this.groups().reduce(
       (count, group) => count + group.components.length,
       0,
     );
-    return `${found} ${found === 1 ? 'component' : 'components'} found`;
+    return this.translate()('settings.about.thirdParty.found', {
+      count: found,
+    });
   });
 
   constructor() {
@@ -177,10 +191,12 @@ export class AboutSectionComponent {
   private describeBuild(): string {
     const { version, commit, builtAt } = this.build;
     const built = builtAt ? new Date(builtAt) : null;
-    const date =
-      built && !Number.isNaN(built.getTime())
-        ? `, built ${built.toLocaleDateString(undefined, { dateStyle: 'medium' })}`
-        : '';
-    return `Version ${version} (${commit})${date}`;
+    return built && !Number.isNaN(built.getTime())
+      ? this.translate()('settings.about.versionBuilt', {
+          version,
+          commit,
+          date: built.toLocaleDateString(undefined, { dateStyle: 'medium' }),
+        })
+      : this.translate()('settings.about.version', { version, commit });
   }
 }

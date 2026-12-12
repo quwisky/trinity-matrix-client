@@ -6,6 +6,7 @@ import {
   inject,
   signal,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnButton, TrnSwitchComponent } from '@trinity/components/controls';
 import { getTrinityDesktopBridge } from '@trinity/platform-native';
 import {
@@ -23,7 +24,9 @@ import { SaveFailureComponent } from './save-failure/save-failure.component';
   selector: 'trn-system-title-bar-block',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './system-title-bar-block.component.html',
+  providers: [provideTranslocoScope('settings')],
   imports: [
+    TranslocoDirective,
     SaveFailureComponent,
     TrnButton,
     TrnSwitchComponent,

@@ -1,24 +1,24 @@
 <trn-settings-group
-  title="Message gestures"
-  description="Choose what a sideways drag does on phones and other touch-first devices."
+  *transloco="let t; prefix: 'settings.appearance.gestures'"
+  [title]="t('title')"
+  [description]="t('description')"
 >
   <trn-settings-row
-    label="Swipe action"
+    [label]="t('swipeLabel')"
     labelId="appearance-message-swipe-heading"
-    description="The revealed icon confirms the action before release"
+    [description]="t('swipeDescription')"
   >
     <trn-select
       class="w-48 max-sm:w-full"
       data-testid="message-swipe-select"
       aria-labelledby="appearance-message-swipe-heading"
-      placeholder="Select a direction"
+      [placeholder]="t('swipePlaceholder')"
       [options]="swipeOptions"
       [value]="gestures.messageSwipe()"
       (valueChange)="onMessageSwipeChange($event)"
     />
   </trn-settings-row>
   <p class="m-0 pt-3 text-sm text-[var(--trinity-text-muted)]">
-    Off by default because a timeline swipe can compete with your phone's own
-    back gesture.
+    {{ t('note') }}
   </p>
 </trn-settings-group>

@@ -1,5 +1,6 @@
 <trn-settings-group
-  description="Review and personalize the key combinations saved on this device."
+  *transloco="let t; prefix: 'settings.shortcuts'"
+  [description]="t('description')"
 >
   @if (hasCustomBindings()) {
     <div class="flex justify-end pt-3">
@@ -10,7 +11,7 @@
         (click)="resetAll()"
         data-testid="shortcuts-reset-all"
       >
-        Reset all to defaults
+        {{ t('resetAll') }}
       </button>
     </div>
   }
@@ -36,7 +37,7 @@
                   class="text-sm text-muted-foreground"
                   data-testid="capture-hint"
                 >
-                  Press a combination… (Esc to cancel)
+                  {{ t('captureHint') }}
                 </span>
                 <button
                   trnBtn
@@ -44,7 +45,7 @@
                   size="sm"
                   (click)="cancelCapture()"
                 >
-                  Cancel
+                  {{ t('cancel') }}
                 </button>
               } @else {
                 <span
@@ -54,7 +55,9 @@
                   @if (row.rebindable) {
                     @if (row.isUnset) {
                       <!-- Shipped without a binding, or one taken away by a rebind. -->
-                      <span class="text-sm text-muted-foreground">Unset</span>
+                      <span class="text-sm text-muted-foreground">{{
+                        t('unset')
+                      }}</span>
                     } @else {
                       @for (cap of row.caps; track $index) {
                         <kbd
@@ -65,6 +68,8 @@
                     }
                   } @else {
                     <!-- Fixed family (e.g. the numbered jump): shown for discovery, not editable. -->
+                    <!-- Key names are the same in every language. -->
+                    <!-- eslint-disable no-restricted-syntax -->
                     <kbd
                       class="rounded border border-border bg-muted px-1.5 py-0.5 text-xs font-medium"
                       >Ctrl/Cmd</kbd
@@ -73,6 +78,7 @@
                       class="rounded border border-border bg-muted px-1.5 py-0.5 text-xs font-medium"
                       >1–9</kbd
                     >
+                    <!-- eslint-enable no-restricted-syntax -->
                   }
                 </span>
 
@@ -84,7 +90,7 @@
                     (click)="edit(row)"
                     [attr.data-testid]="'shortcut-edit-' + row.id"
                   >
-                    Edit
+                    {{ t('edit') }}
                   </button>
                   @if (!row.isDefault) {
                     <button
@@ -94,7 +100,7 @@
                       (click)="reset(row.id)"
                       [attr.data-testid]="'shortcut-reset-' + row.id"
                     >
-                      Reset
+                      {{ t('reset') }}
                     </button>
                   }
                 }
