@@ -1,6 +1,11 @@
 <ng-container *transloco="let t; prefix: 'crypto.unlock'">
   @if (asModal()) {
-    <trn-dialog-shell [title]="titleKey() | transloco" (closed)="close()">
+    <trn-dialog-shell
+      [title]="titleKey() | transloco"
+      [closeLabel]="t('close')"
+      [cancelText]="t('cancel')"
+      (closed)="close()"
+    >
       <ng-container [ngTemplateOutlet]="body" />
     </trn-dialog-shell>
   } @else {

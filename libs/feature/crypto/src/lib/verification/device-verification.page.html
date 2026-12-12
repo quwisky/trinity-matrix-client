@@ -1,6 +1,11 @@
 <ng-container *transloco="let t; prefix: 'crypto.verify'">
   @if (asModal()) {
-    <trn-dialog-shell [title]="t('title')" (closed)="cancelAndLeave()">
+    <trn-dialog-shell
+      [title]="t('title')"
+      [closeLabel]="t('close')"
+      [cancelText]="t('cancel')"
+      (closed)="cancelAndLeave()"
+    >
       <ng-container [ngTemplateOutlet]="body" />
     </trn-dialog-shell>
   } @else {

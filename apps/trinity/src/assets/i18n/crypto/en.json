@@ -51,7 +51,9 @@
     "lostKey": "I’ve lost my recovery key",
     "nothingUnlocked": "Nothing was unlocked: you switched account while this was open.",
     "nothingReset": "Nothing was reset: you switched account while this was open.",
-    "noKeysInRecovery": "This account’s recovery can’t give this device the keys it is missing. Verify people from the device where you set up encryption, or finish setting up recovery there."
+    "noKeysInRecovery": "This account’s recovery can’t give this device the keys it is missing. Verify people from the device where you set up encryption, or finish setting up recovery there.",
+    "close": "Close",
+    "cancel": "Cancel"
   },
   "reset": {
     "header": "Reset your identity",
@@ -214,7 +216,8 @@
       "start": "Start verification"
     },
     "noOtherDevice": "Can’t use your other device?",
-    "securitySettings": "Open Security settings"
+    "securitySettings": "Open Security settings",
+    "cancel": "Cancel"
   },
   "sas": {
     "compare": "Compare these emoji with your other device",

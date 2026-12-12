@@ -7,7 +7,6 @@ import {
   makeEnvironmentProviders,
   provideBrowserGlobalErrorListeners,
   provideZonelessChangeDetection,
-  runInInjectionContext,
   type EnvironmentProviders,
   type Signal,
 } from '@angular/core';
@@ -31,16 +30,14 @@ import {
   provideMatrixSdkLogging,
   type MatrixSdkLogLevel,
 } from '@trinity/data-access/matrix-client';
+import { TranslocoService } from '@jsverse/transloco';
 import {
   ADD_TO_IMAGE_PACK_DIALOG,
   IMAGE_PACK_EDITOR,
 } from '@trinity/data-access/media';
 import type { PushConfig } from '@trinity/data-access/notifications';
-import {
-  resolveI18nScopes,
-  type SupportedLanguage,
-} from '@trinity/runtime/i18n';
-import { forkJoin, map } from 'rxjs';
+import type { SupportedLanguage } from '@trinity/runtime/i18n';
+import { forkJoin, map, take, throwIfEmpty } from 'rxjs';
 import {
   WHATS_NEW_LAUNCHER,
   type ReleaseNote,
@@ -125,11 +122,15 @@ function withCryptoTexts(
   loader: ApplicationDialogLoader,
   injector: Injector,
 ): ApplicationDialogLoader {
-  return () =>
-    forkJoin([
-      loader(),
-      runInInjectionContext(injector, resolveI18nScopes('crypto')),
-    ]).pipe(map(([component]) => component));
+  return () => {
+    const transloco = injector.get(TranslocoService);
+    // A load that fails ends without a value. It must fail the open instead: the dialog
+    // would otherwise open empty, with no button to close it.
+    const texts = transloco
+      .load(`crypto/${transloco.getActiveLang()}`)
+      .pipe(take(1), throwIfEmpty());
+    return forkJoin([loader(), texts]).pipe(map(([component]) => component));
+  };
 }
 
 /** `A` when the two unions have exactly the same members; `never` otherwise. */

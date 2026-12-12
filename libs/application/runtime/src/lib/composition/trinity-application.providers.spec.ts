@@ -36,7 +36,7 @@ import { MockProvider } from 'ng-mocks';
 import { configureMatrixSdkLogging } from '@trinity/data-access/matrix-client';
 import { PREFERENCE_STORAGE_ADAPTER } from '@trinity/runtime/preferences';
 import { TranslocoService } from '@jsverse/transloco';
-import { NEVER, of, Subject } from 'rxjs';
+import { EMPTY, NEVER, of, Subject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import {
   DEVICE_CONFIRMATION_POLICY,
@@ -469,6 +469,16 @@ describe('Trinity application provider composition', () => {
       texts.next({});
 
       expect(loaded).toHaveBeenCalledWith(UnlockDialog);
+
+      // Transloco ends a failed load without a value; the open must fail, not go ahead.
+      load.mockReturnValue(EMPTY);
+      const failed = vi.fn();
+      TestBed.inject(ENCRYPTION_DIALOG_COMPONENTS)
+        .unlock()
+        .subscribe({ next: loaded, error: failed });
+
+      expect(loaded).toHaveBeenCalledTimes(1);
+      expect(failed).toHaveBeenCalled();
     } finally {
       TestBed.resetTestingModule();
       configureMatrixSdkLogging('debug');

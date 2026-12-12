@@ -75,6 +75,7 @@ export function resetPasswordPrompt(
         }),
         placeholder: text('crypto.reset.password.placeholder'),
         confirmText: text('crypto.reset.password.confirm'),
+        cancelText: text('crypto.reset.cancel'),
         inputType: 'password',
         ...(closeOnSwitch ? { closeWhen: switchedAccount } : {}),
       }),
