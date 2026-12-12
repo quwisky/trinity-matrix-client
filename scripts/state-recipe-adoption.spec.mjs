@@ -125,11 +125,11 @@ describe('empty-state recipe adoption: pickers and dialog states', () => {
 
   it('shows picker loading and no-result states as line empty states', () => {
     for (const [file, text] of [
-      ['gif-picker/gif-picker.component.html', 'No GIFs found.'],
-      ['gif-picker/gif-picker.component.html', 'Loading…'],
-      ['sticker-picker/sticker-picker.component.html', 'No stickers found.'],
+      ['gif-picker/gif-picker.component.html', "t('empty')"],
+      ['gif-picker/gif-picker.component.html', "t('loading')"],
+      ['sticker-picker/sticker-picker.component.html', "t('empty')"],
     ]) {
-      const tag = openingTag(`${rooms}/${file}`, `body="${text}"`);
+      const tag = openingTag(`${rooms}/${file}`, `[body]="${text}"`);
       expect(tag, file).toMatch(/^<trn-empty-state\b/u);
       expect(tag, file).toMatch(/\blayout="line"/u);
     }

@@ -1,17 +1,20 @@
-<trn-dialog-shell title="Share location" (closed)="cancel()">
+<trn-dialog-shell
+  *transloco="let t; prefix: 'composer.location'"
+  [title]="t('title')"
+  (closed)="cancel()"
+>
   <div class="flex flex-col gap-3">
     <p id="manual-location-hint" class="text-sm text-muted-foreground">
-      Paste an OpenStreetMap or Google Maps link, or type coordinates as
-      <code class="rounded bg-muted px-1 py-0.5 text-xs">lat, lng</code>.
+      {{ t('hint') }}
     </p>
 
     <div>
-      <label trnLabel for="manual-location">Location</label>
+      <label trnLabel for="manual-location">{{ t('label') }}</label>
       <input
         id="manual-location"
         trnInput
         class="mt-1 w-full"
-        placeholder="48.8584, 2.2945 or a map link"
+        [placeholder]="t('placeholder')"
         aria-describedby="manual-location-hint"
         [value]="value()"
         (input)="onInput($event)"
@@ -45,11 +48,10 @@
         } @else {
           <trn-icon name="locate-fixed" class="mr-2" />
         }
-        Use my approximate location
+        {{ t('approximate') }}
       </button>
       <p class="text-xs text-muted-foreground">
-        Estimates your city from your IP address via a third-party service
-        (ipapi.co).
+        {{ t('approximateNote') }}
       </p>
     }
 
@@ -70,7 +72,7 @@
       presentation="link"
       (click)="cancel()"
     >
-      Cancel
+      {{ t('cancel') }}
     </button>
     <button
       trnBtn
@@ -78,7 +80,7 @@
       (click)="share()"
       data-testid="manual-location-share"
     >
-      Share
+      {{ t('share') }}
     </button>
   </div>
 </trn-dialog-shell>

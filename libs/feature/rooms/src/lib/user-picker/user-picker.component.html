@@ -1,11 +1,16 @@
-<trn-dialog-shell [title]="title()" size="lg" (closed)="cancel()">
+<trn-dialog-shell
+  *transloco="let t; prefix: 'composer.userPicker'"
+  [title]="title() ?? t('title')"
+  size="lg"
+  (closed)="cancel()"
+>
   <div class="picker">
     <div>
       <input
         trnInput
         data-autofocus
-        [placeholder]="placeholder()"
-        [attr.aria-label]="placeholder()"
+        [placeholder]="placeholder() ?? t('placeholder')"
+        [attr.aria-label]="placeholder() ?? t('placeholder')"
         [aria-describedby]="note() ? 'user-picker-note' : null"
         autocapitalize="off"
         autocorrect="off"
@@ -60,7 +65,7 @@
         </button>
       } @empty {
         @if (!searching()) {
-          <trn-empty-state layout="line" [body]="emptyHint()" />
+          <trn-empty-state layout="line" [body]="t(emptyHint())" />
         }
       }
     </div>
@@ -74,10 +79,10 @@
       presentation="link"
       (click)="cancel()"
     >
-      Cancel
+      {{ t('cancel') }}
     </button>
     <button trnBtn [disabled]="!canConfirm()" (click)="confirmTyped()">
-      {{ confirmLabel() }}
+      {{ confirmLabel() ?? t('confirm') }}
     </button>
   </div>
 </trn-dialog-shell>

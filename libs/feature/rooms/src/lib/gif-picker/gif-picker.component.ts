@@ -10,6 +10,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import {
   Subject,
@@ -44,7 +45,14 @@ const SEARCH_DEBOUNCE_MS = 350;
 @Component({
   selector: 'trn-gif-picker',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [EmptyStateComponent, TrnButton, TrnInput, GifThumbComponent],
+  providers: [provideTranslocoScope('composer')],
+  imports: [
+    TranslocoDirective,
+    EmptyStateComponent,
+    TrnButton,
+    TrnInput,
+    GifThumbComponent,
+  ],
   templateUrl: './gif-picker.component.html',
   styleUrl: './gif-picker.component.scss',
 })

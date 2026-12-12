@@ -1,99 +1,105 @@
-@if (uploadProgress() !== null) {
-  <div class="composer__upload" data-testid="upload-progress">
-    <trn-progress
-      [value]="determinate() ? percent() : null"
-      [aria-label]="'Uploading ' + subject()"
-    />
-    <span class="composer__upload-label" aria-live="polite">
-      Uploading {{ subject() }}…{{ determinate() ? ' ' + percent() + '%' : '' }}
-    </span>
-  </div>
-}
+<ng-container *transloco="let t; prefix: 'composer.strip'">
+  @if (uploadProgress() !== null) {
+    <div class="composer__upload" data-testid="upload-progress">
+      <trn-progress
+        [value]="determinate() ? percent() : null"
+        [aria-label]="t('uploading', subject())"
+      />
+      <span class="composer__upload-label" aria-live="polite">
+        {{
+          determinate()
+            ? t('uploadingPercent', subject())
+            : t('uploadingLabel', subject())
+        }}
+      </span>
+    </div>
+  }
 
-@if (staged().length) {
-  <ul class="composer__pending-list" data-testid="composer-pending-list">
-    @for (row of rows(); track row.attachment.id) {
-      @let attachment = row.attachment;
-      <li
-        class="composer__pending"
-        [class.composer__pending--failed]="attachment.failed"
-        data-testid="composer-pending"
-      >
-        @if (row.video) {
-          <span
-            class="composer__pending-poster"
-            [class.composer__pending-poster--timed]="row.duration !== null"
-            data-testid="composer-pending-video"
-          >
-            @if (attachment.previewUrl; as src) {
-              <img
-                decoding="async"
-                class="composer__pending-thumb"
-                [src]="src"
-                alt=""
-              />
-              <span class="composer__pending-play" aria-hidden="true">
-                <trn-icon name="play" size="2xs" />
-              </span>
-            } @else {
-              <span class="composer__pending-icon" aria-hidden="true">
-                <trn-icon name="video" />
-              </span>
-            }
-            @if (row.duration; as duration) {
-              <span
-                class="composer__pending-duration"
-                [class.composer__pending-duration--long]="row.longDuration"
-                data-testid="composer-pending-duration"
-                >{{ duration }}</span
-              >
-            }
-          </span>
-        } @else if (attachment.previewUrl; as src) {
-          <img
-            decoding="async"
-            class="composer__pending-thumb"
-            [src]="src"
-            alt=""
-          />
-        } @else {
-          <span class="composer__pending-icon" aria-hidden="true">
-            <trn-icon name="paperclip" />
-          </span>
-        }
-        <span class="composer__pending-name" [title]="attachment.file.name">{{
-          attachment.file.name
-        }}</span>
-        @if (attachment.failed) {
-          <span
-            class="composer__pending-failed"
-            data-testid="composer-pending-failed"
-          >
-            Not sent
-          </span>
+  @if (staged().length) {
+    <ul class="composer__pending-list" data-testid="composer-pending-list">
+      @for (row of rows(); track row.attachment.id) {
+        @let attachment = row.attachment;
+        <li
+          class="composer__pending"
+          [class.composer__pending--failed]="attachment.failed"
+          data-testid="composer-pending"
+        >
+          @if (row.video) {
+            <span
+              class="composer__pending-poster"
+              [class.composer__pending-poster--timed]="row.duration !== null"
+              data-testid="composer-pending-video"
+            >
+              @if (attachment.previewUrl; as src) {
+                <img
+                  decoding="async"
+                  class="composer__pending-thumb"
+                  [src]="src"
+                  alt=""
+                />
+                <span class="composer__pending-play" aria-hidden="true">
+                  <trn-icon name="play" size="2xs" />
+                </span>
+              } @else {
+                <span class="composer__pending-icon" aria-hidden="true">
+                  <trn-icon name="video" />
+                </span>
+              }
+              @if (row.duration; as duration) {
+                <span
+                  class="composer__pending-duration"
+                  [class.composer__pending-duration--long]="row.longDuration"
+                  data-testid="composer-pending-duration"
+                  >{{ duration }}</span
+                >
+              }
+            </span>
+          } @else if (attachment.previewUrl; as src) {
+            <img
+              decoding="async"
+              class="composer__pending-thumb"
+              [src]="src"
+              alt=""
+            />
+          } @else {
+            <span class="composer__pending-icon" aria-hidden="true">
+              <trn-icon name="paperclip" />
+            </span>
+          }
+          <span class="composer__pending-name" [title]="attachment.file.name">{{
+            attachment.file.name
+          }}</span>
+          @if (attachment.failed) {
+            <span
+              class="composer__pending-failed"
+              data-testid="composer-pending-failed"
+            >
+              {{ t('notSent') }}
+            </span>
+            <button
+              type="button"
+              trnIconButton
+              class="composer__pending-retry"
+              [disabled]="!canRetry()"
+              [attr.aria-label]="t('retry', { name: attachment.file.name })"
+              data-testid="composer-pending-retry"
+              (click)="retryStaged.emit(attachment.id)"
+            >
+              <trn-icon name="rotate-ccw" motion="rotate" />
+            </button>
+          }
           <button
             type="button"
             trnIconButton
-            class="composer__pending-retry"
-            [disabled]="!canRetry()"
-            [attr.aria-label]="'Retry ' + attachment.file.name"
-            data-testid="composer-pending-retry"
-            (click)="retryStaged.emit(attachment.id)"
+            class="composer__pending-remove"
+            [attr.aria-label]="t('remove', { name: attachment.file.name })"
+            data-testid="composer-pending-remove"
+            (click)="removeStaged.emit(attachment.id)"
           >
-            <trn-icon name="rotate-ccw" motion="rotate" />
+            <trn-icon name="x" motion="rotate" />
           </button>
-        }
-        <button
-          type="button"
-          trnIconButton
-          class="composer__pending-remove"
-          [attr.aria-label]="'Remove ' + attachment.file.name"
-          data-testid="composer-pending-remove"
-          (click)="removeStaged.emit(attachment.id)"
-        >
-          <trn-icon name="x" motion="rotate" />
-        </button>
-      </li>
-    }
-  </ul>
-}
+        </li>
+      }
+    </ul>
+  }
+</ng-container>

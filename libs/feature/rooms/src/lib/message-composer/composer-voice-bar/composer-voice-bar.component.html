@@ -1,13 +1,13 @@
 <div class="composer__recording" data-testid="composer-voice-recording">
-  <span class="sr-only" role="status" aria-live="polite"
-    >Voice recording started</span
-  >
+  <span class="sr-only" role="status" aria-live="polite">{{
+    copy().started
+  }}</span>
   <button
     #cancelButton
     type="button"
     trnIconButton
     class="composer__recording-cancel"
-    aria-label="Cancel voice recording"
+    [attr.aria-label]="copy().cancel"
     data-testid="composer-voice-cancel"
     (click)="cancelRecording.emit()"
   >
@@ -15,13 +15,13 @@
   </button>
   <span class="composer__recording-dot" aria-hidden="true"></span>
   <span class="composer__recording-time" data-testid="composer-voice-time">
-    Recording {{ timeLabel() }}
+    {{ copy().recording }}
   </span>
   <button
     type="button"
     trnIconButton
     class="composer__recording-send"
-    aria-label="Send voice message"
+    [attr.aria-label]="copy().send"
     data-testid="composer-voice-send"
     [disabled]="sendBlocked()"
     (click)="sendRecording.emit()"

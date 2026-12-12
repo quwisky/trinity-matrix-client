@@ -4,6 +4,7 @@ import {
   computed,
   input,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { type LocationView } from '@trinity/data-access/timeline';
 import { TrnIconComponent } from '@trinity/components/foundations';
 
@@ -15,7 +16,8 @@ import { TrnIconComponent } from '@trinity/components/foundations';
 @Component({
   selector: 'trn-location',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TrnIconComponent],
+  providers: [provideTranslocoScope('composer')],
+  imports: [TranslocoDirective, TrnIconComponent],
   templateUrl: './location.component.html',
   styleUrl: './location.component.scss',
 })

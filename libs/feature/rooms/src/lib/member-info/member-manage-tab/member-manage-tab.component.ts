@@ -40,6 +40,7 @@ import {
   ReportService,
   UNBLOCKED_TOAST,
 } from '../../report/report.service';
+import { injectRoomsTranslate } from '../../shared/rooms-translator';
 import { MemberRolePickerComponent } from '../member-role-picker/member-role-picker.component';
 
 let nextId = 0;
@@ -62,6 +63,7 @@ let nextId = 0;
 })
 export class MemberManageTabComponent {
   private readonly toast = inject(TrnToastService);
+  private readonly translate = injectRoomsTranslate();
   private readonly identity = inject(IdentityService);
   private readonly moderation = inject(RoomModerationService);
   private readonly permissionsService = inject(RoomActionPermissionsService);
@@ -224,13 +226,13 @@ export class MemberManageTabComponent {
     action.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () =>
         this.blockAnswer.set({
-          text: wasIgnored ? UNBLOCKED_TOAST : BLOCKED_TOAST,
+          text: this.translate(wasIgnored ? UNBLOCKED_TOAST : BLOCKED_TOAST),
           failed: false,
           ignored: !wasIgnored,
         }),
       error: () =>
         this.blockAnswer.set({
-          text: BLOCK_FAILED_TOAST,
+          text: this.translate(BLOCK_FAILED_TOAST),
           failed: true,
           ignored: wasIgnored,
         }),

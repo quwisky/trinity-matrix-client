@@ -29,14 +29,14 @@
     @if (tabs().length > 1) {
       <div
         trnTabList
-        aria-label="Picker type"
+        [attr.aria-label]="copy().tabs"
         class="pt-2"
         [style.padding-inline]="inset()"
         data-testid="expression-tabs"
       >
         @for (tab of tabs(); track tab) {
           <button [trnTab]="tab" [attr.data-testid]="'expression-tab-' + tab">
-            {{ labels[tab] }}
+            {{ copy()[tab] }}
           </button>
         }
       </div>
@@ -100,7 +100,7 @@
             class="m-0 text-xs font-bold text-[var(--trinity-text-muted)] uppercase"
             [id]="panelId() + '-your-emoji'"
           >
-            Your emoji
+            {{ copy().yourEmoji }}
           </h3>
           <!-- About three rows, then its own scroll; one Tab stop, arrows move within. -->
           <div

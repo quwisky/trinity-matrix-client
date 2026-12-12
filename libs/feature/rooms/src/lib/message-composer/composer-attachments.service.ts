@@ -55,6 +55,10 @@ import {
 } from './staged-attachment';
 import { type BatchProgress } from '../shared/send-media-batch';
 import {
+  injectRoomsTranslate,
+  type RoomsTranslate,
+} from '../shared/rooms-translator';
+import {
   effectiveUploadLimit,
   tooLargeMessage,
   type UploadLimit,
@@ -103,6 +107,7 @@ export interface ComposerAttachmentsHost {
 export class ComposerAttachmentsService {
   private readonly picker = inject(MediaPickerService);
   private readonly toast = inject(TrnToastService);
+  private readonly translate = injectRoomsTranslate();
   private readonly createPollSvc = inject(CreatePollService);
   private readonly locationShare = inject(LocationShareService);
   private readonly gifs = inject(GifService);
@@ -154,7 +159,7 @@ export class ComposerAttachmentsService {
   readonly captureNotice = signal<CapturePermission | null>(null);
   /** The notice's sentence, also announced through the composer's persistent live region. */
   readonly captureNoticeMessage = computed(() =>
-    captureNoticeCopy(this.captureNotice()),
+    captureNoticeCopy(this.captureNotice(), this.translate),
   );
   /** Whether "Open settings" can take the user to Trinity's system settings page. */
   readonly canOpenSettings = this.appSettings.available;
@@ -246,7 +251,9 @@ export class ComposerAttachmentsService {
           next: ({ files, oversized }) => {
             if (oversized > 0) {
               void limit.then((settled) =>
-                this.showTooLarge(tooLargeMessage('file', settled, oversized)),
+                this.showTooLarge(
+                  tooLargeMessage('file', settled, this.translate, oversized),
+                ),
               );
             }
             this.stagePicked(files);
@@ -318,7 +325,7 @@ export class ComposerAttachmentsService {
       .subscribe((limit) => {
         if (this.conversation() !== conversationAtStart) return;
         if (file.size > limit.bytes) {
-          this.showTooLarge(tooLargeMessage(kind, limit));
+          this.showTooLarge(tooLargeMessage(kind, limit, this.translate));
           return;
         }
         this.stageCapture(file);
@@ -448,7 +455,7 @@ export class ComposerAttachmentsService {
         },
         error: () => {
           this.gifDownloading.set(false);
-          this.toast.show('Could not load that GIF.', {
+          this.toast.show(this.translate('composer.attachments.gifFailed'), {
             duration: 4000,
             variant: 'danger',
           });
@@ -507,7 +514,9 @@ export class ComposerAttachmentsService {
         const fitting = files.filter((file) => file.size <= limit.bytes);
         const refused = files.length - fitting.length;
         if (refused > 0) {
-          this.showTooLarge(tooLargeMessage('file', limit, refused));
+          this.showTooLarge(
+            tooLargeMessage('file', limit, this.translate, refused),
+          );
         }
         this.stageAll(fitting);
       });
@@ -527,7 +536,7 @@ export class ComposerAttachmentsService {
         (attachment): attachment is StagedAttachment => attachment !== null,
       );
     if (!added.length) {
-      this.toast.show('Empty attachments cannot be sent.', {
+      this.toast.show(this.translate('composer.attachments.empty'), {
         duration: 4000,
         variant: 'danger',
       });
@@ -541,7 +550,9 @@ export class ComposerAttachmentsService {
   /** Surface a gallery-picker failure (notably denied photo access) as a toast. */
   private showAttachError(err: unknown): void {
     this.toast.show(
-      err instanceof Error ? err.message : 'Could not open the gallery.',
+      err instanceof Error
+        ? err.message
+        : this.translate('composer.attachments.galleryFailed'),
       { duration: 4000, variant: 'danger' },
     );
   }
@@ -577,16 +588,16 @@ export class ComposerAttachmentsService {
     }
     if (err instanceof CaptureTooLargeError) {
       void limit.then((settled) =>
-        this.showTooLarge(tooLargeMessage(kind, settled)),
+        this.showTooLarge(tooLargeMessage(kind, settled, this.translate)),
       );
       return;
     }
     this.toast.show(
       err instanceof NoCameraError
-        ? 'This device has no camera.'
+        ? this.translate('composer.attachments.noCamera')
         : kind === 'photo'
-          ? 'Could not take a photo. Try again.'
-          : 'Could not record a video. Try again.',
+          ? this.translate('composer.attachments.photoFailed')
+          : this.translate('composer.attachments.videoFailed'),
       { duration: 4000, variant: 'danger' },
     );
   }
@@ -599,12 +610,15 @@ export class ComposerAttachmentsService {
 /** How long a size check waits for the homeserver's upload limit before going without it. */
 const UPLOAD_LIMIT_WAIT_MS = 3000;
 
-function captureNoticeCopy(permission: CapturePermission | null): string {
+function captureNoticeCopy(
+  permission: CapturePermission | null,
+  translate: RoomsTranslate,
+): string {
   switch (permission) {
     case 'camera':
-      return "Trinity can't use the camera. Allow camera access in your device settings.";
+      return translate('composer.attachments.cameraDenied');
     case 'photos':
-      return "Trinity can't save to your photo library. Allow photo access in your device settings, or turn off saving under Privacy.";
+      return translate('composer.attachments.photosDenied');
     default:
       return '';
   }

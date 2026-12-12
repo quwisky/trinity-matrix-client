@@ -7,8 +7,8 @@
       type="button"
       trnIconButton
       class="composer__attach"
-      trnTooltip="Add to message"
-      aria-label="Add to message"
+      [trnTooltip]="copy().label"
+      [attr.aria-label]="copy().label"
       aria-haspopup="dialog"
       [attr.aria-expanded]="mobileSheetOpen()"
       data-testid="composer-insert"
@@ -27,8 +27,8 @@
       trnIconButton
       class="composer__attach"
       [trnDropdownMenuTrigger]="insertMenu"
-      trnTooltip="Add to message"
-      aria-label="Add to message"
+      [trnTooltip]="copy().label"
+      [attr.aria-label]="copy().label"
       data-testid="composer-insert"
       [disabled]="editing()"
     >
@@ -40,7 +40,7 @@
     </button>
     <ng-template #insertMenu>
       <!-- One model feeds both interaction surfaces, including per-action disabled state. -->
-      <div trnDropdownMenu aria-label="Add to message">
+      <div trnDropdownMenu [attr.aria-label]="copy().label">
         @for (action of insertActions(); track action.testId) {
           <button
             trnDropdownMenuItem
@@ -64,8 +64,8 @@
     type="button"
     trnIconButton
     class="composer__attach"
-    trnTooltip="Attach"
-    aria-label="Attach a file"
+    [trnTooltip]="copy().attach"
+    [attr.aria-label]="copy().attachFile"
     data-testid="composer-insert-attach"
     [disabled]="editing()"
     (click)="attachFile.emit()"

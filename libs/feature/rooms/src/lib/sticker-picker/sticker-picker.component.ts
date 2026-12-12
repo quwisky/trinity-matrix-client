@@ -10,6 +10,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { EmptyStateComponent } from '@trinity/components/generic-content';
 import { TrnInput } from '@trinity/components/controls';
 import {
@@ -29,7 +30,9 @@ import { StickerImageComponent } from '../sticker-image/sticker-image.component'
 @Component({
   selector: 'trn-sticker-picker',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('composer')],
   imports: [
+    TranslocoDirective,
     AddImagesTileComponent,
     EmptyStateComponent,
     StickerImageComponent,
