@@ -1,230 +1,247 @@
-<header class="sidebar__header">
-  @if (spaceActive()) {
-    <button
-      trnBtn
-      type="button"
-      variant="secondary"
-      presentation="ghost"
-      class="sidebar__title sidebar__title--button"
-      [trnDropdownMenuTrigger]="spaceMenu"
-      align="start"
-      [attr.aria-label]="spaceName() + ' actions'"
-      data-testid="space-header"
-    >
-      <span class="sidebar__title-text">{{ spaceName() }}</span>
-      <trn-icon name="chevron-down" />
-    </button>
-  } @else {
-    <span class="sidebar__title">{{ spaceName() }}</span>
-  }
-  <div class="sidebar__actions">
-    @if (showSwitcher()) {
-      <button
-        trnIconButton
-        class="sidebar__action"
-        (click)="spaceAction.emit({ kind: 'open-switcher' })"
-        [attr.aria-label]="search.label"
-        [trnTooltip]="search.label"
-        data-testid="open-switcher"
-      >
-        <trn-icon [name]="search.icon" motion="pop" />
-      </button>
-    }
-    <!-- A space keeps only its most-reached-for action out here; the rest live in the space-name menu.
-         The sidebar is a fixed 280px at EVERY breakpoint, so this is not a narrow-layout concern: six
-         buttons left the space name about six characters on desktop, and on touch (44px targets) were
-         wider than the sidebar. -->
+<ng-container *transloco="let t; prefix: 'rooms.sidebar.space'">
+  @let title = spaceName() || t('directMessages');
+  <header class="sidebar__header">
     @if (spaceActive()) {
       <button
-        trnIconButton
-        class="sidebar__action"
-        (click)="spaceAction.emit({ kind: 'create-room' })"
-        [trnActionAllowed]="canCurateSpace()"
-        [trnActionDisabledReason]="curateSpaceReason()"
-        aria-label="Create a room"
-        [trnTooltip]="curateSpaceReason() ?? 'Create a room'"
+        trnBtn
+        type="button"
+        variant="secondary"
+        presentation="ghost"
+        class="sidebar__title sidebar__title--button"
+        [trnDropdownMenuTrigger]="spaceMenu"
+        align="start"
+        [attr.aria-label]="t('actionsFor', { name: title })"
+        data-testid="space-header"
       >
-        <trn-icon name="plus" motion="rotate" />
+        <span class="sidebar__title-text">{{ title }}</span>
+        <trn-icon name="chevron-down" />
       </button>
     } @else {
-      <!-- Home has three buttons and already fits, so it keeps the flat row: an overflow holding a
-           single conditional item would be worse. -->
-      @if (hasAnyUnread()) {
+      <span class="sidebar__title">{{ title }}</span>
+    }
+    <div class="sidebar__actions">
+      @if (showSwitcher()) {
         <button
           trnIconButton
           class="sidebar__action"
-          (click)="spaceAction.emit({ kind: 'mark-all-read' })"
-          aria-label="Mark all as read"
-          trnTooltip="Mark all as read"
-          data-testid="mark-all-read"
+          (click)="spaceAction.emit({ kind: 'open-switcher' })"
+          [attr.aria-label]="t(search.labelKey)"
+          [trnTooltip]="t(search.labelKey)"
+          data-testid="open-switcher"
         >
-          <trn-icon name="check-check" motion="pop" />
+          <trn-icon [name]="search.icon" motion="pop" />
         </button>
       }
-      <button
-        #newChatButton
-        trnIconButton
-        class="sidebar__action"
-        (click)="spaceAction.emit({ kind: 'new-chat', anchor: newChatButton })"
-        aria-label="New room or direct message"
-        trnTooltip="New room or direct message"
-      >
-        <trn-icon name="plus" motion="rotate" />
-      </button>
-    }
-  </div>
-</header>
+      <!-- A space keeps only its most-reached-for action out here; the rest live in the space-name menu.
+         The sidebar is a fixed 280px at EVERY breakpoint, so this is not a narrow-layout concern: six
+         buttons left the space name about six characters on desktop, and on touch (44px targets) were
+         wider than the sidebar. -->
+      @if (spaceActive()) {
+        <button
+          trnIconButton
+          class="sidebar__action"
+          (click)="spaceAction.emit({ kind: 'create-room' })"
+          [trnActionAllowed]="canCurateSpace()"
+          [trnActionDisabledReason]="curateSpaceReason()"
+          [attr.aria-label]="t('createRoom')"
+          [trnTooltip]="curateSpaceReason() ?? t('createRoom')"
+        >
+          <trn-icon name="plus" motion="rotate" />
+        </button>
+      } @else {
+        <!-- Home has three buttons and already fits, so it keeps the flat row: an overflow holding a
+           single conditional item would be worse. -->
+        @if (hasAnyUnread()) {
+          <button
+            trnIconButton
+            class="sidebar__action"
+            (click)="spaceAction.emit({ kind: 'mark-all-read' })"
+            [attr.aria-label]="t('markAllRead')"
+            [trnTooltip]="t('markAllRead')"
+            data-testid="mark-all-read"
+          >
+            <trn-icon name="check-check" motion="pop" />
+          </button>
+        }
+        <button
+          #newChatButton
+          trnIconButton
+          class="sidebar__action"
+          (click)="
+            spaceAction.emit({ kind: 'new-chat', anchor: newChatButton })
+          "
+          [attr.aria-label]="t('newChat')"
+          [trnTooltip]="t('newChat')"
+        >
+          <trn-icon name="plus" motion="rotate" />
+        </button>
+      }
+    </div>
+  </header>
 
-<!-- The space's own actions, ordered by how often they are reached for, with the two
+  <!-- The space's own actions, ordered by how often they are reached for, with the two
      destructive-adjacent ones last and separated, so on touch, where targets are hardest to hit,
      Leave is never one small target from Invite. -->
-<ng-template #spaceMenu>
-  <div trnDropdownMenu aria-label="Space actions">
-    @if (hasAnyUnread()) {
-      <button
-        trnDropdownMenuItem
-        (triggered)="spaceAction.emit({ kind: 'mark-all-read' })"
-        data-testid="mark-all-read"
-      >
-        <trn-icon name="check-check" />
-        Mark all as read
-      </button>
-    }
-    <!-- The effective ordering is named on the row, so a screen-reader user need not walk into a radio
-         group to learn the current value (it was on the old trigger's aria-label). -->
-    <button
-      trnDropdownMenuItem
-      [trnDropdownMenuSubTrigger]="sortMenu"
-      [attr.aria-label]="'Order rooms: ' + sortModeLabel()"
-      data-testid="space-sort"
-    >
-      <trn-icon name="arrow-down-wide-narrow" />
-      Order rooms
-      <!-- No auto margin: the sub-indicator already carries `ms-auto`, and a second would split the free
-           space between them rather than pinning either. `ps-3` (logical, like every Helm class here)
-           spaces the value off the label. -->
-      <span class="ps-3 text-xs font-normal text-muted-foreground">
-        {{ sortModeLabel() }}
-      </span>
-      <trn-dropdown-menu-item-sub-indicator />
-    </button>
-    <button
-      trnDropdownMenuItem
-      (triggered)="spaceAction.emit({ kind: 'invite' })"
-      [trnActionAllowed]="canInviteToSpace()"
-      [trnActionDisabledReason]="inviteToSpaceReason()"
-      [trnTooltip]="inviteToSpaceReason() ?? 'Invite people'"
-      data-testid="space-invite"
-    >
-      <trn-icon name="user-plus" />
-      Invite people
-    </button>
-    <button
-      trnDropdownMenuItem
-      (triggered)="spaceAction.emit({ kind: 'members' })"
-      [trnActionAllowed]="canUseSpaceMembership()"
-      [trnActionDisabledReason]="spaceMembershipReason()"
-      [trnTooltip]="spaceMembershipReason() ?? 'Members'"
-      data-testid="open-space-members"
-    >
-      <trn-icon name="users" />
-      Members
-    </button>
-    <button
-      trnDropdownMenuItem
-      (triggered)="spaceAction.emit({ kind: 'add-rooms' })"
-      [trnActionAllowed]="canCurateSpace()"
-      [trnActionDisabledReason]="curateSpaceReason()"
-      [trnTooltip]="curateSpaceReason() ?? 'Add existing rooms'"
-      data-testid="space-add-rooms"
-    >
-      <trn-icon name="folder-plus" />
-      Add existing rooms
-    </button>
-    <button
-      trnDropdownMenuItem
-      (triggered)="spaceAction.emit({ kind: 'manage-rooms' })"
-      [trnActionAllowed]="canCurateSpace()"
-      [trnActionDisabledReason]="curateSpaceReason()"
-      [trnTooltip]="curateSpaceReason() ?? 'Organise rooms in Space settings'"
-      data-testid="space-manage-rooms"
-    >
-      <trn-icon name="list-ordered" />
-      Organise rooms
-    </button>
-    <button
-      trnDropdownMenuItem
-      (triggered)="spaceAction.emit({ kind: 'create-subspace' })"
-      [trnActionAllowed]="canCurateSpace()"
-      [trnActionDisabledReason]="curateSpaceReason()"
-      [trnTooltip]="curateSpaceReason() ?? 'Create a space inside'"
-      data-testid="space-create-subspace"
-    >
-      <trn-icon name="layers" />
-      Create a space inside
-    </button>
-    @if (canConfigureSpace()) {
-      <button
-        trnDropdownMenuItem
-        (triggered)="spaceAction.emit({ kind: 'settings' })"
-        data-testid="open-space-settings"
-      >
-        <trn-icon name="settings" />
-        Space settings
-      </button>
-    }
-    <div trnDropdownMenuSeparator></div>
-    <button
-      trnDropdownMenuItem
-      variant="danger"
-      (triggered)="spaceAction.emit({ kind: 'leave' })"
-      [trnActionAllowed]="canUseSpaceMembership()"
-      [trnActionDisabledReason]="spaceMembershipReason()"
-      [trnTooltip]="spaceMembershipReason() ?? 'Leave space'"
-      data-testid="space-leave"
-    >
-      <trn-icon name="log-out" />
-      Leave space
-    </button>
-  </div>
-
-  <ng-template #sortMenu>
-    <div trnDropdownMenuSub>
-      <div trnDropdownMenuLabel>Order rooms in {{ spaceName() }}</div>
-      <button
-        trnDropdownMenuRadio
-        [checked]="!sortOverridden()"
-        [keepOpen]="false"
-        (triggered)="spaceAction.emit({ kind: 'sort', mode: null })"
-        data-testid="space-sort-default"
-      >
-        <trn-dropdown-menu-radio-indicator />
-        {{ defaultSortLabel() }}
-      </button>
-      <div trnDropdownMenuSeparator></div>
-      @for (option of sortModes; track option.id) {
+  <ng-template #spaceMenu>
+    <div trnDropdownMenu [attr.aria-label]="t('actions')">
+      @if (hasAnyUnread()) {
         <button
-          trnDropdownMenuRadio
-          [checked]="sortOverridden() && sortMode() === option.id"
-          [keepOpen]="false"
-          (triggered)="spaceAction.emit({ kind: 'sort', mode: option.id })"
-          [attr.data-testid]="'space-sort-' + option.id"
+          trnDropdownMenuItem
+          (triggered)="spaceAction.emit({ kind: 'mark-all-read' })"
+          data-testid="mark-all-read"
         >
-          <trn-dropdown-menu-radio-indicator />
-          <span class="flex flex-col items-start gap-0.5">
-            <span>{{ option.label }}</span>
-            <span class="text-xs font-normal text-muted-foreground">
-              {{ option.description }}
-            </span>
-          </span>
+          <trn-icon name="check-check" />
+          {{ t('markAllRead') }}
         </button>
       }
-      <!-- Favourites are lifted into their own group before any of these orderings is visible, so say so
+      <!-- The effective ordering is named on the row, so a screen-reader user need not walk into a radio
+         group to learn the current value (it was on the old trigger's aria-label). -->
+      <button
+        trnDropdownMenuItem
+        [trnDropdownMenuSubTrigger]="sortMenu"
+        [attr.aria-label]="
+          t('orderRoomsValue', { mode: t('sort.' + sortMode() + '.label') })
+        "
+        data-testid="space-sort"
+      >
+        <trn-icon name="arrow-down-wide-narrow" />
+        {{ t('orderRooms') }}
+        <!-- No auto margin: the sub-indicator already carries `ms-auto`, and a second would split the free
+           space between them rather than pinning either. `ps-3` (logical, like every Helm class here)
+           spaces the value off the label. -->
+        <span class="ps-3 text-xs font-normal text-muted-foreground">
+          {{ t('sort.' + sortMode() + '.label') }}
+        </span>
+        <trn-dropdown-menu-item-sub-indicator />
+      </button>
+      <button
+        trnDropdownMenuItem
+        (triggered)="spaceAction.emit({ kind: 'invite' })"
+        [trnActionAllowed]="canInviteToSpace()"
+        [trnActionDisabledReason]="inviteToSpaceReason()"
+        [trnTooltip]="inviteToSpaceReason() ?? t('invite')"
+        data-testid="space-invite"
+      >
+        <trn-icon name="user-plus" />
+        {{ t('invite') }}
+      </button>
+      <button
+        trnDropdownMenuItem
+        (triggered)="spaceAction.emit({ kind: 'members' })"
+        [trnActionAllowed]="canUseSpaceMembership()"
+        [trnActionDisabledReason]="spaceMembershipReason()"
+        [trnTooltip]="spaceMembershipReason() ?? t('members')"
+        data-testid="open-space-members"
+      >
+        <trn-icon name="users" />
+        {{ t('members') }}
+      </button>
+      <button
+        trnDropdownMenuItem
+        (triggered)="spaceAction.emit({ kind: 'add-rooms' })"
+        [trnActionAllowed]="canCurateSpace()"
+        [trnActionDisabledReason]="curateSpaceReason()"
+        [trnTooltip]="curateSpaceReason() ?? t('addRooms')"
+        data-testid="space-add-rooms"
+      >
+        <trn-icon name="folder-plus" />
+        {{ t('addRooms') }}
+      </button>
+      <button
+        trnDropdownMenuItem
+        (triggered)="spaceAction.emit({ kind: 'manage-rooms' })"
+        [trnActionAllowed]="canCurateSpace()"
+        [trnActionDisabledReason]="curateSpaceReason()"
+        [trnTooltip]="curateSpaceReason() ?? t('organiseHint')"
+        data-testid="space-manage-rooms"
+      >
+        <trn-icon name="list-ordered" />
+        {{ t('organise') }}
+      </button>
+      <button
+        trnDropdownMenuItem
+        (triggered)="spaceAction.emit({ kind: 'create-subspace' })"
+        [trnActionAllowed]="canCurateSpace()"
+        [trnActionDisabledReason]="curateSpaceReason()"
+        [trnTooltip]="curateSpaceReason() ?? t('createSubspace')"
+        data-testid="space-create-subspace"
+      >
+        <trn-icon name="layers" />
+        {{ t('createSubspace') }}
+      </button>
+      @if (canConfigureSpace()) {
+        <button
+          trnDropdownMenuItem
+          (triggered)="spaceAction.emit({ kind: 'settings' })"
+          data-testid="open-space-settings"
+        >
+          <trn-icon name="settings" />
+          {{ t('settings') }}
+        </button>
+      }
+      <div trnDropdownMenuSeparator></div>
+      <button
+        trnDropdownMenuItem
+        variant="danger"
+        (triggered)="spaceAction.emit({ kind: 'leave' })"
+        [trnActionAllowed]="canUseSpaceMembership()"
+        [trnActionDisabledReason]="spaceMembershipReason()"
+        [trnTooltip]="spaceMembershipReason() ?? t('leave')"
+        data-testid="space-leave"
+      >
+        <trn-icon name="log-out" />
+        {{ t('leave') }}
+      </button>
+    </div>
+
+    <ng-template #sortMenu>
+      <div trnDropdownMenuSub>
+        <div trnDropdownMenuLabel>
+          {{ t('orderRoomsIn', { name: title }) }}
+        </div>
+        <button
+          trnDropdownMenuRadio
+          [checked]="!sortOverridden()"
+          [keepOpen]="false"
+          (triggered)="spaceAction.emit({ kind: 'sort', mode: null })"
+          data-testid="space-sort-default"
+        >
+          <trn-dropdown-menu-radio-indicator />
+          @let defaultMode = t('sort.' + defaultSortMode() + '.label');
+          {{
+            defaultSortOwner()
+              ? t('useOwnerDefault', {
+                  owner: defaultSortOwner(),
+                  mode: defaultMode,
+                })
+              : t('useMyDefault', { mode: defaultMode })
+          }}
+        </button>
+        <div trnDropdownMenuSeparator></div>
+        @for (option of sortModes; track option.id) {
+          <button
+            trnDropdownMenuRadio
+            [checked]="sortOverridden() && sortMode() === option.id"
+            [keepOpen]="false"
+            (triggered)="spaceAction.emit({ kind: 'sort', mode: option.id })"
+            [attr.data-testid]="'space-sort-' + option.id"
+          >
+            <trn-dropdown-menu-radio-indicator />
+            <span class="flex flex-col items-start gap-0.5">
+              <span>{{ t('sort.' + option.id + '.label') }}</span>
+              <span class="text-xs font-normal text-muted-foreground">
+                {{ t('sort.' + option.id + '.description') }}
+              </span>
+            </span>
+          </button>
+        }
+        <!-- Favourites are lifted into their own group before any of these orderings is visible, so say so
          rather than let "Space order" look broken. Trailing helper text, NOT a trnDropdownMenuLabel: that
          directive captions the group that follows it, and nothing follows. -->
-      <p class="px-3 py-2.5 text-xs text-muted-foreground">
-        Favourites stay in their own group.
-      </p>
-    </div>
+        <p class="px-3 py-2.5 text-xs text-muted-foreground">
+          {{ t('favouritesNote') }}
+        </p>
+      </div>
+    </ng-template>
   </ng-template>
-</ng-template>
+</ng-container>

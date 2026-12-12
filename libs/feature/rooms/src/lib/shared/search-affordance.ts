@@ -1,11 +1,11 @@
 import { isMobileOs } from '@trinity/platform-native';
 
-/** The switcher button's label and icon: a phone has no Ctrl/Cmd+K, so it gets a plain search. */
+/** The switcher button's label key (relative to its `rooms` area) and icon: a phone has no Ctrl/Cmd+K, so it gets a plain search. */
 export function searchAffordance(): {
-  label: string;
+  labelKey: string;
   icon: 'search' | 'command';
 } {
   return isMobileOs()
-    ? { label: 'Search', icon: 'search' }
-    : { label: 'Search (Ctrl/Cmd+K)', icon: 'command' };
+    ? { labelKey: 'search', icon: 'search' }
+    : { labelKey: 'searchShortcut', icon: 'command' };
 }

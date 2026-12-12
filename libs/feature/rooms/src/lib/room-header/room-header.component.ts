@@ -9,6 +9,7 @@ import {
   output,
   viewChild,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import {
   TrnActionAvailability,
   TrnButton,
@@ -68,7 +69,9 @@ export interface RoomHeaderActingAs {
 @Component({
   selector: 'trn-room-header',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('rooms')],
   imports: [
+    TranslocoDirective,
     NgTemplateOutlet,
     TrnInput,
     MatrixLinkDirective,
@@ -96,7 +99,8 @@ export class RoomHeaderComponent {
   readonly loading = input(false);
   /** Below md: the topic is dropped and the back button is shown. */
   readonly compact = input(false);
-  readonly backLabel = input('Back to rooms');
+  /** Unset reads "Back to rooms". */
+  readonly backLabel = input<string>();
   readonly actingAs = input<RoomHeaderActingAs | null>(null);
   /** Kind of the surface open in the right-hand slot, for the pressed toggles. */
   readonly surfaceKind = input<RenderedRoomSurface['kind'] | null>(null);
@@ -119,13 +123,6 @@ export class RoomHeaderComponent {
   readonly action = output<RoomHeaderAction>();
   /** A `matrix.to` link in the topic, to route as a message's permalink would be. */
   readonly matrixLink = output<MatrixLinkClick>();
-
-  /** Doubles as tooltip, accessible name and phone menu label, so the count has no badge. */
-  protected readonly pinnedLabel = computed(() =>
-    this.pinnedCount() > 0
-      ? `Pinned messages (${this.pinnedCount()})`
-      : 'Pinned messages',
-  );
 
   protected readonly legacyCallAvailable = computed(
     () => this.room()?.memberCount === 2,

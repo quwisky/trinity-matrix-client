@@ -5,6 +5,7 @@ import {
   inject,
   output,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { WorkspaceNavigationService } from '@trinity/application/workspace';
 import { TrnButton } from '@trinity/components/controls';
 import { TrnIconComponent } from '@trinity/components/foundations';
@@ -14,12 +15,14 @@ import {
   RoomMembersService,
 } from '@trinity/data-access/room-administration';
 import { ConversationRuntime } from '@trinity/data-access/timeline';
+import { roomsTranslator } from '../shared/rooms-translator';
 
 /** Room banner telling people who can approve that someone asked to join the open room. */
 @Component({
   selector: 'trn-join-requests-banner',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [BannerComponent, TrnButton, TrnIconComponent],
+  providers: [provideTranslocoScope('rooms')],
+  imports: [TranslocoDirective, BannerComponent, TrnButton, TrnIconComponent],
   templateUrl: './join-requests-banner.component.html',
 })
 export class JoinRequestsBannerComponent {
@@ -27,6 +30,7 @@ export class JoinRequestsBannerComponent {
   private readonly members = inject(RoomMembersService);
   private readonly permissions = inject(RoomActionPermissionsService);
   private readonly workspace = inject(WorkspaceNavigationService);
+  private readonly translate = roomsTranslator();
 
   private readonly key = computed(() => {
     const key = this.runtime.focused()?.key;
@@ -41,8 +45,12 @@ export class JoinRequestsBannerComponent {
     const [only] = requests;
     if (!only) return '';
     return requests.length === 1
-      ? `${only.roomDisplayName} asked to join.`
-      : `${requests.length} people asked to join.`;
+      ? this.translate()('rooms.joinRequests.one', {
+          name: only.roomDisplayName,
+        })
+      : this.translate()('rooms.joinRequests.many', {
+          count: requests.length,
+        });
   });
 
   readonly review = output<void>();

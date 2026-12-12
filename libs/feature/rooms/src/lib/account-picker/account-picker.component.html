@@ -1,4 +1,9 @@
-<div trnInsetGroup role="group" aria-label="Accounts in view">
+<div
+  *transloco="let t; prefix: 'rooms.accounts'"
+  trnInsetGroup
+  role="group"
+  [attr.aria-label]="t('inView')"
+>
   @for (account of accounts(); track account.userId) {
     @let locked = isLocked(account.userId);
     @if (!$first) {
@@ -22,7 +27,7 @@
       [attr.data-trust]="account.trust"
       (click)="toggle(account.userId)"
       [trnActionAllowed]="!account.restoring"
-      [trnActionDisabledReason]="account.restoring ? 'Loading…' : null"
+      [trnActionDisabledReason]="account.restoring ? t('loading') : null"
     >
       <trn-account-pick-label
         [account]="account"

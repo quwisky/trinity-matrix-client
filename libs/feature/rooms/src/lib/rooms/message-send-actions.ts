@@ -10,6 +10,7 @@ import {
 import { type Mention } from '@trinity/util/matrix';
 import { latestGuard } from '@trinity/util/ui';
 import { Observable, throwError } from 'rxjs';
+import { injectRoomsTranslate } from '../shared/rooms-translator';
 import {
   batchFailureToast,
   sendMediaBatch,
@@ -28,6 +29,7 @@ import { ShellStatusService } from './shell-status.service';
  */
 export class MessageSendActions {
   private readonly status = inject(ShellStatusService);
+  private readonly translate = injectRoomsTranslate();
   private readonly conversations = inject(ConversationRuntime);
   private readonly timeline = this.conversations.timeline;
   private readonly compose = this.conversations.compose;
@@ -69,7 +71,7 @@ export class MessageSendActions {
           outcome.failure !== 'send-in-progress' &&
           outcome.failure !== 'empty-draft'
         ) {
-          void this.status.showError('Could not edit the message.');
+          void this.status.showError(this.translate('rooms.shell.editFailed'));
         }
       });
   }
@@ -87,7 +89,7 @@ export class MessageSendActions {
     mentions: Mention[];
   }): void {
     const failed = (): void =>
-      void this.status.showError('Could not send the caption.');
+      void this.status.showError(this.translate('rooms.shell.captionFailed'));
     (this.settlingBatch?.compose ?? this.compose)
       .sendMessage(body, mentions)
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -106,13 +108,11 @@ export class MessageSendActions {
 
   onSendSticker(sticker: ImagePackImage): void {
     if (this.timeline.roomEncrypted) {
-      this.status.showWarning(
-        'Sticker images are public homeserver media, even in encrypted rooms.',
-      );
+      this.status.showWarning(this.translate('rooms.shell.stickerPublic'));
     }
     this.runAction(
       this.timelineActions.sendSticker(sticker),
-      'Could not send the sticker.',
+      this.translate('rooms.shell.stickerFailed'),
     );
   }
 
@@ -126,7 +126,7 @@ export class MessageSendActions {
   }): void {
     this.runAction(
       this.timelineActions.votePoll(pollId, answerIds),
-      'Could not cast your vote.',
+      this.translate('rooms.shell.voteFailed'),
     );
   }
 
@@ -134,7 +134,7 @@ export class MessageSendActions {
   onPollEnd(pollId: string): void {
     this.runAction(
       this.timelineActions.endPoll(pollId),
-      'Could not end the poll.',
+      this.translate('rooms.shell.pollEndFailed'),
     );
   }
 
@@ -206,7 +206,7 @@ export class MessageSendActions {
           return;
         }
         void this.status.showError(
-          batchFailureToast(failed, abandoned, 'room'),
+          batchFailureToast(failed, abandoned, 'room', this.translate),
         );
       });
   }
@@ -216,14 +216,14 @@ export class MessageSendActions {
   onDelete(messageId: string): void {
     this.runMessageAction(
       this.messageCommands.redact(messageId),
-      'Could not delete the message.',
+      this.translate('rooms.shell.deleteFailed'),
     );
   }
 
   onReact(reaction: { id: string; key: string }): void {
     this.runMessageAction(
       this.messageCommands.toggleReaction(reaction.id, reaction.key),
-      'Could not update the reaction.',
+      this.translate('rooms.shell.reactionFailed'),
     );
   }
 
@@ -231,13 +231,13 @@ export class MessageSendActions {
   onRetry(messageId: string): void {
     this.runMessageAction(
       this.messageCommands.retry(messageId),
-      'Could not retry the message.',
+      this.translate('rooms.shell.retryFailed'),
     );
   }
 
   /** Put a failed message back into the composer, to change it and send it again. */
   onEditUnsent(messageId: string): void {
-    const failed = 'Could not move the message back to the composer.';
+    const failed = this.translate('rooms.shell.toComposerFailed');
     this.messageCommands
       .toComposer(messageId)
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -246,7 +246,7 @@ export class MessageSendActions {
           if (outcome.kind !== 'rejected') return;
           this.status.showError(
             outcome.failure === 'edit-in-progress'
-              ? 'Finish or cancel your edit first.'
+              ? this.translate('rooms.shell.finishEditFirst')
               : failed,
           );
         },
@@ -257,7 +257,7 @@ export class MessageSendActions {
   onCancel(messageId: string): void {
     this.runMessageAction(
       this.messageCommands.cancel(messageId),
-      'Could not cancel the message.',
+      this.translate('rooms.shell.cancelFailed'),
     );
   }
 

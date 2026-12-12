@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import {
   MediaService,
   PERSONAL_IMAGE_PACK_ID,
@@ -152,6 +153,7 @@ describe('StickerPickerComponent', () => {
     await TestBed.configureTestingModule({
       imports: [StickerPickerComponent],
       providers: [
+        provideI18nTesting(['common', 'rooms']),
         {
           provide: MediaService,
           useValue: {

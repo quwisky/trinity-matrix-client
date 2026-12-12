@@ -16,6 +16,7 @@ import {
   inject,
   viewChild,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { Router } from '@angular/router';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { EMPTY, concatMap, switchMap } from 'rxjs';
@@ -109,6 +110,7 @@ const PANEL_DRAWER_PX = 360;
   // Page-scoped, not root: these share the page's lifetime and its DestroyRef, which is
   // what every runWithBusy subscription is tied to. See shell-invariants.spec.ts.
   providers: [
+    provideTranslocoScope('rooms'),
     RoomShellStore,
     RoomSurfaceLifecycle,
     ShellStatusService,
@@ -129,6 +131,7 @@ const PANEL_DRAWER_PX = 360;
   templateUrl: 'rooms.page.html',
   styleUrls: ['rooms.page.scss'],
   imports: [
+    TranslocoDirective,
     EmptyStateComponent,
     TrnButton,
     RoomHeaderComponent,

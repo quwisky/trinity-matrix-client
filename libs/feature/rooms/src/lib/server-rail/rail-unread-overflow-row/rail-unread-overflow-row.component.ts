@@ -8,6 +8,7 @@ import {
 import { AvatarComponent, TrnBadge } from '@trinity/components/generic-content';
 import { DateTimeFormatService } from '@trinity/platform-native';
 import { relativeTimeLabel } from '../../shared/relative-time';
+import { roomsTranslator } from '../../shared/rooms-translator';
 import { type RailUnreadChat } from '../rail-unread-chats';
 
 /**
@@ -27,6 +28,7 @@ import { type RailUnreadChat } from '../rail-unread-chats';
 export class RailUnreadOverflowRowComponent {
   private readonly dateTime = inject(DateTimeFormatService);
   private readonly renderedAt = Date.now();
+  private readonly translate = roomsTranslator();
 
   readonly chat = input.required<RailUnreadChat>();
 
@@ -35,7 +37,7 @@ export class RailUnreadOverflowRowComponent {
     const chat = this.chat();
     const when =
       chat.countLabel === null
-        ? 'Marked unread'
+        ? this.translate()('rooms.rail.markedUnread')
         : chat.activityTs > 0
           ? relativeTimeLabel(
               chat.activityTs,

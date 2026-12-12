@@ -418,7 +418,26 @@ export default defineConfig([
     // conversion lands. `@angular-eslint/template/i18n` is not used: its fix adds Angular's own
     // `i18n` attribute, which lint-staged would apply, and its attribute check reports every
     // attribute outside an allow-list.
-    files: ['libs/feature/auth/**/*.html'],
+    files: [
+      'libs/feature/auth/**/*.html',
+      'libs/feature/rooms/src/lib/rooms/**/*.html',
+      'libs/feature/rooms/src/lib/server-rail/**/*.html',
+      'libs/feature/rooms/src/lib/channel-sidebar/**/*.html',
+      'libs/feature/rooms/src/lib/room-header/**/*.html',
+      'libs/feature/rooms/src/lib/side-panel/**/*.html',
+      'libs/feature/rooms/src/lib/quick-switcher/**/*.html',
+      'libs/feature/rooms/src/lib/inbox/**/*.html',
+      'libs/feature/rooms/src/lib/room-directory/**/*.html',
+      'libs/feature/rooms/src/lib/account-picker/**/*.html',
+      'libs/feature/rooms/src/lib/connectivity-banner/**/*.html',
+      'libs/feature/rooms/src/lib/encryption-banner/**/*.html',
+      'libs/feature/rooms/src/lib/join-requests-banner/**/*.html',
+      'libs/feature/rooms/src/lib/sign-in-again-banner/**/*.html',
+      'libs/feature/rooms/src/lib/tombstone-banner/**/*.html',
+      'libs/feature/rooms/src/lib/shared/account-pick-label/**/*.html',
+    ],
+    // A spec's inline host template is a fixture, not shipped copy.
+    ignores: ['**/*.spec.ts/*.html'],
     rules: {
       'no-restricted-syntax': [
         'error',

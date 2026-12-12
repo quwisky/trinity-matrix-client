@@ -1,3 +1,5 @@
+import { TestBed } from '@angular/core/testing';
+import { TranslocoService } from '@jsverse/transloco';
 import { describe, expect, it } from 'vitest';
 import { type UnreadRoom } from '@trinity/data-access/room-library';
 import {
@@ -30,6 +32,8 @@ const build = (over: Partial<RailUnreadChatsInput>) =>
       ['@me:hs', me],
       ['@ben:hs', ben],
     ]),
+    translate: (key, params) =>
+      TestBed.inject(TranslocoService).translate(key, params),
     ...over,
   });
 const keys = (r: ReturnType<typeof build>) => r.entries.map((e) => e.key);

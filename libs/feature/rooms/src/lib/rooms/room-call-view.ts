@@ -13,6 +13,7 @@ import {
 import { TrnAlertService } from '@trinity/components/overlay';
 import { CallService } from '@trinity/data-access/calls';
 import { filter, of, switchMap, type Observable } from 'rxjs';
+import { injectRoomsTranslate } from '../shared/rooms-translator';
 import { RootThemeObserver } from '../message-presentation/root-theme';
 import { RoomShellNavigationService } from './room-shell-navigation.service';
 import { RoomShellStore } from './room-shell-store';
@@ -22,6 +23,7 @@ import { type RenderedRoomSurface } from './room-surface-lifecycle';
 /** The open room's call as the rooms page shows it: stage, docked card and starting one. */
 export class RoomCallView {
   private readonly store = inject(RoomShellStore);
+  private readonly translate = injectRoomsTranslate();
   private readonly vm = inject(RoomShellViewModel);
   private readonly nav = inject(RoomShellNavigationService);
   private readonly alert = inject(TrnAlertService);
@@ -131,12 +133,14 @@ export class RoomCallView {
     if (!running) return start();
     const callRoom =
       this.nav.knownRooms().find((known) => known.id === running.roomId)
-        ?.name ?? 'another room';
+        ?.name ?? this.translate('rooms.shell.anotherRoom');
     this.alert
       .confirm$({
-        header: `Leave the call in ${callRoom}?`,
-        confirmText: 'Leave',
-        cancelText: 'Cancel',
+        header: this.translate('rooms.shell.leaveCall', {
+          room: callRoom,
+        }),
+        confirmText: this.translate('rooms.shell.leave'),
+        cancelText: this.translate('rooms.shell.cancel'),
         variant: 'danger',
       })
       .pipe(filter(Boolean), takeUntilDestroyed(this.destroyRef))

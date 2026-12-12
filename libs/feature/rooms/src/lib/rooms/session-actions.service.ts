@@ -7,6 +7,7 @@ import {
 } from '@trinity/application/workspace';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { ACCOUNT_REMOVAL_LAUNCHER } from '@trinity/platform-native';
+import { injectRoomsTranslate } from '../shared/rooms-translator';
 import { ShellStatusService } from './shell-status.service';
 
 /**
@@ -19,6 +20,7 @@ import { ShellStatusService } from './shell-status.service';
 @Injectable()
 export class SessionActionsService {
   private readonly workspace = inject(WorkspaceNavigationService);
+  private readonly translate = injectRoomsTranslate();
   private readonly matrix = inject(MatrixClientService);
   private readonly router = inject(Router);
   private readonly applicationSurfaces = inject(
@@ -49,7 +51,9 @@ export class SessionActionsService {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((outcome) => {
         if (outcome.kind !== 'ready') {
-          void this.status.showError('Unable to switch accounts right now.');
+          void this.status.showError(
+            this.translate('rooms.shell.switchAccountFailed'),
+          );
         }
       });
   }
@@ -80,7 +84,9 @@ export class SessionActionsService {
             this.goToSettings('security');
             break;
           case 'failed':
-            this.status.showError('Unable to remove this account right now.');
+            this.status.showError(
+              this.translate('rooms.shell.removeAccountFailed'),
+            );
             break;
           case 'kept':
           case 'removed':

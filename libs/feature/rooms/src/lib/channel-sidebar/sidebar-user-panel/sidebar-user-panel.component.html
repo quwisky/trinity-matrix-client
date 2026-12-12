@@ -1,259 +1,261 @@
-<footer class="userbar">
-  <ng-template #triggerBody>
-    <trn-avatar
-      [mxc]="user().avatarMxc"
-      [initial]="userInitial()"
-      [name]="user().displayName"
-      size="md"
-      [presence]="presence()"
-    />
-    <span class="userbar__id">
-      <span class="userbar__name">{{ user().displayName }}</span>
-      <span class="userbar__handle">{{ user().userId }}</span>
-    </span>
-  </ng-template>
-  @if (menuInSheet()) {
-    <button
-      trnBtn
-      presentation="ghost"
-      class="userbar__trigger"
-      aria-haspopup="dialog"
-      [attr.aria-expanded]="menuSheetOpen()"
-      (click)="openMenuSheet()"
-      [attr.aria-label]="accountSummaryLabel()"
-      data-testid="user-menu-trigger"
-    >
-      <ng-container [ngTemplateOutlet]="triggerBody" />
-    </button>
-  } @else {
-    <button
-      trnBtn
-      presentation="ghost"
-      class="userbar__trigger"
-      [trnDropdownMenuTrigger]="accountMenu"
-      side="top"
-      align="start"
-      [attr.aria-label]="accountSummaryLabel()"
-      data-testid="user-menu-trigger"
-    >
-      <ng-container [ngTemplateOutlet]="triggerBody" />
-    </button>
-  }
-  <!-- Information only: the account menu opens from the name beside it, whose
+<ng-container *transloco="let t; prefix: 'rooms.accounts'">
+  <footer class="userbar">
+    <ng-template #triggerBody>
+      <trn-avatar
+        [mxc]="user().avatarMxc"
+        [initial]="userInitial()"
+        [name]="user().displayName"
+        size="md"
+        [presence]="presence()"
+      />
+      <span class="userbar__id">
+        <span class="userbar__name">{{ user().displayName }}</span>
+        <span class="userbar__handle">{{ user().userId }}</span>
+      </span>
+    </ng-template>
+    @if (menuInSheet()) {
+      <button
+        trnBtn
+        presentation="ghost"
+        class="userbar__trigger"
+        aria-haspopup="dialog"
+        [attr.aria-expanded]="menuSheetOpen()"
+        (click)="openMenuSheet()"
+        [attr.aria-label]="accountSummaryLabel()"
+        data-testid="user-menu-trigger"
+      >
+        <ng-container [ngTemplateOutlet]="triggerBody" />
+      </button>
+    } @else {
+      <button
+        trnBtn
+        presentation="ghost"
+        class="userbar__trigger"
+        [trnDropdownMenuTrigger]="accountMenu"
+        side="top"
+        align="start"
+        [attr.aria-label]="accountSummaryLabel()"
+        data-testid="user-menu-trigger"
+      >
+        <ng-container [ngTemplateOutlet]="triggerBody" />
+      </button>
+    }
+    <!-- Information only: the account menu opens from the name beside it, whose
        accessible name already says how many other accounts there are. -->
-  @if (otherAccountCount() > 0) {
-    <span
-      trnBadge
-      variant="neutral"
-      size="sm"
-      class="userbar__accounts"
-      aria-hidden="true"
-      data-testid="account-stack-count"
-      >+{{ otherAccountCount() }}</span
-    >
-  }
-  @if (!(titleBar.active() && hasSystemStatusProblems())) {
+    @if (otherAccountCount() > 0) {
+      <span
+        trnBadge
+        variant="neutral"
+        size="sm"
+        class="userbar__accounts"
+        aria-hidden="true"
+        data-testid="account-stack-count"
+        >+{{ otherAccountCount() }}</span
+      >
+    }
+    @if (!(titleBar.active() && hasSystemStatusProblems())) {
+      <button
+        trnBtn
+        presentation="ghost"
+        shape="icon"
+        size="sm"
+        class="userbar__system-status"
+        [class.userbar__system-status--problem]="hasSystemStatusProblems()"
+        (click)="openSystemStatus.emit()"
+        [attr.aria-label]="t('systemStatus')"
+        [trnTooltip]="t('systemStatus')"
+        data-testid="open-system-status"
+      >
+        <trn-icon
+          name="shield-alert"
+          [variant]="hasSystemStatusProblems() ? 'danger' : 'muted'"
+          motion="pop"
+        />
+      </button>
+    }
     <button
       trnBtn
       presentation="ghost"
       shape="icon"
       size="sm"
-      class="userbar__system-status"
-      [class.userbar__system-status--problem]="hasSystemStatusProblems()"
-      (click)="openSystemStatus.emit()"
-      aria-label="System status"
-      trnTooltip="System status"
-      data-testid="open-system-status"
+      class="userbar__settings"
+      (click)="openSettings.emit()"
+      [attr.aria-label]="t('settings')"
+      [trnTooltip]="t('settings')"
+      data-testid="open-settings"
     >
-      <trn-icon
-        name="shield-alert"
-        [variant]="hasSystemStatusProblems() ? 'danger' : 'muted'"
-        motion="pop"
-      />
+      <trn-icon name="settings" motion="rotate" />
     </button>
-  }
-  <button
-    trnBtn
-    presentation="ghost"
-    shape="icon"
-    size="sm"
-    class="userbar__settings"
-    (click)="openSettings.emit()"
-    aria-label="Settings"
-    trnTooltip="Settings"
-    data-testid="open-settings"
-  >
-    <trn-icon name="settings" motion="rotate" />
-  </button>
-</footer>
+  </footer>
 
-<ng-template #accountMenu>
-  <div class="account-menu" trnDropdownMenu>
-    @if (appLockOn()) {
-      <button
-        class="menu-action"
-        trnDropdownMenuItem
-        (triggered)="lockNow()"
-        data-testid="lock-trinity"
-      >
-        <trn-icon name="lock" />
-        Lock {{ appName }}
-      </button>
+  <ng-template #accountMenu>
+    <div class="account-menu" trnDropdownMenu>
+      @if (appLockOn()) {
+        <button
+          class="menu-action"
+          trnDropdownMenuItem
+          (triggered)="lockNow()"
+          data-testid="lock-trinity"
+        >
+          <trn-icon name="lock" />
+          {{ t('lock', { appName }) }}
+        </button>
+        <div trnDropdownMenuSeparator></div>
+      }
+      <div trnDropdownMenuLabel>{{ t('switch') }}</div>
       <div trnDropdownMenuSeparator></div>
-    }
-    <div trnDropdownMenuLabel>Switch account</div>
-    <div trnDropdownMenuSeparator></div>
-    @for (account of accounts(); track account.userId) {
-      <button
-        class="account-row"
-        trnDropdownMenuItem
-        (triggered)="switchAccount.emit(account.userId)"
-        [trnActionAllowed]="!account.restoring"
-        [trnActionDisabledReason]="account.restoring ? restoringReason : null"
-        data-testid="account-row"
-        [attr.data-trust]="account.trust"
-        [attr.aria-current]="account.userId === activeUserId()"
-      >
-        <trn-avatar
-          [mxc]="account.avatarMxc"
-          [accountId]="account.userId"
-          [initial]="initialFor(account)"
-          [name]="account.displayName"
-          size="md"
-        />
-        <div class="account-row__id">
-          <span class="account-row__name">{{ account.displayName }}</span>
-          <span class="account-row__handle">{{ account.userId }}</span>
-          @if (account.restoring) {
-            <span
-              class="account-row__restoring"
-              data-testid="account-row-restoring"
-              aria-hidden="true"
-              >{{ restoringReason }}</span
-            >
-          }
-          @if (account.trust === 'unverified') {
+      @for (account of accounts(); track account.userId) {
+        <button
+          class="account-row"
+          trnDropdownMenuItem
+          (triggered)="switchAccount.emit(account.userId)"
+          [trnActionAllowed]="!account.restoring"
+          [trnActionDisabledReason]="account.restoring ? t('loading') : null"
+          data-testid="account-row"
+          [attr.data-trust]="account.trust"
+          [attr.aria-current]="account.userId === activeUserId()"
+        >
+          <trn-avatar
+            [mxc]="account.avatarMxc"
+            [accountId]="account.userId"
+            [initial]="initialFor(account)"
+            [name]="account.displayName"
+            size="md"
+          />
+          <div class="account-row__id">
+            <span class="account-row__name">{{ account.displayName }}</span>
+            <span class="account-row__handle">{{ account.userId }}</span>
+            @if (account.restoring) {
+              <span
+                class="account-row__restoring"
+                data-testid="account-row-restoring"
+                aria-hidden="true"
+                >{{ t('loading') }}</span
+              >
+            }
+            @if (account.trust === 'unverified') {
+              <span
+                trnBadge
+                class="account-row__trust"
+                variant="warning"
+                size="xs"
+                data-testid="account-row-unverified"
+                >{{ t('unverified') }}</span
+              >
+            }
+          </div>
+          @if (account.unread > 0) {
             <span
               trnBadge
-              class="account-row__trust"
-              variant="warning"
+              class="account-row__badge"
+              variant="neutral"
               size="xs"
-              data-testid="account-row-unverified"
-              >Unverified</span
+              [attr.aria-label]="t('unread', { count: account.unread })"
+              >{{ badgeLabel(account.unread) }}</span
             >
           }
-        </div>
-        @if (account.unread > 0) {
-          <span
-            trnBadge
-            class="account-row__badge"
-            variant="neutral"
-            size="xs"
-            [attr.aria-label]="account.unread + ' unread'"
-            >{{ badgeLabel(account.unread) }}</span
-          >
-        }
-        <span class="account-row__check" aria-hidden="true">
-          @if (account.userId === activeUserId()) {
-            <trn-icon name="check" />
-          }
-        </span>
-      </button>
-    }
-    @for (userId of reauthAccounts(); track userId) {
-      <button
-        class="account-row"
-        trnDropdownMenuItem
-        (triggered)="reauthAccount.emit(userId)"
-        data-testid="reauth-row"
-      >
-        <trn-avatar
-          [initial]="initialForUserId(userId)"
-          [name]="userId"
-          size="md"
-        />
-        <div class="account-row__id">
-          <span class="account-row__name">Signed out</span>
-          <span class="account-row__handle">{{ userId }}</span>
-        </div>
-        <span class="account-row__reauth">Sign in</span>
-      </button>
-    }
-    @if (canPickAccounts()) {
+          <span class="account-row__check" aria-hidden="true">
+            @if (account.userId === activeUserId()) {
+              <trn-icon name="check" />
+            }
+          </span>
+        </button>
+      }
+      @for (userId of reauthAccounts(); track userId) {
+        <button
+          class="account-row"
+          trnDropdownMenuItem
+          (triggered)="reauthAccount.emit(userId)"
+          data-testid="reauth-row"
+        >
+          <trn-avatar
+            [initial]="initialForUserId(userId)"
+            [name]="userId"
+            size="md"
+          />
+          <div class="account-row__id">
+            <span class="account-row__name">{{ t('signedOut') }}</span>
+            <span class="account-row__handle">{{ userId }}</span>
+          </div>
+          <span class="account-row__reauth">{{ t('signIn') }}</span>
+        </button>
+      }
+      @if (canPickAccounts()) {
+        <div trnDropdownMenuSeparator></div>
+        <button
+          class="menu-action"
+          trnDropdownMenuItem
+          [trnDropdownMenuSubTrigger]="showAccountsMenu"
+          data-testid="show-accounts"
+        >
+          <trn-icon name="users" />
+          {{ t('inView') }}
+          <trn-dropdown-menu-item-sub-indicator />
+        </button>
+      }
       <div trnDropdownMenuSeparator></div>
       <button
         class="menu-action"
         trnDropdownMenuItem
-        [trnDropdownMenuSubTrigger]="showAccountsMenu"
-        data-testid="show-accounts"
+        (triggered)="addAccount.emit()"
+        [trnActionAllowed]="!accountsRestoring()"
+        [trnActionDisabledReason]="accountsRestoring() ? t('loading') : null"
+        [trnTooltip]="accountsRestoring() ? t('loading') : null"
+        data-testid="add-account"
       >
-        <trn-icon name="users" />
-        Accounts in view
-        <trn-dropdown-menu-item-sub-indicator />
+        <trn-icon name="user-plus" />
+        {{ t('add') }}
       </button>
-    }
-    <div trnDropdownMenuSeparator></div>
-    <button
-      class="menu-action"
-      trnDropdownMenuItem
-      (triggered)="addAccount.emit()"
-      [trnActionAllowed]="!accountsRestoring()"
-      [trnActionDisabledReason]="accountsRestoring() ? restoringReason : null"
-      [trnTooltip]="accountsRestoring() ? restoringReason : null"
-      data-testid="add-account"
-    >
-      <trn-icon name="user-plus" />
-      Add account
-    </button>
-    <div trnDropdownMenuSeparator></div>
-    <button
-      class="menu-action menu-action--danger"
-      trnDropdownMenuItem
-      variant="danger"
-      (triggered)="logout.emit(activeUserId() ?? '')"
-      [trnActionAllowed]="!accountsRestoring()"
-      [trnActionDisabledReason]="accountsRestoring() ? restoringReason : null"
-      [trnTooltip]="accountsRestoring() ? restoringReason : null"
-      data-testid="logout"
-    >
-      <trn-icon name="log-out" />
-      Remove account from this device…
-    </button>
-  </div>
+      <div trnDropdownMenuSeparator></div>
+      <button
+        class="menu-action menu-action--danger"
+        trnDropdownMenuItem
+        variant="danger"
+        (triggered)="logout.emit(activeUserId() ?? '')"
+        [trnActionAllowed]="!accountsRestoring()"
+        [trnActionDisabledReason]="accountsRestoring() ? t('loading') : null"
+        [trnTooltip]="accountsRestoring() ? t('loading') : null"
+        data-testid="logout"
+      >
+        <trn-icon name="log-out" />
+        {{ t('remove') }}
+      </button>
+    </div>
 
-  <!-- Which accounts the room list, rail and space pills draw from. Checkboxes keep the menu open (the
+    <!-- Which accounts the room list, rail and space pills draw from. Checkboxes keep the menu open (the
        Hlm wrapper defaults keepOpen to true), so several accounts can be ticked in one visit. The
        active account is disabled rather than pre-checked: CDK early-returns on a disabled item, so it
        can neither be unticked nor drift out of sync with the state that refuses to drop it. -->
-  <ng-template #showAccountsMenu>
-    <div class="account-pick-menu" trnDropdownMenuSub>
-      <div trnDropdownMenuLabel>Accounts in view</div>
-      <div trnDropdownMenuSeparator></div>
-      @for (account of accounts(); track account.userId) {
-        @let isActive = account.userId === activeUserId();
-        <button
-          class="account-pick"
-          trnDropdownMenuCheckbox
-          [checked]="shownAccountIds().has(account.userId)"
-          [disabled]="isActive"
-          [lockedSelection]="isActive"
-          (triggered)="toggleAccountShown.emit(account.userId)"
-          [trnActionAllowed]="!account.restoring"
-          [trnActionDisabledReason]="account.restoring ? restoringReason : null"
-          [attr.data-testid]="'show-account-' + account.userId"
-          [attr.data-trust]="account.trust"
-        >
-          <span class="account-pick__indicator" aria-hidden="true">
-            <trn-dropdown-menu-checkbox-indicator />
-          </span>
-          <trn-account-pick-label
-            [account]="account"
-            [locked]="isActive"
-            [unverified]="account.trust === 'unverified'"
-            [restoring]="!!account.restoring"
-          />
-        </button>
-      }
-    </div>
+    <ng-template #showAccountsMenu>
+      <div class="account-pick-menu" trnDropdownMenuSub>
+        <div trnDropdownMenuLabel>{{ t('inView') }}</div>
+        <div trnDropdownMenuSeparator></div>
+        @for (account of accounts(); track account.userId) {
+          @let isActive = account.userId === activeUserId();
+          <button
+            class="account-pick"
+            trnDropdownMenuCheckbox
+            [checked]="shownAccountIds().has(account.userId)"
+            [disabled]="isActive"
+            [lockedSelection]="isActive"
+            (triggered)="toggleAccountShown.emit(account.userId)"
+            [trnActionAllowed]="!account.restoring"
+            [trnActionDisabledReason]="account.restoring ? t('loading') : null"
+            [attr.data-testid]="'show-account-' + account.userId"
+            [attr.data-trust]="account.trust"
+          >
+            <span class="account-pick__indicator" aria-hidden="true">
+              <trn-dropdown-menu-checkbox-indicator />
+            </span>
+            <trn-account-pick-label
+              [account]="account"
+              [locked]="isActive"
+              [unverified]="account.trust === 'unverified'"
+              [restoring]="!!account.restoring"
+            />
+          </button>
+        }
+      </div>
+    </ng-template>
   </ng-template>
-</ng-template>
+</ng-container>

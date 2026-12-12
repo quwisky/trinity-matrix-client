@@ -1,10 +1,10 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  computed,
   input,
   output,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnActionAvailability, TrnButton } from '@trinity/components/controls';
 import { TrnIconComponent } from '@trinity/components/foundations';
 import { TrnTooltip } from '@trinity/components/generic-content';
@@ -21,7 +21,9 @@ import type { RoomHeaderAction } from '../room-header.component';
 @Component({
   selector: 'trn-room-call-button',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('rooms')],
   imports: [
+    TranslocoDirective,
     TrnButton,
     TrnActionAvailability,
     TrnDropdownMenu,
@@ -43,13 +45,4 @@ export class RoomCallButtonComponent {
   readonly legacyCallAvailable = input(false);
 
   readonly action = output<Extract<RoomHeaderAction, { type: 'call' }>>();
-
-  protected readonly callUnavailableReason =
-    "Your server isn't set up for calls";
-
-  protected readonly callLabel = computed(() =>
-    this.callParticipants() > 0
-      ? `Join call · ${this.callParticipants()}`
-      : 'Start call',
-  );
 }

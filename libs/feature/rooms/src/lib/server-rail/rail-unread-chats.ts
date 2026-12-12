@@ -5,6 +5,7 @@ import {
   type UnreadRoom,
 } from '@trinity/data-access/room-library';
 import { initialOf } from '@trinity/util/matrix';
+import type { RoomsTranslate } from '../shared/rooms-translator';
 import { type ExactRoomSelection } from '../shared/exact-selection';
 import { unreadBadgeLabel } from '../shared/unread-badge';
 
@@ -53,6 +54,7 @@ export interface RailUnreadChatsInput {
   /** Several accounts are selected, so every entry names its account. */
   readonly mixed: boolean;
   readonly badges: ReadonlyMap<string, AccountBadge>;
+  readonly translate: RoomsTranslate;
 }
 
 /**
@@ -102,8 +104,7 @@ function entryFor(
   const accountBadge = badged
     ? (input.badges.get(room.accountId) ?? fallbackBadge(room.accountId))
     : null;
-  const state =
-    room.unreadCount > 0 ? `${room.unreadCount} unread` : 'marked unread';
+  const unread = room.unreadCount > 0;
   return {
     key: `${room.accountId}\u0000${room.roomId}`,
     selection: { accountId: room.accountId, roomId: room.roomId },
@@ -114,11 +115,21 @@ function entryFor(
     countLabel:
       room.unreadCount > 0 ? unreadBadgeLabel(room.unreadCount) : null,
     accountBadge,
-    label: [
-      room.name,
-      state,
-      ...(accountBadge ? [accountBadge.name] : []),
-    ].join(' · '),
+    label: accountBadge
+      ? input.translate(
+          unread
+            ? 'rooms.rail.chatUnreadAccount'
+            : 'rooms.rail.chatMarkedAccount',
+          {
+            name: room.name,
+            count: room.unreadCount,
+            account: accountBadge.name,
+          },
+        )
+      : input.translate(
+          unread ? 'rooms.rail.chatUnread' : 'rooms.rail.chatMarked',
+          { name: room.name, count: room.unreadCount },
+        ),
     activityTs: room.activityTs,
   };
 }
@@ -130,9 +141,4 @@ function fallbackBadge(accountId: string): AccountBadge {
     initial: initialOf(accountId),
     avatarMxc: null,
   };
-}
-
-/** "+N"'s accessible name and the title of the list it opens. */
-export function moreUnreadChatsLabel(count: number): string {
-  return `${count} more unread ${count === 1 ? 'chat' : 'chats'}`;
 }

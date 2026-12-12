@@ -1,7 +1,10 @@
 import { effect, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MockProvider } from 'ng-mocks';
-import { provideLocaleStub } from '@trinity/runtime/i18n-testing';
+import {
+  provideI18nTesting,
+  provideLocaleStub,
+} from '@trinity/runtime/i18n-testing';
 import { describe, expect, it, vi } from 'vitest';
 import {
   MatrixClientService,
@@ -124,6 +127,7 @@ function build(
   TestBed.configureTestingModule({
     providers: [
       provideLocaleStub(),
+      provideI18nTesting(['common', 'rooms']),
       RoomShellStore,
       RoomShellViewModel,
       MockProvider(RoomLibraryService),

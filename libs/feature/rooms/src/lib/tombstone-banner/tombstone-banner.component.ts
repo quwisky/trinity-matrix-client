@@ -4,6 +4,7 @@ import {
   inject,
   output,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnButton } from '@trinity/components/controls';
 import { ConversationRuntime } from '@trinity/data-access/timeline';
 import { BannerComponent } from '@trinity/components/generic-content';
@@ -18,7 +19,8 @@ import { TrnIconComponent } from '@trinity/components/foundations';
 @Component({
   selector: 'trn-tombstone-banner',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TrnIconComponent, TrnButton, BannerComponent],
+  providers: [provideTranslocoScope('rooms')],
+  imports: [TranslocoDirective, TrnIconComponent, TrnButton, BannerComponent],
   templateUrl: './tombstone-banner.component.html',
 })
 export class TombstoneBannerComponent {

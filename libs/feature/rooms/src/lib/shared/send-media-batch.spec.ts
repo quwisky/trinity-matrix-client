@@ -1,3 +1,5 @@
+import { TestBed } from '@angular/core/testing';
+import { TranslocoService } from '@jsverse/transloco';
 import { Observable, firstValueFrom, of, throwError, timer } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { describe, expect, it, vi } from 'vitest';
@@ -9,6 +11,7 @@ import {
   type BatchItem,
   type BatchProgress,
 } from './send-media-batch';
+import type { RoomsTranslate } from './rooms-translator';
 
 const item = (name: string): BatchItem => ({
   id: `id-${name}`,
@@ -223,27 +226,30 @@ describe('sendViaCapability', () => {
   });
 });
 
+const translate: RoomsTranslate = (key, params) =>
+  TestBed.inject(TranslocoService).translate(key, params);
+
 describe('batchFailureToast', () => {
   it('says the files are still in the composer when they only failed', () => {
-    expect(batchFailureToast(1, 0, 'room')).toBe(
+    expect(batchFailureToast(1, 0, 'room', translate)).toBe(
       'One attachment could not be sent. It is still in the composer.',
     );
-    expect(batchFailureToast(3, 0, 'room')).toBe(
+    expect(batchFailureToast(3, 0, 'room', translate)).toBe(
       '3 attachments could not be sent. They are still in the composer.',
     );
   });
 
   it('names the place left when files were abandoned', () => {
-    expect(batchFailureToast(1, 1, 'thread')).toBe(
+    expect(batchFailureToast(1, 1, 'thread', translate)).toBe(
       '1 attachment was not sent — you left the thread before they went out.',
     );
-    expect(batchFailureToast(2, 2, 'room')).toBe(
+    expect(batchFailureToast(2, 2, 'room', translate)).toBe(
       '2 attachments were not sent — you left the room before they went out.',
     );
   });
 
   it('separates abandoned from failed uploads in one batch', () => {
-    expect(batchFailureToast(3, 2, 'room')).toBe(
+    expect(batchFailureToast(3, 2, 'room', translate)).toBe(
       '2 attachments not sent — you left the room before they went out — and 1 could not be uploaded.',
     );
   });

@@ -7,6 +7,7 @@ import {
   input,
   output,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import {
   TrnActionAvailability,
   TrnIconButton,
@@ -40,6 +41,7 @@ import type { RoomSummary } from '@trinity/data-access/room-library';
 import { HapticsService } from '@trinity/platform-native';
 import { unencryptedShield } from '@trinity/data-access/timeline';
 import { formatTypingNotice } from '@trinity/util/matrix';
+import { injectRoomsTranslate } from '../../../shared/rooms-translator';
 import { UnencryptedMarkComponent } from '../../../shared/unencrypted-mark/unencrypted-mark.component';
 import { unreadBadgeLabel } from '../../../shared/unread-badge';
 import { guardOpeningTouch } from '../../../shared/opening-touch-guard';
@@ -76,9 +78,11 @@ const LONG_PRESS_SLOP_PX = 10;
 @Component({
   selector: 'trn-sidebar-room-row',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('rooms')],
   templateUrl: 'sidebar-room-row.component.html',
   styleUrl: 'sidebar-room-row.component.scss',
   imports: [
+    TranslocoDirective,
     TrnIconButton,
     TrnActionAvailability,
     TrnTooltip,
@@ -103,6 +107,7 @@ export class SidebarRoomRowComponent {
   private readonly reporting = inject(ContentReportingService);
   private readonly surfaces = inject(TrnSurfaceService);
   private readonly haptics = inject(HapticsService);
+  private readonly translate = injectRoomsTranslate();
   private pressTimer: ReturnType<typeof setTimeout> | null = null;
   private pressOrigin: { x: number; y: number } | null = null;
   private pressPointerId: number | null = null;
@@ -178,7 +183,7 @@ export class SidebarRoomRowComponent {
         {
           header:
             this.mode() === 'mixed'
-              ? 'Notification settings differ between accounts'
+              ? this.translate('rooms.sidebar.row.mixed')
               : undefined,
           buttons: roomSheetButtons({
             room: this.room(),
@@ -189,9 +194,14 @@ export class SidebarRoomRowComponent {
             canCurate: this.canCurate(),
             curateReason: this.curateReason(),
             emit: (action) => this.action.emit(action),
+            translate: this.translate,
           }),
         },
-        { ariaLabel: `Options for ${this.room().name}` },
+        {
+          ariaLabel: this.translate('rooms.sidebar.row.optionsFor', {
+            name: this.room().name,
+          }),
+        },
       );
     }, LONG_PRESS_MS);
   }
