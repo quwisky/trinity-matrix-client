@@ -11,6 +11,24 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const I18N_DIR = join(ROOT, 'apps/trinity/src/assets/i18n');
 const GENERATED = new Set(['en', 'en-XA']);
 
+// Dotted names in TypeScript that begin like a translation scope and are not keys: config
+// paths, projection ids and component file names.
+const NOT_KEYS = new Set([
+  'crypto.devices',
+  'crypto.users',
+  'crypto.verification-requests',
+  'rooms.list',
+  'rooms.page.html',
+  'rooms.page.scss',
+  'rooms.space-children',
+  'rooms.spaces',
+  'timeline.avatarPresence',
+  'timeline.messageWidth',
+  'timeline.showMembership',
+  'timeline.showProfile',
+  'timeline.showRoomChanges',
+]);
+
 const isPlainObject = (value) =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -134,6 +152,7 @@ export function checkAll(dir = I18N_DIR) {
 export function checkSourceKeys(
   dir = I18N_DIR,
   roots = [join(ROOT, 'libs'), join(ROOT, 'apps/trinity/src')],
+  notKeys = NOT_KEYS,
 ) {
   const known = new Map();
   for (const scope of readdirSync(dir)) {
@@ -156,8 +175,10 @@ export function checkSourceKeys(
       if (!file.endsWith('.ts') || file.endsWith('.spec.ts')) continue;
       const source = readFileSync(join(root, file), 'utf8');
       for (const [, key] of source.matchAll(literal)) {
-        if (!known.get(key.split('.')[0]).has(key)) {
-          problems.push(`${file}: ${key} is not in en`);
+        if (!known.get(key.split('.')[0]).has(key) && !notKeys.has(key)) {
+          problems.push(
+            `${file}: ${key} is not in en (if it is not a translation key, add it to NOT_KEYS in scripts/i18n-contract.mjs)`,
+          );
         }
       }
     }

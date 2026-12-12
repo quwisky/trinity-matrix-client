@@ -6,7 +6,7 @@ import {
 import { TestBed } from '@angular/core/testing';
 import { TRANSLOCO_CONFIG, TranslocoService } from '@jsverse/transloco';
 
-import { provideTrinityI18n } from './i18n.providers';
+import { provideTrinityI18n, resolveI18nScopes } from './i18n.providers';
 import { SUPPORTED_LANGUAGES } from './supported-languages';
 
 const languages = [
@@ -155,5 +155,58 @@ describe('provideTrinityI18n', () => {
 
       expect(() => transloco.translate(onlyInGerman, { count: 2 })).toThrow();
     });
+  });
+});
+
+describe('resolveI18nScopes', () => {
+  function resolve(): { http: HttpTestingController; resolved: () => boolean } {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideTrinityI18n({ languages }),
+      ],
+    });
+    let resolved = false;
+    TestBed.runInInjectionContext(
+      resolveI18nScopes('rooms', 'timeline'),
+    ).subscribe(() => (resolved = true));
+    return {
+      http: TestBed.inject(HttpTestingController),
+      resolved: () => resolved,
+    };
+  }
+
+  // Transloco asks for an English scope twice, as the language and as its own fallback.
+  function answer(http: HttpTestingController, scope: string): void {
+    http
+      .match(`assets/i18n/${scope}/en.json`)
+      .forEach((request) => request.flush({}));
+  }
+
+  it('resolves once every scope has loaded', () => {
+    const { http, resolved } = resolve();
+
+    answer(http, 'rooms');
+    expect(resolved()).toBe(false);
+    answer(http, 'timeline');
+
+    expect(resolved()).toBe(true);
+  });
+
+  it('resolves when a scope cannot load, so the page still opens', () => {
+    const { http, resolved } = resolve();
+
+    answer(http, 'rooms');
+    // Transloco retries a failed file before it gives up, and logs the failure.
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    for (let attempt = 0; attempt < 10 && !resolved(); attempt++) {
+      http.match('assets/i18n/timeline/en.json').forEach((request) => {
+        // Failing one of the pair cancels the other.
+        if (!request.cancelled) request.error(new ProgressEvent('error'));
+      });
+    }
+
+    expect(resolved()).toBe(true);
   });
 });

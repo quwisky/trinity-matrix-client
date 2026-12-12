@@ -12,7 +12,7 @@ Trinity shows text through [Transloco](https://jsverse.gitbook.io/transloco). En
 
 ## Where the files live {#files}
 
-Each scope has a folder under `apps/trinity/src/assets/i18n/<scope>/` with one `<language>.json` per language. `common` holds text used across the app. Every other folder is a feature scope, such as `settings` or `auth`, loaded when that feature first renders. Add a new scope to `I18N_SCOPES` in `@trinity/runtime/i18n` as well.
+Each scope has a folder under `apps/trinity/src/assets/i18n/<scope>/` with one `<language>.json` per language. `common` holds text used across the app. Every other folder is a feature scope, such as `settings` or `auth`, loaded when that feature first renders. A scope name is one word or camelCase, such as `roomSettings`, because it is also the first part of each key. Add a new scope to `I18N_SCOPES` in `@trinity/runtime/i18n` as well.
 
 The service worker prefetches every `en.json`, so English works offline. Other languages are fetched the first time they are used.
 
@@ -21,13 +21,14 @@ Write English in `en.json` only. Translations into other languages come from the
 ## Convert a feature {#convert}
 
 1. Provide the scope on each page that owns it, with `provideTranslocoScope('<scope>')` in the component's `providers`. Child components inherit it.
-2. Put one `*transloco="let t; prefix: '<scope>.<area>'"` on the template's root element and replace every literal with `t('key')`. Move the English text into `en.json` unchanged. `*transloco` withholds the template until its scope has loaded. Autofocus and `viewChild` queries therefore resolve later, and the element stays absent if the file cannot load.
+2. Put one `*transloco="let t; prefix: '<scope>.<area>'"` on the template's root element and replace every literal with `t('key')`. Move the English text into `en.json` unchanged. `*transloco` withholds the template until its scope has loaded. Autofocus and `viewChild` queries therefore resolve later, and the element stays absent if the file cannot load. Where a list measures its rows, load the scopes before the page renders with `resolveI18nScopes(...)` on the route, as the rooms route does.
 3. Translate attributes the same way: `[attr.aria-label]="t('close')"`, `[title]`, `[placeholder]` and `[alt]`.
 4. Write a sentence that contains a value as one message with named parameters: `t('accountDeleted', { accountId })`. Never build a sentence from translated pieces in code or in the template. Use ICU `plural` for counts.
 5. Keep keys, not English, in TypeScript copy tables (`labelKey`, `messageKey`, a `{ key, params }` message). The component translates when it renders, so the text follows a language change. `libs/feature/auth/src/lib/auth-message.ts` shows one way to do that for error messages.
 6. Data-access and util libraries return keys or typed outcomes, such as `{ kind: 'replace-refused' }`, never English. The feature maps each outcome to its message. Text the homeserver sends, such as its error message or a policy name, is shown as it is.
 7. Add `provideI18nTesting(['common', '<scope>'])` to the component's specs. It loads the real English files and fails on a missing key, so assertions on English text stay as they are.
 8. Run the app in the pseudo-language (see [below](#pseudo-language)). Any text that is not in brackets was not converted.
+9. Add the converted folder to the translation block in `eslint.config.mjs`. From then on lint fails on plain text in its templates and on a literal `aria-label`, `aria-description`, `title`, `placeholder` or `alt`. It does not see a string inside a binding, such as `[title]="'Close'"`, or a literal passed to a component input, so the pseudo-language pass is still needed. Text that is the same in every language, such as the product name, takes an `eslint-disable` comment with the reason above it.
 
 ## Write messages for translators {#messages}
 

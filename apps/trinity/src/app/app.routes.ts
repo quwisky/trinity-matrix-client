@@ -4,6 +4,7 @@ import {
   deviceConfirmationGuard,
   workspaceBrowserBackGuard,
 } from '@trinity/application/runtime';
+import { resolveI18nScopes } from '@trinity/runtime/i18n';
 // Type-only: a value import here would pull the lazy crypto feature into the initial
 // bundle, which is the whole point of loadComponent below.
 import type {
@@ -66,6 +67,7 @@ export const routes: Routes = [
     ],
     canDeactivate: [workspaceBrowserBackGuard],
     runGuardsAndResolvers: 'always',
+    resolve: { i18n: resolveI18nScopes('rooms', 'timeline', 'composer') },
     loadComponent: () =>
       import('@trinity/feature/rooms').then((m) => m.RoomsPage),
   },
