@@ -386,6 +386,7 @@ export class PersonalPackComponent {
             code: entry.shortcode,
           }),
           confirmText: this.translate()('settings.imagePacks.editor.remove'),
+          cancelText: this.translate()('settings.imagePacks.editor.cancel'),
           variant: 'danger',
         })
         .pipe(

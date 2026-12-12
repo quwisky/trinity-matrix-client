@@ -397,6 +397,7 @@
     "exportSwitched": "Keys not exported: you switched account while this was open.",
     "importPassphraseMessage": "Enter the passphrase this file was exported with.",
     "import": "Import",
+    "cancel": "Cancel",
     "imported": "Room keys imported for {account}.",
     "importFailed": "Room keys not imported for {account}: {error}",
     "importUnreadable": "Room keys not imported for {account}: the file could not be read.",
@@ -524,6 +525,7 @@
     "passwordBody": "Enter the password for {accountId} to sign out this device.",
     "password": "Password",
     "confirm": "Confirm",
+    "cancel": "Cancel",
     "keys": {
       "title": "Enter your recovery key to link a device",
       "lead": "This device was verified by another device, so it doesn’t have all the keys a new device needs. Enter your recovery key once to fetch them.",
@@ -729,7 +731,8 @@
     "confirmReset": {
       "header": "Reset shortcuts",
       "message": "Restore every keyboard shortcut to its default binding?",
-      "confirm": "Reset all"
+      "confirm": "Reset all",
+      "cancel": "Cancel"
     },
     "needsModifier": "Use a modifier — Ctrl, Cmd or Alt.",
     "taken": "That chord is taken by “{holder}”, which is fixed.",
@@ -897,7 +900,8 @@
     "confirmRemove": {
       "header": "Remove {name}?",
       "message": "This removes the pack from your account only. You will stay in the source room, and its state and media will not be deleted.",
-      "confirm": "Remove pack"
+      "confirm": "Remove pack",
+      "cancel": "Cancel"
     },
     "status": {
       "available": "{count, plural, one {# image} other {# images}}",

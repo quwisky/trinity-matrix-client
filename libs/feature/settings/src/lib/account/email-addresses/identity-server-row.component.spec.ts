@@ -193,6 +193,7 @@ describe('IdentityServerRowComponent', () => {
       message:
         'vector.im may still let people find you by your email addresses.',
       confirmText: 'Turn off anyway',
+      cancelText: 'Cancel',
       variant: 'danger',
     });
     test.confirmed.next(false);

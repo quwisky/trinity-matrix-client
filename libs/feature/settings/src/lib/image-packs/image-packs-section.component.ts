@@ -214,6 +214,9 @@ export class ImagePacksSectionComponent {
         confirmText: this.translate()(
           'settings.imagePacks.confirmRemove.confirm',
         ),
+        cancelText: this.translate()(
+          'settings.imagePacks.confirmRemove.cancel',
+        ),
         variant: 'danger',
       })
       .pipe(

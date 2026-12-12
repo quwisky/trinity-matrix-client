@@ -190,6 +190,7 @@ export class SecuritySectionComponent {
         inputLabel: text('settings.security.passphrase'),
         inputType: 'password',
         confirmText: text('settings.security.export'),
+        cancelText: text('settings.security.cancel'),
         closeWhen: pin.switched,
       })
       .pipe(
@@ -206,6 +207,7 @@ export class SecuritySectionComponent {
               inputType: 'password',
               required: true,
               confirmText: text('settings.security.export'),
+              cancelText: text('settings.security.cancel'),
               closeWhen: pin.switched,
             })
             .pipe(
@@ -286,6 +288,7 @@ export class SecuritySectionComponent {
             placeholder: text('settings.security.passphrase'),
             inputType: 'password',
             confirmText: text('settings.security.import'),
+            cancelText: text('settings.security.cancel'),
             closeWhen: pin.switched,
           }),
         ),
