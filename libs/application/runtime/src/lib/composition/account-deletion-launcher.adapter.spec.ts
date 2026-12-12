@@ -19,6 +19,7 @@ import {
   type AccountDeletionPrompts,
 } from '@trinity/platform-native';
 import { AccountDeletionLauncherAdapter } from './account-deletion-launcher.adapter';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 
 const ALICE = '@alice:example.org';
 const BOB = '@bob:example.org';
@@ -57,6 +58,7 @@ function setup(
   const late = new Subject<AccountDeletionResult>();
   TestBed.configureTestingModule({
     providers: [
+      provideI18nTesting(),
       AccountDeletionLauncherAdapter,
       MockProvider(AccountDeletionWorkflow, {
         lateDeletions: late.asObservable(),

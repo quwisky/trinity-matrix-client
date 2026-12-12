@@ -14,15 +14,15 @@
       id="app-lock-heading"
       class="m-0 text-[1.375rem] leading-snug font-semibold text-[var(--trinity-text-bright)]"
     >
-      {{ appName() }} is locked
+      {{ t('appLock.locked', { appName: appName() }) }}
     </h1>
     <p
       class="m-0 text-[length:var(--trinity-text-base)] leading-normal text-[var(--trinity-text-muted)]"
     >
       @if (view() === 'pin') {
-        Enter your PIN to continue.
+        {{ t('appLock.enterPin') }}
       } @else {
-        Unlock to pick up where you left off.
+        {{ t('appLock.pickUp') }}
       }
     </p>
   </div>
@@ -36,7 +36,9 @@
       alt=""
       aria-hidden="true"
     />
-    <span id="app-lock-heading">{{ appName() }} is locked</span>
+    <span id="app-lock-heading">{{
+      t('appLock.locked', { appName: appName() })
+    }}</span>
   </div>
   <div
     class="mt-12 flex size-18 items-center justify-center rounded-full md:mt-0"

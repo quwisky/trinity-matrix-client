@@ -34,6 +34,7 @@ import {
   IMAGE_PACK_EDITOR,
 } from '@trinity/data-access/media';
 import type { PushConfig } from '@trinity/data-access/notifications';
+import type { Translation } from '@jsverse/transloco';
 import type { SupportedLanguage } from '@trinity/runtime/i18n';
 import {
   WHATS_NEW_LAUNCHER,
@@ -96,6 +97,11 @@ export interface TrinityApplicationProviderOptions {
   readonly pushConfig: PushConfig | null;
   /** The languages this build ships; the development build adds the `en-XA` pseudo-locale. */
   readonly languages: readonly SupportedLanguage[];
+  /**
+   * The app's `assets/i18n/common/en.json`, bundled so the screens that show before, or
+   * without, the translation file read in English.
+   */
+  readonly commonEnglish?: Translation;
   /** matrix-js-sdk console verbosity; applied before any client is created. */
   readonly matrixSdkLogLevel: MatrixSdkLogLevel;
   /**

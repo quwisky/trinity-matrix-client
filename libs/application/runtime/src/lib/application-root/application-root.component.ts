@@ -24,7 +24,6 @@ import {
   Router,
   RouterOutlet,
 } from '@angular/router';
-import { TranslocoPipe } from '@jsverse/transloco';
 import { TrnButton } from '@trinity/components/controls';
 import {
   BannerComponent,
@@ -53,6 +52,7 @@ import {
   CapabilityStatusService,
   secondaryRecoveryLabel,
 } from '../capability-status.service';
+import { commonTranslator } from '../common-translation';
 import { VerificationHostComponent } from '../verification-host/verification-host.component';
 import { ApplicationRecoveryPresenter } from './application-recovery.presenter';
 import { AppLockCoverComponent } from './app-lock-cover/app-lock-cover.component';
@@ -92,7 +92,6 @@ export const STARTUP_STALL_NOTICE_MS = 15_000;
     AppLockCoverComponent,
     CallHostComponent,
     CallRingComponent,
-    TranslocoPipe,
   ],
 })
 export class ApplicationRootComponent {
@@ -177,6 +176,7 @@ export class ApplicationRootComponent {
   );
 
   protected readonly markRoutedPage = markRoutedPage;
+  protected readonly t = commonTranslator();
   /** Hides the workspace while locked, so a removed or glitched cover never shows content. */
   protected readonly appLocked = inject(AppLockService).locked;
   protected readonly isShellRoute = computed(
@@ -296,7 +296,7 @@ export class ApplicationRootComponent {
       const opened = this.surfaces.open<void, SystemStatusComponent>(
         component,
         {
-          ariaLabel: 'System status',
+          ariaLabel: this.t('shell.systemStatus'),
           autoFocus: '[data-autofocus]',
           detents: ['medium', 'large'],
         },
@@ -341,10 +341,10 @@ export class ApplicationRootComponent {
               loading = false;
               if (this.destroyRef.destroyed) return;
               this.status.close();
-              this.toast.show(
-                'Could not open System status. Please try again.',
-                { duration: 5000, variant: 'danger' },
-              );
+              this.toast.show(this.t('status.openFailed'), {
+                duration: 5000,
+                variant: 'danger',
+              });
             });
         } else if (!open && ref) {
           const closing = ref;
@@ -356,30 +356,12 @@ export class ApplicationRootComponent {
   }
 }
 
+/** The `common` key of a stage's line under the startup spinner. */
 function startupStep(stage: ApplicationStartupStage): string {
-  switch (stage) {
-    case 'host-negotiation':
-      return 'Checking this device…';
-    case 'session-lock':
-      return 'Checking for other tabs…';
-    case 'preference-hydration':
-      return 'Restoring your preferences…';
-    case 'account-restoration':
-      return 'Restoring your accounts…';
-    case 'session-capabilities':
-      return 'Preparing messaging…';
-    case 'workspace-restoration':
-      return 'Opening your chats…';
-    case 'readiness':
-      return 'Finishing startup…';
-    default: {
-      const unhandled: never = stage;
-      void unhandled;
-      return 'Finishing startup…';
-    }
-  }
+  return `startup.step.${stage}`;
 }
 
+/** The `common` keys of the recovery screen's button and explanation. */
 function recoveryAction(
   recovery: ApplicationStartupRecovery,
   code?: string,
@@ -389,42 +371,18 @@ function recoveryAction(
 } {
   if (code === 'account-secure-storage-unavailable') {
     return {
-      label: 'Retry startup',
-      detail:
-        'Your system keychain is locked or unavailable. Unlock it and try again.',
+      label: 'startup.recovery.retry-startup',
+      detail: 'startup.detail.keychain',
     };
   }
   if (code === 'account-local-state-unavailable') {
     return {
-      label: 'Retry startup',
-      detail:
-        'Trinity could not read its saved data on this device. Try again before removing anything.',
+      label: 'startup.recovery.retry-startup',
+      detail: 'startup.detail.localState',
     };
   }
-  switch (recovery) {
-    case 'reauthenticate':
-      return {
-        label: 'Sign in again',
-        detail:
-          'The required account session is unavailable. Remove it and return to sign in.',
-      };
-    case 'reset-installation':
-      return {
-        label: 'Reset this installation',
-        detail:
-          'Required local application data is unavailable. Erase it and return to sign in.',
-      };
-    case 'reset-preferences':
-      return {
-        label: 'Reset preferences',
-        detail:
-          'Required preferences could not be read. Restore local defaults and try again.',
-      };
-    case 'retry-startup':
-      return {
-        label: 'Retry startup',
-        detail:
-          'A required part of Trinity did not become ready. Your data was not rolled back.',
-      };
-  }
+  return {
+    label: `startup.recovery.${recovery}`,
+    detail: `startup.detail.${recovery}`,
+  };
 }

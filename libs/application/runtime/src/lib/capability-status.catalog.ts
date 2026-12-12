@@ -3,8 +3,28 @@ import type {
   CapabilityHealthFact,
 } from '@trinity/runtime/projection';
 
+/** The capability groups of System status, in the order it lists them. */
+export const CAPABILITY_GROUPS = [
+  'deviceIntegration',
+  'localStorage',
+  'settings',
+  'appearance',
+  'accounts',
+  'rooms',
+  'encryption',
+  'people',
+  'notifications',
+  'roomAdministration',
+  'appIcon',
+  'updates',
+  'trinity',
+] as const;
+
+export type CapabilityGroup = (typeof CAPABILITY_GROUPS)[number];
+
+/** `common` translation keys; `capability` names its group under `status.capability`. */
 export interface CapabilityStatusCopy {
-  readonly capability: string;
+  readonly capability: CapabilityGroup;
   readonly heading: string;
   readonly condition: string;
   readonly consequence: string;
@@ -17,129 +37,42 @@ export interface ResolvedCapabilityStatusCopy extends CapabilityStatusCopy {
 }
 
 export const CAPABILITY_STATUS_CATALOG = {
-  'accounts:restore': {
-    capability: 'Accounts',
-    heading: 'A background Account needs attention',
-    condition: 'Trinity could not restore this Account.',
-    consequence: 'Its Rooms and messages are temporarily unavailable.',
-    fallback: 'Other Accounts and open Conversations remain usable.',
-    recovery: 'Retry Account',
-  },
-  'identity:presence': {
-    capability: 'People',
-    heading: 'Presence is unavailable',
-    condition: 'Trinity cannot currently read presence updates.',
-    consequence: 'Online status may be out of date.',
-    fallback: 'You can keep messaging normally.',
-    recovery: 'Retry presence',
-  },
-  'preferences:apply-appearance': {
-    capability: 'Appearance',
-    heading: 'Appearance updates are paused',
-    condition: 'A live appearance update could not be applied.',
-    consequence: 'New appearance choices may not take effect yet.',
-    fallback: 'The last applied appearance remains active.',
-    recovery: 'Retry appearance',
-  },
-  'preferences:hydrate-appearance': preferenceCopy('appearance'),
-  'preferences:hydrate-shell-layout': preferenceCopy('panel layout'),
-  'preferences:hydrate-feature-flags': preferenceCopy('experimental features'),
-  'preferences:hydrate-composer': preferenceCopy('composer settings'),
-  'preferences:hydrate-date-time': preferenceCopy('date and time settings'),
-  'preferences:hydrate-gifs': preferenceCopy('GIF settings'),
-  'preferences:hydrate-gestures': preferenceCopy('message gestures'),
-  'preferences:hydrate-privacy': preferenceCopy('privacy settings'),
-  'preferences:hydrate-account-scope': preferenceCopy('Account scope'),
-  'preferences:hydrate-rail-unread': preferenceCopy('space rail settings'),
-  'preferences:hydrate-mention-inbox': preferenceCopy('inbox settings'),
-  'preferences:hydrate-language': preferenceCopy('language settings'),
-  'preferences:hydrate-shortcuts': preferenceCopy('keyboard shortcuts'),
-  'preferences:hydrate-system-lines': preferenceCopy('system-message settings'),
-  'room-library:hydrate-order': {
-    capability: 'Rooms',
-    heading: 'Saved Room ordering is unavailable',
-    condition: 'Trinity could not read this Account’s saved Room order.',
-    consequence: 'Rooms may appear in a different order.',
-    fallback: 'The default order remains available.',
-    recovery: 'Retry Room ordering',
-  },
-  'trust:projection': {
-    capability: 'Encryption',
-    heading: 'Encryption trust status is unavailable',
-    condition: 'Trinity cannot confirm the latest verification state.',
-    consequence: 'Verification and recovery status may be out of date.',
-    fallback: 'Encrypted Conversations remain usable.',
-    recovery: 'Retry trust status',
-  },
-  'notifications:room-rules': {
-    capability: 'Notifications',
-    heading: 'Room notification settings are unavailable',
-    condition: 'Trinity cannot read the latest Room notification rules.',
-    consequence: 'The settings shown for a Room may be stale.',
-    fallback: 'Notification delivery continues independently.',
-    recovery: 'Retry Room settings',
-  },
-  'notifications:presentation': {
-    capability: 'Notifications',
-    heading: 'Device notifications are unavailable',
-    condition: 'This device cannot currently present new notifications.',
-    consequence: 'New-message alerts may not appear outside Trinity.',
-    fallback: 'Messaging and Room notification settings remain usable.',
-    recovery: 'Retry notifications',
-  },
-  'push:registration': {
-    capability: 'Notifications',
-    heading: 'Mobile push is unavailable',
-    condition: 'This device could not register for push messages.',
-    consequence: 'Notifications may not arrive while Trinity is closed.',
-    fallback: 'In-app messaging remains usable.',
-    recovery: 'Retry mobile push',
-  },
+  'accounts:restore': copy('accounts', 'accounts.restore'),
+  'identity:presence': copy('people', 'identity.presence'),
+  'preferences:apply-appearance': copy(
+    'appearance',
+    'preferences.apply-appearance',
+  ),
+  'preferences:hydrate-appearance': preferenceCopy('hydrate-appearance'),
+  'preferences:hydrate-shell-layout': preferenceCopy('hydrate-shell-layout'),
+  'preferences:hydrate-feature-flags': preferenceCopy('hydrate-feature-flags'),
+  'preferences:hydrate-composer': preferenceCopy('hydrate-composer'),
+  'preferences:hydrate-date-time': preferenceCopy('hydrate-date-time'),
+  'preferences:hydrate-gifs': preferenceCopy('hydrate-gifs'),
+  'preferences:hydrate-gestures': preferenceCopy('hydrate-gestures'),
+  'preferences:hydrate-privacy': preferenceCopy('hydrate-privacy'),
+  'preferences:hydrate-account-scope': preferenceCopy('hydrate-account-scope'),
+  'preferences:hydrate-rail-unread': preferenceCopy('hydrate-rail-unread'),
+  'preferences:hydrate-mention-inbox': preferenceCopy('hydrate-mention-inbox'),
+  'preferences:hydrate-language': preferenceCopy('hydrate-language'),
+  'preferences:hydrate-shortcuts': preferenceCopy('hydrate-shortcuts'),
+  'preferences:hydrate-system-lines': preferenceCopy('hydrate-system-lines'),
+  'room-library:hydrate-order': copy('rooms', 'room-library.hydrate-order'),
+  'trust:projection': copy('encryption', 'trust.projection'),
+  'notifications:room-rules': copy('notifications', 'notifications.room-rules'),
+  'notifications:presentation': copy(
+    'notifications',
+    'notifications.presentation',
+  ),
+  'push:registration': copy('notifications', 'push.registration'),
   'room-administration:permissions': roomAdministrationCopy('permissions'),
-  'room-administration:members': roomAdministrationCopy('member list'),
-  'room-administration:bans': roomAdministrationCopy('ban list'),
-  'badge:support': {
-    capability: 'App icon',
-    heading: 'App badge updates are unavailable',
-    condition: 'Trinity could not update the app-icon badge.',
-    consequence: 'The icon may show an old unread count.',
-    fallback: 'Unread counts remain visible inside Trinity.',
-    recovery: 'Retry badge',
-  },
-  'updates:check': {
-    capability: 'Updates',
-    heading: 'Automatic update checks are unavailable',
-    condition: 'Trinity could not check for a newer version.',
-    consequence: 'An available update may not be announced.',
-    fallback: 'Keep using Trinity and check again later.',
-    recovery: 'Retry update check',
-  },
-  'host:contract': {
-    capability: 'Device integration',
-    heading: 'Some device integrations are unavailable',
-    condition: 'This Trinity host uses a different integration protocol.',
-    consequence: 'One or more device actions may not work.',
-    fallback: 'Core messaging remains available.',
-    recovery: 'Check again',
-  },
-  'storage:persistence': {
-    capability: 'Local storage',
-    heading: 'Protected browser storage is unavailable',
-    condition: 'The browser did not grant persistent storage.',
-    consequence:
-      'The browser may clear local Trinity data under storage pressure.',
-    fallback: 'Trinity continues with best-effort local storage.',
-    recovery: 'Request storage again',
-  },
-  'storage:space': {
-    capability: 'Local storage',
-    heading: 'This device is running low on space',
-    condition: 'Little space is left for local Trinity data.',
-    consequence:
-      'New encryption keys may fail to save, leaving messages unreadable.',
-    fallback: 'Free up space on this device to keep Trinity working.',
-    recovery: 'Check again',
-  },
+  'room-administration:members': roomAdministrationCopy('members'),
+  'room-administration:bans': roomAdministrationCopy('bans'),
+  'badge:support': copy('appIcon', 'badge.support'),
+  'updates:check': copy('updates', 'updates.check'),
+  'host:contract': copy('deviceIntegration', 'host.contract'),
+  'storage:persistence': copy('localStorage', 'storage.persistence'),
+  'storage:space': copy('localStorage', 'storage.space'),
 } as const satisfies Record<string, CapabilityStatusCopy>;
 
 type CatalogKey = keyof typeof CAPABILITY_STATUS_CATALOG;
@@ -290,14 +223,7 @@ const CAPABILITY_DIAGNOSTIC_REASONS = {
   Readonly<Record<string, readonly CapabilityCondition[]>>
 >;
 
-const UNKNOWN_COPY: CapabilityStatusCopy = {
-  capability: 'Trinity',
-  heading: 'A feature needs attention',
-  condition: 'Trinity received a status it does not recognise.',
-  consequence: 'Part of the app may be temporarily limited.',
-  fallback: 'Other features remain available where it is safe to continue.',
-  recovery: 'Try again',
-};
+const UNKNOWN_COPY = copy('trinity', 'unknown');
 
 const UNKNOWN_SAFE_DIAGNOSTIC_REASON = 'unrecognized-capability-status';
 
@@ -380,24 +306,35 @@ function roomAdministrationReasons(): Readonly<
   ]);
 }
 
-function preferenceCopy(name: string): CapabilityStatusCopy {
+/** The keys of `status.catalog.<entry>` in the `common` translation file. */
+function copy(
+  capability: CapabilityGroup,
+  entry: string,
+): CapabilityStatusCopy {
+  const key = `status.catalog.${entry}`;
   return {
-    capability: 'Settings',
-    heading: `Saved ${name} are unavailable`,
-    condition: `Trinity could not restore ${name}.`,
-    consequence: `Some ${name} may differ from your saved choices.`,
-    fallback: 'Safe defaults are active and can be changed later.',
-    recovery: 'Retry settings',
+    capability,
+    heading: `${key}.heading`,
+    condition: `${key}.condition`,
+    consequence: `${key}.consequence`,
+    fallback: `${key}.fallback`,
+    recovery: `${key}.recovery`,
   };
 }
 
-function roomAdministrationCopy(name: string): CapabilityStatusCopy {
+function preferenceCopy(operation: string): CapabilityStatusCopy {
   return {
-    capability: 'Room administration',
-    heading: `The current Room ${name} is unavailable`,
-    condition: `Trinity cannot read the latest ${name}.`,
-    consequence: 'Administrative actions that depend on it are paused.',
-    fallback: 'Messaging and unrelated Room settings remain usable.',
-    recovery: 'Retry Room administration',
+    ...copy('settings', `preferences.${operation}`),
+    fallback: 'status.catalog.preferences.hydrate.fallback',
+    recovery: 'status.catalog.preferences.hydrate.recovery',
+  };
+}
+
+function roomAdministrationCopy(operation: string): CapabilityStatusCopy {
+  return {
+    ...copy('roomAdministration', `room-administration.${operation}`),
+    consequence: 'status.catalog.room-administration.shared.consequence',
+    fallback: 'status.catalog.room-administration.shared.fallback',
+    recovery: 'status.catalog.room-administration.shared.recovery',
   };
 }

@@ -19,6 +19,7 @@ import {
   type AppLockStatus,
 } from '@trinity/data-access/app-lock';
 import { NewDeviceSignInPresenter } from './new-device-sign-in.presenter';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 
 const REPLACES =
   'Signing in again starts a new session for @me:hs and deletes its old session’s keys from this device.';
@@ -32,6 +33,7 @@ describe('NewDeviceSignInPresenter', () => {
     hasMentionHistory = vi.fn(() => of(false));
     TestBed.configureTestingModule({
       providers: [
+        provideI18nTesting(),
         { provide: ACCOUNT_LIFECYCLE_PORT, useValue: { hasMentionHistory } },
         MockProvider(TrnAlertService),
         MockProvider(AppLockService, { status: lockStatus.asReadonly() }),

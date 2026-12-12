@@ -7,7 +7,7 @@
       shape="icon"
       class="title-bar__button"
       type="button"
-      aria-label="Application menu"
+      [attr.aria-label]="t('titleBar.menu')"
       aria-haspopup="menu"
       data-testid="title-bar-menu"
       (click)="openMenu($event)"
@@ -27,7 +27,7 @@
         shape="icon"
         class="title-bar__button"
         type="button"
-        aria-label="Search (Ctrl/Cmd+K)"
+        [attr.aria-label]="t('titleBar.search')"
         data-testid="title-bar-switcher"
         (click)="openSwitcher()"
       >
@@ -42,7 +42,7 @@
         shape="icon"
         class="title-bar__button"
         type="button"
-        aria-label="Report a bug"
+        [attr.aria-label]="t('shell.reportBug')"
         data-testid="title-bar-report-bug"
         (click)="reportBug()"
       >
@@ -57,7 +57,7 @@
         shape="icon"
         class="title-bar__button"
         type="button"
-        aria-label="System status"
+        [attr.aria-label]="t('shell.systemStatus')"
         data-testid="title-bar-status"
         (click)="showStatus()"
       >

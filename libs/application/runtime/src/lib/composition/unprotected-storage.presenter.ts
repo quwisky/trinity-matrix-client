@@ -1,4 +1,5 @@
 import { Injectable, inject } from '@angular/core';
+import { TranslocoService } from '@jsverse/transloco';
 import { toObservable } from '@angular/core/rxjs-interop';
 import { WorkspaceApplicationSurfaceService } from '@trinity/application/workspace';
 import { TrnAlertService } from '@trinity/components/overlay';
@@ -19,13 +20,10 @@ import {
 } from 'rxjs';
 import { AppLockDialogGate } from './app-lock-dialog.gate';
 
-const NO_KEYRING = 'This device has no keyring Trinity can use, so';
-const READABLE =
-  'Anyone who can read your files could use them to read your messages.';
-
 /** The consent a sign-in asks for before storing secrets without a keychain. */
 @Injectable({ providedIn: 'root' })
 export class UnprotectedStorageConsentPresenter implements UnprotectedStorageConsentPort {
+  private readonly transloco = inject(TranslocoService);
   private readonly alert = inject(TrnAlertService);
   private readonly dialogGate = inject(AppLockDialogGate);
 
@@ -33,9 +31,13 @@ export class UnprotectedStorageConsentPresenter implements UnprotectedStorageCon
     return this.dialogGate.whenClear().pipe(
       switchMap(() =>
         this.alert.confirm$({
-          header: 'Store this account without a keyring?',
-          message: `${NO_KEYRING} this account’s sign-in and encryption keys would be stored unprotected on disk. ${READABLE}\n\nTrinity won’t ask again on this device.`,
-          confirmText: 'Store unprotected',
+          header: this.transloco.translate('unprotectedStorage.consentHeader'),
+          message: this.transloco.translate(
+            'unprotectedStorage.consentMessage',
+          ),
+          confirmText: this.transloco.translate(
+            'unprotectedStorage.consentConfirm',
+          ),
           variant: 'danger',
         }),
       ),
@@ -49,6 +51,7 @@ export class UnprotectedStorageConsentPresenter implements UnprotectedStorageCon
  */
 @Injectable({ providedIn: 'root' })
 export class UnprotectedStorageNotice {
+  private readonly transloco = inject(TranslocoService);
   private readonly alert = inject(TrnAlertService);
   private readonly dialogGate = inject(AppLockDialogGate);
   private readonly secure = inject(SecureStorageService);
@@ -75,10 +78,14 @@ export class UnprotectedStorageNotice {
       switchMap((show) => (show ? this.dialogGate.whenClear() : EMPTY)),
       switchMap(() =>
         this.alert.confirm$({
-          header: 'Your sign-in isn’t protected on this device',
-          message: `${NO_KEYRING} your sign-in and encryption keys are stored unprotected on disk. ${READABLE}`,
-          confirmText: 'Security settings',
-          cancelText: 'Close',
+          header: this.transloco.translate('unprotectedStorage.noticeHeader'),
+          message: this.transloco.translate('unprotectedStorage.noticeMessage'),
+          confirmText: this.transloco.translate(
+            'unprotectedStorage.noticeConfirm',
+          ),
+          cancelText: this.transloco.translate(
+            'unprotectedStorage.noticeClose',
+          ),
         }),
       ),
       filter(Boolean),

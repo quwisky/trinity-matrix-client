@@ -19,6 +19,7 @@ import {
 } from '@trinity/platform-native';
 import { HostCapabilitiesService } from '@trinity/runtime/host';
 import { firstValueFrom } from 'rxjs';
+import { commonTranslator } from '../../common-translation';
 import { cssColorToHex } from './overlay-colors';
 
 const TITLE_ROW_CLASS = 'trn-title-row';
@@ -53,6 +54,7 @@ export class TitleBarComponent {
     this.bridge?.capabilities.titleBar?.mode === 'row';
   /** Report a bug, wherever the app provides a way to open it. */
   protected readonly canReportBug = this.bugReport !== null;
+  protected readonly t = commonTranslator();
 
   constructor() {
     if (!this.visible) return;

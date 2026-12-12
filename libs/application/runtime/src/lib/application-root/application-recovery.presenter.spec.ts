@@ -11,6 +11,7 @@ import { firstValueFrom, of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { ApplicationRuntimeService } from '../application-runtime.service';
 import { ApplicationRecoveryPresenter } from './application-recovery.presenter';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 
 function setup(hasHistory: boolean) {
   const confirm$ = vi.fn(() => of(true));
@@ -22,6 +23,7 @@ function setup(hasHistory: boolean) {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
+      provideI18nTesting(),
       MockProvider(ApplicationRuntimeService, { recover }),
       MockProvider(TrnAlertService, { confirm$, prompt$ }),
       MockProvider(TrnToastService),

@@ -1,7 +1,7 @@
 <trn-settings-layout
-  title="System status"
+  [title]="t('shell.systemStatus')"
   [heading]="heading()"
-  closeLabel="Close System status"
+  [closeLabel]="t('status.close')"
   [sections]="sections()"
   [selectedSection]="selectedSection()"
   [compact]="!wide()"
@@ -14,14 +14,14 @@
 >
   <div class="system-status__content">
     @if (selectedSection() === 'support') {
-      <section class="system-status__support" aria-label="Support details">
+      <section
+        class="system-status__support"
+        [attr.aria-label]="t('status.section.support')"
+      >
         <p>
-          Contains only a scoped reference, capability, operation, startup
-          stage, attempt, version, platform, condition, and safe reason code. It
-          contains no account or room identifiers, names, secrets, values, or
-          raw errors.
+          {{ t('status.support.explanation') }}
         </p>
-        <pre tabindex="0" aria-label="Safe support details">{{
+        <pre tabindex="0" [attr.aria-label]="t('status.support.safeDetails')">{{
           status.supportDetails()
         }}</pre>
         <button
@@ -30,13 +30,13 @@
           type="button"
           (click)="status.copySupportDetails()"
         >
-          Copy support details
+          {{ t('status.support.copy') }}
         </button>
         @if (status.copyConfirmed()) {
-          <span role="status">Copied locally. Nothing was uploaded.</span>
+          <span role="status">{{ t('status.support.copied') }}</span>
         }
         @if (canReportBug) {
-          <p>To tell the developers about a problem, report a bug.</p>
+          <p>{{ t('status.support.reportPrompt') }}</p>
           <button
             trnBtn
             presentation="outline"
@@ -44,14 +44,14 @@
             data-testid="system-status-report-bug"
             (click)="reportBug()"
           >
-            Report a bug
+            {{ t('shell.reportBug') }}
           </button>
         }
       </section>
     } @else if (selectedSection()) {
       @if (selectedSection() === 'overview') {
         <p class="system-status__intro">
-          Current capability health and recovery.
+          {{ t('status.intro') }}
         </p>
       }
       @if (
@@ -61,7 +61,7 @@
           class="system-status__group"
           aria-labelledby="system-status-startup"
         >
-          <h2 id="system-status-startup">Startup</h2>
+          <h2 id="system-status-startup">{{ t('status.startupHeading') }}</h2>
           <div class="system-status__entries">
             @for (blocker of status.startupBlockers(); track blocker.producer) {
               <article
@@ -70,7 +70,7 @@
                 <h3>{{ blocker.heading }}</h3>
                 <p>{{ blocker.consequence }}</p>
                 <p class="system-status__recovery">
-                  Current stage: {{ blocker.stage }}
+                  {{ t('status.currentStage', { stage: blocker.stage }) }}
                 </p>
               </article>
             }
@@ -103,17 +103,16 @@
           titleAs="h2"
           role="status"
           data-testid="system-status-all-working"
-          title="All systems are working"
-          body="There are no active capability problems."
+          [title]="t('status.allWorking.title')"
+          [body]="t('status.allWorking.body')"
         />
       } @else {
         @if (selectedSection() === 'overview') {
           <p class="system-status__count" aria-live="polite">
-            {{ status.actionableCount() }} actionable
-            {{ status.actionableCount() === 1 ? 'scope' : 'scopes' }}
+            {{ t('status.actionable', { count: status.actionableCount() }) }}
           </p>
         }
-        @for (group of displayedGroups(); track group.capability) {
+        @for (group of displayedGroups(); track group.id) {
           <section
             class="system-status__group"
             [attr.aria-labelledby]="
@@ -166,7 +165,7 @@
                       (click)="retry(entry)"
                     >
                       @if (entry.recovery?.kind === 'pending') {
-                        <trn-spinner size="sm" /> Recovering…
+                        <trn-spinner size="sm" /> {{ t('status.recovering') }}
                       } @else {
                         {{ entry.copy.recovery }}
                       }
@@ -178,7 +177,7 @@
                         type="button"
                         (click)="status.dismiss(entry)"
                       >
-                        Dismiss summary
+                        {{ t('status.dismissSummary') }}
                       </button>
                     }
                   </div>

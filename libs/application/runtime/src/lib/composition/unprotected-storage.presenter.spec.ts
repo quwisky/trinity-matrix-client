@@ -18,6 +18,7 @@ import {
   UnprotectedStorageConsentPresenter,
   UnprotectedStorageNotice,
 } from './unprotected-storage.presenter';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 
 describe('unprotected storage', () => {
   let unprotected: boolean;
@@ -28,6 +29,7 @@ describe('unprotected storage', () => {
     acknowledged = null;
     TestBed.configureTestingModule({
       providers: [
+        provideI18nTesting(),
         MockProvider(TrnAlertService, {
           confirm$: vi.fn(() => of(false)),
         }),

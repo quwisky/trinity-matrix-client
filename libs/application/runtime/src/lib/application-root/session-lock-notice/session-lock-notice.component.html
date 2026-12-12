@@ -5,10 +5,10 @@
 >
   @if (notice() === 'unavailable') {
     <h1 class="text-xl font-semibold" tabindex="-1" autofocus>
-      {{ secureConnection.heading }}
+      {{ t('sessionLock.unavailable.heading') }}
     </h1>
     <p class="max-w-md text-sm text-[var(--trinity-text-muted)]">
-      {{ secureConnection.body }}
+      {{ t('sessionLock.unavailable.body') }}
     </p>
     <button
       trnBtn
@@ -16,15 +16,14 @@
       type="button"
       (click)="showStatus.emit()"
     >
-      System status
+      {{ t('shell.systemStatus') }}
     </button>
   } @else {
     <h1 class="text-xl font-semibold" tabindex="-1" autofocus>
-      Trinity is open in another tab
+      {{ t('sessionLock.title') }}
     </h1>
     <p class="max-w-md text-sm text-[var(--trinity-text-muted)]">
-      Trinity runs in one tab at a time so your encrypted messages stay
-      readable. You can move it to this tab.
+      {{ t('sessionLock.body') }}
     </p>
     <div
       class="flex min-h-6 max-w-md items-center gap-2 text-sm"
@@ -34,12 +33,12 @@
     >
       @if (movingHere()) {
         <trn-spinner size="sm" aria-hidden="true" />
-        <span>Moving Trinity to this tab…</span>
+        <span>{{ t('sessionLock.moving') }}</span>
       } @else if (timedOut()) {
-        <span class="text-[var(--trinity-text-muted)]"
-          >The other tab didn’t respond. It may be asleep or busy.</span
-        >
-        <span class="sr-only">Choose Try again to ask again.</span>
+        <span class="text-[var(--trinity-text-muted)]">{{
+          t('sessionLock.timedOut')
+        }}</span>
+        <span class="sr-only">{{ t('sessionLock.timedOutHint') }}</span>
       }
     </div>
     <button
@@ -49,7 +48,7 @@
       [trnActionAllowed]="!movingHere()"
       (click)="useHere.emit()"
     >
-      {{ actionLabel() }}
+      {{ t(actionLabel()) }}
     </button>
   }
 </main>

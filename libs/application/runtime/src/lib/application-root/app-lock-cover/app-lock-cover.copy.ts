@@ -5,67 +5,20 @@ import type {
   HostSystemPresenceUnavailableReason,
 } from '@trinity/runtime/host';
 
-// The lock screen's words. Copy that names the app takes the running app's name.
-
-/** The method's name in a sentence ("Face ID isn’t available."). */
-function methodName(biometry: HostPresenceBiometry): string {
-  switch (biometry) {
-    case 'face':
-      return 'Face ID';
-    case 'touch-id':
-      return 'Touch ID';
-    case 'fingerprint':
-      return 'Fingerprint unlock';
-    case 'windows-hello':
-      return 'Windows Hello';
-    case 'passcode-only':
-      return 'Your device passcode';
-    default: {
-      const unhandled: never = biometry;
-      void unhandled;
-      return 'Your device’s unlock';
-    }
-  }
-}
+// The lock screen's words, as `common` translation keys. Copy that names the app takes the
+// running app's name as `appName`.
 
 export function unlockLabel(biometry: HostPresenceBiometry): string {
-  switch (biometry) {
-    case 'face':
-      return 'Unlock with Face ID';
-    case 'touch-id':
-      return 'Unlock with Touch ID';
-    case 'fingerprint':
-      return 'Unlock with fingerprint';
-    case 'windows-hello':
-      return 'Unlock with Windows Hello';
-    case 'passcode-only':
-      return 'Unlock with your device passcode';
-    default: {
-      const unhandled: never = biometry;
-      void unhandled;
-      return 'Unlock';
-    }
-  }
+  return `appLock.unlockWith.${biometry}`;
 }
 
 export function useMethodLabel(biometry: HostPresenceBiometry): string {
-  switch (biometry) {
-    case 'face':
-      return 'Use Face ID';
-    case 'touch-id':
-      return 'Use Touch ID';
-    case 'fingerprint':
-      return 'Use fingerprint';
-    case 'windows-hello':
-      return 'Use Windows Hello';
-    case 'passcode-only':
-      return 'Use device passcode';
-    default: {
-      const unhandled: never = biometry;
-      void unhandled;
-      return 'Use device unlock';
-    }
-  }
+  return `appLock.use.${biometry}`;
+}
+
+/** "Forgot PIN?": unlock with the method on offer, then change the PIN. */
+export function forgotLine(biometry: HostPresenceBiometry | null): string {
+  return `appLock.forgot.${biometry ?? 'unknown'}`;
 }
 
 /**
@@ -84,44 +37,41 @@ export function fallbackLine(
     case 'windows-version':
       return null;
     case 'locked-out':
-      return `Too many tries with ${method ? methodName(method) : 'your device’s unlock'}.`;
+      return `appLock.tooManyTries.${method ?? 'unknown'}`;
     case 'addon-unavailable':
-      return 'Windows Hello isn’t available.';
+      return 'appLock.unavailable.windows-hello';
     case 'no-device-credential':
     case 'not-enrolled':
     case 'not-configured':
     case 'disabled-by-policy':
-      return method ? `${methodName(method)} isn’t available.` : null;
+      return method ? `appLock.unavailable.${method}` : null;
     default: {
       const unhandled: never = reason;
       void unhandled;
-      return 'Your device’s unlock isn’t available.';
+      return 'appLock.unavailable.unknown';
     }
   }
 }
 
 /** Why "Erase all data on this device" didn't finish, or null once it did. */
-export function resetFailure(
-  outcome: InstallationResetOutcome,
-  appName: string,
-): string | null {
+export function resetFailure(outcome: InstallationResetOutcome): string | null {
   switch (outcome.kind) {
     case 'ready':
       return null;
     case 'transition-in-progress':
-      return 'Another account change is still in progress. Try again.';
+      return 'appLock.reset.inProgress';
     case 'uncertain-cleanup':
-      return 'Erasing is still running. Try again to check on it.';
+      return 'appLock.reset.running';
     case 'partial-cleanup':
       return outcome.issues.some(
         ({ recovery }) => recovery === 'restart-application',
       )
-        ? `${appName} couldn’t erase everything. Restart ${appName}, then try again.`
-        : `${appName} couldn’t erase everything on this device. Try again.`;
+        ? 'appLock.reset.restart'
+        : 'appLock.reset.incomplete';
     default: {
       const unhandled: never = outcome;
       void unhandled;
-      return `${appName} couldn’t erase everything on this device. Try again.`;
+      return 'appLock.reset.incomplete';
     }
   }
 }
@@ -130,15 +80,11 @@ export function resetFailure(
 export function recoveryHeading(view: CoverView): string {
   switch (view) {
     case 'pin-unreadable':
-      return 'Can’t read your PIN';
     case 'forgot':
-      return 'Forgot your PIN?';
     case 'erase':
-      return 'Erase all data?';
     case 'no-pin':
-      return 'No PIN on this device';
     case 'no-pin-store':
-      return 'Can’t check a PIN here';
+      return `appLock.heading.${view}`;
     case 'system':
     case 'pin':
       return '';

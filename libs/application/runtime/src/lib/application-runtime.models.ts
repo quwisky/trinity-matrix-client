@@ -85,12 +85,6 @@ export const SESSION_LOCK_UNAVAILABLE_CODE = 'session-lock-unavailable';
 /** The diagnostic of an attempt the user ended from the "Still starting…" notice. */
 export const APPLICATION_STARTUP_STALLED_CODE = 'application-startup-stalled';
 
-/** The secure-connection copy, shared by the notice and System status. */
-export const SESSION_LOCK_UNAVAILABLE_COPY = {
-  heading: 'Trinity needs a secure connection',
-  body: 'Open Trinity over HTTPS to use it in this browser.',
-} as const;
-
 /** How the session-lock stage found this tab's claim on the installation's one running session. */
 export type ApplicationSessionLockOutcome =
   | { readonly kind: 'held' }

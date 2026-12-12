@@ -3,7 +3,10 @@ import type {
   HostPresenceBiometry,
   HostSystemPresenceUnavailableReason,
 } from '@trinity/runtime/host';
-import { describe, expect, it } from 'vitest';
+import { TestBed } from '@angular/core/testing';
+import { TranslocoService } from '@jsverse/transloco';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
+import { beforeEach, describe, expect, it } from 'vitest';
 import {
   fallbackLine,
   resetFailure,
@@ -12,6 +15,18 @@ import {
 } from './app-lock-cover.copy';
 
 describe('app lock cover copy', () => {
+  /** The key's English, as the cover shows it. */
+  const text = (key: string | null): string | null =>
+    key === null
+      ? null
+      : TestBed.inject(TranslocoService).translate(key, {
+          appName: 'Trinity Next',
+        });
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideI18nTesting()] });
+  });
+
   it.each<[HostPresenceBiometry, string, string]>([
     ['face', 'Unlock with Face ID', 'Use Face ID'],
     ['touch-id', 'Unlock with Touch ID', 'Use Touch ID'],
@@ -23,8 +38,8 @@ describe('app lock cover copy', () => {
       'Use device passcode',
     ],
   ])('labels %s', (biometry, unlock, use) => {
-    expect(unlockLabel(biometry)).toBe(unlock);
-    expect(useMethodLabel(biometry)).toBe(use);
+    expect(text(unlockLabel(biometry))).toBe(unlock);
+    expect(text(useMethodLabel(biometry))).toBe(use);
   });
 
   it.each<
@@ -53,7 +68,7 @@ describe('app lock cover copy', () => {
       'Fingerprint unlock isn’t available.',
     ],
   ])('explains %s (method %s)', (reason, method, line) => {
-    expect(fallbackLine(reason, method)).toBe(line);
+    expect(text(fallbackLine(reason, method))).toBe(line);
   });
 
   it.each<[InstallationResetOutcome, string | null]>([
@@ -80,7 +95,7 @@ describe('app lock cover copy', () => {
       },
       'Trinity Next couldn’t erase everything. Restart Trinity Next, then try again.',
     ],
-  ])('reports a reset that ended as %o', (outcome, text) => {
-    expect(resetFailure(outcome, 'Trinity Next')).toBe(text);
+  ])('reports a reset that ended as %o', (outcome, expected) => {
+    expect(text(resetFailure(outcome))).toBe(expected);
   });
 });

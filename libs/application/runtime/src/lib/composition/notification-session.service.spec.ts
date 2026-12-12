@@ -32,6 +32,7 @@ import {
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CapabilityHealthService } from '../capability-health.service';
 import { NotificationSessionService } from './notification-session.service';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 
 interface FocusedConversation {
   readonly key: { readonly accountId: string; readonly roomId: string };
@@ -112,6 +113,7 @@ describe('NotificationSessionService', () => {
       .mockImplementation(() => undefined);
     TestBed.configureTestingModule({
       providers: [
+        provideI18nTesting(),
         NotificationSessionService,
         MockProvider(NotificationService, {
           run: () => notifications as never,

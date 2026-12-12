@@ -1,4 +1,5 @@
 import { DestroyRef, Injectable, inject } from '@angular/core';
+import { TranslocoService } from '@jsverse/transloco';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import {
   TrnSurfaceService,
@@ -30,6 +31,7 @@ import { WHATS_NEW_DIALOG_COMPONENT } from '../application-dialog-loaders';
  */
 @Injectable({ providedIn: 'root' })
 export class WhatsNewLauncherAdapter implements WhatsNewLauncher {
+  private readonly transloco = inject(TranslocoService);
   private readonly load = inject(WHATS_NEW_DIALOG_COMPONENT);
   private readonly surfaces = inject(TrnSurfaceService);
   private readonly whatsNew = inject(WhatsNewService);
@@ -80,7 +82,7 @@ export class WhatsNewLauncherAdapter implements WhatsNewLauncher {
       .subscribe({
         next: (component) => {
           const ref = this.surfaces.open(component, {
-            ariaLabel: "What's new in Trinity",
+            ariaLabel: this.transloco.translate('surface.whatsNew'),
             autoFocus: 'first-heading',
             inputs: { releases },
           });

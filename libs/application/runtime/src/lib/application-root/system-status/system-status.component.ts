@@ -32,6 +32,7 @@ import {
   CapabilityStatusService,
   type CapabilityStatusEntry,
 } from '../../capability-status.service';
+import { commonTranslator } from '../../common-translation';
 import { ApplicationRecoveryPresenter } from '../application-recovery.presenter';
 
 /** Capability health and recovery, opened by the application root as a modal surface. */
@@ -60,19 +61,30 @@ export class SystemStatusComponent {
 
   /** Report a bug opens over this panel in any start-up phase; Settings is not involved. */
   protected readonly canReportBug = this.bugReport !== null;
+  protected readonly t = commonTranslator();
 
   readonly status = inject(CapabilityStatusService);
   readonly wide = textScaledViewportSignal(48, this.destroyRef);
   readonly selectedSection = signal<string | null>('overview');
   readonly sections = computed<readonly TrnSettingsLayoutSection[]>(() => [
-    { id: 'overview', label: 'Overview', icon: 'list', group: 'Status' },
-    ...this.status.groups().map(({ capability }) => ({
-      id: capability,
+    {
+      id: 'overview',
+      label: this.t('status.section.overview'),
+      icon: 'list',
+      group: this.t('status.group.status'),
+    },
+    ...this.status.groups().map(({ id, capability }) => ({
+      id,
       label: capability,
       icon: 'shield-alert' as const,
-      group: 'Needs attention',
+      group: this.t('status.group.attention'),
     })),
-    { id: 'support', label: 'Support details', icon: 'code', group: 'Support' },
+    {
+      id: 'support',
+      label: this.t('status.section.support'),
+      icon: 'code',
+      group: this.t('status.group.support'),
+    },
   ]);
   /** The open section's name heads the content; the shell header already names the dialog. */
   readonly heading = computed(
@@ -84,9 +96,9 @@ export class SystemStatusComponent {
     this.status
       .groups()
       .filter(
-        ({ capability }) =>
+        ({ id }) =>
           this.selectedSection() === 'overview' ||
-          this.selectedSection() === capability,
+          this.selectedSection() === id,
       ),
   );
 
@@ -175,25 +187,6 @@ export class SystemStatusComponent {
   protected recoveryMessage(
     outcome: CapabilityRecoveryOutcome | null,
   ): string | null {
-    switch (outcome?.kind) {
-      case 'pending':
-        return 'Recovery is in progress. Reopening this view follows the same attempt.';
-      case 'success':
-        return 'Recovery completed.';
-      case 'unavailable':
-        return 'Recovery is no longer available for this scope.';
-      case 'transition-in-progress':
-        return 'Another account transition is in progress. Try again after it settles.';
-      case 'timeout':
-        return 'Recovery is still unresolved after its observation window. It was not cancelled.';
-      case 'failure':
-        return 'Recovery settled without restoring this capability.';
-      case 'partial':
-        return 'Recovery completed partially. Remaining work is shown here.';
-      case 'uncertain':
-        return 'Recovery ownership is uncertain. Restart Trinity before trying again.';
-      default:
-        return null;
-    }
+    return outcome ? this.t(`status.outcome.${outcome.kind}`) : null;
   }
 }

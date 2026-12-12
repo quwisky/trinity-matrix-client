@@ -16,6 +16,10 @@ const config: StorybookConfig = {
     '../../../feature/rooms/src/lib/message-toolbar/*.stories.@(ts|tsx|mdx)',
     '../../../application/runtime/src/lib/application-root/system-status/*.stories.@(ts|tsx|mdx)',
   ],
+  // A story of a translated component loads its text the way the app does.
+  staticDirs: [
+    { from: '../../../../apps/trinity/src/assets/i18n', to: '/assets/i18n' },
+  ],
   addons: ['@storybook/addon-a11y'],
   framework: {
     name: '@storybook/angular-vite',

@@ -1,4 +1,5 @@
 import { Injectable, inject } from '@angular/core';
+import { TranslocoService } from '@jsverse/transloco';
 import { filter, map, of, switchMap, type Observable } from 'rxjs';
 import { AppLockDialogGate } from './app-lock-dialog.gate';
 import {
@@ -27,6 +28,7 @@ import type {
  */
 @Injectable({ providedIn: 'root' })
 export class NewDeviceSignInPresenter implements NewDeviceSignInPort {
+  private readonly transloco = inject(TranslocoService);
   private readonly alert = inject(TrnAlertService);
   private readonly workspace = inject(WorkspaceNavigationService);
   private readonly surfaces = inject(WorkspaceApplicationSurfaceService);
@@ -52,12 +54,14 @@ export class NewDeviceSignInPresenter implements NewDeviceSignInPort {
     { userId, roomKeysBackedUp }: NewDeviceSignIn,
     historyLoss: string,
   ): Observable<boolean> {
-    const replaces = `Signing in again starts a new session for ${userId} and deletes its old session’s keys from this device.`;
+    const replaces = this.transloco.translate('newDeviceSignIn.replaces', {
+      userId,
+    });
     if (roomKeysBackedUp) {
       return this.alert.confirm$({
-        header: "Delete this device's mention history?",
+        header: this.transloco.translate('newDeviceSignIn.mentionHeader'),
         message: `${replaces}\n\n${MENTION_HISTORY_LOSS}`,
-        confirmText: 'Sign in anyway',
+        confirmText: this.transloco.translate('newDeviceSignIn.confirm'),
         variant: 'danger',
       });
     }
@@ -66,7 +70,7 @@ export class NewDeviceSignInPresenter implements NewDeviceSignInPort {
       return this.alert.confirm$({
         header,
         message: `${replaces}\n\n${ROOM_KEYS_MAY_BE_LOST}${historyLoss}`,
-        confirmText: 'Sign in anyway',
+        confirmText: this.transloco.translate('newDeviceSignIn.confirm'),
         variant: 'danger',
       });
     }
@@ -74,8 +78,8 @@ export class NewDeviceSignInPresenter implements NewDeviceSignInPort {
       .choose$({
         header,
         message: `${replaces}\n\n${ROOM_KEYS_AT_RISK}${historyLoss}`,
-        alternativeText: 'Export keys',
-        confirmText: 'Sign in anyway',
+        alternativeText: this.transloco.translate('newDeviceSignIn.exportKeys'),
+        confirmText: this.transloco.translate('newDeviceSignIn.confirm'),
         variant: 'danger',
       })
       .pipe(

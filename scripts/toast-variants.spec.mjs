@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 /**
  * A toast that reports a failure is a danger toast (#930 S2). Every `toast….show(` call is
  * checked on its own; the scan has no expected total, only a non-empty check.
+ * A translated failure toast is found by its key, so name the key `…Failed`.
  */
 const root = join(import.meta.dirname, '..');
 const sources = globSync(['apps/**/*.ts', 'libs/**/*.ts'], {
@@ -50,7 +51,9 @@ describe('toast variants', () => {
 
   it('shows a partial cleanup as a warning', () => {
     const residue = calls.filter((call) =>
-      /with (?:some )?residue/u.test(call.args),
+      /with (?:some )?residue|startup\.cleanup\.(?:restart|residue)/u.test(
+        call.args,
+      ),
     );
     expect(residue).not.toHaveLength(0);
     for (const call of residue) {

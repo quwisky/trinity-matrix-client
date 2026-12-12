@@ -12,6 +12,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
 import { AppearanceEffects } from '@trinity/application/appearance';
 import { WorkspaceNavigationService } from '@trinity/application/workspace';
 import { TrnButton } from '@trinity/components/controls';
@@ -34,7 +35,7 @@ const TOP_BARS =
 @Component({
   selector: 'trn-call-ring',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TrnButton],
+  imports: [TranslocoDirective, TrnButton],
   templateUrl: './call-ring.component.html',
 })
 export class CallRingComponent {
@@ -49,19 +50,17 @@ export class CallRingComponent {
   private readonly alert = inject(TrnAlertService);
   private readonly appearance = inject(AppearanceEffects);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly transloco = inject(TranslocoService);
   private readonly join = viewChild<ElementRef<HTMLButtonElement>>('join');
 
   protected readonly ring = this.ringService.incomingRing;
   /** Viewport offset of the lowest top bar's bottom edge, so the prompt covers none of them. */
   protected readonly barsBottom = signal(0);
 
+  /** A key under `call` in the `common` translation file. */
   protected readonly kind = computed(() => {
     const video = this.ring()?.video;
-    return video === null
-      ? 'Incoming call'
-      : video
-        ? 'Incoming video call'
-        : 'Incoming voice call';
+    return video === null ? 'ring.label' : video ? 'ring.video' : 'ring.voice';
   });
 
   /** Named only when it can be ambiguous. */
@@ -100,7 +99,9 @@ export class CallRingComponent {
       // The prompt lives inside the app root, which a modal hides from assistive tech.
       if (ring) {
         this.toasts.announceWhileAppHidden(
-          `${ring.callerName} is calling`,
+          this.transloco.translate('call.ring.calling', {
+            name: ring.callerName,
+          }),
           'assertive',
         );
       }
@@ -123,9 +124,11 @@ export class CallRingComponent {
     }
     this.alert
       .confirm$({
-        header: `Leave the call in ${active.roomName}?`,
-        confirmText: 'Leave',
-        cancelText: 'Cancel',
+        header: this.transloco.translate('call.ring.leaveHeader', {
+          room: active.roomName,
+        }),
+        confirmText: this.transloco.translate('call.ring.leave'),
+        cancelText: this.transloco.translate('call.ring.cancel'),
         variant: 'danger',
       })
       .pipe(filter(Boolean), takeUntilDestroyed(this.destroyRef))

@@ -30,6 +30,10 @@ Write English in `en.json` only. Translations into other languages come from the
 8. Run the app in the pseudo-language (see [below](#pseudo-language)). Any text that is not in brackets was not converted.
 9. Add the converted folder to the translation block in `eslint.config.mjs`. From then on lint fails on plain text in its templates and on a literal `aria-label`, `aria-description`, `title`, `placeholder` or `alt`. It does not see a string inside a binding, such as `[title]="'Close'"`, or a literal passed to a component input, so the pseudo-language pass is still needed. Text that is the same in every language, such as the product name, takes an `eslint-disable` comment with the reason above it.
 
+### Screens that show before the translation file {#early-screens}
+
+The startup and recovery screens, the "open in another tab" notice, the lock screen, the title row and System status can render before `common/<language>.json` has loaded, or when it cannot load. They must not use `*transloco` or the `transloco` pipe, which show nothing until the file is there. In `libs/application/runtime` they call `commonTranslator()` from `common-translation.ts` instead: it never withholds text and follows the file's load and a language change. The app also bundles `common/en.json` (`commonEnglish` in `apps/trinity/src/main.ts`), so until the file arrives a `common` key reads in English, never as the key. The key finder does not see keys passed to `commonTranslator()`, so they show up as extra keys.
+
 ## Write messages for translators {#messages}
 
 Messages use ICU MessageFormat:

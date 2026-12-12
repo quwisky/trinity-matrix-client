@@ -2,6 +2,7 @@ import { render, screen } from '@trinity/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { SessionLockNoticeComponent } from './session-lock-notice.component';
 import type { SessionLockNotice } from './session-lock-notice.model';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 
 async function renderNotice(notice: SessionLockNotice) {
   const useHere = vi.fn();
@@ -9,6 +10,7 @@ async function renderNotice(notice: SessionLockNotice) {
   const rendered = await render(SessionLockNoticeComponent, {
     inputs: { notice },
     on: { useHere, showStatus },
+    providers: [provideI18nTesting()],
   });
   return { ...rendered, useHere, showStatus };
 }

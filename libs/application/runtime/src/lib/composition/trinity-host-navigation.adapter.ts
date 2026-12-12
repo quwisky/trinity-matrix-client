@@ -1,4 +1,5 @@
 import { Location } from '@angular/common';
+import { TranslocoService } from '@jsverse/transloco';
 import { Injectable, Injector, effect, inject, untracked } from '@angular/core';
 import { Router } from '@angular/router';
 import { AppLockService } from '@trinity/data-access/app-lock';
@@ -49,6 +50,7 @@ import { appLockCovers } from './app-lock.providers';
 /** Owns the host navigation intents (deep links, Back, history gestures) and their incidents. */
 @Injectable({ providedIn: 'root' })
 export class TrinityHostNavigationAdapter {
+  private readonly transloco = inject(TranslocoService);
   private readonly injector = inject(Injector);
   private readonly router = inject(Router);
   private readonly location = inject(Location);
@@ -259,7 +261,7 @@ export class TrinityHostNavigationAdapter {
 
   private reportHostIncident(operation: string, code: string): void {
     this.hostHealth.incident('host', operation, code);
-    this.toast.show('A host navigation action could not be completed.', {
+    this.toast.show(this.transloco.translate('notice.hostNavigationFailed'), {
       duration: 4000,
       variant: 'danger',
     });
