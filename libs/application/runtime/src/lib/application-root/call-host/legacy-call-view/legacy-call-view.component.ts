@@ -12,6 +12,7 @@ import type {
   LegacyCall,
   LegacyCallEndReason,
 } from '@trinity/data-access/calls';
+import { commonTranslator } from '../../../common-translation';
 
 /** Keys under `call` in the `common` translation file. */
 const END_TEXT: Record<LegacyCallEndReason, string> = {
@@ -22,7 +23,6 @@ const END_TEXT: Record<LegacyCallEndReason, string> = {
 };
 
 /** A legacy 1:1 call's remote video or caller avatar, self-view and controls. */
-import { commonTranslator } from '../../../common-translation';
 
 @Component({
   selector: 'trn-legacy-call-view',

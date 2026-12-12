@@ -19,6 +19,7 @@ import { TrnIconComponent } from '@trinity/components/foundations';
 import { TrnSpinnerComponent } from '@trinity/components/generic-content';
 import { CallService, CallStageService } from '@trinity/data-access/calls';
 import { LegacyCallViewComponent } from './legacy-call-view/legacy-call-view.component';
+import { commonTranslator } from '../../common-translation';
 
 interface Rect {
   readonly top: number;
@@ -82,7 +83,6 @@ const hasArea = (rect: Rect | null): rect is Rect =>
  * re-creating the iframe would reload Element Call and drop the call. Without a card, a strip
  * under the title bar stands in for it.
  */
-import { commonTranslator } from '../../common-translation';
 
 @Component({
   selector: 'trn-call-host',

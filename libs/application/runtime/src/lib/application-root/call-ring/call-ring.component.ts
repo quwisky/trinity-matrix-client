@@ -26,12 +26,11 @@ import { AccountIdentitiesService } from '@trinity/data-access/identity';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { filter } from 'rxjs';
 import { RingToneService } from './ring-tone.service';
+import { commonTranslator } from '../../common-translation';
 
 /** The full-width bars at the top of the app frame, the ones global.scss gives the top inset. */
 const TOP_BARS =
   '.app-frame > :is(trn-title-bar, trn-banner), .call-host__strip, .rooms-shell > :not(.rooms-workspace)';
-
-import { commonTranslator } from '../../common-translation';
 
 /** The prompt and ring tone for a call coming in on any signed-in account. */
 @Component({
