@@ -1,31 +1,32 @@
 <!-- No surface of its own: the expression panel holding it draws the one card, or is a sheet. -->
 <section
+  *transloco="let t; prefix: 'composer.sticker'"
   class="picker"
-  aria-label="Stickers"
+  [attr.aria-label]="t('title')"
   data-testid="sticker-picker"
   (keydown.escape)="onEscape($event)"
 >
   <div class="picker__header">
-    <span>Stickers</span>
+    <span>{{ t('title') }}</span>
     <button
       type="button"
       class="picker__manage"
       data-testid="manage-image-packs"
       (click)="manage.emit()"
     >
-      Manage
+      {{ t('manage') }}
     </button>
   </div>
-  <label class="picker__search-label" for="sticker-search"
-    >Search stickers</label
-  >
+  <label class="picker__search-label" for="sticker-search">{{
+    t('search')
+  }}</label>
   <input
     #search
     trnInput
     id="sticker-search"
     type="search"
     autocomplete="off"
-    placeholder="Search stickers…"
+    [placeholder]="t('searchPlaceholder')"
     data-testid="sticker-search"
     [value]="query()"
     (input)="onSearch($event)"
@@ -41,7 +42,7 @@
       >
         <div class="picker__pack-heading">
           <h3 class="picker__pack-name" [id]="'sticker-pack-' + $index">
-            {{ pack.id === personal ? 'Your stickers' : pack.name }}
+            {{ pack.id === personal ? t('yours') : pack.name }}
           </h3>
           <span
             class="picker__scope"
@@ -51,8 +52,8 @@
             <!-- The personal pack lives in account data: every room, whatever its usage. -->
             {{
               pack.id === personal || pack.scope.sticker === 'account'
-                ? 'All rooms'
-                : 'This room'
+                ? t('allRooms')
+                : t('thisRoom')
             }}
           </span>
         </div>
@@ -84,7 +85,7 @@
       </section>
     }
     @if (!found()) {
-      <trn-empty-state layout="line" role="status" body="No stickers found." />
+      <trn-empty-state layout="line" role="status" [body]="t('empty')" />
     }
   </div>
 </section>

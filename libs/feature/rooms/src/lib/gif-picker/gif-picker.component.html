@@ -1,25 +1,25 @@
 <!-- No surface of its own: the expression panel holding it draws the one card, or is a sheet. -->
-<div class="gif-picker">
+<div class="gif-picker" *transloco="let t; prefix: 'composer.gif'">
   <input
     #searchInput
     trnInput
     type="search"
     class="gif-picker__search"
-    placeholder="Search GIFs"
-    aria-label="Search GIFs"
+    [placeholder]="t('search')"
+    [attr.aria-label]="t('search')"
     [value]="query()"
     (input)="onInput($event)"
     data-testid="gif-search"
   />
   <div class="gif-picker__body">
     @if (loading()) {
-      <trn-empty-state layout="line" aria-live="polite" body="Loading…" />
+      <trn-empty-state layout="line" aria-live="polite" [body]="t('loading')" />
     } @else if (failed()) {
       <trn-empty-state
         layout="line"
         variant="danger"
         aria-live="polite"
-        body="Couldn't load GIFs."
+        [body]="t('failed')"
       >
         <button
           trnEmptyStateActions
@@ -31,11 +31,11 @@
           (click)="retry()"
           data-testid="gif-retry"
         >
-          Try again
+          {{ t('retry') }}
         </button>
       </trn-empty-state>
     } @else if (results().length === 0) {
-      <trn-empty-state layout="line" aria-live="polite" body="No GIFs found." />
+      <trn-empty-state layout="line" aria-live="polite" [body]="t('empty')" />
     } @else {
       <div class="gif-picker__grid" role="list">
         @for (gif of results(); track gif.id) {
@@ -45,7 +45,7 @@
             <button
               type="button"
               class="gif-picker__item"
-              [attr.aria-label]="gif.description || 'GIF'"
+              [attr.aria-label]="gif.description || t('unnamed')"
               data-testid="gif-result"
               (click)="gifSelect.emit(gif)"
             >

@@ -202,7 +202,7 @@ describe('ComposerSuggestionsComponent', () => {
       (option) => option.id === 'slash-suggestion-0',
     );
     expect(me?.textContent).toContain(`/${commands[0].name}`);
-    expect(me?.textContent).toContain(commands[0].description);
+    expect(me?.textContent).toContain('Send as an action, in the third person');
     if (commands[0].argument) {
       expect(me?.textContent).toContain(commands[0].argument);
     }

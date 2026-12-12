@@ -28,6 +28,7 @@ import {
 } from '../message-composer/upload-limit';
 import { SharedFilesInbox } from './shared-files-inbox';
 import { QuickSwitcherService } from '../quick-switcher/quick-switcher.service';
+import { injectRoomsTranslate } from '../shared/rooms-translator';
 
 /** How long a share waits for the homeserver's upload limit before this device's applies. */
 const UPLOAD_LIMIT_WAIT_MS = 3000;
@@ -44,6 +45,7 @@ export class ShareIntoRoomService {
   private readonly pipeline = inject(MediaPipeline);
   private readonly workspace = inject(WorkspaceNavigationService);
   private readonly toast = inject(TrnToastService);
+  private readonly translate = injectRoomsTranslate();
   private readonly inbox = inject(SharedFilesInbox);
   private readonly nativeMobile = isInstalledNativePlatform();
 
@@ -52,20 +54,27 @@ export class ShareIntoRoomService {
     return this.switcher.pick$().pipe(
       switchMap((selection) => {
         if (selection?.kind !== 'conversation') {
-          if (selection) this.fail('Choose a room or a chat to share into.');
+          if (selection) this.fail(this.translate('composer.share.chooseRoom'));
           return EMPTY;
         }
         const { accountId, roomId } = selection;
         return this.read(share, accountId).pipe(
           switchMap(({ loaded, limit }) => {
             if (loaded.oversized > 0) {
-              this.fail(tooLargeMessage('file', limit, loaded.oversized));
+              this.fail(
+                tooLargeMessage(
+                  'file',
+                  limit,
+                  this.translate,
+                  loaded.oversized,
+                ),
+              );
             }
             if (loaded.unreadable > 0) {
               this.fail(
-                loaded.unreadable === 1
-                  ? 'One shared file could not be read.'
-                  : `${loaded.unreadable} shared files could not be read.`,
+                this.translate('composer.share.unreadable', {
+                  count: loaded.unreadable,
+                }),
               );
             }
             if (share.text) {
@@ -74,7 +83,7 @@ export class ShareIntoRoomService {
             return this.workspace.navigate(selection).pipe(
               map((outcome) => {
                 if (outcome.kind !== 'ready') {
-                  this.fail('Could not open that conversation.');
+                  this.fail(this.translate('composer.share.openFailed'));
                 } else if (loaded.files.length > 0) {
                   // Only once the conversation is open: files left waiting would be staged
                   // whenever it next opened.
@@ -86,7 +95,7 @@ export class ShareIntoRoomService {
         );
       }),
       catchError(() => {
-        this.fail('Could not read what was shared.');
+        this.fail(this.translate('composer.share.readFailed'));
         return EMPTY;
       }),
       // However it ends, the host's copy of the share is no longer needed.

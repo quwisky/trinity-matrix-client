@@ -4,6 +4,7 @@ import {
   input,
   type Signal,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { type TrnEmojiPick } from '@trinity/components/controls';
 import { TrnDialogShellComponent } from '@trinity/components/overlay';
 import { type GifResult } from '@trinity/data-access/gif';
@@ -42,7 +43,12 @@ export interface ExpressionSheetBridge {
 @Component({
   selector: 'trn-expression-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TrnDialogShellComponent, ExpressionPickerComponent],
+  providers: [provideTranslocoScope('composer')],
+  imports: [
+    TranslocoDirective,
+    TrnDialogShellComponent,
+    ExpressionPickerComponent,
+  ],
   templateUrl: './expression-sheet.component.html',
 })
 export class ExpressionSheetComponent {

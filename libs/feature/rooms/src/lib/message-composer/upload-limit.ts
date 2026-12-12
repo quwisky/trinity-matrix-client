@@ -1,3 +1,5 @@
+import type { RoomsTranslate } from '../shared/rooms-translator';
+
 const MEGABYTE = 1_048_576;
 
 /**
@@ -38,16 +40,27 @@ export function effectiveUploadLimit(
 export function tooLargeMessage(
   kind: 'photo' | 'video' | 'file',
   limit: UploadLimit,
+  translate: RoomsTranslate,
   count = 1,
 ): string {
-  const subject = count === 1 ? `That ${kind} is` : `${count} ${kind}s are`;
-  const size = formatMegabytes(limit.bytes);
-  const reason =
-    limit.source === 'homeserver'
-      ? `Your homeserver accepts files up to ${size}.`
-      : `Trinity can send files up to ${size} on this device.`;
-  return `${subject} too large to send. ${reason}`;
+  return translate(TOO_LARGE[limit.source][kind], {
+    count,
+    size: formatMegabytes(limit.bytes),
+  });
 }
+
+const TOO_LARGE = {
+  homeserver: {
+    photo: 'composer.tooLarge.photoHomeserver',
+    video: 'composer.tooLarge.videoHomeserver',
+    file: 'composer.tooLarge.fileHomeserver',
+  },
+  device: {
+    photo: 'composer.tooLarge.photoDevice',
+    video: 'composer.tooLarge.videoDevice',
+    file: 'composer.tooLarge.fileDevice',
+  },
+} as const;
 
 /** A byte limit as whole megabytes for copy ("100 MB"); never "0 MB". */
 function formatMegabytes(bytes: number): string {

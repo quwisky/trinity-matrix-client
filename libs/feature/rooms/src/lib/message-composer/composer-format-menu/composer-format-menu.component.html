@@ -5,8 +5,8 @@
       type="button"
       trnIconButton
       class="composer__format"
-      trnTooltip="Format"
-      aria-label="Format message"
+      [trnTooltip]="copy().tooltip"
+      [attr.aria-label]="copy().label"
       aria-haspopup="dialog"
       [attr.aria-expanded]="mobileSheetOpen()"
       data-testid="composer-format"
@@ -21,8 +21,8 @@
       type="button"
       trnIconButton
       class="composer__format"
-      trnTooltip="Format"
-      aria-label="Format message"
+      [trnTooltip]="copy().tooltip"
+      [attr.aria-label]="copy().label"
       data-testid="composer-format"
       [disabled]="disabled()"
       [trnDropdownMenuTrigger]="formatMenu"
@@ -36,10 +36,10 @@
     <ng-template #formatMenu>
       <div
         trnDropdownMenu
-        aria-label="Format message"
+        [attr.aria-label]="copy().label"
         data-testid="composer-format-menu"
       >
-        @for (entry of entries; track entry.action) {
+        @for (entry of entries(); track entry.action) {
           <button
             trnDropdownMenuItem
             class="composer__format-item"
@@ -56,7 +56,7 @@
           (triggered)="choose('preview')"
         >
           <trn-icon [name]="previewing() ? 'pencil' : 'eye'" />
-          {{ previewing() ? 'Edit message' : 'Preview' }}
+          {{ previewing() ? copy().editMessage : copy().preview }}
         </button>
         <button
           trnDropdownMenuItem
@@ -64,7 +64,7 @@
           data-testid="format-cancel"
           (triggered)="cancel()"
         >
-          Cancel
+          {{ copy().cancel }}
         </button>
       </div>
     </ng-template>

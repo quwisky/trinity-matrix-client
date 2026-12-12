@@ -127,7 +127,7 @@ function build(
   TestBed.configureTestingModule({
     providers: [
       provideLocaleStub(),
-      provideI18nTesting(['common', 'rooms', 'timeline']),
+      provideI18nTesting(['common', 'rooms', 'timeline', 'composer']),
       RoomShellStore,
       RoomShellViewModel,
       MockProvider(RoomLibraryService),

@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   TrnDialogRef,
@@ -20,7 +21,12 @@ import { RecentEmojiService } from '@trinity/data-access/media';
 @Component({
   selector: 'trn-reaction-picker',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TrnDialogShellComponent, TrnEmojiPickerComponent],
+  providers: [provideTranslocoScope('composer')],
+  imports: [
+    TranslocoDirective,
+    TrnDialogShellComponent,
+    TrnEmojiPickerComponent,
+  ],
   templateUrl: './reaction-picker.component.html',
   styleUrl: './reaction-picker.component.scss',
 })

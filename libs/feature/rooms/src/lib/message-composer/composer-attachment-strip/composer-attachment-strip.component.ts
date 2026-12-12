@@ -5,6 +5,7 @@ import {
   input,
   output,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnIconButton } from '@trinity/components/controls';
 import { TrnProgressComponent } from '@trinity/components/generic-content';
 import { TrnIconComponent } from '@trinity/components/foundations';
@@ -30,7 +31,13 @@ interface StagedRow {
 @Component({
   selector: 'trn-composer-attachment-strip',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TrnIconButton, TrnIconComponent, TrnProgressComponent],
+  providers: [provideTranslocoScope('composer')],
+  imports: [
+    TranslocoDirective,
+    TrnIconButton,
+    TrnIconComponent,
+    TrnProgressComponent,
+  ],
   templateUrl: './composer-attachment-strip.component.html',
   styleUrl: './composer-attachment-strip.component.scss',
 })
@@ -79,19 +86,25 @@ export class ComposerAttachmentStripComponent {
   );
 
   /**
-   * What the bar says it is uploading: `holiday.png (2 of 5)`, or the available subset. The
-   * counter only appears for a real batch; "1 of 1" is noise.
+   * What the bar says it is uploading, as the parameters of its messages: `holiday.png (2 of
+   * 5)`, or the available subset. The counter only appears for a real batch; "1 of 1" is noise.
    */
   protected readonly subject = computed(() => {
     const progress = this.uploadProgress();
     const name = this.uploadLabel();
-    const counter =
-      progress && progress.total > 1
-        ? `${progress.index} of ${progress.total}`
-        : null;
-    if (name && counter) {
-      return `${name} (${counter})`;
-    }
-    return name ?? counter ?? 'attachment';
+    const counted = !!progress && progress.total > 1;
+    return {
+      subject: name
+        ? counted
+          ? 'namedCount'
+          : 'named'
+        : counted
+          ? 'count'
+          : 'none',
+      name,
+      index: progress?.index,
+      total: progress?.total,
+      percent: this.percent(),
+    };
   });
 }

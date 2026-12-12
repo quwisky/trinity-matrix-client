@@ -1,14 +1,14 @@
-<div class="voice" data-testid="voice-message">
+<div
+  *transloco="let t; prefix: 'composer.voiceMessage'"
+  class="voice"
+  data-testid="voice-message"
+>
   <button
     type="button"
     trnIconButton
     class="voice__play"
     [attr.aria-label]="
-      loading()
-        ? 'Loading voice message'
-        : playing()
-          ? 'Pause voice message'
-          : 'Play voice message'
+      loading() ? t('loading') : playing() ? t('pause') : t('play')
     "
     [attr.aria-busy]="loading() ? 'true' : null"
     (click)="toggle()"
@@ -23,12 +23,12 @@
        its text isn't reliably announced. The visible copy is hidden from assistive
        technology so it isn't read twice. -->
   <span class="sr-only" role="status" data-testid="voice-status">{{
-    failed() ? 'Couldn’t load this voice message. Try again.' : ''
+    failed() ? t('failed') : ''
   }}</span>
   @if (failed()) {
-    <span class="voice__error" aria-hidden="true" data-testid="voice-error"
-      >Couldn’t load this voice message. Try again.</span
-    >
+    <span class="voice__error" aria-hidden="true" data-testid="voice-error">{{
+      t('failed')
+    }}</span>
   } @else if (bars().length) {
     <div
       #wave

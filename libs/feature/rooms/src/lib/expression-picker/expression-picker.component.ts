@@ -16,6 +16,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { provideTranslocoScope } from '@jsverse/transloco';
 import {
   TrnEmojiPickerComponent,
   TrnTabsImports,
@@ -41,14 +42,9 @@ import {
 import { GifPickerComponent } from '../gif-picker/gif-picker.component';
 import { AddImagesTileComponent } from '../shared/add-images-tile/add-images-tile.component';
 import { AddToMyEmojiService } from '../shared/add-to-my-emoji.service';
+import { roomsTranslator } from '../shared/rooms-translator';
 import { StickerImageComponent } from '../sticker-image/sticker-image.component';
 import { StickerPickerComponent } from '../sticker-picker/sticker-picker.component';
-
-const TAB_LABELS: Readonly<Record<ComposerExpressionTab, string>> = {
-  gif: 'GIFs',
-  sticker: 'Stickers',
-  emoji: 'Emoji',
-};
 
 /**
  * The composer's one panel for GIFs, stickers and emoji, each on its own tab.
@@ -66,6 +62,7 @@ const TAB_LABELS: Readonly<Record<ComposerExpressionTab, string>> = {
 @Component({
   selector: 'trn-expression-picker',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('composer')],
   imports: [
     AddImagesTileComponent,
     GifPickerComponent,
@@ -118,7 +115,18 @@ export class ExpressionPickerComponent {
    */
   private readonly chosen = signal<ComposerExpressionTab | null>(null);
 
-  protected readonly labels = TAB_LABELS;
+  private readonly translate = roomsTranslator('composer');
+  /** Read here, not through `*transloco`: the panel puts focus on its content as it opens. */
+  protected readonly copy = computed(() => {
+    const t = this.translate();
+    return {
+      tabs: t('composer.expression.tabs'),
+      gif: t('composer.expression.gif'),
+      sticker: t('composer.expression.sticker'),
+      emoji: t('composer.expression.emoji'),
+      yourEmoji: t('composer.expression.yourEmoji'),
+    } satisfies Record<ComposerExpressionTab | 'tabs' | 'yourEmoji', string>;
+  });
   /** Whether "Your emoji" and its Add tile are offered. */
   protected readonly adding = inject(AddToMyEmojiService).available;
   protected readonly recent = this.recentEmoji.recent;

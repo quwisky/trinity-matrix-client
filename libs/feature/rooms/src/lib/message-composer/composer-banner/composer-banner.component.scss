@@ -20,14 +20,6 @@
     line-height: var(--trinity-type-metadata-line-height);
     color: var(--trinity-text-muted);
 
-    kbd {
-      padding: var(--trinity-space-1) var(--trinity-space-2);
-      border-radius: var(--trinity-radius-sm);
-      background: var(--trinity-surface-frame);
-      font-family: inherit;
-      font-size: var(--trinity-text-xs);
-    }
-
     strong {
       color: var(--trinity-text-bright);
     }

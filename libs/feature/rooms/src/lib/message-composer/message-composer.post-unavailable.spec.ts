@@ -2,6 +2,7 @@ import {
   renderComposer,
   stubObjectUrls,
 } from './message-composer.spec-harness';
+import { POST_UNAVAILABLE_KEY } from './post-unavailable-copy';
 import { MockProvider } from 'ng-mocks';
 import { VoiceRecorderService } from '@trinity/platform-native';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -14,12 +15,14 @@ describe('MessageComposerComponent — postUnavailableReason', () => {
 
   it('shows the notice and no send controls when posting is unavailable', async () => {
     const { fixture } = await renderComposer({
-      postUnavailableReason: 'No posting here.',
+      postUnavailableReason: POST_UNAVAILABLE_KEY,
     });
     const el = fixture.nativeElement as HTMLElement;
 
     const notice = query(el, 'composer-post-unavailable');
-    expect(notice?.textContent).toContain('No posting here.');
+    expect(notice?.textContent).toContain(
+      "You don't have permission to send messages in this room.",
+    );
     expect(query(el, 'composer-input')).toBeNull();
     expect(query(el, 'composer-send')).toBeNull();
   });
@@ -31,11 +34,16 @@ describe('MessageComposerComponent — postUnavailableReason', () => {
     expect(region?.getAttribute('role')).toBe('status');
     expect(region?.textContent?.trim()).toBe('');
 
-    fixture.componentRef.setInput('postUnavailableReason', 'No posting here.');
+    fixture.componentRef.setInput(
+      'postUnavailableReason',
+      POST_UNAVAILABLE_KEY,
+    );
     fixture.detectChanges();
 
     expect(query(el, 'composer-post-unavailable-status')).toBe(region);
-    expect(region?.textContent?.trim()).toBe('No posting here.');
+    expect(region?.textContent?.trim()).toBe(
+      "You don't have permission to send messages in this room.",
+    );
   });
 
   it('moves focus from the text field to the notice when posting is revoked', async () => {
@@ -43,7 +51,10 @@ describe('MessageComposerComponent — postUnavailableReason', () => {
     const el = fixture.nativeElement as HTMLElement;
     (query(el, 'composer-input') as HTMLTextAreaElement).focus();
 
-    fixture.componentRef.setInput('postUnavailableReason', 'No posting here.');
+    fixture.componentRef.setInput(
+      'postUnavailableReason',
+      POST_UNAVAILABLE_KEY,
+    );
     fixture.detectChanges();
     await fixture.whenStable();
 
@@ -57,7 +68,10 @@ describe('MessageComposerComponent — postUnavailableReason', () => {
     document.body.append(outside);
     outside.focus();
 
-    fixture.componentRef.setInput('postUnavailableReason', 'No posting here.');
+    fixture.componentRef.setInput(
+      'postUnavailableReason',
+      POST_UNAVAILABLE_KEY,
+    );
     fixture.detectChanges();
     await fixture.whenStable();
 
@@ -74,7 +88,10 @@ describe('MessageComposerComponent — postUnavailableReason', () => {
     input.dispatchEvent(new Event('input'));
     fixture.detectChanges();
 
-    fixture.componentRef.setInput('postUnavailableReason', 'No posting here.');
+    fixture.componentRef.setInput(
+      'postUnavailableReason',
+      POST_UNAVAILABLE_KEY,
+    );
     fixture.detectChanges();
     expect(query(el, 'composer-input')).toBeNull();
     fixture.componentInstance.submit();
@@ -107,7 +124,10 @@ describe('MessageComposerComponent — postUnavailableReason', () => {
     await cmp.startVoiceRecording();
     expect(cmp['attachments'].recordingVoice()).toBe(true);
 
-    fixture.componentRef.setInput('postUnavailableReason', 'No posting here.');
+    fixture.componentRef.setInput(
+      'postUnavailableReason',
+      POST_UNAVAILABLE_KEY,
+    );
     fixture.detectChanges();
 
     expect(cancel).toHaveBeenCalled();
@@ -143,7 +163,10 @@ describe('MessageComposerComponent — postUnavailableReason', () => {
     ]);
     const cmp = fixture.componentInstance;
     const starting = cmp.startVoiceRecording();
-    fixture.componentRef.setInput('postUnavailableReason', 'No posting here.');
+    fixture.componentRef.setInput(
+      'postUnavailableReason',
+      POST_UNAVAILABLE_KEY,
+    );
     fixture.detectChanges();
 
     grantMic();
