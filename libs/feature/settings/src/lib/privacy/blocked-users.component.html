@@ -1,5 +1,6 @@
 <trn-settings-group
-  title="Blocked users"
+  *transloco="let t; prefix: 'settings.privacy.blocked'"
+  [title]="t('title')"
   [description]="description()"
   data-testid="privacy-blocked-users"
 >
@@ -33,17 +34,17 @@
         size="sm"
         class="shrink-0"
         [disabled]="unblocking().has(user.userId)"
-        [attr.aria-label]="'Unblock ' + name"
+        [attr.aria-label]="t('unblockLabel', { name })"
         (click)="unblock(user)"
         data-testid="blocked-user-unblock"
       >
-        Unblock
+        {{ t('unblock') }}
       </button>
     </div>
   } @empty {
     <trn-empty-state
       layout="line"
-      body="You haven't blocked anyone."
+      [body]="t('empty')"
       data-testid="blocked-users-empty"
     />
   }
@@ -54,8 +55,10 @@
     (submit)="block()"
   >
     @let fieldError = shownError(blockForm.userId);
-    <label trnLabel for="privacy-block-user-id">Block someone by user ID</label>
+    <label trnLabel for="privacy-block-user-id">{{ t('fieldLabel') }}</label>
     <div class="flex items-center gap-2">
+      <!-- A Matrix user ID has the same shape in every language. -->
+      <!-- eslint-disable no-restricted-syntax -->
       <input
         trnInput
         id="privacy-block-user-id"
@@ -71,6 +74,7 @@
         "
         data-testid="blocked-users-input"
       />
+      <!-- eslint-enable no-restricted-syntax -->
       <button
         trnBtn
         type="submit"
@@ -79,7 +83,7 @@
         [disabled]="blocking()"
         data-testid="blocked-users-block"
       >
-        Block
+        {{ t('block') }}
       </button>
     </div>
     @if (fieldError) {

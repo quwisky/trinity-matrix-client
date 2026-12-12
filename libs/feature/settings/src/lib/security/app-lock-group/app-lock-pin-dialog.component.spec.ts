@@ -4,6 +4,7 @@ import {
   type UnlockOutcome,
 } from '@trinity/data-access/app-lock';
 import { fireEvent, render, screen } from '@trinity/testing';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { MockProvider } from 'ng-mocks';
 import { of } from 'rxjs';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -31,7 +32,7 @@ async function type(element: Element, value: string): Promise<void> {
 
 async function setup(
   mode: 'set' | 'verify',
-  methodName: string | null,
+  method: string | null,
   options: { verify?: UnlockOutcome; appName?: string } = {},
 ) {
   const close = vi.fn();
@@ -39,8 +40,9 @@ async function setup(
     of<UnlockOutcome>(options.verify ?? { kind: 'unlocked' }),
   );
   const view = await render(AppLockPinDialogComponent, {
-    inputs: { mode, methodName },
+    inputs: { mode, method },
     providers: [
+      provideI18nTesting(['common', 'settings']),
       { provide: TrnDialogRef, useValue: { close, closed: of(undefined) } },
       MockProvider(AppLockService, {
         appName: options.appName ?? 'Trinity',
@@ -77,7 +79,7 @@ describe('AppLockPinDialogComponent', () => {
 
   describe('set', () => {
     it('sets a PIN typed twice and warns that a forgotten one means erasing', async () => {
-      const { close } = await setup('set', 'Face ID or your device passcode');
+      const { close } = await setup('set', 'face');
       expect(
         screen.getByText(
           /If you can’t use Face ID or your device passcode and you forget this PIN, the only way back into Trinity is to erase all data on this device\./,
@@ -183,7 +185,7 @@ describe('AppLockPinDialogComponent', () => {
 
   describe('verify', () => {
     it('confirms the current PIN for a change', async () => {
-      const { close, verifyPinForChange } = await setup('verify', 'Face ID');
+      const { close, verifyPinForChange } = await setup('verify', 'face');
       expect(
         screen.getByRole('heading', { name: 'Enter your Trinity PIN' }),
       ).toBeTruthy();

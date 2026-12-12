@@ -423,6 +423,9 @@ export default defineConfig([
       'libs/feature/settings/src/lib/account/**/*.html',
       'libs/feature/settings/src/lib/profile/**/*.html',
       'libs/feature/settings/src/lib/presence/**/*.html',
+      'libs/feature/settings/src/lib/security/**/*.html',
+      'libs/feature/settings/src/lib/devices/**/*.html',
+      'libs/feature/settings/src/lib/privacy/**/*.html',
     ],
     rules: {
       'no-restricted-syntax': [

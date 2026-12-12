@@ -17,6 +17,7 @@ import {
   QrCodeService,
 } from '@trinity/platform-native';
 import { fireEvent, render, screen, waitFor } from '@trinity/testing';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { MockProvider } from 'ng-mocks';
 import { TrustService } from '@trinity/data-access/trust';
 import { Observable, Subject, of, throwError } from 'rxjs';
@@ -49,10 +50,12 @@ const OTHER: DeviceInfo = {
 /** The section inside a detail pane shaped like the settings layout's. */
 @Component({
   imports: [DevicesSectionComponent],
-  template: `<section aria-label="Devices">
-    <h1 tabindex="-1">Devices</h1>
-    <trn-devices-section />
-  </section>`,
+  // A stand-in for the settings layout: its text is test structure, not copy.
+  template: `<!-- eslint-disable no-restricted-syntax -->
+    <section aria-label="Devices">
+      <h1 tabindex="-1">Devices</h1>
+      <trn-devices-section />
+    </section>`,
 })
 class InSettingsLayoutComponent {}
 
@@ -114,6 +117,7 @@ describe('DevicesSectionComponent', () => {
 
   function providers() {
     return [
+      provideI18nTesting(['common', 'settings']),
       MockProvider(TrustDevicesService, {
         devices,
         canShareSecrets,
