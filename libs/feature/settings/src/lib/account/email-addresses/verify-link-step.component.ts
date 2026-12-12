@@ -4,23 +4,22 @@ import {
   input,
   output,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnButton } from '@trinity/components/controls';
 import {
   TrnDialogActions,
   TrnDialogDismiss,
 } from '@trinity/components/overlay';
-import { EMAIL_ADDRESSES_COPY } from './email-addresses.copy';
 
 /** The "open the link, then Continue" step of verifying an email address. */
 @Component({
   selector: 'trn-verify-link-step',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './verify-link-step.component.html',
-  imports: [TrnButton, TrnDialogActions, TrnDialogDismiss],
+  providers: [provideTranslocoScope('settings')],
+  imports: [TranslocoDirective, TrnButton, TrnDialogActions, TrnDialogDismiss],
 })
 export class VerifyLinkStepComponent {
-  protected readonly copy = EMAIL_ADDRESSES_COPY;
-
   readonly email = input.required<string>();
   /** Prefix of every `data-testid`, so a second dialog can reuse the step. */
   readonly testIdPrefix = input('add-email');

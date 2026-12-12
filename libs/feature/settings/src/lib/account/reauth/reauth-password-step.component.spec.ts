@@ -1,6 +1,7 @@
 import axe from 'axe-core';
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@trinity/testing';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { ReauthPasswordStepComponent } from './reauth-password-step.component';
 
 async function setup(rejected = false, variant?: 'danger' | 'primary') {
@@ -15,6 +16,7 @@ async function setup(rejected = false, variant?: 'danger' | 'primary') {
       submitLabel: 'Continue',
       ...(variant ? { variant } : {}),
     },
+    providers: [provideI18nTesting(['common', 'settings'])],
     on: { submitted, back },
   });
   return { ...rendered, submitted, back };

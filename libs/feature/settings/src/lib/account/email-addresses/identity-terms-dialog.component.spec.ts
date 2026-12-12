@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { TrnDialogRef } from '@trinity/components/overlay';
 import type { IdentityPolicy } from '@trinity/data-access/contact-addresses';
 import { fireEvent, render, screen } from '@trinity/testing';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { IdentityTermsDialogComponent } from './identity-terms-dialog.component';
 
 const POLICIES: readonly IdentityPolicy[] = [
@@ -24,7 +25,10 @@ async function setup() {
   const close = vi.fn();
   const rendered = await render(IdentityTermsDialogComponent, {
     inputs: { host: 'vector.im', policies: POLICIES },
-    providers: [{ provide: TrnDialogRef, useValue: { close, titleId: 't' } }],
+    providers: [
+      provideI18nTesting(['common', 'settings']),
+      { provide: TrnDialogRef, useValue: { close, titleId: 't' } },
+    ],
   });
   return { ...rendered, close };
 }

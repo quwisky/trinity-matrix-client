@@ -16,6 +16,7 @@ import {
   required,
 } from '@angular/forms/signals';
 import { map, of, switchMap, take } from 'rxjs';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnButton, TrnInput, TrnLabel } from '@trinity/components/controls';
 import {
   TrnAlertService,
@@ -29,7 +30,8 @@ import {
   type IdentityServerRefusal,
 } from '@trinity/data-access/contact-addresses';
 import { serverNameOf } from '../delete-account/delete-account.copy';
-import { EMAIL_ADDRESSES_COPY, hostOf } from './email-addresses.copy';
+import { settingsTranslator } from '../../shared/settings-translator';
+import { hostOf } from './email-addresses.copy';
 
 /** What the dialog closes with: the server saved, or addresses were unpublished but saving failed. */
 export type IdentityServerClosed =
@@ -41,7 +43,9 @@ export type IdentityServerClosed =
   selector: 'trn-change-identity-server-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './change-identity-server-dialog.component.html',
+  providers: [provideTranslocoScope('settings')],
   imports: [
+    TranslocoDirective,
     FormField,
     FormRoot,
     TrnButton,
@@ -57,8 +61,8 @@ export class ChangeIdentityServerDialogComponent {
   private readonly alert = inject(TrnAlertService);
   private readonly ref = inject(TrnDialogRef, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
+  private readonly translate = settingsTranslator();
 
-  protected readonly copy = EMAIL_ADDRESSES_COPY;
   protected readonly busy = signal(false);
   protected readonly error = signal('');
 
@@ -87,13 +91,14 @@ export class ChangeIdentityServerDialogComponent {
     if (this.busy()) return;
     this.urlForm.url().value.update((value) => value.trim());
     if (this.invalid()) {
-      this.error.set(this.copy.notHttps);
+      this.error.set(this.translate()('settings.account.emails.notHttps'));
       return;
     }
     this.error.set('');
     const accountId = this.accountId();
     const old = this.current();
     const published = this.published();
+    const text = this.translate();
     if (old && normalizeUrl(this.model().url) === normalizeUrl(old)) {
       this.ref?.close();
       return;
@@ -115,9 +120,12 @@ export class ChangeIdentityServerDialogComponent {
           this.busy.set(false);
           return this.alert
             .confirm$({
-              header: this.copy.changeServerQuestion,
-              message: this.copy.unpublishBody(hostOf(old), published.length),
-              confirmText: this.copy.changeButton,
+              header: text('settings.account.emails.changeServerQuestion'),
+              message: text('settings.account.emails.unpublishBody', {
+                host: hostOf(old),
+                count: published.length,
+              }),
+              confirmText: text('settings.account.emails.changeButton'),
             })
             .pipe(
               take(1),
@@ -139,9 +147,16 @@ export class ChangeIdentityServerDialogComponent {
                       this.busy.set(false);
                       return this.alert
                         .confirm$({
-                          header: this.copy.changeAnywayTitle,
-                          message: this.copy.mayStillFindAll(hostOf(old)),
-                          confirmText: this.copy.changeAnyway,
+                          header: text(
+                            'settings.account.emails.changeAnywayTitle',
+                          ),
+                          message: text(
+                            'settings.account.emails.mayStillFindAll',
+                            { host: hostOf(old) },
+                          ),
+                          confirmText: text(
+                            'settings.account.emails.changeAnyway',
+                          ),
                         })
                         .pipe(
                           take(1),
@@ -172,7 +187,12 @@ export class ChangeIdentityServerDialogComponent {
             );
             return;
           case 'unpublish-refused':
-            this.stop(this.copy.serverUnreachable(hostOf(old)), partial);
+            this.stop(
+              text('settings.account.emails.serverUnreachable', {
+                host: hostOf(old),
+              }),
+              partial,
+            );
             return;
           case 'used':
             if (outcome.used.kind === 'saved') {
@@ -202,15 +222,20 @@ export class ChangeIdentityServerDialogComponent {
   }
 
   private message(reason: IdentityServerRefusal, url: string): string {
+    const text = this.translate();
     switch (reason) {
       case 'not-https':
-        return this.copy.notHttps;
+        return text('settings.account.emails.notHttps');
       case 'not-identity-server':
-        return this.copy.notIdentityServer;
+        return text('settings.account.emails.notIdentityServer');
       case 'unreachable':
-        return this.copy.serverUnreachable(hostOf(url));
+        return text('settings.account.emails.serverUnreachable', {
+          host: hostOf(url),
+        });
       default:
-        return this.copy.saveFailed(serverNameOf(this.accountId()));
+        return text('settings.account.emails.saveFailed', {
+          server: serverNameOf(this.accountId()),
+        });
     }
   }
 }

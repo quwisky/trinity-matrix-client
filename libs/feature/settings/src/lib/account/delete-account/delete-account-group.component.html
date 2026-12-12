@@ -4,9 +4,10 @@
 
 @if (plan(); as plan) {
   <trn-settings-group
-    title="Delete account"
+    *transloco="let t; prefix: 'settings.account'"
+    [title]="t('delete.title')"
     partId="delete-account"
-    [description]="copy.groupDescription"
+    [description]="t('delete.groupDescription')"
   >
     @if (plan.kind === 'unknown') {
       <div
@@ -14,7 +15,7 @@
         data-testid="delete-account-plan-unknown"
       >
         <p class="m-0 text-sm text-muted-foreground">
-          {{ copy.planUnknown(server()) }}
+          {{ t('delete.planUnknown', { server: server() }) }}
         </p>
         <button
           trnBtn
@@ -24,13 +25,13 @@
           (click)="retryPlan()"
           data-testid="delete-account-plan-retry"
         >
-          Try again
+          {{ t('tryAgain') }}
         </button>
       </div>
     } @else if (plan.kind === 'in-app') {
       <trn-settings-row
-        label="Delete account"
-        [description]="copy.rowDescription(accountId())"
+        [label]="t('delete.title')"
+        [description]="t('delete.rowDescription', { accountId: accountId() })"
       >
         <button
           trnBtn
@@ -40,13 +41,13 @@
           (click)="openDialog()"
           data-testid="delete-account"
         >
-          Delete account…
+          {{ t('delete.open') }}
         </button>
       </trn-settings-row>
     } @else if (plan.url) {
       <trn-settings-row
-        label="Delete account"
-        [description]="copy.providerRowDescription(server())"
+        [label]="t('delete.title')"
+        [description]="t('delete.providerRowDescription', { server: server() })"
       >
         <div class="flex flex-col items-end gap-1 max-sm:items-stretch">
           <button
@@ -58,14 +59,14 @@
             (click)="openProvider()"
             data-testid="delete-account-provider"
           >
-            Delete account at provider
+            {{ t('delete.openProvider') }}
           </button>
           @if (providerHost(); as host) {
             <p
               id="delete-account-provider-hint"
               class="m-0 text-13 text-muted-foreground"
             >
-              {{ copy.providerHint(host) }}
+              {{ t('delete.providerHint', { host }) }}
             </p>
           }
         </div>
@@ -73,10 +74,11 @@
       @if (providerOpened()) {
         <div class="flex flex-col gap-2 py-3">
           <p class="m-0 text-sm text-muted-foreground">
-            {{ copy.providerOpened }}
-            @if (mentionHistoryAtRisk()) {
-              {{ mentionHistoryLoss }}
-            }
+            {{
+              mentionHistoryAtRisk()
+                ? t('delete.providerOpenedMentions')
+                : t('delete.providerOpened')
+            }}
           </p>
           <div>
             <button
@@ -88,7 +90,7 @@
               (click)="checkNow()"
               data-testid="delete-account-check-now"
             >
-              Check now
+              {{ t('delete.checkNow') }}
             </button>
           </div>
           <p
@@ -105,7 +107,7 @@
         class="m-0 py-3 text-sm text-muted-foreground"
         data-testid="delete-account-provider-missing"
       >
-        {{ copy.providerMissing(server()) }}
+        {{ t('delete.providerMissing', { server: server() }) }}
       </p>
     }
   </trn-settings-group>

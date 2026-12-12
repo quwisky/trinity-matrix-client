@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
 import { render } from '@trinity/testing';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { MockProvider } from 'ng-mocks';
 import { of } from 'rxjs';
 import { describe, expect, it, type Mock, vi } from 'vitest';
@@ -19,6 +20,7 @@ function providers(
   const publishedStatus = signal(over.status ?? '');
   return {
     list: [
+      provideI18nTesting(['common', 'settings']),
       MockProvider(IdentityPresenceService, {
         myPresence: published.asReadonly(),
         myStatusMessage: publishedStatus.asReadonly(),

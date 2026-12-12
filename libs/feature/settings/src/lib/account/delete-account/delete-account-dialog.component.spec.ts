@@ -17,6 +17,7 @@ import {
   type AccountDeletionPrompts,
 } from '@trinity/platform-native';
 import { fireEvent, render, screen } from '@trinity/testing';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { DeleteAccountDialogComponent } from './delete-account-dialog.component';
 
 const ALICE = '@alice:example.org';
@@ -36,6 +37,7 @@ async function setup(hasMentionHistory: boolean | 'unread' = false) {
   const rendered = await render(DeleteAccountDialogComponent, {
     inputs: { accountId: ALICE },
     providers: [
+      provideI18nTesting(['common', 'settings']),
       { provide: ACCOUNT_DELETION_LAUNCHER, useValue: launcher },
       { provide: ACCOUNT_REMOVAL_LAUNCHER, useValue: removal },
       {

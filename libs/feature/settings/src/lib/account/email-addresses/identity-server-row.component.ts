@@ -15,6 +15,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter, map, of, switchMap, take } from 'rxjs';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnButton } from '@trinity/components/controls';
 import {
   TrnAlertService,
@@ -30,14 +31,16 @@ import {
   type IdentityServerClosed,
 } from './change-identity-server-dialog.component';
 import { serverNameOf } from '../delete-account/delete-account.copy';
-import { EMAIL_ADDRESSES_COPY, hostOf } from './email-addresses.copy';
+import { settingsTranslator } from '../../shared/settings-translator';
+import { hostOf } from './email-addresses.copy';
 
 /** Settings › Account › Email addresses › Identity server: which server lets people find you. */
 @Component({
   selector: 'trn-identity-server-row',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './identity-server-row.component.html',
-  imports: [TrnButton, TrnSettingsRowComponent],
+  providers: [provideTranslocoScope('settings')],
+  imports: [TranslocoDirective, TrnButton, TrnSettingsRowComponent],
 })
 export class IdentityServerRowComponent {
   private readonly identity = inject(IdentityServerService);
@@ -47,8 +50,8 @@ export class IdentityServerRowComponent {
   private readonly injector = inject(Injector);
   private readonly changeButton =
     viewChild<ElementRef<HTMLElement>>('changeButton');
+  private readonly translate = settingsTranslator();
 
-  protected readonly copy = EMAIL_ADDRESSES_COPY;
   protected readonly error = signal('');
   protected readonly busy = signal(false);
 
@@ -68,9 +71,9 @@ export class IdentityServerRowComponent {
       case 'set':
         return hostOf(choice.url);
       case 'off':
-        return this.copy.identityServerOff;
+        return this.translate()('settings.account.emails.identityServerOff');
       case 'none':
-        return this.copy.identityServerNone;
+        return this.translate()('settings.account.emails.identityServerNone');
     }
   });
 
@@ -91,15 +94,19 @@ export class IdentityServerRowComponent {
     const accountId = this.accountId();
     const published = this.published();
     const host = hostOf(choice.url);
+    const text = this.translate();
     this.error.set('');
     this.alert
       .confirm$({
-        header: this.copy.turnOffTitle,
+        header: text('settings.account.emails.turnOffTitle'),
         message:
           published.length === 0
-            ? this.copy.turnOffBody
-            : this.copy.unpublishBody(host, published.length),
-        confirmText: this.copy.turnOffButton,
+            ? text('settings.account.emails.turnOffBody')
+            : text('settings.account.emails.unpublishBody', {
+                host,
+                count: published.length,
+              }),
+        confirmText: text('settings.account.emails.turnOffButton'),
         variant: 'danger',
       })
       .pipe(
@@ -121,9 +128,11 @@ export class IdentityServerRowComponent {
               this.busy.set(false);
               return this.alert
                 .confirm$({
-                  header: this.copy.turnOffAnywayTitle,
-                  message: this.copy.mayStillFindAll(host),
-                  confirmText: this.copy.turnOffAnyway,
+                  header: text('settings.account.emails.turnOffAnywayTitle'),
+                  message: text('settings.account.emails.mayStillFindAll', {
+                    host,
+                  }),
+                  confirmText: text('settings.account.emails.turnOffAnyway'),
                   variant: 'danger',
                 })
                 .pipe(
@@ -142,11 +151,17 @@ export class IdentityServerRowComponent {
       .subscribe((outcome) => {
         this.busy.set(false);
         if (outcome.stage === 'unpublish') {
-          this.error.set(this.copy.serverUnreachable(host));
+          this.error.set(
+            text('settings.account.emails.serverUnreachable', { host }),
+          );
         } else if (outcome.saved.kind === 'saved') {
           this.focusChange();
         } else {
-          this.error.set(this.copy.saveFailed(serverNameOf(accountId)));
+          this.error.set(
+            text('settings.account.emails.saveFailed', {
+              server: serverNameOf(accountId),
+            }),
+          );
         }
         // Some addresses may already be unpublished, so the group re-reads what is findable.
         if (

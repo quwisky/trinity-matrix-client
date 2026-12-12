@@ -1,5 +1,6 @@
 <trn-settings-group
-  description="Manage the name and avatar people see across Matrix."
+  *transloco="let t; prefix: 'settings.profile'"
+  [description]="t('description')"
 >
   @if (profile(); as p) {
     <div class="flex items-center gap-3 py-3">
@@ -17,11 +18,9 @@
           class="absolute -right-1 -bottom-1 grid size-7 place-items-center rounded-full border-2 border-solid border-background bg-primary text-sm text-primary-foreground shadow-raised transition-colors hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-60"
           [disabled]="savingAvatar()"
           (click)="pickAvatar()"
-          trnTooltip="Change profile picture"
+          [trnTooltip]="t('changePicture')"
           [attr.aria-label]="
-            savingAvatar()
-              ? 'Uploading profile picture'
-              : 'Change profile picture'
+            savingAvatar() ? t('uploadingPicture') : t('changePicture')
           "
           data-testid="change-avatar"
         >
@@ -44,7 +43,7 @@
         </div>
       </div>
     </div>
-    <trn-settings-row label="Display name" for="display-name">
+    <trn-settings-row [label]="t('displayName')" for="display-name">
       <div class="flex items-center gap-2">
         <input
           id="display-name"
@@ -62,12 +61,12 @@
           (click)="saveName()"
           data-testid="save-name"
         >
-          Save
+          {{ t('save') }}
         </button>
       </div>
     </trn-settings-row>
   } @else if (loading()) {
-    <p class="m-0 py-3 text-sm text-muted-foreground">Loading profile…</p>
+    <p class="m-0 py-3 text-sm text-muted-foreground">{{ t('loading') }}</p>
   }
   @if (error(); as e) {
     <p class="m-0 py-3 text-13 text-danger">{{ e }}</p>

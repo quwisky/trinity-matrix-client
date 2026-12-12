@@ -19,6 +19,7 @@ import {
   type IdentityServerRefused,
 } from '@trinity/data-access/contact-addresses';
 import { fireEvent, render, screen } from '@trinity/testing';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { AddEmailDialogComponent } from './add-email-dialog.component';
 import { ChangeIdentityServerDialogComponent } from './change-identity-server-dialog.component';
 import { EmailAddressesGroupComponent } from './email-addresses-group.component';
@@ -72,6 +73,7 @@ async function setup(
   const rendered = await render(EmailAddressesGroupComponent, {
     inputs: { accountId: ALICE, accountKind: kind },
     providers: [
+      provideI18nTesting(['common', 'settings']),
       { provide: EmailAddressesWorkflow, useValue: workflow },
       { provide: IdentityServerService, useValue: identity },
       MockProvider(TrnSurfaceService, {
