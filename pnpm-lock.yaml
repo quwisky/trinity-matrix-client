@@ -221,58 +221,58 @@ importers:
         version: 22.3.2(@angular/core@22.3.2(@angular/compiler@22.3.2)(rxjs@7.8.2))(rxjs@7.8.2)
       '@capacitor/android':
         specifier: ^9.1.0
-        version: 9.1.1(@capacitor/core@9.1.0)
+        version: 9.1.1(@capacitor/core@9.1.1)
       '@capacitor/app':
         specifier: 9.0.2
-        version: 9.0.2(@capacitor/core@9.1.0)
+        version: 9.0.2(@capacitor/core@9.1.1)
       '@capacitor/browser':
         specifier: ^9.0.0
-        version: 9.0.2(@capacitor/core@9.1.0)
+        version: 9.0.2(@capacitor/core@9.1.1)
       '@capacitor/camera':
         specifier: ^9.0.0
-        version: 9.0.1(@capacitor/core@9.1.0)
+        version: 9.0.1(@capacitor/core@9.1.1)
       '@capacitor/core':
-        specifier: 9.1.0
-        version: 9.1.0
+        specifier: 9.1.1
+        version: 9.1.1
       '@capacitor/filesystem':
         specifier: ^9.0.0
-        version: 9.0.0(@capacitor/core@9.1.0)
+        version: 9.0.0(@capacitor/core@9.1.1)
       '@capacitor/geolocation':
         specifier: ^9.0.0
-        version: 9.0.0(@capacitor/core@9.1.0)
+        version: 9.0.0(@capacitor/core@9.1.1)
       '@capacitor/haptics':
         specifier: 9.0.0
-        version: 9.0.0(@capacitor/core@9.1.0)
+        version: 9.0.0(@capacitor/core@9.1.1)
       '@capacitor/ios':
         specifier: ^9.1.0
-        version: 9.1.1(@capacitor/core@9.1.0)
+        version: 9.1.1(@capacitor/core@9.1.1)
       '@capacitor/keyboard':
         specifier: 9.0.0
-        version: 9.0.0(@capacitor/core@9.1.0)
+        version: 9.0.0(@capacitor/core@9.1.1)
       '@capacitor/local-notifications':
         specifier: 9.0.0
-        version: 9.0.0(@capacitor/core@9.1.0)
+        version: 9.0.0(@capacitor/core@9.1.1)
       '@capacitor/preferences':
         specifier: ^9.0.0
-        version: 9.0.2(@capacitor/core@9.1.0)
+        version: 9.0.2(@capacitor/core@9.1.1)
       '@capacitor/privacy-screen':
         specifier: 3.0.0
-        version: 3.0.0(patch_hash=af2042b41945ed091a61e6d3a030bbd04b2f26acae2a4a22a7319a3b2a7d7081)(@capacitor/core@9.1.0)
+        version: 3.0.0(patch_hash=af2042b41945ed091a61e6d3a030bbd04b2f26acae2a4a22a7319a3b2a7d7081)(@capacitor/core@9.1.1)
       '@capacitor/push-notifications':
         specifier: ^9.0.0
-        version: 9.0.2(@capacitor/core@9.1.0)
+        version: 9.0.2(@capacitor/core@9.1.1)
       '@capacitor/share':
         specifier: ^9.0.0
-        version: 9.0.2(@capacitor/core@9.1.0)
+        version: 9.0.2(@capacitor/core@9.1.1)
       '@capacitor/status-bar':
         specifier: 9.0.2
-        version: 9.0.2(@capacitor/core@9.1.0)
+        version: 9.0.2(@capacitor/core@9.1.1)
       '@capawesome/capacitor-badge':
         specifier: 8.0.4
-        version: 8.0.4(@capacitor/core@9.1.0)
+        version: 8.0.4(@capacitor/core@9.1.1)
       '@capgo/capacitor-native-biometric':
         specifier: 9.0.0
-        version: 9.0.0(@capacitor/core@9.1.0)
+        version: 9.0.0(@capacitor/core@9.1.1)
       '@codemirror/autocomplete':
         specifier: ^6.20.3
         version: 6.20.4
@@ -408,10 +408,10 @@ importers:
         version: 7.3.10(supports-color@8.1.1)
       '@astrojs/starlight':
         specifier: 0.43.2
-        version: 0.43.2(@astrojs/markdown-remark@7.3.10(supports-color@8.1.1))(astro@7.4.14(@astrojs/markdown-remark@7.3.10(supports-color@8.1.1))(@capacitor/preferences@9.0.2(@capacitor/core@9.1.0))(@types/node@26.6.12)(@typescript-eslint/types@8.75.0)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@8.1.1))(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.15)(yaml@2.9.1))(supports-color@8.1.1)(typescript@6.0.3)
+        version: 0.43.2(@astrojs/markdown-remark@7.3.10(supports-color@8.1.1))(astro@7.4.14(@astrojs/markdown-remark@7.3.10(supports-color@8.1.1))(@capacitor/preferences@9.0.2(@capacitor/core@9.1.1))(@types/node@26.6.12)(@typescript-eslint/types@8.75.0)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@8.1.1))(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.15)(yaml@2.9.1))(supports-color@8.1.1)(typescript@6.0.3)
       '@capacitor/cli':
-        specifier: 9.1.0
-        version: 9.1.0(supports-color@8.1.1)
+        specifier: 9.1.1
+        version: 9.1.1(supports-color@8.1.1)
       '@commitlint/cli':
         specifier: ^21.2.1
         version: 21.3.0(conventional-commits-parser@7.1.5)(typescript@6.0.3)
@@ -516,7 +516,7 @@ importers:
         version: 4.0.2(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)
       astro:
         specifier: 7.4.14
-        version: 7.4.14(@astrojs/markdown-remark@7.3.10(supports-color@8.1.1))(@capacitor/preferences@9.0.2(@capacitor/core@9.1.0))(@types/node@26.6.12)(@typescript-eslint/types@8.75.0)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@8.1.1))(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.15)(yaml@2.9.1)
+        version: 7.4.14(@astrojs/markdown-remark@7.3.10(supports-color@8.1.1))(@capacitor/preferences@9.0.2(@capacitor/core@9.1.1))(@types/node@26.6.12)(@typescript-eslint/types@8.75.0)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@8.1.1))(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.15)(yaml@2.9.1)
       axe-core:
         specifier: 4.14.1
         version: 4.14.1
@@ -1873,13 +1873,13 @@ packages:
     peerDependencies:
       '@capacitor/core': '>=9.0.0'
 
-  '@capacitor/cli@9.1.0':
-    resolution: {integrity: sha512-LDF8k3b3TMteE8NWwZSk+smQhMOf/sVV3AprVMvZoWKyvB4251Ktv1XidkJZkG+WDq2X1QruaxFhOOHZPiHcBQ==}
+  '@capacitor/cli@9.1.1':
+    resolution: {integrity: sha512-htpcn5//sO5sW3OjlGOVFm3OcKob4esJoAKtK54wNV2II7W/q/EUDRiCxDpZEUfaIFk/IaAebAR+9voqsZTPgA==}
     engines: {node: '>=24.0.0'}
     hasBin: true
 
-  '@capacitor/core@9.1.0':
-    resolution: {integrity: sha512-vX7+XBqmgvg3y2ouMonbKV22lix8+L0kVMKzKL/Hb/UZ+iM9Nsku3UuTc/acin2G2StFMD9Q38qWkFhCfn67cw==}
+  '@capacitor/core@9.1.1':
+    resolution: {integrity: sha512-0gHa12oHr3CPG7MzzPY9psCKDJlcyCNNRE3PEJ7ZaiH+TZs9lZM8kve9p/sJM2YPGLSnOzCNUoCoJH2+JtZqzQ==}
 
   '@capacitor/filesystem@9.0.0':
     resolution: {integrity: sha512-+vyUuzuWFpBAhzOUF1AbfX4BqnUhRZBRrIDyYsBMjwoW9Y9PgJ/4RXDVQTm8pADasdvpGV6qF9jMJgSV+/GXCg==}
@@ -11479,11 +11479,11 @@ snapshots:
       github-slugger: 2.0.0
       satteri: 0.11.7
 
-  '@astrojs/mdx@8.2.0(@astrojs/markdown-remark@7.3.10(supports-color@8.1.1))(@astrojs/markdown-satteri@0.4.10)(astro@7.4.14(@astrojs/markdown-remark@7.3.10(supports-color@8.1.1))(@capacitor/preferences@9.0.2(@capacitor/core@9.1.0))(@types/node@26.6.12)(@typescript-eslint/types@8.75.0)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@8.1.1))(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.15)(yaml@2.9.1))':
+  '@astrojs/mdx@8.2.0(@astrojs/markdown-remark@7.3.10(supports-color@8.1.1))(@astrojs/markdown-satteri@0.4.10)(astro@7.4.14(@astrojs/markdown-remark@7.3.10(supports-color@8.1.1))(@capacitor/preferences@9.0.2(@capacitor/core@9.1.1))(@types/node@26.6.12)(@typescript-eslint/types@8.75.0)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@8.1.1))(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.15)(yaml@2.9.1))':
     dependencies:
       '@astrojs/internal-helpers': 0.14.0
       '@astrojs/markdown-satteri': 0.4.10
-      astro: 7.4.14(@astrojs/markdown-remark@7.3.10(supports-color@8.1.1))(@capacitor/preferences@9.0.2(@capacitor/core@9.1.0))(@types/node@26.6.12)(@typescript-eslint/types@8.75.0)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@8.1.1))(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.15)(yaml@2.9.1)
+      astro: 7.4.14(@astrojs/markdown-remark@7.3.10(supports-color@8.1.1))(@capacitor/preferences@9.0.2(@capacitor/core@9.1.1))(@types/node@26.6.12)(@typescript-eslint/types@8.75.0)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@8.1.1))(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.15)(yaml@2.9.1)
       es-module-lexer: 3.0.5
     optionalDependencies:
       '@astrojs/markdown-remark': 7.3.10(supports-color@8.1.1)
@@ -11502,16 +11502,16 @@ snapshots:
       sitemap: 10.0.0
       zod: 4.6.7
 
-  '@astrojs/starlight@0.43.2(@astrojs/markdown-remark@7.3.10(supports-color@8.1.1))(astro@7.4.14(@astrojs/markdown-remark@7.3.10(supports-color@8.1.1))(@capacitor/preferences@9.0.2(@capacitor/core@9.1.0))(@types/node@26.6.12)(@typescript-eslint/types@8.75.0)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@8.1.1))(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.15)(yaml@2.9.1))(supports-color@8.1.1)(typescript@6.0.3)':
+  '@astrojs/starlight@0.43.2(@astrojs/markdown-remark@7.3.10(supports-color@8.1.1))(astro@7.4.14(@astrojs/markdown-remark@7.3.10(supports-color@8.1.1))(@capacitor/preferences@9.0.2(@capacitor/core@9.1.1))(@types/node@26.6.12)(@typescript-eslint/types@8.75.0)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@8.1.1))(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.15)(yaml@2.9.1))(supports-color@8.1.1)(typescript@6.0.3)':
     dependencies:
       '@astrojs/markdown-satteri': 0.4.10
-      '@astrojs/mdx': 8.2.0(@astrojs/markdown-remark@7.3.10(supports-color@8.1.1))(@astrojs/markdown-satteri@0.4.10)(astro@7.4.14(@astrojs/markdown-remark@7.3.10(supports-color@8.1.1))(@capacitor/preferences@9.0.2(@capacitor/core@9.1.0))(@types/node@26.6.12)(@typescript-eslint/types@8.75.0)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@8.1.1))(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.15)(yaml@2.9.1))
+      '@astrojs/mdx': 8.2.0(@astrojs/markdown-remark@7.3.10(supports-color@8.1.1))(@astrojs/markdown-satteri@0.4.10)(astro@7.4.14(@astrojs/markdown-remark@7.3.10(supports-color@8.1.1))(@capacitor/preferences@9.0.2(@capacitor/core@9.1.1))(@types/node@26.6.12)(@typescript-eslint/types@8.75.0)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@8.1.1))(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.15)(yaml@2.9.1))
       '@astrojs/sitemap': 3.7.7
       '@pagefind/default-ui': 1.6.0
       '@types/hast': 3.0.5
       '@types/mdast': 4.0.4
-      astro: 7.4.14(@astrojs/markdown-remark@7.3.10(supports-color@8.1.1))(@capacitor/preferences@9.0.2(@capacitor/core@9.1.0))(@types/node@26.6.12)(@typescript-eslint/types@8.75.0)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@8.1.1))(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.15)(yaml@2.9.1)
-      astro-expressive-code: 0.44.4(astro@7.4.14(@astrojs/markdown-remark@7.3.10(supports-color@8.1.1))(@capacitor/preferences@9.0.2(@capacitor/core@9.1.0))(@types/node@26.6.12)(@typescript-eslint/types@8.75.0)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@8.1.1))(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.15)(yaml@2.9.1))
+      astro: 7.4.14(@astrojs/markdown-remark@7.3.10(supports-color@8.1.1))(@capacitor/preferences@9.0.2(@capacitor/core@9.1.1))(@types/node@26.6.12)(@typescript-eslint/types@8.75.0)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@8.1.1))(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.15)(yaml@2.9.1)
+      astro-expressive-code: 0.44.4(astro@7.4.14(@astrojs/markdown-remark@7.3.10(supports-color@8.1.1))(@capacitor/preferences@9.0.2(@capacitor/core@9.1.1))(@types/node@26.6.12)(@typescript-eslint/types@8.75.0)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@8.1.1))(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.15)(yaml@2.9.1))
       bcp-47: 2.1.2
       hast-util-format: 1.1.0
       hast-util-select: 6.0.5
@@ -12456,23 +12456,23 @@ snapshots:
       hashery: 1.5.1
       keyv: 5.6.0
 
-  '@capacitor/android@9.1.1(@capacitor/core@9.1.0)':
+  '@capacitor/android@9.1.1(@capacitor/core@9.1.1)':
     dependencies:
-      '@capacitor/core': 9.1.0
+      '@capacitor/core': 9.1.1
 
-  '@capacitor/app@9.0.2(@capacitor/core@9.1.0)':
+  '@capacitor/app@9.0.2(@capacitor/core@9.1.1)':
     dependencies:
-      '@capacitor/core': 9.1.0
+      '@capacitor/core': 9.1.1
 
-  '@capacitor/browser@9.0.2(@capacitor/core@9.1.0)':
+  '@capacitor/browser@9.0.2(@capacitor/core@9.1.1)':
     dependencies:
-      '@capacitor/core': 9.1.0
+      '@capacitor/core': 9.1.1
 
-  '@capacitor/camera@9.0.1(@capacitor/core@9.1.0)':
+  '@capacitor/camera@9.0.1(@capacitor/core@9.1.1)':
     dependencies:
-      '@capacitor/core': 9.1.0
+      '@capacitor/core': 9.1.1
 
-  '@capacitor/cli@9.1.0(supports-color@8.1.1)':
+  '@capacitor/cli@9.1.1(supports-color@8.1.1)':
     dependencies:
       '@ionic/cli-framework-output': 2.2.8(supports-color@8.1.1)
       '@ionic/utils-subprocess': 3.0.1(supports-color@8.1.1)
@@ -12496,65 +12496,65 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@capacitor/core@9.1.0':
+  '@capacitor/core@9.1.1':
     dependencies:
       tslib: 2.9.1
 
-  '@capacitor/filesystem@9.0.0(@capacitor/core@9.1.0)':
+  '@capacitor/filesystem@9.0.0(@capacitor/core@9.1.1)':
     dependencies:
-      '@capacitor/core': 9.1.0
+      '@capacitor/core': 9.1.1
       '@capacitor/synapse': 1.0.4
 
-  '@capacitor/geolocation@9.0.0(@capacitor/core@9.1.0)':
+  '@capacitor/geolocation@9.0.0(@capacitor/core@9.1.1)':
     dependencies:
-      '@capacitor/core': 9.1.0
+      '@capacitor/core': 9.1.1
       '@capacitor/synapse': 1.0.4
 
-  '@capacitor/haptics@9.0.0(@capacitor/core@9.1.0)':
+  '@capacitor/haptics@9.0.0(@capacitor/core@9.1.1)':
     dependencies:
-      '@capacitor/core': 9.1.0
+      '@capacitor/core': 9.1.1
 
-  '@capacitor/ios@9.1.1(@capacitor/core@9.1.0)':
+  '@capacitor/ios@9.1.1(@capacitor/core@9.1.1)':
     dependencies:
-      '@capacitor/core': 9.1.0
+      '@capacitor/core': 9.1.1
 
-  '@capacitor/keyboard@9.0.0(@capacitor/core@9.1.0)':
+  '@capacitor/keyboard@9.0.0(@capacitor/core@9.1.1)':
     dependencies:
-      '@capacitor/core': 9.1.0
+      '@capacitor/core': 9.1.1
 
-  '@capacitor/local-notifications@9.0.0(@capacitor/core@9.1.0)':
+  '@capacitor/local-notifications@9.0.0(@capacitor/core@9.1.1)':
     dependencies:
-      '@capacitor/core': 9.1.0
+      '@capacitor/core': 9.1.1
 
-  '@capacitor/preferences@9.0.2(@capacitor/core@9.1.0)':
+  '@capacitor/preferences@9.0.2(@capacitor/core@9.1.1)':
     dependencies:
-      '@capacitor/core': 9.1.0
+      '@capacitor/core': 9.1.1
 
-  '@capacitor/privacy-screen@3.0.0(patch_hash=af2042b41945ed091a61e6d3a030bbd04b2f26acae2a4a22a7319a3b2a7d7081)(@capacitor/core@9.1.0)':
+  '@capacitor/privacy-screen@3.0.0(patch_hash=af2042b41945ed091a61e6d3a030bbd04b2f26acae2a4a22a7319a3b2a7d7081)(@capacitor/core@9.1.1)':
     dependencies:
-      '@capacitor/core': 9.1.0
+      '@capacitor/core': 9.1.1
 
-  '@capacitor/push-notifications@9.0.2(@capacitor/core@9.1.0)':
+  '@capacitor/push-notifications@9.0.2(@capacitor/core@9.1.1)':
     dependencies:
-      '@capacitor/core': 9.1.0
+      '@capacitor/core': 9.1.1
 
-  '@capacitor/share@9.0.2(@capacitor/core@9.1.0)':
+  '@capacitor/share@9.0.2(@capacitor/core@9.1.1)':
     dependencies:
-      '@capacitor/core': 9.1.0
+      '@capacitor/core': 9.1.1
 
-  '@capacitor/status-bar@9.0.2(@capacitor/core@9.1.0)':
+  '@capacitor/status-bar@9.0.2(@capacitor/core@9.1.1)':
     dependencies:
-      '@capacitor/core': 9.1.0
+      '@capacitor/core': 9.1.1
 
   '@capacitor/synapse@1.0.4': {}
 
-  '@capawesome/capacitor-badge@8.0.4(@capacitor/core@9.1.0)':
+  '@capawesome/capacitor-badge@8.0.4(@capacitor/core@9.1.1)':
     dependencies:
-      '@capacitor/core': 9.1.0
+      '@capacitor/core': 9.1.1
 
-  '@capgo/capacitor-native-biometric@9.0.0(@capacitor/core@9.1.0)':
+  '@capgo/capacitor-native-biometric@9.0.0(@capacitor/core@9.1.1)':
     dependencies:
-      '@capacitor/core': 9.1.0
+      '@capacitor/core': 9.1.1
 
   '@capsizecss/unpack@4.0.1':
     dependencies:
@@ -16130,13 +16130,13 @@ snapshots:
 
   astring@1.9.0: {}
 
-  astro-expressive-code@0.44.4(astro@7.4.14(@astrojs/markdown-remark@7.3.10(supports-color@8.1.1))(@capacitor/preferences@9.0.2(@capacitor/core@9.1.0))(@types/node@26.6.12)(@typescript-eslint/types@8.75.0)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@8.1.1))(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.15)(yaml@2.9.1)):
+  astro-expressive-code@0.44.4(astro@7.4.14(@astrojs/markdown-remark@7.3.10(supports-color@8.1.1))(@capacitor/preferences@9.0.2(@capacitor/core@9.1.1))(@types/node@26.6.12)(@typescript-eslint/types@8.75.0)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@8.1.1))(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.15)(yaml@2.9.1)):
     dependencies:
-      astro: 7.4.14(@astrojs/markdown-remark@7.3.10(supports-color@8.1.1))(@capacitor/preferences@9.0.2(@capacitor/core@9.1.0))(@types/node@26.6.12)(@typescript-eslint/types@8.75.0)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@8.1.1))(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.15)(yaml@2.9.1)
+      astro: 7.4.14(@astrojs/markdown-remark@7.3.10(supports-color@8.1.1))(@capacitor/preferences@9.0.2(@capacitor/core@9.1.1))(@types/node@26.6.12)(@typescript-eslint/types@8.75.0)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@8.1.1))(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.15)(yaml@2.9.1)
       rehype-expressive-code: 0.44.4
       url-extras: 0.1.0
 
-  astro@7.4.14(@astrojs/markdown-remark@7.3.10(supports-color@8.1.1))(@capacitor/preferences@9.0.2(@capacitor/core@9.1.0))(@types/node@26.6.12)(@typescript-eslint/types@8.75.0)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@8.1.1))(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.15)(yaml@2.9.1):
+  astro@7.4.14(@astrojs/markdown-remark@7.3.10(supports-color@8.1.1))(@capacitor/preferences@9.0.2(@capacitor/core@9.1.1))(@types/node@26.6.12)(@typescript-eslint/types@8.75.0)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@8.1.1))(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.15)(yaml@2.9.1):
     dependencies:
       '@astrojs/compiler-rs': 0.5.3
       '@astrojs/internal-helpers': 0.13.3
@@ -16184,7 +16184,7 @@ snapshots:
       tinyps: 0.5.2
       ultrahtml: 1.7.0
       unifont: 1.1.0
-      unstorage: 1.17.6(@capacitor/preferences@9.0.2(@capacitor/core@9.1.0))
+      unstorage: 1.17.6(@capacitor/preferences@9.0.2(@capacitor/core@9.1.1))
       verkit: 0.5.0
       vite: 8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@8.1.1))(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.15)(yaml@2.9.1)
       vitefu: 1.1.4(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@8.1.1))(sass-embedded@1.108.2)(sass@1.108.2)(tsx@4.23.15)(yaml@2.9.1))
@@ -21386,7 +21386,7 @@ snapshots:
 
   unpipe@1.0.0: {}
 
-  unstorage@1.17.6(@capacitor/preferences@9.0.2(@capacitor/core@9.1.0)):
+  unstorage@1.17.6(@capacitor/preferences@9.0.2(@capacitor/core@9.1.1)):
     dependencies:
       anymatch: 3.1.3
       chokidar: 5.0.0
@@ -21397,7 +21397,7 @@ snapshots:
       ofetch: 1.5.1
       ufo: 1.6.4
     optionalDependencies:
-      '@capacitor/preferences': 9.0.2(@capacitor/core@9.1.0)
+      '@capacitor/preferences': 9.0.2(@capacitor/core@9.1.1)
 
   untildify@4.0.0: {}
 
