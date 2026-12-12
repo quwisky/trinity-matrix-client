@@ -36,6 +36,8 @@
         "{workspaceRoot}/libs/application/runtime/src/lib/application-root/system-status/**/*",
         "{workspaceRoot}/libs/theme-foundation/**/*",
         "{workspaceRoot}/apps/trinity/src/global.scss",
+        "{workspaceRoot}/apps/trinity/src/assets/i18n/**/*",
+        "{workspaceRoot}/libs/runtime/i18n/src/**/*",
         { "externalDependencies": ["storybook"] }
       ]
     },
