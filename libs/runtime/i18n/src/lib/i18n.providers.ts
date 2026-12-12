@@ -10,11 +10,21 @@ import {
   provideTransloco,
   type Translation,
   type TranslocoLoader,
+  TranslocoService,
 } from '@jsverse/transloco';
-import type { Observable } from 'rxjs';
+import {
+  catchError,
+  defaultIfEmpty,
+  forkJoin,
+  map,
+  type Observable,
+  of,
+  take,
+} from 'rxjs';
 
 import { provideIcuTranspiler } from './icu-transpiler';
 import {
+  type I18nScope,
   SOURCE_LANGUAGE,
   SUPPORTED_LANGUAGES,
   type SupportedLanguage,
@@ -52,4 +62,28 @@ export function provideTrinityI18n(options: {
     }),
     provideIcuTranspiler(),
   ]);
+}
+
+/**
+ * A route resolver that loads `scopes` in the active language before the route renders, for
+ * a page whose rows cannot wait for their text: `*transloco` withholds a template until its
+ * scope has loaded, which a virtual list measures as an empty row. A failed load resolves
+ * too, so the page still opens.
+ */
+export function resolveI18nScopes(
+  ...scopes: readonly I18nScope[]
+): () => Observable<true> {
+  return () => {
+    const transloco = inject(TranslocoService);
+    const language = transloco.getActiveLang();
+    return forkJoin(
+      scopes.map((scope) =>
+        transloco.load(`${scope}/${language}`).pipe(
+          take(1),
+          defaultIfEmpty(null),
+          catchError(() => of(null)),
+        ),
+      ),
+    ).pipe(map(() => true as const));
+  };
 }
