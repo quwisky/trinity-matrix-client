@@ -1,4 +1,5 @@
 <div
+  *transloco="let t; prefix: 'roomSettings.userCard'"
   trnOverlaySurface
   variant="neutral"
   size="sm"
@@ -28,7 +29,7 @@
       (click)="message()"
       data-testid="user-card-message"
     >
-      Message
+      {{ t('message') }}
     </button>
   </div>
 </div>

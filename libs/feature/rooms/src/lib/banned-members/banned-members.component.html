@@ -1,5 +1,9 @@
-<section class="room-settings__field" data-testid="banned-members">
-  <span class="room-settings__label">Banned members</span>
+<section
+  *transloco="let t; prefix: 'roomSettings.banned'"
+  class="room-settings__field"
+  data-testid="banned-members"
+>
+  <span class="room-settings__label">{{ t('title') }}</span>
 
   @if (view().availability !== 'coherent') {
     <p
@@ -8,9 +12,9 @@
       data-testid="banned-members-freshness"
     >
       @if (view().availability === 'stale') {
-        Showing the last known ban list. Current bans are unavailable.
+        {{ t('stale') }}
       } @else {
-        The ban list is unavailable. This does not mean no one is banned.
+        {{ t('unavailable') }}
       }
     </p>
   }
@@ -18,7 +22,7 @@
   @if (isEmpty()) {
     <trn-empty-state
       layout="line"
-      body="No one is banned."
+      [body]="t('none')"
       data-testid="banned-members-empty"
     />
   } @else if (banned().length > 0) {
@@ -48,10 +52,10 @@
               size="sm"
               [disabled]="isPending(member.userId)"
               (click)="unban(member)"
-              [trnTooltip]="'Unban member'"
+              [trnTooltip]="t('unbanMember')"
               data-testid="banned-member-unban"
             >
-              {{ isPending(member.userId) ? 'Unbanning…' : 'Unban' }}
+              {{ isPending(member.userId) ? t('unbanning') : t('unban') }}
             </button>
           }
         </li>

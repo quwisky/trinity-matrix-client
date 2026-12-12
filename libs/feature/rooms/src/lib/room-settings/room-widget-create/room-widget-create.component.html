@@ -1,13 +1,15 @@
-<fieldset class="room-widget-create" data-testid="room-widget-create">
-  <legend>Add a widget</legend>
+<fieldset
+  *transloco="let t; prefix: 'roomSettings.widgets'"
+  class="room-widget-create"
+  data-testid="room-widget-create"
+>
+  <legend>{{ t('addHeading') }}</legend>
   <p class="room-widget-create__hint">
-    Add a generic HTTPS widget for everyone in this room. Matrix variables are
-    allowed after the website origin, for example
-    <code>$matrix_room_id</code> in the path or query.
+    {{ t('addHint', { variable: '$matrix_room_id' }) }}
   </p>
 
   <div class="room-widget-create__field">
-    <label trnLabel for="room-widget-create-name">Name</label>
+    <label trnLabel for="room-widget-create-name">{{ t('name') }}</label>
     <trn-field-lock>
       <input
         #nameInput
@@ -32,7 +34,7 @@
   </div>
 
   <div class="room-widget-create__field">
-    <label trnLabel for="room-widget-create-url">HTTPS URL</label>
+    <label trnLabel for="room-widget-create-url">{{ t('url') }}</label>
     <trn-field-lock>
       <input
         #urlInput
@@ -41,7 +43,7 @@
         type="url"
         inputmode="url"
         autocomplete="url"
-        placeholder="https://widgets.example/room/$matrix_room_id"
+        [placeholder]="urlExample"
         [formField]="form.rawUrl"
         [attr.aria-describedby]="urlError() ? 'room-widget-url-error' : null"
         (keydown.enter)="onEnter($event)"
@@ -77,6 +79,6 @@
     (click)="add()"
     data-testid="room-widget-create-submit"
   >
-    {{ form().submitting() ? 'Adding…' : 'Add widget' }}
+    {{ form().submitting() ? t('adding') : t('add') }}
   </button>
 </fieldset>

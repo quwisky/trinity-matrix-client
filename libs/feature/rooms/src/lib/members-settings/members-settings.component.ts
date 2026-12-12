@@ -11,6 +11,7 @@ import {
   input,
   signal,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { WorkspaceNavigationService } from '@trinity/application/workspace';
 import {
@@ -41,6 +42,7 @@ import { MemberListComponent } from '../member-list/member-list.component';
 import { PendingMembersComponent } from './pending-members/pending-members.component';
 import { UserPickerService } from '../user-picker/user-picker.service';
 import { InviteHistoryNoteService } from '../shared/invite-history-note';
+import { injectRoomsTranslate } from '../shared/rooms-translator';
 import type { PickedUser } from '../user-picker/user-picker.component';
 
 const DESTINATIONS = ['current', 'requests', 'invited', 'banned'] as const;
@@ -50,7 +52,9 @@ type MembersDestination = (typeof DESTINATIONS)[number];
 @Component({
   selector: 'trn-members-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('roomSettings')],
   imports: [
+    TranslocoDirective,
     BannedMembersComponent,
     MemberInfoComponent,
     MemberListComponent,
@@ -82,6 +86,7 @@ export class MembersSettingsComponent implements OnInit {
   private readonly dialogRef = inject<TrnDialogRef<boolean>>(TrnDialogRef);
   private readonly toast = inject(TrnToastService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly translate = injectRoomsTranslate();
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
 
@@ -176,8 +181,10 @@ export class MembersSettingsComponent implements OnInit {
     const targetName = this.targetName();
     this.picker
       .pickUser$({
-        title: `Invite to ${targetName}`,
-        confirmLabel: 'Invite',
+        title: this.translate('roomSettings.members.inviteTo', {
+          target: targetName,
+        }),
+        confirmLabel: this.translate('roomSettings.members.invite'),
         note: this.historyNotes.noteFor(target),
       })
       .pipe(
@@ -190,9 +197,15 @@ export class MembersSettingsComponent implements OnInit {
               throwError(() =>
                 error instanceof InviteBlockedError
                   ? new Error(
-                      `${picked.displayName ?? picked.userId} isn't accepting invites.`,
+                      this.translate('roomSettings.members.notAccepting', {
+                        name: picked.displayName ?? picked.userId,
+                      }),
                     )
-                  : new Error(`Could not invite this person to ${targetName}.`),
+                  : new Error(
+                      this.translate('roomSettings.members.inviteFailed', {
+                        target: targetName,
+                      }),
+                    ),
               ),
             ),
           );
@@ -202,10 +215,16 @@ export class MembersSettingsComponent implements OnInit {
       .subscribe({
         next: (userId) => {
           this.inviting.set(false);
-          this.toast.show(`Invited ${userId} to ${targetName}.`, {
-            duration: 3000,
-            variant: 'success',
-          });
+          this.toast.show(
+            this.translate('roomSettings.members.invited', {
+              userId,
+              target: targetName,
+            }),
+            {
+              duration: 3000,
+              variant: 'success',
+            },
+          );
         },
         error: (error: Error) => {
           this.inviting.set(false);
@@ -231,7 +250,7 @@ export class MembersSettingsComponent implements OnInit {
           if (outcome.kind === 'ready') this.dialogRef.close(false);
         },
         error: () =>
-          this.toast.show('Could not open a direct message.', {
+          this.toast.show(this.translate('roomSettings.members.dmFailed'), {
             duration: 4000,
             variant: 'danger',
           }),

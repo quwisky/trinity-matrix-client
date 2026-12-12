@@ -7,6 +7,7 @@ import {
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnButton } from '@trinity/components/controls';
 import { copyText } from '../shared/copy-text';
+import { injectRoomsTranslate } from '../shared/rooms-translator';
 import {
   TrnDialogRef,
   TrnDialogActions,
@@ -71,10 +72,18 @@ export class MessageSourceComponent {
 
   private readonly dialogRef = inject<TrnDialogRef<void>>(TrnDialogRef);
   private readonly toast = inject(TrnToastService);
+  private readonly translate = injectRoomsTranslate();
 
   /** Copy the source, toasting only once the write resolves — never on a rejection. */
   copy(): void {
-    copyText(this.source(), 'Source', this.toast);
+    copyText(
+      this.source(),
+      {
+        copied: this.translate('timeline.source.copied'),
+        failed: this.translate('timeline.source.copyFailed'),
+      },
+      this.toast,
+    );
   }
 
   close(): void {

@@ -1,15 +1,18 @@
-<section class="room-settings__field min-w-0" data-testid="room-aliases">
+<section
+  *transloco="let t; prefix: 'roomSettings.aliases'"
+  class="room-settings__field min-w-0"
+  data-testid="room-aliases"
+>
   @let permission = controller.availability();
-  <span class="room-settings__label">Addresses</span>
+  <span class="room-settings__label">{{ t('title') }}</span>
   <p class="text-13 text-muted-foreground">
-    Published Matrix addresses let people find and join this
-    {{ noun().toLowerCase() }}.
+    {{ t('intro', { kind: noun().toLowerCase() }) }}
   </p>
 
   <div class="min-w-0 rounded-md border border-border bg-muted/30 p-3">
-    <span class="text-xs font-medium text-muted-foreground"
-      >Primary address</span
-    >
+    <span class="text-xs font-medium text-muted-foreground">{{
+      t('primaryAddress')
+    }}</span>
     @if (controller.canonical(); as primary) {
       <code
         #primaryAddress
@@ -28,7 +31,7 @@
             (click)="copy(primary, primaryAddress)"
             data-testid="room-alias-primary-copy"
           >
-            Copy
+            {{ t('copy') }}
           </button>
           <a
             trnBtn
@@ -40,7 +43,7 @@
             rel="noopener noreferrer"
             data-testid="room-alias-primary-link"
           >
-            Open link
+            {{ t('openLink') }}
           </a>
         </span>
       }
@@ -49,7 +52,7 @@
         class="mt-1 text-sm text-muted-foreground"
         data-testid="room-alias-primary-empty"
       >
-        No primary address
+        {{ t('noPrimary') }}
       </p>
     }
   </div>
@@ -59,7 +62,7 @@
       layout="line"
       variant="danger"
       role="alert"
-      body="Addresses could not be loaded for this account."
+      [body]="t('loadFailed')"
     >
       <button
         trnEmptyStateActions
@@ -71,12 +74,12 @@
         (click)="controller.load()"
         data-testid="room-aliases-retry"
       >
-        Try again
+        {{ t('tryAgain') }}
       </button>
     </trn-empty-state>
   } @else if (controller.loading()) {
     <p class="text-13 text-muted-foreground" role="status">
-      Loading addresses…
+      {{ t('loading') }}
     </p>
   } @else if (controller.hasNoLocalAddresses()) {
     @if (controller.canonical()) {
@@ -84,12 +87,11 @@
         class="text-13 text-muted-foreground"
         data-testid="room-aliases-local-empty"
       >
-        This account's homeserver has no local address for the
-        {{ noun().toLowerCase() }}.
+        {{ t('noLocal', { kind: noun().toLowerCase() }) }}
       </p>
     } @else {
       <p class="text-13 text-muted-foreground" data-testid="room-aliases-empty">
-        This {{ noun().toLowerCase() }} has no published addresses yet.
+        {{ t('none', { kind: noun().toLowerCase() }) }}
       </p>
     }
   } @else {
@@ -119,16 +121,16 @@
   @if (permission.available) {
     <div class="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-end">
       <label class="min-w-0 flex-1">
-        <span class="mb-1 block text-xs font-medium text-muted-foreground"
-          >New local address</span
-        >
+        <span class="mb-1 block text-xs font-medium text-muted-foreground">{{
+          t('newLocal')
+        }}</span>
         <span class="flex min-w-0 items-center gap-1">
           <span class="text-sm text-muted-foreground">#</span>
           <trn-field-lock class="min-w-0 flex-1">
             <input
               trnInput
               [formField]="controller.aliasForm.localpart"
-              placeholder="new-address"
+              [placeholder]="t('newPlaceholder')"
               autocomplete="off"
               (keydown.enter)="onEnter($event)"
               data-testid="room-alias-input"
@@ -153,7 +155,7 @@
         (click)="controller.add()"
         data-testid="room-alias-add"
       >
-        {{ controller.adding() ? 'Adding…' : 'Add address' }}
+        {{ controller.adding() ? t('adding') : t('add') }}
       </button>
     </div>
   } @else {
@@ -162,8 +164,11 @@
       role="status"
       data-testid="room-aliases-read-only"
     >
-      Existing addresses remain available to copy and open.
-      {{ controller.restrictionReason() }}
+      @if (controller.restrictionReason(); as reason) {
+        {{ t('readOnlyReason', { reason }) }}
+      } @else {
+        {{ t('readOnly') }}
+      }
     </p>
   }
 </section>

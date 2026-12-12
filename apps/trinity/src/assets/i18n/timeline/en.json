@@ -155,7 +155,9 @@
   "source": {
     "title": "Message source",
     "close": "Close",
-    "copy": "Copy"
+    "copy": "Copy",
+    "copied": "Source copied.",
+    "copyFailed": "Could not copy the source."
   },
   "poll": {
     "total": "{count, plural, one {# vote} other {# votes}}",

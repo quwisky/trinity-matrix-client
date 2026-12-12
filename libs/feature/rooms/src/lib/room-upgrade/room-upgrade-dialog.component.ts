@@ -8,6 +8,7 @@ import {
   linkedSignal,
   signal,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormField, FormRoot, disabled, form } from '@angular/forms/signals';
 import {
@@ -33,6 +34,10 @@ import {
   type RoomUpgradeTarget,
 } from '@trinity/data-access/room-administration';
 import { DateTimeFormatService } from '@trinity/platform-native';
+import {
+  injectRoomsTranslate,
+  type RoomsTranslate,
+} from '../shared/rooms-translator';
 
 /** Id of the warning; the opener passes it as the dialog's `ariaDescribedBy`. */
 export const ROOM_UPGRADE_WARNING_ID = 'room-upgrade-dialog-warning';
@@ -49,15 +54,22 @@ export function upgradeSummary(
   result: RoomUpgradeResult,
   spaceName: (spaceId: string) => string,
   locales: readonly string[] | undefined,
+  tr: RoomsTranslate,
 ): { message: string; options: ToastOptions } {
   const { inviteFailed, relinkFailed } = result;
   if (inviteFailed.length === 0 && relinkFailed.length === 0) {
-    return { message: 'Room upgraded.', options: { variant: 'success' } };
+    return {
+      message: tr('roomSettings.upgrade.upgraded'),
+      options: { variant: 'success' },
+    };
   }
-  const counts = [
-    count(inviteFailed.length, 'invite'),
-    count(relinkFailed.length, 'space link'),
-  ].filter((part): part is string => part !== null);
+  const counts = { invites: inviteFailed.length, links: relinkFailed.length };
+  const failed =
+    counts.links === 0
+      ? tr('roomSettings.upgrade.failedInvites', counts)
+      : counts.invites === 0
+        ? tr('roomSettings.upgrade.failedLinks', counts)
+        : tr('roomSettings.upgrade.failedBoth', counts);
   const unlinked = relinkFailed
     .filter((failure) => !failure.linkedTwice)
     .map((failure) => spaceName(failure.spaceId));
@@ -66,42 +78,56 @@ export function upgradeSummary(
     .map((failure) => spaceName(failure.spaceId));
   const retry = [
     inviteFailed.length
-      ? `Invite again: ${list(
-          inviteFailed.map((failure) => failure.userId),
-          locales,
-        )}.`
+      ? tr('roomSettings.upgrade.retryInvites', {
+          users: list(
+            inviteFailed.map((failure) => failure.userId),
+            locales,
+          ),
+        })
       : '',
-    unlinked.length ? `Add the new room to: ${list(unlinked, locales)}.` : '',
-    twice.length ? `Remove the old room from: ${list(twice, locales)}.` : '',
+    unlinked.length
+      ? tr('roomSettings.upgrade.retryLink', {
+          spaces: list(unlinked, locales),
+        })
+      : '',
+    twice.length
+      ? tr('roomSettings.upgrade.retryUnlink', {
+          spaces: list(twice, locales),
+        })
+      : '',
   ].filter(Boolean);
   return {
-    message: [`Upgraded; ${counts.join(' and ')} failed.`, ...retry].join(' '),
+    message: [failed, ...retry].join(' '),
     // Kept until dismissed: it is the only list of what still needs doing.
     options: {
       variant: 'warning',
       duration: 0,
-      action: { label: 'Dismiss', onClick: () => undefined },
+      action: {
+        label: tr('roomSettings.upgrade.dismiss'),
+        onClick: () => undefined,
+      },
     },
   };
 }
 
 /** Why the upgrade did not happen, for the dialog's inline error. */
-export function upgradeErrorMessage(error: unknown): string {
+export function upgradeErrorMessage(
+  error: unknown,
+  tr: RoomsTranslate,
+): string {
   if (error instanceof RoomAdministrationError) {
     if (error.outcome.failure === 'permission-denied') {
-      return 'You can no longer upgrade this room. Nothing was changed.';
+      return tr('roomSettings.upgrade.noLongerAllowed');
     }
     if (error.outcome.failure === 'invalid-input') {
-      return 'This room has already been upgraded. Nothing was changed.';
+      return tr('roomSettings.upgrade.alreadyUpgraded');
     }
   }
-  const detail =
-    error instanceof Error && error.message ? ` (${error.message})` : '';
-  return `The server could not upgrade the room${detail}. Nothing was changed.`;
-}
-
-function count(n: number, noun: string): string | null {
-  return n === 0 ? null : `${n} ${noun}${n === 1 ? '' : 's'}`;
+  return error instanceof Error && error.message
+    ? tr('roomSettings.upgrade.serverFailedDetail', {
+        detail: error.message,
+      })
+    : tr('roomSettings.upgrade.serverFailed');
 }
 
 function list(
@@ -121,7 +147,9 @@ function list(
 @Component({
   selector: 'trn-room-upgrade-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('roomSettings')],
   imports: [
+    TranslocoDirective,
     TrnFieldLockComponent,
     FormField,
     FormRoot,
@@ -141,6 +169,7 @@ export class RoomUpgradeDialogComponent {
   private readonly dialogRef =
     inject<TrnDialogRef<RoomUpgradeResult>>(TrnDialogRef);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly translate = injectRoomsTranslate();
   private readonly model = linkedSignal(() => ({
     version: preselectedTarget(this.plan().targets),
     inviteMembers: this.plan().invitePrivateDefault,
@@ -156,7 +185,8 @@ export class RoomUpgradeDialogComponent {
   // Nothing is editable mid-run; the values were captured at submit.
   readonly upgradeForm = form(this.model, (path) => {
     disabled(path.version, {
-      when: () => this.busy() && 'Wait for the upgrade to finish',
+      when: () =>
+        this.busy() && this.translate('roomSettings.upgrade.waitForFinish'),
     });
   });
   readonly error = signal<string | null>(null);
@@ -166,13 +196,19 @@ export class RoomUpgradeDialogComponent {
     const { version } = this.model();
     if (!/^\d+$/.test(version) || Number(version) < 12) return null;
     const { additionalCreatorNames } = this.plan();
-    return ['you', ...additionalCreatorNames].join(', ');
+    return additionalCreatorNames.length
+      ? this.translate('roomSettings.upgrade.creatorsWithOthers', {
+          names: additionalCreatorNames.join(', '),
+        })
+      : this.translate('roomSettings.upgrade.creatorsYou');
   });
   readonly canUpgrade = computed(() => !!this.model().version && !this.busy());
   readonly versionOptions = computed<readonly TrnSelectOption<string>[]>(() =>
     this.plan().targets.map(({ version, isDefault }) => ({
       value: version,
-      label: isDefault ? `${version} (server default)` : version,
+      label: isDefault
+        ? this.translate('roomSettings.upgrade.serverDefault', { version })
+        : version,
       testId: `room-upgrade-version-${version}`,
     })),
   );
@@ -201,13 +237,14 @@ export class RoomUpgradeDialogComponent {
               this.plan().spaces.find((space) => space.spaceId === spaceId)
                 ?.name ?? spaceId,
             this.dateTime.prefs().locales,
+            this.translate,
           );
           this.toast.show(message, options);
           this.dialogRef.close(result);
         },
         error: (error: unknown) => {
           this.busy.set(false);
-          this.error.set(upgradeErrorMessage(error));
+          this.error.set(upgradeErrorMessage(error, this.translate));
         },
       });
   }

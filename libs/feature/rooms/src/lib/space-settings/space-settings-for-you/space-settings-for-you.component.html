@@ -1,25 +1,28 @@
-<section data-testid="space-settings-panel-for-you">
+<section
+  *transloco="let t; prefix: 'roomSettings.spaceForYou'"
+  data-testid="space-settings-panel-for-you"
+>
   @switch (draft.loadState()) {
     @case ('loading') {
       <trn-settings-load-state-card
         state="loading"
-        heading="Loading your space preference…"
-        description="Reading this account’s saved choice on this device."
+        [heading]="t('loading')"
+        [description]="t('loadingDescription')"
       />
     }
     @case ('unavailable') {
       <trn-settings-load-state-card
         state="unavailable"
-        heading="Space preference unavailable"
-        description="This account or space is no longer available. No default value has been substituted."
+        [heading]="t('unavailable')"
+        [description]="t('unavailableDescription')"
       />
     }
     @case ('failed') {
       <trn-settings-load-state-card
         state="failed"
         failureLayout="grouped"
-        heading="Couldn’t read your space preference"
-        description="Trinity could not confirm this account’s saved room order on this device. Try again before making changes."
+        [heading]="t('failed')"
+        [description]="t('failedDescription')"
         retryTestid="space-settings-for-you-retry"
         (retry)="draft.retryLoad()"
       />
@@ -32,8 +35,8 @@
         (submit)="draft.save()"
       >
         <trn-settings-group
-          title="Room order"
-          description="Choose how this space’s rooms are arranged for this account. This never changes the order shared by the space."
+          [title]="t('roomOrder')"
+          [description]="t('roomOrderDescription')"
         >
           <trn-radio-group
             [value]="draft.model().mode"
@@ -62,14 +65,12 @@
           </trn-radio-group>
         </trn-settings-group>
 
-        <trn-settings-group title="For this account on this device">
+        <trn-settings-group [title]="t('deviceOnly')">
           <p class="space-settings__note">
-            This preference is kept separately for each account and space on
-            this device. It does not follow the account to another device.
+            {{ t('deviceOnlyNote') }}
           </p>
           <p class="space-settings__note">
-            Use my default removes this space’s override, so later changes to
-            the account default continue to apply here.
+            {{ t('defaultNote') }}
           </p>
         </trn-settings-group>
 
@@ -98,7 +99,7 @@
               data-testid="space-settings-for-you-discard"
               (click)="draft.discard()"
             >
-              Discard
+              {{ t('discard') }}
             </button>
             <button
               trnBtn
@@ -108,7 +109,7 @@
               "
               data-testid="space-settings-for-you-save"
             >
-              {{ draft.saving() ? 'Saving…' : 'Save preferences' }}
+              {{ draft.saving() ? t('saving') : t('save') }}
             </button>
           </div>
         }

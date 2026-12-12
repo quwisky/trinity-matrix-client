@@ -1,4 +1,7 @@
-<section data-testid="permissions-settings">
+<section
+  *transloco="let t; prefix: 'roomSettings.permissions'"
+  data-testid="permissions-settings"
+>
   @if (!view().editable) {
     <trn-banner
       class="permissions__readonly"
@@ -38,7 +41,9 @@
                   trnInput
                   type="text"
                   inputmode="numeric"
-                  [attr.aria-label]="item.row.label + ' custom level'"
+                  [attr.aria-label]="
+                    t('customLevel', { label: item.row.label })
+                  "
                   [explicitInvalid]="invalidIds().has(item.row.id)"
                   [aria-describedby]="
                     invalidIds().has(item.row.id)
@@ -85,7 +90,7 @@
         (click)="discard()"
         data-testid="permissions-discard"
       >
-        Discard
+        {{ t('discard') }}
       </button>
       <button
         trnBtn
@@ -94,7 +99,7 @@
         (click)="save()"
         data-testid="permissions-save"
       >
-        {{ saving() ? 'Saving…' : 'Save permissions' }}
+        {{ saving() ? t('saving') : t('save') }}
       </button>
     </div>
   }

@@ -1,8 +1,11 @@
-<section data-testid="room-settings-panel-advanced">
+<section
+  *transloco="let t; prefix: 'roomSettings.advanced'"
+  data-testid="room-settings-panel-advanced"
+>
   <trn-settings-group>
     <dl class="room-advanced__list">
       <div class="room-advanced__row">
-        <dt>Room ID</dt>
+        <dt>{{ t('roomId') }}</dt>
         <dd>
           <span
             class="room-advanced__value"
@@ -15,15 +18,15 @@
             variant="secondary"
             presentation="ghost"
             size="sm"
-            aria-label="Copy room ID"
-            (click)="copy(info().roomId, 'Room ID')"
+            [attr.aria-label]="t('copyRoomId')"
+            (click)="copy(info().roomId, 'roomId')"
           >
-            Copy
+            {{ t('copy') }}
           </button>
         </dd>
       </div>
       <div class="room-advanced__row">
-        <dt>Room version</dt>
+        <dt>{{ t('version') }}</dt>
         <dd>
           @if (info().version; as version) {
             <span
@@ -44,55 +47,55 @@
               variant="secondary"
               presentation="ghost"
               size="sm"
-              aria-label="Copy room version"
-              (click)="copy(version, 'Room version')"
+              [attr.aria-label]="t('copyVersion')"
+              (click)="copy(version, 'version')"
             >
-              Copy
+              {{ t('copy') }}
             </button>
           } @else {
-            <span class="room-advanced__value">Unknown</span>
+            <span class="room-advanced__value">{{ t('unknown') }}</span>
           }
         </dd>
       </div>
       <div class="room-advanced__row">
-        <dt>Created by</dt>
+        <dt>{{ t('createdBy') }}</dt>
         <dd>
           @for (creator of creators(); track creator) {
             <span class="room-advanced__value">{{ creator }}</span>
           } @empty {
-            <span class="room-advanced__value">Unknown</span>
+            <span class="room-advanced__value">{{ t('unknown') }}</span>
           }
         </dd>
       </div>
       <div class="room-advanced__row">
-        <dt>Created</dt>
+        <dt>{{ t('created') }}</dt>
         <dd>
           @if (info().createdAt; as createdAt) {
             <span class="room-advanced__value">{{
               fmt.dateTime(createdAt)
             }}</span>
           } @else {
-            <span class="room-advanced__value">Unknown</span>
+            <span class="room-advanced__value">{{ t('unknown') }}</span>
           }
         </dd>
       </div>
       <div class="room-advanced__row">
-        <dt>Encryption</dt>
+        <dt>{{ t('encryption') }}</dt>
         <dd>
           <span class="room-advanced__value">{{
-            info().encrypted ? (info().encryption ?? 'Unknown') : 'Off'
+            info().encrypted ? (info().encryption ?? t('unknown')) : t('off')
           }}</span>
         </dd>
       </div>
       <div class="room-advanced__row">
-        <dt>Federation</dt>
+        <dt>{{ t('federation') }}</dt>
         <dd>
           <span class="room-advanced__value">{{ federation() }}</span>
         </dd>
       </div>
       @if (info().predecessor; as predecessor) {
         <div class="room-advanced__row">
-          <dt>Replaces</dt>
+          <dt>{{ t('replaces') }}</dt>
           <dd>
             <span class="room-advanced__value">{{ predecessor.roomId }}</span>
             <button
@@ -101,10 +104,10 @@
               variant="secondary"
               presentation="ghost"
               size="sm"
-              aria-label="Copy ID of room this replaces"
-              (click)="copy(predecessor.roomId, 'Room ID')"
+              [attr.aria-label]="t('copyPredecessor')"
+              (click)="copy(predecessor.roomId, 'roomId')"
             >
-              Copy
+              {{ t('copy') }}
             </button>
             <button
               trnBtn
@@ -112,17 +115,17 @@
               variant="secondary"
               presentation="outline"
               size="sm"
-              aria-label="Open room this replaces"
+              [attr.aria-label]="t('openPredecessor')"
               (click)="openRoom.emit(predecessor.roomId)"
             >
-              Open room
+              {{ t('openRoom') }}
             </button>
           </dd>
         </div>
       }
       @if (info().successor; as successor) {
         <div class="room-advanced__row">
-          <dt>Replaced by</dt>
+          <dt>{{ t('replacedBy') }}</dt>
           <dd>
             <span class="room-advanced__value">{{ successor }}</span>
             <button
@@ -131,10 +134,10 @@
               variant="secondary"
               presentation="ghost"
               size="sm"
-              aria-label="Copy ID of room that replaced this"
-              (click)="copy(successor, 'Room ID')"
+              [attr.aria-label]="t('copySuccessor')"
+              (click)="copy(successor, 'roomId')"
             >
-              Copy
+              {{ t('copy') }}
             </button>
             <button
               trnBtn
@@ -142,17 +145,17 @@
               variant="secondary"
               presentation="outline"
               size="sm"
-              aria-label="Open room that replaced this"
+              [attr.aria-label]="t('openSuccessor')"
               (click)="openRoom.emit(successor)"
             >
-              Open room
+              {{ t('openRoom') }}
             </button>
           </dd>
         </div>
       }
       @if (upgrade().available) {
         <div class="room-advanced__row">
-          <dt>Upgrade</dt>
+          <dt>{{ t('upgrade') }}</dt>
           <dd>
             <button
               trnBtn
@@ -165,7 +168,7 @@
               (click)="openUpgrade()"
               data-testid="room-advanced-upgrade"
             >
-              Upgrade room
+              {{ t('upgradeRoom') }}
             </button>
             @if (upgradeBlockedReason(); as reason) {
               <span
@@ -188,7 +191,7 @@
         (click)="viewState()"
         data-testid="room-advanced-view-state"
       >
-        View room state
+        {{ t('viewState') }}
       </button>
     </div>
   </trn-settings-group>

@@ -1,22 +1,23 @@
 <!-- The filter strip sits outside the scroll host: the windowing math measures from the
      host's own top. -->
 <trn-side-panel
-  heading="Members"
+  *transloco="let t; prefix: 'roomSettings.memberList'"
+  [heading]="t('title')"
   icon="users"
-  closeLabel="Close members"
+  [closeLabel]="t('close')"
   closeTestId="close-members"
   [showHeader]="showHeader()"
   [scroll]="false"
   (closed)="dismissed.emit()"
 >
   <label sidePanelStrip class="members__filter">
-    <span class="sr-only">Filter members</span>
+    <span class="sr-only">{{ t('filter') }}</span>
     <trn-icon name="search" size="sm" />
     <input
       trnInput
       type="search"
       class="w-full ps-8"
-      placeholder="Filter members"
+      [placeholder]="t('filter')"
       autocomplete="off"
       [value]="query()"
       (input)="onQuery($any($event.target).value)"
@@ -27,7 +28,7 @@
 
   <aside
     class="members"
-    aria-label="Members"
+    [attr.aria-label]="t('title')"
     #scrollHost
     (scroll)="onScroll()"
     data-testid="member-list"
@@ -39,9 +40,9 @@
         data-testid="member-list-freshness"
       >
         @if (availability() === 'stale') {
-          Showing the last known member list. Current membership is unavailable.
+          {{ t('stale') }}
         } @else {
-          The member list is unavailable. This does not mean the room is empty.
+          {{ t('unavailable') }}
         }
       </p>
     }
@@ -93,9 +94,12 @@
                 [trnTooltip]="row.member.userId"
                 position="left"
                 [attr.aria-label]="
-                  'View ' +
-                  row.member.roomDisplayName +
-                  (row.status ? ', ' + row.status : '')
+                  row.status
+                    ? t('viewWithStatus', {
+                        name: row.member.roomDisplayName,
+                        status: row.status,
+                      })
+                    : t('view', { name: row.member.roomDisplayName })
                 "
                 (click)="selectMember.emit(row.member)"
                 data-testid="member-row"
@@ -131,8 +135,8 @@
       @if (availability() === 'coherent' && filtering()) {
         <trn-side-panel-empty
           icon="users"
-          heading="No members match"
-          [body]="'No one in this room matches “' + query().trim() + '”.'"
+          [heading]="t('noMatch')"
+          [body]="t('noMatchBody', { query: query().trim() })"
           data-testid="member-filter-empty"
         />
       }
@@ -141,8 +145,8 @@
     @if (alone()) {
       <trn-side-panel-empty
         icon="users"
-        heading="No one else is here yet"
-        body="Invite people to this room to start the conversation."
+        [heading]="t('alone')"
+        [body]="t('aloneBody')"
         data-testid="member-list-alone"
       />
     }

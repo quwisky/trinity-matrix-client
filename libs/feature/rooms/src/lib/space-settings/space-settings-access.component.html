@@ -1,4 +1,5 @@
 <form
+  *transloco="let t; prefix: 'roomSettings.space'"
   [formRoot]="draft.form"
   class="space-settings__form"
   data-testid="space-settings-panel-access"
@@ -6,8 +7,8 @@
 >
   <trn-settings-group>
     <trn-settings-row
-      label="Who can join"
-      description="This controls the space itself. Rooms inside it keep their own access settings."
+      [label]="t('whoCanJoin')"
+      [description]="t('whoCanJoinDescription')"
       labelId="space-settings-join-label"
     >
       <trn-field-lock class="w-48 max-sm:w-full">
@@ -53,7 +54,7 @@
         data-testid="space-settings-access-discard"
         (click)="draft.discardAccess()"
       >
-        Discard
+        {{ t('discard') }}
       </button>
       <button
         trnBtn
@@ -64,7 +65,7 @@
         [disabled]="!draft.accessDirty() || draft.saving() === 'access'"
         data-testid="space-settings-save"
       >
-        {{ draft.saving() === 'access' ? 'Saving…' : 'Save access' }}
+        {{ draft.saving() === 'access' ? t('saving') : t('saveAccess') }}
       </button>
     </div>
   }

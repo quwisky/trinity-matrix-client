@@ -1,143 +1,147 @@
-@if (isPanel) {
-  <div
-    trnOverlaySurface
-    variant="neutral"
-    size="lg"
-    layout="fullscreen"
-    class="flex h-full flex-col"
-  >
-    <!-- Embedded mode only (room and space settings). There is no backdrop or Escape of its
-         own there, so the header IS the way back to the settings member list. -->
-    <trn-side-panel-header
-      title="Member info"
-      closeLabel="Close member info"
-      closeTestId="member-info-close"
-      [focusClose]="true"
-      (closed)="close()"
-    />
-    <ng-container [ngTemplateOutlet]="profile" />
-  </div>
-} @else {
-  <trn-dialog-shell
-    title="Member info"
-    size="sm"
-    bodyClass="p-0"
-    closeLabel="Close member info"
-    closeTestId="member-info-close"
-    cancelText="Close"
-    (closed)="close()"
-  >
-    <ng-container [ngTemplateOutlet]="profile" />
-  </trn-dialog-shell>
-}
-<ng-template #profile>
-  <div class="member-info" data-testid="member-info">
-    <trn-avatar
-      class="member-info__avatar"
-      [mxc]="member().roomAvatarMxc"
-      [initial]="member().roomInitial"
-      [name]="member().roomDisplayName"
-      [exactSize]="56"
-      [presence]="presenceState()"
-    />
-    <div class="member-info__id">
-      <span class="member-info__name" data-testid="member-info-name">{{
-        member().roomDisplayName
-      }}</span>
-      <span
-        #userIdHandle
-        class="member-info__handle"
-        data-testid="member-info-handle"
-        tabindex="0"
-        role="textbox"
-        aria-readonly="true"
-        [attr.aria-label]="'Matrix user ID ' + member().userId"
-        (focus)="selectUserId()"
-        >{{ member().userId }}</span
-      >
-      <div class="member-info__badges">
-        @switch (trust()) {
-          @case ('verified') {
-            <span trnBadge variant="success" data-testid="member-info-trust"
-              ><span aria-hidden="true">✓</span> Verified</span
-            >
-          }
-          @case ('identity-changed') {
-            <span trnBadge variant="warning" data-testid="member-info-trust"
-              ><span aria-hidden="true">⚠</span> Identity changed</span
-            >
-          }
-          @case ('verified-identity-changed') {
-            <span trnBadge variant="warning" data-testid="member-info-trust"
-              ><span aria-hidden="true">⚠</span> Verified identity changed</span
-            >
-          }
-        }
-        <span trnBadge data-testid="member-info-role">{{ role() }}</span>
-      </div>
-    </div>
-
+<ng-container *transloco="let t; prefix: 'roomSettings.memberInfo'">
+  @if (isPanel) {
     <div
-      trnTabs
-      appearance="underline"
-      class="member-info__tabs"
-      [value]="activeTab()"
-      (valueChange)="tab.set($event)"
+      trnOverlaySurface
+      variant="neutral"
+      size="lg"
+      layout="fullscreen"
+      class="flex h-full flex-col"
     >
-      <div trnTabList aria-label="Member info sections">
-        <button trnTab="profile">Profile</button>
-        <button trnTab="rooms">{{ roomsTabLabel() }}</button>
-        @if (manageOffered()) {
-          <button trnTab="manage">Manage</button>
-        }
+      <!-- Embedded mode only (room and space settings). There is no backdrop or Escape of its
+         own there, so the header IS the way back to the settings member list. -->
+      <trn-side-panel-header
+        [title]="t('title')"
+        [closeLabel]="t('close')"
+        closeTestId="member-info-close"
+        [focusClose]="true"
+        (closed)="close()"
+      />
+      <ng-container [ngTemplateOutlet]="profile" />
+    </div>
+  } @else {
+    <trn-dialog-shell
+      [title]="t('title')"
+      size="sm"
+      bodyClass="p-0"
+      [closeLabel]="t('close')"
+      closeTestId="member-info-close"
+      [cancelText]="t('closeShort')"
+      (closed)="close()"
+    >
+      <ng-container [ngTemplateOutlet]="profile" />
+    </trn-dialog-shell>
+  }
+  <ng-template #profile>
+    <div class="member-info" data-testid="member-info">
+      <trn-avatar
+        class="member-info__avatar"
+        [mxc]="member().roomAvatarMxc"
+        [initial]="member().roomInitial"
+        [name]="member().roomDisplayName"
+        [exactSize]="56"
+        [presence]="presenceState()"
+      />
+      <div class="member-info__id">
+        <span class="member-info__name" data-testid="member-info-name">{{
+          member().roomDisplayName
+        }}</span>
+        <span
+          #userIdHandle
+          class="member-info__handle"
+          data-testid="member-info-handle"
+          tabindex="0"
+          role="textbox"
+          aria-readonly="true"
+          [attr.aria-label]="t('userId', { userId: member().userId })"
+          (focus)="selectUserId()"
+          >{{ member().userId }}</span
+        >
+        <div class="member-info__badges">
+          @switch (trust()) {
+            @case ('verified') {
+              <span trnBadge variant="success" data-testid="member-info-trust"
+                ><span aria-hidden="true">✓</span> {{ t('verified') }}</span
+              >
+            }
+            @case ('identity-changed') {
+              <span trnBadge variant="warning" data-testid="member-info-trust"
+                ><span aria-hidden="true">⚠</span>
+                {{ t('identityChanged') }}</span
+              >
+            }
+            @case ('verified-identity-changed') {
+              <span trnBadge variant="warning" data-testid="member-info-trust"
+                ><span aria-hidden="true">⚠</span>
+                {{ t('verifiedIdentityChanged') }}</span
+              >
+            }
+          }
+          <span trnBadge data-testid="member-info-role">{{ role() }}</span>
+        </div>
       </div>
 
-      <trn-member-profile-tab
-        class="member-info__profile"
-        trnTabPanel="profile"
-        [focusable]="false"
-        [member]="member()"
-        [isSelf]="isSelf()"
-        [trust]="trust()"
-        [trustAccountId]="trustAccountId()"
-        [presence]="presenceDetails()"
-        [globalName]="globalName()"
-        [showIdentityActions]="showIdentityActions()"
-        [sessions]="sessions()"
-        (sessionsOpened)="loadSessions()"
-        (sessionsClosed)="closeSessions()"
-        (sessionsRetried)="loadSessions()"
-        (messageUser)="message()"
-        [verifyBlocked]="identityActions.verifyBlocked()"
-        (verify)="verify()"
-        (setupOpened)="close()"
-        (copyFailed)="selectUserId()"
-      />
+      <div
+        trnTabs
+        appearance="underline"
+        class="member-info__tabs"
+        [value]="activeTab()"
+        (valueChange)="tab.set($event)"
+      >
+        <div trnTabList [attr.aria-label]="t('sections')">
+          <button trnTab="profile">{{ t('profile') }}</button>
+          <button trnTab="rooms">{{ roomsTabLabel() }}</button>
+          @if (manageOffered()) {
+            <button trnTab="manage">{{ t('manage') }}</button>
+          }
+        </div>
 
-      <trn-member-rooms-tab
-        class="member-info__rooms"
-        trnTabPanel="rooms"
-        [rooms]="commonRooms()"
-        (open)="openRoom($event)"
-      />
-
-      @if (!isSelf()) {
-        <trn-member-manage-tab
-          class="member-info__actions"
-          trnTabPanel="manage"
+        <trn-member-profile-tab
+          class="member-info__profile"
+          trnTabPanel="profile"
           [focusable]="false"
           [member]="member()"
-          [roomId]="roomId()"
-          [accountId]="accountId()"
-          [owningAccountId]="owningAccountId()"
-          [targetName]="targetName()"
-          [noun]="noun()"
-          [authorityRevision]="authorityRevision()"
-          [hideUnavailableModeration]="hideUnavailableModeration()"
+          [isSelf]="isSelf()"
+          [trust]="trust()"
+          [trustAccountId]="trustAccountId()"
+          [presence]="presenceDetails()"
+          [globalName]="globalName()"
           [showIdentityActions]="showIdentityActions()"
-          (finished)="close()"
+          [sessions]="sessions()"
+          (sessionsOpened)="loadSessions()"
+          (sessionsClosed)="closeSessions()"
+          (sessionsRetried)="loadSessions()"
+          (messageUser)="message()"
+          [verifyBlocked]="identityActions.verifyBlocked()"
+          (verify)="verify()"
+          (setupOpened)="close()"
+          (copyFailed)="selectUserId()"
         />
-      }
+
+        <trn-member-rooms-tab
+          class="member-info__rooms"
+          trnTabPanel="rooms"
+          [rooms]="commonRooms()"
+          (open)="openRoom($event)"
+        />
+
+        @if (!isSelf()) {
+          <trn-member-manage-tab
+            class="member-info__actions"
+            trnTabPanel="manage"
+            [focusable]="false"
+            [member]="member()"
+            [roomId]="roomId()"
+            [accountId]="accountId()"
+            [owningAccountId]="owningAccountId()"
+            [targetName]="targetName()"
+            [noun]="noun()"
+            [authorityRevision]="authorityRevision()"
+            [hideUnavailableModeration]="hideUnavailableModeration()"
+            [showIdentityActions]="showIdentityActions()"
+            (finished)="close()"
+          />
+        }
+      </div>
     </div>
-  </div>
-</ng-template>
+  </ng-template>
+</ng-container>

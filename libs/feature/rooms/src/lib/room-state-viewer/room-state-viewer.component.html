@@ -1,13 +1,14 @@
 <trn-dialog-shell
-  title="Room state"
+  *transloco="let t; prefix: 'roomSettings.state'"
+  [title]="t('title')"
   size="xl"
-  cancelText="Close"
+  [cancelText]="t('close')"
   (closed)="close()"
   data-testid="room-state-viewer"
 >
   <div class="flex flex-col gap-3">
     <label class="flex flex-col gap-1 text-sm">
-      <span>Filter by event type or state key</span>
+      <span>{{ t('filter') }}</span>
       <input
         trnInput
         type="search"
@@ -42,7 +43,7 @@
                     (click)="toggleEvent(entry)"
                     data-testid="room-state-event"
                   >
-                    {{ entry.stateKey || '(empty)' }}
+                    {{ entry.stateKey || t('emptyKey') }}
                   </button>
                   @if (isEventOpen(entry)) {
                     <pre
@@ -60,7 +61,7 @@
                         (click)="copy(entry)"
                         data-testid="room-state-copy"
                       >
-                        Copy
+                        {{ t('copy') }}
                       </button>
                     </div>
                   }
@@ -73,7 +74,7 @@
         <trn-empty-state
           layout="line"
           role="status"
-          body="No matching state events."
+          [body]="t('noMatch')"
           data-testid="state-viewer-empty"
         />
       }
@@ -90,7 +91,7 @@
       size="sm"
       (click)="close()"
     >
-      Close
+      {{ t('close') }}
     </button>
   </div>
 </trn-dialog-shell>

@@ -1,39 +1,41 @@
-<div class="avatar-field">
-  <trn-avatar
-    [mxc]="avatarMxc()"
-    [name]="name()"
-    [initial]="initial()"
-    [exactSize]="64"
-    [shape]="shape()"
-  />
-  <button
-    trnBtn
-    type="button"
-    variant="secondary"
-    presentation="outline"
-    size="sm"
-    (click)="pickAvatar()"
-    [trnActionAllowed]="editable()"
-    [trnActionDisabledReason]="unavailableReason()"
-    [trnTooltip]="editable() ? 'Change photo' : unavailableReason()"
-    [disabled]="savingAvatar()"
-    [attr.data-testid]="testid()"
-  >
-    {{ savingAvatar() ? 'Uploading…' : 'Change photo' }}
-  </button>
-</div>
+<ng-container *transloco="let t; prefix: 'roomSettings.avatar'">
+  <div class="avatar-field">
+    <trn-avatar
+      [mxc]="avatarMxc()"
+      [name]="name()"
+      [initial]="initial()"
+      [exactSize]="64"
+      [shape]="shape()"
+    />
+    <button
+      trnBtn
+      type="button"
+      variant="secondary"
+      presentation="outline"
+      size="sm"
+      (click)="pickAvatar()"
+      [trnActionAllowed]="editable()"
+      [trnActionDisabledReason]="unavailableReason()"
+      [trnTooltip]="editable() ? t('change') : unavailableReason()"
+      [disabled]="savingAvatar()"
+      [attr.data-testid]="testid()"
+    >
+      {{ savingAvatar() ? t('uploading') : t('change') }}
+    </button>
+  </div>
 
-@if (avatarFeedback(); as feedback) {
-  <p
-    class="avatar-field__feedback"
-    [class.avatar-field__feedback--danger]="feedback.tone === 'danger'"
-    role="status"
-    aria-live="polite"
-    [attr.data-testid]="testid() + '-feedback'"
-  >
-    {{ feedback.message }}
-  </p>
-}
+  @if (avatarFeedback(); as feedback) {
+    <p
+      class="avatar-field__feedback"
+      [class.avatar-field__feedback--danger]="feedback.tone === 'danger'"
+      role="status"
+      aria-live="polite"
+      [attr.data-testid]="testid() + '-feedback'"
+    >
+      {{ feedback.message }}
+    </p>
+  }
+</ng-container>
 
 <!-- Outside the row so a `display: flex` on it never lays out a hidden input. -->
 <input

@@ -7,6 +7,7 @@ import {
   input,
   viewChild,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { AccountIdentitiesService } from '@trinity/data-access/identity';
 import type { SpaceContentsTarget } from '@trinity/data-access/room-library';
 import { TrnSettingsGroupComponent } from '@trinity/components/overlay';
@@ -16,6 +17,7 @@ import {
   SettingsHubComponent,
   type SettingsHubSection,
 } from '../shared/settings-hub/settings-hub.component';
+import { injectRoomsTranslate } from '../shared/rooms-translator';
 import { SettingsHubController } from '../shared/settings-hub/settings-hub.controller';
 import { SpaceSettingsAccessComponent } from './space-settings-access.component';
 import { SpaceSettingsContentsComponent } from './space-settings-contents.component';
@@ -41,51 +43,51 @@ const SECTIONS: readonly (SettingsHubSection & {
   {
     value: 'general',
     icon: 'settings',
-    group: 'Overview',
-    label: 'General',
-    description: 'Photo, name, and topic',
+    groupKey: 'roomSettings.hub.groupOverview',
+    labelKey: 'roomSettings.space.sectionGeneral',
+    descriptionKey: 'roomSettings.space.sectionGeneralDescription',
   },
   {
     value: 'for-you',
     icon: 'user',
-    group: 'Personal',
-    label: 'For you',
-    description: 'Your room order on this device',
+    groupKey: 'roomSettings.hub.groupPersonal',
+    labelKey: 'roomSettings.space.sectionForYou',
+    descriptionKey: 'roomSettings.space.sectionForYouDescription',
   },
   {
     value: 'access',
     icon: 'lock',
-    group: 'Manage',
-    label: 'Access',
-    description: 'Who can join this space',
+    groupKey: 'roomSettings.hub.groupManage',
+    labelKey: 'roomSettings.space.sectionAccess',
+    descriptionKey: 'roomSettings.space.sectionAccessDescription',
   },
   {
     value: 'contents',
     icon: 'layers',
-    group: 'Manage',
-    label: 'Rooms & spaces',
-    description: 'Linked rooms and nested spaces',
+    groupKey: 'roomSettings.hub.groupManage',
+    labelKey: 'roomSettings.space.sectionContents',
+    descriptionKey: 'roomSettings.space.sectionContentsDescription',
   },
   {
     value: 'members',
     icon: 'users',
-    group: 'Manage',
-    label: 'Members',
-    description: 'People, roles, invitations, and bans',
+    groupKey: 'roomSettings.hub.groupManage',
+    labelKey: 'roomSettings.space.sectionMembers',
+    descriptionKey: 'roomSettings.space.sectionMembersDescription',
   },
   {
     value: 'permissions',
     icon: 'shield',
-    group: 'Manage',
-    label: 'Roles and permissions',
-    description: 'Who can do what',
+    groupKey: 'roomSettings.hub.groupManage',
+    labelKey: 'roomSettings.space.sectionPermissions',
+    descriptionKey: 'roomSettings.space.sectionPermissionsDescription',
   },
   {
     value: 'addresses',
     icon: 'link',
-    group: 'Manage',
-    label: 'Addresses',
-    description: 'Published space links',
+    groupKey: 'roomSettings.hub.groupManage',
+    labelKey: 'roomSettings.space.sectionAddresses',
+    descriptionKey: 'roomSettings.space.sectionAddressesDescription',
   },
 ];
 
@@ -93,8 +95,13 @@ const SECTIONS: readonly (SettingsHubSection & {
 @Component({
   selector: 'trn-space-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  providers: [SpaceSettingsDraftService, SpaceSettingsForYouDraftService],
+  providers: [
+    provideTranslocoScope('roomSettings'),
+    SpaceSettingsDraftService,
+    SpaceSettingsForYouDraftService,
+  ],
   imports: [
+    TranslocoDirective,
     MembersSettingsComponent,
     PermissionsSettingsComponent,
     RoomAliasesComponent,
@@ -110,12 +117,15 @@ const SECTIONS: readonly (SettingsHubSection & {
 })
 export class SpaceSettingsComponent implements OnInit {
   private readonly identities = inject(AccountIdentitiesService);
+  private readonly translate = injectRoomsTranslate();
   private readonly membersSection = viewChild(MembersSettingsComponent);
   private readonly permissionsSection = viewChild(PermissionsSettingsComponent);
 
   readonly accountId = input.required<string>();
   readonly spaceId = input.required<string>();
-  readonly spaceDisplayName = input('Space');
+  readonly spaceDisplayName = input(
+    this.translate('roomSettings.space.fallbackName'),
+  );
   readonly initialSection = input<SpaceSettingsSection>();
   readonly draft = inject(SpaceSettingsDraftService);
   readonly forYou = inject(SpaceSettingsForYouDraftService);
@@ -152,10 +162,11 @@ export class SpaceSettingsComponent implements OnInit {
     accountId: this.accountId(),
     spaceId: this.spaceId(),
   }));
-  readonly sectionTitle = computed(
-    () =>
-      SECTIONS.find(({ value }) => value === this.selectedSection())?.label ??
-      'General',
+  readonly sectionTitle = computed(() =>
+    this.translate(
+      SECTIONS.find(({ value }) => value === this.selectedSection())
+        ?.labelKey ?? 'roomSettings.space.sectionGeneral',
+    ),
   );
   ngOnInit(): void {
     this.draft.start({

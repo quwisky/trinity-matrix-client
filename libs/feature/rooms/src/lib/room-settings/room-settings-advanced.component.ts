@@ -8,6 +8,7 @@ import {
   input,
   output,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TrnActionAvailability, TrnButton } from '@trinity/components/controls';
 import {
@@ -34,11 +35,12 @@ import {
   RoomUpgradeDialogComponent,
 } from '../room-upgrade/room-upgrade-dialog.component';
 import { copyText } from '../shared/copy-text';
+import { roomsTranslator } from '../shared/rooms-translator';
 
 const VERSION_NOTES = {
   current: null,
-  'newer-available': 'Newer version available',
-  unstable: 'Unstable version',
+  'newer-available': 'roomSettings.advanced.newerAvailable',
+  unstable: 'roomSettings.advanced.unstable',
 } as const;
 
 const NOT_ALLOWED: ActionAvailability = { available: false, reason: null };
@@ -47,7 +49,13 @@ const NOT_ALLOWED: ActionAvailability = { available: false, reason: null };
 @Component({
   selector: 'trn-room-settings-advanced',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TrnActionAvailability, TrnButton, TrnSettingsGroupComponent],
+  providers: [provideTranslocoScope('roomSettings')],
+  imports: [
+    TranslocoDirective,
+    TrnActionAvailability,
+    TrnButton,
+    TrnSettingsGroupComponent,
+  ],
   templateUrl: './room-settings-advanced.component.html',
   styleUrl: './room-settings-advanced.component.scss',
 })
@@ -58,6 +66,7 @@ export class RoomSettingsAdvancedComponent implements OnInit {
   private readonly dialog = inject(TrnSurfaceService);
   private readonly toast = inject(TrnToastService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly translate = roomsTranslator('roomSettings');
   private readonly capabilities = computed(
     () => this.homeservers.infos().get(this.accountId())?.capabilities ?? null,
   );
@@ -74,14 +83,17 @@ export class RoomSettingsAdvancedComponent implements OnInit {
     const version = this.info().version;
     const status =
       version === null ? null : roomVersionStatus(version, this.capabilities());
-    return status ? VERSION_NOTES[status] : null;
+    const key = status ? VERSION_NOTES[status] : null;
+    return key ? this.translate()(key) : null;
   });
   /** Why Upgrade room is disabled, or null when there is a version to move to. */
   readonly upgradeBlockedReason = computed(() => {
-    if (this.info().successor) return 'This room has already been upgraded.';
+    if (this.info().successor) {
+      return this.translate()('roomSettings.advanced.alreadyUpgraded');
+    }
     return roomUpgradeTargets(this.info().version, this.capabilities())
       .length === 0
-      ? 'This room is already on the newest version the server offers.'
+      ? this.translate()('roomSettings.advanced.newestVersion')
       : null;
   });
   readonly creators = computed(() =>
@@ -91,8 +103,12 @@ export class RoomSettingsAdvancedComponent implements OnInit {
   );
   readonly federation = computed(() => {
     const federated = this.info().federated;
-    if (federated === null) return 'Unknown';
-    return federated ? 'Other servers can join' : 'This server only';
+    if (federated === null) {
+      return this.translate()('roomSettings.advanced.unknown');
+    }
+    return federated
+      ? this.translate()('roomSettings.advanced.federated')
+      : this.translate()('roomSettings.advanced.notFederated');
   });
 
   ngOnInit(): void {
@@ -103,8 +119,21 @@ export class RoomSettingsAdvancedComponent implements OnInit {
       .subscribe();
   }
 
-  copy(value: string, what: string): void {
-    copyText(value, what, this.toast);
+  copy(value: string, what: 'roomId' | 'version'): void {
+    const tr = this.translate();
+    copyText(
+      value,
+      what === 'roomId'
+        ? {
+            copied: tr('roomSettings.advanced.roomIdCopied'),
+            failed: tr('roomSettings.advanced.roomIdCopyFailed'),
+          }
+        : {
+            copied: tr('roomSettings.advanced.versionCopied'),
+            failed: tr('roomSettings.advanced.versionCopyFailed'),
+          },
+      this.toast,
+    );
   }
 
   viewState(): void {

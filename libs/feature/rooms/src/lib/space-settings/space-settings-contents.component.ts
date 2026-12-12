@@ -8,6 +8,7 @@ import {
   input,
   signal,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormField, form } from '@angular/forms/signals';
 import {
@@ -28,6 +29,8 @@ import {
   type SpaceContentsTarget,
 } from '@trinity/data-access/room-library';
 import { filter } from 'rxjs';
+import { DateTimeFormatService } from '@trinity/platform-native';
+import { injectRoomsTranslate } from '../shared/rooms-translator';
 import { saveFields } from '../shared/save-fields';
 import { SpaceSettingsContentsListComponent } from './space-settings-contents-list.component';
 
@@ -39,7 +42,9 @@ interface ContentsFeedback {
 @Component({
   selector: 'trn-space-settings-contents',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('roomSettings')],
   imports: [
+    TranslocoDirective,
     AvatarComponent,
     EmptyStateComponent,
     FormField,
@@ -56,6 +61,8 @@ export class SpaceSettingsContentsComponent implements OnInit {
   private readonly contents = inject(SpaceContentsService);
   private readonly alert = inject(TrnAlertService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly dateTime = inject(DateTimeFormatService);
+  private readonly translate = injectRoomsTranslate();
   private readonly snapshotState = signal<SpaceContentsSnapshot | null>(null);
   private readonly searchModel = signal({ query: '' });
   private readonly selected = signal<ReadonlySet<string>>(new Set());
@@ -65,7 +72,7 @@ export class SpaceSettingsContentsComponent implements OnInit {
   private readonly recoveryState = signal<CreatedSpaceContent | null>(null);
 
   readonly target = input.required<SpaceContentsTarget>();
-  readonly spaceName = input('this space');
+  readonly spaceName = input(this.translate('roomSettings.contents.thisSpace'));
   readonly search = form(this.searchModel);
   readonly snapshot = this.snapshotState.asReadonly();
   readonly pickerOpen = this.pickerOpenState.asReadonly();
@@ -144,34 +151,50 @@ export class SpaceSettingsContentsComponent implements OnInit {
             tone: 'success',
             message:
               saved.length === 1
-                ? `${saved[0]} added.`
-                : `${saved.length} items added.`,
+                ? this.translate('roomSettings.contents.added', {
+                    name: saved[0],
+                  })
+                : this.translate('roomSettings.contents.addedCount', {
+                    count: saved.length,
+                  }),
           });
           this.closePicker();
         } else {
           this.feedbackState.set({
             tone: 'danger',
             message: saved.length
-              ? `${saved.join(' and ')} added. ${failed.join(' and ')} could not be added.`
-              : `${failed.join(' and ')} could not be added.`,
+              ? this.translate('roomSettings.contents.addedSomeFailed', {
+                  saved: this.list(saved),
+                  failed: this.list(failed),
+                })
+              : this.translate('roomSettings.contents.addFailed', {
+                  failed: this.list(failed),
+                }),
           });
         }
         this.refresh();
       });
   }
 
+  private list(names: readonly string[]): string {
+    return new Intl.ListFormat(this.dateTime.prefs().locales as string[], {
+      type: 'conjunction',
+    }).format(names);
+  }
+
   create(kind: CreatedSpaceContent['kind']): void {
     if (this.actionsBusy()) return;
-    const noun = kind === 'space' ? 'space' : 'room';
     this.alert
       .prompt$({
-        header: `Create ${noun}`,
-        message:
-          kind === 'space'
-            ? `Create a nested space and add it to “${this.spaceName()}”.`
-            : `Create an encrypted room and add it to “${this.spaceName()}”.`,
-        placeholder: kind === 'space' ? 'Space name' : 'Room name',
-        confirmText: 'Create',
+        header: this.translate('roomSettings.contents.createHeader', { kind }),
+        message: this.translate('roomSettings.contents.createMessage', {
+          kind,
+          space: this.spaceName(),
+        }),
+        placeholder: this.translate('roomSettings.contents.namePlaceholder', {
+          kind,
+        }),
+        confirmText: this.translate('roomSettings.contents.create'),
         maxLength: 100,
       })
       .pipe(
@@ -185,9 +208,15 @@ export class SpaceSettingsContentsComponent implements OnInit {
     if (this.actionsBusy()) return;
     this.alert
       .confirm$({
-        header: `Remove ${item.kind === 'space' ? 'space' : 'room'} from space`,
-        message: `Remove “${item.name}” from “${this.spaceName()}”? This only unlinks it. You stay joined, and the ${item.kind === 'space' ? 'Space' : 'Room'} is not deleted.`,
-        confirmText: 'Remove',
+        header: this.translate('roomSettings.contents.unlinkHeader', {
+          kind: item.kind,
+        }),
+        message: this.translate('roomSettings.contents.unlinkMessage', {
+          kind: item.kind,
+          name: item.name,
+          space: this.spaceName(),
+        }),
+        confirmText: this.translate('roomSettings.contents.remove'),
         variant: 'danger',
       })
       .pipe(filter(Boolean), takeUntilDestroyed(this.destroyRef))
@@ -208,7 +237,10 @@ export class SpaceSettingsContentsComponent implements OnInit {
           this.recoveryState.set(null);
           this.feedbackState.set({
             tone: 'success',
-            message: `${item.name} added without creating another ${item.kind === 'space' ? 'space' : 'room'}.`,
+            message: this.translate('roomSettings.contents.linked', {
+              kind: item.kind,
+              name: item.name,
+            }),
           });
           this.refresh();
         },
@@ -216,7 +248,10 @@ export class SpaceSettingsContentsComponent implements OnInit {
           this.pendingState.set(null);
           this.feedbackState.set({
             tone: 'danger',
-            message: `The ${item.kind === 'space' ? 'space' : 'room'} still exists, but linking failed: ${messageOf(error)}`,
+            message: this.translate('roomSettings.contents.linkFailed', {
+              kind: item.kind,
+              reason: messageOf(error),
+            }),
           });
         },
       });
@@ -244,13 +279,19 @@ export class SpaceSettingsContentsComponent implements OnInit {
             this.recoveryState.set(result.item);
             this.feedbackState.set({
               tone: 'danger',
-              message: `${result.item.name} was created as ${result.item.id}, but could not be added: ${result.reason}`,
+              message: this.translate('roomSettings.contents.createdNotAdded', {
+                name: result.item.name,
+                id: result.item.id,
+                reason: result.reason,
+              }),
             });
           } else {
             this.recoveryState.set(null);
             this.feedbackState.set({
               tone: 'success',
-              message: `${result.item.name} created and added.`,
+              message: this.translate('roomSettings.contents.createdAndAdded', {
+                name: result.item.name,
+              }),
             });
           }
           this.refresh();
@@ -259,7 +300,10 @@ export class SpaceSettingsContentsComponent implements OnInit {
           this.pendingState.set(null);
           this.feedbackState.set({
             tone: 'danger',
-            message: `${kind === 'space' ? 'Space' : 'Room'} could not be created: ${messageOf(error)}`,
+            message: this.translate('roomSettings.contents.createFailed', {
+              kind,
+              reason: messageOf(error),
+            }),
           });
         },
       });
@@ -276,7 +320,10 @@ export class SpaceSettingsContentsComponent implements OnInit {
           this.pendingState.set(null);
           this.feedbackState.set({
             tone: 'success',
-            message: `${item.name} removed from ${this.spaceName()}. Membership was not changed.`,
+            message: this.translate('roomSettings.contents.removed', {
+              name: item.name,
+              space: this.spaceName(),
+            }),
           });
           this.refresh();
         },
@@ -284,7 +331,10 @@ export class SpaceSettingsContentsComponent implements OnInit {
           this.pendingState.set(null);
           this.feedbackState.set({
             tone: 'danger',
-            message: `${item.name} could not be removed: ${messageOf(error)}`,
+            message: this.translate('roomSettings.contents.removeFailed', {
+              name: item.name,
+              reason: messageOf(error),
+            }),
           });
         },
       });

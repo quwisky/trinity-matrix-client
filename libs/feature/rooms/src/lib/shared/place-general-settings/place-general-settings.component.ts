@@ -4,6 +4,7 @@ import {
   computed,
   input,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { FormField, FormRoot } from '@angular/forms/signals';
 import {
   TrnActionAvailability,
@@ -26,7 +27,9 @@ import type { PlaceProfileDraft } from './place-profile-draft';
 @Component({
   selector: 'trn-place-general-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('roomSettings')],
   imports: [
+    TranslocoDirective,
     AvatarFieldComponent,
     SettingsIdentityCardComponent,
     FormField,

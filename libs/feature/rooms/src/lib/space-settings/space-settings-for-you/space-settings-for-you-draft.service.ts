@@ -18,6 +18,7 @@ import type {
   PreferenceFeedback,
   PreferenceLoadState,
 } from '../../shared/save-fields';
+import { roomsTranslator } from '../../shared/rooms-translator';
 import { SpaceSettingsDraftService } from '../space-settings-draft.service';
 
 export type SpaceOrderSelection = 'default' | RoomSortMode;
@@ -39,6 +40,7 @@ export class SpaceSettingsForYouDraftService {
   private readonly order = inject(SpaceRoomOrderService);
   private readonly space = inject(SpaceSettingsDraftService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly translate = roomsTranslator('roomSettings');
 
   private readonly targetState = signal<SpaceOrderTarget | null>(null);
   private readonly loadStateState = signal<PreferenceLoadState>('idle');
@@ -74,8 +76,13 @@ export class SpaceSettingsForYouDraftService {
       return [
         {
           value: 'default',
-          label: 'Use my default',
-          description: `Follow ${defaultLabel} now and any later change to this account’s default.`,
+          label: this.translate()('roomSettings.spaceForYou.useDefault'),
+          description: this.translate()(
+            'roomSettings.spaceForYou.useDefaultDescription',
+            {
+              sort: defaultLabel,
+            },
+          ),
           testId: 'space-settings-order-default',
         },
         ...TRINITY_ROOM_SORTS.map((mode) => ({
@@ -135,7 +142,7 @@ export class SpaceSettingsForYouDraftService {
     this.savingState.set(true);
     this.feedbackState.set({
       tone: 'pending',
-      message: 'Saving this account’s device preference…',
+      message: this.translate()('roomSettings.spaceForYou.savingDevice'),
     });
     command.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
@@ -143,15 +150,14 @@ export class SpaceSettingsForYouDraftService {
         this.savingState.set(false);
         this.feedbackState.set({
           tone: 'success',
-          message: 'Room order saved for this account on this device.',
+          message: this.translate()('roomSettings.spaceForYou.savedDevice'),
         });
       },
       error: () => {
         this.savingState.set(false);
         this.feedbackState.set({
           tone: 'danger',
-          message:
-            'Room order could not be saved. Your selection is still here; try again.',
+          message: this.translate()('roomSettings.spaceForYou.saveFailed'),
         });
       },
     });

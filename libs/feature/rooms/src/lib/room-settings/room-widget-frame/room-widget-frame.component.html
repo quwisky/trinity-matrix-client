@@ -2,14 +2,12 @@
   [title]="widget().name"
   size="2xl"
   bodyClass="flex flex-col p-0"
-  cancelText="Close"
+  [cancelText]="closeText"
   (closed)="close()"
 >
   <trn-banner variant="neutral" class="widget-frame__notice">
     <trn-icon trnBannerIcon name="shield-alert" />
-    {{ embed().origin }}. This third-party site can use its existing cookies and
-    storage. Trinity does not grant it Matrix messages, account data, OpenID,
-    media, client navigation, or TURN access through the Widget API.
+    {{ notice() }}
   </trn-banner>
 
   <p
@@ -43,6 +41,6 @@
       publickey-credentials-get 'none';
       browsing-topics 'none';
     "
-    [attr.title]="widget().name + ' widget'"
+    [attr.title]="frameTitle()"
   ></iframe>
 </trn-dialog-shell>

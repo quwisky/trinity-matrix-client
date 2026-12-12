@@ -1,8 +1,11 @@
-<section class="settings-identity-card">
+<section
+  *transloco="let t; prefix: 'roomSettings.hub'"
+  class="settings-identity-card"
+>
   <div class="settings-identity-card__heading">
     <div>
       <h3>{{ heading() }}</h3>
-      <p>Photo changes save immediately and are not undone by Discard.</p>
+      <p>{{ t('photoSavesImmediately') }}</p>
     </div>
     <ng-content />
   </div>

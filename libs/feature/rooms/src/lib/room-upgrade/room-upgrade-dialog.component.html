@@ -1,22 +1,24 @@
 <!-- `[formRoot]` sets novalidate and preventDefaults the submit. -->
 <form
+  *transloco="let t; prefix: 'roomSettings.upgrade'"
   [formRoot]="upgradeForm"
   (submit)="upgrade()"
   data-testid="room-upgrade-dialog"
 >
-  <trn-dialog-shell title="Upgrade room" (closed)="cancel()">
+  <trn-dialog-shell [title]="t('title')" (closed)="cancel()">
     <div class="flex flex-col gap-3">
       <p
         class="text-sm text-muted-foreground"
         [id]="warningId"
         data-testid="room-upgrade-warning"
       >
-        Upgrading creates a new room and closes this one. Members need to join
-        the new room; the old room stays readable with a link to the new one.
+        {{ t('warning') }}
       </p>
 
       <div class="flex flex-col gap-1 text-sm">
-        <span id="room-upgrade-version-label" class="font-medium">Version</span>
+        <span id="room-upgrade-version-label" class="font-medium">{{
+          t('version')
+        }}</span>
         <trn-field-lock>
           <trn-select
             aria-labelledby="room-upgrade-version-label"
@@ -32,7 +34,7 @@
           class="text-sm text-muted-foreground"
           data-testid="room-upgrade-creators"
         >
-          Creators of the new room: {{ creators }}
+          {{ creators }}
         </p>
       }
 
@@ -46,23 +48,25 @@
             [disabled]="busy()"
             (checkedChange)="setInviteMembers($event)"
           />
-          Invite current members ({{ plan().members.length }})
+          {{ t('inviteMembers', { count: plan().members.length }) }}
         </label>
       }
 
       @if (plan().spaces.length > 0) {
         <section class="flex flex-col gap-1 text-sm">
-          <h3 class="font-medium">Spaces</h3>
+          <h3 class="font-medium">{{ t('spaces') }}</h3>
           <ul class="flex flex-col gap-1">
             @for (space of plan().spaces; track space.spaceId) {
               <li class="flex flex-wrap gap-2" data-testid="room-upgrade-space">
                 <span>{{ space.name }}</span>&ngsp;
                 @if (space.relinkable) {
-                  <span class="text-muted-foreground">Will be re-linked</span>
+                  <span class="text-muted-foreground">{{
+                    t('willRelink')
+                  }}</span>
                 } @else {
-                  <span class="text-muted-foreground"
-                    >Can't re-link — {{ space.reason }}</span
-                  >
+                  <span class="text-muted-foreground">{{
+                    t('cantRelink', { reason: space.reason })
+                  }}</span>
                 }
               </li>
             }
@@ -80,7 +84,7 @@
         </p>
       }
       <p class="sr-only" role="status">
-        {{ busy() ? 'Upgrading the room…' : '' }}
+        {{ busy() ? t('upgradingRoom') : '' }}
       </p>
     </div>
 
@@ -95,7 +99,7 @@
         (click)="cancel()"
         data-testid="room-upgrade-cancel"
       >
-        Cancel
+        {{ t('cancel') }}
       </button>
       <button
         trnBtn
@@ -104,7 +108,7 @@
         [disabled]="!canUpgrade()"
         data-testid="room-upgrade-confirm"
       >
-        {{ busy() ? 'Upgrading…' : 'Upgrade' }}
+        {{ busy() ? t('upgrading') : t('upgrade') }}
       </button>
     </div>
   </trn-dialog-shell>

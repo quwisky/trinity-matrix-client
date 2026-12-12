@@ -11,6 +11,7 @@ import {
   output,
   signal,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TrnButton } from '@trinity/components/controls';
 import {
@@ -27,6 +28,7 @@ import {
 } from '@trinity/data-access/room-administration';
 import { RoomLibraryService } from '@trinity/data-access/room-library';
 import { filter, finalize, type Observable } from 'rxjs';
+import { injectRoomsTranslate } from '../../shared/rooms-translator';
 
 type PendingPerson = KnockRequest | MemberSummary;
 
@@ -35,7 +37,13 @@ type PendingPerson = KnockRequest | MemberSummary;
   selector: 'trn-pending-members',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './pending-members.component.html',
-  imports: [AvatarComponent, EmptyStateComponent, TrnButton],
+  providers: [provideTranslocoScope('roomSettings')],
+  imports: [
+    TranslocoDirective,
+    AvatarComponent,
+    EmptyStateComponent,
+    TrnButton,
+  ],
 })
 export class PendingMembersComponent {
   private readonly permissions = inject(RoomActionPermissionsService);
@@ -44,6 +52,7 @@ export class PendingMembersComponent {
   private readonly alert = inject(TrnAlertService);
   private readonly toast = inject(TrnToastService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly translate = injectRoomsTranslate();
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   /** User IDs with an action in flight; the sync echo removes the row itself. */
@@ -87,7 +96,9 @@ export class PendingMembersComponent {
 
   approve(person: PendingPerson): void {
     if (!this.canApprove().available) return;
-    const failure = `Couldn't approve ${person.roomDisplayName}'s request.`;
+    const failure = this.translate('roomSettings.members.approveFailed', {
+      name: person.roomDisplayName,
+    });
     if (!this.stillPending(person.userId, failure)) return;
     this.run(
       person.userId,
@@ -100,20 +111,28 @@ export class PendingMembersComponent {
   deny(person: PendingPerson): void {
     this.confirmKick(
       person,
-      `Deny ${person.roomDisplayName}'s request?`,
-      'They can ask to join again later.',
-      'Deny',
-      `Couldn't deny ${person.roomDisplayName}'s request.`,
+      this.translate('roomSettings.members.denyHeader', {
+        name: person.roomDisplayName,
+      }),
+      this.translate('roomSettings.members.denyMessage'),
+      this.translate('roomSettings.members.deny'),
+      this.translate('roomSettings.members.denyFailed', {
+        name: person.roomDisplayName,
+      }),
     );
   }
 
   revoke(person: PendingPerson): void {
     this.confirmKick(
       person,
-      `Revoke ${person.roomDisplayName}'s invite?`,
-      "They won't be able to join with this invite.",
-      'Revoke',
-      `Couldn't revoke ${person.roomDisplayName}'s invite.`,
+      this.translate('roomSettings.members.revokeHeader', {
+        name: person.roomDisplayName,
+      }),
+      this.translate('roomSettings.members.revokeMessage'),
+      this.translate('roomSettings.members.revoke'),
+      this.translate('roomSettings.members.revokeFailed', {
+        name: person.roomDisplayName,
+      }),
     );
   }
 
@@ -135,7 +154,7 @@ export class PendingMembersComponent {
         message,
         confirmText,
         variant: 'danger',
-        placeholder: 'Reason (optional)',
+        placeholder: this.translate('roomSettings.members.reasonOptional'),
       })
       .pipe(
         filter((reason): reason is string => reason !== null),

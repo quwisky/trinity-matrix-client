@@ -67,7 +67,9 @@ export const routes: Routes = [
     ],
     canDeactivate: [workspaceBrowserBackGuard],
     runGuardsAndResolvers: 'always',
-    resolve: { i18n: resolveI18nScopes('rooms', 'timeline', 'composer') },
+    resolve: {
+      i18n: resolveI18nScopes('rooms', 'timeline', 'composer', 'roomSettings'),
+    },
     loadComponent: () =>
       import('@trinity/feature/rooms').then((m) => m.RoomsPage),
   },
