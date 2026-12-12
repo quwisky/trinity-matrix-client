@@ -43,6 +43,7 @@ export class RailUnreadOverflowRowComponent {
               chat.activityTs,
               this.renderedAt,
               this.dateTime.prefs().locales,
+              this.translate()('rooms.shared.justNow'),
             )
           : null;
     return [chat.accountBadge?.name, when].filter(Boolean).join(' · ');

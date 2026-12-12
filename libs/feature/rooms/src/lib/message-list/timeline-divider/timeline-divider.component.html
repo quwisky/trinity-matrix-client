@@ -23,6 +23,10 @@
     @if (threadConnected()) {
       <span class="thread-connector" aria-hidden="true"></span>
     }
-    <span class="new-divider__label">New messages</span>
+    <span
+      class="new-divider__label"
+      *transloco="let t; prefix: 'timeline.list'"
+      >{{ t('newMessages') }}</span
+    >
   </div>
 }

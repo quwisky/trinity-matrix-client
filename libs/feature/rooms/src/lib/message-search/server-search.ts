@@ -1,4 +1,5 @@
 import { type DestroyRef, signal } from '@angular/core';
+import { injectRoomsTranslate } from '../shared/rooms-translator';
 import { type Observable, type Subscription } from 'rxjs';
 import type {
   MessageHit,
@@ -29,6 +30,7 @@ export class ServerSearch {
   /** Plain-language failure for the last request, or null. */
   readonly error = signal<string | null>(null);
 
+  private readonly translate = injectRoomsTranslate();
   private inFlight: Subscription | null = null;
   private last: {
     readonly term: string;
@@ -109,7 +111,7 @@ export class ServerSearch {
       { busy: this.searching, error: this.error, destroyRef: this.destroyRef },
       matrixRequestErrorHandling(
         'search messages',
-        'Couldn’t search the homeserver. Try again.',
+        this.translate('timeline.search.serverFailed'),
       ),
     );
   }

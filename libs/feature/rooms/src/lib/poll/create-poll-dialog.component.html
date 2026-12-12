@@ -1,12 +1,16 @@
-<trn-dialog-shell title="Create poll" (closed)="cancel()">
+<trn-dialog-shell
+  *transloco="let t; prefix: 'timeline.poll.create'"
+  [title]="t('title')"
+  (closed)="cancel()"
+>
   <div class="flex flex-col gap-3">
     <div>
-      <label trnLabel for="poll-question">Question</label>
+      <label trnLabel for="poll-question">{{ t('question') }}</label>
       <input
         id="poll-question"
         trnInput
         class="mt-1 w-full"
-        placeholder="Ask something…"
+        [placeholder]="t('questionPlaceholder')"
         [value]="question()"
         (input)="onQuestion($event)"
         data-testid="poll-question"
@@ -19,7 +23,7 @@
           <input
             trnInput
             class="w-full"
-            [placeholder]="'Option ' + ($index + 1)"
+            [placeholder]="t('option', { number: $index + 1 })"
             [value]="option"
             (input)="onOption($index, $event)"
             [attr.data-testid]="'poll-option-' + $index"
@@ -33,7 +37,7 @@
               size="md"
               shape="icon"
               class="shrink-0"
-              aria-label="Remove option"
+              [attr.aria-label]="t('removeOption')"
               (click)="removeOption($index)"
               [attr.data-testid]="'poll-remove-option-' + $index"
             >
@@ -52,13 +56,13 @@
           (click)="addOption()"
           data-testid="poll-add-option"
         >
-          Add option
+          {{ t('addOption') }}
         </button>
       }
     </div>
 
     <div>
-      <label trnLabel for="poll-max-selections">Max selections</label>
+      <label trnLabel for="poll-max-selections">{{ t('maxSelections') }}</label>
       <input
         id="poll-max-selections"
         trnInput
@@ -82,7 +86,7 @@
       presentation="link"
       (click)="cancel()"
     >
-      Cancel
+      {{ t('cancel') }}
     </button>
     <button
       trnBtn
@@ -90,7 +94,7 @@
       (click)="create()"
       data-testid="poll-create"
     >
-      Create
+      {{ t('create') }}
     </button>
   </div>
 </trn-dialog-shell>

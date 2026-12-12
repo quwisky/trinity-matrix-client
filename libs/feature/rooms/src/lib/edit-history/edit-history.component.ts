@@ -8,6 +8,8 @@ import {
   input,
   signal,
 } from '@angular/core';
+import { injectRoomsTranslate } from '../shared/rooms-translator';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { DateTimeFormatService } from '@trinity/platform-native';
 import {
   TrnDialogRef,
@@ -36,7 +38,8 @@ import { UnencryptedMarkComponent } from '../shared/unencrypted-mark/unencrypted
 
 /** A revision plus the label that orients the reader, and what changed to reach it. */
 interface RevisionEntry extends EditRevisionView {
-  label: string;
+  /** Under `timeline.editHistory`. */
+  labelKey: 'original' | 'current' | 'edited';
   /** This version's HTML with the edit's changes marked, or null when there is none. */
   diffHtml: string | null;
 }
@@ -54,9 +57,11 @@ const REFRESH_DELAY_MS = 600;
 @Component({
   selector: 'trn-edit-history',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('timeline')],
   templateUrl: './edit-history.component.html',
   styleUrl: './edit-history.component.scss',
   imports: [
+    TranslocoDirective,
     UnencryptedMarkComponent,
     EmptyStateComponent,
     MatrixHtmlDirective,
@@ -78,6 +83,7 @@ export class EditHistoryComponent {
   private readonly destroyRef = inject(DestroyRef);
   private readonly alert = inject(TrnAlertService);
   private readonly toast = inject(TrnToastService);
+  private readonly translate = injectRoomsTranslate();
   /** Versions removed in this dialog, so a stale refetch cannot put one back. */
   private readonly removed = new Set<string>();
   /** The message already fetched, so a re-run of the effect can't refetch it. */
@@ -106,12 +112,12 @@ export class EditHistoryComponent {
       const previous = revisions[index - 1];
       return {
         ...revision,
-        label:
+        labelKey:
           index === 0
-            ? 'Original'
+            ? 'original'
             : index === revisions.length - 1
-              ? 'Current version'
-              : 'Edited',
+              ? 'current'
+              : 'edited',
         diffHtml: previous ? annotateRevision(previous, revision) : null,
       };
     });
@@ -173,9 +179,9 @@ export class EditHistoryComponent {
   remove(revisionId: string): void {
     this.alert
       .confirm$({
-        header: 'Delete version',
-        message: 'Delete this version of your message? This cannot be undone.',
-        confirmText: 'Delete',
+        header: this.translate('timeline.editHistory.confirm.header'),
+        message: this.translate('timeline.editHistory.confirm.message'),
+        confirmText: this.translate('timeline.editHistory.confirm.confirm'),
         variant: 'danger',
       })
       .pipe(
@@ -199,7 +205,7 @@ export class EditHistoryComponent {
         // A failure must not blank the list: the error state replaces everything.
         error: () => {
           this.removing.set(null);
-          this.toast.show('Could not delete that version.', {
+          this.toast.show(this.translate('timeline.editHistory.deleteFailed'), {
             variant: 'danger',
           });
         },

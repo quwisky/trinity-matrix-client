@@ -13,6 +13,8 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { roomsTranslator } from '../shared/rooms-translator';
+import { provideTranslocoScope } from '@jsverse/transloco';
 import type {
   OlderMessageSearch,
   ScanState,
@@ -28,11 +30,11 @@ const ANNOUNCE_STEP = 1_000;
 /** What the status line shows, held so a live region is not re-read on every change. */
 type Shown = Omit<OlderMessageSearch, 'hits'> & { readonly room: string };
 
-const ACTION_LABELS: Record<ScanState, string | null> = {
-  idle: 'Search older messages',
-  scanning: 'Stop',
-  stopped: 'Continue',
-  failed: 'Try again',
+const ACTION_KEYS: Record<ScanState, string | null> = {
+  idle: 'timeline.search.older.action.idle',
+  scanning: 'timeline.search.older.action.scanning',
+  stopped: 'timeline.search.older.action.stopped',
+  failed: 'timeline.search.older.action.failed',
   done: null,
 };
 
@@ -43,6 +45,7 @@ const ACTION_LABELS: Record<ScanState, string | null> = {
 @Component({
   selector: 'trn-older-search-banner',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('timeline')],
   imports: [BannerComponent, TrnButton, TrnIconComponent],
   templateUrl: './older-search-banner.component.html',
   styleUrl: './older-search-banner.component.scss',
@@ -50,6 +53,7 @@ const ACTION_LABELS: Record<ScanState, string | null> = {
 export class OlderSearchBannerComponent {
   private readonly fmt = inject(DateTimeFormatService);
   private readonly injector = inject(Injector);
+  private readonly translate = roomsTranslator('timeline');
   private readonly actionButton =
     viewChild<ElementRef<HTMLButtonElement>>('actionButton');
   private readonly statusLine =
@@ -79,7 +83,10 @@ export class OlderSearchBannerComponent {
   /** Kept out of the live region: it follows the loaded count without being read aloud. */
   protected readonly idleLine = computed(() =>
     this.scan().state === 'idle'
-      ? `Encrypted room — searching the ${this.messages(this.loaded(), ' loaded')} only.`
+      ? this.translate()(
+          'timeline.search.older.idle',
+          this.counted(this.loaded()),
+        )
       : null,
   );
 
@@ -89,24 +96,36 @@ export class OlderSearchBannerComponent {
       case 'idle':
         return '';
       case 'failed':
-        return 'Could not read older messages.';
+        return this.translate()('timeline.search.older.failed');
       case 'done':
-        return `Searched the whole room · ${this.messages(scanned)}.`;
+        return this.translate()(
+          'timeline.search.older.done',
+          this.counted(scanned),
+        );
       default:
         return reachedTs === null
-          ? 'Searching older messages…'
-          : `Searched back to ${this.fmt.dateOnly(reachedTs)} · ${this.messages(scanned)}`;
+          ? this.translate()('timeline.search.older.searching')
+          : this.translate()('timeline.search.older.reached', {
+              ...this.counted(scanned),
+              date: this.fmt.dateOnly(reachedTs),
+            });
     }
   });
 
   protected readonly unreadableLine = computed(() => {
     const count = this.scan().unreadable;
     return count
-      ? `${this.messages(count)} could not be decrypted on this device.`
+      ? this.translate()(
+          'timeline.search.older.unreadable',
+          this.counted(count),
+        )
       : null;
   });
 
-  protected readonly action = computed(() => ACTION_LABELS[this.scan().state]);
+  protected readonly action = computed(() => {
+    const key = ACTION_KEYS[this.scan().state];
+    return key ? this.translate()(key) : null;
+  });
 
   /** The scan's progress; its hits are the panel's, not the banner's. */
   readonly scan = input.required<Omit<OlderMessageSearch, 'hits'>>();
@@ -139,11 +158,11 @@ export class OlderSearchBannerComponent {
     }
   }
 
-  private messages(count: number, adjective = ''): string {
-    const noun = count === 1 ? 'message' : 'messages';
+  /** `count` picks the plural; `number` is it in the reader's number format. */
+  private counted(count: number): { count: number; number: string } {
     const number = new Intl.NumberFormat(
       this.fmt.prefs().locales as string[] | undefined,
     ).format(count);
-    return `${number}${adjective} ${noun}`;
+    return { count, number };
   }
 }

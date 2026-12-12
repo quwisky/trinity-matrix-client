@@ -5,6 +5,7 @@ import {
   inject,
   signal,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnButton } from '@trinity/components/controls';
 import { TrnInput } from '@trinity/components/controls';
 import { TrnLabel } from '@trinity/components/controls';
@@ -36,7 +37,9 @@ const MAX_OPTIONS = 8;
 @Component({
   selector: 'trn-create-poll-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('timeline')],
   imports: [
+    TranslocoDirective,
     TrnButton,
     TrnInput,
     TrnLabel,

@@ -1,4 +1,5 @@
 import { startOfLocalDay } from '@trinity/util/matrix';
+import type { RoomsTranslate } from '../shared/rooms-translator';
 
 /** Results from one stretch of time, newest first. */
 export interface ResultGroup<T> {
@@ -25,12 +26,13 @@ export function resultDayLabel(
   ts: number,
   now: number,
   month: MonthLabel,
+  translate: RoomsTranslate,
 ): string {
   const today = startOfLocalDay(now);
   const days = daysBefore(ts, today);
-  if (days === 0) return 'Today';
-  if (days === 1) return 'Yesterday';
-  if (days < 7) return 'Last week';
+  if (days === 0) return translate('timeline.search.day.today');
+  if (days === 1) return translate('timeline.search.day.yesterday');
+  if (days < 7) return translate('timeline.search.day.lastWeek');
   return month(ts, new Date(ts).getFullYear() !== new Date(now).getFullYear());
 }
 
@@ -42,10 +44,11 @@ export function groupResultsByDay<T extends { readonly ts: number }>(
   hits: readonly T[],
   now: number,
   month: MonthLabel,
+  translate: RoomsTranslate,
 ): ResultGroup<T>[] {
   const groups = new Map<string, T[]>();
   for (const hit of [...hits].sort((a, b) => b.ts - a.ts)) {
-    const label = resultDayLabel(hit.ts, now, month);
+    const label = resultDayLabel(hit.ts, now, month, translate);
     const group = groups.get(label);
     if (group) {
       group.push(hit);

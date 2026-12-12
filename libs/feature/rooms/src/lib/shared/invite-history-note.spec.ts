@@ -64,7 +64,7 @@ describe('inviteHistoryNote', () => {
 
 describe('InviteHistoryNoteService', () => {
   const VERIFY: UndecryptableFix = {
-    label: 'Verify this device',
+    labelKey: 'timeline.row.fix.verify',
     target: 'setup',
   };
 

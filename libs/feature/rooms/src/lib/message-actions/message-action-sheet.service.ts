@@ -1,4 +1,5 @@
 import { Injectable, inject } from '@angular/core';
+import { injectRoomsTranslate } from '../shared/rooms-translator';
 import { RecentEmojiService } from '@trinity/data-access/media';
 import {
   DateTimeFormatService,
@@ -64,6 +65,7 @@ export class MessageActionSheetService {
   private readonly recentEmoji = inject(RecentEmojiService);
   private readonly fmt = inject(DateTimeFormatService);
   private readonly haptics = inject(HapticsService);
+  private readonly translate = injectRoomsTranslate();
   private ref: TrnActionSheetRef | null = null;
   private owner: object | null = null;
   private viewport: MessageSheetViewportSession | null = null;
@@ -98,7 +100,7 @@ export class MessageActionSheetService {
     const buttons: ActionSheetButton[] = [];
     if (caps.canRespond) {
       buttons.push({
-        text: 'Reply',
+        text: this.translate('timeline.toolbar.reply'),
         icon: 'reply',
         testId: 'sheet-reply',
         handler: act('reply'),
@@ -106,7 +108,7 @@ export class MessageActionSheetService {
     }
     if (caps.canThread) {
       buttons.push({
-        text: 'Reply in thread',
+        text: this.translate('timeline.toolbar.replyInThread'),
         icon: 'messages-square',
         testId: 'sheet-thread',
         handler: act('thread'),
@@ -116,7 +118,7 @@ export class MessageActionSheetService {
       buttons.push({
         // The escape hatch from the six-emoji strip: `react-more` is raised nowhere else, and
         // the hover bar is never revealed on a mobile OS.
-        text: 'More reactions…',
+        text: this.translate('timeline.sheet.moreReactions'),
         icon: 'smile',
         testId: 'sheet-react-more',
         handler: act('react-more'),
@@ -125,7 +127,7 @@ export class MessageActionSheetService {
     }
     if (caps.editable) {
       buttons.push({
-        text: 'Edit',
+        text: this.translate('timeline.toolbar.edit'),
         icon: 'pencil',
         testId: 'sheet-edit',
         handler: act('edit'),
@@ -135,7 +137,7 @@ export class MessageActionSheetService {
     const rest = buttons.length;
     if (caps.deletable) {
       buttons.push({
-        text: 'Delete',
+        text: this.translate('timeline.toolbar.delete'),
         icon: 'trash-2',
         variant: 'danger',
         separatorBefore: true,
@@ -145,7 +147,7 @@ export class MessageActionSheetService {
     }
     if (caps.canQuote) {
       buttons.push({
-        text: 'Quote',
+        text: this.translate('timeline.toolbar.quote'),
         icon: 'quote',
         testId: 'sheet-quote',
         handler: act('quote'),
@@ -153,7 +155,9 @@ export class MessageActionSheetService {
     }
     if (caps.canPin) {
       buttons.push({
-        text: caps.pinned ? 'Unpin message' : 'Pin message',
+        text: caps.pinned
+          ? this.translate('timeline.toolbar.unpin')
+          : this.translate('timeline.toolbar.pin'),
         icon: 'pin',
         testId: 'sheet-pin',
         handler: act('pin'),
@@ -161,13 +165,13 @@ export class MessageActionSheetService {
     }
     buttons.push(
       {
-        text: 'Copy text',
+        text: this.translate('timeline.toolbar.copyText'),
         icon: 'copy',
         testId: 'sheet-copy',
         handler: act('copy'),
       },
       {
-        text: 'Copy link',
+        text: this.translate('timeline.toolbar.copyLink'),
         icon: 'link',
         testId: 'sheet-copy-link',
         handler: act('copy-link'),
@@ -175,7 +179,10 @@ export class MessageActionSheetService {
       ...(caps.saveMedia
         ? [
             {
-              text: `Save ${caps.saveMedia}`,
+              text:
+                caps.saveMedia === 'image'
+                  ? this.translate('timeline.toolbar.saveImage')
+                  : this.translate('timeline.toolbar.saveVideo'),
               icon: 'download' as const,
               testId: 'sheet-save-media',
               handler: act('save-media'),
@@ -185,7 +192,7 @@ export class MessageActionSheetService {
       ...(caps.addToEmoji
         ? [
             {
-              text: 'Add to my emoji',
+              text: this.translate('timeline.toolbar.addToEmoji'),
               icon: 'smile' as const,
               testId: 'sheet-add-to-emoji',
               handler: act('add-to-emoji'),
@@ -195,7 +202,7 @@ export class MessageActionSheetService {
       ...(caps.canForward
         ? [
             {
-              text: 'Forward',
+              text: this.translate('timeline.toolbar.forward'),
               icon: 'forward' as const,
               testId: 'sheet-forward',
               handler: act('forward'),
@@ -203,7 +210,7 @@ export class MessageActionSheetService {
           ]
         : []),
       {
-        text: 'View source',
+        text: this.translate('timeline.toolbar.viewSource'),
         icon: 'code',
         testId: 'sheet-view-source',
         handler: act('view-source'),
@@ -212,7 +219,7 @@ export class MessageActionSheetService {
         ? []
         : [
             {
-              text: 'Report',
+              text: this.translate('timeline.toolbar.report'),
               icon: 'flag' as const,
               testId: 'sheet-report',
               handler: act('report'),
@@ -222,7 +229,10 @@ export class MessageActionSheetService {
     if (rest > 0) {
       buttons[rest] = { ...buttons[rest], cardBefore: true };
     }
-    buttons.push({ text: 'Cancel', role: 'cancel' });
+    buttons.push({
+      text: this.translate('timeline.sheet.cancel'),
+      role: 'cancel',
+    });
 
     this.dismiss();
     this.owner = owner;
@@ -246,7 +256,10 @@ export class MessageActionSheetService {
           }),
         ),
       },
-      { ariaLabel: 'Message actions', anchor: context?.anchor },
+      {
+        ariaLabel: this.translate('timeline.toolbar.label'),
+        anchor: context?.anchor,
+      },
     );
     this.ref = ref;
     // Only a bottom sheet covers the timeline; a menu beside the row needs no clearance.

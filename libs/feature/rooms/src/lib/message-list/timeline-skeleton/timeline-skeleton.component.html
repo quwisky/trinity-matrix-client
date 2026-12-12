@@ -1,4 +1,9 @@
-<span class="sr-only" role="status">Loading messages…</span>
+<span
+  class="sr-only"
+  role="status"
+  *transloco="let t; prefix: 'timeline.list'"
+  >{{ t('loading') }}</span
+>
 @for (lines of groups; track $index) {
   <div class="skeleton-group" aria-hidden="true">
     <span class="skeleton-avatar"></span>

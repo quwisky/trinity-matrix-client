@@ -1,199 +1,201 @@
-@if (pickerOpen()) {
-  <div
-    class="toolbar__picker"
-    [id]="pickerId"
-    (keydown.escape)="setPickerOpen(false)"
-  >
-    @for (emoji of quickEmojis; track emoji) {
+<ng-container *transloco="let t; prefix: 'timeline.toolbar'">
+  @if (pickerOpen()) {
+    <div
+      class="toolbar__picker"
+      [id]="pickerId"
+      (keydown.escape)="setPickerOpen(false)"
+    >
+      @for (emoji of quickEmojis; track emoji) {
+        <button
+          type="button"
+          class="toolbar__emoji"
+          [trnTooltip]="emoji"
+          (click)="pick(emoji)"
+        >
+          <!-- Named from content (WCAG 2.5.3 label in name): the visible emoji is part of the
+             name, the hidden prefix says what it does, as in the action sheet. -->
+          <span class="sr-only">{{ t('reactWith') }}</span> {{ emoji }}
+        </button>
+      }
       <button
         type="button"
-        class="toolbar__emoji"
-        [trnTooltip]="emoji"
-        (click)="pick(emoji)"
+        trnIconButton
+        class="toolbar__emoji toolbar__emoji--more"
+        [trnTooltip]="t('moreEmoji')"
+        [attr.aria-label]="t('moreEmoji')"
+        data-testid="react-more"
+        (click)="pickMore()"
       >
-        <!-- Named from content (WCAG 2.5.3 label in name): the visible emoji is part of the
-             name, the hidden prefix says what it does, as in the action sheet. -->
-        <span class="sr-only">React with</span> {{ emoji }}
+        <trn-icon name="plus" motion="rotate" />
       </button>
-    }
-    <button
-      type="button"
-      trnIconButton
-      class="toolbar__emoji toolbar__emoji--more"
-      trnTooltip="More emoji"
-      aria-label="More emoji"
-      data-testid="react-more"
-      (click)="pickMore()"
-    >
-      <trn-icon name="plus" motion="rotate" />
-    </button>
-  </div>
-}
-
-<div class="toolbar" role="toolbar" aria-label="Message actions">
-  @if (caps().canRespond) {
-    <button
-      type="button"
-      trnIconButton
-      class="toolbar__btn"
-      trnTooltip="Add reaction"
-      aria-label="Add reaction"
-      [attr.aria-expanded]="pickerOpen()"
-      [attr.aria-controls]="pickerOpen() ? pickerId : null"
-      (keydown.escape)="setPickerOpen(false)"
-      (click)="togglePicker()"
-    >
-      <trn-icon name="smile" motion="pop" />
-    </button>
-
-    <button
-      type="button"
-      trnIconButton
-      class="toolbar__btn"
-      trnTooltip="Reply"
-      aria-label="Reply"
-      (click)="action.emit({ type: 'reply' })"
-    >
-      <trn-icon name="reply" motion="nudge-left" />
-    </button>
+    </div>
   }
 
-  @if (caps().canThread) {
+  <div class="toolbar" role="toolbar" [attr.aria-label]="t('label')">
+    @if (caps().canRespond) {
+      <button
+        type="button"
+        trnIconButton
+        class="toolbar__btn"
+        [trnTooltip]="t('addReaction')"
+        [attr.aria-label]="t('addReaction')"
+        [attr.aria-expanded]="pickerOpen()"
+        [attr.aria-controls]="pickerOpen() ? pickerId : null"
+        (keydown.escape)="setPickerOpen(false)"
+        (click)="togglePicker()"
+      >
+        <trn-icon name="smile" motion="pop" />
+      </button>
+
+      <button
+        type="button"
+        trnIconButton
+        class="toolbar__btn"
+        [trnTooltip]="t('reply')"
+        [attr.aria-label]="t('reply')"
+        (click)="action.emit({ type: 'reply' })"
+      >
+        <trn-icon name="reply" motion="nudge-left" />
+      </button>
+    }
+
+    @if (caps().canThread) {
+      <button
+        type="button"
+        trnIconButton
+        class="toolbar__btn"
+        [trnTooltip]="t('replyInThread')"
+        [attr.aria-label]="t('replyInThread')"
+        (click)="action.emit({ type: 'thread' })"
+      >
+        <trn-icon name="messages-square" motion="pop" />
+      </button>
+    }
+
     <button
       type="button"
       trnIconButton
       class="toolbar__btn"
-      trnTooltip="Reply in thread"
-      aria-label="Reply in thread"
-      (click)="action.emit({ type: 'thread' })"
+      [trnDropdownMenuTrigger]="moreMenu"
+      (trnDropdownMenuOpened)="setOverflowOpen(true)"
+      (trnDropdownMenuClosed)="setOverflowOpen(false)"
+      align="end"
+      [trnTooltip]="t('more')"
+      [attr.aria-label]="t('more')"
+      data-testid="msg-more"
     >
-      <trn-icon name="messages-square" motion="pop" />
+      <trn-icon name="ellipsis" motion="pop" />
     </button>
-  }
-
-  <button
-    type="button"
-    trnIconButton
-    class="toolbar__btn"
-    [trnDropdownMenuTrigger]="moreMenu"
-    (trnDropdownMenuOpened)="setOverflowOpen(true)"
-    (trnDropdownMenuClosed)="setOverflowOpen(false)"
-    align="end"
-    trnTooltip="More actions"
-    aria-label="More actions"
-    data-testid="msg-more"
-  >
-    <trn-icon name="ellipsis" motion="pop" />
-  </button>
-</div>
-
-<ng-template #moreMenu>
-  <div trnDropdownMenu>
-    @if (caps().canPin) {
-      <button
-        trnDropdownMenuItem
-        (triggered)="action.emit({ type: 'pin' })"
-        data-testid="msg-pin"
-      >
-        <trn-icon name="pin" />
-        {{ caps().pinned ? 'Unpin message' : 'Pin message' }}
-      </button>
-    }
-    @if (caps().canQuote) {
-      <button
-        trnDropdownMenuItem
-        (triggered)="action.emit({ type: 'quote' })"
-        data-testid="msg-quote"
-      >
-        <trn-icon name="quote" />
-        Quote
-      </button>
-    }
-    <button
-      trnDropdownMenuItem
-      (triggered)="action.emit({ type: 'copy' })"
-      data-testid="msg-copy"
-    >
-      <trn-icon name="copy" />
-      Copy text
-    </button>
-    <button
-      trnDropdownMenuItem
-      (triggered)="action.emit({ type: 'copy-link' })"
-      data-testid="msg-copy-link"
-    >
-      <trn-icon name="link" />
-      Copy link
-    </button>
-    @if (caps().saveMedia; as kind) {
-      <button
-        trnDropdownMenuItem
-        (triggered)="action.emit({ type: 'save-media' })"
-        data-testid="msg-save-media"
-      >
-        <trn-icon name="download" />
-        Save {{ kind }}
-      </button>
-    }
-    @if (caps().addToEmoji) {
-      <button
-        trnDropdownMenuItem
-        (triggered)="action.emit({ type: 'add-to-emoji' })"
-        data-testid="msg-add-to-emoji"
-      >
-        <trn-icon name="smile" />
-        Add to my emoji
-      </button>
-    }
-    @if (caps().canForward) {
-      <button
-        trnDropdownMenuItem
-        (triggered)="action.emit({ type: 'forward' })"
-        data-testid="msg-forward"
-      >
-        <trn-icon name="forward" />
-        Forward
-      </button>
-    }
-    <button
-      trnDropdownMenuItem
-      (triggered)="action.emit({ type: 'view-source' })"
-      data-testid="msg-view-source"
-    >
-      <trn-icon name="code" />
-      View source
-    </button>
-    @if (!caps().isOwn) {
-      <button
-        trnDropdownMenuItem
-        (triggered)="action.emit({ type: 'report' })"
-        data-testid="msg-report"
-      >
-        <trn-icon name="flag" />
-        Report
-      </button>
-    }
-    @if (caps().canEdit) {
-      <button
-        trnDropdownMenuItem
-        (triggered)="action.emit({ type: 'edit' })"
-        data-testid="msg-edit"
-      >
-        <trn-icon name="pencil" />
-        Edit
-      </button>
-    }
-    @if (caps().canDelete) {
-      <div trnDropdownMenuSeparator></div>
-      <button
-        trnDropdownMenuItem
-        variant="danger"
-        (triggered)="action.emit({ type: 'delete' })"
-        data-testid="msg-delete"
-      >
-        <trn-icon name="trash-2" />
-        Delete
-      </button>
-    }
   </div>
-</ng-template>
+
+  <ng-template #moreMenu>
+    <div trnDropdownMenu>
+      @if (caps().canPin) {
+        <button
+          trnDropdownMenuItem
+          (triggered)="action.emit({ type: 'pin' })"
+          data-testid="msg-pin"
+        >
+          <trn-icon name="pin" />
+          {{ caps().pinned ? t('unpin') : t('pin') }}
+        </button>
+      }
+      @if (caps().canQuote) {
+        <button
+          trnDropdownMenuItem
+          (triggered)="action.emit({ type: 'quote' })"
+          data-testid="msg-quote"
+        >
+          <trn-icon name="quote" />
+          {{ t('quote') }}
+        </button>
+      }
+      <button
+        trnDropdownMenuItem
+        (triggered)="action.emit({ type: 'copy' })"
+        data-testid="msg-copy"
+      >
+        <trn-icon name="copy" />
+        {{ t('copyText') }}
+      </button>
+      <button
+        trnDropdownMenuItem
+        (triggered)="action.emit({ type: 'copy-link' })"
+        data-testid="msg-copy-link"
+      >
+        <trn-icon name="link" />
+        {{ t('copyLink') }}
+      </button>
+      @if (caps().saveMedia; as kind) {
+        <button
+          trnDropdownMenuItem
+          (triggered)="action.emit({ type: 'save-media' })"
+          data-testid="msg-save-media"
+        >
+          <trn-icon name="download" />
+          {{ kind === 'image' ? t('saveImage') : t('saveVideo') }}
+        </button>
+      }
+      @if (caps().addToEmoji) {
+        <button
+          trnDropdownMenuItem
+          (triggered)="action.emit({ type: 'add-to-emoji' })"
+          data-testid="msg-add-to-emoji"
+        >
+          <trn-icon name="smile" />
+          {{ t('addToEmoji') }}
+        </button>
+      }
+      @if (caps().canForward) {
+        <button
+          trnDropdownMenuItem
+          (triggered)="action.emit({ type: 'forward' })"
+          data-testid="msg-forward"
+        >
+          <trn-icon name="forward" />
+          {{ t('forward') }}
+        </button>
+      }
+      <button
+        trnDropdownMenuItem
+        (triggered)="action.emit({ type: 'view-source' })"
+        data-testid="msg-view-source"
+      >
+        <trn-icon name="code" />
+        {{ t('viewSource') }}
+      </button>
+      @if (!caps().isOwn) {
+        <button
+          trnDropdownMenuItem
+          (triggered)="action.emit({ type: 'report' })"
+          data-testid="msg-report"
+        >
+          <trn-icon name="flag" />
+          {{ t('report') }}
+        </button>
+      }
+      @if (caps().canEdit) {
+        <button
+          trnDropdownMenuItem
+          (triggered)="action.emit({ type: 'edit' })"
+          data-testid="msg-edit"
+        >
+          <trn-icon name="pencil" />
+          {{ t('edit') }}
+        </button>
+      }
+      @if (caps().canDelete) {
+        <div trnDropdownMenuSeparator></div>
+        <button
+          trnDropdownMenuItem
+          variant="danger"
+          (triggered)="action.emit({ type: 'delete' })"
+          data-testid="msg-delete"
+        >
+          <trn-icon name="trash-2" />
+          {{ t('delete') }}
+        </button>
+      }
+    </div>
+  </ng-template>
+</ng-container>

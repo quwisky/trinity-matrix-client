@@ -9,6 +9,8 @@ import {
 } from './day-separator';
 import { type DateTimePrefs } from './date-format';
 
+const PROSE = { today: 'Today', yesterday: 'Yesterday' };
+
 /**
  * "Match system" on both axes with the locale pinned, so these tests assert the day-bucketing
  * logic rather than the runner's locale. The formatting itself is date-format.spec.ts's job.
@@ -140,7 +142,9 @@ describe('hasUsableTimestamp', () => {
         continue;
       }
       expect(Number.isNaN(startOfLocalDay(ts))).toBe(false);
-      expect(() => dayLabel(startOfLocalDay(ts), today, SYSTEM)).not.toThrow();
+      expect(() =>
+        dayLabel(startOfLocalDay(ts), today, SYSTEM, PROSE),
+      ).not.toThrow();
     }
   });
 });
@@ -149,13 +153,13 @@ describe('dayLabel', () => {
   const today = startOfLocalDay(noon(2026, 6, 24));
 
   it('labels the current day "Today"', () => {
-    expect(dayLabel(today, today, SYSTEM)).toBe('Today');
+    expect(dayLabel(today, today, SYSTEM, PROSE)).toBe('Today');
   });
 
   it('labels the previous day "Yesterday"', () => {
-    expect(dayLabel(startOfLocalDay(noon(2026, 6, 23)), today, SYSTEM)).toBe(
-      'Yesterday',
-    );
+    expect(
+      dayLabel(startOfLocalDay(noon(2026, 6, 23)), today, SYSTEM, PROSE),
+    ).toBe('Yesterday');
   });
 
   // 1 January is "Yesterday" from 2 January, but it is also the first day of the year — the
@@ -165,7 +169,7 @@ describe('dayLabel', () => {
     const newYearsEve = startOfLocalDay(noon(2026, 11, 31));
 
     expect(newYearsEve).not.toBe(newYearsDay);
-    expect(dayLabel(newYearsEve, newYearsDay, SYSTEM)).toBe('Yesterday');
+    expect(dayLabel(newYearsEve, newYearsDay, SYSTEM, PROSE)).toBe('Yesterday');
   });
 
   // Asserted against the same Intl call rather than a hardcoded string, so this survives an
@@ -178,15 +182,15 @@ describe('dayLabel', () => {
       day: 'numeric',
     }).format(older);
 
-    expect(dayLabel(older, today, SYSTEM)).toBe(expected);
-    expect(dayLabel(older, today, SYSTEM)).not.toContain('2026');
+    expect(dayLabel(older, today, SYSTEM, PROSE)).toBe(expected);
+    expect(dayLabel(older, today, SYSTEM, PROSE)).not.toContain('2026');
   });
 
   it('includes the year for a day in an earlier year', () => {
     const lastYear = startOfLocalDay(noon(2024, 2, 5));
 
     // Every locale renders `year: 'numeric'` as the four digits, whatever else it reorders.
-    expect(dayLabel(lastYear, today, SYSTEM)).toContain('2024');
+    expect(dayLabel(lastYear, today, SYSTEM, PROSE)).toContain('2024');
   });
 
   // #22: the date preference governs separators too, so the setting does not half-apply. An
@@ -200,7 +204,7 @@ describe('dayLabel', () => {
     (date, expected) => {
       const older = startOfLocalDay(noon(2026, 6, 20));
 
-      expect(dayLabel(older, today, { ...SYSTEM, date })).toBe(expected);
+      expect(dayLabel(older, today, { ...SYSTEM, date }, PROSE)).toBe(expected);
     },
   );
 
@@ -211,10 +215,10 @@ describe('dayLabel', () => {
     (date) => {
       const prefs = { ...SYSTEM, date };
 
-      expect(dayLabel(today, today, prefs)).toBe('Today');
-      expect(dayLabel(startOfLocalDay(noon(2026, 6, 23)), today, prefs)).toBe(
-        'Yesterday',
-      );
+      expect(dayLabel(today, today, prefs, PROSE)).toBe('Today');
+      expect(
+        dayLabel(startOfLocalDay(noon(2026, 6, 23)), today, prefs, PROSE),
+      ).toBe('Yesterday');
     },
   );
 
@@ -224,6 +228,7 @@ describe('dayLabel', () => {
         startOfLocalDay(noon(2026, 6, 24 - daysBack)),
         today,
         SYSTEM,
+        PROSE,
       );
       expect(label).not.toBe('Today');
       expect(label).not.toBe('Yesterday');
@@ -239,7 +244,7 @@ describe('dayLabel', () => {
     for (let dayOfYear = 1; dayOfYear <= 365; dayOfYear++) {
       const previous = startOfLocalDay(noon(2026, 0, dayOfYear));
       const current = startOfLocalDay(noon(2026, 0, dayOfYear + 1));
-      expect(dayLabel(previous, current, SYSTEM)).toBe('Yesterday');
+      expect(dayLabel(previous, current, SYSTEM, PROSE)).toBe('Yesterday');
     }
   });
 
@@ -247,7 +252,7 @@ describe('dayLabel', () => {
   // date is the honest answer; what matters is that it is not mislabelled "Today".
   it('shows a future day as a date', () => {
     expect(
-      dayLabel(startOfLocalDay(noon(2026, 6, 25)), today, SYSTEM),
+      dayLabel(startOfLocalDay(noon(2026, 6, 25)), today, SYSTEM, PROSE),
     ).not.toBe('Today');
   });
 });

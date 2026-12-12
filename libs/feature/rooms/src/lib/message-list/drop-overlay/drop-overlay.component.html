@@ -3,10 +3,15 @@
   be performing, and announcing it would interrupt their reading. The outcome (files staged) is
   announced by the composer's own strip.
 -->
-<div class="drop-overlay" data-testid="drop-overlay" aria-hidden="true">
+<div
+  *transloco="let t; prefix: 'timeline.list'"
+  class="drop-overlay"
+  data-testid="drop-overlay"
+  aria-hidden="true"
+>
   <div class="drop-overlay__frame"></div>
   <div class="drop-overlay__card">
     <trn-icon name="paperclip" />
-    <p class="drop-overlay__text">Drop to attach</p>
+    <p class="drop-overlay__text">{{ t('dropToAttach') }}</p>
   </div>
 </div>

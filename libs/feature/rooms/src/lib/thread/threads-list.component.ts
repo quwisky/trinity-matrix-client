@@ -6,6 +6,8 @@ import {
   input,
   output,
 } from '@angular/core';
+import { roomsTranslator } from '../shared/rooms-translator';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { map, shareReplay, timer } from 'rxjs';
 import { SidePanelComponent } from '../side-panel/side-panel.component';
@@ -33,7 +35,8 @@ const clock = timer(60_000, 60_000).pipe(
 /** A labelled run of rows: the unread threads, then the others. */
 interface ThreadGroup {
   readonly key: 'unread' | 'all';
-  readonly label: string;
+  /** Under `timeline.thread.list`. */
+  readonly labelKey: 'groupUnread' | 'groupOther' | 'groupAll';
   readonly threads: readonly ThreadSummary[];
 }
 
@@ -46,7 +49,9 @@ interface ThreadGroup {
 @Component({
   selector: 'trn-threads-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('timeline')],
   imports: [
+    TranslocoDirective,
     UnencryptedMarkComponent,
     SidePanelComponent,
     SidePanelEmptyComponent,
@@ -60,6 +65,7 @@ export class ThreadsListComponent {
   private readonly threadProjection = inject(ConversationRuntime).threads;
   /** Relative times follow the reader's language through the app's format preference. */
   private readonly fmt = inject(DateTimeFormatService);
+  private readonly translate = roomsTranslator('timeline');
   private readonly now = toSignal(clock, { initialValue: Date.now() });
 
   /** The room whose threads are listed (used by the page to open a thread). */
@@ -80,12 +86,12 @@ export class ThreadsListComponent {
     const read = threads.filter((t) => t.unreadCount === 0);
     const groups: ThreadGroup[] = [];
     if (unread.length) {
-      groups.push({ key: 'unread', label: 'Unread', threads: unread });
+      groups.push({ key: 'unread', labelKey: 'groupUnread', threads: unread });
     }
     if (read.length) {
       // "All" only while it really holds every thread.
-      const label = unread.length ? 'Other threads' : 'All threads';
-      groups.push({ key: 'all', label, threads: read });
+      const labelKey = unread.length ? 'groupOther' : 'groupAll';
+      groups.push({ key: 'all', labelKey, threads: read });
     }
     return groups;
   });
@@ -121,7 +127,9 @@ export class ThreadsListComponent {
 
   /** "Ada · 12 replies · 2 min. ago", in the reader's language for the time. */
   protected metaLine(summary: ThreadSummary): string {
-    const replies = `${summary.replyCount} ${summary.replyCount === 1 ? 'reply' : 'replies'}`;
+    const replies = this.translate()('timeline.thread.replies', {
+      count: summary.replyCount,
+    });
     const when = this.fmt.relative(summary.latestActivityTs, this.now());
     return [summary.rootSenderName, replies, when]
       .filter((part) => !!part)
@@ -131,8 +139,11 @@ export class ThreadsListComponent {
   /** Accessible label for a row's unread badge. */
   unreadLabel(summary: ThreadSummary): string {
     const n = summary.unreadCount;
-    return summary.highlight
-      ? `${n} unread ${n === 1 ? 'mention' : 'mentions'}`
-      : `${n} unread`;
+    return this.translate()(
+      summary.highlight
+        ? 'timeline.thread.list.unreadMentions'
+        : 'timeline.thread.list.unread',
+      { count: n },
+    );
   }
 }

@@ -1,4 +1,5 @@
 import { EmptyStateComponent } from '@trinity/components/generic-content';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnButton } from '@trinity/components/controls';
 import { TimelineSkeletonComponent } from './timeline-skeleton/timeline-skeleton.component';
 import {
@@ -104,6 +105,7 @@ export { ENTER_CLEAR_MS } from './row-entrance';
   selector: 'trn-message-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslocoDirective,
     EmptyStateComponent,
     TimelineSkeletonComponent,
     TrnButton,
@@ -129,7 +131,12 @@ export { ENTER_CLEAR_MS } from './row-entrance';
   ],
   // Rows read the scroll activity to hold hover work back while scrolling, use the media gate to
   // load images, and share one ResizeObserver for every row body (Show more).
-  providers: [TimelineScrollActivity, TimelineMediaGate, BodyOverflowObserver],
+  providers: [
+    provideTranslocoScope('timeline'),
+    TimelineScrollActivity,
+    TimelineMediaGate,
+    BodyOverflowObserver,
+  ],
   templateUrl: './message-list.component.html',
   styleUrl: './message-list.component.scss',
 })

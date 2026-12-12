@@ -1,6 +1,22 @@
+import { TestBed } from '@angular/core/testing';
+import { TranslocoService } from '@jsverse/transloco';
 import { describe, expect, it } from 'vitest';
 import type { MessageRow } from '../message-row/message-row.component';
-import { groupSystemRuns, summarizeSystemRun } from './system-runs';
+import type { RoomsTranslate } from '../shared/rooms-translator';
+import {
+  groupSystemRuns as group,
+  summarizeSystemRun as summarize,
+} from './system-runs';
+
+const english: RoomsTranslate = (key, params) =>
+  TestBed.inject(TranslocoService).translate(key, params);
+const summarizeSystemRun = (events: readonly MessageRow[]) =>
+  summarize(events, english);
+const groupSystemRuns = (
+  rows: readonly MessageRow[],
+  firstUnreadId: string | null,
+  previous: ReadonlyMap<string, MessageRow>,
+) => group(rows, firstUnreadId, previous, english);
 
 function row(id: string, over: Partial<MessageRow> = {}): MessageRow {
   return {

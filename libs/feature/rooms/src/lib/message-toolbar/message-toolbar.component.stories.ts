@@ -1,4 +1,10 @@
-import { type Meta, type StoryObj } from '@storybook/angular-vite';
+import { provideHttpClient } from '@angular/common/http';
+import {
+  applicationConfig,
+  type Meta,
+  type StoryObj,
+} from '@storybook/angular-vite';
+import { provideTrinityI18n } from '@trinity/runtime/i18n';
 import {
   MessageToolbarComponent,
   type MessageToolbarCaps,
@@ -18,6 +24,14 @@ const ALL_ACTIONS: MessageToolbarCaps = {
 const meta: Meta<MessageToolbarComponent> = {
   title: 'Components/Message Toolbar',
   component: MessageToolbarComponent,
+  decorators: [
+    applicationConfig({
+      providers: [
+        provideHttpClient(),
+        provideTrinityI18n({ languages: [{ tag: 'en', endonym: 'English' }] }),
+      ],
+    }),
+  ],
   parameters: { layout: 'centered' },
 };
 
