@@ -1,11 +1,13 @@
 import { provideHttpClient } from '@angular/common/http';
 import {
   ErrorHandler,
+  Injector,
   computed,
   inject,
   makeEnvironmentProviders,
   provideBrowserGlobalErrorListeners,
   provideZonelessChangeDetection,
+  runInInjectionContext,
   type EnvironmentProviders,
   type Signal,
 } from '@angular/core';
@@ -34,7 +36,11 @@ import {
   IMAGE_PACK_EDITOR,
 } from '@trinity/data-access/media';
 import type { PushConfig } from '@trinity/data-access/notifications';
-import type { SupportedLanguage } from '@trinity/runtime/i18n';
+import {
+  resolveI18nScopes,
+  type SupportedLanguage,
+} from '@trinity/runtime/i18n';
+import { forkJoin, map } from 'rxjs';
 import {
   WHATS_NEW_LAUNCHER,
   type ReleaseNote,
@@ -109,6 +115,21 @@ export interface TrinityApplicationProviderOptions {
   readonly dialogLoaders: TrinityApplicationDialogLoaders;
   /** The new-device check's build policy; left out, no build offers the debug skip. */
   readonly deviceConfirmation?: DeviceConfirmationPolicy;
+}
+
+/**
+ * The dialogs focus a heading or a field as they open, which a template still waiting for
+ * its translation file does not have yet.
+ */
+function withCryptoTexts(
+  loader: ApplicationDialogLoader,
+  injector: Injector,
+): ApplicationDialogLoader {
+  return () =>
+    forkJoin([
+      loader(),
+      runInInjectionContext(injector, resolveI18nScopes('crypto')),
+    ]).pipe(map(([component]) => component));
 }
 
 /** `A` when the two unions have exactly the same members; `never` otherwise. */
@@ -191,7 +212,14 @@ export function provideTrinityApplication(
     },
     {
       provide: ENCRYPTION_DIALOG_COMPONENTS,
-      useValue: options.dialogLoaders.encryption,
+      useFactory: () => {
+        const injector = inject(Injector);
+        const { unlock, verify } = options.dialogLoaders.encryption;
+        return {
+          unlock: withCryptoTexts(unlock, injector),
+          verify: withCryptoTexts(verify, injector),
+        };
+      },
     },
     {
       provide: REPORT_BUG_DIALOG_COMPONENT,

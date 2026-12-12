@@ -1,58 +1,60 @@
-@if (emoji().length) {
-  <ul class="emoji" aria-label="Compare these emoji with your other device">
-    @for (e of emoji(); track $index) {
-      <li class="emoji__item">
-        <span class="emoji__glyph" aria-hidden="true">{{ e.glyph }}</span>
-        <span class="emoji__name">{{ e.name }}</span>
-      </li>
-    }
-  </ul>
-}
-
-@if (confirmed()) {
-  <div
-    class="waiting"
-    data-testid="sas-waiting"
-    role="status"
-    aria-live="polite"
-  >
-    <trn-spinner />
-    <p class="hint">Waiting for the other device to confirm the emoji match…</p>
-  </div>
-} @else if (emoji().length) {
-  <p class="hint">Do these emoji match the ones shown on your other device?</p>
-}
-
-<div class="actions" [class.mt-3]="!emoji().length">
-  @if (!confirmed() && emoji().length) {
-    <button
-      trnBtn
-      class="w-full"
-      data-testid="sas-match"
-      [disabled]="busy()"
-      (click)="match.emit()"
-    >
-      They match
-    </button>
-    <button
-      trnBtn
-      variant="danger"
-      presentation="outline"
-      class="w-full"
-      data-testid="sas-mismatch"
-      [disabled]="busy()"
-      (click)="mismatch.emit()"
-    >
-      They don't match
-    </button>
+<ng-container *transloco="let t; prefix: 'crypto.sas'">
+  @if (emoji().length) {
+    <ul class="emoji" [attr.aria-label]="t('compare')">
+      @for (e of emoji(); track $index) {
+        <li class="emoji__item">
+          <span class="emoji__glyph" aria-hidden="true">{{ e.glyph }}</span>
+          <span class="emoji__name">{{ e.name }}</span>
+        </li>
+      }
+    </ul>
   }
-  <button
-    trnBtn
-    class="w-full"
-    presentation="ghost"
-    [disabled]="busy()"
-    (click)="cancelled.emit()"
-  >
-    Cancel
-  </button>
-</div>
+
+  @if (confirmed()) {
+    <div
+      class="waiting"
+      data-testid="sas-waiting"
+      role="status"
+      aria-live="polite"
+    >
+      <trn-spinner />
+      <p class="hint">{{ t('waiting') }}</p>
+    </div>
+  } @else if (emoji().length) {
+    <p class="hint">{{ t('question') }}</p>
+  }
+
+  <div class="actions" [class.mt-3]="!emoji().length">
+    @if (!confirmed() && emoji().length) {
+      <button
+        trnBtn
+        class="w-full"
+        data-testid="sas-match"
+        [disabled]="busy()"
+        (click)="match.emit()"
+      >
+        {{ t('match') }}
+      </button>
+      <button
+        trnBtn
+        variant="danger"
+        presentation="outline"
+        class="w-full"
+        data-testid="sas-mismatch"
+        [disabled]="busy()"
+        (click)="mismatch.emit()"
+      >
+        {{ t('mismatch') }}
+      </button>
+    }
+    <button
+      trnBtn
+      class="w-full"
+      presentation="ghost"
+      [disabled]="busy()"
+      (click)="cancelled.emit()"
+    >
+      {{ t('cancel') }}
+    </button>
+  </div>
+</ng-container>

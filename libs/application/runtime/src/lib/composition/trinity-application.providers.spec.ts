@@ -35,7 +35,8 @@ import loglevel from 'loglevel';
 import { MockProvider } from 'ng-mocks';
 import { configureMatrixSdkLogging } from '@trinity/data-access/matrix-client';
 import { PREFERENCE_STORAGE_ADAPTER } from '@trinity/runtime/preferences';
-import { NEVER, of } from 'rxjs';
+import { TranslocoService } from '@jsverse/transloco';
+import { NEVER, of, Subject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import {
   DEVICE_CONFIRMATION_POLICY,
@@ -50,6 +51,7 @@ import {
 import { AccountRemovalLauncherAdapter } from './account-removal-launcher.adapter';
 import { AccountSwitchLauncherAdapter } from './account-switch-launcher.adapter';
 import { applicationCapabilityProviders } from './application-capability.providers';
+import { ENCRYPTION_DIALOG_COMPONENTS } from '../application-dialog-loaders';
 import { ReportBugLauncherAdapter } from './report-bug-launcher.adapter';
 import { provideTrinityApplication } from './trinity-application.providers';
 
@@ -426,6 +428,50 @@ describe('Trinity application provider composition', () => {
         TestBed.resetTestingModule();
         configureMatrixSdkLogging('debug');
       }
+    }
+  });
+
+  it('hands over an encryption dialog only once the crypto texts have loaded', () => {
+    class UnlockDialog {}
+    TestBed.configureTestingModule({
+      providers: [
+        provideTrinityApplication({
+          routes: [],
+          pushConfig: null,
+          languages: [{ tag: 'en', endonym: 'English' }],
+          matrixSdkLogLevel: 'warn',
+          issueRepositoryUrl: null,
+          buildInfo: {} as BuildInfo,
+          releaseNotes: [],
+          dialogLoaders: {
+            settings: () => NEVER,
+            encryption: { unlock: () => of(UnlockDialog), verify: () => NEVER },
+            reportBug: () => NEVER,
+            whatsNew: () => NEVER,
+            addToImagePack: () => NEVER,
+            imagePackEditor: () => NEVER,
+          },
+        }),
+      ],
+    });
+    try {
+      const texts = new Subject<Record<string, string>>();
+      const load = vi
+        .spyOn(TestBed.inject(TranslocoService), 'load')
+        .mockReturnValue(texts);
+      const loaded = vi.fn();
+
+      TestBed.inject(ENCRYPTION_DIALOG_COMPONENTS).unlock().subscribe(loaded);
+
+      expect(load).toHaveBeenCalledWith('crypto/en');
+      expect(loaded).not.toHaveBeenCalled();
+
+      texts.next({});
+
+      expect(loaded).toHaveBeenCalledWith(UnlockDialog);
+    } finally {
+      TestBed.resetTestingModule();
+      configureMatrixSdkLogging('debug');
     }
   });
 

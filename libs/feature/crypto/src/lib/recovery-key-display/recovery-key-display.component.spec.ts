@@ -7,6 +7,7 @@ import { MockProvider } from 'ng-mocks';
 import { type Observable, of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RecoveryKeyDisplayComponent } from './recovery-key-display.component';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 
 const KEY = 'EsTa bcde fghi jklm nopq rstu vwxy z012 3456 789a bcde fghi';
 
@@ -26,6 +27,7 @@ describe('RecoveryKeyDisplayComponent', () => {
     return render(RecoveryKeyDisplayComponent, {
       inputs: { recoveryKey: KEY },
       providers: [
+        provideI18nTesting(['common', 'crypto']),
         MockProvider(HostFileExportService, {
           support: () => of({ kind: 'supported' as const }),
           save,

@@ -4,6 +4,7 @@ import {
   input,
   output,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnButton } from '@trinity/components/controls';
 import { TrnSpinnerComponent } from '@trinity/components/generic-content';
 import { type SasEmoji } from '@trinity/data-access/trust';
@@ -18,7 +19,8 @@ import { type SasEmoji } from '@trinity/data-access/trust';
   selector: 'trn-sas-compare',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './sas-compare.component.scss',
-  imports: [TrnButton, TrnSpinnerComponent],
+  providers: [provideTranslocoScope('crypto')],
+  imports: [TranslocoDirective, TrnButton, TrnSpinnerComponent],
   templateUrl: './sas-compare.component.html',
 })
 export class SasCompareComponent {

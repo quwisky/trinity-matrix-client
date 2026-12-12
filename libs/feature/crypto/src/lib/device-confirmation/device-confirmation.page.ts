@@ -10,6 +10,8 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
+import { cryptoText } from '../crypto-text';
 import { finalize, timer, type Subscription } from 'rxjs';
 import { TrnButton } from '@trinity/components/controls';
 import { TrnSpinnerComponent } from '@trinity/components/generic-content';
@@ -29,10 +31,9 @@ import {
 
 /** Where the unlock and verify pages bring the person back to. */
 const CHECK_URL = '/encryption/confirm';
-const REMOVAL_FAILED = 'This account couldn’t be removed right now. Try again.';
-const SKIP_FAILED = 'Skipping the check didn’t work. Try again.';
-const SWITCH_FAILED =
-  'Couldn’t switch to another account right now. Try again.';
+const REMOVAL_FAILED = 'crypto.confirmation.removalFailed';
+const SKIP_FAILED = 'crypto.confirmation.skipFailed';
+const SWITCH_FAILED = 'crypto.confirmation.switchFailed';
 
 /**
  * Following MSC4153, a new device of an Account that has an identity is verified before
@@ -49,7 +50,9 @@ const SWITCH_FAILED =
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './device-confirmation.page.html',
   styleUrl: './device-confirmation.page.scss',
+  providers: [provideTranslocoScope('crypto')],
   imports: [
+    TranslocoDirective,
     TrnCardImports,
     PageHeaderComponent,
     TrnButton,
@@ -62,6 +65,7 @@ export class DeviceConfirmationPage {
   private readonly accountSwitch = inject(ACCOUNT_SWITCH_LAUNCHER);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly text = cryptoText();
   /** A removal or switch ended with a move away from the check; nothing else navigates then. */
   private leaving = false;
   private stallTimer: Subscription | null = null;
@@ -132,7 +136,9 @@ export class DeviceConfirmationPage {
     this.confirmation
       .skip()
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({ error: () => this.error.set(SKIP_FAILED) });
+      .subscribe({
+        error: () => this.error.set(this.text(SKIP_FAILED)),
+      });
   }
 
   /** Read the status again after the check could not settle. */
@@ -173,7 +179,7 @@ export class DeviceConfirmationPage {
       )
       .subscribe((switched) => {
         if (!switched) {
-          this.error.set(SWITCH_FAILED);
+          this.error.set(this.text(SWITCH_FAILED));
           return;
         }
         this.leaveForRooms();
@@ -242,7 +248,7 @@ export class DeviceConfirmationPage {
         void this.router.navigate(['/settings/security']);
         return;
       case 'failed':
-        this.error.set(REMOVAL_FAILED);
+        this.error.set(this.text(REMOVAL_FAILED));
         return;
       case 'kept':
       case 'still-running':
