@@ -8,6 +8,7 @@ import {
   output,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnButton } from '@trinity/components/controls';
 import { TrnDialogActions } from '@trinity/components/overlay';
 import { ExternalBrowserService } from '@trinity/platform-native';
@@ -17,7 +18,8 @@ import { ExternalBrowserService } from '@trinity/platform-native';
   selector: 'trn-reauth-browser-step',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './reauth-browser-step.component.html',
-  imports: [TrnButton, TrnDialogActions],
+  providers: [provideTranslocoScope('settings')],
+  imports: [TranslocoDirective, TrnButton, TrnDialogActions],
 })
 export class ReauthBrowserStepComponent {
   private readonly browser = inject(ExternalBrowserService);

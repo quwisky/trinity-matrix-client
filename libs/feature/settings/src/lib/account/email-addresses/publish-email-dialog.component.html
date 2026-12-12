@@ -1,15 +1,16 @@
 <trn-dialog-shell
-  [title]="copy.sentTitle"
+  *transloco="let t; prefix: 'settings.account'"
+  [title]="t('emails.sentTitle')"
   size="md"
   [closable]="!busy()"
-  [cancelText]="pending() ? 'Cancel' : 'Close'"
+  [cancelText]="pending() ? t('cancel') : t('close')"
   (closed)="close()"
 >
   @if (pending(); as sent) {
     <trn-verify-link-step
       testIdPrefix="publish-email"
       [email]="sent.email"
-      [body]="copy.publishBody(host(), sent.email)"
+      [body]="t('emails.publishBody', { host: host(), email: sent.email })"
       [busy]="busy()"
       [notVerified]="notVerified()"
       [resendWaitMs]="resendWaitMs()"
@@ -39,7 +40,7 @@
           (click)="close()"
           data-testid="publish-email-close"
         >
-          Close
+          {{ t('close') }}
         </button>
       </div>
     </div>
@@ -50,7 +51,7 @@
       class="m-0 text-sm text-muted-foreground"
       data-testid="publish-email-sending"
     >
-      {{ copy.publishSending }}
+      {{ t('emails.publishSending') }}
     </p>
   }
 </trn-dialog-shell>

@@ -15,6 +15,7 @@ import {
   type WritableSignal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnButton } from '@trinity/components/controls';
 import {
   TrnDialogActions,
@@ -29,11 +30,8 @@ import {
   type PublishLinkResult,
   type PublishResult,
 } from '@trinity/data-access/contact-addresses';
-import {
-  EMAIL_ADDRESSES_COPY,
-  hostOf,
-  identityRefusalMessage,
-} from './email-addresses.copy';
+import { settingsTranslator } from '../../shared/settings-translator';
+import { hostOf, identityRefusalMessage } from './email-addresses.copy';
 import { VerifyLinkStepComponent } from './verify-link-step.component';
 
 /** What the publish dialog closes with once the identity server lists the address. */
@@ -46,7 +44,9 @@ export interface PublishEmailClosed {
   selector: 'trn-publish-email-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './publish-email-dialog.component.html',
+  providers: [provideTranslocoScope('settings')],
   imports: [
+    TranslocoDirective,
     TrnButton,
     TrnDialogActions,
     TrnDialogDismiss,
@@ -61,8 +61,7 @@ export class PublishEmailDialogComponent implements OnInit {
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
   private readonly waitTimers: ReturnType<typeof setTimeout>[] = [];
-
-  protected readonly copy = EMAIL_ADDRESSES_COPY;
+  private readonly translate = settingsTranslator();
 
   /** Fixed when the dialog opened, so a later account or server change cannot redirect it. */
   readonly accountId = input.required<string>();
@@ -165,7 +164,12 @@ export class PublishEmailDialogComponent implements OnInit {
   }
 
   private message({ reason, retryAfterMs }: IdentityServerRefused): string {
-    return identityRefusalMessage(reason, this.host(), retryAfterMs);
+    return identityRefusalMessage(
+      this.translate(),
+      reason,
+      this.host(),
+      retryAfterMs,
+    );
   }
 
   /** Holds an action off for as long as a rate limit asks. */

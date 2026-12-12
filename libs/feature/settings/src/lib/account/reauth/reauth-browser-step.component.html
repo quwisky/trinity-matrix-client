@@ -1,4 +1,7 @@
-<div class="flex flex-col gap-4">
+<div
+  *transloco="let t; prefix: 'settings.account.reauth'"
+  class="flex flex-col gap-4"
+>
   <p [id]="testIdPrefix() + '-body'" class="m-0 text-sm text-muted-foreground">
     {{ body() }}
   </p>
@@ -19,7 +22,7 @@
       (click)="back.emit()"
       [attr.data-testid]="testIdPrefix() + '-back'"
     >
-      Back
+      {{ t('back') }}
     </button>
     <button
       trnBtn
@@ -28,7 +31,7 @@
       (click)="open()"
       [attr.data-testid]="testIdPrefix() + '-open-page'"
     >
-      Open confirmation page
+      {{ t('openPage') }}
     </button>
     <button
       trnBtn

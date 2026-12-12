@@ -1,12 +1,13 @@
 <trn-dialog-shell
-  [title]="copy.termsTitle(host())"
+  *transloco="let t; prefix: 'settings.account.emails'"
+  [title]="t('termsTitle', { host: host() })"
   size="md"
-  [cancelText]="copy.termsDecline"
+  [cancelText]="t('termsDecline')"
   (closed)="close()"
 >
   <div id="identity-terms-body">
     <p class="m-0 text-sm text-muted-foreground">
-      {{ copy.termsBody(host()) }}
+      {{ t('termsBody', { host: host() }) }}
     </p>
     <ul class="m-0 mt-2 list-none p-0 text-sm">
       @for (policy of policies(); track policy.id) {
@@ -32,7 +33,7 @@
       (click)="close()"
       data-testid="identity-terms-decline"
     >
-      {{ copy.termsDecline }}
+      {{ t('termsDecline') }}
     </button>
     <button
       trnBtn
@@ -40,7 +41,7 @@
       (click)="close(true)"
       data-testid="identity-terms-accept"
     >
-      {{ copy.termsAccept }}
+      {{ t('termsAccept') }}
     </button>
   </div>
 </trn-dialog-shell>

@@ -1,12 +1,14 @@
 import axe from 'axe-core';
 import { describe, expect, it } from 'vitest';
 import { fireEvent, render, screen } from '@trinity/testing';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { VerifyLinkStepComponent } from './verify-link-step.component';
 
 async function setup(inputs: Record<string, unknown> = {}) {
   const emitted: string[] = [];
   const rendered = await render(VerifyLinkStepComponent, {
     inputs: { email: 'a@b.c', ...inputs },
+    providers: [provideI18nTesting(['common', 'settings'])],
     on: {
       continue: () => emitted.push('continue'),
       resend: () => emitted.push('resend'),

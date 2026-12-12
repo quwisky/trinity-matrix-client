@@ -1,5 +1,6 @@
 <trn-dialog-shell
-  [title]="copy.changeServerTitle"
+  *transloco="let t; prefix: 'settings.account'"
+  [title]="t('emails.changeServerTitle')"
   size="md"
   [closable]="!busy()"
   (closed)="close()"
@@ -7,8 +8,10 @@
   <form [formRoot]="urlForm" (submit)="submit()" class="flex flex-col gap-4">
     <div id="identity-server-body">
       <label trnLabel for="identity-server-input">{{
-        copy.serverFieldLabel
+        t('emails.serverFieldLabel')
       }}</label>
+      <!-- A URL scheme, the same in every language. -->
+      <!-- eslint-disable no-restricted-syntax -->
       <input
         trnInput
         id="identity-server-input"
@@ -25,6 +28,7 @@
         "
         data-testid="identity-server-url-input"
       />
+      <!-- eslint-enable no-restricted-syntax -->
       <p
         id="identity-server-dialog-error"
         class="m-0 pt-1 text-13 text-danger"
@@ -43,7 +47,7 @@
         [disabled]="busy()"
         (click)="close()"
       >
-        Cancel
+        {{ t('cancel') }}
       </button>
       <button
         trnBtn
@@ -51,7 +55,7 @@
         [disabled]="busy()"
         data-testid="identity-server-save"
       >
-        {{ copy.useServer }}
+        {{ t('emails.useServer') }}
       </button>
     </div>
   </form>

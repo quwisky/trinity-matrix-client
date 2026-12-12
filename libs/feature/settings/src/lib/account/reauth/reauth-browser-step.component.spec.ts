@@ -4,6 +4,7 @@ import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { ExternalBrowserService } from '@trinity/platform-native';
 import { fireEvent, render, screen } from '@trinity/testing';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { ReauthBrowserStepComponent } from './reauth-browser-step.component';
 
 async function setup(pending = false, variant?: 'danger' | 'primary') {
@@ -21,6 +22,7 @@ async function setup(pending = false, variant?: 'danger' | 'primary') {
     },
     on: { done, back },
     providers: [
+      provideI18nTesting(['common', 'settings']),
       MockProvider(ExternalBrowserService, { open: vi.fn(() => of(true)) }),
     ],
   });

@@ -8,6 +8,7 @@ import {
   type PublishResult,
 } from '@trinity/data-access/contact-addresses';
 import { fireEvent, render, screen } from '@trinity/testing';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { PublishEmailDialogComponent } from './publish-email-dialog.component';
 
 const ALICE = '@alice:example.org';
@@ -36,6 +37,7 @@ async function setup(first?: Observable<PublishLinkResult>) {
   const rendered = await render(PublishEmailDialogComponent, {
     inputs: { accountId: ALICE, url: URL, email: 'a@b.c' },
     providers: [
+      provideI18nTesting(['common', 'settings']),
       { provide: IdentityServerService, useValue: identity },
       { provide: TrnDialogRef, useValue: { close, titleId: 't' } },
     ],

@@ -20,6 +20,7 @@ import {
   type Observable,
   type ObservedValueOf,
 } from 'rxjs';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnButton, TrnSwitchComponent } from '@trinity/components/controls';
 import {
   TrnAlertService,
@@ -44,8 +45,8 @@ import {
 } from './add-email-dialog.component';
 import { IdentityServerRowComponent } from './identity-server-row.component';
 import { IdentityTermsDialogComponent } from './identity-terms-dialog.component';
+import { settingsTranslator } from '../../shared/settings-translator';
 import {
-  EMAIL_ADDRESSES_COPY,
   hostOf,
   identityRefusalMessage,
   refusalMessage,
@@ -80,7 +81,9 @@ function foundState(
   selector: 'trn-email-addresses-group',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './email-addresses-group.component.html',
+  providers: [provideTranslocoScope('settings')],
   imports: [
+    TranslocoDirective,
     IdentityServerRowComponent,
     TrnButton,
     TrnSettingsGroupComponent,
@@ -96,9 +99,9 @@ export class EmailAddressesGroupComponent {
   private readonly toast = inject(TrnToastService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly reloads = signal(0);
+  private readonly translate = settingsTranslator();
   private shownId = '';
 
-  protected readonly copy = EMAIL_ADDRESSES_COPY;
   protected readonly hostOf = hostOf;
   /** What a screen reader hears about changes; toasts alone aren't reliably announced. */
   protected readonly announcement = signal('');
@@ -162,7 +165,7 @@ export class EmailAddressesGroupComponent {
   }
 
   retry(): void {
-    this.announcement.set('Trying again…');
+    this.announcement.set(this.translate()('settings.account.tryingAgain'));
     this.reloads.update((n) => n + 1);
   }
 
@@ -182,18 +185,25 @@ export class EmailAddressesGroupComponent {
       .closed.pipe(take(1), takeUntilDestroyed(this.destroyRef))
       .subscribe((result) => {
         if (result?.kind !== 'added') return;
-        this.say(this.copy.added(result.email));
+        this.say(
+          this.translate()('settings.account.emails.added', {
+            email: result.email,
+          }),
+        );
         if (this.accountId() === accountId) this.reloads.update((n) => n + 1);
       });
   }
 
   remove(address: ContactAddress): void {
     const accountId = this.accountId();
+    const text = this.translate();
     this.alert
       .confirm$({
-        header: this.copy.removeTitle(address.address),
-        message: this.copy.removeBody,
-        confirmText: 'Remove',
+        header: text('settings.account.emails.removeTitle', {
+          address: address.address,
+        }),
+        message: text('settings.account.emails.removeBody'),
+        confirmText: text('settings.account.emails.remove'),
         variant: 'danger',
       })
       .pipe(
@@ -206,13 +216,17 @@ export class EmailAddressesGroupComponent {
             const choice = this.identity()?.choice;
             this.say(
               result.unbind !== 'no-support'
-                ? this.copy.removed(address.address)
+                ? text('settings.account.emails.removed', {
+                    address: address.address,
+                  })
                 : choice?.kind === 'set'
-                  ? this.copy.removedStillFindable(
-                      address.address,
-                      hostOf(choice.url),
-                    )
-                  : this.copy.removedMayStillFindable(address.address),
+                  ? text('settings.account.emails.removedStillFindable', {
+                      address: address.address,
+                      host: hostOf(choice.url),
+                    })
+                  : text('settings.account.emails.removedMayStillFindable', {
+                      address: address.address,
+                    }),
             );
             if (current) {
               this.actionError.set('');
@@ -220,6 +234,7 @@ export class EmailAddressesGroupComponent {
             }
           } else if (current) {
             const message = refusalMessage(
+              text,
               result.reason,
               this.server(),
               result.retryAfterMs,
@@ -320,11 +335,18 @@ export class EmailAddressesGroupComponent {
             if (result.kind === 'refused') return;
             // A server without unbind support reports success and keeps listing the address.
             if (this.isPublished(address)) {
-              const message = this.copy.stillFindable(hostOf(url), address);
+              const message = this.translate()(
+                'settings.account.emails.stillFindable',
+                { host: hostOf(url), email: address },
+              );
               this.actionError.set(message);
               this.announcement.set(message);
             } else {
-              this.say(this.copy.unpublished(address));
+              this.say(
+                this.translate()('settings.account.emails.unpublished', {
+                  email: address,
+                }),
+              );
             }
           }),
         );
@@ -366,7 +388,11 @@ export class EmailAddressesGroupComponent {
         take(1),
         tap((result) => {
           if (result?.kind === 'published')
-            this.say(this.copy.published(address));
+            this.say(
+              this.translate()('settings.account.emails.published', {
+                email: address,
+              }),
+            );
         }),
         switchMap(() => this.reread(accountId)),
       );
@@ -412,7 +438,12 @@ export class EmailAddressesGroupComponent {
     host: string,
   ): void {
     if (this.accountId() !== accountId) return;
-    const message = identityRefusalMessage(reason, host, retryAfterMs);
+    const message = identityRefusalMessage(
+      this.translate(),
+      reason,
+      host,
+      retryAfterMs,
+    );
     this.actionError.set(message);
     this.announcement.set(message);
   }
@@ -444,6 +475,7 @@ export class EmailAddressesGroupComponent {
         if (choice.kind === 'refused') {
           this.identityError.set(
             identityRefusalMessage(
+              this.translate(),
               choice.reason,
               this.server(),
               choice.retryAfterMs,

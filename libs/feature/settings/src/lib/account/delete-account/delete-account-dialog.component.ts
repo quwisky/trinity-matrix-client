@@ -18,6 +18,7 @@ import {
   toSignal,
 } from '@angular/core/rxjs-interop';
 import { FormField, FormRoot, form } from '@angular/forms/signals';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import {
   TrnButton,
   TrnCheckboxComponent,
@@ -31,11 +32,8 @@ import {
   TrnDialogShellComponent,
 } from '@trinity/components/overlay';
 import {
-  ACCOUNT_DELETION_MISTYPED_MESSAGE,
+  ACCOUNT_DELETION_CONFIRMATION_WORD,
   ACCOUNT_LIFECYCLE_PORT,
-  MENTION_HISTORY_LOSS,
-  accountDeletionConsequences,
-  accountEraseDescription,
   classifyAccountDeletionIntent,
 } from '@trinity/data-access/accounts';
 import {
@@ -48,12 +46,8 @@ import { switchMap } from 'rxjs';
 import { ReauthBrowserStepComponent } from '../reauth/reauth-browser-step.component';
 import { ReauthPasswordStepComponent } from '../reauth/reauth-password-step.component';
 import { ReauthPrompts, type ReauthStep } from '../reauth/reauth-prompts';
-import {
-  DELETE_ACCOUNT_COPY,
-  canRetry,
-  refusalMessage,
-  serverNameOf,
-} from './delete-account.copy';
+import { settingsTranslator } from '../../shared/settings-translator';
+import { canRetry, refusalMessage, serverNameOf } from './delete-account.copy';
 
 /** Where the deletion dialog is; each step is one screen of the same dialog. */
 export type DeleteAccountStep =
@@ -76,7 +70,9 @@ export type DeleteAccountStep =
   selector: 'trn-delete-account-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './delete-account-dialog.component.html',
+  providers: [provideTranslocoScope('settings')],
   imports: [
+    TranslocoDirective,
     FormField,
     FormRoot,
     ReauthBrowserStepComponent,
@@ -99,10 +95,9 @@ export class DeleteAccountDialogComponent {
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
   private readonly prompts = new ReauthPrompts((step) => this.step.set(step));
+  private readonly translate = settingsTranslator();
 
-  protected readonly copy = DELETE_ACCOUNT_COPY;
-  protected readonly mistypedMessage = ACCOUNT_DELETION_MISTYPED_MESSAGE;
-  protected readonly mentionHistoryLoss = MENTION_HISTORY_LOSS;
+  protected readonly confirmationWord = ACCOUNT_DELETION_CONFIRMATION_WORD;
 
   /** The account being deleted, fixed when the dialog opened. */
   readonly accountId = input.required<string>();
@@ -125,30 +120,32 @@ export class DeleteAccountDialogComponent {
   );
 
   protected readonly server = computed(() => serverNameOf(this.accountId()));
-  protected readonly consequences = computed(() =>
-    accountDeletionConsequences(this.accountId()),
-  );
-  protected readonly eraseDescription = computed(() =>
-    accountEraseDescription(this.server()),
-  );
   protected readonly title = computed(() => {
+    const text = this.translate();
     switch (this.step().kind) {
       case 'password':
-        return DELETE_ACCOUNT_COPY.passwordTitle;
+        return text('settings.account.reauth.passwordTitle');
       case 'browser':
-        return DELETE_ACCOUNT_COPY.browserTitle;
+        return text('settings.account.reauth.browserTitle');
       case 'unconfirmed':
-        return DELETE_ACCOUNT_COPY.unconfirmedTitle;
+        return text('settings.account.delete.unconfirmedTitle');
       case 'stopped':
-        return DELETE_ACCOUNT_COPY.stoppedTitle;
+        return text('settings.account.delete.stoppedTitle');
       default:
-        return DELETE_ACCOUNT_COPY.confirmTitle(this.accountId());
+        return text('settings.account.delete.confirmTitle', {
+          accountId: this.accountId(),
+        });
     }
   });
   protected readonly stoppedMessage = computed(() => {
     const step = this.step();
     return step.kind === 'stopped'
-      ? refusalMessage(step.reason, this.server(), step.retryAfterMs)
+      ? refusalMessage(
+          this.translate(),
+          step.reason,
+          this.server(),
+          step.retryAfterMs,
+        )
       : '';
   });
   protected readonly passwordRejected = computed(() => {

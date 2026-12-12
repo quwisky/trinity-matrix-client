@@ -22,6 +22,7 @@ import {
   schema,
   validateTree,
 } from '@angular/forms/signals';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnButton } from '@trinity/components/controls';
 import {
   TrnInput,
@@ -39,6 +40,7 @@ import {
   TrnSettingsRowComponent,
   TrnToastService,
 } from '@trinity/components/overlay';
+import { settingsTranslator } from '../shared/settings-translator';
 
 /** Minimum length we require for a new password (a light client-side guard). */
 const MIN_PASSWORD = 8;
@@ -59,7 +61,7 @@ const EMPTY_PASSWORDS: PasswordModel = {
  * One message covers every incomplete-field case: the fields are masked, so naming which
  * hidden box is short tells the user little.
  */
-const INCOMPLETE = `Fill in every field (new password at least ${MIN_PASSWORD} characters).`;
+const INCOMPLETE = 'settings.account.password.incomplete';
 
 /**
  * Every rule the change-password form has, including the two that compare fields, so
@@ -77,13 +79,13 @@ const passwordSchema = schema<PasswordModel>((path) => {
     if (newPassword !== confirmPassword) {
       return {
         kind: 'passwordMismatch',
-        message: 'The new passwords don’t match.',
+        message: 'settings.account.password.mismatch',
       };
     }
     if (newPassword === currentPassword) {
       return {
         kind: 'passwordReused',
-        message: 'Choose a new password different from the current one.',
+        message: 'settings.account.password.reused',
       };
     }
     return undefined;
@@ -99,7 +101,9 @@ const passwordSchema = schema<PasswordModel>((path) => {
   selector: 'trn-account-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './account-section.component.html',
+  providers: [provideTranslocoScope('settings')],
   imports: [
+    TranslocoDirective,
     DeleteAccountGroupComponent,
     EmailAddressesGroupComponent,
     TrnSettingsRowComponent,
@@ -117,6 +121,7 @@ export class AccountSectionComponent {
   private readonly toast = inject(TrnToastService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly retries = new Subject<void>();
+  private readonly translate = settingsTranslator();
   /** What a screen reader hears about Try again; the visible text alone isn't announced. */
   protected readonly announcement = signal('');
 
@@ -143,9 +148,11 @@ export class AccountSectionComponent {
                   : api.pipe(
                       tap(({ kind }) =>
                         this.announcement.set(
-                          kind === 'unknown'
-                            ? 'Still couldn’t load the account options.'
-                            : 'Account options loaded.',
+                          this.translate()(
+                            kind === 'unknown'
+                              ? 'settings.account.optionsStillFailed'
+                              : 'settings.account.optionsLoaded',
+                          ),
                         ),
                       ),
                     );
@@ -172,7 +179,7 @@ export class AccountSectionComponent {
 
   /** Ask the server again after it could not be reached. */
   retryServerApi(): void {
-    this.announcement.set('Trying again…');
+    this.announcement.set(this.translate()('settings.account.tryingAgain'));
     this.retries.next();
   }
 
@@ -203,7 +210,7 @@ export class AccountSectionComponent {
   readonly form = form(this.passwords, passwordSchema);
 
   /**
-   * The message for whatever is currently wrong. Field errors come before tree errors, so a
+   * The message key for whatever is currently wrong. Field errors come before tree errors, so a
    * short password reads as "fill this in properly", not as a mismatch it also has.
    */
   private firstError(): string | null {
@@ -226,7 +233,11 @@ export class AccountSectionComponent {
     this.error.set(null);
     const { currentPassword, newPassword } = this.passwords();
     if (this.form().invalid()) {
-      this.error.set(this.firstError() ?? INCOMPLETE);
+      this.error.set(
+        this.translate()(this.firstError() ?? INCOMPLETE, {
+          min: MIN_PASSWORD,
+        }),
+      );
       return;
     }
     // The answer can arrive after another Account became the shown one: it is reported by
@@ -240,7 +251,10 @@ export class AccountSectionComponent {
       presentError: () => {
         if (!shown()) {
           this.toast.show(
-            `Password not changed for ${account}: ${this.error()}`,
+            this.translate()('settings.account.password.notChanged', {
+              account,
+              error: this.error(),
+            }),
             { duration: 4000, variant: 'danger' },
           );
           this.error.set(null);
@@ -252,10 +266,10 @@ export class AccountSectionComponent {
         // three required fields aren't left empty-and-touched, a primed error state.
         this.form().reset({ ...EMPTY_PASSWORDS });
       }
-      this.toast.show(`Password changed for ${account}.`, {
-        duration: 3000,
-        variant: 'success',
-      });
+      this.toast.show(
+        this.translate()('settings.account.password.changed', { account }),
+        { duration: 3000, variant: 'success' },
+      );
     });
   }
 }

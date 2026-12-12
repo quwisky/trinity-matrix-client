@@ -3,16 +3,17 @@
 </p>
 
 <trn-settings-group
-  title="Email addresses"
+  *transloco="let t; prefix: 'settings.account'"
+  [title]="t('emails.title')"
   partId="email-addresses"
-  [description]="copy.groupDescription"
+  [description]="t('emails.groupDescription')"
 >
   @if (accountKind() === 'oauth') {
     <p
       class="m-0 py-3 text-sm text-muted-foreground"
       data-testid="email-addresses-provider"
     >
-      {{ copy.providerLine }}
+      {{ t('emails.providerLine') }}
     </p>
   } @else {
     @let current = state();
@@ -22,7 +23,7 @@
         data-testid="email-addresses-load-failed"
       >
         <p class="m-0 text-sm text-muted-foreground">
-          {{ copy.loadFailed(server()) }}
+          {{ t('emails.loadFailed', { server: server() }) }}
         </p>
         <button
           trnBtn
@@ -32,7 +33,7 @@
           (click)="retry()"
           data-testid="email-addresses-retry"
         >
-          Try again
+          {{ t('tryAgain') }}
         </button>
       </div>
     } @else if (current.kind === 'loaded') {
@@ -45,10 +46,14 @@
             @if (identity(); as server) {
               @if (server.choice.kind === 'set' && address.medium === 'email') {
                 <span class="flex items-center gap-1 text-sm">
-                  <span aria-hidden="true">{{ copy.findableLabel }}</span>
+                  <span aria-hidden="true">{{
+                    t('emails.findableLabel')
+                  }}</span>
                   <trn-switch
                     [attr.data-testid]="'findable-' + $index"
-                    [aria-label]="copy.findableAriaLabel(address.address)"
+                    [aria-label]="
+                      t('emails.findableAriaLabel', { email: address.address })
+                    "
                     [checked]="isPublished(address.address)"
                     [disabled]="server.failed"
                     [aria-disabled]="
@@ -65,10 +70,12 @@
                 type="button"
                 presentation="outline"
                 size="sm"
-                [attr.aria-label]="copy.removeLabel(address.address)"
+                [attr.aria-label]="
+                  t('emails.removeLabel', { address: address.address })
+                "
                 (click)="remove(address)"
               >
-                Remove
+                {{ t('emails.remove') }}
               </button>
             }
           </div>
@@ -78,7 +85,7 @@
           class="m-0 py-3 text-sm text-muted-foreground"
           data-testid="email-addresses-empty"
         >
-          {{ copy.empty }}
+          {{ t('emails.empty') }}
         </p>
       }
       @if (identity(); as server) {
@@ -107,7 +114,7 @@
             (click)="refresh()"
             data-testid="identity-server-retry"
           >
-            Try again
+            {{ t('tryAgain') }}
           </button>
         </div>
       }
@@ -115,7 +122,11 @@
         @if (server.failed && server.choice.kind === 'set') {
           <div class="flex flex-col items-start gap-2 py-3">
             <p class="m-0 text-sm text-danger" data-testid="findable-error">
-              {{ copy.serverUnreachable(hostOf(server.choice.url)) }}
+              {{
+                t('emails.serverUnreachable', {
+                  host: hostOf(server.choice.url),
+                })
+              }}
             </p>
             <button
               trnBtn
@@ -125,7 +136,7 @@
               (click)="refresh()"
               data-testid="findable-retry"
             >
-              Try again
+              {{ t('tryAgain') }}
             </button>
           </div>
         }
@@ -147,7 +158,7 @@
             (click)="add()"
             data-testid="email-addresses-add"
           >
-            {{ copy.addButton }}
+            {{ t('emails.addButton') }}
           </button>
         </div>
       } @else {
@@ -155,7 +166,7 @@
           class="m-0 py-3 text-sm text-muted-foreground"
           data-testid="email-addresses-read-only"
         >
-          {{ copy.readOnlyLine(server()) }}
+          {{ t('emails.readOnlyLine', { server: server() }) }}
         </p>
       }
     }

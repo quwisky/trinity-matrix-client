@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { NEVER, Subject, of, throwError } from 'rxjs';
 import { fireEvent, render, screen } from '@trinity/testing';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { MockProvider } from 'ng-mocks';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { signal } from '@angular/core';
@@ -42,6 +43,7 @@ describe('AccountSectionComponent', () => {
     const activeUserId = signal('@alice:example.org');
     const result = await render(AccountSectionComponent, {
       providers: [
+        provideI18nTesting(['common', 'settings']),
         // Read on construction, so it must be stubbed before render.
         MockProvider(AuthService, {
           accountManagementFor: vi.fn(() => (api ? of(api) : NEVER)),
