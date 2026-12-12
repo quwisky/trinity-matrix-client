@@ -84,6 +84,7 @@
   @if (withoutKeychain()) {
     <trn-settings-group
       [title]="t('noKeyring')"
+      partId="no-keyring"
       data-testid="security-no-keyring"
     >
       <p class="m-0 py-3 text-sm text-muted-foreground">
@@ -95,6 +96,7 @@
   @if (localDataEvictable) {
     <trn-settings-group
       [title]="t('localData')"
+      partId="local-data"
       data-testid="security-local-data"
     >
       <p class="m-0 py-3 text-sm text-muted-foreground">
@@ -112,6 +114,7 @@
   @if (spaceLow()) {
     <trn-settings-group
       [title]="t('lowSpace')"
+      partId="low-space"
       data-testid="security-low-space"
     >
       <p class="m-0 py-3 text-sm text-muted-foreground">
@@ -125,6 +128,7 @@
   @if (cryptoStoreEncrypted() === false) {
     <trn-settings-group
       [title]="t('storedKeys')"
+      partId="stored-keys"
       data-testid="security-stored-keys"
     >
       <p class="m-0 py-3 text-sm text-muted-foreground">

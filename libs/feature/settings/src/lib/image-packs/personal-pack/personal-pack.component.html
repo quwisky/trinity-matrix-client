@@ -1,6 +1,6 @@
 <ng-container *transloco="let t; prefix: 'settings.imagePacks.editor'">
   @if (entries(); as list) {
-    <trn-settings-group [title]="copy().title">
+    <trn-settings-group [title]="copy().title" partId="personal-pack">
       <div class="flex flex-wrap items-center justify-end gap-2">
         @if (full()) {
           <p id="personal-pack-full" class="text-sm text-muted-foreground">
