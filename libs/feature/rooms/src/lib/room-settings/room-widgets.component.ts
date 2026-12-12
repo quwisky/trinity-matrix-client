@@ -293,6 +293,25 @@ export class RoomWidgetsComponent implements OnInit {
     }
   }
 
+  /**
+   * The consent sentence as the text before and after the origin, so the template can keep the
+   * origin bold: the reader has to see where the address ends, wherever a translation puts it.
+   */
+  opensAround(launch: WidgetLaunch): readonly string[] {
+    const origin = '\u0000';
+    const sentence =
+      launch.disclosures.length > 0
+        ? this.translate('roomSettings.widgets.opensSharing', {
+            origin,
+            shared: this.disclosureText(launch),
+          })
+        : this.translate('roomSettings.widgets.opens', { origin });
+    const at = sentence.indexOf(origin);
+    return at < 0
+      ? [`${sentence} `, '']
+      : [sentence.slice(0, at), sentence.slice(at + 1)];
+  }
+
   disclosureText(launch: WidgetLaunch): string {
     return launch.disclosures.map((item) => item.label).join(', ');
   }

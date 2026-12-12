@@ -39,16 +39,9 @@
 
           @if (entry.launch.url) {
             <p class="room-widgets__warning">
-              @if (entry.launch.disclosures.length > 0) {
-                {{
-                  t('opensSharing', {
-                    origin: entry.launch.origin,
-                    shared: disclosureText(entry.launch),
-                  })
-                }}
-              } @else {
-                {{ t('opens', { origin: entry.launch.origin }) }}
-              }
+              @let opens = opensAround(entry.launch);
+              {{ opens[0] }}<strong>{{ entry.launch.origin }}</strong
+              >{{ opens[1] }}
             </p>
             @if (entry.launch.insecure) {
               <p class="room-widgets__warning text-danger">
