@@ -65,6 +65,8 @@ import { HostFileExportService } from '@trinity/runtime/host';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { desktopBridgeFixture, render } from '@trinity/testing';
 import { MockComponent, MockProvider } from 'ng-mocks';
+import { TestBed } from '@angular/core/testing';
+import { TranslocoService } from '@jsverse/transloco';
 import { NEVER, of } from 'rxjs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { SETTINGS_SECTIONS } from './settings-sections';
@@ -396,7 +398,9 @@ describe('SETTINGS_SECTIONS parts', () => {
       // Labels shown in search are the headings people see in the page.
       if (section.parts.length) {
         expect(parts.parts().map((part) => part.label)).toEqual(
-          section.parts.map((part) => part.label),
+          section.parts.map((part) =>
+            TestBed.inject(TranslocoService).translate(part.labelKey),
+          ),
         );
       }
     },

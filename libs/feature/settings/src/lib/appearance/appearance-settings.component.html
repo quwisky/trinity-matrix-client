@@ -1,215 +1,218 @@
-@if (appearance.hydrationWarning()) {
-  <trn-settings-group>
-    <div
-      role="alert"
-      class="flex flex-wrap items-center justify-between gap-3 rounded-[var(--trinity-shape-control-radius)] border border-danger p-[var(--trinity-space-4)] text-13 text-danger"
-      data-testid="appearance-hydration-warning"
-    >
-      <span
-        >One Appearance preference could not be restored. The other choices are
-        unchanged.</span
+<ng-container *transloco="let t; prefix: 'settings.appearance'">
+  @if (appearance.hydrationWarning()) {
+    <trn-settings-group>
+      <div
+        role="alert"
+        class="flex flex-wrap items-center justify-between gap-3 rounded-[var(--trinity-shape-control-radius)] border border-danger p-[var(--trinity-space-4)] text-13 text-danger"
+        data-testid="appearance-hydration-warning"
       >
-      <button
-        trnBtn
-        type="button"
-        presentation="outline"
-        size="sm"
-        [disabled]="appearance.hydrationBusy()"
-        data-testid="appearance-hydration-recover"
-        (click)="appearance.recoverHydration()"
-      >
-        Restore affected defaults
-      </button>
-    </div>
-  </trn-settings-group>
-}
-
-<trn-settings-group
-  title="Mode and theme"
-  description="Choose the surface contrast and colour accents that feel most comfortable."
-  data-testid="appearance-mode-theme"
->
-  <trn-language-block />
-  <trn-settings-row
-    label="Mode"
-    labelId="appearance-mode-heading"
-    [description]="'Showing the ' + resolvedMode() + ' mode.'"
-  >
-    <trn-radio-group
-      layout="segmented"
-      aria-labelledby="appearance-mode-heading"
-      [options]="modeOptions()"
-      [value]="appearance.axes.mode.value()"
-      [disabled]="appearance.hydrationBusy() || appearance.status.mode.busy()"
-      (valueChange)="onModeChange($event)"
-    />
-  </trn-settings-row>
-  @if (appearance.status.mode.failed()) {
-    <trn-save-failure
-      class="justify-end py-2"
-      data-testid="theme-mode-failure"
-      retryTestId="theme-mode-retry"
-      (retry)="appearance.retry('mode')"
-    />
+        <span>{{ t('hydration.warning') }}</span>
+        <button
+          trnBtn
+          type="button"
+          presentation="outline"
+          size="sm"
+          [disabled]="appearance.hydrationBusy()"
+          data-testid="appearance-hydration-recover"
+          (click)="appearance.recoverHydration()"
+        >
+          {{ t('hydration.recover') }}
+        </button>
+      </div>
+    </trn-settings-group>
   }
-  <trn-settings-row
-    [label]="appearance.axes.trueBlack.editor.labelKey | transloco"
-    [description]="trueBlackDescription()"
-    for="true-black-switch"
-    data-testid="true-black"
+
+  <trn-settings-group
+    [title]="t('modeTheme.title')"
+    [description]="t('modeTheme.description')"
+    data-testid="appearance-mode-theme"
   >
-    <trn-switch
-      inputId="true-black-switch"
-      aria-describedby="true-black-switch-description"
-      [checked]="appearance.axes.trueBlack.value()"
-      [disabled]="
-        appearance.hydrationBusy() || appearance.status.trueBlack.busy()
+    <trn-language-block />
+    <trn-settings-row
+      [label]="t('modeTheme.mode')"
+      labelId="appearance-mode-heading"
+      [description]="
+        t(
+          resolvedMode() === 'light'
+            ? 'modeTheme.showingLight'
+            : 'modeTheme.showingDark'
+        )
       "
-      (checkedChange)="appearance.update('trueBlack', $event)"
-    />
-  </trn-settings-row>
-  @if (appearance.status.trueBlack.failed()) {
-    <trn-save-failure
-      class="justify-end py-2"
-      data-testid="true-black-failure"
-      retryTestId="true-black-retry"
-      (retry)="appearance.retry('trueBlack')"
-    />
-  }
-  <trn-appearance-preference-field [field]="themeField" />
-</trn-settings-group>
+    >
+      <trn-radio-group
+        layout="segmented"
+        aria-labelledby="appearance-mode-heading"
+        [options]="modeOptions()"
+        [value]="appearance.axes.mode.value()"
+        [disabled]="appearance.hydrationBusy() || appearance.status.mode.busy()"
+        (valueChange)="onModeChange($event)"
+      />
+    </trn-settings-row>
+    @if (appearance.status.mode.failed()) {
+      <trn-save-failure
+        class="justify-end py-2"
+        data-testid="theme-mode-failure"
+        retryTestId="theme-mode-retry"
+        (retry)="appearance.retry('mode')"
+      />
+    }
+    <trn-settings-row
+      [label]="appearance.axes.trueBlack.editor.labelKey | transloco"
+      [description]="trueBlackDescription()"
+      for="true-black-switch"
+      data-testid="true-black"
+    >
+      <trn-switch
+        inputId="true-black-switch"
+        aria-describedby="true-black-switch-description"
+        [checked]="appearance.axes.trueBlack.value()"
+        [disabled]="
+          appearance.hydrationBusy() || appearance.status.trueBlack.busy()
+        "
+        (checkedChange)="appearance.update('trueBlack', $event)"
+      />
+    </trn-settings-row>
+    @if (appearance.status.trueBlack.failed()) {
+      <trn-save-failure
+        class="justify-end py-2"
+        data-testid="true-black-failure"
+        retryTestId="true-black-retry"
+        (retry)="appearance.retry('trueBlack')"
+      />
+    }
+    <trn-appearance-preference-field [field]="themeField" />
+  </trn-settings-group>
 
-<trn-settings-group
-  title="Layout"
-  description="Density changes spacing while accessible targets stay the same size."
-  data-testid="appearance-layout"
->
-  <trn-appearance-preference-field [field]="densityField" />
-  <trn-appearance-preference-field [field]="roomListField" />
-  <trn-appearance-preference-field [field]="textSizeField" />
-</trn-settings-group>
-
-<trn-code-appearance-block />
-
-<trn-settings-group
-  title="Date and time"
-  description="Choose how timestamps are written throughout Trinity."
->
-  <trn-settings-row
-    label="Time format"
-    labelId="appearance-time-heading"
-    description="12-hour, 24-hour or your system preference"
+  <trn-settings-group
+    [title]="t('layout.title')"
+    [description]="t('layout.description')"
+    data-testid="appearance-layout"
   >
-    <trn-select
-      class="w-48 max-sm:w-full"
-      data-testid="time-format-select"
-      aria-labelledby="appearance-time-heading"
-      placeholder="Select a time format"
-      [options]="timeFormatOptions()"
-      [value]="format.timeFormat()"
-      (valueChange)="onTimeFormatChange($event)"
-    />
-  </trn-settings-row>
-  <trn-settings-row
-    label="Date format"
-    labelId="appearance-date-heading"
-    description="Day first, month first, ISO or system"
-  >
-    <trn-select
-      class="w-48 max-sm:w-full"
-      data-testid="date-format-select"
-      aria-labelledby="appearance-date-heading"
-      placeholder="Select a date format"
-      [options]="dateFormatOptions()"
-      [value]="format.dateFormat()"
-      (valueChange)="onDateFormatChange($event)"
-    />
-  </trn-settings-row>
-  <p
-    class="m-0 pt-3 text-sm text-[var(--trinity-text-muted)]"
-    data-testid="date-time-showing"
-  >
-    Showing {{ format.dateTime(sample) }}. Match system follows your device's
-    language.
-  </p>
-</trn-settings-group>
+    <trn-appearance-preference-field [field]="densityField" />
+    <trn-appearance-preference-field [field]="roomListField" />
+    <trn-appearance-preference-field [field]="textSizeField" />
+  </trn-settings-group>
 
-<trn-settings-group
-  title="Room lists"
-  description="Choose the default order for rooms inside spaces."
->
-  <trn-settings-row
-    label="Room order in spaces"
-    labelId="appearance-space-order-heading"
-    description="Saved per account on this device"
-  >
-    <trn-select
-      class="w-48 max-sm:w-full"
-      data-testid="space-order-select"
-      aria-labelledby="appearance-space-order-heading"
-      placeholder="Select an order"
-      [options]="spaceOrderOptions"
-      [value]="spaceOrder.defaultMode()"
-      (valueChange)="onSpaceOrderChange($event)"
-    />
-  </trn-settings-row>
-  <p class="m-0 pt-3 text-sm text-[var(--trinity-text-muted)]">
-    A space you order individually keeps its own choice. Favourites always stay
-    in their own group.
-  </p>
-</trn-settings-group>
+  <trn-code-appearance-block />
 
-<trn-settings-group
-  title="Space rail"
-  description="Choose what the rail beside your rooms shows."
->
-  <trn-preference-catalog-section section="space-rail" />
-</trn-settings-group>
-
-<trn-settings-group
-  title="Timeline"
-  description="Choose what the timeline shows. Hiding activity lines does not change unread counts."
->
-  <trn-settings-row
-    label="Show joins and leaves"
-    description="Includes invites, knocks, kicks and bans."
-    for="timeline-show-membership-switch"
-    data-testid="timeline-show-membership"
+  <trn-settings-group
+    [title]="t('dateTime.title')"
+    [description]="t('dateTime.description')"
   >
-    <trn-switch
-      inputId="timeline-show-membership-switch"
-      aria-describedby="timeline-show-membership-switch-description"
-      [checked]="systemLines.showMembership()"
-      (checkedChange)="systemLines.setShowMembership($event)"
-    />
-  </trn-settings-row>
-  <trn-settings-row
-    label="Show display name and avatar changes"
-    for="timeline-show-profile-switch"
-    data-testid="timeline-show-profile"
-  >
-    <trn-switch
-      inputId="timeline-show-profile-switch"
-      [checked]="systemLines.showProfile()"
-      (checkedChange)="systemLines.setShowProfile($event)"
-    />
-  </trn-settings-row>
-  <trn-settings-row
-    label="Show room changes"
-    description="Includes name, topic, avatar, address and access changes, plus room creation and encryption notices."
-    for="timeline-show-room-changes-switch"
-    data-testid="timeline-show-room-changes"
-  >
-    <trn-switch
-      inputId="timeline-show-room-changes-switch"
-      aria-describedby="timeline-show-room-changes-switch-description"
-      [checked]="systemLines.showRoomChanges()"
-      (checkedChange)="systemLines.setShowRoomChanges($event)"
-    />
-  </trn-settings-row>
-  <trn-preference-catalog-section section="timeline" />
-</trn-settings-group>
+    <trn-settings-row
+      [label]="t('dateTime.timeLabel')"
+      labelId="appearance-time-heading"
+      [description]="t('dateTime.timeDescription')"
+    >
+      <trn-select
+        class="w-48 max-sm:w-full"
+        data-testid="time-format-select"
+        aria-labelledby="appearance-time-heading"
+        [placeholder]="t('dateTime.timePlaceholder')"
+        [options]="timeFormatOptions()"
+        [value]="format.timeFormat()"
+        (valueChange)="onTimeFormatChange($event)"
+      />
+    </trn-settings-row>
+    <trn-settings-row
+      [label]="t('dateTime.dateLabel')"
+      labelId="appearance-date-heading"
+      [description]="t('dateTime.dateDescription')"
+    >
+      <trn-select
+        class="w-48 max-sm:w-full"
+        data-testid="date-format-select"
+        aria-labelledby="appearance-date-heading"
+        [placeholder]="t('dateTime.datePlaceholder')"
+        [options]="dateFormatOptions()"
+        [value]="format.dateFormat()"
+        (valueChange)="onDateFormatChange($event)"
+      />
+    </trn-settings-row>
+    <p
+      class="m-0 pt-3 text-sm text-[var(--trinity-text-muted)]"
+      data-testid="date-time-showing"
+    >
+      {{ t('dateTime.showing', { sample: format.dateTime(sample) }) }}
+    </p>
+  </trn-settings-group>
 
-<trn-message-gestures-block />
+  <trn-settings-group
+    [title]="t('roomLists.title')"
+    [description]="t('roomLists.description')"
+  >
+    <trn-settings-row
+      [label]="t('roomLists.orderLabel')"
+      labelId="appearance-space-order-heading"
+      [description]="t('roomLists.orderDescription')"
+    >
+      <trn-select
+        class="w-48 max-sm:w-full"
+        data-testid="space-order-select"
+        aria-labelledby="appearance-space-order-heading"
+        [placeholder]="t('roomLists.orderPlaceholder')"
+        [options]="spaceOrderOptions"
+        [value]="spaceOrder.defaultMode()"
+        (valueChange)="onSpaceOrderChange($event)"
+      />
+    </trn-settings-row>
+    <p class="m-0 pt-3 text-sm text-[var(--trinity-text-muted)]">
+      {{ t('roomLists.note') }}
+    </p>
+  </trn-settings-group>
 
-<trn-system-title-bar-block />
+  <trn-settings-group
+    [title]="t('spaceRail.title')"
+    [description]="t('spaceRail.description')"
+  >
+    <trn-preference-catalog-section section="space-rail" />
+  </trn-settings-group>
+
+  <trn-settings-group
+    [title]="t('timeline.title')"
+    [description]="t('timeline.description')"
+  >
+    <trn-settings-row
+      [label]="t('timeline.membership')"
+      [description]="t('timeline.membershipDescription')"
+      for="timeline-show-membership-switch"
+      data-testid="timeline-show-membership"
+    >
+      <trn-switch
+        inputId="timeline-show-membership-switch"
+        aria-describedby="timeline-show-membership-switch-description"
+        [checked]="systemLines.showMembership()"
+        (checkedChange)="systemLines.setShowMembership($event)"
+      />
+    </trn-settings-row>
+    <trn-settings-row
+      [label]="t('timeline.profile')"
+      for="timeline-show-profile-switch"
+      data-testid="timeline-show-profile"
+    >
+      <trn-switch
+        inputId="timeline-show-profile-switch"
+        [checked]="systemLines.showProfile()"
+        (checkedChange)="systemLines.setShowProfile($event)"
+      />
+    </trn-settings-row>
+    <trn-settings-row
+      [label]="t('timeline.roomChanges')"
+      [description]="t('timeline.roomChangesDescription')"
+      for="timeline-show-room-changes-switch"
+      data-testid="timeline-show-room-changes"
+    >
+      <trn-switch
+        inputId="timeline-show-room-changes-switch"
+        aria-describedby="timeline-show-room-changes-switch-description"
+        [checked]="systemLines.showRoomChanges()"
+        (checkedChange)="systemLines.setShowRoomChanges($event)"
+      />
+    </trn-settings-row>
+    <trn-preference-catalog-section section="timeline" />
+  </trn-settings-group>
+
+  <trn-message-gestures-block />
+
+  <trn-system-title-bar-block />
+</ng-container>

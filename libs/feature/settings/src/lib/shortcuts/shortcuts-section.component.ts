@@ -7,6 +7,7 @@ import {
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnButton } from '@trinity/components/controls';
 import { AppLockService } from '@trinity/data-access/app-lock';
 import {
@@ -24,6 +25,7 @@ import {
   TrnSettingsRowComponent,
   TrnToastService,
 } from '@trinity/components/overlay';
+import { settingsTranslator } from '../shared/settings-translator';
 
 /** A shortcut row plus the presentational bits the template needs. */
 interface ShortcutRow extends ShortcutView {
@@ -48,7 +50,13 @@ interface ShortcutGroup {
   selector: 'trn-shortcuts-section',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './shortcuts-section.component.html',
-  imports: [TrnSettingsRowComponent, TrnSettingsGroupComponent, TrnButton],
+  providers: [provideTranslocoScope('settings')],
+  imports: [
+    TranslocoDirective,
+    TrnSettingsRowComponent,
+    TrnSettingsGroupComponent,
+    TrnButton,
+  ],
   host: {
     class: 'block',
     // Active only while capturing (guarded inside the handler), so it never intercepts
@@ -62,6 +70,7 @@ export class ShortcutsSectionComponent {
   private readonly toast = inject(TrnToastService);
   private readonly appLock = inject(AppLockService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly translate = settingsTranslator();
   /** Ends this section's hold on every shortcut; set only while a row captures. */
   private releaseCapture: (() => void) | null = null;
 
@@ -71,21 +80,24 @@ export class ShortcutsSectionComponent {
   /** Lock Trinity is named after the running app ("Lock Trinity Next" in the prerelease). */
   readonly rows = computed<ShortcutRow[]>(() => {
     const lockOn = this.appLock.enabled();
+    const text = this.translate();
     return this.shortcuts.list().map((view) => {
       const lockNow = view.id === 'lock.now';
       return {
         ...view,
         description: lockNow
-          ? `Lock ${this.appLock.appName}`
+          ? text('settings.shortcuts.lock', {
+              appName: this.appLock.appName,
+            })
           : view.description,
         caps: view.chord ? formatChord(view.chord) : [],
         hint:
           lockNow && !lockOn
-            ? 'Available when App lock is on'
+            ? text('settings.shortcuts.hint.lockOff')
             : view.desktopOnly
-              ? 'Desktop app only'
+              ? text('settings.shortcuts.hint.desktopOnly')
               : view.desktopAlias
-                ? 'Also Ctrl+Tab in the desktop app'
+                ? text('settings.shortcuts.hint.desktopAlias')
                 : undefined,
       };
     });
@@ -147,9 +159,11 @@ export class ShortcutsSectionComponent {
   resetAll(): void {
     this.alert
       .confirm$({
-        header: 'Reset shortcuts',
-        message: 'Restore every keyboard shortcut to its default binding?',
-        confirmText: 'Reset all',
+        header: this.translate()('settings.shortcuts.confirmReset.header'),
+        message: this.translate()('settings.shortcuts.confirmReset.message'),
+        confirmText: this.translate()(
+          'settings.shortcuts.confirmReset.confirm',
+        ),
       })
       .pipe(filter(Boolean), takeUntilDestroyed(this.destroyRef))
       .subscribe(() => this.shortcuts.resetAll());
@@ -175,7 +189,7 @@ export class ShortcutsSectionComponent {
     }
     e.preventDefault();
     if (!hasModifier(chord)) {
-      this.toast.show('Use a modifier — Ctrl, Cmd or Alt.', {
+      this.toast.show(this.translate()('settings.shortcuts.needsModifier'), {
         variant: 'danger',
       });
       return;
@@ -186,9 +200,10 @@ export class ShortcutsSectionComponent {
       const holder = this.rows().find(
         (row) => row.id === result.conflict,
       )?.description;
-      this.toast.show(`That chord is taken by “${holder}”, which is fixed.`, {
-        variant: 'danger',
-      });
+      this.toast.show(
+        this.translate()('settings.shortcuts.taken', { holder }),
+        { variant: 'danger' },
+      );
       return;
     }
     this.setCapturing(null);
@@ -210,16 +225,20 @@ export class ShortcutsSectionComponent {
     chord: ReturnType<typeof chordFromEvent>,
     displaced: string | null,
   ): void {
-    const parts: string[] = [];
+    const text = this.translate();
+    const reserved = !!chord && isBrowserReserved(chord);
     if (displaced) {
       const name = this.rows().find((row) => row.id === displaced)?.description;
-      parts.push(`Removed from “${name}” (now unset).`);
-    }
-    if (chord && isBrowserReserved(chord)) {
-      parts.push('This chord only works in the desktop app.');
-    }
-    if (parts.length) {
-      this.toast.show(parts.join(' '));
+      this.toast.show(
+        text(
+          reserved
+            ? 'settings.shortcuts.removedDesktopOnlyChord'
+            : 'settings.shortcuts.removed',
+          { name },
+        ),
+      );
+    } else if (reserved) {
+      this.toast.show(text('settings.shortcuts.desktopOnlyChord'));
     }
   }
 }

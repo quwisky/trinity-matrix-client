@@ -1,13 +1,14 @@
 @if (supported && loaded()) {
   <trn-settings-group
-    title="Window"
-    description="Choose how the desktop app draws its window frame."
+    *transloco="let t; prefix: 'settings.appearance.window'"
+    [title]="t('title')"
+    [description]="t('description')"
     data-testid="appearance-window"
   >
     <trn-settings-row
-      label="Use system title bar"
+      [label]="t('systemTitleBar')"
       for="system-title-bar-switch"
-      description="Show your operating system's window frame and menu bar instead of Trinity's title row."
+      [description]="t('systemTitleBarDescription')"
     >
       <trn-switch
         data-testid="system-title-bar-toggle"
@@ -30,7 +31,7 @@
         class="flex flex-wrap items-center justify-between gap-2 pt-3 text-13"
         data-testid="system-title-bar-restart-prompt"
       >
-        <span>Restart to apply</span>
+        <span>{{ t('restartPrompt') }}</span>
         <button
           trnBtn
           type="button"
@@ -39,7 +40,7 @@
           data-testid="system-title-bar-restart"
           (click)="restart()"
         >
-          Restart
+          {{ t('restart') }}
         </button>
       </div>
     }

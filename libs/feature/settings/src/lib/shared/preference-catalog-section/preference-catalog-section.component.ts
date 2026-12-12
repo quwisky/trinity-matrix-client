@@ -27,7 +27,7 @@ import { finalize, take } from 'rxjs';
 import { TrnSettingsRowComponent } from '@trinity/components/overlay';
 import { settingsTranslator } from '../settings-translator';
 
-const SAVE_FAILED_MESSAGE = 'This preference could not be saved. Try again.';
+const SAVE_FAILED_KEY = 'settings.preference.failure.save';
 
 @Component({
   selector: 'trn-preference-catalog-section',
@@ -52,6 +52,7 @@ export class PreferenceCatalogSectionComponent {
   private readonly pendingById = signal<ReadonlyMap<string, PreferenceValue>>(
     new Map(),
   );
+  /** The key of each entry's failure message. */
   private readonly failureById = signal<ReadonlyMap<string, string>>(new Map());
 
   readonly section = input.required<string>();
@@ -141,17 +142,19 @@ export class PreferenceCatalogSectionComponent {
           const message = this.failureMessage(outcome);
           if (message !== null) fail(message);
         },
-        error: () => fail(SAVE_FAILED_MESSAGE),
+        error: () => fail(SAVE_FAILED_KEY),
       });
   }
 
   private failureMessage(outcome: PreferenceCommandOutcome): string | null {
     if (outcome.kind === 'completed') return null;
-    if (outcome.recovery === 'fix-value') return 'This value is not accepted.';
-    if (outcome.recovery === 'select-matching-scope') {
-      return 'This preference is unavailable in the selected scope.';
+    if (outcome.recovery === 'fix-value') {
+      return 'settings.preference.failure.value';
     }
-    return SAVE_FAILED_MESSAGE;
+    if (outcome.recovery === 'select-matching-scope') {
+      return 'settings.preference.failure.scope';
+    }
+    return SAVE_FAILED_KEY;
   }
 
   private setPending(id: string, value: PreferenceValue | null): void {

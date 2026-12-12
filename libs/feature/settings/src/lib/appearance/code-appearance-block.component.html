@@ -1,6 +1,7 @@
 <trn-settings-group
-  title="Code blocks"
-  description="Set code text independently while keeping it proportional to the app's text size."
+  *transloco="let t; prefix: 'settings.appearance.codeBlocks'"
+  [title]="t('title')"
+  [description]="t('description')"
 >
   <trn-appearance-preference-field [field]="codeSizeField" />
   <trn-appearance-preference-field [field]="codeLinePresentationField" />
