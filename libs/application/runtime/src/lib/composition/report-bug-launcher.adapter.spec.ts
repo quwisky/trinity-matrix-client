@@ -9,6 +9,7 @@ import { Subject, of, throwError, type Observable } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { REPORT_BUG_DIALOG_COMPONENT } from '../application-dialog-loaders';
 import { ReportBugLauncherAdapter } from './report-bug-launcher.adapter';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 
 @Component({
   selector: 'trn-fake-report-bug',
@@ -27,6 +28,7 @@ function setup(
   const loader = vi.fn(load);
   TestBed.configureTestingModule({
     providers: [
+      provideI18nTesting(),
       { provide: REPORT_BUG_DIALOG_COMPONENT, useValue: loader },
       MockProvider(TrnSurfaceService, { open } as never),
       MockProvider(TrnToastService, { show }),

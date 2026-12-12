@@ -22,6 +22,7 @@ import { of, Subject, type Observable } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { CallRingComponent } from './call-ring.component';
 import { RingToneService } from './ring-tone.service';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 
 const RING: IncomingRing = {
   kind: 'rtc',
@@ -60,6 +61,7 @@ async function build(
   start.mockImplementation(() => order.push('start'));
   const result = await render(CallRingComponent, {
     providers: [
+      provideI18nTesting(),
       provideTrnIcons(),
       MockProvider(CallRingService, { incomingRing, decline, dismiss }),
       MockProvider(CallService, {

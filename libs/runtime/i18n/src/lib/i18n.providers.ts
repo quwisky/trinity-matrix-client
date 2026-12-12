@@ -5,6 +5,7 @@ import {
   inject,
   isDevMode,
   makeEnvironmentProviders,
+  provideEnvironmentInitializer,
 } from '@angular/core';
 import {
   provideTransloco,
@@ -43,8 +44,24 @@ class AssetTranslationLoader implements TranslocoLoader {
 
 export function provideTrinityI18n(options: {
   readonly languages: readonly SupportedLanguage[];
+  /**
+   * `common/en.json`, bundled with the app: `TranslocoService.translate` then reads a `common`
+   * key in English before, or without, the translation file, so the startup, recovery and
+   * lock screens never show a key. The loaded file replaces it.
+   */
+  readonly commonEnglish?: Translation;
 }): EnvironmentProviders {
+  const { commonEnglish } = options;
   return makeEnvironmentProviders([
+    commonEnglish
+      ? provideEnvironmentInitializer(() =>
+          inject(TranslocoService).setTranslation(
+            commonEnglish,
+            SOURCE_LANGUAGE,
+            { emitChange: false },
+          ),
+        )
+      : [],
     { provide: SUPPORTED_LANGUAGES, useValue: options.languages },
     provideTransloco({
       config: {

@@ -1,4 +1,5 @@
 import { Injectable, inject, signal } from '@angular/core';
+import { TranslocoService } from '@jsverse/transloco';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { Observable, ReplaySubject, defer, finalize, map, tap } from 'rxjs';
@@ -33,6 +34,7 @@ const DELETED_TOAST_MS = 8000;
  */
 @Injectable({ providedIn: 'root' })
 export class AccountDeletionLauncherAdapter implements AccountDeletionLauncher {
+  private readonly transloco = inject(TranslocoService);
   private readonly workflow = inject(AccountDeletionWorkflow);
   private readonly auth = inject(AuthService);
   private readonly matrix = inject(MatrixClientService);
@@ -178,8 +180,11 @@ export class AccountDeletionLauncherAdapter implements AccountDeletionLauncher {
     }
     this.toast.show(
       complete
-        ? `${accountId} was deleted. You’re now using ${next}.`
-        : `${accountId} was deleted. Some of its data couldn’t be removed from this device.`,
+        ? this.transloco.translate('accountDeletion.nowUsing', {
+            accountId,
+            next,
+          })
+        : this.transloco.translate('accountDeletion.incomplete', { accountId }),
       { duration: DELETED_TOAST_MS, variant: complete ? 'success' : 'danger' },
     );
   }

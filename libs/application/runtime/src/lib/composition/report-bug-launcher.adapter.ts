@@ -1,4 +1,5 @@
 import { DestroyRef, Injectable, inject } from '@angular/core';
+import { TranslocoService } from '@jsverse/transloco';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   TrnSurfaceService,
@@ -17,6 +18,7 @@ import { REPORT_BUG_DIALOG_COMPONENT } from '../application-dialog-loaders';
  */
 @Injectable({ providedIn: 'root' })
 export class ReportBugLauncherAdapter implements BugReportLauncher {
+  private readonly transloco = inject(TranslocoService);
   private readonly load = inject(REPORT_BUG_DIALOG_COMPONENT);
   private readonly surfaces = inject(TrnSurfaceService);
   private readonly toast = inject(TrnToastService);
@@ -38,7 +40,7 @@ export class ReportBugLauncherAdapter implements BugReportLauncher {
       .subscribe({
         next: (component) => {
           const ref = this.surfaces.open(component, {
-            ariaLabel: 'Report a bug',
+            ariaLabel: this.transloco.translate('shell.reportBug'),
             autoFocus: '[data-autofocus]',
           });
           this.current = ref;
@@ -49,10 +51,13 @@ export class ReportBugLauncherAdapter implements BugReportLauncher {
           });
         },
         error: () =>
-          this.toast.show('Couldn’t open Report a bug. Try again.', {
-            duration: 5000,
-            variant: 'danger',
-          }),
+          this.toast.show(
+            this.transloco.translate('shell.reportBugOpenFailed'),
+            {
+              duration: 5000,
+              variant: 'danger',
+            },
+          ),
       });
   }
 }

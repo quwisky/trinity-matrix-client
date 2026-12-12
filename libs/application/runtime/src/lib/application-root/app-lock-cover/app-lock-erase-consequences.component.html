@@ -12,14 +12,11 @@
   >
     <li class="flex gap-2.5">
       <trn-icon class="mt-px shrink-0" name="user" size="md" variant="danger" />
-      <span>Every account on this device is signed out.</span>
+      <span>{{ t('appLock.erase.accounts') }}</span>
     </li>
     <li class="flex gap-2.5">
       <trn-icon class="mt-px shrink-0" name="lock" size="md" variant="danger" />
-      <span
-        >Encrypted messages are lost unless you have your recovery key or
-        another signed-in device.</span
-      >
+      <span>{{ t('appLock.erase.messages') }}</span>
     </li>
     @if (turnsOffHello()) {
       <li class="flex gap-2.5">
@@ -29,10 +26,7 @@
           size="md"
           variant="danger"
         />
-        <span
-          >Windows Hello unlock is turned off too. You can turn it on again in
-          Settings › Security › App lock.</span
-        >
+        <span>{{ t('appLock.erase.hello') }}</span>
       </li>
     }
   </ul>

@@ -12,6 +12,7 @@ import { MockProvider } from 'ng-mocks';
 import { NEVER, Observable, of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { CallHostComponent } from './call-host.component';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 
 const CALL: ActiveCall = {
   id: 1,
@@ -57,6 +58,7 @@ async function build(
   );
   const result = await render(CallHostComponent, {
     providers: [
+      provideI18nTesting(),
       provideTrnIcons(),
       MockProvider(CallService, {
         activeCall,

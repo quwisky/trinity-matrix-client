@@ -88,6 +88,7 @@ import { UnprotectedStorageNotice } from './unprotected-storage.presenter';
 import { DeviceConfirmationCoordinator } from './device-confirmation.coordinator';
 import { CapabilityHealthService } from '../capability-health.service';
 import { healthFact } from '../testing/capability-health.fixture';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 
 function setup({
   push,
@@ -158,6 +159,7 @@ function setup({
 
   TestBed.configureTestingModule({
     providers: [
+      provideI18nTesting(),
       TrinityApplicationSessionAdapter,
       MockProvider(Router, { navigate }),
       MockProvider(Location, { back: locationBack }),

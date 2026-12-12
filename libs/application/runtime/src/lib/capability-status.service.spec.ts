@@ -22,6 +22,8 @@ import { CapabilityHealthService } from './capability-health.service';
 import { CapabilityStatusService } from './capability-status.service';
 import { PointerPressService } from './pointer-press.service';
 import { healthFact } from './testing/capability-health.fixture';
+import { TranslocoService } from '@jsverse/transloco';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 
 describe('CapabilityStatusService', () => {
   let health: CapabilityHealthService;
@@ -46,6 +48,7 @@ describe('CapabilityStatusService', () => {
     activeUserId = signal<string | null>('@a:hs');
     TestBed.configureTestingModule({
       providers: [
+        provideI18nTesting(),
         CapabilityHealthService,
         CapabilityStatusService,
         {
@@ -128,14 +131,27 @@ describe('CapabilityStatusService', () => {
         'updates:check',
       ].sort(),
     );
-    expect(
-      capabilityStatusCopy({
-        capability: 'new',
-        operation: 'future',
-        condition: 'degraded',
-        code: 'future-private-detail',
-      }),
-    ).toMatchObject({
+    const transloco = TestBed.inject(TranslocoService);
+    // A key the English file lacks throws here.
+    for (const { capability, ...keys } of Object.values(
+      CAPABILITY_STATUS_CATALOG,
+    )) {
+      transloco.translate([
+        `status.capability.${capability}`,
+        ...Object.values(keys),
+      ]);
+    }
+    const unknown = capabilityStatusCopy({
+      capability: 'new',
+      operation: 'future',
+      condition: 'degraded',
+      code: 'future-private-detail',
+    });
+    expect({
+      heading: transloco.translate(unknown.heading),
+      recovery: transloco.translate(unknown.recovery),
+      safeDiagnosticReason: unknown.safeDiagnosticReason,
+    }).toEqual({
       heading: 'A feature needs attention',
       recovery: 'Try again',
       safeDiagnosticReason: 'unrecognized-capability-status',
@@ -147,10 +163,7 @@ describe('CapabilityStatusService', () => {
         condition: 'degraded',
         code: 'account-private-detail',
       }),
-    ).toMatchObject({
-      heading: 'A feature needs attention',
-      safeDiagnosticReason: 'unrecognized-capability-status',
-    });
+    ).toEqual(unknown);
   });
 
   it('recognises a restore stopped by an unavailable keychain', () => {

@@ -7,7 +7,7 @@ import {
 } from '@angular/core';
 import { TrnActionAvailability, TrnButton } from '@trinity/components/controls';
 import { TrnSpinnerComponent } from '@trinity/components/generic-content';
-import { SESSION_LOCK_UNAVAILABLE_COPY } from '../../application-runtime.models';
+import { commonTranslator } from '../../common-translation';
 import type { SessionLockNotice } from './session-lock-notice.model';
 
 /** The full-page notices of a tab that does not run Trinity. */
@@ -25,9 +25,9 @@ export class SessionLockNoticeComponent {
     () => this.notice() === 'handover-timed-out',
   );
   protected readonly actionLabel = computed(() =>
-    this.timedOut() ? 'Try again' : 'Use here',
+    this.timedOut() ? 'sessionLock.tryAgain' : 'sessionLock.useHere',
   );
-  protected readonly secureConnection = SESSION_LOCK_UNAVAILABLE_COPY;
+  protected readonly t = commonTranslator();
 
   readonly notice = input.required<SessionLockNotice>();
   /** "Use here", or "Try again" after a handover timed out. */

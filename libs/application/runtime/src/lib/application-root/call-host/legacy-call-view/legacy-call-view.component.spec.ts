@@ -4,6 +4,7 @@ import type { LegacyCall } from '@trinity/data-access/calls';
 import { render, screen } from '@trinity/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { LegacyCallViewComponent } from './legacy-call-view.component';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 
 function fakeCall(video: boolean) {
   const micMuted = signal(false);
@@ -26,7 +27,7 @@ function fakeCall(video: boolean) {
 async function build(video: boolean) {
   const { call, fake, remote } = fakeCall(video);
   const result = await render(LegacyCallViewComponent, {
-    providers: [provideTrnIcons()],
+    providers: [provideI18nTesting(), provideTrnIcons()],
     inputs: { call, name: 'Alice' },
   });
   return { ...result, fake, remote };
@@ -87,7 +88,7 @@ describe('LegacyCallViewComponent', () => {
     const { call, fake } = fakeCall(true);
     const hangUp = vi.fn();
     await render(LegacyCallViewComponent, {
-      providers: [provideTrnIcons()],
+      providers: [provideI18nTesting(), provideTrnIcons()],
       inputs: { call, name: 'Alice' },
       on: { hangUp },
     });

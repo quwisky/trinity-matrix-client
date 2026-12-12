@@ -13,6 +13,7 @@ import {
   type Signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { TranslocoDirective } from '@jsverse/transloco';
 import { WorkspaceNavigationService } from '@trinity/application/workspace';
 import { TrnButton } from '@trinity/components/controls';
 import { TrnIconComponent } from '@trinity/components/foundations';
@@ -88,6 +89,7 @@ const hasArea = (rect: Rect | null): rect is Rect =>
   imports: [
     AsyncPipe,
     LegacyCallViewComponent,
+    TranslocoDirective,
     TrnButton,
     TrnIconComponent,
     TrnSpinnerComponent,

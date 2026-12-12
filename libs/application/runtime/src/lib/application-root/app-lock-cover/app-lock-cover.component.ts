@@ -26,6 +26,7 @@ import { AppLockService } from '@trinity/data-access/app-lock';
 import { HostLockIntegrationService } from '@trinity/runtime/host';
 import { shownError } from '@trinity/util/ui';
 import { EMPTY, type Subscription, take } from 'rxjs';
+import { commonTranslator } from '../../common-translation';
 import { afterPaint } from '../../composition/after-paint';
 import { AppLockDialogGate } from '../../composition/app-lock-dialog.gate';
 import { AppLockLifecycleBinding } from '../../composition/app-lock-lifecycle.binding';
@@ -85,6 +86,7 @@ export class AppLockCoverComponent {
 
   protected readonly state = inject(AppLockCoverState);
   protected readonly shownError = shownError;
+  protected readonly t = commonTranslator();
   protected readonly describedBy = computed(() =>
     coverDescription(this.state.view()),
   );

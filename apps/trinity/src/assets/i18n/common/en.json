@@ -1,10 +1,563 @@
 {
   "shell": {
-    "systemStatus": "System status"
+    "systemStatus": "System status",
+    "reportBug": "Report a bug",
+    "reportBugOpenFailed": "Couldn’t open Report a bug. Try again."
   },
   "language": {
     "label": "Language",
     "systemDefault": "System default",
     "loadFailed": "Couldn't load that language. Check your connection and try again."
+  },
+  "startup": {
+    "removingAccount": "Removing account…",
+    "stalled": {
+      "title": "Still starting…",
+      "body": "This is taking longer than usual. You can keep waiting or try again."
+    },
+    "step": {
+      "host-negotiation": "Checking this device…",
+      "session-lock": "Checking for other tabs…",
+      "preference-hydration": "Restoring your preferences…",
+      "account-restoration": "Restoring your accounts…",
+      "session-capabilities": "Preparing messaging…",
+      "workspace-restoration": "Opening your chats…",
+      "readiness": "Finishing startup…"
+    },
+    "blocked": {
+      "kicker": "Startup needs attention",
+      "title": "Trinity could not finish starting",
+      "stage": "Startup stage: {stage}. Recovery: {recovery}."
+    },
+    "detail": {
+      "keychain": "Your system keychain is locked or unavailable. Unlock it and try again.",
+      "localState": "Trinity could not read its saved data on this device. Try again before removing anything.",
+      "reauthenticate": "The required account session is unavailable. Remove it and return to sign in.",
+      "reset-installation": "Required local application data is unavailable. Erase it and return to sign in.",
+      "reset-preferences": "Required preferences could not be read. Restore local defaults and try again.",
+      "retry-startup": "A required part of Trinity did not become ready. Your data was not rolled back."
+    },
+    "recovery": {
+      "retry-startup": "Retry startup",
+      "reset-preferences": "Reset preferences",
+      "reauthenticate": "Sign in again",
+      "reset-installation": "Reset this installation"
+    },
+    "removeAccount": "Remove account",
+    "confirm": {
+      "removeAccountHeader": "Remove account and sign in again",
+      "eraseHeader": "Erase all Trinity data",
+      "erase": "Erase everything",
+      "resetSettingsHeader": "Reset settings to defaults",
+      "resetSettings": "Reset settings",
+      "typeWord": "Type {word} to confirm",
+      "typeWordSentence": "Type {word} to confirm.",
+      "cancel": "Cancel"
+    },
+    "cleanup": {
+      "running": "Cleanup is still running. Leaving this screen does not cancel it; use recovery again to observe the same attempt.",
+      "restart": "Cleanup finished with some residue. Restart Trinity before trying recovery again.",
+      "residue": "Cleanup finished with residue. Use recovery again to retry only the remaining safe work."
+    }
+  },
+  "sessionLock": {
+    "unavailable": {
+      "heading": "Trinity needs a secure connection",
+      "body": "Open Trinity over HTTPS to use it in this browser."
+    },
+    "title": "Trinity is open in another tab",
+    "body": "Trinity runs in one tab at a time so your encrypted messages stay readable. You can move it to this tab.",
+    "moving": "Moving Trinity to this tab…",
+    "timedOut": "The other tab didn’t respond. It may be asleep or busy.",
+    "timedOutHint": "Choose Try again to ask again.",
+    "tryAgain": "Try again",
+    "useHere": "Use here"
+  },
+  "appLock": {
+    "locked": "{appName} is locked",
+    "enterPin": "Enter your PIN to continue.",
+    "pickUp": "Unlock to pick up where you left off.",
+    "usePinInstead": "Use PIN instead",
+    "pinLabel": "{appName} PIN",
+    "pin": "PIN",
+    "unlock": "Unlock",
+    "unreadable": "{appName} can’t read your PIN right now. Try again, or unlock another way.",
+    "retry": "Retry",
+    "backToPin": "Back to PIN",
+    "eraseAll": "Erase all data on this device",
+    "forgotPin": "Forgot PIN?",
+    "cancel": "Cancel",
+    "otherOptions": "Other options…",
+    "unlockWith": {
+      "face": "Unlock with Face ID",
+      "touch-id": "Unlock with Touch ID",
+      "fingerprint": "Unlock with fingerprint",
+      "windows-hello": "Unlock with Windows Hello",
+      "passcode-only": "Unlock with your device passcode"
+    },
+    "use": {
+      "face": "Use Face ID",
+      "touch-id": "Use Touch ID",
+      "fingerprint": "Use fingerprint",
+      "windows-hello": "Use Windows Hello",
+      "passcode-only": "Use device passcode"
+    },
+    "forgot": {
+      "face": "Unlock with Face ID, then change your PIN in Settings › Security.",
+      "touch-id": "Unlock with Touch ID, then change your PIN in Settings › Security.",
+      "fingerprint": "Unlock with fingerprint, then change your PIN in Settings › Security.",
+      "windows-hello": "Unlock with Windows Hello, then change your PIN in Settings › Security.",
+      "passcode-only": "Unlock with your device passcode, then change your PIN in Settings › Security.",
+      "unknown": "Unlock, then change your PIN in Settings › Security."
+    },
+    "tooManyTries": {
+      "face": "Too many tries with Face ID.",
+      "touch-id": "Too many tries with Touch ID.",
+      "fingerprint": "Too many tries with Fingerprint unlock.",
+      "windows-hello": "Too many tries with Windows Hello.",
+      "passcode-only": "Too many tries with Your device passcode.",
+      "unknown": "Too many tries with your device’s unlock."
+    },
+    "unavailable": {
+      "face": "Face ID isn’t available.",
+      "touch-id": "Touch ID isn’t available.",
+      "fingerprint": "Fingerprint unlock isn’t available.",
+      "windows-hello": "Windows Hello isn’t available.",
+      "passcode-only": "Your device passcode isn’t available.",
+      "unknown": "Your device’s unlock isn’t available."
+    },
+    "enterAppPin": "Enter your {appName} PIN.",
+    "digits": "Enter 4 to 16 digits.",
+    "tryAgainIn": "Try again in {wait}.",
+    "wrongPin": "That PIN isn’t right.",
+    "failed": "That didn’t work.",
+    "unreadableNow": "{appName} can’t read your PIN right now. Try again.",
+    "stillUnreadable": "{appName} still can’t read your PIN. Try again later.",
+    "canTryPin": "You can try your PIN again.",
+    "canTry": "You can try again.",
+    "heading": {
+      "pin-unreadable": "Can’t read your PIN",
+      "forgot": "Forgot your PIN?",
+      "erase": "Erase all data?",
+      "no-pin": "No PIN on this device",
+      "no-pin-store": "Can’t check a PIN here"
+    },
+    "recovery": {
+      "no-pin": "{appName} has no PIN on this device.",
+      "no-pin-erase": "{appName} has no PIN on this device, so it can’t unlock. The only way back in is to erase all data on this device.",
+      "no-pin-store": "{appName} can’t check a PIN on this device.",
+      "no-pin-store-erase": "{appName} can’t check a PIN on this device, so it can’t unlock. The only way back in is to erase all data on this device."
+    },
+    "erase": {
+      "lead": "If you’ve forgotten your PIN, the only way back into {appName} is to erase all data on this device.",
+      "accounts": "Every account on this device is signed out.",
+      "messages": "Encrypted messages are lost unless you have your recovery key or another signed-in device.",
+      "hello": "Windows Hello unlock is turned off too. You can turn it on again in Settings › Security › App lock."
+    },
+    "reset": {
+      "inProgress": "Another account change is still in progress. Try again.",
+      "running": "Erasing is still running. Try again to check on it.",
+      "restart": "{appName} couldn’t erase everything. Restart {appName}, then try again.",
+      "incomplete": "{appName} couldn’t erase everything on this device. Try again."
+    }
+  },
+  "status": {
+    "close": "Close System status",
+    "dismiss": "Dismiss",
+    "openFailed": "Could not open System status. Please try again.",
+    "section": {
+      "overview": "Overview",
+      "support": "Support details"
+    },
+    "group": {
+      "status": "Status",
+      "attention": "Needs attention",
+      "support": "Support"
+    },
+    "support": {
+      "explanation": "Contains only a scoped reference, capability, operation, startup stage, attempt, version, platform, condition, and safe reason code. It contains no account or room identifiers, names, secrets, values, or raw errors.",
+      "safeDetails": "Safe support details",
+      "copy": "Copy support details",
+      "copied": "Copied locally. Nothing was uploaded.",
+      "reportPrompt": "To tell the developers about a problem, report a bug."
+    },
+    "intro": "Current capability health and recovery.",
+    "startupHeading": "Startup",
+    "currentStage": "Current stage: {stage}",
+    "allWorking": {
+      "title": "All systems are working",
+      "body": "There are no active capability problems."
+    },
+    "actionable": "{count, plural, one {# actionable scope} other {# actionable scopes}}",
+    "recovering": "Recovering…",
+    "dismissSummary": "Dismiss summary",
+    "outcome": {
+      "pending": "Recovery is in progress. Reopening this view follows the same attempt.",
+      "success": "Recovery completed.",
+      "unavailable": "Recovery is no longer available for this scope.",
+      "transition-in-progress": "Another account transition is in progress. Try again after it settles.",
+      "timeout": "Recovery is still unresolved after its observation window. It was not cancelled.",
+      "failure": "Recovery settled without restoring this capability.",
+      "partial": "Recovery completed partially. Remaining work is shown here.",
+      "uncertain": "Recovery ownership is uncertain. Restart Trinity before trying again."
+    },
+    "banner": {
+      "single": "{heading}.",
+      "limitedOne": "Limited: {first}.",
+      "limitedTwo": "Limited: {first} and {second}.",
+      "limitedMore": "Limited: {first}, {second} and {rest} more."
+    },
+    "recovered": "{capability} recovered.",
+    "startup": {
+      "host-contract": {
+        "heading": "Device integration could not be prepared",
+        "consequence": "Trinity cannot safely use this host yet."
+      },
+      "preference-hydration": {
+        "heading": "Safe settings could not be prepared",
+        "consequence": "Trinity cannot establish a safe settings baseline."
+      },
+      "account-registry": {
+        "heading": "Accounts could not be restored",
+        "consequence": "The required Account session is unavailable."
+      },
+      "room-library": {
+        "heading": "Rooms could not be prepared",
+        "consequence": "The required Room library is unavailable."
+      },
+      "room-order": {
+        "heading": "Saved Room ordering could not be prepared",
+        "consequence": "Rooms may not use their saved order."
+      },
+      "browser-storage-persistence": {
+        "heading": "Protected local storage could not be prepared",
+        "consequence": "Local Trinity data may be cleared under storage pressure."
+      },
+      "workspace": {
+        "heading": "The workspace could not be restored",
+        "consequence": "Trinity cannot open a safe application destination."
+      },
+      "readiness": {
+        "heading": "Application readiness could not be confirmed",
+        "consequence": "Trinity cannot safely expose the workspace yet."
+      }
+    },
+    "consequence": {
+      "retry-startup": "A required startup dependency is unavailable. Routed content stays closed until it is ready.",
+      "reset-preferences": "Required preference defaults are unavailable. Resetting affects settings on this device.",
+      "reauthenticate": "The required Account session is unavailable. Reauthentication removes its local session first.",
+      "reset-installation": "Required local Account data is unavailable. Resetting erases Trinity data on this installation."
+    },
+    "capability": {
+      "deviceIntegration": "Device integration",
+      "localStorage": "Local storage",
+      "settings": "Settings",
+      "appearance": "Appearance",
+      "accounts": "Accounts",
+      "rooms": "Rooms",
+      "encryption": "Encryption",
+      "people": "People",
+      "notifications": "Notifications",
+      "roomAdministration": "Room administration",
+      "appIcon": "App icon",
+      "updates": "Updates",
+      "trinity": "Trinity"
+    },
+    "catalog": {
+      "accounts": {
+        "restore": {
+          "heading": "A background Account needs attention",
+          "condition": "Trinity could not restore this Account.",
+          "consequence": "Its Rooms and messages are temporarily unavailable.",
+          "fallback": "Other Accounts and open Conversations remain usable.",
+          "recovery": "Retry Account"
+        }
+      },
+      "identity": {
+        "presence": {
+          "heading": "Presence is unavailable",
+          "condition": "Trinity cannot currently read presence updates.",
+          "consequence": "Online status may be out of date.",
+          "fallback": "You can keep messaging normally.",
+          "recovery": "Retry presence"
+        }
+      },
+      "preferences": {
+        "apply-appearance": {
+          "heading": "Appearance updates are paused",
+          "condition": "A live appearance update could not be applied.",
+          "consequence": "New appearance choices may not take effect yet.",
+          "fallback": "The last applied appearance remains active.",
+          "recovery": "Retry appearance"
+        },
+        "hydrate": {
+          "fallback": "Safe defaults are active and can be changed later.",
+          "recovery": "Retry settings"
+        },
+        "hydrate-appearance": {
+          "heading": "Saved appearance are unavailable",
+          "condition": "Trinity could not restore appearance.",
+          "consequence": "Some appearance may differ from your saved choices."
+        },
+        "hydrate-shell-layout": {
+          "heading": "Saved panel layout are unavailable",
+          "condition": "Trinity could not restore panel layout.",
+          "consequence": "Some panel layout may differ from your saved choices."
+        },
+        "hydrate-feature-flags": {
+          "heading": "Saved experimental features are unavailable",
+          "condition": "Trinity could not restore experimental features.",
+          "consequence": "Some experimental features may differ from your saved choices."
+        },
+        "hydrate-composer": {
+          "heading": "Saved composer settings are unavailable",
+          "condition": "Trinity could not restore composer settings.",
+          "consequence": "Some composer settings may differ from your saved choices."
+        },
+        "hydrate-date-time": {
+          "heading": "Saved date and time settings are unavailable",
+          "condition": "Trinity could not restore date and time settings.",
+          "consequence": "Some date and time settings may differ from your saved choices."
+        },
+        "hydrate-gifs": {
+          "heading": "Saved GIF settings are unavailable",
+          "condition": "Trinity could not restore GIF settings.",
+          "consequence": "Some GIF settings may differ from your saved choices."
+        },
+        "hydrate-gestures": {
+          "heading": "Saved message gestures are unavailable",
+          "condition": "Trinity could not restore message gestures.",
+          "consequence": "Some message gestures may differ from your saved choices."
+        },
+        "hydrate-privacy": {
+          "heading": "Saved privacy settings are unavailable",
+          "condition": "Trinity could not restore privacy settings.",
+          "consequence": "Some privacy settings may differ from your saved choices."
+        },
+        "hydrate-account-scope": {
+          "heading": "Saved Account scope are unavailable",
+          "condition": "Trinity could not restore Account scope.",
+          "consequence": "Some Account scope may differ from your saved choices."
+        },
+        "hydrate-rail-unread": {
+          "heading": "Saved space rail settings are unavailable",
+          "condition": "Trinity could not restore space rail settings.",
+          "consequence": "Some space rail settings may differ from your saved choices."
+        },
+        "hydrate-mention-inbox": {
+          "heading": "Saved inbox settings are unavailable",
+          "condition": "Trinity could not restore inbox settings.",
+          "consequence": "Some inbox settings may differ from your saved choices."
+        },
+        "hydrate-language": {
+          "heading": "Saved language settings are unavailable",
+          "condition": "Trinity could not restore language settings.",
+          "consequence": "Some language settings may differ from your saved choices."
+        },
+        "hydrate-shortcuts": {
+          "heading": "Saved keyboard shortcuts are unavailable",
+          "condition": "Trinity could not restore keyboard shortcuts.",
+          "consequence": "Some keyboard shortcuts may differ from your saved choices."
+        },
+        "hydrate-system-lines": {
+          "heading": "Saved system-message settings are unavailable",
+          "condition": "Trinity could not restore system-message settings.",
+          "consequence": "Some system-message settings may differ from your saved choices."
+        }
+      },
+      "room-library": {
+        "hydrate-order": {
+          "heading": "Saved Room ordering is unavailable",
+          "condition": "Trinity could not read this Account’s saved Room order.",
+          "consequence": "Rooms may appear in a different order.",
+          "fallback": "The default order remains available.",
+          "recovery": "Retry Room ordering"
+        }
+      },
+      "trust": {
+        "projection": {
+          "heading": "Encryption trust status is unavailable",
+          "condition": "Trinity cannot confirm the latest verification state.",
+          "consequence": "Verification and recovery status may be out of date.",
+          "fallback": "Encrypted Conversations remain usable.",
+          "recovery": "Retry trust status"
+        }
+      },
+      "notifications": {
+        "room-rules": {
+          "heading": "Room notification settings are unavailable",
+          "condition": "Trinity cannot read the latest Room notification rules.",
+          "consequence": "The settings shown for a Room may be stale.",
+          "fallback": "Notification delivery continues independently.",
+          "recovery": "Retry Room settings"
+        },
+        "presentation": {
+          "heading": "Device notifications are unavailable",
+          "condition": "This device cannot currently present new notifications.",
+          "consequence": "New-message alerts may not appear outside Trinity.",
+          "fallback": "Messaging and Room notification settings remain usable.",
+          "recovery": "Retry notifications"
+        }
+      },
+      "push": {
+        "registration": {
+          "heading": "Mobile push is unavailable",
+          "condition": "This device could not register for push messages.",
+          "consequence": "Notifications may not arrive while Trinity is closed.",
+          "fallback": "In-app messaging remains usable.",
+          "recovery": "Retry mobile push"
+        }
+      },
+      "room-administration": {
+        "shared": {
+          "consequence": "Administrative actions that depend on it are paused.",
+          "fallback": "Messaging and unrelated Room settings remain usable.",
+          "recovery": "Retry Room administration"
+        },
+        "permissions": {
+          "heading": "The current Room permissions is unavailable",
+          "condition": "Trinity cannot read the latest permissions."
+        },
+        "members": {
+          "heading": "The current Room member list is unavailable",
+          "condition": "Trinity cannot read the latest member list."
+        },
+        "bans": {
+          "heading": "The current Room ban list is unavailable",
+          "condition": "Trinity cannot read the latest ban list."
+        }
+      },
+      "badge": {
+        "support": {
+          "heading": "App badge updates are unavailable",
+          "condition": "Trinity could not update the app-icon badge.",
+          "consequence": "The icon may show an old unread count.",
+          "fallback": "Unread counts remain visible inside Trinity.",
+          "recovery": "Retry badge"
+        }
+      },
+      "updates": {
+        "check": {
+          "heading": "Automatic update checks are unavailable",
+          "condition": "Trinity could not check for a newer version.",
+          "consequence": "An available update may not be announced.",
+          "fallback": "Keep using Trinity and check again later.",
+          "recovery": "Retry update check"
+        }
+      },
+      "host": {
+        "contract": {
+          "heading": "Some device integrations are unavailable",
+          "condition": "This Trinity host uses a different integration protocol.",
+          "consequence": "One or more device actions may not work.",
+          "fallback": "Core messaging remains available.",
+          "recovery": "Check again"
+        }
+      },
+      "storage": {
+        "persistence": {
+          "heading": "Protected browser storage is unavailable",
+          "condition": "The browser did not grant persistent storage.",
+          "consequence": "The browser may clear local Trinity data under storage pressure.",
+          "fallback": "Trinity continues with best-effort local storage.",
+          "recovery": "Request storage again"
+        },
+        "space": {
+          "heading": "This device is running low on space",
+          "condition": "Little space is left for local Trinity data.",
+          "consequence": "New encryption keys may fail to save, leaving messages unreadable.",
+          "fallback": "Free up space on this device to keep Trinity working.",
+          "recovery": "Check again"
+        }
+      },
+      "unknown": {
+        "heading": "A feature needs attention",
+        "condition": "Trinity received a status it does not recognise.",
+        "consequence": "Part of the app may be temporarily limited.",
+        "fallback": "Other features remain available where it is safe to continue.",
+        "recovery": "Try again"
+      }
+    }
+  },
+  "titleBar": {
+    "menu": "Application menu",
+    "search": "Search (Ctrl/Cmd+K)"
+  },
+  "call": {
+    "label": "Call",
+    "failed": "The call could not start",
+    "close": "Close",
+    "inRoom": "Call in {room}",
+    "return": "Return",
+    "hangUp": "Hang up",
+    "joining": "Joining the call",
+    "mute": "Mute microphone",
+    "unmute": "Unmute microphone",
+    "cameraOn": "Turn camera on",
+    "cameraOff": "Turn camera off",
+    "ended": {
+      "missed": "No answer",
+      "declined": "Call declined",
+      "answered-elsewhere": "Answered on another device",
+      "ended": "Call ended"
+    },
+    "connected": "Connected to {name}",
+    "connecting": "Connecting to {name}",
+    "ring": {
+      "label": "Incoming call",
+      "video": "Incoming video call",
+      "voice": "Incoming voice call",
+      "calling": "{name} is calling",
+      "forAccount": "for {account}",
+      "decline": "Decline",
+      "join": "Join",
+      "leaveHeader": "Leave the call in {room}?",
+      "leave": "Leave",
+      "cancel": "Cancel"
+    }
+  },
+  "accountRemoval": {
+    "header": "Remove account",
+    "account": "Account {accountId}",
+    "confirm": "Remove account",
+    "removeAnyway": "Remove anyway",
+    "exportKeys": "Export keys",
+    "incompleteRestart": "Account removal finished with some cleanup incomplete. Restart Trinity before trying again.",
+    "incompleteRetry": "Account removal finished with some cleanup incomplete. Retry it to run only safe remaining work.",
+    "stillRunning": "Account removal is still running. Closing this message does not cancel it."
+  },
+  "accountDeletion": {
+    "nowUsing": "{accountId} was deleted. You’re now using {next}.",
+    "incomplete": "{accountId} was deleted. Some of its data couldn’t be removed from this device."
+  },
+  "newDeviceSignIn": {
+    "replaces": "Signing in again starts a new session for {userId} and deletes its old session’s keys from this device.",
+    "mentionHeader": "Delete this device's mention history?",
+    "confirm": "Sign in anyway",
+    "exportKeys": "Export keys"
+  },
+  "unprotectedStorage": {
+    "consentHeader": "Store this account without a keyring?",
+    "consentMessage": "This device has no keyring Trinity can use, so this account’s sign-in and encryption keys would be stored unprotected on disk. Anyone who can read your files could use them to read your messages.\n\nTrinity won’t ask again on this device.",
+    "consentConfirm": "Store unprotected",
+    "noticeHeader": "Your sign-in isn’t protected on this device",
+    "noticeMessage": "This device has no keyring Trinity can use, so your sign-in and encryption keys are stored unprotected on disk. Anyone who can read your files could use them to read your messages.",
+    "noticeConfirm": "Security settings",
+    "noticeClose": "Close"
+  },
+  "surface": {
+    "settings": "Settings",
+    "settingsOpenFailed": "Could not open Settings. Please try again.",
+    "encryptionOpenFailed": "Could not open Encryption. Please try again.",
+    "whatsNew": "What's new in Trinity",
+    "roomActionUnavailable": "This room action is unavailable."
+  },
+  "notice": {
+    "badgeFailed": "The app badge could not be updated.",
+    "newVersion": "A new version of Trinity is available.",
+    "reload": "Reload",
+    "notificationShowFailed": "A notification could not be shown.",
+    "notificationOpenFailed": "That notification destination could not be opened.",
+    "hostNavigationFailed": "A host navigation action could not be completed."
   }
 }
