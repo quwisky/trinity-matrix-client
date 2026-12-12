@@ -25,6 +25,7 @@ import {
   type WidgetEmbed,
 } from '@trinity/data-access/widgets';
 import { isInstalledNativePlatform } from '@trinity/platform-native';
+import { injectRoomsTranslate } from '../../shared/rooms-translator';
 
 @Component({
   selector: 'trn-room-widget-frame',
@@ -45,6 +46,20 @@ export class RoomWidgetFrameComponent implements AfterViewInit, OnDestroy {
     viewChild.required<ElementRef<HTMLIFrameElement>>('widgetFrame');
   private readonly session = signal<WidgetBridgeSession | null>(null);
   private readonly startupFailed = signal(false);
+  private readonly translate = injectRoomsTranslate();
+
+  // Translated here, not through `*transloco`: the iframe must exist by ngAfterViewInit.
+  protected readonly closeText = this.translate('roomSettings.widgets.close');
+  protected readonly notice = computed(() =>
+    this.translate('roomSettings.widgets.frameNotice', {
+      origin: this.embed().origin,
+    }),
+  );
+  protected readonly frameTitle = computed(() =>
+    this.translate('roomSettings.widgets.frameTitle', {
+      name: this.widget().name,
+    }),
+  );
 
   readonly state = computed(() =>
     this.startupFailed()
@@ -55,15 +70,15 @@ export class RoomWidgetFrameComponent implements AfterViewInit, OnDestroy {
   readonly statusText = computed(() => {
     switch (this.state()) {
       case 'startup-failed':
-        return 'Trinity could not start this widget. No third-party page was loaded.';
+        return this.translate('roomSettings.widgets.startupFailed');
       case 'ready':
-        return 'Widget API ready. No Matrix capabilities were granted.';
+        return this.translate('roomSettings.widgets.ready');
       case 'failed':
-        return 'The widget loaded, but its Widget API connection failed.';
+        return this.translate('roomSettings.widgets.apiFailed');
       case 'negotiating':
-        return 'Negotiating the restricted Widget API connection…';
+        return this.translate('roomSettings.widgets.negotiating');
       default:
-        return 'Loading the third-party widget…';
+        return this.translate('roomSettings.widgets.loading');
     }
   });
 

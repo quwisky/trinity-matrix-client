@@ -9,6 +9,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TrnButton } from '@trinity/components/controls';
 import {
@@ -24,6 +25,7 @@ import {
   RoomModerationService,
 } from '@trinity/data-access/room-administration';
 import { filter } from 'rxjs';
+import { injectRoomsTranslate } from '../shared/rooms-translator';
 
 /**
  * A Room or Space's banned members, with an Unban action where exact live authority permits.
@@ -34,12 +36,15 @@ import { filter } from 'rxjs';
   selector: 'trn-banned-members',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './banned-members.component.html',
-  imports: [EmptyStateComponent, TrnButton, TrnTooltip],
+  providers: [provideTranslocoScope('roomSettings')],
+  imports: [TranslocoDirective, EmptyStateComponent, TrnButton, TrnTooltip],
 })
 export class BannedMembersComponent {
   readonly accountId = input<string | null>(null);
   readonly roomId = input.required<string>();
-  readonly targetName = input('this room');
+  private readonly translate = injectRoomsTranslate();
+
+  readonly targetName = input(this.translate('roomSettings.banned.thisRoom'));
   readonly noun = input<'Room' | 'Space'>('Room');
   readonly bannedMembers = input<readonly BannedMember[] | null>(null);
   readonly exactAvailability = input<'available' | 'unavailable'>('available');
@@ -108,11 +113,24 @@ export class BannedMembersComponent {
     ) {
       return;
     }
+    const kind = this.noun().toLowerCase();
+    const account = this.accountId();
     this.alert
       .confirm$({
-        header: `Unban from ${this.noun().toLowerCase()}`,
-        message: `Unban ${member.roomDisplayName} from ${this.targetName()} using account ${this.accountId() ?? 'currently active'}? They may be invited or join again according to this ${this.noun().toLowerCase()}'s access policy.`,
-        confirmText: 'Unban',
+        cancelText: this.translate('roomSettings.banned.cancel'),
+        header: this.translate('roomSettings.banned.unbanHeader', { kind }),
+        message: this.translate(
+          account
+            ? 'roomSettings.banned.unbanMessage'
+            : 'roomSettings.banned.unbanMessageActive',
+          {
+            kind,
+            name: member.roomDisplayName,
+            target: this.targetName(),
+            account,
+          },
+        ),
+        confirmText: this.translate('roomSettings.banned.unban'),
         variant: 'neutral',
       })
       .pipe(filter(Boolean), takeUntilDestroyed(this.destroyRef))
@@ -123,17 +141,27 @@ export class BannedMembersComponent {
           .pipe(takeUntilDestroyed(this.destroyRef))
           .subscribe({
             next: () => {
-              this.toast.show(`Unbanned ${member.roomDisplayName}.`, {
-                duration: 3000,
-                variant: 'success',
-              });
+              this.toast.show(
+                this.translate('roomSettings.banned.unbanned', {
+                  name: member.roomDisplayName,
+                }),
+                {
+                  duration: 3000,
+                  variant: 'success',
+                },
+              );
             },
             error: () => {
               this.setPending(member.userId, false);
-              this.toast.show(`Could not unban ${member.roomDisplayName}.`, {
-                duration: 4000,
-                variant: 'danger',
-              });
+              this.toast.show(
+                this.translate('roomSettings.banned.unbanFailed', {
+                  name: member.roomDisplayName,
+                }),
+                {
+                  duration: 4000,
+                  variant: 'danger',
+                },
+              );
             },
           });
       });

@@ -4,6 +4,7 @@ import {
   computed,
   inject,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnButton } from '@trinity/components/controls';
 import { TrnIconComponent } from '@trinity/components/foundations';
 import { BannerComponent } from '@trinity/components/generic-content';
@@ -12,6 +13,7 @@ import { ConversationRuntime } from '@trinity/data-access/timeline';
 import { IdentityChangeActionsComponent } from './identity-change-actions.component';
 import { identityChangeSentence } from './identity-change-copy';
 import { IdentityChangeReviewComponent } from './identity-change-review.component';
+import { roomsTranslator } from '../shared/rooms-translator';
 import { RoomIdentityChangesService } from './room-identity-changes.service';
 
 /**
@@ -21,7 +23,9 @@ import { RoomIdentityChangesService } from './room-identity-changes.service';
 @Component({
   selector: 'trn-identity-change-banner',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('roomSettings')],
   imports: [
+    TranslocoDirective,
     BannerComponent,
     IdentityChangeActionsComponent,
     TrnButton,
@@ -33,6 +37,7 @@ export class IdentityChangeBannerComponent {
   private readonly runtime = inject(ConversationRuntime);
   private readonly changesService = inject(RoomIdentityChangesService);
   private readonly surfaces = inject(TrnSurfaceService);
+  private readonly translate = roomsTranslator('roomSettings');
 
   private readonly key = computed(() => this.runtime.focused()?.key ?? null);
   protected readonly changes = computed(() =>
@@ -43,8 +48,10 @@ export class IdentityChangeBannerComponent {
     if (changes.length === 0) return '';
     const [only] = changes;
     return changes.length === 1 && only
-      ? identityChangeSentence(only)
-      : `${changes.length} people in this room changed identity.`;
+      ? identityChangeSentence(only, this.translate())
+      : this.translate()('roomSettings.identity.peopleChanged', {
+          count: changes.length,
+        });
   });
 
   review(): void {
@@ -52,7 +59,7 @@ export class IdentityChangeBannerComponent {
     if (!key) return;
     this.surfaces.open(IdentityChangeReviewComponent, {
       inputs: { roomKey: key },
-      ariaLabel: 'Changed identities',
+      ariaLabel: this.translate()('roomSettings.identity.reviewTitle'),
     });
   }
 }

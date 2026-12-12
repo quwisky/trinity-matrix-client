@@ -1,7 +1,11 @@
-<section class="members-settings" data-testid="members-settings">
+<section
+  *transloco="let t; prefix: 'roomSettings.members'"
+  class="members-settings"
+  data-testid="members-settings"
+>
   <div class="members-settings__toolbar">
     <p class="members-settings__summary">
-      Membership belongs to {{ targetName() }} on account {{ accountId() }}.
+      {{ t('summary', { target: targetName(), account: accountId() }) }}
     </p>
 
     @if (
@@ -15,7 +19,7 @@
         (click)="invite()"
         data-testid="members-settings-invite"
       >
-        {{ inviting() ? 'Inviting…' : 'Invite person' }}
+        {{ inviting() ? t('inviting') : t('invitePerson') }}
       </button>
     }
   </div>
@@ -35,13 +39,13 @@
   >
     <!-- Scrolls sideways where the four tabs don't fit, instead of wrapping or widening the page. -->
     <div class="overflow-x-auto">
-      <div trnTabList aria-label="Member lists" class="w-max min-w-full">
+      <div trnTabList [attr.aria-label]="t('lists')" class="w-max min-w-full">
         <button
           trnTab="current"
           class="flex-none gap-2 whitespace-nowrap"
           data-testid="members-settings-current"
         >
-          Members
+          {{ t('tabMembers') }}
           @if (snapshot()?.members?.length; as count) {
             <span trnBadge aria-hidden="true">{{ count }}</span>
           }
@@ -51,7 +55,7 @@
           class="flex-none gap-2 whitespace-nowrap"
           data-testid="members-settings-requests"
         >
-          Requests
+          {{ t('tabRequests') }}
           @if (snapshot()?.knocking?.length; as count) {
             <span trnBadge aria-hidden="true">{{ count }}</span>
           }
@@ -61,7 +65,7 @@
           class="flex-none gap-2 whitespace-nowrap"
           data-testid="members-settings-invited"
         >
-          Invited
+          {{ t('tabInvited') }}
           @if (snapshot()?.invited?.length; as count) {
             <span trnBadge aria-hidden="true">{{ count }}</span>
           }
@@ -71,7 +75,7 @@
           class="flex-none gap-2 whitespace-nowrap"
           data-testid="members-settings-banned"
         >
-          Banned
+          {{ t('tabBanned') }}
           @if (snapshot()?.banned?.length; as count) {
             <span trnBadge aria-hidden="true">{{ count }}</span>
           }
@@ -152,7 +156,7 @@
       </div>
     } @else {
       <p class="members-settings__loading" role="status">
-        Loading members for this account…
+        {{ t('loading') }}
       </p>
     }
   </div>

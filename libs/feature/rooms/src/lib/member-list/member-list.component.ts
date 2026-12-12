@@ -12,6 +12,8 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
+import { roomsTranslator } from '../shared/rooms-translator';
 import { SidePanelComponent } from '../side-panel/side-panel.component';
 import { SidePanelEmptyComponent } from '../side-panel/side-panel-empty.component';
 import { AvatarComponent } from '@trinity/components/generic-content';
@@ -77,12 +79,12 @@ const STATUS_ROW_PX = 52;
 
 /** Group headers name the whole group, so they are plural; the singular names one person. */
 const GROUP_LABEL: Record<SectionKey, string> = {
-  owner: 'Owners',
-  admin: 'Admins',
-  moderator: 'Moderators',
-  online: 'Online',
-  offline: 'Offline',
-  members: 'Members',
+  owner: 'roomSettings.memberList.owners',
+  admin: 'roomSettings.memberList.admins',
+  moderator: 'roomSettings.memberList.moderators',
+  online: 'roomSettings.memberList.online',
+  offline: 'roomSettings.memberList.offline',
+  members: 'roomSettings.memberList.members',
 };
 
 /** Rendered beyond the viewport on each side, so a fast scroll does not show blanks. */
@@ -139,7 +141,9 @@ function sectionOf(row: MemberRow): SectionKey {
 @Component({
   selector: 'trn-member-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('roomSettings')],
   imports: [
+    TranslocoDirective,
     SidePanelComponent,
     SidePanelEmptyComponent,
     AvatarComponent,
@@ -155,6 +159,7 @@ function sectionOf(row: MemberRow): SectionKey {
 })
 export class MemberListComponent {
   private readonly presence = inject(IdentityPresenceService);
+  private readonly translate = roomsTranslator('roomSettings');
 
   readonly members = input<readonly MemberSummary[]>([]);
   readonly layout = input<'panel' | 'settings'>('panel');
@@ -243,7 +248,7 @@ export class MemberListComponent {
       return '';
     }
     const count = this.matchingRows().length;
-    return count === 1 ? '1 member matches' : `${count} members match`;
+    return this.translate()('roomSettings.memberList.matches', { count });
   });
 
   /**
@@ -253,6 +258,7 @@ export class MemberListComponent {
    */
   readonly sections = computed<MemberSection[]>(() => {
     const rows = this.matchingRows();
+    const tr = this.translate();
     return SECTION_ORDER.map((key) => {
       const sectionRows = rows
         .filter((row) => sectionOf(row) === key)
@@ -261,12 +267,14 @@ export class MemberListComponent {
             (a.presence === null ? 3 : PRESENCE_RANK[a.presence]) -
             (b.presence === null ? 3 : PRESENCE_RANK[b.presence]),
         );
-      const label = GROUP_LABEL[key];
-      const noun = sectionRows.length === 1 ? 'member' : 'members';
+      const label = tr(GROUP_LABEL[key]);
       return {
         key,
         label,
-        ariaLabel: `${label}, ${sectionRows.length} ${noun}`,
+        ariaLabel: tr('roomSettings.memberList.sectionLabel', {
+          label,
+          count: sectionRows.length,
+        }),
         first: false,
         rows: sectionRows,
       };

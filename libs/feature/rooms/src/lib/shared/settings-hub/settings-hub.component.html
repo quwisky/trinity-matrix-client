@@ -1,6 +1,8 @@
 <trn-settings-layout
+  *transloco="let t; prefix: 'roomSettings.hub'"
   [testId]="testId()"
-  [title]="noun() + ' settings'"
+  [title]="t('title', { kind: noun().toLowerCase() })"
+  [closeLabel]="t('closeSettings')"
   [heading]="sectionTitle()"
   [headingTestId]="testId() + '-section-heading'"
   [sections]="navigation()"
@@ -22,7 +24,7 @@
   </p>
   @if (unavailableReason(); as reason) {
     <p settings-warning class="settings-hub__target-warning" role="alert">
-      {{ reason }} Last-known details may be outdated. Unsaved changes are kept.
+      {{ t('targetUnavailable', { reason }) }}
     </p>
   }
   <p class="settings-hub__section-description">{{ sectionDescription() }}</p>

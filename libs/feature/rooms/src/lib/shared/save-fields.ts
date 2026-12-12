@@ -2,10 +2,11 @@ import type { DestroyRef, WritableSignal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import type { TrnToastService } from '@trinity/components/overlay';
 import { Observable, catchError, forkJoin, map, of } from 'rxjs';
+import type { RoomsTranslate } from './rooms-translator';
 
 /** One field's write, named so a failure can say which field it was. */
 export interface FieldWrite {
-  /** How the field is named to the user in a failure message, e.g. `'join rule'`. */
+  /** Names the field: a {@link FIELD_KEYS} id, or the text to show, e.g. a room's name. */
   field: string;
   op: Observable<void>;
 }
@@ -53,6 +54,27 @@ export interface SettingsFeedback {
   readonly message: string;
 }
 
+/** Message key of each field id a settings draft writes. */
+const FIELD_KEYS: Readonly<Record<string, string>> = {
+  name: 'roomSettings.fields.name',
+  topic: 'roomSettings.fields.topic',
+  'join rule': 'roomSettings.fields.joinRule',
+  'history visibility': 'roomSettings.fields.historyVisibility',
+  notifications: 'roomSettings.fields.notifications',
+  favourite: 'roomSettings.fields.favourite',
+  'low priority': 'roomSettings.fields.lowPriority',
+};
+
+/** The fields' names as the reader sees them. */
+export function fieldNames(
+  fields: readonly string[],
+  translate: RoomsTranslate,
+): string[] {
+  return fields.map((field) =>
+    field in FIELD_KEYS ? translate(FIELD_KEYS[field]) : field,
+  );
+}
+
 /** Capitalised "a, b and c"; `whenEmpty` names the subject when nothing is listed. */
 export function sentenceList(
   fields: readonly string[],
@@ -71,13 +93,19 @@ export function unsavedRemainderMessage(
   saved: readonly string[],
   remaining: readonly string[],
   locales: readonly string[] | undefined,
+  translate: RoomsTranslate,
 ): string {
-  return `${sentenceList(saved, '', locales)} saved. ${sentenceList(remaining, '', locales)} ${remaining.length === 1 ? 'is' : 'are'} still unsaved; retry saves only what remains.`;
+  return translate('roomSettings.fields.savedWithRemainder', {
+    saved: sentenceList(fieldNames(saved, translate), '', locales),
+    remaining: sentenceList(fieldNames(remaining, translate), '', locales),
+    count: remaining.length,
+  });
 }
 
 export interface SectionSaverOptions {
-  /** Subject used when no field name is available, e.g. `'Room details'`. */
-  emptyLabel: string;
+  /** Key of the subject used when no field name is available ("Room details"). */
+  emptyLabelKey: string;
+  translate: RoomsTranslate;
   destroyRef: DestroyRef;
   /** The reader's locale chain, read when a message is built. */
   locales: () => readonly string[] | undefined;
@@ -103,10 +131,18 @@ export function sectionSaver(o: SectionSaverOptions) {
     commit: (saved: ReadonlySet<string>) => void,
   ): void => {
     const setFeedback = o.feedback[section].set.bind(o.feedback[section]);
+    const list = (fields: readonly string[]): string =>
+      sentenceList(
+        fieldNames(fields, o.translate),
+        o.translate(o.emptyLabelKey),
+        o.locales(),
+      );
     if (writes.length === 0) {
       setFeedback({
         tone: 'danger',
-        message: `${sentenceList(blocked, o.emptyLabel, o.locales())} could not be saved with your current permissions. Your edits are still here.`,
+        message: o.translate('roomSettings.fields.blockedByPermissions', {
+          fields: list(blocked),
+        }),
       });
       return;
     }
@@ -121,13 +157,17 @@ export function sectionSaver(o: SectionSaverOptions) {
         if (remaining.length === 0) {
           setFeedback({
             tone: 'success',
-            message: `${sentenceList(saved, o.emptyLabel, o.locales())} saved.`,
+            message: o.translate('roomSettings.fields.saved', {
+              fields: list(saved),
+            }),
           });
           return;
         }
         const message = saved.length
-          ? unsavedRemainderMessage(saved, remaining, o.locales())
-          : `${sentenceList(remaining, o.emptyLabel, o.locales())} could not be saved. Your edits are still here.`;
+          ? unsavedRemainderMessage(saved, remaining, o.locales(), o.translate)
+          : o.translate('roomSettings.fields.notSaved', {
+              fields: list(remaining),
+            });
         setFeedback({ tone: 'danger', message });
         o.toast.show(message, { duration: 5000, variant: 'danger' });
       });

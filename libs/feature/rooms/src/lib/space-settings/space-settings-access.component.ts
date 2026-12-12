@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { FormField, FormRoot } from '@angular/forms/signals';
 import {
   TrnActionAvailability,
@@ -19,7 +20,9 @@ import { SpaceSettingsDraftService } from './space-settings-draft.service';
 @Component({
   selector: 'trn-space-settings-access',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('roomSettings')],
   imports: [
+    TranslocoDirective,
     TrnFieldLockComponent,
     FormField,
     FormRoot,

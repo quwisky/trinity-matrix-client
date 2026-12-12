@@ -1,5 +1,8 @@
 <trn-dialog-shell
-  [title]="'Add rooms to ' + spaceName()"
+  *transloco="let t; prefix: 'roomSettings.addToSpace'"
+  [title]="t('title', { space: spaceName() })"
+  [closeLabel]="t('close')"
+  [cancelText]="t('cancel')"
   (closed)="close()"
   data-testid="add-to-space"
 >
@@ -9,15 +12,15 @@
       class="w-full"
       [formField]="search.query"
       type="search"
-      placeholder="Search your rooms"
+      [placeholder]="t('search')"
       autocomplete="off"
-      aria-label="Search your rooms"
+      [attr.aria-label]="t('search')"
       data-testid="add-to-space-search"
     />
 
     <ul class="add-to-space__list">
       @if (loading()) {
-        <li><trn-empty-state layout="line" body="Loading joined rooms…" /></li>
+        <li><trn-empty-state layout="line" [body]="t('loading')" /></li>
       } @else if (loadError(); as error) {
         <li><trn-empty-state layout="line" [body]="error" /></li>
       } @else {
@@ -40,7 +43,7 @@
                 candidate.name
               }}</span>
               @if (candidate.isSpace) {
-                <span class="add-to-space__kind">Space</span>
+                <span class="add-to-space__kind">{{ t('space') }}</span>
               }
             </label>
           </li>
@@ -50,11 +53,7 @@
                nothing left to add" are different facts, and the second is the happier one. -->
             <trn-empty-state
               layout="line"
-              [body]="
-                candidates().length
-                  ? 'No rooms match that search.'
-                  : 'Every room you are in is already here.'
-              "
+              [body]="candidates().length ? t('noMatch') : t('allHere')"
             />
           </li>
         }
@@ -72,7 +71,7 @@
       (click)="close()"
       data-testid="add-to-space-cancel"
     >
-      Cancel
+      {{ t('cancel') }}
     </button>
     <button
       trnBtn
@@ -81,7 +80,7 @@
       (click)="add()"
       data-testid="add-to-space-add"
     >
-      {{ adding() ? 'Adding…' : 'Add' }}
+      {{ adding() ? t('adding') : t('add') }}
     </button>
   </div>
 </trn-dialog-shell>

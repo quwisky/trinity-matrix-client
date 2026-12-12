@@ -1,4 +1,5 @@
 <trn-settings-hub
+  *transloco="let t; prefix: 'roomSettings.space'"
   testId="space-settings"
   noun="Space"
   [accountName]="accountLabel()"
@@ -21,7 +22,7 @@
         [accountId]="accountId()"
         [placeId]="spaceId()"
         [displayName]="spaceDisplayName()"
-        hint="Shown in the space rail and anywhere this space is linked."
+        [hint]="t('nameHint')"
       />
     }
     @case ('for-you') {

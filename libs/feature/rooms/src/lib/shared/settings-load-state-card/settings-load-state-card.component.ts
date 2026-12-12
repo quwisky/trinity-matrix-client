@@ -4,12 +4,14 @@ import {
   input,
   output,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnButton } from '@trinity/components/controls';
 
 @Component({
   selector: 'trn-settings-load-state-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TrnButton],
+  imports: [TranslocoDirective, TrnButton],
+  providers: [provideTranslocoScope('roomSettings')],
   templateUrl: './settings-load-state-card.component.html',
   styleUrl: './settings-load-state-card.component.scss',
 })

@@ -20,7 +20,8 @@ import {
   type PreferenceFeedback,
   type PreferenceLoadState,
 } from '../../shared/save-fields';
-import { sentenceList } from '../../shared/save-fields';
+import { fieldNames, sentenceList } from '../../shared/save-fields';
+import { injectRoomsTranslate } from '../../shared/rooms-translator';
 import { RoomSettingsDraftService } from '../room-settings-draft.service';
 
 export interface RoomForYouModel {
@@ -48,6 +49,7 @@ export class RoomSettingsForYouDraftService {
   private readonly roomDraft = inject(RoomSettingsDraftService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly dateTime = inject(DateTimeFormatService);
+  private readonly translate = injectRoomsTranslate();
 
   private readonly target = signal<RoomForYouTarget | null>(null);
   private readonly loadStateState = signal<PreferenceLoadState>('idle');
@@ -158,7 +160,7 @@ export class RoomSettingsForYouDraftService {
     this.savingState.set(true);
     this.feedbackState.set({
       tone: 'pending',
-      message: 'Saving preferences for this account…',
+      message: this.translate('roomSettings.roomForYou.savingForAccount'),
     });
     saveFields(writes)
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -168,7 +170,9 @@ export class RoomSettingsForYouDraftService {
         if (failed.length === 0) {
           this.feedbackState.set({
             tone: 'success',
-            message: `${sentenceList(saved, 'Room details', this.dateTime.prefs().locales)} saved for this account.`,
+            message: this.translate('roomSettings.roomForYou.savedForAccount', {
+              fields: this.list(saved),
+            }),
           });
           return;
         }
@@ -177,10 +181,21 @@ export class RoomSettingsForYouDraftService {
               saved,
               failed,
               this.dateTime.prefs().locales,
+              this.translate,
             )
-          : `${sentenceList(failed, 'Room details', this.dateTime.prefs().locales)} could not be saved. Your changes are still here.`;
+          : this.translate('roomSettings.roomForYou.notSaved', {
+              fields: this.list(failed),
+            });
         this.feedbackState.set({ tone: 'danger', message });
       });
+  }
+
+  private list(fields: readonly string[]): string {
+    return sentenceList(
+      fieldNames(fields, this.translate),
+      this.translate('roomSettings.fields.roomDetails'),
+      this.dateTime.prefs().locales,
+    );
   }
 
   private load(): void {

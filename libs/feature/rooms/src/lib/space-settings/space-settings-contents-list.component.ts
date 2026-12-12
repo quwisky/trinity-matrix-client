@@ -10,6 +10,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TrnButton, TrnCheckboxComponent } from '@trinity/components/controls';
 import { TrnIconComponent } from '@trinity/components/foundations';
@@ -25,6 +26,10 @@ import {
   type SpaceChildWriteReceipt,
 } from '@trinity/data-access/room-library';
 import type { Observable, Subscription } from 'rxjs';
+import {
+  injectRoomsTranslate,
+  type RoomsTranslate,
+} from '../shared/rooms-translator';
 
 type CurationIntent =
   | {
@@ -56,7 +61,9 @@ interface CurationFailure {
 @Component({
   selector: 'trn-space-settings-contents-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('roomSettings')],
   imports: [
+    TranslocoDirective,
     AvatarComponent,
     EmptyStateComponent,
     TrnButton,
@@ -69,6 +76,7 @@ interface CurationFailure {
 export class SpaceSettingsContentsListComponent {
   private readonly contents = inject(SpaceContentsService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly translate = injectRoomsTranslate();
   private readonly busyChildState = signal<string | null>(null);
   private readonly echoPendingState = signal(false);
   private readonly pendingSuggestedState = signal<ReadonlyMap<string, boolean>>(
@@ -103,9 +111,9 @@ export class SpaceSettingsContentsListComponent {
   });
   readonly writeStatus = computed(() =>
     this.echoPendingState()
-      ? 'Waiting for the synced space update…'
+      ? this.translate('roomSettings.contents.waitingForSync')
       : this.busyChild()
-        ? 'Saving for everyone…'
+        ? this.translate('roomSettings.contents.savingForEveryone')
         : null,
   );
 
@@ -210,7 +218,7 @@ export class SpaceSettingsContentsListComponent {
           this.dropPendingSuggested(intent.childId);
           this.failureState.set({
             intent: retryIntent,
-            message: failureMessage(item.name, intent, error),
+            message: failureMessage(item.name, intent, error, this.translate),
           });
         },
         complete: () => {
@@ -289,14 +297,19 @@ function failureMessage(
   name: string,
   intent: CurationIntent,
   error: unknown,
+  tr: RoomsTranslate,
 ): string {
-  const action =
-    intent.kind === 'suggested'
-      ? intent.suggested
-        ? 'mark as Suggested'
-        : 'remove from Suggested'
-      : `move ${intent.direction}`;
-  return `${name} could not ${action}: ${messageOf(error)}`;
+  const reason = messageOf(error);
+  if (intent.kind !== 'suggested') {
+    return tr('roomSettings.contents.moveFailed', {
+      direction: intent.direction,
+      name,
+      reason,
+    });
+  }
+  return intent.suggested
+    ? tr('roomSettings.contents.suggestFailed', { name, reason })
+    : tr('roomSettings.contents.unsuggestFailed', { name, reason });
 }
 
 function messageOf(error: unknown): string {

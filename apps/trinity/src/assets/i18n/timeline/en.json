@@ -150,12 +150,16 @@
       "message": "Delete this version of your message? This cannot be undone.",
       "confirm": "Delete"
     },
-    "deleteFailed": "Could not delete that version."
+    "deleteFailed": "Could not delete that version.",
+    "cancel": "Cancel",
+    "spinnerLabel": "Loading"
   },
   "source": {
     "title": "Message source",
     "close": "Close",
-    "copy": "Copy"
+    "copy": "Copy",
+    "copied": "Source copied.",
+    "copyFailed": "Could not copy the source."
   },
   "poll": {
     "total": "{count, plural, one {# vote} other {# votes}}",
@@ -172,7 +176,8 @@
       "maxSelections": "Max selections",
       "cancel": "Cancel",
       "create": "Create",
-      "failed": "Could not create the poll."
+      "failed": "Could not create the poll.",
+      "close": "Close"
     }
   },
   "media": {
@@ -243,7 +248,8 @@
     "error": {
       "knock": "Could not send the request. Try again.",
       "join": "Could not join the room. Try again."
-    }
+    },
+    "spinnerLabel": "Loading"
   },
   "callCard": {
     "label": "Call",
@@ -297,7 +303,8 @@
     "title": "Jump to date",
     "date": "Date",
     "cancel": "Cancel",
-    "jump": "Jump"
+    "jump": "Jump",
+    "close": "Close"
   },
   "search": {
     "heading": "Search",
@@ -355,7 +362,8 @@
       "searching": "Searching older messages…",
       "reached": "{count, plural, one {Searched back to {date} · {number} message} other {Searched back to {date} · {number} messages}}",
       "unreadable": "{count, plural, one {{number} message could not be decrypted on this device.} other {{number} messages could not be decrypted on this device.}}"
-    }
+    },
+    "spinnerLabel": "Loading"
   },
   "list": {
     "newMessages": "New messages",

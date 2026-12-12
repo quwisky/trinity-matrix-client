@@ -138,6 +138,7 @@ export class ComposerInsertMenuComponent {
       attach: t('composer.insert.attach'),
       attachFile: t('composer.insert.attachFile'),
       cancel: t('composer.insert.cancel'),
+      spinnerLabel: t('composer.insert.spinnerLabel'),
     };
   });
 

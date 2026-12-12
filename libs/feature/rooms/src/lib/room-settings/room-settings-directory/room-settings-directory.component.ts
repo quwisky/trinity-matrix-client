@@ -7,6 +7,7 @@ import {
   inject,
   signal,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TrnButton, TrnSwitchComponent } from '@trinity/components/controls';
 import { TrnSettingsRowComponent } from '@trinity/components/overlay';
@@ -16,6 +17,7 @@ import {
 } from '@trinity/data-access/room-administration';
 import { Subject, catchError, map, of, startWith, switchMap } from 'rxjs';
 import { RoomSettingsDraftService } from '../room-settings-draft.service';
+import { injectRoomsTranslate } from '../../shared/rooms-translator';
 import { settingsActionFailure } from '../settings-action-failure';
 
 type Listing =
@@ -24,13 +26,18 @@ type Listing =
   | { readonly kind: 'loaded'; readonly listed: boolean };
 
 const SWITCH_ID = 'room-settings-directory-switch';
-const LOAD_FAILED = "Couldn't check whether this room is listed.";
 
 /** Room settings › Addresses: list the room in its account's homeserver directory. */
 @Component({
   selector: 'trn-room-settings-directory',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TrnButton, TrnSettingsRowComponent, TrnSwitchComponent],
+  providers: [provideTranslocoScope('roomSettings')],
+  imports: [
+    TranslocoDirective,
+    TrnButton,
+    TrnSettingsRowComponent,
+    TrnSwitchComponent,
+  ],
   templateUrl: './room-settings-directory.component.html',
   styleUrl: './room-settings-directory.component.scss',
 })
@@ -38,6 +45,7 @@ export class RoomSettingsDirectoryComponent implements OnInit {
   private readonly draft = inject(RoomSettingsDraftService);
   private readonly directory = inject(RoomDirectoryService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly translate = injectRoomsTranslate();
   /** Each reload, and whether to show Checking… meanwhile instead of the current switch. */
   private readonly reloads = new Subject<boolean>();
   private readonly listingState = signal<Listing>({ kind: 'loading' });
@@ -51,7 +59,7 @@ export class RoomSettingsDirectoryComponent implements OnInit {
   readonly switchId = SWITCH_ID;
   readonly reasonId = `${SWITCH_ID}-reason`;
   readonly errorId = `${SWITCH_ID}-error`;
-  readonly loadFailed = LOAD_FAILED;
+  readonly loadFailed = this.translate('roomSettings.directory.loadFailed');
   readonly listing = this.listingState.asReadonly();
   readonly listed = computed(() => {
     const listing = this.listing();
@@ -61,14 +69,17 @@ export class RoomSettingsDirectoryComponent implements OnInit {
   readonly error = this.errorState.asReadonly();
   /** Text for the one persistent live region, so each outcome is announced. */
   readonly announcement = this.announcementState.asReadonly();
-  readonly server = computed(() => {
+  /** Message parameters naming the directory's server; `known` is 'no' when it has no name. */
+  private readonly server = computed(() => {
     const target = this.target();
-    return (target && this.directory.serverName(target)) ?? 'your server';
+    const server = (target && this.directory.serverName(target)) ?? null;
+    return { server: server ?? '', known: server === null ? 'no' : 'yes' };
   });
-  readonly label = computed(() => `List in ${this.server()}'s room directory`);
-  readonly hint = computed(
-    () =>
-      `People on ${this.server()} can find this room by searching. They still need to meet the joining rule to get in.`,
+  readonly label = computed(() =>
+    this.translate('roomSettings.directory.label', this.server()),
+  );
+  readonly hint = computed(() =>
+    this.translate('roomSettings.directory.hint', this.server()),
   );
   readonly permission = computed(() => this.draft.permissions().directory);
   readonly mayChange = computed(
@@ -105,7 +116,9 @@ export class RoomSettingsDirectoryComponent implements OnInit {
         this.listingState.set(listing);
         if (listing.kind === 'loading') return;
         this.savingState.set(false);
-        if (listing.kind === 'failed') this.announcementState.set(LOAD_FAILED);
+        if (listing.kind === 'failed') {
+          this.announcementState.set(this.loadFailed);
+        }
       });
   }
 
@@ -129,20 +142,30 @@ export class RoomSettingsDirectoryComponent implements OnInit {
         complete: () => {
           this.savingState.set(false);
           this.announcementState.set(
-            `${listed ? 'Listed' : 'Not listed'} in ${this.server()}'s room directory.`,
+            this.translate(
+              listed
+                ? 'roomSettings.directory.listed'
+                : 'roomSettings.directory.notListed',
+              this.server(),
+            ),
           );
         },
         error: (error: unknown) => {
           const message = settingsActionFailure(
             error,
-            "Couldn't change the directory listing. Try again.",
+            this.translate('roomSettings.directory.changeFailed'),
           );
           this.errorState.set(message);
           if (isRefusal(error)) {
             this.savingState.set(false);
             this.listingState.set({ kind: 'loaded', listed: !listed });
             this.announcementState.set(
-              `${listed ? 'Not listed' : 'Still listed'}. ${message}`,
+              this.translate(
+                listed
+                  ? 'roomSettings.directory.notListedBecause'
+                  : 'roomSettings.directory.stillListedBecause',
+                { message },
+              ),
             );
             return;
           }

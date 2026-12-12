@@ -12,6 +12,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter, switchMap, tap } from 'rxjs';
 import {
@@ -40,6 +41,10 @@ import {
 import { RoomWidgetFrameComponent } from './room-widget-frame/room-widget-frame.component';
 import { RoomWidgetCreateComponent } from './room-widget-create/room-widget-create.component';
 import { EmptyStateComponent } from '@trinity/components/generic-content';
+import {
+  injectRoomsTranslate,
+  type RoomsTranslate,
+} from '../shared/rooms-translator';
 
 interface WidgetEntry {
   readonly widget: RoomWidget;
@@ -51,7 +56,9 @@ interface WidgetEntry {
 @Component({
   selector: 'trn-room-widgets',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('roomSettings')],
   imports: [
+    TranslocoDirective,
     EmptyStateComponent,
     TrnButton,
     TrnSettingsGroupComponent,
@@ -68,6 +75,7 @@ export class RoomWidgetsComponent implements OnInit {
   private readonly alert = inject(TrnAlertService);
   private readonly dialog = inject(TrnSurfaceService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly translate = injectRoomsTranslate();
   private connectedTarget: RoomWidgetTarget | null = null;
   private activeWidgetFrame: TrnDialogRef<void> | null = null;
   private readonly createWidget = viewChild(RoomWidgetCreateComponent);
@@ -143,10 +151,13 @@ export class RoomWidgetsComponent implements OnInit {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((opened) => {
         if (!opened) {
-          this.toast.show('Could not open this widget in a browser.', {
-            duration: 4000,
-            variant: 'danger',
-          });
+          this.toast.show(
+            this.translate('roomSettings.widgets.browserFailed'),
+            {
+              duration: 4000,
+              variant: 'danger',
+            },
+          );
         }
       });
   }
@@ -156,7 +167,7 @@ export class RoomWidgetsComponent implements OnInit {
     const launch = this.widgetsService.launchFor(this.target(), widget);
     const embed = resolveWidgetEmbed(widget, launch, currentOrigin());
     if (!embed.url) {
-      this.toast.show('This widget cannot be embedded safely.', {
+      this.toast.show(this.translate('roomSettings.widgets.embedUnsafe'), {
         duration: 4000,
         variant: 'danger',
       });
@@ -206,11 +217,17 @@ export class RoomWidgetsComponent implements OnInit {
     this.confirmingRemoval.update((pending) => new Set(pending).add(widget.id));
     this.alert
       .confirm$({
-        header: 'Remove widget',
-        message:
-          `Remove “${widget.name}”${origin ? ` (${origin})` : ''} from this room? ` +
-          'It will disappear for every member and Matrix client.',
-        confirmText: 'Remove',
+        cancelText: this.translate('roomSettings.widgets.cancel'),
+        header: this.translate('roomSettings.widgets.remove'),
+        message: origin
+          ? this.translate('roomSettings.widgets.removeMessageOrigin', {
+              name: widget.name,
+              origin,
+            })
+          : this.translate('roomSettings.widgets.removeMessage', {
+              name: widget.name,
+            }),
+        confirmText: this.translate('roomSettings.widgets.removeConfirm'),
         variant: 'danger',
       })
       .pipe(
@@ -244,7 +261,7 @@ export class RoomWidgetsComponent implements OnInit {
         },
         error: (error: unknown) => {
           this.clearRemoving(widget.id);
-          this.toast.show(removalFailureText(error), {
+          this.toast.show(removalFailureText(error, this.translate), {
             duration: 4000,
             variant: 'danger',
           });
@@ -265,16 +282,35 @@ export class RoomWidgetsComponent implements OnInit {
   embedFailureText(embed: WidgetEmbed): string {
     switch (embed.failure) {
       case 'insecure':
-        return 'Only HTTPS widgets can open inside Trinity.';
+        return this.translate('roomSettings.widgets.embedInsecure');
       case 'same-origin':
-        return 'Same-origin widgets cannot open inside Trinity.';
+        return this.translate('roomSettings.widgets.embedSameOrigin');
       case 'missing-creator':
-        return 'This declaration has no verified creator.';
+        return this.translate('roomSettings.widgets.missingCreator');
       case 'call-widget':
-        return 'Call widgets are not supported in this release.';
+        return this.translate('roomSettings.widgets.callWidget');
       default:
-        return 'This widget cannot open inside Trinity.';
+        return this.translate('roomSettings.widgets.embedUnavailable');
     }
+  }
+
+  /**
+   * The consent sentence as the text before and after the origin, so the template can keep the
+   * origin bold: the reader has to see where the address ends, wherever a translation puts it.
+   */
+  opensAround(launch: WidgetLaunch): readonly string[] {
+    const origin = '\u0000';
+    const sentence =
+      launch.disclosures.length > 0
+        ? this.translate('roomSettings.widgets.opensSharing', {
+            origin,
+            shared: this.disclosureText(launch),
+          })
+        : this.translate('roomSettings.widgets.opens', { origin });
+    const at = sentence.indexOf(origin);
+    return at < 0
+      ? [`${sentence} `, '']
+      : [sentence.slice(0, at), sentence.slice(at + 1)];
   }
 
   disclosureText(launch: WidgetLaunch): string {
@@ -306,7 +342,7 @@ export class RoomWidgetsComponent implements OnInit {
     const current = visible.get(widgetId);
     if (!current) {
       this.clearRemoving(widgetId);
-      this.toast.show('Widget removed.', {
+      this.toast.show(this.translate('roomSettings.widgets.removed'), {
         duration: 3000,
         variant: 'success',
       });
@@ -316,7 +352,7 @@ export class RoomWidgetsComponent implements OnInit {
     if (current.widget.sourceEventId !== this.removalRevisions.get(widgetId)) {
       this.clearRemoving(widgetId);
       this.toast.show(
-        'The widget was replaced while removal was in progress. Review it before trying again.',
+        this.translate('roomSettings.widgets.replacedDuringRemoval'),
         { duration: 4000, variant: 'danger' },
       );
     }
@@ -327,18 +363,18 @@ function currentOrigin(): string {
   return typeof location === 'undefined' ? '' : location.origin;
 }
 
-function removalFailureText(error: unknown): string {
+function removalFailureText(error: unknown, tr: RoomsTranslate): string {
   if (error instanceof WidgetManagementError) {
     switch (error.code) {
       case 'conflict':
-        return 'This widget changed before it could be removed. Review it and try again.';
+        return tr('roomSettings.widgets.removeConflict');
       case 'forbidden':
-        return 'You no longer have permission to remove widgets.';
+        return tr('roomSettings.widgets.removeForbidden');
       case 'unsupported-type':
-        return 'Call widgets cannot be removed here.';
+        return tr('roomSettings.widgets.removeCallWidget');
       default:
         break;
     }
   }
-  return 'Could not remove the widget. Try again.';
+  return tr('roomSettings.widgets.removeFailed');
 }

@@ -19,17 +19,8 @@ import {
 } from '@trinity/data-access/room-administration';
 import { filter, of, switchMap, tap } from 'rxjs';
 import { RoomSettingsDraftService } from '../room-settings-draft.service';
+import { injectRoomsTranslate } from '../../shared/rooms-translator';
 import { settingsActionFailure } from '../settings-action-failure';
-
-const WARNING =
-  "This can't be undone. New messages will be end-to-end encrypted; earlier messages stay as they are. Bridges, bots and some older apps may stop working here.";
-const PUBLIC_WARNING =
-  'Anyone can join this room, so encryption adds little privacy and can make joining slower.';
-const LATE_STATUS =
-  'Encryption is on for this room, but not yet on this device.';
-const LATE =
-  "This device couldn't apply it, so messages you send from here may not be encrypted.";
-const BUSY = 'Turning on encryption…';
 
 /**
  * `done`: the server took the event and this device encrypts there. `late`: the server has
@@ -51,6 +42,7 @@ export class RoomSettingsEncryptionComponent {
   private readonly encryption = inject(RoomEncryptionService);
   private readonly alert = inject(TrnAlertService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly translate = injectRoomsTranslate();
   private readonly phase = signal<Phase>('idle');
   private readonly errorState = signal<string | null>(null);
   private readonly statusLine =
@@ -67,12 +59,15 @@ export class RoomSettingsEncryptionComponent {
     () => this.draft.snapshot()?.permissions.encryption ?? null,
   );
   readonly status = computed(() => {
-    if (this.late()) return LATE_STATUS;
+    if (this.late())
+      return this.translate('roomSettings.encryption.lateStatus');
     const encrypted = this.encrypted();
-    if (encrypted === null) return 'Encryption status is unavailable.';
+    if (encrypted === null) {
+      return this.translate('roomSettings.encryption.statusUnavailable');
+    }
     return encrypted
-      ? "Messages in this room are end-to-end encrypted. This can't be turned off."
-      : 'Messages in this room are not end-to-end encrypted.';
+      ? this.translate('roomSettings.encryption.encrypted')
+      : this.translate('roomSettings.encryption.notEncrypted');
   });
   readonly offered = computed(() => this.encrypted() === false);
   /** The phase as the user sees it: sync delivering the event ends any request. */
@@ -84,21 +79,21 @@ export class RoomSettingsEncryptionComponent {
   readonly late = computed(() => this.view() === 'late');
   readonly buttonLabel = computed(() =>
     this.busy()
-      ? BUSY
+      ? this.translate('roomSettings.encryption.busy')
       : this.late()
-        ? 'Try again on this device'
-        : 'Turn on encryption…',
+        ? this.translate('roomSettings.encryption.retryHere')
+        : this.translate('roomSettings.encryption.turnOnEllipsis'),
   );
-  readonly lateWarning = LATE;
+  readonly lateWarning = this.translate('roomSettings.encryption.late');
   /** Text for the one persistent live region, so each change is announced. */
   readonly announcement = computed(() => {
     switch (this.view()) {
       case 'sending':
-        return BUSY;
+        return this.translate('roomSettings.encryption.busy');
       case 'late':
-        return `${LATE_STATUS} ${LATE}`;
+        return this.translate('roomSettings.encryption.lateAnnouncement');
       case 'done':
-        return 'Encryption is on.';
+        return this.translate('roomSettings.encryption.on');
       default:
         return this.error() ?? '';
     }
@@ -127,16 +122,17 @@ export class RoomSettingsEncryptionComponent {
     const { accountId, roomId } = snapshot.target;
     const message =
       snapshot.access.joinRule === JoinRule.Public
-        ? `${WARNING}\n\n${PUBLIC_WARNING}`
-        : WARNING;
+        ? this.translate('roomSettings.encryption.warningPublic')
+        : this.translate('roomSettings.encryption.warning');
     // The room is already encrypted on the server, so a retry has nothing left to confirm.
     const confirmed$ =
       from === 'late'
         ? of(true)
         : this.alert.confirm$({
-            header: 'Turn on encryption?',
+            cancelText: this.translate('roomSettings.encryption.cancel'),
+            header: this.translate('roomSettings.encryption.confirmHeader'),
             message,
-            confirmText: 'Turn on encryption',
+            confirmText: this.translate('roomSettings.encryption.turnOn'),
             variant: 'danger',
             closeWhen: this.withdrawn$,
           });
@@ -165,7 +161,7 @@ export class RoomSettingsEncryptionComponent {
           this.errorState.set(
             settingsActionFailure(
               error,
-              "Couldn't turn on encryption. Try again.",
+              this.translate('roomSettings.encryption.failed'),
             ),
           );
         },

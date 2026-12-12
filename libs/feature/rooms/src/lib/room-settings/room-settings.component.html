@@ -1,4 +1,5 @@
 <trn-settings-hub
+  *transloco="let t; prefix: 'roomSettings.room'"
   testId="room-settings"
   noun="Room"
   [accountName]="accountLabel()"
@@ -21,9 +22,9 @@
         [accountId]="accountId()"
         [placeId]="roomId()"
         [displayName]="roomDisplayName()"
-        hint="Shown in room lists and at the top of the conversation."
+        [hint]="t('nameHint')"
       >
-        <trn-settings-group title="Encryption">
+        <trn-settings-group [title]="t('encryption')">
           <trn-room-settings-encryption />
         </trn-settings-group>
       </trn-place-general-settings>
@@ -68,7 +69,7 @@
           />
         </trn-settings-group>
         @if (!direct()) {
-          <trn-settings-group title="Room directory">
+          <trn-settings-group [title]="t('directory')">
             <trn-room-settings-directory />
           </trn-settings-group>
         }

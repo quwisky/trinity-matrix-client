@@ -18,6 +18,7 @@ import {
 } from '@trinity/components/overlay';
 import { textScaledViewportSignal } from '@trinity/util/ui';
 import { Observable, defer, of, take } from 'rxjs';
+import { injectRoomsTranslate } from '../rooms-translator';
 import type { SettingsHubSection } from './settings-hub.component';
 
 interface SettingsHubControllerConfig<Section extends string> {
@@ -39,6 +40,7 @@ export class SettingsHubController<Section extends string> {
   private readonly alert = inject(TrnAlertService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
+  private readonly translate = injectRoomsTranslate();
   private readonly confirmingDiscard = signal(false);
   private readonly backActive = signal(false);
 
@@ -168,12 +170,13 @@ export class SettingsHubController<Section extends string> {
   private confirmDiscard(onDiscard: () => void): void {
     if (this.confirmingDiscard()) return;
     this.confirmingDiscard.set(true);
+    const kind = this.config.noun.toLowerCase();
     this.alert
       .confirm$({
-        header: `Discard ${this.config.noun.toLowerCase()} settings changes?`,
-        message: `Your unsaved ${this.config.noun.toLowerCase()} details will be discarded. Changes already saved, including a photo update, stay applied.`,
-        confirmText: 'Discard changes',
-        cancelText: 'Keep editing',
+        header: this.translate('roomSettings.hub.discardHeader', { kind }),
+        message: this.translate('roomSettings.hub.discardMessage', { kind }),
+        confirmText: this.translate('roomSettings.hub.discardChanges'),
+        cancelText: this.translate('roomSettings.hub.keepEditing'),
         variant: 'danger',
         closeOnNavigation: false,
       })

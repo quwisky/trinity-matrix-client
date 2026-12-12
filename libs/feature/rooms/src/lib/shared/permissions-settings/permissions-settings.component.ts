@@ -11,6 +11,7 @@ import {
   signal,
   viewChildren,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { of, switchMap } from 'rxjs';
 import {
@@ -35,22 +36,25 @@ import {
   type PermissionRowView,
   type PermissionTargetKind,
 } from '@trinity/data-access/room-administration';
+import { roomsTranslator } from '../rooms-translator';
 import { settingsActionFailure } from '../../room-settings/settings-action-failure';
 
 type Choice = number | 'custom' | 'mixed';
 
-const STANDARD: readonly TrnSelectOption<Choice>[] = [
-  { value: 0, label: 'Member' },
-  { value: 50, label: 'Moderator' },
-  { value: 100, label: 'Admin' },
-  { value: 'custom', label: 'Custom' },
+const STANDARD: readonly { value: Choice; labelKey: string }[] = [
+  { value: 0, labelKey: 'roomSettings.permissions.member' },
+  { value: 50, labelKey: 'roomSettings.permissions.moderator' },
+  { value: 100, labelKey: 'roomSettings.permissions.admin' },
+  { value: 'custom', labelKey: 'roomSettings.permissions.custom' },
 ];
 
 /** "Roles and permissions" editor for one room or space; the hub guards closing via `dirty()`. */
 @Component({
   selector: 'trn-permissions-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('roomSettings')],
   imports: [
+    TranslocoDirective,
     TrnFieldLockComponent,
     BannerComponent,
     TrnButton,
@@ -67,6 +71,7 @@ export class PermissionsSettingsComponent {
   private readonly service = inject(RoomPermissionsService);
   private readonly alerts = inject(TrnAlertService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly translate = roomsTranslator('roomSettings');
 
   readonly accountId = input.required<string>();
   readonly roomId = input.required<string>();
@@ -104,8 +109,8 @@ export class PermissionsSettingsComponent {
   protected readonly customError = computed(() => {
     const cap = this.cap();
     return cap === null
-      ? 'Enter a whole number.'
-      : `Enter a whole number up to ${cap}.`;
+      ? this.translate()('roomSettings.permissions.wholeNumber')
+      : this.translate()('roomSettings.permissions.wholeNumberUpTo', { cap });
   });
   protected readonly invalidIds = computed(() => {
     const invalid = new Set<string>();
@@ -160,14 +165,26 @@ export class PermissionsSettingsComponent {
 
   protected optionsFor(item: PermissionRowView): TrnSelectOption<Choice>[] {
     const cap = this.cap();
-    const options = STANDARD.map((option) =>
-      typeof option.value === 'number' && cap !== null && option.value > cap
-        ? { ...option, disabled: true }
-        : option,
+    const tr = this.translate();
+    const options = STANDARD.map(
+      ({ value, labelKey }): TrnSelectOption<Choice> => ({
+        value,
+        label: tr(labelKey),
+        ...(typeof value === 'number' && cap !== null && value > cap
+          ? { disabled: true }
+          : {}),
+      }),
     );
     const level = this.changes().get(item.row.id) ?? this.baseline(item);
     if (level === 'mixed') {
-      return [{ value: 'mixed', label: 'Mixed', disabled: true }, ...options];
+      return [
+        {
+          value: 'mixed',
+          label: tr('roomSettings.permissions.mixed'),
+          disabled: true,
+        },
+        ...options,
+      ];
     }
     if (
       typeof level === 'number' &&
@@ -175,7 +192,14 @@ export class PermissionsSettingsComponent {
       this.customText().get(item.row.id) === undefined
     ) {
       return options.map((o) =>
-        o.value === 'custom' ? { ...o, label: `Custom (${level})` } : o,
+        o.value === 'custom'
+          ? {
+              ...o,
+              label: tr('roomSettings.permissions.customLevelValue', {
+                level,
+              }),
+            }
+          : o,
       );
     }
     return options;
@@ -184,7 +208,9 @@ export class PermissionsSettingsComponent {
   /** Why a row's controls are locked: a permission outlasts a save, so it comes first. */
   protected lockReasonFor(item: PermissionRowView): string | null {
     if (!item.editable) return item.reason ?? this.view().reason ?? null;
-    return this.saving() ? 'Wait for your changes to save' : null;
+    return this.saving()
+      ? this.translate()('roomSettings.permissions.waitForSave')
+      : null;
   }
 
   protected choiceOf(item: PermissionRowView): Choice {
@@ -236,10 +262,10 @@ export class PermissionsSettingsComponent {
     this.error.set(null);
     (locksOut
       ? this.alerts.confirm$({
-          header: 'Lose permission to edit permissions?',
-          message:
-            "Your role comes from “New members start as”. After this change you won't be able to change permissions here.",
-          confirmText: 'Save anyway',
+          cancelText: this.translate()('roomSettings.permissions.cancel'),
+          header: this.translate()('roomSettings.permissions.lockOutHeader'),
+          message: this.translate()('roomSettings.permissions.lockOutMessage'),
+          confirmText: this.translate()('roomSettings.permissions.saveAnyway'),
         })
       : of(true)
     )
@@ -271,7 +297,10 @@ export class PermissionsSettingsComponent {
         error: (err: unknown) => {
           this.saving.set(false);
           this.error.set(
-            settingsActionFailure(err, 'Could not save permissions.'),
+            settingsActionFailure(
+              err,
+              this.translate()('roomSettings.permissions.saveFailed'),
+            ),
           );
         },
       });

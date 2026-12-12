@@ -71,6 +71,7 @@ export class SignInAgainBannerComponent {
         take(1),
         switchMap((hasHistory) =>
           this.alert.confirm$({
+            cancelText: this.translate('rooms.signInAgain.cancel'),
             header: this.translate('rooms.signInAgain.confirmHeader'),
             message: `${this.translate('rooms.signInAgain.confirmMessage')}${hasHistory ? `\n\n${MENTION_HISTORY_LOSS}` : ''}`,
             confirmText: this.translate('rooms.signInAgain.confirmAction'),
