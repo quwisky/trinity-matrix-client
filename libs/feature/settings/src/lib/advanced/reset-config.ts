@@ -7,6 +7,7 @@ import {
   type ResetConfigIntent,
 } from '@trinity/platform-native';
 import { map, type Observable } from 'rxjs';
+import type { SettingsTranslate } from '../shared/settings-translator';
 
 export {
   RESET_CONFIG_CONFIRMATION_WORD,
@@ -24,15 +25,21 @@ export type { ResetConfigIntent };
  */
 export function confirmResetConfigIntent$(
   alert: TrnAlertService,
+  text: SettingsTranslate,
 ): Observable<ResetConfigIntent> {
   return alert
     .prompt$({
-      header: 'Reset settings to defaults',
-      message: `${RESET_CONFIG_CONSEQUENCES}\n\nType ${RESET_CONFIG_CONFIRMATION_WORD} to confirm.`,
+      header: text('settings.advanced.reset.confirm.header'),
+      message: `${RESET_CONFIG_CONSEQUENCES}\n\n${text(
+        'settings.advanced.reset.confirm.typeToConfirm',
+        { word: RESET_CONFIG_CONFIRMATION_WORD },
+      )}`,
       placeholder: RESET_CONFIG_CONFIRMATION_WORD,
-      inputLabel: `Type ${RESET_CONFIG_CONFIRMATION_WORD} to confirm`,
-      confirmText: 'Reset settings',
-      cancelText: 'Cancel',
+      inputLabel: text('settings.advanced.reset.confirm.inputLabel', {
+        word: RESET_CONFIG_CONFIRMATION_WORD,
+      }),
+      confirmText: text('settings.advanced.reset.confirm.confirm'),
+      cancelText: text('settings.advanced.reset.confirm.cancel'),
       variant: 'danger',
     })
     .pipe(map(classifyResetConfigIntent));

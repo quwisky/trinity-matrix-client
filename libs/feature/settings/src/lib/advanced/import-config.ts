@@ -9,10 +9,6 @@
  */
 import { catchError, defer, from, of, type Observable } from 'rxjs';
 
-/** Said when the clipboard cannot be read — silence is indistinguishable from a dead button. */
-export const CLIPBOARD_UNREADABLE_MESSAGE =
-  'Could not read your clipboard. Paste the document into the box instead.';
-
 /**
  * The text of the picked file, or null when the picker was dismissed.
  *

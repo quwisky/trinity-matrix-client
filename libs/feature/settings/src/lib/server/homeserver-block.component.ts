@@ -8,12 +8,14 @@ import {
   input,
   signal,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnBadge } from '@trinity/components/generic-content';
 import { TrnSettingsRowComponent } from '@trinity/components/overlay';
 import { HomeserverInfoService } from '@trinity/data-access/homeserver';
 import { AccountIdentitiesService } from '@trinity/data-access/identity';
 import { TrustAccountStatusService } from '@trinity/data-access/trust';
 import { runWithBusy } from '@trinity/util/ui';
+import { settingsTranslator } from '../shared/settings-translator';
 
 /**
  * What one account's homeserver is running, as a block in the Server section.
@@ -31,13 +33,15 @@ import { runWithBusy } from '@trinity/util/ui';
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './homeserver-block.component.html',
   host: { class: 'block' },
-  imports: [TrnSettingsRowComponent, TrnBadge],
+  providers: [provideTranslocoScope('settings')],
+  imports: [TranslocoDirective, TrnSettingsRowComponent, TrnBadge],
 })
 export class HomeserverBlockComponent implements OnInit {
   private readonly homeservers = inject(HomeserverInfoService);
   private readonly identities = inject(AccountIdentitiesService);
   private readonly accountTrust = inject(TrustAccountStatusService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly translate = settingsTranslator();
 
   readonly userId = input.required<string>();
 
@@ -65,9 +69,13 @@ export class HomeserverBlockComponent implements OnInit {
   protected readonly unverified = computed(() => this.trust() === 'unverified');
 
   /** The block's name, which says "unverified" as its heading does. */
-  protected readonly regionLabel = computed(
-    () =>
-      `Homeserver for ${this.displayName()}${this.unverified() ? ', unverified' : ''}`,
+  protected readonly regionLabel = computed(() =>
+    this.translate()(
+      this.unverified()
+        ? 'settings.server.block.regionLabelUnverified'
+        : 'settings.server.block.regionLabel',
+      { name: this.displayName() },
+    ),
   );
 
   /** Null until the first probe finishes — which is what the loading line reads. */
@@ -87,10 +95,16 @@ export class HomeserverBlockComponent implements OnInit {
    */
   protected readonly announcement = computed(() => {
     const name = this.displayName();
+    const text = this.translate();
     if (!this.info()) {
-      return this.loading() ? `Checking ${name}'s server…` : '';
+      return this.loading()
+        ? text('settings.server.block.announceChecking', { name })
+        : '';
     }
-    return `${name}: ${this.softwareLabel() ?? 'server version unknown'}`;
+    const software = this.softwareLabel();
+    return software
+      ? `${name}: ${software}`
+      : text('settings.server.block.announceUnknown', { name });
   });
 
   /**

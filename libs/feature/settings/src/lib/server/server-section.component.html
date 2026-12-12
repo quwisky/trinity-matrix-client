@@ -1,9 +1,10 @@
 <trn-settings-group
-  description="See what each signed-in account's homeserver is running."
+  *transloco="let t; prefix: 'settings.server'"
+  [description]="t('description')"
 >
   <trn-settings-row
-    label="Checked once per session"
-    description="Use Check again to see whether anything has changed since. Some servers do not publish their software version, and those simply read “Unknown”."
+    [label]="t('checked.label')"
+    [description]="t('checked.description')"
   >
     @if (accounts().length) {
       <button
@@ -14,7 +15,7 @@
         [disabled]="refreshing()"
         (click)="checkAgain()"
       >
-        {{ refreshing() ? 'Checking…' : 'Check again' }}
+        {{ refreshing() ? t('checking') : t('checkAgain') }}
       </button>
     }
   </trn-settings-row>
@@ -23,7 +24,7 @@
     <trn-homeserver-block [userId]="userId" />
   } @empty {
     <p class="m-0 py-3 text-13 text-muted-foreground">
-      No account is signed in.
+      {{ t('noAccount') }}
     </p>
   }
 

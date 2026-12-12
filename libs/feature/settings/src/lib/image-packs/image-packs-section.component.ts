@@ -20,6 +20,7 @@ import {
   validate,
 } from '@angular/forms/signals';
 import { ActivatedRoute } from '@angular/router';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnInput } from '@trinity/components/controls';
 import { TrnCheckboxComponent } from '@trinity/components/controls';
 import { TrnLabel } from '@trinity/components/controls';
@@ -48,6 +49,10 @@ import {
 } from '@trinity/components/overlay';
 import { shownError } from '@trinity/util/ui';
 import { EmptyStateComponent } from '@trinity/components/generic-content';
+import {
+  settingsTranslator,
+  type SettingsTranslate,
+} from '../shared/settings-translator';
 import { PersonalPackComponent } from './personal-pack/personal-pack.component';
 
 interface SourceFormModel {
@@ -57,7 +62,9 @@ interface SourceFormModel {
 @Component({
   selector: 'trn-image-packs-section',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('settings')],
   imports: [
+    TranslocoDirective,
     EmptyStateComponent,
     TrnCardImports,
     TrnSettingsGroupComponent,
@@ -77,6 +84,7 @@ export class ImagePacksSectionComponent {
   private readonly alert = inject(TrnAlertService);
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly translate = settingsTranslator();
   private readonly sourceModel = signal<SourceFormModel>({ source: '' });
   private readonly resultsHeading =
     viewChild<ElementRef<HTMLElement>>('resultsHeading');
@@ -107,8 +115,9 @@ export class ImagePacksSectionComponent {
       } catch {
         return {
           kind: 'invalid-source',
-          message:
-            'Enter a Matrix room ID or alias, such as #stickers:example.org.',
+          message: this.translate()(
+            'settings.imagePacks.install.invalidSource',
+          ),
         };
       }
     });
@@ -148,7 +157,9 @@ export class ImagePacksSectionComponent {
             map(() => undefined),
             catchError((error: unknown) => {
               this.discovery.set(null);
-              this.error.set(managementErrorText(error, 'discover'));
+              this.error.set(
+                managementErrorText(error, 'discover', this.translate()),
+              );
               queueMicrotask(() => this.sourceInput()?.nativeElement.focus());
               return of(undefined);
             }),
@@ -174,11 +185,17 @@ export class ImagePacksSectionComponent {
       )
       .subscribe({
         next: () => {
-          this.notice.set(`${pack.name} is now available in all rooms.`);
+          this.notice.set(
+            this.translate()('settings.imagePacks.nowAvailable', {
+              name: pack.name,
+            }),
+          );
           queueMicrotask(() => this.installedHeading()?.nativeElement.focus());
         },
         error: (error: unknown) => {
-          this.error.set(managementErrorText(error, 'install'));
+          this.error.set(
+            managementErrorText(error, 'install', this.translate()),
+          );
           queueMicrotask(() => trigger?.focus());
         },
       });
@@ -190,10 +207,13 @@ export class ImagePacksSectionComponent {
     this.notice.set(null);
     this.alert
       .confirm$({
-        header: `Remove ${pack.name}?`,
-        message:
-          'This removes the pack from your account only. You will stay in the source room, and its state and media will not be deleted.',
-        confirmText: 'Remove pack',
+        header: this.translate()('settings.imagePacks.confirmRemove.header', {
+          name: pack.name,
+        }),
+        message: this.translate()('settings.imagePacks.confirmRemove.message'),
+        confirmText: this.translate()(
+          'settings.imagePacks.confirmRemove.confirm',
+        ),
         variant: 'danger',
       })
       .pipe(
@@ -205,11 +225,17 @@ export class ImagePacksSectionComponent {
       )
       .subscribe({
         next: () => {
-          this.notice.set(`${pack.name} was removed from your account.`);
+          this.notice.set(
+            this.translate()('settings.imagePacks.removed', {
+              name: pack.name,
+            }),
+          );
           queueMicrotask(() => this.installedHeading()?.nativeElement.focus());
         },
         error: (error: unknown) => {
-          this.error.set(managementErrorText(error, 'remove'));
+          this.error.set(
+            managementErrorText(error, 'remove', this.translate()),
+          );
           queueMicrotask(() => trigger?.focus());
         },
       });
@@ -236,30 +262,40 @@ export class ImagePacksSectionComponent {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
-        next: () => this.notice.set(`${pack.name} usage was updated.`),
+        next: () =>
+          this.notice.set(
+            this.translate()('settings.imagePacks.usageUpdated', {
+              name: pack.name,
+            }),
+          ),
         error: (error: unknown) =>
-          this.error.set(managementErrorText(error, 'usage')),
+          this.error.set(managementErrorText(error, 'usage', this.translate())),
       });
   }
 
   statusText(pack: ManagedImagePack): string {
+    const text = this.translate();
     switch (pack.status) {
       case 'available':
-        return `${pack.imageCount} image${pack.imageCount === 1 ? '' : 's'}`;
+        return text('settings.imagePacks.status.available', {
+          count: pack.imageCount,
+        });
       case 'empty':
-        return 'This pack has no images.';
+        return text('settings.imagePacks.status.empty');
       case 'unavailable':
-        return 'The source room is not available on this device.';
+        return text('settings.imagePacks.status.unavailable');
       case 'missing':
-        return 'The pack state was deleted or is missing.';
+        return text('settings.imagePacks.status.missing');
       case 'malformed':
-        return 'The pack data is malformed and cannot be used.';
+        return text('settings.imagePacks.status.malformed');
     }
   }
 
   stateKeyText(stateKey: string): string {
     const printable = stateKey.replace(/[\u0000-\u001f\u007f]/g, '�');
-    if (printable.length === 0) return '(empty)';
+    if (printable.length === 0) {
+      return this.translate()('settings.imagePacks.emptyStateKey');
+    }
     return printable.length > 256 ? `${printable.slice(0, 255)}…` : printable;
   }
 }
@@ -267,23 +303,24 @@ export class ImagePacksSectionComponent {
 function managementErrorText(
   error: unknown,
   action: 'discover' | 'install' | 'remove' | 'usage',
+  text: SettingsTranslate,
 ): string {
   if (error instanceof ImagePackManagementError) {
     switch (error.code) {
       case 'invalid-source':
-        return 'Enter a valid Matrix room ID or alias.';
+        return text('settings.imagePacks.error.invalidSource');
       case 'not-signed-in':
-        return 'Sign in before managing image packs.';
+        return text('settings.imagePacks.error.notSignedIn');
       case 'no-packs':
-        return 'That room has no usable image packs.';
+        return text('settings.imagePacks.error.noPacks');
       case 'write-conflict':
-        return 'Another device changed your packs at the same time. Try again.';
+        return text('settings.imagePacks.error.writeConflict');
     }
   }
   if (action === 'discover') {
-    return 'Could not join or read that room. Check the address and your access.';
+    return text('settings.imagePacks.error.discover');
   }
-  if (action === 'install') return 'Could not install the pack. Try again.';
-  if (action === 'usage') return 'Could not update the pack. Try again.';
-  return 'Could not remove the pack. Try again.';
+  if (action === 'install') return text('settings.imagePacks.error.install');
+  if (action === 'usage') return text('settings.imagePacks.error.usage');
+  return text('settings.imagePacks.error.remove');
 }

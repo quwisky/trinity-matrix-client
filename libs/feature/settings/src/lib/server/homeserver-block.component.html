@@ -1,4 +1,5 @@
 <section
+  *transloco="let t; prefix: 'settings.server.block'"
   class="pt-4"
   data-testid="server-block"
   [attr.data-account]="userId()"
@@ -17,7 +18,7 @@
         variant="warning"
         size="xs"
         data-testid="hs-account-unverified"
-        >Unverified</span
+        >{{ t('unverified') }}</span
       >
     }
   </h2>
@@ -34,17 +35,19 @@
 
   @if (info(); as server) {
     <div>
-      <trn-settings-row label="Software">
+      <trn-settings-row [label]="t('software')">
         <span [class]="valueClass" data-testid="hs-software">
           @if (softwareLabel(); as label) {
             {{ label }}
           } @else {
-            <span class="text-[var(--trinity-text-muted)]">Unknown</span>
+            <span class="text-[var(--trinity-text-muted)]">{{
+              t('unknown')
+            }}</span>
           }
         </span>
       </trn-settings-row>
 
-      <trn-settings-row label="Homeserver">
+      <trn-settings-row [label]="t('homeserver')">
         <span [class]="valueClass" data-testid="hs-url">{{
           server.baseUrl
         }}</span>
@@ -56,41 +59,43 @@
           the URL was arrived at, and a hand-typed address that differs from the server name
           looks identical. Showing both values claims no mechanism.
         -->
-        <trn-settings-row label="Server name">
+        <trn-settings-row [label]="t('serverName')">
           <span [class]="valueClass" data-testid="hs-server-name">
             {{ server.serverName }}
             <span class="text-[var(--trinity-text-muted)]">
-              — the homeserver above is a different address from this name
+              {{ t('differs') }}
             </span>
           </span>
         </trn-settings-row>
       }
 
-      <trn-settings-row label="Spec versions">
+      <trn-settings-row [label]="t('specVersions')">
         <span [class]="valueClass" data-testid="hs-spec-versions">
           @if (server.specVersions; as versions) {
             {{ versions.join(', ') }}
           } @else {
-            <span class="text-[var(--trinity-text-muted)]">Unknown</span>
+            <span class="text-[var(--trinity-text-muted)]">{{
+              t('unknown')
+            }}</span>
           }
         </span>
       </trn-settings-row>
 
       @if (server.capabilities; as capabilities) {
         @if (capabilities.defaultRoomVersion; as roomVersion) {
-          <trn-settings-row label="Default room version">
+          <trn-settings-row [label]="t('roomVersion')">
             <span [class]="valueClass" data-testid="hs-room-version">{{
               roomVersion
             }}</span>
           </trn-settings-row>
         }
         @if (capabilities.canChangePassword !== null) {
-          <trn-settings-row label="Password change">
+          <trn-settings-row [label]="t('passwordChange')">
             <span [class]="valueClass" data-testid="hs-change-password">
               {{
                 capabilities.canChangePassword
-                  ? 'Supported here'
-                  : 'Not offered by this server'
+                  ? t('passwordSupported')
+                  : t('passwordNotOffered')
               }}
             </span>
           </trn-settings-row>
@@ -98,7 +103,7 @@
       }
 
       @if (server.unstableFeatures?.length) {
-        <trn-settings-row label="Unstable features">
+        <trn-settings-row [label]="t('unstable')">
           <!--
             Behind a disclosure: a server advertises dozens, and almost nobody wants the list,
             but the count answers "is this server running anything unusual?" at a glance.
@@ -112,7 +117,9 @@
             data-testid="hs-unstable"
           >
             <summary class="cursor-pointer">
-              {{ server.unstableFeatures.length }} enabled
+              {{
+                t('unstableCount', { count: server.unstableFeatures.length })
+              }}
             </summary>
             <!-- Wrapped rather than one flag per line: a server advertises a dozen or more,
                  and a line each made the disclosure tall enough to scroll the pane. -->
@@ -133,7 +140,7 @@
       aria-hidden="true"
       data-testid="hs-loading"
     >
-      Checking this server…
+      {{ t('checking') }}
     </p>
   } @else {
     <!--
@@ -146,7 +153,7 @@
       aria-hidden="true"
       data-testid="hs-unchecked"
     >
-      Not checked yet.
+      {{ t('notChecked') }}
     </p>
   }
 

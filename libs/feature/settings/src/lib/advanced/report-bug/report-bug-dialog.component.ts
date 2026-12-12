@@ -5,6 +5,7 @@ import {
   computed,
   inject,
   signal,
+  type Signal,
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import {
@@ -14,6 +15,7 @@ import {
   maxLength,
   schema,
 } from '@angular/forms/signals';
+import { provideTranslocoScope, TranslocoPipe } from '@jsverse/transloco';
 import { TrnButton, TrnLabel, TrnTextarea } from '@trinity/components/controls';
 import {
   TrnDialogActions,
@@ -28,6 +30,10 @@ import {
   ExternalBrowserService,
   buildBugReportUrl,
 } from '@trinity/platform-native';
+import {
+  settingsTranslator,
+  type SettingsTranslate,
+} from '../../shared/settings-translator';
 
 /** The description's ceiling; GitHub gets the rest typed into the issue itself. */
 export const REPORT_DESCRIPTION_MAX_LENGTH = 2000;
@@ -36,11 +42,16 @@ interface ReportModel {
   description: string;
 }
 
-const reportSchema = (dateTime: DateTimeFormatService) =>
+const reportSchema = (
+  dateTime: DateTimeFormatService,
+  text: Signal<SettingsTranslate>,
+) =>
   schema<ReportModel>((path) => {
     maxLength(path.description, REPORT_DESCRIPTION_MAX_LENGTH, {
       message: () =>
-        `Keep this under ${dateTime.formatNumber(REPORT_DESCRIPTION_MAX_LENGTH)} characters; you can add more on GitHub.`,
+        text()('settings.advanced.report.dialog.tooLong', {
+          max: dateTime.formatNumber(REPORT_DESCRIPTION_MAX_LENGTH),
+        }),
     });
   });
 
@@ -52,7 +63,9 @@ const reportSchema = (dateTime: DateTimeFormatService) =>
   selector: 'trn-report-bug-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './report-bug-dialog.component.html',
+  providers: [provideTranslocoScope('settings')],
   imports: [
+    TranslocoPipe,
     FormField,
     FormRoot,
     TrnButton,
@@ -72,7 +85,10 @@ export class ReportBugDialogComponent {
   /** Undefined until the homeservers answer or the probe budget runs out. */
   private readonly facts = toSignal(inject(BugReportFactsService).facts());
 
-  readonly reportForm = form(this.model, reportSchema(this.dateTime));
+  readonly reportForm = form(
+    this.model,
+    reportSchema(this.dateTime, settingsTranslator()),
+  );
   readonly canOpenGitHub = computed(
     () => this.facts() !== undefined && !this.reportForm().invalid(),
   );

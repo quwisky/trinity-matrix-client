@@ -1,3 +1,4 @@
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { signal } from '@angular/core';
 import { render, screen } from '@trinity/testing';
 import { TrnDialogRef } from '@trinity/components/overlay';
@@ -37,6 +38,7 @@ async function build(
   const rendered = await render(AddToPackDialogComponent, {
     inputs: { input, suggestedName: 'My Fox.png', ...extra },
     providers: [
+      provideI18nTesting(['common', 'settings']),
       MockProvider(ImagePackEditorService, { add: addSpy }),
       MockProvider(TrnDialogRef, { close }),
       MockProvider(MatrixClientService, { activeUserId }),

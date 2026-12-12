@@ -20,6 +20,7 @@ import {
   pattern,
   required,
 } from '@angular/forms/signals';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnButton, TrnInput, TrnLabel } from '@trinity/components/controls';
 import { TrnIconComponent } from '@trinity/components/foundations';
 import {
@@ -62,17 +63,21 @@ import {
   addFailure,
   type UseAs,
 } from '../add-to-pack-dialog/add-to-pack-dialog.component';
+import {
+  settingsTranslator,
+  type SettingsTranslate,
+} from '../../shared/settings-translator';
 import { PackImageComponent } from './pack-image.component';
 
 const USE_AS_LABELS: Record<UseAs, string> = {
-  emoticon: 'Emoji',
-  sticker: 'Sticker',
-  both: 'Both',
+  emoticon: 'settings.imagePacks.useAs.emoticon',
+  sticker: 'settings.imagePacks.useAs.sticker',
+  both: 'settings.imagePacks.useAs.both',
 };
 const USE_AS_ACTIONS: Record<UseAs, string> = {
-  emoticon: 'Use as emoji',
-  sticker: 'Use as sticker',
-  both: 'Use as emoji and sticker',
+  emoticon: 'settings.imagePacks.editor.useAsEmoji',
+  sticker: 'settings.imagePacks.editor.useAsSticker',
+  both: 'settings.imagePacks.editor.useAsBoth',
 };
 
 /** Copy for a failed rename, usage change or delete. */
@@ -80,18 +85,21 @@ function changeFailure(
   error: unknown,
   shortcode: string,
   kind: PackRef['kind'],
+  text: SettingsTranslate,
 ): string {
   if (error instanceof ImagePackEditError) {
-    if (error.code === 'not-signed-in') return PACK_COPY[kind].signInToChange;
-    if (error.code === 'not-allowed') return PACK_COPY[kind].notAllowed;
+    if (error.code === 'not-signed-in') {
+      return text(PACK_COPY[kind].signInToChange);
+    }
+    if (error.code === 'not-allowed') return text(PACK_COPY[kind].notAllowed);
     if (
       error.code === 'shortcode-taken' ||
       error.code === 'invalid-shortcode'
     ) {
-      return addFailure(error, shortcode, kind).message;
+      return addFailure(error, shortcode, kind, text).message;
     }
   }
-  return PACK_COPY[kind].changeFailed;
+  return text(PACK_COPY[kind].changeFailed);
 }
 
 function packKey(ref: PackRef): string {
@@ -112,7 +120,9 @@ function useAsOf(entry: PackEntry): UseAs {
 @Component({
   selector: 'trn-personal-pack',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('settings')],
   imports: [
+    TranslocoDirective,
     EmptyStateComponent,
     FormField,
     FormRoot,
@@ -135,6 +145,7 @@ export class PersonalPackComponent {
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly translate = settingsTranslator();
   /** A renamed shortcode whose tile takes focus once the pack shows it. */
   private readonly focusPending = signal<string | null>(null);
   private renameRunning = false;
@@ -149,10 +160,29 @@ export class PersonalPackComponent {
 
   private readonly roomEntries = signal<readonly PackEntry[] | null>(null);
 
-  /** Why a room's pack could not be shown. */
-  protected readonly loadFailure = signal<string | null>(null);
+  private readonly loadError = signal<{
+    readonly error: unknown;
+    readonly kind: PackRef['kind'];
+  } | null>(null);
 
-  protected readonly copy = computed(() => PACK_COPY[this.ref().kind]);
+  /** Why a room's pack could not be shown; translated here because it can fail before the text loads. */
+  protected readonly loadFailure = computed(() => {
+    const failure = this.loadError();
+    if (!failure) return null;
+    return failure.error instanceof ImagePackEditError
+      ? changeFailure(failure.error, '', failure.kind, this.translate())
+      : this.translate()(PACK_COPY[failure.kind].loadFailed);
+  });
+
+  protected readonly copy = computed(() => {
+    const text = this.translate();
+    const keys = PACK_COPY[this.ref().kind];
+    return {
+      title: text(keys.title),
+      empty: text(keys.empty),
+      full: text(keys.full),
+    };
+  });
   protected readonly entries = computed(() =>
     this.ref().kind === 'personal'
       ? this.editor.personal()
@@ -162,12 +192,20 @@ export class PersonalPackComponent {
     () => (this.entries()?.length ?? 0) >= MAX_PERSONAL_IMAGES,
   );
   protected readonly useAsOf = useAsOf;
-  protected readonly labels = USE_AS_LABELS;
+  protected readonly labels = computed(() => {
+    const text = this.translate();
+    return {
+      emoticon: text(USE_AS_LABELS.emoticon),
+      sticker: text(USE_AS_LABELS.sticker),
+      both: text(USE_AS_LABELS.both),
+    };
+  });
   /** The shortcode being renamed, or null. */
   protected readonly renaming = signal<string | null>(null);
   protected readonly renameForm = form(this.renameModel, (path) => {
-    required(path.shortcode, { message: SHORTCODE_HINT });
-    pattern(path.shortcode, SHORTCODE_PATTERN, { message: SHORTCODE_HINT });
+    const hint = (): string => this.translate()(SHORTCODE_HINT);
+    required(path.shortcode, { message: hint });
+    pattern(path.shortcode, SHORTCODE_PATTERN, { message: hint });
   });
   protected readonly renameError = computed(() => {
     const failure = this.renameFailure();
@@ -190,17 +228,13 @@ export class PersonalPackComponent {
         distinctUntilChanged((a, b) => packKey(a) === packKey(b)),
         switchMap((ref) => {
           this.roomEntries.set(null);
-          this.loadFailure.set(null);
+          this.loadError.set(null);
           return ref.kind === 'personal'
             ? this.editor.run()
             : this.editor.entries$(ref).pipe(
                 map((entries) => this.roomEntries.set(entries)),
                 catchError((error: unknown) => {
-                  this.loadFailure.set(
-                    error instanceof ImagePackEditError
-                      ? changeFailure(error, '', ref.kind)
-                      : PACK_COPY[ref.kind].loadFailed,
-                  );
+                  this.loadError.set({ error, kind: ref.kind });
                   return EMPTY;
                 }),
               );
@@ -251,24 +285,31 @@ export class PersonalPackComponent {
   protected openActions(entry: PackEntry, anchor: HTMLElement): void {
     const code = `:${entry.shortcode}:`;
     const current = useAsOf(entry);
+    const text = this.translate();
     this.surfaces.openActions(
       {
         header: code,
         buttons: [
-          { text: 'Rename shortcode', handler: () => this.startRename(entry) },
+          {
+            text: text('settings.imagePacks.editor.rename'),
+            handler: () => this.startRename(entry),
+          },
           ...(Object.keys(USE_AS_ACTIONS) as UseAs[]).map((useAs, index) => ({
-            text: USE_AS_ACTIONS[useAs],
+            text: text(USE_AS_ACTIONS[useAs]),
             icon: useAs === current ? ('check' as const) : undefined,
             separatorBefore: index === 0,
             handler: () => this.setUsage(entry, useAs),
           })),
           {
-            text: 'Delete',
+            text: text('settings.imagePacks.editor.delete'),
             variant: 'danger' as const,
             separatorBefore: true,
             handler: () => this.remove(entry),
           },
-          { text: 'Cancel', role: 'cancel' as const },
+          {
+            text: text('settings.imagePacks.editor.cancel'),
+            role: 'cancel' as const,
+          },
         ],
       },
       { anchor, ariaLabel: code },
@@ -317,7 +358,12 @@ export class PersonalPackComponent {
         error: (error: unknown) => {
           this.renameFailure.set({
             shortcode: to,
-            message: changeFailure(error, to, this.ref().kind),
+            message: changeFailure(
+              error,
+              to,
+              this.ref().kind,
+              this.translate(),
+            ),
           });
           this.renameInput()?.nativeElement.focus();
         },
@@ -336,8 +382,10 @@ export class PersonalPackComponent {
     this.change(
       this.alert
         .confirm$({
-          header: this.copy().remove(entry.shortcode),
-          confirmText: 'Remove',
+          header: this.translate()(PACK_COPY[this.ref().kind].remove, {
+            code: entry.shortcode,
+          }),
+          confirmText: this.translate()('settings.imagePacks.editor.remove'),
           variant: 'danger',
         })
         .pipe(
@@ -352,7 +400,9 @@ export class PersonalPackComponent {
     this.status.set('');
     action.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       error: (error: unknown) =>
-        this.status.set(changeFailure(error, shortcode, this.ref().kind)),
+        this.status.set(
+          changeFailure(error, shortcode, this.ref().kind, this.translate()),
+        ),
     });
   }
 

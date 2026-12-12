@@ -10,6 +10,7 @@ import {
   type Type,
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnButton } from '@trinity/components/controls';
 import { TrnLabel } from '@trinity/components/controls';
 import { TrnTextarea } from '@trinity/components/controls';
@@ -28,15 +29,12 @@ import {
   type ConfigEditorHost,
 } from './config-editor-loader';
 import { ConfigEditorOutletDirective } from './config-editor-outlet.directive';
-import {
-  CLIPBOARD_UNREADABLE_MESSAGE,
-  readClipboardConfig$,
-  readPickedConfigFile$,
-} from './import-config';
+import { readClipboardConfig$, readPickedConfigFile$ } from './import-config';
 import { AdvancedSettingsResetService } from './advanced-settings-reset.service';
 import { ConfigApplyReviewComponent } from './config-apply-review.component';
 import { ConfigResetGroupComponent } from './config-reset-group.component';
 import { ReportBugGroupComponent } from './report-bug-group/report-bug-group.component';
+import { settingsTranslator } from '../shared/settings-translator';
 import { defer, filter, throwError } from 'rxjs';
 import {
   TrnSettingsGroupComponent,
@@ -85,8 +83,9 @@ function exportFileName(now: Date): string {
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './advanced-settings.component.html',
   host: { class: 'block' },
-  providers: [AdvancedSettingsResetService],
+  providers: [AdvancedSettingsResetService, provideTranslocoScope('settings')],
   imports: [
+    TranslocoDirective,
     TrackFileChooserDirective,
     TrnSettingsGroupComponent,
     ConfigEditorOutletDirective,
@@ -103,6 +102,7 @@ export class AdvancedSettingsComponent {
   private readonly toast = inject(TrnToastService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly files = inject(HostFileExportService);
+  private readonly translate = settingsTranslator();
 
   /** The rich editor where the platform offers one; without it the textarea still edits. */
   private readonly editorLoader = inject(CONFIG_EDITOR_LOADER, {
@@ -208,9 +208,12 @@ export class AdvancedSettingsComponent {
     })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: () => this.toast.show('Settings copied.', { duration: 2000 }),
+        next: () =>
+          this.toast.show(this.translate()('settings.advanced.copied'), {
+            duration: 2000,
+          }),
         error: () =>
-          this.toast.show('Could not copy your settings.', {
+          this.toast.show(this.translate()('settings.advanced.copyFailed'), {
             duration: 3000,
             variant: 'danger',
           }),
@@ -230,14 +233,17 @@ export class AdvancedSettingsComponent {
       .subscribe({
         next: (outcome) => {
           if (outcome.kind !== 'completed' && outcome.kind !== 'cancelled') {
-            this.toast.show('Could not export your settings.', {
-              duration: 3000,
-              variant: 'danger',
-            });
+            this.toast.show(
+              this.translate()('settings.advanced.exportFailed'),
+              {
+                duration: 3000,
+                variant: 'danger',
+              },
+            );
           }
         },
         error: () =>
-          this.toast.show('Could not export your settings.', {
+          this.toast.show(this.translate()('settings.advanced.exportFailed'), {
             duration: 3000,
             variant: 'danger',
           }),
@@ -292,7 +298,7 @@ export class AdvancedSettingsComponent {
           // document is the only honest view.
           this.draft.set(null);
           this.toast.show(
-            count === 1 ? '1 setting applied.' : `${count} settings applied.`,
+            this.translate()('settings.advanced.applied', { count }),
             { duration: 3000, variant: 'success' },
           );
         },
@@ -301,7 +307,7 @@ export class AdvancedSettingsComponent {
           // Keep the edit: some writes may have landed, and Apply again re-checks against the
           // app as it now is, so the next summary names what still hasn't gone in.
           this.reviewed.set(null);
-          this.toast.show('Could not apply every setting.', {
+          this.toast.show(this.translate()('settings.advanced.applyFailed'), {
             duration: 4000,
             variant: 'danger',
           });
@@ -335,10 +341,10 @@ export class AdvancedSettingsComponent {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((text) => {
         if (text === null) {
-          this.toast.show(CLIPBOARD_UNREADABLE_MESSAGE, {
-            duration: 4000,
-            variant: 'danger',
-          });
+          this.toast.show(
+            this.translate()('settings.advanced.clipboardUnreadable'),
+            { duration: 4000, variant: 'danger' },
+          );
           return;
         }
         this.loadAndReview(text);

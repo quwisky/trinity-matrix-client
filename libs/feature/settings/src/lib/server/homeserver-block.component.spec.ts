@@ -1,3 +1,4 @@
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { signal } from '@angular/core';
 import { render } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
@@ -54,6 +55,7 @@ function renderBlock(
   return render(HomeserverBlockComponent, {
     inputs: { userId: USER_ID },
     providers: [
+      provideI18nTesting(['common', 'settings']),
       MockProvider(HomeserverInfoService, {
         infos: infos.asReadonly(),
         load: () => load,
@@ -357,6 +359,7 @@ describe('HomeserverBlockComponent', () => {
     await render(HomeserverBlockComponent, {
       inputs: { userId: USER_ID },
       providers: [
+        provideI18nTesting(['common', 'settings']),
         MockProvider(HomeserverInfoService, {
           infos: infos.asReadonly(),
           load,

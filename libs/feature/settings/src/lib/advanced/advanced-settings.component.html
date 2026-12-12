@@ -1,192 +1,175 @@
-<trn-settings-group
-  description="Inspect, move or reset the preferences stored on this device."
->
-  <p class="m-0 py-3 text-13 text-muted-foreground">
-    Every setting Trinity keeps on this device, in one document — to copy to
-    another device, keep a copy before experimenting, or paste into a support
-    thread. It carries preferences only: no accounts, no access tokens, no
-    unsent drafts. It
-    <span
-      class="font-medium text-foreground"
-      data-testid="advanced-gif-key-note"
-      >does include the GIF API key you saved</span
-    >, which is a key to a third-party service — treat a copy you share the way
-    you would treat that key.
-    @if (canEdit) {
-      You can edit it here, or import one from another device; Trinity checks
-      the whole document and shows exactly what will change before anything is
-      written.
-    }
-  </p>
-
-  <div class="py-3">
-    @if (editor(); as loaded) {
-      <!-- Not a <label for>: the editor's own text area is built by CodeMirror and has no id
-           to point at, so it carries the accessible name itself (aria-label). -->
-      <span trnLabel class="block">Settings JSON</span>
-      <ng-container
-        [trnConfigEditorOutlet]="loaded"
-        [value]="editorValue()"
-        (edited)="onEditText($event)"
-      />
-    } @else {
-      <label trnLabel for="advanced-config-json">Settings JSON</label>
-      <textarea
-        id="advanced-config-json"
-        trnTextarea
-        spellcheck="false"
-        autocapitalize="none"
-        autocomplete="off"
-        autocorrect="off"
-        class="mt-1 max-h-104 min-h-48 resize-y overflow-auto font-mono text-xs whitespace-pre"
-        [value]="editorValue()"
-        [readOnly]="!canEdit"
-        (input)="onEdit($event)"
-        data-testid="advanced-config-json"
-      ></textarea>
-    }
-    @if (edited()) {
-      <p
-        class="pt-1 text-13 text-muted-foreground"
-        data-testid="advanced-edited-note"
+<ng-container *transloco="let t; prefix: 'settings.advanced'">
+  <trn-settings-group [description]="t('description')">
+    <p class="m-0 py-3 text-13 text-muted-foreground">
+      {{ t('intro') }}
+      <span
+        class="font-medium text-foreground"
+        data-testid="advanced-gif-key-note"
+        >{{ t('gifKeyNote') }}</span
       >
-        You're editing your own copy, so this box has stopped following your
-        live settings. Nothing has changed yet — apply it, or discard it to go
-        back to what Trinity currently holds.
-      </p>
-    }
-  </div>
-
-  <div class="flex flex-wrap items-center gap-2 py-3">
-    <button
-      trnBtn
-      presentation="outline"
-      size="sm"
-      (click)="copy()"
-      data-testid="advanced-copy"
-    >
-      Copy
-    </button>
-    @if (canExportFile()) {
-      <button
-        trnBtn
-        presentation="outline"
-        size="sm"
-        (click)="exportFile()"
-        data-testid="advanced-export"
-      >
-        Export to file
-      </button>
-    }
-    @if (canEdit) {
-      <button
-        trnBtn
-        presentation="outline"
-        size="sm"
-        (click)="pickFile()"
-        data-testid="advanced-import-file"
-      >
-        Import from file
-      </button>
-      <button
-        trnBtn
-        presentation="outline"
-        size="sm"
-        (click)="importClipboard()"
-        data-testid="advanced-import-clipboard"
-      >
-        Paste from clipboard
-      </button>
-      @if (edited()) {
-        <button
-          trnBtn
-          presentation="ghost"
-          size="sm"
-          (click)="discard()"
-          data-testid="advanced-discard"
-        >
-          Discard changes
-        </button>
+      @if (canEdit) {
+        {{ t('canEdit') }}
       }
-      <input
-        #configFile
-        type="file"
-        trnTrackFileChooser
-        accept=".json,application/json"
-        hidden
-        (change)="importFile($event)"
-        data-testid="advanced-import-file-input"
-      />
-    }
-  </div>
+    </p>
 
-  @if (canEdit) {
+    <div class="py-3">
+      @if (editor(); as loaded) {
+        <!-- Not a <label for>: the editor's own text area is built by CodeMirror and has no id
+           to point at, so it carries the accessible name itself (aria-label). -->
+        <span trnLabel class="block">{{ t('json') }}</span>
+        <ng-container
+          [trnConfigEditorOutlet]="loaded"
+          [value]="editorValue()"
+          (edited)="onEditText($event)"
+        />
+      } @else {
+        <label trnLabel for="advanced-config-json">{{ t('json') }}</label>
+        <textarea
+          id="advanced-config-json"
+          trnTextarea
+          spellcheck="false"
+          autocapitalize="none"
+          autocomplete="off"
+          autocorrect="off"
+          class="mt-1 max-h-104 min-h-48 resize-y overflow-auto font-mono text-xs whitespace-pre"
+          [value]="editorValue()"
+          [readOnly]="!canEdit"
+          (input)="onEdit($event)"
+          data-testid="advanced-config-json"
+        ></textarea>
+      }
+      @if (edited()) {
+        <p
+          class="pt-1 text-13 text-muted-foreground"
+          data-testid="advanced-edited-note"
+        >
+          {{ t('editedNote') }}
+        </p>
+      }
+    </div>
+
     <div class="flex flex-wrap items-center gap-2 py-3">
       <button
         trnBtn
+        presentation="outline"
         size="sm"
-        [disabled]="applying()"
-        (click)="review()"
-        data-testid="advanced-apply"
+        (click)="copy()"
+        data-testid="advanced-copy"
       >
-        Apply these settings…
+        {{ t('copy') }}
       </button>
+      @if (canExportFile()) {
+        <button
+          trnBtn
+          presentation="outline"
+          size="sm"
+          (click)="exportFile()"
+          data-testid="advanced-export"
+        >
+          {{ t('export') }}
+        </button>
+      }
+      @if (canEdit) {
+        <button
+          trnBtn
+          presentation="outline"
+          size="sm"
+          (click)="pickFile()"
+          data-testid="advanced-import-file"
+        >
+          {{ t('importFile') }}
+        </button>
+        <button
+          trnBtn
+          presentation="outline"
+          size="sm"
+          (click)="importClipboard()"
+          data-testid="advanced-import-clipboard"
+        >
+          {{ t('paste') }}
+        </button>
+        @if (edited()) {
+          <button
+            trnBtn
+            presentation="ghost"
+            size="sm"
+            (click)="discard()"
+            data-testid="advanced-discard"
+          >
+            {{ t('discard') }}
+          </button>
+        }
+        <input
+          #configFile
+          type="file"
+          trnTrackFileChooser
+          accept=".json,application/json"
+          hidden
+          (change)="importFile($event)"
+          data-testid="advanced-import-file-input"
+        />
+      }
     </div>
-  } @else {
-    <p
-      class="m-0 py-3 text-13 text-muted-foreground"
-      data-testid="advanced-editing-unavailable"
-    >
-      Editing this document isn't offered in the mobile app — a JSON editor over
-      a phone keyboard is a worse way to change one setting than the switch that
-      owns it, and a half-typed document is easy to apply by accident. Change
-      settings on their own screens here; copy this one to move it to a
-      computer, where it can be edited and applied.
-    </p>
-  }
 
-  <trn-config-apply-review
-    [problems]="problems()"
-    [warnings]="warnings()"
-    [changeLines]="changeLines()"
-    [nothingToChange]="nothingToChange()"
-    [applying]="applying()"
-    (confirmed)="confirmApply()"
-    (cancelled)="cancelApply()"
-  />
-
-  @if (!canExportFile()) {
-    <p
-      class="m-0 py-3 text-13 text-muted-foreground"
-      data-testid="advanced-export-unavailable"
-    >
-      Saving a file isn't offered here — the mobile app has no reliable
-      download. Copy puts the same document on your clipboard: paste it into a
-      note, or a message to yourself, to get it onto another device.
-    </p>
-  }
-</trn-settings-group>
-
-<trn-settings-group title="What this document leaves out">
-  <ul class="m-0 list-none p-0 pt-3" data-testid="advanced-exclusions">
-    @for (note of exclusions; track note.what) {
-      <li class="py-1 text-13 text-muted-foreground">
-        <span class="font-medium text-foreground">{{ note.what }}</span> —
-        {{ note.reason }}
-      </li>
+    @if (canEdit) {
+      <div class="flex flex-wrap items-center gap-2 py-3">
+        <button
+          trnBtn
+          size="sm"
+          [disabled]="applying()"
+          (click)="review()"
+          data-testid="advanced-apply"
+        >
+          {{ t('apply') }}
+        </button>
+      </div>
+    } @else {
+      <p
+        class="m-0 py-3 text-13 text-muted-foreground"
+        data-testid="advanced-editing-unavailable"
+      >
+        {{ t('editingUnavailable') }}
+      </p>
     }
-  </ul>
 
-  <p class="m-0 py-3 text-13 text-muted-foreground">
-    A document written on another platform can name settings this one has no use
-    for — a desktop keyboard shortcut on a phone, say. Trinity applies the rest
-    and tells you which ones it left, rather than quietly dropping them from
-    your document.
-  </p>
-</trn-settings-group>
+    <trn-config-apply-review
+      [problems]="problems()"
+      [warnings]="warnings()"
+      [changeLines]="changeLines()"
+      [nothingToChange]="nothingToChange()"
+      [applying]="applying()"
+      (confirmed)="confirmApply()"
+      (cancelled)="cancelApply()"
+    />
 
-<trn-config-reset-group (discarded)="discard()" />
+    @if (!canExportFile()) {
+      <p
+        class="m-0 py-3 text-13 text-muted-foreground"
+        data-testid="advanced-export-unavailable"
+      >
+        {{ t('exportUnavailable') }}
+      </p>
+    }
+  </trn-settings-group>
 
-@if (canReportBug) {
-  <trn-report-bug-group />
-}
+  <trn-settings-group [title]="t('leavesOut.title')">
+    <ul class="m-0 list-none p-0 pt-3" data-testid="advanced-exclusions">
+      @for (note of exclusions; track note.what) {
+        <li class="py-1 text-13 text-muted-foreground">
+          <span class="font-medium text-foreground">{{ note.what }}</span> —
+          {{ note.reason }}
+        </li>
+      }
+    </ul>
+
+    <p class="m-0 py-3 text-13 text-muted-foreground">
+      {{ t('leavesOut.otherPlatform') }}
+    </p>
+  </trn-settings-group>
+
+  <trn-config-reset-group (discarded)="discard()" />
+
+  @if (canReportBug) {
+    <trn-report-bug-group />
+  }
+</ng-container>

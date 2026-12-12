@@ -639,14 +639,6 @@
       "about": "About",
       "experimental": "Experimental",
       "advanced": "Advanced"
-    },
-    "part": {
-      "keywords": "Keywords",
-      "inbox": "Inbox",
-      "installFromRoom": "Install from a room",
-      "documentLeavesOut": "What this document leaves out",
-      "resetToDefaults": "Reset to defaults",
-      "reportProblem": "Report a problem"
     }
   },
   "appearance": {
@@ -770,6 +762,305 @@
         "android": "Android",
         "ios": "iOS",
         "desktop": "Desktop"
+      }
+    }
+  },
+  "notifications": {
+    "description": "Choose what notifies you. These rules apply to every device signed in to your account.",
+    "reactions": {
+      "label": "When someone reacts to my message",
+      "description": "While Trinity is running, groups reactions to your messages into one notification per message."
+    },
+    "sound": {
+      "label": "Play a sound",
+      "description": "Covers every notification Trinity shows you here, and is stored with your account. It does not change the sound your phone makes for a pushed notification, and it is Trinity's own setting — other Matrix apps keep theirs."
+    },
+    "updateFailed": "Could not update your notification settings.",
+    "keywords": {
+      "title": "Keywords",
+      "description": "Be notified whenever one of these whole words is said, in any room — “call” will not match “oncall”. A muted room stays muted: keywords do not override it.",
+      "loading": "Loading your keywords…",
+      "empty": "You have no keywords yet.",
+      "off": "Off",
+      "soundLabel": "Play a sound for {keyword}",
+      "sound": "Sound",
+      "removeLabel": "Remove keyword {keyword}",
+      "remove": "Remove",
+      "placeholder": "Add a word…",
+      "inputLabel": "Add a keyword",
+      "adding": "Adding…",
+      "add": "Add",
+      "duplicate": "“{word}” is already in your keywords.",
+      "addFailed": "Could not add “{word}”.",
+      "removeFailed": "Could not remove “{word}”.",
+      "updateFailed": "Could not update “{word}”."
+    },
+    "inbox": {
+      "title": "Inbox",
+      "description": "These apply to every account on this device.",
+      "show": {
+        "label": "Show the inbox",
+        "description": "Adds an Inbox button for catching up on mentions and notifications."
+      },
+      "record": {
+        "label": "Keep a record of mentions on this device",
+        "description": "Lets the inbox show older mentions and mentions in encrypted rooms. Stores which messages mentioned you, not what they said. Keeps your newest 2,000 mentions."
+      },
+      "notRecording": "Trinity couldn't read the inbox settings, so it isn't recording mentions right now.",
+      "deleteFailed": "Couldn't delete the record. Try again.",
+      "retry": "Try again",
+      "saveFailed": "Couldn’t save this setting. Try again.",
+      "confirmDelete": {
+        "header": "Delete this device's mention history?",
+        "message": "{count, plural, one {Trinity will delete its record of {formatted} mention on this device.} other {Trinity will delete its record of {formatted} mentions on this device.}} You can't get it back. Older mentions in encrypted rooms, and those from rooms set to mentions only, won't appear in the inbox again. Your messages themselves aren't deleted.",
+        "messageUnknown": "Trinity will delete its record of mentions on this device. You can't get it back. Older mentions in encrypted rooms, and those from rooms set to mentions only, won't appear in the inbox again. Your messages themselves aren't deleted.",
+        "confirm": "Delete and turn off",
+        "cancel": "Cancel"
+      }
+    }
+  },
+  "server": {
+    "description": "See what each signed-in account's homeserver is running.",
+    "checked": {
+      "label": "Checked once per session",
+      "description": "Use Check again to see whether anything has changed since. Some servers do not publish their software version, and those simply read “Unknown”."
+    },
+    "checking": "Checking…",
+    "checkAgain": "Check again",
+    "noAccount": "No account is signed in.",
+    "block": {
+      "regionLabel": "Homeserver for {name}",
+      "regionLabelUnverified": "Homeserver for {name}, unverified",
+      "unverified": "Unverified",
+      "software": "Software",
+      "unknown": "Unknown",
+      "homeserver": "Homeserver",
+      "serverName": "Server name",
+      "differs": "— the homeserver above is a different address from this name",
+      "specVersions": "Spec versions",
+      "roomVersion": "Default room version",
+      "passwordChange": "Password change",
+      "passwordSupported": "Supported here",
+      "passwordNotOffered": "Not offered by this server",
+      "unstable": "Unstable features",
+      "unstableCount": "{count, plural, one {# enabled} other {# enabled}}",
+      "checking": "Checking this server…",
+      "notChecked": "Not checked yet.",
+      "announceChecking": "Checking {name}'s server…",
+      "announceUnknown": "{name}: server version unknown"
+    }
+  },
+  "gifs": {
+    "description": "Choose a search provider and connect the API key used by the composer.",
+    "migrated": "{retired} shut its API down, so GIF search moved to {provider}. Your old key cannot work with it — paste a new one below to switch GIF search back on.",
+    "provider": "Search provider",
+    "apiKey": "{provider} API key",
+    "placeholder": "Paste your API key",
+    "save": "Save",
+    "clear": "Clear",
+    "enabled": "GIF search is enabled — pick GIFs from the composer’s GIF button.",
+    "disabled": "Add a free API key to enable GIF search in the composer.",
+    "getKey": "Get a free {provider} API key"
+  },
+  "imagePacks": {
+    "description": "Install image packs for stickers and custom emoji suggestions.",
+    "installed": "Installed for all rooms",
+    "source": "{room} · state key “{stateKey}”",
+    "stateKey": "State key “{stateKey}”",
+    "emptyStateKey": "(empty)",
+    "capabilities": "Publisher-declared pack capabilities",
+    "stickers": "Stickers",
+    "customEmoji": "Custom emoji",
+    "stable": "Stable",
+    "legacy": "Legacy",
+    "useFor": "Use this pack for",
+    "usageNote": "These choices sync between Trinity devices. Custom emoji composition is not available yet.",
+    "removeLabel": "Remove {name} from your account",
+    "remove": "Remove",
+    "noneInstalled": "You have no image packs installed yet.",
+    "install": {
+      "title": "Install from a room",
+      "description": "Entering a room will join it if needed. Removing a pack later will not leave the room.",
+      "sourceLabel": "Room ID or alias",
+      "finding": "Finding…",
+      "find": "Find packs",
+      "available": "Available in {room}",
+      "installLabel": "Install {name} for all rooms",
+      "installed": "Installed",
+      "installing": "Installing…",
+      "install": "Install",
+      "invalidSource": "Enter a Matrix room ID or alias, such as #stickers:example.org."
+    },
+    "nowAvailable": "{name} is now available in all rooms.",
+    "removed": "{name} was removed from your account.",
+    "usageUpdated": "{name} usage was updated.",
+    "confirmRemove": {
+      "header": "Remove {name}?",
+      "message": "This removes the pack from your account only. You will stay in the source room, and its state and media will not be deleted.",
+      "confirm": "Remove pack"
+    },
+    "status": {
+      "available": "{count, plural, one {# image} other {# images}}",
+      "empty": "This pack has no images.",
+      "unavailable": "The source room is not available on this device.",
+      "missing": "The pack state was deleted or is missing.",
+      "malformed": "The pack data is malformed and cannot be used."
+    },
+    "error": {
+      "invalidSource": "Enter a valid Matrix room ID or alias.",
+      "notSignedIn": "Sign in before managing image packs.",
+      "noPacks": "That room has no usable image packs.",
+      "writeConflict": "Another device changed your packs at the same time. Try again.",
+      "discover": "Could not join or read that room. Check the address and your access.",
+      "install": "Could not install the pack. Try again.",
+      "usage": "Could not update the pack. Try again.",
+      "remove": "Could not remove the pack. Try again."
+    },
+    "pack": {
+      "personal": {
+        "title": "Your emoji",
+        "empty": "Add images to use your own emoji and stickers in every room.",
+        "full": "Your emoji pack is full.",
+        "remove": "Remove :{code}: from your emoji?",
+        "changeFailed": "Couldn’t change your emoji. Try again.",
+        "taken": "You already have :{code}:. Choose another shortcode.",
+        "addTitle": "Add to your emoji",
+        "adding": "Adding to your emoji…",
+        "signInToAdd": "Sign in to add emoji.",
+        "signInToChange": "Sign in to change your emoji.",
+        "notAllowed": "Your server doesn’t let you change your emoji.",
+        "loadFailed": "Couldn’t load your emoji."
+      },
+      "room": {
+        "title": "Room emoji",
+        "empty": "Add images to give everyone in this room its own emoji and stickers.",
+        "full": "This room's emoji pack is full.",
+        "remove": "Remove :{code}: from this room's emoji?",
+        "changeFailed": "Couldn’t change this room's emoji. Try again.",
+        "taken": "This room already has :{code}:. Choose another shortcode.",
+        "addTitle": "Add to room emoji",
+        "adding": "Adding to room emoji…",
+        "signInToAdd": "Sign in again to change this room's emoji.",
+        "signInToChange": "Sign in again to change this room's emoji.",
+        "notAllowed": "Your role can no longer change this room's emoji.",
+        "loadFailed": "Couldn’t load this room's emoji."
+      }
+    },
+    "shortcodeHint": "Use 1–100 letters, digits, underscores or hyphens.",
+    "tooLarge": "This image is larger than your server allows (max {limit} MB).",
+    "chooseUsage": "Choose how to use this image.",
+    "animatedTooLarge": "This animated image is too large (max 1 MB).",
+    "wrongType": "Use a PNG, JPEG, WebP or GIF image.",
+    "addFailed": "Couldn’t add the image.",
+    "busy": "Wait for the sticker to be added",
+    "useAs": {
+      "emoticon": "Emoji",
+      "sticker": "Sticker",
+      "both": "Both"
+    },
+    "add": {
+      "shortcode": "Shortcode",
+      "useAs": "Use as",
+      "retry": "Try again",
+      "cancel": "Cancel",
+      "confirm": "Add"
+    },
+    "editor": {
+      "addImages": "Add images",
+      "unencrypted": "Images added here are stored unencrypted on the server, like the room photo.",
+      "renameLabel": "New shortcode for :{code}:",
+      "save": "Save",
+      "cancel": "Cancel",
+      "rename": "Rename shortcode",
+      "useAsEmoji": "Use as emoji",
+      "useAsSticker": "Use as sticker",
+      "useAsBoth": "Use as emoji and sticker",
+      "delete": "Delete",
+      "remove": "Remove"
+    }
+  },
+  "experimental": {
+    "description": "Try unfinished features that may still change or behave unexpectedly.",
+    "virtualTimeline": {
+      "label": "Virtualized timeline",
+      "description": "Renders only the messages currently on screen, keeping memory low and scrolling smooth in very long rooms."
+    },
+    "deferMedia": {
+      "label": "Load images after fast scrolling",
+      "description": "Images in the timeline wait until scrolling slows down, which uses less memory."
+    },
+    "flingPlaceholders": {
+      "label": "Blank rows while scrolling fast",
+      "description": "Messages that fly past show as blank space until scrolling slows down, which uses less memory. Needs Virtualized timeline."
+    }
+  },
+  "advanced": {
+    "description": "Inspect, move or reset the preferences stored on this device.",
+    "intro": "Every setting Trinity keeps on this device, in one document — to copy to another device, keep a copy before experimenting, or paste into a support thread. It carries preferences only: no accounts, no access tokens, no unsent drafts.",
+    "gifKeyNote": "It does include the GIF API key you saved, which is a key to a third-party service — treat a copy you share the way you would treat that key.",
+    "canEdit": "You can edit it here, or import one from another device; Trinity checks the whole document and shows exactly what will change before anything is written.",
+    "json": "Settings JSON",
+    "editedNote": "You're editing your own copy, so this box has stopped following your live settings. Nothing has changed yet — apply it, or discard it to go back to what Trinity currently holds.",
+    "copy": "Copy",
+    "export": "Export to file",
+    "importFile": "Import from file",
+    "paste": "Paste from clipboard",
+    "discard": "Discard changes",
+    "apply": "Apply these settings…",
+    "editingUnavailable": "Editing this document isn't offered in the mobile app — a JSON editor over a phone keyboard is a worse way to change one setting than the switch that owns it, and a half-typed document is easy to apply by accident. Change settings on their own screens here; copy this one to move it to a computer, where it can be edited and applied.",
+    "exportUnavailable": "Saving a file isn't offered here — the mobile app has no reliable download. Copy puts the same document on your clipboard: paste it into a note, or a message to yourself, to get it onto another device.",
+    "copied": "Settings copied.",
+    "copyFailed": "Could not copy your settings.",
+    "exportFailed": "Could not export your settings.",
+    "applied": "{count, plural, one {# setting applied.} other {# settings applied.}}",
+    "applyFailed": "Could not apply every setting.",
+    "clipboardUnreadable": "Could not read your clipboard. Paste the document into the box instead.",
+    "invalidJson": "This isn't valid JSON here.",
+    "accepts": "Accepts: {choices}",
+    "leavesOut": {
+      "title": "What this document leaves out",
+      "otherPlatform": "A document written on another platform can name settings this one has no use for — a desktop keyboard shortcut on a phone, say. Trinity applies the rest and tells you which ones it left, rather than quietly dropping them from your document."
+    },
+    "review": {
+      "unreadable": "Nothing was applied. This document can't be read:",
+      "wontApply": "Some of this won't apply here:",
+      "restApplied": "Everything else is applied as normal, and the document keeps these values for the device they came from.",
+      "nothing": "Your settings already match this document, so there is nothing to change.",
+      "willChange": "These settings will change. Nothing has been written yet.",
+      "confirm": "{count, plural, one {Apply # change} other {Apply # changes}}",
+      "cancel": "Cancel"
+    },
+    "reset": {
+      "title": "Reset to defaults",
+      "button": "Reset to defaults",
+      "warning": "⚠ Puts every setting above back to its default on this device, with no undo — copy or export first. Your account registry, unsent drafts and per-account space ordering are left alone.",
+      "outstanding": "{count, plural, one {# setting still needs attention.} other {# settings still need attention.}}",
+      "retry": "Retry outstanding settings",
+      "confirm": {
+        "header": "Reset settings to defaults",
+        "typeToConfirm": "Type {word} to confirm.",
+        "inputLabel": "Type {word} to confirm",
+        "confirm": "Reset settings",
+        "cancel": "Cancel"
+      },
+      "done": "Settings reset to defaults.",
+      "partial": "Some settings still need to be reset.",
+      "expired": "That reset attempt is no longer available.",
+      "failed": "Could not reset every setting."
+    },
+    "report": {
+      "title": "Report a problem",
+      "description": "Tell the developers about something that isn’t working.",
+      "button": "Report a bug",
+      "dialog": {
+        "title": "Report a bug",
+        "close": "Close Report a bug",
+        "label": "What went wrong?",
+        "hint": "Optional. It fills in the GitHub issue and is not stored.",
+        "public": "GitHub issues are public. Don’t put Matrix IDs, room names or other private details in your description.",
+        "openFailed": "Couldn’t open GitHub. Check your connection. Try again.",
+        "open": "Open bug report on GitHub",
+        "tooLong": "Keep this under {max} characters; you can add more on GitHub."
       }
     }
   }

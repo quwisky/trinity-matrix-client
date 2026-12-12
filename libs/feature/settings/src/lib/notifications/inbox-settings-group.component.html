@@ -1,10 +1,11 @@
 <trn-settings-group
-  title="Inbox"
-  description="These apply to every account on this device."
+  *transloco="let t; prefix: 'settings.notifications.inbox'"
+  [title]="t('title')"
+  [description]="t('description')"
 >
   <trn-settings-row
-    label="Show the inbox"
-    description="Adds an Inbox button for catching up on mentions and notifications."
+    [label]="t('show.label')"
+    [description]="t('show.description')"
     for="notif-show-inbox-switch"
     [attr.aria-busy]="unknown() ? 'true' : null"
     data-testid="notif-show-inbox"
@@ -23,8 +24,8 @@
     />
   </trn-settings-row>
   <trn-settings-row
-    label="Keep a record of mentions on this device"
-    description="Lets the inbox show older mentions and mentions in encrypted rooms. Stores which messages mentioned you, not what they said. Keeps your newest 2,000 mentions."
+    [label]="t('record.label')"
+    [description]="t('record.description')"
     for="notif-keep-mention-record-switch"
     [attr.aria-busy]="unknown() ? 'true' : null"
     data-testid="notif-keep-mention-record"
@@ -47,8 +48,7 @@
       id="notif-mention-not-recording"
       class="m-0 py-3 text-13 text-muted-foreground"
     >
-      Trinity couldn't read the inbox settings, so it isn't recording mentions
-      right now.
+      {{ t('notRecording') }}
     </p>
   }
   @if (deleteFailed()) {
@@ -58,7 +58,7 @@
         role="alert"
         data-testid="notif-mention-delete-failed"
       >
-        Couldn't delete the record. Try again.
+        {{ t('deleteFailed') }}
       </p>
       <button
         trnBtn
@@ -69,7 +69,7 @@
         (click)="retryDelete()"
         data-testid="notif-mention-delete-retry"
       >
-        Try again
+        {{ t('retry') }}
       </button>
     </div>
   }
