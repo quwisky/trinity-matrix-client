@@ -2,6 +2,7 @@ import { BUG_REPORT_CONFIG } from '@trinity/platform-native';
 import { TrnDialogRef } from '@trinity/components/overlay';
 import type { ReleaseNote } from '@trinity/data-access/whats-new';
 import { ExternalBrowserService } from '@trinity/platform-native';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { render, screen } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
 import { of } from 'rxjs';
@@ -31,6 +32,7 @@ async function setup(
   const rendered = await render(WhatsNewDialogComponent, {
     inputs: { releases },
     providers: [
+      provideI18nTesting(),
       MockProvider(ExternalBrowserService, { open }),
       MockProvider(TrnDialogRef, { close }),
       { provide: BUG_REPORT_CONFIG, useValue: { issueRepositoryUrl } },

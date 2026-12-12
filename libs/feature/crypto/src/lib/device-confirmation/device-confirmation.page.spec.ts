@@ -16,6 +16,7 @@ import {
   type AccountRemovalOutcome,
 } from '@trinity/platform-native';
 import { DeviceConfirmationPage } from './device-confirmation.page';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 
 async function renderPage(
   options: {
@@ -48,6 +49,7 @@ async function renderPage(
   const switchToOther = vi.fn(() => options.switched ?? of(true));
   const result = await render(DeviceConfirmationPage, {
     providers: [
+      provideI18nTesting(['common', 'crypto']),
       MockProvider(TrustDeviceConfirmationService, {
         gate: gate.asReadonly(),
         activeAccountId: signal<string | null>('@me:hs').asReadonly(),

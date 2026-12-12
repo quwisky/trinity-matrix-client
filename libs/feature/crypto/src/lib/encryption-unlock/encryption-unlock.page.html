@@ -1,143 +1,144 @@
-@if (asModal()) {
-  <trn-dialog-shell [title]="title()" (closed)="close()">
-    <ng-container [ngTemplateOutlet]="body" />
-  </trn-dialog-shell>
-} @else {
-  <trn-page-header [title]="title()" />
-
-  <main class="crypto-route">
-    <section class="crypto-surface" trnCard variant="muted" size="md">
-      <div trnCardContent>
-        <ng-container [ngTemplateOutlet]="body" />
-      </div>
-    </section>
-  </main>
-}
-
-<ng-template #body>
-  @if (newRecoveryKey(); as key) {
-    <!-- Post-reset: this key is the only copy for the account's new identity. -->
-    <trn-recovery-key-save
-      [recoveryKey]="key"
-      [account]="accountId()"
-      heading="Save your new recovery key"
-      warning="We’ll only show this key once. Without it, you can’t recover your message history on another device."
-      confirmLabel="Done"
-      confirmTestId="reset-done"
-      (confirmed)="finishReset()"
-    />
-    @if (error(); as message) {
-      <p class="mt-2 text-danger" role="alert" data-testid="unlock-error">
-        {{ message }}
-      </p>
-    }
+<ng-container *transloco="let t; prefix: 'crypto.unlock'">
+  @if (asModal()) {
+    <trn-dialog-shell [title]="titleKey() | transloco" (closed)="close()">
+      <ng-container [ngTemplateOutlet]="body" />
+    </trn-dialog-shell>
   } @else {
-    @if (identityWithoutRecovery()) {
-      <!-- No secret storage, so no recovery key to ask for: this page is only the
-           confirmed way to replace the identity. -->
-      <h2 class="heading">There’s no recovery key to enter</h2>
-      <p class="lead" data-testid="reset-identity-intro">
-        Encryption for this account was set up on another device without a
-        recovery key. If you can’t use that device, reset your identity to start
-        again with a new recovery key.
-      </p>
-      <button
-        trnBtn
-        variant="danger"
-        presentation="outline"
-        class="mt-4 w-full"
-        [disabled]="busy()"
-        (click)="resetRecovery()"
-        data-testid="reset-identity"
-      >
-        Reset my identity
-      </button>
-    } @else {
-      <h2 class="heading">Enter your recovery key</h2>
-      <p class="lead">
-        @if (alreadyVerified) {
-          This device was verified by another device, so it doesn’t have all the
-          keys. Enter your recovery key once to fetch them.
-        } @else {
-          This device isn’t trusted yet. Enter the recovery key you saved when
-          you set up encryption to unlock your encrypted messages here.
-        }
-      </p>
+    <trn-page-header [title]="titleKey() | transloco" />
 
-      <trn-field class="mt-4">
-        <trn-field-label controlId="recovery-key">
-          Recovery key
-        </trn-field-label>
-        <trn-field-lock>
-          <input
-            id="recovery-key"
-            trnInput
-            autocapitalize="off"
-            autocorrect="off"
-            autocomplete="off"
-            placeholder="EsTx xxxx xxxx …"
-            data-testid="recovery-key-input"
-            [formField]="unlockForm.recoveryKey"
-            (keyup.enter)="unlock()"
-          />
-        </trn-field-lock>
-        <p class="mt-1 text-xs text-muted-foreground">
-          Paste the key you saved during setup. Spaces don’t matter.
-        </p>
-      </trn-field>
-
-      <button
-        trnBtn
-        class="mt-4 w-full"
-        [disabled]="busy() || !hasKey()"
-        (click)="unlock()"
-        data-testid="unlock-submit"
-      >
-        Unlock
-      </button>
-    }
-
-    @if (busy()) {
-      <div class="status" role="status" aria-live="polite">
-        <trn-spinner />
-        <p class="progress">{{ progressMessage() }}</p>
-      </div>
-    }
-    @if (error(); as message) {
-      <p class="mt-2 text-danger" role="alert" data-testid="unlock-error">
-        {{ message }}
-      </p>
-    }
-    <!-- A link, not only Browser.open: the click is long over, so the popup is blocked. -->
-    @if (providerResetUrl(); as providerUrl) {
-      <a
-        trnBtn
-        presentation="outline"
-        class="mt-2 w-full"
-        [href]="providerUrl"
-        target="_blank"
-        rel="noopener noreferrer"
-        data-testid="provider-reset-link"
-      >
-        Open my identity provider
-      </a>
-    }
-
-    @if (!identityWithoutRecovery()) {
-      <!-- Subordinate on purpose: the way out for someone with no key, not an alternative
-         to entering one. -->
-      <button
-        trnBtn
-        variant="danger"
-        presentation="ghost"
-        size="sm"
-        class="mt-4 w-full"
-        [disabled]="busy()"
-        (click)="resetRecovery()"
-        data-testid="reset-recovery"
-      >
-        I’ve lost my recovery key
-      </button>
-    }
+    <main class="crypto-route">
+      <section class="crypto-surface" trnCard variant="muted" size="md">
+        <div trnCardContent>
+          <ng-container [ngTemplateOutlet]="body" />
+        </div>
+      </section>
+    </main>
   }
-</ng-template>
+
+  <ng-template #body>
+    @if (newRecoveryKey(); as key) {
+      <!-- Post-reset: this key is the only copy for the account's new identity. -->
+      <trn-recovery-key-save
+        [recoveryKey]="key"
+        [account]="accountId()"
+        [heading]="t('newKey.heading')"
+        [warning]="t('newKey.warning')"
+        [confirmLabel]="t('newKey.confirm')"
+        confirmTestId="reset-done"
+        (confirmed)="finishReset()"
+      />
+      @if (error(); as message) {
+        <p class="mt-2 text-danger" role="alert" data-testid="unlock-error">
+          {{ message }}
+        </p>
+      }
+    } @else {
+      @if (identityWithoutRecovery()) {
+        <!-- No secret storage, so no recovery key to ask for: this page is only the
+             confirmed way to replace the identity. -->
+        <h2 class="heading">{{ t('noKey.heading') }}</h2>
+        <p class="lead" data-testid="reset-identity-intro">
+          {{ t('noKey.lead') }}
+        </p>
+        <button
+          trnBtn
+          variant="danger"
+          presentation="outline"
+          class="mt-4 w-full"
+          [disabled]="busy()"
+          (click)="resetRecovery()"
+          data-testid="reset-identity"
+        >
+          {{ t('noKey.reset') }}
+        </button>
+      } @else {
+        <h2 class="heading">{{ t('heading') }}</h2>
+        <p class="lead">
+          @if (alreadyVerified) {
+            {{ t('leadVerified') }}
+          } @else {
+            {{ t('leadUntrusted') }}
+          }
+        </p>
+
+        <trn-field class="mt-4">
+          <trn-field-label controlId="recovery-key">
+            {{ t('keyLabel') }}
+          </trn-field-label>
+          <trn-field-lock>
+            <!-- The shape of a recovery key, the same in every language. -->
+            <!-- eslint-disable no-restricted-syntax -->
+            <input
+              id="recovery-key"
+              trnInput
+              autocapitalize="off"
+              autocorrect="off"
+              autocomplete="off"
+              placeholder="EsTx xxxx xxxx …"
+              data-testid="recovery-key-input"
+              [formField]="unlockForm.recoveryKey"
+              (keyup.enter)="unlock()"
+            />
+            <!-- eslint-enable no-restricted-syntax -->
+          </trn-field-lock>
+          <p class="mt-1 text-xs text-muted-foreground">
+            {{ t('keyHint') }}
+          </p>
+        </trn-field>
+
+        <button
+          trnBtn
+          class="mt-4 w-full"
+          [disabled]="busy() || !hasKey()"
+          (click)="unlock()"
+          data-testid="unlock-submit"
+        >
+          {{ t('submit') }}
+        </button>
+      }
+
+      @if (busy()) {
+        <div class="status" role="status" aria-live="polite">
+          <trn-spinner />
+          <p class="progress">{{ progressKey() | transloco }}</p>
+        </div>
+      }
+      @if (error(); as message) {
+        <p class="mt-2 text-danger" role="alert" data-testid="unlock-error">
+          {{ message }}
+        </p>
+      }
+      <!-- A link, not only Browser.open: the click is long over, so the popup is blocked. -->
+      @if (providerResetUrl(); as providerUrl) {
+        <a
+          trnBtn
+          presentation="outline"
+          class="mt-2 w-full"
+          [href]="providerUrl"
+          target="_blank"
+          rel="noopener noreferrer"
+          data-testid="provider-reset-link"
+        >
+          {{ t('openProvider') }}
+        </a>
+      }
+
+      @if (!identityWithoutRecovery()) {
+        <!-- Subordinate on purpose: the way out for someone with no key, not an alternative
+           to entering one. -->
+        <button
+          trnBtn
+          variant="danger"
+          presentation="ghost"
+          size="sm"
+          class="mt-4 w-full"
+          [disabled]="busy()"
+          (click)="resetRecovery()"
+          data-testid="reset-recovery"
+        >
+          {{ t('lostKey') }}
+        </button>
+      }
+    }
+  </ng-template>
+</ng-container>

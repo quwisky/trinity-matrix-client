@@ -1,29 +1,31 @@
-<!-- No aria-label: the key text itself must be the accessible content so a
-         screen reader can read it. Copy/Download are the reliable capture path. -->
-<code class="key" tabindex="0" data-testid="recovery-key">{{
-  recoveryKey()
-}}</code>
+<ng-container *transloco="let t; prefix: 'crypto.recoveryKey'">
+  <!-- No aria-label: the key text itself must be the accessible content so a
+           screen reader can read it. Copy/Download are the reliable capture path. -->
+  <code class="key" tabindex="0" data-testid="recovery-key">{{
+    recoveryKey()
+  }}</code>
 
-<div class="actions">
-  <button trnBtn presentation="outline" size="sm" (click)="copy()">
-    <trn-icon [name]="copied() ? 'check' : 'copy'" />
-    {{ copied() ? 'Copied' : 'Copy' }}
-  </button>
-  @if (canDownload()) {
-    <button trnBtn presentation="outline" size="sm" (click)="download()">
-      <trn-icon name="download" />
-      Download
+  <div class="actions">
+    <button trnBtn presentation="outline" size="sm" (click)="copy()">
+      <trn-icon [name]="copied() ? 'check' : 'copy'" />
+      {{ copied() ? t('copied') : t('copy') }}
     </button>
+    @if (canDownload()) {
+      <button trnBtn presentation="outline" size="sm" (click)="download()">
+        <trn-icon name="download" />
+        {{ t('download') }}
+      </button>
+    }
+  </div>
+
+  @if (copyFailed()) {
+    <p class="copy-hint">
+      {{ t('copyHint') }}
+    </p>
   }
-</div>
 
-@if (copyFailed()) {
-  <p class="copy-hint">
-    Couldn’t copy automatically — select the key above and copy it manually.
-  </p>
-}
-
-<!-- Announce copy/download outcomes to assistive tech (visually hidden). -->
-<span class="sr-only" role="status" aria-live="polite">{{
-  announcement()
-}}</span>
+  <!-- Announce copy/download outcomes to assistive tech (visually hidden). -->
+  <span class="sr-only" role="status" aria-live="polite">{{
+    announcement()
+  }}</span>
+</ng-container>

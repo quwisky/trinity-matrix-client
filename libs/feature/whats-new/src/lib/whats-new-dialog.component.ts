@@ -6,6 +6,7 @@ import {
   input,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { TranslocoDirective } from '@jsverse/transloco';
 import { TrnButton } from '@trinity/components/controls';
 import {
   TrnDialogActions,
@@ -26,6 +27,7 @@ import type { ReleaseNote } from '@trinity/data-access/whats-new';
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './whats-new-dialog.component.html',
   imports: [
+    TranslocoDirective,
     TrnButton,
     TrnDialogActions,
     TrnDialogDismiss,
@@ -40,12 +42,8 @@ export class WhatsNewDialogComponent {
 
   readonly repositoryUrl = inject(BUG_REPORT_CONFIG).issueRepositoryUrl;
   readonly releases = input.required<readonly ReleaseNote[]>();
-  readonly sections = [
-    ['added', 'Added'],
-    ['fixed', 'Fixed'],
-    ['changed', 'Changed'],
-    ['reverted', 'Reverted'],
-  ] as const;
+  /** Each is also its key under `whatsNew.sections`. */
+  readonly sections = ['added', 'fixed', 'changed', 'reverted'] as const;
 
   /** A bare date parses as local midnight, so pin it to UTC; the formatter reads it in UTC. */
   releaseDate(date: string): string {

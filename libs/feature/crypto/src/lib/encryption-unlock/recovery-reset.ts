@@ -1,3 +1,4 @@
+import type { CryptoText } from '../crypto-text';
 import type { TrnAlertService } from '@trinity/components/overlay';
 import {
   TrustOperationError,
@@ -8,21 +9,11 @@ import { firstValueFrom, map, type Observable } from 'rxjs';
 /** The word the user has to type before an irreversible reset will run. */
 export const RESET_CONFIRMATION_WORD = 'RESET';
 
-/**
- * What the user is agreeing to, cost first: what is destroyed, what is disrupted, what
- * they get back. Shared so the wording cannot drift between surfaces offering the reset.
- */
-export const RESET_CONSEQUENCES = [
-  'Your message backup on the server is deleted. Messages your devices cannot already read stay unreadable — forever.',
-  'Your other devices lose their verified status and must be verified again. They stay signed in.',
-  'You get a new recovery key. Save it.',
-].join('\n\n');
+// The word stays untranslated: the gate compares what is typed against it.
+const word = { word: RESET_CONFIRMATION_WORD };
 
 /** What the type-to-confirm gate decided. Cancelling and mistyping are both "no". */
 export type ResetIntent = 'confirmed' | 'cancelled' | 'mistyped';
-
-/** Said after a mistype; silence would look like a broken button. */
-export const RESET_MISTYPED_MESSAGE = `Nothing was reset. Type ${RESET_CONFIRMATION_WORD} exactly to confirm.`;
 
 /**
  * Ask for the confirmation word before anything is destroyed. It is the only thing
@@ -32,17 +23,23 @@ export const RESET_MISTYPED_MESSAGE = `Nothing was reset. Type ${RESET_CONFIRMAT
  */
 export function confirmResetIntent(
   alert: TrnAlertService,
+  text: CryptoText,
   accountId: string,
   closeWhen?: Observable<unknown>,
 ): Observable<ResetIntent> {
   return alert
     .prompt$({
-      header: 'Reset your identity',
-      message: `This resets the identity of ${accountId}.\n\n${RESET_CONSEQUENCES}\n\nType ${RESET_CONFIRMATION_WORD} to confirm.`,
+      header: text('crypto.reset.header'),
+      // Cost first: what is destroyed, what is disrupted, what they get back.
+      message: [
+        text('crypto.reset.account', { accountId }),
+        text('crypto.reset.consequences'),
+        text('crypto.reset.typeToConfirm', word),
+      ].join('\n\n'),
       placeholder: RESET_CONFIRMATION_WORD,
-      inputLabel: `Type ${RESET_CONFIRMATION_WORD} to confirm`,
-      confirmText: 'Reset identity',
-      cancelText: 'Cancel',
+      inputLabel: text('crypto.reset.inputLabel', word),
+      confirmText: text('crypto.reset.confirm'),
+      cancelText: text('crypto.reset.cancel'),
       variant: 'danger',
       closeWhen,
     })
@@ -66,15 +63,18 @@ export function confirmResetIntent(
  */
 export function resetPasswordPrompt(
   alert: TrnAlertService,
+  text: CryptoText,
   switchedAccount: Observable<unknown>,
 ): AccountPasswordPrompt {
   return (accountId, closeOnSwitch) =>
     firstValueFrom(
       alert.prompt$({
-        header: 'Confirm your password',
-        message: `Enter the password for ${accountId} to reset your identity.`,
-        placeholder: 'Password',
-        confirmText: 'Confirm',
+        header: text('crypto.reset.password.header'),
+        message: text('crypto.reset.password.message', {
+          accountId,
+        }),
+        placeholder: text('crypto.reset.password.placeholder'),
+        confirmText: text('crypto.reset.password.confirm'),
         inputType: 'password',
         ...(closeOnSwitch ? { closeWhen: switchedAccount } : {}),
       }),
@@ -97,6 +97,7 @@ export interface ResetFailure {
  */
 export async function describeResetFailure(
   err: unknown,
+  text: CryptoText,
   readProviderUrl: () => Promise<string | null>,
 ): Promise<ResetFailure | null> {
   if (err instanceof TrustOperationError && err.kind === 'cancelled') {
@@ -114,14 +115,12 @@ export async function describeResetFailure(
   const url = await readProviderUrl().catch(() => null);
   if (!url) {
     return {
-      message:
-        'Your identity provider has to reset your identity for this account. Trinity cannot do it here.',
+      message: text('crypto.reset.providerOnly'),
       providerUrl: null,
     };
   }
   return {
-    message:
-      'Your identity provider handles this. Finish the reset there, then come back and sign in again.',
+    message: text('crypto.reset.providerPage'),
     providerUrl: url,
   };
 }

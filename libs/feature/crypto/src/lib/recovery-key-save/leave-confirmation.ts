@@ -1,3 +1,4 @@
+import type { CryptoText } from '../crypto-text';
 import type { TrnAlertService } from '@trinity/components/overlay';
 import { catchError, of, type Observable } from 'rxjs';
 
@@ -11,19 +12,16 @@ export type LeaveRisk = 'unsaved-key' | 'setup-in-flight' | 'reset-in-flight';
 
 const QUESTIONS: Record<LeaveRisk, { header: string; message: string }> = {
   'unsaved-key': {
-    header: 'Leave without saving your key?',
-    message:
-      'This key is shown once. Leave now and you won’t be able to recover your messages on another device.',
+    header: 'crypto.leave.unsavedKey.header',
+    message: 'crypto.leave.unsavedKey.message',
   },
   'setup-in-flight': {
-    header: 'Encryption setup in progress',
-    message:
-      'Leaving won’t stop it, and the recovery key it creates will be lost — your messages would be backed up with a key you never saw. Wait for it to finish.',
+    header: 'crypto.leave.setupInFlight.header',
+    message: 'crypto.leave.setupInFlight.message',
   },
   'reset-in-flight': {
-    header: 'Identity reset in progress',
-    message:
-      'Leaving won’t stop it, and the new recovery key it produces will be lost. Wait for it to finish.',
+    header: 'crypto.leave.resetInFlight.header',
+    message: 'crypto.leave.resetInFlight.message',
   },
 };
 
@@ -37,6 +35,7 @@ const QUESTIONS: Record<LeaveRisk, { header: string; message: string }> = {
  */
 export function confirmLeaving(
   alert: TrnAlertService,
+  text: CryptoText,
   risk: LeaveRisk | null,
 ): Observable<boolean> {
   if (!risk) {
@@ -44,9 +43,10 @@ export function confirmLeaving(
   }
   return alert
     .confirm$({
-      ...QUESTIONS[risk],
-      confirmText: 'Leave anyway',
-      cancelText: 'Stay',
+      header: text(QUESTIONS[risk].header),
+      message: text(QUESTIONS[risk].message),
+      confirmText: text('crypto.leave.confirm'),
+      cancelText: text('crypto.leave.cancel'),
       variant: 'danger',
     })
     .pipe(catchError(() => of(false)));

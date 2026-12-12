@@ -1,66 +1,67 @@
-<trn-page-header title="Set up encryption" />
+<ng-container *transloco="let t; prefix: 'crypto.setup'">
+  <trn-page-header [title]="t('title')" />
 
-<main class="crypto-route">
-  <section class="crypto-surface" trnCard variant="muted" size="md">
-    <div trnCardContent>
-      @if (recoveryKey(); as key) {
-        <trn-recovery-key-save
-          [recoveryKey]="key"
-          [account]="accountId"
-          heading="Save your recovery key"
-          intro="This key restores your encrypted messages on a new device. Store it somewhere safe, like a password manager."
-          warning="We’ll only show this key once. Without it, you can’t recover your message history."
-          confirmLabel="Continue to Trinity"
-          (confirmed)="finish()"
-        />
-      } @else {
-        <h2 class="heading">Secure your messages</h2>
-        <p class="lead">
-          Set up end-to-end encryption so only you and the people you message
-          can read what’s sent. We’ll generate a recovery key for you to save.
-        </p>
+  <main class="crypto-route">
+    <section class="crypto-surface" trnCard variant="muted" size="md">
+      <div trnCardContent>
+        @if (recoveryKey(); as key) {
+          <trn-recovery-key-save
+            [recoveryKey]="key"
+            [account]="accountId"
+            [heading]="t('saveKey.heading')"
+            [intro]="t('saveKey.intro')"
+            [warning]="t('saveKey.warning')"
+            [confirmLabel]="t('saveKey.confirm')"
+            (confirmed)="finish()"
+          />
+        } @else {
+          <h2 class="heading">{{ t('heading') }}</h2>
+          <p class="lead">
+            {{ t('lead') }}
+          </p>
 
-        <button
-          trnBtn
-          class="primary-action w-full"
-          [disabled]="busy()"
-          (click)="setUp()"
-        >
-          Set up encryption
-        </button>
-      }
+          <button
+            trnBtn
+            class="primary-action w-full"
+            [disabled]="busy()"
+            (click)="setUp()"
+          >
+            {{ t('start') }}
+          </button>
+        }
 
-      @if (busy()) {
-        <div class="status" role="status" aria-live="polite">
-          <trn-spinner />
-          <p class="text-muted-foreground">Setting up encryption…</p>
-        </div>
-      }
-      @if (error(); as message) {
-        <p class="error" role="alert">{{ message }}</p>
-      }
-      @if (unfinished()) {
-        <button
-          trnBtn
-          presentation="outline"
-          class="mt-2 w-full"
-          data-testid="setup-try-again"
-          (click)="setUp()"
-        >
-          Try again
-        </button>
-      }
-      @if (offerSecuritySettings()) {
-        <button
-          trnBtn
-          presentation="outline"
-          class="mt-2 w-full"
-          data-testid="setup-security-settings"
-          (click)="openSecuritySettings()"
-        >
-          Security settings
-        </button>
-      }
-    </div>
-  </section>
-</main>
+        @if (busy()) {
+          <div class="status" role="status" aria-live="polite">
+            <trn-spinner />
+            <p class="text-muted-foreground">{{ t('busy') }}</p>
+          </div>
+        }
+        @if (error(); as message) {
+          <p class="error" role="alert">{{ message }}</p>
+        }
+        @if (unfinished()) {
+          <button
+            trnBtn
+            presentation="outline"
+            class="mt-2 w-full"
+            data-testid="setup-try-again"
+            (click)="setUp()"
+          >
+            {{ t('tryAgain') }}
+          </button>
+        }
+        @if (offerSecuritySettings()) {
+          <button
+            trnBtn
+            presentation="outline"
+            class="mt-2 w-full"
+            data-testid="setup-security-settings"
+            (click)="openSecuritySettings()"
+          >
+            {{ t('securitySettings') }}
+          </button>
+        }
+      </div>
+    </section>
+  </main>
+</ng-container>

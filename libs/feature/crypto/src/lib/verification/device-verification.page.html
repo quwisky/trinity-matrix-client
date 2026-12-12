@@ -1,182 +1,328 @@
-@if (asModal()) {
-  <trn-dialog-shell title="Verify device" (closed)="cancelAndLeave()">
-    <ng-container [ngTemplateOutlet]="body" />
-  </trn-dialog-shell>
-} @else {
-  <trn-page-header title="Verify device">
-    <button
-      trnHeaderActions
-      trnBtn
-      presentation="ghost"
-      size="sm"
-      (click)="cancelAndLeave()"
+<ng-container *transloco="let t; prefix: 'crypto.verify'">
+  @if (asModal()) {
+    <trn-dialog-shell [title]="t('title')" (closed)="cancelAndLeave()">
+      <ng-container [ngTemplateOutlet]="body" />
+    </trn-dialog-shell>
+  } @else {
+    <trn-page-header [title]="t('title')">
+      <button
+        trnHeaderActions
+        trnBtn
+        presentation="ghost"
+        size="sm"
+        (click)="cancelAndLeave()"
+      >
+        {{ t('close') }}
+      </button>
+    </trn-page-header>
+
+    <main class="crypto-route">
+      <section class="crypto-surface" trnCard variant="muted" size="md">
+        <div trnCardContent>
+          <ng-container [ngTemplateOutlet]="body" />
+        </div>
+      </section>
+    </main>
+  }
+
+  <ng-template #body>
+    <div
+      class="crypto-flow"
+      data-testid="verify-page"
+      [attr.data-stage]="active()?.stage ?? 'idle'"
     >
-      Close
-    </button>
-  </trn-page-header>
-
-  <main class="crypto-route">
-    <section class="crypto-surface" trnCard variant="muted" size="md">
-      <div trnCardContent>
-        <ng-container [ngTemplateOutlet]="body" />
-      </div>
-    </section>
-  </main>
-}
-
-<ng-template #body>
-  <div
-    class="crypto-flow"
-    data-testid="verify-page"
-    [attr.data-stage]="active()?.stage ?? 'idle'"
-  >
-    @if (active(); as v) {
-      @switch (v.stage) {
-        @case ('requested') {
-          @if (v.incoming && v.newSession; as session) {
-            <!-- Another of YOUR sessions is asking for access, so this reads as a new
-                 sign-in: name the session and make declining the default. -->
-            <h2
-              #stageHeading
-              id="new-session-title"
-              class="heading"
-              tabindex="-1"
-            >
-              A new session wants access to your encrypted messages
-            </h2>
-            <dl
-              id="new-session-details"
-              class="session-details"
-              data-testid="verify-new-session"
-            >
-              <div>
-                <dt>Name</dt>
-                <dd>
-                  @if (session.displayName) {
-                    <bdi>{{ session.displayName }}</bdi>
-                  } @else {
-                    unknown
-                  }
-                </dd>
-              </div>
-              <div>
-                <dt>Device ID</dt>
-                <dd>
-                  @if (session.deviceId) {
-                    <code>{{ session.deviceId }}</code>
-                  } @else {
-                    unknown
-                  }
-                </dd>
-              </div>
-              <div>
-                <dt>Last seen from</dt>
-                <dd>{{ session.lastSeenIp ?? 'unknown' }}</dd>
-              </div>
-              <div>
-                <dt>Last seen</dt>
-                <dd>
-                  @if (session.lastSeenTs !== null) {
-                    {{ fmt.dateTime(session.lastSeenTs) }}
-                  } @else {
-                    unknown
-                  }
-                </dd>
-              </div>
-            </dl>
-            <p id="new-session-warning" class="privacy-warning" role="note">
-              Only accept if you just signed in on that device yourself. Anyone
-              you let in can read your encrypted messages.
-            </p>
-            <button
-              #initialFocus
-              trnBtn
-              class="mt-4 w-full"
-              data-testid="verify-decline"
-              aria-describedby="new-session-title new-session-details new-session-warning"
-              [disabled]="busy()"
-              (click)="cancelAndLeave()"
-            >
-              Not me
-            </button>
-            <button
-              trnBtn
-              presentation="outline"
-              class="mt-2 w-full"
-              data-testid="verify-accept"
-              aria-describedby="new-session-title new-session-details new-session-warning"
-              [disabled]="busy()"
-              (click)="accept()"
-            >
-              It was me
-            </button>
-          } @else if (v.incoming) {
-            @if (v.isSelfVerification) {
-              <h2 #stageHeading class="heading" tabindex="-1">
-                Verify this device?
-              </h2>
-              <p class="text-muted-foreground">
-                Another of your sessions wants to verify this one
-                @if (v.otherDeviceId) {
-                  (<code>{{ v.otherDeviceId }}</code
-                  >)
-                }
-                . Accept to verify by QR code or emoji.
-              </p>
-            } @else {
-              <!--
-                A cross-user request comes from SOMEONE ELSE — any user who can DM you can
-                send one. Naming them is the whole security control: the emoji only mean
-                anything if the user knows who they are comparing with, and out-of-band.
-              -->
-              <h2 #stageHeading class="heading" tabindex="-1">
-                Verify another user?
-              </h2>
-              <p class="text-muted-foreground">
-                <strong data-testid="verify-other-user">{{
-                  v.otherUserId
-                }}</strong>
-                — someone else, not one of your sessions — wants to verify with
-                you. Only accept if you can compare the emoji with them in
-                person or on a call you already trust.
-              </p>
-            }
-            @if (!v.isSelfVerification && cannotSignUsers()) {
-              @let block = verifyBlock();
-              <p
-                id="verify-cannot-sign"
-                class="mt-4"
-                data-testid="verify-cannot-sign"
-                role="note"
+      @if (active(); as v) {
+        @switch (v.stage) {
+          @case ('requested') {
+            @if (v.incoming && v.newSession; as session) {
+              <!-- Another of YOUR sessions is asking for access, so this reads as a new
+                   sign-in: name the session and make declining the default. -->
+              <h2
+                #stageHeading
+                id="new-session-title"
+                class="heading"
+                tabindex="-1"
               >
-                This device can’t verify other people yet. {{ block?.reason }}
-                @if (block?.action) {
-                  Doing that declines this request.
-                }
+                {{ t('newSession.heading') }}
+              </h2>
+              <dl
+                id="new-session-details"
+                class="session-details"
+                data-testid="verify-new-session"
+              >
+                <div>
+                  <dt>{{ t('newSession.name') }}</dt>
+                  <dd>
+                    @if (session.displayName) {
+                      <bdi>{{ session.displayName }}</bdi>
+                    } @else {
+                      {{ t('newSession.unknown') }}
+                    }
+                  </dd>
+                </div>
+                <div>
+                  <dt>{{ t('newSession.deviceId') }}</dt>
+                  <dd>
+                    @if (session.deviceId) {
+                      <code>{{ session.deviceId }}</code>
+                    } @else {
+                      {{ t('newSession.unknown') }}
+                    }
+                  </dd>
+                </div>
+                <div>
+                  <dt>{{ t('newSession.lastSeenFrom') }}</dt>
+                  <dd>{{ session.lastSeenIp ?? t('newSession.unknown') }}</dd>
+                </div>
+                <div>
+                  <dt>{{ t('newSession.lastSeen') }}</dt>
+                  <dd>
+                    @if (session.lastSeenTs !== null) {
+                      {{ fmt.dateTime(session.lastSeenTs) }}
+                    } @else {
+                      {{ t('newSession.unknown') }}
+                    }
+                  </dd>
+                </div>
+              </dl>
+              <p id="new-session-warning" class="privacy-warning" role="note">
+                {{ t('newSession.warning') }}
               </p>
-              @if (block?.action; as action) {
-                <button
-                  trnBtn
-                  class="mt-4 w-full"
-                  data-testid="verify-get-keys"
-                  aria-describedby="verify-cannot-sign"
-                  [disabled]="busy()"
-                  (click)="declineAndOpen(action.flow)"
-                >
-                  {{ action.label }}
-                </button>
-              }
-            } @else {
               <button
+                #initialFocus
                 trnBtn
                 class="mt-4 w-full"
+                data-testid="verify-decline"
+                aria-describedby="new-session-title new-session-details new-session-warning"
+                [disabled]="busy()"
+                (click)="cancelAndLeave()"
+              >
+                {{ t('newSession.decline') }}
+              </button>
+              <button
+                trnBtn
+                presentation="outline"
+                class="mt-2 w-full"
                 data-testid="verify-accept"
+                aria-describedby="new-session-title new-session-details new-session-warning"
                 [disabled]="busy()"
                 (click)="accept()"
               >
-                Accept
+                {{ t('newSession.accept') }}
+              </button>
+            } @else if (v.incoming) {
+              @if (v.isSelfVerification) {
+                <h2 #stageHeading class="heading" tabindex="-1">
+                  {{ t('incoming.selfHeading') }}
+                </h2>
+                <p class="text-muted-foreground">
+                  @if (v.otherDeviceId) {
+                    @let said =
+                      t('incoming.selfDevice', { deviceId: slot }).split(slot);
+                    {{ said[0] }}<code>{{ v.otherDeviceId }}</code
+                    >{{ said[1] }}
+                  } @else {
+                    {{ t('incoming.self') }}
+                  }
+                </p>
+              } @else {
+                <!--
+                  A cross-user request comes from SOMEONE ELSE — any user who can DM you can
+                  send one. Naming them is the whole security control: the emoji only mean
+                  anything if the user knows who they are comparing with, and out-of-band.
+                -->
+                <h2 #stageHeading class="heading" tabindex="-1">
+                  {{ t('incoming.userHeading') }}
+                </h2>
+                <p class="text-muted-foreground">
+                  @let said = t('incoming.user', { userId: slot }).split(slot);
+                  {{ said[0]
+                  }}<strong data-testid="verify-other-user">{{
+                    v.otherUserId
+                  }}</strong
+                  >{{ said[1] }}
+                </p>
+              }
+              @if (!v.isSelfVerification && cannotSignUsers()) {
+                @let block = verifyBlock();
+                <p
+                  id="verify-cannot-sign"
+                  class="mt-4"
+                  data-testid="verify-cannot-sign"
+                  role="note"
+                >
+                  {{ t('incoming.cannotSign') }} {{ block?.reason }}
+                  @if (block?.action) {
+                    {{ t('incoming.declines') }}
+                  }
+                </p>
+                @if (block?.action; as action) {
+                  <button
+                    trnBtn
+                    class="mt-4 w-full"
+                    data-testid="verify-get-keys"
+                    aria-describedby="verify-cannot-sign"
+                    [disabled]="busy()"
+                    (click)="declineAndOpen(action.flow)"
+                  >
+                    {{ action.label }}
+                  </button>
+                }
+              } @else {
+                <button
+                  trnBtn
+                  class="mt-4 w-full"
+                  data-testid="verify-accept"
+                  [disabled]="busy()"
+                  (click)="accept()"
+                >
+                  {{ t('incoming.accept') }}
+                </button>
+              }
+              <button
+                trnBtn
+                presentation="ghost"
+                class="mt-2 w-full"
+                [disabled]="busy()"
+                (click)="cancelAndLeave()"
+              >
+                {{ t('incoming.decline') }}
+              </button>
+            } @else {
+              <h2 #stageHeading class="heading" tabindex="-1">
+                {{ t('requested.heading') }}
+              </h2>
+              <p class="text-muted-foreground">
+                {{ t('requested.lead') }}
+              </p>
+              <div class="center"><trn-spinner /></div>
+            }
+          }
+          @case ('ready') {
+            @if (scanning()) {
+              <h2 #stageHeading class="heading" tabindex="-1">
+                {{ t('scan.heading') }}
+              </h2>
+              <p class="text-muted-foreground">
+                {{ t('scan.lead') }}
+              </p>
+              <trn-qr-scanner
+                class="mt-4"
+                (scanned)="scanQr($event)"
+                (cancelled)="cancelQrScan()"
+              />
+            } @else {
+              @if (
+                v.isSelfVerification &&
+                (v.qrShowAvailable || (v.qrScanAvailable && cameraSupported))
+              ) {
+                <h2 #stageHeading class="heading" tabindex="-1">
+                  {{ t('choose.heading') }}
+                </h2>
+                <p class="text-muted-foreground">
+                  {{ t('choose.lead') }}
+                </p>
+                @if (v.qrShowAvailable) {
+                  <button
+                    trnBtn
+                    class="mt-4 w-full"
+                    data-testid="verify-show-qr"
+                    [disabled]="busy()"
+                    (click)="showQr()"
+                  >
+                    {{ t('choose.showQr') }}
+                  </button>
+                }
+                @if (v.qrScanAvailable && cameraSupported) {
+                  <button
+                    trnBtn
+                    variant="secondary"
+                    class="mt-2 w-full"
+                    data-testid="verify-scan-qr"
+                    [disabled]="busy()"
+                    (click)="startQrScan()"
+                  >
+                    {{ t('choose.scanQr') }}
+                  </button>
+                }
+              } @else {
+                <h2 #stageHeading class="heading" tabindex="-1">
+                  {{ t('ready.heading') }}
+                </h2>
+                <p class="text-muted-foreground">
+                  {{ t('ready.lead') }}
+                </p>
+              }
+              <button
+                trnBtn
+                [presentation]="
+                  v.isSelfVerification &&
+                  (v.qrShowAvailable || (v.qrScanAvailable && cameraSupported))
+                    ? 'ghost'
+                    : 'solid'
+                "
+                class="mt-2 w-full"
+                data-testid="verify-start-sas"
+                [disabled]="busy()"
+                (click)="startSas()"
+              >
+                @if (
+                  v.isSelfVerification &&
+                  (v.qrShowAvailable || (v.qrScanAvailable && cameraSupported))
+                ) {
+                  {{ t('choose.emoji') }}
+                } @else {
+                  {{ t('ready.start') }}
+                }
               </button>
             }
+          }
+          @case ('qr-shown') {
+            <h2 #stageHeading class="heading" tabindex="-1">
+              {{ t('qr.heading') }}
+            </h2>
+            <div class="privacy-warning" role="note">
+              <strong>{{ t('qr.private') }}</strong> {{ t('qr.warning') }}
+            </div>
+            @if (qrCodeUrl(); as url) {
+              <img
+                class="qr-code"
+                data-testid="verify-qr"
+                [src]="url"
+                [alt]="t('qr.alt')"
+              />
+            }
+            <div class="center" role="status" aria-live="polite">
+              <trn-spinner />
+              <p class="text-muted-foreground">
+                {{ t('qr.waiting') }}
+              </p>
+            </div>
+            <button
+              trnBtn
+              presentation="ghost"
+              class="mt-2 w-full"
+              (click)="hideQr()"
+            >
+              {{ t('qr.otherMethod') }}
+            </button>
+          }
+          @case ('qr-confirm') {
+            <h2 #stageHeading class="heading" tabindex="-1">
+              {{ t('qrConfirm.heading') }}
+            </h2>
+            <p class="text-muted-foreground">
+              {{ t('qrConfirm.lead') }}
+            </p>
+            <button
+              trnBtn
+              class="mt-4 w-full"
+              data-testid="verify-confirm-qr"
+              [disabled]="busy()"
+              (click)="confirmQr()"
+            >
+              {{ t('qrConfirm.yes') }}
+            </button>
             <button
               trnBtn
               presentation="ghost"
@@ -184,302 +330,165 @@
               [disabled]="busy()"
               (click)="cancelAndLeave()"
             >
-              Decline
+              {{ t('qrConfirm.no') }}
             </button>
-          } @else {
-            <h2 #stageHeading class="heading" tabindex="-1">
-              Waiting for your other device…
-            </h2>
-            <p class="text-muted-foreground">
-              Accept the verification request on your other session.
-            </p>
-            <div class="center"><trn-spinner /></div>
           }
-        }
-        @case ('ready') {
-          @if (scanning()) {
+          @case ('waiting') {
             <h2 #stageHeading class="heading" tabindex="-1">
-              Scan the other device
+              {{ t('waiting.heading') }}
             </h2>
-            <p class="text-muted-foreground">
-              The QR code must be on another device in front of you.
-            </p>
-            <trn-qr-scanner
-              class="mt-4"
-              (scanned)="scanQr($event)"
-              (cancelled)="cancelQrScan()"
-            />
-          } @else {
-            @if (
-              v.isSelfVerification &&
-              (v.qrShowAvailable || (v.qrScanAvailable && cameraSupported))
-            ) {
-              <h2 #stageHeading class="heading" tabindex="-1">
-                Choose how to verify
-              </h2>
-              <p class="text-muted-foreground">
-                Use a QR code when both devices are together, or compare emoji.
+            <div class="center" role="status" aria-live="polite">
+              <trn-spinner />
+              <p>
+                <span class="text-muted-foreground">{{
+                  t('waiting.lead')
+                }}</span>
               </p>
-              @if (v.qrShowAvailable) {
-                <button
-                  trnBtn
-                  class="mt-4 w-full"
-                  data-testid="verify-show-qr"
-                  [disabled]="busy()"
-                  (click)="showQr()"
-                >
-                  Show a QR code
-                </button>
-              }
-              @if (v.qrScanAvailable && cameraSupported) {
-                <button
-                  trnBtn
-                  variant="secondary"
-                  class="mt-2 w-full"
-                  data-testid="verify-scan-qr"
-                  [disabled]="busy()"
-                  (click)="startQrScan()"
-                >
-                  Scan a QR code
-                </button>
-              }
+            </div>
+          }
+          @case ('sas-shown') {
+            @if (!v.emoji?.length) {
+              <h2 #stageHeading class="heading" tabindex="-1">
+                {{ t('sas.unavailableHeading') }}
+              </h2>
+              <p class="text-muted-foreground" data-testid="sas-no-emoji">
+                {{ t('sas.unavailable') }}
+              </p>
             } @else {
               <h2 #stageHeading class="heading" tabindex="-1">
-                Start the emoji check
+                {{ t('sas.heading') }}
               </h2>
-              <p class="text-muted-foreground">
-                Both sessions are ready. Begin comparing emoji.
-              </p>
-            }
-            <button
-              trnBtn
-              [presentation]="
-                v.isSelfVerification &&
-                (v.qrShowAvailable || (v.qrScanAvailable && cameraSupported))
-                  ? 'ghost'
-                  : 'solid'
-              "
-              class="mt-2 w-full"
-              data-testid="verify-start-sas"
-              [disabled]="busy()"
-              (click)="startSas()"
-            >
-              @if (
-                v.isSelfVerification &&
-                (v.qrShowAvailable || (v.qrScanAvailable && cameraSupported))
-              ) {
-                Use emoji instead
-              } @else {
-                Start emoji verification
+              @if (!v.isSelfVerification) {
+                <!-- This is the moment trust is granted, so it is the moment that must
+                     name the counterparty — "They match" here cross-signs THIS user. -->
+                <p class="text-muted-foreground">
+                  @let said = t('sas.withUser', { userId: slot }).split(slot);
+                  {{ said[0]
+                  }}<strong data-testid="verify-sas-other-user">{{
+                    v.otherUserId
+                  }}</strong
+                  >{{ said[1] }}
+                </p>
+              } @else if (v.newSession) {
+                <p class="text-muted-foreground">
+                  {{ t('sas.newSession') }}
+                </p>
               }
-            </button>
-          }
-        }
-        @case ('qr-shown') {
-          <h2 #stageHeading class="heading" tabindex="-1">
-            Scan this code with your other device
-          </h2>
-          <div class="privacy-warning" role="note">
-            <strong>Keep this code private.</strong> Do not share, screenshot,
-            or show it while screen sharing. Only let the device in front of you
-            scan it.
-          </div>
-          @if (qrCodeUrl(); as url) {
-            <img
-              class="qr-code"
-              data-testid="verify-qr"
-              [src]="url"
-              alt="QR code for verifying this device"
+            }
+            <trn-sas-compare
+              [emoji]="v.emoji ?? []"
+              [busy]="busy()"
+              [confirmed]="v.sasConfirmed"
+              (match)="confirm()"
+              (mismatch)="reportMismatch()"
+              (cancelled)="cancelAndLeave()"
             />
           }
-          <div class="center" role="status" aria-live="polite">
-            <trn-spinner />
-            <p class="text-muted-foreground">
-              Waiting for the other device to scan this code…
-            </p>
-          </div>
-          <button
-            trnBtn
-            presentation="ghost"
-            class="mt-2 w-full"
-            (click)="hideQr()"
-          >
-            Choose another method
-          </button>
-        }
-        @case ('qr-confirm') {
-          <h2 #stageHeading class="heading" tabindex="-1">
-            Did your other device scan this code?
-          </h2>
-          <p class="text-muted-foreground">
-            Confirm only if the device in front of you just scanned the QR code
-            shown here.
-          </p>
-          <button
-            trnBtn
-            class="mt-4 w-full"
-            data-testid="verify-confirm-qr"
-            [disabled]="busy()"
-            (click)="confirmQr()"
-          >
-            Yes, it scanned this code
-          </button>
-          <button
-            trnBtn
-            presentation="ghost"
-            class="mt-2 w-full"
-            [disabled]="busy()"
-            (click)="cancelAndLeave()"
-          >
-            No, cancel verification
-          </button>
-        }
-        @case ('waiting') {
-          <h2 #stageHeading class="heading" tabindex="-1">Setting up…</h2>
-          <div class="center" role="status" aria-live="polite">
-            <trn-spinner />
-            <p>
-              <span class="text-muted-foreground"
-                >Waiting for the other device to finish…</span
-              >
-            </p>
-          </div>
-        }
-        @case ('sas-shown') {
-          @if (!v.emoji?.length) {
-            <h2 #stageHeading class="heading" tabindex="-1">
-              Can’t compare here
-            </h2>
-            <p class="text-muted-foreground" data-testid="sas-no-emoji">
-              The other app cannot compare emoji, so this verification cannot be
-              completed here.
-            </p>
-          } @else {
-            <h2 #stageHeading class="heading" tabindex="-1">
-              Compare the emoji
-            </h2>
-            @if (!v.isSelfVerification) {
-              <!-- This is the moment trust is granted, so it is the moment that must
-                   name the counterparty — "They match" here cross-signs THIS user. -->
+          @case ('done') {
+            <div class="center" role="status">
+              <div class="result result--ok" aria-hidden="true">✓</div>
+              <h2 #stageHeading class="heading" tabindex="-1">
+                {{
+                  v.isSelfVerification
+                    ? t('done.deviceVerified')
+                    : otherUserVerified()
+                      ? t('done.userVerified')
+                      : t('done.emojiMatched')
+                }}
+              </h2>
               <p class="text-muted-foreground">
-                With
-                <strong data-testid="verify-sas-other-user">{{
-                  v.otherUserId
-                }}</strong>
-                . Only confirm if you are comparing these with them directly.
-              </p>
-            } @else if (v.newSession) {
-              <p class="text-muted-foreground">
-                Compare with the screen of the device you just signed in on.
-              </p>
-            }
-          }
-          <trn-sas-compare
-            [emoji]="v.emoji ?? []"
-            [busy]="busy()"
-            [confirmed]="v.sasConfirmed"
-            (match)="confirm()"
-            (mismatch)="reportMismatch()"
-            (cancelled)="cancelAndLeave()"
-          />
-        }
-        @case ('done') {
-          <div class="center" role="status">
-            <div class="result result--ok" aria-hidden="true">✓</div>
-            <h2 #stageHeading class="heading" tabindex="-1">
-              {{
-                v.isSelfVerification
-                  ? 'Device verified'
-                  : otherUserVerified()
-                    ? 'User verified'
-                    : 'Emoji matched'
-              }}
-            </h2>
-            <p class="text-muted-foreground">
-              @if (otherUserVerified()) {
-                You verified
-                <strong>{{ v.otherUserId }}</strong>. You’ll be warned if their
-                identity changes.
-              } @else if (!v.isSelfVerification) {
-                The emoji matched with
-                <strong>{{ v.otherUserId }}</strong>. They are not marked as
-                verified yet.
-                @if (cannotSignUsers()) {
-                  That needs this device’s own encryption setup to be complete.
-                }
-              } @else if (v.newSession; as session) {
-                @if (session.displayName) {
-                  <bdi>{{ session.displayName }}</bdi> (<code>{{
-                    session.deviceId ?? 'unknown'
-                  }}</code
-                  >)
+                @if (otherUserVerified()) {
+                  @let said =
+                    t('done.verifiedUser', { userId: slot }).split(slot);
+                  {{ said[0] }}<strong>{{ v.otherUserId }}</strong
+                  >{{ said[1] }}
+                } @else if (!v.isSelfVerification) {
+                  @let said =
+                    t('done.matchedUser', { userId: slot }).split(slot);
+                  {{ said[0] }}<strong>{{ v.otherUserId }}</strong
+                  >{{ said[1] }}
+                  @if (cannotSignUsers()) {
+                    {{ t('done.needsSetup') }}
+                  }
+                } @else if (v.newSession; as session) {
+                  @if (session.displayName) {
+                    @let said =
+                      t('done.sessionAccess', { session: slot }).split(slot);
+                    {{ said[0] }}<bdi>{{ session.displayName }}</bdi> (<code>{{
+                      session.deviceId ?? t('newSession.unknown')
+                    }}</code
+                    >){{ said[1] }}
+                  } @else if (session.deviceId; as deviceId) {
+                    {{ t('done.sessionAccess', { session: deviceId }) }}
+                  } @else {
+                    {{ t('done.thatSessionAccess') }}
+                  }
                 } @else {
-                  {{ session.deviceId ?? 'That session' }}
+                  {{ t('done.trusted') }}
                 }
-                can now read your encrypted messages.
-              } @else {
-                This session is now trusted. Your encrypted history will sync.
-              }
-            </p>
-            <button trnBtn class="mt-4 w-full" (click)="finish()">Done</button>
-          </div>
+              </p>
+              <button trnBtn class="mt-4 w-full" (click)="finish()">
+                {{ t('done.done') }}
+              </button>
+            </div>
+          }
+          @case ('cancelled') {
+            <div class="center" role="status">
+              <div class="result result--bad" aria-hidden="true">⚠️</div>
+              <h2 #stageHeading class="heading" tabindex="-1">
+                {{ t('stopped.heading') }}
+              </h2>
+              <p class="text-muted-foreground">{{ v.cancelReason }}</p>
+              <button trnBtn class="mt-4 w-full" (click)="finish()">
+                {{ t('stopped.close') }}
+              </button>
+            </div>
+          }
         }
-        @case ('cancelled') {
-          <div class="center" role="status">
-            <div class="result result--bad" aria-hidden="true">⚠️</div>
-            <h2 #stageHeading class="heading" tabindex="-1">
-              Verification stopped
-            </h2>
-            <p class="text-muted-foreground">{{ v.cancelReason }}</p>
-            <button trnBtn class="mt-4 w-full" (click)="finish()">Close</button>
-          </div>
-        }
+      } @else {
+        <h2 #stageHeading class="heading" tabindex="-1">
+          {{ t('start.heading') }}
+        </h2>
+        <p class="text-muted-foreground">
+          {{ t('start.lead') }}
+        </p>
+        <button
+          trnBtn
+          class="mt-4 w-full"
+          data-testid="verify-start"
+          [disabled]="busy()"
+          (click)="start()"
+        >
+          {{ t('start.start') }}
+        </button>
       }
-    } @else {
-      <h2 #stageHeading class="heading" tabindex="-1">
-        Verify with another device
-      </h2>
-      <p class="text-muted-foreground">
-        Confirm this is really you by scanning a QR code or comparing emoji with
-        another session that's already signed in — an alternative to your
-        recovery key.
-      </p>
-      <button
-        trnBtn
-        class="mt-4 w-full"
-        data-testid="verify-start"
-        [disabled]="busy()"
-        (click)="start()"
-      >
-        Start verification
-      </button>
-    }
 
-    @if (offerSecuritySettings()) {
-      <!-- A way on, not the reset: Security settings keeps it behind its typed
-           confirmation. -->
-      <p
-        id="verify-no-other-device"
-        class="mt-6 text-muted-foreground"
-        data-testid="verify-no-other-device"
-      >
-        Can’t use your other device?
-      </p>
-      <button
-        trnBtn
-        presentation="outline"
-        class="mt-2 w-full"
-        data-testid="verify-security-settings"
-        aria-describedby="verify-no-other-device"
-        [disabled]="busy()"
-        (click)="openSecuritySettings()"
-      >
-        Open Security settings
-      </button>
-    }
+      @if (offerSecuritySettings()) {
+        <!-- A way on, not the reset: Security settings keeps it behind its typed
+             confirmation. -->
+        <p
+          id="verify-no-other-device"
+          class="mt-6 text-muted-foreground"
+          data-testid="verify-no-other-device"
+        >
+          {{ t('noOtherDevice') }}
+        </p>
+        <button
+          trnBtn
+          presentation="outline"
+          class="mt-2 w-full"
+          data-testid="verify-security-settings"
+          aria-describedby="verify-no-other-device"
+          [disabled]="busy()"
+          (click)="openSecuritySettings()"
+        >
+          {{ t('securitySettings') }}
+        </button>
+      }
 
-    @if (error(); as message) {
-      <p class="mt-2 text-danger" role="alert">{{ message }}</p>
-    }
-  </div>
-</ng-template>
+      @if (error(); as message) {
+        <p class="mt-2 text-danger" role="alert">{{ message }}</p>
+      }
+    </div>
+  </ng-template>
+</ng-container>

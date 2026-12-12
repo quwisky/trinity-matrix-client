@@ -9,6 +9,8 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { DOCUMENT } from '@angular/common';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
+import { cryptoText } from '../crypto-text';
 import { TrnButton } from '@trinity/components/controls';
 import { TrnIconComponent } from '@trinity/components/foundations';
 import { HostFileExportService } from '@trinity/runtime/host';
@@ -25,13 +27,15 @@ const COPIED_FEEDBACK_MS = 2000;
   selector: 'trn-recovery-key-display',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrls: ['recovery-key-display.component.scss'],
-  imports: [TrnButton, TrnIconComponent],
+  providers: [provideTranslocoScope('crypto')],
+  imports: [TranslocoDirective, TrnButton, TrnIconComponent],
   templateUrl: './recovery-key-display.component.html',
 })
 export class RecoveryKeyDisplayComponent {
   private readonly document = inject(DOCUMENT);
   private readonly files = inject(HostFileExportService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly text = cryptoText();
 
   readonly recoveryKey = input.required<string>();
 
@@ -61,7 +65,9 @@ export class RecoveryKeyDisplayComponent {
       () => {
         this.copyFailed.set(false);
         this.copied.set(true);
-        this.announcement.set('Recovery key copied to clipboard.');
+        this.announcement.set(
+          this.text('crypto.recoveryKey.copiedAnnouncement'),
+        );
         setTimeout(() => this.copied.set(false), COPIED_FEEDBACK_MS);
       },
       () => this.failCopy(),
@@ -82,13 +88,17 @@ export class RecoveryKeyDisplayComponent {
             return;
           }
           this.announcement.set(
-            outcome.kind === 'completed'
-              ? 'Recovery key downloaded.'
-              : 'Could not download the recovery key.',
+            this.text(
+              outcome.kind === 'completed'
+                ? 'crypto.recoveryKey.downloadedAnnouncement'
+                : 'crypto.recoveryKey.downloadFailedAnnouncement',
+            ),
           );
         },
         error: () =>
-          this.announcement.set('Could not download the recovery key.'),
+          this.announcement.set(
+            this.text('crypto.recoveryKey.downloadFailedAnnouncement'),
+          ),
       });
   }
 
@@ -96,7 +106,7 @@ export class RecoveryKeyDisplayComponent {
     this.copied.set(false);
     this.copyFailed.set(true);
     this.announcement.set(
-      'Couldn’t copy — select the key and copy it manually.',
+      this.text('crypto.recoveryKey.copyFailedAnnouncement'),
     );
   }
 }

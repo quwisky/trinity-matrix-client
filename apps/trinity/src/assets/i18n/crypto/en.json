@@ -1,1 +1,227 @@
-{}
+{
+  "setup": {
+    "title": "Set up encryption",
+    "saveKey": {
+      "heading": "Save your recovery key",
+      "intro": "This key restores your encrypted messages on a new device. Store it somewhere safe, like a password manager.",
+      "warning": "We’ll only show this key once. Without it, you can’t recover your message history.",
+      "confirm": "Continue to Trinity"
+    },
+    "heading": "Secure your messages",
+    "lead": "Set up end-to-end encryption so only you and the people you message can read what’s sent. We’ll generate a recovery key for you to save.",
+    "start": "Set up encryption",
+    "busy": "Setting up encryption…",
+    "tryAgain": "Try again",
+    "securitySettings": "Security settings",
+    "switchedAccount": "Nothing was set up: you switched account while this was open.",
+    "password": {
+      "header": "Confirm your password",
+      "message": "Enter the password for {accountId} to set up encryption.",
+      "placeholder": "Password",
+      "confirm": "Confirm"
+    }
+  },
+  "unlock": {
+    "title": {
+      "identityReset": "Identity reset",
+      "resetIdentity": "Reset your identity",
+      "enterKey": "Enter recovery key",
+      "verifyDevice": "Verify this device"
+    },
+    "newKey": {
+      "heading": "Save your new recovery key",
+      "warning": "We’ll only show this key once. Without it, you can’t recover your message history on another device.",
+      "confirm": "Done"
+    },
+    "noKey": {
+      "heading": "There’s no recovery key to enter",
+      "lead": "Encryption for this account was set up on another device without a recovery key. If you can’t use that device, reset your identity to start again with a new recovery key.",
+      "reset": "Reset my identity"
+    },
+    "heading": "Enter your recovery key",
+    "leadVerified": "This device was verified by another device, so it doesn’t have all the keys. Enter your recovery key once to fetch them.",
+    "leadUntrusted": "This device isn’t trusted yet. Enter the recovery key you saved when you set up encryption to unlock your encrypted messages here.",
+    "keyLabel": "Recovery key",
+    "keyHint": "Paste the key you saved during setup. Spaces don’t matter.",
+    "submit": "Unlock",
+    "busyReason": "Wait for this step to finish",
+    "resetting": "Resetting your identity…",
+    "unlocking": "Unlocking your encrypted messages…",
+    "openProvider": "Open my identity provider",
+    "lostKey": "I’ve lost my recovery key",
+    "nothingUnlocked": "Nothing was unlocked: you switched account while this was open.",
+    "nothingReset": "Nothing was reset: you switched account while this was open.",
+    "noKeysInRecovery": "This account’s recovery can’t give this device the keys it is missing. Verify people from the device where you set up encryption, or finish setting up recovery there."
+  },
+  "reset": {
+    "header": "Reset your identity",
+    "account": "This resets the identity of {accountId}.",
+    "consequences": "Your message backup on the server is deleted. Messages your devices cannot already read stay unreadable — forever.\n\nYour other devices lose their verified status and must be verified again. They stay signed in.\n\nYou get a new recovery key. Save it.",
+    "typeToConfirm": "Type {word} to confirm.",
+    "inputLabel": "Type {word} to confirm",
+    "confirm": "Reset identity",
+    "cancel": "Cancel",
+    "mistyped": "Nothing was reset. Type {word} exactly to confirm.",
+    "password": {
+      "header": "Confirm your password",
+      "message": "Enter the password for {accountId} to reset your identity.",
+      "placeholder": "Password",
+      "confirm": "Confirm"
+    },
+    "providerOnly": "Your identity provider has to reset your identity for this account. Trinity cannot do it here.",
+    "providerPage": "Your identity provider handles this. Finish the reset there, then come back and sign in again."
+  },
+  "leave": {
+    "unsavedKey": {
+      "header": "Leave without saving your key?",
+      "message": "This key is shown once. Leave now and you won’t be able to recover your messages on another device."
+    },
+    "setupInFlight": {
+      "header": "Encryption setup in progress",
+      "message": "Leaving won’t stop it, and the recovery key it creates will be lost — your messages would be backed up with a key you never saw. Wait for it to finish."
+    },
+    "resetInFlight": {
+      "header": "Identity reset in progress",
+      "message": "Leaving won’t stop it, and the new recovery key it produces will be lost. Wait for it to finish."
+    },
+    "confirm": "Leave anyway",
+    "cancel": "Stay"
+  },
+  "recoveryKey": {
+    "copy": "Copy",
+    "copied": "Copied",
+    "download": "Download",
+    "copyHint": "Couldn’t copy automatically — select the key above and copy it manually.",
+    "copiedAnnouncement": "Recovery key copied to clipboard.",
+    "copyFailedAnnouncement": "Couldn’t copy — select the key and copy it manually.",
+    "downloadedAnnouncement": "Recovery key downloaded.",
+    "downloadFailedAnnouncement": "Could not download the recovery key."
+  },
+  "recoveryKeySave": {
+    "account": "This recovery key is for {account}.",
+    "saved": "I’ve saved my recovery key somewhere safe"
+  },
+  "confirmation": {
+    "title": "Verify this device",
+    "heading": "Verify it’s you",
+    "lead": "This is a new device for this account. Verify it before you continue, so your encrypted messages are readable here and other people’s apps keep sending messages to it.",
+    "useRecoveryKey": "Use recovery key",
+    "otherDevice": "Verify with another device",
+    "noRecoveryKey": "This account has no recovery key yet. Verify with a device where you’re already signed in.",
+    "cantVerify": "Can’t verify? Resetting your identity lets you continue, but people who verified you need to do it again and your message backup is deleted.",
+    "reset": "Reset my identity",
+    "remove": "Remove account from this device",
+    "otherAccount": "Use another account",
+    "skip": "Skip for now (debug build)",
+    "stalled": "Checking this device is taking longer than expected. Try again.",
+    "retry": "Try again",
+    "continue": "Continue",
+    "checking": "Checking this device…",
+    "removalFailed": "This account couldn’t be removed right now. Try again.",
+    "skipFailed": "Skipping the check didn’t work. Try again.",
+    "switchFailed": "Couldn’t switch to another account right now. Try again."
+  },
+  "verify": {
+    "title": "Verify device",
+    "close": "Close",
+    "newSession": {
+      "heading": "A new session wants access to your encrypted messages",
+      "name": "Name",
+      "deviceId": "Device ID",
+      "lastSeenFrom": "Last seen from",
+      "lastSeen": "Last seen",
+      "unknown": "unknown",
+      "warning": "Only accept if you just signed in on that device yourself. Anyone you let in can read your encrypted messages.",
+      "decline": "Not me",
+      "accept": "It was me"
+    },
+    "incoming": {
+      "selfHeading": "Verify this device?",
+      "self": "Another of your sessions wants to verify this one. Accept to verify by QR code or emoji.",
+      "selfDevice": "Another of your sessions wants to verify this one ({deviceId}). Accept to verify by QR code or emoji.",
+      "userHeading": "Verify another user?",
+      "user": "{userId} — someone else, not one of your sessions — wants to verify with you. Only accept if you can compare the emoji with them in person or on a call you already trust.",
+      "cannotSign": "This device can’t verify other people yet.",
+      "declines": "Doing that declines this request.",
+      "accept": "Accept",
+      "decline": "Decline"
+    },
+    "requested": {
+      "heading": "Waiting for your other device…",
+      "lead": "Accept the verification request on your other session."
+    },
+    "scan": {
+      "heading": "Scan the other device",
+      "lead": "The QR code must be on another device in front of you."
+    },
+    "choose": {
+      "heading": "Choose how to verify",
+      "lead": "Use a QR code when both devices are together, or compare emoji.",
+      "showQr": "Show a QR code",
+      "scanQr": "Scan a QR code",
+      "emoji": "Use emoji instead"
+    },
+    "ready": {
+      "heading": "Start the emoji check",
+      "lead": "Both sessions are ready. Begin comparing emoji.",
+      "start": "Start emoji verification"
+    },
+    "qr": {
+      "heading": "Scan this code with your other device",
+      "private": "Keep this code private.",
+      "warning": "Do not share, screenshot, or show it while screen sharing. Only let the device in front of you scan it.",
+      "alt": "QR code for verifying this device",
+      "waiting": "Waiting for the other device to scan this code…",
+      "otherMethod": "Choose another method",
+      "renderFailed": "Couldn’t render the QR code."
+    },
+    "qrConfirm": {
+      "heading": "Did your other device scan this code?",
+      "lead": "Confirm only if the device in front of you just scanned the QR code shown here.",
+      "yes": "Yes, it scanned this code",
+      "no": "No, cancel verification"
+    },
+    "waiting": {
+      "heading": "Setting up…",
+      "lead": "Waiting for the other device to finish…"
+    },
+    "sas": {
+      "unavailableHeading": "Can’t compare here",
+      "unavailable": "The other app cannot compare emoji, so this verification cannot be completed here.",
+      "heading": "Compare the emoji",
+      "withUser": "With {userId}. Only confirm if you are comparing these with them directly.",
+      "newSession": "Compare with the screen of the device you just signed in on."
+    },
+    "done": {
+      "deviceVerified": "Device verified",
+      "userVerified": "User verified",
+      "emojiMatched": "Emoji matched",
+      "verifiedUser": "You verified {userId}. You’ll be warned if their identity changes.",
+      "matchedUser": "The emoji matched with {userId}. They are not marked as verified yet.",
+      "needsSetup": "That needs this device’s own encryption setup to be complete.",
+      "sessionAccess": "{session} can now read your encrypted messages.",
+      "thatSessionAccess": "That session can now read your encrypted messages.",
+      "trusted": "This session is now trusted. Your encrypted history will sync.",
+      "done": "Done"
+    },
+    "stopped": {
+      "heading": "Verification stopped",
+      "close": "Close"
+    },
+    "start": {
+      "heading": "Verify with another device",
+      "lead": "Confirm this is really you by scanning a QR code or comparing emoji with another session that's already signed in — an alternative to your recovery key.",
+      "start": "Start verification"
+    },
+    "noOtherDevice": "Can’t use your other device?",
+    "securitySettings": "Open Security settings"
+  },
+  "sas": {
+    "compare": "Compare these emoji with your other device",
+    "waiting": "Waiting for the other device to confirm the emoji match…",
+    "question": "Do these emoji match the ones shown on your other device?",
+    "match": "They match",
+    "mismatch": "They don't match",
+    "cancel": "Cancel"
+  }
+}

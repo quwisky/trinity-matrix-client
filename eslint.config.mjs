@@ -418,7 +418,11 @@ export default defineConfig([
     // conversion lands. `@angular-eslint/template/i18n` is not used: its fix adds Angular's own
     // `i18n` attribute, which lint-staged would apply, and its attribute check reports every
     // attribute outside an allow-list.
-    files: ['libs/feature/auth/**/*.html'],
+    files: [
+      'libs/feature/auth/**/*.html',
+      'libs/feature/crypto/**/*.html',
+      'libs/feature/whats-new/**/*.html',
+    ],
     rules: {
       'no-restricted-syntax': [
         'error',

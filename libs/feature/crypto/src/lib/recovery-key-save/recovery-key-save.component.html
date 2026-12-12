@@ -1,33 +1,35 @@
-<h2 #savedHeading tabindex="-1" class="heading">{{ heading() }}</h2>
+<ng-container *transloco="let t; prefix: 'crypto.recoveryKeySave'">
+  <h2 #savedHeading tabindex="-1" class="heading">{{ heading() }}</h2>
 
-@if (account(); as owner) {
-  <p class="font-medium" data-testid="recovery-key-account">
-    This recovery key is for {{ owner }}.
-  </p>
-}
+  @if (account(); as owner) {
+    <p class="font-medium" data-testid="recovery-key-account">
+      {{ t('account', { account: owner }) }}
+    </p>
+  }
 
-@if (intro(); as lead) {
-  <p class="text-muted-foreground">{{ lead }}</p>
-}
+  @if (intro(); as lead) {
+    <p class="text-muted-foreground">{{ lead }}</p>
+  }
 
-<p class="warning" role="note">{{ warning() }}</p>
+  <p class="warning" role="note">{{ warning() }}</p>
 
-<trn-recovery-key-display [recoveryKey]="recoveryKey()" />
+  <trn-recovery-key-display [recoveryKey]="recoveryKey()" />
 
-<label
-  class="confirm flex cursor-pointer items-center gap-2 text-sm font-medium"
-  data-testid="recovery-key-saved"
->
-  <trn-checkbox [checked]="saved()" (checkedChange)="saved.set($event)" />
-  I’ve saved my recovery key somewhere safe
-</label>
+  <label
+    class="confirm flex cursor-pointer items-center gap-2 text-sm font-medium"
+    data-testid="recovery-key-saved"
+  >
+    <trn-checkbox [checked]="saved()" (checkedChange)="saved.set($event)" />
+    {{ t('saved') }}
+  </label>
 
-<button
-  trnBtn
-  class="w-full"
-  [disabled]="!saved()"
-  [attr.data-testid]="confirmTestId()"
-  (click)="confirmed.emit()"
->
-  {{ confirmLabel() }}
-</button>
+  <button
+    trnBtn
+    class="w-full"
+    [disabled]="!saved()"
+    [attr.data-testid]="confirmTestId()"
+    (click)="confirmed.emit()"
+  >
+    {{ confirmLabel() }}
+  </button>
+</ng-container>
