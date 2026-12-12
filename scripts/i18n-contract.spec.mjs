@@ -205,6 +205,20 @@ describe('checkSourceKeys', () => {
     expect(check(root)).toEqual([]);
   });
 
+  it('ignores a name listed as not a key', () => {
+    const root = tree({
+      ...catalogs,
+      'libs/x.ts': "const projection = { id: 'settings.list' };",
+    });
+    expect(
+      checkSourceKeys(
+        join(root, 'i18n'),
+        [join(root, 'libs')],
+        new Set(['settings.list']),
+      ),
+    ).toEqual([]);
+  });
+
   it('ignores an injection token named like a key', () => {
     const root = tree({
       ...catalogs,
