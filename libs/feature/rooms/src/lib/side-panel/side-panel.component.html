@@ -22,7 +22,7 @@
     class="side-panel__body side-panel__body--scroll"
     role="group"
     aria-busy="true"
-    [attr.aria-label]="loadingLabel()"
+    [attr.aria-label]="loadingName()"
     data-testid="side-panel-loading"
   >
     @for (widths of skeleton; track $index) {

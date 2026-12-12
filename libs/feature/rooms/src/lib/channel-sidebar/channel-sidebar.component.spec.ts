@@ -4,6 +4,7 @@ import { By } from '@angular/platform-browser';
 import { TrnButton } from '@trinity/components/controls';
 import { type AccountBadge } from '@trinity/components/generic-content';
 import { provideTrnIcons } from '@trinity/components/foundations';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { render } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
 import { of } from 'rxjs';
@@ -135,6 +136,7 @@ async function renderSidebar(
   const rendered = await render(ChannelSidebarComponent, {
     inputs: opts.inputs ?? {},
     providers: [
+      provideI18nTesting(['common', 'rooms']),
       provideTrnIcons(),
       MockProvider(SpacesService, {
         notJoinedRooms: signals.notJoinedRooms,

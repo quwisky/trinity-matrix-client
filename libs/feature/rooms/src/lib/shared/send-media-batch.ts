@@ -17,6 +17,7 @@ import {
   type MediaTransferEvent,
   type StagedMediaReference,
 } from '@trinity/data-access/media';
+import type { RoomsTranslate } from './rooms-translator';
 
 /** One file in a batch, carrying the id the composer knows it by. */
 export interface BatchItem {
@@ -117,10 +118,6 @@ export function sendViaCapability(
   );
 }
 
-function plural(count: number, one: string, many: string): string {
-  return count === 1 ? one : many;
-}
-
 /**
  * The toast for a batch with failures. Two fates are counted apart: the composer drops its staging
  * on leaving `place`, so "still in the composer" is true for a failed upload and false for one
@@ -130,14 +127,22 @@ export function batchFailureToast(
   failed: number,
   abandoned: number,
   place: 'room' | 'thread',
+  translate: RoomsTranslate,
 ): string {
   const upload = failed - abandoned;
-  const left = `you left the ${place} before they went out`;
-  return abandoned && upload
-    ? `${abandoned} ${plural(abandoned, 'attachment', 'attachments')} not sent — ${left} — and ${upload} could not be uploaded.`
-    : abandoned
-      ? `${abandoned} ${plural(abandoned, 'attachment was', 'attachments were')} not sent — ${left}.`
-      : upload === 1
-        ? 'One attachment could not be sent. It is still in the composer.'
-        : `${upload} attachments could not be sent. They are still in the composer.`;
+  if (!abandoned) return translate('rooms.shared.batch.failed', { upload });
+  const room = place === 'room';
+  return upload
+    ? translate(
+        room
+          ? 'rooms.shared.batch.mixedRoom'
+          : 'rooms.shared.batch.mixedThread',
+        { abandoned, upload },
+      )
+    : translate(
+        room
+          ? 'rooms.shared.batch.abandonedRoom'
+          : 'rooms.shared.batch.abandonedThread',
+        { abandoned },
+      );
 }

@@ -11,6 +11,7 @@ import {
   signal,
   type Signal,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnActionAvailability, TrnButton } from '@trinity/components/controls';
 import { TrnBadge } from '@trinity/components/generic-content';
 import { TrnIconComponent } from '@trinity/components/foundations';
@@ -47,7 +48,9 @@ export type AccountMenuChoice =
 @Component({
   selector: 'trn-account-menu-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('rooms')],
   imports: [
+    TranslocoDirective,
     AccountPickerComponent,
     AccountPickLabelComponent,
     TrnActionAvailability,
@@ -72,7 +75,6 @@ export class AccountMenuSheetComponent {
   protected readonly appLockOn = this.appLock.enabled;
   protected readonly appName = this.appLock.appName;
   protected readonly badgeLabel = unreadBadgeLabel;
-  protected readonly restoringReason = 'Loading…';
   protected readonly view = signal<'menu' | 'accounts'>('menu');
 
   readonly accounts = input.required<Signal<AccountSummary[]>>();

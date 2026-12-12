@@ -7,6 +7,7 @@ import {
 } from '@trinity/data-access/notifications';
 import { RoomLibraryService } from '@trinity/data-access/room-library';
 import { Observable, forkJoin } from 'rxjs';
+import { injectRoomsTranslate } from '../shared/rooms-translator';
 import { RoomShellViewModel } from './room-shell-view-model';
 import { ShellStatusService } from './shell-status.service';
 
@@ -20,6 +21,7 @@ import { ShellStatusService } from './shell-status.service';
 @Injectable()
 export class ReadStateService {
   private readonly vm = inject(RoomShellViewModel);
+  private readonly translate = injectRoomsTranslate();
   private readonly status = inject(ShellStatusService);
   private readonly rooms = inject(RoomLibraryService);
   private readonly roomNotifications = inject(RoomNotificationsService);
@@ -48,7 +50,7 @@ export class ReadStateService {
     const targets = this.exactAccounts(accountIds);
     if (targets.length === 0) {
       void this.status.showError(
-        'Couldn’t update notifications for that room.',
+        this.translate('rooms.shell.notifyFailedRoom'),
       );
       return;
     }
@@ -59,8 +61,8 @@ export class ReadStateService {
         error: (error: unknown) => {
           const message =
             error instanceof RoomNotificationUpdateError && error.restored
-              ? 'Couldn’t update notifications. Your previous setting was restored. Try again.'
-              : 'Couldn’t update notifications. Reopen the menu to confirm the server setting, then try again.';
+              ? this.translate('rooms.shell.notifyFailedRestored')
+              : this.translate('rooms.shell.notifyFailedUnknown');
           void this.status.showError(message);
         },
       });
@@ -76,14 +78,16 @@ export class ReadStateService {
     accountIds: readonly string[];
   }): void {
     if (this.exactAccounts(accountIds).length === 0) {
-      void this.status.showError('Could not mark the room read.');
+      void this.status.showError(this.translate('rooms.shell.markReadFailed'));
       return;
     }
     this.ackRead(roomId, accountIds)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         error: () =>
-          void this.status.showError('Could not mark the room read.'),
+          void this.status.showError(
+            this.translate('rooms.shell.markReadFailed'),
+          ),
       });
   }
 
@@ -101,7 +105,9 @@ export class ReadStateService {
   }): void {
     const targets = this.exactAccounts(accountIds);
     if (targets.length === 0) {
-      void this.status.showError('Could not mark the room unread.');
+      void this.status.showError(
+        this.translate('rooms.shell.markUnreadFailed'),
+      );
       return;
     }
     forkJoin(
@@ -112,7 +118,9 @@ export class ReadStateService {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         error: () =>
-          void this.status.showError('Could not mark the room unread.'),
+          void this.status.showError(
+            this.translate('rooms.shell.markUnreadFailed'),
+          ),
       });
   }
 
@@ -147,7 +155,10 @@ export class ReadStateService {
     forkJoin(unread.map((room) => this.ackRead(room.id, room.accountIds)))
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        error: () => void this.status.showError('Could not mark rooms read.'),
+        error: () =>
+          void this.status.showError(
+            this.translate('rooms.shell.markAllReadFailed'),
+          ),
       });
   }
 

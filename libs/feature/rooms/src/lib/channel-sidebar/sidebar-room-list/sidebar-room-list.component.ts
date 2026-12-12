@@ -13,6 +13,7 @@ import {
   viewChild,
   viewChildren,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnIconButton } from '@trinity/components/controls';
 import {
   AvatarComponent,
@@ -38,7 +39,11 @@ import { SidebarListWindow } from './sidebar-list-window';
 
 /** One line of the windowed list: a section label, a divider or a room row. */
 export type SidebarItem =
-  | { readonly kind: 'category'; readonly key: string; readonly label: string }
+  | {
+      readonly kind: 'category';
+      readonly key: string;
+      readonly labelKey: string;
+    }
   | { readonly kind: 'divider'; readonly key: string }
   | { readonly kind: 'room'; readonly key: string; readonly room: RoomSummary };
 
@@ -53,10 +58,12 @@ export type SidebarItem =
 @Component({
   selector: 'trn-sidebar-room-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('rooms')],
   templateUrl: 'sidebar-room-list.component.html',
   styleUrls: ['sidebar-room-list.component.scss'],
   host: { '[attr.aria-busy]': 'loading() ? "true" : null' },
   imports: [
+    TranslocoDirective,
     TrnIconButton,
     TrnTooltip,
     EmptyStateComponent,
@@ -185,7 +192,7 @@ export class SidebarRoomListComponent {
       items.push({
         kind: 'category',
         key: 'category:favourites',
-        label: 'Favourites',
+        labelKey: 'favourites',
       });
       rows(favourites);
       if (others.length)
@@ -199,7 +206,7 @@ export class SidebarRoomListComponent {
       items.push({
         kind: 'category',
         key: 'category:low-priority',
-        label: 'Low priority',
+        labelKey: 'lowPriority',
       });
       rows(lowPriority);
     }

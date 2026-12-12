@@ -1,7 +1,8 @@
 <trn-dialog-shell
-  [title]="mode() === 'spaces' ? 'Explore spaces' : 'Explore rooms'"
+  *transloco="let t; prefix: 'rooms.directory'"
+  [title]="mode() === 'spaces' ? t('titleSpaces') : t('titleRooms')"
   size="lg"
-  cancelText="Close"
+  [cancelText]="t('close')"
   (closed)="close()"
   data-testid="room-directory"
 >
@@ -17,7 +18,7 @@
         (click)="setMode('rooms')"
         data-testid="directory-mode-rooms"
       >
-        Rooms
+        {{ t('rooms') }}
       </button>
       <button
         trnBtn
@@ -29,7 +30,7 @@
         (click)="setMode('spaces')"
         data-testid="directory-mode-spaces"
       >
-        Spaces
+        {{ t('spaces') }}
       </button>
     </div>
 
@@ -47,7 +48,7 @@
         trnInput
         class="min-w-0 flex-1"
         [formField]="searchForm.query"
-        placeholder="Search public rooms"
+        [placeholder]="t('placeholder')"
         autocomplete="off"
         data-autofocus
         data-testid="directory-search"
@@ -59,7 +60,7 @@
         [disabled]="loading()"
         data-testid="directory-search-btn"
       >
-        {{ loading() ? 'Searching…' : 'Search' }}
+        {{ loading() ? t('searching') : t('search') }}
       </button>
     </form>
 
@@ -74,13 +75,13 @@
         <trn-empty-state
           layout="line"
           aria-live="polite"
-          body="Loading…"
+          [body]="t('loading')"
           data-testid="directory-loading"
         />
       } @else if (isEmpty()) {
         <trn-empty-state
           layout="line"
-          body="No public rooms found."
+          [body]="t('empty')"
           data-testid="directory-empty"
         />
       } @else {
@@ -102,7 +103,7 @@
                   room.name
                 }}</span>
                 <span class="truncate text-xs text-muted-foreground">
-                  {{ room.memberCount }} members
+                  {{ t('members', { count: room.memberCount }) }}
                 </span>
                 @if (room.topic) {
                   <span class="truncate text-xs text-muted-foreground">
@@ -120,7 +121,7 @@
                 (click)="join(room)"
                 data-testid="directory-join"
               >
-                {{ joining() === room.roomId ? 'Joining…' : 'Join' }}
+                {{ joining() === room.roomId ? t('joining') : t('join') }}
               </button>
             </li>
           }
@@ -138,7 +139,7 @@
             (click)="loadMore()"
             data-testid="directory-load-more"
           >
-            {{ loading() ? 'Loading…' : 'Load more' }}
+            {{ loading() ? t('loading') : t('loadMore') }}
           </button>
         }
       }
@@ -155,7 +156,7 @@
       (click)="close()"
       data-testid="directory-close"
     >
-      Close
+      {{ t('close') }}
     </button>
   </div>
 </trn-dialog-shell>

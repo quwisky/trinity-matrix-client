@@ -1,52 +1,54 @@
-<!-- Always-mounted live region: a role="status" node inserted at the same moment
+<ng-container *transloco="let t; prefix: 'rooms.encryption'">
+  <!-- Always-mounted live region: a role="status" node inserted at the same moment
      its text appears (as the @if banner below is) is not reliably announced, so
      mirror the message here where the region already exists when the text changes.
      A placeholder prompt (a forecast, or a held prompt the live status no longer
      supports) is never announced: only a confirmed one fills the region. -->
-<span class="sr-only" role="status" aria-live="polite">
-  {{ announcement() }}
-</span>
-@if (visible()) {
-  <!-- A placeholder prompt is laid out to hold its space, but hidden, out of the
+  <span class="sr-only" role="status" aria-live="polite">
+    {{ announcement() }}
+  </span>
+  @if (visible()) {
+    <!-- A placeholder prompt is laid out to hold its space, but hidden, out of the
        accessibility tree and inert; when the live status confirms a forecast, this same
        frame and banner are revealed in place. `inert` is bound as an attribute: jsdom has no
        `inert` property to reflect it, and the attribute is what the browser reads. -->
-  <div
-    class="encryption-banner__frame"
-    [attr.data-forecast]="pending() ? '' : null"
-    [attr.aria-hidden]="pending() ? 'true' : null"
-    [attr.inert]="pending() ? '' : null"
-  >
-    <trn-banner
-      [variant]="compact() ? 'neutral' : 'accent'"
-      [placement]="placement()"
+    <div
+      class="encryption-banner__frame"
+      [attr.data-forecast]="pending() ? '' : null"
+      [attr.aria-hidden]="pending() ? 'true' : null"
+      [attr.inert]="pending() ? '' : null"
     >
-      <trn-icon trnBannerIcon name="lock" />
-      {{ compact() ? shortMessage() : message() }}
-      <span trnBannerActions>
-        @for (action of shownActions(); track action.kind) {
+      <trn-banner
+        [variant]="compact() ? 'neutral' : 'accent'"
+        [placement]="placement()"
+      >
+        <trn-icon trnBannerIcon name="lock" />
+        {{ compact() ? shortMessage() : message() }}
+        <span trnBannerActions>
+          @for (action of shownActions(); track action.kind) {
+            <button
+              trnBtn
+              class="banner__action"
+              size="sm"
+              (click)="run(action.kind)"
+            >
+              {{ action.label }}
+            </button>
+          }
           <button
             trnBtn
             class="banner__action"
+            presentation="outline"
             size="sm"
-            (click)="run(action.kind)"
+            type="button"
+            [attr.aria-label]="t('dismissLabel')"
+            data-dismiss
+            (click)="dismiss()"
           >
-            {{ action.label }}
+            {{ t('dismiss') }}
           </button>
-        }
-        <button
-          trnBtn
-          class="banner__action"
-          presentation="outline"
-          size="sm"
-          type="button"
-          aria-label="Dismiss encryption prompt"
-          data-dismiss
-          (click)="dismiss()"
-        >
-          Dismiss
-        </button>
-      </span>
-    </trn-banner>
-  </div>
-}
+        </span>
+      </trn-banner>
+    </div>
+  }
+</ng-container>

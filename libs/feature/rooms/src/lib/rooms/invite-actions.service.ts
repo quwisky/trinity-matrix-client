@@ -8,6 +8,7 @@ import {
 import { matrixRequestErrorHandling } from '@trinity/util/matrix';
 import { runWithBusy } from '@trinity/util/ui';
 import { Subject, finalize, type Observable } from 'rxjs';
+import { injectRoomsTranslate } from '../shared/rooms-translator';
 import {
   RoomLinkPreviewComponent,
   type RoomLinkPreviewResult,
@@ -31,6 +32,7 @@ export interface InviteAnswered {
 @Injectable()
 export class InviteActionsService {
   private readonly routing = inject(AccountRoutingService);
+  private readonly translate = injectRoomsTranslate();
   private readonly status = inject(ShellStatusService);
   private readonly invites = inject(InvitesService);
   private readonly surfaces = inject(TrnSurfaceService);
@@ -90,7 +92,7 @@ export class InviteActionsService {
       this.status,
       matrixRequestErrorHandling(
         'accept room invite',
-        'Could not join the room. Try again.',
+        this.translate('rooms.shell.joinFailed'),
       ),
     ).subscribe(() => {
       // Open what was just joined. A joined space needs nothing — it appears in the rail.
@@ -118,7 +120,7 @@ export class InviteActionsService {
       this.status,
       matrixRequestErrorHandling(
         'decline room invite',
-        'Could not decline the invitation. Try again.',
+        this.translate('rooms.shell.declineFailed'),
       ),
     )
       .pipe(finalize(() => this.answers.next({ roomId, declined })))

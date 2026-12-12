@@ -13,6 +13,7 @@ import { IdentityService } from '@trinity/data-access/identity';
 import { type MemberSummary } from '@trinity/data-access/room-administration';
 import { RoomLibraryService } from '@trinity/data-access/room-library';
 import { runWithBusy } from '@trinity/util/ui';
+import { injectRoomsTranslate } from '../shared/rooms-translator';
 import type { MemberInfoComponent } from '../member-info/member-info.component';
 import { type ExactRoomSelection } from '../shared/exact-selection';
 import { UserCardComponent } from '../user-card/user-card.component';
@@ -28,6 +29,7 @@ import { ShellStatusService } from './shell-status.service';
 @Injectable()
 export class MemberActionsService {
   private readonly store = inject(RoomShellStore);
+  private readonly translate = injectRoomsTranslate();
   private readonly nav = inject(RoomShellNavigationService);
   private readonly status = inject(ShellStatusService);
   private readonly rooms = inject(RoomLibraryService);
@@ -60,7 +62,7 @@ export class MemberActionsService {
   ): void {
     void this.panels.open(
       () => import('../member-info/member-info.component'),
-      'Could not open member info. Reload to try again.',
+      this.translate('rooms.shell.memberInfoLoadFailed'),
       () =>
         this.store.activeAccountId() === owner.accountId &&
         this.store.activeRoomId() === owner.roomId,
@@ -77,7 +79,7 @@ export class MemberActionsService {
     const ref = this.dialog.open<string, MemberInfoComponent>(
       MemberInfoComponent,
       {
-        ariaLabel: 'Member info',
+        ariaLabel: this.translate('rooms.shell.memberInfo'),
         // Its tabs differ in height; hung from the top, the header and tab strip stay put.
         align: 'top',
         inputs: {
@@ -88,7 +90,7 @@ export class MemberActionsService {
           // A conversation's member list is always a room's; spaces have no conversation.
           targetName:
             this.rooms.rooms().find((r) => r.id === owner.roomId)?.name ??
-            'this room',
+            this.translate('rooms.shell.thisRoom'),
         },
       },
     );
@@ -128,9 +130,7 @@ export class MemberActionsService {
       accountId !== this.store.activeAccountId() ||
       accountId !== this.identity.activeUserId()
     ) {
-      this.status.showError(
-        'Message not started: you switched account while this was open.',
-      );
+      this.status.showError(this.translate('rooms.shell.dmAccountSwitched'));
       return;
     }
     runWithBusy(this.rooms.createDirectMessage(userId), this.status).subscribe(
@@ -151,7 +151,7 @@ export class MemberActionsService {
     if (!accountId) return;
     this.dialog
       .openAndWait$<string, UserCardComponent>(UserCardComponent, {
-        ariaLabel: 'User',
+        ariaLabel: this.translate('rooms.shell.user'),
         inputs: { userId },
         kind: 'popover',
         anchor,

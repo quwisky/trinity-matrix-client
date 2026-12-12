@@ -6,6 +6,7 @@ import {
   input,
   output,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnButton } from '@trinity/components/controls';
 import {
   AvatarComponent,
@@ -27,9 +28,16 @@ import { type ExactSpaceSelection } from '../../shared/exact-selection';
 @Component({
   selector: 'trn-space-children-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('rooms')],
   templateUrl: './space-children-list.component.html',
   styleUrl: './space-children-list.component.scss',
-  imports: [TrnButton, TrnTooltip, EmptyStateComponent, AvatarComponent],
+  imports: [
+    TranslocoDirective,
+    TrnButton,
+    TrnTooltip,
+    EmptyStateComponent,
+    AvatarComponent,
+  ],
 })
 export class SpaceChildrenListComponent {
   protected readonly spaces = inject(SpacesService);

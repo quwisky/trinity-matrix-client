@@ -1,34 +1,38 @@
-<trn-avatar
-  [mxc]="account().avatarMxc"
-  [accountId]="account().userId"
-  [initial]="initial()"
-  [name]="account().displayName"
-  size="md"
-/>
-<span class="account-pick__id">
-  <span class="account-pick__name">{{ name() }}</span>
-  <!-- The mxid, because two accounts can share a display name and the tick alone would not say which
+<ng-container *transloco="let t; prefix: 'rooms.accounts'">
+  <trn-avatar
+    [mxc]="account().avatarMxc"
+    [accountId]="account().userId"
+    [initial]="initial()"
+    [name]="account().displayName"
+    size="md"
+  />
+  <span class="account-pick__id">
+    <span class="account-pick__name">{{
+      signedOut() ? t('signedOut') : account().displayName
+    }}</span>
+    <!-- The mxid, because two accounts can share a display name and the tick alone would not say which
        server you are blending in. -->
-  <span class="account-pick__handle">{{ account().userId }}</span>
-  @if (locked()) {
-    <span class="account-pick__active">Always included</span>
-  }
-  @if (restoring()) {
-    <span
-      class="account-pick__restoring"
-      data-testid="account-pick-restoring"
-      aria-hidden="true"
-      >Loading…</span
-    >
-  }
-  @if (unverified()) {
-    <span
-      trnBadge
-      class="account-pick__trust"
-      variant="warning"
-      size="xs"
-      data-testid="account-pick-unverified"
-      >Unverified</span
-    >
-  }
-</span>
+    <span class="account-pick__handle">{{ account().userId }}</span>
+    @if (locked()) {
+      <span class="account-pick__active">{{ t('alwaysIncluded') }}</span>
+    }
+    @if (restoring()) {
+      <span
+        class="account-pick__restoring"
+        data-testid="account-pick-restoring"
+        aria-hidden="true"
+        >{{ t('loading') }}</span
+      >
+    }
+    @if (unverified()) {
+      <span
+        trnBadge
+        class="account-pick__trust"
+        variant="warning"
+        size="xs"
+        data-testid="account-pick-unverified"
+        >{{ t('unverified') }}</span
+      >
+    }
+  </span>
+</ng-container>

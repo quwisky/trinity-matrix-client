@@ -9,10 +9,12 @@ import {
   computed,
   inject,
   signal,
+  type EnvironmentProviders,
   type Provider,
   type Signal,
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import {
   ActivatedRoute,
   DefaultUrlSerializer,
@@ -224,7 +226,8 @@ export const ACCOUNT_REMOVAL_LAUNCHER_STUB: Provider = {
  * a component's `providers:` array are invisible to `TestBed.inject(RoomsPage)`, so each
  * one has to be supplied to the TestBed by hand, in every block.
  */
-export const SHARED_MOCKS: Provider[] = [
+export const SHARED_MOCKS: (Provider | EnvironmentProviders)[] = [
+  provideI18nTesting(['common', 'rooms']),
   ACCOUNT_REMOVAL_LAUNCHER_STUB,
   SYSTEM_STATUS_PROVIDER,
   // Page-scoped in the component; TestBed.inject(RoomsPage) does not apply component
