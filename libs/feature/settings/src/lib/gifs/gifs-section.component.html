@@ -1,5 +1,6 @@
 <trn-settings-group
-  description="Choose a search provider and connect the API key used by the composer."
+  *transloco="let t; prefix: 'settings.gifs'"
+  [description]="t('description')"
 >
   @if (migratedFrom(); as retired) {
     <p
@@ -7,13 +8,16 @@
       role="status"
       data-testid="gif-provider-migrated"
     >
-      {{ retired | titlecase }} shut its API down, so GIF search moved to
-      {{ selected().label }}. Your old key cannot work with it — paste a new one
-      below to switch GIF search back on.
+      {{
+        t('migrated', {
+          retired: (retired | titlecase),
+          provider: selected().label,
+        })
+      }}
     </p>
   }
 
-  <trn-settings-row label="Search provider" labelId="gif-provider-heading">
+  <trn-settings-row [label]="t('provider')" labelId="gif-provider-heading">
     <trn-radio-group
       aria-labelledby="gif-provider-heading"
       [options]="providerOptions"
@@ -22,7 +26,10 @@
     />
   </trn-settings-row>
 
-  <trn-settings-row [label]="selected().label + ' API key'" for="gif-api-key">
+  <trn-settings-row
+    [label]="t('apiKey', { provider: selected().label })"
+    for="gif-api-key"
+  >
     <div class="flex items-center gap-2">
       <input
         id="gif-api-key"
@@ -32,7 +39,7 @@
         autocapitalize="none"
         spellcheck="false"
         class="w-56 max-sm:min-w-0 max-sm:flex-1"
-        placeholder="Paste your API key"
+        [placeholder]="t('placeholder')"
         [value]="apiKeyDraft()"
         (input)="onKeyInput($event)"
         data-testid="gif-api-key"
@@ -45,7 +52,7 @@
         (click)="save()"
         data-testid="gif-save"
       >
-        Save
+        {{ t('save') }}
       </button>
       @if (configured()) {
         <button
@@ -56,7 +63,7 @@
           (click)="clear()"
           data-testid="gif-clear"
         >
-          Clear
+          {{ t('clear') }}
         </button>
       }
     </div>
@@ -64,9 +71,9 @@
 
   <p class="m-0 py-3 text-13 text-muted-foreground">
     @if (configured()) {
-      GIF search is enabled — pick GIFs from the composer’s GIF button.
+      {{ t('enabled') }}
     } @else {
-      Add a free API key to enable GIF search in the composer.
+      {{ t('disabled') }}
     }
     <a
       class="text-link underline"
@@ -74,7 +81,6 @@
       target="_blank"
       rel="noopener noreferrer"
     >
-      Get a free {{ selected().label }} API key</a
-    >.
+      {{ t('getKey', { provider: selected().label }) }}</a>.
   </p>
 </trn-settings-group>

@@ -1,3 +1,4 @@
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ApplicationRef } from '@angular/core';
@@ -39,6 +40,7 @@ async function open(value: string) {
   const edits: string[] = [];
   const rendered = await render(ConfigEditorComponent, {
     providers: [
+      provideI18nTesting(['common', 'settings']),
       { provide: APP_CONFIG_ENTRIES, multi: true, useValue: ENTRIES },
     ],
     inputs: { value },

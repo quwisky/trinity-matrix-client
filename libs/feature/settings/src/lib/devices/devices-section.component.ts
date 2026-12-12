@@ -223,6 +223,7 @@ export class DevicesSectionComponent {
         header: this.translate()('settings.devices.renameTitle'),
         placeholder: this.translate()('settings.devices.deviceName'),
         confirmText: this.translate()('settings.devices.save'),
+        cancelText: this.translate()('settings.devices.cancel'),
         value: device.displayName,
         maxLength: 100,
         closeWhen: this.switchedFrom(accountId),
@@ -248,6 +249,7 @@ export class DevicesSectionComponent {
           name: device.displayName,
         }),
         confirmText: this.translate()('settings.devices.signOut'),
+        cancelText: this.translate()('settings.devices.cancel'),
         variant: 'danger',
         closeWhen: this.switchedFrom(accountId),
       })
@@ -318,6 +320,7 @@ export class DevicesSectionComponent {
         }),
         placeholder: this.translate()('settings.devices.password'),
         confirmText: this.translate()('settings.devices.confirm'),
+        cancelText: this.translate()('settings.devices.cancel'),
         inputType: 'password',
         closeWhen: this.switchedFrom(accountId),
       }),

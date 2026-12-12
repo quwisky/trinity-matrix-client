@@ -6,6 +6,7 @@ import {
   signal,
 } from '@angular/core';
 import { TitleCasePipe } from '@angular/common';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnButton } from '@trinity/components/controls';
 import { TrnInput } from '@trinity/components/controls';
 import {
@@ -33,7 +34,9 @@ import {
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './gifs-section.component.html',
   host: { class: 'block' },
+  providers: [provideTranslocoScope('settings')],
   imports: [
+    TranslocoDirective,
     TrnSettingsRowComponent,
     TrnSettingsGroupComponent,
     TitleCasePipe,

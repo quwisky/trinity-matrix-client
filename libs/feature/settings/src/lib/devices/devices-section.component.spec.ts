@@ -50,12 +50,10 @@ const OTHER: DeviceInfo = {
 /** The section inside a detail pane shaped like the settings layout's. */
 @Component({
   imports: [DevicesSectionComponent],
-  // A stand-in for the settings layout: its text is test structure, not copy.
-  template: `<!-- eslint-disable no-restricted-syntax -->
-    <section aria-label="Devices">
-      <h1 tabindex="-1">Devices</h1>
-      <trn-devices-section />
-    </section>`,
+  template: `<section aria-label="Devices">
+    <h1 tabindex="-1">Devices</h1>
+    <trn-devices-section />
+  </section>`,
 })
 class InSettingsLayoutComponent {}
 

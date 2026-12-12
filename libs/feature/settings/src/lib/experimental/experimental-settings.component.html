@@ -1,9 +1,10 @@
 <trn-settings-group
-  description="Try unfinished features that may still change or behave unexpectedly."
+  *transloco="let t; prefix: 'settings.experimental'"
+  [description]="t('description')"
 >
   <trn-settings-row
-    label="Virtualized timeline"
-    description="Renders only the messages currently on screen, keeping memory low and scrolling smooth in very long rooms."
+    [label]="t('virtualTimeline.label')"
+    [description]="t('virtualTimeline.description')"
     for="flag-virtual-timeline-switch"
     data-testid="flag-virtual-timeline"
   >
@@ -15,8 +16,8 @@
     />
   </trn-settings-row>
   <trn-settings-row
-    label="Load images after fast scrolling"
-    description="Images in the timeline wait until scrolling slows down, which uses less memory."
+    [label]="t('deferMedia.label')"
+    [description]="t('deferMedia.description')"
     for="flag-defer-media-switch"
     data-testid="flag-defer-media"
   >
@@ -28,8 +29,8 @@
     />
   </trn-settings-row>
   <trn-settings-row
-    label="Blank rows while scrolling fast"
-    description="Messages that fly past show as blank space until scrolling slows down, which uses less memory. Needs Virtualized timeline."
+    [label]="t('flingPlaceholders.label')"
+    [description]="t('flingPlaceholders.description')"
     for="flag-fling-placeholders-switch"
     data-testid="flag-fling-placeholders"
   >

@@ -418,21 +418,9 @@ export default defineConfig([
     // conversion lands. `@angular-eslint/template/i18n` is not used: its fix adds Angular's own
     // `i18n` attribute, which lint-staged would apply, and its attribute check reports every
     // attribute outside an allow-list.
-    files: [
-      'libs/feature/auth/**/*.html',
-      'libs/feature/settings/src/lib/account/**/*.html',
-      'libs/feature/settings/src/lib/profile/**/*.html',
-      'libs/feature/settings/src/lib/presence/**/*.html',
-      'libs/feature/settings/src/lib/security/**/*.html',
-      'libs/feature/settings/src/lib/devices/**/*.html',
-      'libs/feature/settings/src/lib/privacy/**/*.html',
-      'libs/feature/settings/src/lib/appearance/**/*.html',
-      'libs/feature/settings/src/lib/shortcuts/**/*.html',
-      'libs/feature/settings/src/lib/about/**/*.html',
-      'libs/feature/settings/src/lib/settings/*.html',
-      'libs/feature/settings/src/lib/settings-dialog/*.html',
-      'libs/feature/settings/src/lib/shared/**/*.html',
-    ],
+    files: ['libs/feature/auth/**/*.html', 'libs/feature/settings/**/*.html'],
+    // Not the inline templates of specs, which hold literal fixture text.
+    ignores: ['libs/feature/settings/**/*.spec.ts/*.html'],
     rules: {
       'no-restricted-syntax': [
         'error',

@@ -1,3 +1,4 @@
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { By } from '@angular/platform-browser';
 import { render } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
@@ -56,6 +57,7 @@ async function build(over: { setOn?: Mock } = {}) {
   const toastShow = vi.fn();
   const { fixture } = await render(NotificationsSectionComponent, {
     providers: [
+      provideI18nTesting(['common', 'settings']),
       MockProvider(PushRulesService, {
         toggles: TOGGLES,
         isOn,

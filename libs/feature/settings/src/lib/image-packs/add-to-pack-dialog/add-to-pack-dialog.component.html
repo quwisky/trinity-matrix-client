@@ -20,7 +20,9 @@
       </div>
 
       <div class="flex flex-col gap-1">
-        <label trnLabel for="add-to-pack-shortcode">Shortcode</label>
+        <label trnLabel for="add-to-pack-shortcode">{{
+          'settings.imagePacks.add.shortcode' | transloco
+        }}</label>
         <trn-field-lock>
           <input
             trnInput
@@ -48,11 +50,13 @@
       </div>
 
       <div class="flex flex-col gap-1">
-        <span id="add-to-pack-use-as" trnLabel>Use as</span>
+        <span id="add-to-pack-use-as" trnLabel>{{
+          'settings.imagePacks.add.useAs' | transloco
+        }}</span>
         <trn-radio-group
           layout="segmented"
           aria-labelledby="add-to-pack-use-as"
-          [options]="useAsOptions"
+          [options]="useAsOptions()"
           [value]="model().useAs"
           [disabled]="busy()"
           (valueChange)="setUseAs($event)"
@@ -73,7 +77,7 @@
               (click)="add()"
               data-testid="add-to-pack-retry"
             >
-              Try again
+              {{ 'settings.imagePacks.add.retry' | transloco }}
             </button>
           }
         </div>
@@ -93,7 +97,7 @@
         (click)="cancel()"
         data-testid="add-to-pack-cancel"
       >
-        Cancel
+        {{ 'settings.imagePacks.add.cancel' | transloco }}
       </button>
       <button
         trnBtn
@@ -101,7 +105,7 @@
         [loading]="busy()"
         data-testid="add-to-pack-confirm"
       >
-        Add
+        {{ 'settings.imagePacks.add.confirm' | transloco }}
       </button>
     </div>
   </trn-dialog-shell>

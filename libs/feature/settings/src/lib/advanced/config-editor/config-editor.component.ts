@@ -35,6 +35,7 @@ import {
   type Tooltip,
 } from '@codemirror/view';
 import { AppConfigService, configJsonSchema } from '@trinity/platform-native';
+import { settingsTranslator } from '../../shared/settings-translator';
 import type { ConfigEditorHost } from '../config-editor-loader';
 import { configDiagnostics } from './config-diagnostics';
 import {
@@ -77,6 +78,7 @@ export class ConfigEditorComponent implements ConfigEditorHost {
   private readonly host =
     viewChild.required<ElementRef<HTMLElement>>('editorHost');
   private readonly view = signal<EditorView | null>(null);
+  private readonly translate = settingsTranslator();
 
   /** The settings the registry publishes, as the editor's model of the document. */
   private readonly schema = computed(() =>
@@ -134,6 +136,7 @@ export class ConfigEditorComponent implements ConfigEditorHost {
           configDiagnostics(
             view.state,
             this.config.validateJson(view.state.doc.toString()),
+            this.translate()('settings.advanced.invalidJson'),
           ),
         { delay: LINT_DELAY },
       ),
@@ -155,10 +158,10 @@ export class ConfigEditorComponent implements ConfigEditorHost {
           this.edited.emit(text);
         }
       }),
-      EditorView.contentAttributes.of({
+      EditorView.contentAttributes.of(() => ({
         'data-testid': 'advanced-config-editor',
-        'aria-label': 'Settings JSON',
-      }),
+        'aria-label': this.translate()('settings.advanced.json'),
+      })),
     ];
   }
 
@@ -169,7 +172,14 @@ export class ConfigEditorComponent implements ConfigEditorHost {
           pos: info.from,
           end: info.to,
           above: true,
-          create: () => ({ dom: hoverCard(info) }),
+          create: () => ({
+            dom: hoverCard(
+              info,
+              this.translate()('settings.advanced.accepts', {
+                choices: info.choices.join(', '),
+              }),
+            ),
+          }),
         }
       : null;
   }
@@ -179,7 +189,7 @@ export class ConfigEditorComponent implements ConfigEditorHost {
  * The hover card: what this setting is and, for a closed choice, everything it accepts. Built
  * with `textContent` rather than markup, so a description can never be read as HTML.
  */
-function hoverCard(info: ConfigHoverInfo): HTMLElement {
+function hoverCard(info: ConfigHoverInfo, accepts: string): HTMLElement {
   const card = document.createElement('div');
   card.className = 'trn-cm-hover';
   card.setAttribute('data-testid', 'advanced-config-hover');
@@ -197,7 +207,7 @@ function hoverCard(info: ConfigHoverInfo): HTMLElement {
   if (info.choices.length > 0) {
     const choices = document.createElement('div');
     choices.className = 'trn-cm-hover__choices';
-    choices.textContent = `Accepts: ${info.choices.join(', ')}`;
+    choices.textContent = accepts;
     card.appendChild(choices);
   }
   return card;

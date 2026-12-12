@@ -107,6 +107,7 @@ export class IdentityServerRowComponent {
                 count: published.length,
               }),
         confirmText: text('settings.account.emails.turnOffButton'),
+        cancelText: text('settings.account.cancel'),
         variant: 'danger',
       })
       .pipe(
@@ -133,6 +134,7 @@ export class IdentityServerRowComponent {
                     host,
                   }),
                   confirmText: text('settings.account.emails.turnOffAnyway'),
+                  cancelText: text('settings.account.cancel'),
                   variant: 'danger',
                 })
                 .pipe(

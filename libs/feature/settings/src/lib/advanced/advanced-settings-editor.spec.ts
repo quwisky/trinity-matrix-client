@@ -1,3 +1,4 @@
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { Component, input, output, signal } from '@angular/core';
 import { TrnAlertService, TrnToastService } from '@trinity/components/overlay';
 import { APP_CONFIG_ENTRIES, type ConfigEntry } from '@trinity/platform-native';
@@ -82,6 +83,7 @@ describe('AdvancedSettingsComponent — the rich editor', () => {
 
   function providers(withEditor: boolean) {
     return [
+      provideI18nTesting(['common', 'settings']),
       { provide: APP_CONFIG_ENTRIES, multi: true, useValue: ENTRIES },
       MockProvider(TrnAlertService, { prompt$: vi.fn() }),
       MockProvider(TrnToastService, { show: vi.fn() }),
@@ -191,6 +193,7 @@ describe('AdvancedSettingsComponent — the mobile app', () => {
   async function openNative() {
     return await render(AdvancedSettingsComponent, {
       providers: [
+        provideI18nTesting(['common', 'settings']),
         { provide: APP_CONFIG_ENTRIES, multi: true, useValue: ENTRIES },
         MockProvider(TrnAlertService, { prompt$: vi.fn() }),
         MockProvider(TrnToastService, { show: vi.fn() }),

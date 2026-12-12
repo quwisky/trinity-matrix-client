@@ -1,6 +1,9 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideLocaleStub } from '@trinity/runtime/i18n-testing';
+import {
+  provideI18nTesting,
+  provideLocaleStub,
+} from '@trinity/runtime/i18n-testing';
 import { TrnAlertService, TrnToastService } from '@trinity/components/overlay';
 import {
   KEEP_MENTION_RECORD_PREFERENCE,
@@ -116,6 +119,7 @@ async function setup(options: Options = {}) {
   const show = vi.fn();
   const rendered = await render(InboxSettingsGroupComponent, {
     providers: [
+      provideI18nTesting(['common', 'settings']),
       provideLocaleStub(),
       provideMentionInboxPreferences(),
       { provide: PREFERENCE_STORAGE_ADAPTER, useValue: adapter },

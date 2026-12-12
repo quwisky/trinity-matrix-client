@@ -1,3 +1,4 @@
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { TrnSurfaceService } from '@trinity/components/overlay';
 import { render, screen } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
@@ -9,7 +10,10 @@ describe('ReportBugGroupComponent', () => {
   it('opens the report dialog from Report a bug, and offers nothing about logs', async () => {
     const open = vi.fn();
     await render(ReportBugGroupComponent, {
-      providers: [MockProvider(TrnSurfaceService, { open })],
+      providers: [
+        provideI18nTesting(['common', 'settings']),
+        MockProvider(TrnSurfaceService, { open }),
+      ],
     });
 
     expect(screen.queryByRole('switch')).toBeNull();

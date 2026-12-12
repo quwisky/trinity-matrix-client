@@ -12,6 +12,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnButton, TrnSwitchComponent } from '@trinity/components/controls';
 import {
   TrnAlertService,
@@ -40,6 +41,10 @@ import {
   timeout,
   type Observable,
 } from 'rxjs';
+import {
+  settingsTranslator,
+  type SettingsTranslate,
+} from '../shared/settings-translator';
 
 /** The service puts no limit on a count, and the question shouldn't wait long for its number. */
 const COUNT_READ_MS = 1_000;
@@ -50,18 +55,19 @@ const SAVE_LIMIT_MS = 10_000;
 function recordQuestion(
   count: number | null,
   dateTime: DateTimeFormatService,
+  text: SettingsTranslate,
 ): ConfirmOptions {
-  const record =
-    count === null
-      ? 'mentions'
-      : count === 1
-        ? '1 mention'
-        : `${dateTime.formatNumber(count)} mentions`;
   return {
-    header: "Delete this device's mention history?",
-    message: `Trinity will delete its record of ${record} on this device. You can't get it back. Older mentions in encrypted rooms, and those from rooms set to mentions only, won't appear in the inbox again. Your messages themselves aren't deleted.`,
-    confirmText: 'Delete and turn off',
-    cancelText: 'Cancel',
+    header: text('settings.notifications.inbox.confirmDelete.header'),
+    message:
+      count === null
+        ? text('settings.notifications.inbox.confirmDelete.messageUnknown')
+        : text('settings.notifications.inbox.confirmDelete.message', {
+            count,
+            formatted: dateTime.formatNumber(count),
+          }),
+    confirmText: text('settings.notifications.inbox.confirmDelete.confirm'),
+    cancelText: text('settings.notifications.inbox.confirmDelete.cancel'),
     variant: 'danger',
   };
 }
@@ -76,7 +82,9 @@ type SaveSwitch = (on: boolean) => Observable<PreferenceCommandOutcome>;
   selector: 'trn-inbox-settings-group',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './inbox-settings-group.component.html',
+  providers: [provideTranslocoScope('settings')],
   imports: [
+    TranslocoDirective,
     TrnButton,
     TrnSettingsGroupComponent,
     TrnSettingsRowComponent,
@@ -93,6 +101,7 @@ export class InboxSettingsGroupComponent {
   private readonly injector = inject(Injector);
   private readonly failure =
     viewChild<ElementRef<HTMLElement>>('deleteFailure');
+  private readonly translate = settingsTranslator();
 
   readonly showInbox = this.preferences.showInbox;
   /** The stored choice, left alone while the inbox is off so it comes back with the inbox. */
@@ -177,7 +186,9 @@ export class InboxSettingsGroupComponent {
       switchMap((count) =>
         count === 0
           ? of(true)
-          : this.alert.confirm$(recordQuestion(count, this.dateTime)),
+          : this.alert.confirm$(
+              recordQuestion(count, this.dateTime, this.translate()),
+            ),
       ),
       takeUntilDestroyed(this.destroyRef),
       // Past here the person has decided, and leaving the page mustn't abandon it.
@@ -210,10 +221,10 @@ export class InboxSettingsGroupComponent {
       }),
       tap((saved) => {
         if (!saved) {
-          this.toast.show('Couldn’t save this setting. Try again.', {
-            duration: 4000,
-            variant: 'danger',
-          });
+          this.toast.show(
+            this.translate()('settings.notifications.inbox.saveFailed'),
+            { duration: 4000, variant: 'danger' },
+          );
         }
       }),
     );

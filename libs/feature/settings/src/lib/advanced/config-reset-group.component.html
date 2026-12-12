@@ -1,4 +1,8 @@
-<trn-settings-group title="Reset to defaults">
+<trn-settings-group
+  *transloco="let t; prefix: 'settings.advanced.reset'"
+  [title]="t('title')"
+  partId="reset-to-defaults"
+>
   <div class="py-3">
     <button
       trnBtn
@@ -8,12 +12,10 @@
       (click)="reset()"
       data-testid="advanced-reset"
     >
-      Reset to defaults
+      {{ t('button') }}
     </button>
     <p class="pt-2 text-13 text-danger" data-testid="advanced-reset-warning">
-      ⚠ Puts every setting above back to its default on this device, with no
-      undo — copy or export first. Your account registry, unsent drafts and
-      per-account space ordering are left alone.
+      {{ t('warning') }}
     </p>
     @if (resetResult(); as result) {
       <div
@@ -22,13 +24,7 @@
         data-testid="advanced-reset-partial"
       >
         <p class="text-13 font-medium">
-          {{ outstandingResetEntries().length }}
-          {{
-            outstandingResetEntries().length === 1
-              ? 'setting still needs'
-              : 'settings still need'
-          }}
-          attention.
+          {{ t('outstanding', { count: outstandingResetEntries().length }) }}
         </p>
         <ul class="pt-1 font-mono text-13 break-all">
           @for (entry of outstandingResetEntries(); track entry.entry) {
@@ -44,7 +40,7 @@
           (click)="retryReset()"
           data-testid="advanced-reset-retry"
         >
-          Retry outstanding settings
+          {{ t('retry') }}
         </button>
       </div>
     }

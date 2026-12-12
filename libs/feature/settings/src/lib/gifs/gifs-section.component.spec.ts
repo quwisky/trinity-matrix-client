@@ -1,3 +1,4 @@
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { render } from '@trinity/testing';
@@ -18,6 +19,7 @@ function providers(
   } = {},
 ) {
   return [
+    provideI18nTesting(['common', 'settings']),
     MockProvider(GifSettingsService, {
       provider: signal<GifProviderId>(
         overrides.provider ?? 'klipy',

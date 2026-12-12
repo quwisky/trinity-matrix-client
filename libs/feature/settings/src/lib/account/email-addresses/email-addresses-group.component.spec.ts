@@ -183,6 +183,7 @@ describe('EmailAddressesGroupComponent', () => {
       header: 'Remove a@b.c?',
       message: 'You won’t be able to reset your password with it.',
       confirmText: 'Remove',
+      cancelText: 'Cancel',
       variant: 'danger',
     });
     expect(test.workflow.remove).not.toHaveBeenCalled();

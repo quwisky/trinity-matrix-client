@@ -14,7 +14,11 @@
   />
 
   <!-- This session's verification -->
-  <trn-settings-group [title]="t('thisSession')" data-testid="security-session">
+  <trn-settings-group
+    [title]="t('thisSession')"
+    partId="this-session"
+    data-testid="security-session"
+  >
     <div class="flex flex-col items-start gap-2 py-3">
       @if (sessionVerified()) {
         <p
@@ -56,7 +60,11 @@
   </trn-settings-group>
 
   <!-- Key backup -->
-  <trn-settings-group [title]="t('keyBackup')" data-testid="security-backup">
+  <trn-settings-group
+    [title]="t('keyBackup')"
+    partId="key-backup"
+    data-testid="security-backup"
+  >
     <p class="m-0 py-3 text-sm text-muted-foreground">
       @if (keyBackupActive()) {
         {{ t('keyBackupOn') }}
@@ -132,6 +140,7 @@
   <!-- Encrypted key export / import file -->
   <trn-settings-group
     [title]="t('keyExport')"
+    partId="encrypted-key-export"
     [description]="t('keyExportDescription')"
     data-testid="security-key-export"
   >

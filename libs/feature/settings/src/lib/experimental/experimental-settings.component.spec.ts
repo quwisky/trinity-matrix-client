@@ -1,3 +1,4 @@
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
@@ -22,6 +23,7 @@ describe('ExperimentalSettingsComponent', () => {
   function renderPage() {
     return render(ExperimentalSettingsComponent, {
       providers: [
+        provideI18nTesting(['common', 'settings']),
         MockProvider(FeatureFlagsService, {
           virtualTimeline,
           deferMediaWhileScrolling,

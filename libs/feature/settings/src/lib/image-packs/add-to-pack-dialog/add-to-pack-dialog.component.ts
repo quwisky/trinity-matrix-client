@@ -18,6 +18,7 @@ import {
   pattern,
   required,
 } from '@angular/forms/signals';
+import { provideTranslocoScope, TranslocoPipe } from '@jsverse/transloco';
 import {
   TrnButton,
   TrnInput,
@@ -46,9 +47,11 @@ import {
   type PackRef,
 } from '@trinity/data-access/media';
 import type { Subscription } from 'rxjs';
+import {
+  settingsTranslator,
+  type SettingsTranslate,
+} from '../../shared/settings-translator';
 import { packImagePayload } from '../pack-image-payload';
-
-const BUSY_REASON = 'Wait for the sticker to be added';
 
 export type UseAs = 'emoticon' | 'sticker' | 'both';
 
@@ -68,49 +71,46 @@ export const USAGES: Record<UseAs, readonly ImagePackUsage[]> = {
 
 export const PERSONAL_PACK: PackRef = { kind: 'personal' };
 
-/** What a pack editor calls its pack, per kind. */
+/** The keys of what a pack editor calls its pack, per kind. */
 export const PACK_COPY = {
   personal: {
-    title: 'Your emoji',
-    empty: 'Add images to use your own emoji and stickers in every room.',
-    full: 'Your emoji pack is full.',
-    remove: (code: string) => `Remove :${code}: from your emoji?`,
-    changeFailed: 'Couldn’t change your emoji. Try again.',
-    taken: (code: string) =>
-      `You already have :${code}:. Choose another shortcode.`,
-    addTitle: 'Add to your emoji',
-    adding: 'Adding to your emoji…',
-    signInToAdd: 'Sign in to add emoji.',
-    signInToChange: 'Sign in to change your emoji.',
-    notAllowed: 'Your server doesn’t let you change your emoji.',
-    loadFailed: 'Couldn’t load your emoji.',
+    title: 'settings.imagePacks.pack.personal.title',
+    empty: 'settings.imagePacks.pack.personal.empty',
+    full: 'settings.imagePacks.pack.personal.full',
+    remove: 'settings.imagePacks.pack.personal.remove',
+    changeFailed: 'settings.imagePacks.pack.personal.changeFailed',
+    taken: 'settings.imagePacks.pack.personal.taken',
+    addTitle: 'settings.imagePacks.pack.personal.addTitle',
+    adding: 'settings.imagePacks.pack.personal.adding',
+    signInToAdd: 'settings.imagePacks.pack.personal.signInToAdd',
+    signInToChange: 'settings.imagePacks.pack.personal.signInToChange',
+    notAllowed: 'settings.imagePacks.pack.personal.notAllowed',
+    loadFailed: 'settings.imagePacks.pack.personal.loadFailed',
   },
   room: {
-    title: 'Room emoji',
-    empty:
-      'Add images to give everyone in this room its own emoji and stickers.',
-    full: "This room's emoji pack is full.",
-    remove: (code: string) => `Remove :${code}: from this room's emoji?`,
-    changeFailed: "Couldn’t change this room's emoji. Try again.",
-    taken: (code: string) =>
-      `This room already has :${code}:. Choose another shortcode.`,
-    addTitle: 'Add to room emoji',
-    adding: 'Adding to room emoji…',
-    signInToAdd: "Sign in again to change this room's emoji.",
-    signInToChange: "Sign in again to change this room's emoji.",
-    notAllowed: "Your role can no longer change this room's emoji.",
-    loadFailed: "Couldn’t load this room's emoji.",
+    title: 'settings.imagePacks.pack.room.title',
+    empty: 'settings.imagePacks.pack.room.empty',
+    full: 'settings.imagePacks.pack.room.full',
+    remove: 'settings.imagePacks.pack.room.remove',
+    changeFailed: 'settings.imagePacks.pack.room.changeFailed',
+    taken: 'settings.imagePacks.pack.room.taken',
+    addTitle: 'settings.imagePacks.pack.room.addTitle',
+    adding: 'settings.imagePacks.pack.room.adding',
+    signInToAdd: 'settings.imagePacks.pack.room.signInToAdd',
+    signInToChange: 'settings.imagePacks.pack.room.signInToChange',
+    notAllowed: 'settings.imagePacks.pack.room.notAllowed',
+    loadFailed: 'settings.imagePacks.pack.room.loadFailed',
   },
 } as const satisfies Record<PackRef['kind'], unknown>;
 
-export const SHORTCODE_HINT =
-  'Use 1–100 letters, digits, underscores or hyphens.';
+export const SHORTCODE_HINT = 'settings.imagePacks.shortcodeHint';
 
 /** The dialog's copy for a failed add of `shortcode`. */
 export function addFailure(
   error: unknown,
   shortcode: string,
-  kind: PackRef['kind'] = 'personal',
+  kind: PackRef['kind'],
+  text: SettingsTranslate,
 ): Failure {
   const copy = PACK_COPY[kind];
   const plain = (message: string, field = false): Failure => ({
@@ -121,31 +121,37 @@ export function addFailure(
   if (error instanceof ImagePackEditError) {
     switch (error.code) {
       case 'shortcode-taken':
-        return plain(copy.taken(shortcode), true);
+        return plain(text(copy.taken, { code: shortcode }), true);
       case 'invalid-shortcode':
-        return plain(SHORTCODE_HINT, true);
+        return plain(text(SHORTCODE_HINT), true);
       case 'pack-full':
-        return plain(copy.full);
+        return plain(text(copy.full));
       case 'too-large-for-server':
         return plain(
-          `This image is larger than your server allows (max ${error.limitMb} MB).`,
+          text('settings.imagePacks.tooLarge', { limit: error.limitMb }),
         );
       case 'not-signed-in':
-        return plain(copy.signInToAdd);
+        return plain(text(copy.signInToAdd));
       case 'not-allowed':
-        return plain(copy.notAllowed);
+        return plain(text(copy.notAllowed));
       case 'invalid-usage':
-        return plain('Choose how to use this image.');
+        return plain(text('settings.imagePacks.chooseUsage'));
     }
   }
   if (error instanceof ImagePackImageError) {
     return plain(
-      error.code === 'animated-too-large'
-        ? 'This animated image is too large (max 1 MB).'
-        : 'Use a PNG, JPEG, WebP or GIF image.',
+      text(
+        error.code === 'animated-too-large'
+          ? 'settings.imagePacks.animatedTooLarge'
+          : 'settings.imagePacks.wrongType',
+      ),
     );
   }
-  return { message: 'Couldn’t add the image.', field: false, retry: true };
+  return {
+    message: text('settings.imagePacks.addFailed'),
+    field: false,
+    retry: true,
+  };
 }
 
 /**
@@ -158,7 +164,9 @@ export function addFailure(
 @Component({
   selector: 'trn-add-to-pack-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('settings')],
   imports: [
+    TranslocoPipe,
     TrnFieldLockComponent,
     FormField,
     FormRoot,
@@ -180,24 +188,45 @@ export class AddToPackDialogComponent {
     inject<TrnDialogRef<PackEntry | null>>(TrnDialogRef);
   private readonly destroyRef = inject(DestroyRef);
   private readonly account = this.matrix.activeUserId();
+  private readonly translate = settingsTranslator();
   private running: Subscription | null = null;
 
-  protected readonly useAsOptions: readonly TrnRadioOption<UseAs>[] = [
-    { value: 'emoticon', label: 'Emoji', testId: 'add-to-pack-use-emoticon' },
-    { value: 'sticker', label: 'Sticker', testId: 'add-to-pack-use-sticker' },
-    { value: 'both', label: 'Both', testId: 'add-to-pack-use-both' },
-  ];
+  protected readonly useAsOptions = computed<readonly TrnRadioOption<UseAs>[]>(
+    () => {
+      const text = this.translate();
+      return [
+        {
+          value: 'emoticon',
+          label: text('settings.imagePacks.useAs.emoticon'),
+          testId: 'add-to-pack-use-emoticon',
+        },
+        {
+          value: 'sticker',
+          label: text('settings.imagePacks.useAs.sticker'),
+          testId: 'add-to-pack-use-sticker',
+        },
+        {
+          value: 'both',
+          label: text('settings.imagePacks.useAs.both'),
+          testId: 'add-to-pack-use-both',
+        },
+      ];
+    },
+  );
   protected readonly model = linkedSignal(() => ({
     shortcode: sanitizeShortcode(this.suggestedName()),
     useAs: 'emoticon' as UseAs,
   }));
   protected readonly busy = signal(false);
   protected readonly addForm = form(this.model, (path) => {
-    required(path.shortcode, { message: SHORTCODE_HINT });
-    pattern(path.shortcode, SHORTCODE_PATTERN, {
-      message: SHORTCODE_HINT,
+    const hint = (): string => this.translate()(SHORTCODE_HINT);
+    required(path.shortcode, { message: hint });
+    pattern(path.shortcode, SHORTCODE_PATTERN, { message: hint });
+    disabled(path.shortcode, {
+      // Still locked while the reason's text has not loaded.
+      when: () =>
+        this.busy() && (this.translate()('settings.imagePacks.busy') || true),
     });
-    disabled(path.shortcode, { when: () => this.busy() && BUSY_REASON });
   });
   protected readonly failure = signal<
     (Failure & { readonly shortcode: string }) | null
@@ -216,7 +245,11 @@ export class AddToPackDialogComponent {
     return failure && !failure.field ? failure : null;
   });
   protected readonly preview = signal<string | null>(null);
-  protected readonly copy = computed(() => PACK_COPY[this.ref().kind]);
+  protected readonly copy = computed(() => {
+    const text = this.translate();
+    const keys = PACK_COPY[this.ref().kind];
+    return { addTitle: text(keys.addTitle), adding: text(keys.adding) };
+  });
 
   readonly input = input.required<AddInput>();
   readonly suggestedName = input.required<string>();
@@ -287,7 +320,7 @@ export class AddToPackDialogComponent {
         error: (error: unknown) => {
           this.busy.set(false);
           this.failure.set({
-            ...addFailure(error, shortcode, this.ref().kind),
+            ...addFailure(error, shortcode, this.ref().kind, this.translate()),
             shortcode,
           });
         },

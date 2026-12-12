@@ -1,6 +1,8 @@
 <trn-settings-group
-  title="Report a problem"
-  description="Tell the developers about something that isn’t working."
+  *transloco="let t; prefix: 'settings.advanced.report'"
+  [title]="t('title')"
+  partId="report-a-problem"
+  [description]="t('description')"
 >
   <div class="py-3">
     <button
@@ -9,7 +11,7 @@
       (click)="openReport()"
       data-testid="advanced-report-bug"
     >
-      Report a bug
+      {{ t('button') }}
     </button>
   </div>
 </trn-settings-group>
