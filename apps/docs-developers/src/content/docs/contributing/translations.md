@@ -28,7 +28,7 @@ Write English in `en.json` only. Translations into other languages come from the
 6. Data-access and util libraries return keys or typed outcomes, such as `{ kind: 'replace-refused' }`, never English. The feature maps each outcome to its message. Text the homeserver sends, such as its error message or a policy name, is shown as it is.
 7. Add `provideI18nTesting(['common', '<scope>'])` to the component's specs. It loads the real English files and fails on a missing key, so assertions on English text stay as they are.
 8. Run the app in the pseudo-language (see [below](#pseudo-language)). Any text that is not in brackets was not converted.
-9. Add the converted folder to the translation block in `eslint.config.mjs`. From then on lint fails on literal text in its templates and on a literal `aria-label`, `aria-description`, `title`, `placeholder` or `alt`. Text that is the same in every language, such as the product name, takes an `eslint-disable` comment with the reason above it.
+9. Add the converted folder to the translation block in `eslint.config.mjs`. From then on lint fails on plain text in its templates and on a literal `aria-label`, `aria-description`, `title`, `placeholder` or `alt`. It does not see a string inside a binding, such as `[title]="'Close'"`, or a literal passed to a component input, so the pseudo-language pass is still needed. Text that is the same in every language, such as the product name, takes an `eslint-disable` comment with the reason above it.
 
 ## Write messages for translators {#messages}
 
