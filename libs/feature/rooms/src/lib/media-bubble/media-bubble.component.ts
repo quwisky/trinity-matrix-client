@@ -1,4 +1,5 @@
 import { TrnIconComponent } from '@trinity/components/foundations';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -53,7 +54,8 @@ const DEFAULT_MEDIA_RATIO = '16 / 9';
 @Component({
   selector: 'trn-media-bubble',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TrnIconComponent],
+  providers: [provideTranslocoScope('timeline')],
+  imports: [TranslocoDirective, TrnIconComponent],
   templateUrl: './media-bubble.component.html',
   styleUrl: './media-bubble.component.scss',
   host: {

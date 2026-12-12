@@ -1,4 +1,11 @@
-<div class="poll" trnCard variant="muted" size="sm" data-testid="poll">
+<div
+  *transloco="let t; prefix: 'timeline.poll'"
+  class="poll"
+  trnCard
+  variant="muted"
+  size="sm"
+  data-testid="poll"
+>
   <div trnCardContent>
     <div class="poll__question">{{ poll().question }}</div>
 
@@ -32,12 +39,17 @@
 
     <div class="poll__footer">
       <span class="poll__total">
-        {{ poll().totalVotes }}
-        {{ poll().totalVotes === 1 ? 'vote' : 'votes' }}
         @if (poll().ended) {
-          · Final results
+          {{ t('totalFinal', { count: poll().totalVotes }) }}
         } @else if (poll().maxSelections > 1) {
-          · Choose up to {{ poll().maxSelections }}
+          {{
+            t('totalChoose', {
+              count: poll().totalVotes,
+              max: poll().maxSelections,
+            })
+          }}
+        } @else {
+          {{ t('total', { count: poll().totalVotes }) }}
         }
       </span>
       @if (canEnd() && !poll().ended) {
@@ -51,7 +63,7 @@
           [disabled]="pending()"
           (click)="end.emit()"
         >
-          End poll
+          {{ t('end') }}
         </button>
       }
     </div>

@@ -11,29 +11,31 @@ export type UndecryptableFixTarget = 'unlock' | 'verify' | 'setup' | 'security';
 
 /** The one action an unreadable message offers, when this device can apply it. */
 export interface UndecryptableFix {
-  readonly label:
-    'Verify this device' | 'Use recovery key' | 'Security settings';
+  readonly labelKey:
+    | 'timeline.row.fix.verify'
+    | 'timeline.row.fix.recovery'
+    | 'timeline.row.fix.security';
   readonly target: UndecryptableFixTarget;
 }
 
 const VERIFY_WITH_RECOVERY_KEY: UndecryptableFix = Object.freeze({
-  label: 'Verify this device',
+  labelKey: 'timeline.row.fix.verify',
   target: 'unlock',
 });
 const VERIFY_WITH_OTHER_DEVICE: UndecryptableFix = Object.freeze({
-  label: 'Verify this device',
+  labelKey: 'timeline.row.fix.verify',
   target: 'verify',
 });
 const SET_UP_ENCRYPTION: UndecryptableFix = Object.freeze({
-  label: 'Verify this device',
+  labelKey: 'timeline.row.fix.verify',
   target: 'setup',
 });
 const USE_RECOVERY_KEY: UndecryptableFix = Object.freeze({
-  label: 'Use recovery key',
+  labelKey: 'timeline.row.fix.recovery',
   target: 'unlock',
 });
 const SECURITY_SETTINGS: UndecryptableFix = Object.freeze({
-  label: 'Security settings',
+  labelKey: 'timeline.row.fix.security',
   target: 'security',
 });
 

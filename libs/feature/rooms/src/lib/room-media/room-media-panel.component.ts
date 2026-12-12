@@ -14,6 +14,8 @@ import {
   untracked,
   viewChildren,
 } from '@angular/core';
+import { roomsTranslator } from '../shared/rooms-translator';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import {
   TrnButton,
   TrnInput,
@@ -89,6 +91,7 @@ const KEPT = 'video, [aria-busy="true"], :focus';
   selector: 'trn-room-media-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslocoDirective,
     SidePanelComponent,
     SidePanelEmptyComponent,
     MediaAttachmentComponent,
@@ -101,7 +104,12 @@ const KEPT = 'video, [aria-busy="true"], :focus';
     TrnIconComponent,
     TrnTooltip,
   ],
-  providers: [TimelineScrollActivity, TimelineMediaGate, MediaViewerLauncher],
+  providers: [
+    provideTranslocoScope('timeline'),
+    TimelineScrollActivity,
+    TimelineMediaGate,
+    MediaViewerLauncher,
+  ],
   host: { '(focusout)': 'release($event.relatedTarget)' },
   templateUrl: './room-media-panel.component.html',
   styleUrl: './room-media-panel.component.scss',
@@ -109,6 +117,7 @@ const KEPT = 'video, [aria-busy="true"], :focus';
 export class RoomMediaPanelComponent {
   /** Timestamps go through the app-wide format preference, never a DatePipe. */
   protected readonly fmt = inject(DateTimeFormatService);
+  private readonly translate = roomsTranslator('timeline');
   private readonly runtime = inject(ConversationRuntime);
   private readonly attachments = this.runtime.attachments;
   private readonly gate = inject(TimelineMediaGate);
@@ -152,12 +161,14 @@ export class RoomMediaPanelComponent {
   protected readonly query = signal('');
   /** Under an empty tab while filtering: only a finished read can say the room has no match. */
   protected readonly noMatch = computed(() => {
-    const typed = `“${this.query().trim()}”`;
+    const query = this.query().trim();
     if (this.state() !== 'done') {
-      return `Nothing read so far matches ${typed}. Older messages have not been searched.`;
+      return this.translate()('timeline.roomMedia.noMatchSoFar', { query });
     }
     // A message that could not be decrypted may hold a match.
-    return `Nothing ${this.unreadable() > 0 ? 'readable' : 'shared'} in this room matches ${typed}.`;
+    return this.unreadable() > 0
+      ? this.translate()('timeline.roomMedia.noMatchReadable', { query })
+      : this.translate()('timeline.roomMedia.noMatchShared', { query });
   });
   /** An empty tab is the filter's doing. Not after a failure that read nothing: that says it alone. */
   protected readonly unmatched = computed(

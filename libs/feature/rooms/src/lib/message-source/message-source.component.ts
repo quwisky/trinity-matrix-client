@@ -4,6 +4,7 @@ import {
   inject,
   input,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnButton } from '@trinity/components/controls';
 import { copyText } from '../shared/copy-text';
 import {
@@ -18,7 +19,9 @@ import {
 @Component({
   selector: 'trn-message-source',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('timeline')],
   imports: [
+    TranslocoDirective,
     TrnButton,
     TrnDialogActions,
     TrnDialogDismiss,
@@ -26,9 +29,10 @@ import {
   ],
   template: `
     <trn-dialog-shell
-      title="Message source"
+      *transloco="let t"
+      [title]="t('timeline.source.title')"
       size="xl"
-      cancelText="Close"
+      [cancelText]="t('timeline.source.close')"
       (closed)="close()"
       data-testid="message-source"
     >
@@ -45,7 +49,7 @@ import {
           (click)="copy()"
           data-testid="message-source-copy"
         >
-          Copy
+          {{ t('timeline.source.copy') }}
         </button>
         <button
           trnBtn
@@ -55,7 +59,7 @@ import {
           size="sm"
           (click)="close()"
         >
-          Close
+          {{ t('timeline.source.close') }}
         </button>
       </div>
     </trn-dialog-shell>

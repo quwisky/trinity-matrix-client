@@ -15,6 +15,8 @@ import {
   viewChild,
   type Signal,
 } from '@angular/core';
+import { roomsTranslator } from '../shared/rooms-translator';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { DateTimeFormatService, isMobileOs } from '@trinity/platform-native';
 import { AvatarComponent } from '@trinity/components/generic-content';
 import { MatrixHtmlDirective } from '../message-presentation/matrix-html.directive';
@@ -164,7 +166,9 @@ let nextBodyId = 0;
 @Component({
   selector: 'trn-message-row',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('timeline')],
   imports: [
+    TranslocoDirective,
     MatrixHtmlDirective,
     AvatarComponent,
     TrnIconComponent,
@@ -197,6 +201,7 @@ export class MessageRowComponent {
   /** Phones and tablets use the action sheet and do not render the desktop toolbar. */
   readonly mobileActions = isMobileOs();
   private readonly destroyRef = inject(DestroyRef);
+  private readonly translate = roomsTranslator('timeline');
 
   private readonly host = inject(ElementRef<HTMLElement>);
   private readonly injector = inject(Injector);
@@ -619,7 +624,7 @@ export class MessageRowComponent {
     return fix &&
       this.row().undecryptable?.deviceFixable &&
       !this.caps().readOnly
-      ? fix.label
+      ? this.translate()(fix.labelKey)
       : null;
   });
 

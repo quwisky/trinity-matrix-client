@@ -227,7 +227,7 @@ describe('empty-state recipe adoption: lists', () => {
       ],
       [
         'libs/feature/rooms/src/lib/thread/threads-list.component.html',
-        'heading="No threads yet"',
+        `[heading]="t('empty')"`,
         'message-square',
       ],
       [

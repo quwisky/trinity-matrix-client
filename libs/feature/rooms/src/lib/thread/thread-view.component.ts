@@ -11,6 +11,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { POST_UNAVAILABLE_COPY } from '../message-composer/post-unavailable-copy';
 import { ThreadCommands } from './thread-commands';
 import { SidePanelComponent } from '../side-panel/side-panel.component';
@@ -48,6 +49,7 @@ import { BELOW_MEMBERS_QUERY, mediaQuerySignal } from '@trinity/util/ui';
   selector: 'trn-thread-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslocoDirective,
     SidePanelComponent,
     TypingIndicatorComponent,
     SidePanelEmptyComponent,
@@ -55,6 +57,7 @@ import { BELOW_MEMBERS_QUERY, mediaQuerySignal } from '@trinity/util/ui';
     MessageComposerComponent,
   ],
   providers: [
+    provideTranslocoScope('timeline'),
     ThreadCommands,
     { provide: MESSAGE_LIST_COMMANDS, useExisting: ThreadCommands },
   ],
@@ -153,24 +156,23 @@ export class ThreadViewComponent implements OnDestroy {
   /** The thread's messages, root first, then replies. */
   readonly messages = computed(() => this.openedThread()?.messages() ?? []);
 
-  /** The thread is named by its root's text, as in the threads list. */
+  /** The thread is named by its root's text, as in the threads list; null reads "Thread". */
   protected readonly title = computed(() => {
     const root = this.messages().find((m) => m.id === this.rootEventId());
     const summary = this.conversations.threads.summaries()[this.rootEventId()];
-    return root?.body.trim() || summary?.rootPreview || 'Thread';
+    return root?.body.trim() || summary?.rootPreview || null;
   });
 
-  /** "12 replies" under the root; the summary counts replies not yet paged in. */
-  protected readonly repliesLabel = computed(() => {
+  /** Counted under the root; the summary counts replies not yet paged in. */
+  protected readonly replyCount = computed(() => {
     const loaded = this.messages().filter(
       (m) => m.id !== this.rootEventId(),
     ).length;
-    const count = Math.max(
+    return Math.max(
       loaded,
       this.conversations.threads.summaries()[this.rootEventId()]?.replyCount ??
         0,
     );
-    return count ? `${count} ${count === 1 ? 'reply' : 'replies'}` : null;
   });
 
   /** The oldest loaded reply; null while only the root has loaded. */

@@ -1,13 +1,14 @@
 import type { SystemLineCategory } from '@trinity/data-access/timeline';
 import type { MessageRow } from '../message-row/message-row.component';
+import type { RoomsTranslate } from '../shared/rooms-translator';
 
 type CountedCategory = Exclude<SystemLineCategory, 'call'> | 'other';
 
-const NOUNS: Readonly<Record<CountedCategory, readonly [string, string]>> = {
-  membership: ['membership change', 'membership changes'],
-  profile: ['profile change', 'profile changes'],
-  room: ['room change', 'room changes'],
-  other: ['change', 'changes'],
+const COUNT_KEY: Readonly<Record<CountedCategory, string>> = {
+  membership: 'timeline.list.runs.membership',
+  profile: 'timeline.list.runs.profile',
+  room: 'timeline.list.runs.room',
+  other: 'timeline.list.runs.other',
 };
 const ORDER: readonly CountedCategory[] = [
   'membership',
@@ -17,14 +18,23 @@ const ORDER: readonly CountedCategory[] = [
 ];
 
 /** "Alice and 2 others · 3 membership changes, 1 room change". */
-export function summarizeSystemRun(events: readonly MessageRow[]): string {
+export function summarizeSystemRun(
+  events: readonly MessageRow[],
+  translate: RoomsTranslate,
+): string {
   const names = [...new Set(events.map((event) => event.senderName))];
   const actors =
     names.length === 1
       ? names[0]
       : names.length === 2
-        ? `${names[0]} and ${names[1]}`
-        : `${names[0]} and ${names.length - 1} others`;
+        ? translate('timeline.list.runs.actorsTwo', {
+            first: names[0],
+            second: names[1],
+          })
+        : translate('timeline.list.runs.actorsMany', {
+            first: names[0],
+            count: names.length - 1,
+          });
   const counts = new Map<CountedCategory, number>();
   for (const event of events) {
     // A call line is never in a run (see groupSystemRuns).
@@ -32,13 +42,13 @@ export function summarizeSystemRun(events: readonly MessageRow[]): string {
     counts.set(category, (counts.get(category) ?? 0) + 1);
   }
   const parts = ORDER.filter((category) => counts.has(category)).map(
-    (category) => {
-      const count = counts.get(category) ?? 0;
-      const [one, many] = NOUNS[category];
-      return `${count} ${count === 1 ? one : many}`;
-    },
+    (category) =>
+      translate(COUNT_KEY[category], { count: counts.get(category) ?? 0 }),
   );
-  return `${actors} · ${parts.join(', ')}`;
+  return translate('timeline.list.runs.summary', {
+    actors,
+    changes: parts.join(', '),
+  });
 }
 
 function sameEvents(
@@ -58,6 +68,7 @@ export function groupSystemRuns(
   rows: readonly MessageRow[],
   firstUnreadId: string | null,
   previous: ReadonlyMap<string, MessageRow>,
+  translate: RoomsTranslate,
 ): { rows: MessageRow[]; runOf: ReadonlyMap<string, string> } {
   const result: MessageRow[] = [];
   const runOf = new Map<string, string>();
@@ -72,7 +83,7 @@ export function groupSystemRuns(
       const grouped =
         cached?.systemRun && sameEvents(cached.systemRun.events, run)
           ? cached
-          : groupRow(id, run);
+          : groupRow(id, run, translate);
       for (const event of run) runOf.set(event.id, id);
       result.push(grouped);
     }
@@ -91,8 +102,12 @@ export function groupSystemRuns(
   return { rows: result, runOf };
 }
 
-function groupRow(id: string, events: readonly MessageRow[]): MessageRow {
-  const summary = summarizeSystemRun(events);
+function groupRow(
+  id: string,
+  events: readonly MessageRow[],
+  translate: RoomsTranslate,
+): MessageRow {
+  const summary = summarizeSystemRun(events, translate);
   return {
     ...events[0],
     id,

@@ -1,13 +1,14 @@
 <trn-side-panel
+  *transloco="let t; prefix: 'timeline.thread'"
   data-testid="thread-view"
-  [heading]="title()"
+  [heading]="title() ?? t('fallbackTitle')"
   [subtitle]="roomName()"
   icon="message-square"
-  closeLabel="Close thread"
+  [closeLabel]="t('close')"
   [focusClose]="true"
   [scroll]="false"
   [loading]="pending()"
-  loadingLabel="Loading thread"
+  [loadingLabel]="t('loading')"
   (closed)="close()"
 >
   @if (!pending()) {
@@ -19,7 +20,9 @@
       [roomId]="roomId()"
       [resetKey]="rootEventId()"
       [leadingRowId]="rootEventId()"
-      [leadingDividerLabel]="repliesLabel()"
+      [leadingDividerLabel]="
+        replyCount() ? t('replies', { count: replyCount() }) : null
+      "
       [accountId]="accountId()"
       [canRedactOthers]="canRedactOthers()"
       [swipeDirection]="swipeDirection()"
@@ -47,17 +50,17 @@
         <trn-side-panel-empty
           trnMessageListIntro
           icon="message-square"
-          heading="No replies yet"
-          body="Write the first reply below. Everyone in the room can follow this thread."
+          [heading]="t('noReplies')"
+          [body]="t('noRepliesBody')"
         />
       }
     </trn-message-list>
-    @if (messages().length === 1 && !repliesLabel()) {
+    @if (messages().length === 1 && !replyCount()) {
       <!-- Only the root has loaded: the space under it says no one has replied. -->
       <trn-side-panel-empty
         icon="message-square"
-        heading="No replies yet"
-        body="Write the first reply below. Everyone in the room can follow this thread."
+        [heading]="t('noReplies')"
+        [body]="t('noRepliesBody')"
         data-testid="thread-no-replies"
       />
     }
@@ -71,7 +74,7 @@
     <trn-message-composer
       #threadComposer
       [accountId]="accountId()"
-      placeholder="Reply…"
+      [placeholder]="t('placeholder')"
       [roomId]="draftKey()"
       [members]="members()"
       [richActions]="false"

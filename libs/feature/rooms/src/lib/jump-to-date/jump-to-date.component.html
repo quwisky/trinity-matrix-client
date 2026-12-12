@@ -1,9 +1,13 @@
 <!-- `[formRoot]` sets novalidate and preventDefaults the submit; a bare <form> whose only
      binding is a control triggers a native submit and a full page reload. -->
-<form [formRoot]="dateForm" (submit)="jump()">
-  <trn-dialog-shell title="Jump to date" size="sm" (closed)="cancel()">
+<form
+  *transloco="let t; prefix: 'timeline.jumpToDate'"
+  [formRoot]="dateForm"
+  (submit)="jump()"
+>
+  <trn-dialog-shell [title]="t('title')" size="sm" (closed)="cancel()">
     <div class="jump">
-      <label class="jump__label" for="jump-date">Date</label>
+      <label class="jump__label" for="jump-date">{{ t('date') }}</label>
       <input
         id="jump-date"
         trnInput
@@ -25,7 +29,7 @@
         presentation="link"
         (click)="cancel()"
       >
-        Cancel
+        {{ t('cancel') }}
       </button>
       <button
         trnBtn
@@ -33,7 +37,7 @@
         [disabled]="!canJump()"
         data-testid="jump-to-date-confirm"
       >
-        Jump
+        {{ t('jump') }}
       </button>
     </div>
   </trn-dialog-shell>

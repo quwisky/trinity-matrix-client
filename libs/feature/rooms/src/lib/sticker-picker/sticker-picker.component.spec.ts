@@ -153,7 +153,7 @@ describe('StickerPickerComponent', () => {
     await TestBed.configureTestingModule({
       imports: [StickerPickerComponent],
       providers: [
-        provideI18nTesting(['common', 'rooms']),
+        provideI18nTesting(['common', 'rooms', 'timeline']),
         {
           provide: MediaService,
           useValue: {

@@ -1,1 +1,403 @@
-{}
+{
+  "row": {
+    "edited": "(edited)",
+    "editedLabel": "(edited) — show edit history",
+    "showLess": "Show less",
+    "showMore": "Show more",
+    "waiting": "Waiting to send",
+    "cancel": "Cancel",
+    "cancelLabel": "Cancel sending, {message}",
+    "retry": "Failed to send — retry",
+    "edit": "Edit",
+    "editLabel": "Edit unsent message in the composer, {message}",
+    "delete": "Delete",
+    "deleteLabel": "Delete unsent message and its text, {message}",
+    "fix": {
+      "verify": "Verify this device",
+      "recovery": "Use recovery key",
+      "security": "Security settings"
+    }
+  },
+  "toolbar": {
+    "reactWith": "React with",
+    "moreEmoji": "More emoji",
+    "label": "Message actions",
+    "addReaction": "Add reaction",
+    "reply": "Reply",
+    "replyInThread": "Reply in thread",
+    "more": "More actions",
+    "unpin": "Unpin message",
+    "pin": "Pin message",
+    "quote": "Quote",
+    "copyText": "Copy text",
+    "copyLink": "Copy link",
+    "saveImage": "Save image",
+    "saveVideo": "Save video",
+    "addToEmoji": "Add to my emoji",
+    "forward": "Forward",
+    "viewSource": "View source",
+    "report": "Report",
+    "edit": "Edit",
+    "delete": "Delete"
+  },
+  "context": {
+    "heading": "Message in context",
+    "loading": "Loading message",
+    "retry": "Try again",
+    "loadNewer": "Load newer messages",
+    "openInRoom": "Open in room",
+    "failure": {
+      "notFound": "This message is no longer available.",
+      "forbidden": "You can't read this part of the room.",
+      "unreadable": "This message can't be shown on this device.",
+      "failed": "Could not load this message."
+    }
+  },
+  "reactions": {
+    "who": "See who reacted",
+    "hintOne": "{key} {count}, reacted by {name}",
+    "hintNamed": "{key} {count}, reacted by {names} and {last}",
+    "hintOthers": "{key} {count}, reacted by {names} and {others, plural, one {# other} other {# others}}",
+    "hintOnlyOthers": "{key} {count}, reacted by {others, plural, one {# other} other {# others}}",
+    "dialog": {
+      "title": "Reactions",
+      "total": "{count} total",
+      "close": "Close",
+      "empty": "Nobody has reacted to this message.",
+      "types": "Reaction types",
+      "typeLabel": "{key}, {count} reacted",
+      "people": "People who reacted"
+    }
+  },
+  "receipts": {
+    "seenBy": "Seen by {names}"
+  },
+  "replyPreview": {
+    "label": "Replying to {name}",
+    "labelShield": "Replying to {name}, {reason} message"
+  },
+  "threadSummary": {
+    "replies": "{count, plural, one {# reply} other {# replies}}",
+    "unread": "{count} unread",
+    "label": "View thread, {count, plural, one {# reply} other {# replies}}{unread, select, mentions {, {unreadCount} unread, including mentions} yes {, {unreadCount} unread} other {}}{hasPreview, select, yes {, {preview}} other {}}{hasTime, select, yes {, {time}} other {}}"
+  },
+  "thread": {
+    "close": "Close thread",
+    "loading": "Loading thread",
+    "noReplies": "No replies yet",
+    "noRepliesBody": "Write the first reply below. Everyone in the room can follow this thread.",
+    "placeholder": "Reply…",
+    "fallbackTitle": "Thread",
+    "replies": "{count, plural, one {# reply} other {# replies}}",
+    "list": {
+      "heading": "Threads",
+      "close": "Close threads",
+      "fallback": "Thread",
+      "groupUnread": "Unread",
+      "groupOther": "Other threads",
+      "groupAll": "All threads",
+      "unread": "{count} unread",
+      "unreadMentions": "{count, plural, one {# unread mention} other {# unread mentions}}",
+      "empty": "No threads yet",
+      "emptyBody": "Reply to a message in a thread to start one. Every thread in this room shows up here."
+    },
+    "error": {
+      "caption": "Could not send the caption.",
+      "edit": "Could not edit the message.",
+      "reply": "Could not send the reply.",
+      "send": "Could not send the message.",
+      "reaction": "Could not update the reaction.",
+      "vote": "Could not cast your vote.",
+      "endPoll": "Could not end the poll.",
+      "retry": "Could not retry the message.",
+      "cancel": "Could not cancel the message.",
+      "delete": "Could not delete the message."
+    }
+  },
+  "pinned": {
+    "heading": "Pinned messages",
+    "close": "Close pinned messages",
+    "loading": "Loading pinned messages",
+    "jump": "Jump to pinned message from {name}",
+    "jumpShield": "Jump to pinned message from {name}, {reason}",
+    "unpin": "Unpin message",
+    "unpinFrom": "Unpin message from {name}",
+    "loadingItem": "Loading pinned message…",
+    "unavailable": "Unavailable message",
+    "failed": "This pinned message couldn’t load.",
+    "cantLoad": "This pinned message can’t be loaded.",
+    "retry": "Try again",
+    "unpinUnavailable": "Unpin unavailable message",
+    "empty": "No pinned messages yet",
+    "emptyBody": "Pin a message from its menu to keep it here for everyone in the room.",
+    "back": "Back to pinned messages",
+    "unpinFailed": "Could not unpin the message."
+  },
+  "editHistory": {
+    "title": "Edit history",
+    "close": "Close",
+    "highlight": "Highlight changes",
+    "loading": "Loading earlier versions…",
+    "truncated": "This message has been edited more times than can be shown — the earliest versions are missing.",
+    "deleteLabel": "Delete this version, sent {time}",
+    "deleting": "Deleting…",
+    "delete": "Delete",
+    "original": "Original",
+    "current": "Current version",
+    "edited": "Edited",
+    "confirm": {
+      "header": "Delete version",
+      "message": "Delete this version of your message? This cannot be undone.",
+      "confirm": "Delete"
+    },
+    "deleteFailed": "Could not delete that version."
+  },
+  "source": {
+    "title": "Message source",
+    "close": "Close",
+    "copy": "Copy"
+  },
+  "poll": {
+    "total": "{count, plural, one {# vote} other {# votes}}",
+    "totalFinal": "{count, plural, one {# vote} other {# votes}} · Final results",
+    "totalChoose": "{count, plural, one {# vote} other {# votes}} · Choose up to {max}",
+    "end": "End poll",
+    "create": {
+      "title": "Create poll",
+      "question": "Question",
+      "questionPlaceholder": "Ask something…",
+      "option": "Option {number}",
+      "removeOption": "Remove option",
+      "addOption": "Add option",
+      "maxSelections": "Max selections",
+      "cancel": "Cancel",
+      "create": "Create",
+      "failed": "Could not create the poll."
+    }
+  },
+  "media": {
+    "errorSub": "Couldn’t load — download",
+    "openImage": "Open image {name}",
+    "video": "Video: {name}",
+    "loadingVideo": "Loading video {name}",
+    "playVideo": "Play video {name}",
+    "loading": "Loading…",
+    "audio": "Audio: {name}",
+    "loadingAudio": "Loading audio {name}",
+    "playAudio": "Play audio {name}",
+    "download": "Download {name}",
+    "openFailed": "Could not open image",
+    "saveFailed": "Couldn't save {kind, select, image {image} video {video} audio {audio} other {file}}",
+    "photos": "Photos"
+  },
+  "lightbox": {
+    "zoomOut": "Zoom out",
+    "zoomIn": "Zoom in",
+    "share": "Share {kind, select, image {image} video {video} audio {audio} other {file}}",
+    "download": "Download {kind, select, image {image} video {video} audio {audio} other {file}}",
+    "close": "Close image viewer",
+    "previous": "Previous photo",
+    "next": "Next photo",
+    "failed": "Could not open image",
+    "loading": "Loading photo…"
+  },
+  "roomLink": {
+    "title": "Room information",
+    "close": "Close",
+    "loadingLabel": "Loading room information",
+    "loading": "Loading room information…",
+    "retry": "Try again",
+    "members": "Members",
+    "notProvided": "Not provided",
+    "encryption": "Encryption",
+    "encrypted": "Encrypted",
+    "notEncrypted": "Not encrypted",
+    "access": "Access",
+    "open": "Open room",
+    "accepting": "Accepting…",
+    "accept": "Accept invitation",
+    "joining": "Joining…",
+    "join": "Join room",
+    "sending": "Sending…",
+    "knock": "Request to join",
+    "joinRule": {
+      "public": "Anyone can join",
+      "knock": "Request to join",
+      "restrictedJoin": "Restricted — you can join",
+      "restricted": "Restricted",
+      "invite": "Invite only",
+      "unknown": "Not provided"
+    },
+    "unavailable": {
+      "pending": "Your request to join is pending.",
+      "banned": "You cannot join this room with the current account.",
+      "restricted": "Membership is restricted. Join through an allowed space or ask a member for access.",
+      "invite": "This room is invite only. Ask a member for an invitation.",
+      "none": "This room does not advertise a way for the current account to join."
+    },
+    "success": {
+      "knock": "Request sent. A room moderator can now approve it.",
+      "accept": "Invitation accepted. The room is ready to open.",
+      "join": "Room joined. It is ready to open."
+    },
+    "error": {
+      "knock": "Could not send the request. Try again.",
+      "join": "Could not join the room. Try again."
+    }
+  },
+  "callCard": {
+    "label": "Call",
+    "failed": "The call could not start",
+    "close": "Close",
+    "hideVideo": "Hide video",
+    "showVideo": "Show video",
+    "return": "Return to call",
+    "hangUp": "Hang up"
+  },
+  "roomMedia": {
+    "heading": "Media and files",
+    "close": "Close media and files",
+    "loading": "Loading media and files",
+    "filter": "Filter media and files",
+    "filterLinks": "Filter by link or sender",
+    "filterFiles": "Filter by filename or sender",
+    "kinds": "Kind of attachment",
+    "media": "Media",
+    "files": "Files",
+    "links": "Links",
+    "showInChat": "Show in chat",
+    "show": "Show {name} in chat",
+    "showShield": "Show {name} in chat, {reason}",
+    "showLink": "Show the message with {url} in chat",
+    "showLinkShield": "Show the message with {url} in chat, {reason}",
+    "noMediaMatch": "No images or videos match",
+    "noMedia": "No images or videos yet",
+    "noMediaLatest": "No images or videos in the latest messages",
+    "noMediaBody": "Images and videos shared in this room appear here.",
+    "noFilesMatch": "No files match",
+    "noFiles": "No files yet",
+    "noFilesLatest": "No files in the latest messages",
+    "noFilesBody": "Files and audio shared in this room appear here.",
+    "noLinksMatch": "No links match",
+    "noLinks": "No links yet",
+    "noLinksLatest": "No links in the latest messages",
+    "noLinksBody": "Links shared in this room appear here.",
+    "unreadableLinks": "{count, plural, one {# message could not be decrypted, so its links are not shown.} other {# messages could not be decrypted, so their links are not shown.}}",
+    "unreadableAttachments": "{count, plural, one {# message could not be decrypted, so its attachments are not shown.} other {# messages could not be decrypted, so their attachments are not shown.}}",
+    "more": "Look further back",
+    "looking": "Looking further back…",
+    "failed": "Could not read this room's history.",
+    "retry": "Try again",
+    "back": "Back to media and files",
+    "noMatchSoFar": "Nothing read so far matches “{query}”. Older messages have not been searched.",
+    "noMatchReadable": "Nothing readable in this room matches “{query}”.",
+    "noMatchShared": "Nothing shared in this room matches “{query}”."
+  },
+  "jumpToDate": {
+    "title": "Jump to date",
+    "date": "Date",
+    "cancel": "Cancel",
+    "jump": "Jump"
+  },
+  "search": {
+    "heading": "Search",
+    "close": "Close search",
+    "loading": "Searching messages",
+    "filters": "Search filters",
+    "thisRoom": "This room",
+    "allRooms": "All rooms",
+    "from": "From: {name}",
+    "fromAnyone": "From: anyone",
+    "summary": "Showing {count, plural, one {# result} other {# results}} from the full history.",
+    "summaryMore": "Showing {count}+ results from the full history.",
+    "results": "{count, plural, one {# result} other {# results}}",
+    "resultsMore": "{count}+ results",
+    "searchAll": "Search all messages",
+    "retry": "Try again",
+    "allRoomsNote": "Encrypted rooms aren’t included: your homeserver can’t read them.",
+    "showMore": "Show more",
+    "loadMore": "Load more results",
+    "back": "Back to search",
+    "placeholderRoom": "Search this conversation",
+    "placeholderAll": "Search all rooms",
+    "serverFailed": "Couldn’t search the homeserver. Try again.",
+    "empty": {
+      "startTitle": "Search this room",
+      "startBody": "Type a word or phrase to find the messages that contain it.",
+      "noMatchesYet": "No matches yet",
+      "soFar": "None of the messages searched so far match.",
+      "soFarLoadMore": "None of the messages searched so far match. Load more to search older ones.",
+      "noResults": "No results",
+      "room": "Nothing in this room matches “{term}”. Try other words.",
+      "allRooms": "Nothing in the rooms your homeserver can search matches “{term}”. Encrypted rooms are searched only in their own panel."
+    },
+    "day": {
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "lastWeek": "Last week"
+    },
+    "sender": {
+      "find": "Find a person",
+      "from": "From",
+      "anyone": "Anyone",
+      "more": "{count} more. Type a name to narrow the list."
+    },
+    "older": {
+      "action": {
+        "idle": "Search older messages",
+        "scanning": "Stop",
+        "stopped": "Continue",
+        "failed": "Try again"
+      },
+      "idle": "{count, plural, one {Encrypted room — searching the {number} loaded message only.} other {Encrypted room — searching the {number} loaded messages only.}}",
+      "failed": "Could not read older messages.",
+      "done": "{count, plural, one {Searched the whole room · {number} message.} other {Searched the whole room · {number} messages.}}",
+      "searching": "Searching older messages…",
+      "reached": "{count, plural, one {Searched back to {date} · {number} message} other {Searched back to {date} · {number} messages}}",
+      "unreadable": "{count, plural, one {{number} message could not be decrypted on this device.} other {{number} messages could not be decrypted on this device.}}"
+    }
+  },
+  "list": {
+    "newMessages": "New messages",
+    "loadingOlder": "Loading older messages…",
+    "retry": "Retry",
+    "empty": "No messages yet.",
+    "jumpLatest": "Jump to latest messages",
+    "loading": "Loading messages…",
+    "dropToAttach": "Drop to attach",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "earlierMessage": "an earlier message",
+    "loadError": {
+      "roomUnavailable": "This room isn't available on this account yet.",
+      "syncStopped": "Can't reach your server.",
+      "backfillFailed": "Couldn't load messages."
+    },
+    "discard": {
+      "header": "Delete unsent message",
+      "messageText": "This message was never sent, and its text will be lost. To change it instead, choose Edit.",
+      "message": "This message was never sent and will be removed.",
+      "confirm": "Delete"
+    },
+    "addToEmoji": "Add to my emoji",
+    "cancel": "Cancel",
+    "runs": {
+      "actorsTwo": "{first} and {second}",
+      "actorsMany": "{first} and {count, plural, one {# other} other {# others}}",
+      "membership": "{count, plural, one {# membership change} other {# membership changes}}",
+      "profile": "{count, plural, one {# profile change} other {# profile changes}}",
+      "room": "{count, plural, one {# room change} other {# room changes}}",
+      "other": "{count, plural, one {# change} other {# changes}}",
+      "summary": "{actors} · {changes}"
+    },
+    "delete": {
+      "header": "Delete message",
+      "message": "Delete this message? This cannot be undone.",
+      "confirm": "Delete"
+    }
+  },
+  "sheet": {
+    "moreReactions": "More reactions…",
+    "cancel": "Cancel"
+  }
+}

@@ -1,4 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -36,9 +37,11 @@ import {
 @Component({
   selector: 'trn-reactions-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('timeline')],
   templateUrl: './reactions-dialog.component.html',
   styleUrl: './reactions-dialog.component.scss',
   imports: [
+    TranslocoDirective,
     EmptyStateComponent,
     AvatarComponent,
     TrnButton,

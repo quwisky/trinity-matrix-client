@@ -17,6 +17,8 @@ import {
   viewChild,
   viewChildren,
 } from '@angular/core';
+import { roomsTranslator } from '../shared/rooms-translator';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import type { MatrixLinkClick } from '../matrix-link/matrix-link.directive';
 import { MessageContextComponent } from '../message-context/message-context.component';
 import { SidePanelComponent } from '../side-panel/side-panel.component';
@@ -84,7 +86,9 @@ const RESULT_PAGE = 200;
 @Component({
   selector: 'trn-message-search',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('timeline')],
   imports: [
+    TranslocoDirective,
     UnencryptedMarkComponent,
     SidePanelComponent,
     MessageContextComponent,
@@ -110,6 +114,7 @@ export class MessageSearchComponent {
   private readonly roomMembers = inject(RoomMembersService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
+  private readonly translate = roomsTranslator('timeline');
   private readonly queryField =
     viewChild<ElementRef<HTMLInputElement>>('queryField');
   private readonly senderChip =
@@ -220,7 +225,9 @@ export class MessageSearchComponent {
   );
 
   protected readonly placeholder = computed(() =>
-    this.scope() === 'room' ? 'Search this conversation' : 'Search all rooms',
+    this.scope() === 'room'
+      ? this.translate()('timeline.search.placeholderRoom')
+      : this.translate()('timeline.search.placeholderAll'),
   );
 
   /** The homeserver's search: its pages, count, and whether it is running or failed. */
@@ -312,10 +319,13 @@ export class MessageSearchComponent {
     () => this.results().length > this.shownCount(),
   );
 
-  /** "7 results" in the header, once there is a query and an answer for it. */
-  protected readonly resultCount = computed(() => {
+  /** How many results to report, once there is a query and an answer for it; `more` reads "7+". */
+  protected readonly resultTotal = computed<{
+    count: number;
+    more: boolean;
+  } | null>(() => {
     if (!this.query().trim() || this.loading()) {
-      return '';
+      return null;
     }
     const loaded = this.results().length;
     const morePages = this.serverMode() && !!this.serverNextBatch();
@@ -323,11 +333,21 @@ export class MessageSearchComponent {
     // nothing: show what has loaded, and a "+" while pages remain.
     if ((morePages && this.sender()) || this.olderUnfinished()) {
       // Nothing kept yet is not "0+": the empty state says to load more instead.
-      return loaded ? `${loaded}+ results` : '';
+      return loaded ? { count: loaded, more: true } : null;
     }
     // Otherwise its count is approximate; once every page is in, count the hits.
     const count = morePages ? Math.max(this.serverCount(), loaded) : loaded;
-    return `${count} ${count === 1 ? 'result' : 'results'}`;
+    return { count, more: false };
+  });
+
+  /** "7 results" in the header. */
+  protected readonly resultCount = computed(() => {
+    const total = this.resultTotal();
+    if (!total) return '';
+    return this.translate()(
+      total.more ? 'timeline.search.resultsMore' : 'timeline.search.results',
+      { count: total.count },
+    );
   });
 
   /** The settled {@link resultCount}, for the live region; equal text announces nothing. */
@@ -335,8 +355,11 @@ export class MessageSearchComponent {
 
   /** The results by when they were sent: today, yesterday, the last week, then by month. */
   protected readonly groups = computed<readonly ResultGroup<MessageHit>[]>(() =>
-    groupResultsByDay(this.shown(), this.now(), (ts, withYear) =>
-      this.fmt.month(ts, withYear),
+    groupResultsByDay(
+      this.shown(),
+      this.now(),
+      (ts, withYear) => this.fmt.month(ts, withYear),
+      this.translate(),
     ),
   );
 
@@ -350,8 +373,8 @@ export class MessageSearchComponent {
     const term = this.query().trim();
     if (!term) {
       return {
-        title: 'Search this room',
-        body: 'Type a word or phrase to find the messages that contain it.',
+        title: this.translate()('timeline.search.empty.startTitle'),
+        body: this.translate()('timeline.search.empty.startBody'),
       };
     }
     if (this.searching() || this.pending() || this.server.error()) {
@@ -363,22 +386,22 @@ export class MessageSearchComponent {
     const scan = this.older()?.state;
     if (scan === 'scanning' || scan === 'stopped' || scan === 'failed') {
       return {
-        title: 'No matches yet',
-        body: 'None of the messages searched so far match.',
+        title: this.translate()('timeline.search.empty.noMatchesYet'),
+        body: this.translate()('timeline.search.empty.soFar'),
       };
     }
     if (this.serverMode() && this.serverNextBatch()) {
       return {
-        title: 'No matches yet',
-        body: 'None of the messages searched so far match. Load more to search older ones.',
+        title: this.translate()('timeline.search.empty.noMatchesYet'),
+        body: this.translate()('timeline.search.empty.soFarLoadMore'),
       };
     }
     return {
-      title: 'No results',
+      title: this.translate()('timeline.search.empty.noResults'),
       body:
         this.scope() === 'room'
-          ? `Nothing in this room matches “${term}”. Try other words.`
-          : `Nothing in the rooms your homeserver can search matches “${term}”. Encrypted rooms are searched only in their own panel.`,
+          ? this.translate()('timeline.search.empty.room', { term })
+          : this.translate()('timeline.search.empty.allRooms', { term }),
     };
   });
 

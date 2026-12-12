@@ -1,4 +1,5 @@
 import { Injectable, effect, inject, signal, untracked } from '@angular/core';
+import { injectRoomsTranslate } from '../shared/rooms-translator';
 import {
   Observable,
   Subscription,
@@ -33,6 +34,7 @@ export class MediaSaveService {
   private readonly pipeline = inject(MediaPipeline);
   private readonly fileSave = inject(HostFileExportService);
   private readonly toast = inject(TrnToastService);
+  private readonly translate = injectRoomsTranslate();
   private readonly accounts = inject(AccountRuntimeService);
   private readonly running = new Map<string, Subscription>();
   private readonly savingIds = signal<ReadonlySet<string>>(new Set());
@@ -68,7 +70,10 @@ export class MediaSaveService {
     if (this.running.has(id)) return;
     this.savingIds.update((ids) => new Set(ids).add(id));
     const fail = () =>
-      this.toast.show(`Couldn't save ${media.kind}`, { variant: 'danger' });
+      this.toast.show(
+        this.translate('timeline.media.saveFailed', { kind: media.kind }),
+        { variant: 'danger' },
+      );
     const subscription = this.pipeline
       .downloadMedia(media)
       .pipe(
