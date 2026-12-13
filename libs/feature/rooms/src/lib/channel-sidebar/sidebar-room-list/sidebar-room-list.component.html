@@ -1,128 +1,133 @@
-@if (invites().length) {
-  <div class="category">Invites</div>
-  @for (invite of invites(); track invite.roomId; let index = $index) {
-    @let kind = invite.isSpace ? 'Space' : invite.isDirect ? 'DM' : 'Room';
-    <div class="invite">
-      <button
-        type="button"
-        #inviteOpen
-        class="invite__open"
-        data-testid="invite-open"
-        [attr.aria-label]="
-          'Preview invite to ' +
-          invite.name +
-          ', ' +
-          kind +
-          ' from ' +
-          invite.inviterName
-        "
-        (click)="previewInvite.emit(invite)"
-      >
-        <trn-avatar
-          class="invite__avatar"
-          [mxc]="invite.avatarMxc"
-          [accountId]="invite.accountId"
-          [accountBadge]="badgeFor(invite.accountId)"
-          [initial]="invite.initial"
-          [name]="invite.name"
-          size="lg"
-          [shape]="invite.isDirect ? 'person' : 'place'"
-        />
-        <span class="invite__text">
-          <span class="invite__name" [trnTooltip]="invite.name">{{
-            invite.name
-          }}</span>
-          <span class="invite__meta"
-            >{{ kind }} · from {{ invite.inviterName }}</span
+<ng-container *transloco="let t; prefix: 'rooms.sidebar'">
+  @if (invites().length) {
+    <div class="category">{{ t('invites') }}</div>
+    @for (invite of invites(); track invite.roomId; let index = $index) {
+      @let kind = invite.isSpace ? 'space' : invite.isDirect ? 'dm' : 'room';
+      <div class="invite">
+        <button
+          type="button"
+          #inviteOpen
+          class="invite__open"
+          data-testid="invite-open"
+          [attr.aria-label]="
+            t('invitePreview', {
+              name: invite.name,
+              kind,
+              inviter: invite.inviterName,
+            })
+          "
+          (click)="previewInvite.emit(invite)"
+        >
+          <trn-avatar
+            class="invite__avatar"
+            [mxc]="invite.avatarMxc"
+            [accountId]="invite.accountId"
+            [accountBadge]="badgeFor(invite.accountId)"
+            [initial]="invite.initial"
+            [name]="invite.name"
+            size="lg"
+            [shape]="invite.isDirect ? 'person' : 'place'"
+          />
+          <span class="invite__text">
+            <span class="invite__name" [trnTooltip]="invite.name">{{
+              invite.name
+            }}</span>
+            <span class="invite__meta">{{
+              t('inviteMeta', { kind, inviter: invite.inviterName })
+            }}</span>
+          </span>
+        </button>
+        <div class="invite__actions">
+          <button
+            trnIconButton
+            class="invite__btn accept"
+            (click)="acceptInvite.emit(invite)"
+            [attr.aria-label]="t('inviteAccept', { name: invite.name })"
+            [trnTooltip]="t('accept')"
           >
-        </span>
-      </button>
-      <div class="invite__actions">
-        <button
-          trnIconButton
-          class="invite__btn accept"
-          (click)="acceptInvite.emit(invite)"
-          [attr.aria-label]="'Accept invite to ' + invite.name"
-          trnTooltip="Accept"
-        >
-          <trn-icon name="check" motion="pop" />
-        </button>
-        <button
-          trnIconButton
-          class="invite__btn decline"
-          (click)="answerInvite(invite, index, 'decline')"
-          [attr.aria-label]="'Decline invite to ' + invite.name"
-          trnTooltip="Decline"
-        >
-          <trn-icon name="x" motion="rotate" />
-        </button>
-        @if (canDeclineAndReport(invite)) {
+            <trn-icon name="check" motion="pop" />
+          </button>
           <button
             trnIconButton
             class="invite__btn decline"
-            (click)="answerInvite(invite, index, 'decline-and-report')"
-            [attr.aria-label]="'Decline and report ' + invite.name"
-            trnTooltip="Decline and report"
-            data-testid="invite-decline-and-report"
+            (click)="answerInvite(invite, index, 'decline')"
+            [attr.aria-label]="t('inviteDecline', { name: invite.name })"
+            [trnTooltip]="t('decline')"
           >
-            <trn-icon name="flag" motion="pop" />
+            <trn-icon name="x" motion="rotate" />
           </button>
-        }
+          @if (canDeclineAndReport(invite)) {
+            <button
+              trnIconButton
+              class="invite__btn decline"
+              (click)="answerInvite(invite, index, 'decline-and-report')"
+              [attr.aria-label]="
+                t('inviteDeclineReport', { name: invite.name })
+              "
+              [trnTooltip]="t('declineAndReport')"
+              data-testid="invite-decline-and-report"
+            >
+              <trn-icon name="flag" motion="pop" />
+            </button>
+          }
+        </div>
       </div>
-    </div>
+    }
   }
-}
 
-<!-- Favourites, the rest and low priority as one windowed list: with a scroller and enough rooms,
+  <!-- Favourites, the rest and low priority as one windowed list: with a scroller and enough rooms,
      only the lines near the viewport render, between two spacers. -->
-<div class="sidebar__pad" #topSpacer [style.height.px]="topPad()"></div>
-@for (item of windowedItems(); track item.key) {
-  @if (item.kind === 'room') {
-    <trn-sidebar-room-row
-      #line
-      [attr.data-sidebar-key]="item.key"
-      [room]="item.room"
-      [active]="activeRoomId() === item.room.id"
-      [typing]="typingByRoom()[item.room.id]"
-      [activeUserId]="activeUserId()"
-      [accountBadge]="badgeFor(item.room.accountId)"
-      [avatarSize]="avatarSize()"
-      [spaceActive]="spaceActive()"
-      [canCurate]="canCurateSpace()"
-      [curateReason]="curateSpaceReason()"
-      (action)="onRoomAction($event)"
-    />
-  } @else if (item.kind === 'category') {
-    <div
-      class="category"
-      #line
-      [attr.data-sidebar-key]="item.key"
-      [textContent]="item.label"
-    ></div>
-  } @else {
-    <div
-      class="sidebar__divider"
-      role="separator"
-      #line
-      [attr.data-sidebar-key]="item.key"
-    ></div>
+  <div class="sidebar__pad" #topSpacer [style.height.px]="topPad()"></div>
+  @for (item of windowedItems(); track item.key) {
+    @if (item.kind === 'room') {
+      <trn-sidebar-room-row
+        #line
+        [attr.data-sidebar-key]="item.key"
+        [room]="item.room"
+        [active]="activeRoomId() === item.room.id"
+        [typing]="typingByRoom()[item.room.id]"
+        [activeUserId]="activeUserId()"
+        [accountBadge]="badgeFor(item.room.accountId)"
+        [avatarSize]="avatarSize()"
+        [spaceActive]="spaceActive()"
+        [canCurate]="canCurateSpace()"
+        [curateReason]="curateSpaceReason()"
+        (action)="onRoomAction($event)"
+      />
+    } @else if (item.kind === 'category') {
+      <div
+        class="category"
+        #line
+        [attr.data-sidebar-key]="item.key"
+        [textContent]="t(item.labelKey)"
+      ></div>
+    } @else {
+      <div
+        class="sidebar__divider"
+        role="separator"
+        #line
+        [attr.data-sidebar-key]="item.key"
+      ></div>
+    }
   }
-}
-<div class="sidebar__pad" [style.height.px]="bottomPad()"></div>
+  <div class="sidebar__pad" [style.height.px]="bottomPad()"></div>
 
-<!-- Two statements, two conditions. "No channels here yet" is about the room list alone and shows
+  <!-- Two statements, two conditions. "No channels here yet" is about the room list alone and shows
      under a pending invite. "Nothing matched" is about the filter, and an invite that DID match is a
      match: saying nothing matched above a visible result would be a contradiction. -->
-@if (filterActive() ? !rooms().length && !invites().length : !rooms().length) {
-  <trn-empty-state
-    layout="line"
-    [body]="
-      filterActive()
-        ? 'No rooms match your filter.'
-        : loading()
-          ? 'Loading rooms…'
-          : 'No rooms here yet.'
-    "
-    data-testid="room-list-empty"
-  />
-}
+  @if (
+    filterActive() ? !rooms().length && !invites().length : !rooms().length
+  ) {
+    <trn-empty-state
+      layout="line"
+      [body]="
+        filterActive()
+          ? t('noFilterMatch')
+          : loading()
+            ? t('loadingRooms')
+            : t('noRooms')
+      "
+      data-testid="room-list-empty"
+    />
+  }
+</ng-container>

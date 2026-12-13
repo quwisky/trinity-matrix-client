@@ -4,12 +4,14 @@ import {
   computed,
   inject,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { map, of, switchMap, timer } from 'rxjs';
 import { WORKSPACE_SYSTEM_STATUS } from '@trinity/application/workspace';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { BannerComponent } from '@trinity/components/generic-content';
 import { TrnIconComponent } from '@trinity/components/foundations';
+import { roomsTranslator } from '../shared/rooms-translator';
 
 /** A catch-up shorter than this shows nothing, so a fast start does not flash the banner. */
 export const UPDATING_NOTICE_DELAY_MS = 1_000;
@@ -22,12 +24,14 @@ export const UPDATING_NOTICE_DELAY_MS = 1_000;
 @Component({
   selector: 'trn-connectivity-banner',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TrnIconComponent, BannerComponent],
+  providers: [provideTranslocoScope('rooms')],
+  imports: [TranslocoDirective, TrnIconComponent, BannerComponent],
   templateUrl: './connectivity-banner.component.html',
 })
 export class ConnectivityBannerComponent {
   private readonly matrix = inject(MatrixClientService);
   private readonly systemStatus = inject(WORKSPACE_SYSTEM_STATUS);
+  private readonly translate = roomsTranslator();
 
   readonly offline = computed(() => this.matrix.connectivity() === 'offline');
 
@@ -48,7 +52,7 @@ export class ConnectivityBannerComponent {
   readonly waitingText = computed(() => {
     const count = this.matrix.waitingCount();
     if (count === 0) return '';
-    return `${count} ${count === 1 ? 'message' : 'messages'} waiting to send`;
+    return this.translate()('rooms.connectivity.waiting', { count });
   });
 
   /**
@@ -63,13 +67,14 @@ export class ConnectivityBannerComponent {
     computed(() => this.updating() || this.waitingText() !== ''),
   );
 
-  readonly liveText = computed(() =>
-    [
-      this.offline() ? 'You’re offline. Reconnecting…' : '',
-      this.updating() ? 'Updating…' : '',
+  readonly liveText = computed(() => {
+    const text = this.translate();
+    return [
+      this.offline() ? text('rooms.connectivity.offline') : '',
+      this.updating() ? text('rooms.connectivity.updating') : '',
       this.waitingText(),
     ]
       .filter(Boolean)
-      .join(' '),
-  );
+      .join(' ');
+  });
 }

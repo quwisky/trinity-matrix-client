@@ -11,7 +11,10 @@ import {
 } from '@trinity/data-access/room-library';
 import { CONVERSATION_PRIVACY_PREFERENCES } from '@trinity/data-access/timeline';
 import { providePrivacyPreferenceSet } from '@trinity/platform-native';
-import { provideLocaleStub } from '@trinity/runtime/i18n-testing';
+import {
+  provideI18nTesting,
+  provideLocaleStub,
+} from '@trinity/runtime/i18n-testing';
 
 /** What every feature-rooms spec's TestBed starts with (`test-setup.ts` adds it before each test). */
 export function featureRoomsTestProviders(): (
@@ -20,6 +23,7 @@ export function featureRoomsTestProviders(): (
   return [
     provideTrnIcons(),
     provideLocaleStub(),
+    provideI18nTesting(['common', 'rooms']),
     providePrivacyPreferenceSet(CONVERSATION_PRIVACY_PREFERENCES),
     {
       provide: ROOM_LIBRARY_GOVERNANCE_POLICY,

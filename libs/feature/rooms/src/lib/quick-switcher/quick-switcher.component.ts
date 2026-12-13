@@ -2,11 +2,11 @@ import {
   ChangeDetectionStrategy,
   Component,
   Injector,
-  computed,
   inject,
   input,
   signal,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import {
   GlobalSearchService,
   type SwitcherKind,
@@ -32,15 +32,6 @@ import {
 } from '@trinity/components/foundations';
 import { isImeKeydown } from '@trinity/util/ui';
 
-/** Human-readable kind hint shown at the trailing edge of a result row. */
-const KIND_LABEL: Record<SwitcherKind, string> = {
-  room: 'Room',
-  space: 'Space',
-  dm: 'Direct',
-  invite: 'Invite',
-  user: 'Person',
-};
-
 /** Trailing icon per kind. */
 const KIND_ICON: Record<SwitcherKind, TrnIconName> = {
   room: 'message-square',
@@ -63,7 +54,9 @@ const KIND_ICON: Record<SwitcherKind, TrnIconName> = {
 @Component({
   selector: 'trn-quick-switcher',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('rooms')],
   imports: [
+    TranslocoDirective,
     EmptyStateComponent,
     TrnIconComponent,
     AvatarComponent,
@@ -97,12 +90,6 @@ export class QuickSwitcherComponent {
   );
   readonly searching = this.session.searching;
   readonly results = this.session.results;
-
-  readonly emptyHint = computed(() =>
-    this.query().trim()
-      ? 'No matches.'
-      : 'Search rooms, spaces, and people — or pick a recent chat.',
-  );
 
   onInput(event: Event): void {
     this.query.set((event.target as HTMLInputElement).value);
@@ -139,10 +126,6 @@ export class QuickSwitcherComponent {
 
   dismiss(selection: SwitcherSelection | null): void {
     this.dialogRef.close(selection);
-  }
-
-  kindLabel(kind: SwitcherKind): string {
-    return KIND_LABEL[kind];
   }
 
   kindIcon(kind: SwitcherKind): TrnIconName {

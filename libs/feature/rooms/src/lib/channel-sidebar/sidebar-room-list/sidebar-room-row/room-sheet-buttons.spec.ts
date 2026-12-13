@@ -1,3 +1,5 @@
+import { TestBed } from '@angular/core/testing';
+import { TranslocoService } from '@jsverse/transloco';
 import { describe, expect, it, vi } from 'vitest';
 import { roomSummary } from '../../../testing/room-summary.fixture';
 import { roomSheetButtons } from './room-sheet-buttons';
@@ -13,6 +15,8 @@ function buttons(over: Partial<Parameters<typeof roomSheetButtons>[0]> = {}) {
     canCurate: true,
     curateReason: null,
     emit,
+    translate: (key, params) =>
+      TestBed.inject(TranslocoService).translate(key, params),
     ...over,
   });
   return { list, emit };

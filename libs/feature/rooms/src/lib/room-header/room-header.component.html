@@ -1,4 +1,8 @@
-<trn-page-header variant="neutral" layout="toolbar">
+<trn-page-header
+  *transloco="let t; prefix: 'rooms.header'"
+  variant="neutral"
+  layout="toolbar"
+>
   <button
     trnHeaderLeading
     trnBtn
@@ -7,8 +11,8 @@
     shape="icon"
     class="md:hidden"
     (click)="action.emit({ type: 'back' })"
-    [trnTooltip]="backLabel()"
-    [attr.aria-label]="backLabel()"
+    [trnTooltip]="backLabel() ?? t('back')"
+    [attr.aria-label]="backLabel() ?? t('back')"
     data-testid="back-to-rooms"
   >
     <trn-icon size="lg" name="arrow-left" motion="nudge-left" />
@@ -51,7 +55,7 @@
         </span>
       }
       @if (room.encrypted) {
-        <trn-icon class="title-lock" name="lock" label="Encrypted room" />
+        <trn-icon class="title-lock" name="lock" [label]="t('encrypted')" />
       }
       <!-- Which identity you are acting as. Opening another account's room switches
            the active account silently, and below md the sidebar (the only other
@@ -61,7 +65,7 @@
         <span
           class="title-account"
           data-testid="active-account-chip"
-          [attr.aria-label]="'Acting as ' + acting.name"
+          [attr.aria-label]="t('actingAs', { name: acting.name })"
           [title]="acting.userId"
         >
           <trn-avatar
@@ -85,7 +89,7 @@
           class="title-topic"
           data-testid="room-topic"
           popovertarget="room-topic-popover"
-          [attr.aria-label]="'Room topic: ' + room.topic"
+          [attr.aria-label]="t('topic', { topic: room.topic })"
         >
           {{ room.topic }}
         </button>
@@ -104,14 +108,21 @@
     } @else if (loading()) {
       <!-- A linked room the client has not synced yet: no name to show, and none of
            the room's actions (they live in the actions slot, behind activeRoom()). -->
-      Loading room…
+      {{ t('loading') }}
     } @else {
+      <!-- The product name is not translated. -->
+      <!-- eslint-disable-next-line no-restricted-syntax -->
       <span class="sr-only">Trinity</span>
     }
   </ng-container>
 
   <ng-container trnHeaderActions>
     @if (room(); as room) {
+      <!-- Doubles as tooltip, accessible name and phone menu label, so the count has no badge. -->
+      @let pinnedLabel =
+        pinnedCount() > 0
+          ? t('pinnedCount', { count: pinnedCount() })
+          : t('pinned');
       @if (!inCall()) {
         <trn-room-call-button
           [callParticipants]="callParticipants()"
@@ -127,8 +138,8 @@
         shape="icon"
         class="header-toggle"
         (click)="action.emit({ type: 'threads' })"
-        trnTooltip="Threads"
-        aria-label="Threads"
+        [trnTooltip]="t('threads')"
+        [attr.aria-label]="t('threads')"
         [attr.aria-pressed]="
           surfaceKind() === 'threads' || surfaceKind() === 'thread'
         "
@@ -143,8 +154,8 @@
         shape="icon"
         class="header-toggle max-md:hidden"
         (click)="action.emit({ type: 'pinned' })"
-        [trnTooltip]="pinnedLabel()"
-        [attr.aria-label]="pinnedLabel()"
+        [trnTooltip]="pinnedLabel"
+        [attr.aria-label]="pinnedLabel"
         [attr.aria-pressed]="surfaceKind() === 'pinned'"
         data-testid="open-pinned"
       >
@@ -163,8 +174,8 @@
         class="header-toggle max-md:hidden"
         (click)="action.emit({ type: 'members' })"
         [attr.aria-pressed]="surfaceKind() === 'members'"
-        trnTooltip="Members"
-        aria-label="Members"
+        [trnTooltip]="t('members')"
+        [attr.aria-label]="t('members')"
         data-testid="toggle-members"
       >
         <trn-icon size="lg" name="users" motion="pop" />
@@ -177,8 +188,8 @@
         class="w-40 max-members:hidden"
         data-testid="header-search"
         #searchField
-        [placeholder]="'Search ' + room.name"
-        [attr.aria-label]="'Search messages in ' + room.name"
+        [placeholder]="t('searchRoom', { name: room.name })"
+        [attr.aria-label]="t('searchMessagesIn', { name: room.name })"
         [value]="searchQuery()"
         (input)="onSearchInput($any($event.target).value)"
         (keydown.escape)="clearSearch($event)"
@@ -190,8 +201,8 @@
         shape="icon"
         class="members:hidden"
         (click)="action.emit({ type: 'search' })"
-        trnTooltip="Search messages in this room"
-        aria-label="Search messages in this room"
+        [trnTooltip]="t('searchThisRoom')"
+        [attr.aria-label]="t('searchThisRoom')"
         data-testid="search-messages"
       >
         <trn-icon size="lg" name="search" motion="pop" />
@@ -207,7 +218,7 @@
         shape="icon"
         [trnDropdownMenuTrigger]="roomActionsMenu"
         align="end"
-        aria-label="More actions"
+        [attr.aria-label]="t('more')"
         data-testid="room-actions-overflow"
       >
         <trn-icon size="lg" name="ellipsis-vertical" motion="pop" />
@@ -219,11 +230,11 @@
             (triggered)="action.emit({ type: 'invite' })"
             [trnActionAllowed]="invitePermission().available"
             [trnActionDisabledReason]="invitePermission().reason"
-            [trnTooltip]="invitePermission().reason ?? 'Invite people'"
+            [trnTooltip]="invitePermission().reason ?? t('invite')"
             data-testid="overflow-invite-people"
           >
             <trn-icon name="user-plus" />
-            Invite people
+            {{ t('invite') }}
           </button>
           <button
             trnDropdownMenuItem
@@ -231,7 +242,7 @@
             data-testid="overflow-open-room-settings"
           >
             <trn-icon name="settings" />
-            Room settings
+            {{ t('settings') }}
           </button>
           <button
             class="md:hidden"
@@ -243,7 +254,7 @@
               name="pin"
               [variant]="pinnedCount() > 0 ? 'accent' : null"
             />
-            {{ pinnedLabel() }}
+            {{ pinnedLabel }}
           </button>
           <button
             trnDropdownMenuItem
@@ -251,7 +262,7 @@
             data-testid="overflow-open-media"
           >
             <trn-icon name="image" />
-            Media and files
+            {{ t('media') }}
           </button>
           <button
             trnDropdownMenuItem
@@ -259,7 +270,7 @@
             data-testid="overflow-jump-to-date"
           >
             <trn-icon name="calendar-search" />
-            Jump to date
+            {{ t('jumpToDate') }}
           </button>
           @if (canReport()) {
             <button
@@ -268,7 +279,7 @@
               data-testid="overflow-report-room"
             >
               <trn-icon name="flag" />
-              Report room
+              {{ t('report') }}
             </button>
           }
           <button
@@ -278,7 +289,7 @@
             data-testid="overflow-toggle-members"
           >
             <trn-icon name="users" />
-            Members
+            {{ t('members') }}
           </button>
           <div
             trnDropdownMenuSeparator
@@ -292,9 +303,11 @@
             data-testid="overflow-open-system-status"
           >
             <trn-icon name="shield-alert" />
-            System status
+            {{ t('systemStatus') }}
             @if (systemStatusProblems()) {
-              <span class="ml-auto text-danger" aria-label="Needs attention"
+              <span
+                class="ml-auto text-danger"
+                [attr.aria-label]="t('needsAttention')"
                 >●</span
               >
             }

@@ -19,6 +19,10 @@ import {
   type MatrixRequestErrorHandling,
 } from '@trinity/util/matrix';
 import { runWithBusy } from '@trinity/util/ui';
+import {
+  injectRoomsTranslate,
+  type RoomsTranslate,
+} from '../shared/rooms-translator';
 import { ReportService } from '../report/report.service';
 import { UserPickerService } from '../user-picker/user-picker.service';
 import { InviteHistoryNoteService } from '../shared/invite-history-note';
@@ -41,16 +45,19 @@ import { ShellStatusService } from './shell-status.service';
 import { EMPTY, filter, forkJoin, map, switchMap, type Observable } from 'rxjs';
 
 /** The shared invite failure copy, naming an invitee who blocks invites. */
-function inviteErrorHandling(name: string): MatrixRequestErrorHandling {
+function inviteErrorHandling(
+  name: string,
+  translate: RoomsTranslate,
+): MatrixRequestErrorHandling {
   const failure = matrixRequestErrorHandling(
     'invite user to room',
-    'Could not invite this user. Try again.',
+    translate('rooms.shell.inviteFailed'),
   );
   return {
     ...failure,
     formatError: (error) =>
       error instanceof InviteBlockedError
-        ? `${name} isn't accepting invites.`
+        ? translate('rooms.shell.inviteBlocked', { name })
         : failure.formatError(error),
   };
 }
@@ -64,6 +71,7 @@ function inviteErrorHandling(name: string): MatrixRequestErrorHandling {
 @Injectable()
 export class RoomActionsService {
   private readonly store = inject(RoomShellStore);
+  private readonly translate = injectRoomsTranslate();
   private readonly vm = inject(RoomShellViewModel);
   private readonly nav = inject(RoomShellNavigationService);
   private readonly routing = inject(AccountRoutingService);
@@ -95,18 +103,22 @@ export class RoomActionsService {
     accountId: string;
   }): void {
     const name =
-      this.vm.visibleRooms().find((r) => r.id === roomId)?.name ?? 'this room';
+      this.vm.visibleRooms().find((r) => r.id === roomId)?.name ??
+      this.translate('rooms.shell.thisRoom');
     // Leaving is per-account and irreversible, so never fan it out the way the idempotent
     // actions are — name the account instead, since a merged row represents two memberships.
-    const as =
+    const message =
       this.selected.view().mode === 'mixed'
-        ? ` as ${this.routing.accountLabel(accountId)}`
-        : '';
+        ? this.translate('rooms.shell.leaveRoomMessageAs', {
+            name,
+            account: this.routing.accountLabel(accountId),
+          })
+        : this.translate('rooms.shell.leaveRoomMessage', { name });
     this.alert
       .confirm$({
-        header: 'Leave room',
-        message: `Leave “${name}”${as}? You'll stop receiving its messages and need a new invite (or a public join) to come back.`,
-        confirmText: 'Leave',
+        header: this.translate('rooms.shell.leaveRoom'),
+        message,
+        confirmText: this.translate('rooms.shell.leave'),
         variant: 'danger',
       })
       .pipe(
@@ -127,7 +139,10 @@ export class RoomActionsService {
             this.nav.clearOpenRoom();
           }
         },
-        error: () => void this.status.showError('Could not leave the room.'),
+        error: () =>
+          void this.status.showError(
+            this.translate('rooms.shell.leaveRoomFailed'),
+          ),
       });
   }
 
@@ -166,7 +181,7 @@ export class RoomActionsService {
       room.accountIds,
       (accountId) =>
         this.rooms.setFavourite(room.id, !room.favourite, accountId),
-      'Could not update the room favourite.',
+      this.translate('rooms.shell.favouriteFailed'),
     );
   }
 
@@ -176,7 +191,7 @@ export class RoomActionsService {
       room.accountIds,
       (accountId) =>
         this.rooms.setLowPriority(room.id, !room.lowPriority, accountId),
-      'Could not update the room priority.',
+      this.translate('rooms.shell.priorityFailed'),
     );
   }
 
@@ -199,18 +214,24 @@ export class RoomActionsService {
   onNewChat(anchor?: HTMLElement): void {
     this.dialog.openActions(
       {
-        header: 'New message',
+        header: this.translate('rooms.shell.newMessage'),
         buttons: [
-          { text: 'Create a room', handler: () => void this.onCreateRoom() },
           {
-            text: 'Explore public rooms',
+            text: this.translate('rooms.shell.createRoom'),
+            handler: () => void this.onCreateRoom(),
+          },
+          {
+            text: this.translate('rooms.shell.explorePublicRooms'),
             handler: () => this.onExploreRooms(),
           },
           {
-            text: 'Start a direct message',
+            text: this.translate('rooms.shell.startDm'),
             handler: () => this.onStartDm(),
           },
-          { text: 'Cancel', role: 'cancel' },
+          {
+            text: this.translate('rooms.shell.cancel'),
+            role: 'cancel',
+          },
         ],
       },
       { anchor },
@@ -223,7 +244,7 @@ export class RoomActionsService {
     if (!accountId) return;
     void this.panels.open(
       () => import('../room-directory/room-directory.component'),
-      'Could not open the room directory. Reload to try again.',
+      this.translate('rooms.shell.directoryLoadFailed'),
       () => this.store.activeAccountId() === accountId,
       ({ RoomDirectoryComponent }) =>
         this.showRoomDirectory(RoomDirectoryComponent, accountId),
@@ -269,7 +290,9 @@ export class RoomActionsService {
           }
         },
         error: () =>
-          void this.status.showError('Joined, but the room is not ready yet.'),
+          void this.status.showError(
+            this.translate('rooms.shell.joinedNotReady'),
+          ),
       });
   }
 
@@ -288,7 +311,7 @@ export class RoomActionsService {
       this.status,
       matrixRequestErrorHandling(
         'join upgraded room',
-        'Could not join the room. Try again.',
+        this.translate('rooms.shell.joinFailed'),
       ),
     ).subscribe((joinedId) => {
       // Surface the successor in the sidebar (Home shows DMs only) so it isn't
@@ -307,10 +330,10 @@ export class RoomActionsService {
     if (!accountId) return;
     this.alert
       .prompt$({
-        header: 'Create a room',
-        message: 'New rooms are end-to-end encrypted.',
-        placeholder: 'Room name',
-        confirmText: 'Create',
+        header: this.translate('rooms.shell.createRoom'),
+        message: this.translate('rooms.shell.createRoomNote'),
+        placeholder: this.translate('rooms.shell.roomName'),
+        confirmText: this.translate('rooms.shell.create'),
         maxLength: 100,
       })
       .pipe(
@@ -329,15 +352,15 @@ export class RoomActionsService {
     if (!accountId) return;
     this.userPicker
       .pick$({
-        title: 'Start a direct message',
-        confirmLabel: 'Message',
+        title: this.translate('rooms.shell.startDm'),
+        confirmLabel: this.translate('rooms.shell.message'),
       })
       .pipe(
         filter((userId): userId is string => Boolean(userId)),
         switchMap((userId) => {
           if (!this.stillActive(accountId)) {
             void this.status.showError(
-              'Message not started: you switched account while this was open.',
+              this.translate('rooms.shell.dmAccountSwitched'),
             );
             return EMPTY;
           }
@@ -357,7 +380,10 @@ export class RoomActionsService {
   onInviteToRoom(): void {
     const roomId = this.store.activeRoomId();
     if (roomId && this.vm.roomInvitePermission().available) {
-      this.invitePeople(roomId, this.vm.activeRoom()?.name ?? 'this room');
+      this.invitePeople(
+        roomId,
+        this.vm.activeRoom()?.name ?? this.translate('rooms.shell.thisRoom'),
+      );
     }
   }
 
@@ -377,7 +403,7 @@ export class RoomActionsService {
     // prompt was open must not get it.
     if (!this.stillActive(accountId)) {
       void this.status.showError(
-        'Room not created: you switched account while this was open.',
+        this.translate('rooms.shell.roomAccountSwitched'),
       );
       return;
     }
@@ -407,8 +433,10 @@ export class RoomActionsService {
     const target = { accountId, roomId };
     this.userPicker
       .pickUser$({
-        title: `Invite to ${label}`,
-        confirmLabel: 'Invite',
+        title: this.translate('rooms.shell.inviteTo', {
+          name: label,
+        }),
+        confirmLabel: this.translate('rooms.shell.invite'),
         note: this.historyNotes.noteFor(target),
       })
       .pipe(
@@ -417,13 +445,18 @@ export class RoomActionsService {
           runWithBusy(
             this.rooms.inviteUser(target, picked.userId),
             this.status,
-            inviteErrorHandling(picked.displayName ?? picked.userId),
+            inviteErrorHandling(
+              picked.displayName ?? picked.userId,
+              this.translate,
+            ),
           ).pipe(map(() => picked.userId)),
         ),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe((userId) =>
-        this.status.showSuccess(`Invitation sent to ${userId}.`),
+        this.status.showSuccess(
+          this.translate('rooms.shell.invitationSent', { userId }),
+        ),
       );
   }
 
@@ -443,7 +476,7 @@ export class RoomActionsService {
     }));
     void this.panels.open(
       () => import('../room-settings/room-settings.component'),
-      'Could not open room settings. Reload to try again.',
+      this.translate('rooms.shell.roomSettingsLoadFailed'),
       () =>
         this.store.activeAccountId() === accountId &&
         this.vm.activeRoom()?.id === room.id,
@@ -452,7 +485,7 @@ export class RoomActionsService {
           .openAndWait$<RoomSettingsResult, RoomSettingsComponent>(
             RoomSettingsComponent,
             {
-              ariaLabel: 'Room settings',
+              ariaLabel: this.translate('rooms.shell.roomSettings'),
               autoFocus: '[data-autofocus]',
               dismissGuard: (component) =>
                 component?.requestExternalDismiss() ?? true,
