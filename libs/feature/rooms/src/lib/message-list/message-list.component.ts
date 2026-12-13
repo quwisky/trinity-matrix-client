@@ -394,6 +394,16 @@ export class MessageListComponent extends MessageListBase {
         this.backfilling &&
         el.scrollTop !== untracked(() => this.scrollTop()) &&
         el.scrollHeight - el.scrollTop - el.clientHeight >= 1;
+      // The browser clamped a pinned list while the viewport was taller for a moment (one banner
+      // giving way to another above the room). Still at the bottom, so the scroll event is the
+      // list's: it may come once a page has landed, and would read that as the reader leaving.
+      if (
+        untracked(() => this.atBottomSig()) &&
+        el.scrollTop !== untracked(() => this.scrollTop()) &&
+        el.scrollHeight - el.scrollTop - el.clientHeight < 1
+      ) {
+        this.markOwnPin(el.scrollTop);
+      }
       if (movedDuringFill) {
         this.pendingPrepend = true;
         this.backfilling = false;

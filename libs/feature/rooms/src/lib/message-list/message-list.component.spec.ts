@@ -426,6 +426,53 @@ describe('MessageListComponent', () => {
 
       expect(scrollTop()).toBe(400);
     });
+
+    it('keeps a reader at the bottom when the viewport was taller as the history landed', async () => {
+      const frames: FrameRequestCallback[] = [];
+      vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+        frames.push(cb);
+        return 0;
+      });
+      const flush = () => frames.splice(0).forEach((cb) => cb(0));
+      const newest = many(30);
+      const { fixture, container } = await renderList({ messages: newest });
+      const scroll = container.querySelector('.scroll') as HTMLElement;
+      let clientHeight = 600;
+      let rows = newest.length;
+      let top = 0;
+      setScrollGeometry(scroll, {
+        clientHeight: () => clientHeight,
+        scrollHeight: () => rows * EST,
+        scrollTop: {
+          get: () => top,
+          set: (v: number) => {
+            top = Math.max(0, Math.min(v, rows * EST - clientHeight));
+          },
+        },
+      });
+      flush(); // the opening pin to the newest message
+      scroll.dispatchEvent(new Event('scroll'));
+
+      // A banner above the room is replaced: for one layout the viewport is its height taller,
+      // and the browser clamps the pinned list. The scroll event for that comes a frame later.
+      clientHeight = 644;
+      top = rows * EST - clientHeight;
+      const older = Array.from({ length: 30 }, (_, i) =>
+        msg(`$older${i}`, '@a:hs', 'A', i),
+      );
+      fixture.componentRef.setInput('messages', [...older, ...newest]);
+      TestBed.tick();
+      rows += older.length;
+      clientHeight = 600;
+      scroll.dispatchEvent(new Event('scroll'));
+      flush();
+      fixture.detectChanges();
+
+      expect(top).toBe(rows * EST - clientHeight);
+      expect(
+        container.querySelector('[data-testid=jump-to-latest]'),
+      ).toBeNull();
+    });
   });
 
   it('keeps a latest-message jump when an older-history correction is queued', async () => {
