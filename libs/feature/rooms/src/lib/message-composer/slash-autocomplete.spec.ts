@@ -107,7 +107,7 @@ describe('SlashAutocomplete', () => {
     // The descriptions are the whole point of a menu over a list of names, and they come from
     // `@trinity/util/matrix` so they cannot drift from what the parser accepts.
     for (const command of typed('/').matches()) {
-      expect(command.description, command.name).toBeTruthy();
+      expect(command.descriptionKey, command.name).toBeTruthy();
     }
   });
 

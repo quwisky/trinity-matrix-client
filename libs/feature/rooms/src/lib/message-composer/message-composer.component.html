@@ -3,16 +3,16 @@
   class="sr-only"
   role="status"
   data-testid="composer-post-unavailable-status"
-  >{{ postUnavailableReason() ?? '' }}</span
+  >{{ copy().postUnavailable }}</span
 >
-@if (postUnavailableReason(); as reason) {
+@if (postUnavailableReason()) {
   <p
     #unavailableNotice
     class="composer__unavailable"
     tabindex="-1"
     data-testid="composer-post-unavailable"
   >
-    {{ reason }}
+    {{ copy().postUnavailable }}
   </p>
 } @else {
   <trn-composer-banner
@@ -33,7 +33,7 @@
 
   <!-- Persistent, like the notice region below, so the GIF wait is announced when it starts. -->
   <span class="sr-only" aria-live="polite" data-testid="composer-gif-status">{{
-    attachments.gifDownloading() ? 'Sending GIF…' : ''
+    attachments.gifDownloading() ? copy().sendingGif : ''
   }}</span>
   <!-- Persistent, so the notice is announced when it appears: `trn-banner` leaves announcing
      to its consumer, and a live region inserted with its text is not reliably read. -->
@@ -61,7 +61,7 @@
             data-testid="composer-capture-open-settings"
             (click)="attachments.openCaptureSettings()"
           >
-            Open settings
+            {{ copy().openSettings }}
           </button>
         }
         <button
@@ -72,7 +72,7 @@
           data-testid="composer-capture-notice-dismiss"
           (click)="attachments.dismissCaptureNotice()"
         >
-          Dismiss
+          {{ copy().dismiss }}
         </button>
       </span>
     </trn-banner>
@@ -216,7 +216,7 @@
           #previewPanel
           class="composer__preview"
           role="region"
-          aria-label="Message preview"
+          [attr.aria-label]="copy().preview"
           tabindex="-1"
           [class.msg__text--html]="preview().rich"
           data-testid="composer-preview"
@@ -232,10 +232,10 @@
         [value]="text()"
         [placeholder]="
           attachments.hasStaged()
-            ? 'Add a caption…'
+            ? copy().captionPlaceholder
             : editing()
-              ? 'Edit message…'
-              : placeholder() || 'Message #' + roomName()
+              ? copy().editPlaceholder
+              : placeholder() || copy().messagePlaceholder
         "
         aria-autocomplete="list"
         [attr.aria-controls]="activeListId()"
@@ -266,8 +266,8 @@
         type="button"
         trnIconButton
         class="composer__emoji"
-        trnTooltip="Emoji, GIFs and stickers"
-        aria-label="Emoji, GIFs and stickers"
+        [trnTooltip]="copy().expressions"
+        [attr.aria-label]="copy().expressions"
         data-testid="composer-expressions"
         [attr.aria-busy]="attachments.gifDownloading() ? true : null"
         [attr.aria-expanded]="pickerOpen()"
@@ -293,8 +293,8 @@
           trnIconButton
           class="composer__send"
           [class.composer__send--idle]="sendIdle()"
-          trnTooltip="Send"
-          aria-label="Send message"
+          [trnTooltip]="copy().send"
+          [attr.aria-label]="copy().sendMessage"
           data-testid="composer-send"
           [disabled]="!canSubmit()"
           (mousedown)="$event.preventDefault()"

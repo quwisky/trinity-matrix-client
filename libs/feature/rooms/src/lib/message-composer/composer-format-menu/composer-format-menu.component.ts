@@ -3,6 +3,7 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  computed,
   effect,
   inject,
   input,
@@ -11,6 +12,8 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { provideTranslocoScope } from '@jsverse/transloco';
+import { roomsTranslator } from '../../shared/rooms-translator';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TrnIconButton } from '@trinity/components/controls';
 import {
@@ -31,20 +34,32 @@ import type { FormatAction } from '@trinity/util/matrix';
 
 interface FormatEntry {
   readonly action: FormatAction;
-  readonly text: string;
+  readonly textKey: string;
   readonly icon: TrnIconName;
 }
 
 const FORMATS: readonly FormatEntry[] = [
-  { action: 'bold', text: 'Bold', icon: 'bold' },
-  { action: 'italic', text: 'Italic', icon: 'italic' },
-  { action: 'strike', text: 'Strikethrough', icon: 'strikethrough' },
-  { action: 'code', text: 'Inline code', icon: 'code' },
-  { action: 'codeblock', text: 'Code block', icon: 'square-code' },
-  { action: 'quote', text: 'Quote', icon: 'text-quote' },
-  { action: 'link', text: 'Link', icon: 'link' },
-  { action: 'list', text: 'Bulleted list', icon: 'list' },
-  { action: 'tasklist', text: 'Task list', icon: 'list-todo' },
+  { action: 'bold', textKey: 'composer.format.bold', icon: 'bold' },
+  { action: 'italic', textKey: 'composer.format.italic', icon: 'italic' },
+  {
+    action: 'strike',
+    textKey: 'composer.format.strike',
+    icon: 'strikethrough',
+  },
+  { action: 'code', textKey: 'composer.format.code', icon: 'code' },
+  {
+    action: 'codeblock',
+    textKey: 'composer.format.codeblock',
+    icon: 'square-code',
+  },
+  { action: 'quote', textKey: 'composer.format.quote', icon: 'text-quote' },
+  { action: 'link', textKey: 'composer.format.link', icon: 'link' },
+  { action: 'list', textKey: 'composer.format.list', icon: 'list' },
+  {
+    action: 'tasklist',
+    textKey: 'composer.format.tasklist',
+    icon: 'list-todo',
+  },
 ];
 
 interface FormatInvocation {
@@ -55,6 +70,7 @@ interface FormatInvocation {
 @Component({
   selector: 'trn-composer-format-menu',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('composer')],
   imports: [
     TrnIconButton,
     TrnIconComponent,
@@ -77,7 +93,22 @@ export class ComposerFormatMenuComponent {
 
   protected readonly mobileInteraction = isMobileOs();
   protected readonly mobileSheetOpen = signal(false);
-  protected readonly entries = FORMATS;
+  private readonly translate = roomsTranslator('composer');
+  /** Read here, not through `*transloco`, which would withhold the button from the field's grid. */
+  protected readonly copy = computed(() => {
+    const t = this.translate();
+    return {
+      label: t('composer.format.label'),
+      tooltip: t('composer.format.tooltip'),
+      editMessage: t('composer.format.editMessage'),
+      preview: t('composer.format.preview'),
+      cancel: t('composer.format.cancel'),
+    };
+  });
+  protected readonly entries = computed(() => {
+    const t = this.translate();
+    return FORMATS.map((entry) => ({ ...entry, text: t(entry.textKey) }));
+  });
 
   readonly disabled = input(false);
   readonly contextKey = input<object | null>(null);
@@ -120,7 +151,8 @@ export class ComposerFormatMenuComponent {
   openMobileSheet(): void {
     if (this.disabled() || this.mobileSheetOpen()) return;
     const invocation = this.begin();
-    const buttons: ActionSheetButton[] = FORMATS.map((entry) => ({
+    const copy = this.copy();
+    const buttons: ActionSheetButton[] = this.entries().map((entry) => ({
       text: entry.text,
       icon: entry.icon,
       testId: `format-${entry.action}`,
@@ -128,18 +160,18 @@ export class ComposerFormatMenuComponent {
     }));
     buttons.push(
       {
-        text: this.previewing() ? 'Edit message' : 'Preview',
+        text: this.previewing() ? copy.editMessage : copy.preview,
         icon: this.previewing() ? 'pencil' : 'eye',
         testId: 'format-preview',
         cardBefore: true,
         handler: () => this.choose('preview', invocation),
       },
-      { text: 'Cancel', role: 'cancel', testId: 'format-cancel' },
+      { text: copy.cancel, role: 'cancel', testId: 'format-cancel' },
     );
     const ref = this.actionSheet.openActions(
-      { header: 'Format message', buttons },
+      { header: copy.label, buttons },
       {
-        ariaLabel: 'Format message',
+        ariaLabel: copy.label,
         restoreFocus: false,
       },
     );

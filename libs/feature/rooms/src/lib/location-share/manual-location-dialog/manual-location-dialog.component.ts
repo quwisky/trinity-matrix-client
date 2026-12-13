@@ -6,6 +6,7 @@ import {
   inject,
   signal,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { parseLocationInput } from '@trinity/util/matrix';
 import { GeolocationService, type GeoPoint } from '@trinity/platform-native';
@@ -21,6 +22,7 @@ import {
   TrnToastService,
 } from '@trinity/components/overlay';
 import { TrnIconComponent } from '@trinity/components/foundations';
+import { injectRoomsTranslate } from '../../shared/rooms-translator';
 
 /**
  * Desktop location picker: paste a map link or type `lat, lng`. Closes with the
@@ -33,7 +35,9 @@ import { TrnIconComponent } from '@trinity/components/foundations';
 @Component({
   selector: 'trn-manual-location-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('composer')],
   imports: [
+    TranslocoDirective,
     TrnIconComponent,
     TrnButton,
     TrnInput,
@@ -50,6 +54,7 @@ export class ManualLocationDialogComponent {
     inject<TrnDialogRef<GeoPoint | null>>(TrnDialogRef);
   private readonly geo = inject(GeolocationService);
   private readonly toast = inject(TrnToastService);
+  private readonly translate = injectRoomsTranslate();
   private readonly destroyRef = inject(DestroyRef);
 
   readonly value = signal('');
@@ -76,14 +81,16 @@ export class ManualLocationDialogComponent {
         next: ({ lat, lng }) => {
           this.value.set(`${lat}, ${lng}`);
           this.locating.set(false);
-          this.status.set(`Approximate location set to ${lat}, ${lng}.`);
+          this.status.set(
+            this.translate('composer.location.approximateSet', { lat, lng }),
+          );
         },
         error: (err: unknown) => {
           this.locating.set(false);
           this.toast.show(
             err instanceof Error
               ? err.message
-              : 'Couldn’t estimate your location.',
+              : this.translate('composer.location.estimateFailed'),
             { duration: 4000, variant: 'danger' },
           );
         },

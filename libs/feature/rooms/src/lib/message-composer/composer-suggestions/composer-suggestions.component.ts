@@ -4,6 +4,7 @@ import {
   input,
   output,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import type { TrnEmojiSuggestion } from '@trinity/components/controls';
 import { AvatarComponent } from '@trinity/components/generic-content';
 import {
@@ -36,7 +37,9 @@ import { type SlashCommand } from '@trinity/util/matrix';
 @Component({
   selector: 'trn-composer-suggestions',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('composer')],
   imports: [
+    TranslocoDirective,
     AvatarComponent,
     TrnAnchoredOverlayDirective,
     TrnOverlaySurfaceDirective,
