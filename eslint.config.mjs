@@ -462,6 +462,9 @@ export default defineConfig([
       'libs/feature/rooms/src/lib/message-search/**/*.html',
       'libs/feature/rooms/src/lib/jump-to-date/**/*.html',
       'libs/feature/rooms/src/lib/sticker-image/**/*.html',
+      'libs/feature/settings/src/lib/security/**/*.html',
+      'libs/feature/settings/src/lib/devices/**/*.html',
+      'libs/feature/settings/src/lib/privacy/**/*.html',
     ],
     // A spec's inline host template is a fixture, not shipped copy.
     ignores: ['**/*.spec.ts/*.html'],

@@ -12,6 +12,7 @@ import {
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import {
   TrnButton,
   TrnSelectComponent,
@@ -35,18 +36,20 @@ import {
 import { Observable, catchError, defaultIfEmpty, of, take } from 'rxjs';
 import { AppLockFlows, STOPPED, type AppLockFlowEnd } from './app-lock-flows';
 import { AppLockNotificationTextComponent } from './app-lock-notification-text.component';
+import { settingsTranslator } from '../../shared/settings-translator';
 import {
-  PIN_CHANGED,
-  STORED_PIN_CLEARED,
   failureMessage,
-  keyringNote,
-  noPinNote,
-  methodShortName,
-  pinUnreadableNote,
-  screenPrivacyNote,
-  storedPinUnreadableNote,
+  methodBranch,
   type AppLockChange,
 } from './app-lock-group.copy';
+
+const LOCK_AFTER: readonly LockAfter[] = [
+  'immediately',
+  '1m',
+  '5m',
+  '15m',
+  '60m',
+];
 
 /** Which App lock group to show; `hidden` where the host has no App lock (the web). */
 type AppLockView = 'controls' | 'pin-unreadable' | 'keyring' | 'hidden';
@@ -60,8 +63,9 @@ type AppLockView = 'controls' | 'pin-unreadable' | 'keyring' | 'hidden';
   selector: 'trn-app-lock-group',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './app-lock-group.component.html',
-  providers: [AppLockFlows],
+  providers: [AppLockFlows, provideTranslocoScope('settings')],
   imports: [
+    TranslocoDirective,
     TrnFieldLockComponent,
     AppLockNotificationTextComponent,
     NgTemplateOutlet,
@@ -79,6 +83,7 @@ export class AppLockGroupComponent {
   private readonly injector = inject(Injector);
   private readonly document = inject(DOCUMENT);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly translate = settingsTranslator();
   /** The host's negotiated operations; none until it answers or if it can't. */
   private readonly manifest = toSignal(
     inject(HostCapabilitiesService)
@@ -99,33 +104,40 @@ export class AppLockGroupComponent {
   );
 
   protected readonly appName = this.appLock.appName;
-  protected readonly groupDescription = `Hide ${this.appName} behind a lock screen on this device. Sync and notifications keep working while it’s locked.`;
-  protected readonly keyringNote = keyringNote(this.appName);
   /** Clearing an unreadable PIN is allowed only over a readable "off". */
   protected readonly canClearPin = this.appLock.canClearUnreadablePin;
   protected readonly storedPinUnreadableNote = computed(() =>
-    storedPinUnreadableNote(this.appName, this.canClearPin()),
+    this.translate()(
+      this.canClearPin()
+        ? 'settings.security.appLock.storedPinUnreadableClear'
+        : 'settings.security.appLock.storedPinUnreadable',
+      { appName: this.appName },
+    ),
   );
-  protected readonly noPinNote = noPinNote(this.appName);
   /** What the app-switcher cover does, where the host has one. */
   protected readonly screenPrivacyNote = computed(() => {
     const cover = this.screenPrivacy();
     return this.manifest()?.operations['screen-privacy'].kind === 'supported' &&
       cover?.kind === 'supported'
-      ? screenPrivacyNote(this.appName, cover.blocksCapture)
+      ? this.translate()(
+          // A cover that also blocks capture says so: people would take it for a fault.
+          cover.blocksCapture
+            ? 'settings.security.appLock.screenPrivacyBlocksCapture'
+            : 'settings.security.appLock.screenPrivacyCover',
+          { appName: this.appName },
+        )
       : null;
   });
-  protected readonly lockAfterOptions: readonly TrnSelectOption<LockAfter>[] = [
-    {
-      value: 'immediately',
-      label: 'Immediately',
-      testId: 'app-lock-after-immediately',
-    },
-    { value: '1m', label: 'After 1 minute', testId: 'app-lock-after-1m' },
-    { value: '5m', label: 'After 5 minutes', testId: 'app-lock-after-5m' },
-    { value: '15m', label: 'After 15 minutes', testId: 'app-lock-after-15m' },
-    { value: '60m', label: 'After 1 hour', testId: 'app-lock-after-60m' },
-  ];
+  protected readonly lockAfterOptions = computed<
+    readonly TrnSelectOption<LockAfter>[]
+  >(() => {
+    const text = this.translate();
+    return LOCK_AFTER.map((value) => ({
+      value,
+      label: text(`settings.security.appLock.lockAfterOption.${value}`),
+      testId: `app-lock-after-${value}`,
+    }));
+  });
   protected readonly enabled = this.appLock.enabled;
   protected readonly pinState = this.appLock.pinState;
   protected readonly busy = signal(false);
@@ -151,31 +163,50 @@ export class AppLockGroupComponent {
       ? 'keyring'
       : 'hidden';
   });
-  /** The system prompt in a sentence ("Face ID"), or null where the PIN is the only way. */
+  /** The system prompt's `method` branch, or null where the PIN is the only way. */
   protected readonly method = computed(() => {
     const system = this.appLock.support().system;
-    return system.kind === 'available'
-      ? methodShortName(system.biometry)
-      : null;
+    return system.kind === 'available' ? methodBranch(system.biometry) : null;
   });
   protected readonly switchDescription = computed(() => {
+    const text = this.translate();
     const method = this.method();
-    const pin = this.enabled()
-      ? `your ${this.appName} PIN`
-      : `a ${this.appName} PIN you set now`;
-    return method
-      ? `Unlock with ${method}, or with ${pin}.`
-      : `Unlock with ${pin}.`;
+    const appName = this.appName;
+    if (method) {
+      return this.enabled()
+        ? text('settings.security.appLock.switchMethodOn', { method, appName })
+        : text('settings.security.appLock.switchMethodOff', {
+            method,
+            appName,
+          });
+    }
+    return this.enabled()
+      ? text('settings.security.appLock.switchPinOn', { appName })
+      : text('settings.security.appLock.switchPinOff', { appName });
   });
   protected readonly pinDescription = computed(() => {
     const method = this.method();
     return method
-      ? `Unlocks ${this.appName} when ${method} can’t.`
-      : `Unlocks ${this.appName} on this device.`;
+      ? this.translate()('settings.security.appLock.pinDescriptionMethod', {
+          method,
+          appName: this.appName,
+        })
+      : this.translate()('settings.security.appLock.pinDescription', {
+          appName: this.appName,
+        });
   });
-  protected readonly pinUnreadableNote = computed(() =>
-    pinUnreadableNote(this.appName, this.method()),
-  );
+  /** With the lock on: the system prompt still confirms changes, else the reset. */
+  protected readonly pinUnreadableNote = computed(() => {
+    const method = this.method();
+    return method
+      ? this.translate()('settings.security.appLock.pinUnreadableMethod', {
+          method,
+          appName: this.appName,
+        })
+      : this.translate()('settings.security.appLock.pinUnreadable', {
+          appName: this.appName,
+        });
+  });
   /**
    * Whether Change PIN can work: a PIN to check, or the system prompt, which can also replace
    * a PIN record the host can't read. Without either, the notes say what's left.
@@ -263,7 +294,11 @@ export class AppLockGroupComponent {
       .subscribe(() => {
         this.busy.set(false);
         if (this.pinState() === 'unreadable') {
-          this.status.set(`${this.appName} still can’t read the stored PIN.`);
+          this.status.set(
+            this.translate()('settings.security.appLock.stillUnreadable', {
+              appName: this.appName,
+            }),
+          );
         }
       });
   }
@@ -355,12 +390,20 @@ export class AppLockGroupComponent {
     );
     switch (end.kind) {
       case 'completed':
-        if (change === 'change-pin') this.status.set(PIN_CHANGED);
+        if (change === 'change-pin') {
+          this.status.set(
+            this.translate()('settings.security.appLock.pinChanged'),
+          );
+        }
         if (change === 'clear-pin') {
           // The switch's view replaces the note: say it once its live region is on screen.
-          afterNextRender(() => this.status.set(STORED_PIN_CLEARED), {
-            injector: this.injector,
-          });
+          afterNextRender(
+            () =>
+              this.status.set(
+                this.translate()('settings.security.appLock.storedPinCleared'),
+              ),
+            { injector: this.injector },
+          );
         }
         return;
       case 'stopped':
@@ -369,7 +412,9 @@ export class AppLockGroupComponent {
         this.error.set(end.message);
         return;
       case 'failed':
-        this.error.set(failureMessage(change, end.reason, this.appName));
+        this.error.set(
+          failureMessage(this.translate(), change, end.reason, this.appName),
+        );
         // What the host can do may have changed (a store that broke): show what's true now.
         this.refresh();
         return;
