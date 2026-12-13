@@ -179,6 +179,7 @@ export class EditHistoryComponent {
   remove(revisionId: string): void {
     this.alert
       .confirm$({
+        cancelText: this.translate('timeline.editHistory.cancel'),
         header: this.translate('timeline.editHistory.confirm.header'),
         message: this.translate('timeline.editHistory.confirm.message'),
         confirmText: this.translate('timeline.editHistory.confirm.confirm'),

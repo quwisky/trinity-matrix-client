@@ -94,6 +94,7 @@ export class ReportService {
       }
       return this.alert
         .prompt$({
+          cancelText: this.translate('composer.report.cancel'),
           header: this.translate('composer.report.message.header'),
           message: this.translate('composer.report.message.message'),
           ...this.reason(),
@@ -133,6 +134,7 @@ export class ReportService {
   ): Observable<RoomReportOutcome> {
     return this.alert
       .prompt$({
+        cancelText: this.translate('composer.report.cancel'),
         header: this.translate('composer.report.room.header'),
         message: this.translate('composer.report.room.message'),
         ...this.reason(),
@@ -193,6 +195,7 @@ export class ReportService {
   private reportUserFlow(target: ReportUserTarget): Observable<void> {
     return this.alert
       .prompt$({
+        cancelText: this.translate('composer.report.cancel'),
         header: this.translate('composer.report.user.header', {
           name: target.name,
         }),
@@ -227,6 +230,7 @@ export class ReportService {
       const settled = this.invites.inviteSettled(room.roomId, room.accountId);
       return this.alert
         .prompt$({
+          cancelText: this.translate('composer.report.cancel'),
           header: this.translate('composer.report.room.header'),
           message: this.translate('composer.report.invite.message'),
           ...this.reason(),

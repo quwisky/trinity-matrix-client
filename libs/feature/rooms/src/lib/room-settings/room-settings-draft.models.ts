@@ -23,48 +23,58 @@ export interface AccessBaseline {
   readonly allowedSpaceIds: readonly string[];
 }
 
-export const DENIED_ROOM_SETTINGS: RoomSettingsPermissions = {
-  name: { available: false, reason: 'Room settings are unavailable.' },
-  topic: { available: false, reason: 'Room settings are unavailable.' },
-  avatar: { available: false, reason: 'Room settings are unavailable.' },
-  joinRule: { available: false, reason: 'Room settings are unavailable.' },
-  history: { available: false, reason: 'Room settings are unavailable.' },
-  aliases: { available: false, reason: 'Room settings are unavailable.' },
-  upgrade: { available: false, reason: 'Room settings are unavailable.' },
-  encryption: { available: false, reason: 'Room settings are unavailable.' },
-  directory: { available: false, reason: 'Room settings are unavailable.' },
-  imagePack: { available: false, reason: 'Room settings are unavailable.' },
-  permissions: { available: false, reason: 'Room settings are unavailable.' },
-};
+export function deniedRoomSettings(reason: string): RoomSettingsPermissions {
+  const denied = { available: false, reason };
+  return {
+    name: denied,
+    topic: denied,
+    avatar: denied,
+    joinRule: denied,
+    history: denied,
+    aliases: denied,
+    upgrade: denied,
+    encryption: denied,
+    directory: denied,
+    imagePack: denied,
+    permissions: denied,
+  };
+}
+
+/** A select option whose label is a message key, translated where it renders. */
+export interface KeyedOption<T> {
+  readonly value: T;
+  readonly labelKey: string;
+  readonly labelParams?: Readonly<Record<string, unknown>>;
+}
 
 export const JOIN_RULE_OPTIONS = [
-  { value: JoinRule.Invite, label: 'Invite only' },
-  { value: JoinRule.Public, label: 'Anyone can join' },
+  { value: JoinRule.Invite, labelKey: 'roomSettings.access.inviteOnly' },
+  { value: JoinRule.Public, labelKey: 'roomSettings.access.anyoneCanJoin' },
 ] as const;
 
-export const ROOM_HISTORY_OPTIONS: readonly {
-  readonly value: HistoryVisibility;
-  readonly label: string;
+export type HistoryOption = KeyedOption<HistoryVisibility> & {
   readonly testId: string;
-}[] = [
+};
+
+export const ROOM_HISTORY_OPTIONS: readonly HistoryOption[] = [
   {
     value: HistoryVisibility.Shared,
-    label: 'Members — all history',
+    labelKey: 'roomSettings.access.historyShared',
     testId: 'history-shared',
   },
   {
     value: HistoryVisibility.Invited,
-    label: 'Members — since they were invited',
+    labelKey: 'roomSettings.access.historyInvited',
     testId: 'history-invited',
   },
   {
     value: HistoryVisibility.Joined,
-    label: 'Members — since they joined',
+    labelKey: 'roomSettings.access.historyJoined',
     testId: 'history-joined',
   },
   {
     value: HistoryVisibility.WorldReadable,
-    label: 'Anyone, even without joining',
+    labelKey: 'roomSettings.access.historyWorldReadable',
     testId: 'history-world_readable',
   },
 ];
@@ -77,46 +87,42 @@ export function sameMembers(
   return a.length === set.size && a.every((id) => set.has(id));
 }
 
-const OTHER_RULE_LABELS: Partial<Record<JoinRule, string>> = {
-  [JoinRule.Restricted]: 'Space members',
-  [JoinRule.Knock]: 'Anyone can ask to join',
-  [KNOCK_RESTRICTED]: 'Space members can join, others can ask',
+const OTHER_RULE_KEYS: Partial<Record<JoinRule, string>> = {
+  [JoinRule.Restricted]: 'roomSettings.access.spaceMembers',
+  [JoinRule.Knock]: 'roomSettings.access.anyoneCanAsk',
+  [KNOCK_RESTRICTED]: 'roomSettings.access.spaceMembersOrAsk',
 };
 
+/** The option for a value the lists above do not offer. */
+export function otherRuleOption(current: JoinRule): KeyedOption<JoinRule> {
+  return {
+    value: current,
+    labelKey: OTHER_RULE_KEYS[current] ?? 'roomSettings.access.serverValue',
+    labelParams: { value: current },
+  };
+}
+
 export function withCurrentRule(
-  options: { value: JoinRule; label: string }[],
+  options: readonly KeyedOption<JoinRule>[],
   current: JoinRule,
-): { value: JoinRule; label: string }[] {
+): readonly KeyedOption<JoinRule>[] {
   return options.some((option) => option.value === current)
     ? options
-    : [
-        ...options,
-        {
-          value: current,
-          label: OTHER_RULE_LABELS[current] ?? `Server value (${current})`,
-        },
-      ];
+    : [...options, otherRuleOption(current)];
 }
 
 export function withCurrentHistory(
-  options: readonly {
-    readonly value: HistoryVisibility;
-    readonly label: string;
-    readonly testId: string;
-  }[],
+  options: readonly HistoryOption[],
   current: HistoryVisibility,
-): readonly {
-  readonly value: HistoryVisibility;
-  readonly label: string;
-  readonly testId: string;
-}[] {
+): readonly HistoryOption[] {
   return options.some((option) => option.value === current)
     ? options
     : [
         ...options,
         {
           value: current,
-          label: `Server value (${current})`,
+          labelKey: 'roomSettings.access.serverValue',
+          labelParams: { value: current },
           testId: `history-${current}`,
         },
       ];

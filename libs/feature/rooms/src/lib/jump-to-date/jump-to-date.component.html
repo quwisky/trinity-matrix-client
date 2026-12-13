@@ -5,7 +5,13 @@
   [formRoot]="dateForm"
   (submit)="jump()"
 >
-  <trn-dialog-shell [title]="t('title')" size="sm" (closed)="cancel()">
+  <trn-dialog-shell
+    [title]="t('title')"
+    [closeLabel]="t('close')"
+    [cancelText]="t('cancel')"
+    size="sm"
+    (closed)="cancel()"
+  >
     <div class="jump">
       <label class="jump__label" for="jump-date">{{ t('date') }}</label>
       <input

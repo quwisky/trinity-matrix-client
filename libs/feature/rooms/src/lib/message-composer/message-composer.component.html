@@ -277,7 +277,7 @@
         <!-- A chosen GIF is fetched before its upload starts, and the panel closes once it
            arrives; the trigger shows the wait meanwhile. -->
         @if (attachments.gifDownloading()) {
-          <trn-spinner size="md" />
+          <trn-spinner [aria-label]="copy().spinnerLabel" size="md" />
         } @else {
           <trn-icon name="smile" motion="pop" />
         }

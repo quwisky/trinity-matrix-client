@@ -8,6 +8,7 @@ import {
   input,
   signal,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormField, form } from '@angular/forms/signals';
 import { TrnButton } from '@trinity/components/controls';
@@ -29,6 +30,8 @@ import {
   AvatarComponent,
   type AvatarShape,
 } from '@trinity/components/generic-content';
+import { DateTimeFormatService } from '@trinity/platform-native';
+import { injectRoomsTranslate } from '../shared/rooms-translator';
 import { saveFields, type FieldWrite } from '../shared/save-fields';
 
 /** A room or space offered for adding, flattened so one list can hold both. */
@@ -53,7 +56,9 @@ export interface AddCandidate {
 @Component({
   selector: 'trn-add-to-space',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('roomSettings')],
   imports: [
+    TranslocoDirective,
     EmptyStateComponent,
     FormField,
     TrnButton,
@@ -72,6 +77,8 @@ export class AddToSpaceComponent implements OnInit {
   private readonly contents = inject(SpaceContentsService);
   private readonly toast = inject(TrnToastService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly dateTime = inject(DateTimeFormatService);
+  private readonly translate = injectRoomsTranslate();
 
   /**
    * The search box. `form` uses the model signal as its source of truth, so `searchModel()`
@@ -86,7 +93,9 @@ export class AddToSpaceComponent implements OnInit {
   /** Account that owns the target Space and must perform every link write. */
   readonly accountId = input.required<string>();
   readonly spaceId = input.required<string>();
-  readonly spaceName = input('this space');
+  readonly spaceName = input(
+    this.translate('roomSettings.addToSpace.thisSpace'),
+  );
   readonly search = form(this.searchModel);
 
   readonly adding = signal(false);
@@ -176,8 +185,14 @@ export class AddToSpaceComponent implements OnInit {
         if (failed.length === 0) {
           this.toast.show(
             saved.length === 1
-              ? `Added ${saved[0]} to ${this.spaceName()}.`
-              : `Added ${saved.length} rooms to ${this.spaceName()}.`,
+              ? this.translate('roomSettings.addToSpace.added', {
+                  name: saved[0],
+                  space: this.spaceName(),
+                })
+              : this.translate('roomSettings.addToSpace.addedCount', {
+                  count: saved.length,
+                  space: this.spaceName(),
+                }),
             { duration: 3000, variant: 'success' },
           );
           this.dialogRef.close(true);
@@ -186,8 +201,13 @@ export class AddToSpaceComponent implements OnInit {
         this.adding.set(false);
         this.toast.show(
           saved.length
-            ? `Added ${saved.join(' and ')}, but couldn’t add ${failed.join(' and ')}.`
-            : `Could not add ${failed.join(' and ')}.`,
+            ? this.translate('roomSettings.addToSpace.addedSomeFailed', {
+                saved: this.list(saved),
+                failed: this.list(failed),
+              })
+            : this.translate('roomSettings.addToSpace.addFailed', {
+                failed: this.list(failed),
+              }),
           { duration: 4000, variant: 'danger' },
         );
       });
@@ -195,5 +215,11 @@ export class AddToSpaceComponent implements OnInit {
 
   close(): void {
     this.dialogRef.close(false);
+  }
+
+  private list(names: readonly string[]): string {
+    return new Intl.ListFormat(this.dateTime.prefs().locales as string[], {
+      type: 'conjunction',
+    }).format(names);
   }
 }

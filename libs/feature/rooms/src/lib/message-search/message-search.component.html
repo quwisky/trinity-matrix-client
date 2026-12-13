@@ -120,7 +120,7 @@
                 data-testid="search-server"
               >
                 @if (searching()) {
-                  <trn-spinner />
+                  <trn-spinner [aria-label]="t('spinnerLabel')" />
                 } @else {
                   <trn-icon name="server" />
                 }
@@ -237,7 +237,7 @@
           data-testid="load-more-server"
         >
           @if (searching()) {
-            <trn-spinner />
+            <trn-spinner [aria-label]="t('spinnerLabel')" />
           }
           {{ t('loadMore') }}
         </button>

@@ -1,128 +1,181 @@
-@if (showIdentityActions()) {
-  <section class="flex flex-col gap-2" [attr.aria-labelledby]="id + '-safety'">
-    <h3
-      class="m-0 text-xs font-medium tracking-wider text-muted-foreground uppercase"
-      [id]="id + '-safety'"
+<ng-container *transloco="let t; prefix: 'roomSettings.memberInfo'">
+  @if (showIdentityActions()) {
+    <section
+      class="flex flex-col gap-2"
+      [attr.aria-labelledby]="id + '-safety'"
     >
-      Safety
-    </h3>
-    <ng-template #blockNotices>
-      <!-- Always present, so screen readers hear a confirmation as it arrives. -->
-      <p
-        class="m-0 text-13 text-muted-foreground not-empty:mt-2"
-        role="status"
-        data-testid="member-info-block-notice"
+      <h3
+        class="m-0 text-xs font-medium tracking-wider text-muted-foreground uppercase"
+        [id]="id + '-safety'"
       >
-        @if (blockNotice(); as notice) {
-          @if (!notice.failed) {
-            {{ notice.text }}
-          }
-        }
-      </p>
-      @if (blockNotice()?.failed) {
+        {{ t('safety') }}
+      </h3>
+      <ng-template #blockNotices>
+        <!-- Always present, so screen readers hear a confirmation as it arrives. -->
         <p
-          class="m-0 mt-2 text-13 text-danger"
-          role="alert"
-          data-testid="member-info-block-failure"
+          class="m-0 text-13 text-muted-foreground not-empty:mt-2"
+          role="status"
+          data-testid="member-info-block-notice"
         >
-          {{ blockNotice()?.text }}
+          @if (blockNotice(); as notice) {
+            @if (!notice.failed) {
+              {{ notice.text }}
+            }
+          }
         </p>
-      }
-    </ng-template>
-    @if (sheet) {
-      <div trnInsetGroup>
-        <button
-          trnBtn
-          trnInsetRow
-          variant="secondary"
-          presentation="solid"
-          shape="row"
-          (click)="toggleIgnore()"
-          [trnActionAllowed]="blockUnavailableReason() === null"
-          [trnActionDisabledReason]="blockUnavailableReason()"
-          data-testid="member-info-ignore"
-        >
-          {{ ignored() ? 'Unblock' : 'Block' }}
-        </button>
-        @if (canReport()) {
-          <trn-inset-divider inset="edge" />
+        @if (blockNotice()?.failed) {
+          <p
+            class="m-0 mt-2 text-13 text-danger"
+            role="alert"
+            data-testid="member-info-block-failure"
+          >
+            {{ blockNotice()?.text }}
+          </p>
+        }
+      </ng-template>
+      @if (sheet) {
+        <div trnInsetGroup>
           <button
             trnBtn
             trnInsetRow
             variant="secondary"
             presentation="solid"
             shape="row"
-            [attr.aria-label]="'Report ' + member().roomDisplayName"
+            (click)="toggleIgnore()"
+            [trnActionAllowed]="blockUnavailableReason() === null"
+            [trnActionDisabledReason]="blockUnavailableReason()"
+            data-testid="member-info-ignore"
+          >
+            {{ ignored() ? t('unblock') : t('block') }}
+          </button>
+          @if (canReport()) {
+            <trn-inset-divider inset="edge" />
+            <button
+              trnBtn
+              trnInsetRow
+              variant="secondary"
+              presentation="solid"
+              shape="row"
+              [attr.aria-label]="
+                t('reportNamed', { name: member().roomDisplayName })
+              "
+              (click)="report()"
+              data-testid="member-info-report"
+            >
+              {{ t('report') }}
+            </button>
+          }
+        </div>
+        <div>
+          <ng-container *ngTemplateOutlet="blockNotices" />
+        </div>
+      } @else {
+        <div class="flex flex-col">
+          <button
+            trnBtn
+            variant="secondary"
+            shape="row"
+            (click)="toggleIgnore()"
+            [trnActionAllowed]="blockUnavailableReason() === null"
+            [trnActionDisabledReason]="blockUnavailableReason()"
+            data-testid="member-info-ignore"
+          >
+            {{ ignored() ? t('unblock') : t('block') }}
+          </button>
+          <ng-container *ngTemplateOutlet="blockNotices" />
+        </div>
+        @if (canReport()) {
+          <button
+            trnBtn
+            variant="secondary"
+            shape="row"
+            [attr.aria-label]="
+              t('reportNamed', { name: member().roomDisplayName })
+            "
             (click)="report()"
             data-testid="member-info-report"
           >
-            Report
+            {{ t('report') }}
           </button>
         }
-      </div>
-      <div>
-        <ng-container *ngTemplateOutlet="blockNotices" />
-      </div>
-    } @else {
-      <div class="flex flex-col">
-        <button
-          trnBtn
-          variant="secondary"
-          shape="row"
-          (click)="toggleIgnore()"
-          [trnActionAllowed]="blockUnavailableReason() === null"
-          [trnActionDisabledReason]="blockUnavailableReason()"
-          data-testid="member-info-ignore"
-        >
-          {{ ignored() ? 'Unblock' : 'Block' }}
-        </button>
-        <ng-container *ngTemplateOutlet="blockNotices" />
-      </div>
-      @if (canReport()) {
-        <button
-          trnBtn
-          variant="secondary"
-          shape="row"
-          [attr.aria-label]="'Report ' + member().roomDisplayName"
-          (click)="report()"
-          data-testid="member-info-report"
-        >
-          Report
-        </button>
       }
-    }
-  </section>
-}
-@if (showModeration()) {
-  <section
-    class="mt-3 flex w-full flex-col gap-2"
-    [attr.aria-labelledby]="id + '-moderation'"
-  >
-    <h3
-      class="m-0 text-xs font-medium tracking-wider [overflow-wrap:anywhere] text-muted-foreground uppercase"
-      [id]="id + '-moderation'"
+    </section>
+  }
+  @if (showModeration()) {
+    <section
+      class="mt-3 flex w-full flex-col gap-2"
+      [attr.aria-labelledby]="id + '-moderation'"
     >
-      Moderation · {{ targetName() }}
-    </h3>
-    @if (showRolePicker()) {
-      <trn-member-role-picker
-        [options]="roleChoices()"
-        [current]="permissions().targetPower"
-        [permissionFor]="rolePermissionFor"
-        [targetName]="targetName()"
-        (choose)="setRole($event)"
-      />
-    }
-    @if (
-      sheet &&
-      (showModerationAction(permissions().kick) ||
-        showModerationAction(permissions().ban))
-    ) {
-      <div trnInsetGroup>
+      <h3
+        class="m-0 text-xs font-medium tracking-wider [overflow-wrap:anywhere] text-muted-foreground uppercase"
+        [id]="id + '-moderation'"
+      >
+        {{ t('moderation', { target: targetName() }) }}
+      </h3>
+      @if (showRolePicker()) {
+        <trn-member-role-picker
+          [options]="roleChoices()"
+          [current]="permissions().targetPower"
+          [permissionFor]="rolePermissionFor"
+          [targetName]="targetName()"
+          (choose)="setRole($event)"
+        />
+      }
+      @if (
+        sheet &&
+        (showModerationAction(permissions().kick) ||
+          showModerationAction(permissions().ban))
+      ) {
+        <div trnInsetGroup>
+          @if (showModerationAction(permissions().kick)) {
+            <button
+              trnBtn
+              trnInsetRow
+              variant="danger"
+              presentation="ghost"
+              shape="row"
+              (click)="kick()"
+              [trnActionAllowed]="permissions().kick.available"
+              [trnActionDisabledReason]="permissions().kick.reason"
+              [trnTooltip]="
+                permissions().kick.reason ??
+                t('removeFrom', { kind: noun().toLowerCase() })
+              "
+              data-testid="member-info-kick"
+            >
+              {{ t('removeFrom', { kind: noun().toLowerCase() }) }}
+            </button>
+          }
+          @if (
+            showModerationAction(permissions().kick) &&
+            showModerationAction(permissions().ban)
+          ) {
+            <trn-inset-divider inset="edge" />
+          }
+          @if (showModerationAction(permissions().ban)) {
+            <button
+              trnBtn
+              trnInsetRow
+              variant="danger"
+              presentation="ghost"
+              shape="row"
+              (click)="ban()"
+              [trnActionAllowed]="permissions().ban.available"
+              [trnActionDisabledReason]="permissions().ban.reason"
+              [trnTooltip]="
+                permissions().ban.reason ??
+                t('banFrom', { kind: noun().toLowerCase() })
+              "
+              data-testid="member-info-ban"
+            >
+              {{ t('banFrom', { kind: noun().toLowerCase() }) }}
+            </button>
+          }
+        </div>
+      } @else if (!sheet) {
         @if (showModerationAction(permissions().kick)) {
           <button
             trnBtn
-            trnInsetRow
             variant="danger"
             presentation="ghost"
             shape="row"
@@ -130,72 +183,32 @@
             [trnActionAllowed]="permissions().kick.available"
             [trnActionDisabledReason]="permissions().kick.reason"
             [trnTooltip]="
-              permissions().kick.reason ?? 'Remove from ' + noun().toLowerCase()
+              permissions().kick.reason ??
+              t('removeFrom', { kind: noun().toLowerCase() })
             "
             data-testid="member-info-kick"
           >
-            Remove from {{ noun().toLowerCase() }}
+            {{ t('removeFrom', { kind: noun().toLowerCase() }) }}
           </button>
-        }
-        @if (
-          showModerationAction(permissions().kick) &&
-          showModerationAction(permissions().ban)
-        ) {
-          <trn-inset-divider inset="edge" />
         }
         @if (showModerationAction(permissions().ban)) {
           <button
             trnBtn
-            trnInsetRow
             variant="danger"
-            presentation="ghost"
             shape="row"
             (click)="ban()"
             [trnActionAllowed]="permissions().ban.available"
             [trnActionDisabledReason]="permissions().ban.reason"
             [trnTooltip]="
-              permissions().ban.reason ?? 'Ban from ' + noun().toLowerCase()
+              permissions().ban.reason ??
+              t('banFrom', { kind: noun().toLowerCase() })
             "
             data-testid="member-info-ban"
           >
-            Ban from {{ noun().toLowerCase() }}
+            {{ t('banFrom', { kind: noun().toLowerCase() }) }}
           </button>
         }
-      </div>
-    } @else if (!sheet) {
-      @if (showModerationAction(permissions().kick)) {
-        <button
-          trnBtn
-          variant="danger"
-          presentation="ghost"
-          shape="row"
-          (click)="kick()"
-          [trnActionAllowed]="permissions().kick.available"
-          [trnActionDisabledReason]="permissions().kick.reason"
-          [trnTooltip]="
-            permissions().kick.reason ?? 'Remove from ' + noun().toLowerCase()
-          "
-          data-testid="member-info-kick"
-        >
-          Remove from {{ noun().toLowerCase() }}
-        </button>
       }
-      @if (showModerationAction(permissions().ban)) {
-        <button
-          trnBtn
-          variant="danger"
-          shape="row"
-          (click)="ban()"
-          [trnActionAllowed]="permissions().ban.available"
-          [trnActionDisabledReason]="permissions().ban.reason"
-          [trnTooltip]="
-            permissions().ban.reason ?? 'Ban from ' + noun().toLowerCase()
-          "
-          data-testid="member-info-ban"
-        >
-          Ban from {{ noun().toLowerCase() }}
-        </button>
-      }
-    }
-  </section>
-}
+    </section>
+  }
+</ng-container>

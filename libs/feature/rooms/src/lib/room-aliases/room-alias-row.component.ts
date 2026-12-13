@@ -5,6 +5,7 @@ import {
   input,
   output,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnButton } from '@trinity/components/controls';
 
 /** The `matrix.to` permalink for an address. */
@@ -22,7 +23,8 @@ export function matrixToUrl(alias: string): string {
   templateUrl: './room-alias-row.component.html',
   // The host's `<li>` owns the box and the list semantics; its children lay out in that flex column.
   host: { class: 'contents' },
-  imports: [TrnButton],
+  providers: [provideTranslocoScope('roomSettings')],
+  imports: [TranslocoDirective, TrnButton],
 })
 export class RoomAliasRowComponent {
   readonly alias = input.required<string>();

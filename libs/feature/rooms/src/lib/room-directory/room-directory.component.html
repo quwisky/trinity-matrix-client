@@ -1,6 +1,7 @@
 <trn-dialog-shell
   *transloco="let t; prefix: 'rooms.directory'"
   [title]="mode() === 'spaces' ? t('titleSpaces') : t('titleRooms')"
+  [closeLabel]="t('close')"
   size="lg"
   [cancelText]="t('close')"
   (closed)="close()"
