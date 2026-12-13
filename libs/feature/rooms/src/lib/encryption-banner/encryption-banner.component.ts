@@ -5,6 +5,7 @@ import {
   computed,
   inject,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   WORKSPACE_SYSTEM_STATUS,
@@ -20,6 +21,7 @@ import {
 import { TrnIconComponent } from '@trinity/components/foundations';
 import { TrustService } from '@trinity/data-access/trust';
 import { BELOW_MD_QUERY, mediaQuerySignal } from '@trinity/util/ui';
+import { roomsTranslator } from '../shared/rooms-translator';
 
 /** Which surface a banner action opens: an encryption flow, or Security settings. */
 type BannerActionKind = 'setup' | 'unlock' | 'verify' | 'security';
@@ -53,8 +55,9 @@ interface BannerAction {
 @Component({
   selector: 'trn-encryption-banner',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('rooms')],
   styleUrls: ['encryption-banner.component.scss'],
-  imports: [TrnIconComponent, TrnButton, BannerComponent],
+  imports: [TranslocoDirective, TrnIconComponent, TrnButton, BannerComponent],
   templateUrl: './encryption-banner.component.html',
 })
 export class EncryptionBannerComponent {
@@ -64,6 +67,7 @@ export class EncryptionBannerComponent {
   private readonly systemStatus = inject(WORKSPACE_SYSTEM_STATUS);
   private readonly trust = inject(TrustService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly translate = roomsTranslator();
   /** The prompt the slot holds; null when the slot holds no encryption prompt. */
   private readonly slotPrompt = this.systemStatus.bannerPrompt;
   private readonly kind = computed(() => this.slotPrompt()?.kind ?? null);
@@ -85,7 +89,9 @@ export class EncryptionBannerComponent {
     this.systemStatus.bannerSlotReserved() ? 'global' : 'inline',
   );
 
-  readonly message = computed(() => fullMessage(this.kind()));
+  readonly message = computed(() =>
+    this.translate()(fullMessageKey(this.kind())),
+  );
 
   /**
    * What a screen reader hears: the confirmed prompt, even while the slot holds it back,
@@ -93,19 +99,20 @@ export class EncryptionBannerComponent {
    */
   readonly announcement = computed(() => {
     const kind = this.systemStatus.announcedPrompt();
-    return kind ? fullMessage(kind) : '';
+    return kind ? this.translate()(fullMessageKey(kind)) : '';
   });
 
   /** The same prompt in one short line; the live region still reads {@link message}. */
   readonly shortMessage = computed(() => {
+    const text = this.translate();
     switch (this.kind()) {
       case 'setup-elsewhere':
-        return 'Set up recovery on your first device.';
+        return text('rooms.encryption.short.setupElsewhere');
       case 'needs-recovery':
       case 'needs-verification':
-        return 'This device isn’t verified.';
+        return text('rooms.encryption.short.unverified');
       default:
-        return 'Encryption isn’t set up.';
+        return text('rooms.encryption.short.needsSetup');
     }
   });
 
@@ -115,20 +122,39 @@ export class EncryptionBannerComponent {
   );
 
   readonly actions = computed<BannerAction[]>(() => {
+    const text = this.translate();
     switch (this.kind()) {
       case 'setup-elsewhere':
         // No "Set up": it would replace the identity the other device holds. Security
         // settings explains the way out, including the confirmed reset.
-        return [{ label: 'Security settings', kind: 'security' }];
+        return [
+          {
+            label: text('rooms.encryption.action.security'),
+            kind: 'security',
+          },
+        ];
       case 'needs-setup':
-        return [{ label: 'Set up', kind: 'setup' }];
+        return [
+          { label: text('rooms.encryption.action.setup'), kind: 'setup' },
+        ];
       case 'needs-recovery':
         return [
-          { label: 'Use recovery key', kind: 'unlock' },
-          { label: 'Verify with another device', kind: 'verify' },
+          {
+            label: text('rooms.encryption.action.unlock'),
+            kind: 'unlock',
+          },
+          {
+            label: text('rooms.encryption.action.verify'),
+            kind: 'verify',
+          },
         ];
       case 'needs-verification':
-        return [{ label: 'Verify with another device', kind: 'verify' }];
+        return [
+          {
+            label: text('rooms.encryption.action.verify'),
+            kind: 'verify',
+          },
+        ];
       default:
         return [];
     }
@@ -159,15 +185,15 @@ export class EncryptionBannerComponent {
   }
 }
 
-function fullMessage(kind: SlotForecast | null): string {
+function fullMessageKey(kind: SlotForecast | null): string {
   switch (kind) {
     case 'setup-elsewhere':
-      return 'Set up recovery on the device where you first set up encryption.';
+      return 'rooms.encryption.full.setupElsewhere';
     case 'needs-recovery':
-      return 'This device isn’t verified yet — unlock your encrypted messages.';
+      return 'rooms.encryption.full.needsRecovery';
     case 'needs-verification':
-      return 'This device isn’t verified yet — verify it with one of your other devices.';
+      return 'rooms.encryption.full.needsVerification';
     default:
-      return 'Set up encryption to secure your messages.';
+      return 'rooms.encryption.full.needsSetup';
   }
 }

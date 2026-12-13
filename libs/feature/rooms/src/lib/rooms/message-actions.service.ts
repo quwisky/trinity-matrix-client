@@ -16,6 +16,7 @@ import {
   type MonoTypeOperatorFunction,
   type Subscription,
 } from 'rxjs';
+import { injectRoomsTranslate } from '../shared/rooms-translator';
 import { JumpToDateService } from '../jump-to-date/jump-to-date.service';
 import { type MatrixLinkClick } from '../matrix-link/matrix-link.directive';
 import {
@@ -38,6 +39,7 @@ import { MessageSendActions } from './message-send-actions';
 export class MessageActionsService {
   private panelJump?: Subscription;
   private readonly store = inject(RoomShellStore);
+  private readonly translate = injectRoomsTranslate();
   private readonly roomSurfaces = inject(RoomSurfaceLifecycle);
   private readonly routing = inject(AccountRoutingService);
   private readonly memberActions = inject(MemberActionsService);
@@ -64,9 +66,7 @@ export class MessageActionsService {
     origin: WorkspaceRoomNavigationOrigin = 'room-action',
   ): void {
     if (target.kind === 'invalid') {
-      void this.status.showError(
-        'That Matrix link is malformed or unsupported.',
-      );
+      void this.status.showError(this.translate('rooms.shell.linkMalformed'));
       return;
     }
     if (target.kind === 'user') {
@@ -85,7 +85,10 @@ export class MessageActionsService {
       .subscribe({
         next: (roomId) =>
           this.routing.openLinkedRoom(roomId, target.eventId, origin),
-        error: () => void this.status.showError('Could not open that room.'),
+        error: () =>
+          void this.status.showError(
+            this.translate('rooms.shell.openRoomFailed'),
+          ),
       });
   }
 
@@ -196,7 +199,9 @@ export class MessageActionsService {
           this.roomSurfaces.transition({ kind: 'show-far-message', eventId })
             .kind !== 'applied'
         ) {
-          void this.status.showError('Could not load that message.');
+          void this.status.showError(
+            this.translate('rooms.shell.messageLoadFailed'),
+          );
         }
       });
   }
@@ -230,7 +235,9 @@ export class MessageActionsService {
       next: (outcome) => {
         if (outcome.kind === 'applied') {
           this.status.showSuccess(
-            pinning ? 'Message pinned.' : 'Message unpinned.',
+            pinning
+              ? this.translate('rooms.shell.pinned')
+              : this.translate('rooms.shell.unpinned'),
           );
         } else {
           void this.showPinFailure(pinning);
@@ -242,7 +249,9 @@ export class MessageActionsService {
 
   private showPinFailure(pinning: boolean): void {
     void this.status.showError(
-      pinning ? 'Could not pin the message.' : 'Could not unpin the message.',
+      pinning
+        ? this.translate('rooms.shell.pinFailed')
+        : this.translate('rooms.shell.unpinFailed'),
     );
   }
 
@@ -355,9 +364,12 @@ export class MessageActionsService {
             });
             return;
           }
-          void this.status.showError(JUMP_FAILURE_MESSAGE[result.kind]);
+          void this.status.showError(
+            this.translate(JUMP_FAILURE_KEY[result.kind]),
+          );
         },
-        error: () => void this.status.showError('Could not jump to that date.'),
+        error: () =>
+          void this.status.showError(this.translate('rooms.shell.jumpFailed')),
       });
   }
 
@@ -384,10 +396,9 @@ export class MessageActionsService {
 }
 
 /** What to say for each outcome that is not a successful jump. */
-const JUMP_FAILURE_MESSAGE = {
-  'too-far':
-    'That date is further back than Trinity can load here. Scroll up to load more history first.',
-  'no-event': 'No messages on or after that date.',
-  unsupported: 'This homeserver cannot jump to a date.',
-  failed: 'Could not reach your homeserver. Try that date again.',
+const JUMP_FAILURE_KEY = {
+  'too-far': 'rooms.shell.jump.tooFar',
+  'no-event': 'rooms.shell.jump.noEvent',
+  unsupported: 'rooms.shell.jump.unsupported',
+  failed: 'rooms.shell.jump.failed',
 } as const;

@@ -1,5 +1,6 @@
 <trn-dialog-shell
-  title="Jump to a room"
+  *transloco="let t; prefix: 'rooms.switcher'"
+  [title]="t('title')"
   [titleHidden]="true"
   [closable]="false"
   size="lg"
@@ -9,7 +10,7 @@
       trnInput
       data-autofocus
       data-testid="switcher-input"
-      placeholder="Search rooms, spaces, people"
+      [placeholder]="t('placeholder')"
       autocapitalize="off"
       autocorrect="off"
       inputmode="text"
@@ -33,7 +34,7 @@
     <div
       id="qs-results"
       role="listbox"
-      aria-label="Search results"
+      [attr.aria-label]="t('results')"
       class="min-h-0 flex-1 overflow-y-auto"
     >
       @for (
@@ -71,11 +72,11 @@
             }
           </span>
           @if (result.encrypted) {
-            <trn-icon class="qs-lock" name="lock" label="Encrypted" />
+            <trn-icon class="qs-lock" name="lock" [label]="t('encrypted')" />
           }
           <trn-icon class="qs-kind" [name]="kindIcon(result.kind)" />
           <span class="text-xs text-muted-foreground">{{
-            kindLabel(result.kind)
+            t('kind.' + result.kind)
           }}</span>
         </button>
       } @empty {
@@ -93,7 +94,9 @@
           @if (searching()) {
             <trn-empty-state><trn-spinner /></trn-empty-state>
           } @else {
-            <trn-empty-state [body]="emptyHint()" />
+            <trn-empty-state
+              [body]="query().trim() ? t('noMatches') : t('hint')"
+            />
           }
         </div>
       }

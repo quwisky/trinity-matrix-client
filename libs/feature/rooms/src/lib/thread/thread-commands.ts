@@ -9,6 +9,7 @@ import {
   type ConversationThreadOutcome,
 } from '@trinity/data-access/timeline';
 import { latestGuard } from '@trinity/util/ui';
+import { injectRoomsTranslate } from '../shared/rooms-translator';
 import type { MessageListCommands } from '../message-list/message-list-commands';
 import type { ComposerSubmit } from '../message-composer/message-composer.component';
 import {
@@ -30,6 +31,7 @@ import {
 export class ThreadCommands implements MessageListCommands {
   private readonly timelineActions = inject(TimelineActionsService);
   private readonly toast = inject(TrnToastService);
+  private readonly translate = injectRoomsTranslate();
   private readonly destroyRef = inject(DestroyRef);
   /** Identity allocator and current owner for the progress signal shared by threads. */
   private readonly uploads = latestGuard();
@@ -195,7 +197,9 @@ export class ThreadCommands implements MessageListCommands {
         if (!failed) {
           return;
         }
-        this.showError(batchFailureToast(failed, abandoned, 'thread'));
+        this.showError(
+          batchFailureToast(failed, abandoned, 'thread', this.translate),
+        );
       });
   }
 

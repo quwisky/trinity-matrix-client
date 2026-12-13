@@ -1,10 +1,10 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  computed,
   input,
   output,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import {
   TrnActionAvailability,
   TrnButton,
@@ -61,9 +61,11 @@ export type SidebarSpaceAction =
 @Component({
   selector: 'trn-sidebar-space-header',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('rooms')],
   templateUrl: './sidebar-space-header.component.html',
   styleUrl: './sidebar-space-header.component.scss',
   imports: [
+    TranslocoDirective,
     TrnButton,
     TrnIconButton,
     TrnActionAvailability,
@@ -87,21 +89,8 @@ export class SidebarSpaceHeaderComponent {
   /** The orderings offered in the "Order rooms" submenu. */
   protected readonly sortModes = TRINITY_ROOM_SORTS;
 
-  /** The row that drops the space's override: "Use my default (…)", or another account's. */
-  protected readonly defaultSortLabel = computed(() => {
-    const owner = this.defaultSortOwner();
-    const mode = this.labelFor(this.defaultSortMode());
-    return owner
-      ? `Use ${owner}’s default (${mode})`
-      : `Use my default (${mode})`;
-  });
-
-  /** What the "Order rooms" row announces — the effective order, override or not. */
-  protected readonly sortModeLabel = computed(() =>
-    this.labelFor(this.sortMode()),
-  );
-
-  readonly spaceName = input('Direct messages');
+  /** Empty reads "Direct messages". */
+  readonly spaceName = input('');
   /** Whether a space (not Home) is selected — gates the space actions. */
   readonly spaceActive = input(false);
   /** Desktop's title row owns the quick switcher; the button then steps aside. */
@@ -129,8 +118,4 @@ export class SidebarSpaceHeaderComponent {
   readonly defaultSortOwner = input<string | null>(null);
 
   readonly spaceAction = output<SidebarSpaceAction>();
-
-  protected labelFor(mode: RoomSortMode): string {
-    return TRINITY_ROOM_SORTS.find((option) => option.id === mode)?.label ?? '';
-  }
 }

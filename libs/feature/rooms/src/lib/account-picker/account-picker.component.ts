@@ -6,6 +6,7 @@ import {
   inject,
   input,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   TrnInsetDividerComponent,
@@ -27,10 +28,12 @@ import { type AccountSummary } from '../channel-sidebar/sidebar-user-panel/sideb
 @Component({
   selector: 'trn-account-picker',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('rooms')],
   templateUrl: './account-picker.component.html',
   styleUrl: './account-picker.component.scss',
   host: { 'data-testid': 'account-picker' },
   imports: [
+    TranslocoDirective,
     AccountPickLabelComponent,
     TrnActionAvailability,
     TrnButton,

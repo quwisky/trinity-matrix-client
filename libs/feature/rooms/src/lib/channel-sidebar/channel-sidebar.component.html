@@ -1,4 +1,4 @@
-<div class="sidebar">
+<div *transloco="let t; prefix: 'rooms.sidebar'" class="sidebar">
   <trn-sidebar-space-header
     [spaceName]="spaceName()"
     [spaceActive]="spaceActive()"
@@ -29,8 +29,8 @@
       [value]="filterQuery()"
       (input)="filterQuery.set($any($event.target).value)"
       (keydown.escape)="onFilterEscape($event)"
-      placeholder="Filter rooms"
-      aria-label="Filter rooms"
+      [placeholder]="t('filterRooms')"
+      [attr.aria-label]="t('filterRooms')"
       autocomplete="off"
       spellcheck="false"
       data-testid="sidebar-filter"
@@ -42,8 +42,8 @@
         trnIconButton
         class="sidebar__filter-clear"
         (click)="clearFilter(); filterBox.focus()"
-        aria-label="Clear filter"
-        trnTooltip="Clear filter"
+        [attr.aria-label]="t('clearFilter')"
+        [trnTooltip]="t('clearFilter')"
         data-testid="sidebar-filter-clear"
       >
         <trn-icon name="x" motion="rotate" />
@@ -58,7 +58,7 @@
     aria-live="polite"
     data-testid="sidebar-filter-status"
   >
-    {{ filterActive() ? filterStatus() : '' }}
+    {{ filterActive() ? t('filterResults', { count: filterCount() }) : '' }}
   </p>
   <!-- Says once that a selected space's rooms are loading: the region stays and its text changes only
        when loading starts or ends, so re-rendering the list repeats nothing. -->
@@ -68,7 +68,7 @@
     aria-live="polite"
     data-testid="sidebar-loading-status"
   >
-    {{ spaceLoading() ? 'Loading rooms…' : '' }}
+    {{ spaceLoading() ? t('loadingRooms') : '' }}
   </p>
 
   <div class="sidebar__scroll" #roomScroller>
