@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 import { HostSystemUiService } from '@trinity/runtime/host';
 import { render } from '@trinity/testing';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { MockComponent, MockProvider } from 'ng-mocks';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -30,6 +31,7 @@ describe('ProfileSettingsComponent', () => {
     const result = await render(ProfileSettingsComponent, {
       imports: [MockComponent(AvatarComponent)],
       providers: [
+        provideI18nTesting(['common', 'settings']),
         // Icons are registered once at the app root now (provideTrnIcons in main.ts),
         // not by each component, so a spec that asserts a real <svg> has to mirror that
         // root registration the way the running app provides it.

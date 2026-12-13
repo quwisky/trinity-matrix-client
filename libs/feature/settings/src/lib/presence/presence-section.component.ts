@@ -7,6 +7,7 @@ import {
   linkedSignal,
   signal,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnButton } from '@trinity/components/controls';
 import { TrnInput } from '@trinity/components/controls';
 import {
@@ -14,12 +15,13 @@ import {
   type TrnRadioOption,
 } from '@trinity/components/controls';
 import { IdentityPresenceService } from '@trinity/data-access/identity';
-import { presenceLabel, type PresenceState } from '@trinity/util/matrix';
+import type { PresenceState } from '@trinity/util/matrix';
 import { runWithBusy } from '@trinity/util/ui';
 import {
   TrnSettingsGroupComponent,
   TrnSettingsRowComponent,
 } from '@trinity/components/overlay';
+import { settingsTranslator } from '../shared/settings-translator';
 
 /** The presence states a user can set for themselves (Matrix has no "invisible"). */
 const PRESENCE_OPTIONS: readonly PresenceState[] = [
@@ -40,7 +42,9 @@ const MAX_STATUS_LENGTH = 60;
   selector: 'trn-presence-section',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './presence-section.component.html',
+  providers: [provideTranslocoScope('settings')],
   imports: [
+    TranslocoDirective,
     TrnSettingsRowComponent,
     TrnSettingsGroupComponent,
     TrnButton,
@@ -51,14 +55,19 @@ const MAX_STATUS_LENGTH = 60;
 export class PresenceSectionComponent {
   private readonly presence = inject(IdentityPresenceService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly translate = settingsTranslator();
 
   /** The same states, in the shape the radio group takes. */
-  readonly presenceOptions: readonly TrnRadioOption<PresenceState>[] =
-    PRESENCE_OPTIONS.map((state) => ({
-      value: state,
-      label: presenceLabel(state),
-      testId: `presence-${state}`,
-    }));
+  readonly presenceOptions = computed<readonly TrnRadioOption<PresenceState>[]>(
+    () => {
+      const translate = this.translate();
+      return PRESENCE_OPTIONS.map((state) => ({
+        value: state,
+        label: translate(`settings.presence.state.${state}`),
+        testId: `presence-${state}`,
+      }));
+    },
+  );
   readonly maxLength = MAX_STATUS_LENGTH;
 
   /**

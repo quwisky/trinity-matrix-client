@@ -14,6 +14,7 @@ import {
   type AccountDeletionPlan,
 } from '@trinity/platform-native';
 import { fireEvent, render, screen } from '@trinity/testing';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { DeleteAccountDialogComponent } from './delete-account-dialog.component';
 import { DeleteAccountGroupComponent } from './delete-account-group.component';
 
@@ -35,6 +36,7 @@ async function setup(
   const rendered = await render(DeleteAccountGroupComponent, {
     inputs: { accountId: ALICE },
     providers: [
+      provideI18nTesting(['common', 'settings']),
       { provide: ACCOUNT_DELETION_LAUNCHER, useValue: launcher },
       { provide: ACCOUNT_LIFECYCLE_PORT, useValue: { hasMentionHistory } },
       MockProvider(TrnSurfaceService, { open: vi.fn() }),
