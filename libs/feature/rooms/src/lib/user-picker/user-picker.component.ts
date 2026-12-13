@@ -6,6 +6,7 @@ import {
   input,
   signal,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import {
   catchError,
@@ -60,7 +61,9 @@ export interface UserPickerNote {
 @Component({
   selector: 'trn-user-picker',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('composer')],
   imports: [
+    TranslocoDirective,
     EmptyStateComponent,
     AvatarComponent,
     TrnSpinnerComponent,
@@ -79,11 +82,11 @@ export class UserPickerComponent {
   private readonly directory = inject(UserDirectoryDiscoveryService);
 
   /** Dialog heading (e.g. "Start a direct message"). */
-  readonly title = input('Find people');
+  readonly title = input<string>();
   /** Confirm-button label for the typed-MXID path (e.g. "Invite"). */
-  readonly confirmLabel = input('Select');
+  readonly confirmLabel = input<string>();
   /** Search placeholder. */
-  readonly placeholder = input('@user:server or a name');
+  readonly placeholder = input<string>();
   /** A line under the search field, such as what an invitee will be able to read. */
   readonly note = input<UserPickerNote | null>(null);
 
@@ -93,18 +96,16 @@ export class UserPickerComponent {
   /** Whether the typed term is a complete MXID, so Confirm can act on it as-is. */
   readonly canConfirm = computed(() => isValidUserId(this.term()));
 
-  /** Contextual empty-state copy: idle, too-short, or genuinely no matches. */
+  /** Key of the contextual empty-state copy: idle, too-short, or genuinely no matches. */
   readonly emptyHint = computed(() => {
     const term = this.term().trim();
     if (!term) {
-      return 'Search by name, or type a full Matrix ID like @alice:example.org.';
+      return 'hintIdle';
     }
     if (term.length < MIN_SEARCH_LENGTH) {
-      return 'Keep typing to search the directory.';
+      return 'hintShort';
     }
-    return this.canConfirm()
-      ? 'No directory matches — Confirm to use this Matrix ID.'
-      : 'No matches. Type a full Matrix ID like @alice:example.org.';
+    return this.canConfirm() ? 'hintConfirm' : 'hintNone';
   });
 
   /** Live directory results for the current term (empty while too short). */

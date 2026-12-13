@@ -4,6 +4,7 @@ import {
   inject,
   input,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnIconComponent } from '@trinity/components/foundations';
 import { TrackFileChooserDirective } from '@trinity/platform-native';
 import { AddToMyEmojiService } from '../add-to-my-emoji.service';
@@ -12,7 +13,8 @@ import { AddToMyEmojiService } from '../add-to-my-emoji.service';
 @Component({
   selector: 'trn-add-images-tile',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TrackFileChooserDirective, TrnIconComponent],
+  providers: [provideTranslocoScope('composer')],
+  imports: [TranslocoDirective, TrackFileChooserDirective, TrnIconComponent],
   templateUrl: './add-images-tile.component.html',
   host: { class: 'contents' },
 })

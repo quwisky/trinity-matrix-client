@@ -247,7 +247,7 @@
             [canPin]="pinned.canMutate()"
             [canRedactOthers]="timeline.canRedactOthers()"
             [postUnavailableReason]="
-              timeline.canSendMessages() ? null : postUnavailableCopy
+              timeline.canSendMessages() ? null : postUnavailableKey
             "
             [pinnedIds]="pinned.eventIds()"
             [loadingOlder]="timeline.loadingOlder()"

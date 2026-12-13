@@ -12,6 +12,8 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { provideTranslocoScope } from '@jsverse/transloco';
+import { roomsTranslator } from '../../shared/rooms-translator';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TrnIconButton } from '@trinity/components/controls';
 import {
@@ -60,6 +62,7 @@ interface OwnedSheet {
 @Component({
   selector: 'trn-composer-insert-menu',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('composer')],
   imports: [
     TrnIconButton,
     TrnIconComponent,
@@ -126,12 +129,25 @@ export class ComposerInsertMenuComponent {
   readonly recordVideo = output<void>();
   readonly format = output<void>();
 
+  private readonly translate = roomsTranslator('composer');
+  /** Read here, not through `*transloco`, which would withhold the `+` from the field's grid. */
+  protected readonly copy = computed(() => {
+    const t = this.translate();
+    return {
+      label: t('composer.insert.label'),
+      attach: t('composer.insert.attach'),
+      attachFile: t('composer.insert.attachFile'),
+      cancel: t('composer.insert.cancel'),
+    };
+  });
+
   /** One action model feeds both the anchored desktop menu and mobile action sheet. */
   protected readonly insertActions = computed<readonly ComposerInsertAction[]>(
     () => {
+      const t = this.translate();
       const actions: ComposerInsertAction[] = [
         {
-          text: 'Attach a file',
+          text: t('composer.insert.attachFile'),
           icon: 'paperclip',
           testId: 'insert-attach',
           disabled: false,
@@ -141,7 +157,7 @@ export class ComposerInsertMenuComponent {
       ];
       if (this.photoLibrary()) {
         actions.push({
-          text: 'Photos',
+          text: t('composer.insert.photos'),
           icon: 'image',
           testId: 'insert-photos',
           disabled: false,
@@ -154,7 +170,7 @@ export class ComposerInsertMenuComponent {
       if (this.captureMode() !== 'none') {
         actions.push(
           {
-            text: 'Take photo',
+            text: t('composer.insert.takePhoto'),
             icon: 'camera',
             testId: 'insert-take-photo',
             disabled: false,
@@ -162,7 +178,7 @@ export class ComposerInsertMenuComponent {
             run: () => this.takePhoto.emit(),
           },
           {
-            text: 'Record video',
+            text: t('composer.insert.recordVideo'),
             icon: 'video',
             testId: 'insert-record-video',
             disabled: false,
@@ -174,7 +190,7 @@ export class ComposerInsertMenuComponent {
       if (this.richActions()) {
         actions.push(
           {
-            text: 'Poll',
+            text: t('composer.insert.poll'),
             icon: 'vote',
             testId: 'insert-poll',
             cardBefore: true,
@@ -183,7 +199,7 @@ export class ComposerInsertMenuComponent {
             run: () => this.createPoll.emit(),
           },
           {
-            text: 'Location',
+            text: t('composer.insert.location'),
             icon: 'map-pin',
             testId: 'insert-location',
             disabled: this.sendBlocked() || this.locationSharing(),
@@ -193,7 +209,7 @@ export class ComposerInsertMenuComponent {
         );
         if (this.voiceSupported() && !this.recording()) {
           actions.push({
-            text: 'Voice message',
+            text: t('composer.insert.voice'),
             icon: 'mic',
             testId: 'insert-voice',
             disabled: this.sendBlocked() || this.uploading(),
@@ -204,7 +220,7 @@ export class ComposerInsertMenuComponent {
       }
       if (this.formatInSheet()) {
         actions.push({
-          text: 'Format message',
+          text: t('composer.insert.format'),
           icon: 'case-sensitive',
           testId: 'insert-format',
           cardBefore: true,
@@ -263,11 +279,11 @@ export class ComposerInsertMenuComponent {
         action.run();
       },
     }));
-    buttons.push({ text: 'Cancel', role: 'cancel' });
+    buttons.push({ text: this.copy().cancel, role: 'cancel' });
     const ref = this.actionSheet.openActions(
-      { header: 'Add to message', buttons },
+      { header: this.copy().label, buttons },
       {
-        ariaLabel: 'Add to message',
+        ariaLabel: this.copy().label,
         // Selection can open the poll dialog. CDK restoring the `+`
         // afterward would steal focus from it, so this invocation owns restoration and
         // applies it only to dismissals and actions that do not launch a focus owner.

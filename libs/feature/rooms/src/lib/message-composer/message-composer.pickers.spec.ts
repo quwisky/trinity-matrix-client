@@ -321,10 +321,8 @@ describe('MessageComposerComponent — the emoji picker, GIFs, the insert tray a
     const { container } = await renderComposer();
     const trigger = container.querySelector<HTMLElement>('.composer__emoji');
 
+    // The tooltip is bound to the same text, and a bound input leaves no attribute to read.
     expect(trigger?.getAttribute('aria-label')).toBe(
-      'Emoji, GIFs and stickers',
-    );
-    expect(trigger?.getAttribute('trnTooltip')).toBe(
       'Emoji, GIFs and stickers',
     );
   });
