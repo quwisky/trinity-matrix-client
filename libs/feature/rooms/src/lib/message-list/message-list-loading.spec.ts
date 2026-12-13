@@ -243,12 +243,15 @@ describe('message list — conversation load state', () => {
 
   it('passes the post-unavailable reason through to the composer', async () => {
     const { fixture, container } = await create(loading());
-    fixture.componentRef.setInput('postUnavailableReason', 'No posting.');
+    fixture.componentRef.setInput(
+      'postUnavailableReason',
+      'composer.editor.postUnavailable',
+    );
     TestBed.tick();
     expect(
       container.querySelector('[data-testid="composer-post-unavailable"]')
         ?.textContent,
-    ).toContain('No posting.');
+    ).toContain("You don't have permission to send messages in this room.");
   });
 
   it('blocks sending only while the room is missing or sync has stopped', async () => {

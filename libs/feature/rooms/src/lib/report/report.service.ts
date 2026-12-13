@@ -16,6 +16,10 @@ import {
   RoomLibraryService,
 } from '@trinity/data-access/room-library';
 import {
+  injectRoomsTranslate,
+  type RoomsTranslate,
+} from '../shared/rooms-translator';
+import {
   EMPTY,
   catchError,
   defer,
@@ -49,20 +53,12 @@ export type InviteAnswer = 'declined' | 'kept';
 /** What happened after a room report was sent. */
 export type RoomReportOutcome = 'reported' | 'left';
 
-const REASON = {
-  inputLabel: 'Reason (optional)',
-  placeholder: 'Reason (optional)',
-  maxLength: 1000,
-} as const;
-/** Shown once a block lands, from a report or from the member card. */
-export const BLOCKED_TOAST = "Blocked — you won't see their messages.";
-/** Shown when a block or unblock write fails. */
-export const BLOCK_FAILED_TOAST = 'Could not update the block.';
-/** Shown once an unblock lands. */
-export const UNBLOCKED_TOAST = 'Unblocked.';
-
-const NEXT_STEPS =
-  "Your server's admins decide what happens next. They may not reply.";
+/** Key of the toast shown once a block lands, from a report or from the member card. */
+export const BLOCKED_TOAST = 'composer.report.blocked';
+/** Key of the toast shown when a block or unblock write fails. */
+export const BLOCK_FAILED_TOAST = 'composer.report.blockFailed';
+/** Key of the toast shown once an unblock lands. */
+export const UNBLOCKED_TOAST = 'composer.report.unblocked';
 
 /**
  * Reports to the reporter's own server admins: a message, a room or a user. Each flow prompts
@@ -79,6 +75,12 @@ export class ReportService {
   private readonly identity = inject(IdentityService);
   private readonly alert = inject(TrnAlertService);
   private readonly toast = inject(TrnToastService);
+  private readonly translate = injectRoomsTranslate();
+
+  private reason() {
+    const label = this.translate('composer.report.reason');
+    return { inputLabel: label, placeholder: label, maxLength: 1000 };
+  }
 
   /** Prompt for a reason and report `eventId` to the server admins. */
   report$(
@@ -92,10 +94,10 @@ export class ReportService {
       }
       return this.alert
         .prompt$({
-          header: 'Report message',
-          message: "Report this message to your server's admins?",
-          ...REASON,
-          confirmText: 'Report',
+          header: this.translate('composer.report.message.header'),
+          message: this.translate('composer.report.message.message'),
+          ...this.reason(),
+          confirmText: this.translate('composer.report.confirm'),
           variant: 'danger',
         })
         .pipe(
@@ -105,13 +107,13 @@ export class ReportService {
               : this.moderation.reportMessage(target, eventId, reason),
           ),
           tap(() =>
-            this.toast.show("Reported to your server's admins.", {
+            this.toast.show(this.translate('composer.report.message.sent'), {
               duration: 3000,
             }),
           ),
           map(() => undefined),
           catchError(() => {
-            this.toast.show('Could not report the message.', {
+            this.toast.show(this.translate('composer.report.message.failed'), {
               duration: 4000,
               variant: 'danger',
             });
@@ -129,14 +131,12 @@ export class ReportService {
     target: RoomActionPermissionsKey,
     options: { readonly accountLabel?: string } = {},
   ): Observable<RoomReportOutcome> {
-    const as = options.accountLabel ? ` as ${options.accountLabel}` : '';
     return this.alert
       .prompt$({
-        header: 'Report room',
-        message:
-          "Your server's admins will see this report and your reason. The room's members won't be told.",
-        ...REASON,
-        confirmText: 'Report',
+        header: this.translate('composer.report.room.header'),
+        message: this.translate('composer.report.room.message'),
+        ...this.reason(),
+        confirmText: this.translate('composer.report.confirm'),
         variant: 'danger',
       })
       .pipe(
@@ -147,10 +147,16 @@ export class ReportService {
                 catchError((error: unknown) => this.failed(error, 'room')),
                 switchMap(() =>
                   this.alert.confirm$({
-                    header: 'Report sent',
-                    message: `${NEXT_STEPS}\n\nIf you leave${as}, you'll need a new invite or a public join to come back.`,
-                    confirmText: 'Leave room',
-                    cancelText: 'Done',
+                    header: this.translate('composer.report.sentHeader'),
+                    message: options.accountLabel
+                      ? this.translate('composer.report.room.leaveAs', {
+                          account: options.accountLabel,
+                        })
+                      : this.translate('composer.report.room.leave'),
+                    confirmText: this.translate(
+                      'composer.report.room.leaveConfirm',
+                    ),
+                    cancelText: this.translate('composer.report.done'),
                     variant: 'danger',
                   }),
                 ),
@@ -159,10 +165,10 @@ export class ReportService {
                     ? this.rooms.leave(target.roomId, target.accountId).pipe(
                         map((): RoomReportOutcome => 'left'),
                         catchError(() => {
-                          this.toast.show('Could not leave the room.', {
-                            duration: 4000,
-                            variant: 'danger',
-                          });
+                          this.toast.show(
+                            this.translate('composer.report.room.leaveFailed'),
+                            { duration: 4000, variant: 'danger' },
+                          );
                           return of<RoomReportOutcome>('reported');
                         }),
                       )
@@ -187,11 +193,12 @@ export class ReportService {
   private reportUserFlow(target: ReportUserTarget): Observable<void> {
     return this.alert
       .prompt$({
-        header: `Report ${target.name}`,
-        message:
-          "Your server's admins will see this report and your reason. They won't be told.",
-        ...REASON,
-        confirmText: 'Report',
+        header: this.translate('composer.report.user.header', {
+          name: target.name,
+        }),
+        message: this.translate('composer.report.user.message'),
+        ...this.reason(),
+        confirmText: this.translate('composer.report.confirm'),
         variant: 'danger',
       })
       .pipe(
@@ -220,11 +227,10 @@ export class ReportService {
       const settled = this.invites.inviteSettled(room.roomId, room.accountId);
       return this.alert
         .prompt$({
-          header: 'Report room',
-          message:
-            "Your server's admins will see this report and your reason. The room's members won't be told. The invite is declined.",
-          ...REASON,
-          confirmText: 'Decline and report',
+          header: this.translate('composer.report.room.header'),
+          message: this.translate('composer.report.invite.message'),
+          ...this.reason(),
+          confirmText: this.translate('composer.report.invite.confirm'),
           variant: 'danger',
           closeWhen: settled,
         })
@@ -237,10 +243,25 @@ export class ReportService {
                   catchError((error: unknown) =>
                     this.alert
                       .confirm$({
-                        header: 'Report not sent',
-                        message: `${reportFailureMessage(error, 'room')}\n\nDecline the invite anyway?`,
-                        confirmText: 'Decline',
-                        cancelText: 'Keep invite',
+                        header: this.translate(
+                          'composer.report.invite.notSentHeader',
+                        ),
+                        message: this.translate(
+                          'composer.report.invite.declineAnyway',
+                          {
+                            reason: reportFailureMessage(
+                              error,
+                              'room',
+                              this.translate,
+                            ),
+                          },
+                        ),
+                        confirmText: this.translate(
+                          'composer.report.invite.decline',
+                        ),
+                        cancelText: this.translate(
+                          'composer.report.invite.keep',
+                        ),
                         variant: 'danger',
                         closeWhen: settled,
                       })
@@ -263,13 +284,14 @@ export class ReportService {
     invite: DeclineAndReportTarget,
     reported: boolean,
   ): Observable<InviteAnswer> {
-    const sent = reported ? 'Report sent. ' : '';
     return this.invites.declineIfInvited(invite.roomId, invite.accountId).pipe(
       catchError(() => {
         this.toast.show(
-          reported
-            ? 'Report sent, but the invite could not be declined. Use Decline to try again.'
-            : 'Could not decline the invitation. Try again.',
+          this.translate(
+            reported
+              ? 'composer.report.invite.sentNotDeclined'
+              : 'composer.report.invite.declineFailed',
+          ),
           { duration: 5000, variant: 'danger' },
         );
         return of('failed' as const);
@@ -278,7 +300,11 @@ export class ReportService {
         if (result === 'failed') return of('kept');
         if (result === 'joined') {
           this.toast.show(
-            `${sent}You joined this room on another device, so the invite wasn't declined.`,
+            this.translate(
+              reported
+                ? 'composer.report.invite.sentJoined'
+                : 'composer.report.invite.joined',
+            ),
             { duration: 5000 },
           );
           return of('kept');
@@ -290,7 +316,7 @@ export class ReportService {
                 userId: invite.inviterId,
                 name: invite.inviterName,
               },
-              `${NEXT_STEPS} The invite was declined.`,
+              true,
             ).pipe(map((): InviteAnswer => 'declined'))
           : of('declined');
       }),
@@ -300,31 +326,46 @@ export class ReportService {
   /** Blocking runs as the active account, so it is offered only when that is the reporter. */
   private offerBlock(
     target: ReportUserTarget,
-    after = NEXT_STEPS,
+    declined = false,
   ): Observable<void> {
     if (
       !target.userId ||
       target.accountId !== this.identity.activeUserId() ||
       this.ignoredUsers.isIgnored(target.userId)
     ) {
-      this.toast.show(`Report sent. ${after}`, { duration: 4000 });
+      this.toast.show(
+        this.translate(
+          declined ? 'composer.report.sentDeclined' : 'composer.report.sent',
+        ),
+        { duration: 4000 },
+      );
       return of(undefined);
     }
     return this.alert
       .confirm$({
-        header: 'Report sent',
-        message: after,
-        confirmText: `Block ${target.name}`,
-        cancelText: 'Done',
+        header: this.translate('composer.report.sentHeader'),
+        message: this.translate(
+          declined
+            ? 'composer.report.nextStepsDeclined'
+            : 'composer.report.nextSteps',
+        ),
+        confirmText: this.translate('composer.report.block', {
+          name: target.name,
+        }),
+        cancelText: this.translate('composer.report.done'),
         variant: 'danger',
       })
       .pipe(
         switchMap((block) =>
           block
             ? this.ignoredUsers.ignore(target.userId).pipe(
-                tap(() => this.toast.show(BLOCKED_TOAST, { duration: 2500 })),
+                tap(() =>
+                  this.toast.show(this.translate(BLOCKED_TOAST), {
+                    duration: 2500,
+                  }),
+                ),
                 catchError(() => {
-                  this.toast.show(BLOCK_FAILED_TOAST, {
+                  this.toast.show(this.translate(BLOCK_FAILED_TOAST), {
                     duration: 4000,
                     variant: 'danger',
                   });
@@ -337,7 +378,7 @@ export class ReportService {
   }
 
   private failed(error: unknown, kind: ReportKind): Observable<never> {
-    this.toast.show(reportFailureMessage(error, kind), {
+    this.toast.show(reportFailureMessage(error, kind, this.translate), {
       duration: 5000,
       variant: 'danger',
     });
@@ -345,24 +386,37 @@ export class ReportService {
   }
 }
 
-function reportFailureMessage(error: unknown, kind: ReportKind): string {
+function reportFailureMessage(
+  error: unknown,
+  kind: ReportKind,
+  translate: RoomsTranslate,
+): string {
   const failure =
     error instanceof ContentReportError ? error.failure : undefined;
   switch (failure?.kind) {
     case 'rate-limited': {
       if (failure.retryAfterMs === null) {
-        return 'Too many reports right now. Try again shortly.';
+        return translate('composer.report.failure.rateLimited');
       }
-      const seconds = Math.max(1, Math.ceil(failure.retryAfterMs / 1000));
-      return `Too many reports right now. Try again in ${seconds} ${seconds === 1 ? 'second' : 'seconds'}.`;
+      return translate('composer.report.failure.rateLimitedFor', {
+        seconds: Math.max(1, Math.ceil(failure.retryAfterMs / 1000)),
+      });
     }
     case 'not-found':
-      return `Your server doesn't know this ${kind}, so it can't take the report.`;
+      return translate(
+        kind === 'room'
+          ? 'composer.report.failure.notFoundRoom'
+          : 'composer.report.failure.notFoundUser',
+      );
     case 'unsupported':
-      return `Your server doesn't accept ${kind} reports.`;
+      return translate(
+        kind === 'room'
+          ? 'composer.report.failure.unsupportedRoom'
+          : 'composer.report.failure.unsupportedUser',
+      );
     case 'reason-too-long':
-      return 'That reason is too long. Shorten it and try again.';
+      return translate('composer.report.failure.reasonTooLong');
     default:
-      return "Couldn't send the report. Try again.";
+      return translate('composer.report.failure.failed');
   }
 }

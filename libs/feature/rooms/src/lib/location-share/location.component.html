@@ -1,4 +1,5 @@
 <a
+  *transloco="let t; prefix: 'composer.location'"
   class="location"
   [href]="mapUrl()"
   target="_blank"
@@ -11,6 +12,6 @@
   <span class="location__body">
     <span class="location__label">{{ location().label }}</span>
     <span class="location__coords">{{ coords() }}</span>
-    <span class="location__open">Open in maps</span>
+    <span class="location__open">{{ t('open') }}</span>
   </span>
 </a>

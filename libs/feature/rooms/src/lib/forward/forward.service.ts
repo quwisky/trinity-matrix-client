@@ -11,6 +11,7 @@ import {
   type Observable,
 } from 'rxjs';
 import { QuickSwitcherService } from '../quick-switcher/quick-switcher.service';
+import { injectRoomsTranslate } from '../shared/rooms-translator';
 
 /**
  * Forwards a message to another conversation: reuses the quick switcher as a room picker,
@@ -27,6 +28,7 @@ export class ForwardService {
   private readonly switcher = inject(QuickSwitcherService);
   private readonly timelineActions = inject(TimelineActionsService);
   private readonly toast = inject(TrnToastService);
+  private readonly translate = injectRoomsTranslate();
 
   forward$(sourceRoomId: string, eventId: string): Observable<void> {
     return this.switcher.pick$({ activeAccountOnly: true }).pipe(
@@ -39,14 +41,14 @@ export class ForwardService {
         ),
       ),
       tap(() =>
-        this.toast.show('Message forwarded.', {
+        this.toast.show(this.translate('composer.forward.done'), {
           duration: 3000,
           variant: 'success',
         }),
       ),
       map(() => undefined),
       catchError(() => {
-        this.toast.show('Could not forward the message.', {
+        this.toast.show(this.translate('composer.forward.failed'), {
           duration: 4000,
           variant: 'danger',
         });

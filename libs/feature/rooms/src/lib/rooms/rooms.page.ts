@@ -1,4 +1,4 @@
-import { POST_UNAVAILABLE_COPY } from '../message-composer/post-unavailable-copy';
+import { POST_UNAVAILABLE_KEY } from '../message-composer/post-unavailable-copy';
 import { ContentReportingService } from '@trinity/data-access/room-administration';
 import { IdentityPresenceService } from '@trinity/data-access/identity';
 import { AppLockService } from '@trinity/data-access/app-lock';
@@ -170,7 +170,7 @@ const PANEL_DRAWER_PX = 360;
   },
 })
 export class RoomsPage {
-  protected readonly postUnavailableCopy = POST_UNAVAILABLE_COPY;
+  protected readonly postUnavailableKey = POST_UNAVAILABLE_KEY;
   /**
    * The viewport predicate the shell branches on, live for the page's lifetime.
    *

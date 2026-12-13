@@ -1,1 +1,236 @@
-{}
+{
+  "editor": {
+    "sendingGif": "Sending GIF…",
+    "openSettings": "Open settings",
+    "dismiss": "Dismiss",
+    "preview": "Message preview",
+    "captionPlaceholder": "Add a caption…",
+    "editPlaceholder": "Edit message…",
+    "messagePlaceholder": "Message #{room}",
+    "expressions": "Emoji, GIFs and stickers",
+    "send": "Send",
+    "sendMessage": "Send message",
+    "postUnavailable": "You don't have permission to send messages in this room."
+  },
+  "banner": {
+    "editing": "Editing message — Esc to cancel",
+    "cancelEdit": "Cancel edit",
+    "replyingTo": "Replying to",
+    "cancelReply": "Cancel reply"
+  },
+  "strip": {
+    "uploading": "{subject, select, namedCount {Uploading {name} ({index} of {total})} named {Uploading {name}} count {Uploading {index} of {total}} other {Uploading attachment}}",
+    "uploadingLabel": "{subject, select, namedCount {Uploading {name} ({index} of {total})…} named {Uploading {name}…} count {Uploading {index} of {total}…} other {Uploading attachment…}}",
+    "uploadingPercent": "{subject, select, namedCount {Uploading {name} ({index} of {total})… {percent}%} named {Uploading {name}… {percent}%} count {Uploading {index} of {total}… {percent}%} other {Uploading attachment… {percent}%}}",
+    "notSent": "Not sent",
+    "retry": "Retry {name}",
+    "remove": "Remove {name}"
+  },
+  "format": {
+    "label": "Format message",
+    "tooltip": "Format",
+    "bold": "Bold",
+    "italic": "Italic",
+    "strike": "Strikethrough",
+    "code": "Inline code",
+    "codeblock": "Code block",
+    "quote": "Quote",
+    "link": "Link",
+    "list": "Bulleted list",
+    "tasklist": "Task list",
+    "editMessage": "Edit message",
+    "preview": "Preview",
+    "cancel": "Cancel"
+  },
+  "insert": {
+    "label": "Add to message",
+    "attach": "Attach",
+    "attachFile": "Attach a file",
+    "photos": "Photos",
+    "takePhoto": "Take photo",
+    "recordVideo": "Record video",
+    "poll": "Poll",
+    "location": "Location",
+    "voice": "Voice message",
+    "format": "Format message",
+    "cancel": "Cancel"
+  },
+  "suggestions": {
+    "emoji": "Emoji suggestions",
+    "members": "Member suggestions",
+    "commands": "Commands"
+  },
+  "slash": {
+    "me": "Send as an action, in the third person",
+    "append": "Append {art}",
+    "plain": "Send without formatting, markdown and all",
+    "spoiler": "Hide the message until it is clicked"
+  },
+  "voiceBar": {
+    "started": "Voice recording started",
+    "cancel": "Cancel voice recording",
+    "recording": "Recording {time}",
+    "send": "Send voice message"
+  },
+  "recording": {
+    "busy": "A voice recording is already in progress.",
+    "micFailed": "Could not access the microphone.",
+    "finishFailed": "Could not finish that voice recording.",
+    "sendFailed": "Could not send that voice message."
+  },
+  "attachments": {
+    "gifFailed": "Could not load that GIF.",
+    "empty": "Empty attachments cannot be sent.",
+    "galleryFailed": "Could not open the gallery.",
+    "noCamera": "This device has no camera.",
+    "photoFailed": "Could not take a photo. Try again.",
+    "videoFailed": "Could not record a video. Try again.",
+    "cameraDenied": "Trinity can't use the camera. Allow camera access in your device settings.",
+    "photosDenied": "Trinity can't save to your photo library. Allow photo access in your device settings, or turn off saving under Privacy."
+  },
+  "tooLarge": {
+    "photoHomeserver": "{count, plural, one {That photo is too large to send. Your homeserver accepts files up to {size}.} other {# photos are too large to send. Your homeserver accepts files up to {size}.}}",
+    "videoHomeserver": "{count, plural, one {That video is too large to send. Your homeserver accepts files up to {size}.} other {# videos are too large to send. Your homeserver accepts files up to {size}.}}",
+    "fileHomeserver": "{count, plural, one {That file is too large to send. Your homeserver accepts files up to {size}.} other {# files are too large to send. Your homeserver accepts files up to {size}.}}",
+    "photoDevice": "{count, plural, one {That photo is too large to send. Trinity can send files up to {size} on this device.} other {# photos are too large to send. Trinity can send files up to {size} on this device.}}",
+    "videoDevice": "{count, plural, one {That video is too large to send. Trinity can send files up to {size} on this device.} other {# videos are too large to send. Trinity can send files up to {size} on this device.}}",
+    "fileDevice": "{count, plural, one {That file is too large to send. Trinity can send files up to {size} on this device.} other {# files are too large to send. Trinity can send files up to {size} on this device.}}"
+  },
+  "expression": {
+    "title": "Emoji, GIFs and stickers",
+    "tabs": "Picker type",
+    "gif": "GIFs",
+    "sticker": "Stickers",
+    "emoji": "Emoji",
+    "yourEmoji": "Your emoji",
+    "close": "Close"
+  },
+  "gif": {
+    "search": "Search GIFs",
+    "loading": "Loading…",
+    "failed": "Couldn't load GIFs.",
+    "retry": "Try again",
+    "empty": "No GIFs found.",
+    "unnamed": "GIF"
+  },
+  "sticker": {
+    "title": "Stickers",
+    "manage": "Manage",
+    "search": "Search stickers",
+    "searchPlaceholder": "Search stickers…",
+    "yours": "Your stickers",
+    "allRooms": "All rooms",
+    "thisRoom": "This room",
+    "empty": "No stickers found."
+  },
+  "addImages": {
+    "label": "Add images",
+    "add": "Add"
+  },
+  "reaction": {
+    "title": "Pick a reaction"
+  },
+  "voiceMessage": {
+    "loading": "Loading voice message",
+    "pause": "Pause voice message",
+    "play": "Play voice message",
+    "failed": "Couldn’t load this voice message. Try again."
+  },
+  "location": {
+    "open": "Open in maps",
+    "title": "Share location",
+    "hint": "Paste an OpenStreetMap or Google Maps link, or type coordinates as lat, lng.",
+    "label": "Location",
+    "placeholder": "48.8584, 2.2945 or a map link",
+    "approximate": "Use my approximate location",
+    "approximateNote": "Estimates your city from your IP address via a third-party service (ipapi.co).",
+    "approximateSet": "Approximate location set to {lat}, {lng}.",
+    "estimateFailed": "Couldn’t estimate your location.",
+    "cancel": "Cancel",
+    "share": "Share",
+    "timedOut": "Location request timed out. Try again.",
+    "leftRoom": "Location not shared: you left the room it was for.",
+    "failed": "Could not share your location."
+  },
+  "userPicker": {
+    "title": "Find people",
+    "confirm": "Select",
+    "placeholder": "@user:server or a name",
+    "cancel": "Cancel",
+    "hintIdle": "Search by name, or type a full Matrix ID like @alice:example.org.",
+    "hintShort": "Keep typing to search the directory.",
+    "hintConfirm": "No directory matches — Confirm to use this Matrix ID.",
+    "hintNone": "No matches. Type a full Matrix ID like @alice:example.org."
+  },
+  "inlineImage": {
+    "addToEmoji": "Add to my emoji",
+    "cancel": "Cancel",
+    "openFailed": "Couldn’t open this image. Try again.",
+    "emojiAlt": "custom emoji",
+    "imageAlt": "Image"
+  },
+  "forward": {
+    "done": "Message forwarded.",
+    "failed": "Could not forward the message."
+  },
+  "share": {
+    "chooseRoom": "Choose a room or a chat to share into.",
+    "unreadable": "{count, plural, one {One shared file could not be read.} other {# shared files could not be read.}}",
+    "openFailed": "Could not open that conversation.",
+    "readFailed": "Could not read what was shared."
+  },
+  "report": {
+    "reason": "Reason (optional)",
+    "confirm": "Report",
+    "done": "Done",
+    "sentHeader": "Report sent",
+    "nextSteps": "Your server's admins decide what happens next. They may not reply.",
+    "nextStepsDeclined": "Your server's admins decide what happens next. They may not reply. The invite was declined.",
+    "sent": "Report sent. Your server's admins decide what happens next. They may not reply.",
+    "sentDeclined": "Report sent. Your server's admins decide what happens next. They may not reply. The invite was declined.",
+    "block": "Block {name}",
+    "blocked": "Blocked — you won't see their messages.",
+    "blockFailed": "Could not update the block.",
+    "unblocked": "Unblocked.",
+    "message": {
+      "header": "Report message",
+      "message": "Report this message to your server's admins?",
+      "sent": "Reported to your server's admins.",
+      "failed": "Could not report the message."
+    },
+    "room": {
+      "header": "Report room",
+      "message": "Your server's admins will see this report and your reason. The room's members won't be told.",
+      "leave": "Your server's admins decide what happens next. They may not reply.\n\nIf you leave, you'll need a new invite or a public join to come back.",
+      "leaveAs": "Your server's admins decide what happens next. They may not reply.\n\nIf you leave as {account}, you'll need a new invite or a public join to come back.",
+      "leaveConfirm": "Leave room",
+      "leaveFailed": "Could not leave the room."
+    },
+    "user": {
+      "header": "Report {name}",
+      "message": "Your server's admins will see this report and your reason. They won't be told."
+    },
+    "invite": {
+      "message": "Your server's admins will see this report and your reason. The room's members won't be told. The invite is declined.",
+      "confirm": "Decline and report",
+      "notSentHeader": "Report not sent",
+      "declineAnyway": "{reason}\n\nDecline the invite anyway?",
+      "decline": "Decline",
+      "keep": "Keep invite",
+      "sentNotDeclined": "Report sent, but the invite could not be declined. Use Decline to try again.",
+      "declineFailed": "Could not decline the invitation. Try again.",
+      "joined": "You joined this room on another device, so the invite wasn't declined.",
+      "sentJoined": "Report sent. You joined this room on another device, so the invite wasn't declined."
+    },
+    "failure": {
+      "rateLimited": "Too many reports right now. Try again shortly.",
+      "rateLimitedFor": "{seconds, plural, one {Too many reports right now. Try again in # second.} other {Too many reports right now. Try again in # seconds.}}",
+      "notFoundRoom": "Your server doesn't know this room, so it can't take the report.",
+      "notFoundUser": "Your server doesn't know this user, so it can't take the report.",
+      "unsupportedRoom": "Your server doesn't accept room reports.",
+      "unsupportedUser": "Your server doesn't accept user reports.",
+      "reasonTooLong": "That reason is too long. Shorten it and try again.",
+      "failed": "Couldn't send the report. Try again."
+    }
+  }
+}

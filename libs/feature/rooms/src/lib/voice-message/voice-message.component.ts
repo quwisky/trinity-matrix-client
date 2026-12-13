@@ -11,6 +11,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnIconButton } from '@trinity/components/controls';
 import { Subscription, finalize } from 'rxjs';
 import {
@@ -44,7 +45,8 @@ const BAR_GAP_PX = 2;
 @Component({
   selector: 'trn-voice-message',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TrnIconButton, TrnIconComponent],
+  providers: [provideTranslocoScope('composer')],
+  imports: [TranslocoDirective, TrnIconButton, TrnIconComponent],
   templateUrl: './voice-message.component.html',
   styleUrl: './voice-message.component.scss',
 })

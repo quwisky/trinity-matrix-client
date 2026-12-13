@@ -22,6 +22,10 @@ import {
   type MediaViewerOutcome,
 } from '../media-attachment/media-viewer-launcher';
 import { AddToMyEmojiService } from '../shared/add-to-my-emoji.service';
+import {
+  injectRoomsTranslate,
+  type RoomsTranslate,
+} from '../shared/rooms-translator';
 import { SpoilerRevealDirective } from '../spoiler/spoiler-reveal.directive';
 import {
   IMAGE_ONLY_SPOILER,
@@ -79,6 +83,7 @@ export class InlineMxcImagesDirective implements OnDestroy {
   private readonly visibility = inject(InlineImageVisibility);
   // The viewer, MediaPipeline and toast are resolved on activation, not per rendered body.
   private readonly injector = inject(Injector);
+  private readonly translate = injectRoomsTranslate();
   private readonly spoilers = inject(SpoilerRevealDirective, {
     optional: true,
     self: true,
@@ -181,7 +186,7 @@ export class InlineMxcImagesDirective implements OnDestroy {
         header: declaration.alt,
         buttons: [
           {
-            text: 'Add to my emoji',
+            text: this.translate('composer.inlineImage.addToEmoji'),
             icon: 'smile',
             handler: () =>
               this.adder.add(
@@ -189,7 +194,10 @@ export class InlineMxcImagesDirective implements OnDestroy {
                 name,
               ),
           },
-          { text: 'Cancel', role: 'cancel' },
+          {
+            text: this.translate('composer.inlineImage.cancel'),
+            role: 'cancel',
+          },
         ],
       },
       { anchor: emote, ariaLabel: declaration.alt },
@@ -213,7 +221,9 @@ export class InlineMxcImagesDirective implements OnDestroy {
       case 'failed':
         this.injector
           .get(TrnToastService)
-          .show('Couldn’t open this image. Try again.', { variant: 'danger' });
+          .show(this.translate('composer.inlineImage.openFailed'), {
+            variant: 'danger',
+          });
         return;
       default: {
         const unhandled: never = outcome;
@@ -229,7 +239,7 @@ export class InlineMxcImagesDirective implements OnDestroy {
       : null;
     const declarations = [
       ...(source?.querySelectorAll(INLINE_IMAGES) ?? []),
-    ].map(declarationOf);
+    ].map((image) => declarationOf(image, this.translate));
     const targets = [
       ...this.host.nativeElement.querySelectorAll<HTMLImageElement>(
         INLINE_IMAGES,
@@ -252,7 +262,10 @@ export class InlineMxcImagesDirective implements OnDestroy {
         !MXC_URI.test(declaration.mxc) ||
         !withinCap
       ) {
-        fallBack(target, declaration?.alt ?? fallbackAlt(target, kind));
+        fallBack(
+          target,
+          declaration?.alt ?? fallbackAlt(target, kind, this.translate),
+        );
         return;
       }
       target.removeAttribute('src');
@@ -372,23 +385,31 @@ export class InlineMxcImagesDirective implements OnDestroy {
   }
 }
 
-function declarationOf(image: Element): Declaration {
+function declarationOf(image: Element, translate: RoomsTranslate): Declaration {
   const kind: InlineKind = image.classList.contains('mx-image')
     ? 'image'
     : 'emote';
   return {
     kind,
     mxc: image.getAttribute('data-mx-src') ?? '',
-    alt: image.getAttribute('alt') ?? defaultAlt(kind),
+    alt: image.getAttribute('alt') ?? defaultAlt(kind, translate),
   };
 }
 
-function defaultAlt(kind: InlineKind): string {
-  return kind === 'emote' ? 'custom emoji' : 'Image';
+function defaultAlt(kind: InlineKind, translate: RoomsTranslate): string {
+  return translate(
+    kind === 'emote'
+      ? 'composer.inlineImage.emojiAlt'
+      : 'composer.inlineImage.imageAlt',
+  );
 }
 
-function fallbackAlt(image: HTMLImageElement, kind: InlineKind): string {
-  return image.alt || defaultAlt(kind);
+function fallbackAlt(
+  image: HTMLImageElement,
+  kind: InlineKind,
+  translate: RoomsTranslate,
+): string {
+  return image.alt || defaultAlt(kind, translate);
 }
 
 function payloadFor({ mxc, alt }: Declaration): MediaPayload {
