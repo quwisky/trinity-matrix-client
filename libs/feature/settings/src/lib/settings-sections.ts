@@ -27,7 +27,7 @@ export type SettingsSectionGroup =
 /** A named group of one section, in page order; it is what search and the nav list. */
 export interface SettingsSectionPart {
   readonly id: string;
-  /** The key of the group's title; a converted section's own title key where it has one. */
+  /** The key of the group title the part names. */
   readonly labelKey: string;
 }
 
@@ -129,8 +129,8 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDefinition[] = [
     groupKey: 'settings.sections.group.preferences',
     component: NotificationsSectionComponent,
     parts: [
-      { id: 'keywords', labelKey: 'settings.sections.part.keywords' },
-      { id: 'inbox', labelKey: 'settings.sections.part.inbox' },
+      { id: 'keywords', labelKey: 'settings.notifications.keywords.title' },
+      { id: 'inbox', labelKey: 'settings.notifications.inbox.title' },
     ],
   },
   {
@@ -171,7 +171,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDefinition[] = [
     parts: [
       {
         id: 'install-from-a-room',
-        labelKey: 'settings.sections.part.installFromRoom',
+        labelKey: 'settings.imagePacks.install.title',
       },
     ],
   },
@@ -214,15 +214,15 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDefinition[] = [
     parts: [
       {
         id: 'what-this-document-leaves-out',
-        labelKey: 'settings.sections.part.documentLeavesOut',
+        labelKey: 'settings.advanced.leavesOut.title',
       },
       {
         id: 'reset-to-defaults',
-        labelKey: 'settings.sections.part.resetToDefaults',
+        labelKey: 'settings.advanced.reset.title',
       },
       {
         id: 'report-a-problem',
-        labelKey: 'settings.sections.part.reportProblem',
+        labelKey: 'settings.advanced.report.title',
       },
     ],
   },

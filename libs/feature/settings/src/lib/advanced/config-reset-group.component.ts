@@ -4,6 +4,7 @@ import {
   inject,
   output,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnButton } from '@trinity/components/controls';
 import { TrnSettingsGroupComponent } from '@trinity/components/overlay';
 import { AdvancedSettingsResetService } from './advanced-settings-reset.service';
@@ -18,7 +19,8 @@ import { AdvancedSettingsResetService } from './advanced-settings-reset.service'
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './config-reset-group.component.html',
   host: { class: 'block' },
-  imports: [TrnSettingsGroupComponent, TrnButton],
+  providers: [provideTranslocoScope('settings')],
+  imports: [TranslocoDirective, TrnSettingsGroupComponent, TrnButton],
 })
 export class ConfigResetGroupComponent {
   private readonly workflow = inject(AdvancedSettingsResetService);
