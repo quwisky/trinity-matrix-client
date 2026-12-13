@@ -9,6 +9,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnIconButton } from '@trinity/components/controls';
 import { RecentEmojiService } from '@trinity/data-access/media';
 import { TrnTooltip } from '@trinity/components/generic-content';
@@ -82,6 +83,7 @@ let nextPickerId = 0;
 @Component({
   selector: 'trn-message-toolbar',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('timeline')],
   host: {
     '(pointerenter)': 'placeToolbar()',
     '(focusin)': 'placeToolbar()',
@@ -89,6 +91,7 @@ let nextPickerId = 0;
     '[class.toolbar-host--picker-below]': 'pickerBelow()',
   },
   imports: [
+    TranslocoDirective,
     TrnIconButton,
     TrnIconComponent,
     TrnTooltip,

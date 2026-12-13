@@ -5,22 +5,20 @@ import {
   input,
   output,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnIconButton } from '@trinity/components/controls';
 import { TrnTooltip } from '@trinity/components/generic-content';
 import { type ReactionView } from '@trinity/data-access/timeline';
 import { TrnIconComponent } from '@trinity/components/foundations';
 
+import {
+  roomsTranslator,
+  type RoomsTranslate,
+} from '../shared/rooms-translator';
+
 /** A reaction pill plus the "reacted by …" line shown on hover/focus. */
 interface ReactionPill extends ReactionView {
   hint: string;
-}
-
-/** Join names into a phrase: "A", "A and B", "A, B and C". */
-function listPhrase(items: readonly string[]): string {
-  if (items.length < 2) {
-    return items[0] ?? '';
-  }
-  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
 }
 
 /** The most of a key the hint repeats; the pill itself is capped by CSS. */
@@ -40,13 +38,29 @@ function hintKey(key: string): string {
  * It is both the tooltip and the accessible name, and it starts with what the pill shows,
  * its key and count (WCAG 2.5.3 label in name), so a speech-input user can say it.
  */
-function reactorsHint(reaction: ReactionView): string {
-  const names = [...reaction.reactors];
+function reactorsHint(reaction: ReactionView, inWords: RoomsTranslate): string {
+  const names = reaction.reactors;
   const others = Math.max(0, reaction.count - names.length);
+  const shown = { key: hintKey(reaction.key), count: reaction.count };
   if (others > 0) {
-    names.push(`${others} other${others === 1 ? '' : 's'}`);
+    return names.length
+      ? inWords('timeline.reactions.hintOthers', {
+          ...shown,
+          names: names.join(', '),
+          others,
+        })
+      : inWords('timeline.reactions.hintOnlyOthers', { ...shown, others });
   }
-  return `${hintKey(reaction.key)} ${reaction.count}, reacted by ${listPhrase(names)}`;
+  return names.length < 2
+    ? inWords('timeline.reactions.hintOne', {
+        ...shown,
+        name: names[0] ?? '',
+      })
+    : inWords('timeline.reactions.hintNamed', {
+        ...shown,
+        names: names.slice(0, -1).join(', '),
+        last: names[names.length - 1],
+      });
 }
 
 /**
@@ -57,11 +71,14 @@ function reactorsHint(reaction: ReactionView): string {
 @Component({
   selector: 'trn-message-reactions',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TrnIconButton, TrnIconComponent, TrnTooltip],
+  providers: [provideTranslocoScope('timeline')],
+  imports: [TranslocoDirective, TrnIconButton, TrnIconComponent, TrnTooltip],
   templateUrl: './message-reactions.component.html',
   styleUrl: './message-reactions.component.scss',
 })
 export class MessageReactionsComponent {
+  private readonly translate = roomsTranslator('timeline');
+
   readonly reactions = input<readonly ReactionView[]>([]);
   /** The pills show the counts but cannot toggle. */
   readonly readOnly = input(false);
@@ -73,7 +90,7 @@ export class MessageReactionsComponent {
   readonly pills = computed<ReactionPill[]>(() =>
     this.reactions().map((reaction) => ({
       ...reaction,
-      hint: reactorsHint(reaction),
+      hint: reactorsHint(reaction, this.translate()),
     })),
   );
 }

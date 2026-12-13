@@ -1,4 +1,5 @@
 import { TrnCardImports } from '@trinity/components/navigation-layout';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -19,9 +20,10 @@ import { TrnButton } from '@trinity/components/controls';
 @Component({
   selector: 'trn-poll',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('timeline')],
   templateUrl: './poll.component.html',
   styleUrl: './poll.component.scss',
-  imports: [TrnButton, TrnCardImports],
+  imports: [TranslocoDirective, TrnButton, TrnCardImports],
 })
 export class PollComponent {
   readonly poll = input.required<PollView>();

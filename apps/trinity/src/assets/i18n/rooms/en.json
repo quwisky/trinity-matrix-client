@@ -405,6 +405,7 @@
     "selectRoom": "Select a room on the left to get started."
   },
   "shared": {
+    "justNow": "just now",
     "inviteHistory": {
       "fromInvite": "They'll be able to read messages from when they're invited.",
       "fromJoin": "They'll be able to read messages sent after they join.",

@@ -23,7 +23,7 @@ export function featureRoomsTestProviders(): (
   return [
     provideTrnIcons(),
     provideLocaleStub(),
-    provideI18nTesting(['common', 'rooms']),
+    provideI18nTesting(['common', 'rooms', 'timeline']),
     providePrivacyPreferenceSet(CONVERSATION_PRIVACY_PREFERENCES),
     {
       provide: ROOM_LIBRARY_GOVERNANCE_POLICY,

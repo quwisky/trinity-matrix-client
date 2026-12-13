@@ -9,6 +9,7 @@ import {
   output,
   signal,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnInput } from '@trinity/components/controls';
 import { type MemberSummary } from '@trinity/data-access/room-administration';
 
@@ -27,8 +28,9 @@ const MAX_OPTIONS = 20;
  */
 @Component({
   selector: 'trn-search-sender-picker',
-  imports: [TrnInput],
+  imports: [TranslocoDirective, TrnInput],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('timeline')],
   templateUrl: './search-sender-picker.component.html',
   styleUrl: './search-sender-picker.component.scss',
   host: {

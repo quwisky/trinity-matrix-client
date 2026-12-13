@@ -1,6 +1,7 @@
 <trn-dialog-shell
-  title="Room information"
-  cancelText="Close"
+  *transloco="let t; prefix: 'timeline.roomLink'"
+  [title]="t('title')"
+  [cancelText]="t('close')"
   (closed)="close()"
   data-testid="room-link-preview"
   [attr.aria-busy]="loading() || acting()"
@@ -14,9 +15,9 @@
       >
         <trn-spinner
           class="mx-auto mb-2 block"
-          aria-label="Loading room information"
+          [attr.aria-label]="t('loadingLabel')"
         />
-        Loading room information…
+        {{ t('loading') }}
       </trn-empty-state>
     } @else if (loadFailure(); as failure) {
       <trn-empty-state
@@ -37,7 +38,7 @@
             presentation="outline"
             (click)="retry()"
           >
-            Try again
+            {{ t('retry') }}
           </button>
         }
       </trn-empty-state>
@@ -69,24 +70,26 @@
 
       <ng-template #facts>
         <div>
-          <dt><trn-icon name="users" /> Members</dt>
+          <dt><trn-icon name="users" /> {{ t('members') }}</dt>
           <dd>
-            {{ room.memberCount === null ? 'Not provided' : room.memberCount }}
+            {{
+              room.memberCount === null ? t('notProvided') : room.memberCount
+            }}
           </dd>
         </div>
         <div>
-          <dt><trn-icon name="shield" /> Encryption</dt>
+          <dt><trn-icon name="shield" /> {{ t('encryption') }}</dt>
           <dd>
             @if (room.encrypted === null) {
-              Not provided
+              {{ t('notProvided') }}
             } @else {
-              {{ room.encrypted ? 'Encrypted' : 'Not encrypted' }}
+              {{ room.encrypted ? t('encrypted') : t('notEncrypted') }}
             }
           </dd>
         </div>
         <div>
-          <dt><trn-icon name="door-open" /> Access</dt>
-          <dd>{{ joinRuleLabel() }}</dd>
+          <dt><trn-icon name="door-open" /> {{ t('access') }}</dt>
+          <dd>{{ t(joinRuleKey()) }}</dd>
         </div>
       </ng-template>
       @if (sheet) {
@@ -105,7 +108,7 @@
           role="status"
           data-testid="room-link-success"
         >
-          {{ message }}
+          {{ t(message) }}
         </p>
       }
       @if (actionError(); as message) {
@@ -119,7 +122,7 @@
       }
       @if (unavailableMessage(); as message) {
         <p class="room-preview__notice" data-testid="room-link-unavailable">
-          {{ message }}
+          {{ t(message) }}
         </p>
       }
     }
@@ -135,7 +138,7 @@
         presentation="link"
         (click)="close()"
       >
-        Close
+        {{ t('close') }}
       </button>
       @if (primaryAction() !== 'none') {
         <button
@@ -150,16 +153,16 @@
           }
           @switch (primaryAction()) {
             @case ('open') {
-              Open room
+              {{ t('open') }}
             }
             @case ('accept') {
-              {{ acting() ? 'Accepting…' : 'Accept invitation' }}
+              {{ acting() ? t('accepting') : t('accept') }}
             }
             @case ('join') {
-              {{ acting() ? 'Joining…' : 'Join room' }}
+              {{ acting() ? t('joining') : t('join') }}
             }
             @case ('knock') {
-              {{ acting() ? 'Sending…' : 'Request to join' }}
+              {{ acting() ? t('sending') : t('knock') }}
             }
           }
         </button>

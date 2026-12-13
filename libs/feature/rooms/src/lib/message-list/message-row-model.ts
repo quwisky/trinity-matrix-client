@@ -6,6 +6,10 @@ import {
   untracked,
 } from '@angular/core';
 import {
+  roomsTranslator,
+  type RoomsTranslate,
+} from '../shared/rooms-translator';
+import {
   type MessageView,
   type ReceiptView,
   type ThreadSummary,
@@ -37,6 +41,7 @@ interface RowCacheEntry {
 export class MessageRowModel {
   private readonly dayBoundary = inject(DayBoundaryService);
   private readonly dateFormat = inject(DateTimeFormatService);
+  private readonly translate = roomsTranslator('timeline');
 
   constructor(
     private readonly messages: Signal<readonly MessageView[]>,
@@ -62,6 +67,10 @@ export class MessageRowModel {
     // Read unconditionally: a single-day window must still re-derive when the format preference
     // moves, or the first separator after a backfill would carry the old one.
     const dateFormat = this.dateFormat.prefs();
+    const prose = {
+      today: this.translate()('timeline.list.today'),
+      yesterday: this.translate()('timeline.list.yesterday'),
+    };
     const pass = ++this.rowPass;
     let visited = 0;
     // The calendar day of the rows so far, or null before the first usable timestamp. A missing
@@ -77,7 +86,7 @@ export class MessageRowModel {
         // No separator above the FIRST row: the window is an arbitrary slice of history, and a
         // separator at the top would jump to a different row on every backfilled page.
         if (currentDayStart !== null && dayStart !== currentDayStart) {
-          daySeparator = dayLabel(dayStart, todayStart, dateFormat);
+          daySeparator = dayLabel(dayStart, todayStart, dateFormat, prose);
         }
         currentDayStart = dayStart;
       }
@@ -121,13 +130,21 @@ export class MessageRowModel {
 
   // Group rows from the previous pass, so an unchanged run keeps its identity (`groupSystemRuns`).
   private groupCache: ReadonlyMap<string, MessageRow> = new Map();
+  private groupedWith: RoomsTranslate | null = null;
 
   /** Event rows with each run of adjacent system lines folded into one summary row. */
   private readonly grouping = computed(() => {
+    const translate = this.translate();
+    // A summary is text: another language needs every run summarized again.
+    if (translate !== this.groupedWith) {
+      this.groupedWith = translate;
+      this.groupCache = new Map();
+    }
     const grouped = groupSystemRuns(
       this.eventRows(),
       this.firstUnreadId(),
       this.groupCache,
+      translate,
     );
     this.groupCache = new Map(
       grouped.rows.filter((row) => row.systemRun).map((row) => [row.id, row]),
