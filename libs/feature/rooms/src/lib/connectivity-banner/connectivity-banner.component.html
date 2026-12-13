@@ -1,18 +1,20 @@
-<!-- Always-mounted live region: a role="status" node inserted at the same moment
+<ng-container *transloco="let t; prefix: 'rooms.connectivity'">
+  <!-- Always-mounted live region: a role="status" node inserted at the same moment
      its text appears (as the @if banner below is) is not reliably announced, so
      mirror the state here where the region already exists when the text changes. -->
-<span class="sr-only" role="status" aria-live="polite">
-  {{ liveText() }}
-</span>
-@if (shown()) {
-  <trn-banner variant="neutral">
-    @if (offline()) {
-      <trn-icon trnBannerIcon name="cloud-off" />
-      You’re offline. Reconnecting…
-    } @else if (updating()) {
-      <trn-icon trnBannerIcon name="loader-circle" />
-      Updating…
-    }
-    {{ waitingText() }}
-  </trn-banner>
-}
+  <span class="sr-only" role="status" aria-live="polite">
+    {{ liveText() }}
+  </span>
+  @if (shown()) {
+    <trn-banner variant="neutral">
+      @if (offline()) {
+        <trn-icon trnBannerIcon name="cloud-off" />
+        {{ t('offline') }}
+      } @else if (updating()) {
+        <trn-icon trnBannerIcon name="loader-circle" />
+        {{ t('updating') }}
+      }
+      {{ waitingText() }}
+    </trn-banner>
+  }
+</ng-container>

@@ -25,6 +25,7 @@ import {
   switchMap,
   type Observable,
 } from 'rxjs';
+import { injectRoomsTranslate } from './rooms-translator';
 
 /** The part of the settings dialog an opener may know without importing it. */
 interface AddDialog {
@@ -41,6 +42,7 @@ export class AddToMyEmojiService {
   private readonly load = inject(ADD_TO_IMAGE_PACK_DIALOG, { optional: true });
   private readonly surfaces = inject(TrnSurfaceService);
   private readonly toast = inject(TrnToastService);
+  private readonly translate = injectRoomsTranslate();
   /** A dialog is open or queued; another request is dropped rather than stacked. */
   private busy = false;
   // Only where the dialog exists, so hosts and specs without it never build the editor.
@@ -102,7 +104,7 @@ export class AddToMyEmojiService {
     work.pipe(finalize(() => (this.busy = false))).subscribe({
       // The dialog shows its own add errors; this is the chunk failing to load.
       error: () =>
-        this.toast.show('Couldn’t open Add to your emoji. Try again.', {
+        this.toast.show(this.translate('rooms.shared.addEmojiOpenFailed'), {
           variant: 'danger',
         }),
     });

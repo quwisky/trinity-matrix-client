@@ -1,4 +1,7 @@
-<div class="rooms-shell flex min-h-0 flex-1 flex-col">
+<div
+  *transloco="let t; prefix: 'rooms.shell'"
+  class="rooms-shell flex min-h-0 flex-1 flex-col"
+>
   <!-- App-global status banners sit above the columns, so they show (and their
        live regions announce) on both the mobile room-list page and the chat page —
        not just inside .main, which the master-detail layout hides on the list page. -->
@@ -69,7 +72,7 @@
           ></div>
         } @error {
           <p class="shell-side__rooms" role="alert" data-testid="inbox-error">
-            Could not load the inbox. Reload to try again.
+            {{ t('inboxLoadFailed') }}
           </p>
         }
       } @else {
@@ -153,7 +156,7 @@
     <trn-pane-handle
       class="hidden md:block"
       cssVariable="--shell-sidebar-w"
-      label="Room list width"
+      [label]="t('roomListWidth')"
       paneSelector=".shell-side"
       [value]="layout.sidebarWidth()"
       [min]="layout.sidebarBounds.min"
@@ -286,8 +289,8 @@
               <trn-empty-state
                 role="status"
                 icon="user-plus"
-                title="It’s just you here"
-                body="Invite people to start the conversation."
+                [title]="t('introTitle')"
+                [body]="t('introBody')"
                 trnMessageListIntro
                 data-testid="room-intro"
               >
@@ -299,7 +302,7 @@
                   data-testid="room-intro-invite"
                   (click)="roomActions.onInviteToRoom()"
                 >
-                  Invite people
+                  {{ t('introInvite') }}
                 </button>
               </trn-empty-state>
             }
@@ -313,7 +316,7 @@
                 class="pane-handle--panel hidden members:block"
                 cssVariable="--shell-right-panel-w"
                 paneSelector="[data-right-panel-surface]"
-                label="Panel width"
+                [label]="t('panelWidth')"
                 [paneKey]="panel.kind"
                 [invert]="true"
                 [value]="layout.rightPanelWidth()"
@@ -353,7 +356,7 @@
                     [attr.inert]="panelLeaving() ? '' : null"
                     data-right-panel-surface
                     role="complementary"
-                    aria-label="Threads"
+                    [attr.aria-label]="t('threads')"
                     [roomId]="room.id"
                     (selected)="messageActions.onThreadPicked($event)"
                     (dismissed)="closeRightPanel()"
@@ -365,7 +368,7 @@
                     [attr.inert]="panelLeaving() ? '' : null"
                     data-right-panel-surface
                     role="complementary"
-                    aria-label="Thread"
+                    [attr.aria-label]="t('thread')"
                     [accountId]="store.activeAccountId()"
                     [roomId]="room.id"
                     [roomName]="room.name"
@@ -375,9 +378,7 @@
                     [loading]="'loading' in panel"
                     [announceTyping]="panelPage()"
                     (matrixLink)="messageActions.onMatrixLink($event)"
-                    (revealFailed)="
-                      status.showError('Could not load that message.')
-                    "
+                    (revealFailed)="status.showError(t('messageLoadFailed'))"
                     (dismissed)="closeRightPanel()"
                   />
                 }
@@ -387,7 +388,7 @@
                     [attr.inert]="panelLeaving() ? '' : null"
                     data-right-panel-surface
                     role="complementary"
-                    aria-label="Pinned messages"
+                    [attr.aria-label]="t('pinnedMessages')"
                     [roomId]="room.id"
                     [farTarget]="roomSurfaces.farTarget()"
                     (selected)="messageActions.onPanelJump($event)"
@@ -402,7 +403,7 @@
                     [attr.inert]="panelLeaving() ? '' : null"
                     data-right-panel-surface
                     role="complementary"
-                    aria-label="Media and files"
+                    [attr.aria-label]="t('media')"
                     [roomId]="room.id"
                     [farTarget]="roomSurfaces.farTarget()"
                     (selected)="messageActions.onPanelJump($event)"
@@ -420,7 +421,7 @@
                     [attr.inert]="panelLeaving() ? '' : null"
                     data-right-panel-surface
                     role="complementary"
-                    aria-label="Search messages"
+                    [attr.aria-label]="t('searchMessages')"
                     [roomId]="room.id"
                     [(query)]="searchQuery"
                     (selected)="messageActions.onPanelJump($event)"
@@ -448,7 +449,7 @@
               titleAs="h2"
               badge="#"
               [title]="vm.syncLabel()"
-              body="Select a room on the left to get started."
+              [body]="t('selectRoom')"
               data-testid="chat-empty"
             />
           </div>

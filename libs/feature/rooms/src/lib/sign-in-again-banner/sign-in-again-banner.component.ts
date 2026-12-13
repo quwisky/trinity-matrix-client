@@ -5,6 +5,7 @@ import {
   computed,
   inject,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { WORKSPACE_SYSTEM_STATUS } from '@trinity/application/workspace';
@@ -21,6 +22,7 @@ import {
 } from '@trinity/data-access/accounts';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { filter, finalize, switchMap, take } from 'rxjs';
+import { injectRoomsTranslate } from '../shared/rooms-translator';
 
 /**
  * Asks the active account to sign in again on this device when its crypto store predates
@@ -31,7 +33,8 @@ import { filter, finalize, switchMap, take } from 'rxjs';
 @Component({
   selector: 'trn-sign-in-again-banner',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TrnIconComponent, TrnButton, BannerComponent],
+  providers: [provideTranslocoScope('rooms')],
+  imports: [TranslocoDirective, TrnIconComponent, TrnButton, BannerComponent],
   templateUrl: './sign-in-again-banner.component.html',
   host: { class: 'block' },
 })
@@ -41,6 +44,7 @@ export class SignInAgainBannerComponent {
   private readonly router = inject(Router);
   private readonly alert = inject(TrnAlertService);
   private readonly lifecycle = inject(ACCOUNT_LIFECYCLE_PORT);
+  private readonly translate = injectRoomsTranslate();
   /** The question opens only after the history is read, so a second press could beat it. */
   private asking = false;
   private readonly destroyRef = inject(DestroyRef);
@@ -67,9 +71,9 @@ export class SignInAgainBannerComponent {
         take(1),
         switchMap((hasHistory) =>
           this.alert.confirm$({
-            header: 'Sign in again?',
-            message: `To read older encrypted messages here afterwards, you need this account’s recovery key or another signed-in device. Without either, they can’t be read on this device.${hasHistory ? `\n\n${MENTION_HISTORY_LOSS}` : ''}`,
-            confirmText: 'Continue',
+            header: this.translate('rooms.signInAgain.confirmHeader'),
+            message: `${this.translate('rooms.signInAgain.confirmMessage')}${hasHistory ? `\n\n${MENTION_HISTORY_LOSS}` : ''}`,
+            confirmText: this.translate('rooms.signInAgain.confirmAction'),
           }),
         ),
         finalize(() => (this.asking = false)),

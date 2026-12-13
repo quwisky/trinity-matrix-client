@@ -1,47 +1,120 @@
-@let accountsView = view() === 'accounts';
-<trn-dialog-shell
-  [title]="accountsView ? 'Accounts in view' : 'Accounts'"
-  [description]="
-    accountsView
-      ? 'Choose which accounts appear in the room list, rail and spaces.'
-      : undefined
-  "
-  [backLabel]="accountsView ? 'Back to accounts' : null"
-  [cancelText]="accountsView ? 'Done' : 'Cancel'"
-  size="sm"
-  data-testid="account-menu-sheet"
-  (backRequested)="show('menu')"
->
-  @let restoring = accountsRestoring()();
-  @if (accountsView) {
-    <trn-account-picker
-      [accounts]="accounts()()"
-      [activeUserId]="activeUserId()()"
-    />
-  } @else {
-    <div class="flex flex-col gap-3">
-      @if (appLockOn()) {
-        <div trnInsetGroup>
-          <button
-            trnBtn
-            trnInsetRow
-            type="button"
-            shape="row"
-            presentation="solid"
-            variant="secondary"
-            data-testid="lock-trinity"
-            (click)="choose({ kind: 'lock' })"
-          >
-            <trn-icon name="lock" />
-            Lock {{ appName }}
-          </button>
-        </div>
-      }
+<ng-container *transloco="let t; prefix: 'rooms.accounts'">
+  @let accountsView = view() === 'accounts';
+  <trn-dialog-shell
+    [title]="accountsView ? t('inView') : t('title')"
+    [description]="accountsView ? t('inViewDescription') : undefined"
+    [backLabel]="accountsView ? t('back') : null"
+    [cancelText]="accountsView ? t('done') : t('cancel')"
+    size="sm"
+    data-testid="account-menu-sheet"
+    (backRequested)="show('menu')"
+  >
+    @let restoring = accountsRestoring()();
+    @if (accountsView) {
+      <trn-account-picker
+        [accounts]="accounts()()"
+        [activeUserId]="activeUserId()()"
+      />
+    } @else {
+      <div class="flex flex-col gap-3">
+        @if (appLockOn()) {
+          <div trnInsetGroup>
+            <button
+              trnBtn
+              trnInsetRow
+              type="button"
+              shape="row"
+              presentation="solid"
+              variant="secondary"
+              data-testid="lock-trinity"
+              (click)="choose({ kind: 'lock' })"
+            >
+              <trn-icon name="lock" />
+              {{ t('lock', { appName }) }}
+            </button>
+          </div>
+        }
 
-      <div trnInsetGroup role="group" aria-label="Switch account">
-        @for (account of accounts()(); track account.userId) {
-          @let active = account.userId === activeUserId()();
-          @if (!$first) {
+        <div trnInsetGroup role="group" [attr.aria-label]="t('switch')">
+          @for (account of accounts()(); track account.userId) {
+            @let active = account.userId === activeUserId()();
+            @if (!$first) {
+              <trn-inset-divider inset="edge" />
+            }
+            <button
+              trnBtn
+              trnInsetRow
+              type="button"
+              shape="row"
+              presentation="solid"
+              variant="secondary"
+              data-testid="account-row"
+              [attr.data-trust]="account.trust"
+              [attr.aria-current]="active ? 'true' : null"
+              [trnActionAllowed]="!account.restoring"
+              [trnActionDisabledReason]="
+                account.restoring ? t('loading') : null
+              "
+              (click)="choose({ kind: 'switch', userId: account.userId })"
+            >
+              <trn-account-pick-label
+                [account]="account"
+                [unverified]="account.trust === 'unverified'"
+                [restoring]="!!account.restoring"
+              />
+              <span class="ms-auto flex items-center gap-2">
+                @if (account.unread > 0) {
+                  <span
+                    trnBadge
+                    variant="neutral"
+                    size="xs"
+                    [attr.aria-label]="t('unread', { count: account.unread })"
+                    >{{ badgeLabel(account.unread) }}</span
+                  >
+                }
+                @if (active) {
+                  <trn-icon name="check" size="md" variant="accent" />
+                }
+              </span>
+            </button>
+          }
+          @for (userId of reauthAccounts()(); track userId) {
+            <trn-inset-divider inset="edge" />
+            <button
+              trnBtn
+              trnInsetRow
+              type="button"
+              shape="row"
+              presentation="solid"
+              variant="secondary"
+              data-testid="reauth-row"
+              (click)="choose({ kind: 'reauth', userId })"
+            >
+              <trn-account-pick-label
+                [account]="{ userId, displayName: userId, avatarMxc: null }"
+                [signedOut]="true"
+              />
+              <span class="ms-auto">{{ t('signIn') }}</span>
+            </button>
+          }
+        </div>
+
+        <div trnInsetGroup>
+          @if (accounts()().length > 1) {
+            <button
+              trnBtn
+              trnInsetRow
+              type="button"
+              shape="row"
+              presentation="solid"
+              variant="secondary"
+              data-testid="show-accounts"
+              (click)="show('accounts')"
+            >
+              <trn-icon name="users" />
+              {{ t('inView') }}
+              <trn-icon name="chevron-right" class="ms-auto" variant="muted" />
+            </button>
             <trn-inset-divider inset="edge" />
           }
           <button
@@ -51,109 +124,34 @@
             shape="row"
             presentation="solid"
             variant="secondary"
-            data-testid="account-row"
-            [attr.data-trust]="account.trust"
-            [attr.aria-current]="active ? 'true' : null"
-            [trnActionAllowed]="!account.restoring"
-            [trnActionDisabledReason]="
-              account.restoring ? restoringReason : null
-            "
-            (click)="choose({ kind: 'switch', userId: account.userId })"
+            data-testid="add-account"
+            [trnActionAllowed]="!restoring"
+            [trnActionDisabledReason]="restoring ? t('loading') : null"
+            (click)="choose({ kind: 'add' })"
           >
-            <trn-account-pick-label
-              [account]="account"
-              [unverified]="account.trust === 'unverified'"
-              [restoring]="!!account.restoring"
-            />
-            <span class="ms-auto flex items-center gap-2">
-              @if (account.unread > 0) {
-                <span
-                  trnBadge
-                  variant="neutral"
-                  size="xs"
-                  [attr.aria-label]="account.unread + ' unread'"
-                  >{{ badgeLabel(account.unread) }}</span
-                >
-              }
-              @if (active) {
-                <trn-icon name="check" size="md" variant="accent" />
-              }
-            </span>
+            <trn-icon name="user-plus" />
+            {{ t('add') }}
           </button>
-        }
-        @for (userId of reauthAccounts()(); track userId) {
-          <trn-inset-divider inset="edge" />
+        </div>
+
+        <div trnInsetGroup>
           <button
             trnBtn
             trnInsetRow
             type="button"
             shape="row"
-            presentation="solid"
-            variant="secondary"
-            data-testid="reauth-row"
-            (click)="choose({ kind: 'reauth', userId })"
+            presentation="ghost"
+            variant="danger"
+            data-testid="logout"
+            [trnActionAllowed]="!restoring"
+            [trnActionDisabledReason]="restoring ? t('loading') : null"
+            (click)="choose({ kind: 'logout' })"
           >
-            <trn-account-pick-label
-              [account]="{ userId, displayName: userId, avatarMxc: null }"
-              [signedOut]="true"
-            />
-            <span class="ms-auto">Sign in</span>
+            <trn-icon name="log-out" />
+            {{ t('remove') }}
           </button>
-        }
+        </div>
       </div>
-
-      <div trnInsetGroup>
-        @if (accounts()().length > 1) {
-          <button
-            trnBtn
-            trnInsetRow
-            type="button"
-            shape="row"
-            presentation="solid"
-            variant="secondary"
-            data-testid="show-accounts"
-            (click)="show('accounts')"
-          >
-            <trn-icon name="users" />
-            Accounts in view
-            <trn-icon name="chevron-right" class="ms-auto" variant="muted" />
-          </button>
-          <trn-inset-divider inset="edge" />
-        }
-        <button
-          trnBtn
-          trnInsetRow
-          type="button"
-          shape="row"
-          presentation="solid"
-          variant="secondary"
-          data-testid="add-account"
-          [trnActionAllowed]="!restoring"
-          [trnActionDisabledReason]="restoring ? restoringReason : null"
-          (click)="choose({ kind: 'add' })"
-        >
-          <trn-icon name="user-plus" />
-          Add account
-        </button>
-      </div>
-
-      <div trnInsetGroup>
-        <button
-          trnBtn
-          trnInsetRow
-          type="button"
-          shape="row"
-          presentation="ghost"
-          variant="danger"
-          data-testid="logout"
-          [trnActionAllowed]="!restoring"
-          [trnActionDisabledReason]="restoring ? restoringReason : null"
-          (click)="choose({ kind: 'logout' })"
-        >
-          <trn-icon name="log-out" />
-          Remove account from this device…
-        </button>
-      </div>
-    </div>
-  }
-</trn-dialog-shell>
+    }
+  </trn-dialog-shell>
+</ng-container>
