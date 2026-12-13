@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import {
   HttpTestingController,
   provideHttpClientTesting,
+  type TestRequest,
 } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { TRANSLOCO_CONFIG, TranslocoService } from '@jsverse/transloco';
@@ -208,5 +209,46 @@ describe('resolveI18nScopes', () => {
     }
 
     expect(resolved()).toBe(true);
+  });
+});
+
+describe('a language that lacks part of a scope', () => {
+  // Variables, as above: the key extractor would report these as missing from English.
+  const title = 'crypto.title';
+  const close = 'crypto.close';
+
+  function loadGermanScope(answerGerman: (request: TestRequest) => void): {
+    transloco: TranslocoService;
+    loaded: boolean;
+  } {
+    const transloco = activateGerman({});
+    const http = TestBed.inject(HttpTestingController);
+    let loaded = false;
+    transloco.load('crypto/de').subscribe(() => (loaded = true));
+    answerGerman(http.expectOne('assets/i18n/crypto/de.json'));
+    http
+      .expectOne('assets/i18n/crypto/en.json')
+      .flush({ title: 'Encryption', close: 'Close' });
+    http.verify();
+    return { transloco, loaded };
+  }
+
+  it('reads the scope in English when the language has no file for it', () => {
+    const { transloco, loaded } = loadGermanScope((request) =>
+      request.flush('', { status: 404, statusText: 'Not Found' }),
+    );
+
+    // The encryption dialogs refuse to open when this load ends without a value.
+    expect(loaded).toBe(true);
+    expect(transloco.translate(title)).toBe('Encryption');
+  });
+
+  it('reads a missing or empty message in English', () => {
+    const { transloco } = loadGermanScope((request) =>
+      request.flush({ title: '' }),
+    );
+
+    expect(transloco.translate(title)).toBe('Encryption');
+    expect(transloco.translate(close)).toBe('Close');
   });
 });
