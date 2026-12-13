@@ -78,6 +78,8 @@ export const routes: Routes = [
     // through, which stays reachable from the check.
     canActivateChild: [workspaceBrowserBackGuard, deviceConfirmationGuard],
     canDeactivate: [workspaceBrowserBackGuard],
+    // The page focuses its heading as it opens, so its text is loaded first.
+    resolve: { i18n: resolveI18nScopes('settings') },
     loadChildren: () =>
       import('@trinity/feature/settings').then((m) => m.settingsRoutes),
   },

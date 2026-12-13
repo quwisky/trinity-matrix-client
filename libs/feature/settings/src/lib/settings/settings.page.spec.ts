@@ -157,7 +157,9 @@ describe('SettingsPage (shell)', () => {
   it('opens a part result as the section with the part as its fragment', async () => {
     stubViewport(true);
     const { harness, shell, router } = await harnessAt('/settings/profile');
-    const [result] = matchingSettingsSections('code');
+    const [result] = matchingSettingsSections('code', (key) =>
+      TestBed.inject(TranslocoService).translate(key),
+    );
 
     shell['openResult'](result);
     await settle(router, '/settings/appearance#code-blocks');
@@ -178,7 +180,9 @@ describe('SettingsPage (shell)', () => {
       },
     );
     const { harness, shell, router } = await harnessAt('/settings/appearance');
-    const [result] = matchingSettingsSections('code');
+    const [result] = matchingSettingsSections('code', (key) =>
+      TestBed.inject(TranslocoService).translate(key),
+    );
 
     shell['openResult'](result);
     await settle(router, '/settings/appearance#code-blocks');

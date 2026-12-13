@@ -1,4 +1,5 @@
 import { signal } from '@angular/core';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { render } from '@trinity/testing';
 import { AppLockService } from '@trinity/data-access/app-lock';
 import { TrnAlertService, TrnToastService } from '@trinity/components/overlay';
@@ -61,6 +62,7 @@ describe('ShortcutsSectionComponent', () => {
   ) {
     const rendered = await render(ShortcutsSectionComponent, {
       providers: [
+        provideI18nTesting(['common', 'settings']),
         MockProvider(TrnAlertService, { confirm$: confirm }),
         MockProvider(TrnToastService, { show: toast }),
         MockProvider(AppLockService, {

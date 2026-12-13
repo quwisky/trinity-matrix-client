@@ -465,6 +465,12 @@ export default defineConfig([
       'libs/feature/settings/src/lib/security/**/*.html',
       'libs/feature/settings/src/lib/devices/**/*.html',
       'libs/feature/settings/src/lib/privacy/**/*.html',
+      'libs/feature/settings/src/lib/appearance/**/*.html',
+      'libs/feature/settings/src/lib/shortcuts/**/*.html',
+      'libs/feature/settings/src/lib/about/**/*.html',
+      'libs/feature/settings/src/lib/settings/*.html',
+      'libs/feature/settings/src/lib/settings-dialog/*.html',
+      'libs/feature/settings/src/lib/shared/**/*.html',
     ],
     // A spec's inline host template is a fixture, not shipped copy.
     ignores: ['**/*.spec.ts/*.html'],
