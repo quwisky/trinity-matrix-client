@@ -19,9 +19,10 @@ const VALUE_NODES = ['String', 'Number', 'True', 'False', 'Null', 'Object'];
 export function configDiagnostics(
   state: EditorState,
   plan: ConfigApplyPlan,
+  invalidJson: string,
 ): readonly Diagnostic[] {
   const diagnostics: Diagnostic[] = [];
-  const syntaxErrors = syntaxDiagnostics(state);
+  const syntaxErrors = syntaxDiagnostics(state, invalidJson);
   for (const diagnostic of syntaxErrors) {
     diagnostics.push(diagnostic);
   }
@@ -130,7 +131,10 @@ function record(
 }
 
 /** Every place the parser gave up, so unreadable JSON is underlined where it broke. */
-function syntaxDiagnostics(state: EditorState): readonly Diagnostic[] {
+function syntaxDiagnostics(
+  state: EditorState,
+  invalidJson: string,
+): readonly Diagnostic[] {
   const diagnostics: Diagnostic[] = [];
   syntaxTree(state).iterate({
     enter: (node) => {
@@ -141,7 +145,7 @@ function syntaxDiagnostics(state: EditorState): readonly Diagnostic[] {
         from: node.from,
         to: Math.min(state.doc.length, Math.max(node.to, node.from + 1)),
         severity: 'error',
-        message: "This isn't valid JSON here.",
+        message: invalidJson,
       });
     },
   });

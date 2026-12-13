@@ -1,36 +1,47 @@
-import { describe, expect, it } from 'vitest';
+import { TestBed } from '@angular/core/testing';
+import { TranslocoService } from '@jsverse/transloco';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
+import { beforeEach, describe, expect, it } from 'vitest';
 import {
   hiddenSettingsParts,
   matchingSettingsSections,
 } from './settings-sections';
 
 describe('matchingSettingsSections', () => {
+  const text = (key: string) => TestBed.inject(TranslocoService).translate(key);
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideI18nTesting(['common', 'settings'])],
+    });
+  });
+
   it('returns one section result per section for an empty query', () => {
-    const results = matchingSettingsSections('  ');
+    const results = matchingSettingsSections('  ', text);
     expect(results).toHaveLength(15);
     expect(results.every((result) => result.part === undefined)).toBe(true);
   });
 
   it('matches section labels and groups as before', () => {
     expect(
-      matchingSettingsSections('preferences').map(
+      matchingSettingsSections('preferences', text).map(
         ({ section }) => section.path,
       ),
     ).toEqual(['appearance', 'notifications', 'privacy']);
   });
 
   it('matches a part by its title', () => {
-    const results = matchingSettingsSections('code');
+    const results = matchingSettingsSections('code', text);
     expect(results).toHaveLength(1);
     expect(results[0].section.path).toBe('appearance');
     expect(results[0].part).toMatchObject({
       id: 'code-blocks',
-      label: 'Code blocks',
+      labelKey: 'settings.appearance.codeBlocks.title',
     });
   });
 
   it('matches a part of a section that does not match itself', () => {
-    const results = matchingSettingsSections('keyword');
+    const results = matchingSettingsSections('keyword', text);
     expect(
       results.map(({ section, part }) => [section.path, part?.id]),
     ).toEqual([['notifications', 'keywords']]);
@@ -40,6 +51,7 @@ describe('matchingSettingsSections', () => {
     const found = (issueRepositoryUrl: string | null) =>
       matchingSettingsSections(
         'report a problem',
+        text,
         hiddenSettingsParts({ issueRepositoryUrl }),
       ).map(({ part }) => part?.id);
 
@@ -48,7 +60,7 @@ describe('matchingSettingsSections', () => {
   });
 
   it('does not repeat a section as its own part', () => {
-    const results = matchingSettingsSections('notifications');
+    const results = matchingSettingsSections('notifications', text);
     expect(results.map(({ part }) => part)).toEqual([undefined]);
   });
 });

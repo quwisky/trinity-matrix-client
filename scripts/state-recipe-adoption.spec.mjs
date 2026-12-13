@@ -199,7 +199,7 @@ describe('empty-state recipe adoption: lists', () => {
     ],
     [
       'libs/feature/settings/src/lib/shared/settings-directory-search/settings-directory-search.component.html',
-      'body="No sections found."',
+      `[body]="'settings.shell.search.empty' | transloco"`,
     ],
   ];
 

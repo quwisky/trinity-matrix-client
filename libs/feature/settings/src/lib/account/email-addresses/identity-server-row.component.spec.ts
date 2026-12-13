@@ -11,6 +11,7 @@ import {
   type IdentityServerChoice,
 } from '@trinity/data-access/contact-addresses';
 import { fireEvent, render, screen } from '@trinity/testing';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { ChangeIdentityServerDialogComponent } from './change-identity-server-dialog.component';
 import { IdentityServerRowComponent } from './identity-server-row.component';
 
@@ -44,6 +45,7 @@ async function setup(
     inputs: { accountId: ALICE, choice, published, disabled },
     on: { changed },
     providers: [
+      provideI18nTesting(['common', 'settings']),
       { provide: IdentityServerService, useValue: identity },
       MockProvider(TrnSurfaceService, {
         open: vi.fn(() => ({ closed }) as never),
@@ -191,6 +193,7 @@ describe('IdentityServerRowComponent', () => {
       message:
         'vector.im may still let people find you by your email addresses.',
       confirmText: 'Turn off anyway',
+      cancelText: 'Cancel',
       variant: 'danger',
     });
     test.confirmed.next(false);

@@ -5,6 +5,7 @@ import {
 } from '@trinity/platform-native';
 import { of, type Observable } from 'rxjs';
 import { provideTrnIcons } from '@trinity/components/foundations';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { fireEvent, render, screen } from '@trinity/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { AboutSectionComponent } from './about-section.component';
@@ -62,6 +63,7 @@ async function renderSection(options: Options = {}) {
   ];
   const view = await render(AboutSectionComponent, {
     providers: [
+      provideI18nTesting(['common', 'settings']),
       provideTrnIcons(),
       {
         provide: ExternalBrowserService,

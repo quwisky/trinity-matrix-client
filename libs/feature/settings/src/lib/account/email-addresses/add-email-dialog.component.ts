@@ -21,6 +21,7 @@ import {
   form,
   required,
 } from '@angular/forms/signals';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnButton, TrnInput, TrnLabel } from '@trinity/components/controls';
 import {
   TrnDialogActions,
@@ -40,7 +41,8 @@ import { serverNameOf } from '../delete-account/delete-account.copy';
 import { ReauthBrowserStepComponent } from '../reauth/reauth-browser-step.component';
 import { ReauthPasswordStepComponent } from '../reauth/reauth-password-step.component';
 import { ReauthPrompts, type ReauthStep } from '../reauth/reauth-prompts';
-import { EMAIL_ADDRESSES_COPY, refusalMessage } from './email-addresses.copy';
+import { settingsTranslator } from '../../shared/settings-translator';
+import { refusalMessage } from './email-addresses.copy';
 import { VerifyLinkStepComponent } from './verify-link-step.component';
 
 /** What the add dialog closes with once the address is bound. */
@@ -70,7 +72,9 @@ export type AddEmailStep =
   selector: 'trn-add-email-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './add-email-dialog.component.html',
+  providers: [provideTranslocoScope('settings')],
   imports: [
+    TranslocoDirective,
     FormField,
     FormRoot,
     ReauthBrowserStepComponent,
@@ -94,8 +98,7 @@ export class AddEmailDialogComponent {
   private sent: Extract<AddEmailStep, { kind: 'sent' }> | null = null;
   private readonly waitTimers: ReturnType<typeof setTimeout>[] = [];
   private readonly prompts = new ReauthPrompts((step) => this.step.set(step));
-
-  protected readonly copy = EMAIL_ADDRESSES_COPY;
+  private readonly translate = settingsTranslator();
 
   /** The account the address is added to, fixed when the dialog opened. */
   readonly accountId = input.required<string>();
@@ -117,19 +120,20 @@ export class AddEmailDialogComponent {
 
   protected readonly server = computed(() => serverNameOf(this.accountId()));
   protected readonly title = computed(() => {
+    const text = this.translate();
     switch (this.step().kind) {
       case 'sent':
-        return EMAIL_ADDRESSES_COPY.sentTitle;
+        return text('settings.account.emails.sentTitle');
       case 'password':
-        return EMAIL_ADDRESSES_COPY.passwordTitle;
+        return text('settings.account.reauth.passwordTitle');
       case 'browser':
-        return EMAIL_ADDRESSES_COPY.browserTitle;
+        return text('settings.account.reauth.browserTitle');
       case 'stopped':
-        return EMAIL_ADDRESSES_COPY.stoppedTitle;
+        return text('settings.account.emails.stoppedTitle');
       case 'working':
-        return EMAIL_ADDRESSES_COPY.workingTitle;
+        return text('settings.account.emails.workingTitle');
       default:
-        return EMAIL_ADDRESSES_COPY.addressTitle;
+        return text('settings.account.emails.addressTitle');
     }
   });
   protected readonly sentEmail = computed(() => {
@@ -143,7 +147,12 @@ export class AddEmailDialogComponent {
   protected readonly stoppedMessage = computed(() => {
     const step = this.step();
     return step.kind === 'stopped'
-      ? refusalMessage(step.reason, this.server(), step.retryAfterMs)
+      ? refusalMessage(
+          this.translate(),
+          step.reason,
+          this.server(),
+          step.retryAfterMs,
+        )
       : '';
   });
   protected readonly passwordRejected = computed(() => {
@@ -188,7 +197,9 @@ export class AddEmailDialogComponent {
     if (this.busy()) return;
     this.addressForm.email().value.update((value) => value.trim());
     if (this.addressForm().invalid()) {
-      this.addressError.set(EMAIL_ADDRESSES_COPY.invalid);
+      this.addressError.set(
+        this.translate()('settings.account.emails.invalid'),
+      );
       this.focus('#add-email-input');
       return;
     }
@@ -238,7 +249,12 @@ export class AddEmailDialogComponent {
     this.busy.set(false);
     if (result.kind === 'refused') {
       this.addressError.set(
-        refusalMessage(result.reason, this.server(), result.retryAfterMs),
+        refusalMessage(
+          this.translate(),
+          result.reason,
+          this.server(),
+          result.retryAfterMs,
+        ),
       );
       return;
     }
@@ -251,7 +267,12 @@ export class AddEmailDialogComponent {
     if (result.kind === 'refused') {
       this.resent.set(false);
       this.sentError.set(
-        refusalMessage(result.reason, this.server(), result.retryAfterMs),
+        refusalMessage(
+          this.translate(),
+          result.reason,
+          this.server(),
+          result.retryAfterMs,
+        ),
       );
       this.waitOut(this.resendWaitMs, result);
       return;
@@ -288,7 +309,12 @@ export class AddEmailDialogComponent {
       case 'rate-limited':
       case 'failed':
         this.sentError.set(
-          refusalMessage(result.reason, this.server(), result.retryAfterMs),
+          refusalMessage(
+            this.translate(),
+            result.reason,
+            this.server(),
+            result.retryAfterMs,
+          ),
         );
         this.waitOut(this.continueWaitMs, result);
         this.step.set(sent);

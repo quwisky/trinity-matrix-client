@@ -1,8 +1,9 @@
 <trn-dialog-shell
+  *transloco="let t; prefix: 'settings.account'"
   [title]="title()"
   size="md"
   [closable]="step().kind !== 'working'"
-  [cancelText]="step().kind === 'stopped' ? 'Close' : 'Cancel'"
+  [cancelText]="step().kind === 'stopped' ? t('close') : t('cancel')"
   (closed)="close()"
 >
   @switch (step().kind) {
@@ -13,10 +14,12 @@
         class="flex flex-col gap-4"
       >
         <p id="add-email-body" class="m-0 text-sm text-muted-foreground">
-          {{ copy.addressBody }}
+          {{ t('emails.addressBody') }}
         </p>
         <div>
-          <label trnLabel for="add-email-input">Email address</label>
+          <label trnLabel for="add-email-input">{{
+            t('emails.addressLabel')
+          }}</label>
           <input
             trnInput
             id="add-email-input"
@@ -50,7 +53,7 @@
             (click)="close()"
             data-testid="add-email-cancel"
           >
-            Cancel
+            {{ t('cancel') }}
           </button>
           <button
             trnBtn
@@ -58,7 +61,7 @@
             [disabled]="busy()"
             data-testid="add-email-submit"
           >
-            {{ copy.sendLink }}
+            {{ t('emails.sendLink') }}
           </button>
         </div>
       </form>
@@ -80,10 +83,10 @@
     @case ('password') {
       <trn-reauth-password-step
         testIdPrefix="add-email"
-        [body]="copy.passwordBody(accountId())"
+        [body]="t('emails.passwordBody', { accountId: accountId() })"
         [rejected]="passwordRejected()"
-        [rejectedMessage]="copy.passwordRejected"
-        [submitLabel]="copy.submitLabel"
+        [rejectedMessage]="t('emails.passwordRejected')"
+        [submitLabel]="t('emails.submitLabel')"
         (submitted)="submitPassword($event)"
         (back)="back()"
       />
@@ -93,9 +96,9 @@
         testIdPrefix="add-email"
         [url]="browserUrl()"
         [pending]="browserPending()"
-        [body]="copy.browserBody(server())"
-        [pendingMessage]="copy.browserPending(server())"
-        [doneLabel]="copy.doneLabel"
+        [body]="t('reauth.browserBody', { server: server() })"
+        [pendingMessage]="t('reauth.browserPending', { server: server() })"
+        [doneLabel]="t('emails.doneLabel')"
         (done)="confirmInBrowserDone()"
         (back)="back()"
       />
@@ -107,7 +110,7 @@
         class="m-0 text-sm text-muted-foreground"
         data-testid="add-email-working"
       >
-        {{ copy.workingTitle }}
+        {{ t('emails.workingTitle') }}
       </p>
     }
     @case ('stopped') {
@@ -129,7 +132,7 @@
             (click)="close()"
             data-testid="add-email-close"
           >
-            Close
+            {{ t('close') }}
           </button>
         </div>
       </div>

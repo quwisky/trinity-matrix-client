@@ -21,6 +21,7 @@ import {
   submit,
   validate,
 } from '@angular/forms/signals';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import {
   TrnButton,
   TrnFieldImports,
@@ -43,6 +44,7 @@ import {
 } from '@trinity/data-access/app-lock';
 import { shownError } from '@trinity/util/ui';
 import { take } from 'rxjs';
+import { settingsTranslator } from '../../shared/settings-translator';
 
 interface PinModel {
   pin: string;
@@ -54,13 +56,17 @@ export type AppLockPinDialogResult =
   | { readonly kind: 'pin'; readonly pin: string }
   | { readonly kind: 'verified' };
 
-/** Why the last check failed; `retry` adds "Try again", with the wait while one runs. */
+/** Why the last check failed, as a message key; `waitKey` is the same with the wait in it. */
 interface PinFailure {
-  readonly text: string;
-  readonly retry: boolean;
+  readonly key: string;
+  readonly waitKey?: string;
 }
 
-const DIGITS = 'Enter 4 to 16 digits.';
+const DIGITS = 'settings.security.appLock.pin.digits';
+const MISMATCH = 'settings.security.appLock.pin.mismatch';
+const UNREADABLE: PinFailure = {
+  key: 'settings.security.appLock.pin.unreadableRetry',
+};
 const EMPTY: PinModel = { pin: '', confirmPin: '' };
 
 /**
@@ -72,7 +78,9 @@ const EMPTY: PinModel = { pin: '', confirmPin: '' };
   selector: 'trn-app-lock-pin-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './app-lock-pin-dialog.component.html',
+  providers: [provideTranslocoScope('settings')],
   imports: [
+    TranslocoDirective,
     FormField,
     FormRoot,
     TrnButton,
@@ -89,6 +97,7 @@ export class AppLockPinDialogComponent {
     inject<TrnDialogRef<AppLockPinDialogResult>>(TrnDialogRef);
   private readonly destroyRef = inject(DestroyRef);
   private readonly clock = inject(APP_LOCK_CLOCK);
+  private readonly translate = settingsTranslator();
   private readonly model = signal<PinModel>(EMPTY);
   private readonly failure = signal<PinFailure | null>(null);
   /** The end of the host's wait after wrong PINs, while it runs. */
@@ -111,43 +120,55 @@ export class AppLockPinDialogComponent {
   protected readonly message = computed(() => {
     const failure = this.failure();
     if (!failure) return null;
-    if (!failure.retry) return failure.text;
     const until = this.waitUntil();
-    return until !== null && this.waiting()
-      ? `${failure.text} Try again in ${formatRetryWait(Math.max(0, until - this.now()))}.`
-      : `${failure.text} Try again.`;
+    return failure.waitKey && until !== null && this.waiting()
+      ? this.translate()(failure.waitKey, {
+          wait: formatRetryWait(Math.max(0, until - this.now())),
+        })
+      : this.translate()(failure.key, { appName: this.appName });
   });
   /** Said once when a check fails and once when its wait ends, never every second. */
   protected readonly announcement = signal('');
   protected readonly title = computed(() =>
-    this.mode() === 'set'
-      ? `Set a ${this.appName} PIN`
-      : `Enter your ${this.appName} PIN`,
+    this.translate()(
+      this.mode() === 'set'
+        ? 'settings.security.appLock.pin.setTitle'
+        : 'settings.security.appLock.pin.enterTitle',
+      { appName: this.appName },
+    ),
   );
   protected readonly pinForm = form(this.model, (path) => {
     required(path.pin, {
       message: () =>
-        this.mode() === 'set' ? DIGITS : `Enter your ${this.appName} PIN.`,
+        this.mode() === 'set'
+          ? this.translate()(DIGITS)
+          : this.translate()('settings.security.appLock.pin.required', {
+              appName: this.appName,
+            }),
     });
-    pattern(path.pin, PIN_PATTERN, { message: DIGITS });
+    pattern(path.pin, PIN_PATTERN, {
+      message: () => this.translate()(DIGITS),
+    });
     // Also the fields' `maxlength`: Signal Forms owns that attribute.
-    maxLength(path.pin, PIN_MAX_LENGTH, { message: DIGITS });
+    maxLength(path.pin, PIN_MAX_LENGTH, {
+      message: () => this.translate()(DIGITS),
+    });
     maxLength(path.confirmPin, PIN_MAX_LENGTH, {
-      message: 'The PINs don’t match.',
+      message: () => this.translate()(MISMATCH),
     });
     validate(path.confirmPin, ({ value, valueOf }) =>
       this.mode() === 'set' && value() !== valueOf(path.pin)
-        ? { kind: 'pinMismatch', message: 'The PINs don’t match.' }
+        ? { kind: 'pinMismatch', message: this.translate()(MISMATCH) }
         : undefined,
     );
   });
 
   readonly mode = input<'set' | 'verify'>('set');
   /**
-   * Everything the system prompt accepts ("Face ID or your device passcode"), for the
-   * forgotten-PIN warning; null where there is no system prompt.
+   * The `method` branch of the forgotten-PIN warning, which names everything the system
+   * prompt accepts; null where there is no system prompt.
    */
-  readonly methodName = input<string | null>(null);
+  readonly method = input<string | null>(null);
 
   constructor() {
     // The countdown ticks only during a wait, and says once when it is over.
@@ -159,7 +180,9 @@ export class AppLockPinDialogComponent {
         this.now.set(now);
         if (now >= until) {
           this.waitUntil.set(null);
-          this.announcement.set('You can try again now.');
+          this.announcement.set(
+            this.translate()('settings.security.appLock.pin.canRetry'),
+          );
         }
       }, 1_000);
       onCleanup(() => clearInterval(tick));
@@ -197,7 +220,6 @@ export class AppLockPinDialogComponent {
   }
 
   private present(outcome: UnlockOutcome): void {
-    const unreadable = `${this.appName} can’t read your PIN right now.`;
     switch (outcome.kind) {
       case 'unlocked':
         this.dialogRef.close({ kind: 'verified' });
@@ -208,24 +230,33 @@ export class AppLockPinDialogComponent {
         return;
       case 'failed':
         this.fail(
-          { text: 'That PIN isn’t right.', retry: true },
+          {
+            key: 'settings.security.appLock.pin.wrongRetry',
+            waitKey: 'settings.security.appLock.pin.wrongWait',
+          },
           outcome.until,
         );
         return;
       case 'delayed':
-        this.fail({ text: 'Too many wrong PINs.', retry: true }, outcome.until);
+        this.fail(
+          {
+            key: 'settings.security.appLock.pin.tooManyRetry',
+            waitKey: 'settings.security.appLock.pin.tooManyWait',
+          },
+          outcome.until,
+        );
         return;
       case 'invalid':
-        this.fail({ text: DIGITS, retry: false }, null);
+        this.fail({ key: DIGITS }, null);
         return;
       case 'unavailable':
       case 'use-pin':
-        this.fail({ text: unreadable, retry: true }, null);
+        this.fail(UNREADABLE, null);
         return;
       default: {
         const unhandled: never = outcome;
         void unhandled;
-        this.fail({ text: unreadable, retry: true }, null);
+        this.fail(UNREADABLE, null);
       }
     }
   }

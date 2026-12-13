@@ -9,6 +9,7 @@ import {
   QrCodeService,
 } from '@trinity/platform-native';
 import { fireEvent, render, screen, waitFor } from '@trinity/testing';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { MockProvider } from 'ng-mocks';
 import { Observable, Subject, of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
@@ -55,6 +56,7 @@ async function renderLink() {
     inputs: { linker: fake.linker },
     on: { closed },
     providers: [
+      provideI18nTesting(['common', 'settings']),
       MockProvider(ExternalBrowserService, { open }),
       MockProvider(QrCodeService, {
         openCamera: vi.fn().mockRejectedValue(new Error('camera unavailable')),

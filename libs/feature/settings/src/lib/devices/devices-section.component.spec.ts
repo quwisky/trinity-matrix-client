@@ -17,6 +17,7 @@ import {
   QrCodeService,
 } from '@trinity/platform-native';
 import { fireEvent, render, screen, waitFor } from '@trinity/testing';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { MockProvider } from 'ng-mocks';
 import { TrustService } from '@trinity/data-access/trust';
 import { Observable, Subject, of, throwError } from 'rxjs';
@@ -114,6 +115,7 @@ describe('DevicesSectionComponent', () => {
 
   function providers() {
     return [
+      provideI18nTesting(['common', 'settings']),
       MockProvider(TrustDevicesService, {
         devices,
         canShareSecrets,

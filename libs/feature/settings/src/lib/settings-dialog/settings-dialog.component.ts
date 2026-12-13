@@ -17,6 +17,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { NavigationStart, Router } from '@angular/router';
+import { provideTranslocoScope, TranslocoPipe } from '@jsverse/transloco';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   TrnDialogRef,
@@ -47,7 +48,10 @@ import {
   type SettingsSectionDefinition,
 } from '../settings-sections';
 import { SettingsDirectorySearchComponent } from '../shared/settings-directory-search/settings-directory-search.component';
-import { settingsScopeLoaded } from '../shared/settings-translator';
+import {
+  settingsScopeLoaded,
+  settingsTranslator,
+} from '../shared/settings-translator';
 
 /** History-state key on an entry a compact Settings sheet pushed for one of its sections. */
 const SHEET_SECTION = 'trinitySettingsSection';
@@ -64,7 +68,9 @@ let sheetsOpened = 0;
 @Component({
   selector: 'trn-settings-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('settings')],
   imports: [
+    TranslocoPipe,
     NgComponentOutlet,
     TrnButton,
     TrnSettingsLayoutComponent,
@@ -100,6 +106,7 @@ export class SettingsDialogComponent {
   private readonly notes = inject(WhatsNewService).all;
   private readonly whatsNew = inject(WHATS_NEW_LAUNCHER, { optional: true });
   private appliedInitialSection?: string;
+  private readonly translate = settingsTranslator();
   protected readonly scopeLoaded = settingsScopeLoaded();
 
   readonly initialSection = input<string>();
@@ -113,15 +120,20 @@ export class SettingsDialogComponent {
    */
   readonly partTarget = linkedSignal<string | null>(() => this.initialPart());
   readonly results = computed(() =>
-    matchingSettingsSections(this.query(), this.hiddenParts),
+    matchingSettingsSections(this.query(), this.translate(), this.hiddenParts),
   );
-  readonly layoutSections = computed<readonly TrnSettingsLayoutSection[]>(() =>
-    sectionsOfResults(this.results()).map(({ path, label, icon, group }) => ({
-      id: path,
-      label,
-      icon,
-      group,
-    })),
+  readonly layoutSections = computed<readonly TrnSettingsLayoutSection[]>(
+    () => {
+      const text = this.translate();
+      return sectionsOfResults(this.results()).map(
+        ({ path, labelKey, icon, groupKey }) => ({
+          id: path,
+          label: text(labelKey),
+          icon,
+          group: text(groupKey),
+        }),
+      );
+    },
   );
   readonly buildLabel = `Trinity v${this.build.version} · ${this.build.commit}`;
   readonly wide = textScaledViewportSignal(48, this.destroyRef);
@@ -137,6 +149,10 @@ export class SettingsDialogComponent {
   readonly selectedSection = computed(() =>
     SETTINGS_SECTIONS.find((item) => item.path === this.shownPath()),
   );
+  protected readonly heading = computed(() => {
+    const section = this.selectedSection();
+    return section ? this.translate()(section.labelKey) : null;
+  });
   readonly sectionInputs = computed<Record<string, unknown>>(() =>
     this.shownPath() === 'stickers' && this.initialSource()
       ? { initialSource: this.initialSource() }

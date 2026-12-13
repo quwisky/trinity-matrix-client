@@ -1,6 +1,7 @@
 <trn-settings-row
-  [label]="copy.identityServerLabel"
-  [description]="copy.identityServerDescription"
+  *transloco="let t; prefix: 'settings.account.emails'"
+  [label]="t('identityServerLabel')"
+  [description]="t('identityServerDescription')"
   data-testid="identity-server-row"
 >
   <div class="flex items-center gap-2">
@@ -13,12 +14,12 @@
       presentation="outline"
       size="sm"
       #changeButton
-      [attr.aria-label]="copy.changeServerTitle"
+      [attr.aria-label]="t('changeServerTitle')"
       [disabled]="busy() || disabled()"
       (click)="change()"
       data-testid="identity-server-change"
     >
-      {{ copy.changeButton }}
+      {{ t('changeButton') }}
     </button>
     @if (choice().kind === 'set') {
       <button
@@ -26,12 +27,12 @@
         type="button"
         presentation="outline"
         size="sm"
-        [attr.aria-label]="copy.turnOffAriaLabel"
+        [attr.aria-label]="t('turnOffAriaLabel')"
         [disabled]="busy() || disabled()"
         (click)="turnOff()"
         data-testid="identity-server-turn-off"
       >
-        {{ copy.turnOffButton }}
+        {{ t('turnOffButton') }}
       </button>
     }
   </div>

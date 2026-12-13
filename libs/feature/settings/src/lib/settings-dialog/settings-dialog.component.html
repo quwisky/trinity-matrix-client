@@ -1,8 +1,8 @@
 <trn-settings-layout
-  title="Settings"
+  [title]="'settings.shell.title' | transloco"
   [sections]="layoutSections()"
   [selectedSection]="shownPath()"
-  [heading]="selectedSection()?.label ?? null"
+  [heading]="heading()"
   [initialPart]="partTarget()"
   [compact]="!wide()"
   [directoryVisible]="wide() || !selectedPath()"
@@ -45,7 +45,7 @@
           data-testid="settings-whats-new"
           (click)="whatsNew.showAll()"
         >
-          What's new
+          {{ 'settings.shell.whatsNew' | transloco }}
         </button></span
       >
     }

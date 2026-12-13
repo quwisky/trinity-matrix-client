@@ -418,7 +418,11 @@ export default defineConfig([
     // conversion lands. `@angular-eslint/template/i18n` is not used: its fix adds Angular's own
     // `i18n` attribute, which lint-staged would apply, and its attribute check reports every
     // attribute outside an allow-list.
-    files: ['libs/feature/auth/**/*.html', 'libs/feature/rooms/**/*.html'],
+    files: [
+      'libs/feature/auth/**/*.html',
+      'libs/feature/settings/**/*.html',
+      'libs/feature/rooms/**/*.html',
+    ],
     // A spec's inline host template is a fixture, not shipped copy.
     ignores: ['**/*.spec.ts/*.html'],
     rules: {
