@@ -15,6 +15,7 @@ import {
   TrnSurfaceService,
 } from '@trinity/components/overlay';
 import { filter, map, Observable, of, switchMap, throwError } from 'rxjs';
+import { injectRoomsTranslate } from '../shared/rooms-translator';
 import { AddToSpaceComponent } from '../add-to-space/add-to-space.component';
 import { runWithBusy } from '@trinity/util/ui';
 import { LazyPanelOpener } from './lazy-panel-opener';
@@ -36,6 +37,7 @@ import { ShellStatusService } from './shell-status.service';
 @Injectable()
 export class SpaceActionsService {
   private readonly store = inject(RoomShellStore);
+  private readonly translate = injectRoomsTranslate();
   private readonly vm = inject(RoomShellViewModel);
   private readonly nav = inject(RoomShellNavigationService);
   private readonly routing = inject(AccountRoutingService);
@@ -60,11 +62,11 @@ export class SpaceActionsService {
     this.status.error.set(null); // don't carry a stale error into a fresh action
     this.alert
       .prompt$({
-        header: 'Create a space',
-        message: 'A space groups related rooms.',
-        placeholder: 'Space name',
-        inputLabel: 'Space name',
-        confirmText: 'Create',
+        header: this.translate('rooms.shell.createSpace'),
+        message: this.translate('rooms.shell.createSpaceNote'),
+        placeholder: this.translate('rooms.shell.spaceName'),
+        inputLabel: this.translate('rooms.shell.spaceName'),
+        confirmText: this.translate('rooms.shell.create'),
         maxLength: 100,
       })
       .pipe(
@@ -87,11 +89,13 @@ export class SpaceActionsService {
     this.status.error.set(null);
     this.alert
       .prompt$({
-        header: 'Create a space inside',
-        message: `The new space will sit inside “${this.vm.activeSpaceName()}”.`,
-        placeholder: 'Space name',
-        inputLabel: 'Space name',
-        confirmText: 'Create',
+        header: this.translate('rooms.shell.createSubspace'),
+        message: this.translate('rooms.shell.createSubspaceNote', {
+          space: this.vm.activeSpaceName(),
+        }),
+        placeholder: this.translate('rooms.shell.spaceName'),
+        inputLabel: this.translate('rooms.shell.spaceName'),
+        confirmText: this.translate('rooms.shell.create'),
         maxLength: 100,
       })
       .pipe(
@@ -115,10 +119,12 @@ export class SpaceActionsService {
     this.status.error.set(null);
     this.alert
       .prompt$({
-        header: 'Create a room',
-        message: `New rooms are end-to-end encrypted and added to “${this.vm.activeSpaceName()}”.`,
-        placeholder: 'Room name',
-        confirmText: 'Create',
+        header: this.translate('rooms.shell.createRoom'),
+        message: this.translate('rooms.shell.createRoomInSpaceNote', {
+          space: this.vm.activeSpaceName(),
+        }),
+        placeholder: this.translate('rooms.shell.roomName'),
+        confirmText: this.translate('rooms.shell.create'),
         maxLength: 100,
       })
       .pipe(
@@ -148,9 +154,12 @@ export class SpaceActionsService {
     this.status.error.set(null);
     this.alert
       .confirm$({
-        header: 'Leave space',
-        message: `Leave “${spaceName}” as ${accountName}? You remain a member of its rooms; only the space itself is left.`,
-        confirmText: 'Leave',
+        header: this.translate('rooms.shell.leaveSpace'),
+        message: this.translate('rooms.shell.leaveSpaceMessage', {
+          space: spaceName,
+          account: accountName,
+        }),
+        confirmText: this.translate('rooms.shell.leave'),
         variant: 'danger',
       })
       .pipe(filter(Boolean), takeUntilDestroyed(this.destroyRef))
@@ -208,20 +217,21 @@ export class SpaceActionsService {
     }
     // The new room surfaces in the sidebar live via Rooms/Spaces sync listeners.
     runWithBusy(
-      this.spaceContents
-        .create({ accountId, spaceId }, 'room', name)
-        .pipe(
-          switchMap((result) =>
-            result.kind === 'linked'
-              ? of(void 0)
-              : throwError(
-                  () =>
-                    new Error(
-                      `${result.item.name} was created as ${result.item.id}, but could not be linked. Open Space settings → Rooms & spaces to retry without creating another Room.`,
-                    ),
-                ),
-          ),
+      this.spaceContents.create({ accountId, spaceId }, 'room', name).pipe(
+        switchMap((result) =>
+          result.kind === 'linked'
+            ? of(void 0)
+            : throwError(
+                () =>
+                  new Error(
+                    this.translate('rooms.shell.linkFailed', {
+                      name: result.item.name,
+                      id: result.item.id,
+                    }),
+                  ),
+              ),
         ),
+      ),
       this.status,
     ).subscribe();
   }
@@ -260,12 +270,16 @@ export class SpaceActionsService {
     }
     this.status.error.set(null);
     const name =
-      this.rooms.rooms().find((r) => r.id === roomId)?.name ?? 'this room';
+      this.rooms.rooms().find((r) => r.id === roomId)?.name ??
+      this.translate('rooms.shell.thisRoom');
     this.alert
       .confirm$({
-        header: 'Remove from space',
-        message: `Remove “${name}” from “${this.vm.activeSpaceName()}”? You stay in the room — it’s just unlinked from this space.`,
-        confirmText: 'Remove',
+        header: this.translate('rooms.shell.removeFromSpace'),
+        message: this.translate('rooms.shell.removeFromSpaceMessage', {
+          room: name,
+          space: this.vm.activeSpaceName(),
+        }),
+        confirmText: this.translate('rooms.shell.remove'),
         variant: 'danger',
       })
       .pipe(filter(Boolean), takeUntilDestroyed(this.destroyRef))
@@ -334,14 +348,14 @@ export class SpaceActionsService {
   ): void {
     void this.panels.open(
       () => import('../space-settings/space-settings.component'),
-      'Could not open space settings. Reload to try again.',
+      this.translate('rooms.shell.spaceSettingsLoadFailed'),
       () =>
         this.store.activeAccountId() === accountId &&
         this.store.activeSpaceId() === spaceId,
       ({ SpaceSettingsComponent }) =>
         this.dialog
           .openAndWait$(SpaceSettingsComponent, {
-            ariaLabel: 'Space settings',
+            ariaLabel: this.translate('rooms.shell.spaceSettings'),
             autoFocus: '[data-autofocus]',
             dismissGuard: (component) =>
               component?.requestExternalDismiss() ?? true,

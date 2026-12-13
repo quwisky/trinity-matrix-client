@@ -6,6 +6,7 @@ import { AppLockService } from '@trinity/data-access/app-lock';
 import { TrnSurfaceService } from '@trinity/components/overlay';
 import type { RoomSummary } from '@trinity/data-access/room-library';
 import { WorkspaceNavigationService } from '@trinity/application/workspace';
+import { injectRoomsTranslate } from '../shared/rooms-translator';
 import { stepList, stepUnread } from '../shortcuts/room-navigation';
 import { QuickSwitcherService } from '../quick-switcher/quick-switcher.service';
 import { RoomShellStore } from './room-shell-store';
@@ -27,6 +28,7 @@ import { RoomSurfaceLifecycle } from './room-surface-lifecycle';
 @Injectable()
 export class ShellShortcutsService {
   private readonly store = inject(RoomShellStore);
+  private readonly translate = injectRoomsTranslate();
   private readonly roomSurfaces = inject(RoomSurfaceLifecycle);
   private readonly vm = inject(RoomShellViewModel);
   private readonly nav = inject(RoomShellNavigationService);
@@ -226,11 +228,15 @@ export class ShellShortcutsService {
       .subscribe({
         next: (outcome) => {
           if (outcome.kind !== 'ready') {
-            void this.status.showError('Unable to open that room right now.');
+            void this.status.showError(
+              this.translate('rooms.shell.openRoomUnavailable'),
+            );
           }
         },
         error: () =>
-          this.status.showError('Unable to open that room right now.'),
+          this.status.showError(
+            this.translate('rooms.shell.openRoomUnavailable'),
+          ),
       });
   }
 
@@ -263,12 +269,12 @@ export class ShellShortcutsService {
         next: (outcome) => {
           if (outcome.kind !== 'ready') {
             void this.status.showError(
-              'Unable to open that search result right now.',
+              this.translate('rooms.shell.openResultFailed'),
             );
           }
         },
         error: () =>
-          this.status.showError('Unable to open that search result right now.'),
+          this.status.showError(this.translate('rooms.shell.openResultFailed')),
       });
   }
 }

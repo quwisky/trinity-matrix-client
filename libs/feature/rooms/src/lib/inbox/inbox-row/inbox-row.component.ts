@@ -6,6 +6,7 @@ import {
   input,
   output,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { AvatarComponent } from '@trinity/components/generic-content';
 import {
   GENERIC_BODY,
@@ -13,16 +14,19 @@ import {
 } from '@trinity/data-access/notifications';
 import { DateTimeFormatService } from '@trinity/platform-native';
 import { initialOf } from '@trinity/util/matrix';
+import { roomsTranslator } from '../../shared/rooms-translator';
 
 @Component({
   selector: 'trn-inbox-row',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AvatarComponent],
+  providers: [provideTranslocoScope('rooms')],
+  imports: [TranslocoDirective, AvatarComponent],
   templateUrl: './inbox-row.component.html',
   styleUrl: './inbox-row.component.scss',
 })
 export class InboxRowComponent {
   protected readonly fmt = inject(DateTimeFormatService);
+  private readonly translate = roomsTranslator();
   protected readonly initial = computed(() => initialOf(this.row().roomName));
   protected readonly previewText = computed(() => {
     const preview = this.row().preview;
@@ -32,9 +36,9 @@ export class InboxRowComponent {
       case 'hidden':
         return GENERIC_BODY;
       case 'encrypted':
-        return 'Encrypted message';
+        return this.translate()('rooms.inbox.encrypted');
       case 'unavailable':
-        return 'Preview unavailable';
+        return this.translate()('rooms.inbox.unavailable');
     }
   });
 
