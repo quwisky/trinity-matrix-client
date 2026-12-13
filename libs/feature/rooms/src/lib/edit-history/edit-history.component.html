@@ -1,7 +1,8 @@
 <trn-dialog-shell
-  title="Edit history"
+  *transloco="let t; prefix: 'timeline.editHistory'"
+  [title]="t('title')"
   size="xl"
-  cancelText="Close"
+  [cancelText]="t('close')"
   (closed)="close()"
   data-testid="edit-history"
 >
@@ -19,7 +20,7 @@
         [attr.aria-pressed]="showDiff()"
         (click)="showDiff.set(!showDiff())"
       >
-        Highlight changes
+        {{ t('highlight') }}
       </button>
     </div>
   }
@@ -28,7 +29,7 @@
     @if (busy()) {
       <trn-empty-state role="status" aria-live="polite">
         <trn-spinner class="mx-auto mb-2 block" />
-        Loading earlier versions…
+        {{ t('loading') }}
       </trn-empty-state>
     } @else if (error(); as message) {
       <trn-empty-state
@@ -40,8 +41,7 @@
     } @else {
       @if (truncated()) {
         <p class="truncated" data-testid="edit-history-truncated">
-          This message has been edited more times than can be shown — the
-          earliest versions are missing.
+          {{ t('truncated') }}
         </p>
       }
 
@@ -49,7 +49,7 @@
         @for (entry of rows(); track entry.id) {
           <li class="revision">
             <div class="revision__head">
-              <span class="revision__label">{{ entry.label }}</span>
+              <span class="revision__label">{{ t(entry.labelKey) }}</span>
               <time class="revision__time">{{
                 fmt.longDateTime(entry.timestamp)
               }}</time>
@@ -66,13 +66,14 @@
                   class="revision__remove"
                   data-testid="revision-remove"
                   [attr.aria-label]="
-                    'Delete this version, sent ' +
-                    fmt.longDateTime(entry.timestamp)
+                    t('deleteLabel', {
+                      time: fmt.longDateTime(entry.timestamp),
+                    })
                   "
                   [disabled]="removing() !== null"
                   (click)="remove(entry.id)"
                 >
-                  {{ removing() === entry.id ? 'Deleting…' : 'Delete' }}
+                  {{ removing() === entry.id ? t('deleting') : t('delete') }}
                 </button>
               }
             </div>

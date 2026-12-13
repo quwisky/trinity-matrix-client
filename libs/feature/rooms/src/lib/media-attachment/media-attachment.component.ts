@@ -10,6 +10,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { injectRoomsTranslate } from '../shared/rooms-translator';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { EMPTY, Observable, Subscription, catchError } from 'rxjs';
 import { runWithBusy } from '@trinity/util/ui';
@@ -82,6 +83,7 @@ export class MediaAttachmentComponent {
   /** A video's bundled thumbnail, shown behind its play button until the clip is played. */
   readonly poster = signal<string | null>(null);
   readonly loading = signal(false);
+  private readonly translate = injectRoomsTranslate();
   readonly errorMsg = signal<string | null>(null);
   readonly hasError = computed(() => this.errorMsg() !== null);
 
@@ -237,7 +239,7 @@ export class MediaAttachmentComponent {
       case 'busy':
         return;
       case 'failed':
-        this.errorMsg.set('Could not open image');
+        this.errorMsg.set(this.translate('timeline.media.openFailed'));
         return;
       default: {
         const unhandled: never = outcome;

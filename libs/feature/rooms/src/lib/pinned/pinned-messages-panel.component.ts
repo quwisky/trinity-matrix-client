@@ -9,6 +9,8 @@ import {
   input,
   output,
 } from '@angular/core';
+import { injectRoomsTranslate } from '../shared/rooms-translator';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { SidePanelComponent } from '../side-panel/side-panel.component';
 import { SidePanelEmptyComponent } from '../side-panel/side-panel-empty.component';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -40,7 +42,9 @@ import { UnencryptedMarkComponent } from '../shared/unencrypted-mark/unencrypted
 @Component({
   selector: 'trn-pinned-messages-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('timeline')],
   imports: [
+    TranslocoDirective,
     MessageContextComponent,
     UnencryptedMarkComponent,
     SidePanelComponent,
@@ -59,6 +63,7 @@ export class PinnedMessagesPanelComponent {
 
   private readonly pins = inject(ConversationRuntime).pins;
   private readonly toast = inject(TrnToastService);
+  private readonly translate = injectRoomsTranslate();
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
   private jumpedFrom: HTMLElement | null = null;
@@ -122,7 +127,7 @@ export class PinnedMessagesPanelComponent {
   }
 
   private showFailure(): void {
-    this.toast.show('Could not unpin the message.', {
+    this.toast.show(this.translate('timeline.pinned.unpinFailed'), {
       duration: 4000,
       variant: 'danger',
     });

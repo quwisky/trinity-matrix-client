@@ -1,142 +1,143 @@
-<trn-side-panel
-  [style.display]="farTarget() ? 'none' : null"
-  data-testid="pinned-panel"
-  heading="Pinned messages"
-  icon="pin"
-  closeLabel="Close pinned messages"
-  closeTestId="pinned-close"
-  [loading]="loading()"
-  loadingLabel="Loading pinned messages"
-  (closed)="close()"
->
-  @for (p of pinned(); track p.id) {
-    @switch (p.status) {
-      @case ('loaded') {
-        <div class="pin-item">
-          <button
-            type="button"
-            class="pin-item__main"
-            data-testid="pinned-item"
-            #row
-            (click)="jumpTo(p.id, row)"
-            [attr.aria-label]="
-              'Jump to pinned message from ' +
-              p.senderName +
-              (p.shield ? ', ' + p.shield.reason.toLowerCase() : '')
-            "
-          >
-            <trn-avatar
-              [mxc]="p.senderAvatarMxc"
-              [initial]="initialOf(p.senderName)"
-              [name]="p.senderName"
-              size="lg"
-            />
-            <span class="pin-item__content">
-              <span class="pin-item__head">
-                <span class="pin-item__author">{{ p.senderName }}</span>
-                <span class="pin-item__time">{{ fmt.dateTime(p.ts) }}</span>
+<ng-container *transloco="let t; prefix: 'timeline.pinned'">
+  <trn-side-panel
+    [style.display]="farTarget() ? 'none' : null"
+    data-testid="pinned-panel"
+    [heading]="t('heading')"
+    icon="pin"
+    [closeLabel]="t('close')"
+    closeTestId="pinned-close"
+    [loading]="loading()"
+    [loadingLabel]="t('loading')"
+    (closed)="close()"
+  >
+    @for (p of pinned(); track p.id) {
+      @switch (p.status) {
+        @case ('loaded') {
+          <div class="pin-item">
+            <button
+              type="button"
+              class="pin-item__main"
+              data-testid="pinned-item"
+              #row
+              (click)="jumpTo(p.id, row)"
+              [attr.aria-label]="
+                p.shield
+                  ? t('jumpShield', {
+                      name: p.senderName,
+                      reason: p.shield.reason.toLowerCase(),
+                    })
+                  : t('jump', { name: p.senderName })
+              "
+            >
+              <trn-avatar
+                [mxc]="p.senderAvatarMxc"
+                [initial]="initialOf(p.senderName)"
+                [name]="p.senderName"
+                size="lg"
+              />
+              <span class="pin-item__content">
+                <span class="pin-item__head">
+                  <span class="pin-item__author">{{ p.senderName }}</span>
+                  <span class="pin-item__time">{{ fmt.dateTime(p.ts) }}</span>
+                </span>
+                <span class="pin-item__body">
+                  @if (p.shield; as shield) {
+                    <trn-unencrypted-mark [shield]="shield" />
+                  }
+                  {{ p.body }}
+                </span>
               </span>
-              <span class="pin-item__body">
-                @if (p.shield; as shield) {
-                  <trn-unencrypted-mark [shield]="shield" />
-                }
-                {{ p.body }}
-              </span>
-            </span>
-          </button>
+            </button>
 
-          @if (canPin()) {
-            <button
-              trnBtn
-              variant="secondary"
-              presentation="ghost"
-              shape="icon"
-              size="md"
-              class="pin-item__unpin"
-              data-testid="pinned-unpin"
-              (click)="unpin(p.id)"
-              trnTooltip="Unpin message"
-              [attr.aria-label]="'Unpin message from ' + p.senderName"
-            >
-              <trn-icon name="x" motion="rotate" />
-            </button>
-          }
-        </div>
-      }
-      @default {
-        <!-- A pin that is still loading, or can't be: a muted row in the same place. -->
-        <div
-          class="pin-item pin-item--muted"
-          [attr.data-testid]="'pinned-' + p.status"
-          [attr.role]="p.status === 'unavailable' ? null : 'status'"
-        >
-          <div class="pin-item__main pin-item__main--static">
-            <span class="pin-item__placeholder" aria-hidden="true">
-              <trn-icon name="pin" size="sm" />
-            </span>
-            <span class="pin-item__content">
-              <span class="pin-item__author">{{
-                p.status === 'loading'
-                  ? 'Loading pinned message…'
-                  : 'Unavailable message'
-              }}</span>
-              @if (p.status !== 'loading') {
-                <span class="pin-item__meta">{{
-                  p.status === 'failed'
-                    ? 'This pinned message couldn’t load.'
-                    : 'This pinned message can’t be loaded.'
-                }}</span>
-              }
-            </span>
+            @if (canPin()) {
+              <button
+                trnBtn
+                variant="secondary"
+                presentation="ghost"
+                shape="icon"
+                size="md"
+                class="pin-item__unpin"
+                data-testid="pinned-unpin"
+                (click)="unpin(p.id)"
+                [trnTooltip]="t('unpin')"
+                [attr.aria-label]="t('unpinFrom', { name: p.senderName })"
+              >
+                <trn-icon name="x" motion="rotate" />
+              </button>
+            }
           </div>
-          @if (p.status === 'failed') {
-            <button
-              trnBtn
-              variant="secondary"
-              presentation="ghost"
-              size="sm"
-              class="pin-item__retry"
-              data-testid="pinned-retry"
-              (click)="retry()"
-            >
-              Try again
-            </button>
-          }
-          @if (p.status === 'unavailable' && canPin()) {
-            <button
-              trnBtn
-              variant="secondary"
-              presentation="ghost"
-              shape="icon"
-              size="md"
-              class="pin-item__unpin"
-              data-testid="pinned-unpin"
-              (click)="unpin(p.id)"
-              trnTooltip="Unpin message"
-              aria-label="Unpin unavailable message"
-            >
-              <trn-icon name="x" motion="rotate" />
-            </button>
-          }
-        </div>
+        }
+        @default {
+          <!-- A pin that is still loading, or can't be: a muted row in the same place. -->
+          <div
+            class="pin-item pin-item--muted"
+            [attr.data-testid]="'pinned-' + p.status"
+            [attr.role]="p.status === 'unavailable' ? null : 'status'"
+          >
+            <div class="pin-item__main pin-item__main--static">
+              <span class="pin-item__placeholder" aria-hidden="true">
+                <trn-icon name="pin" size="sm" />
+              </span>
+              <span class="pin-item__content">
+                <span class="pin-item__author">{{
+                  p.status === 'loading' ? t('loadingItem') : t('unavailable')
+                }}</span>
+                @if (p.status !== 'loading') {
+                  <span class="pin-item__meta">{{
+                    p.status === 'failed' ? t('failed') : t('cantLoad')
+                  }}</span>
+                }
+              </span>
+            </div>
+            @if (p.status === 'failed') {
+              <button
+                trnBtn
+                variant="secondary"
+                presentation="ghost"
+                size="sm"
+                class="pin-item__retry"
+                data-testid="pinned-retry"
+                (click)="retry()"
+              >
+                {{ t('retry') }}
+              </button>
+            }
+            @if (p.status === 'unavailable' && canPin()) {
+              <button
+                trnBtn
+                variant="secondary"
+                presentation="ghost"
+                shape="icon"
+                size="md"
+                class="pin-item__unpin"
+                data-testid="pinned-unpin"
+                (click)="unpin(p.id)"
+                [trnTooltip]="t('unpin')"
+                [attr.aria-label]="t('unpinUnavailable')"
+              >
+                <trn-icon name="x" motion="rotate" />
+              </button>
+            }
+          </div>
+        }
       }
+    } @empty {
+      <trn-side-panel-empty
+        icon="pin"
+        [heading]="t('empty')"
+        [body]="t('emptyBody')"
+        data-testid="pinned-empty"
+      />
     }
-  } @empty {
-    <trn-side-panel-empty
-      icon="pin"
-      heading="No pinned messages yet"
-      body="Pin a message from its menu to keep it here for everyone in the room."
-      data-testid="pinned-empty"
+  </trn-side-panel>
+  @if (farTarget(); as eventId) {
+    <trn-message-context
+      [roomId]="roomId()"
+      [eventId]="eventId"
+      [backLabel]="t('back')"
+      [canOpenInRoom]="false"
+      (back)="closeContext()"
+      (matrixLink)="matrixLink.emit($event)"
     />
   }
-</trn-side-panel>
-@if (farTarget(); as eventId) {
-  <trn-message-context
-    [roomId]="roomId()"
-    [eventId]="eventId"
-    backLabel="Back to pinned messages"
-    [canOpenInRoom]="false"
-    (back)="closeContext()"
-    (matrixLink)="matrixLink.emit($event)"
-  />
-}
+</ng-container>

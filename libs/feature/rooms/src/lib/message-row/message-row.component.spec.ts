@@ -1279,7 +1279,10 @@ describe('MessageRowComponent', () => {
       {
         row: lockedHistory(),
         caps: caps(),
-        undecryptableFix: { label: 'Verify this device', target: 'unlock' },
+        undecryptableFix: {
+          labelKey: 'timeline.row.fix.verify',
+          target: 'unlock',
+        },
       },
       { action },
     );
@@ -1301,11 +1304,14 @@ describe('MessageRowComponent', () => {
     const { container, fixture } = await renderRow({
       row: lockedHistory(),
       caps: caps(),
-      undecryptableFix: { label: 'Verify this device', target: 'unlock' },
+      undecryptableFix: {
+        labelKey: 'timeline.row.fix.verify',
+        target: 'unlock',
+      },
     });
 
     fixture.componentRef.setInput('undecryptableFix', {
-      label: 'Use recovery key',
+      labelKey: 'timeline.row.fix.recovery',
       target: 'unlock',
     });
     fixture.detectChanges();
@@ -1329,7 +1335,10 @@ describe('MessageRowComponent', () => {
         undecryptable: { reason: 'withheld', deviceFixable: false },
       }),
       caps: caps(),
-      undecryptableFix: { label: 'Verify this device', target: 'unlock' },
+      undecryptableFix: {
+        labelKey: 'timeline.row.fix.verify',
+        target: 'unlock',
+      },
     });
 
     expect(container.querySelector('[data-testid="msg-utd-fix"]')).toBeNull();
@@ -1339,7 +1348,10 @@ describe('MessageRowComponent', () => {
     const { container } = await renderRow({
       row: lockedHistory(),
       caps: caps({ readOnly: true }),
-      undecryptableFix: { label: 'Verify this device', target: 'unlock' },
+      undecryptableFix: {
+        labelKey: 'timeline.row.fix.verify',
+        target: 'unlock',
+      },
     });
 
     expect(container.querySelector('[data-testid="msg-utd-fix"]')).toBeNull();

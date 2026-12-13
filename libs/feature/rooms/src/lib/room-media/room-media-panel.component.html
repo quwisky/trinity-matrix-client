@@ -1,303 +1,292 @@
-<trn-side-panel
-  trnTabs
-  [style.display]="farTarget() ? 'none' : null"
-  [(value)]="tab"
-  data-testid="room-media-panel"
-  heading="Media and files"
-  icon="image"
-  closeLabel="Close media and files"
-  closeTestId="room-media-close"
-  [loading]="loading()"
-  loadingLabel="Loading media and files"
-  (closed)="dismissed.emit()"
->
-  <label sidePanelStrip class="room-media__filter">
-    <span class="sr-only">Filter media and files</span>
-    <trn-icon name="search" size="sm" />
-    <input
-      trnInput
-      type="search"
-      class="w-full ps-8"
-      [placeholder]="
-        tab() === 'links'
-          ? 'Filter by link or sender'
-          : 'Filter by filename or sender'
-      "
-      autocomplete="off"
-      [value]="query()"
-      (input)="query.set($any($event.target).value)"
-      data-testid="room-media-filter"
-    />
-  </label>
-  <div sidePanelStrip trnTabList aria-label="Kind of attachment">
-    <button trnTab="media" data-testid="room-media-tab-media">Media</button>
-    <button trnTab="files" data-testid="room-media-tab-files">Files</button>
-    <button trnTab="links" data-testid="room-media-tab-links">Links</button>
-  </div>
+<ng-container *transloco="let t; prefix: 'timeline.roomMedia'">
+  <trn-side-panel
+    trnTabs
+    [style.display]="farTarget() ? 'none' : null"
+    [(value)]="tab"
+    data-testid="room-media-panel"
+    [heading]="t('heading')"
+    icon="image"
+    [closeLabel]="t('close')"
+    closeTestId="room-media-close"
+    [loading]="loading()"
+    [loadingLabel]="t('loading')"
+    (closed)="dismissed.emit()"
+  >
+    <label sidePanelStrip class="room-media__filter">
+      <span class="sr-only">{{ t('filter') }}</span>
+      <trn-icon name="search" size="sm" />
+      <input
+        trnInput
+        type="search"
+        class="w-full ps-8"
+        [placeholder]="tab() === 'links' ? t('filterLinks') : t('filterFiles')"
+        autocomplete="off"
+        [value]="query()"
+        (input)="query.set($any($event.target).value)"
+        data-testid="room-media-filter"
+      />
+    </label>
+    <div sidePanelStrip trnTabList [attr.aria-label]="t('kinds')">
+      <button trnTab="media" data-testid="room-media-tab-media">
+        {{ t('media') }}
+      </button>
+      <button trnTab="files" data-testid="room-media-tab-files">
+        {{ t('files') }}
+      </button>
+      <button trnTab="links" data-testid="room-media-tab-links">
+        {{ t('links') }}
+      </button>
+    </div>
 
-  <div trnTabPanel="media" [focusable]="false">
-    @if (tab() === 'media') {
-      @for (month of months(); track month.key) {
-        <h3 class="room-media__month">{{ month.label }}</h3>
-        <ul class="room-media__grid">
-          @for (item of month.items; track item.eventId) {
-            <li #cell class="room-media__cell" data-testid="room-media-item">
-              @if (near().has(cell)) {
-                <trn-media-attachment
-                  class="room-media__tile"
-                  [media]="item.media"
-                  [tile]="true"
-                  [opener]="openPhoto"
-                />
-              } @else {
-                <span class="room-media__placeholder"></span>
-              }
-              @if (item.shield; as shield) {
-                <trn-unencrypted-mark
-                  class="room-media__mark"
-                  [shield]="shield"
-                />
-              }
-              <button
-                trnBtn
-                variant="secondary"
-                shape="icon"
-                size="sm"
-                class="room-media__jump"
-                data-testid="room-media-show"
-                trnTooltip="Show in chat"
-                [attr.aria-label]="
-                  'Show ' +
-                  item.media.filename +
-                  ' in chat' +
-                  (item.shield ? ', ' + item.shield.reason.toLowerCase() : '')
-                "
-                #show
-                (click)="showInChat(item, show)"
-              >
-                <trn-icon name="message-square" size="sm" motion="pop" />
-              </button>
+    <div trnTabPanel="media" [focusable]="false">
+      @if (tab() === 'media') {
+        @for (month of months(); track month.key) {
+          <h3 class="room-media__month">{{ month.label }}</h3>
+          <ul class="room-media__grid">
+            @for (item of month.items; track item.eventId) {
+              <li #cell class="room-media__cell" data-testid="room-media-item">
+                @if (near().has(cell)) {
+                  <trn-media-attachment
+                    class="room-media__tile"
+                    [media]="item.media"
+                    [tile]="true"
+                    [opener]="openPhoto"
+                  />
+                } @else {
+                  <span class="room-media__placeholder"></span>
+                }
+                @if (item.shield; as shield) {
+                  <trn-unencrypted-mark
+                    class="room-media__mark"
+                    [shield]="shield"
+                  />
+                }
+                <button
+                  trnBtn
+                  variant="secondary"
+                  shape="icon"
+                  size="sm"
+                  class="room-media__jump"
+                  data-testid="room-media-show"
+                  [trnTooltip]="t('showInChat')"
+                  [attr.aria-label]="
+                    item.shield
+                      ? t('showShield', {
+                          name: item.media.filename,
+                          reason: item.shield.reason.toLowerCase(),
+                        })
+                      : t('show', { name: item.media.filename })
+                  "
+                  #show
+                  (click)="showInChat(item, show)"
+                >
+                  <trn-icon name="message-square" size="sm" motion="pop" />
+                </button>
+              </li>
+            }
+          </ul>
+        } @empty {
+          @if (unmatched()) {
+            <trn-side-panel-empty
+              icon="search"
+              [heading]="t('noMediaMatch')"
+              [body]="noMatch()"
+              data-testid="room-media-no-match"
+            />
+          } @else if (settled()) {
+            <trn-side-panel-empty
+              icon="image"
+              [heading]="state() === 'done' ? t('noMedia') : t('noMediaLatest')"
+              [body]="state() === 'done' ? t('noMediaBody') : ''"
+              data-testid="room-media-empty"
+            />
+          }
+        }
+      }
+    </div>
+
+    <div trnTabPanel="files" [focusable]="false">
+      @if (tab() === 'files') {
+        <ul class="room-media__files">
+          @for (item of files(); track item.eventId) {
+            <li class="room-media__file" data-testid="room-media-item">
+              <trn-media-attachment [media]="item.media" />
+              <span class="room-media__file-meta">
+                <span class="room-media__file-from">
+                  @if (item.shield; as shield) {
+                    <trn-unencrypted-mark [shield]="shield" />
+                  }
+                  {{ item.senderName }} · {{ fmt.dateTime(item.ts) }}
+                </span>
+                <button
+                  trnBtn
+                  variant="secondary"
+                  presentation="ghost"
+                  shape="icon"
+                  size="sm"
+                  data-testid="room-media-show"
+                  [trnTooltip]="t('showInChat')"
+                  [attr.aria-label]="
+                    item.shield
+                      ? t('showShield', {
+                          name: item.media.filename,
+                          reason: item.shield.reason.toLowerCase(),
+                        })
+                      : t('show', { name: item.media.filename })
+                  "
+                  #show
+                  (click)="showInChat(item, show)"
+                >
+                  <trn-icon name="message-square" size="sm" motion="pop" />
+                </button>
+              </span>
             </li>
+          } @empty {
+            @if (unmatched()) {
+              <li>
+                <trn-side-panel-empty
+                  icon="search"
+                  [heading]="t('noFilesMatch')"
+                  [body]="noMatch()"
+                  data-testid="room-media-no-match"
+                />
+              </li>
+            } @else if (settled()) {
+              <li>
+                <trn-side-panel-empty
+                  icon="paperclip"
+                  [heading]="
+                    state() === 'done' ? t('noFiles') : t('noFilesLatest')
+                  "
+                  [body]="state() === 'done' ? t('noFilesBody') : ''"
+                  data-testid="room-media-empty"
+                />
+              </li>
+            }
           }
         </ul>
-      } @empty {
-        @if (unmatched()) {
-          <trn-side-panel-empty
-            icon="search"
-            heading="No images or videos match"
-            [body]="noMatch()"
-            data-testid="room-media-no-match"
-          />
-        } @else if (settled()) {
-          <trn-side-panel-empty
-            icon="image"
-            [heading]="
-              state() === 'done'
-                ? 'No images or videos yet'
-                : 'No images or videos in the latest messages'
-            "
-            [body]="
-              state() === 'done'
-                ? 'Images and videos shared in this room appear here.'
-                : ''
-            "
-            data-testid="room-media-empty"
-          />
-        }
       }
-    }
-  </div>
+    </div>
 
-  <div trnTabPanel="files" [focusable]="false">
-    @if (tab() === 'files') {
-      <ul class="room-media__files">
-        @for (item of files(); track item.eventId) {
-          <li class="room-media__file" data-testid="room-media-item">
-            <trn-media-attachment [media]="item.media" />
-            <span class="room-media__file-meta">
-              <span class="room-media__file-from">
-                @if (item.shield; as shield) {
-                  <trn-unencrypted-mark [shield]="shield" />
-                }
-                {{ item.senderName }} · {{ fmt.dateTime(item.ts) }}
-              </span>
-              <button
-                trnBtn
-                variant="secondary"
-                presentation="ghost"
-                shape="icon"
-                size="sm"
-                data-testid="room-media-show"
-                trnTooltip="Show in chat"
-                [attr.aria-label]="
-                  'Show ' +
-                  item.media.filename +
-                  ' in chat' +
-                  (item.shield ? ', ' + item.shield.reason.toLowerCase() : '')
-                "
-                #show
-                (click)="showInChat(item, show)"
+    <div trnTabPanel="links" [focusable]="false">
+      @if (tab() === 'links') {
+        <ul class="room-media__files" trnMatrixLink>
+          @for (row of links(); track row.item.eventId + ' ' + row.url) {
+            <li class="room-media__file" data-testid="room-media-item">
+              <a
+                class="room-media__link"
+                [href]="row.url"
+                target="_blank"
+                rel="noopener noreferrer"
+                >{{ row.url }}</a
               >
-                <trn-icon name="message-square" size="sm" motion="pop" />
-              </button>
-            </span>
-          </li>
-        } @empty {
-          @if (unmatched()) {
-            <li>
-              <trn-side-panel-empty
-                icon="search"
-                heading="No files match"
-                [body]="noMatch()"
-                data-testid="room-media-no-match"
-              />
-            </li>
-          } @else if (settled()) {
-            <li>
-              <trn-side-panel-empty
-                icon="paperclip"
-                [heading]="
-                  state() === 'done'
-                    ? 'No files yet'
-                    : 'No files in the latest messages'
-                "
-                [body]="
-                  state() === 'done'
-                    ? 'Files and audio shared in this room appear here.'
-                    : ''
-                "
-                data-testid="room-media-empty"
-              />
-            </li>
-          }
-        }
-      </ul>
-    }
-  </div>
-
-  <div trnTabPanel="links" [focusable]="false">
-    @if (tab() === 'links') {
-      <ul class="room-media__files" trnMatrixLink>
-        @for (row of links(); track row.item.eventId + ' ' + row.url) {
-          <li class="room-media__file" data-testid="room-media-item">
-            <a
-              class="room-media__link"
-              [href]="row.url"
-              target="_blank"
-              rel="noopener noreferrer"
-              >{{ row.url }}</a
-            >
-            <span class="room-media__file-meta">
-              <span class="room-media__file-from">
-                @if (row.item.shield; as shield) {
-                  <trn-unencrypted-mark [shield]="shield" />
-                }
-                {{ row.item.senderName }} · {{ fmt.dateTime(row.item.ts) }}
+              <span class="room-media__file-meta">
+                <span class="room-media__file-from">
+                  @if (row.item.shield; as shield) {
+                    <trn-unencrypted-mark [shield]="shield" />
+                  }
+                  {{ row.item.senderName }} · {{ fmt.dateTime(row.item.ts) }}
+                </span>
+                <button
+                  trnBtn
+                  variant="secondary"
+                  presentation="ghost"
+                  shape="icon"
+                  size="sm"
+                  data-testid="room-media-show"
+                  [trnTooltip]="t('showInChat')"
+                  [attr.aria-label]="
+                    row.item.shield
+                      ? t('showLinkShield', {
+                          url: row.url,
+                          reason: row.item.shield.reason.toLowerCase(),
+                        })
+                      : t('showLink', { url: row.url })
+                  "
+                  #show
+                  (click)="showInChat(row.item, show)"
+                >
+                  <trn-icon name="message-square" size="sm" motion="pop" />
+                </button>
               </span>
-              <button
-                trnBtn
-                variant="secondary"
-                presentation="ghost"
-                shape="icon"
-                size="sm"
-                data-testid="room-media-show"
-                trnTooltip="Show in chat"
-                [attr.aria-label]="
-                  'Show the message with ' +
-                  row.url +
-                  ' in chat' +
-                  (row.item.shield
-                    ? ', ' + row.item.shield.reason.toLowerCase()
-                    : '')
-                "
-                #show
-                (click)="showInChat(row.item, show)"
-              >
-                <trn-icon name="message-square" size="sm" motion="pop" />
-              </button>
-            </span>
-          </li>
-        } @empty {
-          @if (unmatched()) {
-            <li>
-              <trn-side-panel-empty
-                icon="search"
-                heading="No links match"
-                [body]="noMatch()"
-                data-testid="room-media-no-match"
-              />
             </li>
-          } @else if (settled()) {
-            <li>
-              <trn-side-panel-empty
-                icon="link"
-                [heading]="
-                  state() === 'done'
-                    ? 'No links yet'
-                    : 'No links in the latest messages'
-                "
-                [body]="
-                  state() === 'done'
-                    ? 'Links shared in this room appear here.'
-                    : ''
-                "
-                data-testid="room-media-empty"
-              />
-            </li>
+          } @empty {
+            @if (unmatched()) {
+              <li>
+                <trn-side-panel-empty
+                  icon="search"
+                  [heading]="t('noLinksMatch')"
+                  [body]="noMatch()"
+                  data-testid="room-media-no-match"
+                />
+              </li>
+            } @else if (settled()) {
+              <li>
+                <trn-side-panel-empty
+                  icon="link"
+                  [heading]="
+                    state() === 'done' ? t('noLinks') : t('noLinksLatest')
+                  "
+                  [body]="state() === 'done' ? t('noLinksBody') : ''"
+                  data-testid="room-media-empty"
+                />
+              </li>
+            }
           }
-        }
-      </ul>
-    }
-  </div>
+        </ul>
+      }
+    </div>
 
-  <div class="room-media__more">
-    @if (unreadable() > 0) {
-      <p class="room-media__note" data-testid="room-media-unreadable">
-        {{ unreadable() }}
-        {{ unreadable() === 1 ? 'message' : 'messages' }} could not be
-        decrypted, so {{ unreadable() === 1 ? 'its' : 'their' }}
-        {{ tab() === 'links' ? 'links' : 'attachments' }} are not shown.
-      </p>
-    }
-    @switch (state()) {
-      @case ('more') {
-        <button
-          trnBtn
-          variant="secondary"
-          size="sm"
-          data-testid="room-media-load-more"
-          (click)="loadMore()"
-        >
-          Look further back
-        </button>
-      }
-      @case ('loading') {
-        <p class="room-media__note" role="status">Looking further back…</p>
-      }
-      @case ('failed') {
-        <p class="room-media__note" role="alert">
-          Could not read this room's history.
+    <div class="room-media__more">
+      @if (unreadable() > 0) {
+        <p class="room-media__note" data-testid="room-media-unreadable">
+          {{
+            tab() === 'links'
+              ? t('unreadableLinks', { count: unreadable() })
+              : t('unreadableAttachments', { count: unreadable() })
+          }}
         </p>
-        <button
-          trnBtn
-          variant="secondary"
-          size="sm"
-          data-testid="room-media-retry"
-          (click)="loadMore()"
-        >
-          Try again
-        </button>
       }
-    }
-  </div>
-</trn-side-panel>
-@if (farTarget(); as eventId) {
-  <trn-message-context
-    [roomId]="roomId()"
-    [eventId]="eventId"
-    backLabel="Back to media and files"
-    [canOpenInRoom]="false"
-    (back)="closeContext()"
-    (matrixLink)="matrixLink.emit($event)"
-  />
-}
+      @switch (state()) {
+        @case ('more') {
+          <button
+            trnBtn
+            variant="secondary"
+            size="sm"
+            data-testid="room-media-load-more"
+            (click)="loadMore()"
+          >
+            {{ t('more') }}
+          </button>
+        }
+        @case ('loading') {
+          <p class="room-media__note" role="status">{{ t('looking') }}</p>
+        }
+        @case ('failed') {
+          <p class="room-media__note" role="alert">
+            {{ t('failed') }}
+          </p>
+          <button
+            trnBtn
+            variant="secondary"
+            size="sm"
+            data-testid="room-media-retry"
+            (click)="loadMore()"
+          >
+            {{ t('retry') }}
+          </button>
+        }
+      }
+    </div>
+  </trn-side-panel>
+  @if (farTarget(); as eventId) {
+    <trn-message-context
+      [roomId]="roomId()"
+      [eventId]="eventId"
+      [backLabel]="t('back')"
+      [canOpenInRoom]="false"
+      (back)="closeContext()"
+      (matrixLink)="matrixLink.emit($event)"
+    />
+  }
+</ng-container>

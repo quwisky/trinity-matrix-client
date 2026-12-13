@@ -1,4 +1,5 @@
 import { Injectable, inject } from '@angular/core';
+import { injectRoomsTranslate } from '../shared/rooms-translator';
 import {
   TrnSurfaceService,
   TrnToastService,
@@ -20,6 +21,7 @@ export class CreatePollService {
   private readonly dialog = inject(TrnSurfaceService);
   private readonly timelineActions = inject(TimelineActionsService);
   private readonly toast = inject(TrnToastService);
+  private readonly translate = injectRoomsTranslate();
 
   /** Open the poll composer; on create, send the poll to the active room. */
   open$(): Observable<void> {
@@ -42,7 +44,7 @@ export class CreatePollService {
         ),
         map(() => undefined),
         catchError(() => {
-          this.toast.show('Could not create the poll.', {
+          this.toast.show(this.translate('timeline.poll.create.failed'), {
             duration: 4000,
             variant: 'danger',
           });

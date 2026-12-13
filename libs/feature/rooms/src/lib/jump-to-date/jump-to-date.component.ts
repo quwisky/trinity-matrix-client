@@ -5,6 +5,7 @@ import {
   inject,
   signal,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import {
   TrnDialogActions,
   TrnDialogDismiss,
@@ -28,7 +29,9 @@ import { isoDateOf, localDayStartFromIso } from '@trinity/util/matrix';
 @Component({
   selector: 'trn-jump-to-date',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('timeline')],
   imports: [
+    TranslocoDirective,
     FormField,
     FormRoot,
     TrnButton,

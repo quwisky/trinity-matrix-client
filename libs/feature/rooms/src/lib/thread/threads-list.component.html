@@ -1,20 +1,21 @@
 <trn-side-panel
-  heading="Threads"
+  *transloco="let t; prefix: 'timeline.thread.list'"
+  [heading]="t('heading')"
   icon="message-square"
-  closeLabel="Close threads"
+  [closeLabel]="t('close')"
   (closed)="close()"
 >
   @for (group of groups(); track group.key) {
     <h3 class="threads__section" data-testid="threads-section">
-      {{ group.label }}
+      {{ t(group.labelKey) }}
     </h3>
-    @for (t of group.threads; track t.rootEventId) {
+    @for (thread of group.threads; track thread.rootEventId) {
       <button
         type="button"
         class="thread-item"
-        (click)="openThread(t.rootEventId)"
+        (click)="openThread(thread.rootEventId)"
       >
-        @if (authorOf(t); as author) {
+        @if (authorOf(thread); as author) {
           <trn-avatar
             [mxc]="author.avatarMxc"
             [initial]="author.initial"
@@ -22,30 +23,30 @@
             size="lg"
           />
         } @else {
-          <trn-avatar initial="?" name="Thread" size="lg" />
+          <trn-avatar initial="?" [name]="t('fallback')" size="lg" />
         }
 
         <span class="thread-item__body">
           <span class="thread-item__head">
             <span class="thread-item__root">
-              @if (t.rootShield; as shield) {
+              @if (thread.rootShield; as shield) {
                 <trn-unencrypted-mark [shield]="shield" />
               }
-              {{ t.rootPreview || 'Thread' }}</span
+              {{ thread.rootPreview || t('fallback') }}</span
             >
-            @if (t.unreadCount > 0) {
+            @if (thread.unreadCount > 0) {
               <span
                 trnBadge
                 variant="danger"
                 size="sm"
                 class="thread-item__badge"
-                [attr.aria-label]="unreadLabel(t)"
-                >{{ t.unreadCount }}</span
+                [attr.aria-label]="unreadLabel(thread)"
+                >{{ thread.unreadCount }}</span
               >
             }
           </span>
-          <span class="thread-item__meta">{{ metaLine(t) }}</span>
-          @if (othersIn(t); as others) {
+          <span class="thread-item__meta">{{ metaLine(thread) }}</span>
+          @if (othersIn(thread); as others) {
             @if (others.length) {
               <span class="thread-item__stack" aria-hidden="true">
                 @for (p of others; track p.id) {
@@ -66,8 +67,8 @@
   } @empty {
     <trn-side-panel-empty
       icon="message-square"
-      heading="No threads yet"
-      body="Reply to a message in a thread to start one. Every thread in this room shows up here."
+      [heading]="t('empty')"
+      [body]="t('emptyBody')"
     />
   }
 </trn-side-panel>
