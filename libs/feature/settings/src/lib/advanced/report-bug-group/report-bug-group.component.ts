@@ -1,9 +1,11 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnButton } from '@trinity/components/controls';
 import {
   TrnSettingsGroupComponent,
   TrnSurfaceService,
 } from '@trinity/components/overlay';
+import { settingsTranslator } from '../../shared/settings-translator';
 import { ReportBugDialogComponent } from '../report-bug/report-bug-dialog.component';
 
 /**
@@ -14,14 +16,16 @@ import { ReportBugDialogComponent } from '../report-bug/report-bug-dialog.compon
   selector: 'trn-report-bug-group',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './report-bug-group.component.html',
-  imports: [TrnButton, TrnSettingsGroupComponent],
+  providers: [provideTranslocoScope('settings')],
+  imports: [TranslocoDirective, TrnButton, TrnSettingsGroupComponent],
 })
 export class ReportBugGroupComponent {
   private readonly surfaces = inject(TrnSurfaceService);
+  private readonly translate = settingsTranslator();
 
   openReport(): void {
     this.surfaces.open(ReportBugDialogComponent, {
-      ariaLabel: 'Report a bug',
+      ariaLabel: this.translate()('settings.advanced.report.dialog.title'),
       autoFocus: '[data-autofocus]',
     });
   }

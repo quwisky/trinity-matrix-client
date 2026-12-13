@@ -1,14 +1,16 @@
 <!-- `[formRoot]` sets novalidate and prevents the native submit. -->
 <form [formRoot]="reportForm" (submit)="openGitHub()">
   <trn-dialog-shell
-    title="Report a bug"
+    [title]="'settings.advanced.report.dialog.title' | transloco"
     size="md"
-    closeLabel="Close Report a bug"
+    [closeLabel]="'settings.advanced.report.dialog.close' | transloco"
     (closed)="close()"
   >
     <div class="flex flex-col gap-4">
       <div>
-        <label trnLabel for="report-bug-description">What went wrong?</label>
+        <label trnLabel for="report-bug-description">{{
+          'settings.advanced.report.dialog.label' | transloco
+        }}</label>
         <textarea
           id="report-bug-description"
           trnTextarea
@@ -22,7 +24,7 @@
           id="report-bug-description-hint"
           class="m-0 pt-1 text-13 text-muted-foreground"
         >
-          Optional. It fills in the GitHub issue and is not stored.
+          {{ 'settings.advanced.report.dialog.hint' | transloco }}
         </p>
         @if (descriptionError(); as error) {
           <p
@@ -41,8 +43,7 @@
         id="report-bug-public-note"
         data-testid="report-bug-public-note"
       >
-        GitHub issues are public. Don’t put Matrix IDs, room names or other
-        private details in your description.
+        {{ 'settings.advanced.report.dialog.public' | transloco }}
       </p>
       @if (openFailed()) {
         <p
@@ -50,7 +51,7 @@
           role="alert"
           data-testid="report-bug-open-error"
         >
-          Couldn’t open GitHub. Check your connection. Try again.
+          {{ 'settings.advanced.report.dialog.openFailed' | transloco }}
         </p>
       }
     </div>
@@ -62,7 +63,7 @@
         [disabled]="!canOpenGitHub()"
         data-testid="report-bug-github"
       >
-        Open bug report on GitHub
+        {{ 'settings.advanced.report.dialog.open' | transloco }}
       </button>
     </div>
   </trn-dialog-shell>
