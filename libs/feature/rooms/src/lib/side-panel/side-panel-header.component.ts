@@ -15,6 +15,7 @@ import {
   type TrnIconName,
 } from '@trinity/components/foundations';
 import { TrnTooltip } from '@trinity/components/generic-content';
+import { roomsTranslator } from '../shared/rooms-translator';
 
 /** How much of a long panel title its heading's accessible name keeps. */
 const HEADING_NAME_LIMIT = 80;
@@ -41,8 +42,8 @@ export const RIGHT_PANEL_PAGE = new InjectionToken<Signal<boolean>>(
         presentation="ghost"
         shape="icon"
         size="md"
-        trnTooltip="Back"
-        aria-label="Back"
+        [trnTooltip]="backName()"
+        [attr.aria-label]="backName()"
         [attr.data-testid]="closeTestId()"
         [attr.data-right-panel-focus]="focusClose() ? '' : null"
         (click)="closed.emit()"
@@ -66,8 +67,8 @@ export const RIGHT_PANEL_PAGE = new InjectionToken<Signal<boolean>>(
         presentation="ghost"
         shape="icon"
         size="md"
-        [trnTooltip]="closeLabel()"
-        [attr.aria-label]="closeLabel()"
+        [trnTooltip]="closeName()"
+        [attr.aria-label]="closeName()"
         [attr.data-testid]="closeTestId()"
         [attr.data-right-panel-focus]="focusClose() ? '' : null"
         (click)="closed.emit()"
@@ -83,7 +84,8 @@ export class SidePanelHeaderComponent {
   /** Muted text after the title, such as the room a thread belongs to or a result count. */
   readonly subtitle = input('');
   readonly icon = input<TrnIconName | null>(null);
-  readonly closeLabel = input('Close');
+  /** Unset reads "Close". */
+  readonly closeLabel = input<string>();
   readonly closeTestId = input('side-panel-close');
   /** Marks the button as the element the panel focuses when it opens. */
   readonly focusClose = input(false);
@@ -100,6 +102,13 @@ export class SidePanelHeaderComponent {
     const short = `${title.slice(0, HEADING_NAME_LIMIT).trimEnd()}…`;
     return this.subtitle() ? `${short} ${this.subtitle()}` : short;
   });
+  private readonly translate = roomsTranslator();
+  protected readonly backName = computed(() =>
+    this.translate()('rooms.sidePanel.back'),
+  );
+  protected readonly closeName = computed(
+    () => this.closeLabel() ?? this.translate()('rooms.sidePanel.close'),
+  );
   protected readonly page =
     inject(RIGHT_PANEL_PAGE, { optional: true }) ?? signal(false);
 }

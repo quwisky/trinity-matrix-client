@@ -14,6 +14,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   TrnActionAvailability,
@@ -33,6 +34,7 @@ import {
   type InboxTab,
 } from '@trinity/data-access/notifications';
 import type { Observable } from 'rxjs';
+import { roomsTranslator } from '../shared/rooms-translator';
 import { searchAffordance } from '../shared/search-affordance';
 import { InboxRowComponent } from './inbox-row/inbox-row.component';
 
@@ -44,7 +46,9 @@ import { InboxRowComponent } from './inbox-row/inbox-row.component';
 @Component({
   selector: 'trn-notification-inbox',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('rooms')],
   imports: [
+    TranslocoDirective,
     EmptyStateComponent,
     InboxRowComponent,
     TrnActionAvailability,
@@ -60,6 +64,7 @@ import { InboxRowComponent } from './inbox-row/inbox-row.component';
 export class NotificationInboxComponent {
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
+  private readonly translate = roomsTranslator();
   private savedScrollTop = 0;
   private readonly scroller =
     viewChild.required<ElementRef<HTMLElement>>('scroller');
@@ -73,14 +78,15 @@ export class NotificationInboxComponent {
     const count = this.rows().length;
     const unchecked = this.uncheckedNote();
     if (count === 0 && unchecked && !this.canLoadMore()) return unchecked;
-    const noun = this.tab() === 'all' ? 'notification' : 'mention';
-    const found =
-      count === 0
-        ? `No ${noun}s`
-        : count === 1
-          ? `1 ${noun}`
-          : `${count} ${noun}s`;
-    return this.canLoadMore() ? `${found} so far.` : `${found}.`;
+    const text = this.translate();
+    if (this.tab() === 'all') {
+      return this.canLoadMore()
+        ? text('rooms.inbox.summary.allSoFar', { count })
+        : text('rooms.inbox.summary.all', { count });
+    }
+    return this.canLoadMore()
+      ? text('rooms.inbox.summary.mentionsSoFar', { count })
+      : text('rooms.inbox.summary.mentions', { count });
   });
 
   protected readonly search = searchAffordance();
@@ -97,9 +103,7 @@ export class NotificationInboxComponent {
   protected readonly uncheckedNote = computed(() => {
     const count = this.inbox.uncheckedCount();
     if (this.tab() !== 'mentions' || count === 0) return null;
-    return count === 1
-      ? "1 message couldn't be checked because this device doesn't have its keys."
-      : `${count} messages couldn't be checked because this device doesn't have their keys.`;
+    return this.translate()('rooms.inbox.unchecked', { count });
   });
   protected readonly limitNote = computed(() => {
     const load = this.inbox.lastLoad();
@@ -107,16 +111,17 @@ export class NotificationInboxComponent {
       load?.tab === 'mentions' &&
       load.kind === 'limit' &&
       load.checked > 0
-      ? `Checked ${load.checked} more notifications and found no more mentions.`
+      ? this.translate()('rooms.inbox.limit', { count: load.checked })
       : null;
   });
   protected readonly announcement = computed(() => {
     const status = this.inbox.status();
-    if (status === 'loading') return 'Loading your inbox…';
-    if (status === 'failed') return "Couldn't load your inbox";
+    const text = this.translate();
+    if (status === 'loading') return text('rooms.inbox.loading');
+    if (status === 'failed') return text('rooms.inbox.failed');
     if (status === 'idle') return '';
     if (this.inbox.serverListFailed())
-      return "Couldn't load your server's list.";
+      return text('rooms.inbox.serverListFailed');
     return this.limitNote() ?? this.summary();
   });
 

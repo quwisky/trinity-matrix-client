@@ -3,6 +3,7 @@ import { signal } from '@angular/core';
 import { RoomLibraryService } from '@trinity/data-access/room-library';
 import { TrustService } from '@trinity/data-access/trust';
 import { WorkspaceNavigationService } from '@trinity/application/workspace';
+import { TranslocoService } from '@jsverse/transloco';
 import { MockProvider } from 'ng-mocks';
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
@@ -14,6 +15,10 @@ import {
   UndecryptableFixService,
   type UndecryptableFix,
 } from './undecryptable-fix.service';
+import type { RoomsTranslate } from './rooms-translator';
+
+const translate: RoomsTranslate = (key, params) =>
+  TestBed.inject(TranslocoService).translate(key, params);
 
 describe('inviteHistoryNote', () => {
   it.each([
@@ -44,7 +49,7 @@ describe('inviteHistoryNote', () => {
   ] as const)(
     '%s history, device verified %s',
     (history, verified, text, needsVerification) => {
-      expect(inviteHistoryNote(history, verified)).toEqual({
+      expect(inviteHistoryNote(history, verified, translate)).toEqual({
         text,
         needsVerification,
       });
@@ -52,8 +57,8 @@ describe('inviteHistoryNote', () => {
   );
 
   it('says nothing for an unencrypted room or an unknown device state', () => {
-    expect(inviteHistoryNote(null, true)).toBeNull();
-    expect(inviteHistoryNote('shared', null)).toBeNull();
+    expect(inviteHistoryNote(null, true, translate)).toBeNull();
+    expect(inviteHistoryNote('shared', null, translate)).toBeNull();
   });
 });
 

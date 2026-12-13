@@ -6,6 +6,7 @@ import {
 } from '@trinity/data-access/room-library';
 import { TrustService } from '@trinity/data-access/trust';
 import { WorkspaceNavigationService } from '@trinity/application/workspace';
+import { injectRoomsTranslate, type RoomsTranslate } from './rooms-translator';
 import type { UserPickerNote } from '../user-picker/user-picker.service';
 import { UndecryptableFixService } from './undecryptable-fix.service';
 
@@ -18,18 +19,19 @@ import { UndecryptableFixService } from './undecryptable-fix.service';
 export function inviteHistoryNote(
   history: InviteHistory | null,
   deviceVerified: boolean | null,
+  translate: RoomsTranslate,
 ): { text: string; needsVerification: boolean } | null {
   switch (history) {
     case null:
       return null;
     case 'from-invite':
       return {
-        text: "They'll be able to read messages from when they're invited.",
+        text: translate('rooms.shared.inviteHistory.fromInvite'),
         needsVerification: false,
       };
     case 'from-join':
       return {
-        text: "They'll be able to read messages sent after they join.",
+        text: translate('rooms.shared.inviteHistory.fromJoin'),
         needsVerification: false,
       };
     case 'shared':
@@ -37,11 +39,11 @@ export function inviteHistoryNote(
       // Sent once, at invite, to the invitee's cross-signed devices only.
       return deviceVerified
         ? {
-            text: "If they've set up encryption, they'll be able to read earlier messages.",
+            text: translate('rooms.shared.inviteHistory.shared'),
             needsVerification: false,
           }
         : {
-            text: 'Verify this device before inviting, so they can read earlier messages.',
+            text: translate('rooms.shared.inviteHistory.verifyFirst'),
             needsVerification: true,
           };
   }
@@ -54,6 +56,7 @@ export class InviteHistoryNoteService {
   private readonly trust = inject(TrustService);
   private readonly fixes = inject(UndecryptableFixService);
   private readonly workspace = inject(WorkspaceNavigationService);
+  private readonly translate = injectRoomsTranslate();
 
   noteFor(target: string | RoomLibraryGovernanceKey): UserPickerNote | null {
     // Trust is the active account's; another account's device state is unknown here.
@@ -63,6 +66,7 @@ export class InviteHistoryNoteService {
     const note = inviteHistoryNote(
       this.rooms.inviteHistory(target),
       active ? this.trust.thisDeviceVerified() : null,
+      this.translate,
     );
     if (!note) return null;
     const fix = note.needsVerification ? this.fixes.fix() : null;
