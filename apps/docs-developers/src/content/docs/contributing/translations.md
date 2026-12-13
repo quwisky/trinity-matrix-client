@@ -132,7 +132,7 @@ Weblate commits the translators' work, pushes a branch and opens a pull request 
 
 Merge one in this order, because a squash gives Weblate's commits a new hash:
 
-1. In Weblate, open **Operations › Repository maintenance**. Select **Lock**, then **Commit**. Wait for the pull request to update.
+1. In Weblate, open **Operations › Repository maintenance**. Select **Lock**, then **Commit**, then **Push**: with "Push on commit" off, Weblate sends nothing until you push. Wait for the pull request to update.
 2. Review and squash-merge the pull request.
 3. In Weblate, select **Update**. If it fails, select **Reset and reapply translations**. It moves Weblate to `main` and keeps translations that were not merged yet.
 4. Select **Unlock**.
