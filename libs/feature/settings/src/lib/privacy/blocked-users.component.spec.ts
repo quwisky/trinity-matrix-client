@@ -7,6 +7,7 @@ import {
 } from '@trinity/data-access/identity';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { render, screen } from '@trinity/testing';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { MockComponent, MockProvider } from 'ng-mocks';
 import { Subject, of, throwError, type Observable } from 'rxjs';
 import { describe, expect, it, vi, type Mock } from 'vitest';
@@ -45,6 +46,7 @@ async function setup(
   const view = await render(BlockedUsersComponent, {
     imports: [MockComponent(AvatarComponent)],
     providers: [
+      provideI18nTesting(['common', 'settings']),
       MockProvider(IgnoredUsersService, {
         ignoredUsers: users.asReadonly(),
         runProjection: () => projection,

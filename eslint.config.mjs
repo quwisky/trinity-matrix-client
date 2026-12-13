@@ -440,6 +440,9 @@ export default defineConfig([
       'libs/feature/rooms/src/lib/shared/account-pick-label/**/*.html',
       'libs/feature/crypto/**/*.html',
       'libs/feature/whats-new/**/*.html',
+      'libs/feature/settings/src/lib/security/**/*.html',
+      'libs/feature/settings/src/lib/devices/**/*.html',
+      'libs/feature/settings/src/lib/privacy/**/*.html',
     ],
     // A spec's inline host template is a fixture, not shipped copy.
     ignores: ['**/*.spec.ts/*.html'],

@@ -12,6 +12,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { FormField, disabled, form } from '@angular/forms/signals';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrustOperationError, TrustService } from '@trinity/data-access/trust';
 import {
   TrnButton,
@@ -23,13 +24,13 @@ import {
   TrnSpinnerComponent,
 } from '@trinity/components/generic-content';
 import { runWithBusy } from '@trinity/util/ui';
+import { settingsTranslator } from '../../shared/settings-translator';
 
 /**
  * This device is already verified here, so the unlock screen's advice to verify it is wrong.
  * True both when recovery lacks the keys and when the account has no recovery at all.
  */
-const NO_KEYS_IN_RECOVERY =
-  'This account’s recovery can’t give a new device the keys it needs. Link the new device from the device where you set up encryption instead.';
+const NO_KEYS_IN_RECOVERY = 'settings.devices.keys.noKeysInRecovery';
 
 /**
  * Before linking: this device is verified but lacks a private cross-signing key a new device
@@ -40,7 +41,9 @@ const NO_KEYS_IN_RECOVERY =
   selector: 'trn-link-device-keys',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './link-device-keys.component.html',
+  providers: [provideTranslocoScope('settings')],
   imports: [
+    TranslocoDirective,
     FormField,
     TrnButton,
     TrnFieldImports,
@@ -55,6 +58,7 @@ export class LinkDeviceKeysComponent {
   private readonly destroyRef = inject(DestroyRef);
   private readonly heading =
     viewChild.required<ElementRef<HTMLElement>>('heading');
+  private readonly translate = settingsTranslator();
   private readonly keyModel = signal({ recoveryKey: '' });
 
   /** The account has a recovery key that can unlock its secret storage. */
@@ -67,7 +71,7 @@ export class LinkDeviceKeysComponent {
   readonly error = signal<string | null>(null);
   readonly keyForm = form(this.keyModel, (path) => {
     disabled(path.recoveryKey, {
-      when: () => this.busy() && 'Wait for this step to finish',
+      when: () => this.busy() && this.translate()('settings.devices.keys.wait'),
     });
   });
   readonly hasKey = computed(
@@ -97,7 +101,7 @@ export class LinkDeviceKeysComponent {
         formatError: (error) =>
           error instanceof TrustOperationError &&
           error.kind === 'recovery-not-configured'
-            ? NO_KEYS_IN_RECOVERY
+            ? this.translate()(NO_KEYS_IN_RECOVERY)
             : error instanceof Error
               ? error.message
               : String(error),

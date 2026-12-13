@@ -4,6 +4,7 @@ import {
   input,
   output,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnButton } from '@trinity/components/controls';
 import { TrnSettingsGroupComponent } from '@trinity/components/overlay';
 import type { TrustService } from '@trinity/data-access/trust';
@@ -13,7 +14,8 @@ import type { TrustService } from '@trinity/data-access/trust';
   selector: 'trn-encryption-status-group',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './encryption-status-group.component.html',
-  imports: [TrnSettingsGroupComponent, TrnButton],
+  providers: [provideTranslocoScope('settings')],
+  imports: [TranslocoDirective, TrnSettingsGroupComponent, TrnButton],
   // The group stays a direct child of the section, as its sibling groups are.
   host: { class: 'contents' },
 })
