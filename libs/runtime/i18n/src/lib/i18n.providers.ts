@@ -38,7 +38,13 @@ class AssetTranslationLoader implements TranslocoLoader {
   getTranslation(path: string): Observable<Translation> {
     // Transloco asks for the root translation as `<lang>` and a scope as `<scope>/<lang>`.
     const file = path.includes('/') ? path : `common/${path}`;
-    return this.http.get<Translation>(`assets/i18n/${file}.json`);
+    const request = this.http.get<Translation>(`assets/i18n/${file}.json`);
+    // A language may lack a scope file. The scope then reads in English, which Transloco
+    // loads alongside; an error would discard that English file too. The root file still
+    // fails, so `LocaleService` refuses a language that cannot load at all.
+    return path.includes('/') && !path.endsWith(`/${SOURCE_LANGUAGE}`)
+      ? request.pipe(catchError(() => of({})))
+      : request;
   }
 }
 
