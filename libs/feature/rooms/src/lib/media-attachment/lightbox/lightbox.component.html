@@ -1,4 +1,4 @@
-<div class="lightbox__actions">
+<div class="lightbox__actions" *transloco="let t; prefix: 'timeline.lightbox'">
   <span class="lightbox__zoom">
     <button
       trnBtn
@@ -8,7 +8,7 @@
       shape="icon"
       size="lg"
       class="lightbox__action"
-      aria-label="Zoom out"
+      [attr.aria-label]="t('zoomOut')"
       [attr.aria-disabled]="scale() <= 1 ? 'true' : null"
       (click)="zoomButton($event, 1 / zoomStep)"
       data-testid="lightbox-zoom-out"
@@ -24,7 +24,7 @@
       shape="icon"
       size="lg"
       class="lightbox__action"
-      aria-label="Zoom in"
+      [attr.aria-label]="t('zoomIn')"
       [attr.aria-disabled]="scale() >= maxScale ? 'true' : null"
       (click)="zoomButton($event, zoomStep)"
       data-testid="lightbox-zoom-in"
@@ -41,7 +41,11 @@
     shape="icon"
     size="lg"
     class="lightbox__action lightbox__download"
-    [attr.aria-label]="(shares() ? 'Share ' : 'Download ') + shown().media.kind"
+    [attr.aria-label]="
+      shares()
+        ? t('share', { kind: shown().media.kind })
+        : t('download', { kind: shown().media.kind })
+    "
     [loading]="busy()"
     [attr.aria-disabled]="busy() ? 'true' : null"
     (click)="download($event)"
@@ -62,7 +66,7 @@
     shape="icon"
     size="lg"
     class="lightbox__action lightbox__close"
-    aria-label="Close image viewer"
+    [attr.aria-label]="t('close')"
     (click)="close(); $event.stopPropagation()"
     data-testid="lightbox-close"
   >
@@ -79,55 +83,58 @@
   [alt]="shown().filename"
 />
 
-<!-- After the image, so they paint over it while a finger moves it. -->
-@if (sequence(); as sequence) {
-  <button
-    trnBtn
-    type="button"
-    variant="secondary"
-    presentation="solid"
-    shape="icon"
-    size="lg"
-    class="lightbox__action lightbox__nav lightbox__nav--previous"
-    aria-label="Previous photo"
-    [loading]="sequence.pending() === 'previous'"
-    [attr.aria-disabled]="
-      sequence.previous() && sequence.pending() !== 'previous' ? null : 'true'
-    "
-    (click)="step('previous', $event)"
-    data-testid="lightbox-previous"
-  >
-    <trn-icon name="chevron-left" motion="pop" />
-  </button>
+<!-- After the image, so they paint over it while a finger moves it. The image stays outside
+     the translated blocks: the gestures read it as a required view query. -->
+<ng-container *transloco="let t; prefix: 'timeline.lightbox'">
+  @if (sequence(); as sequence) {
+    <button
+      trnBtn
+      type="button"
+      variant="secondary"
+      presentation="solid"
+      shape="icon"
+      size="lg"
+      class="lightbox__action lightbox__nav lightbox__nav--previous"
+      [attr.aria-label]="t('previous')"
+      [loading]="sequence.pending() === 'previous'"
+      [attr.aria-disabled]="
+        sequence.previous() && sequence.pending() !== 'previous' ? null : 'true'
+      "
+      (click)="step('previous', $event)"
+      data-testid="lightbox-previous"
+    >
+      <trn-icon name="chevron-left" motion="pop" />
+    </button>
 
-  <button
-    trnBtn
-    type="button"
-    variant="secondary"
-    presentation="solid"
-    shape="icon"
-    size="lg"
-    class="lightbox__action lightbox__nav lightbox__nav--next"
-    aria-label="Next photo"
-    [loading]="sequence.next() === 'loading' || sequence.pending() === 'next'"
-    [attr.aria-disabled]="
-      sequence.next() === 'ready' && sequence.pending() !== 'next'
-        ? null
-        : 'true'
-    "
-    (click)="step('next', $event)"
-    data-testid="lightbox-next"
-  >
-    <trn-icon name="chevron-right" motion="pop" />
-  </button>
+    <button
+      trnBtn
+      type="button"
+      variant="secondary"
+      presentation="solid"
+      shape="icon"
+      size="lg"
+      class="lightbox__action lightbox__nav lightbox__nav--next"
+      [attr.aria-label]="t('next')"
+      [loading]="sequence.next() === 'loading' || sequence.pending() === 'next'"
+      [attr.aria-disabled]="
+        sequence.next() === 'ready' && sequence.pending() !== 'next'
+          ? null
+          : 'true'
+      "
+      (click)="step('next', $event)"
+      data-testid="lightbox-next"
+    >
+      <trn-icon name="chevron-right" motion="pop" />
+    </button>
 
-  <!-- Persistent, so each change is announced; `trn-banner` leaves announcing to its consumer. -->
-  <span class="sr-only" aria-live="polite" data-testid="lightbox-status">{{
-    announcement()
-  }}</span>
-  @if (sequence.failed()) {
-    <trn-banner class="lightbox__notice" data-testid="lightbox-failed">
-      Could not open image
-    </trn-banner>
+    <!-- Persistent, so each change is announced; `trn-banner` leaves announcing to its consumer. -->
+    <span class="sr-only" aria-live="polite" data-testid="lightbox-status">{{
+      announcement()
+    }}</span>
+    @if (sequence.failed()) {
+      <trn-banner class="lightbox__notice" data-testid="lightbox-failed">
+        {{ t('failed') }}
+      </trn-banner>
+    }
   }
-}
+</ng-container>

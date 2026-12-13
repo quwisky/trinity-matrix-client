@@ -1,50 +1,51 @@
-@let thread = summary();
-<button
-  type="button"
-  class="msg__thread msg__target"
-  data-testid="message-thread-summary"
-  [attr.aria-label]="label()"
-  (click)="open.emit()"
->
-  <span class="msg__thread-heading">
-    <trn-icon
-      class="msg__thread-icon"
-      name="messages-square"
-      aria-hidden="true"
-    />
-    <span class="msg__thread-count"
-      >{{ thread.replyCount }}
-      {{ thread.replyCount === 1 ? 'reply' : 'replies' }}</span
-    >
-    @if (thread.unreadCount > 0) {
-      <span
-        trnBadge
-        class="shrink-0"
-        size="xs"
-        [variant]="thread.highlight ? 'danger' : 'neutral'"
+<ng-container *transloco="let t; prefix: 'timeline.threadSummary'">
+  @let thread = summary();
+  <button
+    type="button"
+    class="msg__thread msg__target"
+    data-testid="message-thread-summary"
+    [attr.aria-label]="label()"
+    (click)="open.emit()"
+  >
+    <span class="msg__thread-heading">
+      <trn-icon
+        class="msg__thread-icon"
+        name="messages-square"
         aria-hidden="true"
-        >{{ thread.unreadCount }} unread</span
-      >
-    }
-    @if (relativeReplyTime(); as latest) {
-      <span class="msg__thread-time" [attr.title]="latestReplyLabel()">{{
-        latest
+      />
+      <span class="msg__thread-count">{{
+        t('replies', { count: thread.replyCount })
       }}</span>
-    }
-  </span>
-  @if (thread.latestReplyPreview) {
-    <span class="msg__thread-preview">
-      @if (thread.latestReplySenderName) {
-        <span class="msg__thread-author" dir="auto"
-          >{{ thread.latestReplySenderName }}:</span
+      @if (thread.unreadCount > 0) {
+        <span
+          trnBadge
+          class="shrink-0"
+          size="xs"
+          [variant]="thread.highlight ? 'danger' : 'neutral'"
+          aria-hidden="true"
+          >{{ t('unread', { count: thread.unreadCount }) }}</span
         >
       }
-      @if (thread.latestReplyShield; as shield) {
-        <trn-unencrypted-mark [shield]="shield" />
+      @if (relativeReplyTime(); as latest) {
+        <span class="msg__thread-time" [attr.title]="latestReplyLabel()">{{
+          latest
+        }}</span>
       }
-      <span class="msg__thread-text" dir="auto">{{
-        thread.latestReplyPreview
-      }}</span>
     </span>
-  }
-</button>
+    @if (thread.latestReplyPreview) {
+      <span class="msg__thread-preview">
+        @if (thread.latestReplySenderName) {
+          <span class="msg__thread-author" dir="auto"
+            >{{ thread.latestReplySenderName }}:</span
+          >
+        }
+        @if (thread.latestReplyShield; as shield) {
+          <trn-unencrypted-mark [shield]="shield" />
+        }
+        <span class="msg__thread-text" dir="auto">{{
+          thread.latestReplyPreview
+        }}</span>
+      </span>
+    }
+  </button>
+</ng-container>

@@ -4,6 +4,8 @@ import {
   type RoomLinkPreview,
   type RoomLinkPreviewFailure,
 } from '@trinity/data-access/discovery';
+import { injectRoomsTranslate } from '../shared/rooms-translator';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -52,7 +54,9 @@ export interface RoomLinkPreviewResult {
 @Component({
   selector: 'trn-room-link-preview',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('timeline')],
   imports: [
+    TranslocoDirective,
     AvatarComponent,
     EmptyStateComponent,
     TrnButton,
@@ -84,11 +88,13 @@ export class RoomLinkPreviewComponent implements OnInit {
   /** Cards are the sheet look; a desktop dialog keeps its plain tiles. */
   protected readonly sheet = this.dialogRef.presentation === 'sheet';
 
+  private readonly translate = injectRoomsTranslate();
   readonly loading = signal(true);
   readonly preview = signal<RoomLinkPreview | null>(null);
   readonly loadFailure = signal<RoomLinkPreviewFailure | null>(null);
   readonly acting = signal(false);
   readonly actionError = signal<string | null>(null);
+  /** A key under `timeline.roomLink`. */
   readonly success = signal<string | null>(null);
   private readonly membershipChanged = signal(false);
 
@@ -101,42 +107,44 @@ export class RoomLinkPreviewComponent implements OnInit {
     () => this.preview()?.action ?? 'none',
   );
 
-  readonly joinRuleLabel = computed(() => {
+  /** Under `timeline.roomLink`. */
+  readonly joinRuleKey = computed(() => {
     switch (this.preview()?.joinRule) {
       case 'public':
-        return 'Anyone can join';
+        return 'joinRule.public';
       case 'knock':
-        return 'Request to join';
+        return 'joinRule.knock';
       case 'knock_restricted':
         return this.preview()?.action === 'join'
-          ? 'Restricted — you can join'
-          : 'Request to join';
+          ? 'joinRule.restrictedJoin'
+          : 'joinRule.knock';
       case 'restricted':
-        return 'Restricted';
+        return 'joinRule.restricted';
       case 'invite':
       case 'private':
-        return 'Invite only';
+        return 'joinRule.invite';
       default:
-        return 'Not provided';
+        return 'joinRule.unknown';
     }
   });
 
+  /** A key under `timeline.roomLink`. */
   readonly unavailableMessage = computed(() => {
     const preview = this.preview();
     if (!preview || preview.action !== 'none' || this.success()) return null;
     if (preview.membership === 'knock') {
-      return 'Your request to join is pending.';
+      return 'unavailable.pending';
     }
     if (preview.membership === 'ban') {
-      return 'You cannot join this room with the current account.';
+      return 'unavailable.banned';
     }
     if (preview.joinRule === 'restricted') {
-      return 'Membership is restricted. Join through an allowed space or ask a member for access.';
+      return 'unavailable.restricted';
     }
     if (preview.joinRule === 'invite' || preview.joinRule === 'private') {
-      return 'This room is invite only. Ask a member for an invitation.';
+      return 'unavailable.invite';
     }
-    return 'This room does not advertise a way for the current account to join.';
+    return 'unavailable.none';
   });
 
   ngOnInit(): void {
@@ -229,7 +237,7 @@ export class RoomLinkPreviewComponent implements OnInit {
   ): void {
     if (preview.action === 'knock') {
       this.preview.set({ ...preview, membership: 'knock', action: 'none' });
-      this.success.set('Request sent. A room moderator can now approve it.');
+      this.success.set('success.knock');
       return;
     }
     this.preview.set({
@@ -240,9 +248,7 @@ export class RoomLinkPreviewComponent implements OnInit {
     });
     this.membershipChanged.set(true);
     this.success.set(
-      preview.action === 'accept'
-        ? 'Invitation accepted. The room is ready to open.'
-        : 'Room joined. It is ready to open.',
+      preview.action === 'accept' ? 'success.accept' : 'success.join',
     );
   }
 
@@ -258,8 +264,8 @@ export class RoomLinkPreviewComponent implements OnInit {
       describeMatrixRequestFailure(
         error,
         action === 'knock'
-          ? 'Could not send the request. Try again.'
-          : 'Could not join the room. Try again.',
+          ? this.translate('timeline.roomLink.error.knock')
+          : this.translate('timeline.roomLink.error.join'),
       ).message,
     );
   }

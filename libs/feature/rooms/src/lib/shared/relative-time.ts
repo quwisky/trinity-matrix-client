@@ -13,17 +13,18 @@ function relativeFormat(locales: Locales): Intl.RelativeTimeFormat {
 }
 
 /**
- * How long ago `timestamp` was, relative to `now`: "just now", then minutes, hours and days
- * ("2 min. ago", "1 hr. ago", "3 days ago"). A future timestamp reads "just now".
+ * How long ago `timestamp` was, relative to `now`: `justNow`, then minutes, hours and days
+ * ("2 min. ago", "1 hr. ago", "3 days ago"). A future timestamp reads `justNow`.
  */
 export function relativeTimeLabel(
   timestamp: number,
   now: number,
   locales: Locales,
+  justNow: string,
 ): string {
   const relativeTime = relativeFormat(locales);
   const minutes = Math.floor(Math.max(0, now - timestamp) / 60_000);
-  if (minutes === 0) return 'just now';
+  if (minutes === 0) return justNow;
   if (minutes < 60) return relativeTime.format(-minutes, 'minute');
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return relativeTime.format(-hours, 'hour');

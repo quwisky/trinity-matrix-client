@@ -1,332 +1,334 @@
-@let r = row();
+<ng-container *transloco="let t; prefix: 'timeline.row'">
+  @let r = row();
 
-@if (r.kind === 'event') {
-  <div
-    class="msg msg--event"
-    [class.msg--run]="!!r.systemRun"
-    [attr.data-mid]="r.id"
-    data-testid="timeline-event"
-  >
-    @if (r.systemRun; as run) {
-      <button
-        type="button"
-        class="msg__run-toggle"
-        data-testid="system-run-toggle"
-        [attr.aria-expanded]="runExpanded()"
-        (click)="toggleRun.emit()"
-      >
-        <span class="msg__event-text">{{ run.summary }}</span>
-      </button>
-      @if (runExpanded()) {
-        <ul class="msg__run-lines" data-testid="system-run-lines">
-          @for (line of run.events; track line.id) {
-            <li
-              class="msg__event-text"
-              data-testid="system-run-line"
-              [attr.data-event-id]="line.id"
-            >
-              {{ line.summary }}
-            </li>
-          }
-        </ul>
+  @if (r.kind === 'event') {
+    <div
+      class="msg msg--event"
+      [class.msg--run]="!!r.systemRun"
+      [attr.data-mid]="r.id"
+      data-testid="timeline-event"
+    >
+      @if (r.systemRun; as run) {
+        <button
+          type="button"
+          class="msg__run-toggle"
+          data-testid="system-run-toggle"
+          [attr.aria-expanded]="runExpanded()"
+          (click)="toggleRun.emit()"
+        >
+          <span class="msg__event-text">{{ run.summary }}</span>
+        </button>
+        @if (runExpanded()) {
+          <ul class="msg__run-lines" data-testid="system-run-lines">
+            @for (line of run.events; track line.id) {
+              <li
+                class="msg__event-text"
+                data-testid="system-run-line"
+                [attr.data-event-id]="line.id"
+              >
+                {{ line.summary }}
+              </li>
+            }
+          </ul>
+        }
+      } @else {
+        <span class="msg__event-text">{{ r.summary }}</span>
       }
-    } @else {
-      <span class="msg__event-text">{{ r.summary }}</span>
-    }
-  </div>
-} @else {
-  <div
-    class="msg"
-    [class.msg--cont]="!r.showHeader"
-    [class.msg--thread-connected]="
-      threadContinues() || threadSummary() !== null
-    "
-    [class.msg--thread-continues]="threadContinues()"
-    [class.msg--failed]="r.decryptionFailed"
-    [class.msg--sticker]="r.kind === 'sticker'"
-    [class.msg--sending]="r.status === 'sending'"
-    [class.msg--sendfailed]="r.status === 'failed'"
-    [class.msg--waiting]="r.status === 'waiting'"
-    [class.msg--revealed]="revealed()"
-    [class.msg--menu-open]="menuOpen()"
-    [class.msg--actions]="hasToolbar()"
-    [attr.data-mid]="r.id"
-    [trnMessageSwipe]="swipeDirection()"
-    [swipeEnabled]="swipeable()"
-    (swipe)="swipe.emit(swipeAction())"
-    [attr.tabindex]="hasToolbar() ? 0 : null"
-    [attr.role]="hasToolbar() ? 'article' : null"
-    [attr.aria-label]="hasToolbar() ? rowLabel() : null"
-    (contextmenu)="onContextMenu($event)"
-    (keydown.shift.f10)="onContextMenu($event)"
-    (keydown.contextmenu)="onContextMenu($event)"
-    (pointerdown)="onPointerDown($event)"
-    (pointerenter)="onPointerEnter($event)"
-    (pointermove)="onPointerMove($event)"
-    (pointerup)="onPointerUp($event)"
-    (pointercancel)="onPointerCancel()"
-    (pointerleave)="onPointerLeave()"
-    (focusin)="onFocusIn($event)"
-    (focusout)="onFocusOut($event)"
-  >
-    @if (swipeDirection() !== 'off' && swipeable()) {
-      <!-- The affordance: the reader must know WHICH of edit and reply they will get before they
+    </div>
+  } @else {
+    <div
+      class="msg"
+      [class.msg--cont]="!r.showHeader"
+      [class.msg--thread-connected]="
+        threadContinues() || threadSummary() !== null
+      "
+      [class.msg--thread-continues]="threadContinues()"
+      [class.msg--failed]="r.decryptionFailed"
+      [class.msg--sticker]="r.kind === 'sticker'"
+      [class.msg--sending]="r.status === 'sending'"
+      [class.msg--sendfailed]="r.status === 'failed'"
+      [class.msg--waiting]="r.status === 'waiting'"
+      [class.msg--revealed]="revealed()"
+      [class.msg--menu-open]="menuOpen()"
+      [class.msg--actions]="hasToolbar()"
+      [attr.data-mid]="r.id"
+      [trnMessageSwipe]="swipeDirection()"
+      [swipeEnabled]="swipeable()"
+      (swipe)="swipe.emit(swipeAction())"
+      [attr.tabindex]="hasToolbar() ? 0 : null"
+      [attr.role]="hasToolbar() ? 'article' : null"
+      [attr.aria-label]="hasToolbar() ? rowLabel() : null"
+      (contextmenu)="onContextMenu($event)"
+      (keydown.shift.f10)="onContextMenu($event)"
+      (keydown.contextmenu)="onContextMenu($event)"
+      (pointerdown)="onPointerDown($event)"
+      (pointerenter)="onPointerEnter($event)"
+      (pointermove)="onPointerMove($event)"
+      (pointerup)="onPointerUp($event)"
+      (pointercancel)="onPointerCancel()"
+      (pointerleave)="onPointerLeave()"
+      (focusin)="onFocusIn($event)"
+      (focusout)="onFocusOut($event)"
+    >
+      @if (swipeDirection() !== 'off' && swipeable()) {
+        <!-- The affordance: the reader must know WHICH of edit and reply they will get before they
            commit. Drawn from the same `swipeAction()` the row emits at release, so the two cannot
            disagree if the host's live caps change. Counter-translated so it stays put while the row
            slides over it: `.msg` moves, and the host (`display: contents`) has no box to hang this on. -->
-      <span
-        class="msg__swipe"
-        [class.msg__swipe--end]="swipeDirection() === 'left'"
-        aria-hidden="true"
-        [attr.data-swipe-action]="swipeAction()"
-      >
-        <trn-icon [name]="swipeIcon()" />
-      </span>
-    }
-    @if (r.replyTo) {
-      <trn-message-reply-preview
-        [reply]="r.replyTo"
-        (jump)="action.emit({ type: 'jump', id: $event })"
-      />
-    }
-    <!-- The lead slot is all the header/continuation split still owns: an avatar on a group start,
+        <span
+          class="msg__swipe"
+          [class.msg__swipe--end]="swipeDirection() === 'left'"
+          aria-hidden="true"
+          [attr.data-swipe-action]="swipeAction()"
+        >
+          <trn-icon [name]="swipeIcon()" />
+        </span>
+      }
+      @if (r.replyTo) {
+        <trn-message-reply-preview
+          [reply]="r.replyTo"
+          (jump)="action.emit({ type: 'jump', id: $event })"
+        />
+      }
+      <!-- The lead slot is all the header/continuation split still owns: an avatar on a group start,
          the hover-revealed timestamp on a continuation. -->
-    @if (r.showHeader) {
-      <!-- The header names the sender and reads the status, so the avatar is decorative. -->
-      <trn-avatar
-        class="msg__avatar"
-        aria-hidden="true"
-        [mxc]="r.senderAvatarMxc"
-        [initial]="r.senderInitial"
-        [name]="r.senderName"
-        [presence]="senderPresence()"
-        size="xl"
-      />
-    } @else {
-      <trn-message-time
-        [timestamp]="r.timestamp"
-        [armed]="timeTipArmed()"
-        variant="gutter"
-        (arm)="timeTipArmed.set(true)"
-      />
-    }
+      @if (r.showHeader) {
+        <!-- The header names the sender and reads the status, so the avatar is decorative. -->
+        <trn-avatar
+          class="msg__avatar"
+          aria-hidden="true"
+          [mxc]="r.senderAvatarMxc"
+          [initial]="r.senderInitial"
+          [name]="r.senderName"
+          [presence]="senderPresence()"
+          size="xl"
+        />
+      } @else {
+        <trn-message-time
+          [timestamp]="r.timestamp"
+          [armed]="timeTipArmed()"
+          variant="gutter"
+          (arm)="timeTipArmed.set(true)"
+        />
+      }
 
-    <!-- One body for both layouts, so a message change is made once. Continuation styling is the
+      <!-- One body for both layouts, so a message change is made once. Continuation styling is the
          `.msg--cont .msg__text` rule in the stylesheet. -->
-    <div class="msg__body">
-      <div class="msg__content">
-        @if (r.showHeader) {
-          <div class="msg__head">
-            <span class="msg__author">{{ r.senderName }}</span>
-            @if (senderPresenceLabel(); as status) {
-              <span class="sr-only">, {{ status }}</span>
-            }
-            <trn-message-time
-              [timestamp]="r.timestamp"
-              [armed]="timeTipArmed()"
-              variant="head"
-              (arm)="timeTipArmed.set(true)"
+      <div class="msg__body">
+        <div class="msg__content">
+          @if (r.showHeader) {
+            <div class="msg__head">
+              <span class="msg__author">{{ r.senderName }}</span>
+              @if (senderPresenceLabel(); as status) {
+                <span class="sr-only">, {{ status }}</span>
+              }
+              <trn-message-time
+                [timestamp]="r.timestamp"
+                [armed]="timeTipArmed()"
+                variant="head"
+                (arm)="timeTipArmed.set(true)"
+              />
+              @if (showEditedMarker()) {
+                <button
+                  type="button"
+                  class="msg__edited msg__target"
+                  data-testid="msg-edited"
+                  [attr.aria-label]="t('editedLabel')"
+                  (click)="action.emit({ type: 'edit-history' })"
+                >
+                  {{ t('edited') }}
+                </button>
+              }
+            </div>
+          }
+          @if (r.poll; as poll) {
+            <trn-poll
+              [poll]="poll"
+              [canEnd]="r.isOwn && !caps().readOnly"
+              [pending]="!!r.status || caps().readOnly"
+              (vote)="pollVote.emit({ pollId: poll.id, answerIds: $event })"
+              (end)="pollEnd.emit(poll.id)"
             />
+          } @else if (r.location; as location) {
+            <trn-location [location]="location" />
+          } @else if (r.media?.isVoice) {
+            <trn-voice-message [media]="r.media!" />
+          } @else {
+            @if (r.media) {
+              <trn-media-attachment class="msg__media" [media]="r.media" />
+            }
+            @if (hasTextBody()) {
+              <!-- Show more: the wrapper clamps a long body, and the body inside keeps its full
+                 height so the list's ResizeObserver can measure it. -->
+              <div
+                class="msg__clamp"
+                [id]="bodyId"
+                [class.msg__clamp--capped]="bodyClampable && !bodyLong()"
+                [class.msg__clamp--collapsed]="bodyCollapsed()"
+                (focusin)="expandBodyForFocus($event)"
+              >
+                @if (bodyHtml(); as html) {
+                  <div
+                    class="msg__text msg__text--html"
+                    [trnMatrixHtml]="html"
+                    [trnBodyMeasure]="r.id"
+                    (matrixLink)="matrixLink.emit($event)"
+                  ></div>
+                } @else {
+                  <!-- One line: the plain body is pre-wrap, so wrapped whitespace would show. -->
+                  <!-- prettier-ignore -->
+                  <p class="msg__text" [trnBodyMeasure]="r.id">{{ bodyText() }}</p>
+                }
+              </div>
+              @if (bodyLong()) {
+                <button
+                  trnBtn
+                  type="button"
+                  presentation="link"
+                  size="sm"
+                  data-testid="msg-show-more"
+                  [attr.aria-expanded]="bodyExpanded()"
+                  [attr.aria-controls]="bodyId"
+                  (click)="toggleBody()"
+                >
+                  {{ bodyExpanded() ? t('showLess') : t('showMore') }}
+                </button>
+              }
+              @if (undecryptableFixLabel(); as label) {
+                <button
+                  trnBtn
+                  type="button"
+                  presentation="link"
+                  shape="inline"
+                  size="sm"
+                  data-testid="msg-utd-fix"
+                  (click)="action.emit({ type: 'fix-undecryptable' })"
+                >
+                  {{ label }}
+                </button>
+              }
+            }
+          }
+          @if (r.previewUrl) {
+            <trn-link-preview
+              [url]="r.previewUrl"
+              [encrypted]="r.previewEncrypted ?? true"
+              [roomId]="r.previewRoomId ?? null"
+            />
+          }
+          @if (!r.showHeader) {
             @if (showEditedMarker()) {
               <button
                 type="button"
                 class="msg__edited msg__target"
                 data-testid="msg-edited"
-                aria-label="(edited) — show edit history"
+                [attr.aria-label]="t('editedLabel')"
                 (click)="action.emit({ type: 'edit-history' })"
               >
-                (edited)
-              </button>
-            }
-          </div>
-        }
-        @if (r.poll; as poll) {
-          <trn-poll
-            [poll]="poll"
-            [canEnd]="r.isOwn && !caps().readOnly"
-            [pending]="!!r.status || caps().readOnly"
-            (vote)="pollVote.emit({ pollId: poll.id, answerIds: $event })"
-            (end)="pollEnd.emit(poll.id)"
-          />
-        } @else if (r.location; as location) {
-          <trn-location [location]="location" />
-        } @else if (r.media?.isVoice) {
-          <trn-voice-message [media]="r.media!" />
-        } @else {
-          @if (r.media) {
-            <trn-media-attachment class="msg__media" [media]="r.media" />
-          }
-          @if (hasTextBody()) {
-            <!-- Show more: the wrapper clamps a long body, and the body inside keeps its full
-                 height so the list's ResizeObserver can measure it. -->
-            <div
-              class="msg__clamp"
-              [id]="bodyId"
-              [class.msg__clamp--capped]="bodyClampable && !bodyLong()"
-              [class.msg__clamp--collapsed]="bodyCollapsed()"
-              (focusin)="expandBodyForFocus($event)"
-            >
-              @if (bodyHtml(); as html) {
-                <div
-                  class="msg__text msg__text--html"
-                  [trnMatrixHtml]="html"
-                  [trnBodyMeasure]="r.id"
-                  (matrixLink)="matrixLink.emit($event)"
-                ></div>
-              } @else {
-                <!-- One line: the plain body is pre-wrap, so wrapped whitespace would show. -->
-                <!-- prettier-ignore -->
-                <p class="msg__text" [trnBodyMeasure]="r.id">{{ bodyText() }}</p>
-              }
-            </div>
-            @if (bodyLong()) {
-              <button
-                trnBtn
-                type="button"
-                presentation="link"
-                size="sm"
-                data-testid="msg-show-more"
-                [attr.aria-expanded]="bodyExpanded()"
-                [attr.aria-controls]="bodyId"
-                (click)="toggleBody()"
-              >
-                {{ bodyExpanded() ? 'Show less' : 'Show more' }}
-              </button>
-            }
-            @if (undecryptableFixLabel(); as label) {
-              <button
-                trnBtn
-                type="button"
-                presentation="link"
-                shape="inline"
-                size="sm"
-                data-testid="msg-utd-fix"
-                (click)="action.emit({ type: 'fix-undecryptable' })"
-              >
-                {{ label }}
+                {{ t('edited') }}
               </button>
             }
           }
-        }
-        @if (r.previewUrl) {
-          <trn-link-preview
-            [url]="r.previewUrl"
-            [encrypted]="r.previewEncrypted ?? true"
-            [roomId]="r.previewRoomId ?? null"
-          />
-        }
-        @if (!r.showHeader) {
-          @if (showEditedMarker()) {
-            <button
-              type="button"
-              class="msg__edited msg__target"
-              data-testid="msg-edited"
-              aria-label="(edited) — show edit history"
-              (click)="action.emit({ type: 'edit-history' })"
-            >
-              (edited)
-            </button>
+          @if (r.reactions.length) {
+            <trn-message-reactions
+              [reactions]="r.reactions"
+              [readOnly]="caps().readOnly"
+              (toggleReaction)="action.emit({ type: 'react', key: $event })"
+              (showReactors)="action.emit({ type: 'reactors' })"
+            />
           }
-        }
-        @if (r.reactions.length) {
-          <trn-message-reactions
-            [reactions]="r.reactions"
-            [readOnly]="caps().readOnly"
-            (toggleReaction)="action.emit({ type: 'react', key: $event })"
-            (showReactors)="action.emit({ type: 'reactors' })"
+        </div>
+
+        @if (r.shield; as shield) {
+          <trn-icon
+            [name]="shieldIcon(shield.level)"
+            class="msg__shield msg__target"
+            [class.msg__shield--red]="shieldIsRed(shield.level)"
+            [trnTooltip]="shieldTip"
+            tabindex="0"
+            [label]="shield.reason"
+            [attr.data-testid]="'msg-shield-' + shield.level"
           />
+          <ng-template #shieldTip>
+            <span class="msg__shield-tip" data-testid="msg-shield-tip">
+              <strong class="msg__shield-tip-reason">{{
+                shield.reason
+              }}</strong>
+              <span class="msg__shield-tip-detail">{{
+                shield.explanation
+              }}</span>
+            </span>
+          </ng-template>
         }
       </div>
 
-      @if (r.shield; as shield) {
-        <trn-icon
-          [name]="shieldIcon(shield.level)"
-          class="msg__shield msg__target"
-          [class.msg__shield--red]="shieldIsRed(shield.level)"
-          [trnTooltip]="shieldTip"
-          tabindex="0"
-          [label]="shield.reason"
-          [attr.data-testid]="'msg-shield-' + shield.level"
+      @if (threadSummary(); as thread) {
+        <trn-message-thread-summary
+          [summary]="thread"
+          [latestReplyLabel]="
+            thread.latestReplyTs ? fmt.dateTime(thread.latestReplyTs) : null
+          "
+          (open)="action.emit({ type: 'thread' })"
         />
-        <ng-template #shieldTip>
-          <span class="msg__shield-tip" data-testid="msg-shield-tip">
-            <strong class="msg__shield-tip-reason">{{ shield.reason }}</strong>
-            <span class="msg__shield-tip-detail">{{ shield.explanation }}</span>
-          </span>
-        </ng-template>
       }
-    </div>
 
-    @if (threadSummary(); as thread) {
-      <trn-message-thread-summary
-        [summary]="thread"
-        [latestReplyLabel]="
-          thread.latestReplyTs ? fmt.dateTime(thread.latestReplyTs) : null
-        "
-        (open)="action.emit({ type: 'thread' })"
-      />
-    }
-
-    @if (!caps().readOnly && r.status === 'waiting') {
-      <div class="msg__waiting">
-        Waiting to send
-        <button
-          type="button"
-          class="msg__cancel msg__target"
-          data-testid="msg-cancel"
-          [attr.aria-label]="'Cancel sending, ' + rowLabel()"
-          (click)="action.emit({ type: 'cancel' })"
-        >
-          Cancel
-        </button>
-      </div>
-    }
-
-    @if (!caps().readOnly && r.status === 'failed') {
-      <div class="msg__failed">
-        <button
-          type="button"
-          class="msg__retry msg__target"
-          (click)="action.emit({ type: 'retry' })"
-        >
-          Failed to send — retry
-        </button>
-        @if (caps().toComposer) {
+      @if (!caps().readOnly && r.status === 'waiting') {
+        <div class="msg__waiting">
+          {{ t('waiting') }}
           <button
             type="button"
             class="msg__cancel msg__target"
-            data-testid="msg-edit-unsent"
-            [attr.aria-label]="
-              'Edit unsent message in the composer, ' + rowLabel()
-            "
-            (click)="action.emit({ type: 'to-composer' })"
+            data-testid="msg-cancel"
+            [attr.aria-label]="t('cancelLabel', { message: rowLabel() })"
+            (click)="action.emit({ type: 'cancel' })"
           >
-            Edit
+            {{ t('cancel') }}
           </button>
-        }
-        <button
-          type="button"
-          class="msg__cancel msg__target"
-          data-testid="msg-delete-unsent"
-          [attr.aria-label]="
-            'Delete unsent message and its text, ' + rowLabel()
-          "
-          (click)="action.emit({ type: 'discard' })"
-        >
-          Delete
-        </button>
-      </div>
-    }
+        </div>
+      }
 
-    <!-- Mounted only on the hovered, focused or revealed row: on every row it was most of a long
+      @if (!caps().readOnly && r.status === 'failed') {
+        <div class="msg__failed">
+          <button
+            type="button"
+            class="msg__retry msg__target"
+            (click)="action.emit({ type: 'retry' })"
+          >
+            {{ t('retry') }}
+          </button>
+          @if (caps().toComposer) {
+            <button
+              type="button"
+              class="msg__cancel msg__target"
+              data-testid="msg-edit-unsent"
+              [attr.aria-label]="t('editLabel', { message: rowLabel() })"
+              (click)="action.emit({ type: 'to-composer' })"
+            >
+              {{ t('edit') }}
+            </button>
+          }
+          <button
+            type="button"
+            class="msg__cancel msg__target"
+            data-testid="msg-delete-unsent"
+            [attr.aria-label]="t('deleteLabel', { message: rowLabel() })"
+            (click)="action.emit({ type: 'discard' })"
+          >
+            {{ t('delete') }}
+          </button>
+        </div>
+      }
+
+      <!-- Mounted only on the hovered, focused or revealed row: on every row it was most of a long
          room's DOM and listeners. -->
-    @if (hasToolbar() && (toolbarActive() || revealed())) {
-      <trn-message-toolbar
-        class="msg__toolbar"
-        [caps]="toolbarCaps()"
-        (action)="onToolbarAction($event)"
-        (menuOpenChange)="onMenuOpenChange($event)"
-      />
-    }
-  </div>
-}
+      @if (hasToolbar() && (toolbarActive() || revealed())) {
+        <trn-message-toolbar
+          class="msg__toolbar"
+          [caps]="toolbarCaps()"
+          (action)="onToolbarAction($event)"
+          (menuOpenChange)="onMenuOpenChange($event)"
+        />
+      }
+    </div>
+  }
+</ng-container>

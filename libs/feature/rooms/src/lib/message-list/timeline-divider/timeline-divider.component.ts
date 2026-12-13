@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 
 /**
  * The rules that break up a timeline: a day boundary, the unread mark, and a thread's reply
@@ -8,6 +9,8 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 @Component({
   selector: 'trn-timeline-divider',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('timeline')],
+  imports: [TranslocoDirective],
   templateUrl: './timeline-divider.component.html',
   styleUrl: './timeline-divider.component.scss',
 })

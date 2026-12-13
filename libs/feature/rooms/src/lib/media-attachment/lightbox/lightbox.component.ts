@@ -9,6 +9,8 @@ import {
   viewChild,
   type Signal,
 } from '@angular/core';
+import { roomsTranslator } from '../../shared/rooms-translator';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { TrnButton } from '@trinity/components/controls';
@@ -78,7 +80,8 @@ export interface LightboxSequence {
 @Component({
   selector: 'trn-lightbox',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TrnButton, TrnIconComponent, BannerComponent],
+  providers: [provideTranslocoScope('timeline')],
+  imports: [TranslocoDirective, TrnButton, TrnIconComponent, BannerComponent],
   host: {
     class: 'lightbox',
     '[class.lightbox--bare]': '!controls()',
@@ -143,11 +146,14 @@ export class LightboxComponent {
       ? { ...shown, filename: shown.media.filename }
       : { src: this.src(), media: this.media(), filename: this.filename() };
   });
+  private readonly translate = roomsTranslator('timeline');
   /** What a screen reader hears as the sequence moves; the dialog's own name cannot change. */
   protected readonly announcement = computed(() => {
     const sequence = this.sequence();
-    if (sequence?.failed()) return 'Could not open image';
-    return sequence?.pending() ? 'Loading photo…' : this.shown().filename;
+    if (sequence?.failed()) return this.translate()('timeline.lightbox.failed');
+    return sequence?.pending()
+      ? this.translate()('timeline.lightbox.loading')
+      : this.shown().filename;
   });
   /** Whether THIS item is being saved; other items' saves do not affect the button. */
   protected readonly busy = computed(() =>

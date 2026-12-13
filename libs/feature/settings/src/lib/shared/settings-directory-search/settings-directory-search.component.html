@@ -1,12 +1,12 @@
 <div class="flex min-w-0 items-center gap-1">
   <label class="min-w-0 flex-1">
-    <span class="sr-only">Search settings</span>
+    <span class="sr-only">{{ 'settings.shell.search.label' | transloco }}</span>
     <input
       #search
       trnInput
       type="search"
       class="w-full [&::-webkit-search-cancel-button]:appearance-none"
-      placeholder="Search settings"
+      [placeholder]="'settings.shell.search.label' | transloco"
       autocomplete="off"
       data-testid="settings-search"
       [value]="query()"
@@ -20,7 +20,7 @@
       presentation="ghost"
       shape="icon"
       size="md"
-      aria-label="Clear search"
+      [attr.aria-label]="'settings.shell.search.clear' | transloco"
       data-testid="settings-search-clear"
       (click)="query.set(''); search.focus()"
     >
@@ -29,16 +29,23 @@
   }
 </div>
 <p role="status" aria-live="polite" aria-atomic="true" class="sr-only">
-  {{ count() }} {{ count() === 1 ? 'section' : 'sections' }} found
+  {{ 'settings.shell.search.found' | transloco: { count: count() } }}
 </p>
 @if (count() === 0) {
-  <trn-empty-state layout="line" class="mt-2" body="No sections found." />
+  <trn-empty-state
+    layout="line"
+    class="mt-2"
+    [body]="'settings.shell.search.empty' | transloco"
+  />
 }
 @if (partResults().length) {
-  <ul class="m-0 mt-2 list-none p-0" aria-label="Matching settings">
+  <ul
+    class="m-0 mt-2 list-none p-0"
+    [attr.aria-label]="'settings.shell.search.matching' | transloco"
+  >
     @for (
-      result of partResults();
-      track result.section.path + result.part?.id
+      hit of partResults();
+      track hit.result.section.path + hit.result.part?.id
     ) {
       <li>
         <button
@@ -49,13 +56,13 @@
           shape="row"
           [attr.data-testid]="
             'settings-search-part-' +
-            result.section.path +
+            hit.result.section.path +
             '-' +
-            result.part?.id
+            hit.result.part?.id
           "
-          (click)="resultSelected.emit(result)"
+          (click)="resultSelected.emit(hit.result)"
         >
-          {{ result.section.label }} › {{ result.part?.label }}
+          {{ hit.label }}
         </button>
       </li>
     }

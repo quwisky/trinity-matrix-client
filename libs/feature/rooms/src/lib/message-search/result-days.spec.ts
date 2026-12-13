@@ -13,21 +13,40 @@ const month = (ts: number, withYear: boolean) =>
     ...(withYear ? { year: 'numeric' } : {}),
   }).format(ts);
 
+const english: Record<string, string> = {
+  'timeline.search.day.today': 'Today',
+  'timeline.search.day.yesterday': 'Yesterday',
+  'timeline.search.day.lastWeek': 'Last week',
+};
+const translate = (key: string) => english[key];
+
 describe('search result days', () => {
   const now = at(2026, 10, 8, 9);
 
   it('names today, yesterday, the week before and then the month', () => {
-    expect(resultDayLabel(at(2026, 10, 8, 1), now, month)).toBe('Today');
-    expect(resultDayLabel(at(2026, 10, 7, 23), now, month)).toBe('Yesterday');
-    expect(resultDayLabel(at(2026, 10, 2), now, month)).toBe('Last week');
-    expect(resultDayLabel(at(2026, 10, 1), now, month)).toBe('November');
-    expect(resultDayLabel(at(2025, 3, 1), now, month)).toBe('April 2025');
+    expect(resultDayLabel(at(2026, 10, 8, 1), now, month, translate)).toBe(
+      'Today',
+    );
+    expect(resultDayLabel(at(2026, 10, 7, 23), now, month, translate)).toBe(
+      'Yesterday',
+    );
+    expect(resultDayLabel(at(2026, 10, 2), now, month, translate)).toBe(
+      'Last week',
+    );
+    expect(resultDayLabel(at(2026, 10, 1), now, month, translate)).toBe(
+      'November',
+    );
+    expect(resultDayLabel(at(2025, 3, 1), now, month, translate)).toBe(
+      'April 2025',
+    );
   });
 
   it('counts calendar days across a daylight-saving change, not 24-hour steps', () => {
     // 1 November 2026 is the US fall-back day; locally it may be 25 hours long.
     const after = at(2026, 10, 2, 0);
-    expect(resultDayLabel(at(2026, 10, 1, 1), after, month)).toBe('Yesterday');
+    expect(resultDayLabel(at(2026, 10, 1, 1), after, month, translate)).toBe(
+      'Yesterday',
+    );
   });
 
   it('gives each label one group, newest first, when hits arrive out of order', () => {
@@ -40,6 +59,7 @@ describe('search result days', () => {
       ],
       now,
       month,
+      translate,
     );
     expect(groups.map((g) => [g.label, g.hits.map((h) => h.id)])).toEqual([
       ['Today', ['c', 'a']],
@@ -56,6 +76,7 @@ describe('search result days', () => {
       ],
       now,
       month,
+      translate,
     );
     expect(groups.map((g) => [g.label, g.hits.map((h) => h.id)])).toEqual([
       ['Today', ['a', 'b']],

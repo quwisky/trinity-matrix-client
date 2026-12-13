@@ -10,6 +10,7 @@ import {
   type EffectRef,
   type Signal,
 } from '@angular/core';
+import { injectRoomsTranslate } from '../shared/rooms-translator';
 import {
   TrnSurfaceService,
   type TrnDialogRef,
@@ -67,6 +68,7 @@ interface OpenRendition {
 export class MediaViewerLauncher implements OnDestroy {
   private readonly pipeline = inject(MediaPipeline);
   private readonly dialogs = inject(TrnSurfaceService);
+  private readonly translate = injectRoomsTranslate();
   private readonly injector = inject(Injector);
   /**
    * The image the viewer shows or is loading; at most one. The guard is load-bearing:
@@ -177,7 +179,9 @@ export class MediaViewerLauncher implements OnDestroy {
         sequence: sequence && this.follow(sequence, media, url),
       },
       // The dialog cannot be renamed as its image changes.
-      ariaLabel: sequence ? 'Photos' : media.filename,
+      ariaLabel: sequence
+        ? this.translate('timeline.media.photos')
+        : media.filename,
       kind: this.dialogs.prefersSheet() ? 'fullscreen' : 'auto',
       // The viewer container is the initial focus target; the close button stays keyboard reachable.
       autoFocus: 'dialog',

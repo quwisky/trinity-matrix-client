@@ -134,6 +134,15 @@
           "description": "Show whether the sender is online or away on their avatar in the timeline."
         }
       }
+    },
+    "wait": {
+      "loading": "Wait while your settings load",
+      "saving": "Wait for this change to save"
+    },
+    "failure": {
+      "save": "This preference could not be saved. Try again.",
+      "value": "This value is not accepted.",
+      "scope": "This preference is unavailable in the selected scope."
     }
   },
   "format": {
@@ -593,6 +602,175 @@
       "blockFailed": "Couldn't block {userId}. Try again.",
       "unblocked": "Unblocked {name}.",
       "unblockFailed": "Couldn't unblock {name}. Try again."
+    }
+  },
+  "shell": {
+    "title": "Settings",
+    "whatsNew": "What's new",
+    "search": {
+      "label": "Search settings",
+      "clear": "Clear search",
+      "found": "{count, plural, one {# section found} other {# sections found}}",
+      "empty": "No sections found.",
+      "matching": "Matching settings",
+      "partResult": "{section} › {part}"
+    }
+  },
+  "sections": {
+    "group": {
+      "account": "Account",
+      "preferences": "Preferences",
+      "app": "App",
+      "developer": "Developer"
+    },
+    "label": {
+      "profile": "Profile",
+      "presence": "Presence",
+      "devices": "Devices",
+      "account": "Account",
+      "security": "Security",
+      "appearance": "Appearance",
+      "notifications": "Notifications",
+      "privacy": "Privacy",
+      "server": "Server",
+      "gifs": "GIFs",
+      "stickers": "Stickers & emoji",
+      "shortcuts": "Keyboard shortcuts",
+      "about": "About",
+      "experimental": "Experimental",
+      "advanced": "Advanced"
+    },
+    "part": {
+      "keywords": "Keywords",
+      "inbox": "Inbox",
+      "installFromRoom": "Install from a room",
+      "documentLeavesOut": "What this document leaves out",
+      "resetToDefaults": "Reset to defaults",
+      "reportProblem": "Report a problem"
+    }
+  },
+  "appearance": {
+    "hydration": {
+      "warning": "One Appearance preference could not be restored. The other choices are unchanged.",
+      "recover": "Restore affected defaults"
+    },
+    "saveFailed": "This choice could not be saved.",
+    "tryAgain": "Try again",
+    "modeTheme": {
+      "title": "Mode and theme",
+      "description": "Choose the surface contrast and colour accents that feel most comfortable.",
+      "mode": "Mode",
+      "showingLight": "Showing the light mode.",
+      "showingDark": "Showing the dark mode."
+    },
+    "layout": {
+      "title": "Layout",
+      "description": "Density changes spacing while accessible targets stay the same size."
+    },
+    "codeBlocks": {
+      "title": "Code blocks",
+      "description": "Set code text independently while keeping it proportional to the app's text size."
+    },
+    "dateTime": {
+      "title": "Date and time",
+      "description": "Choose how timestamps are written throughout Trinity.",
+      "timeLabel": "Time format",
+      "timeDescription": "12-hour, 24-hour or your system preference",
+      "timePlaceholder": "Select a time format",
+      "dateLabel": "Date format",
+      "dateDescription": "Day first, month first, ISO or system",
+      "datePlaceholder": "Select a date format",
+      "showing": "Showing {sample}. Match system follows your device's language."
+    },
+    "roomLists": {
+      "title": "Room lists",
+      "description": "Choose the default order for rooms inside spaces.",
+      "orderLabel": "Room order in spaces",
+      "orderDescription": "Saved per account on this device",
+      "orderPlaceholder": "Select an order",
+      "note": "A space you order individually keeps its own choice. Favourites always stay in their own group."
+    },
+    "spaceRail": {
+      "title": "Space rail",
+      "description": "Choose what the rail beside your rooms shows."
+    },
+    "timeline": {
+      "title": "Timeline",
+      "description": "Choose what the timeline shows. Hiding activity lines does not change unread counts.",
+      "membership": "Show joins and leaves",
+      "membershipDescription": "Includes invites, knocks, kicks and bans.",
+      "profile": "Show display name and avatar changes",
+      "roomChanges": "Show room changes",
+      "roomChangesDescription": "Includes name, topic, avatar, address and access changes, plus room creation and encryption notices."
+    },
+    "gestures": {
+      "title": "Message gestures",
+      "description": "Choose what a sideways drag does on phones and other touch-first devices.",
+      "swipeLabel": "Swipe action",
+      "swipeDescription": "The revealed icon confirms the action before release",
+      "swipePlaceholder": "Select a direction",
+      "note": "Off by default because a timeline swipe can compete with your phone's own back gesture."
+    },
+    "window": {
+      "title": "Window",
+      "description": "Choose how the desktop app draws its window frame.",
+      "systemTitleBar": "Use system title bar",
+      "systemTitleBarDescription": "Show your operating system's window frame and menu bar instead of Trinity's title row.",
+      "restartPrompt": "Restart to apply",
+      "restart": "Restart"
+    }
+  },
+  "shortcuts": {
+    "description": "Review and personalize the key combinations saved on this device.",
+    "resetAll": "Reset all to defaults",
+    "captureHint": "Press a combination… (Esc to cancel)",
+    "cancel": "Cancel",
+    "unset": "Unset",
+    "edit": "Edit",
+    "reset": "Reset",
+    "lock": "Lock {appName}",
+    "hint": {
+      "lockOff": "Available when App lock is on",
+      "desktopOnly": "Desktop app only",
+      "desktopAlias": "Also Ctrl+Tab in the desktop app"
+    },
+    "confirmReset": {
+      "header": "Reset shortcuts",
+      "message": "Restore every keyboard shortcut to its default binding?",
+      "confirm": "Reset all"
+    },
+    "needsModifier": "Use a modifier — Ctrl, Cmd or Alt.",
+    "taken": "That chord is taken by “{holder}”, which is fixed.",
+    "removed": "Removed from “{name}” (now unset).",
+    "desktopOnlyChord": "This chord only works in the desktop app.",
+    "removedDesktopOnlyChord": "Removed from “{name}” (now unset). This chord only works in the desktop app."
+  },
+  "about": {
+    "trinity": "Trinity",
+    "version": "Version {version} ({commit})",
+    "versionBuilt": "Version {version} ({commit}), built {date}",
+    "mitLicence": "MIT licence",
+    "thirdParty": {
+      "title": "Third-party licences",
+      "description": "Trinity includes software from other projects. Each one is listed here with its licence.",
+      "loading": "Loading licences…",
+      "absent": "Licence information is not included in this build.",
+      "failed": "The licences could not be loaded.",
+      "tryAgain": "Try again",
+      "appMissing": "The licences of the app's own packages are not included in this build.",
+      "searchPlaceholder": "Search by name or licence",
+      "searchLabel": "Search third-party components",
+      "found": "{count, plural, one {# component found} other {# components found}}",
+      "source": "Source",
+      "noText": "This package ships no licence text.",
+      "noMatch": "No components match",
+      "group": {
+        "app": "App",
+        "crypto": "Encryption library",
+        "android": "Android",
+        "ios": "iOS",
+        "desktop": "Desktop"
+      }
     }
   }
 }

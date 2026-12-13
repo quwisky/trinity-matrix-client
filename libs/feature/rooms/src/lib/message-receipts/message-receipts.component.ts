@@ -7,13 +7,16 @@ import {
   input,
   linkedSignal,
 } from '@angular/core';
+import { provideTranslocoScope } from '@jsverse/transloco';
 import { AvatarComponent } from '@trinity/components/generic-content';
 import { type ReceiptView } from '@trinity/data-access/timeline';
+import { roomsTranslator } from '../shared/rooms-translator';
 
 /** Who has read the newest message, in a strip under the conversation; a click names them. */
 @Component({
   selector: 'trn-message-receipts',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('timeline')],
   imports: [AvatarComponent],
   host: {
     '(document:pointerdown)': 'closeOutside($event)',
@@ -24,13 +27,15 @@ import { type ReceiptView } from '@trinity/data-access/timeline';
 })
 export class MessageReceiptsComponent {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly translate = roomsTranslator('timeline');
 
   /** Accessible label for the receipt avatars (which are decorative). */
-  protected readonly seenByLabel = computed(
-    () =>
-      `Seen by ${this.receipts()
+  protected readonly seenByLabel = computed(() =>
+    this.translate()('timeline.receipts.seenBy', {
+      names: this.receipts()
         .map((r) => r.name)
-        .join(', ')}`,
+        .join(', '),
+    }),
   );
 
   /** Whether the "seen by" reader list is expanded; closes when the readers change. */

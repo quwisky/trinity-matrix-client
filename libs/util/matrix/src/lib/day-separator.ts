@@ -58,10 +58,10 @@ export function startOfNextLocalDay(ts: number): number {
 
 /**
  * Human label for the calendar day starting at `dayStart`, read from the day starting at
- * `todayStart`: "Today", "Yesterday", or the date.
+ * `todayStart`: `prose.today`, `prose.yesterday`, or the date.
  *
  * Within the current year the date carries its weekday; further back the year replaces it.
- * "Today" and "Yesterday" are prose, untouched by the format preference. There is no
+ * Today and yesterday are the caller's translated prose, untouched by the format preference. There is no
  * "Tomorrow": a future-dated event is clock skew or a hostile `origin_server_ts`, so its
  * literal date is shown.
  */
@@ -69,14 +69,15 @@ export function dayLabel(
   dayStart: number,
   todayStart: number,
   prefs: DateTimePrefs,
+  prose: { readonly today: string; readonly yesterday: string },
 ): string {
   if (dayStart === todayStart) {
-    return 'Today';
+    return prose.today;
   }
   // One millisecond before today's midnight is always inside yesterday; subtracting a fixed
   // 24h lands on the wrong day across a DST transition.
   if (dayStart === startOfLocalDay(todayStart - 1)) {
-    return 'Yesterday';
+    return prose.yesterday;
   }
   const earlierYear =
     new Date(dayStart).getFullYear() !== new Date(todayStart).getFullYear();

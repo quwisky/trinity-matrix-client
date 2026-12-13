@@ -20,13 +20,13 @@ describe('deriveUndecryptableFix', () => {
       'needs-setup',
       true,
       true,
-      { label: 'Security settings', target: 'security' },
+      { labelKey: 'timeline.row.fix.security', target: 'security' },
     ],
     [
       'needs-recovery',
       true,
       false,
-      { label: 'Use recovery key', target: 'unlock' },
+      { labelKey: 'timeline.row.fix.recovery', target: 'unlock' },
     ],
     ['ready', true, false, null],
     ['needs-setup', true, false, null],
@@ -34,19 +34,19 @@ describe('deriveUndecryptableFix', () => {
       'needs-recovery',
       false,
       false,
-      { label: 'Verify this device', target: 'unlock' },
+      { labelKey: 'timeline.row.fix.verify', target: 'unlock' },
     ],
     [
       'needs-verification',
       false,
       false,
-      { label: 'Verify this device', target: 'verify' },
+      { labelKey: 'timeline.row.fix.verify', target: 'verify' },
     ],
     [
       'needs-setup',
       false,
       false,
-      { label: 'Verify this device', target: 'setup' },
+      { labelKey: 'timeline.row.fix.verify', target: 'setup' },
     ],
     ['ready', false, false, null],
   ] as const)(
@@ -133,13 +133,13 @@ describe('UndecryptableFixService', () => {
       false,
     );
     expect(service.fix()).toEqual({
-      label: 'Verify this device',
+      labelKey: 'timeline.row.fix.verify',
       target: 'unlock',
     });
 
     verifiedSignal.set(true);
     expect(service.fix()).toEqual({
-      label: 'Use recovery key',
+      labelKey: 'timeline.row.fix.recovery',
       target: 'unlock',
     });
 

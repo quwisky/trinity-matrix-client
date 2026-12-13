@@ -1,4 +1,10 @@
-import { type Meta, type StoryObj } from '@storybook/angular-vite';
+import { provideHttpClient } from '@angular/common/http';
+import {
+  applicationConfig,
+  type Meta,
+  type StoryObj,
+} from '@storybook/angular-vite';
+import { provideTrinityI18n } from '@trinity/runtime/i18n';
 import {
   MediaBubbleComponent,
   type MediaBubbleItem,
@@ -14,6 +20,14 @@ const FILE: MediaBubbleItem = {
 const meta: Meta<MediaBubbleComponent> = {
   title: 'Components/Media Bubble',
   component: MediaBubbleComponent,
+  decorators: [
+    applicationConfig({
+      providers: [
+        provideHttpClient(),
+        provideTrinityI18n({ languages: [{ tag: 'en', endonym: 'English' }] }),
+      ],
+    }),
+  ],
   parameters: { layout: 'centered' },
 };
 
