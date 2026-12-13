@@ -5,6 +5,7 @@ import {
   type WorkspaceApplicationSurfaceRequest,
 } from '@trinity/application/workspace';
 import { render } from '@trinity/testing';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { MockProvider } from 'ng-mocks';
 import { type Observable, Subject, of, throwError } from 'rxjs';
 import { describe, expect, it, type Mock, vi } from 'vitest';
@@ -70,6 +71,7 @@ async function build(
     over.fileSave ?? vi.fn(() => of({ kind: 'completed' as const }));
   const { fixture, container } = await render(SecuritySectionComponent, {
     providers: [
+      provideI18nTesting(['common', 'settings']),
       MockProvider(TrustService, {
         health: signal(health).asReadonly(),
         status: signal<TrustStatus>(

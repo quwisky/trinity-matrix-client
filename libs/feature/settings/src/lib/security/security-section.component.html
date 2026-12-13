@@ -1,4 +1,7 @@
-<div data-testid="security-settings">
+<div
+  *transloco="let t; prefix: 'settings.security'"
+  data-testid="security-settings"
+>
   <!-- Encryption / secure backup -->
   <trn-encryption-status-group
     [status]="status()"
@@ -11,26 +14,25 @@
   />
 
   <!-- This session's verification -->
-  <trn-settings-group title="This session" data-testid="security-session">
+  <trn-settings-group [title]="t('thisSession')" data-testid="security-session">
     <div class="flex flex-col items-start gap-2 py-3">
       @if (sessionVerified()) {
         <p
           class="m-0 text-sm text-muted-foreground"
           data-testid="security-session-verified"
         >
-          This session is verified.
+          {{ t('sessionVerified') }}
         </p>
       } @else if (sessionVerified() === false) {
         <!-- In needs-verification the encryption card above already leads with this
            exact action; a second identical button would only compete with it. -->
         @if (status() === 'needs-verification') {
           <p class="m-0 text-sm text-muted-foreground">
-            This session isn’t verified yet. Verify it with another device
-            above.
+            {{ t('sessionUnverifiedSeeAbove') }}
           </p>
         } @else {
           <p class="m-0 text-sm text-muted-foreground">
-            This session isn’t verified yet.
+            {{ t('sessionUnverified') }}
           </p>
           <button
             trnBtn
@@ -39,7 +41,7 @@
             (click)="verifySession()"
             data-testid="security-verify"
           >
-            Verify with another device
+            {{ t('verifyWithDevice') }}
           </button>
         }
       } @else {
@@ -47,56 +49,53 @@
           class="m-0 text-sm text-muted-foreground"
           data-testid="security-session-unavailable"
         >
-          Current session verification is unavailable.
+          {{ t('sessionUnavailable') }}
         </p>
       }
     </div>
   </trn-settings-group>
 
   <!-- Key backup -->
-  <trn-settings-group title="Key backup" data-testid="security-backup">
+  <trn-settings-group [title]="t('keyBackup')" data-testid="security-backup">
     <p class="m-0 py-3 text-sm text-muted-foreground">
       @if (keyBackupActive()) {
-        Your message keys are backed up to the server.
+        {{ t('keyBackupOn') }}
       } @else if (keyBackupActive() === false) {
         @if (status() === 'needs-verification' || setupElsewhere()) {
           <!-- Setup here would replace the identity the other device holds. -->
-          Key backup is off. Set up recovery on the device where you first set
-          up encryption.
+          {{ t('keyBackupOffElsewhere') }}
         } @else {
-          Key backup is off — set up recovery to back up your message keys.
+          {{ t('keyBackupOff') }}
         }
       } @else {
-        Current key-backup status is unavailable.
+        {{ t('keyBackupUnavailable') }}
       }
     </p>
   </trn-settings-group>
 
   @if (withoutKeychain()) {
     <trn-settings-group
-      title="No keyring on this device"
+      [title]="t('noKeyring')"
       data-testid="security-no-keyring"
     >
       <p class="m-0 py-3 text-sm text-muted-foreground">
-        Trinity can’t use a keyring on this device, so your sign-in and
-        encryption keys are stored unprotected on disk. Anyone who can read your
-        files could use them to read your messages.
+        {{ t('noKeyringBody') }}
       </p>
     </trn-settings-group>
   }
 
   @if (localDataEvictable) {
     <trn-settings-group
-      title="Local data on this device"
+      [title]="t('localData')"
       data-testid="security-local-data"
     >
       <p class="m-0 py-3 text-sm text-muted-foreground">
-        iOS can clear Trinity’s local data if your phone runs very low on space.
         @if (keyBackupActive()) {
-          Your recovery key restores your encrypted messages.
+          {{ t('localDataBackedUp') }}
         } @else if (keyBackupActive() === false) {
-          Your encrypted messages would then be unreadable on this device. Set
-          up recovery so you can restore them.
+          {{ t('localDataNoBackup') }}
+        } @else {
+          {{ t('localDataBody') }}
         }
       </p>
     </trn-settings-group>
@@ -104,13 +103,11 @@
 
   @if (spaceLow()) {
     <trn-settings-group
-      title="Space on this device"
+      [title]="t('lowSpace')"
       data-testid="security-low-space"
     >
       <p class="m-0 py-3 text-sm text-muted-foreground">
-        This device is running low on space, so Trinity may soon fail to save
-        new encryption keys. Free up space on this device to keep your messages
-        readable.
+        {{ t('lowSpaceBody') }}
       </p>
     </trn-settings-group>
   }
@@ -119,18 +116,14 @@
      creates an encrypted one. -->
   @if (cryptoStoreEncrypted() === false) {
     <trn-settings-group
-      title="Keys on this device"
+      [title]="t('storedKeys')"
       data-testid="security-stored-keys"
     >
       <p class="m-0 py-3 text-sm text-muted-foreground">
         @if (keyBackupActive() === false) {
-          Key backup is off, so first save your room keys with Encrypted key
-          export below: signing out deletes the keys on this device. Then sign
-          out and back in on this device to encrypt your stored keys.
+          {{ t('storedKeysNoBackup') }}
         } @else {
-          Sign out and back in on this device to encrypt your stored keys.
-          Signing out deletes the keys on this device, so first check that key
-          backup is on and that you have your recovery key.
+          {{ t('storedKeysBody') }}
         }
       </p>
     </trn-settings-group>
@@ -138,8 +131,8 @@
 
   <!-- Encrypted key export / import file -->
   <trn-settings-group
-    title="Encrypted key export"
-    description="Save your message keys to a passphrase-protected file, or import keys from one. Useful as a backup independent of the server."
+    [title]="t('keyExport')"
+    [description]="t('keyExportDescription')"
     data-testid="security-key-export"
   >
     <div class="flex flex-wrap gap-2 py-3">
@@ -151,7 +144,7 @@
         (click)="exportKeys()"
         data-testid="security-export-keys"
       >
-        Export room keys
+        {{ t('exportKeys') }}
       </button>
       <button
         trnBtn
@@ -161,7 +154,7 @@
         (click)="pickKeyFile()"
         data-testid="security-import-keys"
       >
-        Import room keys
+        {{ t('importKeys') }}
       </button>
     </div>
     <input

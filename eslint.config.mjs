@@ -439,6 +439,9 @@ export default defineConfig([
       'libs/feature/rooms/src/lib/tombstone-banner/**/*.html',
       'libs/feature/rooms/src/lib/shared/account-pick-label/**/*.html',
       'libs/application/runtime/**/*.html',
+      'libs/feature/settings/src/lib/security/**/*.html',
+      'libs/feature/settings/src/lib/devices/**/*.html',
+      'libs/feature/settings/src/lib/privacy/**/*.html',
     ],
     // A spec's inline fixture template is not shipped text.
     ignores: ['**/*.spec.ts/*.html'],

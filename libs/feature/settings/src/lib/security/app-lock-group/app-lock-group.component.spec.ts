@@ -27,6 +27,7 @@ import {
 } from '@trinity/runtime/host';
 import { PREFERENCE_STORAGE_ADAPTER } from '@trinity/runtime/preferences';
 import { fireEvent, render, screen } from '@trinity/testing';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { MockProvider } from 'ng-mocks';
 import { of } from 'rxjs';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -204,6 +205,7 @@ async function setup(
   });
   const view = await render(AppLockGroupComponent, {
     providers: [
+      provideI18nTesting(['common', 'settings']),
       MockProvider(AppLockService, lock as never),
       MockProvider(TrnSurfaceService, { open: open as never }),
       MockProvider(TrnToastService),
@@ -250,10 +252,10 @@ function alertText(): string | undefined {
   return screen.queryByRole('alert')?.textContent?.trim();
 }
 
-const setDialog = (methodName: string | null) =>
-  expect.objectContaining({ inputs: { mode: 'set', methodName } });
-const verifyDialog = (methodName: string | null) =>
-  expect.objectContaining({ inputs: { mode: 'verify', methodName } });
+const setDialog = (method: string | null) =>
+  expect.objectContaining({ inputs: { mode: 'set', method } });
+const verifyDialog = (method: string | null) =>
+  expect.objectContaining({ inputs: { mode: 'verify', method } });
 
 describe('AppLockGroupComponent', () => {
   describe('turning it on', () => {
@@ -262,10 +264,7 @@ describe('AppLockGroupComponent', () => {
       expect(lockSwitch().checked).toBe(false);
       await click(lockSwitch());
       expect(lock.confirmPresence).toHaveBeenCalledOnce();
-      expect(open).toHaveBeenCalledWith(
-        expect.anything(),
-        setDialog('Face ID or your device passcode'),
-      );
+      expect(open).toHaveBeenCalledWith(expect.anything(), setDialog('face'));
       expect(lock.enable).toHaveBeenCalledWith(PIN);
       expect(lockSwitch().checked).toBe(true);
       expect(alertText()).toBeUndefined();
@@ -408,7 +407,7 @@ describe('AppLockGroupComponent', () => {
       await click(lockSwitch());
       expect(open).toHaveBeenCalledWith(
         expect.anything(),
-        verifyDialog('Face ID or your device passcode'),
+        verifyDialog('face'),
       );
       expect(lock.disable).toHaveBeenCalledOnce();
     });
@@ -630,12 +629,12 @@ describe('AppLockGroupComponent', () => {
       expect(open).toHaveBeenNthCalledWith(
         1,
         expect.anything(),
-        verifyDialog('Face ID or your device passcode'),
+        verifyDialog('face'),
       );
       expect(open).toHaveBeenNthCalledWith(
         2,
         expect.anything(),
-        setDialog('Face ID or your device passcode'),
+        setDialog('face'),
       );
       expect(lock.changePin).toHaveBeenCalledWith(PIN);
       expect(screen.getByRole('status').textContent?.trim()).toBe(
@@ -861,10 +860,7 @@ describe('AppLockGroupComponent', () => {
       expect(lock.verifyWithSystemForChange).toHaveBeenCalledTimes(2);
       expect(lock.verifyForChange).not.toHaveBeenCalled();
       expect(open).toHaveBeenCalledOnce();
-      expect(open).toHaveBeenCalledWith(
-        expect.anything(),
-        setDialog('Face ID or your device passcode'),
-      );
+      expect(open).toHaveBeenCalledWith(expect.anything(), setDialog('face'));
       expect(lock.changePin).toHaveBeenCalledWith(PIN);
     });
 
@@ -959,6 +955,7 @@ describe('AppLockGroupComponent', () => {
       const results: unknown[] = [NEW_PIN];
       await render(AppLockGroupComponent, {
         providers: [
+          provideI18nTesting(['common', 'settings']),
           { provide: HOST_USER_PRESENCE_OPERATION, useValue: host },
           {
             provide: PREFERENCE_STORAGE_ADAPTER,
@@ -1019,7 +1016,7 @@ describe('AppLockGroupComponent', () => {
       await click(lockSwitch());
       expect(open).toHaveBeenCalledWith(
         expect.anything(),
-        setDialog('Touch ID or your device passcode'),
+        setDialog('touch_id'),
       );
     });
 
@@ -1031,7 +1028,7 @@ describe('AppLockGroupComponent', () => {
       await click(lockSwitch());
       expect(open).toHaveBeenCalledWith(
         expect.anything(),
-        setDialog('Touch ID or your device password'),
+        setDialog('touch_id_password'),
       );
     });
   });

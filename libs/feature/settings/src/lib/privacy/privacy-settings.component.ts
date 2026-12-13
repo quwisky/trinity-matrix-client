@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import {
   MediaPickerService,
   PrivacySettingsService,
@@ -14,7 +15,9 @@ import { InvitePermissionSettingComponent } from './invite-permission-setting.co
   selector: 'trn-privacy-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './privacy-settings.component.html',
+  providers: [provideTranslocoScope('settings')],
   imports: [
+    TranslocoDirective,
     TrnSettingsGroupComponent,
     PreferenceCatalogSectionComponent,
     InvitePermissionSettingComponent,
