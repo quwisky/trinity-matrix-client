@@ -6,7 +6,11 @@ import {
   inject,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { provideTranslocoScope, TranslocoPipe } from '@jsverse/transloco';
+import {
+  provideTranslocoScope,
+  TranslocoDirective,
+  TranslocoPipe,
+} from '@jsverse/transloco';
 import {
   TrnButton,
   TrnRadioGroupComponent,
@@ -52,6 +56,7 @@ import { settingsTranslator } from '../shared/settings-translator';
   templateUrl: './appearance-settings.component.html',
   providers: [AppearanceSettingsController, provideTranslocoScope('settings')],
   imports: [
+    TranslocoDirective,
     TranslocoPipe,
     PreferenceCatalogSectionComponent,
     SaveFailureComponent,

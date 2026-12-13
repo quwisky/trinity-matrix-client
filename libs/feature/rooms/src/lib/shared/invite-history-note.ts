@@ -74,7 +74,7 @@ export class InviteHistoryNoteService {
       ? {
           text: note.text,
           action: {
-            label: fix.label,
+            label: this.translate(fix.labelKey),
             run: () => this.fixes.open().subscribe(),
           },
         }

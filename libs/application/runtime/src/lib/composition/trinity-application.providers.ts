@@ -1,11 +1,13 @@
 import { provideHttpClient } from '@angular/common/http';
 import {
   ErrorHandler,
+  Injector,
   computed,
   inject,
   makeEnvironmentProviders,
   provideBrowserGlobalErrorListeners,
   provideZonelessChangeDetection,
+  runInInjectionContext,
   type EnvironmentProviders,
   type Signal,
 } from '@angular/core';
@@ -35,7 +37,11 @@ import {
 } from '@trinity/data-access/media';
 import type { PushConfig } from '@trinity/data-access/notifications';
 import type { Translation } from '@jsverse/transloco';
-import type { SupportedLanguage } from '@trinity/runtime/i18n';
+import { forkJoin, map } from 'rxjs';
+import {
+  resolveI18nScopes,
+  type SupportedLanguage,
+} from '@trinity/runtime/i18n';
 import {
   WHATS_NEW_LAUNCHER,
   type ReleaseNote,
@@ -193,7 +199,7 @@ export function provideTrinityApplication(
     },
     {
       provide: SETTINGS_DIALOG_COMPONENT,
-      useValue: options.dialogLoaders.settings,
+      useFactory: () => withSettingsText(options.dialogLoaders.settings),
     },
     {
       provide: ENCRYPTION_DIALOG_COMPONENTS,
@@ -201,7 +207,7 @@ export function provideTrinityApplication(
     },
     {
       provide: REPORT_BUG_DIALOG_COMPONENT,
-      useValue: options.dialogLoaders.reportBug,
+      useFactory: () => withSettingsText(options.dialogLoaders.reportBug),
     },
     // Without a repository Report a bug has nothing to do, so every entry point hides.
     ...(options.issueRepositoryUrl === null
@@ -214,11 +220,11 @@ export function provideTrinityApplication(
         ]),
     {
       provide: ADD_TO_IMAGE_PACK_DIALOG,
-      useValue: options.dialogLoaders.addToImagePack,
+      useFactory: () => withSettingsText(options.dialogLoaders.addToImagePack),
     },
     {
       provide: IMAGE_PACK_EDITOR,
-      useValue: options.dialogLoaders.imagePackEditor,
+      useFactory: () => withSettingsText(options.dialogLoaders.imagePackEditor),
     },
     {
       provide: WHATS_NEW_DIALOG_COMPONENT,
@@ -242,4 +248,20 @@ export function provideTrinityApplication(
       useValue: options.deviceConfirmation ?? { allowSkip: false },
     },
   ]);
+}
+
+/**
+ * Loads the `settings` text with a dialog from the Settings feature, so the dialog opens with
+ * its heading and names in place: focus lands on the heading as it opens, and a screen reader
+ * does not announce text that arrives later. Call it in an injection context.
+ */
+function withSettingsText(
+  loader: ApplicationDialogLoader,
+): ApplicationDialogLoader {
+  const injector = inject(Injector);
+  return () =>
+    forkJoin([
+      loader(),
+      runInInjectionContext(injector, resolveI18nScopes('settings')),
+    ]).pipe(map(([component]) => component));
 }

@@ -1,4 +1,5 @@
 import { type DestroyRef } from '@angular/core';
+import { type RoomsTranslate } from './rooms-translator';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { type TrnSurfaceService } from '@trinity/components/overlay';
 import {
@@ -50,6 +51,7 @@ export interface SharedRowActionContext {
   /** Open the fix for a message this device could not decrypt. */
   readonly undecryptableFix: Pick<UndecryptableFixService, 'open'>;
   readonly addToEmoji: Pick<AddToMyEmojiService, 'add' | 'canAdd'>;
+  readonly translate: RoomsTranslate;
   /** Toggle a reaction; each host sends it its own way. */
   readonly react: (id: string, key: string) => void;
   /** Quote a row into the composer; hosts differ in what quoting cancels. */
@@ -191,16 +193,19 @@ function addEmoticon(row: MessageRow, ctx: SharedRowActionContext): void {
   }
   ctx.dialog.openActions(
     {
-      header: 'Add to my emoji',
+      header: ctx.translate('timeline.list.addToEmoji'),
       buttons: [
         ...choices.map((choice) => ({
           text: choice.code,
           handler: () => add(choice),
         })),
-        { text: 'Cancel', role: 'cancel' as const },
+        {
+          text: ctx.translate('timeline.list.cancel'),
+          role: 'cancel' as const,
+        },
       ],
     },
-    { ariaLabel: 'Add to my emoji' },
+    { ariaLabel: ctx.translate('timeline.list.addToEmoji') },
   );
 }
 

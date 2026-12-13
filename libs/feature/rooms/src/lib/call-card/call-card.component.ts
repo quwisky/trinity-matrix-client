@@ -9,6 +9,7 @@ import {
   output,
   viewChild,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { TrnButton } from '@trinity/components/controls';
 import { TrnIconComponent } from '@trinity/components/foundations';
@@ -24,7 +25,8 @@ import { RoomShellNavigationService } from '../rooms/room-shell-navigation.servi
 @Component({
   selector: 'trn-call-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TrnButton, TrnIconComponent, TrnTooltip],
+  providers: [provideTranslocoScope('timeline')],
+  imports: [TranslocoDirective, TrnButton, TrnIconComponent, TrnTooltip],
   templateUrl: './call-card.component.html',
   styleUrl: './call-card.component.scss',
 })

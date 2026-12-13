@@ -12,6 +12,6 @@ describe('relativeTimeLabel', () => {
     [25 * 60 * 60_000, '1 day ago'],
     [-60_000, 'just now'],
   ])('labels %i ms ago as %s', (age, label) => {
-    expect(relativeTimeLabel(now - age, now, ['en'])).toBe(label);
+    expect(relativeTimeLabel(now - age, now, ['en'], 'just now')).toBe(label);
   });
 });

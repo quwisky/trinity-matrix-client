@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import {
   TrnSelectComponent,
   type TrnSelectOption,
@@ -21,7 +22,9 @@ import {
   selector: 'trn-message-gestures-block',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './message-gestures-block.component.html',
+  providers: [provideTranslocoScope('settings')],
   imports: [
+    TranslocoDirective,
     TrnSelectComponent,
     TrnSettingsGroupComponent,
     TrnSettingsRowComponent,

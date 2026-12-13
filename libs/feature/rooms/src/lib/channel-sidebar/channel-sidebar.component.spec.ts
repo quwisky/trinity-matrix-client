@@ -136,7 +136,7 @@ async function renderSidebar(
   const rendered = await render(ChannelSidebarComponent, {
     inputs: opts.inputs ?? {},
     providers: [
-      provideI18nTesting(['common', 'rooms']),
+      provideI18nTesting(['common', 'rooms', 'timeline']),
       provideTrnIcons(),
       MockProvider(SpacesService, {
         notJoinedRooms: signals.notJoinedRooms,

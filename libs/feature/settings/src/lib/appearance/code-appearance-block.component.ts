@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnSettingsGroupComponent } from '@trinity/components/overlay';
 import {
   AppearancePreferenceFieldComponent,
@@ -13,7 +14,12 @@ import {
   selector: 'trn-code-appearance-block',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './code-appearance-block.component.html',
-  imports: [AppearancePreferenceFieldComponent, TrnSettingsGroupComponent],
+  providers: [provideTranslocoScope('settings')],
+  imports: [
+    TranslocoDirective,
+    AppearancePreferenceFieldComponent,
+    TrnSettingsGroupComponent,
+  ],
 })
 export class CodeAppearanceBlockComponent {
   readonly codeSizeField = {

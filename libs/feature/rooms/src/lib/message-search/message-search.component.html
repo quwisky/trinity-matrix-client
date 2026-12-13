@@ -1,242 +1,257 @@
-<trn-side-panel
-  [style.display]="contextFor() ? 'none' : null"
-  heading="Search"
-  [subtitle]="resultCount()"
-  icon="search"
-  closeLabel="Close search"
-  [loading]="loading()"
-  loadingLabel="Searching messages"
-  (closed)="dismiss()"
->
-  <label sidePanelStrip class="ms-field">
-    <trn-icon name="search" size="sm" />
-    <input
-      #queryField
-      trnInput
-      class="w-full ps-8"
-      data-autofocus
-      [placeholder]="placeholder()"
-      [attr.aria-label]="placeholder()"
-      autocapitalize="off"
-      autocorrect="off"
-      inputmode="text"
-      [value]="query()"
-      (input)="onInput($event)"
-      (keydown.escape)="dismiss()"
-    />
-  </label>
-  <div sidePanelStrip class="ms-chips" role="group" aria-label="Search filters">
-    <button
-      type="button"
-      class="ms-chip"
-      [attr.aria-pressed]="scope() === 'room'"
-      data-testid="search-scope-room"
-      (click)="setScope('room')"
-    >
-      This room
-    </button>
-    <button
-      type="button"
-      class="ms-chip"
-      [attr.aria-pressed]="scope() === 'all-rooms'"
-      data-testid="search-scope-all"
-      (click)="setScope('all-rooms')"
-    >
-      All rooms
-    </button>
-    <button
-      type="button"
-      class="ms-chip"
-      [class.ms-chip--on]="sender() !== null"
-      #senderChip
-      [attr.aria-expanded]="pickingSender()"
-      aria-controls="search-sender-picker"
-      data-testid="search-sender"
-      (click)="pickingSender.set(!pickingSender())"
-    >
-      From: {{ sender()?.name ?? 'anyone' }}
-    </button>
-  </div>
-  @if (pickingSender()) {
-    <trn-search-sender-picker
-      sidePanelStrip
-      id="search-sender-picker"
-      [members]="members()"
-      [selected]="sender()?.id ?? null"
-      (picked)="setSender($event)"
-      (dismissed)="closePicker()"
-    />
-  }
-  <!-- In the strip, which stays while the body swaps for skeleton rows. -->
-  <p
-    sidePanelStrip
-    class="sr-only"
-    role="status"
-    data-testid="search-count-status"
+<ng-container *transloco="let t; prefix: 'timeline.search'">
+  <trn-side-panel
+    [style.display]="contextFor() ? 'none' : null"
+    [heading]="t('heading')"
+    [subtitle]="resultCount()"
+    icon="search"
+    [closeLabel]="t('close')"
+    [loading]="loading()"
+    [loadingLabel]="t('loading')"
+    (closed)="dismiss()"
   >
-    {{ countAnnouncement() }}
-  </p>
-
-  @if (scope() === 'room') {
-    @if (older(); as scan) {
-      <trn-older-search-banner
-        [scan]="scan"
-        [loaded]="scanned()"
-        [room]="roomId()"
-        (start)="startOlderSearch()"
-        (stop)="stopOlderSearch()"
+    <label sidePanelStrip class="ms-field">
+      <trn-icon name="search" size="sm" />
+      <input
+        #queryField
+        trnInput
+        class="w-full ps-8"
+        data-autofocus
+        [placeholder]="placeholder()"
+        [attr.aria-label]="placeholder()"
+        autocapitalize="off"
+        autocorrect="off"
+        inputmode="text"
+        [value]="query()"
+        (input)="onInput($event)"
+        (keydown.escape)="dismiss()"
       />
-    } @else if (query().trim() && !server.error()) {
-      @if (serverMode()) {
-        @if (resultCount(); as count) {
-          <trn-banner variant="neutral" data-testid="server-summary">
-            Showing {{ count }} from the full history.
+    </label>
+    <div
+      sidePanelStrip
+      class="ms-chips"
+      role="group"
+      [attr.aria-label]="t('filters')"
+    >
+      <button
+        type="button"
+        class="ms-chip"
+        [attr.aria-pressed]="scope() === 'room'"
+        data-testid="search-scope-room"
+        (click)="setScope('room')"
+      >
+        {{ t('thisRoom') }}
+      </button>
+      <button
+        type="button"
+        class="ms-chip"
+        [attr.aria-pressed]="scope() === 'all-rooms'"
+        data-testid="search-scope-all"
+        (click)="setScope('all-rooms')"
+      >
+        {{ t('allRooms') }}
+      </button>
+      <button
+        type="button"
+        class="ms-chip"
+        [class.ms-chip--on]="sender() !== null"
+        #senderChip
+        [attr.aria-expanded]="pickingSender()"
+        aria-controls="search-sender-picker"
+        data-testid="search-sender"
+        (click)="pickingSender.set(!pickingSender())"
+      >
+        @if (sender(); as from) {
+          {{ t('from', { name: from.name }) }}
+        } @else {
+          {{ t('fromAnyone') }}
+        }
+      </button>
+    </div>
+    @if (pickingSender()) {
+      <trn-search-sender-picker
+        sidePanelStrip
+        id="search-sender-picker"
+        [members]="members()"
+        [selected]="sender()?.id ?? null"
+        (picked)="setSender($event)"
+        (dismissed)="closePicker()"
+      />
+    }
+    <!-- In the strip, which stays while the body swaps for skeleton rows. -->
+    <p
+      sidePanelStrip
+      class="sr-only"
+      role="status"
+      data-testid="search-count-status"
+    >
+      {{ countAnnouncement() }}
+    </p>
+
+    @if (scope() === 'room') {
+      @if (older(); as scan) {
+        <trn-older-search-banner
+          [scan]="scan"
+          [loaded]="scanned()"
+          [room]="roomId()"
+          (start)="startOlderSearch()"
+          (stop)="stopOlderSearch()"
+        />
+      } @else if (query().trim() && !server.error()) {
+        @if (serverMode()) {
+          @if (resultTotal(); as total) {
+            <trn-banner variant="neutral" data-testid="server-summary">
+              {{
+                total.more
+                  ? t('summaryMore', { count: total.count })
+                  : t('summary', { count: total.count })
+              }}
+            </trn-banner>
+          }
+        } @else {
+          <trn-banner variant="neutral">
+            <span trnBannerActions>
+              <button
+                trnBtn
+                variant="secondary"
+                presentation="outline"
+                size="sm"
+                [disabled]="searching()"
+                (click)="searchServer()"
+                data-testid="search-server"
+              >
+                @if (searching()) {
+                  <trn-spinner />
+                } @else {
+                  <trn-icon name="server" />
+                }
+                {{ t('searchAll') }}
+              </button>
+            </span>
           </trn-banner>
         }
-      } @else {
-        <trn-banner variant="neutral">
-          <span trnBannerActions>
-            <button
-              trnBtn
-              variant="secondary"
-              presentation="outline"
-              size="sm"
-              [disabled]="searching()"
-              (click)="searchServer()"
-              data-testid="search-server"
-            >
-              @if (searching()) {
-                <trn-spinner />
-              } @else {
-                <trn-icon name="server" />
-              }
-              Search all messages
-            </button>
-          </span>
-        </trn-banner>
       }
     }
-  }
 
-  @if (server.error(); as failure) {
-    <trn-banner variant="neutral" role="alert" data-testid="search-error">
-      <trn-icon trnBannerIcon name="cloud-off" />
-      {{ failure }}
-      <span trnBannerActions>
+    @if (server.error(); as failure) {
+      <trn-banner variant="neutral" role="alert" data-testid="search-error">
+        <trn-icon trnBannerIcon name="cloud-off" />
+        {{ failure }}
+        <span trnBannerActions>
+          <button
+            trnBtn
+            variant="secondary"
+            presentation="outline"
+            size="sm"
+            data-testid="search-retry"
+            (click)="server.retry()"
+          >
+            {{ t('retry') }}
+          </button>
+        </span>
+      </trn-banner>
+    }
+
+    @if (scope() === 'all-rooms' && results().length) {
+      <p class="ms-note" data-testid="all-rooms-note">
+        {{ t('allRoomsNote') }}
+      </p>
+    }
+
+    @for (group of groups(); track group.label) {
+      <h3 class="ms-group">{{ group.label }}</h3>
+      @for (hit of group.hits; track hit.eventId) {
+        <button
+          type="button"
+          class="ms-row"
+          [class.ms-row--selected]="hit.eventId === selectedId()"
+          [attr.aria-current]="hit.eventId === selectedId() ? 'true' : null"
+          (click)="select(hit, row)"
+          #row
+          data-testid="result"
+        >
+          <trn-avatar
+            [mxc]="hit.senderAvatarMxc"
+            [initial]="initialOf(hit.senderName)"
+            [name]="hit.senderName"
+            size="lg"
+          />
+          <span class="ms-body">
+            <span class="ms-head">
+              <span class="ms-name">{{ hit.senderName }}</span>
+              <span class="ms-time">{{ timeOf(hit.ts) }}</span>
+              @if (hit.roomId !== roomId()) {
+                <span class="ms-room" data-testid="result-room">{{
+                  hit.roomName
+                }}</span>
+              }
+              @if (hit.shield; as shield) {
+                <trn-unencrypted-mark [shield]="shield" />
+              }
+            </span>
+            <p class="ms-snippet">
+              @for (part of highlight(hit.snippet); track $index) {
+                @if (part.match) {
+                  <mark>{{ part.text }}</mark>
+                } @else {
+                  <span>{{ part.text }}</span>
+                }
+              }
+            </p>
+          </span>
+        </button>
+      }
+    } @empty {
+      @if (emptyState(); as empty) {
+        <trn-side-panel-empty
+          icon="search"
+          [heading]="empty.title"
+          [body]="empty.body"
+        />
+      }
+    }
+
+    @if (hasMore()) {
+      <div class="ms-more">
         <button
           trnBtn
           variant="secondary"
-          presentation="outline"
+          presentation="ghost"
           size="sm"
-          data-testid="search-retry"
-          (click)="server.retry()"
+          (click)="showMore()"
+          data-testid="show-more-results"
         >
-          Try again
+          {{ t('showMore') }}
         </button>
-      </span>
-    </trn-banner>
-  }
-
-  @if (scope() === 'all-rooms' && results().length) {
-    <p class="ms-note" data-testid="all-rooms-note">
-      Encrypted rooms aren’t included: your homeserver can’t read them.
-    </p>
-  }
-
-  @for (group of groups(); track group.label) {
-    <h3 class="ms-group">{{ group.label }}</h3>
-    @for (hit of group.hits; track hit.eventId) {
-      <button
-        type="button"
-        class="ms-row"
-        [class.ms-row--selected]="hit.eventId === selectedId()"
-        [attr.aria-current]="hit.eventId === selectedId() ? 'true' : null"
-        (click)="select(hit, row)"
-        #row
-        data-testid="result"
-      >
-        <trn-avatar
-          [mxc]="hit.senderAvatarMxc"
-          [initial]="initialOf(hit.senderName)"
-          [name]="hit.senderName"
-          size="lg"
-        />
-        <span class="ms-body">
-          <span class="ms-head">
-            <span class="ms-name">{{ hit.senderName }}</span>
-            <span class="ms-time">{{ timeOf(hit.ts) }}</span>
-            @if (hit.roomId !== roomId()) {
-              <span class="ms-room" data-testid="result-room">{{
-                hit.roomName
-              }}</span>
-            }
-            @if (hit.shield; as shield) {
-              <trn-unencrypted-mark [shield]="shield" />
-            }
-          </span>
-          <p class="ms-snippet">
-            @for (part of highlight(hit.snippet); track $index) {
-              @if (part.match) {
-                <mark>{{ part.text }}</mark>
-              } @else {
-                <span>{{ part.text }}</span>
-              }
-            }
-          </p>
-        </span>
-      </button>
+      </div>
     }
-  } @empty {
-    @if (emptyState(); as empty) {
-      <trn-side-panel-empty
-        icon="search"
-        [heading]="empty.title"
-        [body]="empty.body"
-      />
+
+    @if (serverMode() && serverNextBatch()) {
+      <div class="ms-more">
+        <button
+          trnBtn
+          variant="secondary"
+          presentation="ghost"
+          size="sm"
+          [disabled]="searching()"
+          (click)="loadMoreServer()"
+          data-testid="load-more-server"
+        >
+          @if (searching()) {
+            <trn-spinner />
+          }
+          {{ t('loadMore') }}
+        </button>
+      </div>
     }
+  </trn-side-panel>
+  @if (contextFor(); as eventId) {
+    <trn-message-context
+      [roomId]="roomId()"
+      [eventId]="eventId"
+      [backLabel]="t('back')"
+      (back)="closeContext()"
+      (openInRoom)="selected.emit($event)"
+      (matrixLink)="matrixLink.emit($event)"
+    />
   }
-
-  @if (hasMore()) {
-    <div class="ms-more">
-      <button
-        trnBtn
-        variant="secondary"
-        presentation="ghost"
-        size="sm"
-        (click)="showMore()"
-        data-testid="show-more-results"
-      >
-        Show more
-      </button>
-    </div>
-  }
-
-  @if (serverMode() && serverNextBatch()) {
-    <div class="ms-more">
-      <button
-        trnBtn
-        variant="secondary"
-        presentation="ghost"
-        size="sm"
-        [disabled]="searching()"
-        (click)="loadMoreServer()"
-        data-testid="load-more-server"
-      >
-        @if (searching()) {
-          <trn-spinner />
-        }
-        Load more results
-      </button>
-    </div>
-  }
-</trn-side-panel>
-@if (contextFor(); as eventId) {
-  <trn-message-context
-    [roomId]="roomId()"
-    [eventId]="eventId"
-    backLabel="Back to search"
-    (back)="closeContext()"
-    (openInRoom)="selected.emit($event)"
-    (matrixLink)="matrixLink.emit($event)"
-  />
-}
+</ng-container>

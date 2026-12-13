@@ -18,6 +18,10 @@ import {
 } from './row-actions';
 
 const row = { id: '$e', body: 'hello' } as MessageRow;
+const english: Record<string, string> = {
+  'timeline.list.addToEmoji': 'Add to my emoji',
+  'timeline.list.cancel': 'Cancel',
+};
 
 function setup(overrides: Partial<SharedRowActionContext> = {}) {
   const ctx = {
@@ -43,6 +47,7 @@ function setup(overrides: Partial<SharedRowActionContext> = {}) {
     mediaSave: { save: vi.fn() },
     undecryptableFix: { open: vi.fn(() => of(undefined)) },
     addToEmoji: { add: vi.fn(), canAdd: vi.fn(() => true) },
+    translate: (key: string) => english[key],
     ...overrides,
   };
   return ctx as typeof ctx & SharedRowActionContext;

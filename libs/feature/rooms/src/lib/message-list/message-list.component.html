@@ -8,12 +8,13 @@
 
 @if (showJumpToUnread()) {
   <button
+    *transloco="let t; prefix: 'timeline.list'"
     type="button"
     class="jump-unread"
     data-testid="jump-to-unread"
     (click)="jumpToUnread()"
   >
-    {{ unreadIsBelow() ? '↓' : '↑' }} New messages
+    {{ unreadIsBelow() ? '↓' : '↑' }} {{ t('newMessages') }}
   </button>
 }
 
@@ -21,16 +22,21 @@
      open side panel down by its own height. -->
 <ng-content select="[trnMessageListIntro]" />
 
+<!-- Each text has its own `*transloco`: one on a root would withhold the scroller, which the
+     list queries and measures. -->
 <div class="list">
   <div class="scroll" #scroll data-message-scroller>
     @if (showLoadingOlder()) {
-      <div class="load-older">Loading older messages…</div>
+      <div class="load-older" *transloco="let t; prefix: 'timeline.list'">
+        {{ t('loadingOlder') }}
+      </div>
     }
     @if (showSkeleton()) {
       <trn-timeline-skeleton />
     }
     @if (loadError(); as message) {
       <trn-empty-state
+        *transloco="let t; prefix: 'timeline.list'"
         layout="line"
         variant="danger"
         role="alert"
@@ -46,7 +52,7 @@
           data-testid="timeline-load-retry"
           (click)="retryLoad.emit()"
         >
-          Retry
+          {{ t('retry') }}
         </button>
       </trn-empty-state>
     }
@@ -101,7 +107,10 @@
       }
     } @empty {
       @if (settled() && !introShown()) {
-        <trn-empty-state body="No messages yet." />
+        <trn-empty-state
+          *transloco="let t; prefix: 'timeline.list'"
+          [body]="t('empty')"
+        />
       }
     }
 
@@ -114,10 +123,11 @@
 
   @if (notAtBottom() && !showJumpToUnread()) {
     <button
+      *transloco="let t; prefix: 'timeline.list'"
       type="button"
       class="jump-latest"
       data-testid="jump-to-latest"
-      aria-label="Jump to latest messages"
+      [attr.aria-label]="t('jumpLatest')"
       (click)="scrollToLatest()"
     >
       ↓

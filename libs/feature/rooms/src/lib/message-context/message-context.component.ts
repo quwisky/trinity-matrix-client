@@ -37,17 +37,19 @@ import {
   MESSAGE_LIST_COMMANDS,
   type MessageListCommands,
 } from '../message-list/message-list-commands';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { MessageListComponent } from '../message-list/message-list.component';
 import { SidePanelEmptyComponent } from '../side-panel/side-panel-empty.component';
 import { SidePanelComponent } from '../side-panel/side-panel.component';
 
 type ContextFailure = Exclude<ContextOutcome['kind'], 'opened'>;
 
-const FAILURE_COPY: Record<ContextFailure, string> = {
-  'not-found': 'This message is no longer available.',
-  forbidden: "You can't read this part of the room.",
-  unreadable: "This message can't be shown on this device.",
-  failed: 'Could not load this message.',
+/** Keys under `timeline.context`. */
+const FAILURE_KEY: Record<ContextFailure, string> = {
+  'not-found': 'failure.notFound',
+  forbidden: 'failure.forbidden',
+  unreadable: 'failure.unreadable',
+  failed: 'failure.failed',
 };
 
 /** Nothing here is edited or replied to, whatever the room's composer holds. */
@@ -66,12 +68,16 @@ const NO_COMMANDS: MessageListCommands = {
   selector: 'trn-message-context',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslocoDirective,
     SidePanelComponent,
     SidePanelEmptyComponent,
     MessageListComponent,
     TrnButton,
   ],
-  providers: [{ provide: MESSAGE_LIST_COMMANDS, useValue: NO_COMMANDS }],
+  providers: [
+    provideTranslocoScope('timeline'),
+    { provide: MESSAGE_LIST_COMMANDS, useValue: NO_COMMANDS },
+  ],
   templateUrl: './message-context.component.html',
   styleUrl: './message-context.component.scss',
 })
@@ -101,7 +107,7 @@ export class MessageContextComponent {
     const outcome = this.outcome();
     return outcome && outcome !== 'opened' ? outcome : null;
   });
-  protected readonly failureCopy = FAILURE_COPY;
+  protected readonly failureKey = FAILURE_KEY;
   protected readonly messages = computed(
     () => this.context()?.messages() ?? [],
   );

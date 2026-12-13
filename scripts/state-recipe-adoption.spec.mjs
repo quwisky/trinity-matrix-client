@@ -199,7 +199,7 @@ describe('empty-state recipe adoption: lists', () => {
     ],
     [
       'libs/feature/settings/src/lib/shared/settings-directory-search/settings-directory-search.component.html',
-      'body="No sections found."',
+      `[body]="'settings.shell.search.empty' | transloco"`,
     ],
   ];
 
@@ -227,7 +227,7 @@ describe('empty-state recipe adoption: lists', () => {
       ],
       [
         'libs/feature/rooms/src/lib/thread/threads-list.component.html',
-        'heading="No threads yet"',
+        `[heading]="t('empty')"`,
         'message-square',
       ],
       [
