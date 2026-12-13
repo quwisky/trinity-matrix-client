@@ -1,6 +1,6 @@
 ---
 title: Translations
-description: Move a feature's text into translation files, write messages translators can work with, and check the result.
+description: Move a feature's text into translation files, write messages translators can work with, check the result, set up Weblate and add a language.
 audience: developer
 contentChannel: develop
 canonicalTopic: contributing-translations
@@ -16,7 +16,7 @@ Each scope has a folder under `apps/trinity/src/assets/i18n/<scope>/` with one `
 
 The service worker prefetches every `en.json`, so English works offline. Other languages are fetched the first time they are used.
 
-Write English in `en.json` only. Translations into other languages come from the community; `en-XA` is generated and never committed.
+Write English in `en.json` only. Translations into other languages come from the community through [Weblate](#weblate); `en-XA` is generated and never committed.
 
 ## Convert a feature {#convert}
 
@@ -54,10 +54,96 @@ It fails when a key used in code or a template is missing from English, when a q
 
 The key finder learns a scope only from `provideTranslocoScope(...)` or a `TRANSLOCO_SCOPE` provider in the same code, and it reads literal keys in specs as used keys. When a spec needs a key that no English file defines, hold it in a variable.
 
-At runtime a missing key falls back to English, then to the key itself. A development build also logs it, and `provideI18nTesting` makes it throw in tests.
+At runtime a missing key or an empty message falls back to English, then to the key itself. A development build also logs it, and `provideI18nTesting` makes it throw in tests.
+
+A language may also lack a whole scope file, or the file may fail to load. That scope then reads in English. Only `common/<language>.json` is required: the app does not switch to a language whose `common` file cannot load.
 
 ## Use the pseudo-language {#pseudo-language}
 
 A development build (`pnpm start`) generates `en-XA` from English: every letter is accented, words are longer and each message is in brackets. Choose **[Ƥşḗḗŭŭḓǿǿ]** in the language picker on the sign-in screen or in Settings › Appearance. Text still in plain English was not converted, and text cut off or overflowing shows where a longer translation will not fit.
 
 `e2e/browser/journeys/settings/language-switch.spec.mts` checks the sign-in page this way.
+
+## Set up Weblate {#weblate}
+
+This is a one-time job for the maintainer on [Hosted Weblate](https://hosted.weblate.org). Weblate reads no configuration file from the repository, so every value below is entered on the Weblate site. Field names are the ones Weblate shows.
+
+1. Create a project. The licence of the translations is the maintainer's choice.
+2. Connect the repository with **Connect GitHub account**, which installs the Hosted Weblate GitHub app. The app reads the repository, receives its change notifications, pushes translation branches and opens pull requests. Do not invite a `weblate` user as a collaborator, and give nothing permission to bypass the `main` ruleset.
+3. Create the `common` component by hand with the [component settings](#weblate-component) below.
+4. Install the **Component discovery** add-on on `common` with the [discovery settings](#weblate-discovery) below. Its preview must list the seven other scopes. A scope added later is found the same way.
+5. Open each discovered component once. Check that it has the same translation flags, language filter and messages as `common`.
+
+### Component settings {#weblate-component}
+
+| Field                                 | Value                                                            |
+| ------------------------------------- | ---------------------------------------------------------------- |
+| Component name                        | `common`                                                         |
+| Version control system                | GitHub pull request                                              |
+| Source code repository                | the repository's HTTPS URL                                       |
+| Repository branch                     | `main`                                                           |
+| File format                           | JSON nested structure file                                       |
+| File mask                             | `apps/trinity/src/assets/i18n/common/*.json`                     |
+| Monolingual base language file        | `apps/trinity/src/assets/i18n/common/en.json`                    |
+| Template for new translations         | empty                                                            |
+| Source language                       | English                                                          |
+| Language filter                       | `^(?!en-XA$)[^.]+$`                                              |
+| Translation flags                     | `icu-message-format`                                             |
+| File format parameters                | JSON indentation `2`                                             |
+| Language code style                   | BCP style, with a hyphen (`pt-BR`)                               |
+| Edit base file                        | off                                                              |
+| Manage strings                        | off                                                              |
+| Adding new translation                | Create new language file                                         |
+| Merge style                           | Rebase                                                           |
+| Push on commit                        | off                                                              |
+| Commit message when translating       | `chore(i18n): update {{ language_name }} ({{ component_name }})` |
+| Commit message when adding a language | `chore(i18n): add {{ language_name }} ({{ component_name }})`    |
+| Commit message when removing one      | `chore(i18n): remove {{ language_name }} ({{ component_name }})` |
+| Add-on commit message                 | `chore(i18n): update translation files ({{ component_name }})`   |
+| Merge request message, first line     | `chore(i18n): update translations`                               |
+| Translation licence                   | the maintainer's choice                                          |
+
+English is written in the repository only, which is why **Edit base file** and **Manage strings** are off. The language filter keeps the generated `en-XA` out even if such a file is ever committed. The `icu-message-format` flag makes Weblate check `plural` and `{name}` syntax while the translator types.
+
+### Discovery settings {#weblate-discovery}
+
+| Field                                                           | Value                                                        |
+| --------------------------------------------------------------- | ------------------------------------------------------------ |
+| Regular expression to match translation files against           | `apps/trinity/src/assets/i18n/(?P<component>[^/]*)/en\.json` |
+| File format                                                     | JSON nested structure file                                   |
+| Customize the component name                                    | `{{ component }}`                                            |
+| Define the monolingual base filename                            | `apps/trinity/src/assets/i18n/{{ component }}/en.json`       |
+| Define the base file for new translations                       | empty                                                        |
+| Define the file mask                                            | `apps/trinity/src/assets/i18n/{{ component }}/*.json`        |
+| Language filter                                                 | `^(?!en-XA$)[^.]+$`                                          |
+| Clone add-ons from the main component to the newly created ones | on                                                           |
+| Remove components for inexistent files                          | on                                                           |
+
+The expression matches the English file and has no language group. Weblate then takes the languages from the file mask, so a scope with no translation yet is still found.
+
+### How translations arrive {#weblate-pull-requests}
+
+Weblate commits the translators' work, pushes a branch and opens a pull request against `main`. It never pushes to `main`. The pull request needs the same checks and review as any other.
+
+- `pnpm i18n:check` runs in CI. It fails on a key or parameter English does not have and on invalid ICU.
+- Prettier skips the translated files (`.prettierignore`), so Weblate's formatting cannot fail the format check. English files are still formatted.
+- `main` takes squash merges only, so the pull request title becomes the commit. It must read `chore(i18n): update translations`. Fix the title before merging if Weblate wrote another one. `chore` cuts no release and adds no release note.
+- A translation pull request changes only `apps/trinity/src/assets/i18n/<scope>/<language>.json` files, never an `en.json`. Send anything else back.
+
+Merge one in this order, because a squash gives Weblate's commits a new hash:
+
+1. In Weblate, open **Operations › Repository maintenance**. Select **Lock**, then **Commit**. Wait for the pull request to update.
+2. Review and squash-merge the pull request.
+3. In Weblate, select **Update**. If it fails, select **Reset and reapply translations**. It moves Weblate to `main` and keeps translations that were not merged yet.
+4. Select **Unlock**.
+
+## Add a language {#add-language}
+
+A language is offered in the app only when it is in the supported list. Files that Weblate adds for other languages are shipped but not shown.
+
+1. Wait until `apps/trinity/src/assets/i18n/common/<tag>.json` is on `main` and the language is complete enough to be useful. Other scopes may be partial: a missing file or key reads in English.
+2. Add `{ tag: '<tag>', endonym: '<name>' }` to `languages` in `apps/trinity/src/environments/environment.prod.ts` and `environment.ts`. The tag must equal the file name, such as `de` or `pt-BR`. The endonym is the language's name in that language, such as `Deutsch`. It is the label in the language picker and is not translated.
+3. Run the app, choose the language on the sign-in screen and in Settings › Appearance, and open a few screens.
+4. Run `pnpm i18n:check`, then commit as `feat(i18n): add <language>`.
+
+The app has no right-to-left layout yet. A right-to-left language needs that work first.
