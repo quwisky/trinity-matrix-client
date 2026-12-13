@@ -401,7 +401,14 @@ describe('ApplicationRootComponent', () => {
 
     const transloco = TestBed.inject(TranslocoService);
     transloco.setAvailableLangs(['en', 'de']);
-    transloco.setTranslation({ shell: { systemStatus: 'Systemstatus' } }, 'de');
+    // The root's other text keeps its English: a missing key throws in tests.
+    transloco.setTranslation(
+      {
+        ...transloco.getTranslation('en'),
+        'shell.systemStatus': 'Systemstatus',
+      },
+      'de',
+    );
     transloco.setActiveLang('de');
     await fixture.whenStable();
     fixture.detectChanges();

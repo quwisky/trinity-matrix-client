@@ -19,6 +19,7 @@ import {
 } from '@trinity/data-access/accounts';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { AccountRemovalLauncherAdapter } from './account-removal-launcher.adapter';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 
 const LAST_ACCOUNT: AccountSignOutOutcome = {
   kind: 'ready',
@@ -55,6 +56,7 @@ function setup(options: Options = {}) {
   );
   TestBed.configureTestingModule({
     providers: [
+      provideI18nTesting(),
       AccountRemovalLauncherAdapter,
       { provide: ACCOUNT_LIFECYCLE_PORT, useValue: { hasMentionHistory } },
       MockProvider(TrnAlertService, { confirm$: confirm, choose$: choose }),

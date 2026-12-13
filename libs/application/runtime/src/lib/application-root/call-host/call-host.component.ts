@@ -19,6 +19,7 @@ import { TrnIconComponent } from '@trinity/components/foundations';
 import { TrnSpinnerComponent } from '@trinity/components/generic-content';
 import { CallService, CallStageService } from '@trinity/data-access/calls';
 import { LegacyCallViewComponent } from './legacy-call-view/legacy-call-view.component';
+import { commonTranslator } from '../../common-translation';
 
 interface Rect {
   readonly top: number;
@@ -82,6 +83,7 @@ const hasArea = (rect: Rect | null): rect is Rect =>
  * re-creating the iframe would reload Element Call and drop the call. Without a card, a strip
  * under the title bar stands in for it.
  */
+
 @Component({
   selector: 'trn-call-host',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -105,6 +107,7 @@ export class CallHostComponent {
   private readonly stageRect = trackRect(this.callStage.element);
   private readonly dockRect = trackRect(this.callStage.dockElement);
 
+  protected readonly t = commonTranslator();
   protected readonly call = this.calls.activeCall;
   // Cold: the strip's async pipes subscribe only while it renders.
   protected readonly elapsed$ = this.calls.elapsed();

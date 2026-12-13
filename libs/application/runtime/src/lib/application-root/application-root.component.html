@@ -22,15 +22,19 @@
       >
         <trn-spinner />
         @if (removingAccount()) {
-          <p class="text-base font-semibold">Removing account…</p>
+          <p class="text-base font-semibold">
+            {{ t('startup.removingAccount') }}
+          </p>
         } @else if (stalled()) {
-          <p class="text-base font-semibold">Still starting…</p>
+          <p class="text-base font-semibold">
+            {{ t('startup.stalled.title') }}
+          </p>
           <p class="max-w-md text-sm text-[var(--trinity-text-muted)]">
-            This is taking longer than usual. You can keep waiting or try again.
+            {{ t('startup.stalled.body') }}
           </p>
         } @else if (startupStep(); as step) {
           <span class="text-sm text-[var(--trinity-text-muted)]">{{
-            step
+            t(step)
           }}</span>
         }
       </div>
@@ -40,7 +44,7 @@
           data-testid="app-startup-stalled"
         >
           <button trnBtn type="button" (click)="retryStalled()">
-            Retry startup
+            {{ t('startup.recovery.retry-startup') }}
           </button>
           @if (stalledAccountRemovable()) {
             <button
@@ -50,7 +54,7 @@
               type="button"
               (click)="removeStalledAccount()"
             >
-              {{ secondaryLabel('reauthenticate') }}
+              {{ t(secondaryLabel('reauthenticate')) }}
             </button>
           }
           <button
@@ -59,7 +63,7 @@
             type="button"
             (click)="status.show()"
           >
-            System status
+            {{ t('shell.systemStatus') }}
           </button>
         </div>
       }
@@ -78,13 +82,13 @@
       data-testid="app-startup-blocked"
     >
       <p class="text-sm font-semibold tracking-wider text-danger uppercase">
-        Startup needs attention
+        {{ t('startup.blocked.kicker') }}
       </p>
       <h1 class="text-xl font-semibold" tabindex="-1" autofocus>
-        Trinity could not finish starting
+        {{ t('startup.blocked.title') }}
       </h1>
       <p class="max-w-md text-sm text-[var(--trinity-text-muted)]">
-        {{ recoveryAction().detail }}
+        {{ t(recoveryAction().detail) }}
       </p>
       <div class="flex flex-wrap justify-center gap-2">
         <button
@@ -94,7 +98,7 @@
           [attr.data-recovery]="blockedState.failure.recovery"
           (click)="recover()"
         >
-          {{ recoveryAction().label }}
+          {{ t(recoveryAction().label) }}
         </button>
         @if (blockedState.failure.secondaryRecovery; as secondary) {
           <button
@@ -106,7 +110,7 @@
             [attr.data-recovery]="secondary"
             (click)="recover(secondary)"
           >
-            {{ secondaryLabel(secondary) }}
+            {{ t(secondaryLabel(secondary)) }}
           </button>
         }
         <button
@@ -115,13 +119,15 @@
           type="button"
           (click)="status.show()"
         >
-          System status
+          {{ t('shell.systemStatus') }}
         </button>
       </div>
-      <span class="sr-only"
-        >Startup stage: {{ blockedState.failure.stage }}. Recovery:
-        {{ blockedState.failure.recovery }}.</span
-      >
+      <span class="sr-only">{{
+        t('startup.blocked.stage', {
+          stage: blockedState.failure.stage,
+          recovery: blockedState.failure.recovery,
+        })
+      }}</span>
     </main>
   } @else {
     @if (status.bannerSlot() === 'status') {
@@ -143,7 +149,7 @@
             type="button"
             (click)="status.show()"
           >
-            System status
+            {{ t('shell.systemStatus') }}
           </button>
           @if (!status.hasBlocking()) {
             <button
@@ -153,7 +159,7 @@
               type="button"
               (click)="dismissSummary()"
             >
-              Dismiss
+              {{ t('status.dismiss') }}
             </button>
           }
         </span>
@@ -168,7 +174,7 @@
         data-testid="system-status-access"
         (click)="status.show()"
       >
-        {{ 'shell.systemStatus' | transloco }}
+        {{ t('shell.systemStatus') }}
       </button>
     }
     <router-outlet #outlet (activate)="markRoutedPage(outlet)" />

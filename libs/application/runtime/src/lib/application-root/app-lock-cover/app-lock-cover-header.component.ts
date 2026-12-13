@@ -8,6 +8,7 @@ import {
   TrnIconComponent,
   type TrnIconName,
 } from '@trinity/components/foundations';
+import { commonTranslator } from '../../common-translation';
 import { recoveryHeading } from './app-lock-cover.copy';
 import type { CoverView } from './app-lock-cover.state';
 
@@ -33,8 +34,9 @@ export class AppLockCoverHeaderComponent {
   readonly appName = input.required<string>();
 
   protected readonly unlockView = computed(() => isUnlockView(this.view()));
+  protected readonly t = commonTranslator();
   protected readonly recoveryHeading = computed(() =>
-    recoveryHeading(this.view()),
+    this.t(recoveryHeading(this.view())),
   );
   protected readonly recoveryIcon = computed(
     () => RECOVERY_LOOK[this.view()].icon,

@@ -1,4 +1,6 @@
-<p class="sr-only" role="status">{{ status() }}</p>
+<p class="sr-only" role="status">
+  {{ t('call.' + status(), { name: name() }) }}
+</p>
 <video
   class="legacy-call__remote"
   autoplay
@@ -10,7 +12,9 @@
   <div class="legacy-call__avatar" [class.legacy-call__avatar--ended]="ended()">
     <trn-avatar size="xl" [name]="name()" [initial]="initial()" />
     @if (ended(); as text) {
-      <p class="legacy-call__ended" aria-hidden="true">{{ text }}</p>
+      <p class="legacy-call__ended" aria-hidden="true">
+        {{ t('call.' + text) }}
+      </p>
     }
   </div>
 }
@@ -32,9 +36,7 @@
       presentation="ghost"
       variant="secondary"
       [attr.aria-pressed]="call().micMuted()"
-      [attr.aria-label]="
-        call().micMuted() ? 'Unmute microphone' : 'Mute microphone'
-      "
+      [attr.aria-label]="call().micMuted() ? t('call.unmute') : t('call.mute')"
       (click)="call().setMicMuted(!call().micMuted())"
     >
       <trn-icon [name]="call().micMuted() ? 'mic-off' : 'mic'" motion="pop" />
@@ -47,7 +49,7 @@
         variant="secondary"
         [attr.aria-pressed]="call().cameraOff()"
         [attr.aria-label]="
-          call().cameraOff() ? 'Turn camera on' : 'Turn camera off'
+          call().cameraOff() ? t('call.cameraOn') : t('call.cameraOff')
         "
         (click)="call().setCameraOff(!call().cameraOff())"
       >
@@ -62,7 +64,7 @@
       shape="icon"
       presentation="ghost"
       variant="danger"
-      aria-label="Hang up"
+      [attr.aria-label]="t('call.hangUp')"
       (click)="hangUp.emit()"
     >
       <trn-icon name="phone-off" motion="pop" />

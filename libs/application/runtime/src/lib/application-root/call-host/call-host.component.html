@@ -1,23 +1,31 @@
 @if (showStrip()) {
-  <div class="call-host__strip" role="region" aria-label="Call">
+  <div
+    class="call-host__strip"
+    role="region"
+    [attr.aria-label]="t('call.label')"
+  >
     @if (mode() === 'failed') {
       <trn-icon name="triangle-alert" />
-      <span class="call-host__summary" role="alert"
-        >The call could not start</span
-      >
-      <button trnBtn size="sm" (click)="hangUp()">Close</button>
+      <span class="call-host__summary" role="alert">{{
+        t('call.failed')
+      }}</span>
+      <button trnBtn size="sm" (click)="hangUp()">{{ t('call.close') }}</button>
     } @else {
       @let elapsed = elapsed$ | async;
       <span class="call-host__live" aria-hidden="true"></span>
       <span class="call-host__summary">
-        <span class="call-host__room">Call in {{ call()?.roomName }}</span>
+        <span class="call-host__room">{{
+          t('call.inRoom', { room: call()?.roomName ?? '' })
+        }}</span>
         <span class="call-host__meta">{{
           ' · ' + (participants$ | async) + (elapsed ? ' · ' + elapsed : '')
         }}</span>
       </span>
-      <button trnBtn size="sm" (click)="returnToCall()">Return</button>
+      <button trnBtn size="sm" (click)="returnToCall()">
+        {{ t('call.return') }}
+      </button>
       <button trnBtn size="sm" variant="danger" (click)="hangUp()">
-        Hang up
+        {{ t('call.hangUp') }}
       </button>
     }
   </div>
@@ -41,7 +49,7 @@
     <iframe
       #callFrame
       class="call-host__frame"
-      title="Call"
+      [title]="t('call.label')"
       allow="camera; microphone; display-capture; autoplay; clipboard-write"
       sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads"
       [style.top.px]="rect().top"
@@ -62,9 +70,9 @@
     [style.width.px]="rect().width"
     [style.height.px]="rect().height"
   >
-    <trn-spinner size="lg" aria-label="Joining the call" />
+    <trn-spinner size="lg" [aria-label]="t('call.joining')" />
     <button trnBtn size="sm" variant="danger" (click)="hangUp()">
-      Hang up
+      {{ t('call.hangUp') }}
     </button>
   </div>
 }

@@ -13,6 +13,7 @@ import { Subject, of, throwError, type Observable } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { WHATS_NEW_DIALOG_COMPONENT } from '../application-dialog-loaders';
 import { WhatsNewLauncherAdapter } from './whats-new-launcher.adapter';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 
 @Component({
   selector: 'trn-fake-whats-new',
@@ -43,6 +44,7 @@ function setup(
   const unlockedNow = signal(true);
   TestBed.configureTestingModule({
     providers: [
+      provideI18nTesting(),
       { provide: WHATS_NEW_DIALOG_COMPONENT, useValue: vi.fn(load) },
       MockProvider(TrnSurfaceService, { open } as never),
       MockProvider(AccountRuntimeService, {

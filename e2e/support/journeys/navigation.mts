@@ -21,7 +21,8 @@ export async function openSettingsFromRooms(
     { timeout: 20_000 },
   );
   const currentUrl = page.url();
-  const dialog = page.getByRole('dialog', { name: 'Settings' });
+  // By test id: the dialog's name is translated.
+  const dialog = page.getByTestId('settings-dialog');
   if (!(await dialog.isVisible())) {
     await activate(page.getByTestId('open-settings'));
   }

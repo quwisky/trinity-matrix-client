@@ -421,11 +421,12 @@ export default defineConfig([
     files: [
       'libs/feature/auth/**/*.html',
       'libs/feature/settings/**/*.html',
+      'libs/application/runtime/**/*.html',
       'libs/feature/crypto/**/*.html',
       'libs/feature/whats-new/**/*.html',
       'libs/feature/rooms/**/*.html',
     ],
-    // A spec's inline host template is a fixture, not shipped copy.
+    // A spec's inline fixture template is not shipped text.
     ignores: ['**/*.spec.ts/*.html'],
     rules: {
       'no-restricted-syntax': [

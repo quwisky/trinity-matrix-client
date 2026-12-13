@@ -15,6 +15,7 @@ import { APPLICATION_DIALOG_LOADERS } from './app/application-dialog-loaders';
 import { BUILD_INFO_VALUE } from './app/build-info';
 import { RELEASE_NOTES_VALUE } from './app/release-notes';
 import { routes } from './app/app.routes';
+import commonEnglish from './assets/i18n/common/en.json';
 import { environment } from './environments/environment';
 
 // The renderer artifact is shared unchanged by Web/PWA, Capacitor and Electron. Only the
@@ -34,6 +35,7 @@ void bootstrapApplication(ApplicationRootComponent, {
       routes,
       pushConfig: environment.push,
       languages: environment.languages,
+      commonEnglish,
       // matrix-js-sdk logs sync, crypto and request details at debug level; production
       // builds keep its warnings and errors only.
       matrixSdkLogLevel: environment.production ? 'warn' : 'debug',

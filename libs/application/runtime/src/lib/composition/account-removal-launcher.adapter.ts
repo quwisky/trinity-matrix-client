@@ -1,4 +1,5 @@
 import { Injectable, inject } from '@angular/core';
+import { TranslocoService } from '@jsverse/transloco';
 import { Router } from '@angular/router';
 import {
   EMPTY,
@@ -53,6 +54,7 @@ const FAILED: AccountRemovalOutcome = Object.freeze({ kind: 'failed' });
  */
 @Injectable({ providedIn: 'root' })
 export class AccountRemovalLauncherAdapter implements AccountRemovalLauncher {
+  private readonly transloco = inject(TranslocoService);
   private readonly accounts = inject(AccountRuntimeService);
   private readonly lifecycle = inject(ACCOUNT_LIFECYCLE_PORT);
   private readonly matrix = inject(MatrixClientService);
@@ -65,9 +67,9 @@ export class AccountRemovalLauncherAdapter implements AccountRemovalLauncher {
     return this.readHistoryOnce(accountId).pipe(
       switchMap((hasHistory) =>
         this.alert.confirm$({
-          header: 'Remove account',
-          message: `Account ${accountId}\n\n${ACCOUNT_REMOVAL_CONSEQUENCES}${hasHistory ? `\n\n${MENTION_HISTORY_LOSS}` : ''}`,
-          confirmText: 'Remove account',
+          header: this.transloco.translate('accountRemoval.header'),
+          message: `${this.accountLine(accountId)}\n\n${ACCOUNT_REMOVAL_CONSEQUENCES}${hasHistory ? `\n\n${MENTION_HISTORY_LOSS}` : ''}`,
+          confirmText: this.transloco.translate('accountRemoval.confirm'),
           variant: 'danger',
         }),
       ),
@@ -126,17 +128,21 @@ export class AccountRemovalLauncherAdapter implements AccountRemovalLauncher {
           return this.alert
             .confirm$({
               header,
-              message: `Account ${accountId}\n\n${ROOM_KEYS_MAY_BE_LOST}`,
-              confirmText: 'Remove anyway',
+              message: `${this.accountLine(accountId)}\n\n${ROOM_KEYS_MAY_BE_LOST}`,
+              confirmText: this.transloco.translate(
+                'accountRemoval.removeAnyway',
+              ),
               variant: 'danger',
             })
             .pipe(map((confirmed) => (confirmed ? 'confirm' : 'cancel')));
         }
         return this.alert.choose$({
           header,
-          message: `Account ${accountId}\n\n${ROOM_KEYS_AT_RISK}`,
-          alternativeText: 'Export keys',
-          confirmText: 'Remove anyway',
+          message: `${this.accountLine(accountId)}\n\n${ROOM_KEYS_AT_RISK}`,
+          alternativeText: this.transloco.translate(
+            'accountRemoval.exportKeys',
+          ),
+          confirmText: this.transloco.translate('accountRemoval.removeAnyway'),
           variant: 'danger',
         });
       }),
@@ -162,9 +168,11 @@ export class AccountRemovalLauncherAdapter implements AccountRemovalLauncher {
             ({ recovery }) => recovery === 'restart-application',
           );
           this.showError(
-            restartRequired
-              ? 'Account removal finished with some cleanup incomplete. Restart Trinity before trying again.'
-              : 'Account removal finished with some cleanup incomplete. Retry it to run only safe remaining work.',
+            this.transloco.translate(
+              restartRequired
+                ? 'accountRemoval.incompleteRestart'
+                : 'accountRemoval.incompleteRetry',
+            ),
           );
         }
         if (outcome.remainingAccountIds.length === 0) {
@@ -175,9 +183,7 @@ export class AccountRemovalLauncherAdapter implements AccountRemovalLauncher {
           remainingAccountIds: outcome.remainingAccountIds,
         };
       case 'uncertain-cleanup':
-        this.showError(
-          'Account removal is still running. Closing this message does not cancel it.',
-        );
+        this.showError(this.transloco.translate('accountRemoval.stillRunning'));
         return STILL_RUNNING;
       case 'failed':
       case 'transition-in-progress':
@@ -188,6 +194,10 @@ export class AccountRemovalLauncherAdapter implements AccountRemovalLauncher {
         return FAILED;
       }
     }
+  }
+
+  private accountLine(accountId: string): string {
+    return this.transloco.translate('accountRemoval.account', { accountId });
   }
 
   private showError(message: string): void {

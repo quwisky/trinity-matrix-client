@@ -116,6 +116,7 @@ import { UnprotectedStorageNotice } from './unprotected-storage.presenter';
 import { WorkspaceApplicationSurfacePresenterAdapter } from './workspace-application-surface.presenter';
 import { WorkspaceRoutedSurfaceAdapter } from './workspace-routed-surface.adapter';
 import { provideLocaleStub } from '@trinity/runtime/i18n-testing';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 
 describe('TrinityApplicationRuntimeAdapter', () => {
   let events: Subject<RouterEvent>;
@@ -246,6 +247,7 @@ describe('TrinityApplicationRuntimeAdapter', () => {
     const promiseInit = () => ({ init: vi.fn().mockResolvedValue(undefined) });
     TestBed.configureTestingModule({
       providers: [
+        provideI18nTesting(),
         provideLocaleStub(),
         TrinityApplicationRuntimeAdapter,
         {

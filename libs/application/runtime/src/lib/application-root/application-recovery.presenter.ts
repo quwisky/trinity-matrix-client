@@ -1,4 +1,5 @@
 import { Injectable, inject } from '@angular/core';
+import { TranslocoService } from '@jsverse/transloco';
 import { TrnAlertService, TrnToastService } from '@trinity/components/overlay';
 import {
   ACCOUNT_LIFECYCLE_PORT,
@@ -29,6 +30,7 @@ export class ApplicationRecoveryPresenter {
   private readonly alert = inject(TrnAlertService);
   private readonly toast = inject(TrnToastService);
   private readonly lifecycle = inject(ACCOUNT_LIFECYCLE_PORT);
+  private readonly transloco = inject(TranslocoService);
 
   /** `closeWhen` withdraws the account-removal confirm once the question stops applying. */
   confirmAndRecover(
@@ -41,10 +43,12 @@ export class ApplicationRecoveryPresenter {
       return this.lifecycle.hasMentionHistory(undefined, true).pipe(
         switchMap((hasHistory) =>
           this.alert.confirm$({
-            header: 'Remove account and sign in again',
+            header: this.transloco.translate(
+              'startup.confirm.removeAccountHeader',
+            ),
             message: `${ACCOUNT_REMOVAL_CONSEQUENCES}${hasHistory ? `\n\n${MENTION_HISTORY_LOSS}` : ''}`,
-            confirmText: 'Remove account',
-            cancelText: 'Cancel',
+            confirmText: this.transloco.translate('startup.removeAccount'),
+            cancelText: this.transloco.translate('startup.confirm.cancel'),
             variant: 'danger',
             closeWhen,
           }),
@@ -56,12 +60,14 @@ export class ApplicationRecoveryPresenter {
     if (recovery === 'reset-installation') {
       return this.alert
         .prompt$({
-          header: 'Erase all Trinity data',
+          header: this.transloco.translate('startup.confirm.eraseHeader'),
           message: clearDataMessage(null),
           placeholder: CLEAR_DATA_CONFIRMATION_WORD,
-          inputLabel: `Type ${CLEAR_DATA_CONFIRMATION_WORD} to confirm`,
-          confirmText: 'Erase everything',
-          cancelText: 'Cancel',
+          inputLabel: this.transloco.translate('startup.confirm.typeWord', {
+            word: CLEAR_DATA_CONFIRMATION_WORD,
+          }),
+          confirmText: this.transloco.translate('startup.confirm.erase'),
+          cancelText: this.transloco.translate('startup.confirm.cancel'),
           variant: 'danger',
         })
         .pipe(
@@ -82,12 +88,21 @@ export class ApplicationRecoveryPresenter {
     if (recovery === 'reset-preferences') {
       return this.alert
         .prompt$({
-          header: 'Reset settings to defaults',
-          message: `${RESET_CONFIG_CONSEQUENCES}\n\nType ${RESET_CONFIG_CONFIRMATION_WORD} to confirm.`,
+          header: this.transloco.translate(
+            'startup.confirm.resetSettingsHeader',
+          ),
+          message: `${RESET_CONFIG_CONSEQUENCES}\n\n${this.transloco.translate(
+            'startup.confirm.typeWordSentence',
+            { word: RESET_CONFIG_CONFIRMATION_WORD },
+          )}`,
           placeholder: RESET_CONFIG_CONFIRMATION_WORD,
-          inputLabel: `Type ${RESET_CONFIG_CONFIRMATION_WORD} to confirm`,
-          confirmText: 'Reset settings',
-          cancelText: 'Cancel',
+          inputLabel: this.transloco.translate('startup.confirm.typeWord', {
+            word: RESET_CONFIG_CONFIRMATION_WORD,
+          }),
+          confirmText: this.transloco.translate(
+            'startup.confirm.resetSettings',
+          ),
+          cancelText: this.transloco.translate('startup.confirm.cancel'),
           variant: 'danger',
         })
         .pipe(
@@ -111,10 +126,9 @@ export class ApplicationRecoveryPresenter {
   present(outcome: ApplicationRecoveryOutcome): void {
     if (outcome.kind !== 'unavailable') return;
     if (outcome.reason === 'cleanup-in-progress') {
-      this.toast.show(
-        'Cleanup is still running. Leaving this screen does not cancel it; use recovery again to observe the same attempt.',
-        { duration: 6000 },
-      );
+      this.toast.show(this.transloco.translate('startup.cleanup.running'), {
+        duration: 6000,
+      });
       return;
     }
     if (outcome.reason === 'partial-cleanup') {
@@ -122,9 +136,11 @@ export class ApplicationRecoveryPresenter {
         ({ recovery }) => recovery === 'restart-application',
       );
       this.toast.show(
-        restartRequired
-          ? 'Cleanup finished with some residue. Restart Trinity before trying recovery again.'
-          : 'Cleanup finished with residue. Use recovery again to retry only the remaining safe work.',
+        this.transloco.translate(
+          restartRequired
+            ? 'startup.cleanup.restart'
+            : 'startup.cleanup.residue',
+        ),
         { duration: 6000, variant: 'warning' },
       );
     }

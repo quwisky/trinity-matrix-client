@@ -12,15 +12,18 @@ import type {
   LegacyCall,
   LegacyCallEndReason,
 } from '@trinity/data-access/calls';
+import { commonTranslator } from '../../../common-translation';
 
+/** Keys under `call` in the `common` translation file. */
 const END_TEXT: Record<LegacyCallEndReason, string> = {
-  missed: 'No answer',
-  declined: 'Call declined',
-  'answered-elsewhere': 'Answered on another device',
-  ended: 'Call ended',
+  missed: 'ended.missed',
+  declined: 'ended.declined',
+  'answered-elsewhere': 'ended.answered-elsewhere',
+  ended: 'ended.ended',
 };
 
 /** A legacy 1:1 call's remote video or caller avatar, self-view and controls. */
+
 @Component({
   selector: 'trn-legacy-call-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -33,6 +36,7 @@ export class LegacyCallViewComponent {
   readonly name = input('');
   readonly hangUp = output();
 
+  protected readonly t = commonTranslator();
   protected readonly initial = computed(
     () => this.name().trim().charAt(0).toUpperCase() || '?',
   );
@@ -45,9 +49,7 @@ export class LegacyCallViewComponent {
   protected readonly status = computed(
     () =>
       this.ended() ??
-      (this.call().state() === 'connected'
-        ? `Connected to ${this.name()}`
-        : `Connecting to ${this.name()}`),
+      (this.call().state() === 'connected' ? 'connected' : 'connecting'),
   );
   // The video element stays mounted either way: it also plays a voice call's audio.
   protected readonly showRemoteVideo = computed(

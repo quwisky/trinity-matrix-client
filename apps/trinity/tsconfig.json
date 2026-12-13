@@ -4,6 +4,7 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "outDir": "../../dist/out-tsc",
+    "resolveJsonModule": true,
     "types": []
   },
   "include": ["src/**/*.ts"],

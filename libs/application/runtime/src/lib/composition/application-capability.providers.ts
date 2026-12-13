@@ -93,6 +93,7 @@ import {
 } from '@trinity/runtime/i18n';
 import { PreferenceStoreService } from '@trinity/runtime/preferences';
 import { catchError, map, of, switchMap, tap, timeout } from 'rxjs';
+import { type Translation, TranslocoService } from '@jsverse/transloco';
 import { appLockCovers, visibilityWhileLocked } from './app-lock.providers';
 import { NewDeviceSignInPresenter } from './new-device-sign-in.presenter';
 import { UnprotectedStorageConsentPresenter } from './unprotected-storage.presenter';
@@ -105,6 +106,7 @@ interface ApplicationCapabilityProviderOptions {
   readonly releaseNotes: readonly ReleaseNote[];
   readonly pushConfig: PushConfig | null;
   readonly languages: readonly SupportedLanguage[];
+  readonly commonEnglish?: Translation;
 }
 
 /** Internal cross-capability bindings hidden behind the application provider interface. */
@@ -115,7 +117,10 @@ export function applicationCapabilityProviders(
     provideAppearancePreferences(),
     provideAppearanceConfigEntries(),
     provideLanguagePreference(),
-    provideTrinityI18n({ languages: options.languages }),
+    provideTrinityI18n({
+      languages: options.languages,
+      commonEnglish: options.commonEnglish,
+    }),
     provideConversationPrivacyPreferences(),
     provideRoomLibraryPreferences(),
     provideMentionInboxPreferences(),
@@ -148,6 +153,7 @@ export function applicationCapabilityProviders(
       provide: ROOM_LIBRARY_GOVERNANCE_POLICY,
       useFactory: (): RoomLibraryGovernancePolicy => {
         const permissions = inject(RoomActionPermissionsService);
+        const transloco = inject(TranslocoService);
         return {
           authorize: (key, action) => {
             const availability =
@@ -159,7 +165,8 @@ export function applicationCapabilityProviders(
               : {
                   kind: 'rejected',
                   reason:
-                    availability.reason ?? 'This room action is unavailable.',
+                    availability.reason ??
+                    transloco.translate('surface.roomActionUnavailable'),
                 };
           },
         };

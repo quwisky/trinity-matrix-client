@@ -32,8 +32,10 @@ import {
   type HostPresenceBiometry,
 } from '@trinity/runtime/host';
 import { type Subscription, defaultIfEmpty, take } from 'rxjs';
+import { commonTranslator } from '../../common-translation';
 import {
   fallbackLine,
+  forgotLine,
   resetFailure,
   unlockLabel,
   useMethodLabel,
@@ -75,13 +77,15 @@ export class AppLockCoverState {
   private readonly appRestart = inject(AppRestartService);
   private readonly clock = inject(APP_LOCK_CLOCK);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly t = commonTranslator();
   private readonly model = signal<PinModel>({ pin: '' });
   private readonly now = signal(this.clock());
   private readonly panel = signal<'main' | 'forgot' | 'erase'>('main');
   private readonly choosePin = signal(false);
   /** The wait the last PIN answer started; the host's `nextAttemptAt` also counts. */
   private readonly answeredPinWait = signal<number | null>(null);
-  private readonly message = signal<string | null>(null);
+  /** The sentences of the said message, as `common` keys. */
+  private readonly message = signal<readonly string[] | null>(null);
   /** The view whose own text already says the message: there it is announced, not shown. */
   private readonly messageShownBy = signal<CoverView | null>(null);
   private readonly focusRequests = signal(0);
@@ -155,12 +159,15 @@ export class AppLockCoverState {
   // Both read the method through `knownBiometry`, which keeps it current while it is offered.
   readonly unlockText = computed(() => {
     const biometry = this.systemAvailable() ? this.knownBiometry() : null;
-    return biometry ? unlockLabel(biometry) : 'Unlock';
+    return this.t(biometry ? unlockLabel(biometry) : 'appLock.unlock');
   });
   readonly backText = computed(() => {
     const biometry = this.systemAvailable() ? this.knownBiometry() : null;
-    return biometry ? useMethodLabel(biometry) : null;
+    return biometry ? this.t(useMethodLabel(biometry)) : null;
   });
+  readonly forgotText = computed(() =>
+    this.t(forgotLine(this.systemAvailable() ? this.knownBiometry() : null)),
+  );
   readonly waitUntil = computed(() => {
     switch (this.view()) {
       case 'pin':
@@ -179,13 +186,15 @@ export class AppLockCoverState {
   readonly waitText = computed(() => {
     const until = this.waitUntil();
     return this.waiting() && until !== null
-      ? `Try again in ${formatRetryWait(Math.max(0, until - this.now()))}.`
+      ? this.t('appLock.tryAgainIn', {
+          wait: formatRetryWait(Math.max(0, until - this.now())),
+        })
       : null;
   });
   /** The method or reason line (`app-lock-message`), also the dialog's description. */
   readonly line = computed(() => {
-    const message =
-      this.messageShownBy() === this.view() ? null : this.message();
+    const said = this.messageShownBy() === this.view() ? null : this.message();
+    const message = said && this.text(said);
     const wait = this.waitText();
     if (message !== null || wait !== null) {
       return [message, wait].filter((part) => part !== null).join(' ');
@@ -193,30 +202,29 @@ export class AppLockCoverState {
     return this.reasonLine() ?? '';
   });
   readonly recoveryText = computed(() => {
-    const name = this.appName;
-    const opening =
-      this.view() === 'no-pin'
-        ? `${name} has no PIN on this device`
-        : `${name} can’t check a PIN on this device`;
-    return this.systemAvailable()
-      ? `${opening}.`
-      : `${opening}, so it can’t unlock. The only way back in is to erase all data on this device.`;
+    const view = this.view() === 'no-pin' ? 'no-pin' : 'no-pin-store';
+    return this.text([
+      this.systemAvailable()
+        ? `appLock.recovery.${view}`
+        : `appLock.recovery.${view}-erase`,
+    ]);
   });
   /** Why erasing is the way back, said before its consequences; null when it is a choice. */
   readonly eraseLead = computed(() =>
-    this.panel() === 'forgot'
-      ? `If you’ve forgotten your PIN, the only way back into ${this.appName} is to erase all data on this device.`
-      : null,
+    this.panel() === 'forgot' ? this.text(['appLock.erase.lead']) : null,
   );
   /** The remembered method: one that has gone since it was offered still loses its unlock. */
   readonly eraseTurnsOffHello = computed(
     () => this.knownBiometry() === 'windows-hello',
   );
   readonly pinForm = form(this.model, (path) => {
-    required(path.pin, { message: `Enter your ${this.appName} PIN.` });
-    pattern(path.pin, PIN_PATTERN, { message: 'Enter 4 to 16 digits.' });
+    const digits = (): string => this.t('appLock.digits');
+    required(path.pin, {
+      message: () => this.text(['appLock.enterAppPin']),
+    });
+    pattern(path.pin, PIN_PATTERN, { message: digits });
     // Also the field's `maxlength`: Signal Forms owns that attribute.
-    maxLength(path.pin, PIN_MAX_LENGTH, { message: 'Enter 4 to 16 digits.' });
+    maxLength(path.pin, PIN_MAX_LENGTH, { message: digits });
     disabled(path.pin, { when: () => this.busy() || this.waiting() });
   });
 
@@ -301,9 +309,7 @@ export class AppLockCoverState {
         this.busy.set(false);
         this.now.set(this.clock());
         if (this.appLock.locked() && this.view() === 'pin-unreadable') {
-          this.say(
-            `${this.appName} still can’t read your PIN. Try again later.`,
-          );
+          this.say(['appLock.stillUnreadable']);
           this.refocus();
         }
       });
@@ -334,14 +340,14 @@ export class AppLockCoverState {
       .resetInstallation()
       .pipe(take(1), takeUntilDestroyed(this.destroyRef))
       .subscribe((outcome) => {
-        const failure = resetFailure(outcome, this.appName);
+        const failure = resetFailure(outcome);
         if (failure === null) {
           // Stays erasing: the app is about to be replaced, and a second press would race it.
           this.appRestart.restart();
           return;
         }
         this.erasing.set(false);
-        this.say(failure);
+        this.say([failure]);
         // A reset that stopped part way may have taken the PIN: show what is left honestly.
         this.visit(false);
       });
@@ -425,7 +431,7 @@ export class AppLockCoverState {
     const system = this.appLock.support().system;
     if (this.view() !== 'pin' || system.kind === 'available') return null;
     const line = fallbackLine(system.reason, this.knownBiometry());
-    return line === null ? null : `${line} Enter your ${this.appName} PIN.`;
+    return line === null ? null : this.text([line, 'appLock.enterAppPin']);
   }
 
   private present(outcome: UnlockOutcome, via: 'system' | 'pin'): void {
@@ -441,7 +447,7 @@ export class AppLockCoverState {
         return;
       case 'failed':
         if (via === 'pin') this.answeredPinWait.set(outcome.until);
-        this.say(via === 'pin' ? 'That PIN isn’t right.' : 'That didn’t work.');
+        this.say([via === 'pin' ? 'appLock.wrongPin' : 'appLock.failed']);
         this.refocus();
         return;
       case 'delayed':
@@ -452,27 +458,24 @@ export class AppLockCoverState {
       case 'use-pin': {
         const line =
           fallbackLine(outcome.reason, this.knownBiometry()) ??
-          'Your device’s unlock isn’t available.';
+          'appLock.unavailable.unknown';
         this.choosePin.set(true);
         this.say(
           this.appLock.pinState() === 'ready'
-            ? `${line} Enter your ${this.appName} PIN.`
-            : line,
+            ? [line, 'appLock.enterAppPin']
+            : [line],
         );
         this.refocus();
         return;
       }
       case 'invalid':
-        this.say('Enter 4 to 16 digits.');
+        this.say(['appLock.digits']);
         this.refocus();
         return;
       case 'unavailable':
         // The unreadable view says this sentence itself; the PIN form, if the store reads
         // again, needs the line.
-        this.say(
-          `${this.appName} can’t read your PIN right now. Try again.`,
-          'pin-unreadable',
-        );
+        this.say(['appLock.unreadableNow'], 'pin-unreadable');
         this.refocus();
         this.visit(false);
         return;
@@ -487,20 +490,28 @@ export class AppLockCoverState {
    * Sets the visible line and announces it once, with any wait it started. `shownBy` names a
    * view whose own text already says it, so the line doesn't repeat it there.
    */
-  private say(text: string | null, shownBy: CoverView | null = null): void {
-    this.message.set(text);
+  private say(
+    keys: readonly string[] | null,
+    shownBy: CoverView | null = null,
+  ): void {
+    this.message.set(keys);
     this.messageShownBy.set(shownBy);
-    const announced = [text, this.waitText()].filter((part) => part !== null);
+    const announced = [keys && this.text(keys), this.waitText()].filter(
+      (part) => part !== null,
+    );
     this.announcement.set(announced.join(' '));
+  }
+
+  /** The sentences of `keys` in the active language, each given the app's name. */
+  private text(keys: readonly string[]): string {
+    return keys.map((key) => this.t(key, { appName: this.appName })).join(' ');
   }
 
   private waitEnded(): void {
     if (!this.appLock.locked()) return;
     this.message.set(null);
     this.announcement.set(
-      this.view() === 'pin'
-        ? 'You can try your PIN again.'
-        : 'You can try again.',
+      this.t(this.view() === 'pin' ? 'appLock.canTryPin' : 'appLock.canTry'),
     );
     this.refocus();
   }

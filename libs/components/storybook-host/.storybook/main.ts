@@ -16,7 +16,7 @@ const config: StorybookConfig = {
     '../../../feature/rooms/src/lib/message-toolbar/*.stories.@(ts|tsx|mdx)',
     '../../../application/runtime/src/lib/application-root/system-status/*.stories.@(ts|tsx|mdx)',
   ],
-  // The Conversations stories read their text from the application's translation files.
+  // A story of a translated component loads its text the way the app does.
   staticDirs: [
     { from: '../../../../apps/trinity/src/assets/i18n', to: '/assets/i18n' },
   ],
