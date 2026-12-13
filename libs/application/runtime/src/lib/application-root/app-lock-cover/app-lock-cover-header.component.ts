@@ -8,7 +8,7 @@ import {
   TrnIconComponent,
   type TrnIconName,
 } from '@trinity/components/foundations';
-import { commonTranslator } from '../../common-translation';
+import { commonTranslator } from '@trinity/runtime/i18n';
 import { recoveryHeading } from './app-lock-cover.copy';
 import type { CoverView } from './app-lock-cover.state';
 

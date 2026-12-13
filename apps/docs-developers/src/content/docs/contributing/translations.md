@@ -32,7 +32,9 @@ Write English in `en.json` only. Translations into other languages come from the
 
 ### Screens that show before the translation file {#early-screens}
 
-The startup and recovery screens, the "open in another tab" notice, the lock screen, the title row and System status can render before `common/<language>.json` has loaded, or when it cannot load. They must not use `*transloco` or the `transloco` pipe, which show nothing until the file is there. In `libs/application/runtime` they call `commonTranslator()` from `common-translation.ts` instead: it never withholds text and follows the file's load and a language change. The app also bundles `common/en.json` (`commonEnglish` in `apps/trinity/src/main.ts`), so until the file arrives a `common` key reads in English, never as the key. The key finder does not see keys passed to `commonTranslator()`, so they show up as extra keys.
+The startup and recovery screens, the "open in another tab" notice, the lock screen, the title row and System status can render before `common/<language>.json` has loaded, or when it cannot load. They must not use `*transloco` or the `transloco` pipe, which show nothing until the file is there. They call `commonTranslator()` from `@trinity/runtime/i18n` instead: it never withholds text and follows the file's load and a language change. The app also bundles `common/en.json` (`commonEnglish` in `apps/trinity/src/main.ts`), so until the file arrives a `common` key reads in English, never as the key. The key finder does not see keys passed to `commonTranslator()`, so they show up as extra keys.
+
+The shared components in `libs/components` render on those screens too, so their own labels (`components.*` in `common/en.json`, such as Close, Cancel and Loading) go through `commonTranslator()` as well. A label input that a caller can set keeps its input; only its default is translated. A spec that renders one of them needs `provideI18nTesting()`; the component libraries provide it in their test setup.
 
 ## Write messages for translators {#messages}
 

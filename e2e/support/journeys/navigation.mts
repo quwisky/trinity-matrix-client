@@ -45,7 +45,7 @@ export async function openSettingsSection(
 /** Close the web settings modal and wait until its focus trap is gone. */
 export async function closeSettings(page: Page): Promise<void> {
   await page.getByTestId('close-settings').click();
-  await expect(page.getByRole('dialog', { name: 'Settings' })).toBeHidden();
+  await expect(page.getByTestId('settings-dialog')).toBeHidden();
 }
 
 /**

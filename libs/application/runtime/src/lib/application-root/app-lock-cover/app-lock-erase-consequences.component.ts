@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { TrnIconComponent } from '@trinity/components/foundations';
-import { commonTranslator } from '../../common-translation';
+import { commonTranslator } from '@trinity/runtime/i18n';
 
 /** What erasing all data loses, as `#app-lock-erase-text`: the erase button's description. */
 @Component({

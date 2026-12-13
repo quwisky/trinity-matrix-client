@@ -31,7 +31,7 @@
           presentation="ghost"
           shape="icon"
           size="sm"
-          [attr.aria-label]="closeLabel()"
+          [attr.aria-label]="closeLabel() ?? t('components.close')"
           [attr.data-testid]="closeTestId()"
           (click)="requestClose()"
         >
@@ -68,7 +68,7 @@
             [attr.data-autofocus]="cancelAutofocus() ? '' : null"
             (click)="requestClose()"
           >
-            {{ cancelText() }}
+            {{ cancelText() ?? t('components.cancel') }}
           </button>
         </div>
       }

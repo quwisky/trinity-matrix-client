@@ -26,7 +26,7 @@ import { AppLockService } from '@trinity/data-access/app-lock';
 import { HostLockIntegrationService } from '@trinity/runtime/host';
 import { shownError } from '@trinity/util/ui';
 import { EMPTY, type Subscription, take } from 'rxjs';
-import { commonTranslator } from '../../common-translation';
+import { commonTranslator } from '@trinity/runtime/i18n';
 import { afterPaint } from '../../composition/after-paint';
 import { AppLockDialogGate } from '../../composition/app-lock-dialog.gate';
 import { AppLockLifecycleBinding } from '../../composition/app-lock-lifecycle.binding';

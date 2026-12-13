@@ -16,6 +16,7 @@ import {
   TrnButton,
 } from '@trinity/components/controls';
 import { TrnIconComponent } from '@trinity/components/foundations';
+import { commonTranslator } from '@trinity/runtime/i18n';
 import { Subject } from 'rxjs';
 import { dialogTitleId } from '../dialog/dialog-title-id';
 import { TrnDialogRef } from '../dialog/trn-dialog-ref';
@@ -85,6 +86,7 @@ export class TrnDialogShellComponent {
   private readonly closeRequests = new Subject<void>();
 
   protected readonly cancelAutofocus = signal(false);
+  protected readonly t = commonTranslator();
   /** The opener labels its dialog container with this id; a bare shell mints its own. */
   protected readonly titleId = this.ref?.titleId ?? dialogTitleId();
   /** A top-anchored dialog's offset, which the card's height cap subtracts. */
@@ -113,10 +115,10 @@ export class TrnDialogShellComponent {
   readonly description = input<string>();
   readonly closable = input(true);
   /** The X's accessible name; "Close" unless the host names what it closes. */
-  readonly closeLabel = input('Close');
+  readonly closeLabel = input<string>();
   readonly closeTestId = input('dialog-close');
   /** The sheet Cancel block's visible text. */
-  readonly cancelText = input('Cancel');
+  readonly cancelText = input<string>();
   /** Keep the `h2` for screen readers, which still name the dialog by it, but hide it. */
   readonly titleHidden = input(false);
   readonly size = input<TrnOverlaySurfaceSize>('md');

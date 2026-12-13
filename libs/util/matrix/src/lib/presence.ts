@@ -15,15 +15,3 @@ export function toPresenceState(
     ? presence
     : 'offline';
 }
-
-/** Human-readable label for a presence state (tooltips / screen readers). */
-export function presenceLabel(state: PresenceState): string {
-  switch (state) {
-    case 'online':
-      return 'Online';
-    case 'unavailable':
-      return 'Away';
-    case 'offline':
-      return 'Offline';
-  }
-}

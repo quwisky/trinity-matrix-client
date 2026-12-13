@@ -32,7 +32,7 @@ import {
   type HostPresenceBiometry,
 } from '@trinity/runtime/host';
 import { type Subscription, defaultIfEmpty, take } from 'rxjs';
-import { commonTranslator } from '../../common-translation';
+import { commonTranslator } from '@trinity/runtime/i18n';
 import {
   fallbackLine,
   forgotLine,

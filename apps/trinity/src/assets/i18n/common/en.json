@@ -549,7 +549,6 @@
     "settings": "Settings",
     "settingsOpenFailed": "Could not open Settings. Please try again.",
     "encryptionOpenFailed": "Could not open Encryption. Please try again.",
-    "whatsNew": "What's new in Trinity",
     "roomActionUnavailable": "This room action is unavailable."
   },
   "notice": {
@@ -570,6 +569,67 @@
       "fixed": "Fixed",
       "changed": "Changed",
       "reverted": "Reverted"
+    }
+  },
+  "components": {
+    "close": "Close",
+    "cancel": "Cancel",
+    "loading": "Loading",
+    "fieldLocked": "Why is this locked?",
+    "password": {
+      "noun": "password",
+      "show": "Show {label}",
+      "hide": "Hide {label}"
+    },
+    "presence": {
+      "online": "Online",
+      "unavailable": "Away",
+      "offline": "Offline"
+    },
+    "accountBadge": "Account: {name} ({id})",
+    "qrScanner": {
+      "preview": "Camera preview for scanning a QR code",
+      "starting": "Opening the camera…",
+      "scanning": "Point the camera at the QR code.",
+      "retry": "Try again",
+      "cancel": "Cancel scan",
+      "denied": "Camera access was denied. Allow camera access to scan the code.",
+      "notFound": "No camera was found on this device.",
+      "failed": "The camera could not be opened."
+    },
+    "settings": {
+      "close": "Close settings",
+      "back": "Back to sections",
+      "sections": "{title} sections",
+      "parts": "Parts of {section}"
+    },
+    "sheetHeight": "Sheet height",
+    "quickReactions": "Quick reactions",
+    "reactWith": "React with",
+    "prompt": {
+      "tooLong": "{label} must be {max} characters or fewer.",
+      "tooLongUnnamed": "This value must be {max} characters or fewer.",
+      "required": "{label} is required.",
+      "requiredUnnamed": "This value is required."
+    },
+    "emoji": {
+      "search": "Search",
+      "list": "List of emoji",
+      "notFound": "No Emoji Found",
+      "clear": "Clear",
+      "categories": {
+        "search": "Search Results",
+        "recent": "Frequently Used",
+        "people": "Smileys & People",
+        "nature": "Animals & Nature",
+        "foods": "Food & Drink",
+        "activity": "Activity",
+        "places": "Travel & Places",
+        "objects": "Objects",
+        "symbols": "Symbols",
+        "flags": "Flags",
+        "custom": "Custom"
+      }
     }
   }
 }

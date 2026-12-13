@@ -52,7 +52,7 @@ import {
   CapabilityStatusService,
   secondaryRecoveryLabel,
 } from '../capability-status.service';
-import { commonTranslator } from '../common-translation';
+import { commonTranslator } from '@trinity/runtime/i18n';
 import { VerificationHostComponent } from '../verification-host/verification-host.component';
 import { ApplicationRecoveryPresenter } from './application-recovery.presenter';
 import { AppLockCoverComponent } from './app-lock-cover/app-lock-cover.component';

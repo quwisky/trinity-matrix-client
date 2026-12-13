@@ -34,7 +34,7 @@ import {
 } from '../message-toolbar/message-toolbar.component';
 import { TrnTooltip } from '@trinity/components/generic-content';
 import { IdentityPresenceService } from '@trinity/data-access/identity';
-import { presenceLabel } from '@trinity/util/matrix';
+import { commonTranslator } from '@trinity/runtime/i18n';
 import {
   TimelineAvatarPresencePreference,
   TimelineMessageWidthPreference,
@@ -594,9 +594,10 @@ export class MessageRowComponent {
     // The SDK seeds everyone as offline, so offline is indistinguishable from presence being off.
     return state === 'offline' ? null : state;
   });
+  private readonly common = commonTranslator();
   protected readonly senderPresenceLabel = computed(() => {
     const state = this.senderPresence();
-    return state ? presenceLabel(state) : null;
+    return state ? this.common(`components.presence.${state}`) : null;
   });
   /** Thread summary for this row's event (main timeline only), else null. */
   readonly threadSummary = input<ThreadSummary | null>(null);

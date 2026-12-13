@@ -1,5 +1,5 @@
 <hlm-spinner
-  [aria-label]="ariaLabel()"
+  [aria-label]="ariaLabel() ?? t('components.loading')"
   [attr.data-variant]="variant()"
   [attr.data-size]="size()"
   [class]="spinnerClass()"

@@ -12,6 +12,7 @@ import {
   TrnInsetGroup,
   TrnInsetRow,
 } from '../inset-group/trn-inset-group';
+import { commonTranslator } from '@trinity/runtime/i18n';
 import type {
   ActionSheetButton,
   ActionSheetData,
@@ -40,6 +41,7 @@ import type {
   },
 })
 export class TrnActionGroupsComponent {
+  protected readonly t = commonTranslator();
   /** A new card at each separator or card break, and for Cancel. */
   protected readonly groups = computed(() => {
     const groups: ActionSheetButton[][] = [];

@@ -12,7 +12,7 @@ import type {
   LegacyCall,
   LegacyCallEndReason,
 } from '@trinity/data-access/calls';
-import { commonTranslator } from '../../../common-translation';
+import { commonTranslator } from '@trinity/runtime/i18n';
 
 /** Keys under `call` in the `common` translation file. */
 const END_TEXT: Record<LegacyCallEndReason, string> = {
