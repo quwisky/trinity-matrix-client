@@ -4,10 +4,7 @@ import { MockProvider } from 'ng-mocks';
 import { Subject, of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { TrnDialogRef } from '@trinity/components/overlay';
-import {
-  ACCOUNT_LIFECYCLE_PORT,
-  MENTION_HISTORY_LOSS,
-} from '@trinity/data-access/accounts';
+import { ACCOUNT_LIFECYCLE_PORT } from '@trinity/data-access/accounts';
 import {
   ACCOUNT_DELETION_LAUNCHER,
   ACCOUNT_REMOVAL_LAUNCHER,
@@ -19,6 +16,9 @@ import {
 import { fireEvent, render, screen } from '@trinity/testing';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { DeleteAccountDialogComponent } from './delete-account-dialog.component';
+
+const MENTION_HISTORY_LOSS =
+  "This also deletes this account's mention history on this device.";
 
 const ALICE = '@alice:example.org';
 

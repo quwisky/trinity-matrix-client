@@ -36,7 +36,7 @@ function view(partial: Partial<VerificationView>): VerificationView {
     newSession: null,
     qrShowAvailable: false,
     qrScanAvailable: false,
-    cancelReason: null,
+    cancelReasonKey: null,
     ...partial,
   };
 }
@@ -129,13 +129,11 @@ function normalized(host: HTMLElement): string {
 }
 
 const ENTER_RECOVERY_KEY: VerifyBlock = {
-  reason:
-    'This device doesn’t have all its keys yet. Enter your recovery key to verify people.',
-  action: { label: 'Enter recovery key', flow: 'unlock' },
+  reasonKey: 'verifyBlock.enterRecoveryKey.reason',
+  action: { labelKey: 'verifyBlock.enterRecoveryKey.action', flow: 'unlock' },
 };
 const KEYS_ELSEWHERE: VerifyBlock = {
-  reason:
-    'Verify people from the device where you set up encryption, or set up recovery there.',
+  reasonKey: 'verifyBlock.keysOnAnotherDevice.reason',
   action: null,
 };
 
@@ -782,7 +780,12 @@ describe('DeviceVerificationPage', () => {
 
     it('offers the way on once the request has stopped, without cancelling it again', async () => {
       const { svc } = await renderPage(
-        signal(view({ stage: 'cancelled', cancelReason: 'Timed out.' })),
+        signal(
+          view({
+            stage: 'cancelled',
+            cancelReasonKey: 'crypto.verify.stopped.timedOut',
+          }),
+        ),
         { status: 'needs-verification' },
       );
 

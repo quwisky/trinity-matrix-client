@@ -1025,7 +1025,9 @@ describe('TrustVerificationService', () => {
     req.setPhase(VerificationPhase.Cancelled);
 
     expect(svc.active()?.stage).toBe('cancelled');
-    expect(svc.active()?.cancelReason).toMatch(/did not match/i);
+    expect(svc.active()?.cancelReasonKey).toBe(
+      'crypto.verify.stopped.mismatchedSas',
+    );
   });
 
   it('reflects the done stage and dismiss() clears it', () => {

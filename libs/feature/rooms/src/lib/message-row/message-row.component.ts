@@ -16,7 +16,11 @@ import {
   type Signal,
 } from '@angular/core';
 import { roomsTranslator } from '../shared/rooms-translator';
-import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
+import {
+  provideTranslocoScope,
+  TranslocoDirective,
+  TranslocoPipe,
+} from '@jsverse/transloco';
 import { DateTimeFormatService, isMobileOs } from '@trinity/platform-native';
 import { AvatarComponent } from '@trinity/components/generic-content';
 import { MatrixHtmlDirective } from '../message-presentation/matrix-html.directive';
@@ -169,6 +173,7 @@ let nextBodyId = 0;
   providers: [provideTranslocoScope('timeline')],
   imports: [
     TranslocoDirective,
+    TranslocoPipe,
     MatrixHtmlDirective,
     AvatarComponent,
     TrnIconComponent,

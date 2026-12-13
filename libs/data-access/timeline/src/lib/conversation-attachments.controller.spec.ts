@@ -865,7 +865,7 @@ describe('ConversationAttachmentsController', () => {
 
     expect(c.items()[0].shield).toMatchObject({
       level: 'grey',
-      reason: 'Sent from a device its owner hasn’t verified.',
+      reasonKey: 'timeline.shield.unsignedDevice.reason',
     });
   });
 

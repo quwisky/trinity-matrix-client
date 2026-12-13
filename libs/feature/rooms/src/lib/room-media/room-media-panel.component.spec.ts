@@ -394,8 +394,8 @@ describe('RoomMediaPanelComponent', () => {
   it('marks an attachment of doubtful authenticity, on its tile and its file row', async () => {
     const shield = {
       level: 'grey',
-      reason: 'Sent from a device its owner hasn’t verified.',
-      explanation: 'Only its owner can confirm the device is theirs.',
+      reasonKey: 'timeline.shield.unsignedDevice.reason',
+      explanationKey: 'timeline.shield.unsignedDevice.explanation',
     } as const;
     const { container, fixture } = await renderPanel({
       items: [

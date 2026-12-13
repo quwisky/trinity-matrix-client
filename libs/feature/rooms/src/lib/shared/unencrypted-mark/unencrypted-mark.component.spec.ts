@@ -8,8 +8,8 @@ describe('UnencryptedMarkComponent', () => {
       inputs: {
         shield: {
           level: 'unencrypted',
-          reason: 'Not encrypted',
-          explanation: 'This message was sent without end-to-end encryption.',
+          reasonKey: 'timeline.shield.unencrypted.reason',
+          explanationKey: 'timeline.shield.unencrypted.explanation',
         },
       },
     });
@@ -27,9 +27,8 @@ describe('UnencryptedMarkComponent', () => {
       inputs: {
         shield: {
           level: 'unencrypted-history',
-          reason: 'Not encrypted',
-          explanation:
-            'This message is dated before the room turned on end-to-end encryption.',
+          reasonKey: 'timeline.shield.unencrypted.reason',
+          explanationKey: 'timeline.shield.unencryptedHistory.explanation',
         },
       },
     });
@@ -51,8 +50,8 @@ describe('UnencryptedMarkComponent', () => {
         inputs: {
           shield: {
             level,
-            reason: 'Sent from a device its owner hasn’t verified.',
-            explanation: 'Only its owner can confirm the device is theirs.',
+            reasonKey: 'timeline.shield.unsignedDevice.reason',
+            explanationKey: 'timeline.shield.unsignedDevice.explanation',
           },
         },
       });

@@ -2,7 +2,7 @@
   <trn-settings-group [description]="t('description')">
     @for (rule of toggles; track rule.id) {
       <trn-settings-row
-        [label]="rule.label"
+        [label]="rule.labelKey | transloco"
         [for]="'notif-' + rule.id + '-switch'"
         [attr.data-testid]="'notif-' + rule.id"
       >

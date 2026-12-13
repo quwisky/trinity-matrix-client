@@ -181,7 +181,10 @@ describe('ConversationPinsController', () => {
 
     expect(controller.messages()[0]).toMatchObject({
       body: 'First pinned message',
-      shield: { level: 'unencrypted', reason: 'Not encrypted' },
+      shield: {
+        level: 'unencrypted',
+        reasonKey: 'timeline.shield.unencrypted.reason',
+      },
     });
   });
 

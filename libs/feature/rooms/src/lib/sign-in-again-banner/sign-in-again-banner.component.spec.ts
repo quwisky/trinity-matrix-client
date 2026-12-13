@@ -2,16 +2,16 @@ import { signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { WORKSPACE_SYSTEM_STATUS } from '@trinity/application/workspace';
 import { TrnAlertService } from '@trinity/components/overlay';
-import {
-  ACCOUNT_LIFECYCLE_PORT,
-  MENTION_HISTORY_LOSS,
-} from '@trinity/data-access/accounts';
+import { ACCOUNT_LIFECYCLE_PORT } from '@trinity/data-access/accounts';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { Subject, of, type Observable } from 'rxjs';
 import { fireEvent, render, screen } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SignInAgainBannerComponent } from './sign-in-again-banner.component';
+
+const MENTION_HISTORY_LOSS =
+  "This also deletes this account's mention history on this device.";
 
 const slot = signal<'status' | 'encryption' | 'sign-in-again' | null>(
   'sign-in-again',

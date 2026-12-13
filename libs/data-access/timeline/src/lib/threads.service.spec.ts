@@ -775,8 +775,8 @@ describe('ThreadsService', () => {
 
       expect(shieldOf(svc, '$plain')).toEqual({
         level: 'unencrypted',
-        reason: 'Not encrypted',
-        explanation: 'This message was sent without end-to-end encryption.',
+        reasonKey: 'timeline.shield.unencrypted.reason',
+        explanationKey: 'timeline.shield.unencrypted.explanation',
       });
     });
 
@@ -814,9 +814,8 @@ describe('ThreadsService', () => {
 
       expect(shieldOf(svc, '$old')).toEqual({
         level: 'unencrypted-history',
-        reason: 'Not encrypted',
-        explanation:
-          'This message is dated before the room turned on end-to-end encryption.',
+        reasonKey: 'timeline.shield.unencrypted.reason',
+        explanationKey: 'timeline.shield.unencryptedHistory.explanation',
       });
       expect(shieldOf(svc, '$new')).toMatchObject({ level: 'unencrypted' });
     });

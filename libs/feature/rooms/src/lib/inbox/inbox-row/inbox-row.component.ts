@@ -8,10 +8,7 @@ import {
 } from '@angular/core';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { AvatarComponent } from '@trinity/components/generic-content';
-import {
-  GENERIC_BODY,
-  type InboxRow,
-} from '@trinity/data-access/notifications';
+import { type InboxRow } from '@trinity/data-access/notifications';
 import { DateTimeFormatService } from '@trinity/platform-native';
 import { initialOf } from '@trinity/util/matrix';
 import { roomsTranslator } from '../../shared/rooms-translator';
@@ -34,7 +31,7 @@ export class InboxRowComponent {
       case 'text':
         return preview.text;
       case 'hidden':
-        return GENERIC_BODY;
+        return this.translate()('rooms.inbox.hidden');
       case 'encrypted':
         return this.translate()('rooms.inbox.encrypted');
       case 'unavailable':

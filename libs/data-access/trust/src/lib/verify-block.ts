@@ -2,30 +2,30 @@ import type { TrustHealthSnapshot } from './trust-health.service';
 
 /** What stands where Verify would be: a reason, and the trust flow that fixes it, if any. */
 export interface VerifyBlock {
-  readonly reason: string;
+  /** A `common` key. */
+  readonly reasonKey: `verifyBlock.${string}.reason`;
   readonly action: {
-    readonly label: string;
+    /** A `common` key. */
+    readonly labelKey: `verifyBlock.${string}.action`;
     readonly flow: 'setup' | 'unlock' | 'verify';
   } | null;
 }
 
 const ENTER_RECOVERY_KEY: VerifyBlock = {
-  reason:
-    'This device doesn’t have all its keys yet. Enter your recovery key to verify people.',
-  action: { label: 'Enter recovery key', flow: 'unlock' },
+  reasonKey: 'verifyBlock.enterRecoveryKey.reason',
+  action: { labelKey: 'verifyBlock.enterRecoveryKey.action', flow: 'unlock' },
 };
 const VERIFY_THIS_DEVICE: VerifyBlock = {
-  reason: 'Verify this device before you verify people.',
-  action: { label: 'Verify this device', flow: 'verify' },
+  reasonKey: 'verifyBlock.verifyThisDevice.reason',
+  action: { labelKey: 'verifyBlock.verifyThisDevice.action', flow: 'verify' },
 };
 const SET_UP_ENCRYPTION: VerifyBlock = {
-  reason: 'Set up encryption on this device to verify people.',
-  action: { label: 'Set up encryption', flow: 'setup' },
+  reasonKey: 'verifyBlock.setUpEncryption.reason',
+  action: { labelKey: 'verifyBlock.setUpEncryption.action', flow: 'setup' },
 };
 // No action: the only one this device could offer is replacing the identity.
 const KEYS_ON_ANOTHER_DEVICE: VerifyBlock = {
-  reason:
-    'Verify people from the device where you set up encryption, or set up recovery there.',
+  reasonKey: 'verifyBlock.keysOnAnotherDevice.reason',
   action: null,
 };
 

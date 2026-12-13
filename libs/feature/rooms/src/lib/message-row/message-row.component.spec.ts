@@ -312,8 +312,8 @@ describe('MessageRowComponent', () => {
       row: row({
         shield: {
           level: 'grey',
-          reason: 'Sent from an unverified device.',
-          explanation: 'Verify this person to be sure.',
+          reasonKey: 'timeline.shield.unsignedDevice.reason',
+          explanationKey: 'timeline.shield.unsignedDevice.explanation',
         },
       }),
     });
@@ -321,7 +321,7 @@ describe('MessageRowComponent', () => {
     const shield = container.querySelector('[data-testid=msg-shield-grey]');
     expect(shield).not.toBeNull();
     expect(shield?.getAttribute('aria-label')).toBe(
-      'Sent from an unverified device.',
+      'Sent from a device its owner hasn’t verified.',
     );
     // The custom tooltip carries the wording now, so the native one must be gone —
     // two tooltips on the same icon would fight over the same hover.
@@ -337,8 +337,8 @@ describe('MessageRowComponent', () => {
       row: row({
         shield: {
           level: 'unencrypted',
-          reason: 'Not encrypted',
-          explanation: 'This message was sent without end-to-end encryption.',
+          reasonKey: 'timeline.shield.unencrypted.reason',
+          explanationKey: 'timeline.shield.unencrypted.explanation',
         },
       }),
     });
@@ -371,9 +371,8 @@ describe('MessageRowComponent', () => {
       row: row({
         shield: {
           level: 'unencrypted-history',
-          reason: 'Not encrypted',
-          explanation:
-            'This message is dated before the room turned on end-to-end encryption.',
+          reasonKey: 'timeline.shield.unencrypted.reason',
+          explanationKey: 'timeline.shield.unencryptedHistory.explanation',
         },
       }),
     });
@@ -406,8 +405,8 @@ describe('MessageRowComponent', () => {
       row: row({
         shield: {
           level: 'red',
-          reason: 'Sent from a device its owner hasn’t verified.',
-          explanation: 'Only its owner can confirm the device is theirs.',
+          reasonKey: 'timeline.shield.unsignedDevice.reason',
+          explanationKey: 'timeline.shield.unsignedDevice.explanation',
         },
       }),
     });
@@ -443,8 +442,8 @@ describe('MessageRowComponent', () => {
       row: row({
         shield: {
           level: 'red',
-          reason: 'Sent from a device its owner hasn’t verified.',
-          explanation: 'Only its owner can confirm the device is theirs.',
+          reasonKey: 'timeline.shield.unsignedDevice.reason',
+          explanationKey: 'timeline.shield.unsignedDevice.explanation',
         },
       }),
     });
@@ -485,8 +484,8 @@ describe('MessageRowComponent', () => {
       row: row({
         shield: {
           level: 'grey',
-          reason: 'Sent by a user you haven’t verified.',
-          explanation: 'Verify this person to be sure.',
+          reasonKey: 'timeline.shield.unverifiedIdentity.reason',
+          explanationKey: 'timeline.shield.unverifiedIdentity.explanation',
         },
       }),
     });
@@ -535,8 +534,8 @@ describe('MessageRowComponent', () => {
           showHeader,
           shield: {
             level: 'grey',
-            reason: 'Sent from an unverified device.',
-            explanation: 'Verify this person to be sure.',
+            reasonKey: 'timeline.shield.unsignedDevice.reason',
+            explanationKey: 'timeline.shield.unsignedDevice.explanation',
           },
         }),
       });
@@ -634,8 +633,8 @@ describe('MessageRowComponent', () => {
         showHeader: false, // grouped continuation message
         shield: {
           level: 'red',
-          reason: 'Sent from an unverified device.',
-          explanation: 'Verify this person to be sure.',
+          reasonKey: 'timeline.shield.unsignedDevice.reason',
+          explanationKey: 'timeline.shield.unsignedDevice.explanation',
         },
         previewUrl: 'https://example.com',
       }),

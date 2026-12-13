@@ -48,8 +48,10 @@ export interface RoomLinkPreview {
 
 /** Error state shown by a failed room preview. */
 export interface RoomLinkPreviewFailure {
-  readonly title: string;
-  readonly message: string;
+  /** A `timeline` key. */
+  readonly titleKey: `timeline.roomLink.error.${string}`;
+  /** A `timeline` key, or null where the shared request-failure message says it. */
+  readonly messageKey: `timeline.roomLink.error.${string}` | null;
   readonly retryable: boolean;
 }
 
@@ -100,45 +102,42 @@ export function roomLinkAction(
   return 'none';
 }
 
-/** Map request failures to room-specific, privacy-safe copy. */
+/** Map request failures to room-specific, privacy-safe copy, as `timeline` keys. */
 export function describeRoomLinkPreviewFailure(
   error: unknown,
 ): RoomLinkPreviewFailure {
-  const failure = describeMatrixRequestFailure(
-    error,
-    'This room could not be previewed. Try again.',
-  );
+  const failure = describeMatrixRequestFailure(error);
   if (failure.diagnostic.httpStatus === 404) {
     return {
-      title: 'Room not found',
-      message: 'This room address is unknown or no longer exists.',
+      titleKey: 'timeline.roomLink.error.notFoundTitle',
+      messageKey: 'timeline.roomLink.error.notFound',
       retryable: false,
     };
   }
   if (failure.kind === 'permission') {
     return {
-      title: 'Room unavailable',
-      message: 'This room does not allow its information to be previewed.',
+      titleKey: 'timeline.roomLink.error.unavailableTitle',
+      messageKey: 'timeline.roomLink.error.unavailable',
       retryable: false,
     };
   }
   if (failure.kind === 'network' || failure.kind === 'timeout') {
     return {
-      title: 'Could not connect',
-      message: failure.message,
+      titleKey: 'timeline.roomLink.error.connectionTitle',
+      messageKey: null,
       retryable: true,
     };
   }
   if (failure.kind === 'server' || failure.kind === 'rate-limit') {
     return {
-      title: 'Homeserver unavailable',
-      message: failure.message,
+      titleKey: 'timeline.roomLink.error.homeserverTitle',
+      messageKey: null,
       retryable: true,
     };
   }
   return {
-    title: 'Could not preview room',
-    message: failure.message,
+    titleKey: 'timeline.roomLink.error.previewTitle',
+    messageKey: null,
     retryable: true,
   };
 }

@@ -112,10 +112,8 @@ describe('GlobalSearchService', () => {
 
     expect(session.failure()).toEqual({
       source: 'people',
-      message: 'People search is temporarily unavailable.',
       retryable: true,
     });
-    expect(session.failure()?.message).not.toContain('secret');
   });
 
   it('maps every row to a fully qualified Workspace search intent', () => {

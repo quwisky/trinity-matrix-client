@@ -39,8 +39,8 @@ describe('MessageReplyPreviewComponent', () => {
           ...reply,
           shield: {
             level: 'unencrypted',
-            reason: 'Not encrypted',
-            explanation: 'Sent without encryption.',
+            reasonKey: 'timeline.shield.unencrypted.reason',
+            explanationKey: 'timeline.shield.unencrypted.explanation',
           },
         },
       },

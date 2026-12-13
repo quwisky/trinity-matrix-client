@@ -14,7 +14,11 @@ import {
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
-import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
+import {
+  provideTranslocoScope,
+  TranslocoDirective,
+  TranslocoPipe,
+} from '@jsverse/transloco';
 import { cryptoText } from '../crypto-text';
 import {
   TrnDialogRef,
@@ -54,6 +58,7 @@ import { SasCompareComponent } from './sas-compare.component';
   providers: [provideTranslocoScope('crypto')],
   imports: [
     TranslocoDirective,
+    TranslocoPipe,
     TrnCardImports,
     NgTemplateOutlet,
     PageHeaderComponent,

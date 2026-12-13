@@ -20,8 +20,17 @@ import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { NotificationsSectionComponent } from './notifications-section.component';
 
 const TOGGLES = [
-  { id: '.m.rule.master', kind: 'override', label: 'Enable', invert: true },
-  { id: '.m.rule.roomnotif', kind: 'override', label: '@room' },
+  {
+    id: '.m.rule.master',
+    kind: 'override',
+    labelKey: 'settings.notifications.rule.master',
+    invert: true,
+  },
+  {
+    id: '.m.rule.roomnotif',
+    kind: 'override',
+    labelKey: 'settings.notifications.rule.roomMention',
+  },
 ] as unknown as PushRuleToggle[];
 
 // Module-level so a test can set their behaviour BEFORE build() constructs the component —

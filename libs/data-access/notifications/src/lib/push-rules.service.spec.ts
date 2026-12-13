@@ -57,14 +57,14 @@ function toggleFor(svc: PushRulesService, id: RuleId): PushRuleToggle {
 }
 
 function byLabel(svc: PushRulesService, label: string): PushRuleToggle {
-  const found = svc.toggles.find((t) => t.label === label);
+  const found = svc.toggles.find((t) => t.labelKey === label);
   if (!found) {
     throw new Error(`no toggle labelled "${label}"`);
   }
   return found;
 }
 
-const MENTIONS_LABEL = 'When someone mentions my name';
+const MENTIONS_LABEL = 'settings.notifications.rule.userMention';
 
 describe('PushRulesService', () => {
   it('moves its revision when the account’s push rules sync, and only then', () => {

@@ -7,13 +7,7 @@ import {
   WorkspaceNavigationService,
 } from '@trinity/application/workspace';
 import { TrnAlertService } from '@trinity/components/overlay';
-import {
-  ACCOUNT_LIFECYCLE_PORT,
-  MENTION_HISTORY_LOSS,
-  ROOM_KEYS_AT_RISK,
-  ROOM_KEYS_MAY_BE_LOST,
-  roomKeysAtRiskHeader,
-} from '@trinity/data-access/accounts';
+import { ACCOUNT_LIFECYCLE_PORT } from '@trinity/data-access/accounts';
 import type {
   NewDeviceSignIn,
   NewDeviceSignInPort,
@@ -45,7 +39,12 @@ export class NewDeviceSignInPresenter implements NewDeviceSignInPort {
           : this.lifecycle.hasMentionHistory(signIn.userId, true),
       ),
       switchMap((hasHistory) =>
-        this.ask(signIn, hasHistory ? `\n\n${MENTION_HISTORY_LOSS}` : ''),
+        this.ask(
+          signIn,
+          hasHistory
+            ? `\n\n${this.transloco.translate('accountCleanup.mentionHistoryLoss')}`
+            : '',
+        ),
       ),
     );
   }
@@ -60,16 +59,20 @@ export class NewDeviceSignInPresenter implements NewDeviceSignInPort {
     if (roomKeysBackedUp) {
       return this.alert.confirm$({
         header: this.transloco.translate('newDeviceSignIn.mentionHeader'),
-        message: `${replaces}\n\n${MENTION_HISTORY_LOSS}`,
+        message: `${replaces}\n\n${this.transloco.translate('accountCleanup.mentionHistoryLoss')}`,
         confirmText: this.transloco.translate('newDeviceSignIn.confirm'),
         variant: 'danger',
       });
     }
-    const header = roomKeysAtRiskHeader(roomKeysBackedUp);
+    const header = this.transloco.translate(
+      roomKeysBackedUp === false
+        ? 'accountCleanup.roomKeysNotBackedUp'
+        : 'accountCleanup.roomKeysMayNotBeBackedUp',
+    );
     if (roomKeysBackedUp === null) {
       return this.alert.confirm$({
         header,
-        message: `${replaces}\n\n${ROOM_KEYS_MAY_BE_LOST}${historyLoss}`,
+        message: `${replaces}\n\n${this.transloco.translate('accountCleanup.roomKeysMayBeLost')}${historyLoss}`,
         confirmText: this.transloco.translate('newDeviceSignIn.confirm'),
         variant: 'danger',
       });
@@ -77,7 +80,7 @@ export class NewDeviceSignInPresenter implements NewDeviceSignInPort {
     return this.alert
       .choose$({
         header,
-        message: `${replaces}\n\n${ROOM_KEYS_AT_RISK}${historyLoss}`,
+        message: `${replaces}\n\n${this.transloco.translate('accountCleanup.roomKeysAtRisk')}${historyLoss}`,
         alternativeText: this.transloco.translate('newDeviceSignIn.exportKeys'),
         confirmText: this.transloco.translate('newDeviceSignIn.confirm'),
         variant: 'danger',

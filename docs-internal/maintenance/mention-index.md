@@ -60,7 +60,8 @@ Two gaps are accepted:
   it on return to `Syncing`. A restart before the next periodic save could then replay what came
   while the record was off, or what was deleted.
 
-**Where a person is told first.** `MENTION_HISTORY_LOSS` is said only when there's history, and
+**Where a person is told first.** The mention-history sentence (`accountCleanup.mentionHistoryLoss` in `common`, and its
+copies in the `auth` and `settings` scopes) is said only when there's history, and
 `hasMentionHistory(accountId, true)` also says it when the count can't be read, on paths that delete
 whatever is there:
 

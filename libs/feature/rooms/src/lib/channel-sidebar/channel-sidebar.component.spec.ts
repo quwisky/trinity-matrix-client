@@ -1,6 +1,7 @@
 import { computed, signal } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
+import { TranslocoService } from '@jsverse/transloco';
 import { TrnButton } from '@trinity/components/controls';
 import { type AccountBadge } from '@trinity/components/generic-content';
 import { provideTrnIcons } from '@trinity/components/foundations';
@@ -1520,9 +1521,10 @@ describe('ChannelSidebarComponent space sort menu', () => {
   it('explains what each ordering does', async () => {
     const { row } = await openSortMenu();
 
+    const translate = TestBed.inject(TranslocoService);
     for (const option of TRINITY_ROOM_SORTS) {
       expect(row(`space-sort-${option.id}`)?.textContent, option.id).toContain(
-        option.description,
+        translate.translate(option.descriptionKey),
       );
     }
   });

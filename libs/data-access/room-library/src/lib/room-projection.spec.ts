@@ -69,8 +69,8 @@ describe('room sort modes', () => {
     // Both surfaces let you choose an ordering without seeing its effect, and "Space order"
     // says nothing about whose order it is — so a missing description is a real gap.
     for (const option of TRINITY_ROOM_SORTS) {
-      expect(option.label.length, option.id).toBeGreaterThan(0);
-      expect(option.description.length, option.id).toBeGreaterThan(0);
+      expect(option.labelKey.length, option.id).toBeGreaterThan(0);
+      expect(option.descriptionKey.length, option.id).toBeGreaterThan(0);
     }
   });
 

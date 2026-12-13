@@ -247,7 +247,15 @@
     },
     "error": {
       "knock": "Could not send the request. Try again.",
-      "join": "Could not join the room. Try again."
+      "join": "Could not join the room. Try again.",
+      "preview": "This room could not be previewed. Try again.",
+      "notFoundTitle": "Room not found",
+      "notFound": "This room address is unknown or no longer exists.",
+      "unavailableTitle": "Room unavailable",
+      "unavailable": "This room does not allow its information to be previewed.",
+      "connectionTitle": "Could not connect",
+      "homeserverTitle": "Homeserver unavailable",
+      "previewTitle": "Could not preview room"
     },
     "spinnerLabel": "Loading"
   },
@@ -407,5 +415,42 @@
   "sheet": {
     "moreReactions": "More reactions…",
     "cancel": "Cancel"
+  },
+  "shield": {
+    "unencrypted": {
+      "reason": "Not encrypted",
+      "explanation": "This message was sent without end-to-end encryption."
+    },
+    "unencryptedHistory": {
+      "explanation": "This message is dated before the room turned on end-to-end encryption."
+    },
+    "unverifiedIdentity": {
+      "reason": "Sent by a user you haven’t verified.",
+      "explanation": "Trinity can’t confirm it really came from them. Verify this person to be sure."
+    },
+    "unsignedDevice": {
+      "reason": "Sent from a device its owner hasn’t verified.",
+      "explanation": "Only its owner can confirm the device is theirs, by verifying it from another of their sessions."
+    },
+    "unknownDevice": {
+      "reason": "Sent from an unknown or deleted device.",
+      "explanation": "There is no record of the device, so there is nothing to check the message against."
+    },
+    "authenticityNotGuaranteed": {
+      "reason": "The authenticity of this message can’t be guaranteed.",
+      "explanation": "The key that decrypted it didn’t come straight from the sender — a key backup, for example."
+    },
+    "verificationViolation": {
+      "reason": "Sent by a user whose verified identity has changed.",
+      "explanation": "You verified this person before and their identity has changed since. Check with them another way, then verify them again or withdraw your verification from the room banner or their profile."
+    },
+    "mismatchedSender": {
+      "reason": "The sender doesn’t match the device that encrypted this.",
+      "explanation": "It claims to come from someone other than the account that set up its encryption, so don’t take the name on it at face value."
+    },
+    "unknown": {
+      "reason": "This message’s authenticity couldn’t be verified.",
+      "explanation": "Trinity couldn’t work out which device sent it."
+    }
   }
 }

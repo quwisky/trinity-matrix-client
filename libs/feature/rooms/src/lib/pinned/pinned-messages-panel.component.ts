@@ -10,7 +10,11 @@ import {
   output,
 } from '@angular/core';
 import { injectRoomsTranslate } from '../shared/rooms-translator';
-import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
+import {
+  provideTranslocoScope,
+  TranslocoDirective,
+  TranslocoPipe,
+} from '@jsverse/transloco';
 import { SidePanelComponent } from '../side-panel/side-panel.component';
 import { SidePanelEmptyComponent } from '../side-panel/side-panel-empty.component';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -45,6 +49,7 @@ import { UnencryptedMarkComponent } from '../shared/unencrypted-mark/unencrypted
   providers: [provideTranslocoScope('timeline')],
   imports: [
     TranslocoDirective,
+    TranslocoPipe,
     MessageContextComponent,
     UnencryptedMarkComponent,
     SidePanelComponent,

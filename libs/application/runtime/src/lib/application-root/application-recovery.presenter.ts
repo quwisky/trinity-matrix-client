@@ -3,12 +3,8 @@ import { TranslocoService } from '@jsverse/transloco';
 import { TrnAlertService, TrnToastService } from '@trinity/components/overlay';
 import {
   ACCOUNT_LIFECYCLE_PORT,
-  ACCOUNT_REMOVAL_CONSEQUENCES,
   CLEAR_DATA_CONFIRMATION_WORD,
-  CLEAR_DATA_MISTYPED_MESSAGE,
-  MENTION_HISTORY_LOSS,
   classifyClearDataIntent,
-  clearDataMessage,
 } from '@trinity/data-access/accounts';
 import {
   RESET_CONFIG_CONFIRMATION_WORD,
@@ -46,7 +42,7 @@ export class ApplicationRecoveryPresenter {
             header: this.transloco.translate(
               'startup.confirm.removeAccountHeader',
             ),
-            message: `${ACCOUNT_REMOVAL_CONSEQUENCES}${hasHistory ? `\n\n${MENTION_HISTORY_LOSS}` : ''}`,
+            message: `${this.transloco.translate('accountCleanup.removalConsequences')}${hasHistory ? `\n\n${this.transloco.translate('accountCleanup.mentionHistoryLoss')}` : ''}`,
             confirmText: this.transloco.translate('startup.removeAccount'),
             cancelText: this.transloco.translate('startup.confirm.cancel'),
             variant: 'danger',
@@ -61,7 +57,13 @@ export class ApplicationRecoveryPresenter {
       return this.alert
         .prompt$({
           header: this.transloco.translate('startup.confirm.eraseHeader'),
-          message: clearDataMessage(null),
+          message: [
+            this.transloco.translate('accountCleanup.eraseSignedInUnknown'),
+            this.transloco.translate('accountCleanup.eraseConsequences'),
+            this.transloco.translate('startup.confirm.typeWordSentence', {
+              word: CLEAR_DATA_CONFIRMATION_WORD,
+            }),
+          ].join('\n\n'),
           placeholder: CLEAR_DATA_CONFIRMATION_WORD,
           inputLabel: this.transloco.translate('startup.confirm.typeWord', {
             word: CLEAR_DATA_CONFIRMATION_WORD,
@@ -74,10 +76,15 @@ export class ApplicationRecoveryPresenter {
           map(classifyClearDataIntent),
           switchMap((intent) => {
             if (intent === 'mistyped') {
-              this.toast.show(CLEAR_DATA_MISTYPED_MESSAGE, {
-                duration: 4000,
-                variant: 'danger',
-              });
+              this.toast.show(
+                this.transloco.translate('accountCleanup.eraseMistyped', {
+                  word: CLEAR_DATA_CONFIRMATION_WORD,
+                }),
+                {
+                  duration: 4000,
+                  variant: 'danger',
+                },
+              );
             }
             return intent === 'confirmed'
               ? this.runtime.recover(recovery)

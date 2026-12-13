@@ -103,7 +103,8 @@ export interface VerificationView {
   qrShowAvailable: boolean;
   /** The other device can show a code for this one to scan. */
   qrScanAvailable: boolean;
-  cancelReason: string | null;
+  /** The `crypto` key of why a cancelled verification stopped. */
+  cancelReasonKey: `crypto.verify.stopped.${string}` | null;
 }
 
 const SAS_METHOD = 'm.sas.v1';
@@ -713,9 +714,9 @@ export class TrustVerificationService {
       newSession: this.newSession,
       qrShowAvailable: this.qrMethodAvailable(req, QR_SCAN_METHOD),
       qrScanAvailable: this.qrMethodAvailable(req, QR_SHOW_METHOD),
-      cancelReason:
+      cancelReasonKey:
         req.phase === VerificationPhase.Cancelled
-          ? this.cancelReason(req)
+          ? this.cancelReasonKey(req)
           : null,
     });
   }
@@ -744,14 +745,16 @@ export class TrustVerificationService {
     }
   }
 
-  private cancelReason(req: VerificationRequest): string {
+  private cancelReasonKey(
+    req: VerificationRequest,
+  ): NonNullable<VerificationView['cancelReasonKey']> {
     switch (req.cancellationCode) {
       case 'm.mismatched_sas':
-        return 'The emoji did not match — verification was stopped.';
+        return 'crypto.verify.stopped.mismatchedSas';
       case 'm.timeout':
-        return 'The verification timed out.';
+        return 'crypto.verify.stopped.timedOut';
       default:
-        return 'The verification was cancelled.';
+        return 'crypto.verify.stopped.cancelled';
     }
   }
 

@@ -156,7 +156,8 @@
                   data-testid="verify-cannot-sign"
                   role="note"
                 >
-                  {{ t('incoming.cannotSign') }} {{ block?.reason }}
+                  {{ t('incoming.cannotSign') }}
+                  {{ block?.reasonKey | transloco }}
                   @if (block?.action) {
                     {{ t('incoming.declines') }}
                   }
@@ -170,7 +171,7 @@
                     [disabled]="busy()"
                     (click)="declineAndOpen(action.flow)"
                   >
-                    {{ action.label }}
+                    {{ action.labelKey | transloco }}
                   </button>
                 }
               } @else {
@@ -443,7 +444,9 @@
               <h2 #stageHeading class="heading" tabindex="-1">
                 {{ t('stopped.heading') }}
               </h2>
-              <p class="text-muted-foreground">{{ v.cancelReason }}</p>
+              <p class="text-muted-foreground">
+                {{ v.cancelReasonKey | transloco }}
+              </p>
               <button trnBtn class="mt-4 w-full" (click)="finish()">
                 {{ t('stopped.close') }}
               </button>

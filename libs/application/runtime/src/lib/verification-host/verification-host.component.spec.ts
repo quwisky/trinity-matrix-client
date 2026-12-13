@@ -36,7 +36,7 @@ function incoming(): VerificationView {
     newSession: null,
     qrShowAvailable: false,
     qrScanAvailable: false,
-    cancelReason: null,
+    cancelReasonKey: null,
   };
 }
 
@@ -188,7 +188,7 @@ describe('VerificationHostComponent', () => {
       active.set({
         ...incoming(),
         stage: 'cancelled',
-        cancelReason: 'The verification timed out.',
+        cancelReasonKey: 'crypto.verify.stopped.timedOut',
       });
       fixture.detectChanges();
       await fixture.whenStable();

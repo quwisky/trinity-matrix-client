@@ -16,10 +16,7 @@ import {
 } from '@trinity/components/generic-content';
 import { TrnIconComponent } from '@trinity/components/foundations';
 import { TrnAlertService } from '@trinity/components/overlay';
-import {
-  ACCOUNT_LIFECYCLE_PORT,
-  MENTION_HISTORY_LOSS,
-} from '@trinity/data-access/accounts';
+import { ACCOUNT_LIFECYCLE_PORT } from '@trinity/data-access/accounts';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { filter, finalize, switchMap, take } from 'rxjs';
 import { injectRoomsTranslate } from '../shared/rooms-translator';
@@ -73,7 +70,7 @@ export class SignInAgainBannerComponent {
           this.alert.confirm$({
             cancelText: this.translate('rooms.signInAgain.cancel'),
             header: this.translate('rooms.signInAgain.confirmHeader'),
-            message: `${this.translate('rooms.signInAgain.confirmMessage')}${hasHistory ? `\n\n${MENTION_HISTORY_LOSS}` : ''}`,
+            message: `${this.translate('rooms.signInAgain.confirmMessage')}${hasHistory ? `\n\n${this.translate('accountCleanup.mentionHistoryLoss')}` : ''}`,
             confirmText: this.translate('rooms.signInAgain.confirmAction'),
           }),
         ),

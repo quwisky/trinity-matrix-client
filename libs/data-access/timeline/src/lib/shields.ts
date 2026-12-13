@@ -21,8 +21,8 @@ import { type MessageShield } from './message-presentation';
 /** Shown on a message that was sent without end-to-end encryption into an encrypted room. */
 export const UNENCRYPTED_SHIELD: MessageShield = Object.freeze({
   level: 'unencrypted',
-  reason: 'Not encrypted',
-  explanation: 'This message was sent without end-to-end encryption.',
+  reasonKey: 'timeline.shield.unencrypted.reason',
+  explanationKey: 'timeline.shield.unencrypted.explanation',
 });
 
 /**
@@ -31,14 +31,13 @@ export const UNENCRYPTED_SHIELD: MessageShield = Object.freeze({
  */
 export const UNENCRYPTED_HISTORY_SHIELD: MessageShield = Object.freeze({
   level: 'unencrypted-history',
-  reason: 'Not encrypted',
-  explanation:
-    'This message is dated before the room turned on end-to-end encryption.',
+  reasonKey: 'timeline.shield.unencrypted.reason',
+  explanationKey: 'timeline.shield.unencryptedHistory.explanation',
 });
 
 /** Stable fingerprint of a shield for cache revs + change detection ('' = none). */
 export function shieldKey(shield: MessageShield | null): string {
-  return shield ? `${shield.level}:${shield.reason}` : '';
+  return shield ? `${shield.level}:${shield.reasonKey}` : '';
 }
 
 /** Map the SDK's encryption info to a {@link MessageShield}, or null for no shield. */
@@ -50,61 +49,59 @@ export function toShield(
   }
   return {
     level: info.shieldColour === EventShieldColour.RED ? 'red' : 'grey',
-    reason: shieldReasonText(info.shieldReason),
-    explanation: shieldExplanationText(info.shieldReason),
+    ...shieldCopy(info.shieldReason),
   };
 }
 
 /**
- * A human-readable explanation for a shield reason code.
+ * The `timeline` keys of a shield reason code's one-line reason and of what it means for
+ * the reader. A shield says the message could not be *attributed*, never that it was read
+ * by anyone, so the messages say what the doubt is and who can clear it.
  *
  * Covers every reason matrix-js-sdk still emits. `MISMATCHED_SENDER_KEY` and `SENT_IN_CLEAR`
  * are deliberately absent: both are deprecated and never raised by matrix-sdk-crypto, so a
  * case for either would be unreachable and would put a deprecated constant in our source.
  * The default below still covers them if that changes.
  */
-export function shieldReasonText(reason: EventShieldReason | null): string {
-  switch (reason) {
-    case EventShieldReason.UNVERIFIED_IDENTITY:
-      return 'Sent by a user you haven’t verified.';
-    case EventShieldReason.UNSIGNED_DEVICE:
-      return 'Sent from a device its owner hasn’t verified.';
-    case EventShieldReason.UNKNOWN_DEVICE:
-      return 'Sent from an unknown or deleted device.';
-    case EventShieldReason.AUTHENTICITY_NOT_GUARANTEED:
-      return 'The authenticity of this message can’t be guaranteed.';
-    case EventShieldReason.VERIFICATION_VIOLATION:
-      return 'Sent by a user whose verified identity has changed.';
-    case EventShieldReason.MISMATCHED_SENDER:
-      return 'The sender doesn’t match the device that encrypted this.';
-    default:
-      return 'This message’s authenticity couldn’t be verified.';
-  }
-}
-
-/**
- * What a shield means for the reader, paired with {@link shieldReasonText}. A shield
- * says the message could not be *attributed*, never that it was read by anyone — so
- * these say what the doubt is and who can clear it, without implying interception.
- */
-export function shieldExplanationText(
+export function shieldCopy(
   reason: EventShieldReason | null,
-): string {
+): Pick<MessageShield, 'reasonKey' | 'explanationKey'> {
   switch (reason) {
     case EventShieldReason.UNVERIFIED_IDENTITY:
-      return 'Trinity can’t confirm it really came from them. Verify this person to be sure.';
+      return {
+        reasonKey: 'timeline.shield.unverifiedIdentity.reason',
+        explanationKey: 'timeline.shield.unverifiedIdentity.explanation',
+      };
     case EventShieldReason.UNSIGNED_DEVICE:
-      return 'Only its owner can confirm the device is theirs, by verifying it from another of their sessions.';
+      return {
+        reasonKey: 'timeline.shield.unsignedDevice.reason',
+        explanationKey: 'timeline.shield.unsignedDevice.explanation',
+      };
     case EventShieldReason.UNKNOWN_DEVICE:
-      return 'There is no record of the device, so there is nothing to check the message against.';
+      return {
+        reasonKey: 'timeline.shield.unknownDevice.reason',
+        explanationKey: 'timeline.shield.unknownDevice.explanation',
+      };
     case EventShieldReason.AUTHENTICITY_NOT_GUARANTEED:
-      return 'The key that decrypted it didn’t come straight from the sender — a key backup, for example.';
+      return {
+        reasonKey: 'timeline.shield.authenticityNotGuaranteed.reason',
+        explanationKey: 'timeline.shield.authenticityNotGuaranteed.explanation',
+      };
     case EventShieldReason.VERIFICATION_VIOLATION:
-      return 'You verified this person before and their identity has changed since. Check with them another way, then verify them again or withdraw your verification from the room banner or their profile.';
+      return {
+        reasonKey: 'timeline.shield.verificationViolation.reason',
+        explanationKey: 'timeline.shield.verificationViolation.explanation',
+      };
     case EventShieldReason.MISMATCHED_SENDER:
-      return 'It claims to come from someone other than the account that set up its encryption, so don’t take the name on it at face value.';
+      return {
+        reasonKey: 'timeline.shield.mismatchedSender.reason',
+        explanationKey: 'timeline.shield.mismatchedSender.explanation',
+      };
     default:
-      return 'Trinity couldn’t work out which device sent it.';
+      return {
+        reasonKey: 'timeline.shield.unknown.reason',
+        explanationKey: 'timeline.shield.unknown.explanation',
+      };
   }
 }
 
@@ -235,11 +232,7 @@ export async function resolveShieldsInto(
           // shield, visually identical to a fully authenticated message. A transient crypto/store
           // error must not silently upgrade an unverified message's appearance; show the cautious
           // indicator instead. (Still caught, so a probe failure can never break the timeline.)
-          shield = {
-            level: 'grey',
-            reason: shieldReasonText(null),
-            explanation: shieldExplanationText(null),
-          };
+          shield = { level: 'grey', ...shieldCopy(null) };
         }
         if (stopped || opts.isStale()) {
           stopped = true; // switched rooms/threads, or a newer pass took over

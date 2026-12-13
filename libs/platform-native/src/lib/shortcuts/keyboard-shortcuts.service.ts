@@ -20,10 +20,10 @@ const OVERRIDES_KEY = 'trinity.shortcuts.overrides';
 export interface ShortcutDef {
   /** Stable id, also the persistence key for an override. */
   id: string;
-  /** Grouping heading in the settings list. */
-  category: string;
-  /** One-line description shown in the list. */
-  description: string;
+  /** Grouping heading in the settings list; `settings.shortcuts.category.*` names it. */
+  category: 'navigation' | 'general' | 'formatting';
+  /** The `settings` key of the one-line description shown in the list. */
+  descriptionKey: `settings.shortcuts.${string}`;
   /** The out-of-the-box binding; null for a shortcut that ships unassigned. */
   defaultChord: Chord | null;
   /** Whether the user may rebind it (false for the fixed digit family). */
@@ -72,66 +72,66 @@ const A = (over: Partial<Chord>): Chord => ({
 export const SHORTCUTS: readonly ShortcutDef[] = [
   {
     id: 'switcher.open',
-    category: 'Navigation',
-    description: 'Open the quick switcher',
+    category: 'navigation',
+    descriptionKey: 'settings.shortcuts.action.switcherOpen',
     defaultChord: A({ accel: true, key: 'k' }),
     rebindable: true,
   },
   {
     id: 'room.search',
-    category: 'Navigation',
-    description: 'Search messages in this room',
+    category: 'navigation',
+    descriptionKey: 'settings.shortcuts.action.roomSearch',
     defaultChord: A({ accel: true, key: 'f' }),
     rebindable: true,
   },
   {
     id: 'room.hop.back',
-    category: 'Navigation',
-    description: 'Hop to the previous room (repeat to go further back)',
+    category: 'navigation',
+    descriptionKey: 'settings.shortcuts.action.roomHopBack',
     defaultChord: A({ accel: true, key: "'" }),
     desktopAlias: A({ accel: true, key: 'Tab' }),
     rebindable: true,
   },
   {
     id: 'room.hop.forward',
-    category: 'Navigation',
-    description: 'Hop forward through recently visited rooms',
+    category: 'navigation',
+    descriptionKey: 'settings.shortcuts.action.roomHopForward',
     defaultChord: A({ accel: true, shift: true, key: "'" }),
     desktopAlias: A({ accel: true, shift: true, key: 'Tab' }),
     rebindable: true,
   },
   {
     id: 'room.walk.down',
-    category: 'Navigation',
-    description: 'Move down the room list',
+    category: 'navigation',
+    descriptionKey: 'settings.shortcuts.action.roomWalkDown',
     defaultChord: A({ alt: true, key: 'ArrowDown' }),
     rebindable: true,
   },
   {
     id: 'room.walk.up',
-    category: 'Navigation',
-    description: 'Move up the room list',
+    category: 'navigation',
+    descriptionKey: 'settings.shortcuts.action.roomWalkUp',
     defaultChord: A({ alt: true, key: 'ArrowUp' }),
     rebindable: true,
   },
   {
     id: 'room.walk.unread.down',
-    category: 'Navigation',
-    description: 'Jump to the next unread room',
+    category: 'navigation',
+    descriptionKey: 'settings.shortcuts.action.roomWalkUnreadDown',
     defaultChord: A({ alt: true, shift: true, key: 'ArrowDown' }),
     rebindable: true,
   },
   {
     id: 'room.walk.unread.up',
-    category: 'Navigation',
-    description: 'Jump to the previous unread room',
+    category: 'navigation',
+    descriptionKey: 'settings.shortcuts.action.roomWalkUnreadUp',
     defaultChord: A({ alt: true, shift: true, key: 'ArrowUp' }),
     rebindable: true,
   },
   {
     id: 'room.jump',
-    category: 'Navigation',
-    description: 'Jump straight to one of your 9 most recent rooms',
+    category: 'navigation',
+    descriptionKey: 'settings.shortcuts.action.roomJump',
     defaultChord: A({ accel: true, key: '1' }), // representative; the family matches 1…9
     rebindable: false,
     desktopOnly: true,
@@ -142,8 +142,8 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
   // and unlocked.
   {
     id: 'lock.now',
-    category: 'General',
-    description: 'Lock Trinity',
+    category: 'general',
+    descriptionKey: 'settings.shortcuts.lock',
     defaultChord: null,
     rebindable: true,
   },
@@ -151,29 +151,29 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
   // handler. Active only while the composer has focus; elsewhere they fall through to the browser.
   {
     id: 'format.bold',
-    category: 'Formatting',
-    description: 'Bold the selected text',
+    category: 'formatting',
+    descriptionKey: 'settings.shortcuts.action.formatBold',
     defaultChord: A({ accel: true, key: 'b' }),
     rebindable: true,
   },
   {
     id: 'format.italic',
-    category: 'Formatting',
-    description: 'Italicise the selected text',
+    category: 'formatting',
+    descriptionKey: 'settings.shortcuts.action.formatItalic',
     defaultChord: A({ accel: true, key: 'i' }),
     rebindable: true,
   },
   {
     id: 'format.strike',
-    category: 'Formatting',
-    description: 'Strike through the selected text',
+    category: 'formatting',
+    descriptionKey: 'settings.shortcuts.action.formatStrike',
     defaultChord: A({ accel: true, shift: true, key: 'x' }),
     rebindable: true,
   },
   {
     id: 'format.code',
-    category: 'Formatting',
-    description: 'Format the selected text as inline code',
+    category: 'formatting',
+    descriptionKey: 'settings.shortcuts.action.formatCode',
     defaultChord: A({ accel: true, key: '`' }),
     rebindable: true,
   },
@@ -182,8 +182,8 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
     // Accel+Shift+K either: it is Firefox's Web Console, which the browser eats before the
     // page sees it. Accel+Shift+U is not reserved anywhere we know of.
     id: 'format.link',
-    category: 'Formatting',
-    description: 'Turn the selected text into a link',
+    category: 'formatting',
+    descriptionKey: 'settings.shortcuts.action.formatLink',
     defaultChord: A({ accel: true, shift: true, key: 'u' }),
     rebindable: true,
   },

@@ -72,7 +72,9 @@ export class SpaceSettingsForYouDraftService {
       const snapshot = target
         ? this.order.snapshotFor(target.accountId, target.spaceId)
         : null;
-      const defaultLabel = labelFor(snapshot?.defaultMode ?? 'recent');
+      const defaultLabel = this.translate()(
+        `roomSort.${snapshot?.defaultMode ?? 'recent'}.label`,
+      );
       return [
         {
           value: 'default',
@@ -87,8 +89,8 @@ export class SpaceSettingsForYouDraftService {
         },
         ...TRINITY_ROOM_SORTS.map((mode) => ({
           value: mode.id,
-          label: mode.label,
-          description: mode.description,
+          label: this.translate()(mode.labelKey),
+          description: this.translate()(mode.descriptionKey),
           testId: `space-settings-order-${mode.id}`,
         })),
       ];
@@ -198,8 +200,4 @@ export class SpaceSettingsForYouDraftService {
     this.loadStateState.set('ready');
     this.form().reset();
   }
-}
-
-function labelFor(mode: RoomSortMode): string {
-  return TRINITY_ROOM_SORTS.find((option) => option.id === mode)?.label ?? mode;
 }

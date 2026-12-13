@@ -208,7 +208,10 @@
     },
     "stopped": {
       "heading": "Verification stopped",
-      "close": "Close"
+      "close": "Close",
+      "mismatchedSas": "The emoji did not match — verification was stopped.",
+      "timedOut": "The verification timed out.",
+      "cancelled": "The verification was cancelled."
     },
     "start": {
       "heading": "Verify with another device",
