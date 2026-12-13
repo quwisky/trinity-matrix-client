@@ -8,6 +8,7 @@ import {
   output,
   viewChild,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnIconButton, TrnInput } from '@trinity/components/controls';
 import {
   TrnTooltip,
@@ -44,7 +45,9 @@ import { TrnIconComponent } from '@trinity/components/foundations';
 @Component({
   selector: 'trn-channel-sidebar',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('rooms')],
   imports: [
+    TranslocoDirective,
     TrnIconButton,
     TrnTooltip,
     SidebarRoomListComponent,
@@ -69,7 +72,7 @@ export class ChannelSidebarComponent {
   private readonly presence = inject(IdentityPresenceService);
   private readonly roomNotifications = inject(RoomNotificationsService);
 
-  readonly spaceName = input('Direct messages');
+  readonly spaceName = input('');
   /** Whether a space (not Home) is selected — gates the header space actions. */
   readonly spaceActive = input(false);
   /** A space is selected that is not listed yet; its list says it is loading. */
@@ -121,13 +124,12 @@ export class ChannelSidebarComponent {
   );
 
   /** What the filter's live region announces. Counts everything the box narrows, not just joined rooms. */
-  protected readonly filterStatus = computed(() => {
-    const count =
+  protected readonly filterCount = computed(
+    () =>
       this.rooms().length +
       this.filteredInvites().length +
-      (this.spaceChildren()?.matchCount() ?? 0);
-    return count === 1 ? '1 result' : `${count} results`;
-  });
+      (this.spaceChildren()?.matchCount() ?? 0),
+  );
 
   protected clearFilter(): void {
     this.filterQuery.set('');

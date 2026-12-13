@@ -1,4 +1,9 @@
-<trn-dialog-shell [title]="title()" size="sm" data-testid="rail-overflow-list">
+<trn-dialog-shell
+  *transloco="let t; prefix: 'rooms.rail'"
+  [title]="t('moreUnread', { count: chats()().length })"
+  size="sm"
+  data-testid="rail-overflow-list"
+>
   <div class="flex flex-col gap-3">
     <div trnInsetGroup>
       @for (chat of chats()(); track chat.key) {
@@ -31,7 +36,7 @@
         data-testid="rail-overflow-show-recent"
         (click)="choose({ kind: 'recent' })"
       >
-        Show all in Recent activity
+        {{ t('showAllRecent') }}
       </button>
     </div>
   </div>

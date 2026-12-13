@@ -31,6 +31,7 @@ import {
   timeout,
   type Observable,
 } from 'rxjs';
+import { injectRoomsTranslate } from '../shared/rooms-translator';
 import { RoomShellStore } from './room-shell-store';
 import { RoomShellViewModel } from './room-shell-view-model';
 import { ShellStatusService } from './shell-status.service';
@@ -54,6 +55,7 @@ interface ConfirmedRoomLinkTarget extends ExactRoomSelection {
 @Injectable()
 export class AccountRoutingService {
   private readonly store = inject(RoomShellStore);
+  private readonly translate = injectRoomsTranslate();
   private readonly vm = inject(RoomShellViewModel);
   private readonly status = inject(ShellStatusService);
   private readonly workspace = inject(WorkspaceNavigationService);
@@ -167,13 +169,13 @@ export class AccountRoutingService {
         next: (outcome) => {
           if (outcome.kind !== 'completed') {
             this.status.showError(
-              'Unable to update the accounts shown right now.',
+              this.translate('rooms.shell.accountsShownFailed'),
             );
           }
         },
         error: () =>
           this.status.showError(
-            'Unable to update the accounts shown right now.',
+            this.translate('rooms.shell.accountsShownFailed'),
           ),
       });
   }
@@ -235,8 +237,8 @@ export class AccountRoutingService {
         scope: spaceId ? { kind: 'space', spaceId } : { kind: 'home' },
       },
       changesAccount
-        ? 'Unable to open that account right now.'
-        : 'Unable to open that destination right now.',
+        ? this.translate('rooms.shell.openAccountFailed')
+        : this.translate('rooms.shell.openDestinationFailed'),
     );
   }
 
@@ -265,7 +267,7 @@ export class AccountRoutingService {
         next: () => this.openSyncedRoom(roomId, eventId, origin),
         error: () =>
           void this.status.showError(
-            'Could not open that room yet. Try the link again once Trinity has connected.',
+            this.translate('rooms.shell.roomNotReadyLink'),
           ),
       });
   }
@@ -287,8 +289,8 @@ export class AccountRoutingService {
     if (!listed) {
       void this.status.showError(
         this.firstSyncDone()
-          ? "You're not in that room."
-          : 'Could not open that room yet. Try again once Trinity has connected.',
+          ? this.translate('rooms.shell.notInRoom')
+          : this.translate('rooms.shell.roomNotReady'),
       );
       return;
     }
@@ -333,7 +335,7 @@ export class AccountRoutingService {
       .view()
       .rooms.find((candidate) => candidate.id === roomId);
     if (!room) {
-      void this.status.showError("You're not in that room.");
+      void this.status.showError(this.translate('rooms.shell.notInRoom'));
       return;
     }
     if (
@@ -399,7 +401,10 @@ export class AccountRoutingService {
       needsLiveSync,
       load,
       reveal,
-      failed = () => void this.status.showError('Could not load that message.'),
+      failed = () =>
+        void this.status.showError(
+          this.translate('rooms.shell.messageLoadFailed'),
+        ),
     }: {
       readonly needsLiveSync: boolean;
       readonly load: () => Observable<boolean>;
@@ -478,13 +483,13 @@ export class AccountRoutingService {
           next: (outcome) => {
             if (outcome.kind !== 'ready') {
               void this.status.showError(
-                'Unable to open that destination right now.',
+                this.translate('rooms.shell.openDestinationFailed'),
               );
             }
           },
           error: () =>
             void this.status.showError(
-              'Joined, but the space is not ready yet.',
+              this.translate('rooms.shell.spaceNotReady'),
             ),
         });
       return;
@@ -497,7 +502,7 @@ export class AccountRoutingService {
         scope: { kind: 'rooms' },
         origin,
       },
-      'Unable to open that destination right now.',
+      this.translate('rooms.shell.openDestinationFailed'),
     );
   }
 
@@ -519,8 +524,8 @@ export class AccountRoutingService {
           : {}),
       },
       changesAccount
-        ? 'Unable to open that account right now.'
-        : 'Unable to open that destination right now.',
+        ? this.translate('rooms.shell.openAccountFailed')
+        : this.translate('rooms.shell.openDestinationFailed'),
       onReady,
     );
   }

@@ -10,6 +10,7 @@ import {
   output,
   signal,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   AvatarComponent,
@@ -30,6 +31,7 @@ import {
 import { type SpaceSummary } from '@trinity/data-access/room-library';
 import { isMobileOs } from '@trinity/platform-native';
 import { BELOW_MD_QUERY, mediaQuerySignal } from '@trinity/util/ui';
+import { injectRoomsTranslate } from '../shared/rooms-translator';
 import { unreadBadgeLabel } from '../shared/unread-badge';
 import { TrnIconComponent } from '@trinity/components/foundations';
 import {
@@ -38,7 +40,6 @@ import {
 } from '../shared/exact-selection';
 import {
   NO_RAIL_UNREAD_CHATS,
-  moreUnreadChatsLabel,
   type RailUnreadChats,
 } from './rail-unread-chats';
 import { RailUnreadOverflowRowComponent } from './rail-unread-overflow-row/rail-unread-overflow-row.component';
@@ -75,7 +76,9 @@ const NO_COUNTS: RailCounts = { unread: 0, mentions: 0 };
 @Component({
   selector: 'trn-server-rail',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('rooms')],
   imports: [
+    TranslocoDirective,
     AvatarComponent,
     NgTemplateOutlet,
     RailUnreadOverflowRowComponent,
@@ -96,6 +99,7 @@ const NO_COUNTS: RailCounts = { unread: 0, mentions: 0 };
 export class ServerRailComponent {
   private readonly surface = inject(TrnSurfaceService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly translate = injectRoomsTranslate();
   private readonly belowMd = mediaQuerySignal(BELOW_MD_QUERY, this.destroyRef);
   private overflowSheet: TrnDialogRef<RailOverflowChoice> | null = null;
 
@@ -197,8 +201,15 @@ export class ServerRailComponent {
   /** Accessible name of a pill: its label plus unread state, since the badge and dot sit outside the button. */
   pillLabel(label: string, counts: RailCounts | undefined): string {
     if (!counts) return label;
-    if (counts.mentions > 0) return `${label}, ${counts.mentions} mentions`;
-    return counts.unread > 0 ? `${label}, unread` : label;
+    if (counts.mentions > 0) {
+      return this.translate('rooms.rail.pillMentions', {
+        label,
+        count: counts.mentions,
+      });
+    }
+    return counts.unread > 0
+      ? this.translate('rooms.rail.pillUnread', { label })
+      : label;
   }
 
   /** "+N" text; the count beyond 99 reads "+99". */
@@ -208,7 +219,7 @@ export class ServerRailComponent {
 
   /** "+N"'s accessible name and the title of the list it opens. */
   overflowLabel(count: number): string {
-    return moreUnreadChatsLabel(count);
+    return this.translate('rooms.rail.moreUnread', { count });
   }
 
   /** Whether the item shows the plain unread dot (unread without mentions). */

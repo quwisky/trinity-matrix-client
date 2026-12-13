@@ -16,6 +16,7 @@ import {
   type WorkspaceNavigationScope,
   type WorkspaceRoomNavigationOrigin,
 } from '@trinity/application/workspace';
+import { injectRoomsTranslate } from '../shared/rooms-translator';
 import { RoomShellStore } from './room-shell-store';
 import { ShellStatusService } from './shell-status.service';
 import {
@@ -33,6 +34,7 @@ import {
 @Injectable()
 export class RoomShellNavigationService {
   private readonly store = inject(RoomShellStore);
+  private readonly translate = injectRoomsTranslate();
   private readonly workspace = inject(WorkspaceNavigationService);
   private readonly selected = inject(SelectedRoomLibraryService);
   private readonly status = inject(ShellStatusService);
@@ -117,7 +119,7 @@ export class RoomShellNavigationService {
       .subscribe((outcome) => {
         if (outcome.kind !== 'ready') {
           void this.status.showError(
-            'Unable to open that destination right now.',
+            this.translate('rooms.shell.openDestinationFailed'),
           );
         }
       });
