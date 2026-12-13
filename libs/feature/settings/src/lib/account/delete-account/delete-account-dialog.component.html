@@ -1,8 +1,9 @@
 <trn-dialog-shell
+  *transloco="let t; prefix: 'settings.account'"
   [title]="title()"
   size="md"
   [closable]="step().kind !== 'deleting'"
-  [cancelText]="step().kind === 'stopped' ? 'Close' : 'Cancel'"
+  [cancelText]="step().kind === 'stopped' ? t('close') : t('cancel')"
   (closed)="close()"
 >
   @switch (step().kind) {
@@ -16,16 +17,20 @@
           id="delete-account-body"
           class="flex flex-col gap-2 text-sm text-muted-foreground"
         >
-          <p class="m-0">{{ copy.confirmIntro }}</p>
-          <p class="m-0">{{ copy.confirmListIntro }}</p>
+          <p class="m-0">{{ t('delete.confirmIntro') }}</p>
+          <p class="m-0">{{ t('delete.confirmListIntro') }}</p>
           <ul class="m-0 flex list-disc flex-col gap-1 ps-5">
-            @for (item of consequences(); track $index) {
-              <li>{{ item }}</li>
-            }
+            <li>{{ t('delete.consequence.signIn') }}</li>
+            <li>
+              {{ t('delete.consequence.userId', { accountId: accountId() }) }}
+            </li>
+            <li>{{ t('delete.consequence.rooms') }}</li>
+            <li>{{ t('delete.consequence.keys') }}</li>
+            <li>{{ t('delete.consequence.messages') }}</li>
           </ul>
-          <p class="m-0">{{ copy.othersUnaffected }}</p>
+          <p class="m-0">{{ t('delete.othersUnaffected') }}</p>
           @if (hasMentionHistory()) {
-            <p class="m-0">{{ mentionHistoryLoss }}</p>
+            <p class="m-0">{{ t('delete.mentionHistoryLoss') }}</p>
           }
         </div>
 
@@ -39,26 +44,26 @@
           />
           <div class="pt-2.5">
             <label trnLabel for="delete-account-erase">{{
-              copy.eraseLabel
+              t('delete.eraseLabel')
             }}</label>
             <p
               id="delete-account-erase-description"
               class="m-0 pt-1 text-13 text-muted-foreground"
             >
-              {{ eraseDescription() }}
+              {{ t('delete.eraseDescription', { server: server() }) }}
             </p>
           </div>
         </div>
 
         <div>
           <label trnLabel for="delete-account-confirm-input">{{
-            copy.typeLabel
+            t('delete.typeLabel', { word: confirmationWord })
           }}</label>
           <input
             trnInput
             id="delete-account-confirm-input"
             class="mt-1 w-full"
-            placeholder="DELETE"
+            [placeholder]="confirmationWord"
             autocomplete="off"
             autocapitalize="characters"
             spellcheck="false"
@@ -76,7 +81,7 @@
             data-testid="delete-account-confirm-error"
           >
             @if (mistyped()) {
-              {{ mistypedMessage }}
+              {{ t('delete.mistyped', { word: confirmationWord }) }}
             }
           </p>
         </div>
@@ -91,7 +96,7 @@
             data-autofocus
             data-testid="delete-account-cancel"
           >
-            Cancel
+            {{ t('cancel') }}
           </button>
           <button
             trnBtn
@@ -99,7 +104,7 @@
             variant="danger"
             data-testid="delete-account-submit"
           >
-            Delete account
+            {{ t('delete.submit') }}
           </button>
         </div>
       </form>
@@ -107,10 +112,10 @@
     @case ('password') {
       <trn-reauth-password-step
         testIdPrefix="delete-account"
-        [body]="copy.passwordBody(accountId())"
+        [body]="t('delete.passwordBody', { accountId: accountId() })"
         [rejected]="passwordRejected()"
-        [rejectedMessage]="copy.passwordRejected"
-        submitLabel="Delete account"
+        [rejectedMessage]="t('delete.passwordRejected')"
+        [submitLabel]="t('delete.submit')"
         variant="danger"
         (submitted)="submitPassword($event)"
         (back)="back()"
@@ -121,9 +126,9 @@
         testIdPrefix="delete-account"
         [url]="browserUrl()"
         [pending]="browserPending()"
-        [body]="copy.browserBody(server())"
-        [pendingMessage]="copy.browserPending(server())"
-        doneLabel="I’ve confirmed, delete account"
+        [body]="t('reauth.browserBody', { server: server() })"
+        [pendingMessage]="t('reauth.browserPending', { server: server() })"
+        [doneLabel]="t('delete.browserDone')"
         variant="danger"
         (done)="confirmInBrowserDone()"
         (back)="back()"
@@ -136,8 +141,8 @@
         class="flex flex-col gap-1 text-sm"
         data-testid="delete-account-deleting"
       >
-        <p class="m-0 font-semibold">{{ copy.deletingTitle }}</p>
-        <p class="m-0 text-muted-foreground">{{ copy.deletingBody }}</p>
+        <p class="m-0 font-semibold">{{ t('delete.deletingTitle') }}</p>
+        <p class="m-0 text-muted-foreground">{{ t('delete.deletingBody') }}</p>
       </div>
     }
     @case ('stopped') {
@@ -159,7 +164,7 @@
             (click)="close()"
             data-testid="delete-account-close"
           >
-            Close
+            {{ t('close') }}
           </button>
           @if (retryable()) {
             <button
@@ -169,7 +174,7 @@
               (click)="tryAgain()"
               data-testid="delete-account-retry"
             >
-              Try again
+              {{ t('tryAgain') }}
             </button>
           }
         </div>
@@ -183,7 +188,7 @@
           aria-live="polite"
           data-testid="delete-account-unconfirmed"
         >
-          {{ copy.unconfirmed }}
+          {{ t('delete.unconfirmed') }}
         </p>
         <div trnDialogActions>
           <button
@@ -193,7 +198,7 @@
             (click)="removeFromDevice()"
             data-testid="delete-account-remove-here"
           >
-            Remove from this device
+            {{ t('delete.removeFromDevice') }}
           </button>
           <button
             trnBtn
@@ -202,7 +207,7 @@
             (click)="checkAgain()"
             data-testid="delete-account-check-again"
           >
-            Check again
+            {{ t('delete.checkAgain') }}
           </button>
         </div>
       </div>

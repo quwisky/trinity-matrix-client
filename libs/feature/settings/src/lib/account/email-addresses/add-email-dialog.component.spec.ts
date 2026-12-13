@@ -10,6 +10,7 @@ import {
   type PendingEmail,
 } from '@trinity/data-access/contact-addresses';
 import { fireEvent, render, screen } from '@trinity/testing';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { AddEmailDialogComponent } from './add-email-dialog.component';
 
 const ALICE = '@alice:example.org';
@@ -37,6 +38,7 @@ async function setup() {
   const rendered = await render(AddEmailDialogComponent, {
     inputs: { accountId: ALICE },
     providers: [
+      provideI18nTesting(['common', 'settings']),
       { provide: EmailAddressesWorkflow, useValue: workflow },
       { provide: TrnDialogRef, useValue: { close, titleId: 't' } },
     ],

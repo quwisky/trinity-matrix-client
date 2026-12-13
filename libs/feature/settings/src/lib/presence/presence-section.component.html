@@ -1,16 +1,20 @@
 <trn-settings-group
-  description="Choose the availability and status message other people see."
+  *transloco="let t; prefix: 'settings.presence'"
+  [description]="t('description')"
 >
-  <trn-settings-row label="Availability" labelId="presence-state-heading">
+  <trn-settings-row
+    [label]="t('availability')"
+    labelId="presence-state-heading"
+  >
     <trn-radio-group
       aria-labelledby="presence-state-heading"
-      [options]="presenceOptions"
+      [options]="presenceOptions()"
       [value]="stateDraft()"
       (valueChange)="onStateChange($event)"
     />
   </trn-settings-row>
 
-  <trn-settings-row label="Status message" for="presence-status">
+  <trn-settings-row [label]="t('statusMessage')" for="presence-status">
     <div class="flex items-center gap-2">
       <input
         id="presence-status"
@@ -19,7 +23,7 @@
         autocomplete="off"
         [attr.maxlength]="maxLength"
         class="w-56 max-sm:min-w-0 max-sm:flex-1"
-        placeholder="What are you up to?"
+        [placeholder]="t('statusPlaceholder')"
         [value]="statusDraft()"
         (input)="onStatusInput($event)"
         data-testid="presence-status"
@@ -32,7 +36,7 @@
         (click)="save()"
         data-testid="presence-save"
       >
-        Save
+        {{ t('save') }}
       </button>
     </div>
   </trn-settings-row>
@@ -46,12 +50,11 @@
       class="m-0 py-3 text-13 text-muted-foreground"
       data-testid="presence-saved"
     >
-      Your presence has been updated.
+      {{ t('updated') }}
     </p>
   } @else {
     <p class="m-0 py-3 text-13 text-muted-foreground">
-      Others see this state and message. Some homeservers disable or rate-limit
-      presence, so it may not always take effect.
+      {{ t('hint') }}
     </p>
   }
 </trn-settings-group>

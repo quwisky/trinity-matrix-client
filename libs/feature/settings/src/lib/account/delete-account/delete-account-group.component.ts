@@ -13,26 +13,21 @@ import {
   toSignal,
 } from '@angular/core/rxjs-interop';
 import { Subject, startWith, switchMap, tap } from 'rxjs';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnButton } from '@trinity/components/controls';
 import {
   TrnSettingsGroupComponent,
   TrnSettingsRowComponent,
   TrnSurfaceService,
 } from '@trinity/components/overlay';
-import {
-  ACCOUNT_LIFECYCLE_PORT,
-  MENTION_HISTORY_LOSS,
-} from '@trinity/data-access/accounts';
+import { ACCOUNT_LIFECYCLE_PORT } from '@trinity/data-access/accounts';
 import {
   ACCOUNT_DELETION_LAUNCHER,
   type AccountDeletionOutcome,
 } from '@trinity/platform-native';
 import { DeleteAccountDialogComponent } from './delete-account-dialog.component';
-import {
-  DELETE_ACCOUNT_COPY,
-  refusalMessage,
-  serverNameOf,
-} from './delete-account.copy';
+import { settingsTranslator } from '../../shared/settings-translator';
+import { refusalMessage, serverNameOf } from './delete-account.copy';
 
 /**
  * Settings › Account › Delete account. In-app on a server with the legacy account API;
@@ -42,7 +37,13 @@ import {
   selector: 'trn-delete-account-group',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './delete-account-group.component.html',
-  imports: [TrnButton, TrnSettingsGroupComponent, TrnSettingsRowComponent],
+  providers: [provideTranslocoScope('settings')],
+  imports: [
+    TranslocoDirective,
+    TrnButton,
+    TrnSettingsGroupComponent,
+    TrnSettingsRowComponent,
+  ],
 })
 export class DeleteAccountGroupComponent {
   private readonly launcher = inject(ACCOUNT_DELETION_LAUNCHER);
@@ -50,11 +51,10 @@ export class DeleteAccountGroupComponent {
   private readonly surfaces = inject(TrnSurfaceService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly retries = new Subject<void>();
+  private readonly translate = settingsTranslator();
   /** What a screen reader hears about Try again; the visible text alone isn't announced. */
   protected readonly announcement = signal('');
 
-  protected readonly copy = DELETE_ACCOUNT_COPY;
-  protected readonly mentionHistoryLoss = MENTION_HISTORY_LOSS;
   protected readonly mentionHistoryAtRisk = signal(false);
 
   readonly accountId = input.required<string>();
@@ -77,9 +77,11 @@ export class DeleteAccountGroupComponent {
               : plan.pipe(
                   tap(({ kind }) =>
                     this.announcement.set(
-                      kind === 'unknown'
-                        ? 'Still couldn’t load how to delete this account.'
-                        : 'Delete account options loaded.',
+                      this.translate()(
+                        kind === 'unknown'
+                          ? 'settings.account.delete.planStillFailed'
+                          : 'settings.account.delete.planLoaded',
+                      ),
                     ),
                   ),
                 );
@@ -107,7 +109,7 @@ export class DeleteAccountGroupComponent {
 
   /** Ask the server again after it could not be reached. */
   retryPlan(): void {
-    this.announcement.set('Trying again…');
+    this.announcement.set(this.translate()('settings.account.tryingAgain'));
     this.retries.next();
   }
 
@@ -148,15 +150,16 @@ export class DeleteAccountGroupComponent {
   }
 
   private checkResult(outcome: AccountDeletionOutcome): string | null {
+    const text = this.translate();
     switch (outcome.kind) {
       case 'deleted':
         return null;
       case 'kept':
         return outcome.reason === 'still-active'
-          ? DELETE_ACCOUNT_COPY.stillExists
-          : refusalMessage(outcome.reason, this.server());
+          ? text('settings.account.delete.stillExists')
+          : refusalMessage(text, outcome.reason, this.server());
       case 'unconfirmed':
-        return DELETE_ACCOUNT_COPY.unconfirmed;
+        return text('settings.account.delete.unconfirmed');
     }
   }
 }

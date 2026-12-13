@@ -8,6 +8,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnButton, TrnIconButton } from '@trinity/components/controls';
 import { TrnTooltip } from '@trinity/components/generic-content';
 import { TrnInput } from '@trinity/components/controls';
@@ -20,13 +21,16 @@ import {
   TrnSettingsRowComponent,
 } from '@trinity/components/overlay';
 import { TrackFileChooserDirective } from '@trinity/platform-native';
+import { settingsTranslator } from '../shared/settings-translator';
 
 /** Profile settings sub-page: avatar (with a corner change badge) + display name. */
 @Component({
   selector: 'trn-profile-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './profile-settings.component.html',
+  providers: [provideTranslocoScope('settings')],
   imports: [
+    TranslocoDirective,
     TrackFileChooserDirective,
     TrnSettingsRowComponent,
     TrnSettingsGroupComponent,
@@ -41,6 +45,7 @@ import { TrackFileChooserDirective } from '@trinity/platform-native';
 export class ProfileSettingsComponent {
   private readonly profileSvc = inject(IdentityService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly translate = settingsTranslator();
 
   readonly profile = this.profileSvc.profile;
   readonly nameDraft = signal('');
@@ -99,11 +104,11 @@ export class ProfileSettingsComponent {
     }
     // accept="image/*" is only a picker hint — validate before uploading.
     if (!file.type.startsWith('image/')) {
-      this.error.set('Please choose an image file.');
+      this.error.set(this.translate()('settings.profile.notImage'));
       return;
     }
     if (file.size > MAX_AVATAR_BYTES) {
-      this.error.set('That image is too large (max 8 MB).');
+      this.error.set(this.translate()('settings.profile.tooLarge'));
       return;
     }
     runWithBusy(this.profileSvc.setAvatar(file), {
