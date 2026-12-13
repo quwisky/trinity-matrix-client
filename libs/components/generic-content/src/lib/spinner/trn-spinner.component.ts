@@ -37,9 +37,9 @@ export type { TrnSpinnerSize, TrnSpinnerVariant } from './trn-spinner-recipe';
   styleUrl: './trn-spinner.component.scss',
 })
 export class TrnSpinnerComponent {
+  protected readonly t = commonTranslator();
   /** Announced by screen readers while the spinner is on screen. */
   readonly ariaLabel = input<string>(undefined, { alias: 'aria-label' });
-  protected readonly t = commonTranslator();
   readonly size = input<TrnSpinnerSize>('md');
   /** Omit to inherit the surrounding control's ink. */
   readonly variant = input<TrnSpinnerVariant | null>(null);

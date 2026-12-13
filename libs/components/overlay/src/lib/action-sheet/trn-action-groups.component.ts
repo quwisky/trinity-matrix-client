@@ -41,8 +41,8 @@ import type {
   },
 })
 export class TrnActionGroupsComponent {
-  /** A new card at each separator or card break, and for Cancel. */
   protected readonly t = commonTranslator();
+  /** A new card at each separator or card break, and for Cancel. */
   protected readonly groups = computed(() => {
     const groups: ActionSheetButton[][] = [];
     for (const button of this.rows()) {

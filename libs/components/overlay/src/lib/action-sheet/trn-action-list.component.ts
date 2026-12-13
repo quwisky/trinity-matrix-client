@@ -97,8 +97,8 @@ export class TrnActionListComponent {
   private readonly ref = inject<TrnDialogRef<void>>(TrnDialogRef);
   private readonly menu = viewChild(CdkMenu);
 
-  /** Fixed at open, like the dialog that presents it. */
   protected readonly t = commonTranslator();
+  /** Fixed at open, like the dialog that presents it. */
   protected readonly popover = this.ref.presentation === 'popover';
   /** A menu closes on Escape and click-away, so it drops the sheet's Cancel row. */
   protected readonly rows = computed(() =>

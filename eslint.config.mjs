@@ -428,7 +428,11 @@ export default defineConfig([
       'libs/components/**/*.html',
     ],
     // A spec's inline fixture template and a Storybook story are not shipped text.
-    ignores: ['**/*.spec.ts/*.html', '**/*.stories.ts/*.html', '**/stories/**'],
+    ignores: [
+      '**/*.spec.ts/*.html',
+      '**/*.stories.ts/*.html',
+      'libs/components/**/stories/**',
+    ],
     rules: {
       'no-restricted-syntax': [
         'error',
