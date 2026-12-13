@@ -31,13 +31,14 @@ import {
   provideMatrixSdkLogging,
   type MatrixSdkLogLevel,
 } from '@trinity/data-access/matrix-client';
+import { TranslocoService } from '@jsverse/transloco';
 import {
   ADD_TO_IMAGE_PACK_DIALOG,
   IMAGE_PACK_EDITOR,
 } from '@trinity/data-access/media';
 import type { PushConfig } from '@trinity/data-access/notifications';
 import type { Translation } from '@jsverse/transloco';
-import { forkJoin, map } from 'rxjs';
+import { forkJoin, map, take, throwIfEmpty } from 'rxjs';
 import {
   resolveI18nScopes,
   type SupportedLanguage,
@@ -123,6 +124,25 @@ export interface TrinityApplicationProviderOptions {
   readonly deviceConfirmation?: DeviceConfirmationPolicy;
 }
 
+/**
+ * The dialogs focus a heading or a field as they open, which a template still waiting for
+ * its translation file does not have yet.
+ */
+function withCryptoTexts(
+  loader: ApplicationDialogLoader,
+  injector: Injector,
+): ApplicationDialogLoader {
+  return () => {
+    const transloco = injector.get(TranslocoService);
+    // A load that fails ends without a value. It must fail the open instead: the dialog
+    // would otherwise open empty, with no button to close it.
+    const texts = transloco
+      .load(`crypto/${transloco.getActiveLang()}`)
+      .pipe(take(1), throwIfEmpty());
+    return forkJoin([loader(), texts]).pipe(map(([component]) => component));
+  };
+}
+
 /** `A` when the two unions have exactly the same members; `never` otherwise. */
 type SameUnion<A, B> = [A] extends [B] ? ([B] extends [A] ? A : never) : never;
 
@@ -203,7 +223,14 @@ export function provideTrinityApplication(
     },
     {
       provide: ENCRYPTION_DIALOG_COMPONENTS,
-      useValue: options.dialogLoaders.encryption,
+      useFactory: () => {
+        const injector = inject(Injector);
+        const { unlock, verify } = options.dialogLoaders.encryption;
+        return {
+          unlock: withCryptoTexts(unlock, injector),
+          verify: withCryptoTexts(verify, injector),
+        };
+      },
     },
     {
       provide: REPORT_BUG_DIALOG_COMPONENT,

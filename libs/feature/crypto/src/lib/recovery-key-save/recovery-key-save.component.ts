@@ -8,6 +8,7 @@ import {
   output,
   viewChild,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnButton } from '@trinity/components/controls';
 import { TrnCheckboxComponent } from '@trinity/components/controls';
 import { RecoveryKeyDisplayComponent } from '../recovery-key-display/recovery-key-display.component';
@@ -26,7 +27,13 @@ import { RecoveryKeyDisplayComponent } from '../recovery-key-display/recovery-ke
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './recovery-key-save.component.html',
   styleUrls: ['./recovery-key-save.component.scss'],
-  imports: [TrnButton, TrnCheckboxComponent, RecoveryKeyDisplayComponent],
+  providers: [provideTranslocoScope('crypto')],
+  imports: [
+    TranslocoDirective,
+    TrnButton,
+    TrnCheckboxComponent,
+    RecoveryKeyDisplayComponent,
+  ],
 })
 export class RecoveryKeySaveComponent {
   readonly recoveryKey = input.required<string>();

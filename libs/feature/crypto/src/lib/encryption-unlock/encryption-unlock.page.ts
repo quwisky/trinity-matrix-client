@@ -13,6 +13,12 @@ import {
 import { NgTemplateOutlet } from '@angular/common';
 import { FormField, disabled, form } from '@angular/forms/signals';
 import { ActivatedRoute, Router } from '@angular/router';
+import {
+  provideTranslocoScope,
+  TranslocoDirective,
+  TranslocoPipe,
+} from '@jsverse/transloco';
+import { cryptoText } from '../crypto-text';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import {
   Observable,
@@ -48,22 +54,17 @@ import {
   type LeaveRisk,
 } from '../recovery-key-save/leave-confirmation';
 import {
-  RESET_MISTYPED_MESSAGE,
+  RESET_CONFIRMATION_WORD,
   confirmResetIntent,
   describeResetFailure,
   resetPasswordPrompt,
 } from './recovery-reset';
 
-const BUSY_REASON = 'Wait for this step to finish';
-
-const SWITCHED_ACCOUNT = 'you switched account while this was open.';
-
 /**
  * A verified device is refused the keys: the service's advice to verify this device is
  * already done, and would leave the reset as the only way on it names.
  */
-const NO_KEYS_IN_RECOVERY =
-  'This account’s recovery can’t give this device the keys it is missing. Verify people from the device where you set up encryption, or finish setting up recovery there.';
+const NO_KEYS_IN_RECOVERY = 'crypto.unlock.noKeysInRecovery';
 
 /**
  * New-device unlock. The account already has secret storage; the user enters their
@@ -79,7 +80,10 @@ const NO_KEYS_IN_RECOVERY =
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: 'encryption-unlock.page.html',
   styleUrls: ['encryption-unlock.page.scss'],
+  providers: [provideTranslocoScope('crypto')],
   imports: [
+    TranslocoDirective,
+    TranslocoPipe,
     TrnFieldLockComponent,
     TrnCardImports,
     FormField,
@@ -96,6 +100,7 @@ const NO_KEYS_IN_RECOVERY =
 export class EncryptionUnlockPage {
   private readonly crypto = inject(TrustService);
   private readonly alert = inject(TrnAlertService);
+  private readonly text = cryptoText();
   private readonly route = inject(ActivatedRoute);
   /** The Account on screen when this screen was built, unless its opener named one. */
   private readonly builtFor =
@@ -127,7 +132,9 @@ export class EncryptionUnlockPage {
   // Disabled belongs to the schema: Signal Forms owns it and rejects a [disabled] binding
   // at compile time (NG8022). Declared after `busy`, which the schema reads.
   readonly unlockForm = form(this.keyModel, (path) => {
-    disabled(path.recoveryKey, { when: () => this.busy() && BUSY_REASON });
+    disabled(path.recoveryKey, {
+      when: () => this.busy() && this.text('crypto.unlock.busyReason'),
+    });
   });
   readonly hasKey = computed(
     () => this.keyModel().recoveryKey.trim().length > 0,
@@ -148,12 +155,6 @@ export class EncryptionUnlockPage {
     source: this.error,
     computation: () => null,
   });
-
-  readonly progressMessage = computed(() =>
-    this.resetting()
-      ? 'Resetting your identity…'
-      : 'Unlocking your encrypted messages…',
-  );
 
   /**
    * The Account's identity lives on another device and no secret storage backs it, so
@@ -186,14 +187,20 @@ export class EncryptionUnlockPage {
   protected readonly alreadyVerified =
     this.crypto.thisDeviceVerified() === true;
 
-  readonly title = computed(() => {
+  readonly progressKey = computed(() =>
+    this.resetting() ? 'crypto.unlock.resetting' : 'crypto.unlock.unlocking',
+  );
+
+  readonly titleKey = computed(() => {
     if (this.newRecoveryKey()) {
-      return 'Identity reset';
+      return 'crypto.unlock.title.identityReset';
     }
     if (this.identityWithoutRecovery()) {
-      return 'Reset your identity';
+      return 'crypto.unlock.title.resetIdentity';
     }
-    return this.alreadyVerified ? 'Enter recovery key' : 'Verify this device';
+    return this.alreadyVerified
+      ? 'crypto.unlock.title.enterKey'
+      : 'crypto.unlock.title.verifyDevice';
   });
 
   /**
@@ -259,7 +266,7 @@ export class EncryptionUnlockPage {
     }
     if (!this.requestedAccount()) {
       this.clearKey();
-      this.error.set(`Nothing was unlocked: ${SWITCHED_ACCOUNT}`);
+      this.error.set(this.text('crypto.unlock.nothingUnlocked'));
       return;
     }
     this.withBusy(this.crypto.recoverWithKey(key)).subscribe(() => {
@@ -278,22 +285,26 @@ export class EncryptionUnlockPage {
   resetRecovery(): void {
     const asked = this.requestedAccount();
     if (!asked) {
-      this.error.set(`Nothing was reset: ${SWITCHED_ACCOUNT}`);
+      this.error.set(this.text('crypto.unlock.nothingReset'));
       return;
     }
-    confirmResetIntent(this.alert, asked, this.gone$)
+    confirmResetIntent(this.alert, this.text, asked, this.gone$)
       .pipe(take(1), takeUntilDestroyed(this.destroyRef))
       .subscribe((intent) => {
         if (intent === 'cancelled') {
           return;
         }
         if (intent === 'mistyped') {
-          this.error.set(RESET_MISTYPED_MESSAGE);
+          this.error.set(
+            this.text('crypto.reset.mistyped', {
+              word: RESET_CONFIRMATION_WORD,
+            }),
+          );
           return;
         }
         const accountId = this.requestedAccount();
         if (!accountId) {
-          this.error.set(`Nothing was reset: ${SWITCHED_ACCOUNT}`);
+          this.error.set(this.text('crypto.unlock.nothingReset'));
           return;
         }
         this.beginRecoveryReset(accountId);
@@ -313,7 +324,10 @@ export class EncryptionUnlockPage {
     this.resetting.set(true);
     this.error.set(null);
     this.crypto
-      .resetRecovery(accountId, resetPasswordPrompt(this.alert, this.gone$))
+      .resetRecovery(
+        accountId,
+        resetPasswordPrompt(this.alert, this.text, this.gone$),
+      )
       .pipe(
         takeUntilDestroyed(this.destroyRef),
         finalize(() => {
@@ -332,7 +346,7 @@ export class EncryptionUnlockPage {
 
   /** Say what went wrong, and open the provider's page when that is the answer. */
   private async onResetFailed(err: unknown, accountId: string): Promise<void> {
-    const failure = await describeResetFailure(err, () =>
+    const failure = await describeResetFailure(err, this.text, () =>
       firstValueFrom(this.crypto.providerResetLink(accountId)),
     );
     if (!failure) {
@@ -380,7 +394,7 @@ export class EncryptionUnlockPage {
    * would otherwise discard a shown-once key silently.
    */
   confirmLeave(): Observable<boolean> {
-    return confirmLeaving(this.alert, this.closeWouldDiscard());
+    return confirmLeaving(this.alert, this.text, this.closeWouldDiscard());
   }
 
   close(): void {
@@ -428,7 +442,7 @@ export class EncryptionUnlockPage {
           this.alreadyVerified &&
           error instanceof TrustOperationError &&
           error.kind === 'recovery-not-configured'
-            ? NO_KEYS_IN_RECOVERY
+            ? this.text(NO_KEYS_IN_RECOVERY)
             : error instanceof Error
               ? error.message
               : String(error),

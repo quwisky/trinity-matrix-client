@@ -559,5 +559,17 @@
     "notificationShowFailed": "A notification could not be shown.",
     "notificationOpenFailed": "That notification destination could not be opened.",
     "hostNavigationFailed": "A host navigation action could not be completed."
+  },
+  "whatsNew": {
+    "title": "What's new in Trinity",
+    "closeLabel": "Close What's new",
+    "close": "Close",
+    "fullNotes": "Full release notes",
+    "sections": {
+      "added": "Added",
+      "fixed": "Fixed",
+      "changed": "Changed",
+      "reverted": "Reverted"
+    }
   }
 }

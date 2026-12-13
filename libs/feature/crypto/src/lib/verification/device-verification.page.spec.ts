@@ -21,6 +21,7 @@ import {
 import { config, of, Subject, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { DeviceVerificationPage } from './device-verification.page';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 
 function view(partial: Partial<VerificationView>): VerificationView {
   return {
@@ -70,6 +71,7 @@ async function renderPage(
         : { canOpenSecuritySettings }),
     },
     providers: [
+      provideI18nTesting(['common', 'crypto']),
       MockProvider(TrustVerificationService, { active }),
       MockProvider(TrustService, {
         status: signal(status),
