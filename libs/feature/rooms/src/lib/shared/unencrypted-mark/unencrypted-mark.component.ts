@@ -4,7 +4,7 @@ import {
   computed,
   input,
 } from '@angular/core';
-import { TranslocoPipe } from '@jsverse/transloco';
+import { provideTranslocoScope, TranslocoPipe } from '@jsverse/transloco';
 import {
   TrnIconComponent,
   type TrnIconName,
@@ -20,6 +20,8 @@ import { type MessageShield } from '@trinity/data-access/timeline';
   selector: 'trn-unencrypted-mark',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [TranslocoPipe, TrnIconComponent],
+  // Its keys are the timeline's, wherever the mark is shown.
+  providers: [provideTranslocoScope('timeline')],
   templateUrl: './unencrypted-mark.component.html',
   host: { class: 'inline-flex shrink-0 align-middle' },
 })
