@@ -9,6 +9,7 @@ import {
   signal,
 } from '@angular/core';
 import { FormField, FormRoot, form, required } from '@angular/forms/signals';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import {
   TrnButton,
   TrnInput,
@@ -22,7 +23,9 @@ import { TrnDialogActions } from '@trinity/components/overlay';
   selector: 'trn-reauth-password-step',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './reauth-password-step.component.html',
+  providers: [provideTranslocoScope('settings')],
   imports: [
+    TranslocoDirective,
     FormField,
     FormRoot,
     TrnButton,
