@@ -420,6 +420,9 @@ export default defineConfig([
     // attribute outside an allow-list.
     files: [
       'libs/feature/auth/**/*.html',
+      'libs/feature/settings/src/lib/account/**/*.html',
+      'libs/feature/settings/src/lib/profile/**/*.html',
+      'libs/feature/settings/src/lib/presence/**/*.html',
       'libs/feature/rooms/src/lib/rooms/**/*.html',
       'libs/feature/rooms/src/lib/server-rail/**/*.html',
       'libs/feature/rooms/src/lib/channel-sidebar/**/*.html',
@@ -468,6 +471,9 @@ export default defineConfig([
       'libs/feature/rooms/src/lib/location-share/**/*.html',
       'libs/feature/rooms/src/lib/user-picker/**/*.html',
       'libs/feature/rooms/src/lib/shared/add-images-tile/**/*.html',
+      'libs/feature/settings/src/lib/security/**/*.html',
+      'libs/feature/settings/src/lib/devices/**/*.html',
+      'libs/feature/settings/src/lib/privacy/**/*.html',
     ],
     // A spec's inline host template is a fixture, not shipped copy.
     ignores: ['**/*.spec.ts/*.html'],

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { TrnAlertService, TrnDialogRef } from '@trinity/components/overlay';
 import { IdentityServerService } from '@trinity/data-access/contact-addresses';
 import { fireEvent, render, screen } from '@trinity/testing';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { ChangeIdentityServerDialogComponent } from './change-identity-server-dialog.component';
 
 const ALICE = '@alice:example.org';
@@ -32,6 +33,7 @@ async function setup(
   const rendered = await render(ChangeIdentityServerDialogComponent, {
     inputs: { accountId: ALICE, current, published },
     providers: [
+      provideI18nTesting(['common', 'settings']),
       { provide: IdentityServerService, useValue: identity },
       { provide: TrnAlertService, useValue: { confirm$ } },
       { provide: TrnDialogRef, useValue: { close, titleId: 't' } },
