@@ -1,3 +1,4 @@
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { signal } from '@angular/core';
 import { render } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
@@ -21,6 +22,7 @@ function setup(
   const infos = signal<ReadonlyMap<string, HomeserverInfo>>(new Map());
   return render(ServerSectionComponent, {
     providers: [
+      provideI18nTesting(['common', 'settings']),
       {
         provide: BUILD_INFO,
         useValue: { version: '9.9.9', commit: 'abc1234', builtAt: '' },

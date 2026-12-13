@@ -204,6 +204,7 @@ export class EmailAddressesGroupComponent {
         }),
         message: text('settings.account.emails.removeBody'),
         confirmText: text('settings.account.emails.remove'),
+        cancelText: text('settings.account.cancel'),
         variant: 'danger',
       })
       .pipe(

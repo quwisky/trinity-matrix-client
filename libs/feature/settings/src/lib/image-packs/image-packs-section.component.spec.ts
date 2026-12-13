@@ -1,3 +1,4 @@
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
@@ -55,6 +56,7 @@ describe('ImagePacksSectionComponent', () => {
     TestBed.configureTestingModule({
       imports: [ImagePacksSectionComponent],
       providers: [
+        provideI18nTesting(['common', 'settings']),
         {
           provide: ImagePackManagementService,
           useValue: {

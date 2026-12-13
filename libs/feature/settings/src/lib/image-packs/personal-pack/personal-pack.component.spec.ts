@@ -1,3 +1,4 @@
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { signal } from '@angular/core';
 import { provideTrnIcons } from '@trinity/components/foundations';
 import {
@@ -70,6 +71,7 @@ async function build(
   const rendered = await render(PersonalPackComponent, {
     inputs,
     providers: [
+      provideI18nTesting(['common', 'settings']),
       provideTrnIcons(),
       MockProvider(ImagePackEditorService, {
         personal,

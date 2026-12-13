@@ -14,7 +14,11 @@
   />
 
   <!-- This session's verification -->
-  <trn-settings-group [title]="t('thisSession')" data-testid="security-session">
+  <trn-settings-group
+    [title]="t('thisSession')"
+    partId="this-session"
+    data-testid="security-session"
+  >
     <div class="flex flex-col items-start gap-2 py-3">
       @if (sessionVerified()) {
         <p
@@ -56,7 +60,11 @@
   </trn-settings-group>
 
   <!-- Key backup -->
-  <trn-settings-group [title]="t('keyBackup')" data-testid="security-backup">
+  <trn-settings-group
+    [title]="t('keyBackup')"
+    partId="key-backup"
+    data-testid="security-backup"
+  >
     <p class="m-0 py-3 text-sm text-muted-foreground">
       @if (keyBackupActive()) {
         {{ t('keyBackupOn') }}
@@ -76,6 +84,7 @@
   @if (withoutKeychain()) {
     <trn-settings-group
       [title]="t('noKeyring')"
+      partId="no-keyring"
       data-testid="security-no-keyring"
     >
       <p class="m-0 py-3 text-sm text-muted-foreground">
@@ -87,6 +96,7 @@
   @if (localDataEvictable) {
     <trn-settings-group
       [title]="t('localData')"
+      partId="local-data"
       data-testid="security-local-data"
     >
       <p class="m-0 py-3 text-sm text-muted-foreground">
@@ -104,6 +114,7 @@
   @if (spaceLow()) {
     <trn-settings-group
       [title]="t('lowSpace')"
+      partId="low-space"
       data-testid="security-low-space"
     >
       <p class="m-0 py-3 text-sm text-muted-foreground">
@@ -117,6 +128,7 @@
   @if (cryptoStoreEncrypted() === false) {
     <trn-settings-group
       [title]="t('storedKeys')"
+      partId="stored-keys"
       data-testid="security-stored-keys"
     >
       <p class="m-0 py-3 text-sm text-muted-foreground">
@@ -132,6 +144,7 @@
   <!-- Encrypted key export / import file -->
   <trn-settings-group
     [title]="t('keyExport')"
+    partId="encrypted-key-export"
     [description]="t('keyExportDescription')"
     data-testid="security-key-export"
   >

@@ -1,3 +1,4 @@
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { signal, type DebugElement } from '@angular/core';
 import { By } from '@angular/platform-browser';
 import { render } from '@trinity/testing';
@@ -64,6 +65,7 @@ async function build(
   activeAccount.set('@me:hs');
   const { fixture } = await render(KeywordRulesBlockComponent, {
     providers: [
+      provideI18nTesting(['common', 'settings']),
       MockProvider(MatrixClientService, {
         activeUserId: activeAccount.asReadonly(),
       }),

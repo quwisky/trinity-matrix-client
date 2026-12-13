@@ -126,6 +126,7 @@ export class ChangeIdentityServerDialogComponent {
                 count: published.length,
               }),
               confirmText: text('settings.account.emails.changeButton'),
+              cancelText: text('settings.account.cancel'),
             })
             .pipe(
               take(1),
@@ -157,6 +158,7 @@ export class ChangeIdentityServerDialogComponent {
                           confirmText: text(
                             'settings.account.emails.changeAnyway',
                           ),
+                          cancelText: text('settings.account.cancel'),
                         })
                         .pipe(
                           take(1),

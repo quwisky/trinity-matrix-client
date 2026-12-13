@@ -3,6 +3,7 @@
     @case ('controls') {
       <trn-settings-group
         [title]="t('title')"
+        partId="app-lock"
         [description]="t('groupDescription', { appName })"
         data-testid="app-lock-group"
       >
@@ -112,7 +113,11 @@
       <!-- A PIN store that exists but can't be read (a damaged record, a locked keyring) while
            App lock is off. The host refuses a new PIN over it, so there is no switch: Try again
            first, then clearing it where the setting was read, else the reset. -->
-      <trn-settings-group [title]="t('title')" data-testid="app-lock-group">
+      <trn-settings-group
+        [title]="t('title')"
+        partId="app-lock"
+        data-testid="app-lock-group"
+      >
         <ng-container
           *ngTemplateOutlet="
             retry;
@@ -127,7 +132,11 @@
     }
     @case ('keyring') {
       <!-- No PIN store: a desktop without usable encryption (Linux `basic_text`). -->
-      <trn-settings-group [title]="t('title')" data-testid="app-lock-group">
+      <trn-settings-group
+        [title]="t('title')"
+        partId="app-lock"
+        data-testid="app-lock-group"
+      >
         <p
           class="m-0 py-3 text-sm text-muted-foreground"
           data-testid="app-lock-keyring"

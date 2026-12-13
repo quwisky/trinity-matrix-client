@@ -1,49 +1,49 @@
-<trn-settings-group
-  description="Choose what notifies you. These rules apply to every device signed in to your account."
->
-  @for (rule of toggles; track rule.id) {
+<ng-container *transloco="let t; prefix: 'settings.notifications'">
+  <trn-settings-group [description]="t('description')">
+    @for (rule of toggles; track rule.id) {
+      <trn-settings-row
+        [label]="rule.label"
+        [for]="'notif-' + rule.id + '-switch'"
+        [attr.data-testid]="'notif-' + rule.id"
+      >
+        <trn-switch
+          [inputId]="'notif-' + rule.id + '-switch'"
+          [checked]="checked(rule)"
+          (checkedChange)="toggle(rule, $event)"
+        />
+      </trn-settings-row>
+    }
+
     <trn-settings-row
-      [label]="rule.label"
-      [for]="'notif-' + rule.id + '-switch'"
-      [attr.data-testid]="'notif-' + rule.id"
+      [label]="t('reactions.label')"
+      [description]="t('reactions.description')"
+      for="notif-reactions-switch"
+      data-testid="notif-reactions"
     >
       <trn-switch
-        [inputId]="'notif-' + rule.id + '-switch'"
-        [checked]="checked(rule)"
-        (checkedChange)="toggle(rule, $event)"
+        inputId="notif-reactions-switch"
+        aria-describedby="notif-reactions-switch-description"
+        [checked]="reactionChecked()"
+        (checkedChange)="toggleReactions($event)"
       />
     </trn-settings-row>
-  }
 
-  <trn-settings-row
-    label="When someone reacts to my message"
-    description="While Trinity is running, groups reactions to your messages into one notification per message."
-    for="notif-reactions-switch"
-    data-testid="notif-reactions"
-  >
-    <trn-switch
-      inputId="notif-reactions-switch"
-      aria-describedby="notif-reactions-switch-description"
-      [checked]="reactionChecked()"
-      (checkedChange)="toggleReactions($event)"
-    />
-  </trn-settings-row>
+    <trn-settings-row
+      [label]="t('sound.label')"
+      [description]="t('sound.description')"
+      for="notif-sound-switch"
+      data-testid="notif-sound"
+    >
+      <trn-switch
+        inputId="notif-sound-switch"
+        aria-describedby="notif-sound-switch-description"
+        [checked]="soundChecked()"
+        (checkedChange)="toggleSound($event)"
+      />
+    </trn-settings-row>
+  </trn-settings-group>
 
-  <trn-settings-row
-    label="Play a sound"
-    description="Covers every notification Trinity shows you here, and is stored with your account. It does not change the sound your phone makes for a pushed notification, and it is Trinity's own setting — other Matrix apps keep theirs."
-    for="notif-sound-switch"
-    data-testid="notif-sound"
-  >
-    <trn-switch
-      inputId="notif-sound-switch"
-      aria-describedby="notif-sound-switch-description"
-      [checked]="soundChecked()"
-      (checkedChange)="toggleSound($event)"
-    />
-  </trn-settings-row>
-</trn-settings-group>
+  <trn-keyword-rules />
 
-<trn-keyword-rules />
-
-<trn-inbox-settings-group />
+  <trn-inbox-settings-group />
+</ng-container>
