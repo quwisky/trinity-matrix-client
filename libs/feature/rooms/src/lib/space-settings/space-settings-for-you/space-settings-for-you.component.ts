@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { FormRoot } from '@angular/forms/signals';
 import {
   TrnButton,
@@ -15,7 +16,9 @@ import { SettingsLoadStateCardComponent } from '../../shared/settings-load-state
 @Component({
   selector: 'trn-space-settings-for-you',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('roomSettings')],
   imports: [
+    TranslocoDirective,
     FormRoot,
     TrnButton,
     TrnRadioComponent,

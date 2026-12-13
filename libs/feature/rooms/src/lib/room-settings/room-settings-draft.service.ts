@@ -24,11 +24,13 @@ import {
   type SettingsFeedback,
 } from '../shared/save-fields';
 import { applyRoomBasicsGates } from '../shared/room-basics-form';
+import { roomsTranslator } from '../shared/rooms-translator';
 import {
   type AccessBaseline,
-  DENIED_ROOM_SETTINGS,
+  deniedRoomSettings,
   type GeneralBaseline,
   JOIN_RULE_OPTIONS,
+  type KeyedOption,
   ROOM_HISTORY_OPTIONS,
   type RoomSettingsModel,
   sameMembers,
@@ -44,6 +46,7 @@ export class RoomSettingsDraftService {
   private readonly toast = inject(TrnToastService);
   private readonly dateTime = inject(DateTimeFormatService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly translate = roomsTranslator('roomSettings');
   private readonly target = signal<RoomSettingsTarget | null>(null);
   private readonly parentSpaces = signal<readonly ParentSpace[]>([]);
   private readonly generalBaseline = signal<GeneralBaseline>({
@@ -69,7 +72,8 @@ export class RoomSettingsDraftService {
   private readonly generalFeedbackState = signal<SettingsFeedback | null>(null);
   private readonly accessFeedbackState = signal<SettingsFeedback | null>(null);
   private readonly saveSection = sectionSaver({
-    emptyLabel: 'Room details',
+    emptyLabelKey: 'roomSettings.fields.roomDetails',
+    translate: (key, params) => this.translate()(key, params),
     destroyRef: this.destroyRef,
     locales: () => this.dateTime.prefs().locales,
     toast: this.toast,
@@ -87,7 +91,9 @@ export class RoomSettingsDraftService {
   readonly accessFeedback = this.accessFeedbackState.asReadonly();
 
   readonly permissions = computed(
-    () => this.snapshot()?.permissions ?? DENIED_ROOM_SETTINGS,
+    () =>
+      this.snapshot()?.permissions ??
+      deniedRoomSettings(this.translate()('roomSettings.room.unavailable')),
   );
   readonly targetAvailable = computed(
     () => this.snapshot()?.availability === 'available',
@@ -170,49 +176,59 @@ export class RoomSettingsDraftService {
   readonly generalSaveUnavailableReason = computed(() => {
     if (this.targetUnavailableReason()) return this.targetUnavailableReason();
     if (!this.mayEditName() && !this.mayEditTopic()) {
-      return 'Your role cannot change this room’s name or topic.';
+      return this.translate()('roomSettings.room.roleCannotChangeDetails');
     }
     return null;
   });
   readonly accessSaveUnavailableReason = computed(() => {
     if (this.targetUnavailableReason()) return this.targetUnavailableReason();
     if (!this.mayEditJoinRule() && !this.mayEditHistory()) {
-      return 'Your role cannot change this room’s access settings.';
+      return this.translate()('roomSettings.room.roleCannotChangeAccess');
     }
     return null;
   });
 
   readonly joinRuleOptions = computed(() => {
     const spaces = this.parentSpaces();
-    const options: { value: JoinRule; label: string }[] = [
-      ...JOIN_RULE_OPTIONS,
-    ];
+    const translate = this.translate();
+    const options: KeyedOption<JoinRule>[] = [...JOIN_RULE_OPTIONS];
     if (this.snapshot()?.supportsKnock) {
       options.splice(1, 0, {
         value: JoinRule.Knock,
-        label: 'Anyone can ask to join',
+        labelKey: 'roomSettings.access.anyoneCanAsk',
       });
     }
     if (spaces.length > 0 && this.snapshot()?.supportsRestricted) {
       options.push({
         value: JoinRule.Restricted,
-        label: 'Space members can join',
+        labelKey: 'roomSettings.access.spaceMembersCanJoin',
       });
     }
     if (spaces.length > 0 && this.snapshot()?.supportsKnockRestricted) {
       options.push({
         value: KNOCK_RESTRICTED,
-        label: 'Space members can join, others can ask',
+        labelKey: 'roomSettings.access.spaceMembersOrAsk',
       });
     }
-    return withCurrentRule(options, this.model().joinRule).map((option) => ({
-      ...option,
-      testId: `join-rule-${option.value}`,
+    return withCurrentRule(options, this.model().joinRule).map(
+      ({ value, labelKey, labelParams }) => ({
+        value,
+        label: translate(labelKey, labelParams),
+        testId: `join-rule-${value}`,
+      }),
+    );
+  });
+  readonly historyOptions = computed(() => {
+    const translate = this.translate();
+    return withCurrentHistory(
+      ROOM_HISTORY_OPTIONS,
+      this.model().historyVisibility,
+    ).map(({ value, labelKey, labelParams, testId }) => ({
+      value,
+      label: translate(labelKey, labelParams),
+      testId,
     }));
   });
-  readonly historyOptions = computed(() =>
-    withCurrentHistory(ROOM_HISTORY_OPTIONS, this.model().historyVisibility),
-  );
   readonly showSpaceChoices = computed(
     () =>
       takesAllowList(this.model().joinRule) && this.parentSpaces().length > 0,

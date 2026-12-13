@@ -1,5 +1,6 @@
 @let loaded = listing().kind === 'loaded';
 <trn-settings-row
+  *transloco="let t; prefix: 'roomSettings.directory'"
   [label]="label()"
   [description]="hint()"
   [for]="loaded ? switchId : undefined"
@@ -10,7 +11,7 @@
       <span
         class="room-settings__hint"
         data-testid="room-settings-directory-checking"
-        >Checking…</span
+        >{{ t('checking') }}</span
       >
     }
     @case ('failed') {
@@ -23,7 +24,7 @@
         (click)="reload()"
         data-testid="room-settings-directory-retry"
       >
-        Try again
+        {{ t('tryAgain') }}
       </button>
     }
     @case ('loaded') {

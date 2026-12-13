@@ -1,24 +1,27 @@
-<section data-testid="room-settings-panel-for-you">
+<section
+  *transloco="let t; prefix: 'roomSettings.roomForYou'"
+  data-testid="room-settings-panel-for-you"
+>
   @switch (draft.loadState()) {
     @case ('loading') {
       <trn-settings-load-state-card
         state="loading"
-        heading="Loading your room preferences…"
-        description="Reading this account’s current Matrix settings."
+        [heading]="t('loading')"
+        [description]="t('loadingDescription')"
       />
     }
     @case ('unavailable') {
       <trn-settings-load-state-card
         state="unavailable"
-        heading="Room preferences unavailable"
-        description="This room is no longer available to this account. No default values have been substituted."
+        [heading]="t('unavailable')"
+        [description]="t('unavailableDescription')"
       />
     }
     @case ('failed') {
       <trn-settings-load-state-card
         state="failed"
-        heading="Couldn’t read room preferences"
-        description="Trinity could not confirm this account’s current notification rules. Try again before making changes."
+        [heading]="t('failed')"
+        [description]="t('failedDescription')"
         retryTestid="room-settings-for-you-retry"
         (retry)="draft.retryLoad()"
       />
@@ -31,8 +34,8 @@
         (submit)="draft.save()"
       >
         <trn-settings-group
-          title="Notifications"
-          description="“All messages” leaves this room without specific rules, so your account-wide notification settings decide. “Mentions and keywords” quiets ordinary messages. “Mute” silences everything, including mentions."
+          [title]="t('notifications')"
+          [description]="t('notificationsDescription')"
         >
           <trn-radio-group
             [value]="draft.model().notificationMode"
@@ -42,7 +45,7 @@
           >
             @for (option of notificationOptions; track option.value) {
               <trn-settings-row
-                [label]="option.label"
+                [label]="t(option.labelKey)"
                 [for]="'room-settings-notify-' + option.value + '-input'"
               >
                 <trn-radio
@@ -56,12 +59,12 @@
         </trn-settings-group>
 
         <trn-settings-group
-          title="Organisation"
-          description="Choose where this room appears for this account."
+          [title]="t('organisation')"
+          [description]="t('organisationDescription')"
         >
           <trn-settings-row
-            label="Favourite"
-            description="Keep this room in the favourites group near the top of the list."
+            [label]="t('favourite')"
+            [description]="t('favouriteDescription')"
             for="room-settings-favourite-input"
           >
             <trn-checkbox
@@ -74,8 +77,8 @@
             />
           </trn-settings-row>
           <trn-settings-row
-            label="Low priority"
-            description="Move this room below ordinary rooms. A favourite still stays in favourites."
+            [label]="t('lowPriority')"
+            [description]="t('lowPriorityDescription')"
             for="room-settings-low-priority-input"
           >
             <trn-checkbox
@@ -89,15 +92,12 @@
           </trn-settings-row>
         </trn-settings-group>
 
-        <trn-settings-group title="This account only">
+        <trn-settings-group [title]="t('accountOnly')">
           <p class="room-settings__note">
-            Changes here apply only to the account named above. A shortcut in a
-            combined sidebar row still applies to every account represented by
-            that row.
+            {{ t('accountOnlyNote') }}
           </p>
           <p class="room-settings__note">
-            Read receipts and link previews remain installation-wide Privacy
-            settings and are not overridden per room.
+            {{ t('privacyNote') }}
           </p>
         </trn-settings-group>
 
@@ -106,8 +106,9 @@
             class="room-settings__feedback room-settings__feedback--danger"
             role="alert"
           >
-            {{ room.targetUnavailableReason() }} Your unsaved preferences are
-            still here.
+            {{
+              t('unavailableKept', { reason: room.targetUnavailableReason() })
+            }}
           </p>
         }
 
@@ -134,7 +135,7 @@
               data-testid="room-settings-for-you-discard"
               (click)="draft.discard()"
             >
-              Discard
+              {{ t('discard') }}
             </button>
             <button
               trnBtn
@@ -144,7 +145,7 @@
               "
               data-testid="room-settings-for-you-save"
             >
-              {{ draft.saving() ? 'Saving…' : 'Save preferences' }}
+              {{ draft.saving() ? t('saving') : t('save') }}
             </button>
           </div>
         }

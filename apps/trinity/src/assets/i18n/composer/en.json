@@ -10,7 +10,8 @@
     "expressions": "Emoji, GIFs and stickers",
     "send": "Send",
     "sendMessage": "Send message",
-    "postUnavailable": "You don't have permission to send messages in this room."
+    "postUnavailable": "You don't have permission to send messages in this room.",
+    "spinnerLabel": "Loading"
   },
   "banner": {
     "editing": "Editing message — Esc to cancel",
@@ -53,7 +54,8 @@
     "location": "Location",
     "voice": "Voice message",
     "format": "Format message",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "spinnerLabel": "Loading"
   },
   "suggestions": {
     "emoji": "Emoji suggestions",
@@ -128,7 +130,9 @@
     "add": "Add"
   },
   "reaction": {
-    "title": "Pick a reaction"
+    "title": "Pick a reaction",
+    "close": "Close",
+    "cancel": "Cancel"
   },
   "voiceMessage": {
     "loading": "Loading voice message",
@@ -150,7 +154,9 @@
     "share": "Share",
     "timedOut": "Location request timed out. Try again.",
     "leftRoom": "Location not shared: you left the room it was for.",
-    "failed": "Could not share your location."
+    "failed": "Could not share your location.",
+    "close": "Close",
+    "spinnerLabel": "Loading"
   },
   "userPicker": {
     "title": "Find people",
@@ -160,7 +166,9 @@
     "hintIdle": "Search by name, or type a full Matrix ID like @alice:example.org.",
     "hintShort": "Keep typing to search the directory.",
     "hintConfirm": "No directory matches — Confirm to use this Matrix ID.",
-    "hintNone": "No matches. Type a full Matrix ID like @alice:example.org."
+    "hintNone": "No matches. Type a full Matrix ID like @alice:example.org.",
+    "close": "Close",
+    "spinnerLabel": "Loading"
   },
   "inlineImage": {
     "addToEmoji": "Add to my emoji",
@@ -231,6 +239,7 @@
       "unsupportedUser": "Your server doesn't accept user reports.",
       "reasonTooLong": "That reason is too long. Shorten it and try again.",
       "failed": "Couldn't send the report. Try again."
-    }
+    },
+    "cancel": "Cancel"
   }
 }

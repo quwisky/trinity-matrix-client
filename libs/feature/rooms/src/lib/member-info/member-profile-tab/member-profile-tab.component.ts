@@ -13,6 +13,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { map, shareReplay, timer } from 'rxjs';
 import { TrnButton } from '@trinity/components/controls';
@@ -29,9 +30,9 @@ import { VerifyNeedsSetupComponent } from '../../shared/verify-needs-setup.compo
 import { IdentityChangeActionsComponent } from '../../identity-change/identity-change-actions.component';
 
 const PRESENCE_LABEL = {
-  online: 'Online',
-  unavailable: 'Away',
-  offline: 'Offline',
+  online: 'roomSettings.memberInfo.presenceOnline',
+  unavailable: 'roomSettings.memberInfo.presenceAway',
+  offline: 'roomSettings.memberInfo.presenceOffline',
 } as const;
 
 // Open cards share a minute tick so "Last seen" stays current; the last unmount releases it.
@@ -46,7 +47,9 @@ let nextSessionsPanelId = 0;
 @Component({
   selector: 'trn-member-profile-tab',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('roomSettings')],
   imports: [
+    TranslocoDirective,
     IdentityChangeActionsComponent,
     TrnBadge,
     TrnButton,
@@ -118,10 +121,26 @@ export class MemberProfileTabComponent {
     }
     const total = sessions.sessions.length;
     if (total === 0) return null;
-    const count = total === 1 ? '1 session' : `${total} sessions`;
     return sessions.kind === 'checked' && sessions.notVerified > 0
-      ? `${count} · ${sessions.notVerified} not verified`
-      : count;
+      ? this.translate()('roomSettings.memberInfo.sessionsCountUnverified', {
+          count: total,
+          notVerified: sessions.notVerified,
+        })
+      : this.translate()('roomSettings.memberInfo.sessionsCount', {
+          count: total,
+        });
+  });
+
+  /**
+   * The one "Verify {name} to check their sessions" message, split around the name so the
+   * template can isolate that untrusted text in a `<bdi>`.
+   */
+  readonly sessionsPrompt = computed(() => {
+    const [before, after = ''] = this.translate()(
+      'roomSettings.memberInfo.verifyToCheck',
+      { name: '\u0000' },
+    ).split('\u0000');
+    return { before, after };
   });
 
   readonly canVerify = computed(
@@ -151,10 +170,20 @@ export class MemberProfileTabComponent {
     if (!presence) return null;
     const state =
       presence.state === 'offline' && presence.lastActiveAt !== null
-        ? `Last seen ${relativeTimeLabel(presence.lastActiveAt, this.now(), this.dateTime.prefs().locales, this.translate()('rooms.shared.justNow'))}`
-        : PRESENCE_LABEL[presence.state];
+        ? this.translate()('roomSettings.memberInfo.lastSeen', {
+            time: relativeTimeLabel(
+              presence.lastActiveAt,
+              this.now(),
+              this.dateTime.prefs().locales,
+              this.translate()('rooms.shared.justNow'),
+            ),
+          })
+        : this.translate()(PRESENCE_LABEL[presence.state]);
     return presence.statusMessage
-      ? `${state} · ${presence.statusMessage}`
+      ? this.translate()('roomSettings.memberInfo.statusWithMessage', {
+          state,
+          message: presence.statusMessage,
+        })
       : state;
   });
 
@@ -216,11 +245,15 @@ export class MemberProfileTabComponent {
       write = Promise.reject(error);
     }
     void write.then(
-      () => this.toast.show('User ID copied.', { duration: 2000 }),
+      () =>
+        this.toast.show(
+          this.translate()('roomSettings.memberInfo.userIdCopied'),
+          { duration: 2000 },
+        ),
       () => {
         this.copyFailed.emit();
         this.toast.show(
-          'Could not copy the user ID. It is selected above; copy it manually.',
+          this.translate()('roomSettings.memberInfo.userIdCopyFailed'),
           { duration: 5000, variant: 'danger' },
         );
       },

@@ -4,6 +4,7 @@ import {
   input,
   output,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { AvatarComponent } from '@trinity/components/generic-content';
 import { type CommonRoom } from '@trinity/data-access/room-library';
 
@@ -11,7 +12,8 @@ import { type CommonRoom } from '@trinity/data-access/room-library';
 @Component({
   selector: 'trn-member-rooms-tab',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AvatarComponent],
+  providers: [provideTranslocoScope('roomSettings')],
+  imports: [TranslocoDirective, AvatarComponent],
   templateUrl: './member-rooms-tab.component.html',
 })
 export class MemberRoomsTabComponent {

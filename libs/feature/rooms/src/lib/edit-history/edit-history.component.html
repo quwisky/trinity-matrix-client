@@ -1,6 +1,7 @@
 <trn-dialog-shell
   *transloco="let t; prefix: 'timeline.editHistory'"
   [title]="t('title')"
+  [closeLabel]="t('close')"
   size="xl"
   [cancelText]="t('close')"
   (closed)="close()"
@@ -28,7 +29,10 @@
   <div class="edit-history__content">
     @if (busy()) {
       <trn-empty-state role="status" aria-live="polite">
-        <trn-spinner class="mx-auto mb-2 block" />
+        <trn-spinner
+          [aria-label]="t('spinnerLabel')"
+          class="mx-auto mb-2 block"
+        />
         {{ t('loading') }}
       </trn-empty-state>
     } @else if (error(); as message) {

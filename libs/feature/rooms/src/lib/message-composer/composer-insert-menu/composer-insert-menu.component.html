@@ -16,7 +16,7 @@
       (click)="openMobileSheet()"
     >
       @if (locationSharing()) {
-        <trn-spinner size="md" />
+        <trn-spinner [aria-label]="copy().spinnerLabel" size="md" />
       } @else {
         <trn-icon name="plus" motion="rotate" />
       }
@@ -33,7 +33,7 @@
       [disabled]="editing()"
     >
       @if (locationSharing()) {
-        <trn-spinner size="md" />
+        <trn-spinner [aria-label]="copy().spinnerLabel" size="md" />
       } @else {
         <trn-icon name="plus" motion="rotate" />
       }

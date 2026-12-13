@@ -7,6 +7,7 @@ import {
   output,
   signal,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { finalize } from 'rxjs';
 import { WorkspaceApplicationSurfaceService } from '@trinity/application/workspace';
@@ -22,7 +23,8 @@ let nextId = 0;
 @Component({
   selector: 'trn-verify-needs-setup',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TrnButton],
+  imports: [TranslocoDirective, TrnButton],
+  providers: [provideTranslocoScope('roomSettings')],
   host: {
     class: 'flex flex-col gap-2',
     '[class.items-start]': '!centered()',
@@ -32,25 +34,29 @@ let nextId = 0;
     'data-testid': 'verify-needs-setup',
   },
   template: `
-    @if (block(); as block) {
-      <p class="text-sm text-muted-foreground" [id]="reasonId">
-        {{ block.reason }}
-      </p>
-      @if (block.action; as action) {
-        <button
-          trnBtn
-          size="sm"
-          presentation="outline"
-          type="button"
-          [attr.aria-describedby]="reasonId"
-          (click)="open(action.flow)"
-        >
-          {{ action.label }}
-        </button>
+    <ng-container *transloco="let t">
+      @if (block(); as block) {
+        <p class="text-sm text-muted-foreground" [id]="reasonId">
+          {{ block.reason }}
+        </p>
+        @if (block.action; as action) {
+          <button
+            trnBtn
+            size="sm"
+            presentation="outline"
+            type="button"
+            [attr.aria-describedby]="reasonId"
+            (click)="open(action.flow)"
+          >
+            {{ action.label }}
+          </button>
+        }
+      } @else {
+        <p class="text-sm text-muted-foreground">
+          {{ t('roomSettings.verify.checking') }}
+        </p>
       }
-    } @else {
-      <p class="text-sm text-muted-foreground">Checking this device…</p>
-    }
+    </ng-container>
   `,
 })
 export class VerifyNeedsSetupComponent {

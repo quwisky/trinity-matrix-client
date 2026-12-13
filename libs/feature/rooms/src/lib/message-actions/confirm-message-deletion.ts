@@ -9,6 +9,7 @@ export function confirmMessageDeletion$(
 ): Observable<true> {
   return alert
     .confirm$({
+      cancelText: translate('timeline.list.cancel'),
       header: translate('timeline.list.delete.header'),
       message: translate('timeline.list.delete.message'),
       confirmText: translate('timeline.list.delete.confirm'),

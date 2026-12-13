@@ -10,12 +10,14 @@ import {
   inject,
   input,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { FormField } from '@angular/forms/signals';
 import { TrnButton, TrnInput } from '@trinity/components/controls';
 import { TrnToastService } from '@trinity/components/overlay';
 import { RoomAliasRowComponent, matrixToUrl } from './room-alias-row.component';
 import { RoomAliasesController } from './room-aliases.controller';
 import { isImeKeydown } from '@trinity/util/ui';
+import { injectRoomsTranslate } from '../shared/rooms-translator';
 
 /**
  * Manage one Room or Space's published addresses inside its settings hub. The address
@@ -27,8 +29,9 @@ import { isImeKeydown } from '@trinity/util/ui';
   selector: 'trn-room-aliases',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './room-aliases.component.html',
-  providers: [RoomAliasesController],
+  providers: [RoomAliasesController, provideTranslocoScope('roomSettings')],
   imports: [
+    TranslocoDirective,
     TrnFieldLockComponent,
     EmptyStateComponent,
     FormField,
@@ -39,6 +42,7 @@ import { isImeKeydown } from '@trinity/util/ui';
 })
 export class RoomAliasesComponent implements OnChanges {
   private readonly toast = inject(TrnToastService);
+  private readonly translate = injectRoomsTranslate();
   readonly controller = inject(RoomAliasesController);
   protected readonly matrixToUrl = matrixToUrl;
 
@@ -79,13 +83,16 @@ export class RoomAliasesComponent implements OnChanges {
       write = Promise.reject(error);
     }
     void write.then(
-      () => this.toast.show('Address copied.', { duration: 2000 }),
+      () =>
+        this.toast.show(this.translate('roomSettings.aliases.copied'), {
+          duration: 2000,
+        }),
       () => {
         this.selectAddress(address);
-        this.toast.show(
-          'Could not copy the address. It is selected above; copy it manually.',
-          { duration: 5000, variant: 'danger' },
-        );
+        this.toast.show(this.translate('roomSettings.aliases.copyFailed'), {
+          duration: 5000,
+          variant: 'danger',
+        });
       },
     );
   }

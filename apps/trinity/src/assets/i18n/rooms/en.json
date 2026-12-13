@@ -25,7 +25,8 @@
     },
     "more": "{count, plural, one {# more account} other {# more accounts}}",
     "menu": "Account menu",
-    "showing": "showing {count} accounts"
+    "showing": "showing {count} accounts",
+    "close": "Close"
   },
   "connectivity": {
     "offline": "You’re offline. Reconnecting…",
@@ -64,7 +65,8 @@
     "dismiss": "Dismiss",
     "confirmHeader": "Sign in again?",
     "confirmMessage": "To read older encrypted messages here afterwards, you need this account’s recovery key or another signed-in device. Without either, they can’t be read on this device.",
-    "confirmAction": "Continue"
+    "confirmAction": "Continue",
+    "cancel": "Cancel"
   },
   "tombstone": {
     "message": "This room has been upgraded and is no longer active.",
@@ -180,7 +182,9 @@
     "chatMarked": "{name} · marked unread",
     "chatUnreadAccount": "{name} · {count} unread · {account}",
     "chatMarkedAccount": "{name} · marked unread · {account}",
-    "markedUnread": "Marked unread"
+    "markedUnread": "Marked unread",
+    "close": "Close",
+    "cancel": "Cancel"
   },
   "header": {
     "back": "Back to rooms",
@@ -234,7 +238,8 @@
       "dm": "Direct",
       "invite": "Invite",
       "user": "Person"
-    }
+    },
+    "spinnerLabel": "Loading"
   },
   "inbox": {
     "title": "Inbox",

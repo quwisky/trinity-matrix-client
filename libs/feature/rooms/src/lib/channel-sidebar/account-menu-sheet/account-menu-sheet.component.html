@@ -2,6 +2,7 @@
   @let accountsView = view() === 'accounts';
   <trn-dialog-shell
     [title]="accountsView ? t('inView') : t('title')"
+    [closeLabel]="t('close')"
     [description]="accountsView ? t('inViewDescription') : undefined"
     [backLabel]="accountsView ? t('back') : null"
     [cancelText]="accountsView ? t('done') : t('cancel')"
