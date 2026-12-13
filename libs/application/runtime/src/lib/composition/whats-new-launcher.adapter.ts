@@ -82,7 +82,7 @@ export class WhatsNewLauncherAdapter implements WhatsNewLauncher {
       .subscribe({
         next: (component) => {
           const ref = this.surfaces.open(component, {
-            ariaLabel: this.transloco.translate('surface.whatsNew'),
+            ariaLabel: this.transloco.translate('whatsNew.title'),
             autoFocus: 'first-heading',
             inputs: { releases },
           });

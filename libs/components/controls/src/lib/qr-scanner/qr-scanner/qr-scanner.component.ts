@@ -13,11 +13,15 @@ import {
   viewChild,
 } from '@angular/core';
 import { QrCodeService } from '@trinity/platform-native';
+import { commonTranslator } from '@trinity/runtime/i18n';
 import { latestGuard } from '@trinity/util/ui';
 import { TrnButton } from '../../button/trn-button';
 import { QR_SCANNER_SUSPENDED } from './qr-scanner-suspended';
 
 type ScannerStatus = 'starting' | 'scanning' | 'error';
+/** A translation key, or the browser's own message, which is shown as it is. */
+type CameraError =
+  { key: string; text?: never } | { key?: never; text: string };
 
 /** Reusable live-camera QR scanner which emits the decoded raw payload bytes. */
 @Component({
@@ -45,7 +49,8 @@ export class QrScannerComponent implements AfterViewInit, OnDestroy {
   readonly scanned = output<Uint8ClampedArray>();
   readonly cancelled = output<void>();
   readonly status = signal<ScannerStatus>('starting');
-  readonly error = signal<string | null>(null);
+  readonly error = signal<CameraError | null>(null);
+  protected readonly t = commonTranslator();
 
   constructor() {
     effect(() => {
@@ -197,16 +202,16 @@ export class QrScannerComponent implements AfterViewInit, OnDestroy {
   }
 }
 
-function cameraErrorMessage(error: unknown): string {
+function cameraErrorMessage(error: unknown): CameraError {
   if (error instanceof DOMException) {
     if (error.name === 'NotAllowedError') {
-      return 'Camera access was denied. Allow camera access to scan the code.';
+      return { key: 'components.qrScanner.denied' };
     }
     if (error.name === 'NotFoundError') {
-      return 'No camera was found on this device.';
+      return { key: 'components.qrScanner.notFound' };
     }
   }
   return error instanceof Error
-    ? error.message
-    : 'The camera could not be opened.';
+    ? { text: error.message }
+    : { key: 'components.qrScanner.failed' };
 }

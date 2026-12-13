@@ -110,7 +110,7 @@ describe('LoginPage', () => {
     const english = transloco.getTranslation('auth/en');
 
     transloco.setAvailableLangs(['en', 'de']);
-    transloco.setTranslation({}, 'de');
+    transloco.setTranslation(transloco.getTranslation('en'), 'de');
     transloco.setTranslation(
       { ...english, login: { ...english['login'], signIn: 'Anmelden' } },
       'auth/de',

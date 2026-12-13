@@ -5,6 +5,7 @@ import {
   input,
 } from '@angular/core';
 import { HlmSpinner } from '@trinity/helm/spinner';
+import { commonTranslator } from '@trinity/runtime/i18n';
 import {
   trnSpinnerRecipe,
   type TrnSpinnerSize,
@@ -37,7 +38,8 @@ export type { TrnSpinnerSize, TrnSpinnerVariant } from './trn-spinner-recipe';
 })
 export class TrnSpinnerComponent {
   /** Announced by screen readers while the spinner is on screen. */
-  readonly ariaLabel = input<string>('Loading', { alias: 'aria-label' });
+  readonly ariaLabel = input<string>(undefined, { alias: 'aria-label' });
+  protected readonly t = commonTranslator();
   readonly size = input<TrnSpinnerSize>('md');
   /** Omit to inherit the surrounding control's ink. */
   readonly variant = input<TrnSpinnerVariant | null>(null);

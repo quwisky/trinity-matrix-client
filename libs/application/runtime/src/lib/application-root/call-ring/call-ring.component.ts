@@ -26,7 +26,7 @@ import { AccountIdentitiesService } from '@trinity/data-access/identity';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { filter } from 'rxjs';
 import { RingToneService } from './ring-tone.service';
-import { commonTranslator } from '../../common-translation';
+import { commonTranslator } from '@trinity/runtime/i18n';
 
 /** The full-width bars at the top of the app frame, the ones global.scss gives the top inset. */
 const TOP_BARS =

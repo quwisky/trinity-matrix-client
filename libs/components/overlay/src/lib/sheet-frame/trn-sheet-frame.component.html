@@ -6,7 +6,7 @@
         type="button"
         class="sheet-frame__toggle"
         data-trn-sheet-toggle
-        aria-label="Sheet height"
+        [attr.aria-label]="t('components.sheetHeight')"
         [attr.aria-expanded]="toggle === 'collapse'"
         (click)="drag.toggle()"
       >

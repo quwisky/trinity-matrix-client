@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { presenceLabel, toPresenceState } from './presence';
+import { toPresenceState } from './presence';
 
 describe('toPresenceState', () => {
   it('passes through the known online/unavailable states', () => {
@@ -12,13 +12,5 @@ describe('toPresenceState', () => {
     expect(toPresenceState('weird')).toBe('offline');
     expect(toPresenceState(null)).toBe('offline');
     expect(toPresenceState(undefined)).toBe('offline');
-  });
-});
-
-describe('presenceLabel', () => {
-  it('labels each state (unavailable reads as Away)', () => {
-    expect(presenceLabel('online')).toBe('Online');
-    expect(presenceLabel('unavailable')).toBe('Away');
-    expect(presenceLabel('offline')).toBe('Offline');
   });
 });

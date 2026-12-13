@@ -7,7 +7,7 @@ import {
 } from '@angular/core';
 import { TrnActionAvailability, TrnButton } from '@trinity/components/controls';
 import { TrnSpinnerComponent } from '@trinity/components/generic-content';
-import { commonTranslator } from '../../common-translation';
+import { commonTranslator } from '@trinity/runtime/i18n';
 import type { SessionLockNotice } from './session-lock-notice.model';
 
 /** The full-page notices of a tab that does not run Trinity. */

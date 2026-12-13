@@ -32,7 +32,7 @@ import {
   CapabilityStatusService,
   type CapabilityStatusEntry,
 } from '../../capability-status.service';
-import { commonTranslator } from '../../common-translation';
+import { commonTranslator } from '@trinity/runtime/i18n';
 import { ApplicationRecoveryPresenter } from '../application-recovery.presenter';
 
 /** Capability health and recovery, opened by the application root as a modal surface. */

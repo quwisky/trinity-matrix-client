@@ -2,7 +2,7 @@ import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { TranslocoService } from '@jsverse/transloco';
-import { provideTrinityI18n } from '@trinity/runtime/i18n';
+import { provideTrinityI18n } from './i18n.providers';
 import { throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { commonTranslator } from './common-translation';

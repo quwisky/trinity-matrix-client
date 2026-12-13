@@ -425,9 +425,10 @@ export default defineConfig([
       'libs/feature/crypto/**/*.html',
       'libs/feature/whats-new/**/*.html',
       'libs/feature/rooms/**/*.html',
+      'libs/components/**/*.html',
     ],
-    // A spec's inline fixture template is not shipped text.
-    ignores: ['**/*.spec.ts/*.html'],
+    // A spec's inline fixture template and a Storybook story are not shipped text.
+    ignores: ['**/*.spec.ts/*.html', '**/*.stories.ts/*.html', '**/stories/**'],
     rules: {
       'no-restricted-syntax': [
         'error',

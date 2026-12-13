@@ -2,7 +2,7 @@
 
 <!-- Generated internally by `pnpm architecture:map`; do not edit by hand. -->
 
-This snapshot contains **87 Nx projects** and **362 dependencies**. No project cycles detected.
+This snapshot contains **87 Nx projects** and **369 dependencies**. No project cycles detected.
 
 ## Target dependency direction
 
@@ -136,12 +136,12 @@ The contract is in the `contracted` phase. Classification exceptions, secondary 
 | `avatar`                            | `libs/spartan/avatar`                    | role:design-system; capability:design-system    |                   0 |
 | `button`                            | `libs/spartan/button`                    | role:design-system; capability:design-system    |                   1 |
 | `card`                              | `libs/spartan/card`                      | role:design-system; capability:design-system    |                   1 |
-| `components-controls`               | `libs/components/controls`               | role:design-system; capability:design-system    |                   8 |
+| `components-controls`               | `libs/components/controls`               | role:design-system; capability:design-system    |                  10 |
 | `components-foundations`            | `libs/components/foundations`            | role:design-system; capability:design-system    |                   1 |
-| `components-generic-content`        | `libs/components/generic-content`        | role:design-system; capability:design-system    |                  10 |
+| `components-generic-content`        | `libs/components/generic-content`        | role:design-system; capability:design-system    |                  12 |
 | `components-navigation-layout`      | `libs/components/navigation-layout`      | role:design-system; capability:design-system    |                   5 |
-| `components-overlay`                | `libs/components/overlay`                | role:design-system; capability:design-system    |                   8 |
-| `components-storybook-host`         | `libs/components/storybook-host`         | role:design-system; capability:design-system    |                   1 |
+| `components-overlay`                | `libs/components/overlay`                | role:design-system; capability:design-system    |                  10 |
+| `components-storybook-host`         | `libs/components/storybook-host`         | role:design-system; capability:design-system    |                   2 |
 | `data-access-accounts`              | `libs/data-access/accounts`              | role:capability; capability:accounts            |                   4 |
 | `data-access-app-lock`              | `libs/data-access/app-lock`              | role:capability; capability:app-lock            |                   4 |
 | `data-access-auth`                  | `libs/data-access/auth`                  | role:capability; capability:accounts            |                   7 |

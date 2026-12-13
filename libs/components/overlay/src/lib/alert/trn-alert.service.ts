@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { Dialog, type DialogConfig, type DialogRef } from '@angular/cdk/dialog';
 import { Overlay } from '@angular/cdk/overlay';
 import type { TrnVariant } from '@trinity/components/foundations';
+import { commonTranslator } from '@trinity/runtime/i18n';
 import { Observable, defer, map, take } from 'rxjs';
 import { TrnDialogRef } from '../dialog/trn-dialog-ref';
 import { TrnDialogOpenerService } from '../dialog/trn-dialog-opener.service';
@@ -67,6 +68,7 @@ export class TrnAlertService {
   private readonly dialog = inject(Dialog);
   private readonly overlay = inject(Overlay);
   private readonly opener = inject(TrnDialogOpenerService);
+  private readonly t = commonTranslator();
 
   /** Emits true when confirmed, false on cancel / backdrop / escape. */
   confirm$(opts: ConfirmOptions): Observable<boolean> {
@@ -85,7 +87,7 @@ export class TrnAlertService {
       header: opts.header,
       message: opts.message,
       confirmText: opts.confirmText,
-      cancelText: opts.cancelText ?? 'Cancel',
+      cancelText: opts.cancelText ?? this.t('components.cancel'),
       variant: opts.variant ?? 'neutral',
       placeholder: opts.placeholder,
       inputLabel: opts.inputLabel,
@@ -126,7 +128,7 @@ export class TrnAlertService {
       header: opts.header,
       message: opts.message,
       confirmText: opts.confirmText,
-      cancelText: opts.cancelText ?? 'Cancel',
+      cancelText: opts.cancelText ?? this.t('components.cancel'),
       variant: opts.variant ?? 'neutral',
       ...(opts.alternativeText
         ? { alternativeText: opts.alternativeText }

@@ -6,6 +6,7 @@ import {
 } from '@angular/core';
 import { Dialog } from '@angular/cdk/dialog';
 import { classes, hlm } from '@trinity/helm/utils';
+import { commonTranslator } from '@trinity/runtime/i18n';
 import { TrnDialogRef } from '../dialog/trn-dialog-ref';
 import {
   TRN_SHEET_DISMISS,
@@ -55,6 +56,7 @@ import {
 export class TrnSheetFrameComponent {
   private readonly ref = inject(TrnDialogRef);
   protected readonly drag = inject(TrnSheetDrag);
+  protected readonly t = commonTranslator();
 
   /** A sheet opened `disableClose` shows no handle; the drag directive ignores it too. */
   protected readonly swipeable = !this.ref.disableClose;

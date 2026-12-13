@@ -19,7 +19,7 @@ import { TrnIconComponent } from '@trinity/components/foundations';
 import { TrnSpinnerComponent } from '@trinity/components/generic-content';
 import { CallService, CallStageService } from '@trinity/data-access/calls';
 import { LegacyCallViewComponent } from './legacy-call-view/legacy-call-view.component';
-import { commonTranslator } from '../../common-translation';
+import { commonTranslator } from '@trinity/runtime/i18n';
 
 interface Rect {
   readonly top: number;

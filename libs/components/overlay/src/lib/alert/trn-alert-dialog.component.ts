@@ -14,6 +14,7 @@ import {
   TrnDialogActions,
   TrnDialogShellComponent,
 } from '../dialog-shell/trn-dialog-shell.component';
+import { commonTranslator } from '@trinity/runtime/i18n';
 import { isImeKeydown } from '@trinity/util/ui';
 
 /** Payload for {@link TrnAlertDialogComponent}, built by TrnAlertService. */
@@ -125,15 +126,28 @@ export class TrnAlertDialogComponent {
     inject<DialogRef<AlertDialogResult, TrnAlertDialogComponent>>(DialogRef);
   private readonly dialogData = inject<AlertDialogData>(DIALOG_DATA);
   private readonly promptModel = signal({ value: this.dialogData.value ?? '' });
+  private readonly t = commonTranslator();
   protected readonly data = this.dialogData;
   protected readonly sheet =
     inject(TrnDialogRef, { optional: true })?.presentation === 'sheet';
   protected readonly promptForm = form(this.promptModel, (path) => {
     maxLength(path.value, () => this.data.maxLength, {
-      message: `${this.data.inputLabel ?? 'This value'} must be ${this.data.maxLength} characters or fewer.`,
+      message: () =>
+        this.t(
+          this.data.inputLabel
+            ? 'components.prompt.tooLong'
+            : 'components.prompt.tooLongUnnamed',
+          { label: this.data.inputLabel, max: this.data.maxLength },
+        ),
     });
     required(path.value, {
-      message: `${this.data.inputLabel ?? 'This value'} is required.`,
+      message: () =>
+        this.t(
+          this.data.inputLabel
+            ? 'components.prompt.required'
+            : 'components.prompt.requiredUnnamed',
+          { label: this.data.inputLabel },
+        ),
       when: () => this.data.required === true,
     });
   });

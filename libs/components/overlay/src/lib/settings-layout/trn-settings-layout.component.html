@@ -18,7 +18,7 @@
       shape="icon"
       size="sm"
       class="settings-layout__close"
-      [attr.aria-label]="closeLabel()"
+      [attr.aria-label]="closeLabel() ?? t('components.settings.close')"
       [attr.data-testid]="resolvedCloseTestId()"
       (click)="closeRequested.emit()"
     >
@@ -32,8 +32,8 @@
     [title]="title()"
     size="2xl"
     bodyClass="flex flex-col p-0"
-    [closeLabel]="closeLabel()"
-    cancelText="Close"
+    [closeLabel]="closeLabel() ?? t('components.settings.close')"
+    [cancelText]="t('components.close')"
     [closeTestId]="resolvedCloseTestId()"
     (closed)="closeRequested.emit()"
   >
@@ -200,7 +200,7 @@
                   presentation="ghost"
                   shape="icon"
                   size="md"
-                  aria-label="Back to sections"
+                  [attr.aria-label]="t('components.settings.back')"
                   [attr.data-testid]="testId() + '-mobile-back'"
                   (click)="backRequested.emit()"
                 >
@@ -228,7 +228,9 @@
           @if (compact() && detailView() && hasParts()) {
             <nav
               class="settings-layout__chips no-scrollbar"
-              [attr.aria-label]="'Parts of ' + selectedLabel()"
+              [attr.aria-label]="
+                t('components.settings.parts', { section: selectedLabel() })
+              "
             >
               @for (part of parts(); track part.id) {
                 <a

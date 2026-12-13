@@ -26,7 +26,7 @@ import {
   type CapabilityGroup,
   type CapabilityStatusCopy,
 } from './capability-status.catalog';
-import { commonTranslator } from './common-translation';
+import { commonTranslator } from '@trinity/runtime/i18n';
 import {
   secondaryRecoveryLabel,
   startupBlockerConsequence,

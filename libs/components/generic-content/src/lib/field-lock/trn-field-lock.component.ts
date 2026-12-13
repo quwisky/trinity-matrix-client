@@ -11,6 +11,7 @@ import {
 import { TRN_LOCKABLE_CONTROL, TrnButton } from '@trinity/components/controls';
 import { TrnIconComponent } from '@trinity/components/foundations';
 import { TrnAnchoredOverlayDirective } from '@trinity/components/overlay';
+import { commonTranslator } from '@trinity/runtime/i18n';
 
 let nextId = 0;
 
@@ -38,7 +39,7 @@ let nextId = 0;
         type="button"
         class="absolute end-0.5 top-1/2 -translate-y-1/2 data-[multiline]:top-0.5 data-[multiline]:translate-y-0 pointer-coarse:size-10"
         [attr.data-multiline]="multiline() ? '' : null"
-        aria-label="Why is this locked?"
+        [attr.aria-label]="t('components.fieldLocked')"
         [attr.aria-describedby]="descriptionId"
         [attr.aria-expanded]="open()"
         [attr.aria-controls]="open() ? bubbleId : null"
@@ -81,6 +82,7 @@ export class TrnFieldLockComponent {
   protected readonly descriptionId = `trn-field-lock-description-${this.id}`;
   protected readonly bubbleId = `trn-field-lock-reason-${this.id}`;
   protected readonly open = signal(false);
+  protected readonly t = commonTranslator();
   protected readonly reason = computed(
     () => this.control()?.lockReason() ?? null,
   );

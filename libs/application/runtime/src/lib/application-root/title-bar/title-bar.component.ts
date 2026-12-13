@@ -19,7 +19,7 @@ import {
 } from '@trinity/platform-native';
 import { HostCapabilitiesService } from '@trinity/runtime/host';
 import { firstValueFrom } from 'rxjs';
-import { commonTranslator } from '../../common-translation';
+import { commonTranslator } from '@trinity/runtime/i18n';
 import { cssColorToHex } from './overlay-colors';
 
 const TITLE_ROW_CLASS = 'trn-title-row';
