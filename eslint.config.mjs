@@ -421,6 +421,8 @@ export default defineConfig([
     files: [
       'libs/feature/auth/**/*.html',
       'libs/feature/settings/**/*.html',
+      'libs/feature/crypto/**/*.html',
+      'libs/feature/whats-new/**/*.html',
       'libs/feature/rooms/**/*.html',
     ],
     // A spec's inline host template is a fixture, not shipped copy.

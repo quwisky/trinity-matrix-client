@@ -6,5 +6,17 @@
     "label": "Language",
     "systemDefault": "System default",
     "loadFailed": "Couldn't load that language. Check your connection and try again."
+  },
+  "whatsNew": {
+    "title": "What's new in Trinity",
+    "closeLabel": "Close What's new",
+    "close": "Close",
+    "fullNotes": "Full release notes",
+    "sections": {
+      "added": "Added",
+      "fixed": "Fixed",
+      "changed": "Changed",
+      "reverted": "Reverted"
+    }
   }
 }

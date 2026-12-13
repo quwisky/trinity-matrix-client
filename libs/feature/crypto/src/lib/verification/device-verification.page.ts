@@ -14,6 +14,8 @@ import {
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
+import { cryptoText } from '../crypto-text';
 import {
   TrnDialogRef,
   TrnDialogShellComponent,
@@ -49,7 +51,9 @@ import { SasCompareComponent } from './sas-compare.component';
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './device-verification.page.html',
   styleUrl: './device-verification.page.scss',
+  providers: [provideTranslocoScope('crypto')],
   imports: [
+    TranslocoDirective,
     TrnCardImports,
     NgTemplateOutlet,
     PageHeaderComponent,
@@ -74,6 +78,13 @@ export class DeviceVerificationPage {
     { optional: true },
   );
   private readonly destroyRef = inject(DestroyRef);
+  private readonly text = cryptoText();
+
+  /**
+   * Stands in for the value a sentence names: the template splits the translated sentence
+   * on it and renders the value between the halves with its own markup.
+   */
+  protected readonly slot = '\uE000';
 
   readonly active = this.verification.active;
   readonly busy = signal(false);
@@ -203,7 +214,7 @@ export class DeviceVerificationPage {
         })
         .catch(() => {
           if (request === this.qrRequest) {
-            this.error.set('Couldn’t render the QR code.');
+            this.error.set(this.text('crypto.verify.qr.renderFailed'));
           }
         });
     });

@@ -1,11 +1,19 @@
+import { TestBed } from '@angular/core/testing';
 import { fireEvent, render } from '@trinity/testing';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SasCompareComponent } from './sas-compare.component';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 
 const EMOJI = [
   { glyph: '🐶', name: 'Dog' },
   { glyph: '🐱', name: 'Cat' },
 ];
+
+beforeEach(() => {
+  TestBed.configureTestingModule({
+    providers: [provideI18nTesting(['common', 'crypto'])],
+  });
+});
 
 describe('SasCompareComponent', () => {
   it('renders an item per emoji, labelled by name', async () => {
