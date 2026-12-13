@@ -3,7 +3,8 @@
 </p>
 
 <trn-settings-group
-  description="Manage the credentials and account controls provided by your homeserver."
+  *transloco="let t; prefix: 'settings.account'"
+  [description]="t('description')"
 >
   @if (serverApi()?.kind === 'unknown') {
     <div
@@ -11,8 +12,7 @@
       data-testid="account-options-unknown"
     >
       <p class="m-0 text-sm text-muted-foreground">
-        Trinity couldn’t load the account options from {{ server() }}. Check
-        your connection and try again.
+        {{ t('optionsLoadFailed', { server: server() }) }}
       </p>
       <button
         trnBtn
@@ -22,13 +22,13 @@
         (click)="retryServerApi()"
         data-testid="account-options-retry"
       >
-        Try again
+        {{ t('tryAgain') }}
       </button>
     </div>
   } @else if (usesProvider()) {
     <trn-settings-row
-      label="Credentials and sessions"
-      description="Your password and sessions are managed by your identity provider."
+      [label]="t('credentials')"
+      [description]="t('credentialsDescription')"
     >
       @if (accountManagement()) {
         <button
@@ -37,7 +37,7 @@
           (click)="openAccountManagement()"
           data-testid="manage-account"
         >
-          Manage account
+          {{ t('manageAccount') }}
         </button>
       }
     </trn-settings-row>
@@ -51,7 +51,7 @@
         readonly
         [value]="accountId() ?? ''"
       />
-      <trn-settings-row label="Current password" for="current-password">
+      <trn-settings-row [label]="t('password.current')" for="current-password">
         <trn-password-input class="w-56 max-w-full">
           <input
             trnInput
@@ -62,7 +62,7 @@
           />
         </trn-password-input>
       </trn-settings-row>
-      <trn-settings-row label="New password" for="new-password">
+      <trn-settings-row [label]="t('password.new')" for="new-password">
         <trn-password-input class="w-56 max-w-full">
           <input
             trnInput
@@ -73,7 +73,7 @@
           />
         </trn-password-input>
       </trn-settings-row>
-      <trn-settings-row label="Confirm new password" for="confirm-password">
+      <trn-settings-row [label]="t('password.confirm')" for="confirm-password">
         <trn-password-input class="w-56 max-w-full">
           <input
             trnInput
@@ -98,7 +98,7 @@
           [disabled]="saving()"
           data-testid="change-password"
         >
-          {{ saving() ? 'Changing…' : 'Change password' }}
+          {{ saving() ? t('password.changing') : t('password.change') }}
         </button>
       </div>
     </form>

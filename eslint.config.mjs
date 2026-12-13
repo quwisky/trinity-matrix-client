@@ -420,6 +420,9 @@ export default defineConfig([
     // attribute outside an allow-list.
     files: [
       'libs/feature/auth/**/*.html',
+      'libs/feature/settings/src/lib/account/**/*.html',
+      'libs/feature/settings/src/lib/profile/**/*.html',
+      'libs/feature/settings/src/lib/presence/**/*.html',
       'libs/feature/crypto/**/*.html',
       'libs/feature/whats-new/**/*.html',
     ],
