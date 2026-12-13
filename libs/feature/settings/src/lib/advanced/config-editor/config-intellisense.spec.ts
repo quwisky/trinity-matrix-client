@@ -241,12 +241,14 @@ describe('config hover', () => {
   });
 });
 
+const INVALID_JSON = "This isn't valid JSON here.";
+
 describe('config diagnostics', () => {
   it('underlines the refused value, with the reason the Apply gate gives', () => {
     const doc = documentOf({ theme: { palette: 'mauve' } });
     const state = stateOf(doc);
 
-    const [diagnostic] = configDiagnostics(state, planFor(doc));
+    const [diagnostic] = configDiagnostics(state, planFor(doc), INVALID_JSON);
 
     expect(diagnostic.severity).toBe('error');
     // The offending *value*, not the whole line and not the key.
@@ -261,7 +263,7 @@ describe('config diagnostics', () => {
     const doc = documentOf({ theme: { fromTheFuture: 'x' } });
     const state = stateOf(doc);
 
-    const diagnostics = configDiagnostics(state, planFor(doc));
+    const diagnostics = configDiagnostics(state, planFor(doc), INVALID_JSON);
 
     expect(diagnostics).toHaveLength(1);
     expect(diagnostics[0].severity).toBe('warning');
@@ -274,7 +276,7 @@ describe('config diagnostics', () => {
     const doc = '{"version": 1, "settings": {"theme": {';
     const state = stateOf(doc);
 
-    const diagnostics = configDiagnostics(state, planFor(doc));
+    const diagnostics = configDiagnostics(state, planFor(doc), INVALID_JSON);
 
     expect(diagnostics.length).toBeGreaterThan(0);
     expect(diagnostics.every((one) => one.severity === 'error')).toBe(true);
@@ -289,7 +291,7 @@ describe('config diagnostics', () => {
     const doc = JSON.stringify({ settings: {} }, null, 2);
     const state = stateOf(doc);
 
-    const [diagnostic] = configDiagnostics(state, planFor(doc));
+    const [diagnostic] = configDiagnostics(state, planFor(doc), INVALID_JSON);
 
     expect(diagnostic.message).toContain('no version number');
     expect(diagnostic.from).toBe(0);
@@ -299,6 +301,8 @@ describe('config diagnostics', () => {
   it('finds nothing wrong with a document the Apply gate accepts', () => {
     const doc = documentOf({ theme: { palette: 'amethyst' } });
 
-    expect(configDiagnostics(stateOf(doc), planFor(doc))).toEqual([]);
+    expect(configDiagnostics(stateOf(doc), planFor(doc), INVALID_JSON)).toEqual(
+      [],
+    );
   });
 });

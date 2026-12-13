@@ -1,3 +1,4 @@
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { TrnAlertService, TrnToastService } from '@trinity/components/overlay';
@@ -26,7 +27,6 @@ import {
   type Mock,
 } from 'vitest';
 import { AdvancedSettingsComponent } from './advanced-settings.component';
-import { CLIPBOARD_UNREADABLE_MESSAGE } from './import-config';
 import {
   RESET_CONFIG_CONFIRMATION_WORD,
   RESET_CONFIG_CONSEQUENCES,
@@ -213,6 +213,7 @@ describe('AdvancedSettingsComponent', () => {
   /** The real {@link AppConfigService} over {@link ENTRIES} — the document is truly built. */
   function realConfig() {
     return [
+      provideI18nTesting(['common', 'settings']),
       { provide: APP_CONFIG_ENTRIES, multi: true, useValue: ENTRIES },
       MockProvider(TrnAlertService, { prompt$: alertPrompt }),
       MockProvider(TrnToastService, { show: toastShow }),
@@ -231,6 +232,7 @@ describe('AdvancedSettingsComponent', () => {
   /** A mocked service, for the actions that have to be observed being called. */
   function mockedConfig(json = '{"version":1}') {
     return [
+      provideI18nTesting(['common', 'settings']),
       MockProvider(AppConfigService, {
         exportJson: () => json,
         resetToDefaults,
@@ -950,7 +952,7 @@ describe('AdvancedSettingsComponent', () => {
       fixture.detectChanges();
 
       expect(toastShow).toHaveBeenCalledWith(
-        CLIPBOARD_UNREADABLE_MESSAGE,
+        'Could not read your clipboard. Paste the document into the box instead.',
         expect.objectContaining({ variant: 'danger' }),
       );
       expect(button(container, 'advanced-discard')).toBeNull();

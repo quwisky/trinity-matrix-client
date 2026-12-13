@@ -168,6 +168,7 @@ describe('ChangeIdentityServerDialogComponent', () => {
       message:
         'vector.im may still let people find you by your email addresses.',
       confirmText: 'Change anyway',
+      cancelText: 'Cancel',
     });
     test.confirmed.next(false);
 

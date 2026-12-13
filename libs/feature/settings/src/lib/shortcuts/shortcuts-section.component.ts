@@ -164,6 +164,7 @@ export class ShortcutsSectionComponent {
         confirmText: this.translate()(
           'settings.shortcuts.confirmReset.confirm',
         ),
+        cancelText: this.translate()('settings.shortcuts.confirmReset.cancel'),
       })
       .pipe(filter(Boolean), takeUntilDestroyed(this.destroyRef))
       .subscribe(() => this.shortcuts.resetAll());

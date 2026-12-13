@@ -420,9 +420,7 @@ export default defineConfig([
     // attribute outside an allow-list.
     files: [
       'libs/feature/auth/**/*.html',
-      'libs/feature/settings/src/lib/account/**/*.html',
-      'libs/feature/settings/src/lib/profile/**/*.html',
-      'libs/feature/settings/src/lib/presence/**/*.html',
+      'libs/feature/settings/**/*.html',
       'libs/feature/rooms/src/lib/rooms/**/*.html',
       'libs/feature/rooms/src/lib/server-rail/**/*.html',
       'libs/feature/rooms/src/lib/channel-sidebar/**/*.html',
@@ -464,15 +462,6 @@ export default defineConfig([
       'libs/feature/rooms/src/lib/message-search/**/*.html',
       'libs/feature/rooms/src/lib/jump-to-date/**/*.html',
       'libs/feature/rooms/src/lib/sticker-image/**/*.html',
-      'libs/feature/settings/src/lib/security/**/*.html',
-      'libs/feature/settings/src/lib/devices/**/*.html',
-      'libs/feature/settings/src/lib/privacy/**/*.html',
-      'libs/feature/settings/src/lib/appearance/**/*.html',
-      'libs/feature/settings/src/lib/shortcuts/**/*.html',
-      'libs/feature/settings/src/lib/about/**/*.html',
-      'libs/feature/settings/src/lib/settings/*.html',
-      'libs/feature/settings/src/lib/settings-dialog/*.html',
-      'libs/feature/settings/src/lib/shared/**/*.html',
     ],
     // A spec's inline host template is a fixture, not shipped copy.
     ignores: ['**/*.spec.ts/*.html'],
