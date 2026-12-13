@@ -1,17 +1,18 @@
 @if (supported()) {
   <trn-settings-group
-    title="Invites"
+    *transloco="let t; prefix: 'settings.privacy.invites'"
+    [title]="t('title')"
     [description]="description()"
     data-testid="privacy-invites"
   >
     <trn-settings-row
-      label="Who can invite you"
+      [label]="t('who')"
       labelId="privacy-invites-heading"
       [divider]="false"
     >
       <trn-radio-group
         aria-labelledby="privacy-invites-heading"
-        [options]="options"
+        [options]="options()"
         [value]="choice()"
         (valueChange)="choose($event)"
       />

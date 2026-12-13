@@ -9,6 +9,7 @@ import {
   output,
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import {
   TrnButton,
   TrnRadioGroupComponent,
@@ -18,6 +19,7 @@ import { TrnSettingsRowComponent } from '@trinity/components/overlay';
 import type { NotificationText } from '@trinity/data-access/app-lock';
 import { AppSettingsService } from '@trinity/platform-native';
 import { HostLifecycleService } from '@trinity/runtime/host';
+import { settingsTranslator } from '../../shared/settings-translator';
 import { EMPTY, catchError, filter, map, of, startWith, switchMap } from 'rxjs';
 
 /**
@@ -30,40 +32,56 @@ import { EMPTY, catchError, filter, map, of, startWith, switchMap } from 'rxjs';
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './app-lock-notification-text.component.html',
   host: { class: 'block' },
-  imports: [TrnButton, TrnRadioGroupComponent, TrnSettingsRowComponent],
+  providers: [provideTranslocoScope('settings')],
+  imports: [
+    TranslocoDirective,
+    TrnButton,
+    TrnRadioGroupComponent,
+    TrnSettingsRowComponent,
+  ],
 })
 export class AppLockNotificationTextComponent {
   private readonly appSettings = inject(AppSettingsService);
   private readonly lifecycle = inject(HostLifecycleService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly translate = settingsTranslator();
 
   protected readonly options = computed(
-    (): readonly TrnRadioOption<NotificationText>[] => [
-      {
-        value: 'show',
-        label: 'Show',
-        description:
-          'Notifications show who wrote, in which room, and the message.',
-        testId: 'app-lock-text-show',
-      },
-      ...(this.lockScreenOffered()
-        ? [
-            {
-              value: 'hide-on-lock-screen' as const,
-              label: 'Hide on the lock screen',
-              description:
-                'The lock screen hides who wrote and what; the full text shows once your phone is unlocked. Follows your phone’s lock-screen notification setting.',
-              testId: 'app-lock-text-lock-screen',
-            },
-          ]
-        : []),
-      {
-        value: 'always-hide',
-        label: 'Always hide',
-        description: 'Notifications say only “New message”, everywhere.',
-        testId: 'app-lock-text-always',
-      },
-    ],
+    (): readonly TrnRadioOption<NotificationText>[] => {
+      const text = this.translate();
+      return [
+        {
+          value: 'show',
+          label: text('settings.security.appLock.notificationText.show'),
+          description: text(
+            'settings.security.appLock.notificationText.showDescription',
+          ),
+          testId: 'app-lock-text-show',
+        },
+        ...(this.lockScreenOffered()
+          ? [
+              {
+                value: 'hide-on-lock-screen' as const,
+                label: text(
+                  'settings.security.appLock.notificationText.lockScreen',
+                ),
+                description: text(
+                  'settings.security.appLock.notificationText.lockScreenDescription',
+                ),
+                testId: 'app-lock-text-lock-screen',
+              },
+            ]
+          : []),
+        {
+          value: 'always-hide',
+          label: text('settings.security.appLock.notificationText.alwaysHide'),
+          description: text(
+            'settings.security.appLock.notificationText.alwaysHideDescription',
+          ),
+          testId: 'app-lock-text-always',
+        },
+      ];
+    },
   );
   protected readonly canOpenSettings = this.appSettings.available;
   /**
