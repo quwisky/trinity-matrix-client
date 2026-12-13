@@ -244,6 +244,7 @@ export class MessageComposerComponent {
     return {
       postUnavailable: unavailable ? t(unavailable) : '',
       sendingGif: t('composer.editor.sendingGif'),
+      spinnerLabel: t('composer.editor.spinnerLabel'),
       openSettings: t('composer.editor.openSettings'),
       dismiss: t('composer.editor.dismiss'),
       preview: t('composer.editor.preview'),

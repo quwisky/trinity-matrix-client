@@ -5,6 +5,7 @@ import {
   inject,
   input,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { catchError, of, switchMap } from 'rxjs';
 import { TrnButton } from '@trinity/components/controls';
@@ -27,7 +28,13 @@ import { initialOf } from '@trinity/util/matrix';
 @Component({
   selector: 'trn-user-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AvatarComponent, TrnButton, TrnOverlaySurfaceDirective],
+  providers: [provideTranslocoScope('roomSettings')],
+  imports: [
+    TranslocoDirective,
+    AvatarComponent,
+    TrnButton,
+    TrnOverlaySurfaceDirective,
+  ],
   templateUrl: './user-card.component.html',
   styleUrl: './user-card.component.scss',
 })

@@ -1,6 +1,7 @@
 @let d = draft();
 @let p = prefix();
 <form
+  *transloco="let t; prefix: 'roomSettings.general'"
   [formRoot]="d.form"
   class="place-settings__form"
   [attr.data-testid]="p + '-panel-general'"
@@ -8,7 +9,7 @@
 >
   <trn-settings-identity-card
     class="place-settings__photo"
-    [heading]="noun() + ' photo'"
+    [heading]="t('photo', { kind: noun().toLowerCase() })"
     [permissionReason]="
       d.mayEditAvatar() ? null : d.permissions().avatar.reason
     "
@@ -25,9 +26,11 @@
     />
   </trn-settings-identity-card>
 
-  <trn-settings-group [title]="noun() + ' details'">
+  <trn-settings-group [title]="t('details', { kind: noun().toLowerCase() })">
     <div class="place-settings__field">
-      <span [id]="p + '-name-label'" class="place-settings__label">Name</span>
+      <span [id]="p + '-name-label'" class="place-settings__label">{{
+        t('name')
+      }}</span>
       @if (d.mayEditName()) {
         <input
           trnInput
@@ -54,7 +57,7 @@
           class="place-settings__static-value"
           [attr.data-testid]="p + '-name'"
         >
-          {{ d.model().name || 'No name set.' }}
+          {{ d.model().name || t('noName') }}
         </p>
       }
       <span [id]="p + '-name-help'" class="place-settings__hint">
@@ -62,12 +65,12 @@
       </span>
       @if (d.nameHasPermissionBlockedEdit()) {
         <span [id]="p + '-name-blocked'" class="place-settings__restriction">
-          This unsaved Name edit is now read-only.
-          {{ d.permissions().name.reason }}
-          Discard it to return to the saved value.
+          {{ t('nameBlocked', { reason: d.permissions().name.reason }) }}
         </span>
       } @else if (d.nameEmpty?.()) {
-        <span class="place-settings__restriction">A space needs a name.</span>
+        <span class="place-settings__restriction">{{
+          t('spaceNeedsName')
+        }}</span>
       } @else if (!d.mayEditName()) {
         <span class="place-settings__restriction">
           {{ d.permissions().name.reason }}
@@ -76,7 +79,9 @@
     </div>
 
     <div class="place-settings__field">
-      <span [id]="p + '-topic-label'" class="place-settings__label">Topic</span>
+      <span [id]="p + '-topic-label'" class="place-settings__label">{{
+        t('topic')
+      }}</span>
       @if (d.mayEditTopic()) {
         <textarea
           trnTextarea
@@ -103,14 +108,12 @@
           class="place-settings__static-value"
           [attr.data-testid]="p + '-topic'"
         >
-          {{ d.model().topic || 'No topic set.' }}
+          {{ d.model().topic || t('noTopic') }}
         </p>
       }
       @if (d.topicHasPermissionBlockedEdit()) {
         <span [id]="p + '-topic-blocked'" class="place-settings__restriction">
-          This unsaved Topic edit is now read-only.
-          {{ d.permissions().topic.reason }}
-          Discard it to return to the saved value.
+          {{ t('topicBlocked', { reason: d.permissions().topic.reason }) }}
         </span>
       } @else if (!d.mayEditTopic()) {
         <span class="place-settings__restriction">
@@ -148,7 +151,7 @@
         [attr.data-testid]="p + '-discard'"
         (click)="d.discardGeneral()"
       >
-        Discard
+        {{ t('discard') }}
       </button>
       <button
         trnBtn
@@ -163,7 +166,7 @@
         "
         [attr.data-testid]="p + '-save'"
       >
-        {{ d.saving() === 'general' ? 'Saving…' : 'Save changes' }}
+        {{ d.saving() === 'general' ? t('saving') : t('saveChanges') }}
       </button>
     </div>
   }

@@ -1,6 +1,8 @@
 <trn-dialog-shell
   *transloco="let t; prefix: 'rooms.rail'"
   [title]="t('moreUnread', { count: chats()().length })"
+  [closeLabel]="t('close')"
+  [cancelText]="t('cancel')"
   size="sm"
   data-testid="rail-overflow-list"
 >

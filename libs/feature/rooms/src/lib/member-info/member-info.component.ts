@@ -13,6 +13,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { WorkspaceNavigationService } from '@trinity/application/workspace';
 import { MemberRoomsTabComponent } from './member-rooms-tab/member-rooms-tab.component';
 import { SidePanelHeaderComponent } from '../side-panel/side-panel-header.component';
@@ -60,6 +61,7 @@ import { AvatarComponent } from '@trinity/components/generic-content';
 import { IdentityChangeActionsService } from '../identity-change/identity-change-actions.service';
 import { MemberProfileTabComponent } from './member-profile-tab/member-profile-tab.component';
 import { MemberManageTabComponent } from './member-manage-tab/member-manage-tab.component';
+import { injectRoomsTranslate } from '../shared/rooms-translator';
 
 /**
  * A room-scoped info card for a member, shown as a dialog, as a bottom sheet (a phone, a tablet
@@ -70,7 +72,9 @@ import { MemberManageTabComponent } from './member-manage-tab/member-manage-tab.
 @Component({
   selector: 'trn-member-info',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('roomSettings')],
   imports: [
+    TranslocoDirective,
     NgTemplateOutlet,
     SidePanelHeaderComponent,
     TrnDialogShellComponent,
@@ -95,6 +99,8 @@ import { MemberManageTabComponent } from './member-manage-tab/member-manage-tab.
   },
 })
 export class MemberInfoComponent {
+  private readonly translate = injectRoomsTranslate();
+
   readonly member = input.required<MemberSummary>();
   /** The room the member is being viewed in (scopes the moderation actions). */
   readonly roomId = input.required<string>();
@@ -108,7 +114,9 @@ export class MemberInfoComponent {
   readonly owningAccountId = input<string | null>(null);
   /** Whether the immutable Account-and-Room target can still supply live authority. */
   readonly exactTargetAvailable = input(true);
-  readonly targetName = input('this room');
+  readonly targetName = input(
+    this.translate('roomSettings.memberInfo.thisRoom'),
+  );
   readonly noun = input<'Room' | 'Space'>('Room');
   /** Exact-target observers bump this when membership or power policy changes. */
   readonly authorityRevision = input(0);
@@ -269,7 +277,11 @@ export class MemberInfoComponent {
 
   readonly roomsTabLabel = computed(() => {
     const rooms = this.commonRooms();
-    return rooms ? `Rooms (${rooms.length})` : 'Rooms';
+    return rooms
+      ? this.translate('roomSettings.memberInfo.roomsCount', {
+          count: rooms.length,
+        })
+      : this.translate('roomSettings.memberInfo.rooms');
   });
 
   /** Whether this row is the signed-in user — no point messaging yourself. */
@@ -357,7 +369,7 @@ export class MemberInfoComponent {
           this.toast.show(
             error instanceof TrustOperationError
               ? error.message
-              : 'Could not start verification.',
+              : this.translate('roomSettings.memberInfo.verifyFailed'),
             { duration: 4000, variant: 'danger' },
           ),
       });
@@ -410,7 +422,7 @@ export class MemberInfoComponent {
   }
 
   private openFailed(): void {
-    this.toast.show('Unable to open that destination right now.', {
+    this.toast.show(this.translate('roomSettings.memberInfo.openFailed'), {
       duration: 4000,
       variant: 'danger',
     });

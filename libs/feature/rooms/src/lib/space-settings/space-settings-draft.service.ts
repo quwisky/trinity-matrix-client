@@ -10,14 +10,18 @@ import { form } from '@angular/forms/signals';
 import { TrnToastService } from '@trinity/components/overlay';
 import {
   JoinRule,
-  KNOCK_RESTRICTED,
   RoomSettingsService,
-  type RoomSettingsPermissions,
   type RoomSettingsSnapshot,
   type RoomSettingsTarget,
 } from '@trinity/data-access/room-administration';
 import { DateTimeFormatService } from '@trinity/platform-native';
+import {
+  deniedRoomSettings,
+  otherRuleOption,
+  type KeyedOption,
+} from '../room-settings/room-settings-draft.models';
 import { applyRoomBasicsGates } from '../shared/room-basics-form';
+import { roomsTranslator } from '../shared/rooms-translator';
 import {
   sectionSaver,
   type FieldWrite,
@@ -35,39 +39,20 @@ interface GeneralBaseline {
   readonly topic: string;
 }
 
-const DENIED_SPACE_SETTINGS: RoomSettingsPermissions = {
-  name: { available: false, reason: 'Space settings are unavailable.' },
-  topic: { available: false, reason: 'Space settings are unavailable.' },
-  avatar: { available: false, reason: 'Space settings are unavailable.' },
-  joinRule: { available: false, reason: 'Space settings are unavailable.' },
-  history: { available: false, reason: 'Space settings are unavailable.' },
-  aliases: { available: false, reason: 'Space settings are unavailable.' },
-  upgrade: { available: false, reason: 'Space settings are unavailable.' },
-  encryption: { available: false, reason: 'Space settings are unavailable.' },
-  directory: { available: false, reason: 'Space settings are unavailable.' },
-  imagePack: { available: false, reason: 'Space settings are unavailable.' },
-  permissions: { available: false, reason: 'Space settings are unavailable.' },
-};
-
-const SPACE_JOIN_RULE_OPTIONS: readonly {
-  readonly value: JoinRule;
-  readonly label: string;
-}[] = [
-  { value: JoinRule.Invite, label: 'Invite only' },
-  { value: JoinRule.Public, label: 'Anyone can find and join' },
+const SPACE_JOIN_RULE_OPTIONS: readonly KeyedOption<JoinRule>[] = [
+  { value: JoinRule.Invite, labelKey: 'roomSettings.access.inviteOnly' },
+  {
+    value: JoinRule.Public,
+    labelKey: 'roomSettings.space.anyoneCanFindAndJoin',
+  },
 ];
-
-const OTHER_RULE_LABELS: Partial<Record<JoinRule, string>> = {
-  [JoinRule.Restricted]: 'Members of another space',
-  [JoinRule.Knock]: 'Anyone can ask to join',
-  [KNOCK_RESTRICTED]: 'Space members can join, others can ask',
-};
 
 /** Owns exact-Account Space drafts without importing Room-only settings policy. */
 @Injectable()
 export class SpaceSettingsDraftService {
   private readonly settings = inject(RoomSettingsService);
   private readonly toast = inject(TrnToastService);
+  private readonly translate = roomsTranslator('roomSettings');
   private readonly dateTime = inject(DateTimeFormatService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly target = signal<RoomSettingsTarget | null>(null);
@@ -83,7 +68,8 @@ export class SpaceSettingsDraftService {
   private readonly generalFeedbackState = signal<SettingsFeedback | null>(null);
   private readonly accessFeedbackState = signal<SettingsFeedback | null>(null);
   private readonly saveSection = sectionSaver({
-    emptyLabel: 'Space details',
+    emptyLabelKey: 'roomSettings.fields.spaceDetails',
+    translate: (key, params) => this.translate()(key, params),
     destroyRef: this.destroyRef,
     locales: () => this.dateTime.prefs().locales,
     toast: this.toast,
@@ -101,7 +87,9 @@ export class SpaceSettingsDraftService {
   readonly generalFeedback = this.generalFeedbackState.asReadonly();
   readonly accessFeedback = this.accessFeedbackState.asReadonly();
   readonly permissions = computed(
-    () => this.snapshot()?.permissions ?? DENIED_SPACE_SETTINGS,
+    () =>
+      this.snapshot()?.permissions ??
+      deniedRoomSettings(this.translate()('roomSettings.space.unavailable')),
   );
   readonly targetAvailable = computed(
     () => this.snapshot()?.availability === 'available',
@@ -112,10 +100,10 @@ export class SpaceSettingsDraftService {
   readonly targetUnavailableReason = computed(() => {
     const availability = this.snapshot()?.availability;
     if (availability === 'account-unavailable') {
-      return 'This account is no longer available. Your unfinished edits are still here.';
+      return this.translate()('roomSettings.space.accountUnavailable');
     }
     if (availability === 'room-unavailable') {
-      return 'This space is no longer joined for this account. Your unfinished edits are still here.';
+      return this.translate()('roomSettings.space.notJoined');
     }
     return null;
   });
@@ -180,7 +168,7 @@ export class SpaceSettingsDraftService {
   readonly generalSaveUnavailableReason = computed(() => {
     if (this.targetUnavailableReason()) return this.targetUnavailableReason();
     if (!this.mayEditName() && !this.mayEditTopic()) {
-      return 'Your role cannot change this space’s name or topic.';
+      return this.translate()('roomSettings.space.roleCannotChangeDetails');
     }
     return null;
   });
@@ -188,7 +176,7 @@ export class SpaceSettingsDraftService {
     if (this.targetUnavailableReason()) return this.targetUnavailableReason();
     return this.mayEditJoinRule()
       ? null
-      : 'Your role cannot change this space’s access setting.';
+      : this.translate()('roomSettings.space.roleCannotChangeAccess');
   });
   readonly joinRuleOptions = computed(() => {
     const current = this.model().joinRule;
@@ -196,18 +184,24 @@ export class SpaceSettingsDraftService {
     if (this.snapshot()?.supportsKnock) {
       options.splice(1, 0, {
         value: JoinRule.Knock,
-        label: 'Anyone can ask to join',
+        labelKey: 'roomSettings.access.anyoneCanAsk',
       });
     }
     if (!options.some(({ value }) => value === current)) {
-      options.push({
-        value: current,
-        label: OTHER_RULE_LABELS[current] ?? `Server value (${current})`,
-      });
+      options.push(
+        current === JoinRule.Restricted
+          ? {
+              value: current,
+              labelKey: 'roomSettings.space.membersOfAnotherSpace',
+            }
+          : otherRuleOption(current),
+      );
     }
-    return options.map((option) => ({
-      ...option,
-      testId: `join-rule-${option.value}`,
+    const translate = this.translate();
+    return options.map(({ value, labelKey, labelParams }) => ({
+      value,
+      label: translate(labelKey, labelParams),
+      testId: `join-rule-${value}`,
     }));
   });
 
@@ -281,8 +275,7 @@ export class SpaceSettingsDraftService {
     if (!this.mayEditJoinRule()) {
       this.accessFeedbackState.set({
         tone: 'danger',
-        message:
-          'Join rule could not be saved with your current permissions. Your edit is still here.',
+        message: this.translate()('roomSettings.space.joinRuleBlocked'),
       });
       return;
     }

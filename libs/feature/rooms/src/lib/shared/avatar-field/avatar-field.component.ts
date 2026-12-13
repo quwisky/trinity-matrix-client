@@ -9,6 +9,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TrnActionAvailability, TrnButton } from '@trinity/components/controls';
 import { TrnTooltip } from '@trinity/components/generic-content';
@@ -19,6 +20,7 @@ import {
   type AvatarShape,
 } from '@trinity/components/generic-content';
 import { TrackFileChooserDirective } from '@trinity/platform-native';
+import { roomsTranslator } from '../rooms-translator';
 
 /**
  * Matrix caps an avatar at the homeserver's upload limit; 8 MB is the common Synapse default and is
@@ -38,7 +40,9 @@ const MAX_AVATAR_BYTES = 8 * 1024 * 1024;
 @Component({
   selector: 'trn-avatar-field',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('roomSettings')],
   imports: [
+    TranslocoDirective,
     TrackFileChooserDirective,
     AvatarComponent,
     TrnButton,
@@ -52,6 +56,7 @@ export class AvatarFieldComponent {
   private readonly settings = inject(RoomSettingsService);
   private readonly toast = inject(TrnToastService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly translate = roomsTranslator('roomSettings');
 
   /** The room or space whose avatar this writes. */
   readonly roomId = input.required<string>();
@@ -74,8 +79,10 @@ export class AvatarFieldComponent {
     readonly tone: 'pending' | 'success' | 'danger';
     readonly message: string;
   } | null>(null);
-  protected readonly unavailableReason = computed(
-    () => `Your role cannot change this ${this.noun()}’s photo.`,
+  protected readonly unavailableReason = computed(() =>
+    this.translate()('roomSettings.avatar.roleCannotChange', {
+      kind: this.kind(),
+    }),
   );
   private readonly avatarInput =
     viewChild<ElementRef<HTMLInputElement>>('avatarInput');
@@ -98,17 +105,19 @@ export class AvatarFieldComponent {
     }
     // accept="image/*" is only a picker hint — validate before uploading.
     if (!file.type.startsWith('image/')) {
-      this.showError('Please choose an image file.');
+      this.showError(this.translate()('roomSettings.avatar.notImage'));
       return;
     }
     if (file.size > MAX_AVATAR_BYTES) {
-      this.showError('That image is too large (max 8 MB).');
+      this.showError(this.translate()('roomSettings.avatar.tooLarge'));
       return;
     }
     this.savingAvatar.set(true);
     this.avatarFeedback.set({
       tone: 'pending',
-      message: `Uploading ${this.noun()} photo…`,
+      message: this.translate()('roomSettings.avatar.uploadingPhoto', {
+        kind: this.kind(),
+      }),
     });
     const accountId = this.accountId();
     this.settings
@@ -120,27 +129,28 @@ export class AvatarFieldComponent {
       .subscribe({
         next: () => {
           this.savingAvatar.set(false);
-          this.avatarFeedback.set({
-            tone: 'success',
-            message: `${this.capitalisedNoun()} photo updated.`,
+          const message = this.translate()('roomSettings.avatar.updated', {
+            kind: this.kind(),
           });
-          this.toast.show(`${this.capitalisedNoun()} photo updated.`, {
+          this.avatarFeedback.set({ tone: 'success', message });
+          this.toast.show(message, {
             duration: 3000,
             variant: 'success',
           });
         },
         error: () => {
           this.savingAvatar.set(false);
-          const message = `Could not update the ${this.noun()} photo.`;
+          const message = this.translate()('roomSettings.avatar.updateFailed', {
+            kind: this.kind(),
+          });
           this.avatarFeedback.set({ tone: 'danger', message });
           this.showError(message);
         },
       });
   }
 
-  private capitalisedNoun(): string {
-    const noun = this.noun();
-    return noun.charAt(0).toUpperCase() + noun.slice(1);
+  private kind(): string {
+    return this.noun().toLowerCase();
   }
 
   private showError(message: string): void {

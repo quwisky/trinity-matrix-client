@@ -6,6 +6,7 @@ import {
   inject,
   input,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { AvatarComponent } from '@trinity/components/generic-content';
 import {
   TrnDialogRef,
@@ -13,13 +14,19 @@ import {
 } from '@trinity/components/overlay';
 import { IdentityChangeActionsComponent } from './identity-change-actions.component';
 import { identityChangeStatus } from './identity-change-copy';
-import { RoomIdentityChangesService } from './room-identity-changes.service';
+import { injectRoomsTranslate } from '../shared/rooms-translator';
+import {
+  RoomIdentityChangesService,
+  type IdentityChange,
+} from './room-identity-changes.service';
 
 /** Everyone in a room whose identity changed, each with their own actions. Closes once empty. */
 @Component({
   selector: 'trn-identity-change-review',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('roomSettings')],
   imports: [
+    TranslocoDirective,
     AvatarComponent,
     IdentityChangeActionsComponent,
     TrnDialogShellComponent,
@@ -35,7 +42,10 @@ export class IdentityChangeReviewComponent {
   protected readonly changes = computed(() =>
     this.changesService.changes(this.roomKey()),
   );
-  protected readonly status = identityChangeStatus;
+  private readonly translate = injectRoomsTranslate();
+
+  protected readonly status = (trust: IdentityChange['trust']): string =>
+    identityChangeStatus(trust, this.translate);
 
   constructor() {
     effect(() => {

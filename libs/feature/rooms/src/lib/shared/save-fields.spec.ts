@@ -1,5 +1,7 @@
 import { Observable, defer, firstValueFrom, of, throwError } from 'rxjs';
 import { signal, type DestroyRef } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { TranslocoService } from '@jsverse/transloco';
 import { type TrnToastService } from '@trinity/components/overlay';
 import { describe, expect, it, vi } from 'vitest';
 import { saveFields, sectionSaver, type SettingsFeedback } from './save-fields';
@@ -86,7 +88,9 @@ describe('sectionSaver', () => {
     };
     const toast = { show: vi.fn() };
     const save = sectionSaver({
-      emptyLabel: 'Space details',
+      emptyLabelKey: 'roomSettings.fields.spaceDetails',
+      translate: (key, params) =>
+        TestBed.inject(TranslocoService).translate(key, params),
       destroyRef: { onDestroy: () => () => undefined } as unknown as DestroyRef,
       locales: () => ['en'],
       toast: toast as unknown as TrnToastService,

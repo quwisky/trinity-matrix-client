@@ -1,3 +1,6 @@
+import { TestBed } from '@angular/core/testing';
+import { TranslocoService } from '@jsverse/transloco';
+import type { RoomsTranslate } from '../shared/rooms-translator';
 import { render, screen, within } from '@trinity/testing';
 import { TrnDialogRef, TrnToastService } from '@trinity/components/overlay';
 import {
@@ -100,12 +103,15 @@ describe('preselectedTarget', () => {
   });
 });
 
+const translate: RoomsTranslate = (key, params) =>
+  TestBed.inject(TranslocoService).translate(key, params);
+
 describe('upgradeSummary', () => {
   const name = (spaceId: string) =>
     ({ '!design:hs': 'Design', '!ops:hs': 'Ops' })[spaceId] ?? spaceId;
 
   it('says the room was upgraded when everything landed', () => {
-    expect(upgradeSummary(RESULT, name, ['en'])).toEqual({
+    expect(upgradeSummary(RESULT, name, ['en'], translate)).toEqual({
       message: 'Room upgraded.',
       options: { variant: 'success' },
     });
@@ -128,6 +134,7 @@ describe('upgradeSummary', () => {
         },
         name,
         ['en'],
+        translate,
       ),
     ).toEqual({
       message:
@@ -150,6 +157,7 @@ describe('upgradeSummary', () => {
         },
         name,
         ['en'],
+        translate,
       ).message,
     ).toBe(
       'Upgraded; 2 space links failed. Add the new room to: Design and Ops.',
@@ -159,7 +167,9 @@ describe('upgradeSummary', () => {
 
 describe('upgradeErrorMessage', () => {
   it('names the server’s reason, or the lost permission', () => {
-    expect(upgradeErrorMessage(new Error('M_UNSUPPORTED_ROOM_VERSION'))).toBe(
+    expect(
+      upgradeErrorMessage(new Error('M_UNSUPPORTED_ROOM_VERSION'), translate),
+    ).toBe(
       'The server could not upgrade the room (M_UNSUPPORTED_ROOM_VERSION). Nothing was changed.',
     );
     expect(
@@ -173,6 +183,7 @@ describe('upgradeErrorMessage', () => {
           },
           'nope',
         ),
+        translate,
       ),
     ).toBe('You can no longer upgrade this room. Nothing was changed.');
     expect(
@@ -186,6 +197,7 @@ describe('upgradeErrorMessage', () => {
           },
           'already upgraded',
         ),
+        translate,
       ),
     ).toBe('This room has already been upgraded. Nothing was changed.');
   });
