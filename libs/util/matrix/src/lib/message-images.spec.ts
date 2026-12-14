@@ -29,18 +29,16 @@ describe('inline images in formatted bodies', () => {
     expect(image?.getAttribute('height')).toBe('900');
     expect(image?.getAttribute('role')).toBe('button');
     expect(image?.getAttribute('tabindex')).toBe('0');
-    expect(image?.getAttribute('aria-label')).toBe(
-      'View image: A tall picture',
-    );
+    expect(image?.getAttribute('alt')).toBe('A tall picture');
   });
 
-  it('names an image without alt text "Image"', () => {
+  it('leaves an image without alt text for the render leaf to name', () => {
     const image = parse(
       sanitizeMatrixHtml('<img src="mxc://hs/pic">'),
     ).querySelector('img');
 
-    expect(image?.getAttribute('alt')).toBe('Image');
-    expect(image?.getAttribute('aria-label')).toBe('View image');
+    expect(image?.hasAttribute('alt')).toBe(false);
+    expect(image?.hasAttribute('aria-label')).toBe(false);
   });
 
   it('leaves an image inside a link to the link', () => {
@@ -108,7 +106,7 @@ describe('inline images in formatted bodies', () => {
     ).querySelector('img');
 
     expect(alone?.getAttribute('data-mx-src')).toBe('mxc://hs/a');
-    expect(alone?.getAttribute('aria-label')).toBe('View image');
+    expect(alone?.hasAttribute('aria-label')).toBe(false);
     expect(linked?.getAttribute('data-mx-src')).toBe('mxc://hs/a');
     expect(linked?.hasAttribute('role')).toBe(false);
     expect(linked?.hasAttribute('aria-label')).toBe(false);
@@ -137,13 +135,12 @@ describe('inline images in formatted bodies', () => {
     },
   );
 
-  it('names an image with whitespace-only alt text "Image"', () => {
+  it('treats whitespace-only alt text as none', () => {
     const image = parse(
       sanitizeMatrixHtml('<img src="mxc://hs/pic" alt="   ">'),
     ).querySelector('img');
 
-    expect(image?.getAttribute('alt')).toBe('Image');
-    expect(image?.getAttribute('aria-label')).toBe('View image');
+    expect(image?.hasAttribute('alt')).toBe(false);
   });
 
   it('shows at most 10 inline images and the rest as their alt text', () => {

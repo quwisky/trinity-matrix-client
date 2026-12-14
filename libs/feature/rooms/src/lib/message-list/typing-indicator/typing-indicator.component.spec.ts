@@ -23,6 +23,10 @@ describe('TypingIndicatorComponent', () => {
     fixture.detectChanges();
     expect(text(row())).toBe('Alice and Bob are typing');
 
+    fixture.componentRef.setInput('names', ['Alice', 'Bob', 'Carol']);
+    fixture.detectChanges();
+    expect(text(row())).toBe('Alice, Bob and Carol are typing');
+
     fixture.componentRef.setInput('names', ['Alice', 'Bob', 'Carol', 'Dave']);
     fixture.detectChanges();
     expect(text(row())).toBe('Several people are typing');

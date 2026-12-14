@@ -434,7 +434,8 @@ const SENDER_SIZE = /^\d{1,5}$/;
  *
  * MSC2545 custom emoji (`data-mx-emoticon`) are capped at the leaf (50). Other images are marked
  * `mx-image`, the first {@link MAX_INLINE_IMAGES} only, so a crafted message cannot fire many
- * downloads; outside a link they are buttons that open the viewer, named after their alt text.
+ * downloads; outside a link they are buttons that open the viewer. The leaf names an image in
+ * the user's language: its `alt` when the sender gave none, and the button's label.
  * Their `width`/`height` survive only as plain digits; the leaf caps the drawn size (300px tall).
  */
 function normaliseImages(root: ParentNode): void {
@@ -468,14 +469,14 @@ function normaliseImages(root: ParentNode): void {
     }
     const name = alt?.trim();
     image.classList.add('mx-image');
-    image.setAttribute('alt', name || 'Image');
+    if (name) {
+      image.setAttribute('alt', name);
+    } else {
+      image.removeAttribute('alt');
+    }
     if (!image.closest('a[href]')) {
       image.setAttribute('role', 'button');
       image.setAttribute('tabindex', '0');
-      image.setAttribute(
-        'aria-label',
-        name ? `View image: ${name}` : 'View image',
-      );
     }
   }
 }

@@ -36,6 +36,12 @@ const PLAN: RoomUpgradePlan = {
       relinkable: false,
       reason: 'no permission',
     },
+    {
+      spaceId: '!lab:hs',
+      name: 'Lab',
+      relinkable: false,
+      reason: 'state not loaded',
+    },
   ],
   additionalCreators: [],
   additionalCreatorNames: [],
@@ -312,6 +318,7 @@ describe('RoomUpgradeDialogComponent', () => {
     ).toEqual([
       'Design Will be re-linked',
       "Ops Can't re-link — no permission",
+      "Lab Can't re-link — state not loaded",
     ]);
   });
 

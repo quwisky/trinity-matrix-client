@@ -21,6 +21,17 @@
     <ul class="add-to-space__list">
       @if (loading()) {
         <li><trn-empty-state layout="line" [body]="t('loading')" /></li>
+      } @else if (availability() !== 'available') {
+        <li>
+          <trn-empty-state
+            layout="line"
+            [body]="
+              availability() === 'account-unavailable'
+                ? t('accountUnavailable')
+                : t('spaceUnavailable')
+            "
+          />
+        </li>
       } @else if (loadError(); as error) {
         <li><trn-empty-state layout="line" [body]="error" /></li>
       } @else {

@@ -103,7 +103,6 @@ function personalPack(client: MatrixClient): ImagePack | null {
         info: { ...info },
         usage: entry.usage,
         packId: id,
-        packName: name,
       };
     });
   if (images.length === 0) return null;
@@ -214,8 +213,7 @@ function parsePack(
   const usage = publisherUsage.filter((item) => scope[item] !== null);
   if (usage.length === 0) return null;
   const id = sourceKey(source);
-  const name =
-    boundedText(packMeta['display_name']) ?? roomName ?? 'Image pack';
+  const name = boundedText(packMeta['display_name']) ?? roomName;
   const images: ImagePackImage[] = [];
   for (const shortcode of Object.keys(content['images']).sort()) {
     if (images.length >= MAX_IMAGES_PER_PACK) break;
@@ -232,7 +230,6 @@ function parsePack(
       info: { ...info },
       usage,
       packId: id,
-      packName: name,
     });
   }
   if (images.length === 0) return null;

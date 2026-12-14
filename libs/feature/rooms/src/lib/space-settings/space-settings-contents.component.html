@@ -160,12 +160,16 @@
       {{ t('loading') }}
     </p>
   } @else if (snapshot(); as state) {
-    @if (showUnavailableReason() && state.unavailableReason) {
+    @if (showUnavailableReason() && state.availability !== 'available') {
       <p
         class="space-contents__state space-contents__state--danger"
         role="alert"
       >
-        {{ state.unavailableReason }}
+        {{
+          state.availability === 'account-unavailable'
+            ? t('accountUnavailable')
+            : t('spaceUnavailable')
+        }}
       </p>
     } @else if (state.hierarchyError) {
       <div class="space-contents__state">
@@ -197,7 +201,7 @@
         (busyChange)="curationBusy.set($event)"
         (removeRequested)="unlink($event)"
       />
-      @if (!state.canManage && state.managementUnavailableReason) {
+      @if (!state.canManage) {
         <p
           class="space-contents__policy"
           data-testid="space-contents-read-only"

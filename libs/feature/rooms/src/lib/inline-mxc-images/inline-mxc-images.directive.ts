@@ -279,6 +279,16 @@ export class InlineMxcImagesDirective implements OnDestroy {
         return;
       }
       this.images.set(target, declaration);
+      const name = target.getAttribute('alt');
+      target.alt = declaration.alt;
+      if (target.getAttribute('role') === 'button') {
+        target.setAttribute(
+          'aria-label',
+          name
+            ? this.translate('composer.inlineImage.viewNamed', { name })
+            : this.translate('composer.inlineImage.view'),
+        );
+      }
       reserveBox(target);
       target.classList.add('mx-image--loading');
       // Something decodable until the thumbnail arrives: an image with no source draws the

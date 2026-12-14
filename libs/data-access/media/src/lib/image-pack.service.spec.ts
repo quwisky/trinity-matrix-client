@@ -155,7 +155,6 @@ describe('ImagePackService', () => {
         height: 9,
         usage: ['emoticon'],
         packId: PERSONAL_IMAGE_PACK_ID,
-        packName: 'Your emoji',
       }),
       expect.objectContaining({ shortcode: 'cat', body: 'A cat' }),
     ]);

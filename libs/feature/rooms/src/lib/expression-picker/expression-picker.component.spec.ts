@@ -78,7 +78,6 @@ const stickerPack: ImagePack = {
       info: { mimetype: 'image/png', w: 32, h: 32 },
       usage: ['sticker'],
       packId: '!pack:hs:fun',
-      packName: 'Fun',
     },
   ],
 };
@@ -93,7 +92,6 @@ const personalImage = (
   body: `${shortcode}.png`,
   usage,
   packId: PERSONAL_IMAGE_PACK_ID,
-  packName: 'Your emoji',
 });
 
 const personalPack: ImagePack = {

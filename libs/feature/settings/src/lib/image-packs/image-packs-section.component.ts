@@ -21,6 +21,7 @@ import {
 } from '@angular/forms/signals';
 import { ActivatedRoute } from '@angular/router';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
+import { commonTranslator } from '@trinity/runtime/i18n';
 import { TrnInput } from '@trinity/components/controls';
 import { TrnCheckboxComponent } from '@trinity/components/controls';
 import { TrnLabel } from '@trinity/components/controls';
@@ -85,6 +86,7 @@ export class ImagePacksSectionComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
   private readonly translate = settingsTranslator();
+  private readonly common = commonTranslator();
   private readonly sourceModel = signal<SourceFormModel>({ source: '' });
   private readonly resultsHeading =
     viewChild<ElementRef<HTMLElement>>('resultsHeading');
@@ -187,7 +189,7 @@ export class ImagePacksSectionComponent {
         next: () => {
           this.notice.set(
             this.translate()('settings.imagePacks.nowAvailable', {
-              name: pack.name,
+              name: this.packName(pack),
             }),
           );
           queueMicrotask(() => this.installedHeading()?.nativeElement.focus());
@@ -208,7 +210,7 @@ export class ImagePacksSectionComponent {
     this.alert
       .confirm$({
         header: this.translate()('settings.imagePacks.confirmRemove.header', {
-          name: pack.name,
+          name: this.packName(pack),
         }),
         message: this.translate()('settings.imagePacks.confirmRemove.message'),
         confirmText: this.translate()(
@@ -230,7 +232,7 @@ export class ImagePacksSectionComponent {
         next: () => {
           this.notice.set(
             this.translate()('settings.imagePacks.removed', {
-              name: pack.name,
+              name: this.packName(pack),
             }),
           );
           queueMicrotask(() => this.installedHeading()?.nativeElement.focus());
@@ -268,12 +270,24 @@ export class ImagePacksSectionComponent {
         next: () =>
           this.notice.set(
             this.translate()('settings.imagePacks.usageUpdated', {
-              name: pack.name,
+              name: this.packName(pack),
             }),
           ),
         error: (error: unknown) =>
           this.error.set(managementErrorText(error, 'usage', this.translate())),
       });
+  }
+
+  packName(pack: ManagedImagePack): string {
+    if (pack.name !== null) return pack.name;
+    switch (pack.status) {
+      case 'missing':
+        return this.translate()('settings.imagePacks.deletedName');
+      case 'unavailable':
+        return this.translate()('settings.imagePacks.unavailableName');
+      default:
+        return this.common('imagePack.unnamed');
+    }
   }
 
   statusText(pack: ManagedImagePack): string {

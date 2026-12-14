@@ -193,7 +193,7 @@ describe('TimelineService', () => {
     // mxc source moves off src for the render leaf to resolve through authenticated media.
     expect(svc.messages()[0].html).toBe(
       'leak<img alt="ok" data-mx-src="mxc://hs/abc" class="mx-image" role="button" ' +
-        'tabindex="0" aria-label="View image: ok"><strong>text</strong>',
+        'tabindex="0"><strong>text</strong>',
     );
   });
 

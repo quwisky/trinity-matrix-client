@@ -175,7 +175,9 @@
     "cancel": "Cancel",
     "openFailed": "Couldn’t open this image. Try again.",
     "emojiAlt": "custom emoji",
-    "imageAlt": "Image"
+    "imageAlt": "Image",
+    "view": "View image",
+    "viewNamed": "View image: {name}"
   },
   "forward": {
     "done": "Message forwarded.",

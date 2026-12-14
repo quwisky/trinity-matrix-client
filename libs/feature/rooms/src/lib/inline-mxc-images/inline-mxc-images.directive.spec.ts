@@ -653,6 +653,16 @@ describe('InlineMxcImagesDirective', () => {
       expect(image.getAttribute('aria-label')).toBe('View image: secret');
     });
 
+    it("names an image without alt text in the user's language", async () => {
+      const { host } = await render(
+        sanitizeMatrixHtml('<img src="mxc://hs/pic">'),
+      );
+      const image = host.querySelector('img')!;
+
+      expect(image.alt).toBe('Image');
+      expect(image.getAttribute('aria-label')).toBe('View image');
+    });
+
     it('leaves an image outside any spoiler reachable and named', async () => {
       const { host } = await render(
         sanitizeMatrixHtml('<img src="mxc://hs/pic" alt="pic">'),

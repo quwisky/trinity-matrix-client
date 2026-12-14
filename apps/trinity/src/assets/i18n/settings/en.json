@@ -917,6 +917,8 @@
     "getKey": "Get a free {provider} API key"
   },
   "imagePacks": {
+    "deletedName": "Deleted image pack",
+    "unavailableName": "Unavailable image pack",
     "description": "Install image packs for stickers and custom emoji suggestions.",
     "installed": "Installed for all rooms",
     "source": "{room} · state key “{stateKey}”",

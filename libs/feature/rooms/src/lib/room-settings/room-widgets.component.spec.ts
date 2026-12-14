@@ -154,6 +154,16 @@ describe('RoomWidgetsComponent', () => {
     );
   });
 
+  it('names a widget the room left unnamed', async () => {
+    const { container } = await build({
+      widgets: [{ ...BOARD_WIDGET, name: '' }],
+    });
+
+    expect(
+      container.querySelector('[data-testid="room-widget-board"] h3'),
+    ).toHaveTextContent('Unnamed widget');
+  });
+
   it('shows management controls only while live authorization allows them', async () => {
     const { container, fixture, canManage } = await build({
       widgets: [BOARD_WIDGET],

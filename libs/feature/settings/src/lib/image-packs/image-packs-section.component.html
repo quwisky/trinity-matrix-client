@@ -16,7 +16,7 @@
         >
           <div trnCardContent class="pack-card__row">
             <div class="pack-card__body">
-              <h3>{{ pack.name }}</h3>
+              <h3>{{ packName(pack) }}</h3>
               <p class="pack-card__source">
                 {{
                   t('source', {
@@ -81,7 +81,7 @@
               type="button"
               presentation="outline"
               size="sm"
-              [attr.aria-label]="t('removeLabel', { name: pack.name })"
+              [attr.aria-label]="t('removeLabel', { name: packName(pack) })"
               data-testid="remove-image-pack"
               #removeButton
               [disabled]="busyId() !== null && busyId() !== pack.id"
@@ -165,7 +165,7 @@
             >
               <div trnCardContent class="pack-card__row">
                 <div class="pack-card__body">
-                  <h3>{{ pack.name }}</h3>
+                  <h3>{{ packName(pack) }}</h3>
                   <p class="pack-card__source">
                     {{
                       t('stateKey', { stateKey: stateKeyText(pack.stateKey) })
@@ -202,7 +202,7 @@
                   "
                   [attr.aria-busy]="busyId() === pack.id ? 'true' : null"
                   [attr.aria-label]="
-                    t('install.installLabel', { name: pack.name })
+                    t('install.installLabel', { name: packName(pack) })
                   "
                   data-testid="install-image-pack"
                   (click)="install(pack, installButton)"

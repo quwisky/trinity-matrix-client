@@ -61,7 +61,6 @@ const stickerPack: ImagePack = {
       info: { mimetype: 'image/png', w: 32, h: 32 },
       usage: ['sticker'],
       packId: '!pack:hs:fun',
-      packName: 'Fun',
     },
   ],
 };

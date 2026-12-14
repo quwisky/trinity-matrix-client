@@ -43,6 +43,7 @@ import { RoomWidgetCreateComponent } from './room-widget-create/room-widget-crea
 import { EmptyStateComponent } from '@trinity/components/generic-content';
 import {
   injectRoomsTranslate,
+  roomsTranslator,
   type RoomsTranslate,
 } from '../shared/rooms-translator';
 
@@ -76,6 +77,7 @@ export class RoomWidgetsComponent implements OnInit {
   private readonly dialog = inject(TrnSurfaceService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly translate = injectRoomsTranslate();
+  private readonly liveTranslate = roomsTranslator('roomSettings');
   private connectedTarget: RoomWidgetTarget | null = null;
   private activeWidgetFrame: TrnDialogRef<void> | null = null;
   private readonly createWidget = viewChild(RoomWidgetCreateComponent);
@@ -99,6 +101,7 @@ export class RoomWidgetsComponent implements OnInit {
       available: this.available(),
       target: this.target(),
       widgets: this.widgetsService.widgetsFor(this.target())(),
+      unnamed: this.liveTranslate()('roomSettings.widgets.unnamed'),
     }),
     computation: (source, previous): readonly WidgetEntry[] => {
       if (!source.available) {
@@ -107,7 +110,11 @@ export class RoomWidgetsComponent implements OnInit {
           previous.source.target.roomId === source.target.roomId;
         return sameTarget ? previous.value : [];
       }
-      return source.widgets.map((widget) => {
+      return source.widgets.map((declared) => {
+        const widget = {
+          ...declared,
+          name: declared.name || source.unnamed,
+        };
         const launch = this.widgetsService.launchFor(source.target, widget);
         return {
           widget,

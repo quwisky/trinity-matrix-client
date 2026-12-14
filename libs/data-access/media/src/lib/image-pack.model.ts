@@ -66,14 +66,14 @@ export interface ImagePackImage {
   readonly info: Readonly<Record<string, unknown>>;
   readonly usage: readonly ImagePackUsage[];
   readonly packId: string;
-  readonly packName: string;
 }
 
 export interface ImagePack {
   readonly id: string;
   readonly roomId: string;
   readonly stateKey: string;
-  readonly name: string;
+  /** Null when neither the pack nor its room has a name. */
+  readonly name: string | null;
   readonly attribution: string | null;
   readonly scope: ImagePackScopeByUsage;
   readonly images: readonly ImagePackImage[];

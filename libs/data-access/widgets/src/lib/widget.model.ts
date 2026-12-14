@@ -2,7 +2,7 @@
 export interface RoomWidget {
   /** The state key, and therefore the widget's room-local identifier. */
   readonly id: string;
-  /** Human-facing name, with a deterministic fallback for unnamed widgets. */
+  /** Human-facing name; empty when the room declares none. */
   readonly name: string;
   /** Widget type declared by the room state. */
   readonly type: string;

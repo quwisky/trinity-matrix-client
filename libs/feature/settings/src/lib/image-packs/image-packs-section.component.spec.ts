@@ -99,6 +99,27 @@ describe('ImagePacksSectionComponent', () => {
     ]);
   });
 
+  it('names a pack that has no name of its own by its state', () => {
+    installed.set([
+      { ...available, id: 'a', name: null },
+      { ...available, id: 'b', name: null, status: 'missing' },
+      { ...available, id: 'c', name: null, status: 'unavailable' },
+    ]);
+    const fixture = TestBed.createComponent(ImagePacksSectionComponent);
+    fixture.detectChanges();
+
+    const names = [
+      ...(fixture.nativeElement as HTMLElement).querySelectorAll(
+        '[data-testid=installed-image-pack] h3',
+      ),
+    ].map((heading) => heading.textContent?.trim());
+    expect(names).toEqual([
+      'Image pack',
+      'Deleted image pack',
+      'Unavailable image pack',
+    ]);
+  });
+
   it('skips no heading level under the page heading', async () => {
     installed.set([available]);
     const fixture = TestBed.createComponent(ImagePacksSectionComponent);

@@ -68,7 +68,6 @@ export type RoomMembersAvailability =
 export interface RoomMembersSnapshot {
   readonly target: RoomSettingsTarget;
   readonly availability: RoomMembersAvailability;
-  readonly unavailableReason: string | null;
   readonly members: readonly MemberSummary[];
   readonly banned: readonly BannedMember[];
   readonly invited: readonly MemberSummary[];
@@ -261,12 +260,6 @@ export class RoomMembersService {
     return {
       target,
       availability,
-      unavailableReason:
-        availability === 'account-unavailable'
-          ? 'This account is no longer available. The member list remains attached to this account.'
-          : availability === 'room-unavailable'
-            ? 'This room is no longer joined for this account.'
-            : null,
       members:
         client && availability === 'available'
           ? this.membersFrom(client, target.roomId, cacheKey)

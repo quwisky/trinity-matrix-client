@@ -1,6 +1,9 @@
 import { render, screen, within } from '@trinity/testing';
 import { TrnDialogRef, TrnToastService } from '@trinity/components/overlay';
-import { SpaceContentsService } from '@trinity/data-access/room-library';
+import {
+  SpaceContentsService,
+  type SpaceContentsSnapshot,
+} from '@trinity/data-access/room-library';
 import { MockProvider } from 'ng-mocks';
 import { BehaviorSubject, of, throwError } from 'rxjs';
 import { describe, expect, it, type Mock, vi } from 'vitest';
@@ -60,15 +63,13 @@ async function build(
       direct: false,
     })),
   ].filter(({ id }) => id !== '!s:hs' && !existing.has(id));
-  const states = new BehaviorSubject({
+  const states = new BehaviorSubject<SpaceContentsSnapshot>({
     target: { accountId: '@me:hs', spaceId: '!s:hs' },
-    availability: 'available' as const,
-    unavailableReason: null,
+    availability: 'available',
     items: [],
     curationLinks: [],
     candidates,
     canManage: true,
-    managementUnavailableReason: null,
     hierarchyError: null,
   });
   const { fixture, container } = await render(AddToSpaceComponent, {
@@ -88,6 +89,7 @@ async function build(
   });
   return {
     cmp: fixture.componentInstance,
+    fixture,
     container,
     states,
     addExistingRoom,
@@ -122,6 +124,18 @@ describe('AddToSpaceComponent', () => {
     expect(screen.getByTestId('add-to-space-cancel').hidden).toBe(true);
     cancels[0].click();
     expect(close).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['account-unavailable', 'This account is no longer available.'],
+    ['space-unavailable', 'This space is no longer joined for this account.'],
+  ] as const)('explains a target that is %s', async (availability, text) => {
+    const { container, states, fixture } = await build();
+
+    states.next({ ...states.value, availability, candidates: [] });
+    fixture.detectChanges();
+
+    expect(container.textContent).toContain(text);
   });
 
   it('offers the rooms the user is in', async () => {

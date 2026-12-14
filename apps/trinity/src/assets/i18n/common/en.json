@@ -649,6 +649,9 @@
       "reason": "Verify people from the device where you set up encryption, or set up recovery there."
     }
   },
+  "imagePack": {
+    "unnamed": "Image pack"
+  },
   "roomSort": {
     "recent": {
       "label": "Recent activity",
