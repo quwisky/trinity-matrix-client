@@ -1,5 +1,5 @@
 import type { ValidatedAuthMetadata } from 'matrix-js-sdk';
-import { OIDC_PROVIDER_MISMATCH, isSameUrl } from '@trinity/util/matrix';
+import { isSameUrl, oidcProviderMismatchError } from '@trinity/util/matrix';
 import type { OidcGrantContext } from './oidc-client.service';
 
 /**
@@ -21,7 +21,7 @@ export function checkIssuer(
     metadata.issuer !== context.issuer ||
     (context.iss === undefined ? issRequired : context.iss !== context.issuer)
   ) {
-    throw new Error(OIDC_PROVIDER_MISMATCH);
+    throw oidcProviderMismatchError();
   }
 }
 
@@ -42,6 +42,6 @@ export function checkSavedEndpoints(
     (context.revocationEndpoint !== undefined &&
       !isSameUrl(metadata.revocation_endpoint, context.revocationEndpoint))
   ) {
-    throw new Error(OIDC_PROVIDER_MISMATCH);
+    throw oidcProviderMismatchError();
   }
 }

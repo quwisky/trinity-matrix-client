@@ -595,7 +595,9 @@
       "cancel": "Cancel scan",
       "denied": "Camera access was denied. Allow camera access to scan the code.",
       "notFound": "No camera was found on this device.",
-      "failed": "The camera could not be opened."
+      "failed": "The camera could not be opened.",
+      "unavailable": "QR scanning isn’t available on this device.",
+      "loadFailed": "The QR scanner couldn’t be loaded. Check your connection and try again."
     },
     "settings": {
       "close": "Close settings",

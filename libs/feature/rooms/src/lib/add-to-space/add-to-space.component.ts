@@ -32,6 +32,7 @@ import {
   type AvatarShape,
 } from '@trinity/components/generic-content';
 import { DateTimeFormatService } from '@trinity/platform-native';
+import { errorText } from '@trinity/util/matrix';
 import { injectRoomsTranslate } from '../shared/rooms-translator';
 import { saveFields, type FieldWrite } from '../shared/save-fields';
 
@@ -141,7 +142,10 @@ export class AddToSpaceComponent implements OnInit {
       .subscribe((snapshot) => {
         this.loading.set(false);
         this.availability.set(snapshot.availability);
-        this.loadError.set(snapshot.hierarchyError);
+        this.loadError.set(
+          snapshot.hierarchyError &&
+            errorText(snapshot.hierarchyError, this.translate),
+        );
         this.candidateState.set(snapshot.candidates);
       });
   }

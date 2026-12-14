@@ -122,6 +122,11 @@ export function upgradeErrorMessage(
     if (error.outcome.failure === 'invalid-input') {
       return tr('roomSettings.upgrade.alreadyUpgraded');
     }
+    if (error.outcome.failure === 'not-signed-in') {
+      return tr('roomSettings.upgrade.serverFailedDetail', {
+        detail: tr('requestFailure.notSignedIn'),
+      });
+    }
   }
   return error instanceof Error && error.message
     ? tr('roomSettings.upgrade.serverFailedDetail', {

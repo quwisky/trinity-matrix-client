@@ -22,6 +22,7 @@ import {
 import { DevicePreferenceStorageService } from '@trinity/platform-native';
 import { HostAuthenticationHandoffService } from '@trinity/runtime/host';
 import {
+  KeyedError,
   type OidcSessionBinding,
   verifiedDeviceGrantMetadata,
   verifiedEndpoints,
@@ -196,8 +197,9 @@ export class OidcClientService {
         ).pipe(
           map((who) => {
             if (!who.device_id) {
-              throw new Error(
+              throw new KeyedError(
                 'The provider returned no device for this session.',
+                'auth.ssoCallback.error.noDevice',
               );
             }
             const expiresAt = this.expiresAt(token, requestedAt);

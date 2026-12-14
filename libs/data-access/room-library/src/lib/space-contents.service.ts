@@ -84,7 +84,8 @@ export interface SpaceContentsSnapshot {
   readonly curationLinks: readonly SpaceChildLink[];
   readonly candidates: readonly SpaceContentsCandidate[];
   readonly canManage: boolean;
-  readonly hierarchyError: string | null;
+  /** The failed hierarchy read; a screen words it with `errorText`. */
+  readonly hierarchyError: Error | null;
 }
 
 export interface CreatedSpaceContent {
@@ -98,7 +99,7 @@ export type CreateSpaceContentResult =
   | {
       readonly kind: 'created-unlinked';
       readonly item: CreatedSpaceContent;
-      readonly reason: string;
+      readonly reason: Error;
     };
 
 /** Exact Account-and-Space hierarchy reads and parent-owned child-link commands. */
@@ -217,7 +218,7 @@ export class SpaceContentsService {
               of({
                 kind: 'created-unlinked',
                 item,
-                reason: messageOf(error),
+                reason: errorOf(error),
               } as const),
             ),
           );
@@ -328,7 +329,7 @@ export class SpaceContentsService {
       catchError((error: unknown) =>
         of({
           ...this.localSnapshot(target, client),
-          hierarchyError: messageOf(error),
+          hierarchyError: errorOf(error),
         }),
       ),
     );
@@ -430,7 +431,10 @@ async function fetchHierarchyRooms(
     rooms.push(...response.rooms);
     if (!response.next_batch) break;
     if (seenTokens.has(response.next_batch)) {
-      throw new Error('The Space hierarchy returned a repeated page token.');
+      throw new KeyedError(
+        'The Space hierarchy returned a repeated page token.',
+        'roomSettings.contents.repeatedPageToken',
+      );
     }
     seenTokens.add(response.next_batch);
     fromToken = response.next_batch;
@@ -478,6 +482,6 @@ function projectHierarchy(
     .map(({ item }) => item);
 }
 
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+function errorOf(error: unknown): Error {
+  return error instanceof Error ? error : new Error(String(error));
 }

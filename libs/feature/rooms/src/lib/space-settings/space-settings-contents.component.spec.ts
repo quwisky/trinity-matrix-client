@@ -5,6 +5,7 @@ import {
   type CreateSpaceContentResult,
   type SpaceContentsSnapshot,
 } from '@trinity/data-access/room-library';
+import { KeyedError } from '@trinity/util/matrix';
 import { MockProvider } from 'ng-mocks';
 import { BehaviorSubject, Subject, of, type Observable } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
@@ -134,7 +135,7 @@ describe('SpaceSettingsContentsComponent', () => {
           name: 'Recovered Room',
           kind: 'room' as const,
         },
-        reason: 'link rejected',
+        reason: new Error('link rejected'),
       }),
     );
     cmp.create('room');
@@ -257,7 +258,7 @@ describe('SpaceSettingsContentsComponent', () => {
           name: 'Recovered Space',
           kind: 'space' as const,
         },
-        reason: 'link rejected',
+        reason: new Error('link rejected'),
       }),
     );
 
@@ -289,13 +290,30 @@ describe('SpaceSettingsContentsComponent', () => {
     const { container, fixture, states } = await build(snapshot({ items: [] }));
     expect(container.textContent).toContain('This space is empty');
 
-    states.next(snapshot({ items: [], hierarchyError: 'server unavailable' }));
+    states.next(
+      snapshot({
+        items: [],
+        hierarchyError: new KeyedError(
+          'repeated token',
+          'roomSettings.contents.repeatedPageToken',
+        ),
+      }),
+    );
     await fixture.whenStable();
 
     expect(container.textContent).toContain(
-      'Space contents could not be loaded',
+      'Space contents could not be loaded: The Space hierarchy returned a repeated page token.',
     );
     expect(container.textContent).not.toContain('This space is empty');
+
+    states.next(
+      snapshot({ items: [], hierarchyError: new Error('server unavailable') }),
+    );
+    await fixture.whenStable();
+
+    expect(container.textContent).toContain(
+      'Space contents could not be loaded: server unavailable',
+    );
     expect(
       container.querySelector('trn-empty-state[role="alert"]'),
     ).not.toBeNull();

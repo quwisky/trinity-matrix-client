@@ -1,8 +1,18 @@
 import type { ValidatedAuthMetadata } from 'matrix-js-sdk';
+import { KeyedError } from './keyed-error';
 
 /** Shown when the callback or the homeserver names a provider other than the one signed in with. */
-export const OIDC_PROVIDER_MISMATCH =
+const OIDC_PROVIDER_MISMATCH =
   "Sign-in could not be completed with this server's sign-in provider. Try again.";
+
+/** Only the sign-in callback page shows it, so the key is an `auth` one. */
+export function oidcProviderMismatchError(): KeyedError {
+  return new KeyedError(
+    OIDC_PROVIDER_MISMATCH,
+    'auth.ssoCallback.error.providerMismatch',
+  );
+}
+
 /** The issuer's own discovery is a side check; an unresponsive host must not hold the callback. */
 const DISCOVERY_TIMEOUT_MS = 8_000;
 
@@ -45,7 +55,7 @@ export async function checkIssuerDiscovery(
     (revocationEndpoint !== undefined &&
       !isSameUrl(revocationEndpoint, metadata.revocation_endpoint))
   ) {
-    throw new Error(OIDC_PROVIDER_MISMATCH);
+    throw oidcProviderMismatchError();
   }
   let deviceAuthorizationEndpoint: string | undefined;
   if (servedDeviceEndpoint !== undefined) {
@@ -57,7 +67,7 @@ export async function checkIssuerDiscovery(
     } else if (isSameUrl(deviceEndpoint, servedDeviceEndpoint)) {
       deviceAuthorizationEndpoint = deviceEndpoint;
     } else {
-      throw new Error(OIDC_PROVIDER_MISMATCH);
+      throw oidcProviderMismatchError();
     }
   }
   return endpoints({
@@ -85,7 +95,7 @@ export async function verifiedEndpoints(
   }
   const tokenEndpoint = onIssuerOrigin(metadata.token_endpoint, metadata);
   if (requireDocument || !tokenEndpoint) {
-    throw new Error(OIDC_PROVIDER_MISMATCH);
+    throw oidcProviderMismatchError();
   }
   return endpoints({
     tokenEndpoint,
@@ -108,7 +118,7 @@ export async function verifiedDeviceGrantMetadata(
   const { tokenEndpoint, deviceAuthorizationEndpoint } =
     await verifiedEndpoints(metadata);
   if (!deviceAuthorizationEndpoint) {
-    throw new Error(OIDC_PROVIDER_MISMATCH);
+    throw oidcProviderMismatchError();
   }
   return {
     ...metadata,

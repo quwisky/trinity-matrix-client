@@ -1,9 +1,11 @@
 import type { ValidatedAuthMetadata } from 'matrix-js-sdk';
 import {
-  OIDC_PROVIDER_MISMATCH,
+  oidcProviderMismatchError,
   verifiedDeviceGrantMetadata,
   verifiedEndpoints,
 } from './oidc-issuer-discovery';
+
+const OIDC_PROVIDER_MISMATCH = oidcProviderMismatchError().message;
 
 const METADATA = {
   issuer: 'https://op.example/',
@@ -175,5 +177,13 @@ describe('verifiedDeviceGrantMetadata', () => {
         device_authorization_endpoint: 'https://hs.example/device',
       }),
     ).rejects.toThrow(OIDC_PROVIDER_MISMATCH);
+  });
+});
+
+describe('oidcProviderMismatchError', () => {
+  it('carries the sign-in callback key', () => {
+    expect(oidcProviderMismatchError().messageKey).toBe(
+      'auth.ssoCallback.error.providerMismatch',
+    );
   });
 });

@@ -142,6 +142,7 @@ describe('DevicesSectionComponent', () => {
       }),
       MockProvider(ExternalBrowserService),
       MockProvider(QrCodeService, {
+        cameraSupported: true,
         openCamera: vi.fn().mockRejectedValue(new Error('no camera')),
       }),
     ];
