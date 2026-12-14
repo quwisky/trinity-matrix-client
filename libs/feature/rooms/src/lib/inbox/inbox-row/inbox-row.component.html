@@ -24,7 +24,9 @@
     <span class="sr-only">, </span>
     <span
       class="row__preview"
-      [class.row__preview--stand-in]="r.preview.kind !== 'text'"
+      [class.row__preview--stand-in]="
+        r.preview.kind !== 'text' && r.preview.kind !== 'call'
+      "
     >
       @if (r.senderName; as sender) {
         <span class="row__sender" dir="auto">{{ sender }}:</span>&ngsp;

@@ -5,6 +5,8 @@ export type InboxTab = 'mentions' | 'all';
 
 export type InboxPreview =
   | { readonly kind: 'text'; readonly text: string }
+  /** Shown as "Incoming call" when it rings, else as "Call started". */
+  | { readonly kind: 'call'; readonly ring: boolean }
   /** Shown as "New message". */
   | { readonly kind: 'hidden' }
   /** Shown as "Encrypted message". */
@@ -50,7 +52,11 @@ export function mergeInboxRows(
 export function inboxPreview(
   mode: NotificationTextMode,
   body: string | null,
+  call: 'ring' | 'started' | null = null,
 ): InboxPreview {
+  if (call && mode !== 'always-hide') {
+    return { kind: 'call', ring: call === 'ring' };
+  }
   const text = mode === 'always-hide' ? '' : (body?.trim() ?? '');
   return text
     ? { kind: 'text', text: text.slice(0, PREVIEW_LIMIT) }

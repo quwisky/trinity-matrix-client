@@ -30,6 +30,10 @@ export class InboxRowComponent {
     switch (preview.kind) {
       case 'text':
         return preview.text;
+      case 'call':
+        return this.translate()(
+          preview.ring ? 'call.ring.label' : 'notification.callStarted',
+        );
       case 'hidden':
         return this.translate()('notification.newMessage');
       case 'encrypted':
