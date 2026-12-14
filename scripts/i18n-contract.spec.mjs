@@ -7,6 +7,7 @@ import {
   checkConfig,
   checkSourceKeys,
   checkTranslation,
+  checkUnusedKeys,
 } from './i18n-contract.mjs';
 
 const en = {
@@ -226,5 +227,44 @@ describe('checkSourceKeys', () => {
         "export const PORT = new InjectionToken<Port>(\n  'settings.port',\n);",
     });
     expect(check(root)).toEqual([]);
+  });
+});
+
+describe('checkUnusedKeys', () => {
+  const catalogs = {
+    'i18n/common/en.json': JSON.stringify({
+      call: { ended: { missed: 'Missed', declined: 'Declined' } },
+    }),
+    'i18n/settings/en.json': JSON.stringify({ a: { label: 'A', hint: 'H' } }),
+  };
+  const check = (root) =>
+    checkUnusedKeys(join(root, 'i18n'), [join(root, 'libs')]);
+  const used = {
+    'libs/call/call.ts': 'const key = `call.ended.${reason}`;',
+    'libs/a/a.html': `<p *transloco="let t; prefix: 'settings.a'">{{ t('label') }}</p>`,
+    'libs/a/a.ts': "const hintKey = 'hint';",
+  };
+
+  it('accepts whole keys, a prefix with its relative keys, and keys built in code', () => {
+    expect(check(tree({ ...catalogs, ...used }))).toEqual([]);
+  });
+
+  it('reports a key that no source writes', () => {
+    const root = tree({
+      ...catalogs,
+      ...used,
+      'libs/a/a.ts': '',
+      'libs/b/b.ts': "const other = 'hint';",
+      'libs/b/b.spec.ts': "const key = 'settings.a.hint';",
+    });
+    expect(check(root)).toEqual([expect.stringMatching(/^settings\.a\.hint:/)]);
+  });
+
+  it('does not take a built string without a dot for the start of every key', () => {
+    const root = tree({
+      ...catalogs,
+      'libs/x.ts': 'const version = `c${n}`; const size = `settings${n}`;',
+    });
+    expect(check(root)).toHaveLength(4);
   });
 });
