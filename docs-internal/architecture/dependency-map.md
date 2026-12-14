@@ -2,7 +2,7 @@
 
 <!-- Generated internally by `pnpm architecture:map`; do not edit by hand. -->
 
-This snapshot contains **87 Nx projects** and **373 dependencies**. No project cycles detected.
+This snapshot contains **87 Nx projects** and **375 dependencies**. No project cycles detected.
 
 ## Target dependency direction
 
@@ -128,7 +128,7 @@ The contract is in the `contracted` phase. Classification exceptions, secondary 
 
 | Nx project                          | Root                                     | Architecture metadata                           | Direct dependencies |
 | ----------------------------------- | ---------------------------------------- | ----------------------------------------------- | ------------------: |
-| `application-appearance`            | `libs/application/appearance`            | role:application; capability:design-system      |                   4 |
+| `application-appearance`            | `libs/application/appearance`            | role:application; capability:design-system      |                   5 |
 | `application-badge`                 | `libs/application/badge`                 | role:application; capability:badge              |                   2 |
 | `application-runtime`               | `libs/application/runtime`               | role:application; capability:runtime            |                  33 |
 | `application-search`                | `libs/application/search`                | role:application; capability:search             |                   5 |
@@ -148,7 +148,7 @@ The contract is in the `contracted` phase. Classification exceptions, secondary 
 | `data-access-calls`                 | `libs/data-access/calls`                 | role:capability; capability:conversations       |                   4 |
 | `data-access-contact-addresses`     | `libs/data-access/contact-addresses`     | role:capability; capability:accounts            |                   2 |
 | `data-access-discovery`             | `libs/data-access/discovery`             | role:capability; capability:discovery           |                   3 |
-| `data-access-gif`                   | `libs/data-access/gif`                   | role:capability; capability:conversations       |                   2 |
+| `data-access-gif`                   | `libs/data-access/gif`                   | role:capability; capability:conversations       |                   3 |
 | `data-access-homeserver`            | `libs/data-access/homeserver`            | role:capability; capability:discovery           |                   2 |
 | `data-access-identity`              | `libs/data-access/identity`              | role:capability; capability:identity            |                   5 |
 | `data-access-matrix-client`         | `libs/data-access/matrix-client`         | role:adapter; capability:matrix-runtime         |                   5 |

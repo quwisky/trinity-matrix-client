@@ -3,8 +3,10 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { currentCompletions, startCompletion } from '@codemirror/autocomplete';
 import { diagnosticCount, forceLinting } from '@codemirror/lint';
 import { EditorView } from '@codemirror/view';
+import { TranslocoService } from '@jsverse/transloco';
 import { APP_CONFIG_ENTRIES, type ConfigEntry } from '@trinity/platform-native';
 import { render } from '@trinity/testing';
 import { describe, expect, it, vi } from 'vitest';
@@ -146,6 +148,53 @@ describe('ConfigEditorComponent', () => {
     expect(view?.state.doc.toString()).toBe(next);
     // The section's own text coming back out would mark a box dirty that nobody touched.
     expect(edits).toEqual([]);
+  });
+
+  it('describes a setting in the language in use, and in a new one', async () => {
+    TestBed.overrideProvider(APP_CONFIG_ENTRIES, {
+      useValue: [[{ ...ENTRIES[0], path: 'appearance.theme' }]],
+    });
+    const { fixture, view } = await open('{"settings":{"appearance":{}}}');
+    const editor = view as EditorView;
+    const noteAt = async (): Promise<unknown> => {
+      editor.dispatch({ selection: { anchor: editor.state.doc.length - 3 } });
+      startCompletion(editor);
+      await vi.waitFor(() =>
+        expect(currentCompletions(editor.state)).toHaveLength(1),
+      );
+      return currentCompletions(editor.state)[0].info;
+    };
+
+    // The entry's own English is the accent-colour sentence; the message wins.
+    expect(await noteAt()).toBe(
+      'Choose the visual token set independently from light or dark mode.',
+    );
+
+    const transloco = TestBed.inject(TranslocoService);
+    transloco.setAvailableLangs(['en', 'de']);
+    transloco.setTranslation(transloco.getTranslation('en'), 'de');
+    transloco.setTranslation(
+      {
+        config: {
+          settings: { appearance: { theme: { description: 'Das Design.' } } },
+        },
+      },
+      'settings/de',
+    );
+    transloco.setActiveLang('de');
+    await fixture.whenStable();
+    editor.dispatch({
+      changes: { from: 0, to: editor.state.doc.length, insert: '{}' },
+    });
+    editor.dispatch({
+      changes: {
+        from: 0,
+        to: editor.state.doc.length,
+        insert: '{"settings":{"appearance":{}}}',
+      },
+    });
+
+    expect(await noteAt()).toBe('Das Design.');
   });
 
   it('tears the editor down with the component', async () => {

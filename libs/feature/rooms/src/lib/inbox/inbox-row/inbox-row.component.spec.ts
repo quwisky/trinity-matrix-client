@@ -1,3 +1,5 @@
+import { TestBed } from '@angular/core/testing';
+import { TranslocoService } from '@jsverse/transloco';
 import { provideTrnIcons } from '@trinity/components/foundations';
 import type {
   InboxPreview,
@@ -49,11 +51,36 @@ describe('InboxRowComponent', () => {
     [{ kind: 'encrypted' }, 'Encrypted message'],
     [{ kind: 'unavailable' }, 'Preview unavailable'],
     [{ kind: 'hidden' }, 'New message'],
+    [{ kind: 'call', ring: true }, 'Incoming call'],
+    [{ kind: 'call', ring: false }, 'Call started'],
     [{ kind: 'text', text: 'hello' }, 'hello'],
   ])('shows the words for a preview of %j', async (preview, words) => {
     await renderRow({ preview });
 
     expect(screen.getByRole('button').textContent).toContain(words);
+  });
+
+  it('shows a call in the new language when the language changes', async () => {
+    const { fixture } = await renderRow({
+      preview: { kind: 'call', ring: true },
+    });
+    const transloco = TestBed.inject(TranslocoService);
+    transloco.setAvailableLangs(['en', 'de']);
+    transloco.setTranslation(
+      {
+        ...transloco.getTranslation('en'),
+        'call.ring.label': 'Eingehender Anruf',
+      },
+      'de',
+    );
+
+    transloco.setActiveLang('de');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(screen.getByRole('button').textContent).toContain(
+      'Eingehender Anruf',
+    );
   });
 
   it('lets room, sender and preview each take their own direction', async () => {

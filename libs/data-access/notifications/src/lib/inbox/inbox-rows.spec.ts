@@ -45,6 +45,20 @@ describe('inboxPreview', () => {
     expect(inboxPreview('always-hide', 'hi')).toEqual({ kind: 'hidden' });
   });
 
+  it('keeps a call as a kind, not as words, unless text is always hidden', () => {
+    expect(inboxPreview('show', 'Incoming call', 'ring')).toEqual({
+      kind: 'call',
+      ring: true,
+    });
+    expect(inboxPreview('show', 'Call started', 'started')).toEqual({
+      kind: 'call',
+      ring: false,
+    });
+    expect(inboxPreview('always-hide', 'Incoming call', 'ring')).toEqual({
+      kind: 'hidden',
+    });
+  });
+
   it('falls back to the generic body with no text, as notifications do', () => {
     expect(inboxPreview('show', null)).toEqual({ kind: 'hidden' });
     expect(inboxPreview('show', '  \n ')).toEqual({ kind: 'hidden' });

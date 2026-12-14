@@ -6,7 +6,7 @@ import {
   input,
 } from '@angular/core';
 import { Subject, type Observable } from 'rxjs';
-import { injectRoomsTranslate } from '../shared/rooms-translator';
+import { roomsTranslator } from '../shared/rooms-translator';
 
 /** Marks a spoiler element the user has chosen to uncover (drives the CSS reveal). */
 const REVEALED_CLASS = 'is-revealed';
@@ -37,7 +37,7 @@ const BAR_TEXT_ATTRIBUTE = 'data-spoiler-bar';
 })
 export class SpoilerRevealDirective {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  private readonly translate = injectRoomsTranslate();
+  private readonly translate = roomsTranslator('composer');
   private readonly revealedSpoilers = new Subject<HTMLElement>();
 
   readonly source = input('', { alias: 'trnSpoilerReveal' });
@@ -53,6 +53,7 @@ export class SpoilerRevealDirective {
     afterRenderEffect({
       write: () => {
         this.source();
+        const translate = this.translate();
         for (const spoiler of this.host.nativeElement.querySelectorAll(
           `.mx-spoiler:not(.${REVEALED_CLASS})`,
         )) {
@@ -61,14 +62,14 @@ export class SpoilerRevealDirective {
           spoiler.setAttribute(
             'aria-label',
             reason
-              ? this.translate('composer.spoiler.revealReason', { reason })
-              : this.translate('composer.spoiler.reveal'),
+              ? translate('composer.spoiler.revealReason', { reason })
+              : translate('composer.spoiler.reveal'),
           );
           spoiler.setAttribute(
             BAR_TEXT_ATTRIBUTE,
             reason
-              ? this.translate('composer.spoiler.barReason', { reason })
-              : this.translate('composer.spoiler.bar'),
+              ? translate('composer.spoiler.barReason', { reason })
+              : translate('composer.spoiler.bar'),
           );
         }
       },

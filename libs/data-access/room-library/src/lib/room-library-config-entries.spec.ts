@@ -9,6 +9,7 @@ import {
   PREFERENCE_STORAGE_ADAPTER,
   type PreferenceStorageAdapter,
 } from '@trinity/runtime/preferences';
+import { sourceMessage } from '@trinity/runtime/i18n-testing';
 import { firstValueFrom, of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { provideRoomLibraryPreferences } from './account-scope.service';
@@ -54,6 +55,16 @@ async function setup() {
 }
 
 describe('Room Library config entries', () => {
+  it('holds each description as the message the settings editor shows', async () => {
+    // The editor translates by path; English lives on the entry too, for the JSON Schema.
+    for (const { path, description } of (await setup()).config.entries) {
+      expect(
+        sourceMessage('settings', `config.settings.${path}.description`),
+        path,
+      ).toBe(description);
+    }
+  });
+
   it('registers the ledger keys the lib exports, with no drift', async () => {
     const { config } = await setup();
 

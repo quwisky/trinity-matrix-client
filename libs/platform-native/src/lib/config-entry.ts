@@ -130,9 +130,11 @@ export interface ConfigEntry {
    * What this setting is, in one line, in the words the user would use.
    *
    * **Required**, so a setting cannot join the document without saying what it is. It is the
-   * only description there will ever be: it is the hover text in the editor, the
-   * `description` in {@link configJsonSchema}, and the note beside a completion — one
-   * sentence, no trailing context, because all three render it as a single line.
+   * `description` in {@link configJsonSchema}, and the hover text in the editor and the note
+   * beside a completion — one sentence, no trailing context, because all three render it as
+   * a single line. The schema keeps this English; the editor shows the message at
+   * `settings.config.settings.<path>.description` in `settings/en.json` instead, so add
+   * one there with the same text.
    */
   readonly description: string;
 

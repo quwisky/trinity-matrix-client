@@ -11,7 +11,11 @@ import {
 } from '@trinity/platform-native';
 import { describe, expect, it } from 'vitest';
 import { configDiagnostics } from './config-diagnostics';
-import { configCompletionSource, configHoverInfo } from './config-intellisense';
+import {
+  configCompletionSource,
+  configHoverInfo,
+  translateConfigSchema,
+} from './config-intellisense';
 
 /**
  * A registry the shape of the real one — a closed choice, a flag, and a setting whose value is
@@ -195,6 +199,37 @@ describe('config completion', () => {
     expect(labelsAt('{"settings":{"theme":{"palette":"trinity"}}}|')).toEqual(
       [],
     );
+  });
+});
+
+describe('translateConfigSchema', () => {
+  const messages: Readonly<Record<string, string>> = {
+    'settings.config.settings.description': 'Alle Einstellungen.',
+    'settings.config.settings.theme.palette.description': 'Die Akzentfarbe.',
+  };
+  // Transloco answers with the key when no language has the message.
+  const translated = translateConfigSchema(
+    SCHEMA,
+    (key) => messages[key] ?? key,
+  );
+  const settings = translated.properties?.['settings'];
+
+  it("puts a description in the user's language", () => {
+    expect(settings?.description).toBe('Alle Einstellungen.');
+    expect(
+      settings?.properties?.['theme'].properties?.['palette'],
+    ).toMatchObject({ description: 'Die Akzentfarbe.', enum: PALETTES });
+  });
+
+  it('keeps the English of a description with no message', () => {
+    expect(
+      settings?.properties?.['theme'].properties?.['mode'].description,
+    ).toBe('Whether the app follows your system theme.');
+    expect(translated.description).toBe(SCHEMA.description);
+  });
+
+  it('keeps English until the messages have loaded', () => {
+    expect(translateConfigSchema(SCHEMA, () => '')).toEqual(SCHEMA);
   });
 });
 
