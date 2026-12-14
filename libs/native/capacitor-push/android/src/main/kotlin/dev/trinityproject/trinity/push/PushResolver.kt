@@ -136,6 +136,7 @@ class PushResolver(
     private val wallClock: WallClock = WallClock.SYSTEM,
     private val tokens: PushTokenRefreshing? = null,
     private val decryptor: PushDecryptor? = null,
+    private val text: PushText = PushText.ENGLISH,
     /** Monotonic milliseconds for the read budget. Last, so a trailing lambda still sets it. */
     private val clock: () -> Long = ::monotonicMillis,
 ) {
@@ -156,7 +157,7 @@ class PushResolver(
                 accountId,
                 roomId,
                 eventId,
-                RenderedNotification(PushRenderRules.FALLBACK_TITLE, "", PushRenderRules.FALLBACK_BODY),
+                RenderedNotification(PushRenderRules.FALLBACK_TITLE, "", text.newMessage),
                 direct = false,
                 sound = true,
             )
@@ -188,7 +189,14 @@ class PushResolver(
             accountId,
             roomId,
             eventId,
-            PushRenderRules.render(readable ?: event, storedRoom, stateRoomName, senderName, decrypted = readable != null),
+            PushRenderRules.render(
+                readable ?: event,
+                storedRoom,
+                stateRoomName,
+                senderName,
+                decrypted = readable != null,
+                text = text,
+            ),
             direct = storedRoom?.direct == true,
             sound = account.sound,
         )
@@ -266,7 +274,7 @@ class PushResolver(
             accountId,
             roomId,
             eventId,
-            PushRenderRules.render(null, storedRoom, null, null, tokenExpired = tokenExpired),
+            PushRenderRules.render(null, storedRoom, null, null, tokenExpired = tokenExpired, text = text),
             direct = storedRoom?.direct == true,
             sound = account.sound,
         )

@@ -5,6 +5,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.w3c.dom.Element
 
 /** native/push-render/push-render-cases.json, the fixture the iOS XCTest suite runs too. */
 internal fun sharedFixture(): JSONObject = JSONObject(
@@ -45,6 +46,7 @@ class PushRenderRulesTest {
                 case.optBoolean("tokenExpired", false),
                 mode,
                 case.optBoolean("decrypted", false),
+                PushText.ENGLISH,
             )
             assertEquals(
                 case.getString("name"),
@@ -65,7 +67,42 @@ class PushRenderRulesTest {
             .put("content", JSONObject().put("msgtype", "m.text").put("body", "Secret plans"))
         assertEquals(
             RenderedNotification("", "", "New message"),
-            PushRenderRules.render(event, HandoffRoom("Team", false), "Team", "Alice", false, NotificationTextMode.ALWAYS_HIDE),
+            PushRenderRules.render(
+                event,
+                HandoffRoom("Team", false),
+                "Team",
+                "Alice",
+                false,
+                NotificationTextMode.ALWAYS_HIDE,
+                text = PushText.ENGLISH,
+            ),
+        )
+    }
+
+    /** The resolvers default to [PushText.ENGLISH] in JVM tests; the app reads the resources. */
+    @Test
+    fun theEnglishTextEqualsTheStringResources() {
+        // Gradle runs a module's unit tests from the module directory.
+        val strings = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder()
+            .parse(File("src/main/res/values/strings.xml"))
+            .getElementsByTagName("string")
+        val resources = (0 until strings.length).map { strings.item(it) as Element }
+            .associate { it.getAttribute("name") to it.textContent }
+        val english = PushText.ENGLISH
+        assertEquals(
+            mapOf(
+                "trinity_push_messages_channel" to "Messages",
+                "trinity_push_new_message" to english.newMessage,
+                "trinity_push_expired_token" to english.expiredToken,
+                "trinity_push_encrypted_message" to english.encryptedMessage,
+                "trinity_push_sent_image" to english.sentImage,
+                "trinity_push_sent_video" to english.sentVideo,
+                "trinity_push_sent_audio" to english.sentAudio,
+                "trinity_push_sent_file" to english.sentFile,
+                "trinity_push_shared_location" to english.sharedLocation,
+                "trinity_push_sent_sticker" to english.sentSticker,
+            ),
+            resources,
         )
     }
 }

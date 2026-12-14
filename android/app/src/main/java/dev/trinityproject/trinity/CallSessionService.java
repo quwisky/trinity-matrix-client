@@ -128,9 +128,14 @@ public class CallSessionService extends Service {
     private Notification notification(String roomName) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationManager manager = getSystemService(NotificationManager.class);
-            if (manager != null && manager.getNotificationChannel(CHANNEL_ID) == null) {
+            // Also for an existing channel: that only renames it to the device's language.
+            if (manager != null) {
                 manager.createNotificationChannel(
-                    new NotificationChannel(CHANNEL_ID, "Calls", NotificationManager.IMPORTANCE_LOW)
+                    new NotificationChannel(
+                        CHANNEL_ID,
+                        getString(R.string.call_channel_name),
+                        NotificationManager.IMPORTANCE_LOW
+                    )
                 );
             }
         }
@@ -148,13 +153,13 @@ public class CallSessionService extends Service {
         );
         return new NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_trinity)
-            .setContentTitle("Call in progress")
+            .setContentTitle(getString(R.string.call_in_progress))
             .setContentText(roomName)
             .setContentIntent(open)
             .setOngoing(true)
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .addAction(0, "Hang up", hangUp)
+            .addAction(0, getString(R.string.call_hang_up), hangUp)
             .build();
     }
 }

@@ -33,6 +33,19 @@ fun presentationFor(store: HandoffReader, accountId: String?): DevicePresentatio
     return devicePresentation(reader.notificationText())
 }
 
+/** The module's string resources in the device's language. */
+fun pushText(context: Context): PushText = PushText(
+    newMessage = context.getString(R.string.trinity_push_new_message),
+    expiredToken = context.getString(R.string.trinity_push_expired_token),
+    encryptedMessage = context.getString(R.string.trinity_push_encrypted_message),
+    sentImage = context.getString(R.string.trinity_push_sent_image),
+    sentVideo = context.getString(R.string.trinity_push_sent_video),
+    sentAudio = context.getString(R.string.trinity_push_sent_audio),
+    sentFile = context.getString(R.string.trinity_push_sent_file),
+    sharedLocation = context.getString(R.string.trinity_push_shared_location),
+    sentSticker = context.getString(R.string.trinity_push_sent_sticker),
+)
+
 /**
  * Posts, updates or cancels the notification for one device-rendered push: one
  * MessagingStyle notification per account and room on the `messages` channel, newer
@@ -42,11 +55,13 @@ fun presentationFor(store: HandoffReader, accountId: String?): DevicePresentatio
 class DevicePushHandler(
     private val context: Context,
     private val handoff: HandoffReader = PushHandoffStore(context),
+    private val text: PushText = pushText(context),
     private val resolver: BoundedPushResolver = BoundedPushResolver(
         handoff,
         HttpMatrixApi(),
         TokenRefresher.fromContext(context),
         decryptor = NativePushDecryptor(context),
+        text = text,
     ),
 ) {
     fun handle(data: Map<String, String>, messageId: String?) {
@@ -122,7 +137,7 @@ class DevicePushHandler(
     ): NotificationCompat.Builder = NotificationCompat.Builder(context, MESSAGES_CHANNEL_ID)
         .setSmallIcon(R.drawable.trinity_push_small_icon)
         .setColor(ContextCompat.getColor(context, R.color.trinity_push_color))
-        .setContentText(PushRenderRules.FALLBACK_BODY)
+        .setContentText(text.newMessage)
         .setCategory(NotificationCompat.CATEGORY_MESSAGE)
         .setAutoCancel(true)
         .setSilent(!outcome.sound)
@@ -148,13 +163,21 @@ class DevicePushHandler(
         )
     }
 
-    /** PushService creates `messages` at registration; recreate it if it is missing. */
+    /**
+     * PushService creates `messages` at registration; this creates it if it is missing and
+     * otherwise only renames it to the device's language. Creating an existing channel with a
+     * lower importance would lower it, so its own importance is passed back.
+     */
     private fun ensureChannel() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = platformManager() ?: return
-        if (manager.getNotificationChannel(MESSAGES_CHANNEL_ID) != null) return
         manager.createNotificationChannel(
-            NotificationChannel(MESSAGES_CHANNEL_ID, "Messages", NotificationManager.IMPORTANCE_HIGH),
+            NotificationChannel(
+                MESSAGES_CHANNEL_ID,
+                context.getString(R.string.trinity_push_messages_channel),
+                manager.getNotificationChannel(MESSAGES_CHANNEL_ID)?.importance
+                    ?: NotificationManager.IMPORTANCE_HIGH,
+            ),
         )
     }
 
