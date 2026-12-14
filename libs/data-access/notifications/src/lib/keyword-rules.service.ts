@@ -9,12 +9,13 @@ import {
 } from 'matrix-js-sdk';
 import { Observable, defer, from, throwError } from 'rxjs';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
+import { notSignedInError, KeyedError } from '@trinity/util/matrix';
 
 /**
  * A keyword the user typed that cannot be stored, with a message written for them.
- * Distinct from network or server failures so the UI can show it verbatim.
+ * Distinct from network or server failures so the UI can show it in their language.
  */
-export class KeywordValidationError extends Error {}
+export class KeywordValidationError extends KeyedError {}
 
 /** A word the account notifies on, as it currently stands on the server. */
 export interface KeywordRule {
@@ -184,13 +185,19 @@ export class KeywordRulesService {
       if (!trimmed) {
         return throwError(
           () =>
-            new KeywordValidationError('Enter a word to be notified about.'),
+            new KeywordValidationError(
+              'Enter a word to be notified about.',
+              'settings.notifications.keywords.blank',
+            ),
         );
       }
       if (GLOB_CHARACTERS.test(trimmed)) {
         return throwError(
           () =>
-            new KeywordValidationError('A keyword cannot contain “*” or “?”.'),
+            new KeywordValidationError(
+              'A keyword cannot contain “*” or “?”.',
+              'settings.notifications.keywords.glob',
+            ),
         );
       }
       if (unusableAsRuleId(trimmed)) {
@@ -198,12 +205,13 @@ export class KeywordRulesService {
           () =>
             new KeywordValidationError(
               'A keyword cannot start with “.” or contain “/”.',
+              'settings.notifications.keywords.unusable',
             ),
         );
       }
       const client = this.clientOwning(accountId);
       if (!client) {
-        return throwError(() => new Error('Not signed in.'));
+        return throwError(() => notSignedInError());
       }
       const existing = this.find(trimmed, accountId);
       const ruleId = existing?.ruleId ?? trimmed;
@@ -238,7 +246,7 @@ export class KeywordRulesService {
     return defer(() => {
       const client = this.clientOwning(accountId);
       if (!client) {
-        return throwError(() => new Error('Not signed in.'));
+        return throwError(() => notSignedInError());
       }
       return from(
         this.write(client, () =>
@@ -260,7 +268,7 @@ export class KeywordRulesService {
       );
       const client = this.clientOwning(accountId);
       if (!client) {
-        return throwError(() => new Error('Not signed in.'));
+        return throwError(() => notSignedInError());
       }
       return from(
         this.write(client, () =>

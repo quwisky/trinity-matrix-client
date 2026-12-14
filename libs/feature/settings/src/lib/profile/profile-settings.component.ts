@@ -22,6 +22,7 @@ import {
 } from '@trinity/components/overlay';
 import { TrackFileChooserDirective } from '@trinity/platform-native';
 import { settingsTranslator } from '../shared/settings-translator';
+import { errorText } from '@trinity/util/matrix';
 
 /** Profile settings sub-page: avatar (with a corner change badge) + display name. */
 @Component({
@@ -75,6 +76,7 @@ export class ProfileSettingsComponent {
       busy: this.loading,
       error: this.error,
       destroyRef: this.destroyRef,
+      formatError: (error) => errorText(error, this.translate()),
     }).subscribe((profile) => this.nameDraft.set(profile.displayName));
   }
 
@@ -87,6 +89,7 @@ export class ProfileSettingsComponent {
       busy: this.savingName,
       error: this.error,
       destroyRef: this.destroyRef,
+      formatError: (error) => errorText(error, this.translate()),
     }).subscribe();
   }
 
@@ -115,6 +118,7 @@ export class ProfileSettingsComponent {
       busy: this.savingAvatar,
       error: this.error,
       destroyRef: this.destroyRef,
+      formatError: (error) => errorText(error, this.translate()),
     }).subscribe();
   }
 }

@@ -152,7 +152,10 @@
     },
     "deleteFailed": "Could not delete that version.",
     "cancel": "Cancel",
-    "spinnerLabel": "Loading"
+    "spinnerLabel": "Loading",
+    "notConnected": "Not connected — try again in a moment.",
+    "loadFailed": "That message could not be loaded.",
+    "messageDeleted": "This message was deleted."
   },
   "source": {
     "title": "Message source",

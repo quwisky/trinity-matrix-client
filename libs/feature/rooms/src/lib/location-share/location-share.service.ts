@@ -21,6 +21,7 @@ import {
 import { GeolocationService, type GeoPoint } from '@trinity/platform-native';
 import { injectRoomsTranslate } from '../shared/rooms-translator';
 import { ManualLocationDialogComponent } from './manual-location-dialog/manual-location-dialog.component';
+import { errorText } from '@trinity/util/matrix';
 
 const sameConversation = (
   a: ConversationKey | undefined,
@@ -111,7 +112,7 @@ export class LocationShareService {
         error: (err: unknown) =>
           this.toast.show(
             err instanceof Error
-              ? err.message
+              ? errorText(err, this.translate)
               : this.translate('composer.location.failed'),
             { duration: 4000, variant: 'danger' },
           ),

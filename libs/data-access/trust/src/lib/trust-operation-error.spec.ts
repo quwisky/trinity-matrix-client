@@ -61,6 +61,28 @@ describe('trustOperationFailure', () => {
     });
   });
 
+  it('names the message a screen shows, and keeps the one a command already chose', () => {
+    expect(
+      trustOperationFailure('setup', new UiaCancelledError()),
+    ).toMatchObject({ messageKey: 'trust.cancelled' });
+    expect(trustOperationFailure('setup', new Error('detail'))).toMatchObject({
+      messageKey: 'trust.serverFailure',
+    });
+    const chosen = new TrustOperationError(
+      'recover',
+      'invalid-secret',
+      'reenter-secret',
+      'That recovery key is incorrect.',
+      'trust.recoveryKeyIncorrect',
+    );
+    expect(trustOperationFailure('recover', chosen).messageKey).toBe(
+      'trust.recoveryKeyIncorrect',
+    );
+    expect(trustOperationFailure('recover', chosen, true).messageKey).toBe(
+      'trust.partial',
+    );
+  });
+
   it('reports the public command operation instead of an internal helper operation', () => {
     const internal = new TrustOperationError(
       'start-verification',

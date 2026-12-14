@@ -25,6 +25,7 @@ import {
 } from '@trinity/components/generic-content';
 import { runWithBusy } from '@trinity/util/ui';
 import { settingsTranslator } from '../../shared/settings-translator';
+import { errorText } from '@trinity/util/matrix';
 
 /**
  * This device is already verified here, so the unlock screen's advice to verify it is wrong.
@@ -102,9 +103,7 @@ export class LinkDeviceKeysComponent {
           error instanceof TrustOperationError &&
           error.kind === 'recovery-not-configured'
             ? this.translate()(NO_KEYS_IN_RECOVERY)
-            : error instanceof Error
-              ? error.message
-              : String(error),
+            : errorText(error, this.translate()),
       },
     ).subscribe(() => {
       this.keyModel.set({ recoveryKey: '' });

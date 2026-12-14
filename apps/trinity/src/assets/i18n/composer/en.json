@@ -88,7 +88,8 @@
     "photoFailed": "Could not take a photo. Try again.",
     "videoFailed": "Could not record a video. Try again.",
     "cameraDenied": "Trinity can't use the camera. Allow camera access in your device settings.",
-    "photosDenied": "Trinity can't save to your photo library. Allow photo access in your device settings, or turn off saving under Privacy."
+    "photosDenied": "Trinity can't save to your photo library. Allow photo access in your device settings, or turn off saving under Privacy.",
+    "galleryDenied": "Photo access is denied. Enable it in Settings to attach images."
   },
   "tooLarge": {
     "photoHomeserver": "{count, plural, one {That photo is too large to send. Your homeserver accepts files up to {size}.} other {# photos are too large to send. Your homeserver accepts files up to {size}.}}",
@@ -156,7 +157,10 @@
     "leftRoom": "Location not shared: you left the room it was for.",
     "failed": "Could not share your location.",
     "close": "Close",
-    "spinnerLabel": "Loading"
+    "spinnerLabel": "Loading",
+    "locateFailed": "Could not get your location.",
+    "unavailable": "Location isn’t available on this device.",
+    "approximateUnavailable": "Approximate location isn’t available here."
   },
   "userPicker": {
     "title": "Find people",

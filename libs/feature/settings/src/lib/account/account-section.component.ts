@@ -41,6 +41,7 @@ import {
   TrnToastService,
 } from '@trinity/components/overlay';
 import { settingsTranslator } from '../shared/settings-translator';
+import { errorText } from '@trinity/util/matrix';
 
 /** Minimum length we require for a new password (a light client-side guard). */
 const MIN_PASSWORD = 8;
@@ -248,6 +249,7 @@ export class AccountSectionComponent {
       busy: this.saving,
       error: this.error,
       destroyRef: this.destroyRef,
+      formatError: (error) => errorText(error, this.translate()),
       presentError: () => {
         if (!shown()) {
           this.toast.show(

@@ -5,6 +5,7 @@ import {
   type AccountPasswordPrompt,
 } from '@trinity/data-access/trust';
 import { firstValueFrom, map, type Observable } from 'rxjs';
+import { errorText } from '@trinity/util/matrix';
 
 /** The word the user has to type before an irreversible reset will run. */
 export const RESET_CONFIRMATION_WORD = 'RESET';
@@ -109,7 +110,7 @@ export async function describeResetFailure(
     err.recovery !== 'open-provider'
   ) {
     return {
-      message: err instanceof Error ? err.message : String(err),
+      message: errorText(err, text),
       providerUrl: null,
     };
   }

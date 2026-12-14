@@ -26,7 +26,7 @@ import {
   EditHistoryService,
   type EditRevisionView,
 } from '@trinity/data-access/timeline';
-import { annotateRevision } from '@trinity/util/matrix';
+import { annotateRevision, errorText } from '@trinity/util/matrix';
 import { filter, switchMap, timer } from 'rxjs';
 import { runWithBusy } from '@trinity/util/ui';
 import { MatrixHtmlDirective } from '../message-presentation/matrix-html.directive';
@@ -164,6 +164,7 @@ export class EditHistoryComponent {
         busy: this.busy,
         error: this.error,
         destroyRef: this.destroyRef,
+        formatError: (error) => errorText(error, this.translate),
       }).subscribe((result) => {
         this.revisions.set(result.revisions);
         this.truncated.set(result.truncated);

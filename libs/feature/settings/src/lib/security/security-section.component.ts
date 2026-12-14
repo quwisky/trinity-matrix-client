@@ -44,6 +44,7 @@ import {
 import { settingsTranslator } from '../shared/settings-translator';
 import { AppLockGroupComponent } from './app-lock-group/app-lock-group.component';
 import { EncryptionStatusGroupComponent } from './encryption-status-group/encryption-status-group.component';
+import { errorText } from '@trinity/util/matrix';
 
 /**
  * Security settings sub-page: this account's end-to-end-encryption posture (secure backup
@@ -318,7 +319,7 @@ export class SecuritySectionComponent {
             err instanceof Error
               ? text('settings.security.importFailed', {
                   account,
-                  error: err.message,
+                  error: errorText(err, text),
                 })
               : text('settings.security.importUnreadable', { account }),
             { duration: 4000, variant: 'danger' },

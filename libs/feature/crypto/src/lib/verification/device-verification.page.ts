@@ -43,6 +43,7 @@ import { TrnSpinnerComponent } from '@trinity/components/generic-content';
 import { QrScannerComponent } from '@trinity/components/controls';
 import { DateTimeFormatService, QrCodeService } from '@trinity/platform-native';
 import { SasCompareComponent } from './sas-compare.component';
+import { errorText } from '@trinity/util/matrix';
 
 /**
  * Drives an interactive device verification (emoji SAS) against
@@ -208,6 +209,7 @@ export class DeviceVerificationPage {
       busy: this.busy,
       error: this.error,
       destroyRef: this.destroyRef,
+      formatError: (error) => errorText(error, this.text),
     }).subscribe((data) => {
       const request = ++this.qrRequest;
       this.qrCode
@@ -356,6 +358,7 @@ export class DeviceVerificationPage {
       busy: this.busy,
       error: this.error,
       destroyRef: this.destroyRef,
+      formatError: (error) => errorText(error, this.text),
     }).subscribe();
   }
 }

@@ -652,6 +652,7 @@ describe('EncryptionUnlockPage', () => {
               'partial-update',
               'review-security-settings',
               'Your identity was reset, but recovery was not fully set up. Save this recovery key now.',
+              undefined,
               true,
               'EsTPartial',
             ),

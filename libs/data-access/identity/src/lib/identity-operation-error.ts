@@ -15,7 +15,10 @@ export type IdentityOperation =
   | 'ignore-user'
   | 'unignore-user';
 
-/** Operational failure that retains no SDK response, Account, user, or media bytes. */
+/**
+ * Operational failure that retains no SDK response, Account, user, or media bytes.
+ * `message` is for logs; `messageKey` is the `common` key a screen shows.
+ */
 export class IdentityOperationError extends Error {
   override readonly name = 'IdentityOperationError';
 
@@ -24,6 +27,7 @@ export class IdentityOperationError extends Error {
     readonly kind: IdentityFailureKind,
     readonly recovery: IdentityRecovery,
     message: string,
+    readonly messageKey?: `identity.${string}`,
   ) {
     super(message);
   }
@@ -39,6 +43,7 @@ export function identityOperationFailure(
       cause.kind,
       cause.recovery,
       cause.message,
+      cause.messageKey,
     );
   }
   if (cause instanceof TypeError) {
@@ -47,6 +52,7 @@ export function identityOperationFailure(
       'offline',
       'retry',
       'Identity information is unavailable while this device is offline.',
+      'identity.offline',
     );
   }
   const errorCode =
@@ -62,6 +68,7 @@ export function identityOperationFailure(
       'unavailable',
       'none',
       'This Identity operation is not available on the homeserver.',
+      'identity.unavailable',
     );
   }
   return new IdentityOperationError(
@@ -69,6 +76,7 @@ export function identityOperationFailure(
     'server-failure',
     'retry',
     'The homeserver could not complete this Identity operation. Try again.',
+    'identity.serverFailure',
   );
 }
 
@@ -91,5 +99,6 @@ export function identityNotReady(
     'not-ready',
     'retry',
     'Identity is not ready for an active Account yet.',
+    'identity.notReady',
   );
 }

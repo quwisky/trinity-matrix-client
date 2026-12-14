@@ -7,6 +7,8 @@ import {
   liveRoomState,
   normalizeViaServers,
   type MatrixLinkTarget,
+  notSignedInError,
+  accountUnavailableError,
 } from '@trinity/util/matrix';
 import { EventType, type MatrixClient, type Room } from 'matrix-js-sdk';
 import { ClientPrefix, Method } from 'matrix-js-sdk/lib/http-api';
@@ -78,7 +80,7 @@ function joinRuleOf(value: unknown): RoomLinkJoinRule {
 
 function accountIdOf(client: MatrixClient): string {
   const accountId = client.getUserId();
-  if (!accountId) throw new Error('Account unavailable.');
+  if (!accountId) throw accountUnavailableError();
   return accountId;
 }
 
@@ -158,13 +160,13 @@ export class RoomLinkService {
   ): Observable<RoomLinkPreview> {
     return defer(() => {
       if (!this.matrix.isInitialized) {
-        return throwError(() => new Error('Not signed in.'));
+        return throwError(() => notSignedInError());
       }
       // An invite row names its own account; a pasted link previews as the active one.
       const client = accountId
         ? this.matrix.clientFor(accountId)
         : this.matrix.instance;
-      if (!client) return throwError(() => new Error('Account unavailable.'));
+      if (!client) return throwError(() => accountUnavailableError());
       const local = this.localRoom(client, target.roomIdOrAlias);
       const localMembership = membershipOf(local?.getMyMembership());
       if (
@@ -203,7 +205,7 @@ export class RoomLinkService {
   join(preview: RoomLinkPreview): Observable<string> {
     return defer(() => {
       const client = this.matrix.clientFor(preview.accountId);
-      if (!client) return throwError(() => new Error('Account unavailable.'));
+      if (!client) return throwError(() => accountUnavailableError());
       return from(
         client.joinRoom(
           preview.roomId,
@@ -217,7 +219,7 @@ export class RoomLinkService {
   knock(preview: RoomLinkPreview): Observable<void> {
     return defer(() => {
       const client = this.matrix.clientFor(preview.accountId);
-      if (!client) return throwError(() => new Error('Account unavailable.'));
+      if (!client) return throwError(() => accountUnavailableError());
       return from(
         client.knockRoom(
           preview.roomId,

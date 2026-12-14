@@ -25,14 +25,18 @@ import {
   type CaptureOptions,
   type CapturedMedia,
 } from './captured-media';
+import { KeyedError } from '@trinity/util/matrix';
 
 /**
  * Raised by {@link MediaPickerService.pickImages} when photo-library access is denied.
  * Carries a user-facing message so the composer can surface it verbatim.
  */
-class GalleryPermissionDeniedError extends Error {
+class GalleryPermissionDeniedError extends KeyedError {
   constructor() {
-    super('Photo access is denied. Enable it in Settings to attach images.');
+    super(
+      'Photo access is denied. Enable it in Settings to attach images.',
+      'composer.attachments.galleryDenied',
+    );
     this.name = 'GalleryPermissionDeniedError';
   }
 }

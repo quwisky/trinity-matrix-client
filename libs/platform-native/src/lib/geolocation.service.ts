@@ -10,6 +10,7 @@ import {
   throwError,
 } from 'rxjs';
 import { getTrinityDesktopBridge } from './trinity-desktop-bridge';
+import { KeyedError } from '@trinity/util/matrix';
 
 /** A geographic point resolved from the device. */
 export interface GeoPoint {
@@ -28,7 +29,10 @@ function normalizeLocationError(error: unknown): Error {
   ) {
     return new Error(error.message);
   }
-  return new Error('Could not get your location.');
+  return new KeyedError(
+    'Could not get your location.',
+    'composer.location.locateFailed',
+  );
 }
 
 /**
@@ -52,7 +56,10 @@ export class GeolocationService {
         !isNative &&
         (typeof navigator === 'undefined' || !navigator.geolocation)
       ) {
-        throw new Error('Location isn’t available on this device.');
+        throw new KeyedError(
+          'Location isn’t available on this device.',
+          'composer.location.unavailable',
+        );
       }
       const options: PositionOptions = isNative
         ? {
@@ -108,13 +115,20 @@ export class GeolocationService {
         getTrinityDesktopBridge()?.capabilities.location.approximate;
       if (!resolve) {
         return throwError(
-          () => new Error('Approximate location isn’t available here.'),
+          () =>
+            new KeyedError(
+              'Approximate location isn’t available here.',
+              'composer.location.approximateUnavailable',
+            ),
         );
       }
       return from(resolve()).pipe(
         map((point) => {
           if (!point) {
-            throw new Error('Couldn’t estimate your location.');
+            throw new KeyedError(
+              'Couldn’t estimate your location.',
+              'composer.location.estimateFailed',
+            );
           }
           return point;
         }),

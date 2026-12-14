@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, defer, from, map, throwError } from 'rxjs';
 import { RoomType } from 'matrix-js-sdk';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
+import { notSignedInError } from '@trinity/util/matrix';
 
 /** A room from the public directory, projected for the browse UI. */
 export interface PublicRoomSummary {
@@ -48,7 +49,7 @@ export class PublicRoomsService {
     return defer(() => {
       const client = this.matrix.clientFor(accountId);
       if (!client) {
-        return throwError(() => new Error('Not signed in.'));
+        return throwError(() => notSignedInError());
       }
       const term = opts.term?.trim();
       const filter = {
@@ -84,7 +85,7 @@ export class PublicRoomsService {
     return defer(() => {
       const client = this.matrix.clientFor(accountId);
       if (!client) {
-        return throwError(() => new Error('Not signed in.'));
+        return throwError(() => notSignedInError());
       }
       return from(client.joinRoom(roomIdOrAlias)).pipe(
         map((room) => room.roomId),

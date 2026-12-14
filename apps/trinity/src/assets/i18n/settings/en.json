@@ -189,7 +189,8 @@
       "mismatch": "The new passwords don’t match.",
       "reused": "Choose a new password different from the current one.",
       "changed": "Password changed for {account}.",
-      "notChanged": "Password not changed for {account}: {error}"
+      "notChanged": "Password not changed for {account}: {error}",
+      "incorrect": "Your current password is incorrect."
     },
     "reauth": {
       "back": "Back",
@@ -836,7 +837,10 @@
       "duplicate": "“{word}” is already in your keywords.",
       "addFailed": "Could not add “{word}”.",
       "removeFailed": "Could not remove “{word}”.",
-      "updateFailed": "Could not update “{word}”."
+      "updateFailed": "Could not update “{word}”.",
+      "glob": "A keyword cannot contain “*” or “?”.",
+      "unusable": "A keyword cannot start with “.” or contain “/”.",
+      "blank": "Enter a word to be notified about."
     },
     "inbox": {
       "title": "Inbox",

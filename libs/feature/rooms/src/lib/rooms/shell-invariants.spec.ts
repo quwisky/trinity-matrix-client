@@ -8,9 +8,11 @@ import {
 } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { RoomsPage } from './rooms.page';
+import { KeyedError } from '@trinity/util/matrix';
 import { runWithBusy } from '@trinity/util/ui';
 import { throwError } from 'rxjs';
 import { MockProvider } from 'ng-mocks';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { TrnToastService } from '@trinity/components/overlay';
 import { describe, expect, it } from 'vitest';
 import { RoomShellStore } from './room-shell-store';
@@ -109,9 +111,11 @@ describe('page-scoped providers own the component lifetime', () => {
 class ErrorChannelHostComponent {
   readonly status = inject(ShellStatusService);
 
-  fail(message: string): void {
+  fail(message: string | Error): void {
     runWithBusy(
-      throwError(() => new Error(message)),
+      throwError(() =>
+        typeof message === 'string' ? new Error(message) : message,
+      ),
       this.status,
     ).subscribe();
   }
@@ -125,6 +129,7 @@ function buildErrorChannel(): {
   const shown: string[] = [];
   TestBed.configureTestingModule({
     providers: [
+      provideI18nTesting(['common', 'rooms']),
       MockProvider(TrnToastService, {
         show: (m: string) => void shown.push(m),
       }),
@@ -161,6 +166,15 @@ describe('one error channel produces one toast per turn', () => {
     await Promise.resolve();
 
     expect(toasts()).toEqual(['first', 'second']);
+  });
+
+  it("toasts an error that carries a translation key in the user's language", async () => {
+    const { host, toasts } = buildErrorChannel();
+
+    host.fail(new KeyedError('for the log', 'rooms.shell.notInSpace'));
+    await Promise.resolve();
+
+    expect(toasts()).toEqual(['That room is not in this space.']);
   });
 
   it('clears the error before each run, so an identical failure toasts again', async () => {

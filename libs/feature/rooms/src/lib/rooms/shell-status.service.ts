@@ -1,6 +1,8 @@
 import { DestroyRef, Injectable, inject, signal } from '@angular/core';
 import { TrnToastService } from '@trinity/components/overlay';
 import type { BusyState } from '@trinity/util/ui';
+import { injectRoomsTranslate } from '../shared/rooms-translator';
+import { errorText } from '@trinity/util/matrix';
 
 /**
  * The rooms shell's single busy/error channel, and the toasts it drives.
@@ -22,6 +24,7 @@ import type { BusyState } from '@trinity/util/ui';
 @Injectable()
 export class ShellStatusService implements BusyState {
   private readonly toast = inject(TrnToastService);
+  private readonly translate = injectRoomsTranslate();
 
   /**
    * Whether a shell action is in flight.
@@ -35,6 +38,9 @@ export class ShellStatusService implements BusyState {
   readonly error = signal<string | null>(null);
 
   readonly destroyRef = inject(DestroyRef);
+
+  readonly formatError = (error: unknown): string =>
+    errorText(error, this.translate);
   private errorPresentationQueued = false;
 
   /**

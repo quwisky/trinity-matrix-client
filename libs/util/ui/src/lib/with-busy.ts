@@ -7,6 +7,8 @@ export interface BusyState {
   busy: WritableSignal<boolean>;
   error: WritableSignal<string | null>;
   destroyRef: DestroyRef;
+  /** Words a failure when the operation passes no `formatError` of its own. */
+  formatError?: (error: unknown) => string;
   /** Present the captured error without relying on a component render pass. */
   presentError?: () => void;
 }
@@ -39,9 +41,10 @@ export function runWithBusy<T>(
           // Reporting is diagnostic only and must never keep a request surface stuck.
         }
         let message = err instanceof Error ? err.message : String(err);
-        if (errorHandling.formatError) {
+        const formatError = errorHandling.formatError ?? state.formatError;
+        if (formatError) {
           try {
-            message = errorHandling.formatError(err);
+            message = formatError(err);
           } catch {
             // Preserve the existing fallback if an operation formatter is faulty.
           }

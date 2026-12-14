@@ -62,6 +62,7 @@ import { IdentityChangeActionsService } from '../identity-change/identity-change
 import { MemberProfileTabComponent } from './member-profile-tab/member-profile-tab.component';
 import { MemberManageTabComponent } from './member-manage-tab/member-manage-tab.component';
 import { injectRoomsTranslate } from '../shared/rooms-translator';
+import { errorText } from '@trinity/util/matrix';
 
 /**
  * A room-scoped info card for a member, shown as a dialog, as a bottom sheet (a phone, a tablet
@@ -368,7 +369,7 @@ export class MemberInfoComponent {
         error: (error: unknown) =>
           this.toast.show(
             error instanceof TrustOperationError
-              ? error.message
+              ? errorText(error, this.translate)
               : this.translate('roomSettings.memberInfo.verifyFailed'),
             { duration: 4000, variant: 'danger' },
           ),

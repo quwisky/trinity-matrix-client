@@ -13,6 +13,7 @@ import {
   MatrixClientService,
   projectFromClient,
 } from '@trinity/data-access/matrix-client';
+import { notSignedInError } from '@trinity/util/matrix';
 
 /**
  * One account-level notification preference, mapping a labelled toggle to a predefined
@@ -150,7 +151,7 @@ export class PushRulesService {
     const enabled = toggle.invert ? !on : on;
     return defer(() => {
       if (!this.matrix.isInitialized) {
-        return throwError(() => new Error('Not signed in.'));
+        return throwError(() => notSignedInError());
       }
       const present = this.resolveRules(toggle);
       // Fall back to the canonical id/kind only if the server exposes none of them.

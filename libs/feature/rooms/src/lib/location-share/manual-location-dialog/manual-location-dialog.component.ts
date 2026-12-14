@@ -8,7 +8,7 @@ import {
 } from '@angular/core';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { parseLocationInput } from '@trinity/util/matrix';
+import { parseLocationInput, errorText } from '@trinity/util/matrix';
 import { GeolocationService, type GeoPoint } from '@trinity/platform-native';
 import { TrnButton } from '@trinity/components/controls';
 import { TrnInput } from '@trinity/components/controls';
@@ -89,7 +89,7 @@ export class ManualLocationDialogComponent {
           this.locating.set(false);
           this.toast.show(
             err instanceof Error
-              ? err.message
+              ? errorText(err, this.translate)
               : this.translate('composer.location.estimateFailed'),
             { duration: 4000, variant: 'danger' },
           );

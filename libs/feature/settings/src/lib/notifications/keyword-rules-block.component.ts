@@ -30,6 +30,7 @@ import { EmptyStateComponent } from '@trinity/components/generic-content';
 import { Subject, takeUntil } from 'rxjs';
 import { isImeKeydown } from '@trinity/util/ui';
 import { settingsTranslator } from '../shared/settings-translator';
+import { errorText } from '@trinity/util/matrix';
 
 /**
  * The keyword list in Settings → Notifications: words that notify wherever they are said.
@@ -262,7 +263,9 @@ export class KeywordRulesBlockComponent {
    * glob explains itself; the raw text of a 429 does not.
    */
   private messageFor(error: unknown, fallback: string): string {
-    return error instanceof KeywordValidationError ? error.message : fallback;
+    return error instanceof KeywordValidationError
+      ? errorText(error, this.translate())
+      : fallback;
   }
 
   private reload(): void {

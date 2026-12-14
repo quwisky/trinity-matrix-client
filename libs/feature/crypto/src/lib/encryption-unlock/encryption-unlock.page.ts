@@ -59,6 +59,7 @@ import {
   describeResetFailure,
   resetPasswordPrompt,
 } from './recovery-reset';
+import { errorText } from '@trinity/util/matrix';
 
 /**
  * A verified device is refused the keys: the service's advice to verify this device is
@@ -443,9 +444,7 @@ export class EncryptionUnlockPage {
           error instanceof TrustOperationError &&
           error.kind === 'recovery-not-configured'
             ? this.text(NO_KEYS_IN_RECOVERY)
-            : error instanceof Error
-              ? error.message
-              : String(error),
+            : errorText(error, this.text),
       },
     );
   }

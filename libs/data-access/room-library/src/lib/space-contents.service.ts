@@ -28,7 +28,12 @@ import {
 } from 'rxjs';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { injectNameCollator } from '@trinity/runtime/i18n';
-import { initialOf, retryTransient, roomAvatarMxc } from '@trinity/util/matrix';
+import {
+  initialOf,
+  retryTransient,
+  roomAvatarMxc,
+  KeyedError,
+} from '@trinity/util/matrix';
 import { directMapOf } from './room-projection';
 import { RoomLibraryService } from './room-library.service';
 import {
@@ -196,7 +201,10 @@ export class SpaceContentsService {
       assertRoomLibraryGovernance(this.managementDecision(target));
       const trimmedName = name.trim();
       if (!trimmedName) {
-        return throwError(() => new Error('A name is required.'));
+        return throwError(
+          () =>
+            new KeyedError('A name is required.', 'rooms.shell.nameRequired'),
+        );
       }
       const create =
         kind === 'space'

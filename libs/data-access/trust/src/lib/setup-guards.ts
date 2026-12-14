@@ -57,6 +57,7 @@ export async function assertNoRecoveryOnAccount(
     'stale-state',
     'review-security-settings',
     'This account already has a recovery key. Unlock this device with that key instead — setting up a new one here would replace it and delete the account’s key backup.',
+    'trust.recoveryKeyExists',
   );
 }
 
@@ -67,6 +68,7 @@ export function keyReplacedError(): TrustOperationError {
     'invalid-secret',
     'review-security-settings',
     'This account now has a different recovery key, set up from another device. Don’t use the key shown earlier. Unlock this device with the account’s recovery key instead.',
+    'trust.recoveryKeyReplaced',
   );
 }
 
@@ -144,6 +146,7 @@ export async function assertNoIdentityElsewhere(
       'server-failure',
       'retry',
       'The homeserver could not confirm this account’s encryption identity. Try again.',
+      'trust.identityUnconfirmed',
     );
   }
   if (holds && (await crypto.getCrossSigningKeyId()) === published) {
@@ -159,12 +162,14 @@ export async function assertNoIdentityElsewhere(
         'stale-state',
         'review-security-settings',
         RECOVERY_ELSEWHERE_MESSAGE,
+        'trust.recoveryElsewhere',
       )
     : new TrustOperationError(
         'setup',
         'stale-state',
         'verify-another-device',
         IDENTITY_ELSEWHERE_MESSAGE,
+        'trust.identityElsewhere',
       );
 }
 
