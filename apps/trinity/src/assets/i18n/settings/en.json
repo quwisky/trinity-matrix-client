@@ -347,17 +347,36 @@
   },
   "presence": {
     "description": "Choose the availability and status message other people see.",
+    "notWorking": "Presence isn't working right now, so other people may not see your availability or status.",
+    "preview": "How others see you",
+    "previewWithStatus": "{state} · {status}",
     "availability": "Availability",
     "state": {
       "online": "Online",
       "unavailable": "Away",
       "offline": "Offline"
     },
+    "stateDescription": {
+      "online": "Shown as active.",
+      "unavailable": "Shown as idle.",
+      "offline": "You still get messages."
+    },
+    "appliesOnChoice": "Applies as soon as you choose.",
+    "switchFailed": {
+      "online": "Couldn't switch to Online, so your availability hasn't changed. Try again.",
+      "unavailable": "Couldn't switch to Away, so your availability hasn't changed. Try again.",
+      "offline": "Couldn't switch to Offline, so your availability hasn't changed. Try again."
+    },
     "statusMessage": "Status message",
     "statusPlaceholder": "What are you up to?",
+    "statusCount": "{count} / {max}",
+    "clearStatus": "Clear status message",
     "save": "Save",
-    "updated": "Your presence has been updated.",
-    "hint": "Others see this state and message. Some homeservers disable or rate-limit presence, so it may not always take effect."
+    "tryAgain": "Try again",
+    "enterToSave": "Press Enter to save.",
+    "saved": "Saved",
+    "saveFailed": "Couldn't save your status. Check your connection and try again.",
+    "caveat": "Some homeservers disable or rate-limit presence, so it may not always take effect."
   },
   "security": {
     "thisSession": "This session",
