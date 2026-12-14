@@ -42,7 +42,11 @@
       >
         <div class="picker__pack-heading">
           <h3 class="picker__pack-name" [id]="'sticker-pack-' + $index">
-            {{ pack.id === personal ? t('yours') : pack.name }}
+            {{
+              pack.id === personal
+                ? t('yours')
+                : (pack.name ?? common('imagePack.unnamed'))
+            }}
           </h3>
           <span
             class="picker__scope"

@@ -63,7 +63,6 @@ async function build(
   const states = new BehaviorSubject({
     target: { accountId: '@me:hs', spaceId: '!s:hs' },
     availability: 'available' as const,
-    unavailableReason: null,
     items: [],
     curationLinks: [],
     candidates,

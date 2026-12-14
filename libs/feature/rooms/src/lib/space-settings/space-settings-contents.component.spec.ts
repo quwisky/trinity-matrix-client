@@ -18,7 +18,6 @@ function snapshot(
   return {
     target: TARGET,
     availability: 'available',
-    unavailableReason: null,
     items: [
       {
         id: '!room:hs',
@@ -186,7 +185,6 @@ describe('SpaceSettingsContentsComponent', () => {
     states.next(
       snapshot({
         availability: 'space-unavailable',
-        unavailableReason: 'This Space is no longer available.',
         items: [],
         curationLinks: [],
         candidates: [],

@@ -128,6 +128,8 @@
     "save": "Save access"
   },
   "room": {
+    "accountUnavailable": "This account is no longer available. Your unfinished edits are still here.",
+    "notJoined": "This room is no longer joined for this account. Your unfinished edits are still here.",
     "roleCannotChangeDetails": "Your role cannot change this room’s name or topic.",
     "roleCannotChangeAccess": "Your role cannot change this room’s access settings.",
     "sectionGeneral": "General",
@@ -282,6 +284,7 @@
     "close": "Close",
     "frameNotice": "{origin}. This third-party site can use its existing cookies and storage. Trinity does not grant it Matrix messages, account data, OpenID, media, client navigation, or TURN access through the Widget API.",
     "frameTitle": "{name} widget",
+    "unnamed": "Unnamed widget",
     "startupFailed": "Trinity could not start this widget. No third-party page was loaded.",
     "ready": "Widget API ready. No Matrix capabilities were granted.",
     "apiFailed": "The widget loaded, but its Widget API connection failed.",
@@ -365,6 +368,8 @@
     "saveFailed": "Room order could not be saved. Your selection is still here; try again."
   },
   "contents": {
+    "accountUnavailable": "This account is no longer available.",
+    "spaceUnavailable": "This space is no longer joined for this account.",
     "title": "Rooms & spaces",
     "intro": "Everything linked directly inside this space. Shared order and Suggested changes save immediately for everyone.",
     "addExisting": "Add existing",
@@ -420,6 +425,8 @@
     "unsuggestFailed": "{name} could not remove from Suggested: {reason}"
   },
   "members": {
+    "accountUnavailable": "This account is no longer available. The member list remains attached to this account.",
+    "notJoined": "This room is no longer joined for this account.",
     "summary": "Membership belongs to {target} on account {account}.",
     "inviting": "Inviting…",
     "invitePerson": "Invite person",
@@ -531,7 +538,8 @@
     "inviteMembers": "Invite current members ({count})",
     "spaces": "Spaces",
     "willRelink": "Will be re-linked",
-    "cantRelink": "Can't re-link — {reason}",
+    "cantRelinkNoPermission": "Can't re-link — no permission",
+    "cantRelinkStateNotLoaded": "Can't re-link — state not loaded",
     "upgradingRoom": "Upgrading the room…",
     "cancel": "Cancel",
     "upgrading": "Upgrading…",
@@ -555,6 +563,8 @@
     "close": "Close"
   },
   "addToSpace": {
+    "accountUnavailable": "This account is no longer available.",
+    "spaceUnavailable": "This space is no longer joined for this account.",
     "title": "Add rooms to {space}",
     "search": "Search your rooms",
     "loading": "Loading joined rooms…",

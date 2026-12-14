@@ -98,9 +98,16 @@ export class RoomSettingsDraftService {
   readonly targetAvailable = computed(
     () => this.snapshot()?.availability === 'available',
   );
-  readonly targetUnavailableReason = computed(
-    () => this.snapshot()?.unavailableReason ?? null,
-  );
+  readonly targetUnavailableReason = computed(() => {
+    const availability = this.snapshot()?.availability;
+    if (availability === 'account-unavailable') {
+      return this.translate()('roomSettings.room.accountUnavailable');
+    }
+    if (availability === 'room-unavailable') {
+      return this.translate()('roomSettings.room.notJoined');
+    }
+    return null;
+  });
   readonly openingAccountActive = computed(
     () => this.snapshot()?.openingAccountActive ?? false,
   );

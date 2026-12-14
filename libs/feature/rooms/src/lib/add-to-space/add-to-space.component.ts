@@ -24,6 +24,7 @@ import {
 } from '@trinity/components/overlay';
 import {
   SpaceContentsService,
+  type SpaceContentsAvailability,
   type SpaceContentsCandidate,
 } from '@trinity/data-access/room-library';
 import {
@@ -100,6 +101,7 @@ export class AddToSpaceComponent implements OnInit {
 
   readonly adding = signal(false);
   readonly loading = signal(true);
+  readonly availability = signal<SpaceContentsAvailability>('available');
   readonly loadError = signal<string | null>(null);
 
   /**
@@ -138,9 +140,8 @@ export class AddToSpaceComponent implements OnInit {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((snapshot) => {
         this.loading.set(false);
-        this.loadError.set(
-          snapshot.unavailableReason ?? snapshot.hierarchyError,
-        );
+        this.availability.set(snapshot.availability);
+        this.loadError.set(snapshot.hierarchyError);
         this.candidateState.set(snapshot.candidates);
       });
   }

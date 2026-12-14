@@ -107,7 +107,11 @@ export class RoomWidgetsComponent implements OnInit {
           previous.source.target.roomId === source.target.roomId;
         return sameTarget ? previous.value : [];
       }
-      return source.widgets.map((widget) => {
+      return source.widgets.map((declared) => {
+        const widget = {
+          ...declared,
+          name: declared.name || this.translate('roomSettings.widgets.unnamed'),
+        };
         const launch = this.widgetsService.launchFor(source.target, widget);
         return {
           widget,

@@ -75,7 +75,6 @@ export type SpaceContentsAvailability =
 export interface SpaceContentsSnapshot {
   readonly target: SpaceContentsTarget;
   readonly availability: SpaceContentsAvailability;
-  readonly unavailableReason: string | null;
   readonly items: readonly SpaceContentsItem[];
   readonly curationLinks: readonly SpaceChildLink[];
   readonly candidates: readonly SpaceContentsCandidate[];
@@ -371,7 +370,6 @@ export class SpaceContentsService {
     return {
       target,
       availability: 'available',
-      unavailableReason: null,
       items: [],
       curationLinks,
       candidates,
@@ -386,16 +384,11 @@ export class SpaceContentsService {
     target: SpaceContentsTarget,
     accountAvailable = false,
   ): SpaceContentsSnapshot {
-    const availability: SpaceContentsAvailability = accountAvailable
-      ? 'space-unavailable'
-      : 'account-unavailable';
     return {
       target,
-      availability,
-      unavailableReason:
-        availability === 'account-unavailable'
-          ? 'This account is no longer available.'
-          : 'This space is no longer joined for this account.',
+      availability: accountAvailable
+        ? 'space-unavailable'
+        : 'account-unavailable',
       items: [],
       curationLinks: [],
       candidates: [],

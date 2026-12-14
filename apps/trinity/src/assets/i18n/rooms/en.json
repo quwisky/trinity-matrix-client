@@ -398,6 +398,7 @@
   },
   "shared": {
     "justNow": "just now",
+    "typing": "{count, plural, =1 {{first} is typing} =2 {{first} and {second} are typing} =3 {{first}, {second} and {third} are typing} other {Several people are typing}}",
     "inviteHistory": {
       "fromInvite": "They'll be able to read messages from when they're invited.",
       "fromJoin": "They'll be able to read messages sent after they join.",

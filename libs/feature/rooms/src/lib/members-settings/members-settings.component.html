@@ -24,10 +24,16 @@
     }
   </div>
 
-  @if (showUnavailableReason() && snapshot()?.unavailableReason; as reason) {
-    <p class="members-settings__warning" role="status">
-      {{ reason }}
-    </p>
+  @if (showUnavailableReason() && snapshot(); as state) {
+    @if (state.availability !== 'available') {
+      <p class="members-settings__warning" role="status">
+        {{
+          state.availability === 'account-unavailable'
+            ? t('accountUnavailable')
+            : t('notJoined')
+        }}
+      </p>
+    }
   }
 
   <div

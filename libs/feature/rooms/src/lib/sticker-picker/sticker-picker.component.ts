@@ -18,6 +18,7 @@ import {
   type ImagePack,
   type ImagePackImage,
 } from '@trinity/data-access/media';
+import { commonTranslator } from '@trinity/runtime/i18n';
 import { AddImagesTileComponent } from '../shared/add-images-tile/add-images-tile.component';
 import { AddToMyEmojiService } from '../shared/add-to-my-emoji.service';
 import { StickerImageComponent } from '../sticker-image/sticker-image.component';
@@ -43,6 +44,7 @@ import { StickerImageComponent } from '../sticker-image/sticker-image.component'
 })
 export class StickerPickerComponent {
   private readonly adder = inject(AddToMyEmojiService);
+  protected readonly common = commonTranslator();
   protected readonly personal = PERSONAL;
   readonly packs = input<readonly ImagePack[]>([]);
   readonly selected = output<ImagePackImage>();

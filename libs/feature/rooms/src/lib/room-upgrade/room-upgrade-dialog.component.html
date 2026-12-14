@@ -70,7 +70,9 @@
                   }}</span>
                 } @else {
                   <span class="text-muted-foreground">{{
-                    t('cantRelink', { reason: space.reason })
+                    space.reason === 'state not loaded'
+                      ? t('cantRelinkStateNotLoaded')
+                      : t('cantRelinkNoPermission')
                   }}</span>
                 }
               </li>

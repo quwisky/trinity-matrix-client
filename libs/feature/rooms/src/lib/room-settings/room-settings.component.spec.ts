@@ -115,7 +115,6 @@ function roomSnapshot(
   return {
     target: TARGET,
     availability: 'available',
-    unavailableReason: null,
     openingAccountActive: true,
     identity: {
       name: 'Original room',
@@ -657,8 +656,6 @@ describe('RoomSettingsComponent', () => {
     emit(
       roomSnapshot({
         availability: 'account-unavailable',
-        unavailableReason:
-          'This account is no longer available. Your unfinished edits are still here.',
         openingAccountActive: false,
         identity: { name: '', topic: '', avatarMxc: null },
         encrypted: null,

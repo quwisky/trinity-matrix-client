@@ -78,7 +78,6 @@ function spaceSnapshot(
   return {
     target: TARGET,
     availability: 'available',
-    unavailableReason: null,
     openingAccountActive: true,
     identity: {
       name: 'Original space',
@@ -209,7 +208,6 @@ async function build(options: BuildOptions = {}) {
           of({
             target: { accountId: TARGET.accountId, spaceId: TARGET.roomId },
             availability: 'available',
-            unavailableReason: null,
             items: [],
             curationLinks: [],
             candidates: [],

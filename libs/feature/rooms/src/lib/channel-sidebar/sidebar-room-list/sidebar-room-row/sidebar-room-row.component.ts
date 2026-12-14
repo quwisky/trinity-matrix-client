@@ -40,8 +40,8 @@ import { ContentReportingService } from '@trinity/data-access/room-administratio
 import type { RoomSummary } from '@trinity/data-access/room-library';
 import { HapticsService } from '@trinity/platform-native';
 import { unencryptedShield } from '@trinity/data-access/timeline';
-import { formatTypingNotice } from '@trinity/util/matrix';
 import { injectRoomsTranslate } from '../../../shared/rooms-translator';
+import { typingNotice } from '../../../shared/typing-notice';
 import { UnencryptedMarkComponent } from '../../../shared/unencrypted-mark/unencrypted-mark.component';
 import { unreadBadgeLabel } from '../../../shared/unread-badge';
 import { guardOpeningTouch } from '../../../shared/opening-touch-guard';
@@ -133,7 +133,7 @@ export class SidebarRoomRowComponent {
   readonly action = output<SidebarRoomAction>();
 
   protected readonly typingNotice = computed(() =>
-    formatTypingNotice(this.typing() ?? []),
+    typingNotice(this.typing() ?? [], this.translate),
   );
   protected readonly highlightLabel = computed(() =>
     unreadBadgeLabel(this.room().highlightCount),

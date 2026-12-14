@@ -4,7 +4,8 @@ import {
   computed,
   input,
 } from '@angular/core';
-import { formatTypingNotice } from '@trinity/util/matrix';
+import { roomsTranslator } from '../../shared/rooms-translator';
+import { typingNotice } from '../../shared/typing-notice';
 
 /**
  * The "X is typing" line above the composer, with its three animated dots.
@@ -19,6 +20,8 @@ import { formatTypingNotice } from '@trinity/util/matrix';
   styleUrl: './typing-indicator.component.scss',
 })
 export class TypingIndicatorComponent {
+  private readonly translate = roomsTranslator();
+
   /** Display names of the members currently typing, excluding the local user. */
   readonly names = input<readonly string[]>([]);
   /**
@@ -29,5 +32,7 @@ export class TypingIndicatorComponent {
   readonly announce = input(true);
 
   /** "X is typing" for the row, or `''` when nobody is (which hides it). */
-  readonly typingLabel = computed(() => formatTypingNotice(this.names()));
+  readonly typingLabel = computed(() =>
+    typingNotice(this.names(), this.translate()),
+  );
 }

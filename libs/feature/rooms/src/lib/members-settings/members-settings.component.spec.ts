@@ -66,7 +66,6 @@ function snapshot(
   return {
     target: TARGET,
     availability: 'available',
-    unavailableReason: null,
     members: [ADA],
     banned: [
       { userId: '@banned:hs', roomDisplayName: 'Banned Bob', reason: 'spam' },
@@ -245,7 +244,6 @@ describe('MembersSettingsComponent', () => {
     snapshots.next(
       snapshot({
         availability: 'account-unavailable',
-        unavailableReason: 'The opening Account signed out.',
         members: [],
         banned: [],
       }),
@@ -255,7 +253,9 @@ describe('MembersSettingsComponent', () => {
     expect(cmp.snapshot()?.members).toEqual([owner]);
     expect(container.textContent).toContain('Ada');
     expect(container.textContent).toContain('Admin');
-    expect(container.textContent).toContain('The opening Account signed out.');
+    expect(container.textContent).toContain(
+      'This account is no longer available. The member list remains attached to this account.',
+    );
     expect(
       container.querySelector('[data-testid="members-settings-invite"]'),
     ).toBeNull();
@@ -332,7 +332,6 @@ describe('MembersSettingsComponent', () => {
     snapshots.next(
       snapshot({
         availability: 'account-unavailable',
-        unavailableReason: 'Signed out.',
         knocking: [],
         invited: [],
       }),

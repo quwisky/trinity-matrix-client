@@ -214,8 +214,7 @@ function parsePack(
   const usage = publisherUsage.filter((item) => scope[item] !== null);
   if (usage.length === 0) return null;
   const id = sourceKey(source);
-  const name =
-    boundedText(packMeta['display_name']) ?? roomName ?? 'Image pack';
+  const name = boundedText(packMeta['display_name']) ?? roomName;
   const images: ImagePackImage[] = [];
   for (const shortcode of Object.keys(content['images']).sort()) {
     if (images.length >= MAX_IMAGES_PER_PACK) break;
