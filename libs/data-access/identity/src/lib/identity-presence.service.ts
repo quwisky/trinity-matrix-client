@@ -5,15 +5,20 @@ import {
   Subscription,
   catchError,
   defer,
-  from,
   map,
   retry,
   switchMap,
   tap,
+  throwError,
+  timer,
 } from 'rxjs';
 import { PreferenceStoreService } from '@trinity/runtime/preferences';
 import { ProjectionRuntime } from '@trinity/runtime/projection';
-import { type PresenceState, toPresenceState } from '@trinity/util/matrix';
+import {
+  describeMatrixRequestFailure,
+  type PresenceState,
+  toPresenceState,
+} from '@trinity/util/matrix';
 import {
   IDENTITY_MATRIX_EVENTS,
   IdentityMatrixPort,
@@ -70,6 +75,9 @@ function choiceEventJson(client: IdentityMatrixClient): string | undefined {
     client.getAccountData(OWN_PRESENCE_CHOICE_EVENT as never)?.getContent(),
   );
 }
+
+/** Longest a rate-limited presence write waits for its turn before it fails. */
+const MAX_PRESENCE_WAIT_MS = 15_000;
 
 /** Projects authoritative Matrix presence; unavailable or unseen status remains unknown. */
 @Injectable({ providedIn: 'root' })
@@ -288,12 +296,24 @@ export class IdentityPresenceService {
         throw identityNotReady('set-presence');
       }
       const { accountId, client } = this.matrix.active();
-      return from(
+      return defer(() =>
         client.setPresence({
           presence,
           status_msg: trimmed || undefined,
         }),
       ).pipe(
+        // Synapse takes one presence write per ten seconds by default, and an availability
+        // followed by a status message is two. The second waits the time the server names.
+        retry({
+          count: 1,
+          delay: (error: unknown) => {
+            const wait =
+              describeMatrixRequestFailure(error).diagnostic.retryAfterMs;
+            return wait !== undefined && wait <= MAX_PRESENCE_WAIT_MS
+              ? timer(wait)
+              : throwError(() => error);
+          },
+        }),
         // Per the spec, a sync that omits set_presence marks the user online, undoing the choice.
         switchMap(() =>
           client.setSyncPresence(

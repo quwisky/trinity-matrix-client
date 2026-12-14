@@ -1,7 +1,12 @@
 import { ApplicationRef, computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MockProvider, ngMocks } from 'ng-mocks';
-import { ClientEvent, UserEvent, type MatrixClient } from 'matrix-js-sdk';
+import {
+  ClientEvent,
+  MatrixError,
+  UserEvent,
+  type MatrixClient,
+} from 'matrix-js-sdk';
 import { firstValueFrom, of } from 'rxjs';
 import {
   PREFERENCE_STORAGE_ADAPTER,
@@ -792,6 +797,45 @@ describe('IdentityPresenceService', () => {
         firstValueFrom(svc.setOwnPresence('offline', '')),
       ).rejects.toBeDefined();
       expect(client.setAccountDataRaw).not.toHaveBeenCalled();
+    });
+
+    // Synapse allows one presence write per ten seconds by default.
+    it('waits the time a rate-limiting server names, then publishes', async () => {
+      vi.useFakeTimers();
+      try {
+        const { svc, client } = setup();
+        client.setPresence.mockRejectedValueOnce(
+          new MatrixError(
+            { errcode: 'M_LIMIT_EXCEEDED', retry_after_ms: 9_000 },
+            429,
+          ),
+        );
+
+        const saved = firstValueFrom(svc.setOwnPresence('unavailable', 'brb'));
+        await vi.advanceTimersByTimeAsync(8_999);
+        expect(client.setPresence).toHaveBeenCalledOnce();
+        await vi.advanceTimersByTimeAsync(1);
+        await saved;
+
+        expect(client.setPresence).toHaveBeenCalledTimes(2);
+        expect(svc.myStatusMessage()).toBe('brb');
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('fails at once when the rate limit asks for a long wait', async () => {
+      const { svc, client } = setup();
+      client.setPresence.mockRejectedValueOnce(
+        new MatrixError(
+          { errcode: 'M_LIMIT_EXCEEDED', retry_after_ms: 60_000 },
+          429,
+        ),
+      );
+      await expect(
+        firstValueFrom(svc.setOwnPresence('offline', '')),
+      ).rejects.toBeDefined();
+      expect(client.setPresence).toHaveBeenCalledOnce();
     });
 
     it('retries a failed account-data write', async () => {

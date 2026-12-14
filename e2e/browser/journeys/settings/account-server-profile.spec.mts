@@ -173,16 +173,19 @@ test.describe('Settings', () => {
   test('sets your presence state and status message', async ({ page }) => {
     await openSection(page, 'presence');
 
-    // Each presence state is offered; pick "Away" and add a status message.
+    // Each presence state is offered; "Away" applies as soon as it is chosen.
     await expect(page.getByTestId('presence-online')).toBeVisible();
     await page.getByTestId('presence-unavailable').click();
-    await page.getByTestId('presence-status').fill('at lunch');
+    const preview = page.getByTestId('presence-preview-text');
+    await expect(preview).toHaveText('Away', { timeout: 20_000 });
 
-    // Save round-trips setPresence to the homeserver; the section confirms.
+    // The status message has its own Save, which keeps the availability.
+    await page.getByTestId('presence-status').fill('at lunch');
     await page.getByTestId('presence-save').click();
     await expect(page.getByTestId('presence-saved')).toBeVisible({
       timeout: 20_000,
     });
+    await expect(preview).toHaveText('Away · at lunch');
   });
 
   test('changes the profile picture from the avatar corner badge', async ({

@@ -318,11 +318,12 @@ for (const mobile of [false, true]) {
 
         await page.goto('/rooms');
         await openSettingsSection(page, 'presence');
+        // Availability applies when it is chosen; the preview shows what was published.
         await page.getByTestId('presence-unavailable').click();
-        await page.getByTestId('presence-save').click();
-        await expect(page.getByTestId('presence-saved')).toBeVisible({
-          timeout: 15_000,
-        });
+        await expect(page.getByTestId('presence-preview-text')).toHaveText(
+          'Away',
+          { timeout: 15_000 },
+        );
         // A sync the client starts after the save: one that omits set_presence marks you online.
         const syncAfterSave = await page.waitForRequest(
           (r) => r.url().includes('/_matrix/client/v3/sync'),

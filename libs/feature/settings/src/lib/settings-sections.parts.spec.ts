@@ -114,7 +114,18 @@ const SETUPS: Record<string, () => Setup> = {
       MockProvider(IdentityPresenceService, {
         myPresence: signal('online' as const).asReadonly(),
         myStatusMessage: signal('').asReadonly(),
+        presenceAvailable: signal(true).asReadonly(),
         loadOwnPresence: () => undefined,
+      }),
+      MockProvider(IdentityService, {
+        activeUserId: signal('@me:hs').asReadonly(),
+      }),
+      MockProvider(AccountIdentitiesService, {
+        identityOf: (userId: string) => ({
+          userId,
+          displayName: 'Me',
+          avatarMxc: null,
+        }),
       }),
     ],
   }),
