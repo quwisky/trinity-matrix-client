@@ -1,0 +1,11 @@
+/* Hungarian for en.lproj/Localizable.strings: the same keys. The "... küldött" bodies stand
+   under the sender's name. */
+"trinity_push_new_message" = "Új üzenet";
+"trinity_push_expired_token" = "Az üzenet elolvasásához nyisd meg a Trinityt";
+"trinity_push_encrypted_message" = "Titkosított üzenet";
+"trinity_push_sent_image" = "képet küldött";
+"trinity_push_sent_video" = "videót küldött";
+"trinity_push_sent_audio" = "hangüzenetet küldött";
+"trinity_push_sent_file" = "fájlt küldött";
+"trinity_push_shared_location" = "tartózkodási helyet osztott meg";
+"trinity_push_sent_sticker" = "matricát küldött";

@@ -22,6 +22,15 @@ describe('t', () => {
     expect(t('tray.quit')).toBe('Quit');
   });
 
+  it.each(['hu', 'hu-HU'])(
+    'reads in Hungarian for the locale "%s"',
+    (locale) => {
+      getLocale.mockReturnValue(locale);
+      expect(t('tray.quit')).toBe('Kilépés');
+      expect(t('tray.open', { app: 'Trinity' })).toBe('Trinity megnyitása');
+    },
+  );
+
   it('reads in English when the locale cannot be read', () => {
     getLocale.mockImplementation(() => {
       throw new Error('not ready');

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <!-- The app name, package name and URL scheme are not translated: they come from values/. -->
+    <string name="call_channel_name">Hívások</string>
+    <string name="call_in_progress">Hívás folyamatban</string>
+    <string name="call_hang_up">Hívás bontása</string>
+</resources>
