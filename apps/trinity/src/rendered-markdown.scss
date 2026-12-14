@@ -539,9 +539,10 @@
       // edit-history diff, like the code block's `language` caption. Drawn in the message
       // surface's colour so it reads against the bar (filled with --trinity-text-bright); `*`
       // above does not match a pseudo-element. Isolated, so a right-to-left reason stays in
-      // its own run and never reorders the text after it.
+      // its own run and never reorders the text after it. SpoilerRevealDirective writes the
+      // text in the user's language; the space parts it from the hidden text that follows.
       &[label]::before {
-        content: 'Spoiler: ' attr(label) ' ';
+        content: attr(data-spoiler-bar) ' ';
         color: var(--trinity-message-surface, var(--trinity-surface-canvas));
         unicode-bidi: isolate;
       }
@@ -549,7 +550,7 @@
       // A spoiler holding only images (collapsed above) would draw no bar. The leaf marks it
       // (InlineMxcImagesDirective), so it shows a bar named like a reason would be.
       &.mx-spoiler--image-only:not([label])::before {
-        content: 'Spoiler';
+        content: attr(data-spoiler-bar);
         color: var(--trinity-message-surface, var(--trinity-surface-canvas));
       }
 

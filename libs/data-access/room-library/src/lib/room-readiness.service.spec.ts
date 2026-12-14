@@ -130,6 +130,8 @@ describe('RoomReadinessService', () => {
     ).rejects.toMatchObject({
       name: 'RoomReadinessError',
       failure: 'account-unavailable',
+      message: 'This account is no longer available.',
+      messageKey: 'rooms.shell.accountGone',
     });
   });
 
@@ -154,6 +156,7 @@ describe('RoomReadinessService', () => {
     ).rejects.toMatchObject({
       name: 'RoomReadinessError',
       failure: 'timed-out',
+      messageKey: 'rooms.shell.roomSyncTimedOut',
     });
 
     await vi.advanceTimersByTimeAsync(ROOM_READINESS_TIMEOUT_MS);

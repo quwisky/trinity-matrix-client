@@ -637,12 +637,12 @@ function enforceMxcImages(root: ParentNode): void {
  * attributes it sets are not re-filtered against ALLOWED_ATTR, so `tabindex`/`role` (in neither
  * allowlist) would end up in outgoing `formatted_body`.
  *
- * The reason is copied into `label`, which Angular keeps and which is inert on `span`; CSS shows
- * it as generated content on the concealed bar (rendered-markdown.scss), keeping it out of
- * `textContent`, copies and the edit-history diff. SpoilerRevealDirective names the concealed
- * spoiler for screen readers in the user's language (`aria-label`, from `label`) instead of its
- * hidden text; it removes the name and the role on reveal, and the tab stop once the revealed
- * spoiler does not hold focus.
+ * The reason is copied into `label`, which Angular keeps and which is inert on `span`. The
+ * concealed bar shows it as generated content (rendered-markdown.scss), keeping it out of
+ * `textContent`, copies and the edit-history diff. SpoilerRevealDirective words that bar and
+ * names the concealed spoiler for screen readers in the user's language (`data-spoiler-bar`
+ * and `aria-label`, from `label`) instead of its hidden text; it removes both and the role on
+ * reveal, and the tab stop once the revealed spoiler does not hold focus.
  */
 function normaliseSpoilers(root: ParentNode): void {
   for (const node of root.querySelectorAll('[data-mx-spoiler]')) {

@@ -11,6 +11,9 @@ import { injectRoomsTranslate } from '../shared/rooms-translator';
 /** Marks a spoiler element the user has chosen to uncover (drives the CSS reveal). */
 const REVEALED_CLASS = 'is-revealed';
 
+/** Holds the concealed bar's visible text, which the stylesheet draws with `attr()`. */
+const BAR_TEXT_ATTRIBUTE = 'data-spoiler-bar';
+
 /**
  * Click- (and keyboard-) to-reveal for spoiler content in a rendered message body. The
  * sanitizer tags spoilers with the `mx-spoiler` class because Angular's `[innerHTML]`
@@ -20,7 +23,8 @@ const REVEALED_CLASS = 'is-revealed';
  * link *inside* a spoiler only uncovers it rather than following the link.
  *
  * It also names each concealed spoiler for screen readers, so its button does not read out
- * the hidden text: bind the body's HTML to `trnSpoilerReveal` so a new body is named too.
+ * the hidden text, and writes the text its bar shows: bind the body's HTML to
+ * `trnSpoilerReveal` so a new body gets both too.
  */
 @Directive({
   selector: '[trnSpoilerReveal]',
@@ -60,6 +64,12 @@ export class SpoilerRevealDirective {
               ? this.translate('composer.spoiler.revealReason', { reason })
               : this.translate('composer.spoiler.reveal'),
           );
+          spoiler.setAttribute(
+            BAR_TEXT_ATTRIBUTE,
+            reason
+              ? this.translate('composer.spoiler.barReason', { reason })
+              : this.translate('composer.spoiler.bar'),
+          );
         }
       },
     });
@@ -97,6 +107,7 @@ export class SpoilerRevealDirective {
     spoiler.classList.add(REVEALED_CLASS);
     // Revealed content is ordinary text again: no button and no name hiding it.
     spoiler.removeAttribute('aria-label');
+    spoiler.removeAttribute(BAR_TEXT_ATTRIBUTE);
     spoiler.removeAttribute('role');
     this.revealedSpoilers.next(spoiler);
     // Removing the tab stop of the focused element would drop focus to <body>, so a

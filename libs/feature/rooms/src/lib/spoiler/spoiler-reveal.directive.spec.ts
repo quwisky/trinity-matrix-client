@@ -155,6 +155,33 @@ describe('SpoilerRevealDirective', () => {
     );
   });
 
+  it('writes the text the concealed bar shows, and removes it on reveal', () => {
+    const { host } = render(
+      '<span data-mx-spoiler>secret</span>' +
+        '<span data-mx-spoiler="ending of the film">she lives</span>',
+    );
+    const [plain, reasoned] = host.querySelectorAll('.mx-spoiler');
+
+    expect(plain.getAttribute('data-spoiler-bar')).toBe('Spoiler');
+    expect(reasoned.getAttribute('data-spoiler-bar')).toBe(
+      'Spoiler: ending of the film',
+    );
+
+    plain.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    expect(plain.hasAttribute('data-spoiler-bar')).toBe(false);
+  });
+
+  it('gives bar text a sender wrote to nothing', () => {
+    const { host } = render(
+      '<span data-spoiler-bar="forged" class="mx-spoiler">a</span>' +
+        '<span data-mx-spoiler data-spoiler-bar="forged">b</span>',
+    );
+
+    expect(host.innerHTML).not.toContain('forged');
+    expect(host.querySelectorAll('[data-spoiler-bar]')).toHaveLength(1);
+  });
+
   it('keeps a reason that looks like a message parameter as text', () => {
     const { host } = render(
       `<span data-mx-spoiler="{reason} {x, plural, other {#}} <b>">x</span>`,
