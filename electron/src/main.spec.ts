@@ -25,6 +25,7 @@ vi.mock('electron', () => ({
     setAppUserModelId: vi.fn(),
     // A packaged release build of Trinity Next (appIdentity below).
     isPackaged: true,
+    getLocale: () => 'en-US',
     commandLine: { hasSwitch },
     exit: vi.fn(),
     // Return a thenable that captures the ready callback (never auto-invokes it).

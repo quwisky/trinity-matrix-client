@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({
   quit: vi.fn(),
 }));
 vi.mock('electron', () => ({
-  app: { quit: mocks.quit },
+  app: { quit: mocks.quit, getLocale: () => 'en-US' },
   dialog: { showMessageBox: mocks.showMessageBox },
 }));
 vi.mock('./app-identity', () => ({

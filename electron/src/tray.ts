@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import { iconCandidatePaths, trayIconFile } from './icons';
 import { focusMainWindow, requestQuit } from './window';
 import { appIdentity } from './app-identity';
+import { t } from './i18n';
 
 // Held in module scope so the tray is not garbage-collected (it would vanish).
 let tray: Tray | null = null;
@@ -56,10 +57,13 @@ export function createTray(): void {
   tray.setToolTip(productName);
 
   const contextMenu = Menu.buildFromTemplate([
-    { label: `Open ${productName}`, click: () => focusMainWindow() },
+    {
+      label: t('tray.open', { app: productName }),
+      click: () => focusMainWindow(),
+    },
     { type: 'separator' },
     {
-      label: 'Quit',
+      label: t('tray.quit'),
       click: () => requestQuit(),
     },
   ]);

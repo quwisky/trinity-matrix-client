@@ -1,4 +1,5 @@
 import { app, dialog } from 'electron';
+import { t } from './i18n';
 
 // Chromium's remote debugging switches. No Electron fuse turns them off, so a local user
 // could relaunch a release build with a DevTools protocol endpoint and read a locked app.
@@ -20,10 +21,7 @@ export function checkRemoteDebuggingOrExit(): boolean {
   ) {
     return true;
   }
-  dialog.showErrorBox(
-    'Trinity cannot start',
-    'Remote debugging is not available in release builds.',
-  );
+  dialog.showErrorBox(t('startup.failed'), t('startup.remoteDebugging'));
   app.exit(1);
   return false;
 }

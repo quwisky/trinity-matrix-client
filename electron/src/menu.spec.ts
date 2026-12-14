@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   productName: { current: 'Trinity' },
 }));
 vi.mock('electron', () => ({
+  app: { getLocale: () => 'en-US' },
   Menu: {
     buildFromTemplate: mocks.buildFromTemplate,
     setApplicationMenu: mocks.setApplicationMenu,

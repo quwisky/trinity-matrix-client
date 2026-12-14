@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const electronApp = vi.hoisted(() => ({
   isPackaged: true,
+  getLocale: () => 'en-US',
   commandLine: { hasSwitch: vi.fn((_name: string) => false) },
   exit: vi.fn(),
 }));

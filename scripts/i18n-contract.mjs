@@ -10,6 +10,8 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const I18N_DIR = join(ROOT, 'apps/trinity/src/assets/i18n');
+// The Electron main process has no Transloco: its text is one flat catalogue per language.
+const SHELL_I18N_DIR = join(ROOT, 'electron/src/i18n');
 const GENERATED = new Set(['en', 'en-XA']);
 
 // Dotted names in TypeScript that begin like a translation scope and are not keys: config
@@ -107,39 +109,37 @@ function readObject(path) {
 
 /** ICU problems in each `<scope>/en.json`, then problems in every other `<scope>/<lang>.json` except the generated en-XA. */
 export function checkAll(dir = I18N_DIR) {
+  return readdirSync(dir)
+    .filter((scope) => statSync(join(dir, scope)).isDirectory())
+    .flatMap((scope) => checkCatalog(join(dir, scope), scope));
+}
+
+/** The same for one folder of `<lang>.json` files; `scope` names it in each problem. */
+export function checkCatalog(scopeDir, scope) {
   const problems = [];
-  for (const scope of readdirSync(dir)) {
-    const scopeDir = join(dir, scope);
-    if (!statSync(scopeDir).isDirectory()) continue;
-    let english;
+  let english;
+  try {
+    english = readObject(join(scopeDir, 'en.json'));
+  } catch (error) {
+    problems.push(`${scope}/en.json: ${firstLine(error)}`);
+    return problems;
+  }
+  for (const [key, message] of flatten(english)) {
     try {
-      english = readObject(join(scopeDir, 'en.json'));
+      parseMessage(message);
     } catch (error) {
-      problems.push(`${scope}/en.json: ${firstLine(error)}`);
-      continue;
+      problems.push(
+        `${scope}/en.json: ${key}: not valid ICU (${firstLine(error)})`,
+      );
     }
-    for (const [key, message] of flatten(english)) {
-      try {
-        parseMessage(message);
-      } catch (error) {
-        problems.push(
-          `${scope}/en.json: ${key}: not valid ICU (${firstLine(error)})`,
-        );
-      }
-    }
-    for (const file of readdirSync(scopeDir)) {
-      if (!file.endsWith('.json') || GENERATED.has(file.slice(0, -5))) continue;
-      try {
-        const found = checkTranslation(
-          english,
-          readObject(join(scopeDir, file)),
-        );
-        problems.push(
-          ...found.map((problem) => `${scope}/${file}: ${problem}`),
-        );
-      } catch (error) {
-        problems.push(`${scope}/${file}: ${firstLine(error)}`);
-      }
+  }
+  for (const file of readdirSync(scopeDir)) {
+    if (!file.endsWith('.json') || GENERATED.has(file.slice(0, -5))) continue;
+    try {
+      const found = checkTranslation(english, readObject(join(scopeDir, file)));
+      problems.push(...found.map((problem) => `${scope}/${file}: ${problem}`));
+    } catch (error) {
+      problems.push(`${scope}/${file}: ${firstLine(error)}`);
     }
   }
   return problems;
@@ -187,6 +187,18 @@ export function checkSourceKeys(
   return problems;
 }
 
+function scopedKeys(dir) {
+  const keys = [];
+  for (const scope of readdirSync(dir)) {
+    const file = join(dir, scope, 'en.json');
+    if (!existsSync(file)) continue;
+    for (const [key] of flatten(readObject(file))) {
+      keys.push(scope === 'common' ? key : `${scope}.${key}`);
+    }
+  }
+  return keys;
+}
+
 /**
  * English keys that no non-spec source under `roots` writes. The keys manager lists them only
  * as a warning, because it cannot see a key held as data or built in code. A key counts as
@@ -197,15 +209,8 @@ export function checkSourceKeys(
 export function checkUnusedKeys(
   dir = I18N_DIR,
   roots = [join(ROOT, 'libs'), join(ROOT, 'apps/trinity/src')],
+  keys = scopedKeys(dir),
 ) {
-  const keys = [];
-  for (const scope of readdirSync(dir)) {
-    const file = join(dir, scope, 'en.json');
-    if (!existsSync(file)) continue;
-    for (const [key] of flatten(readObject(file))) {
-      keys.push(scope === 'common' ? key : `${scope}.${key}`);
-    }
-  }
   const starts = new Set(
     keys.flatMap((key) =>
       [...key.matchAll(/\./g)].map(({ index }) => key.slice(0, index)),
@@ -280,6 +285,12 @@ if (import.meta.main) {
     ...checkAll(),
     ...checkSourceKeys(),
     ...checkUnusedKeys(),
+    ...checkCatalog(SHELL_I18N_DIR, 'electron'),
+    ...checkUnusedKeys(
+      undefined,
+      [join(ROOT, 'electron/src')],
+      Object.keys(readObject(join(SHELL_I18N_DIR, 'en.json'))),
+    ),
   ];
   for (const problem of problems) console.error(problem);
   process.exitCode = problems.length > 0 ? 1 : 0;
