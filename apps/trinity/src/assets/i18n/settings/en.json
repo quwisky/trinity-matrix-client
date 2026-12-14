@@ -1124,5 +1124,126 @@
         "tooLong": "Keep this under {max} characters; you can add more on GitHub."
       }
     }
+  },
+  "config": {
+    "exportedAt": {
+      "description": "When the export was taken, as an ISO-8601 timestamp. Informational: nothing is decided from it on import."
+    },
+    "version": {
+      "description": "The format version. A document from a newer version is read as far as this build understands it, and what it cannot apply is named rather than dropped silently."
+    },
+    "settings": {
+      "description": "Every setting this build knows, grouped by the part of the app that owns it. A setting left out is left alone on import, so a document that sets one preference is a legitimate document.",
+      "appearance": {
+        "mode": {
+          "description": "Follow the system color scheme or choose light or dark."
+        },
+        "theme": {
+          "description": "Choose the visual token set independently from light or dark mode."
+        },
+        "textSize": {
+          "description": "Scale application text relative to the browser or device default."
+        },
+        "density": {
+          "description": "Choose comfortable, compact or spacious application spacing."
+        },
+        "roomList": {
+          "description": "Rich rows show each room's last message; compact rows fit more rooms."
+        },
+        "codeSize": {
+          "description": "Scale code inside rendered messages independently from the application text size."
+        },
+        "codeLinePresentation": {
+          "description": "Choose when rendered code blocks show a line-number gutter."
+        },
+        "trueBlack": {
+          "description": "Pure black in dark mode saves battery on OLED screens."
+        }
+      },
+      "timeline": {
+        "avatarPresence": {
+          "description": "Show whether the sender is online or away on their avatar in the timeline."
+        },
+        "messageWidth": {
+          "description": "Let message text, code and tables use more of a wide window."
+        },
+        "showMembership": {
+          "description": "Whether joins, leaves, invites and kicks appear as lines in the timeline."
+        },
+        "showProfile": {
+          "description": "Whether display-name and avatar changes appear as lines in the timeline."
+        },
+        "showRoomChanges": {
+          "description": "Whether room name, topic and avatar changes appear as lines in the timeline."
+        }
+      },
+      "shell": {
+        "sidebarWidth": {
+          "description": "Width of the rail and room-list column, in pixels. Drag its edge in the app."
+        },
+        "rightPanelWidth": {
+          "description": "Width of the right-hand panel — threads, pinned messages, search — in pixels."
+        }
+      },
+      "privacy": {
+        "sendReadReceipts": {
+          "description": "Whether reading a message tells the room that you read it."
+        },
+        "linkPreviews": {
+          "description": "Whether links in messages are expanded into previews fetched by your homeserver."
+        },
+        "linkPreviewsInEncryptedRooms": {
+          "description": "Whether link previews are fetched in encrypted rooms too, where asking for one tells your homeserver a link was sent."
+        },
+        "saveCapturesToGallery": {
+          "description": "Whether photos and videos you take in Trinity are also saved to the gallery on this device."
+        },
+        "keepPhotoMetadata": {
+          "description": "Whether photos and videos you send in messages keep their location, camera and other metadata. Profile and room photos never do."
+        }
+      },
+      "format": {
+        "time": {
+          "description": "How times of day are written."
+        },
+        "date": {
+          "description": "How dates are written."
+        }
+      },
+      "gestures": {
+        "messageSwipe": {
+          "description": "Which way a message is dragged to edit or reply to it, or off."
+        }
+      },
+      "flags": {
+        "virtualTimeline": {
+          "description": "Whether long timelines render only the rows on screen, keeping big rooms fast."
+        },
+        "deferMediaWhileScrolling": {
+          "description": "Whether images in the timeline wait to load until fast scrolling slows down, which uses less memory."
+        },
+        "flingPlaceholders": {
+          "description": "Whether messages that fly past in a fast scroll show as blank rows until scrolling slows down, which uses less memory. Works only with flags.virtualTimeline on."
+        }
+      },
+      "gif": {
+        "provider": {
+          "description": "Which GIF service the picker searches."
+        },
+        "apiKey": {
+          "description": "Your own API key for that GIF service, or empty to leave the picker switched off."
+        }
+      },
+      "spaceRail": {
+        "unreadChats": {
+          "description": "Chats with new messages, newest first, under Rooms."
+        }
+      },
+      "shortcuts": {
+        "overrides": {
+          "description": "The shortcuts you have rebound, by shortcut id; null means one you left unbound. Shortcuts you have not changed are not listed."
+        }
+      }
+    }
   }
 }

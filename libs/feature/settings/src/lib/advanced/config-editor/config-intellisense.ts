@@ -131,6 +131,35 @@ export function configHoverInfo(
   };
 }
 
+/**
+ * The schema with each description in the user's language. The schema itself stays English:
+ * it is also a published format. A description with no `settings.config` message, such as a
+ * new setting's, keeps its English.
+ */
+export function translateConfigSchema<T extends ConfigSchemaNode>(
+  node: T,
+  translate: (key: string) => string,
+  path = '',
+): T {
+  const key = `settings.config.${path}description`;
+  // The root's own description is shown nowhere in the app.
+  const text = path && node.description ? translate(key) : '';
+  return {
+    ...node,
+    ...(text && text !== key ? { description: text } : {}),
+    ...(node.properties
+      ? {
+          properties: Object.fromEntries(
+            Object.entries(node.properties).map(([name, child]) => [
+              name,
+              translateConfigSchema(child, translate, `${path}${name}.`),
+            ]),
+          ),
+        }
+      : {}),
+  };
+}
+
 /** The JSON type(s) of a node as prose: `string`, or `object or null`. */
 function describeType(node: ConfigSchemaNode): string {
   if (!node.type) {

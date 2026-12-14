@@ -41,6 +41,7 @@ import { configDiagnostics } from './config-diagnostics';
 import {
   configCompletionSource,
   configHoverInfo,
+  translateConfigSchema,
   type ConfigHoverInfo,
 } from './config-intellisense';
 import { TRINITY_CONFIG_EDITOR_THEME_EXTENSIONS } from './config-editor-theme';
@@ -82,7 +83,10 @@ export class ConfigEditorComponent implements ConfigEditorHost {
 
   /** The settings the registry publishes, as the editor's model of the document. */
   private readonly schema = computed(() =>
-    configJsonSchema(this.config.entries),
+    translateConfigSchema(
+      configJsonSchema(this.config.entries),
+      this.translate(),
+    ),
   );
 
   /** The document to show. */
@@ -129,7 +133,10 @@ export class ConfigEditorComponent implements ConfigEditorHost {
       bracketMatching(),
       closeBrackets(),
       ...TRINITY_CONFIG_EDITOR_THEME_EXTENSIONS,
-      autocompletion({ override: [configCompletionSource(this.schema())] }),
+      autocompletion({
+        // Read on each request, so the notes follow a language change.
+        override: [(context) => configCompletionSource(this.schema())(context)],
+      }),
       hoverTooltip((view, pos) => this.tooltip(view.state, pos)),
       linter(
         (view) =>
