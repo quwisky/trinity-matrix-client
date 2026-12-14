@@ -5,6 +5,7 @@ import {
   exportedKeysFor,
 } from '@trinity/platform-native';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { sourceMessage } from '@trinity/runtime/i18n-testing';
 import { provideGifConfigEntries } from './gif-config-entries';
 import { GifSettingsService } from './gif-settings.service';
 
@@ -45,6 +46,16 @@ describe('GIF config entries', () => {
     // The runtime half of the drift guard, over this lib's contribution: its Nx boundary
     // stops any other project from checking these, so a setting added here fails here.
     expect(configSchemaDrift(setup().config.entries)).toEqual([]);
+  });
+
+  it('holds each description as the message the settings editor shows', () => {
+    // The editor translates by path; English lives on the entry too, for the JSON Schema.
+    for (const { path, description } of setup().config.entries) {
+      expect(
+        sourceMessage('settings', `config.settings.${path}.description`),
+        path,
+      ).toBe(description);
+    }
   });
 
   it('exports the picker config under its own group', () => {

@@ -17,7 +17,10 @@ import {
   type Observable,
   type ObservableInput,
 } from 'rxjs';
-import { normalizeNotificationEvent } from '../matrix-notification-event.adapter';
+import {
+  callNotice,
+  normalizeNotificationEvent,
+} from '../matrix-notification-event.adapter';
 import { NOTIFICATION_TEXT } from '../notification-text.port';
 import { inboxPreview, type InboxPreview, type InboxRow } from './inbox-rows';
 import {
@@ -230,6 +233,7 @@ export class InboxJudge {
                 flags.isEncrypted(room) || !flags.answered(roomId),
                 this.translate,
               ).body,
+              callNotice(event),
             )
           : { kind: 'unavailable' },
         room,

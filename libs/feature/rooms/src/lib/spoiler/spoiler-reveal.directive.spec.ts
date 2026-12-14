@@ -1,5 +1,6 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { TranslocoService } from '@jsverse/transloco';
 import { sanitizeMatrixHtml } from '@trinity/util/matrix';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SpoilerRevealDirective } from './spoiler-reveal.directive';
@@ -170,6 +171,29 @@ describe('SpoilerRevealDirective', () => {
     plain.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
     expect(plain.hasAttribute('data-spoiler-bar')).toBe(false);
+  });
+
+  it('rewrites the name and the bar text when the language changes', async () => {
+    const { fixture, host } = render('<span data-mx-spoiler>secret</span>');
+    const spoiler = host.querySelector('.mx-spoiler')!;
+    const transloco = TestBed.inject(TranslocoService);
+    transloco.setAvailableLangs(['en', 'de']);
+    transloco.setTranslation(transloco.getTranslation('en'), 'de');
+    transloco.setTranslation(
+      {
+        spoiler: { reveal: 'Spoiler, zum Anzeigen aktivieren', bar: 'Geheim' },
+      },
+      'composer/de',
+    );
+
+    transloco.setActiveLang('de');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(spoiler.getAttribute('aria-label')).toBe(
+      'Spoiler, zum Anzeigen aktivieren',
+    );
+    expect(spoiler.getAttribute('data-spoiler-bar')).toBe('Geheim');
   });
 
   it('gives bar text a sender wrote to nothing', () => {

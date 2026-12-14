@@ -267,4 +267,15 @@ describe('checkUnusedKeys', () => {
     });
     expect(check(root)).toHaveLength(4);
   });
+
+  it('checks the keys it is given in place of the scope catalogs', () => {
+    const root = tree({ 'shell/menu.ts': "const label = t('menu.file');" });
+    expect(
+      checkUnusedKeys(
+        undefined,
+        [join(root, 'shell')],
+        ['menu.file', 'menu.edit'],
+      ),
+    ).toEqual([expect.stringMatching(/^menu\.edit:/)]);
+  });
 });

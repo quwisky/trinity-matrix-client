@@ -34,6 +34,7 @@ const mocks = vi.hoisted(() => {
     app: {
       getVersion: vi.fn(() => '0.2.0'),
       getPath: vi.fn(() => '/data'),
+      getLocale: () => 'en-US',
       isPackaged: true,
     },
   };

@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { sourceMessage } from '@trinity/runtime/i18n-testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppConfigService } from './app-config.service';
 import { configSchemaDrift } from './config-schema-drift';
@@ -66,6 +67,21 @@ describe('configSchemaDrift', () => {
     expect(configSchemaDrift(TestBed.inject(AppConfigService).entries)).toEqual(
       [],
     );
+  });
+
+  it('holds each description as the message the settings editor shows', () => {
+    // The editor translates by path; English lives on the entry too, for the JSON Schema.
+    TestBed.configureTestingModule({
+      providers: [providePlatformConfigEntries()],
+    });
+
+    for (const { path, description } of TestBed.inject(AppConfigService)
+      .entries) {
+      expect(
+        sourceMessage('settings', `config.settings.${path}.description`),
+        path,
+      ).toBe(description);
+    }
   });
 
   it('catches an offered value the setting would refuse', () => {

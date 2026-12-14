@@ -2,6 +2,7 @@ import { Menu, shell } from 'electron';
 import type { MenuItemConstructorOptions } from 'electron';
 import { appIdentity } from './app-identity';
 import { checkForUpdates } from './update-check';
+import { t } from './i18n';
 
 /** What the application menu depends on at build time. */
 export interface MenuOptions {
@@ -24,14 +25,14 @@ export function buildMenu(options: MenuOptions): void {
   const template: MenuItemConstructorOptions[] = [
     ...(isMac ? [{ role: 'appMenu' as const }] : []),
     {
-      label: 'File',
+      label: t('menu.file'),
       submenu: [
         ...(options.lock?.visible
           ? [
               {
                 id: 'lock-trinity',
                 // Names this channel's app: "Lock Trinity" or "Lock Trinity Next".
-                label: `Lock ${appIdentity().productName}`,
+                label: t('menu.lock', { app: appIdentity().productName }),
                 enabled: options.lock.enabled,
                 ...(options.lock.accelerator
                   ? { accelerator: options.lock.accelerator }
@@ -55,7 +56,7 @@ export function buildMenu(options: MenuOptions): void {
       // The stock editMenu adds Delete and Paste and Match Style, which repeat Paste in
       // Trinity's plain-text fields, and on macOS Speech, which the system's Spoken
       // Content shortcut (Option+Esc) still covers.
-      label: 'Edit',
+      label: t('menu.edit'),
       submenu: [
         { role: 'undo' },
         { role: 'redo' },
@@ -68,7 +69,7 @@ export function buildMenu(options: MenuOptions): void {
       ],
     },
     {
-      label: 'View',
+      label: t('menu.view'),
       submenu: [
         // Release builds have no developer tools and no Reload, a debugging aid;
         // renderer-recovery.ts brings back a crashed or hung window instead. Leaving the
@@ -95,12 +96,12 @@ export function buildMenu(options: MenuOptions): void {
       role: 'help',
       submenu: [
         {
-          label: 'Check for Updates…',
+          label: t('menu.checkForUpdates'),
           click: () => void checkForUpdates({ manual: true }),
         },
         { type: 'separator' },
         {
-          label: 'Trinity on GitHub',
+          label: t('menu.github'),
           click: () =>
             void shell.openExternal(
               'https://github.com/quwisky/trinity-matrix-client',

@@ -11,6 +11,7 @@ const { Tray, setToolTip, buildFromTemplate } = vi.hoisted(() => {
   };
 });
 vi.mock('electron', () => ({
+  app: { getLocale: () => 'en-US' },
   Menu: { buildFromTemplate },
   nativeImage: { createEmpty: vi.fn(() => ({})), createFromPath: vi.fn() },
   Tray,

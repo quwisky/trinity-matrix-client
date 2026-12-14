@@ -1,5 +1,6 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { TranslocoService } from '@jsverse/transloco';
 import {
   TrnSurfaceService,
   TrnToastService,
@@ -707,6 +708,31 @@ describe('InlineMxcImagesDirective', () => {
 
       expect(image.alt).toBe('Image');
       expect(image.getAttribute('aria-label')).toBe('View image');
+    });
+
+    it('rewrites the names it gave when the language changes', async () => {
+      const { fixture, host } = await render(
+        sanitizeMatrixHtml(
+          '<img src="mxc://hs/pic"> <img src="https://tracker.example/p.png">',
+        ),
+      );
+      const image = host.querySelector('img')!;
+      expect(host.textContent).toBe(' Image');
+      const transloco = TestBed.inject(TranslocoService);
+      transloco.setAvailableLangs(['en', 'de']);
+      transloco.setTranslation(transloco.getTranslation('en'), 'de');
+      transloco.setTranslation(
+        { inlineImage: { imageAlt: 'Bild', view: 'Bild ansehen' } },
+        'composer/de',
+      );
+
+      transloco.setActiveLang('de');
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(host.textContent).toBe(' Bild');
+      expect(image.alt).toBe('Bild');
+      expect(image.getAttribute('aria-label')).toBe('Bild ansehen');
     });
 
     it('leaves an image outside any spoiler reachable and named', async () => {
