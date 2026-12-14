@@ -278,6 +278,8 @@ test.describe('Settings sections on a phone', () => {
     // Crossing md either way starts none.
     await appearance.click();
     await page.waitForURL(APPEARANCE);
+    // The URL changes before the slide is drawn, so wait for it to start, then to end.
+    await expect.poll(async () => (await slides()).length).toBe(3);
     await expect(page.locator('[data-pane-slide]')).toHaveCount(0);
     await page.setViewportSize({ width: 1024, height: 800 });
     await page.setViewportSize(PHONE);

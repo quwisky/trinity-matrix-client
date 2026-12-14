@@ -12,7 +12,7 @@ import {
   EventShieldReason,
   type EventEncryptionInfo,
 } from 'matrix-js-sdk/lib/crypto-api';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { MediaPipeline } from '@trinity/data-access/media';
 import type { MediaPayload } from '@trinity/util/matrix';
 import { ConversationAttachmentsController } from './conversation-attachments.controller';
@@ -126,6 +126,12 @@ function cryptoRoom(s: HistoryServer, info: EventEncryptionInfo | null): void {
     getEncryptionInfoForEvent: async () => info,
   } as unknown as ReturnType<HistoryServer['client']['getCrypto']>);
 }
+
+// The controller imports this lazily. Its first load takes as long as the transform does,
+// which under load outlasts the turns `finish` waits.
+beforeAll(async () => {
+  await import('./history-pages');
+});
 
 afterEach(() => {
   vi.useRealTimers();

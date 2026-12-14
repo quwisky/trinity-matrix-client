@@ -604,9 +604,12 @@ for (const viewport of [
       const composer = page.getByTestId('composer-input');
       await composer.fill(`half typed ${runId}`);
       const scroller = page.locator(ROOM_SCROLL).first();
+      // The oldest line, not the newest: the room opens on the 20 events of its first sync,
+      // which scroll by less than the distance the list still counts as its bottom, and a
+      // reader there is pinned to the newest message when the rest of the history lands.
       await expect(
         page.locator(`${ROOM_SCROLL} .msg[data-mid]`, {
-          hasText: 'history 29',
+          hasText: 'history 0',
         }),
       ).toBeVisible({ timeout: 20_000 });
       await scroller.evaluate(
