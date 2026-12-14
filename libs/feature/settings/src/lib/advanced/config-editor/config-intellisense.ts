@@ -10,6 +10,7 @@ import type {
   ConfigJsonSchema,
   ConfigSchemaNode,
 } from '@trinity/platform-native';
+import type { SettingsTranslate } from '../../shared/settings-translator';
 
 /**
  * Editor intelligence for the config document: completions, hover text and diagnostics.
@@ -84,6 +85,7 @@ type CursorPlace =
  */
 export function configCompletionSource(
   schema: ConfigJsonSchema,
+  translate: SettingsTranslate,
 ): (context: CompletionContext) => CompletionResult | null {
   return (context) => {
     const place = cursorPlace(context.state, context.pos);
@@ -92,7 +94,7 @@ export function configCompletionSource(
     }
     const options =
       place.kind === 'key'
-        ? keyOptions(schema, place)
+        ? keyOptions(schema, place, translate)
         : valueOptions(schema, place);
     if (options.length === 0) {
       return null;
@@ -111,6 +113,7 @@ export function configHoverInfo(
   schema: ConfigJsonSchema,
   state: EditorState,
   pos: number,
+  translate: SettingsTranslate,
 ): ConfigHoverInfo | null {
   const node = syntaxTree(state).resolveInner(pos, 1);
   const named = namedNode(state, node);
@@ -126,7 +129,7 @@ export function configHoverInfo(
     to: named.range.to,
     path: named.path.join('.'),
     description: described.description,
-    type: describeType(described),
+    type: describeType(described, translate),
     choices: described.enum ?? [],
   };
 }
@@ -161,7 +164,10 @@ export function translateConfigSchema<T extends ConfigSchemaNode>(
 }
 
 /** The JSON type(s) of a node as prose: `string`, or `object or null`. */
-function describeType(node: ConfigSchemaNode): string {
+function describeType(
+  node: ConfigSchemaNode,
+  translate: SettingsTranslate,
+): string {
   if (!node.type) {
     return '';
   }
@@ -169,7 +175,10 @@ function describeType(node: ConfigSchemaNode): string {
   if (types.length <= 1) {
     return types.join('');
   }
-  return `${types.slice(0, -1).join(', ')} or ${types[types.length - 1]}`;
+  return translate('settings.advanced.typeOr', {
+    types: types.slice(0, -1).join(', '),
+    last: types[types.length - 1],
+  });
 }
 
 /** Walk the generated schema to the node one dotted path names, or null when it has none. */
@@ -191,6 +200,7 @@ function schemaAt(
 function keyOptions(
   schema: ConfigJsonSchema,
   place: Extract<CursorPlace, { kind: 'key' }>,
+  translate: SettingsTranslate,
 ): readonly Completion[] {
   const parent = schemaAt(schema, place.path);
   const properties = parent?.properties;
@@ -208,17 +218,16 @@ function keyOptions(
       label: name,
       // Separate icons for groups and settings, so the document's shape reads from the list.
       type: group ? 'namespace' : 'property',
-      detail: group ? groupDetail(child) : describeType(child),
+      detail: group
+        ? translate('settings.advanced.settingCount', {
+            count: Object.keys(child.properties ?? {}).length,
+          })
+        : describeType(child, translate),
       info: child.description,
       apply: place.quoted ? `"${name}": ` : name,
     });
   }
   return options;
-}
-
-function groupDetail(node: ConfigSchemaNode): string {
-  const count = Object.keys(node.properties ?? {}).length;
-  return count === 1 ? '1 setting' : `${count} settings`;
 }
 
 function valueOptions(
