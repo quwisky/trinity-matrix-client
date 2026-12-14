@@ -28,11 +28,11 @@ Write English in `en.json` only. Translations into other languages come from the
 6. Data-access and util libraries return keys or typed outcomes, such as `{ kind: 'replace-refused' }`, never English. The feature maps each outcome to its message. Text the homeserver sends, such as its error message or a policy name, is shown as it is.
 7. Add `provideI18nTesting(['common', '<scope>'])` to the component's specs. It loads the real English files and fails on a missing key, so assertions on English text stay as they are.
 8. Run the app in the pseudo-language (see [below](#pseudo-language)). Any text that is not in brackets was not converted.
-9. Add the converted folder to the translation block in `eslint.config.mjs`. From then on lint fails on plain text in its templates and on a literal `aria-label`, `aria-description`, `title`, `placeholder` or `alt`. It does not see a string inside a binding, such as `[title]="'Close'"`, or a literal passed to a component input, so the pseudo-language pass is still needed. Text that is the same in every language, such as the product name, takes an `eslint-disable` comment with the reason above it.
+9. Run lint. In every template under `libs` and `apps/trinity`, it fails on plain text and on a literal `aria-label`, `aria-description`, `title`, `placeholder` or `alt`. Spec and story templates are exempt, and so is `index.html`, which paints before any script runs. It does not see a string inside a binding, such as `[title]="'Close'"`, or a literal passed to a component input, so the pseudo-language pass is still needed. Text that is the same in every language, such as the product name, takes an `eslint-disable` comment with the reason above it.
 
 ### Screens that show before the translation file {#early-screens}
 
-The startup and recovery screens, the "open in another tab" notice, the lock screen, the title row and System status can render before `common/<language>.json` has loaded, or when it cannot load. They must not use `*transloco` or the `transloco` pipe, which show nothing until the file is there. They call `commonTranslator()` from `@trinity/runtime/i18n` instead: it never withholds text and follows the file's load and a language change. The app also bundles `common/en.json` (`commonEnglish` in `apps/trinity/src/main.ts`), so until the file arrives a `common` key reads in English, never as the key. The key finder does not see keys passed to `commonTranslator()`, so they show up as extra keys.
+The startup and recovery screens, the "open in another tab" notice, the lock screen, the title row and System status can render before `common/<language>.json` has loaded, or when it cannot load. They must not use `*transloco` or the `transloco` pipe, which show nothing until the file is there. They call `commonTranslator()` from `@trinity/runtime/i18n` instead: it never withholds text and follows the file's load and a language change. The app also bundles `common/en.json` (`commonEnglish` in `apps/trinity/src/main.ts`), so until the file arrives a `common` key reads in English, never as the key. The key finder does not see keys passed to `commonTranslator()`, so it lists them as extra keys; the [unused-key check](#check) does see them.
 
 The shared components in `libs/components` render on those screens too, so their own labels (`components.*` in `common/en.json`, such as Close, Cancel and Loading) go through `commonTranslator()` as well. A label input that a caller can set keeps its input; only its default is translated. A spec that renders one of them needs `provideI18nTesting()`; the component libraries provide it in their test setup.
 
@@ -52,7 +52,15 @@ Messages use ICU MessageFormat:
 pnpm i18n:check
 ```
 
-It fails when a key used in code or a template is missing from English, when a quoted `'<scope>.…'` key in TypeScript is missing from its `en.json`, when an English message is not valid ICU, or when a community translation uses a key or parameter English does not have or is not valid ICU. Keys it lists as extra are only a warning; a key used only through a variable shows up there.
+It fails when a key used in code or a template is missing from English, when a quoted `'<scope>.…'` key in TypeScript is missing from its `en.json`, when an English message is not valid ICU, or when a community translation uses a key or parameter English does not have or is not valid ICU. It also fails on an English key that no source uses, so delete a key together with its last use.
+
+The key finder's own list of extra keys is only a warning: it cannot see a key held in a TypeScript table or built in code. The unused-key check in `scripts/i18n-contract.mjs` decides instead. It reads every template and non-spec TypeScript file, and a key counts as used when one of these is written in quotes:
+
+- the whole key, such as `'settings.appearance.title'` or the `common` key `'call.failed'`;
+- the start of the key and the rest of it, in files of the same folder: a template's `prefix: 'rooms.sidebar'` with `t('favourites')`, or a component's table of relative keys beside its template;
+- the fixed start of a key built in code, up to a dot: `` `call.ended.${reason}` `` covers every `call.ended.*` key.
+
+When relative keys live in a different folder from the template that translates them, name the whole keys in a comment beside the table, as `libs/feature/rooms/src/lib/shared/search-affordance.ts` does. The check reads quoted text only, so a key that is still quoted in a comment or dead code counts as used.
 
 The key finder learns a scope only from `provideTranslocoScope(...)` or a `TRANSLOCO_SCOPE` provider in the same code, and it reads literal keys in specs as used keys. When a spec needs a key that no English file defines, hold it in a variable.
 

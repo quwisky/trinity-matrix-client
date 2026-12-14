@@ -1,5 +1,6 @@
 // Checks community translations against the English catalogs: a translation may only use
-// keys and parameters that English defines, and each message must parse as ICU.
+// keys and parameters that English defines, and each message must parse as ICU. Also fails
+// on an English key that no source uses.
 // `pnpm run i18n:check` runs it after the keys manager has checked the keys used in code.
 import { parse, TYPE } from '@formatjs/icu-messageformat-parser';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -187,6 +188,78 @@ export function checkSourceKeys(
 }
 
 /**
+ * English keys that no non-spec source under `roots` writes. The keys manager lists them only
+ * as a warning, because it cannot see a key held as data or built in code. A key counts as
+ * written when source has, in quotes: the whole key; the key's start and the rest of it in
+ * files of one folder (a template's `prefix` and its `t('…')`, or a component's relative key
+ * table); or the fixed start of a key built in code, up to a dot (`` `call.ended.${reason}` ``).
+ */
+export function checkUnusedKeys(
+  dir = I18N_DIR,
+  roots = [join(ROOT, 'libs'), join(ROOT, 'apps/trinity/src')],
+) {
+  const keys = [];
+  for (const scope of readdirSync(dir)) {
+    const file = join(dir, scope, 'en.json');
+    if (!existsSync(file)) continue;
+    for (const [key] of flatten(readObject(file))) {
+      keys.push(scope === 'common' ? key : `${scope}.${key}`);
+    }
+  }
+  const starts = new Set(
+    keys.flatMap((key) =>
+      [...key.matchAll(/\./g)].map(({ index }) => key.slice(0, index)),
+    ),
+  );
+  const folders = new Map();
+  for (const root of roots) {
+    for (const file of readdirSync(root, { recursive: true })) {
+      if (!/\.(ts|html)$/.test(file) || /\.(spec|stories)\.ts$/.test(file)) {
+        continue;
+      }
+      const folder = join(root, dirname(file));
+      const found = folders.get(folder) ?? { whole: new Set(), built: [] };
+      folders.set(folder, found);
+      const source = readFileSync(join(root, file), 'utf8');
+      for (const { 0: text, index } of source.matchAll(
+        /(?<=['"`])[\w-]+(?:\.[\w-]+)*\.?(?=['"`]|\$\{)/g,
+      )) {
+        if (!text.endsWith('.') && source[index + text.length] !== '$') {
+          found.whole.add(text);
+        } else if (text.endsWith('.')) {
+          found.built.push(text);
+        }
+      }
+    }
+  }
+  const written = new Set();
+  const built = new Set();
+  for (const found of folders.values()) {
+    const before = [
+      '',
+      ...[...found.whole]
+        .filter((text) => starts.has(text))
+        .map((s) => `${s}.`),
+    ];
+    for (const start of before) {
+      for (const text of found.whole) written.add(start + text);
+      for (const text of found.built) {
+        if (starts.has((start + text).slice(0, -1))) built.add(start + text);
+      }
+    }
+  }
+  return keys
+    .filter(
+      (key) =>
+        !written.has(key) && ![...built].some((start) => key.startsWith(start)),
+    )
+    .map(
+      (key) =>
+        `${key}: in en but not used in source (remove it, or see contributing/translations#check)`,
+    );
+}
+
+/**
  * The keys manager exits 0 with "No translation files found" when its paths match nothing,
  * so a wrong path in the config would pass silently.
  */
@@ -206,6 +279,7 @@ if (import.meta.main) {
     ...checkConfig(config),
     ...checkAll(),
     ...checkSourceKeys(),
+    ...checkUnusedKeys(),
   ];
   for (const problem of problems) console.error(problem);
   process.exitCode = problems.length > 0 ? 1 : 0;

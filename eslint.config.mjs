@@ -414,21 +414,15 @@ export default defineConfig([
     rules: {},
   },
   {
-    // Converted folders keep their copy in the translation files. Add a folder here when its
-    // conversion lands. `@angular-eslint/template/i18n` is not used: its fix adds Angular's own
-    // `i18n` attribute, which lint-staged would apply, and its attribute check reports every
-    // attribute outside an allow-list.
-    files: [
-      'libs/feature/auth/**/*.html',
-      'libs/feature/settings/**/*.html',
-      'libs/application/runtime/**/*.html',
-      'libs/feature/crypto/**/*.html',
-      'libs/feature/whats-new/**/*.html',
-      'libs/feature/rooms/**/*.html',
-      'libs/components/**/*.html',
-    ],
+    // Every shipped template keeps its copy in the translation files.
+    // `@angular-eslint/template/i18n` is not used: its fix adds Angular's own `i18n` attribute,
+    // which lint-staged would apply, and its attribute check reports every attribute outside
+    // an allow-list.
+    files: ['libs/**/*.html', 'apps/trinity/**/*.html'],
     // A spec's inline fixture template and a Storybook story are not shipped text.
     ignores: [
+      // The boot document paints before any script runs, so nothing can translate it.
+      'apps/trinity/src/index.html',
       '**/*.spec.ts/*.html',
       '**/*.stories.ts/*.html',
       'libs/components/**/stories/**',
