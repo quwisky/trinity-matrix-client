@@ -430,7 +430,7 @@ const SENDER_SIZE = /^\d{1,5}$/;
  * Angular strips `data-*` at the leaf, so the browser never sees an `mxc:` URL (the CSP would
  * block it), and InlineMxcImagesDirective re-reads it and resolves it through authenticated
  * media. Any other image (no source, `data:`, `blob:`, remote), and every image over the cap,
- * becomes its alt text here, never a fetch; without one it reads "Image".
+ * becomes its alt text here, never a fetch; without one, an {@link unnamedImage} marker.
  *
  * MSC2545 custom emoji (`data-mx-emoticon`) are capped at the leaf (50). Other images are marked
  * `mx-image`, the first {@link MAX_INLINE_IMAGES} only, so a crafted message cannot fire many
@@ -448,9 +448,8 @@ function normaliseImages(root: ParentNode): void {
       !MXC_IMAGE_SOURCE.test(source) ||
       (!emote && inline >= MAX_INLINE_IMAGES)
     ) {
-      image.replaceWith(
-        emote ? (alt ?? 'custom emoji') : alt?.trim() || 'Image',
-      );
+      const name = emote ? alt : alt?.trim() || null;
+      image.replaceWith(name ?? unnamedImage(image, emote));
       continue;
     }
     image.removeAttribute('src');
@@ -482,6 +481,20 @@ function normaliseImages(root: ParentNode): void {
 }
 
 /**
+ * What stands for an image the message may not show and its sender did not name: an empty
+ * span InlineMxcImagesDirective turns into "Image" or "custom emoji" in the user's language.
+ * Until then it adds nothing to `textContent`, as a shown image adds nothing. A sender cannot
+ * write the class ({@link ALLOWED_CLASS}). Inside `code` it is nothing at all: an element there
+ * would stop the block being numbered and highlighted.
+ */
+function unnamedImage(image: Element, emote: boolean): HTMLElement | string {
+  if (image.closest('code')) return '';
+  const marker = image.ownerDocument.createElement('span');
+  marker.className = emote ? 'mx-unnamed-emoji' : 'mx-unnamed-image';
+  return marker;
+}
+
+/**
  * Mark maths for the render leaf (Matrix spec v1.11 "Mathematical messages"):
  * `span[data-mx-maths]` is inline, `div[data-mx-maths]` display. The sender's fallback content
  * stays until MathsDirective has KaTeX render the LaTeX it re-reads from this string (Angular
@@ -498,7 +511,9 @@ function normaliseMaths(root: ParentNode): void {
     if ((node.getAttribute('data-mx-maths') ?? '').trim()) {
       node.classList.add('mx-maths');
       for (const image of node.querySelectorAll('img')) {
-        image.replaceWith(image.getAttribute('alt')?.trim() || 'Image');
+        image.replaceWith(
+          image.getAttribute('alt')?.trim() || unnamedImage(image, false),
+        );
       }
     }
   }
@@ -624,9 +639,10 @@ function enforceMxcImages(root: ParentNode): void {
  *
  * The reason is copied into `label`, which Angular keeps and which is inert on `span`; CSS shows
  * it as generated content on the concealed bar (rendered-markdown.scss), keeping it out of
- * `textContent`, copies and the edit-history diff. `aria-label` names the concealed spoiler for
- * screen readers instead of its hidden text; SpoilerRevealDirective removes it and the role on
- * reveal, and the tab stop once the revealed spoiler does not hold focus.
+ * `textContent`, copies and the edit-history diff. SpoilerRevealDirective names the concealed
+ * spoiler for screen readers in the user's language (`aria-label`, from `label`) instead of its
+ * hidden text; it removes the name and the role on reveal, and the tab stop once the revealed
+ * spoiler does not hold focus.
  */
 function normaliseSpoilers(root: ParentNode): void {
   for (const node of root.querySelectorAll('[data-mx-spoiler]')) {
@@ -634,12 +650,7 @@ function normaliseSpoilers(root: ParentNode): void {
     node.setAttribute('tabindex', '0');
     node.setAttribute('role', 'button');
     const reason = spoilerReason(node.getAttribute('data-mx-spoiler') ?? '');
-    if (reason) {
-      node.setAttribute('label', reason);
-      node.setAttribute('aria-label', `Spoiler: ${reason}, activate to reveal`);
-    } else {
-      node.setAttribute('aria-label', 'Spoiler, activate to reveal');
-    }
+    if (reason) node.setAttribute('label', reason);
   }
 }
 

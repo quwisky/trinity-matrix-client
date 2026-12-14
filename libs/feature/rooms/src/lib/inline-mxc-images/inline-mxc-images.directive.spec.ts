@@ -653,6 +653,52 @@ describe('InlineMxcImagesDirective', () => {
       expect(image.getAttribute('aria-label')).toBe('View image: secret');
     });
 
+    it.each([
+      ['a remote image', '<img src="https://tracker.example/p.png">', 'Image'],
+      ['an image with blank alt text', '<img alt="  ">', 'Image'],
+      [
+        'an image in a maths fallback',
+        '<span data-mx-maths="x"><img src="mxc://hs/a"></span>',
+        'Image',
+      ],
+      [
+        'a custom emoji',
+        '<img data-mx-emoticon src="https://x.example/e">',
+        'custom emoji',
+      ],
+    ])(
+      "reads %s the message may not show and its sender did not name in the user's language",
+      async (_, html, name) => {
+        const { host } = await render(
+          sanitizeMatrixHtml(`<p>before ${html} after</p>`),
+        );
+
+        expect(host.textContent).toBe(`before ${name} after`);
+        expect(host.querySelector('p')?.childElementCount).toBe(
+          html.includes('maths') ? 1 : 0,
+        );
+        expect(media.resolveMedia).not.toHaveBeenCalled();
+      },
+    );
+
+    it('keeps the alt text of an image the message may not show', async () => {
+      const { host } = await render(
+        sanitizeMatrixHtml('<img src="https://x.example/p.png" alt="a cat">'),
+      );
+
+      expect(host.textContent).toBe('a cat');
+    });
+
+    it('does not name a marker a sender forges', async () => {
+      const { host } = await render(
+        sanitizeMatrixHtml(
+          '<span class="mx-unnamed-image">mine</span> mx-unnamed-image',
+        ),
+      );
+
+      expect(host.textContent).toBe('mine mx-unnamed-image');
+    });
+
     it("names an image without alt text in the user's language", async () => {
       const { host } = await render(
         sanitizeMatrixHtml('<img src="mxc://hs/pic">'),
