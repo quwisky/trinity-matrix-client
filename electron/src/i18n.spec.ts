@@ -6,7 +6,10 @@ vi.mock('electron', () => ({ app: { getLocale } }));
 import { t } from './i18n';
 
 describe('t', () => {
-  beforeEach(() => getLocale.mockReturnValue('en-US'));
+  // Braces matter: a function returned from the hook would run as its teardown.
+  beforeEach(() => {
+    getLocale.mockReturnValue('en-US');
+  });
 
   it('fills named parameters', () => {
     expect(t('update.available', { app: 'Trinity', version: '1.2.3' })).toBe(
