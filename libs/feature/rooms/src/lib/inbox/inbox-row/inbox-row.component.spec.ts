@@ -3,7 +3,6 @@ import type {
   InboxPreview,
   InboxRow,
 } from '@trinity/data-access/notifications';
-import { GENERIC_BODY } from '@trinity/data-access/notifications';
 import { render, screen } from '@trinity/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { InboxRowComponent } from './inbox-row.component';
@@ -49,7 +48,7 @@ describe('InboxRowComponent', () => {
   it.each<[InboxPreview, string]>([
     [{ kind: 'encrypted' }, 'Encrypted message'],
     [{ kind: 'unavailable' }, 'Preview unavailable'],
-    [{ kind: 'hidden' }, GENERIC_BODY],
+    [{ kind: 'hidden' }, 'New message'],
     [{ kind: 'text', text: 'hello' }, 'hello'],
   ])('shows the words for a preview of %j', async (preview, words) => {
     await renderRow({ preview });

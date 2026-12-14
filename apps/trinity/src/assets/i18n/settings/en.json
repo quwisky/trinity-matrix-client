@@ -738,7 +738,28 @@
     "taken": "That chord is taken by “{holder}”, which is fixed.",
     "removed": "Removed from “{name}” (now unset).",
     "desktopOnlyChord": "This chord only works in the desktop app.",
-    "removedDesktopOnlyChord": "Removed from “{name}” (now unset). This chord only works in the desktop app."
+    "removedDesktopOnlyChord": "Removed from “{name}” (now unset). This chord only works in the desktop app.",
+    "category": {
+      "navigation": "Navigation",
+      "general": "General",
+      "formatting": "Formatting"
+    },
+    "action": {
+      "switcherOpen": "Open the quick switcher",
+      "roomSearch": "Search messages in this room",
+      "roomHopBack": "Hop to the previous room (repeat to go further back)",
+      "roomHopForward": "Hop forward through recently visited rooms",
+      "roomWalkDown": "Move down the room list",
+      "roomWalkUp": "Move up the room list",
+      "roomWalkUnreadDown": "Jump to the next unread room",
+      "roomWalkUnreadUp": "Jump to the previous unread room",
+      "roomJump": "Jump straight to one of your 9 most recent rooms",
+      "formatBold": "Bold the selected text",
+      "formatItalic": "Italicise the selected text",
+      "formatStrike": "Strike through the selected text",
+      "formatCode": "Format the selected text as inline code",
+      "formatLink": "Turn the selected text into a link"
+    }
   },
   "about": {
     "trinity": "Trinity",
@@ -820,6 +841,17 @@
         "confirm": "Delete and turn off",
         "cancel": "Cancel"
       }
+    },
+    "rule": {
+      "master": "Enable notifications for this account",
+      "invite": "When I’m invited to a room",
+      "userMention": "When someone mentions my name",
+      "roomMention": "When someone posts @room",
+      "call": "Call invitations",
+      "directMessages": "Messages in direct chats",
+      "encryptedDirectMessages": "Messages in encrypted direct chats",
+      "roomMessages": "Messages in rooms",
+      "encryptedRoomMessages": "Messages in encrypted rooms"
     }
   },
   "server": {

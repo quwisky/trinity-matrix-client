@@ -79,7 +79,6 @@ export type GlobalSearchGroup =
 
 export interface GlobalSearchFailure {
   readonly source: 'people';
-  readonly message: string;
   readonly retryable: true;
 }
 
@@ -162,7 +161,6 @@ export class GlobalSearchService {
                   limited: false,
                   failure: {
                     source: 'people',
-                    message: 'People search is temporarily unavailable.',
                     retryable: true,
                   },
                 }),

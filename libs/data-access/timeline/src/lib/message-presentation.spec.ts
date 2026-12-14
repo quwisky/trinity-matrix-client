@@ -198,8 +198,8 @@ describe('Message Presentation', () => {
       ],
       shield: {
         level: 'red',
-        reason: 'Unsigned',
-        explanation: 'Ignored on system rows',
+        reasonKey: 'timeline.shield.unsignedDevice.reason',
+        explanationKey: 'timeline.shield.unsignedDevice.explanation',
       },
       type: 'system',
       change: {

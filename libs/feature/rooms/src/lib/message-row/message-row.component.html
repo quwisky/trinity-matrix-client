@@ -246,16 +246,16 @@
             [class.msg__shield--red]="shieldIsRed(shield.level)"
             [trnTooltip]="shieldTip"
             tabindex="0"
-            [label]="shield.reason"
+            [label]="shield.reasonKey | transloco"
             [attr.data-testid]="'msg-shield-' + shield.level"
           />
           <ng-template #shieldTip>
             <span class="msg__shield-tip" data-testid="msg-shield-tip">
               <strong class="msg__shield-tip-reason">{{
-                shield.reason
+                shield.reasonKey | transloco
               }}</strong>
               <span class="msg__shield-tip-detail">{{
-                shield.explanation
+                shield.explanationKey | transloco
               }}</span>
             </span>
           </ng-template>

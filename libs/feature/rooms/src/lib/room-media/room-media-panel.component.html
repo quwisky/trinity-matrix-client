@@ -73,7 +73,9 @@
                     item.shield
                       ? t('showShield', {
                           name: item.media.filename,
-                          reason: item.shield.reason.toLowerCase(),
+                          reason: (
+                            item.shield.reasonKey | transloco
+                          ).toLowerCase(),
                         })
                       : t('show', { name: item.media.filename })
                   "
@@ -130,7 +132,9 @@
                     item.shield
                       ? t('showShield', {
                           name: item.media.filename,
-                          reason: item.shield.reason.toLowerCase(),
+                          reason: (
+                            item.shield.reasonKey | transloco
+                          ).toLowerCase(),
                         })
                       : t('show', { name: item.media.filename })
                   "
@@ -199,7 +203,9 @@
                     row.item.shield
                       ? t('showLinkShield', {
                           url: row.url,
-                          reason: row.item.shield.reason.toLowerCase(),
+                          reason: (
+                            row.item.shield.reasonKey | transloco
+                          ).toLowerCase(),
                         })
                       : t('showLink', { url: row.url })
                   "

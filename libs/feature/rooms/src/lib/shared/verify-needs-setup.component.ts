@@ -37,7 +37,7 @@ let nextId = 0;
     <ng-container *transloco="let t">
       @if (block(); as block) {
         <p class="text-sm text-muted-foreground" [id]="reasonId">
-          {{ block.reason }}
+          {{ t(block.reasonKey) }}
         </p>
         @if (block.action; as action) {
           <button
@@ -48,7 +48,7 @@ let nextId = 0;
             [attr.aria-describedby]="reasonId"
             (click)="open(action.flow)"
           >
-            {{ action.label }}
+            {{ t(action.labelKey) }}
           </button>
         }
       } @else {

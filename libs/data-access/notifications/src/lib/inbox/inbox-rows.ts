@@ -5,7 +5,7 @@ export type InboxTab = 'mentions' | 'all';
 
 export type InboxPreview =
   | { readonly kind: 'text'; readonly text: string }
-  /** Shown as `GENERIC_BODY`. */
+  /** Shown as "New message". */
   | { readonly kind: 'hidden' }
   /** Shown as "Encrypted message". */
   | { readonly kind: 'encrypted' }

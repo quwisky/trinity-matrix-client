@@ -43,8 +43,10 @@ export interface MessageShield {
    * (rendered like `grey`).
    */
   readonly level: 'grey' | 'red' | 'unencrypted' | 'unencrypted-history';
-  readonly reason: string;
-  readonly explanation: string;
+  /** The `timeline` key of the one-line reason. */
+  readonly reasonKey: `timeline.shield.${string}.reason`;
+  /** The `timeline` key of what the shield means for the reader. */
+  readonly explanationKey: `timeline.shield.${string}.explanation`;
 }
 
 export interface ReactionView {

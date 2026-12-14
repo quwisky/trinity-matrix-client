@@ -24,7 +24,7 @@
                 p.shield
                   ? t('jumpShield', {
                       name: p.senderName,
-                      reason: p.shield.reason.toLowerCase(),
+                      reason: (p.shield.reasonKey | transloco).toLowerCase(),
                     })
                   : t('jump', { name: p.senderName })
               "

@@ -15,9 +15,11 @@ describe('deriveVerifyBlock', () => {
     'offers the recovery key when recovery holds the keys and the status is %s',
     (status) => {
       expect(deriveVerifyBlock({ ...BASE, status })).toEqual({
-        reason:
-          'This device doesn’t have all its keys yet. Enter your recovery key to verify people.',
-        action: { label: 'Enter recovery key', flow: 'unlock' },
+        reasonKey: 'verifyBlock.enterRecoveryKey.reason',
+        action: {
+          labelKey: 'verifyBlock.enterRecoveryKey.action',
+          flow: 'unlock',
+        },
       });
     },
   );
@@ -31,16 +33,18 @@ describe('deriveVerifyBlock', () => {
         recoveryHoldsKeys: false,
       }),
     ).toEqual({
-      reason:
-        'Verify people from the device where you set up encryption, or set up recovery there.',
+      reasonKey: 'verifyBlock.keysOnAnotherDevice.reason',
       action: null,
     });
   });
 
   it('offers verification on an unverified device whose recovery lacks the keys', () => {
     expect(deriveVerifyBlock({ ...BASE, recoveryHoldsKeys: false })).toEqual({
-      reason: 'Verify this device before you verify people.',
-      action: { label: 'Verify this device', flow: 'verify' },
+      reasonKey: 'verifyBlock.verifyThisDevice.reason',
+      action: {
+        labelKey: 'verifyBlock.verifyThisDevice.action',
+        flow: 'verify',
+      },
     });
   });
 
@@ -53,8 +57,11 @@ describe('deriveVerifyBlock', () => {
         recoveryHoldsKeys: false,
       }),
     ).toEqual({
-      reason: 'Verify this device before you verify people.',
-      action: { label: 'Verify this device', flow: 'verify' },
+      reasonKey: 'verifyBlock.verifyThisDevice.reason',
+      action: {
+        labelKey: 'verifyBlock.verifyThisDevice.action',
+        flow: 'verify',
+      },
     });
   });
 
@@ -66,8 +73,8 @@ describe('deriveVerifyBlock', () => {
         recoveryHoldsKeys: false,
       }),
     ).toEqual({
-      reason: 'Set up encryption on this device to verify people.',
-      action: { label: 'Set up encryption', flow: 'setup' },
+      reasonKey: 'verifyBlock.setUpEncryption.reason',
+      action: { labelKey: 'verifyBlock.setUpEncryption.action', flow: 'setup' },
     });
   });
 
@@ -81,8 +88,7 @@ describe('deriveVerifyBlock', () => {
         recoveryHoldsKeys: false,
       }),
     ).toEqual({
-      reason:
-        'Verify people from the device where you set up encryption, or set up recovery there.',
+      reasonKey: 'verifyBlock.keysOnAnotherDevice.reason',
       action: null,
     });
   });

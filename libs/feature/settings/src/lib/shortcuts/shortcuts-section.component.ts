@@ -29,6 +29,7 @@ import { settingsTranslator } from '../shared/settings-translator';
 
 /** A shortcut row plus the presentational bits the template needs. */
 interface ShortcutRow extends ShortcutView {
+  description: string;
   /** Key-cap labels for the current binding, or [] when unset/fixed. */
   caps: string[];
   /** The line under the description, if any. */
@@ -37,7 +38,7 @@ interface ShortcutRow extends ShortcutView {
 
 /** One `category` heading and the shortcuts filed under it. */
 interface ShortcutGroup {
-  category: string;
+  category: ShortcutRow['category'];
   rows: ShortcutRow[];
 }
 
@@ -85,11 +86,9 @@ export class ShortcutsSectionComponent {
       const lockNow = view.id === 'lock.now';
       return {
         ...view,
-        description: lockNow
-          ? text('settings.shortcuts.lock', {
-              appName: this.appLock.appName,
-            })
-          : view.description,
+        description: text(view.descriptionKey, {
+          appName: this.appLock.appName,
+        }),
         caps: view.chord ? formatChord(view.chord) : [],
         hint:
           lockNow && !lockOn
@@ -110,7 +109,7 @@ export class ShortcutsSectionComponent {
   readonly groups = computed<ShortcutGroup[]>(() => {
     // Lock Trinity is listed only where App lock can be on (not on the web).
     const lockOffered = this.appLock.enabled() || this.appLock.offered();
-    const byCategory = new Map<string, ShortcutRow[]>();
+    const byCategory = new Map<ShortcutRow['category'], ShortcutRow[]>();
     for (const row of this.rows()) {
       if (row.id === 'lock.now' && !lockOffered) {
         continue;

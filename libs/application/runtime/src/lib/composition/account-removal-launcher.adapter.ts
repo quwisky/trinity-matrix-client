@@ -20,12 +20,7 @@ import {
 } from '@trinity/components/overlay';
 import {
   ACCOUNT_LIFECYCLE_PORT,
-  ACCOUNT_REMOVAL_CONSEQUENCES,
   AccountRuntimeService,
-  MENTION_HISTORY_LOSS,
-  ROOM_KEYS_AT_RISK,
-  ROOM_KEYS_MAY_BE_LOST,
-  roomKeysAtRiskHeader,
   type AccountSignOutOutcome,
 } from '@trinity/data-access/accounts';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
@@ -68,7 +63,7 @@ export class AccountRemovalLauncherAdapter implements AccountRemovalLauncher {
       switchMap((hasHistory) =>
         this.alert.confirm$({
           header: this.transloco.translate('accountRemoval.header'),
-          message: `${this.accountLine(accountId)}\n\n${ACCOUNT_REMOVAL_CONSEQUENCES}${hasHistory ? `\n\n${MENTION_HISTORY_LOSS}` : ''}`,
+          message: `${this.accountLine(accountId)}\n\n${this.transloco.translate('accountCleanup.removalConsequences')}${hasHistory ? `\n\n${this.transloco.translate('accountCleanup.mentionHistoryLoss')}` : ''}`,
           confirmText: this.transloco.translate('accountRemoval.confirm'),
           variant: 'danger',
         }),
@@ -123,12 +118,16 @@ export class AccountRemovalLauncherAdapter implements AccountRemovalLauncher {
         if (backedUp) {
           return of('confirm');
         }
-        const header = roomKeysAtRiskHeader(backedUp);
+        const header = this.transloco.translate(
+          backedUp === false
+            ? 'accountCleanup.roomKeysNotBackedUp'
+            : 'accountCleanup.roomKeysMayNotBeBackedUp',
+        );
         if (backedUp === null) {
           return this.alert
             .confirm$({
               header,
-              message: `${this.accountLine(accountId)}\n\n${ROOM_KEYS_MAY_BE_LOST}`,
+              message: `${this.accountLine(accountId)}\n\n${this.transloco.translate('accountCleanup.roomKeysMayBeLost')}`,
               confirmText: this.transloco.translate(
                 'accountRemoval.removeAnyway',
               ),
@@ -138,7 +137,7 @@ export class AccountRemovalLauncherAdapter implements AccountRemovalLauncher {
         }
         return this.alert.choose$({
           header,
-          message: `${this.accountLine(accountId)}\n\n${ROOM_KEYS_AT_RISK}`,
+          message: `${this.accountLine(accountId)}\n\n${this.transloco.translate('accountCleanup.roomKeysAtRisk')}`,
           alternativeText: this.transloco.translate(
             'accountRemoval.exportKeys',
           ),

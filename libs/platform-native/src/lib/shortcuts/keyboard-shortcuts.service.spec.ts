@@ -128,8 +128,8 @@ describe('KeyboardShortcutsService', () => {
         .list()
         .find((view) => view.id === 'lock.now');
       expect(row).toMatchObject({
-        category: 'General',
-        description: 'Lock Trinity',
+        category: 'general',
+        descriptionKey: 'settings.shortcuts.lock',
         defaultChord: null,
         rebindable: true,
       });

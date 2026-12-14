@@ -15,7 +15,11 @@ import {
   viewChildren,
 } from '@angular/core';
 import { roomsTranslator } from '../shared/rooms-translator';
-import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
+import {
+  provideTranslocoScope,
+  TranslocoDirective,
+  TranslocoPipe,
+} from '@jsverse/transloco';
 import {
   TrnButton,
   TrnInput,
@@ -92,6 +96,7 @@ const KEPT = 'video, [aria-busy="true"], :focus';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     TranslocoDirective,
+    TranslocoPipe,
     SidePanelComponent,
     SidePanelEmptyComponent,
     MediaAttachmentComponent,

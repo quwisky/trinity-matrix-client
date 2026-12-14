@@ -155,7 +155,7 @@
         data-testid="space-order-select"
         aria-labelledby="appearance-space-order-heading"
         [placeholder]="t('roomLists.orderPlaceholder')"
-        [options]="spaceOrderOptions"
+        [options]="spaceOrderOptions()"
         [value]="spaceOrder.defaultMode()"
         (valueChange)="onSpaceOrderChange($event)"
       />

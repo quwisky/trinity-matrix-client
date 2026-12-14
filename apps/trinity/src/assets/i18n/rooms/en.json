@@ -149,21 +149,7 @@
       "orderRoomsIn": "Order rooms in {name}",
       "useOwnerDefault": "Use {owner}’s default ({mode})",
       "useMyDefault": "Use my default ({mode})",
-      "favouritesNote": "Favourites stay in their own group.",
-      "sort": {
-        "recent": {
-          "label": "Recent activity",
-          "description": "Most recently active first, like every other list."
-        },
-        "space": {
-          "label": "Space order",
-          "description": "The order the space itself arranges its rooms in."
-        },
-        "alphabetical": {
-          "label": "Alphabetical",
-          "description": "By room name, A to Z."
-        }
-      }
+      "favouritesNote": "Favourites stay in their own group."
     }
   },
   "rail": {
@@ -271,7 +257,8 @@
       "allSoFar": "{count, plural, =0 {No notifications so far.} one {# notification so far.} other {# notifications so far.}}",
       "mentions": "{count, plural, =0 {No mentions.} one {# mention.} other {# mentions.}}",
       "mentionsSoFar": "{count, plural, =0 {No mentions so far.} one {# mention so far.} other {# mentions so far.}}"
-    }
+    },
+    "hidden": "New message"
   },
   "directory": {
     "titleSpaces": "Explore spaces",

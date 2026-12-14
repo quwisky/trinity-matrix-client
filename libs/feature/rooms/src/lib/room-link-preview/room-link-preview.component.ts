@@ -2,7 +2,6 @@ import {
   RoomLinkService,
   type RoomLinkAction,
   type RoomLinkPreview,
-  type RoomLinkPreviewFailure,
 } from '@trinity/data-access/discovery';
 import { injectRoomsTranslate } from '../shared/rooms-translator';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
@@ -91,7 +90,11 @@ export class RoomLinkPreviewComponent implements OnInit {
   private readonly translate = injectRoomsTranslate();
   readonly loading = signal(true);
   readonly preview = signal<RoomLinkPreview | null>(null);
-  readonly loadFailure = signal<RoomLinkPreviewFailure | null>(null);
+  readonly loadFailure = signal<{
+    readonly title: string;
+    readonly message: string;
+    readonly retryable: boolean;
+  } | null>(null);
   readonly acting = signal(false);
   readonly actionError = signal<string | null>(null);
   /** A key under `timeline.roomLink`. */
@@ -209,7 +212,17 @@ export class RoomLinkPreviewComponent implements OnInit {
         next: (preview) => this.preview.set(preview),
         error: (error: unknown) => {
           reportMatrixRequestFailure('preview linked room', error);
-          this.loadFailure.set(describeRoomLinkPreviewFailure(error));
+          const failure = describeRoomLinkPreviewFailure(error);
+          this.loadFailure.set({
+            title: this.translate(failure.titleKey),
+            message: failure.messageKey
+              ? this.translate(failure.messageKey)
+              : describeMatrixRequestFailure(
+                  error,
+                  this.translate('timeline.roomLink.error.preview'),
+                ).message,
+            retryable: failure.retryable,
+          });
         },
       });
   }

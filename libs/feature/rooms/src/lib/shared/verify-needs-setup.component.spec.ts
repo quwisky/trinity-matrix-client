@@ -8,9 +8,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { VerifyNeedsSetupComponent } from './verify-needs-setup.component';
 
 const ENTER_RECOVERY_KEY: VerifyBlock = {
-  reason:
-    'This device doesn’t have all its keys yet. Enter your recovery key to verify people.',
-  action: { label: 'Enter recovery key', flow: 'unlock' },
+  reasonKey: 'verifyBlock.enterRecoveryKey.reason',
+  action: { labelKey: 'verifyBlock.enterRecoveryKey.action', flow: 'unlock' },
 };
 
 async function build(
@@ -42,7 +41,9 @@ describe('VerifyNeedsSetupComponent', () => {
   it('says what this device needs and opens the flow that provides it', async () => {
     const { container, open, opened } = await build(ENTER_RECOVERY_KEY);
 
-    expect(container.textContent).toContain(ENTER_RECOVERY_KEY.reason);
+    expect(container.textContent).toContain(
+      'This device doesn’t have all its keys yet. Enter your recovery key to verify people.',
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Enter recovery key' }));
 
     expect(open).toHaveBeenCalledWith({
@@ -54,8 +55,7 @@ describe('VerifyNeedsSetupComponent', () => {
 
   it('offers no button where no flow on this device would help', async () => {
     const { container } = await build({
-      reason:
-        'Verify people from the device where you set up encryption, or set up recovery there.',
+      reasonKey: 'verifyBlock.keysOnAnotherDevice.reason',
       action: null,
     });
 

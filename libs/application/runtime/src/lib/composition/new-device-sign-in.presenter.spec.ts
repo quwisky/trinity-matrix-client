@@ -8,18 +8,20 @@ import {
   WorkspaceNavigationService,
 } from '@trinity/application/workspace';
 import { TrnAlertService } from '@trinity/components/overlay';
-import {
-  ACCOUNT_LIFECYCLE_PORT,
-  MENTION_HISTORY_LOSS,
-  ROOM_KEYS_AT_RISK,
-  ROOM_KEYS_MAY_BE_LOST,
-} from '@trinity/data-access/accounts';
+import { ACCOUNT_LIFECYCLE_PORT } from '@trinity/data-access/accounts';
 import {
   AppLockService,
   type AppLockStatus,
 } from '@trinity/data-access/app-lock';
 import { NewDeviceSignInPresenter } from './new-device-sign-in.presenter';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
+
+const MENTION_HISTORY_LOSS =
+  "This also deletes this account's mention history on this device.";
+const ROOM_KEYS_AT_RISK =
+  'You’ll lose access to encrypted messages on this device. Export your room keys first?';
+const ROOM_KEYS_MAY_BE_LOST =
+  'You’ll lose access to encrypted messages on this device unless key backup holds their keys.';
 
 const REPLACES =
   'Signing in again starts a new session for @me:hs and deletes its old session’s keys from this device.';

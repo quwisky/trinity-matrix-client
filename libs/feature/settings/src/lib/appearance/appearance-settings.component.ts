@@ -173,13 +173,17 @@ export class AppearanceSettingsComponent {
       }));
     },
   );
-  readonly spaceOrderOptions: readonly TrnSelectOption<string>[] =
-    TRINITY_ROOM_SORTS.map((option) => ({
-      value: option.id,
-      label: option.label,
-      description: option.description,
-      testId: `space-order-${option.id}`,
-    }));
+  readonly spaceOrderOptions = computed<readonly TrnSelectOption<string>[]>(
+    () => {
+      const translate = this.translate();
+      return TRINITY_ROOM_SORTS.map((option) => ({
+        value: option.id,
+        label: translate(option.labelKey),
+        description: translate(option.descriptionKey),
+        testId: `space-order-${option.id}`,
+      }));
+    },
+  );
 
   /** Apply + persist how the clock is written. */
   onTimeFormatChange(value: string | null | undefined): void {

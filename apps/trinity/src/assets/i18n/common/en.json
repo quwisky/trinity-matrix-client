@@ -631,5 +631,47 @@
         "custom": "Custom"
       }
     }
+  },
+  "verifyBlock": {
+    "enterRecoveryKey": {
+      "reason": "This device doesn’t have all its keys yet. Enter your recovery key to verify people.",
+      "action": "Enter recovery key"
+    },
+    "verifyThisDevice": {
+      "reason": "Verify this device before you verify people.",
+      "action": "Verify this device"
+    },
+    "setUpEncryption": {
+      "reason": "Set up encryption on this device to verify people.",
+      "action": "Set up encryption"
+    },
+    "keysOnAnotherDevice": {
+      "reason": "Verify people from the device where you set up encryption, or set up recovery there."
+    }
+  },
+  "roomSort": {
+    "recent": {
+      "label": "Recent activity",
+      "description": "Most recently active first, like every other list."
+    },
+    "space": {
+      "label": "Space order",
+      "description": "The order the space itself arranges its rooms in."
+    },
+    "alphabetical": {
+      "label": "Alphabetical",
+      "description": "By room name, A to Z."
+    }
+  },
+  "accountCleanup": {
+    "removalConsequences": "Remove this account from Trinity on this device? Trinity will try to remove its push registration and sign out from its homeserver and identity provider, then delete its credentials, drafts, cached messages and local encryption keys. Other devices, the server account, rooms and messages are not deleted.",
+    "mentionHistoryLoss": "This also deletes this account's mention history on this device.",
+    "roomKeysAtRisk": "You’ll lose access to encrypted messages on this device. Export your room keys first?",
+    "roomKeysMayBeLost": "You’ll lose access to encrypted messages on this device unless key backup holds their keys.",
+    "roomKeysNotBackedUp": "Room keys are not backed up",
+    "roomKeysMayNotBeBackedUp": "Room keys may not be backed up",
+    "eraseSignedInUnknown": "Any accounts signed in on this device will be signed out here.",
+    "eraseConsequences": "Every Trinity account on this device is removed with its credentials, drafts, cached messages and local encryption keys. Messages whose keys exist nowhere else become permanently unreadable.\n\nTrinity removes push registrations and tries to sign out from each homeserver and identity provider. A device may remain listed remotely when that network cleanup cannot finish.\n\nSettings, web storage, local databases, service workers and offline PWA caches are deleted. Trinity reloads afterwards, so you need to be online to use it again.\n\nNothing on the server is deleted. Your account, messages and rooms are still there, and you can sign in again.",
+    "eraseMistyped": "Nothing was erased. Type {word} exactly to confirm."
   }
 }

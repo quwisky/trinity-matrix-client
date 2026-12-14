@@ -29,7 +29,7 @@ export class MessageReplyPreviewComponent {
     return shield
       ? this.translate()('timeline.replyPreview.labelShield', {
           name: senderName,
-          reason: shield.reason.toLowerCase(),
+          reason: this.translate()(shield.reasonKey).toLowerCase(),
         })
       : this.translate()('timeline.replyPreview.label', { name: senderName });
   });

@@ -10,7 +10,11 @@ import {
   untracked,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
+import {
+  provideTranslocoScope,
+  TranslocoDirective,
+  TranslocoPipe,
+} from '@jsverse/transloco';
 import { TrnSwitchComponent } from '@trinity/components/controls';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import {
@@ -45,6 +49,7 @@ const SYNC_ECHO_LIMIT_MS = 10_000;
   providers: [provideTranslocoScope('settings')],
   imports: [
     TranslocoDirective,
+    TranslocoPipe,
     TrnSettingsRowComponent,
     TrnSettingsGroupComponent,
     TrnSwitchComponent,

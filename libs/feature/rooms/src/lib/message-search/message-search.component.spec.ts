@@ -268,9 +268,8 @@ describe('MessageSearchComponent', () => {
           hit({
             shield: {
               level: 'unencrypted' as const,
-              reason: 'Not encrypted',
-              explanation:
-                'This message was sent without end-to-end encryption.',
+              reasonKey: 'timeline.shield.unencrypted.reason',
+              explanationKey: 'timeline.shield.unencrypted.explanation',
             },
           }),
           hit({ eventId: '$2' }),

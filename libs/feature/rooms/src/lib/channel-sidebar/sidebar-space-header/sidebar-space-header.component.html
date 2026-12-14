@@ -100,7 +100,9 @@
         trnDropdownMenuItem
         [trnDropdownMenuSubTrigger]="sortMenu"
         [attr.aria-label]="
-          t('orderRoomsValue', { mode: t('sort.' + sortMode() + '.label') })
+          t('orderRoomsValue', {
+            mode: 'roomSort.' + sortMode() + '.label' | transloco,
+          })
         "
         data-testid="space-sort"
       >
@@ -110,7 +112,7 @@
            space between them rather than pinning either. `ps-3` (logical, like every Helm class here)
            spaces the value off the label. -->
         <span class="ps-3 text-xs font-normal text-muted-foreground">
-          {{ t('sort.' + sortMode() + '.label') }}
+          {{ 'roomSort.' + sortMode() + '.label' | transloco }}
         </span>
         <trn-dropdown-menu-item-sub-indicator />
       </button>
@@ -207,7 +209,8 @@
           data-testid="space-sort-default"
         >
           <trn-dropdown-menu-radio-indicator />
-          @let defaultMode = t('sort.' + defaultSortMode() + '.label');
+          @let defaultMode =
+            'roomSort.' + defaultSortMode() + '.label' | transloco;
           {{
             defaultSortOwner()
               ? t('useOwnerDefault', {
@@ -228,9 +231,9 @@
           >
             <trn-dropdown-menu-radio-indicator />
             <span class="flex flex-col items-start gap-0.5">
-              <span>{{ t('sort.' + option.id + '.label') }}</span>
+              <span>{{ option.labelKey | transloco }}</span>
               <span class="text-xs font-normal text-muted-foreground">
-                {{ t('sort.' + option.id + '.description') }}
+                {{ option.descriptionKey | transloco }}
               </span>
             </span>
           </button>

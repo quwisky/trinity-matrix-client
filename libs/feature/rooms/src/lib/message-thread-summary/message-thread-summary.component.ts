@@ -60,7 +60,7 @@ export class MessageThreadSummaryComponent {
   readonly label = computed(() => {
     const summary = this.summary();
     const mark = summary.latestReplyShield
-      ? ` (${summary.latestReplyShield.reason.toLowerCase()})`
+      ? ` (${this.translate()(summary.latestReplyShield.reasonKey).toLowerCase()})`
       : '';
     const preview = summary.latestReplyPreview
       ? `${summary.latestReplySenderName ? `${summary.latestReplySenderName}: ` : ''}${summary.latestReplyPreview}${mark}`

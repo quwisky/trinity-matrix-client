@@ -4,7 +4,11 @@ import {
   input,
   output,
 } from '@angular/core';
-import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
+import {
+  provideTranslocoScope,
+  TranslocoDirective,
+  TranslocoPipe,
+} from '@jsverse/transloco';
 import {
   TrnActionAvailability,
   TrnButton,
@@ -66,6 +70,7 @@ export type SidebarSpaceAction =
   styleUrl: './sidebar-space-header.component.scss',
   imports: [
     TranslocoDirective,
+    TranslocoPipe,
     TrnButton,
     TrnIconButton,
     TrnActionAvailability,

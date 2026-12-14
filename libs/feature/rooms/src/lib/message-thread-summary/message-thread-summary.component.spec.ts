@@ -58,8 +58,8 @@ describe('MessageThreadSummaryComponent', () => {
           ...summary,
           latestReplyShield: {
             level: 'unencrypted',
-            reason: 'Not encrypted',
-            explanation: 'This message was sent without end-to-end encryption.',
+            reasonKey: 'timeline.shield.unencrypted.reason',
+            explanationKey: 'timeline.shield.unencrypted.explanation',
           },
         },
         latestReplyLabel: '12:30',

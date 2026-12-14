@@ -4,6 +4,7 @@ import { lastInputTarget } from '@trinity/components/overlay';
 import { render } from '@trinity/testing';
 import {
   ConversationRuntime,
+  type MessageShield,
   type ThreadSummary,
 } from '@trinity/data-access/timeline';
 import { AvatarComponent } from '@trinity/components/generic-content';
@@ -68,10 +69,10 @@ describe('ThreadsListComponent', () => {
   });
 
   it('marks a root that arrived unencrypted', async () => {
-    const shield = {
-      level: 'unencrypted' as const,
-      reason: 'Not encrypted',
-      explanation: 'This message was sent without end-to-end encryption.',
+    const shield: MessageShield = {
+      level: 'unencrypted',
+      reasonKey: 'timeline.shield.unencrypted.reason',
+      explanationKey: 'timeline.shield.unencrypted.explanation',
     };
     const { container } = await build([summary({ rootShield: shield })]);
 

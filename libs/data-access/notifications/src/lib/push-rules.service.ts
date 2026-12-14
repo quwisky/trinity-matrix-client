@@ -23,7 +23,8 @@ import {
 export interface PushRuleToggle {
   readonly id: RuleId;
   readonly kind: PushRuleKind;
-  readonly label: string;
+  /** The `settings` key of the toggle's label. */
+  readonly labelKey: `settings.notifications.rule.${string}`;
   readonly invert?: boolean;
   readonly aliases?: readonly RuleId[];
 }
@@ -33,52 +34,52 @@ const TOGGLES: readonly PushRuleToggle[] = [
   {
     id: RuleId.Master,
     kind: PushRuleKind.Override,
-    label: 'Enable notifications for this account',
+    labelKey: 'settings.notifications.rule.master',
     invert: true,
   },
   {
     id: RuleId.InviteToSelf,
     kind: PushRuleKind.Override,
-    label: 'When I’m invited to a room',
+    labelKey: 'settings.notifications.rule.invite',
   },
   {
     // Intentional mentions (MSC3952) replaced `.m.rule.contains_display_name` with
     // `.m.rule.is_user_mention`; servers expose one, the other, or (current Synapse) both.
     id: RuleId.IsUserMention,
     kind: PushRuleKind.Override,
-    label: 'When someone mentions my name',
+    labelKey: 'settings.notifications.rule.userMention',
     aliases: [RuleId.ContainsDisplayName],
   },
   {
     id: RuleId.IsRoomMention,
     kind: PushRuleKind.Override,
-    label: 'When someone posts @room',
+    labelKey: 'settings.notifications.rule.roomMention',
     aliases: [RuleId.AtRoomNotification],
   },
   {
     id: RuleId.IncomingCall,
     kind: PushRuleKind.Underride,
-    label: 'Call invitations',
+    labelKey: 'settings.notifications.rule.call',
   },
   {
     id: RuleId.DM,
     kind: PushRuleKind.Underride,
-    label: 'Messages in direct chats',
+    labelKey: 'settings.notifications.rule.directMessages',
   },
   {
     id: RuleId.EncryptedDM,
     kind: PushRuleKind.Underride,
-    label: 'Messages in encrypted direct chats',
+    labelKey: 'settings.notifications.rule.encryptedDirectMessages',
   },
   {
     id: RuleId.Message,
     kind: PushRuleKind.Underride,
-    label: 'Messages in rooms',
+    labelKey: 'settings.notifications.rule.roomMessages',
   },
   {
     id: RuleId.EncryptedMessage,
     kind: PushRuleKind.Underride,
-    label: 'Messages in encrypted rooms',
+    labelKey: 'settings.notifications.rule.encryptedRoomMessages',
   },
 ];
 

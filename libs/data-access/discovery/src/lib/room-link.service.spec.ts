@@ -500,16 +500,25 @@ describe('describeRoomLinkPreviewFailure', () => {
       describeRoomLinkPreviewFailure(
         new MatrixError({ errcode: 'M_NOT_FOUND' }, 404),
       ),
-    ).toMatchObject({ title: 'Room not found', retryable: false });
+    ).toMatchObject({
+      titleKey: 'timeline.roomLink.error.notFoundTitle',
+      retryable: false,
+    });
     expect(
       describeRoomLinkPreviewFailure(
         new MatrixError({ errcode: 'M_FORBIDDEN' }, 403),
       ),
-    ).toMatchObject({ title: 'Room unavailable', retryable: false });
+    ).toMatchObject({
+      titleKey: 'timeline.roomLink.error.unavailableTitle',
+      retryable: false,
+    });
     expect(
       describeRoomLinkPreviewFailure(
         new MatrixError({ errcode: 'M_UNKNOWN' }, 503),
       ),
-    ).toMatchObject({ title: 'Homeserver unavailable', retryable: true });
+    ).toMatchObject({
+      titleKey: 'timeline.roomLink.error.homeserverTitle',
+      retryable: true,
+    });
   });
 });
