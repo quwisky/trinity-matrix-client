@@ -399,6 +399,8 @@
     "notInSpace": "That room is not in this space.",
     "nameRequired": "A name is required.",
     "accountGone": "This account is no longer available.",
+    "roomSyncStopped": "Trinity isn't syncing right now, so the room can't be opened yet. Check your connection and try again.",
+    "roomSyncTimedOut": "The room is taking longer than usual to appear. It will show up in your list once it has synced.",
     "orderUnreadable": "Could not read room ordering preferences."
   },
   "shared": {
