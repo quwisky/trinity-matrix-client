@@ -72,7 +72,7 @@
           ]
         },
         {
-          "path": "fesm2022/private.mjs",
+          "path": "fesm2022/_visually-hidden-chunk.mjs",
           "markers": [
             "class _VisuallyHiddenLoader",
             "styles: [\".cdk-visually-hidden",
