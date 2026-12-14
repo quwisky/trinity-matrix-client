@@ -89,8 +89,7 @@
     "videoFailed": "Could not record a video. Try again.",
     "cameraDenied": "Trinity can't use the camera. Allow camera access in your device settings.",
     "photosDenied": "Trinity can't save to your photo library. Allow photo access in your device settings, or turn off saving under Privacy.",
-    "galleryDenied": "Photo access is denied. Enable it in Settings to attach images.",
-    "photoUnreadable": "The picked photo could not be read ({status})."
+    "galleryDenied": "Photo access is denied. Enable it in Settings to attach images."
   },
   "tooLarge": {
     "photoHomeserver": "{count, plural, one {That photo is too large to send. Your homeserver accepts files up to {size}.} other {# photos are too large to send. Your homeserver accepts files up to {size}.}}",

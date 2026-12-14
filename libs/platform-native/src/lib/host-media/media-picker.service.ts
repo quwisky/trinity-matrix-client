@@ -285,11 +285,7 @@ async function toFile(result: MediaResult | undefined): Promise<File | null> {
   const response = await fetch(src);
   // An error status resolves rather than rejects; throwing drops this photo like a failed fetch.
   if (!response.ok) {
-    throw new KeyedError(
-      `The picked photo could not be read (${response.status}).`,
-      'composer.attachments.photoUnreadable',
-      { status: response.status },
-    );
+    throw new Error(`The picked photo could not be read (${response.status}).`);
   }
   const blob = await response.blob();
   const type = blob.type || 'image/jpeg';
