@@ -2,6 +2,7 @@ import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { QrCodeService } from '@trinity/platform-native';
 import { fireEvent, render } from '@trinity/testing';
+import { KeyedError } from '@trinity/util/matrix';
 import { MockProvider } from 'ng-mocks';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TrnButton } from '../../button/trn-button';
@@ -44,6 +45,25 @@ describe('QrScannerComponent', () => {
     fireEvent.click(container.querySelector('button')!);
 
     expect(TestBed.inject(QrCodeService).openCamera).toHaveBeenCalledTimes(2);
+  });
+
+  it('words a keyed camera failure through its key', async () => {
+    const { container, fixture } = await render(QrScannerComponent, {
+      providers: [
+        MockProvider(QrCodeService, {
+          openCamera: vi
+            .fn()
+            .mockRejectedValue(
+              new KeyedError('log text', 'components.qrScanner.unavailable'),
+            ),
+        }),
+      ],
+    });
+    await fixture.whenStable();
+
+    expect(container.textContent).toContain(
+      'QR scanning isn’t available on this device.',
+    );
   });
 
   it('keeps scanner actions behind Trinity button contracts', async () => {

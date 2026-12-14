@@ -14,6 +14,7 @@ import {
 } from '@angular/core';
 import { QrCodeService } from '@trinity/platform-native';
 import { commonTranslator } from '@trinity/runtime/i18n';
+import { KeyedError } from '@trinity/util/matrix';
 import { latestGuard } from '@trinity/util/ui';
 import { TrnButton } from '../../button/trn-button';
 import { QR_SCANNER_SUSPENDED } from './qr-scanner-suspended';
@@ -109,8 +110,9 @@ export class QrScannerComponent implements AfterViewInit, OnDestroy {
       }
       if (!loaded) {
         this.qrCode.closeCamera(stream);
-        throw new Error(
+        throw new KeyedError(
           'The QR scanner couldn’t be loaded. Check your connection and try again.',
+          'components.qrScanner.loadFailed',
         );
       }
       this.stream = stream;
@@ -210,6 +212,9 @@ function cameraErrorMessage(error: unknown): CameraError {
     if (error.name === 'NotFoundError') {
       return { key: 'components.qrScanner.notFound' };
     }
+  }
+  if (error instanceof KeyedError) {
+    return { key: error.messageKey };
   }
   return error instanceof Error
     ? { text: error.message }

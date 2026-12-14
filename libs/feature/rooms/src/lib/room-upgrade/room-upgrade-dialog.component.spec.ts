@@ -206,6 +206,22 @@ describe('upgradeErrorMessage', () => {
         translate,
       ),
     ).toBe('This room has already been upgraded. Nothing was changed.');
+    expect(
+      upgradeErrorMessage(
+        new RoomAdministrationError(
+          {
+            kind: 'rejected',
+            failure: 'not-signed-in',
+            recovery: 'sign-in',
+            operation: 'upgrade-room',
+          },
+          'log text',
+        ),
+        translate,
+      ),
+    ).toBe(
+      'The server could not upgrade the room (Not signed in.). Nothing was changed.',
+    );
   });
 });
 

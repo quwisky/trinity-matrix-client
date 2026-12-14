@@ -105,6 +105,10 @@ export class SpaceSettingsContentsComponent implements OnInit {
       .subscribe((snapshot) => this.publish(snapshot));
   }
 
+  protected hierarchyReason(error: Error): string {
+    return errorText(error, this.translate);
+  }
+
   isSelected(id: string): boolean {
     return this.selected().has(id);
   }
@@ -285,7 +289,7 @@ export class SpaceSettingsContentsComponent implements OnInit {
               message: this.translate('roomSettings.contents.createdNotAdded', {
                 name: result.item.name,
                 id: result.item.id,
-                reason: result.reason,
+                reason: errorText(result.reason, this.translate),
               }),
             });
           } else {

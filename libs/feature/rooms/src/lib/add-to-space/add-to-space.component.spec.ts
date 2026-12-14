@@ -4,6 +4,7 @@ import {
   SpaceContentsService,
   type SpaceContentsSnapshot,
 } from '@trinity/data-access/room-library';
+import { KeyedError } from '@trinity/util/matrix';
 import { MockProvider } from 'ng-mocks';
 import { BehaviorSubject, of, throwError } from 'rxjs';
 import { describe, expect, it, type Mock, vi } from 'vitest';
@@ -99,6 +100,23 @@ async function build(
 }
 
 describe('AddToSpaceComponent', () => {
+  it('words a failed hierarchy read through its key', async () => {
+    const { fixture, container, states } = await build();
+
+    states.next({
+      ...states.value,
+      hierarchyError: new KeyedError(
+        'log text',
+        'roomSettings.contents.repeatedPageToken',
+      ),
+    });
+    await fixture.whenStable();
+
+    expect(container.textContent).toContain(
+      'The Space hierarchy returned a repeated page token.',
+    );
+  });
+
   it('shows its title in the shared dialog shell', async () => {
     await build();
 

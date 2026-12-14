@@ -205,7 +205,9 @@
       "missingSsoToken": "Missing SSO login token or homeserver. Please sign in again.",
       "providerFailed": "Sign-in failed ({error}).",
       "missingDetails": "Missing sign-in details. Please sign in again.",
-      "notVerified": "This sign-in could not be verified. Please sign in again."
+      "notVerified": "This sign-in could not be verified. Please sign in again.",
+      "noDevice": "The provider returned no device for this session.",
+      "providerMismatch": "Sign-in could not be completed with this server's sign-in provider. Try again."
     }
   }
 }

@@ -390,6 +390,7 @@
     "addSelected": "Add selected",
     "loading": "Loading space contents…",
     "loadFailed": "Space contents could not be loaded: {reason}",
+    "repeatedPageToken": "The Space hierarchy returned a repeated page token.",
     "tryAgain": "Try again",
     "readOnly": "You can inspect these contents, but your role cannot change them.",
     "thisSpace": "this space",

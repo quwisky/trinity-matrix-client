@@ -177,7 +177,9 @@
           layout="line"
           variant="danger"
           role="alert"
-          [body]="t('loadFailed', { reason: state.hierarchyError })"
+          [body]="
+            t('loadFailed', { reason: hierarchyReason(state.hierarchyError) })
+          "
         >
           <button
             trnEmptyStateActions
