@@ -253,7 +253,11 @@ export class PresenceSectionComponent {
         if (this.pendingState() === pending) {
           this.pendingState.set(null);
           this.failedState.set(
-            failed && this.stillWanted(pending.accountId)
+            // The availability can be published even though the write then failed to
+            // finish; saying it couldn't switch would contradict the selection.
+            failed &&
+              this.stillWanted(pending.accountId) &&
+              pending.state !== this.publishedState()
               ? pending.state
               : null,
           );
