@@ -48,13 +48,13 @@
     {{ loadFailed }}
   </p>
 }
-@if (!permission().available && permission().reason; as reason) {
+@if (!permission().available && permission().reasonKey; as reasonKey) {
   <p
     class="room-settings__hint room-settings-directory__message"
     [id]="reasonId"
     data-testid="room-settings-directory-reason"
   >
-    {{ reason }}
+    {{ reasonKey | transloco }}
   </p>
 }
 @if (error(); as message) {

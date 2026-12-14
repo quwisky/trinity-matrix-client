@@ -120,10 +120,9 @@ function describeSignInError(error: unknown, fallbackKey: string): AuthMessage {
     return { key: 'auth.login.error.incorrectCredentials' };
   }
   const failure = describeMatrixRequestFailure(error);
-  // shortcut: the shared request-failure wording stays English until util-matrix is converted.
-  return failure.kind === 'http' || failure.kind === 'unexpected'
-    ? { key: fallbackKey }
-    : { text: failure.message };
+  return failure.messageKey
+    ? { key: failure.messageKey, params: failure.messageParams }
+    : { key: fallbackKey };
 }
 
 /** A URL's host as shown to the user, or the value itself when it is not a URL. */

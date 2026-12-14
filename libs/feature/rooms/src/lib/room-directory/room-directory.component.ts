@@ -31,6 +31,7 @@ import {
   describeMatrixRequestFailure,
   initialOf,
   matrixRequestErrorHandling,
+  matrixRequestFailureText,
   reportMatrixRequestFailure,
 } from '@trinity/util/matrix';
 import { injectRoomsTranslate } from '../shared/rooms-translator';
@@ -139,6 +140,7 @@ export class RoomDirectoryComponent implements OnInit {
         error: (error: unknown) => {
           const handling = matrixRequestErrorHandling(
             'join room from directory',
+            this.translate,
             this.translate('rooms.directory.joinFailed', {
               name: room.name,
             }),
@@ -187,14 +189,14 @@ export class RoomDirectoryComponent implements OnInit {
         },
         error: (error: unknown) => {
           reportMatrixRequestFailure('load room directory', error);
-          const failure = describeMatrixRequestFailure(
-            error,
-            this.translate('rooms.directory.loadFailedRetry'),
-          );
           this.error.set(
-            failure.kind === 'unexpected'
+            describeMatrixRequestFailure(error).kind === 'unexpected'
               ? this.translate('rooms.directory.loadFailed')
-              : failure.message,
+              : matrixRequestFailureText(
+                  error,
+                  this.translate,
+                  this.translate('rooms.directory.loadFailedRetry'),
+                ),
           );
           // On a failed RESET (new term or rooms/spaces switch) drop the previous results and
           // token: stale room hits would render under "Explore spaces" and "Load more" would

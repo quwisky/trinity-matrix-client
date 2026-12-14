@@ -145,8 +145,8 @@ function build(
       MockProvider(SpaceChildrenService),
       MockProvider(RoomActionPermissionsService, {
         room: () => ({
-          invite: { available: true, reason: null },
-          curateSpace: { available: true, reason: null },
+          invite: { available: true, reasonKey: null },
+          curateSpace: { available: true, reasonKey: null },
         }),
       }),
       MockProvider(SpaceRoomOrderService),

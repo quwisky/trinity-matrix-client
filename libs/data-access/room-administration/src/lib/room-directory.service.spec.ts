@@ -13,7 +13,7 @@ import { RoomAdministrationError } from './room-administration-error';
 import { RoomDirectoryService } from './room-directory.service';
 
 const TARGET = { accountId: '@me:hs.example', roomId: '!room:hs' } as const;
-const ALLOWED: ActionAvailability = { available: true, reason: null };
+const ALLOWED: ActionAvailability = { available: true, reasonKey: null };
 
 function setup(
   options: {
@@ -126,9 +126,8 @@ describe('RoomDirectoryService', () => {
   });
 
   it('refuses without permission and changes nothing', async () => {
-    const reason = "Your role cannot change this room's directory listing.";
     const { service, setRoomDirectoryVisibility } = setup({
-      directory: { available: false, reason },
+      directory: { available: false, reasonKey: 'roomPermission.directory' },
     });
 
     const error = await failure(
@@ -170,8 +169,8 @@ describe('RoomDirectoryService', () => {
     expect((error as RoomAdministrationError).outcome.failure).toBe(
       'permission-denied',
     );
-    expect((error as Error).message).toBe(
-      "Your server doesn't let you list rooms in its directory.",
+    expect((error as RoomAdministrationError).messageKey).toBe(
+      'roomSettings.directory.serverDenied',
     );
   });
 

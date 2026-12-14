@@ -211,12 +211,14 @@ describe('RoomActionPermissionsService', () => {
 
     fixture.members.get('@me:hs')!.powerLevel = 50;
     expect(service.room('!room:hs')).toEqual({
-      invite: { available: true, reason: null },
-      curateSpace: { available: true, reason: null },
+      invite: { available: true, reasonKey: null },
+      curateSpace: { available: true, reasonKey: null },
     });
 
     fixture.members.get('@me:hs')!.membership = KnownMembership.Leave;
-    expect(service.room('!room:hs').invite.reason).toContain('Join this room');
+    expect(service.room('!room:hs').invite.reasonKey).toBe(
+      'roomPermission.joinToUse',
+    );
   });
 
   it('projects every settings field from the live state-event threshold', () => {
@@ -224,19 +226,19 @@ describe('RoomActionPermissionsService', () => {
     const { service } = setup(fixture);
 
     expect(Object.values(service.settings('!room:hs'))).toHaveLength(11);
-    expect(service.settings('!room:hs').permissions.reason).toBe(
-      "Your role cannot change this room's permissions.",
+    expect(service.settings('!room:hs').permissions.reasonKey).toBe(
+      'roomPermission.permissions',
     );
     expect(
       Object.values(service.settings('!room:hs')).every(
-        (permission) => !permission.available && !!permission.reason,
+        (permission) => !permission.available && !!permission.reasonKey,
       ),
     ).toBe(true);
 
     fixture.members.get('@me:hs')!.powerLevel = 50;
     expect(
       Object.values(service.settings('!room:hs')).every(
-        (permission) => permission.available && permission.reason === null,
+        (permission) => permission.available && permission.reasonKey === null,
       ),
     ).toBe(true);
   });
@@ -249,13 +251,13 @@ describe('RoomActionPermissionsService', () => {
     expect(service.settings('!room:hs').name.available).toBe(true);
     expect(service.settings('!room:hs').upgrade).toEqual({
       available: false,
-      reason: "Your role cannot change this room's version.",
+      reasonKey: 'roomPermission.upgrade',
     });
 
     fixture.members.get('@me:hs')!.powerLevel = 100;
     expect(
       service.settingsFor({ accountId: '@me:hs', roomId: '!room:hs' }).upgrade,
-    ).toEqual({ available: true, reason: null });
+    ).toEqual({ available: true, reasonKey: null });
   });
 
   it('allows turning on encryption only to members who may send m.room.encryption', () => {
@@ -266,15 +268,14 @@ describe('RoomActionPermissionsService', () => {
     expect(service.settings('!room:hs').name.available).toBe(true);
     expect(service.settings('!room:hs').encryption).toEqual({
       available: false,
-      reason:
-        'Only people who can change room settings can turn on encryption.',
+      reasonKey: 'roomPermission.encryption',
     });
 
     fixture.members.get('@me:hs')!.powerLevel = 100;
     expect(
       service.settingsFor({ accountId: '@me:hs', roomId: '!room:hs' })
         .encryption,
-    ).toEqual({ available: true, reason: null });
+    ).toEqual({ available: true, reasonKey: null });
   });
 
   it('lets only members who may change the addresses list the room in the directory', () => {
@@ -284,14 +285,14 @@ describe('RoomActionPermissionsService', () => {
 
     expect(service.settings('!room:hs').directory).toEqual({
       available: false,
-      reason: "Your role cannot change this room's directory listing.",
+      reasonKey: 'roomPermission.directory',
     });
 
     fixture.members.get('@me:hs')!.powerLevel = 100;
     expect(
       service.settingsFor({ accountId: '@me:hs', roomId: '!room:hs' })
         .directory,
-    ).toEqual({ available: true, reason: null });
+    ).toEqual({ available: true, reasonKey: null });
   });
 
   it("lets only members who may send m.room.image_pack change the room's emoji", () => {
@@ -302,14 +303,14 @@ describe('RoomActionPermissionsService', () => {
     expect(service.settings('!room:hs').name.available).toBe(true);
     expect(service.settings('!room:hs').imagePack).toEqual({
       available: false,
-      reason: "Your role cannot change this room's emoji.",
+      reasonKey: 'roomPermission.imagePack',
     });
 
     fixture.members.get('@me:hs')!.powerLevel = 100;
     expect(
       service.settingsFor({ accountId: '@me:hs', roomId: '!room:hs' })
         .imagePack,
-    ).toEqual({ available: true, reason: null });
+    ).toEqual({ available: true, reasonKey: null });
   });
 
   it.each([
@@ -346,8 +347,8 @@ describe('RoomActionPermissionsService', () => {
     );
 
     expect(service.role('!room:hs', '@target:hs', 50).available).toBe(true);
-    expect(service.role('!room:hs', '@target:hs', 51).reason).toContain(
-      'above your own',
+    expect(service.role('!room:hs', '@target:hs', 51).reasonKey).toBe(
+      'roomPermission.roleAboveOwn',
     );
     expect(service.member('!room:hs', '@me:hs').kick.available).toBe(false);
   });
@@ -369,7 +370,7 @@ describe('RoomActionPermissionsService', () => {
 
       const demotion = service.role('!room:hs', '@target:hs', 0);
       expect(demotion.available).toBe(false);
-      expect(demotion.reason).toContain('lower role');
+      expect(demotion.reasonKey).toBe('roomPermission.lowerRoleOnly');
       expect(service.member('!room:hs', '@target:hs').setPower.available).toBe(
         false,
       );
@@ -386,8 +387,8 @@ describe('RoomActionPermissionsService', () => {
         true,
       );
       fixture.members.get('@target:hs')!.powerLevel = 50;
-      expect(service.member('!room:hs', '@target:hs').kick.reason).toContain(
-        'lower role',
+      expect(service.member('!room:hs', '@target:hs').kick.reasonKey).toBe(
+        'roomPermission.lowerRoleOnly',
       );
       fixture.members.get('@target:hs')!.powerLevel = 0;
       fixture.rules.kick = 60;
@@ -402,8 +403,8 @@ describe('RoomActionPermissionsService', () => {
       clientFixture('@me:hs', { targetMembership: KnownMembership.Leave }),
     );
 
-    expect(service.member('!room:hs', '@target:hs').kick.reason).toContain(
-      'no longer in the room',
+    expect(service.member('!room:hs', '@target:hs').kick.reasonKey).toBe(
+      'roomPermission.memberLeft',
     );
   });
 
@@ -420,8 +421,8 @@ describe('RoomActionPermissionsService', () => {
     expect(service.unban('!room:hs', '@target:hs').available).toBe(false);
     fixture.rules.kick = 50;
     fixture.members.get('@target:hs')!.powerLevel = 50;
-    expect(service.unban('!room:hs', '@target:hs').reason).toContain(
-      'lower role',
+    expect(service.unban('!room:hs', '@target:hs').reasonKey).toBe(
+      'roomPermission.unbanLowerRoleOnly',
     );
   });
 
@@ -474,14 +475,17 @@ describe('RoomActionPermissionsService', () => {
     const { service } = setup();
     const availability = {
       available: false,
-      reason: 'Your role cannot invite people to this room.',
-    };
+      reasonKey: 'roomPermission.invite',
+    } as const;
 
     expect(() => service.assert(availability)).toThrowError(
       RoomActionPermissionError,
     );
+    expect(new RoomActionPermissionError(availability).messageKey).toBe(
+      'roomPermission.invite',
+    );
     expect(() =>
-      service.assert({ available: true, reason: null }),
+      service.assert({ available: true, reasonKey: null }),
     ).not.toThrow();
   });
 
@@ -491,7 +495,7 @@ describe('RoomActionPermissionsService', () => {
 
     expect(service.room('!room:hs').invite).toMatchObject({
       available: false,
-      reason: expect.stringContaining('permissions are unavailable'),
+      reasonKey: 'roomPermission.unavailable',
     });
     expect(service.settings('!room:hs').topic.available).toBe(false);
     expect(service.settings('!room:hs').upgrade.available).toBe(false);

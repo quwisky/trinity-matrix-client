@@ -60,11 +60,12 @@ import { afterEach, describe, expect, it, type Mock, vi } from 'vitest';
 import { RoomSettingsComponent } from './room-settings.component';
 
 const TARGET = { accountId: '@opening:hs', roomId: '!room:hs' } as const;
-const ALLOWED: ActionAvailability = { available: true, reason: null };
+const ALLOWED: ActionAvailability = { available: true, reasonKey: null };
 const DENIED: ActionAvailability = {
   available: false,
-  reason: 'Your role cannot change this Room detail.',
+  reasonKey: 'roomPermission.name',
 };
+const DENIED_TEXT = "Your role cannot change this room's name.";
 const ALL_ALLOWED: RoomSettingsPermissions = {
   name: ALLOWED,
   topic: ALLOWED,
@@ -141,15 +142,20 @@ function roomSnapshot(
 const PERMISSION_VIEW: RoomPermissionsView = {
   rows: [
     {
-      row: { id: 'invite', label: 'Invite', group: 'Members', writes: [] },
+      row: {
+        id: 'invite',
+        labelKey: 'roomSettings.permissions.row.invite',
+        group: 'members',
+        writes: [],
+      },
       level: 0,
       editable: true,
-      reason: null,
+      reasonKey: null,
     } satisfies PermissionRowView,
   ],
   myPower: 100,
   editable: true,
-  reason: null,
+  reasonKey: null,
   powerFromDefault: false,
   permissionsLevel: 50,
 };
@@ -601,7 +607,7 @@ describe('RoomSettingsComponent', () => {
       container.querySelector('[data-testid="room-settings-name"]')
         ?.textContent,
     ).toContain('Original room');
-    expect(container.textContent).toContain(DENIED.reason);
+    expect(container.textContent).toContain(DENIED_TEXT);
     expect(
       container.querySelector('[data-testid="room-settings-topic"]')?.tagName,
     ).toBe('TEXTAREA');
@@ -761,7 +767,7 @@ describe('RoomSettingsComponent', () => {
     expect(
       container.querySelector('[data-testid="room-settings-history"]'),
     ).toHaveTextContent('Members — since they joined');
-    expect(container.textContent).toContain(DENIED.reason);
+    expect(container.textContent).toContain(DENIED_TEXT);
     expect(
       container.querySelector('[data-testid="room-settings-access-actions"]'),
     ).toBeNull();
@@ -927,7 +933,7 @@ describe('RoomSettingsComponent', () => {
 
     expect(cmp.draft.model().joinRule).toBe(JoinRule.Public);
     expect(cmp.draft.form.joinRule().disabled()).toBe(true);
-    expect(container.textContent).toContain(DENIED.reason);
+    expect(container.textContent).toContain(DENIED_TEXT);
     expect(
       container
         .querySelector('[data-testid="room-settings-save"]')

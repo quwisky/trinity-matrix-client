@@ -17,14 +17,16 @@
             aria-labelledby="room-settings-join-label"
             [options]="draft.joinRuleOptions()"
             [formField]="draft.form.joinRule"
-            [disabledReason]="draft.permissions().joinRule.reason"
+            [disabledReason]="
+              draft.permissions().joinRule.reasonKey | transloco
+            "
             data-testid="room-settings-join-rule"
           />
         </trn-field-lock>
       </trn-settings-row>
       @if (!draft.mayEditJoinRule()) {
         <p class="room-settings__restriction room-settings__note">
-          {{ draft.permissions().joinRule.reason }}
+          {{ draft.permissions().joinRule.reasonKey | transloco }}
         </p>
       }
 
@@ -71,14 +73,14 @@
             aria-labelledby="room-settings-history-label"
             [options]="draft.historyOptions()"
             [formField]="draft.form.historyVisibility"
-            [disabledReason]="draft.permissions().history.reason"
+            [disabledReason]="draft.permissions().history.reasonKey | transloco"
             data-testid="room-settings-history"
           />
         </trn-field-lock>
       </trn-settings-row>
       @if (!draft.mayEditHistory()) {
         <p class="room-settings__restriction room-settings__note">
-          {{ draft.permissions().history.reason }}
+          {{ draft.permissions().history.reasonKey | transloco }}
         </p>
       }
     </trn-settings-group>

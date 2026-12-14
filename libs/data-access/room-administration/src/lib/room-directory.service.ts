@@ -90,6 +90,7 @@ function serverDenied<T>(): MonoTypeOperatorFunction<T> {
             },
             "Your server doesn't let you list rooms in its directory.",
             cause,
+            'roomSettings.directory.serverDenied',
           )
         : cause,
     ),

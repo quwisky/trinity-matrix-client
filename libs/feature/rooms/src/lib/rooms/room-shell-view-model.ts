@@ -3,6 +3,7 @@ import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { AccountRuntimeService } from '@trinity/data-access/accounts';
 import {
   RoomActionPermissionsService,
+  type ActionAvailability,
   RoomMembersService,
 } from '@trinity/data-access/room-administration';
 import {
@@ -440,7 +441,7 @@ export class RoomShellViewModel {
   readonly roomInvitePermission = computed(() => {
     const roomId = this.store.activeRoomId();
     return roomId
-      ? this.permissions.room(roomId).invite
+      ? this.inWords(this.permissions.room(roomId).invite)
       : {
           available: false,
           reason: this.translate()('rooms.shell.inviteNeedsRoom'),
@@ -539,7 +540,7 @@ export class RoomShellViewModel {
         reason: this.translate()('rooms.shell.switchToSpaceOwner'),
       };
     }
-    return this.permissions.room(spaceId).curateSpace;
+    return this.inWords(this.permissions.room(spaceId).curateSpace);
   });
 
   readonly canCurateSpace = computed(
@@ -554,7 +555,7 @@ export class RoomShellViewModel {
         reason: this.translate()('rooms.shell.switchToSpaceOwner'),
       };
     }
-    return this.permissions.room(spaceId).invite;
+    return this.inWords(this.permissions.room(spaceId).invite);
   });
 
   /**
@@ -570,6 +571,17 @@ export class RoomShellViewModel {
           reason: this.translate()('rooms.shell.switchToSpaceOwner'),
         },
   );
+
+  private inWords(availability: ActionAvailability): {
+    readonly available: boolean;
+    readonly reason: string | null;
+  } {
+    const { available, reasonKey } = availability;
+    return {
+      available,
+      reason: reasonKey ? this.translate()(reasonKey) : null,
+    };
+  }
 
   private readonly ownsActiveSpace = computed(() => {
     const spaceId = this.store.activeSpaceId();

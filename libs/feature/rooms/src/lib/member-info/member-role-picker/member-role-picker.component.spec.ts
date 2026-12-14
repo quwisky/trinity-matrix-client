@@ -7,7 +7,7 @@ import { render, screen, waitFor } from '@trinity/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { MemberRolePickerComponent } from './member-role-picker.component';
 
-const NO_ADMIN = 'Only admins can make someone an admin.';
+const NO_ADMIN = 'roomPermission.roleAboveOwn';
 
 async function build(current = 0) {
   const choose = vi.fn<(option: AssignableMemberRole) => void>();
@@ -17,8 +17,8 @@ async function build(current = 0) {
       current,
       permissionFor: (level: number): ActionAvailability =>
         level === 100
-          ? { available: false, reason: NO_ADMIN }
-          : { available: true, reason: null },
+          ? { available: false, reasonKey: NO_ADMIN }
+          : { available: true, reasonKey: null },
       targetName: 'Design team',
     },
     on: { choose },
@@ -49,7 +49,9 @@ describe('MemberRolePickerComponent', () => {
     await build();
     expect(radio('Admin').disabled).toBe(true);
     expect(radio('Moderator').disabled).toBe(false);
-    expect(screen.getByText(NO_ADMIN)).toBeTruthy();
+    expect(
+      screen.getByText('You cannot assign a role above your own.'),
+    ).toBeTruthy();
   });
 
   it('"Change role" is disabled until another role is chosen', async () => {

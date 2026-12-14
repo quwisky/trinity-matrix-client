@@ -132,9 +132,9 @@ function setup(
   const permissionFor = (type: string) => ({
     available:
       !opts.signedOut && !opts.noRoom && (opts.may ? opts.may(type) : true),
-    reason:
+    reasonKey:
       opts.signedOut || opts.noRoom || (opts.may && !opts.may(type))
-        ? 'Not allowed.'
+        ? ('roomPermission.name' as const)
         : null,
   });
   const clientFor = vi.fn((accountId: string) =>

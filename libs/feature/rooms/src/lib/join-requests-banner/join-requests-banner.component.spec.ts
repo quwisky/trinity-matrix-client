@@ -44,7 +44,7 @@ describe('join requests banner', () => {
         MockProvider(RoomActionPermissionsService, {
           roomFor: () =>
             ({
-              invite: { available: canInvite(), reason: null },
+              invite: { available: canInvite(), reasonKey: null },
             }) as never,
         }),
       ],

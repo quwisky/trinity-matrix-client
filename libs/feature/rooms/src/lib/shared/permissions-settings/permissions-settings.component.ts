@@ -11,7 +11,11 @@ import {
   signal,
   viewChildren,
 } from '@angular/core';
-import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
+import {
+  provideTranslocoScope,
+  TranslocoDirective,
+  TranslocoPipe,
+} from '@jsverse/transloco';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { of, switchMap } from 'rxjs';
 import {
@@ -55,6 +59,7 @@ const STANDARD: readonly { value: Choice; labelKey: string }[] = [
   providers: [provideTranslocoScope('roomSettings')],
   imports: [
     TranslocoDirective,
+    TranslocoPipe,
     TrnFieldLockComponent,
     BannerComponent,
     TrnButton,
@@ -207,7 +212,10 @@ export class PermissionsSettingsComponent {
 
   /** Why a row's controls are locked: a permission outlasts a save, so it comes first. */
   protected lockReasonFor(item: PermissionRowView): string | null {
-    if (!item.editable) return item.reason ?? this.view().reason ?? null;
+    if (!item.editable) {
+      const reasonKey = item.reasonKey ?? this.view().reasonKey;
+      return reasonKey ? this.translate()(reasonKey) : null;
+    }
     return this.saving()
       ? this.translate()('roomSettings.permissions.waitForSave')
       : null;
@@ -299,6 +307,7 @@ export class PermissionsSettingsComponent {
           this.error.set(
             settingsActionFailure(
               err,
+              this.translate(),
               this.translate()('roomSettings.permissions.saveFailed'),
             ),
           );

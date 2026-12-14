@@ -11,7 +11,7 @@
     class="place-settings__photo"
     [heading]="t('photo', { kind: noun().toLowerCase() })"
     [permissionReason]="
-      d.mayEditAvatar() ? null : d.permissions().avatar.reason
+      d.mayEditAvatar() ? null : (d.permissions().avatar.reasonKey | transloco)
     "
   >
     <trn-avatar-field
@@ -65,7 +65,11 @@
       </span>
       @if (d.nameHasPermissionBlockedEdit()) {
         <span [id]="p + '-name-blocked'" class="place-settings__restriction">
-          {{ t('nameBlocked', { reason: d.permissions().name.reason }) }}
+          {{
+            t('nameBlocked', {
+              reason: d.permissions().name.reasonKey | transloco,
+            })
+          }}
         </span>
       } @else if (d.nameEmpty?.()) {
         <span class="place-settings__restriction">{{
@@ -73,7 +77,7 @@
         }}</span>
       } @else if (!d.mayEditName()) {
         <span class="place-settings__restriction">
-          {{ d.permissions().name.reason }}
+          {{ d.permissions().name.reasonKey | transloco }}
         </span>
       }
     </div>
@@ -113,11 +117,15 @@
       }
       @if (d.topicHasPermissionBlockedEdit()) {
         <span [id]="p + '-topic-blocked'" class="place-settings__restriction">
-          {{ t('topicBlocked', { reason: d.permissions().topic.reason }) }}
+          {{
+            t('topicBlocked', {
+              reason: d.permissions().topic.reasonKey | transloco,
+            })
+          }}
         </span>
       } @else if (!d.mayEditTopic()) {
         <span class="place-settings__restriction">
-          {{ d.permissions().topic.reason }}
+          {{ d.permissions().topic.reasonKey | transloco }}
         </span>
       }
     </div>

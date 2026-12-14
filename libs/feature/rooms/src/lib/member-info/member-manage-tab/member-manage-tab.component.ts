@@ -8,7 +8,11 @@ import {
   output,
   signal,
 } from '@angular/core';
-import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
+import {
+  provideTranslocoScope,
+  TranslocoDirective,
+  TranslocoPipe,
+} from '@jsverse/transloco';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter, type Observable } from 'rxjs';
 import { TrnActionAvailability, TrnButton } from '@trinity/components/controls';
@@ -53,6 +57,7 @@ let nextId = 0;
   providers: [provideTranslocoScope('roomSettings')],
   imports: [
     TranslocoDirective,
+    TranslocoPipe,
     NgTemplateOutlet,
     TrnButton,
     TrnInsetDividerComponent,

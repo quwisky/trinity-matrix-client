@@ -17,9 +17,12 @@ import type { Observable } from 'rxjs';
 import { RoomAdministrationError } from './room-administration-error';
 import { RoomAdministrationProjectionState } from './room-administration-projection-state.service';
 
+/** A `common` key that says why an action is unavailable. */
+export type RoomPermissionReasonKey = `roomPermission.${string}`;
+
 export interface ActionAvailability {
   readonly available: boolean;
-  readonly reason: string | null;
+  readonly reasonKey: RoomPermissionReasonKey | null;
 }
 
 export interface RoomActionPermissions {
@@ -69,7 +72,9 @@ export class RoomActionPermissionError extends RoomAdministrationError {
         recovery: 'refresh-authority',
         operation: 'authorize-room-action',
       },
-      availability.reason ?? 'This room action is unavailable.',
+      'This room action is unavailable.',
+      undefined,
+      availability.reasonKey ?? undefined,
     );
     this.name = 'RoomActionPermissionError';
   }
@@ -81,12 +86,14 @@ interface PermissionContext {
   readonly myPower: number;
 }
 
-const ALLOWED: ActionAvailability = { available: true, reason: null };
+const ALLOWED: ActionAvailability = { available: true, reasonKey: null };
 
-const denied = (reason: string): ActionAvailability => ({
+const denied = (reasonKey: RoomPermissionReasonKey): ActionAvailability => ({
   available: false,
-  reason,
+  reasonKey,
 });
+
+const UNAVAILABLE: RoomPermissionReasonKey = 'roomPermission.unavailable';
 
 /** Matrix lets a higher-ranked moderator remove invited and knocking users, not only joined ones. */
 const MANAGEABLE_MEMBERSHIPS: ReadonlySet<string> = new Set([
@@ -183,7 +190,7 @@ export class RoomActionPermissionsService {
     context: PermissionContext | null,
   ): RoomSettingsPermissions {
     if (!context) {
-      const unavailable = denied('Join this room to change its settings.');
+      const unavailable = denied('roomPermission.joinToChangeSettings');
       return {
         name: unavailable,
         topic: unavailable,
@@ -202,27 +209,31 @@ export class RoomActionPermissionsService {
       !!liveRoomState(context.room)?.maySendStateEvent(type, context.userId);
     const maySend = (
       type: EventType | string,
-      label: string,
-    ): ActionAvailability =>
-      may(type)
-        ? ALLOWED
-        : denied(`Your role cannot change this room's ${label}.`);
+      reasonKey: RoomPermissionReasonKey,
+    ): ActionAvailability => (may(type) ? ALLOWED : denied(reasonKey));
     return {
-      name: maySend(EventType.RoomName, 'name'),
-      topic: maySend(EventType.RoomTopic, 'topic'),
-      avatar: maySend(EventType.RoomAvatar, 'photo'),
-      joinRule: maySend(EventType.RoomJoinRules, 'join rule'),
-      history: maySend(EventType.RoomHistoryVisibility, 'history visibility'),
-      aliases: maySend(EventType.RoomCanonicalAlias, 'addresses'),
-      upgrade: maySend(EventType.RoomTombstone, 'version'),
+      name: maySend(EventType.RoomName, 'roomPermission.name'),
+      topic: maySend(EventType.RoomTopic, 'roomPermission.topic'),
+      avatar: maySend(EventType.RoomAvatar, 'roomPermission.avatar'),
+      joinRule: maySend(EventType.RoomJoinRules, 'roomPermission.joinRule'),
+      history: maySend(
+        EventType.RoomHistoryVisibility,
+        'roomPermission.history',
+      ),
+      aliases: maySend(EventType.RoomCanonicalAlias, 'roomPermission.aliases'),
+      upgrade: maySend(EventType.RoomTombstone, 'roomPermission.upgrade'),
       encryption: may(EventType.RoomEncryption)
         ? ALLOWED
-        : denied(
-            'Only people who can change room settings can turn on encryption.',
-          ),
-      directory: maySend(EventType.RoomCanonicalAlias, 'directory listing'),
-      imagePack: maySend(IMAGE_PACK_EVENT_TYPE, 'emoji'),
-      permissions: maySend(EventType.RoomPowerLevels, 'permissions'),
+        : denied('roomPermission.encryption'),
+      directory: maySend(
+        EventType.RoomCanonicalAlias,
+        'roomPermission.directory',
+      ),
+      imagePack: maySend(IMAGE_PACK_EVENT_TYPE, 'roomPermission.imagePack'),
+      permissions: maySend(
+        EventType.RoomPowerLevels,
+        'roomPermission.permissions',
+      ),
     };
   }
 
@@ -233,10 +244,7 @@ export class RoomActionPermissionsService {
     const roomId = typeof target === 'string' ? target : target.roomId;
     const freshness =
       typeof target === 'string' ? this.freshness(roomId) : null;
-    if (freshness)
-      return this.deniedMember(
-        freshness.reason ?? 'Current room permissions are unavailable.',
-      );
+    if (freshness) return this.deniedMember(freshness.reasonKey ?? UNAVAILABLE);
     const context =
       typeof target === 'string'
         ? this.context(roomId)
@@ -245,27 +253,27 @@ export class RoomActionPermissionsService {
             target.roomId,
           );
     if (!context) {
-      return this.deniedMember('Join this room to manage its members.');
+      return this.deniedMember('roomPermission.joinToManageMembers');
     }
     const targetMember = context.room.getMember(targetUserId);
     const targetPower = targetMember?.powerLevel ?? 0;
     if (targetUserId === context.userId) {
       return this.deniedMember(
-        'Use your own room actions instead of moderating yourself.',
+        'roomPermission.self',
         context.myPower,
         targetPower,
       );
     }
     if (!MANAGEABLE_MEMBERSHIPS.has(targetMember?.membership ?? '')) {
       return this.deniedMember(
-        'This person is no longer in the room.',
+        'roomPermission.memberLeft',
         context.myPower,
         targetPower,
       );
     }
     if (context.myPower <= targetPower) {
       return this.deniedMember(
-        'You can only manage members with a lower role.',
+        'roomPermission.lowerRoleOnly',
         context.myPower,
         targetPower,
       );
@@ -275,16 +283,16 @@ export class RoomActionPermissionsService {
     return {
       kick: state?.hasSufficientPowerLevelFor('kick', context.myPower)
         ? ALLOWED
-        : denied('Your role cannot remove members from this room.'),
+        : denied('roomPermission.kick'),
       ban: state?.hasSufficientPowerLevelFor('ban', context.myPower)
         ? ALLOWED
-        : denied('Your role cannot ban members from this room.'),
+        : denied('roomPermission.ban'),
       setPower: state?.maySendStateEvent(
         EventType.RoomPowerLevels,
         context.userId,
       )
         ? ALLOWED
-        : denied("Your role cannot change another member's role."),
+        : denied('roomPermission.setPower'),
       myPower: context.myPower,
       targetPower,
     };
@@ -301,7 +309,7 @@ export class RoomActionPermissionsService {
     }
     return newPower <= permissions.myPower
       ? ALLOWED
-      : denied('You cannot assign a role above your own.');
+      : denied('roomPermission.roleAboveOwn');
   }
 
   unban(
@@ -320,21 +328,21 @@ export class RoomActionPermissionsService {
             target.roomId,
           );
     if (!context) {
-      return denied('Join this room to manage its banned members.');
+      return denied('roomPermission.joinToManageBanned');
     }
     const targetMember = context.room.getMember(targetUserId);
     const targetPower = targetMember?.powerLevel ?? 0;
     if (targetMember?.membership !== KnownMembership.Ban) {
-      return denied('This user is no longer banned from the room.');
+      return denied('roomPermission.notBanned');
     }
     if (context.myPower <= targetPower) {
-      return denied('You can only unban users with a lower role.');
+      return denied('roomPermission.unbanLowerRoleOnly');
     }
     const state = liveRoomState(context.room);
     return state?.hasSufficientPowerLevelFor('kick', context.myPower) &&
       state.hasSufficientPowerLevelFor('ban', context.myPower)
       ? ALLOWED
-      : denied('Your role cannot unban members from this room.');
+      : denied('roomPermission.unban');
   }
 
   assert(availability: ActionAvailability): void {
@@ -347,20 +355,20 @@ export class RoomActionPermissionsService {
     context: PermissionContext | null,
   ): RoomActionPermissions {
     if (!context) {
-      const unavailable = denied('Join this room to use this action.');
+      const unavailable = denied('roomPermission.joinToUse');
       return { invite: unavailable, curateSpace: unavailable };
     }
     const state = liveRoomState(context.room);
     return {
       invite: state?.hasSufficientPowerLevelFor('invite', context.myPower)
         ? ALLOWED
-        : denied('Your role cannot invite people to this room.'),
+        : denied('roomPermission.invite'),
       curateSpace: state?.maySendStateEvent(
         EventType.SpaceChild,
         context.userId,
       )
         ? ALLOWED
-        : denied('Your role cannot manage rooms in this space.'),
+        : denied('roomPermission.curateSpace'),
     };
   }
 
@@ -368,9 +376,7 @@ export class RoomActionPermissionsService {
     return this.projectionState.availability('permissions', roomId) ===
       'coherent'
       ? null
-      : denied(
-          'Current room permissions are unavailable. Retry room administration before making changes.',
-        );
+      : denied(UNAVAILABLE);
   }
 
   private context(roomId: string): PermissionContext | null {
@@ -403,11 +409,11 @@ export class RoomActionPermissionsService {
   }
 
   private deniedMember(
-    reason: string,
+    reasonKey: RoomPermissionReasonKey,
     myPower = 0,
     targetPower = 0,
   ): MemberActionPermissions {
-    const unavailable = denied(reason);
+    const unavailable = denied(reasonKey);
     return {
       kick: unavailable,
       ban: unavailable,

@@ -44,7 +44,7 @@ describe('Room Administration recovery outcomes', () => {
   it('types a permission denial as a request to refresh live authority', () => {
     const error = new RoomActionPermissionError({
       available: false,
-      reason: 'Your role changed.',
+      reasonKey: 'roomPermission.name',
     });
 
     expect(error.outcome).toEqual({
@@ -61,7 +61,7 @@ describe('Room Administration recovery outcomes', () => {
         () =>
           new RoomActionPermissionError({
             available: false,
-            reason: 'Your role changed.',
+            reasonKey: 'roomPermission.name',
           }),
       ).pipe(
         recoverRoomAdministrationRequest('set-avatar', {

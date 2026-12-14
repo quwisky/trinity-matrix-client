@@ -2,6 +2,7 @@ import {
   HistoryVisibility,
   JoinRule,
   KNOCK_RESTRICTED,
+  type RoomPermissionReasonKey,
   type RoomSettingsPermissions,
 } from '@trinity/data-access/room-administration';
 
@@ -23,8 +24,10 @@ export interface AccessBaseline {
   readonly allowedSpaceIds: readonly string[];
 }
 
-export function deniedRoomSettings(reason: string): RoomSettingsPermissions {
-  const denied = { available: false, reason };
+export function deniedRoomSettings(
+  reasonKey: RoomPermissionReasonKey,
+): RoomSettingsPermissions {
+  const denied = { available: false, reasonKey };
   return {
     name: denied,
     topic: denied,

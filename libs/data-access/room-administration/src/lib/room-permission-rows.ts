@@ -1,5 +1,5 @@
 export type PermissionTargetKind = 'room' | 'space';
-export type PermissionGroup = 'Messages' | 'Members' | 'Settings' | 'Rooms';
+export type PermissionGroup = 'messages' | 'members' | 'settings' | 'rooms';
 export type PermissionWrite =
   | {
       readonly kind: 'key';
@@ -21,7 +21,8 @@ export type PermissionWrite =
 
 export interface PermissionRow {
   readonly id: string;
-  readonly label: string;
+  /** A `roomSettings` key. */
+  readonly labelKey: `roomSettings.permissions.row.${string}`;
   readonly group: PermissionGroup;
   readonly writes: readonly PermissionWrite[];
 }
@@ -52,82 +53,60 @@ const state = (eventType: string): PermissionWrite => ({
 });
 const row = (
   id: string,
-  label: string,
   group: PermissionGroup,
   ...writes: PermissionWrite[]
-): PermissionRow => ({ id, label, group, writes });
+): PermissionRow => ({
+  id,
+  labelKey: `roomSettings.permissions.row.${id}`,
+  group,
+  writes,
+});
 
 const PROFILE = ['m.room.name', 'm.room.topic', 'm.room.avatar'].map(state);
 
-const invite = row('invite', 'Invite', 'Members', key('invite'));
-const kick = row('kick', 'Remove', 'Members', key('kick'));
-const ban = row('ban', 'Ban', 'Members', key('ban'));
-const usersDefault = row(
-  'users-default',
-  'New members start as',
-  'Members',
-  key('users_default'),
-);
-const profile = row('profile', 'Name, topic and photo', 'Settings', ...PROFILE);
-const joinRule = row(
-  'join-rule',
-  'Join rule',
-  'Settings',
-  state('m.room.join_rules'),
-);
+const invite = row('invite', 'members', key('invite'));
+const kick = row('kick', 'members', key('kick'));
+const ban = row('ban', 'members', key('ban'));
+const usersDefault = row('users-default', 'members', key('users_default'));
+const profile = row('profile', 'settings', ...PROFILE);
+const joinRule = row('join-rule', 'settings', state('m.room.join_rules'));
 const permissions = row(
   'permissions',
-  'Change permissions',
-  'Settings',
+  'settings',
   state('m.room.power_levels'),
 );
-const stateDefault = row(
-  'state-default',
-  'Any other setting',
-  'Settings',
-  key('state_default'),
-);
+const stateDefault = row('state-default', 'settings', key('state_default'));
 
 const ROOM_ROWS: readonly PermissionRow[] = [
-  row('send-messages', 'Send messages', 'Messages', key('events_default')),
-  row('send-reactions', 'Send reactions', 'Messages', {
+  row('send-messages', 'messages', key('events_default')),
+  row('send-reactions', 'messages', {
     kind: 'event',
     eventType: 'm.reaction',
     state: false,
   }),
-  row('redact', "Remove others' messages", 'Messages', key('redact')),
-  row('mention-room', 'Mention everyone with @room', 'Messages', {
+  row('redact', 'messages', key('redact')),
+  row('mention-room', 'messages', {
     kind: 'notification',
     key: 'room',
   }),
-  row('pin', 'Pin messages', 'Messages', state('m.room.pinned_events')),
+  row('pin', 'messages', state('m.room.pinned_events')),
   invite,
   kick,
   ban,
   usersDefault,
   profile,
   joinRule,
-  row(
-    'history',
-    'History visibility',
-    'Settings',
-    state('m.room.history_visibility'),
-  ),
-  row('addresses', 'Addresses', 'Settings', state('m.room.canonical_alias')),
-  row('encryption', 'Encryption', 'Settings', state('m.room.encryption')),
-  row('widgets', 'Widgets', 'Settings', state('im.vector.modular.widgets')),
+  row('history', 'settings', state('m.room.history_visibility')),
+  row('addresses', 'settings', state('m.room.canonical_alias')),
+  row('encryption', 'settings', state('m.room.encryption')),
+  row('widgets', 'settings', state('im.vector.modular.widgets')),
   permissions,
-  row('upgrade', 'Upgrade the room', 'Settings', state('m.room.tombstone')),
+  row('upgrade', 'settings', state('m.room.tombstone')),
   stateDefault,
 ];
 
 const SPACE_ROWS: readonly PermissionRow[] = [
-  row(
-    'space-children',
-    'Manage rooms in this space',
-    'Rooms',
-    state('m.space.child'),
-  ),
+  row('space-children', 'rooms', state('m.space.child')),
   invite,
   kick,
   ban,

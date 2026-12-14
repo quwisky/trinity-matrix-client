@@ -46,7 +46,8 @@ export function featureRoomsTestProviders(): (
               : {
                   kind: 'rejected',
                   reason:
-                    availability.reason ?? 'This room action is unavailable.',
+                    availability.reasonKey ??
+                    'This room action is unavailable.',
                 };
           },
         };

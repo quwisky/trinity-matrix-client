@@ -8,19 +8,21 @@
       data-testid="permissions-readonly"
     >
       <trn-icon trnBannerIcon name="lock" />
-      {{ view().reason }}
+      {{ view().reasonKey | transloco }}
     </trn-banner>
   }
 
   @for (group of groups(); track group.title) {
-    <trn-settings-group [title]="group.title">
+    <trn-settings-group [title]="t('group.' + group.title)">
       @for (item of group.rows; track item.row.id) {
         <div [attr.data-testid]="'permissions-row-' + item.row.id">
           <trn-settings-row
-            [label]="item.row.label"
+            [label]="item.row.labelKey | transloco"
             [labelId]="'permissions-label-' + item.row.id"
             [description]="
-              view().editable ? (item.reason ?? undefined) : undefined
+              view().editable && item.reasonKey
+                ? (item.reasonKey | transloco)
+                : undefined
             "
           >
             <trn-field-lock class="w-48 max-sm:w-full">
@@ -42,7 +44,7 @@
                   type="text"
                   inputmode="numeric"
                   [attr.aria-label]="
-                    t('customLevel', { label: item.row.label })
+                    t('customLevel', { label: item.row.labelKey | transloco })
                   "
                   [explicitInvalid]="invalidIds().has(item.row.id)"
                   [aria-describedby]="

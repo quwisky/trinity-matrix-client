@@ -42,10 +42,8 @@ async function build(
       MockProvider(RoomActionPermissionsService, {
         unban: () => ({
           available: over.canUnban ?? true,
-          reason:
-            over.canUnban === false
-              ? 'You need permission to unban this member.'
-              : null,
+          reasonKey:
+            over.canUnban === false ? ('roomPermission.unban' as const) : null,
         }),
       }),
       MockProvider(TrnAlertService, {

@@ -18,16 +18,17 @@ const TARGET = {
   accountId: '@opening:hs.example',
   roomId: '!room:hs',
 } as const;
-const ALLOWED: ActionAvailability = { available: true, reason: null };
+const ALLOWED: ActionAvailability = { available: true, reasonKey: null };
 const NO_ROLE: ActionAvailability = {
   available: false,
-  reason: "Your role cannot change this room's directory listing.",
+  reasonKey: 'roomPermission.directory',
 };
 
 function setOutcome(
   failure: 'permission-denied' | 'server-rejected',
   message: string,
   cause: unknown,
+  messageKey?: `roomSettings.${string}`,
 ) {
   return new RoomAdministrationError(
     {
@@ -41,6 +42,7 @@ function setOutcome(
     },
     message,
     cause,
+    messageKey,
   );
 }
 
@@ -183,13 +185,15 @@ describe('RoomSettingsDirectoryComponent', () => {
     const { toggle } = await build({ directory: NO_ROLE });
 
     expect(toggle()?.disabled).toBe(true);
-    const reason = screen.getByText(NO_ROLE.reason as string);
+    const reason = screen.getByText(
+      "Your role cannot change this room's directory listing.",
+    );
     expect(toggle()?.getAttribute('aria-describedby')).toContain(reason.id);
   });
 
   it('points at no reason when a denial gives none', async () => {
     const { toggle } = await build({
-      directory: { available: false, reason: null },
+      directory: { available: false, reasonKey: null },
     });
 
     expect(toggle()?.getAttribute('aria-describedby')).toBe(
@@ -247,6 +251,7 @@ describe('RoomSettingsDirectoryComponent', () => {
             'permission-denied',
             "Your server doesn't let you list rooms in its directory.",
             new MatrixError({ errcode: 'M_FORBIDDEN', error: 'nope' }, 403),
+            'roomSettings.directory.serverDenied',
           ),
         ),
     });

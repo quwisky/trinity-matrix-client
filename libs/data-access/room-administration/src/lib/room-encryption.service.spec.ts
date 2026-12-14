@@ -13,7 +13,7 @@ import { RoomAdministrationError } from './room-administration-error';
 import { RoomEncryptionService } from './room-encryption.service';
 
 const TARGET = { accountId: '@me:hs', roomId: '!room:hs' } as const;
-const ALLOWED: ActionAvailability = { available: true, reason: null };
+const ALLOWED: ActionAvailability = { available: true, reasonKey: null };
 
 function setup(
   options: {
@@ -154,7 +154,9 @@ describe('RoomEncryptionService', () => {
       (cause: unknown) => cause,
     );
 
-    expect((error as Error).message).toBe('This room is already encrypted.');
+    expect((error as RoomAdministrationError).messageKey).toBe(
+      'roomSettings.encryption.alreadyEncrypted',
+    );
     expect(sendStateEvent).not.toHaveBeenCalled();
   });
 
@@ -167,7 +169,9 @@ describe('RoomEncryptionService', () => {
       (cause: unknown) => cause,
     );
 
-    expect((error as Error).message).toBe('This room is already encrypted.');
+    expect((error as RoomAdministrationError).messageKey).toBe(
+      'roomSettings.encryption.alreadyEncrypted',
+    );
     expect(sendStateEvent).not.toHaveBeenCalled();
   });
 
@@ -231,10 +235,9 @@ describe('RoomEncryptionService', () => {
   });
 
   it('refuses without permission and sends nothing', async () => {
-    const reason =
-      'Only people who can change room settings can turn on encryption.';
+    const reasonKey = 'roomPermission.encryption';
     const { service, sendStateEvent } = setup({
-      encryption: { available: false, reason },
+      encryption: { available: false, reasonKey },
     });
 
     const error = await firstValueFrom(service.turnOn(TARGET)).catch(
@@ -242,7 +245,7 @@ describe('RoomEncryptionService', () => {
     );
 
     expect(error).toBeInstanceOf(RoomActionPermissionError);
-    expect((error as Error).message).toBe(reason);
+    expect((error as RoomActionPermissionError).messageKey).toBe(reasonKey);
     expect(sendStateEvent).not.toHaveBeenCalled();
   });
 

@@ -13,8 +13,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { PendingMembersComponent } from './pending-members.component';
 
 const KEY = { accountId: '@admin:hs', roomId: '!room:hs' } as const;
-const ALLOWED = { available: true, reason: null } as const;
-const DENIED = { available: false, reason: 'Not allowed.' } as const;
+const ALLOWED = { available: true, reasonKey: null } as const;
+const DENIED = {
+  available: false,
+  reasonKey: 'roomPermission.invite',
+} as const;
 
 const DANA: KnockRequest = {
   userId: '@dana:hs',

@@ -7,6 +7,7 @@ import {
   RoomActionPermissionError,
   RoomActionPermissionsService,
   type ActionAvailability,
+  type RoomPermissionReasonKey,
 } from './room-action-permissions.service';
 import {
   recoverRoomAdministrationRequest,
@@ -32,7 +33,7 @@ export interface PermissionRowView {
   readonly row: PermissionRow;
   readonly level: PermissionLevel;
   readonly editable: boolean;
-  readonly reason: string | null;
+  readonly reasonKey: RoomPermissionReasonKey | null;
 }
 
 export interface RoomPermissionsView {
@@ -40,14 +41,14 @@ export interface RoomPermissionsView {
   /** `Infinity` for a v12 creator. */
   readonly myPower: number;
   readonly editable: boolean;
-  readonly reason: string | null;
+  readonly reasonKey: RoomPermissionReasonKey | null;
   /** No `users` entry and not a creator: the role comes from `users_default`. */
   readonly powerFromDefault: boolean;
   readonly permissionsLevel: number;
 }
 
 const OPERATION = 'set-room-permissions';
-const HIGHER_ROLE = 'Only someone with a higher role can change this';
+const HIGHER_ROLE = 'roomPermission.higherRole';
 
 interface Live {
   readonly content: PowerLevelsContent | null;
@@ -78,12 +79,12 @@ export class RoomPermissionsService {
           row,
           level: levels.get(row.id) ?? 0,
           editable,
-          reason: editable ? null : (section.reason ?? HIGHER_ROLE),
+          reasonKey: editable ? null : (section.reasonKey ?? HIGHER_ROLE),
         };
       }),
       myPower: live.myPower,
       editable: section.available,
-      reason: section.reason,
+      reasonKey: section.reasonKey,
       powerFromDefault: live.powerFromDefault,
       permissionsLevel: this.rowMax(
         content,
@@ -119,7 +120,7 @@ export class RoomPermissionsService {
             () =>
               new RoomActionPermissionError({
                 available: false,
-                reason: HIGHER_ROLE,
+                reasonKey: HIGHER_ROLE,
               }),
           );
         }
@@ -145,19 +146,16 @@ export class RoomPermissionsService {
   ): ActionAvailability {
     const { permissions } = this.permissions.settingsFor(key);
     if (!permissions.available) {
-      return {
-        available: false,
-        reason:
-          kind === 'space'
-            ? (permissions.reason?.replace("room's", "space's") ?? null)
-            : permissions.reason,
-      };
+      return kind === 'space' &&
+        permissions.reasonKey === 'roomPermission.permissions'
+        ? { available: false, reasonKey: 'roomPermission.spacePermissions' }
+        : permissions;
     }
     return this.live(key).content
       ? permissions
       : {
           available: false,
-          reason: 'This room has no permission settings to edit.',
+          reasonKey: 'roomPermission.noPermissionSettings',
         };
   }
 

@@ -4,7 +4,11 @@ import {
   inject,
   input,
 } from '@angular/core';
-import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
+import {
+  provideTranslocoScope,
+  TranslocoDirective,
+  TranslocoPipe,
+} from '@jsverse/transloco';
 import { FormField, FormRoot } from '@angular/forms/signals';
 import {
   TrnActionAvailability,
@@ -30,6 +34,7 @@ import type { ParentSpace } from './room-settings.models';
   providers: [provideTranslocoScope('roomSettings')],
   imports: [
     TranslocoDirective,
+    TranslocoPipe,
     TrnFieldLockComponent,
     FormField,
     FormRoot,
