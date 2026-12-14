@@ -24,9 +24,10 @@ class BoundedPushResolver(
     private val budgetMillis: Long = Deadline.BUDGET_MILLIS,
     private val wallClock: WallClock = WallClock.SYSTEM,
     decryptor: PushDecryptor? = null,
+    private val text: PushText = PushText.ENGLISH,
 ) {
     private val store: HandoffReader = FaultTolerantReader(store)
-    private val resolver = PushResolver(this.store, api, wallClock, tokens, decryptor)
+    private val resolver = PushResolver(this.store, api, wallClock, tokens, decryptor, text)
 
     fun resolve(data: Map<String, String>): PushOutcome {
         val deadline = Deadline(monotonicMillis() + budgetMillis, ::monotonicMillis)
@@ -45,7 +46,8 @@ class BoundedPushResolver(
         }
     }
 
-    private fun offline(data: Map<String, String>): PushOutcome = PushResolver(store, NoNetworkApi, wallClock).resolve(data)
+    private fun offline(data: Map<String, String>): PushOutcome = 
+        PushResolver(store, NoNetworkApi, wallClock, text = text).resolve(data)
 
     /**
      * A store fault reads as "no such account or room", which resolves to the generic fallback,

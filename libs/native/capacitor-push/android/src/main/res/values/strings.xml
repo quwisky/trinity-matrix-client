@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The text of device-rendered pushes. "New message" equals notification.newMessage in
+         apps/trinity/src/assets/i18n/common/en.json. The "sent …" bodies follow the sender's
+         name, as in "Alice: sent an image". PushTextTest holds PushText.ENGLISH to this file. -->
+    <string name="trinity_push_messages_channel">Messages</string>
+    <string name="trinity_push_new_message">New message</string>
+    <string name="trinity_push_expired_token">Open Trinity to read this message</string>
+    <string name="trinity_push_encrypted_message">Encrypted message</string>
+    <string name="trinity_push_sent_image">sent an image</string>
+    <string name="trinity_push_sent_video">sent a video</string>
+    <string name="trinity_push_sent_audio">sent an audio message</string>
+    <string name="trinity_push_sent_file">sent a file</string>
+    <string name="trinity_push_shared_location">shared a location</string>
+    <string name="trinity_push_sent_sticker">sent a sticker</string>
+</resources>

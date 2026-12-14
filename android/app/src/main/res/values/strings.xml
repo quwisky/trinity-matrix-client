@@ -4,4 +4,8 @@
     <string name="title_activity_main">Trinity</string>
     <string name="package_name">dev.trinityproject.trinity</string>
     <string name="custom_url_scheme">dev.trinityproject.trinity</string>
+    <!-- The notification of CallSessionService while a call runs. -->
+    <string name="call_channel_name">Calls</string>
+    <string name="call_in_progress">Call in progress</string>
+    <string name="call_hang_up">Hang up</string>
 </resources>

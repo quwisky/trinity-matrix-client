@@ -34,26 +34,47 @@ public struct HandoffRoom: Codable, Equatable {
     }
 }
 
+/// The text of a rendered push, mirrored in Kotlin by `PushText` (Android). `localized` reads
+/// Resources/<language>.lproj/Localizable.strings, so the text follows the device's language.
+public struct PushText: Equatable {
+    public let newMessage: String
+    /// The body when the stored access token had expired, so nothing was read: only the
+    /// running app can renew an OAuth token, and opening Trinity does.
+    public let expiredToken: String
+    public let encryptedMessage: String
+    public let sentImage: String
+    public let sentVideo: String
+    public let sentAudio: String
+    public let sentFile: String
+    public let sharedLocation: String
+    public let sentSticker: String
+
+    public static let localized = PushText(bundle: .module)
+
+    init(bundle: Bundle) {
+        func string(_ key: String) -> String {
+            bundle.localizedString(forKey: key, value: nil, table: nil)
+        }
+        newMessage = string("trinity_push_new_message")
+        expiredToken = string("trinity_push_expired_token")
+        encryptedMessage = string("trinity_push_encrypted_message")
+        sentImage = string("trinity_push_sent_image")
+        sentVideo = string("trinity_push_sent_video")
+        sentAudio = string("trinity_push_sent_audio")
+        sentFile = string("trinity_push_sent_file")
+        sharedLocation = string("trinity_push_shared_location")
+        sentSticker = string("trinity_push_sent_sticker")
+    }
+}
+
 /// Trinity's notification text rules, mirrored in Kotlin by `PushRenderRules` (Android).
 /// Both run native/push-render/push-render-cases.json; change the fixture and both together.
 public enum PushRenderRules {
+    /// The product name, the same in every language.
     public static let fallbackTitle = "Trinity"
-    public static let fallbackBody = "New message"
-    /// The body when the stored access token had expired, so nothing was read: only the
-    /// running app can renew an OAuth token, and opening Trinity does.
-    public static let expiredTokenBody = "Open Trinity to read this message"
-    public static let encryptedBody = "Encrypted message"
     /// Registered by the app at launch with the placeholder "New message".
     public static let privateCategory = "trinity.message.private"
     static let maxBodyCodePoints = 200
-
-    private static let mediaBodies: [String: String] = [
-        "m.image": "sent an image",
-        "m.video": "sent a video",
-        "m.audio": "sent an audio message",
-        "m.file": "sent a file",
-        "m.location": "shared a location",
-    ]
 
     /// `tokenExpired`: the account's stored token had expired, so nothing was read and `event`
     /// is nil. The body then says how to read the message instead of "New message".
@@ -65,11 +86,12 @@ public enum PushRenderRules {
         senderName: String?,
         tokenExpired: Bool = false,
         mode: NotificationTextMode = .show,
-        decrypted: Bool = false
+        decrypted: Bool = false,
+        text: PushText = .localized
     ) -> RenderedNotification {
         // Before anything reads the event. No title: the system shows the app's own name.
         if mode == .alwaysHide {
-            return RenderedNotification(title: "", subtitle: "", body: fallbackBody)
+            return RenderedNotification(title: "", subtitle: "", body: text.newMessage)
         }
         let title = nonBlank(storedRoom?.name) ?? nonBlank(stateRoomName) ?? fallbackTitle
         let sender = nonBlank(senderName) ?? (event?["sender"] as? String)
@@ -81,7 +103,8 @@ public enum PushRenderRules {
                 event: event,
                 sender: sender ?? "",
                 tokenExpired: tokenExpired,
-                showsText: decrypted || storedRoom?.encrypted == false
+                showsText: decrypted || storedRoom?.encrypted == false,
+                text: text
             )
         )
     }
@@ -97,33 +120,42 @@ public enum PushRenderRules {
         event: [String: Any]?,
         sender: String,
         tokenExpired: Bool,
-        showsText: Bool
+        showsText: Bool,
+        text: PushText
     ) -> String {
-        guard let event else { return tokenExpired ? expiredTokenBody : fallbackBody }
-        if (event["unsigned"] as? [String: Any])?["redacted_because"] != nil { return fallbackBody }
+        guard let event else { return tokenExpired ? text.expiredToken : text.newMessage }
+        if (event["unsigned"] as? [String: Any])?["redacted_because"] != nil { return text.newMessage }
         let type = event["type"] as? String
-        if type == "m.room.encrypted" { return encryptedBody }
+        if type == "m.room.encrypted" { return text.encryptedMessage }
         // Anyone whose server takes part in the room can send it unencrypted text under a
         // member's name. Unless the app stored the room as unencrypted or this device decrypted
         // the event, show none of it.
-        guard showsText else { return fallbackBody }
+        guard showsText else { return text.newMessage }
         switch type {
-        case "m.sticker": return "sent a sticker"
-        case "m.room.message": return messageBody(content: event["content"] as? [String: Any], sender: sender)
-        default: return fallbackBody
+        case "m.sticker":
+            return text.sentSticker
+        case "m.room.message":
+            return messageBody(content: event["content"] as? [String: Any], sender: sender, text: text)
+        default:
+            return text.newMessage
         }
     }
 
-    private static func messageBody(content: [String: Any]?, sender: String) -> String {
-        guard let msgtype = content?["msgtype"] as? String else { return fallbackBody }
-        if let media = mediaBodies[msgtype] { return media }
-        guard let raw = content?["body"] as? String else { return fallbackBody }
-        let text = trimAndCap(raw)
-        if text.isEmpty { return fallbackBody }
+    private static func messageBody(content: [String: Any]?, sender: String, text: PushText) -> String {
+        guard let msgtype = content?["msgtype"] as? String else { return text.newMessage }
         switch msgtype {
-        case "m.text", "m.notice": return text
-        case "m.emote": return "* \(sender) \(text)"
-        default: return fallbackBody
+        case "m.image": return text.sentImage
+        case "m.video": return text.sentVideo
+        case "m.audio": return text.sentAudio
+        case "m.file": return text.sentFile
+        case "m.location": return text.sharedLocation
+        case "m.text", "m.notice", "m.emote":
+            guard let raw = content?["body"] as? String else { return text.newMessage }
+            let body = trimAndCap(raw)
+            if body.isEmpty { return text.newMessage }
+            return msgtype == "m.emote" ? "* \(sender) \(body)" : body
+        default:
+            return text.newMessage
         }
     }
 
@@ -155,7 +187,11 @@ public extension PushRenderRules {
     /// The last change before the content goes to the system. Always hide drops everything about
     /// the message (no title: the system shows the app's own name); Hide on the lock screen keeps
     /// the text and lets iOS show the private category's placeholder while it hides previews.
-    static func present(_ mode: NotificationTextMode, on content: PushTextContent) {
+    static func present(
+        _ mode: NotificationTextMode,
+        on content: PushTextContent,
+        text: PushText = .localized
+    ) {
         switch mode {
         case .show:
             break
@@ -164,7 +200,7 @@ public extension PushRenderRules {
         case .alwaysHide:
             content.title = ""
             content.subtitle = ""
-            content.body = fallbackBody
+            content.body = text.newMessage
             content.categoryIdentifier = ""
         }
     }
@@ -208,15 +244,16 @@ public extension PushRenderRules {
     static func presenting<Content: PushTextContent>(
         store: HandoffReading?,
         accountId: String? = nil,
+        text: PushText = .localized,
         handler: @escaping (Content) -> Void
     ) -> (Content) -> Void {
         { content in
             if let accountId, store?.account(accountId) == nil {
                 content.title = fallbackTitle
                 content.subtitle = ""
-                content.body = fallbackBody
+                content.body = text.newMessage
             }
-            present(NotificationTextMode.mirrored(by: store), on: content)
+            present(NotificationTextMode.mirrored(by: store), on: content, text: text)
             handler(content)
         }
     }

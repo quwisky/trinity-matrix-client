@@ -8,12 +8,13 @@ import PackageDescription
 // tests spawn.
 let package = Package(
     name: "TrinityPush",
+    defaultLocalization: "en",
     platforms: [.iOS(.v16), .macOS(.v13)],
     products: [
         .library(name: "TrinityPush", targets: ["TrinityPush"])
     ],
     targets: [
-        .target(name: "TrinityPush"),
+        .target(name: "TrinityPush", resources: [.process("Resources")]),
         .executableTarget(name: "token-lease-probe", dependencies: ["TrinityPush"]),
         .testTarget(name: "TrinityPushTests", dependencies: ["TrinityPush", "token-lease-probe"]),
     ]

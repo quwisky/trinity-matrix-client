@@ -1,0 +1,3 @@
+/* What iOS shows for a message while it hides previews (App lock's "Hide on the lock screen").
+   Equals trinity_push_new_message in the TrinityPush package. */
+"trinity_push_new_message" = "New message";
