@@ -58,7 +58,6 @@ function snapshot(
       },
     ],
     canManage: true,
-    managementUnavailableReason: null,
     hierarchyError: null,
     ...over,
   };
@@ -148,7 +147,6 @@ describe('SpaceSettingsContentsComponent', () => {
     states.next(
       snapshot({
         canManage: false,
-        managementUnavailableReason: 'You need permission.',
       }),
     );
     await fixture.whenStable();
@@ -165,6 +163,20 @@ describe('SpaceSettingsContentsComponent', () => {
       container.querySelector('[data-testid="space-contents-retry-link"]'),
     ).toBeNull();
     expect(container.textContent).toContain('your role cannot change them');
+  });
+
+  it.each([
+    ['account-unavailable', 'This account is no longer available.'],
+    ['space-unavailable', 'This space is no longer joined for this account.'],
+  ] as const)('explains a target that is %s', async (availability, text) => {
+    const { container, fixture, states } = await build();
+
+    states.next(snapshot({ availability, canManage: false }));
+    await fixture.whenStable();
+
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+      text,
+    );
   });
 
   it('retains readable contents but disables curation when the same Space becomes unavailable', async () => {
@@ -189,7 +201,6 @@ describe('SpaceSettingsContentsComponent', () => {
         curationLinks: [],
         candidates: [],
         canManage: false,
-        managementUnavailableReason: 'This Space is no longer available.',
       }),
     );
     await fixture.whenStable();

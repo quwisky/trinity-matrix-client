@@ -464,7 +464,6 @@ describe('MessageActionsService', () => {
         info: { mimetype: 'image/png', w: 32, h: 32 },
         usage: ['sticker'] as const,
         packId: '!pack:hs:fun',
-        packName: 'Fun',
       };
 
       actions.onSendSticker(sticker);

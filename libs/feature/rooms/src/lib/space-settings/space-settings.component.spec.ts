@@ -212,7 +212,6 @@ async function build(options: BuildOptions = {}) {
             curationLinks: [],
             candidates: [],
             canManage: false,
-            managementUnavailableReason: 'Read only.',
             hierarchyError: null,
           }),
       }),

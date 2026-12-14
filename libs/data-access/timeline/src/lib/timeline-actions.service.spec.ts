@@ -61,7 +61,6 @@ describe('TimelineActionsService', () => {
         },
         usage: ['sticker'],
         packId: '!pack:hs:fun',
-        packName: 'Fun',
       }),
     );
 
@@ -98,7 +97,6 @@ describe('TimelineActionsService', () => {
         info: { mimetype: 'image/png', w: 1, h: 1 },
         usage: ['sticker'],
         packId: '!pack:hs:unsafe',
-        packName: 'Unsafe',
       }),
     );
 

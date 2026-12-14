@@ -69,11 +69,16 @@
                     t('willRelink')
                   }}</span>
                 } @else {
-                  <span class="text-muted-foreground">{{
-                    space.reason === 'state not loaded'
-                      ? t('cantRelinkStateNotLoaded')
-                      : t('cantRelinkNoPermission')
-                  }}</span>
+                  <span class="text-muted-foreground">
+                    @switch (space.reason) {
+                      @case ('no permission') {
+                        {{ t('cantRelinkNoPermission') }}
+                      }
+                      @case ('state not loaded') {
+                        {{ t('cantRelinkStateNotLoaded') }}
+                      }
+                    }
+                  </span>
                 }
               </li>
             }

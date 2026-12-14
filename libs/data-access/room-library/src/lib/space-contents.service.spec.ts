@@ -228,7 +228,6 @@ describe('SpaceContentsService', () => {
 
     expect(snapshot.items).toHaveLength(2);
     expect(snapshot.canManage).toBe(false);
-    expect(snapshot.managementUnavailableReason).toBe('You need permission.');
   });
 
   it('reports hierarchy failure without inventing an empty authoritative list', async () => {

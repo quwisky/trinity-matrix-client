@@ -66,7 +66,6 @@ export interface ImagePackImage {
   readonly info: Readonly<Record<string, unknown>>;
   readonly usage: readonly ImagePackUsage[];
   readonly packId: string;
-  readonly packName: string | null;
 }
 
 export interface ImagePack {

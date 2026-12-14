@@ -79,7 +79,6 @@ export interface SpaceContentsSnapshot {
   readonly curationLinks: readonly SpaceChildLink[];
   readonly candidates: readonly SpaceContentsCandidate[];
   readonly canManage: boolean;
-  readonly managementUnavailableReason: string | null;
   readonly hierarchyError: string | null;
 }
 
@@ -374,8 +373,6 @@ export class SpaceContentsService {
       curationLinks,
       candidates,
       canManage: decision.kind === 'allowed',
-      managementUnavailableReason:
-        decision.kind === 'rejected' ? decision.reason : null,
       hierarchyError: null,
     };
   }
@@ -393,8 +390,6 @@ export class SpaceContentsService {
       curationLinks: [],
       candidates: [],
       canManage: false,
-      managementUnavailableReason:
-        'Space contents cannot be managed right now.',
       hierarchyError: null,
     };
   }

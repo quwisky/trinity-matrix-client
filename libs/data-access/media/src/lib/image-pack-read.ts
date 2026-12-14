@@ -103,7 +103,6 @@ function personalPack(client: MatrixClient): ImagePack | null {
         info: { ...info },
         usage: entry.usage,
         packId: id,
-        packName: name,
       };
     });
   if (images.length === 0) return null;
@@ -231,7 +230,6 @@ function parsePack(
       info: { ...info },
       usage,
       packId: id,
-      packName: name,
     });
   }
   if (images.length === 0) return null;

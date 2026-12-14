@@ -686,7 +686,13 @@ describe('RoomSettingsComponent', () => {
     expect(topic?.readOnly).toBe(true);
     expect(topic?.disabled).toBe(false);
     expect(container.querySelector('[role="alert"]')?.textContent).toContain(
-      'unfinished edits',
+      'This account is no longer available. Your unfinished edits are still here.',
+    );
+
+    emit(roomSnapshot({ availability: 'room-unavailable' }));
+
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+      'This room is no longer joined for this account. Your unfinished edits are still here.',
     );
   });
 

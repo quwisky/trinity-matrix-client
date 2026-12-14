@@ -201,7 +201,7 @@
         (busyChange)="curationBusy.set($event)"
         (removeRequested)="unlink($event)"
       />
-      @if (!state.canManage && state.managementUnavailableReason) {
+      @if (!state.canManage) {
         <p
           class="space-contents__policy"
           data-testid="space-contents-read-only"
