@@ -35,7 +35,7 @@ import { TrnSpinnerComponent } from '@trinity/components/generic-content';
 import { InvitesService } from '@trinity/data-access/room-library';
 import { describeRoomLinkPreviewFailure } from '@trinity/data-access/discovery';
 import {
-  describeMatrixRequestFailure,
+  matrixRequestFailureText,
   reportMatrixRequestFailure,
   type MatrixLinkTarget,
 } from '@trinity/util/matrix';
@@ -217,10 +217,11 @@ export class RoomLinkPreviewComponent implements OnInit {
             title: this.translate(failure.titleKey),
             message: failure.messageKey
               ? this.translate(failure.messageKey)
-              : describeMatrixRequestFailure(
+              : matrixRequestFailureText(
                   error,
+                  this.translate,
                   this.translate('timeline.roomLink.error.preview'),
-                ).message,
+                ),
             retryable: failure.retryable,
           });
         },
@@ -274,12 +275,13 @@ export class RoomLinkPreviewComponent implements OnInit {
           : 'join linked room';
     reportMatrixRequestFailure(operation, error);
     this.actionError.set(
-      describeMatrixRequestFailure(
+      matrixRequestFailureText(
         error,
+        this.translate,
         action === 'knock'
           ? this.translate('timeline.roomLink.error.knock')
           : this.translate('timeline.roomLink.error.join'),
-      ).message,
+      ),
     );
   }
 }

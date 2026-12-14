@@ -17,6 +17,7 @@ import {
   RoomAdministrationError,
   RoomEncryptionService,
 } from '@trinity/data-access/room-administration';
+import { TranslocoPipe } from '@jsverse/transloco';
 import { filter, of, switchMap, tap } from 'rxjs';
 import { RoomSettingsDraftService } from '../room-settings-draft.service';
 import { injectRoomsTranslate } from '../../shared/rooms-translator';
@@ -33,7 +34,7 @@ type Phase = 'idle' | 'sending' | 'done' | 'late';
 @Component({
   selector: 'trn-room-settings-encryption',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TrnButton],
+  imports: [TranslocoPipe, TrnButton],
   templateUrl: './room-settings-encryption.component.html',
   styleUrl: './room-settings-encryption.component.scss',
 })
@@ -161,6 +162,7 @@ export class RoomSettingsEncryptionComponent {
           this.errorState.set(
             settingsActionFailure(
               error,
+              this.translate,
               this.translate('roomSettings.encryption.failed'),
             ),
           );

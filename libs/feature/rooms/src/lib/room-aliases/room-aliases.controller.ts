@@ -83,13 +83,15 @@ export class RoomAliasesController {
   readonly availability = computed(() =>
     this.source.available()
       ? this.permissions.settingsFor(this.target()).aliases
-      : { available: false, reason: null },
+      : { available: false, reasonKey: null },
   );
-  readonly restrictionReason = computed(() =>
-    this.source.noun() === 'Space'
-      ? this.translate('roomSettings.aliases.spaceRestricted')
-      : this.availability().reason,
-  );
+  readonly restrictionReason = computed(() => {
+    if (this.source.noun() === 'Space') {
+      return this.translate('roomSettings.aliases.spaceRestricted');
+    }
+    const { reasonKey } = this.availability();
+    return reasonKey ? this.translate(reasonKey) : null;
+  });
   readonly aliasForm = form(this.aliasModel, (path) => {
     disabled(path.localpart, {
       when: () =>

@@ -7,7 +7,11 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
+import {
+  provideTranslocoScope,
+  TranslocoDirective,
+  TranslocoPipe,
+} from '@jsverse/transloco';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TrnButton, TrnSwitchComponent } from '@trinity/components/controls';
 import { TrnSettingsRowComponent } from '@trinity/components/overlay';
@@ -34,6 +38,7 @@ const SWITCH_ID = 'room-settings-directory-switch';
   providers: [provideTranslocoScope('roomSettings')],
   imports: [
     TranslocoDirective,
+    TranslocoPipe,
     TrnButton,
     TrnSettingsRowComponent,
     TrnSwitchComponent,
@@ -88,7 +93,7 @@ export class RoomSettingsDirectoryComponent implements OnInit {
   readonly describedBy = computed(() =>
     [
       `${SWITCH_ID}-description`,
-      this.permission().reason ? this.reasonId : null,
+      this.permission().reasonKey ? this.reasonId : null,
       this.error() ? this.errorId : null,
     ]
       .filter(Boolean)
@@ -153,6 +158,7 @@ export class RoomSettingsDirectoryComponent implements OnInit {
         error: (error: unknown) => {
           const message = settingsActionFailure(
             error,
+            this.translate,
             this.translate('roomSettings.directory.changeFailed'),
           );
           this.errorState.set(message);

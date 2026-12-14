@@ -10,7 +10,7 @@ import { RoomAdministrationProjectionState } from './room-administration-project
 import { RoomPermissionsService } from './room-permissions.service';
 
 const ROOM = '!room:hs';
-const HIGHER = 'Only someone with a higher role can change this';
+const HIGHER = 'roomPermission.higherRole';
 
 function fixture(
   userId: string,
@@ -84,8 +84,14 @@ describe('RoomPermissionsService', () => {
   it('view rows are editable up to my power', () => {
     const view = setup(fixture('@me:hs')).view(key(), 'room');
 
-    expect(row(view, 'kick')).toMatchObject({ editable: true, reason: null });
-    expect(row(view, 'ban')).toMatchObject({ editable: false, reason: HIGHER });
+    expect(row(view, 'kick')).toMatchObject({
+      editable: true,
+      reasonKey: null,
+    });
+    expect(row(view, 'ban')).toMatchObject({
+      editable: false,
+      reasonKey: HIGHER,
+    });
   });
 
   it('a v12 creator has no cap', () => {
@@ -106,9 +112,7 @@ describe('RoomPermissionsService', () => {
     );
 
     expect(view.editable).toBe(false);
-    expect(view.reason).toBe(
-      "Your role cannot change this room's permissions.",
-    );
+    expect(view.reasonKey).toBe('roomPermission.permissions');
     expect(view.rows.some((r) => r.editable)).toBe(false);
   });
 
@@ -118,9 +122,7 @@ describe('RoomPermissionsService', () => {
       'space',
     );
 
-    expect(view.reason).toBe(
-      "Your role cannot change this space's permissions.",
-    );
+    expect(view.reasonKey).toBe('roomPermission.spacePermissions');
   });
 
   it('read-only when the room has no power-levels event', async () => {
@@ -129,7 +131,7 @@ describe('RoomPermissionsService', () => {
 
     expect(service.view(key(), 'room')).toMatchObject({
       editable: false,
-      reason: 'This room has no permission settings to edit.',
+      reasonKey: 'roomPermission.noPermissionSettings',
     });
     await expect(
       firstValueFrom(service.save(key(), 'room', new Map([['kick', 0]]))),
@@ -179,7 +181,7 @@ describe('RoomPermissionsService', () => {
 
     await expect(
       firstValueFrom(service.save(key(), 'room', new Map([['kick', 0]]))),
-    ).rejects.toMatchObject({ message: HIGHER });
+    ).rejects.toMatchObject({ messageKey: HIGHER });
     expect(me.sendStateEvent).not.toHaveBeenCalled();
   });
 

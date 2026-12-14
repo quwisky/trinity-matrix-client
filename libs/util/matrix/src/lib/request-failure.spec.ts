@@ -5,47 +5,52 @@ import {
   describeMatrixRequestFailure,
   matrixRequestErrorHandling,
   matrixRequestFailureDiagnostic,
+  matrixRequestFailureText,
   reportMatrixRequestFailure,
 } from './request-failure';
+
+/** Stands in for the feature's translator: the key, then its parameters. */
+const translate = (key: string, params?: object): string =>
+  params ? `${key} ${JSON.stringify(params)}` : key;
 
 describe('describeMatrixRequestFailure', () => {
   it.each([
     {
       error: new ConnectionError('fetch failed'),
       kind: 'network',
-      message: 'Check your connection and try again.',
+      messageKey: 'requestFailure.network',
     },
     {
       error: new TimeoutError(),
       kind: 'timeout',
-      message: 'The request timed out. Try again.',
+      messageKey: 'requestFailure.timeout',
     },
     {
       error: new DOMException('The operation was aborted.', 'AbortError'),
       kind: 'timeout',
-      message: 'The request timed out. Try again.',
+      messageKey: 'requestFailure.timeout',
     },
     {
       error: new MatrixError({ errcode: 'M_UNKNOWN_TOKEN' }, 401),
       kind: 'authentication',
-      message: 'Your session has expired. Sign in again.',
+      messageKey: 'requestFailure.sessionExpired',
     },
     {
       error: new MatrixError({ errcode: 'M_FORBIDDEN' }, 403),
       kind: 'permission',
-      message: 'You do not have permission to do that.',
+      messageKey: 'requestFailure.permission',
     },
     {
       error: new HTTPError('unavailable', 503),
       kind: 'server',
-      message: 'The homeserver is unavailable. Try again.',
+      messageKey: 'requestFailure.server',
     },
   ])(
     'maps $kind failures to an actionable message',
-    ({ error, kind, message }) => {
+    ({ error, kind, messageKey }) => {
       expect(describeMatrixRequestFailure(error)).toMatchObject({
         kind,
-        message,
+        messageKey,
       });
     },
   );
@@ -60,30 +65,41 @@ describe('describeMatrixRequestFailure', () => {
 
     expect(failure).toMatchObject({
       kind: 'rate-limit',
-      message: 'Too many requests. Try again in 3 seconds.',
+      messageKey: 'requestFailure.rateLimitedSeconds',
+      messageParams: { seconds: 3 },
       diagnostic: { httpStatus: 429, errcode: 'M_LIMIT_EXCEEDED' },
     });
   });
 
   it('does not mistake a generic HTTP 401 UIA challenge for session expiry', () => {
+    const error = new HTTPError('interactive authentication required', 401);
+
+    expect(describeMatrixRequestFailure(error)).toMatchObject({
+      kind: 'http',
+      messageKey: null,
+    });
     expect(
-      describeMatrixRequestFailure(
-        new HTTPError('interactive authentication required', 401),
+      matrixRequestFailureText(
+        error,
+        translate,
         'Complete authentication and try again.',
       ),
-    ).toMatchObject({
-      kind: 'http',
-      message: 'Complete authentication and try again.',
-    });
+    ).toBe('Complete authentication and try again.');
   });
 
   it('preserves plain domain error messages', () => {
-    expect(
-      describeMatrixRequestFailure(new Error('Recovery key is invalid.')),
-    ).toMatchObject({
+    const error = new Error('Recovery key is invalid.');
+
+    expect(describeMatrixRequestFailure(error)).toMatchObject({
       kind: 'unexpected',
-      message: 'Recovery key is invalid.',
+      messageKey: null,
     });
+    expect(matrixRequestFailureText(error, translate)).toBe(
+      'Recovery key is invalid.',
+    );
+    expect(matrixRequestFailureText('not an error', translate)).toBe(
+      'requestFailure.unexpected',
+    );
   });
 
   it('does not expose unmatched SDK wrapper details at a request boundary', () => {
@@ -92,17 +108,20 @@ describe('describeMatrixRequestFailure', () => {
     );
     Object.defineProperty(error, 'name', { value: 'TokenRefreshError' });
 
-    const result = describeMatrixRequestFailure(
-      error,
-      'Could not invite this user. Try again.',
-    );
+    const result = describeMatrixRequestFailure(error);
 
     expect(result).toMatchObject({
       kind: 'network',
-      message:
-        'Your session could not be refreshed. Check your connection and try again.',
+      messageKey: 'requestFailure.sessionRefresh',
       diagnostic: { kind: 'network' },
     });
+    expect(
+      matrixRequestFailureText(
+        error,
+        translate,
+        'Could not invite this user. Try again.',
+      ),
+    ).toBe('requestFailure.sessionRefresh');
     expect(JSON.stringify(result)).not.toContain('secret');
     expect(JSON.stringify(result)).not.toContain('hs.example');
   });
@@ -115,19 +134,22 @@ describe('describeMatrixRequestFailure', () => {
 
     expect(describeMatrixRequestFailure(error)).toEqual({
       kind: 'authentication',
-      message: 'Your session has expired. Sign in again.',
+      messageKey: 'requestFailure.sessionExpired',
       diagnostic: { kind: 'authentication' },
     });
   });
 
   it('uses the safe operation fallback for other unmatched request errors', () => {
-    const result = describeMatrixRequestFailure(
-      new Error('secret response at https://hs.example/private'),
-      'Could not join the room. Try again.',
-    );
+    const error = new Error('secret response at https://hs.example/private');
 
-    expect(result.message).toBe('Could not join the room. Try again.');
-    expect(result.diagnostic).toEqual({
+    expect(
+      matrixRequestFailureText(
+        error,
+        translate,
+        'Could not join the room. Try again.',
+      ),
+    ).toBe('Could not join the room. Try again.');
+    expect(describeMatrixRequestFailure(error).diagnostic).toEqual({
       kind: 'unexpected',
       errorName: 'Error',
     });
@@ -186,7 +208,7 @@ describe('matrixRequestFailureDiagnostic', () => {
     );
     expect(describeMatrixRequestFailure(rateLimited)).toMatchObject({
       kind: 'rate-limit',
-      message: 'Too many requests. Try again shortly.',
+      messageKey: 'requestFailure.rateLimited',
       diagnostic: {
         kind: 'rate-limit',
         httpStatus: 429,
@@ -218,14 +240,13 @@ describe('matrixRequestFailureDiagnostic', () => {
     const logger = vi.fn();
     const handling = matrixRequestErrorHandling(
       'invite user to room',
+      translate,
       'Could not invite this user. Try again.',
       logger,
     );
     const error = new MatrixError({ errcode: 'M_FORBIDDEN' }, 403);
 
-    expect(handling.formatError(error)).toBe(
-      'You do not have permission to do that.',
-    );
+    expect(handling.formatError(error)).toBe('requestFailure.permission');
     handling.reportError(error);
 
     expect(logger).toHaveBeenCalledWith('[trinity] Matrix request failed', {

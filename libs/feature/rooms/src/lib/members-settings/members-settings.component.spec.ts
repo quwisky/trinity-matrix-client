@@ -37,8 +37,11 @@ import { MembersSettingsComponent } from './members-settings.component';
 import { PendingMembersComponent } from './pending-members/pending-members.component';
 
 const TARGET = { accountId: '@opening:hs', roomId: '!target:hs' } as const;
-const ALLOWED = { available: true, reason: null } as const;
-const DENIED = { available: false, reason: 'Not allowed.' } as const;
+const ALLOWED = { available: true, reasonKey: null } as const;
+const DENIED = {
+  available: false,
+  reasonKey: 'roomPermission.invite',
+} as const;
 
 const ADA: MemberSummary = {
   userId: '@ada:hs',

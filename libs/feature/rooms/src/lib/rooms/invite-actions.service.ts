@@ -92,6 +92,7 @@ export class InviteActionsService {
       this.status,
       matrixRequestErrorHandling(
         'accept room invite',
+        this.translate,
         this.translate('rooms.shell.joinFailed'),
       ),
     ).subscribe(() => {
@@ -120,6 +121,7 @@ export class InviteActionsService {
       this.status,
       matrixRequestErrorHandling(
         'decline room invite',
+        this.translate,
         this.translate('rooms.shell.declineFailed'),
       ),
     )

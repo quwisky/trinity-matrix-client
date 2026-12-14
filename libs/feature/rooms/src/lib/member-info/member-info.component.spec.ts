@@ -147,15 +147,15 @@ async function build(
         member: () => ({
           kick: {
             available: opts.canKick ?? false,
-            reason: opts.canKick ? null : 'Cannot remove this member.',
+            reasonKey: opts.canKick ? null : 'roomPermission.kick',
           },
           ban: {
             available: opts.canBan ?? false,
-            reason: opts.canBan ? null : 'Cannot ban this member.',
+            reasonKey: opts.canBan ? null : 'roomPermission.ban',
           },
           setPower: {
             available: opts.canSetPower ?? false,
-            reason: opts.canSetPower ? null : 'Cannot change this role.',
+            reasonKey: opts.canSetPower ? null : 'roomPermission.setPower',
           },
           myPower: opts.myPower ?? 0,
           targetPower: opts.targetPower ?? m.powerLevel,
@@ -163,10 +163,10 @@ async function build(
         role: (_roomId: string, _userId: string, level: number) => ({
           available:
             (opts.canSetPower ?? false) && level <= (opts.myPower ?? 0),
-          reason:
+          reasonKey:
             (opts.canSetPower ?? false) && level <= (opts.myPower ?? 0)
               ? null
-              : 'Cannot assign this role.',
+              : ('roomPermission.roleAboveOwn' as const),
         }),
       }),
       MockProvider(RoomLibraryService, { createDirectMessage }),

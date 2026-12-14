@@ -36,7 +36,7 @@ async function build(
   const canManage = signal(opts.canManage ?? true);
   const availability = () => ({
     available: canManage(),
-    reason: canManage() ? null : 'Your role cannot manage room addresses.',
+    reasonKey: canManage() ? null : ('roomPermission.aliases' as const),
   });
   const { fixture, container } = await render(RoomAliasesComponent, {
     inputs: {
@@ -288,7 +288,7 @@ describe('RoomAliasesComponent', () => {
     expect(
       container.querySelector('[data-testid=room-aliases-read-only]')
         ?.textContent,
-    ).toContain('Your role cannot manage room addresses.');
+    ).toContain("Your role cannot change this room's addresses.");
     for (const testId of [
       'room-alias-input',
       'room-alias-add',

@@ -136,10 +136,13 @@
               shape="row"
               (click)="kick()"
               [trnActionAllowed]="permissions().kick.available"
-              [trnActionDisabledReason]="permissions().kick.reason"
+              [trnActionDisabledReason]="
+                permissions().kick.reasonKey | transloco
+              "
               [trnTooltip]="
-                permissions().kick.reason ??
-                t('removeFrom', { kind: noun().toLowerCase() })
+                permissions().kick.reasonKey
+                  ? (permissions().kick.reasonKey | transloco)
+                  : t('removeFrom', { kind: noun().toLowerCase() })
               "
               data-testid="member-info-kick"
             >
@@ -161,10 +164,13 @@
               shape="row"
               (click)="ban()"
               [trnActionAllowed]="permissions().ban.available"
-              [trnActionDisabledReason]="permissions().ban.reason"
+              [trnActionDisabledReason]="
+                permissions().ban.reasonKey | transloco
+              "
               [trnTooltip]="
-                permissions().ban.reason ??
-                t('banFrom', { kind: noun().toLowerCase() })
+                permissions().ban.reasonKey
+                  ? (permissions().ban.reasonKey | transloco)
+                  : t('banFrom', { kind: noun().toLowerCase() })
               "
               data-testid="member-info-ban"
             >
@@ -181,10 +187,11 @@
             shape="row"
             (click)="kick()"
             [trnActionAllowed]="permissions().kick.available"
-            [trnActionDisabledReason]="permissions().kick.reason"
+            [trnActionDisabledReason]="permissions().kick.reasonKey | transloco"
             [trnTooltip]="
-              permissions().kick.reason ??
-              t('removeFrom', { kind: noun().toLowerCase() })
+              permissions().kick.reasonKey
+                ? (permissions().kick.reasonKey | transloco)
+                : t('removeFrom', { kind: noun().toLowerCase() })
             "
             data-testid="member-info-kick"
           >
@@ -198,10 +205,11 @@
             shape="row"
             (click)="ban()"
             [trnActionAllowed]="permissions().ban.available"
-            [trnActionDisabledReason]="permissions().ban.reason"
+            [trnActionDisabledReason]="permissions().ban.reasonKey | transloco"
             [trnTooltip]="
-              permissions().ban.reason ??
-              t('banFrom', { kind: noun().toLowerCase() })
+              permissions().ban.reasonKey
+                ? (permissions().ban.reasonKey | transloco)
+                : t('banFrom', { kind: noun().toLowerCase() })
             "
             data-testid="member-info-ban"
           >

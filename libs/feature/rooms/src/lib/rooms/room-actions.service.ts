@@ -51,6 +51,7 @@ function inviteErrorHandling(
 ): MatrixRequestErrorHandling {
   const failure = matrixRequestErrorHandling(
     'invite user to room',
+    translate,
     translate('rooms.shell.inviteFailed'),
   );
   return {
@@ -312,6 +313,7 @@ export class RoomActionsService {
       this.status,
       matrixRequestErrorHandling(
         'join upgraded room',
+        this.translate,
         this.translate('rooms.shell.joinFailed'),
       ),
     ).subscribe((joinedId) => {

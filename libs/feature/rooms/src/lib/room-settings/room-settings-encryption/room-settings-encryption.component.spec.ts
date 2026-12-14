@@ -19,10 +19,10 @@ import { RoomSettingsDraftService } from '../room-settings-draft.service';
 import { RoomSettingsEncryptionComponent } from './room-settings-encryption.component';
 
 const TARGET = { accountId: '@opening:hs', roomId: '!room:hs' } as const;
-const ALLOWED: ActionAvailability = { available: true, reason: null };
+const ALLOWED: ActionAvailability = { available: true, reasonKey: null };
 const NO_PERMISSION: ActionAvailability = {
   available: false,
-  reason: 'Only people who can change room settings can turn on encryption.',
+  reasonKey: 'roomPermission.encryption',
 };
 const LATE_STATUS =
   'Encryption is on for this room, but not yet on this device.';

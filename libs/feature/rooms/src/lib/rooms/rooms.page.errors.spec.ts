@@ -164,12 +164,12 @@ describe('RoomsPage action error feedback', () => {
           room: () => {
             const curate = canCurate();
             return {
-              invite: { available: true, reason: null },
+              invite: { available: true, reasonKey: null },
               curateSpace: {
                 available: curate,
-                reason: curate
+                reasonKey: curate
                   ? null
-                  : 'You need permission to manage this space.',
+                  : ('roomPermission.curateSpace' as const),
               },
             };
           },

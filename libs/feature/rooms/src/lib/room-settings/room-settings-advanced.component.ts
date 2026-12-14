@@ -43,7 +43,7 @@ const VERSION_NOTES = {
   unstable: 'roomSettings.advanced.unstable',
 } as const;
 
-const NOT_ALLOWED: ActionAvailability = { available: false, reason: null };
+const NOT_ALLOWED: ActionAvailability = { available: false, reasonKey: null };
 
 /** Technical details of one Room, the room state viewer, and Upgrade room. */
 @Component({

@@ -13,11 +13,12 @@ import { Subject, of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PermissionsSettingsComponent } from './permissions-settings.component';
 
-const row = (
-  id: string,
-  label: string,
-  group: PermissionRow['group'],
-): PermissionRow => ({ id, label, group, writes: [] });
+const row = (id: string, group: PermissionRow['group']): PermissionRow => ({
+  id,
+  labelKey: `roomSettings.permissions.row.${id}`,
+  group,
+  writes: [],
+});
 
 const rowView = (
   r: PermissionRow,
@@ -27,14 +28,14 @@ const rowView = (
   row: r,
   level,
   editable: true,
-  reason: null,
+  reasonKey: null,
   ...extra,
 });
 
-const SEND = row('send-messages', 'Send messages', 'Messages');
-const INVITE = row('invite', 'Invite', 'Members');
-const BAN = row('ban', 'Ban', 'Members');
-const DEFAULT = row('users-default', 'New members start as', 'Members');
+const SEND = row('send-messages', 'messages');
+const INVITE = row('invite', 'members');
+const BAN = row('ban', 'members');
+const DEFAULT = row('users-default', 'members');
 
 function view(over: Partial<RoomPermissionsView> = {}): RoomPermissionsView {
   return {
@@ -46,7 +47,7 @@ function view(over: Partial<RoomPermissionsView> = {}): RoomPermissionsView {
     ],
     myPower: 100,
     editable: true,
-    reason: null,
+    reasonKey: null,
     powerFromDefault: false,
     permissionsLevel: 50,
     ...over,
@@ -116,7 +117,7 @@ describe('PermissionsSettingsComponent', () => {
           rowView(SEND, 0),
           rowView(BAN, 100, {
             editable: false,
-            reason: 'Only someone with a higher role can change this',
+            reasonKey: 'roomPermission.higherRole',
           }),
         ],
       }),
@@ -139,10 +140,16 @@ describe('PermissionsSettingsComponent', () => {
     await setup(
       view({
         editable: false,
-        reason: "Your role cannot change this room's permissions.",
+        reasonKey: 'roomPermission.permissions',
         rows: [
-          rowView(SEND, 0, { editable: false, reason: 'x' }),
-          rowView(BAN, 50, { editable: false, reason: 'x' }),
+          rowView(SEND, 0, {
+            editable: false,
+            reasonKey: 'roomPermission.higherRole',
+          }),
+          rowView(BAN, 50, {
+            editable: false,
+            reasonKey: 'roomPermission.higherRole',
+          }),
         ],
       }),
     );

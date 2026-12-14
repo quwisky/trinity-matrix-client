@@ -138,7 +138,7 @@ function setup(
     getRooms: () => rooms,
   };
   const settingsFor = vi.fn(() => ({
-    upgrade: opts.upgrade ?? { available: true, reason: null },
+    upgrade: opts.upgrade ?? { available: true, reasonKey: null },
   }));
   TestBed.configureTestingModule({
     providers: [
@@ -674,7 +674,7 @@ describe('RoomUpgradeService.upgrade', () => {
     const { svc, upgradeRoom } = setup(rooms(), {
       upgrade: {
         available: false,
-        reason: "Your role cannot change this room's version.",
+        reasonKey: 'roomPermission.upgrade',
       },
     });
 

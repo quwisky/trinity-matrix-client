@@ -164,9 +164,9 @@ export function applicationCapabilityProviders(
               ? { kind: 'allowed' }
               : {
                   kind: 'rejected',
-                  reason:
-                    availability.reason ??
-                    transloco.translate('surface.roomActionUnavailable'),
+                  reason: transloco.translate(
+                    availability.reasonKey ?? 'surface.roomActionUnavailable',
+                  ),
                 };
           },
         };

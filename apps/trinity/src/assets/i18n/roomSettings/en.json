@@ -59,7 +59,34 @@
     "lockOutMessage": "Your role comes from “New members start as”. After this change you won't be able to change permissions here.",
     "saveAnyway": "Save anyway",
     "saveFailed": "Could not save permissions.",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "group": {
+      "messages": "Messages",
+      "members": "Members",
+      "settings": "Settings",
+      "rooms": "Rooms"
+    },
+    "row": {
+      "invite": "Invite",
+      "kick": "Remove",
+      "ban": "Ban",
+      "users-default": "New members start as",
+      "profile": "Name, topic and photo",
+      "join-rule": "Join rule",
+      "permissions": "Change permissions",
+      "state-default": "Any other setting",
+      "send-messages": "Send messages",
+      "send-reactions": "Send reactions",
+      "redact": "Remove others' messages",
+      "mention-room": "Mention everyone with @room",
+      "pin": "Pin messages",
+      "history": "History visibility",
+      "addresses": "Addresses",
+      "encryption": "Encryption",
+      "widgets": "Widgets",
+      "upgrade": "Upgrade the room",
+      "space-children": "Manage rooms in this space"
+    }
   },
   "fields": {
     "name": "name",
@@ -101,7 +128,6 @@
     "save": "Save access"
   },
   "room": {
-    "unavailable": "Room settings are unavailable.",
     "roleCannotChangeDetails": "Your role cannot change this room’s name or topic.",
     "roleCannotChangeAccess": "Your role cannot change this room’s access settings.",
     "sectionGeneral": "General",
@@ -150,7 +176,6 @@
     "saving": "Saving…",
     "saveAccess": "Save access",
     "anyoneCanFindAndJoin": "Anyone can find and join",
-    "unavailable": "Space settings are unavailable.",
     "roleCannotChangeDetails": "Your role cannot change this space’s name or topic.",
     "roleCannotChangeAccess": "Your role cannot change this space’s access setting.",
     "membersOfAnotherSpace": "Members of another space",
@@ -207,7 +232,9 @@
     "confirmHeader": "Turn on encryption?",
     "turnOn": "Turn on encryption",
     "failed": "Couldn't turn on encryption. Try again.",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "alreadyTurningOn": "Encryption is already being turned on.",
+    "alreadyEncrypted": "This room is already encrypted."
   },
   "directory": {
     "checking": "Checking…",
@@ -219,7 +246,8 @@
     "notListed": "{known, select, yes {Not listed in {server}'s room directory.} other {Not listed in your server's room directory.}}",
     "changeFailed": "Couldn't change the directory listing. Try again.",
     "notListedBecause": "Not listed. {message}",
-    "stillListedBecause": "Still listed. {message}"
+    "stillListedBecause": "Still listed. {message}",
+    "serverDenied": "Your server doesn't let you list rooms in its directory."
   },
   "roomForYou": {
     "loading": "Loading your room preferences…",

@@ -27,7 +27,6 @@ import {
   TrnDropdownMenuSeparator,
   TrnDropdownMenuTrigger,
 } from '@trinity/components/overlay';
-import { type ActionAvailability } from '@trinity/data-access/room-administration';
 import { type RoomSummary } from '@trinity/data-access/room-library';
 import { type RenderedRoomSurface } from '../rooms/room-surface-lifecycle';
 import { RoomCallButtonComponent } from './room-call-button/room-call-button.component';
@@ -105,7 +104,10 @@ export class RoomHeaderComponent {
   /** Kind of the surface open in the right-hand slot, for the pressed toggles. */
   readonly surfaceKind = input<RenderedRoomSurface['kind'] | null>(null);
   readonly pinnedCount = input(0);
-  readonly invitePermission = input<ActionAvailability>({
+  readonly invitePermission = input<{
+    readonly available: boolean;
+    readonly reason: string | null;
+  }>({
     available: false,
     reason: null,
   });

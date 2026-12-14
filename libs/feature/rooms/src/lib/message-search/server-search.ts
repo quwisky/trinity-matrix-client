@@ -111,6 +111,7 @@ export class ServerSearch {
       { busy: this.searching, error: this.error, destroyRef: this.destroyRef },
       matrixRequestErrorHandling(
         'search messages',
+        this.translate,
         this.translate('timeline.search.serverFailed'),
       ),
     );

@@ -59,7 +59,7 @@ const UNKNOWN: RoomAdvancedInfo = {
 const STATE: readonly RoomStateEntry[] = [
   { type: 'm.room.create', stateKey: '', event: { type: 'm.room.create' } },
 ];
-const ALLOWED: ActionAvailability = { available: true, reason: null };
+const ALLOWED: ActionAvailability = { available: true, reasonKey: null };
 /** INFO without the successor, so the room is still live. */
 const LIVE: RoomAdvancedInfo = { ...INFO, successor: null };
 const NEWER: HomeserverCapabilities = {

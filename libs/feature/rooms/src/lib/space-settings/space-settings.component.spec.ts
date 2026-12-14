@@ -45,11 +45,12 @@ import { afterEach, describe, expect, it, type Mock, vi } from 'vitest';
 import { SpaceSettingsComponent } from './space-settings.component';
 
 const TARGET = { accountId: '@opening:hs', roomId: '!space:hs' } as const;
-const ALLOWED: ActionAvailability = { available: true, reason: null };
+const ALLOWED: ActionAvailability = { available: true, reasonKey: null };
 const DENIED: ActionAvailability = {
   available: false,
-  reason: 'Your role cannot change this Space detail.',
+  reasonKey: 'roomPermission.name',
 };
+const DENIED_TEXT = "Your role cannot change this room's name.";
 const ALL_ALLOWED: RoomSettingsPermissions = {
   name: ALLOWED,
   topic: ALLOWED,
@@ -114,15 +115,20 @@ function spaceSnapshot(
 const PERMISSION_VIEW: RoomPermissionsView = {
   rows: [
     {
-      row: { id: 'invite', label: 'Invite', group: 'Members', writes: [] },
+      row: {
+        id: 'invite',
+        labelKey: 'roomSettings.permissions.row.invite',
+        group: 'members',
+        writes: [],
+      },
       level: 0,
       editable: true,
-      reason: null,
+      reasonKey: null,
     } satisfies PermissionRowView,
   ],
   myPower: 100,
   editable: true,
-  reason: null,
+  reasonKey: null,
   powerFromDefault: false,
   permissionsLevel: 50,
 };
@@ -436,7 +442,7 @@ describe('SpaceSettingsComponent', () => {
       container.querySelector('[data-testid="space-settings-name"]')
         ?.textContent,
     ).toContain('Original space');
-    expect(container.textContent).toContain(DENIED.reason);
+    expect(container.textContent).toContain(DENIED_TEXT);
     expect(
       container.querySelector('[data-testid="space-settings-topic"]')?.tagName,
     ).toBe('TEXTAREA');
@@ -685,7 +691,7 @@ describe('SpaceSettingsComponent', () => {
     expect(
       container.querySelector('[data-testid="space-settings-join-rule"]'),
     ).toHaveTextContent('Anyone can find and join');
-    expect(container.textContent).toContain(DENIED.reason);
+    expect(container.textContent).toContain(DENIED_TEXT);
     expect(container.textContent).toContain(
       'Rooms inside it keep their own access settings',
     );
@@ -721,7 +727,7 @@ describe('SpaceSettingsComponent', () => {
 
     expect(cmp.draft.model().joinRule).toBe(JoinRule.Public);
     expect(cmp.draft.form.joinRule().disabled()).toBe(true);
-    expect(container.textContent).toContain(DENIED.reason);
+    expect(container.textContent).toContain(DENIED_TEXT);
     expect(
       container
         .querySelector('[data-testid="space-settings-save"]')

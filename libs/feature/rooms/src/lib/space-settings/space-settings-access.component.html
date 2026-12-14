@@ -16,14 +16,14 @@
           aria-labelledby="space-settings-join-label"
           [options]="draft.joinRuleOptions()"
           [formField]="draft.form.joinRule"
-          [disabledReason]="draft.permissions().joinRule.reason"
+          [disabledReason]="draft.permissions().joinRule.reasonKey | transloco"
           data-testid="space-settings-join-rule"
         />
       </trn-field-lock>
     </trn-settings-row>
     @if (!draft.mayEditJoinRule()) {
       <p class="space-settings__restriction space-settings__note">
-        {{ draft.permissions().joinRule.reason }}
+        {{ draft.permissions().joinRule.reasonKey | transloco }}
       </p>
     }
   </trn-settings-group>

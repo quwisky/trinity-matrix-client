@@ -89,7 +89,7 @@ export class SpaceSettingsDraftService {
   readonly permissions = computed(
     () =>
       this.snapshot()?.permissions ??
-      deniedRoomSettings(this.translate()('roomSettings.space.unavailable')),
+      deniedRoomSettings('roomPermission.spaceSettingsUnavailable'),
   );
   readonly targetAvailable = computed(
     () => this.snapshot()?.availability === 'available',
