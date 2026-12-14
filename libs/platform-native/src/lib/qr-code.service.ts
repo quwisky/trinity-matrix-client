@@ -1,5 +1,4 @@
 import { Injectable } from '@angular/core';
-import { KeyedError } from '@trinity/util/matrix';
 import type encodeQr from 'qr';
 import type decodeQr from 'qr/decode.js';
 
@@ -91,10 +90,7 @@ export class QrCodeService {
   /** Prompt for the outward-facing camera where available. */
   async openCamera(): Promise<MediaStream> {
     if (!this.cameraSupported) {
-      throw new KeyedError(
-        'QR scanning isn’t available on this device.',
-        'components.qrScanner.unavailable',
-      );
+      throw new Error('QR scanning isn’t available on this device.');
     }
     this.load().catch(() => undefined); // warm the decoder while the camera starts
     return navigator.mediaDevices.getUserMedia({

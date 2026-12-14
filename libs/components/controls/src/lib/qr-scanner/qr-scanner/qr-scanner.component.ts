@@ -14,7 +14,6 @@ import {
 } from '@angular/core';
 import { QrCodeService } from '@trinity/platform-native';
 import { commonTranslator } from '@trinity/runtime/i18n';
-import { KeyedError } from '@trinity/util/matrix';
 import { latestGuard } from '@trinity/util/ui';
 import { TrnButton } from '../../button/trn-button';
 import { QR_SCANNER_SUSPENDED } from './qr-scanner-suspended';
@@ -96,6 +95,10 @@ export class QrScannerComponent implements AfterViewInit, OnDestroy {
     this.scanSessionActive = true;
     this.status.set('starting');
     this.error.set(null);
+    if (!this.qrCode.cameraSupported) {
+      this.fail({ key: 'components.qrScanner.unavailable' });
+      return;
+    }
     try {
       const libraryLoaded = this.loadLibrary();
       const stream = await this.qrCode.openCamera();
@@ -110,10 +113,8 @@ export class QrScannerComponent implements AfterViewInit, OnDestroy {
       }
       if (!loaded) {
         this.qrCode.closeCamera(stream);
-        throw new KeyedError(
-          'The QR scanner couldn’t be loaded. Check your connection and try again.',
-          'components.qrScanner.loadFailed',
-        );
+        this.fail({ key: 'components.qrScanner.loadFailed' });
+        return;
       }
       this.stream = stream;
       const preview = this.preview().nativeElement;
@@ -122,10 +123,14 @@ export class QrScannerComponent implements AfterViewInit, OnDestroy {
       this.status.set('scanning');
       this.animationFrame = requestAnimationFrame(this.scanFrame);
     } catch (error) {
-      this.stop();
-      this.status.set('error');
-      this.error.set(cameraErrorMessage(error));
+      this.fail(cameraErrorMessage(error));
     }
+  }
+
+  private fail(error: CameraError): void {
+    this.stop();
+    this.status.set('error');
+    this.error.set(error);
   }
 
   /** Loads the decoder alongside the camera; resolves `false` instead of rejecting. */
@@ -212,9 +217,6 @@ function cameraErrorMessage(error: unknown): CameraError {
     if (error.name === 'NotFoundError') {
       return { key: 'components.qrScanner.notFound' };
     }
-  }
-  if (error instanceof KeyedError) {
-    return { key: error.messageKey };
   }
   return error instanceof Error
     ? { text: error.message }

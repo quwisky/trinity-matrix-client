@@ -305,6 +305,15 @@ describe('SpaceSettingsContentsComponent', () => {
       'Space contents could not be loaded: The Space hierarchy returned a repeated page token.',
     );
     expect(container.textContent).not.toContain('This space is empty');
+
+    states.next(
+      snapshot({ items: [], hierarchyError: new Error('server unavailable') }),
+    );
+    await fixture.whenStable();
+
+    expect(container.textContent).toContain(
+      'Space contents could not be loaded: server unavailable',
+    );
     expect(
       container.querySelector('trn-empty-state[role="alert"]'),
     ).not.toBeNull();

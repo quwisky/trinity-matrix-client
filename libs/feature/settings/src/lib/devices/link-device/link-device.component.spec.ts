@@ -59,6 +59,7 @@ async function renderLink() {
       provideI18nTesting(['common', 'settings']),
       MockProvider(ExternalBrowserService, { open }),
       MockProvider(QrCodeService, {
+        cameraSupported: true,
         openCamera: vi.fn().mockRejectedValue(new Error('camera unavailable')),
       }),
     ],

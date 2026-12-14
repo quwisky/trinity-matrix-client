@@ -2,7 +2,7 @@ import type { ValidatedAuthMetadata } from 'matrix-js-sdk';
 import { KeyedError } from './keyed-error';
 
 /** Shown when the callback or the homeserver names a provider other than the one signed in with. */
-export const OIDC_PROVIDER_MISMATCH =
+const OIDC_PROVIDER_MISMATCH =
   "Sign-in could not be completed with this server's sign-in provider. Try again.";
 
 /** Only the sign-in callback page shows it, so the key is an `auth` one. */

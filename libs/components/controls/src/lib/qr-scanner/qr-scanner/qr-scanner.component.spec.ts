@@ -2,7 +2,6 @@ import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { QrCodeService } from '@trinity/platform-native';
 import { fireEvent, render } from '@trinity/testing';
-import { KeyedError } from '@trinity/util/matrix';
 import { MockProvider } from 'ng-mocks';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TrnButton } from '../../button/trn-button';
@@ -31,6 +30,7 @@ describe('QrScannerComponent', () => {
     const { container, fixture } = await render(QrScannerComponent, {
       providers: [
         MockProvider(QrCodeService, {
+          cameraSupported: true,
           openCamera: vi
             .fn()
             .mockRejectedValue(
@@ -47,17 +47,9 @@ describe('QrScannerComponent', () => {
     expect(TestBed.inject(QrCodeService).openCamera).toHaveBeenCalledTimes(2);
   });
 
-  it('words a keyed camera failure through its key', async () => {
+  it('says so when this device cannot open a camera', async () => {
     const { container, fixture } = await render(QrScannerComponent, {
-      providers: [
-        MockProvider(QrCodeService, {
-          openCamera: vi
-            .fn()
-            .mockRejectedValue(
-              new KeyedError('log text', 'components.qrScanner.unavailable'),
-            ),
-        }),
-      ],
+      providers: [MockProvider(QrCodeService, { cameraSupported: false })],
     });
     await fixture.whenStable();
 
@@ -70,6 +62,7 @@ describe('QrScannerComponent', () => {
     const { fixture } = await render(QrScannerComponent, {
       providers: [
         MockProvider(QrCodeService, {
+          cameraSupported: true,
           openCamera: vi
             .fn()
             .mockRejectedValue(new Error('Camera unavailable')),
@@ -91,6 +84,7 @@ describe('QrScannerComponent', () => {
     const { container, fixture } = await render(QrScannerComponent, {
       providers: [
         MockProvider(QrCodeService, {
+          cameraSupported: true,
           openCamera: vi.fn().mockResolvedValue(stream),
           closeCamera,
         }),
@@ -116,6 +110,7 @@ describe('QrScannerComponent', () => {
     const { fixture } = await render(QrScannerComponent, {
       providers: [
         MockProvider(QrCodeService, {
+          cameraSupported: true,
           openCamera: vi.fn().mockResolvedValue(stream),
           closeCamera,
         }),
@@ -199,6 +194,7 @@ describe('QrScannerComponent', () => {
     const { container, fixture } = await render(QrScannerComponent, {
       providers: [
         MockProvider(QrCodeService, {
+          cameraSupported: true,
           openCamera: vi.fn().mockReturnValue(opening),
           closeCamera,
         }),
@@ -230,6 +226,7 @@ describe('QrScannerComponent', () => {
     const { container, fixture } = await render(QrScannerComponent, {
       providers: [
         MockProvider(QrCodeService, {
+          cameraSupported: true,
           openCamera: vi.fn().mockResolvedValue(stream),
           closeCamera,
           load,
@@ -267,6 +264,7 @@ describe('QrScannerComponent', () => {
         const { container, fixture } = await render(QrScannerComponent, {
           providers: [
             MockProvider(QrCodeService, {
+              cameraSupported: true,
               openCamera,
               closeCamera,
               load: () =>
