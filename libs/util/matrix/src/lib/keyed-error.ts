@@ -28,6 +28,8 @@ export function accountUnavailableError(): KeyedError {
 /**
  * What a screen shows for `error`: its `messageKey` in the user's language when it carries
  * one, otherwise its own message, which is the server's or the SDK's and not ours to translate.
+ * The caller must have the key's scope loaded: a feature's key thrown from a shared library is
+ * only safe inside that feature's route.
  */
 export function errorText(
   error: unknown,

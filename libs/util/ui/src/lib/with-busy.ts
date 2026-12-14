@@ -46,7 +46,7 @@ export function runWithBusy<T>(
           try {
             message = formatError(err);
           } catch {
-            // Preserve the existing fallback if an operation formatter is faulty.
+            // Keep the raw message if the formatter is faulty.
           }
         }
         state.error.set(message);

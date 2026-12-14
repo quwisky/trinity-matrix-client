@@ -92,6 +92,23 @@ describe('runWithBusy', () => {
     expect(current.error()).toBe('from the operation');
   });
 
+  it("keeps the raw message when the state's formatter throws", () => {
+    const current = {
+      ...state(),
+      formatError: () => {
+        throw new Error('formatter unavailable');
+      },
+    };
+
+    runWithBusy(
+      throwError(() => new Error('raw')),
+      current,
+    ).subscribe();
+
+    expect(current.error()).toBe('raw');
+    expect(current.busy()).toBe(false);
+  });
+
   it('still finalizes when an error presenter itself fails', () => {
     const current = {
       ...state(),

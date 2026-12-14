@@ -29,7 +29,7 @@ import { KeyedError } from '@trinity/util/matrix';
 
 /**
  * Raised by {@link MediaPickerService.pickImages} when photo-library access is denied.
- * Carries a user-facing message so the composer can surface it verbatim.
+ * Carries the key of a user-facing message so the composer can show it.
  */
 class GalleryPermissionDeniedError extends KeyedError {
   constructor() {
@@ -285,7 +285,11 @@ async function toFile(result: MediaResult | undefined): Promise<File | null> {
   const response = await fetch(src);
   // An error status resolves rather than rejects; throwing drops this photo like a failed fetch.
   if (!response.ok) {
-    throw new Error(`The picked photo could not be read (${response.status}).`);
+    throw new KeyedError(
+      `The picked photo could not be read (${response.status}).`,
+      'composer.attachments.photoUnreadable',
+      { status: response.status },
+    );
   }
   const blob = await response.blob();
   const type = blob.type || 'image/jpeg';

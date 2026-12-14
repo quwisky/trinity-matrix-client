@@ -25,6 +25,7 @@ import { errorText } from '@trinity/util/matrix';
 export class ShellStatusService implements BusyState {
   private readonly toast = inject(TrnToastService);
   private readonly translate = injectRoomsTranslate();
+  private errorPresentationQueued = false;
 
   /**
    * Whether a shell action is in flight.
@@ -41,7 +42,6 @@ export class ShellStatusService implements BusyState {
 
   readonly formatError = (error: unknown): string =>
     errorText(error, this.translate);
-  private errorPresentationQueued = false;
 
   /**
    * Queue one toast per turn and read the latest captured error when it runs. This keeps
