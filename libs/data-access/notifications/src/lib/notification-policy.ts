@@ -6,8 +6,6 @@ import type {
 } from './notification-intent';
 import { PREVIEW_LIMIT } from './preview-limit';
 
-export const GENERIC_BODY = 'New message';
-
 /** Pure notification policy: no Router, SDK, DOM, or host dependency. */
 @Injectable({ providedIn: 'root' })
 export class NotificationPolicy {
@@ -49,6 +47,8 @@ export class NotificationPolicy {
       roomId: event.roomId,
       eventId: event.eventId,
     });
+    const { translate } = input;
+    const genericBody = translate('notification.newMessage');
     const textMode = input.textMode ?? 'show';
     if (textMode === 'always-hide') {
       // Built before anything reads the event's text, sender or room; the tag and destination
@@ -59,7 +59,7 @@ export class NotificationPolicy {
           id,
           // Twin of DEFAULT_APP_NAME (runtime/host); the policy stays free of the host.
           title: input.appName || 'Trinity',
-          body: GENERIC_BODY,
+          body: genericBody,
           tag,
           silent: rules.silent,
           privacy: 'generic',
@@ -71,16 +71,15 @@ export class NotificationPolicy {
     const body = event.body?.trim();
     let heading = event.senderName;
     if (reaction) {
-      const others = event.senderCount - 1;
-      const people =
-        others > 0
-          ? `${heading} and ${others} ${others === 1 ? 'other' : 'others'}`
-          : heading;
       const keys = event.reactionKeys
         .slice(0, 3)
         .map((key) => key.slice(0, 32))
         .join(' ');
-      heading = `${people} reacted ${keys}${event.reactionKeys.length > 3 ? ' …' : ''}`;
+      heading = translate('notification.reacted', {
+        name: heading,
+        others: Math.max(event.senderCount - 1, 0),
+        keys: `${keys}${event.reactionKeys.length > 3 ? ' …' : ''}`,
+      });
     }
     const intent: NotificationIntent = Object.freeze({
       id,
@@ -89,12 +88,13 @@ export class NotificationPolicy {
           ? `${heading} · ${event.roomName}`
           : heading,
       body: reaction
-        ? body
-          ? `Your message: ${body.slice(0, PREVIEW_LIMIT)}`
-          : 'Your message'
+        ? translate('notification.yourMessage', {
+            hasBody: !!body,
+            body: body?.slice(0, PREVIEW_LIMIT),
+          })
         : body
           ? body.slice(0, PREVIEW_LIMIT)
-          : GENERIC_BODY,
+          : genericBody,
       tag,
       silent: rules.silent,
       ...(textMode === 'hide-on-lock-screen'

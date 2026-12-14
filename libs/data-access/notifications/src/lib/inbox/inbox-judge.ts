@@ -3,6 +3,7 @@ import {
   MatrixClientService,
   isServerSync,
 } from '@trinity/data-access/matrix-client';
+import { commonTranslator } from '@trinity/runtime/i18n';
 import { RoomEncryptionFlags } from '@trinity/util/matrix';
 import type { LatestToken } from '@trinity/util/ui';
 import { KnownMembership, type MatrixClient, type Room } from 'matrix-js-sdk';
@@ -56,6 +57,7 @@ export type Judged =
 export class InboxJudge {
   private readonly matrix = inject(MatrixClientService);
   private readonly text = inject(NOTIFICATION_TEXT, { optional: true });
+  private readonly translate = commonTranslator();
 
   constructor(
     private readonly isCurrent: (token: LatestToken) => boolean,
@@ -226,6 +228,7 @@ export class InboxJudge {
                 room,
                 // A store that couldn't answer may mean encrypted, and this load won't re-ask.
                 flags.isEncrypted(room) || !flags.answered(roomId),
+                this.translate,
               ).body,
             )
           : { kind: 'unavailable' },

@@ -2,7 +2,7 @@
 
 <!-- Generated internally by `pnpm architecture:map`; do not edit by hand. -->
 
-This snapshot contains **87 Nx projects** and **370 dependencies**. No project cycles detected.
+This snapshot contains **87 Nx projects** and **373 dependencies**. No project cycles detected.
 
 ## Target dependency direction
 
@@ -153,7 +153,7 @@ The contract is in the `contracted` phase. Classification exceptions, secondary 
 | `data-access-identity`              | `libs/data-access/identity`              | role:capability; capability:identity            |                   5 |
 | `data-access-matrix-client`         | `libs/data-access/matrix-client`         | role:adapter; capability:matrix-runtime         |                   5 |
 | `data-access-media`                 | `libs/data-access/media`                 | role:adapter; capability:media                  |                   2 |
-| `data-access-notifications`         | `libs/data-access/notifications`         | role:capability; capability:notifications       |                   9 |
+| `data-access-notifications`         | `libs/data-access/notifications`         | role:capability; capability:notifications       |                  11 |
 | `data-access-room-administration`   | `libs/data-access/room-administration`   | role:capability; capability:room-administration |                   7 |
 | `data-access-room-library`          | `libs/data-access/room-library`          | role:capability; capability:room-library        |                   9 |
 | `data-access-timeline`              | `libs/data-access/timeline`              | role:capability; capability:conversations       |                   8 |
@@ -182,7 +182,7 @@ The contract is in the `contracted` phase. Classification exceptions, secondary 
 | `native-capacitor-push-android`     | `libs/native/capacitor-push/android`     | role:adapter; capability:host                   |                   0 |
 | `native-capacitor-push-ios`         | `libs/native/capacitor-push/ios`         | role:adapter; capability:host                   |                   0 |
 | `native-crypto-backend`             | `libs/native/crypto-backend`             | role:kernel; capability:shared                  |                   0 |
-| `platform-native`                   | `libs/platform-native`                   | role:adapter; capability:host                   |                  11 |
+| `platform-native`                   | `libs/platform-native`                   | role:adapter; capability:host                   |                  12 |
 | `progress`                          | `libs/spartan/progress`                  | role:design-system; capability:design-system    |                   1 |
 | `projection-runtime`                | `libs/runtime/projection`                | role:kernel; capability:shared                  |                   0 |
 | `runtime-host`                      | `libs/runtime/host`                      | role:kernel; capability:host                    |                   0 |

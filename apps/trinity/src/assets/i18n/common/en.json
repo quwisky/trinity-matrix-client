@@ -559,6 +559,17 @@
     "notificationOpenFailed": "That notification destination could not be opened.",
     "hostNavigationFailed": "A host navigation action could not be completed."
   },
+  "notification": {
+    "newMessage": "New message",
+    "someone": "Someone",
+    "callStarted": "Call started",
+    "reacted": "{others, plural, =0 {{name}} one {{name} and # other} other {{name} and # others}} reacted {keys}",
+    "yourMessage": "{hasBody, select, true {Your message: {body}} other {Your message}}",
+    "silentChannel": {
+      "name": "Silent notifications",
+      "description": "Message notifications without sound or vibration"
+    }
+  },
   "whatsNew": {
     "title": "What's new in Trinity",
     "closeLabel": "Close What's new",
