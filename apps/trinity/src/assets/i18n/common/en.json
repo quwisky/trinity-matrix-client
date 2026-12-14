@@ -565,6 +565,9 @@
     "callStarted": "Call started",
     "reacted": "{others, plural, =0 {{name}} one {{name} and # other} other {{name} and # others}} reacted {keys}",
     "yourMessage": "{hasBody, select, true {Your message: {body}} other {Your message}}",
+    "messagesChannel": {
+      "name": "Messages"
+    },
     "silentChannel": {
       "name": "Silent notifications",
       "description": "Message notifications without sound or vibration"
