@@ -18,4 +18,11 @@ describe('t', () => {
     getLocale.mockReturnValue(locale);
     expect(t('tray.quit')).toBe('Quit');
   });
+
+  it('reads in English when the locale cannot be read', () => {
+    getLocale.mockImplementation(() => {
+      throw new Error('not ready');
+    });
+    expect(t('tray.quit')).toBe('Quit');
+  });
 });

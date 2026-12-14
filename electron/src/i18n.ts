@@ -15,11 +15,20 @@ export function t(
   key: MessageKey,
   params: Record<string, string> = {},
 ): string {
-  // Before `ready` the locale may still be unset; the startup error boxes are then English.
-  const locale = app.getLocale();
+  const locale = currentLocale();
   const catalogue = catalogues[locale] ?? catalogues[locale.split('-')[0]];
   return (catalogue?.[key] || en[key]).replace(
     /\{(\w+)\}/g,
     (placeholder, name: string) => params[name] ?? placeholder,
   );
+}
+
+// Before `ready` the locale may be unset or unreadable; the startup error boxes are then
+// English, and reading it must never replace the error they report.
+function currentLocale(): string {
+  try {
+    return app.getLocale();
+  } catch {
+    return '';
+  }
 }
