@@ -128,7 +128,8 @@ public class CallSessionService extends Service {
     private Notification notification(String roomName) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationManager manager = getSystemService(NotificationManager.class);
-            if (manager != null && manager.getNotificationChannel(CHANNEL_ID) == null) {
+            // Also for an existing channel: that only renames it to the device's language.
+            if (manager != null) {
                 manager.createNotificationChannel(
                     new NotificationChannel(
                         CHANNEL_ID,

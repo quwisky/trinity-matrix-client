@@ -31,7 +31,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
                 identifier: "trinity.message.private",
                 actions: [],
                 intentIdentifiers: [],
-                hiddenPreviewsBodyPlaceholder: NSLocalizedString("trinity_push_new_message", comment: ""),
+                hiddenPreviewsBodyPlaceholder: NSLocalizedString("trinity_push_new_message", value: "New message", comment: ""),
                 options: []
             ),
         ])

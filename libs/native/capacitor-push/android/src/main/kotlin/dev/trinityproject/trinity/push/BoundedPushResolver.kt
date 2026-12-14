@@ -46,7 +46,7 @@ class BoundedPushResolver(
         }
     }
 
-    private fun offline(data: Map<String, String>): PushOutcome = 
+    private fun offline(data: Map<String, String>): PushOutcome =
         PushResolver(store, NoNetworkApi, wallClock, text = text).resolve(data)
 
     /**

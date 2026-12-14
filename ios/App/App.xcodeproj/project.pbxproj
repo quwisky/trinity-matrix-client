@@ -15,6 +15,7 @@
 		A1B2C3D400000000000000F2 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D400000000000000F1 /* SceneDelegate.swift */; };
 		504EC30D1FED79650016851F /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 504EC30B1FED79650016851F /* Main.storyboard */; };
 		C0FFEE00000000000000D001 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = C0FFEE00000000000000D002 /* Localizable.strings */; };
+		C0FFEE00000000000000D004 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = C0FFEE00000000000000D002 /* Localizable.strings */; };
 		C0FFEE00000000000000B0F2 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = C0FFEE00000000000000B0F1 /* PrivacyInfo.xcprivacy */; };
 		504EC30F1FED79650016851F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 504EC30E1FED79650016851F /* Assets.xcassets */; };
 		504EC3121FED79650016851F /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 504EC3101FED79650016851F /* LaunchScreen.storyboard */; };
@@ -315,6 +316,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C0FFEE00000000000000D004 /* Localizable.strings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

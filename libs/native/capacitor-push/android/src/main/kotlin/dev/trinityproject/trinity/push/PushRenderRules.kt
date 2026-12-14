@@ -14,7 +14,7 @@ data class HandoffRoom(val name: String, val direct: Boolean, val encrypted: Boo
 /**
  * The text of a device-rendered push. The service reads it from the module's string resources
  * (`pushText` in DevicePushHandler.kt), so it follows the device's language. A JVM test has no
- * resources and uses [ENGLISH], which PushTextTest holds to res/values/strings.xml.
+ * resources and uses [ENGLISH], which PushRenderRulesTest holds to res/values/strings.xml.
  */
 data class PushText(
     val newMessage: String,

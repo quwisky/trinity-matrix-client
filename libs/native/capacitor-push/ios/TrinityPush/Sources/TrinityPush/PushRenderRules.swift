@@ -35,7 +35,9 @@ public struct HandoffRoom: Codable, Equatable {
 }
 
 /// The text of a rendered push, mirrored in Kotlin by `PushText` (Android). `localized` reads
-/// Resources/<language>.lproj/Localizable.strings, so the text follows the device's language.
+/// the running bundle's Localizable.strings (the app's or the extension's), so the text follows
+/// the device's language. The package ships no resources: a bundle without the file or a key,
+/// as under `swift test`, reads the English given here.
 public struct PushText: Equatable {
     public let newMessage: String
     /// The body when the stored access token had expired, so nothing was read: only the
@@ -49,21 +51,21 @@ public struct PushText: Equatable {
     public let sharedLocation: String
     public let sentSticker: String
 
-    public static let localized = PushText(bundle: .module)
+    public static let localized = PushText(bundle: .main)
 
     init(bundle: Bundle) {
-        func string(_ key: String) -> String {
-            bundle.localizedString(forKey: key, value: nil, table: nil)
+        func string(_ key: String, _ english: String) -> String {
+            bundle.localizedString(forKey: key, value: english, table: nil)
         }
-        newMessage = string("trinity_push_new_message")
-        expiredToken = string("trinity_push_expired_token")
-        encryptedMessage = string("trinity_push_encrypted_message")
-        sentImage = string("trinity_push_sent_image")
-        sentVideo = string("trinity_push_sent_video")
-        sentAudio = string("trinity_push_sent_audio")
-        sentFile = string("trinity_push_sent_file")
-        sharedLocation = string("trinity_push_shared_location")
-        sentSticker = string("trinity_push_sent_sticker")
+        newMessage = string("trinity_push_new_message", "New message")
+        expiredToken = string("trinity_push_expired_token", "Open Trinity to read this message")
+        encryptedMessage = string("trinity_push_encrypted_message", "Encrypted message")
+        sentImage = string("trinity_push_sent_image", "sent an image")
+        sentVideo = string("trinity_push_sent_video", "sent a video")
+        sentAudio = string("trinity_push_sent_audio", "sent an audio message")
+        sentFile = string("trinity_push_sent_file", "sent a file")
+        sharedLocation = string("trinity_push_shared_location", "shared a location")
+        sentSticker = string("trinity_push_sent_sticker", "sent a sticker")
     }
 }
 

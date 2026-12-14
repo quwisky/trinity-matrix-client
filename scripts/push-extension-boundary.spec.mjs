@@ -135,10 +135,6 @@ function sourceViolations(source, allowed = allowedImports) {
   return found;
 }
 
-/** The package's one library target: its sources and its translated text, which is no code. */
-const ownTarget =
-  '.target(name: "TrinityPush", resources: [.process("Resources")])';
-
 /** What in TrinityPush's manifest could bring in code beyond its own sources. */
 function manifestViolations(manifest) {
   const found = [];
@@ -151,7 +147,7 @@ function manifestViolations(manifest) {
   ]) {
     if (pattern.test(manifest)) found.push(name);
   }
-  if (!manifest.includes(ownTarget)) {
+  if (!/\.target\(name: "TrinityPush"\)/.test(manifest)) {
     found.push('TrinityPush target with dependencies or settings');
   }
   return found;
@@ -309,19 +305,19 @@ ${planted}
       manifestViolations(manifest.replace(from, to));
     expect(
       planted(
-        ownTarget,
+        '.target(name: "TrinityPush")',
         '.target(name: "TrinityPush", dependencies: ["Olm"]),\n.target(name: "Olm")',
       ),
     ).toEqual(['TrinityPush target with dependencies or settings']);
     expect(
       planted(
-        `${ownTarget},`,
-        `${ownTarget},\n.binaryTarget(name: "Crypto", path: "Crypto.xcframework"),`,
+        '.target(name: "TrinityPush"),',
+        '.target(name: "TrinityPush"),\n.binaryTarget(name: "Crypto", path: "Crypto.xcframework"),',
       ),
     ).toEqual(['.binaryTarget(']);
     expect(
       planted(
-        ownTarget,
+        '.target(name: "TrinityPush")',
         '.target(name: "TrinityPush", linkerSettings: [.linkedFramework("X")])',
       ),
     ).toEqual([

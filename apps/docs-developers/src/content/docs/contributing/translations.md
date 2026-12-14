@@ -16,7 +16,7 @@ Each scope has a folder under `apps/trinity/src/assets/i18n/<scope>/` with one `
 
 The service worker prefetches every `en.json`, so English works offline. Other languages are fetched the first time they are used.
 
-Text that native code shows while the app is closed lives outside these files: push notifications in `libs/native/capacitor-push/android/src/main/res/values/strings.xml` and `libs/native/capacitor-push/ios/TrinityPush/Sources/TrinityPush/Resources/en.lproj/Localizable.strings` (the same keys in both), the Android call notification in `android/app/src/main/res/values/strings.xml`, and the iOS lock-screen placeholder in `ios/App/App/en.lproj/Localizable.strings`. `pnpm i18n:check` and Weblate do not cover these files, and they follow the device's language, not the one chosen in Trinity.
+Text that native code shows while the app is closed lives outside these files: Android push notifications in `libs/native/capacitor-push/android/src/main/res/values/strings.xml`, the Android call notification in `android/app/src/main/res/values/strings.xml`, and iOS push notifications in `ios/App/App/en.lproj/Localizable.strings`, which the app and the notification extension both bundle (the same keys as Android; the Swift code carries the English as its fallback). `pnpm i18n:check` and Weblate do not cover these files, and they follow the device's language, not the one chosen in Trinity.
 
 Write English in `en.json` only. Translations into other languages come from the community through [Weblate](#weblate); `en-XA` is generated and never committed.
 

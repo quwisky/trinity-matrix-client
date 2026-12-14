@@ -163,16 +163,20 @@ class DevicePushHandler(
         )
     }
 
-    /** PushService creates `messages` at registration; recreate it if it is missing. */
+    /**
+     * PushService creates `messages` at registration; this creates it if it is missing and
+     * otherwise only renames it to the device's language. Creating an existing channel with a
+     * lower importance would lower it, so its own importance is passed back.
+     */
     private fun ensureChannel() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = platformManager() ?: return
-        if (manager.getNotificationChannel(MESSAGES_CHANNEL_ID) != null) return
         manager.createNotificationChannel(
             NotificationChannel(
                 MESSAGES_CHANNEL_ID,
                 context.getString(R.string.trinity_push_messages_channel),
-                NotificationManager.IMPORTANCE_HIGH,
+                manager.getNotificationChannel(MESSAGES_CHANNEL_ID)?.importance
+                    ?: NotificationManager.IMPORTANCE_HIGH,
             ),
         )
     }
