@@ -111,7 +111,7 @@ function webFixture(): Fixture {
 
 function capacitorFixture(): Fixture {
   return {
-    adapter: new CapacitorNotificationPresentationAdapter(),
+    adapter: TestBed.inject(CapacitorNotificationPresentationAdapter),
     present: native.schedule,
   };
 }
@@ -187,7 +187,7 @@ describe('unavailable native notification presenter', () => {
 
   it('does not touch the plugin when explicit availability is false', async () => {
     cap.available = false;
-    const adapter = new CapacitorNotificationPresentationAdapter();
+    const adapter = TestBed.inject(CapacitorNotificationPresentationAdapter);
 
     await expect(
       firstValueFrom(adapter.presentationSupport()),

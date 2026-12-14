@@ -33,6 +33,7 @@ import {
   type NotificationTextMode,
 } from './notification-text.port';
 import { provideHostCapabilities } from '@trinity/platform-native';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import {
   HOST_OPERATIONS,
   HostAuthenticationHandoffService,
@@ -114,6 +115,7 @@ function setup(
   const timeline = { openRoomId: null as string | null };
   TestBed.configureTestingModule({
     providers: [
+      provideI18nTesting(),
       provideHostCapabilities(),
       NotificationService,
       MockProvider(PushService, {

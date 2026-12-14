@@ -9,6 +9,7 @@ import {
   RING_EVENT_TYPES,
   validReplacement,
 } from '@trinity/util/matrix';
+import type { CommonTranslate } from '@trinity/runtime/i18n';
 import type { NotificationEvent } from './notification-intent';
 
 /**
@@ -21,16 +22,18 @@ export function normalizeNotificationEvent(
   event: MatrixEvent,
   room: Room,
   roomEncrypted: boolean,
+  translate: CommonTranslate,
   direct = false,
 ): NotificationEvent {
   const senderId = event.getSender() ?? '';
-  const senderName = event.sender?.name ?? (senderId || 'Someone');
+  const senderName =
+    event.sender?.name ?? (senderId || translate('notification.someone'));
   const content = displayContent(event);
   const ring = RING_EVENT_TYPES.includes(event.getType());
   const rawBody = ring
     ? content?.['notification_type'] === 'ring'
-      ? 'Incoming call'
-      : 'Call started'
+      ? translate('call.ring.label')
+      : translate('notification.callStarted')
     : content?.['body'];
   // Text that arrived in the clear in an encrypted room is not previewed: the
   // notification falls back to the generic "New message". The text shown is the edit's

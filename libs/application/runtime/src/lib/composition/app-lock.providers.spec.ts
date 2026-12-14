@@ -18,6 +18,8 @@ import {
   unavailableHostManifest,
 } from '@trinity/runtime/host';
 import { desktopBridgeFixture } from '@trinity/testing';
+import { commonTranslator } from '@trinity/runtime/i18n';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { PREFERENCE_STORAGE_ADAPTER } from '@trinity/runtime/preferences';
 import {
   CONVERSATION_ATTENTION,
@@ -440,6 +442,7 @@ describe('notification text before App lock has loaded', () => {
     // The real service over a settings store that never answers: hydrate() hasn't decided.
     TestBed.configureTestingModule({
       providers: [
+        provideI18nTesting(),
         appLockProviders(),
         {
           provide: PREFERENCE_STORAGE_ADAPTER,
@@ -468,6 +471,7 @@ describe('notification text before App lock has loaded', () => {
       visibility: { foreground: false, hidden: false, conversation: null },
       duplicate: false,
       backgroundDelivery: 'app',
+      translate: TestBed.runInInjectionContext(commonTranslator),
       textMode: port.mode(),
       appName: appLock.appName,
     });

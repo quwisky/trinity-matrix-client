@@ -31,7 +31,7 @@ export class InboxRowComponent {
       case 'text':
         return preview.text;
       case 'hidden':
-        return this.translate()('rooms.inbox.hidden');
+        return this.translate()('notification.newMessage');
       case 'encrypted':
         return this.translate()('rooms.inbox.encrypted');
       case 'unavailable':

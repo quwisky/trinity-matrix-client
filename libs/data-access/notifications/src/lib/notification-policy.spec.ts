@@ -1,6 +1,11 @@
+import { TestBed } from '@angular/core/testing';
+import { type CommonTranslate, commonTranslator } from '@trinity/runtime/i18n';
 import { describe, expect, it } from 'vitest';
 import type { NotificationPolicyInput } from './notification-intent';
 import { NotificationPolicy } from './notification-policy';
+
+const translate: CommonTranslate = (key, params) =>
+  TestBed.runInInjectionContext(commonTranslator)(key, params);
 
 const base = (): NotificationPolicyInput => ({
   event: {
@@ -18,6 +23,7 @@ const base = (): NotificationPolicyInput => ({
   visibility: { foreground: false, hidden: false, conversation: null },
   duplicate: false,
   backgroundDelivery: 'app',
+  translate,
 });
 
 describe('NotificationPolicy', () => {
@@ -167,6 +173,24 @@ describe('NotificationPolicy', () => {
           eventId: '$event',
         },
       },
+    });
+  });
+
+  it('names a lone reactor and omits a preview it does not have', () => {
+    const input = base();
+    expect(
+      policy.decide({
+        ...input,
+        event: {
+          ...input.event,
+          kind: 'reaction',
+          body: null,
+          senderCount: 1,
+          reactionKeys: ['👍'],
+        },
+      }),
+    ).toMatchObject({
+      intent: { title: 'Bob reacted 👍 · General', body: 'Your message' },
     });
   });
 

@@ -257,8 +257,7 @@
       "allSoFar": "{count, plural, =0 {No notifications so far.} one {# notification so far.} other {# notifications so far.}}",
       "mentions": "{count, plural, =0 {No mentions.} one {# mention.} other {# mentions.}}",
       "mentionsSoFar": "{count, plural, =0 {No mentions so far.} one {# mention so far.} other {# mentions so far.}}"
-    },
-    "hidden": "New message"
+    }
   },
   "directory": {
     "titleSpaces": "Explore spaces",

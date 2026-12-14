@@ -9,6 +9,7 @@ import {
   type HostNotificationPresentationOperation,
   type HostOperationOutcome,
 } from '@trinity/runtime/host';
+import { commonTranslator } from '@trinity/runtime/i18n';
 import {
   EMPTY,
   Observable,
@@ -136,6 +137,8 @@ export class WebNotificationPresentationAdapter implements HostNotificationPrese
 
 @Injectable({ providedIn: 'root' })
 export class CapacitorNotificationPresentationAdapter implements HostNotificationPresentationOperation {
+  private readonly translate = commonTranslator();
+
   readonly activated = new Observable<{
     readonly accountId: string;
     readonly roomId: string;
@@ -204,8 +207,10 @@ export class CapacitorNotificationPresentationAdapter implements HostNotificatio
           ? from(
               LocalNotifications.createChannel({
                 id: SILENT_NOTIFICATION_CHANNEL,
-                name: 'Silent notifications',
-                description: 'Message notifications without sound or vibration',
+                name: this.translate('notification.silentChannel.name'),
+                description: this.translate(
+                  'notification.silentChannel.description',
+                ),
                 importance: 3,
                 vibration: false,
               }),

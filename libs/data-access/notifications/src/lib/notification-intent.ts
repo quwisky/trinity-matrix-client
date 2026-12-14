@@ -1,3 +1,4 @@
+import type { CommonTranslate } from '@trinity/runtime/i18n';
 import type { NotificationTextMode } from './notification-text.port';
 
 /** A bounded, SDK-free event considered by notification delivery policy. */
@@ -86,6 +87,7 @@ export interface NotificationPolicyInput {
   readonly textMode?: NotificationTextMode;
   /** The running app's name, the title of a generic notification; "Trinity" when absent. */
   readonly appName?: string;
+  readonly translate: CommonTranslate;
 }
 
 export type NotificationPolicyDecision =
