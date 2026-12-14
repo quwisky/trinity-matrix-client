@@ -484,9 +484,11 @@ function normaliseImages(root: ParentNode): void {
  * What stands for an image the message may not show and its sender did not name: an empty
  * span InlineMxcImagesDirective turns into "Image" or "custom emoji" in the user's language.
  * Until then it adds nothing to `textContent`, as a shown image adds nothing. A sender cannot
- * write the class ({@link ALLOWED_CLASS}).
+ * write the class ({@link ALLOWED_CLASS}). Inside `code` it is nothing at all: an element there
+ * would stop the block being numbered and highlighted.
  */
-function unnamedImage(image: Element, emote: boolean): HTMLElement {
+function unnamedImage(image: Element, emote: boolean): HTMLElement | string {
+  if (image.closest('code')) return '';
   const marker = image.ownerDocument.createElement('span');
   marker.className = emote ? 'mx-unnamed-emoji' : 'mx-unnamed-image';
   return marker;

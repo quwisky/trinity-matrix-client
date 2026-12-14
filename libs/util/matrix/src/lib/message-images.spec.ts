@@ -115,6 +115,42 @@ describe('inline images in formatted bodies', () => {
   });
 
   it.each([
+    ['a blocked source', '', '<img src="https://x/y.png">'],
+    ['an image over the cap', images(10), '<img src="mxc://hs/over">'],
+    ['a custom emoji', '', '<img data-mx-emoticon src="https://x/e">'],
+  ])(
+    'drops an unnamed image from %s inside a code block, which stays numbered',
+    (_, before, image) => {
+      const block = (inCode: string): Element =>
+        parse(
+          sanitizeMatrixHtml(
+            `${before}<pre><code class="language-js">a\nb\nc\nd\ne\nf\ng${inCode}</code></pre>`,
+          ),
+        ).querySelector('pre code') as Element;
+      const code = block(image);
+
+      expect(code.querySelector('[class^="mx-unnamed-"]')).toBeNull();
+      expect(code.querySelectorAll('.code-line')).toHaveLength(7);
+      expect(code.getAttribute('rows')).toBe('7');
+      expect(code.textContent).toBe('a\nb\nc\nd\ne\nf\ng');
+    },
+  );
+
+  it('drops an unnamed image in a maths fallback inside code', () => {
+    expect(
+      sanitizeMatrixHtml(
+        '<code><span data-mx-maths="x"><img src="mxc://hs/a"></span></code>',
+      ),
+    ).not.toContain('mx-unnamed-');
+  });
+
+  it('drops an unnamed unshowable image inside inline code', () => {
+    expect(
+      sanitizeMatrixHtml('<code>a<img src="https://x/y.png">b</code>'),
+    ).toBe('<code>ab</code>');
+  });
+
+  it.each([
     '<span class="mx-unnamed-image">x</span>',
     '<span class="mx-unnamed-emoji"></span>',
     '<code class="language-js mx-unnamed-image">x</code>',
