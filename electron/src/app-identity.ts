@@ -1,6 +1,7 @@
 import { app, dialog } from 'electron';
 import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
+import { t } from './i18n';
 import {
   CHANNEL_IDENTITY,
   releaseChannel,
@@ -79,7 +80,7 @@ export function alignDevelopmentNameOrExit(): boolean {
     return true;
   } catch (error) {
     dialog.showErrorBox(
-      'Trinity cannot start',
+      t('startup.failed'),
       error instanceof Error ? error.message : String(error),
     );
     app.exit(1);

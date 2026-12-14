@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const electronApp = vi.hoisted(() => ({
   isPackaged: true,
+  getLocale: () => 'en-US',
   getVersion: vi.fn(() => '0.5.0'),
   setName: vi.fn(),
   getPath: vi.fn((name: string) => `/home/dev/.config/${name}`),

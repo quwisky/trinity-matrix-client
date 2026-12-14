@@ -2,6 +2,7 @@ import { app, dialog, net, Notification, shell } from 'electron';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { appIdentity } from './app-identity';
+import { t } from './i18n';
 
 /**
  * "A new version is available" notices for the desktop app.
@@ -146,11 +147,18 @@ function rememberNotified(version: string): void {
   }
 }
 
+function availableText(release: AvailableRelease): string {
+  return t('update.available', {
+    app: appIdentity().productName,
+    version: release.version,
+  });
+}
+
 function announce(release: AvailableRelease): void {
   if (!Notification.isSupported()) return;
   new Notification({
-    title: `${appIdentity().productName} ${release.version} is available`,
-    body: 'Click to open the download page.',
+    title: availableText(release),
+    body: t('update.openDownloadHint'),
   })
     .on('click', () => void shell.openExternal(release.url))
     .show();
@@ -172,8 +180,8 @@ export async function checkForUpdates({
     if (manual) {
       void dialog.showMessageBox({
         type: 'warning',
-        message: "Couldn't check for updates.",
-        detail: 'Check your connection and try again later.',
+        message: t('update.failed'),
+        detail: t('update.failedDetail'),
       });
     } else {
       console.warn('[update-check] check failed', String(error));
@@ -184,7 +192,10 @@ export async function checkForUpdates({
     if (manual) {
       void dialog.showMessageBox({
         type: 'info',
-        message: `${appIdentity().productName} ${app.getVersion()} is the latest version.`,
+        message: t('update.latest', {
+          app: appIdentity().productName,
+          version: app.getVersion(),
+        }),
       });
     }
     return;
@@ -198,8 +209,8 @@ export async function checkForUpdates({
   // A notification can be switched off or suppressed by the OS; a menu click must answer.
   const { response } = await dialog.showMessageBox({
     type: 'info',
-    message: `${appIdentity().productName} ${release.version} is available`,
-    buttons: ['Open Download Page', 'Later'],
+    message: availableText(release),
+    buttons: [t('update.openDownloadPage'), t('update.later')],
     defaultId: 0,
     cancelId: 1,
   });

@@ -16,6 +16,8 @@ Each scope has a folder under `apps/trinity/src/assets/i18n/<scope>/` with one `
 
 The service worker prefetches every `en.json`, so English works offline. Other languages are fetched the first time they are used.
 
+The Electron main process has no Transloco. Its menus, tray, dialogs and notifications read `electron/src/i18n/<language>.json` through `t(key, params)` in `electron/src/i18n.ts`: one flat file per language with `{name}` parameters only, shown in the operating system's language (not the one chosen in the app) with English as the fallback, covered by `pnpm i18n:check`, and a new language is also one entry in `catalogues` there.
+
 Write English in `en.json` only. Translations into other languages come from the community through [Weblate](#weblate); `en-XA` is generated and never committed.
 
 ## Convert a feature {#convert}
