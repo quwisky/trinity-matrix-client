@@ -22,6 +22,7 @@ async function setup(
   const published = signal<PresenceState>(over.presence ?? 'online');
   const publishedStatus = signal(over.status ?? '');
   const failed = signal(over.failed ?? false);
+  const activeUserId = signal('@alex:hs');
   const calls: Subject<void>[] = [];
   const setOwnPresence = vi.fn((state: PresenceState, status: string) => {
     const call = new Subject<void>();
@@ -46,7 +47,7 @@ async function setup(
         setOwnPresence,
       }),
       MockProvider(IdentityService, {
-        activeUserId: signal('@alex:hs').asReadonly(),
+        activeUserId: activeUserId.asReadonly(),
       }),
       MockProvider(AccountIdentitiesService, {
         identityOf: (userId: string) => ({
@@ -75,6 +76,7 @@ async function setup(
     published,
     publishedStatus,
     failed,
+    activeUserId,
     calls,
     choose(state: PresenceState): void {
       radio(state).click();
@@ -316,8 +318,12 @@ describe('PresenceSectionComponent', () => {
     view.type('lunch, back at 1');
     view.publishedStatus.set('Back at 3');
     view.fixture.detectChanges();
-
     expect(view.status.value).toBe('Back at 3');
+
+    // The save lands over it: the box shows what is published, not text nobody typed here.
+    view.settle();
+    expect(view.status.value).toBe('lunch');
+    expect(view.save.disabled).toBe(true);
   });
 
   it('does not report a failed save against text typed since', async () => {
@@ -363,33 +369,45 @@ describe('PresenceSectionComponent', () => {
     expect(view.save.getAttribute('aria-busy')).toBeNull();
   });
 
-  it('finishes a change, and the one waiting behind it, after Settings is closed', async () => {
+  // A reopened form has its own queue; this one's waiting choice would overwrite a newer one.
+  it('finishes the change on its way after Settings is closed, and drops what waited', async () => {
     const view = await setup();
     view.choose('unavailable');
     view.choose('offline');
+    view.type('lunch');
+    view.pressEnter();
     view.fixture.destroy();
 
     expect(view.calls[0].observed).toBe(true);
     view.calls.shift()!.complete();
-    expect(view.setOwnPresence).toHaveBeenLastCalledWith('offline', '');
-    view.calls.shift()!.complete();
-    expect(view.published()).toBe('offline');
+    expect(view.published()).toBe('unavailable');
+    expect(view.setOwnPresence).toHaveBeenCalledTimes(1);
   });
 
-  it('drops an availability error once what is published changes', async () => {
+  it('drops a waiting choice and a waiting save when the active account changes', async () => {
     const view = await setup();
     view.choose('unavailable');
-    view.settle('fail');
-    expect(view.byId('presence-state-error')).not.toBeNull();
-
+    view.choose('offline');
     view.type('lunch');
-    view.save.click();
+    view.pressEnter();
+    view.activeUserId.set('@other:hs');
     view.settle();
-    expect(view.byId('presence-state-error')).toBeNull();
 
+    expect(view.setOwnPresence).toHaveBeenCalledTimes(1);
+    expect(view.radio('unavailable').checked).toBe(true);
+    expect(view.save.getAttribute('aria-busy')).toBeNull();
+  });
+
+  it('keeps an availability error through a status save, until the availability changes', async () => {
+    const view = await setup();
     view.choose('unavailable');
+    view.type('lunch');
+    view.pressEnter();
     view.settle('fail');
+    view.settle();
+    expect(view.byId('presence-saved')).not.toBeNull();
     expect(view.byId('presence-state-error')).not.toBeNull();
+
     view.published.set('offline');
     view.fixture.detectChanges();
     expect(view.byId('presence-state-error')).toBeNull();

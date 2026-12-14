@@ -144,6 +144,8 @@ export class IdentityPresenceService {
     PresenceState
   >();
   private readonly copyCheckedClients = new WeakSet<IdentityMatrixClient>();
+  /** Each client's newest user write; an older one waiting out a rate limit gives way to it. */
+  private readonly latestOwnWrite = new WeakMap<IdentityMatrixClient, object>();
   private savedCopy = Subscription.EMPTY;
   private readonly onSync = (): void => {
     const client = this.projection.client();
@@ -287,13 +289,15 @@ export class IdentityPresenceService {
     return defer(() => {
       // The user's choice wins: a copy still in flight must not send the old status after it.
       this.savedCopy.unsubscribe();
-      return this.publishOwnPresence(presence, statusMsg);
+      return this.publishOwnPresence(presence, statusMsg, {});
     });
   }
 
+  /** `userWrite` identifies a write the user asked for; the saved-status copy has none. */
   private publishOwnPresence(
     presence: PresenceState,
     statusMsg: string,
+    userWrite?: object,
   ): Observable<void> {
     const trimmed = statusMsg.trim();
     return defer(() => {
@@ -301,6 +305,9 @@ export class IdentityPresenceService {
         throw identityNotReady('set-presence');
       }
       const { accountId, client } = this.matrix.active();
+      if (userWrite) {
+        this.latestOwnWrite.set(client, userWrite);
+      }
       return defer(() =>
         client.setPresence({
           presence,
@@ -308,14 +315,24 @@ export class IdentityPresenceService {
         }),
       ).pipe(
         // Synapse takes one presence write per ten seconds by default, and an availability
-        // followed by a status message is two. The second waits the time the server names.
+        // followed by a status message is two. The second waits the time the server names,
+        // unless the user wrote again meanwhile: sent then, it would undo the newer choice.
         retry({
           count: 1,
           delay: (error: unknown) => {
             const wait =
               describeMatrixRequestFailure(error).diagnostic.retryAfterMs;
             return wait !== undefined && wait <= MAX_PRESENCE_WAIT_MS
-              ? timer(wait)
+              ? timer(wait).pipe(
+                  tap(() => {
+                    if (
+                      userWrite &&
+                      this.latestOwnWrite.get(client) !== userWrite
+                    ) {
+                      throw error;
+                    }
+                  }),
+                )
               : throwError(() => error);
           },
         }),

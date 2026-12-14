@@ -840,6 +840,36 @@ describe('IdentityPresenceService', () => {
       }
     });
 
+    it('does not resend a rate-limited write after a newer one was issued', async () => {
+      vi.useFakeTimers();
+      try {
+        const { svc, client } = setup();
+        client.setPresence.mockRejectedValueOnce(
+          new MatrixError(
+            { errcode: 'M_LIMIT_EXCEEDED', retry_after_ms: 9_000 },
+            429,
+          ),
+        );
+
+        const older = expect(
+          firstValueFrom(svc.setOwnPresence('unavailable', '')),
+        ).rejects.toBeDefined();
+        await vi.advanceTimersByTimeAsync(1_000);
+        await firstValueFrom(svc.setOwnPresence('offline', ''));
+        await vi.advanceTimersByTimeAsync(9_000);
+        await older;
+
+        expect(client.setPresence).toHaveBeenCalledTimes(2);
+        expect(client.setPresence).toHaveBeenLastCalledWith({
+          presence: 'offline',
+          status_msg: undefined,
+        });
+        expect(svc.myPresence()).toBe('offline');
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it('fails at once when the rate limit asks for a long wait', async () => {
       const { svc, client } = setup();
       client.setPresence.mockRejectedValueOnce(
