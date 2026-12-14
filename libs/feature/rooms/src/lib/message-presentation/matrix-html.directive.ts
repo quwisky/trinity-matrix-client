@@ -17,7 +17,11 @@ import { MathsDirective } from './maths.directive';
 @Directive({
   selector: '[trnMatrixHtml]',
   hostDirectives: [
-    { directive: SpoilerRevealDirective, inputs: [], outputs: [] },
+    {
+      directive: SpoilerRevealDirective,
+      inputs: ['trnSpoilerReveal: trnMatrixHtml'],
+      outputs: [],
+    },
     { directive: MatrixLinkDirective, inputs: [], outputs: ['matrixLink'] },
     {
       directive: InlineMxcImagesDirective,

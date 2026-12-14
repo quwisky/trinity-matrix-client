@@ -81,20 +81,45 @@ describe('inline images in formatted bodies', () => {
     ['a data: image', '<img src="data:image/png;base64,iVBORw0KGgo=">'],
     ['a blob: image', '<img src="blob:https://example.org/1" alt="  ">'],
     ['an image with no source', '<img alt="">'],
-  ])('shows %s without alt text as "Image"', (_, html) => {
+  ])('leaves %s without alt text for the render leaf to name', (_, html) => {
     const clean = parse(sanitizeMatrixHtml(`<p>before ${html} after</p>`));
 
     expect(clean.querySelector('img')).toBeNull();
-    expect(clean.textContent).toBe('before Image after');
+    expect(clean.querySelectorAll('span.mx-unnamed-image:empty')).toHaveLength(
+      1,
+    );
+    expect(clean.textContent).toBe('before  after');
   });
 
-  it('shows an image over the cap without alt text as "Image"', () => {
+  it('leaves an image over the cap without alt text for the render leaf to name', () => {
     const clean = parse(
       sanitizeMatrixHtml(images(10) + '<img src="mxc://hs/over">'),
     );
 
     expect(clean.querySelectorAll('img.mx-image')).toHaveLength(10);
-    expect(clean.textContent).toBe('Image');
+    expect(clean.querySelectorAll('span.mx-unnamed-image')).toHaveLength(1);
+  });
+
+  it('marks an unshowable custom emoji without alt text apart from an image', () => {
+    const clean = parse(
+      sanitizeMatrixHtml('<img data-mx-emoticon src="https://x.example/e">'),
+    );
+
+    expect(clean.innerHTML).toBe('<span class="mx-unnamed-emoji"></span>');
+  });
+
+  it('keeps an unshowable custom emoji with empty alt text empty', () => {
+    expect(
+      sanitizeMatrixHtml('<img data-mx-emoticon alt="" src="https://x/e">'),
+    ).toBe('');
+  });
+
+  it.each([
+    '<span class="mx-unnamed-image">x</span>',
+    '<span class="mx-unnamed-emoji"></span>',
+    '<code class="language-js mx-unnamed-image">x</code>',
+  ])('keeps no unnamed-image marker a sender forges in %s', (html) => {
+    expect(sanitizeMatrixHtml(html)).not.toContain('mx-unnamed-');
   });
 
   it('keeps none of the render markup a sender forges', () => {

@@ -183,6 +183,10 @@
     "view": "View image",
     "viewNamed": "View image: {name}"
   },
+  "spoiler": {
+    "reveal": "Spoiler, activate to reveal",
+    "revealReason": "Spoiler: {reason}, activate to reveal"
+  },
   "forward": {
     "done": "Message forwarded.",
     "failed": "Could not forward the message."

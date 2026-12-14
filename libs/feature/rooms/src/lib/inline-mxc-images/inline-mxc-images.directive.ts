@@ -44,6 +44,8 @@ const MAX_INLINE_IMAGES = 10;
 const MXC_URI = /^mxc:\/\/[^/\s]+\/[\w-]+$/;
 const CONCEALED = '.mx-spoiler:not(.is-revealed)';
 const INLINE_IMAGES = 'img.mx-emoticon, img.mx-image';
+/** Where the sanitizer left an unshowable image its sender did not name. */
+const UNNAMED = 'span.mx-unnamed-image, span.mx-unnamed-emoji';
 
 type InlineKind = 'emote' | 'image';
 
@@ -64,8 +66,9 @@ interface Declaration {
  * media server the emoji was shown. Images (cap 10) wait until they come within one
  * viewport of view and, inside a concealed spoiler, until it is revealed. Click, Enter or
  * Space on an image opens the full image in the shared viewer; an image inside a link is
- * left to the link. A tap on a shown emoji not yet in the personal pack opens a menu offering
- * "Add to my emoji"; the message's own menu offers it to the keyboard.
+ * left to the link. An unshowable image the sender did not name reads "Image" or "custom
+ * emoji" in the user's language. A tap on a shown emoji not yet in the personal pack opens a
+ * menu offering "Add to my emoji"; the message's own menu offers it to the keyboard.
  */
 @Directive({
   selector: '[trnInlineMxcImages]',
@@ -233,6 +236,14 @@ export class InlineMxcImagesDirective implements OnDestroy {
   }
 
   private resolve(sourceHtml: string): void {
+    if (sourceHtml.includes('mx-unnamed-')) {
+      for (const marker of this.host.nativeElement.querySelectorAll(UNNAMED)) {
+        const kind: InlineKind = marker.classList.contains('mx-unnamed-emoji')
+          ? 'emote'
+          : 'image';
+        marker.replaceWith(defaultAlt(kind, this.translate));
+      }
+    }
     // Most bodies declare no inline image; parsing every one is real work.
     const source = sourceHtml.includes('data-mx-src')
       ? new DOMParser().parseFromString(sourceHtml, 'text/html')

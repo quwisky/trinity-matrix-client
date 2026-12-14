@@ -1,5 +1,12 @@
-import { Directive } from '@angular/core';
+import {
+  Directive,
+  ElementRef,
+  afterRenderEffect,
+  inject,
+  input,
+} from '@angular/core';
 import { Subject, type Observable } from 'rxjs';
+import { injectRoomsTranslate } from '../shared/rooms-translator';
 
 /** Marks a spoiler element the user has chosen to uncover (drives the CSS reveal). */
 const REVEALED_CLASS = 'is-revealed';
@@ -11,6 +18,9 @@ const REVEALED_CLASS = 'is-revealed';
  * bindings, so this directive listens on the container and reveals the nearest concealed
  * spoiler. The revealing activation is swallowed (preventDefault/stop) so a first click on a
  * link *inside* a spoiler only uncovers it rather than following the link.
+ *
+ * It also names each concealed spoiler for screen readers, so its button does not read out
+ * the hidden text: bind the body's HTML to `trnSpoilerReveal` so a new body is named too.
  */
 @Directive({
   selector: '[trnSpoilerReveal]',
@@ -22,7 +32,11 @@ const REVEALED_CLASS = 'is-revealed';
   },
 })
 export class SpoilerRevealDirective {
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly translate = injectRoomsTranslate();
   private readonly revealedSpoilers = new Subject<HTMLElement>();
+
+  readonly source = input('', { alias: 'trnSpoilerReveal' });
 
   /**
    * Each spoiler as it is revealed. InlineMxcImagesDirective, composed on the same element,
@@ -30,6 +44,26 @@ export class SpoilerRevealDirective {
    */
   readonly revealed: Observable<HTMLElement> =
     this.revealedSpoilers.asObservable();
+
+  constructor() {
+    afterRenderEffect({
+      write: () => {
+        this.source();
+        for (const spoiler of this.host.nativeElement.querySelectorAll(
+          `.mx-spoiler:not(.${REVEALED_CLASS})`,
+        )) {
+          // The sanitizer's own attribute: a sender can set neither it nor `aria-label`.
+          const reason = spoiler.getAttribute('label');
+          spoiler.setAttribute(
+            'aria-label',
+            reason
+              ? this.translate('composer.spoiler.revealReason', { reason })
+              : this.translate('composer.spoiler.reveal'),
+          );
+        }
+      },
+    });
+  }
 
   // Angular types host-binding `$event` as the base `Event`, so accept that and read
   // the fields (`target`, `preventDefault`, `stopPropagation`) common to both.
