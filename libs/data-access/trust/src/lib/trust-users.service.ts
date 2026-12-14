@@ -284,6 +284,7 @@ export class TrustUsersService {
           'not-ready',
           'retry',
           'Encryption is still starting. Try again in a moment.',
+          'trust.encryptionStarting',
         );
       }
       // Settle the re-read before completing, so the caller's busy state outlasts it.

@@ -25,6 +25,7 @@ import {
   isRoomSortMode,
   type RoomSortMode,
 } from './room-projection';
+import { KeyedError } from '@trinity/util/matrix';
 
 /**
  * Two keys per account, each suffixed with the user id. Neither prefix is a prefix of the
@@ -269,7 +270,11 @@ export class SpaceRoomOrderService {
     return defer(() => {
       if (!this.matrix.accountIds().includes(accountId)) {
         return throwError(
-          () => new Error('This account is no longer available.'),
+          () =>
+            new KeyedError(
+              'This account is no longer available.',
+              'rooms.shell.accountGone',
+            ),
         );
       }
       const next = change(this.byAccount().get(accountId) ?? EMPTY);
@@ -294,7 +299,11 @@ export class SpaceRoomOrderService {
           hydrated
             ? of(void 0)
             : throwError(
-                () => new Error('Could not read room ordering preferences.'),
+                () =>
+                  new KeyedError(
+                    'Could not read room ordering preferences.',
+                    'rooms.shell.orderUnreadable',
+                  ),
               ),
         ),
       );

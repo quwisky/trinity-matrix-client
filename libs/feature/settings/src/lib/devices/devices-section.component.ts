@@ -40,6 +40,7 @@ import {
 import { settingsTranslator } from '../shared/settings-translator';
 import { LinkDeviceComponent } from './link-device/link-device.component';
 import { LinkDeviceKeysComponent } from './link-device-keys/link-device-keys.component';
+import { errorText } from '@trinity/util/matrix';
 
 /**
  * Device-management section of the Settings page: lists the user's sessions with
@@ -124,6 +125,7 @@ export class DevicesSectionComponent {
       busy: this.loading,
       error: this.error,
       destroyRef: this.destroyRef,
+      formatError: (error) => errorText(error, this.translate()),
     }).subscribe();
     // Keep the list live while the section is mounted (e.g. another session
     // signs a device out), and detach on destroy.
@@ -172,6 +174,7 @@ export class DevicesSectionComponent {
       busy: this.loading,
       error: this.error,
       destroyRef: this.destroyRef,
+      formatError: (error) => errorText(error, this.translate()),
     }).subscribe((canShare) => {
       if (account !== this.activeAccountId()) {
         return;
@@ -289,6 +292,7 @@ export class DevicesSectionComponent {
       busy: this.busy,
       error: this.error,
       destroyRef: this.destroyRef,
+      formatError: (error) => errorText(error, this.translate()),
     }).subscribe();
   }
 
@@ -301,6 +305,7 @@ export class DevicesSectionComponent {
         busy: this.busy,
         error: this.error,
         destroyRef: this.destroyRef,
+        formatError: (error) => errorText(error, this.translate()),
       },
     ).subscribe();
   }

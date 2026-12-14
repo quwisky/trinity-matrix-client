@@ -686,7 +686,9 @@
     "rateLimited": "Too many requests. Try again shortly.",
     "rateLimitedSeconds": "{seconds, plural, one {Too many requests. Try again in # second.} other {Too many requests. Try again in # seconds.}}",
     "server": "The homeserver is unavailable. Try again.",
-    "unexpected": "Something went wrong. Try again."
+    "unexpected": "Something went wrong. Try again.",
+    "notSignedIn": "Not signed in.",
+    "accountUnavailable": "Account unavailable."
   },
   "roomPermission": {
     "unavailable": "Current room permissions are unavailable. Retry room administration before making changes.",
@@ -722,5 +724,48 @@
     "noPermissionSettings": "This room has no permission settings to edit.",
     "roomSettingsUnavailable": "Room settings are unavailable.",
     "spaceSettingsUnavailable": "Space settings are unavailable."
+  },
+  "trust": {
+    "recoveryKeyExists": "This account already has a recovery key. Unlock this device with that key instead — setting up a new one here would replace it and delete the account’s key backup.",
+    "recoveryKeyReplaced": "This account now has a different recovery key, set up from another device. Don’t use the key shown earlier. Unlock this device with the account’s recovery key instead.",
+    "identityUnconfirmed": "The homeserver could not confirm this account’s encryption identity. Try again.",
+    "recoveryElsewhere": "This account already has encryption set up on another device. Set up recovery on that device instead, or reset your identity if you can’t.",
+    "identityElsewhere": "This account already has encryption set up on another device. Verify this device with that device instead, or reset your identity if you can’t.",
+    "signOutCurrentDevice": "To sign out the device you are using, remove this account from the account menu.",
+    "encryptionStarting": "Encryption is still starting. Try again in a moment.",
+    "verificationNotReady": "Verification is not ready for this user yet. Try again.",
+    "verificationChanged": "The verification request changed. Try again.",
+    "qrUnavailable": "QR verification isn’t available for these sessions. Use emoji verification instead.",
+    "qrEmpty": "The scanned QR code was empty.",
+    "emojiUnsupported": "The other app cannot compare emoji, so this verification cannot be completed here.",
+    "accountChanged": "The active account changed. Start verification again.",
+    "notReady": "Trust is not ready for this account yet.",
+    "cannotVerifyOthers": "This device can’t verify other people yet.",
+    "noVerification": "No verification is in progress.",
+    "qrOwnDevicesOnly": "QR verification is only available between your devices.",
+    "setupWithdrawn": "Nothing was set up: you switched account while this was open.",
+    "partialSetup": "Encryption setup didn’t finish. Save this recovery key now, because your account may already use it. Then try again to finish setting up key backup.",
+    "resetNotSignedIn": "Nothing was reset: this account is not signed in.",
+    "keyExportUnverified": "The key export or its passphrase could not be verified.",
+    "noRecoveryKey": "No recovery key is set up on this account.",
+    "recoveryKeyIncorrect": "That recovery key is incorrect.",
+    "incompleteRecovery": "That recovery key is correct, but this account’s recovery was never finished and can’t verify this device. Verify this device with another device instead, or reset your identity if you can’t.",
+    "recoveryKeyInvalid": "That does not look like a valid recovery key.",
+    "cancelled": "The Trust change was cancelled.",
+    "partial": "The Trust change may have completed only partly. Review Security settings before retrying.",
+    "providerRequired": "Your identity provider must complete this Trust change.",
+    "authenticationRefused": "The homeserver did not accept the authentication attempt.",
+    "refused": "The homeserver refused this Trust change.",
+    "serverFailure": "The homeserver could not complete this Trust change. Try again.",
+    "renameWithdrawn": "Device not renamed: you switched account while this was open.",
+    "signOutWithdrawn": "Device not signed out: you switched account while this was open.",
+    "resetWithdrawn": "Nothing was reset: you switched account while this was open.",
+    "partialResetWithKey": "Your identity was reset, but the homeserver stopped responding before recovery was fully set up. Save this recovery key now, because your account may already use it. Then check Settings → Security to see whether recovery is set up before starting another reset."
+  },
+  "identity": {
+    "offline": "Identity information is unavailable while this device is offline.",
+    "unavailable": "This Identity operation is not available on the homeserver.",
+    "serverFailure": "The homeserver could not complete this Identity operation. Try again.",
+    "notReady": "Identity is not ready for an active Account yet."
   }
 }

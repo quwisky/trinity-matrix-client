@@ -37,6 +37,7 @@ import {
   confirmLeaving,
   type LeaveRisk,
 } from '../recovery-key-save/leave-confirmation';
+import { errorText } from '@trinity/util/matrix';
 
 /**
  * First-device encryption setup. Triggers {@link TrustService.setUp}, answering its UIA
@@ -214,6 +215,7 @@ export class EncryptionSetupPage {
       busy: this.busy,
       error: this.error,
       destroyRef: this.destroyRef,
+      formatError: (error) => errorText(error, this.text),
     });
   }
 }

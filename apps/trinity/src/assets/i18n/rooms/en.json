@@ -394,7 +394,12 @@
     "pinnedMessages": "Pinned messages",
     "media": "Media and files",
     "searchMessages": "Search messages",
-    "selectRoom": "Select a room on the left to get started."
+    "selectRoom": "Select a room on the left to get started.",
+    "invalidUserId": "Invalid user id: {userId}",
+    "notInSpace": "That room is not in this space.",
+    "nameRequired": "A name is required.",
+    "accountGone": "This account is no longer available.",
+    "orderUnreadable": "Could not read room ordering preferences."
   },
   "shared": {
     "justNow": "just now",

@@ -38,7 +38,7 @@ export interface MatrixRequestFailure {
   diagnostic: MatrixRequestFailureMetadata;
 }
 
-/** Translates a `common` key; the feature passes its translator in. */
+/** Translates a `common` key, or a key of the feature that passes its translator in. */
 export type MatrixRequestFailureTranslate = (
   key: string,
   params?: Readonly<Record<string, unknown>>,

@@ -322,6 +322,7 @@ export class TrustVerificationService {
                   'not-ready',
                   'retry',
                   'Verification is not ready for this user yet. Try again.',
+                  'trust.verificationNotReady',
                 ),
             ),
         }),
@@ -349,6 +350,7 @@ export class TrustVerificationService {
                 'stale-state',
                 'retry',
                 'The verification request changed. Try again.',
+                'trust.verificationChanged',
               );
             }
           }
@@ -392,6 +394,7 @@ export class TrustVerificationService {
               'unsupported',
               'retry',
               'QR verification isn’t available for these sessions. Use emoji verification instead.',
+              'trust.qrUnavailable',
             );
           }
           if (
@@ -403,6 +406,7 @@ export class TrustVerificationService {
               'stale-state',
               'retry',
               'The verification request changed. Try again.',
+              'trust.verificationChanged',
             );
           }
           this.qrShown = true;
@@ -430,6 +434,7 @@ export class TrustVerificationService {
               'invalid-secret',
               'retry',
               'The scanned QR code was empty.',
+              'trust.qrEmpty',
             );
           }
           this.qrShown = false;
@@ -481,6 +486,7 @@ export class TrustVerificationService {
           'unsupported',
           'none',
           'The other app cannot compare emoji, so this verification cannot be completed here.',
+          'trust.emojiUnsupported',
         );
       }
       return from(
@@ -789,6 +795,7 @@ export class TrustVerificationService {
       'stale-state',
       'retry',
       'The active account changed. Start verification again.',
+      'trust.accountChanged',
     );
   }
 
@@ -801,6 +808,7 @@ export class TrustVerificationService {
         'not-ready',
         'retry',
         'Trust is not ready for this account yet.',
+        'trust.notReady',
       );
     }
     return crypto;
@@ -822,6 +830,7 @@ export class TrustVerificationService {
         'not-ready',
         'review-security-settings',
         'This device can’t verify other people yet.',
+        'trust.cannotVerifyOthers',
       );
     }
   }
@@ -833,6 +842,7 @@ export class TrustVerificationService {
         'stale-state',
         'retry',
         'No verification is in progress.',
+        'trust.noVerification',
       );
     }
     return this.request;
@@ -846,6 +856,7 @@ export class TrustVerificationService {
         'unsupported',
         'none',
         'QR verification is only available between your devices.',
+        'trust.qrOwnDevicesOnly',
       );
     }
     return request;

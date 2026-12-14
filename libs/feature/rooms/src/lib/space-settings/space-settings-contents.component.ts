@@ -33,6 +33,7 @@ import { DateTimeFormatService } from '@trinity/platform-native';
 import { injectRoomsTranslate } from '../shared/rooms-translator';
 import { saveFields } from '../shared/save-fields';
 import { SpaceSettingsContentsListComponent } from './space-settings-contents-list.component';
+import { errorText } from '@trinity/util/matrix';
 
 interface ContentsFeedback {
   readonly tone: 'success' | 'danger';
@@ -252,7 +253,7 @@ export class SpaceSettingsContentsComponent implements OnInit {
             tone: 'danger',
             message: this.translate('roomSettings.contents.linkFailed', {
               kind: item.kind,
-              reason: messageOf(error),
+              reason: errorText(error, this.translate),
             }),
           });
         },
@@ -304,7 +305,7 @@ export class SpaceSettingsContentsComponent implements OnInit {
             tone: 'danger',
             message: this.translate('roomSettings.contents.createFailed', {
               kind,
-              reason: messageOf(error),
+              reason: errorText(error, this.translate),
             }),
           });
         },
@@ -335,7 +336,7 @@ export class SpaceSettingsContentsComponent implements OnInit {
             tone: 'danger',
             message: this.translate('roomSettings.contents.removeFailed', {
               name: item.name,
-              reason: messageOf(error),
+              reason: errorText(error, this.translate),
             }),
           });
         },
@@ -359,6 +360,3 @@ export class SpaceSettingsContentsComponent implements OnInit {
     this.loading.set(false);
   }
 }
-
-const messageOf = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);

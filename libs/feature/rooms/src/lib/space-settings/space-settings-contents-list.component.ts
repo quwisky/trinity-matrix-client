@@ -30,6 +30,7 @@ import {
   injectRoomsTranslate,
   type RoomsTranslate,
 } from '../shared/rooms-translator';
+import { errorText } from '@trinity/util/matrix';
 
 type CurationIntent =
   | {
@@ -299,7 +300,7 @@ function failureMessage(
   error: unknown,
   tr: RoomsTranslate,
 ): string {
-  const reason = messageOf(error);
+  const reason = errorText(error, tr);
   if (intent.kind !== 'suggested') {
     return tr('roomSettings.contents.moveFailed', {
       direction: intent.direction,
@@ -310,8 +311,4 @@ function failureMessage(
   return intent.suggested
     ? tr('roomSettings.contents.suggestFailed', { name, reason })
     : tr('roomSettings.contents.unsuggestFailed', { name, reason });
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }

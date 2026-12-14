@@ -63,6 +63,7 @@ import {
   tooLargeMessage,
   type UploadLimit,
 } from './upload-limit';
+import { errorText } from '@trinity/util/matrix';
 
 /**
  * What the attachment workflows need back from the composer that owns them: its input state, and
@@ -551,7 +552,7 @@ export class ComposerAttachmentsService {
   private showAttachError(err: unknown): void {
     this.toast.show(
       err instanceof Error
-        ? err.message
+        ? errorText(err, this.translate)
         : this.translate('composer.attachments.galleryFailed'),
       { duration: 4000, variant: 'danger' },
     );

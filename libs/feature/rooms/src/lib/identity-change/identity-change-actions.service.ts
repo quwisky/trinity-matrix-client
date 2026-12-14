@@ -11,6 +11,7 @@ import {
 } from '@trinity/data-access/trust';
 import { finalize, type Observable } from 'rxjs';
 import { injectRoomsTranslate } from '../shared/rooms-translator';
+import { errorText } from '@trinity/util/matrix';
 
 /**
  * Who an identity action is for: the Account they were listed for, the id it acts on and the
@@ -142,7 +143,7 @@ export class IdentityChangeActionsService {
           this.toast.show(
             failure ??
               (error instanceof TrustOperationError
-                ? error.message
+                ? errorText(error, this.translate)
                 : this.translate('roomSettings.identity.startFailed')),
             { duration: 4000, variant: 'danger' },
           ),

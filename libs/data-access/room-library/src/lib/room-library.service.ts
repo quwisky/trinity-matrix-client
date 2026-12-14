@@ -25,6 +25,7 @@ import { injectNameCollator } from '@trinity/runtime/i18n';
 import {
   RoomEncryptionFlags,
   type UnencryptedMark,
+  notSignedInError,
 } from '@trinity/util/matrix';
 import {
   buildRoomSummary,
@@ -432,7 +433,7 @@ export class RoomLibraryService {
     return defer(() => {
       const client = this.clientOwning(accountId);
       if (!client) {
-        return throwError(() => new Error('Not signed in.'));
+        return throwError(() => notSignedInError());
       }
       const write = enabled
         ? client.setRoomTag(roomId, tag, {})
@@ -456,7 +457,7 @@ export class RoomLibraryService {
     return defer(() => {
       const client = this.clientOwning(accountId);
       if (!client) {
-        return throwError(() => new Error('Not signed in.'));
+        return throwError(() => notSignedInError());
       }
       return from(client.leave(roomId)).pipe(map(() => void 0));
     });
@@ -517,7 +518,7 @@ export class RoomLibraryService {
         return of(roomIdOrAlias);
       }
       if (!this.matrix.isInitialized) {
-        return throwError(() => new Error('Not signed in.'));
+        return throwError(() => notSignedInError());
       }
       return from(this.matrix.instance.getRoomIdForAlias(roomIdOrAlias)).pipe(
         map((res) => res.room_id),

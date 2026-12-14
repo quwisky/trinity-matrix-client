@@ -79,6 +79,36 @@ describe('runWithBusy', () => {
     expect(current.busy()).toBe(false);
   });
 
+  it("words a failure with the state's formatter unless the operation has its own", () => {
+    const current = { ...state(), formatError: () => 'from the state' };
+    const source = throwError(() => new Error('raw'));
+
+    runWithBusy(source, current).subscribe();
+    expect(current.error()).toBe('from the state');
+
+    runWithBusy(source, current, {
+      formatError: () => 'from the operation',
+    }).subscribe();
+    expect(current.error()).toBe('from the operation');
+  });
+
+  it("keeps the raw message when the state's formatter throws", () => {
+    const current = {
+      ...state(),
+      formatError: () => {
+        throw new Error('formatter unavailable');
+      },
+    };
+
+    runWithBusy(
+      throwError(() => new Error('raw')),
+      current,
+    ).subscribe();
+
+    expect(current.error()).toBe('raw');
+    expect(current.busy()).toBe(false);
+  });
+
   it('still finalizes when an error presenter itself fails', () => {
     const current = {
       ...state(),

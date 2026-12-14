@@ -371,6 +371,7 @@ describe('EncryptionSetupPage', () => {
         'partial-update',
         'retry',
         'Encryption setup didn’t finish. Save this recovery key now.',
+        undefined,
         true,
         KEY,
       );

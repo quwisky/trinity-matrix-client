@@ -13,6 +13,7 @@ import {
   buildEditRevisions,
   validReplacement,
   type MessageRevisionView,
+  KeyedError,
 } from '@trinity/util/matrix';
 import type { MessageShield } from './message-presentation';
 import { unencryptedShieldFor } from './shields';
@@ -61,7 +62,10 @@ export class EditHistoryService {
     eventId: string,
   ): Promise<EditHistoryResult> {
     if (!this.matrix.isInitialized) {
-      throw new Error('Not connected — try again in a moment.');
+      throw new KeyedError(
+        'Not connected — try again in a moment.',
+        'timeline.editHistory.notConnected',
+      );
     }
     const client = this.matrix.instance;
 
@@ -92,14 +96,20 @@ export class EditHistoryService {
     // come back empty; fall back to the copy already in the timeline.
     original ??= client.getRoom(roomId)?.findEventById(eventId) ?? null;
     if (!original) {
-      throw new Error('That message could not be loaded.');
+      throw new KeyedError(
+        'That message could not be loaded.',
+        'timeline.editHistory.loadFailed',
+      );
     }
     // Deleting a message doesn't delete its edits server-side, so this is a real state,
     // not a defensive one. Refuse it here as well as in the UI: the row's "edited" flag
     // survives a redaction that arrived from the server, so the affordance can outlive
     // the message it belongs to.
     if (original.isRedacted()) {
-      throw new Error('This message was deleted.');
+      throw new KeyedError(
+        'This message was deleted.',
+        'timeline.editHistory.messageDeleted',
+      );
     }
 
     this.repairAggregation(client, roomId, eventId, edits);
@@ -188,7 +198,10 @@ export class EditHistoryService {
   removeRevision(roomId: string, revisionId: string): Observable<void> {
     return defer(() => {
       if (!this.matrix.isInitialized) {
-        throw new Error('Not connected — try again in a moment.');
+        throw new KeyedError(
+          'Not connected — try again in a moment.',
+          'timeline.editHistory.notConnected',
+        );
       }
       return from(this.matrix.instance.redactEvent(roomId, revisionId)).pipe(
         map(() => void 0),

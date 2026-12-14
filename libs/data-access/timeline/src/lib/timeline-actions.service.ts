@@ -22,6 +22,7 @@ import {
   stripReplyFallbackHtml,
   stripReplyFallbackText,
   voiceMessageContent,
+  notSignedInError,
 } from '@trinity/util/matrix';
 import { ConversationActionContextService } from './conversation-action-context.service';
 import { shownContent } from './shields';
@@ -305,7 +306,7 @@ export class TimelineActionsService {
     return defer(() => {
       const ctx = this.actionContext.resolve();
       if (!ctx) {
-        return throwError(() => new Error('Not signed in.'));
+        return throwError(() => notSignedInError());
       }
       const { client } = ctx;
       const event = client.getRoom(sourceRoomId)?.findEventById(eventId);

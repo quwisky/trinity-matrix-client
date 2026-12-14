@@ -35,6 +35,8 @@ import {
   initialOf,
   roomEncryptionInitialState,
   visibilityOptions,
+  notSignedInError,
+  accountUnavailableError,
 } from '@trinity/util/matrix';
 import { isJoinedSpace, spaceChildIdsOf } from './room-projection';
 import { compareOrder } from './space-child-order';
@@ -378,7 +380,7 @@ export class SpacesService {
   ): Observable<string> {
     return defer(() => {
       const client = this.matrix.clientFor(accountId);
-      if (!client) return throwError(() => new Error('Account unavailable.'));
+      if (!client) return throwError(() => accountUnavailableError());
       return from(
         client.createRoom({
           // `creation_content.type` marks the room as a Space; the SDK types
@@ -406,7 +408,7 @@ export class SpacesService {
       const client = this.matrix.instance;
       const accountId = client.getUserId();
       if (!accountId) {
-        return throwError(() => new Error('Not signed in.'));
+        return throwError(() => notSignedInError());
       }
       assertRoomLibraryGovernance(
         this.governance.authorize(
@@ -460,7 +462,7 @@ export class SpacesService {
   leaveSpace(accountId: string, spaceId: string): Observable<void> {
     return defer(() => {
       const client = this.matrix.clientFor(accountId);
-      if (!client) return throwError(() => new Error('Account unavailable.'));
+      if (!client) return throwError(() => accountUnavailableError());
       const key = leavingKey(accountId, spaceId);
       this.countLeave(key, 1);
       return from(client.leave(spaceId)).pipe(
@@ -502,7 +504,7 @@ export class SpacesService {
   ): Observable<void> {
     return defer(() => {
       const client = this.matrix.clientFor(accountId);
-      if (!client) return throwError(() => new Error('Account unavailable.'));
+      if (!client) return throwError(() => accountUnavailableError());
       return from(
         client.joinRoom(
           roomId,
@@ -523,7 +525,7 @@ export class SpacesService {
       const client = this.matrix.instance;
       const accountId = client.getUserId();
       if (!accountId) {
-        return throwError(() => new Error('Not signed in.'));
+        return throwError(() => notSignedInError());
       }
       assertRoomLibraryGovernance(
         this.governance.authorize(
@@ -552,7 +554,7 @@ export class SpacesService {
     return defer(() => {
       const client = this.matrix.instance;
       const accountId = client.getUserId();
-      if (!accountId) throw new Error('Account unavailable.');
+      if (!accountId) throw accountUnavailableError();
       return from(this.fetchHierarchyRooms(client, spaceId)).pipe(
         map((rooms) => this.projectHierarchy(accountId, spaceId, rooms)),
       );

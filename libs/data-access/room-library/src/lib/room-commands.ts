@@ -19,6 +19,9 @@ import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import {
   isValidUserId,
   roomEncryptionInitialState,
+  notSignedInError,
+  accountUnavailableError,
+  KeyedError,
 } from '@trinity/util/matrix';
 import {
   ROOM_LIBRARY_GOVERNANCE_POLICY,
@@ -79,7 +82,7 @@ export class RoomCommands {
   createRoom(options: CreateRoomOptions): Observable<string> {
     return defer(() => {
       if (!this.matrix.isInitialized) {
-        return throwError(() => new Error('Not signed in.'));
+        return throwError(() => notSignedInError());
       }
       return createEncryptedRoom(this.matrix.instance, options);
     });
@@ -93,7 +96,7 @@ export class RoomCommands {
     return defer(() => {
       const client = this.matrix.clientFor(accountId);
       if (!client) {
-        return throwError(() => new Error('Account unavailable.'));
+        return throwError(() => accountUnavailableError());
       }
       return createEncryptedRoom(client, options);
     });
@@ -111,7 +114,14 @@ export class RoomCommands {
   createDirectMessage(userId: string): Observable<string> {
     return defer(() => {
       if (!isValidUserId(userId)) {
-        return throwError(() => new Error(`Invalid user id: ${userId}`));
+        return throwError(
+          () =>
+            new KeyedError(
+              `Invalid user id: ${userId}`,
+              'rooms.shell.invalidUserId',
+              { userId },
+            ),
+        );
       }
       const client = this.matrix.instance;
       const existing = existingDirectRoom(client, userId);
@@ -145,14 +155,21 @@ export class RoomCommands {
   ): Observable<void> {
     return defer(() => {
       if (!isValidUserId(userId)) {
-        return throwError(() => new Error(`Invalid user id: ${userId}`));
+        return throwError(
+          () =>
+            new KeyedError(
+              `Invalid user id: ${userId}`,
+              'rooms.shell.invalidUserId',
+              { userId },
+            ),
+        );
       }
       const client = this.clientForTarget(target);
       if (!client) {
-        return throwError(() => new Error('Not signed in.'));
+        return throwError(() => notSignedInError());
       }
       const accountId = client.getUserId();
-      if (!accountId) return throwError(() => new Error('Not signed in.'));
+      if (!accountId) return throwError(() => notSignedInError());
       const roomId = typeof target === 'string' ? target : target.roomId;
       assertRoomLibraryGovernance(
         this.governance.authorize({ accountId, roomId }, 'invite'),

@@ -16,6 +16,7 @@ import {
   writeMode,
   type RoomNotifyMode,
 } from './room-push-rules';
+import { notSignedInError } from '@trinity/util/matrix';
 
 export type { RoomNotifyMode } from './room-push-rules';
 
@@ -180,7 +181,7 @@ export class RoomNotificationsService {
           ? [activeId]
           : [];
       if (!ids.length) {
-        return throwError(() => new Error('Not signed in.'));
+        return throwError(() => notSignedInError());
       }
       return from(this.enqueueModeUpdate(ids, roomId, mode));
     });
@@ -292,7 +293,7 @@ export class RoomNotificationsService {
           this.matrix.clientFor(accountId),
         );
         if (clients.some((client) => !client)) {
-          throw new Error('Not signed in.');
+          throw notSignedInError();
         }
         return this.applyModes(
           clients.map((client) => client as MatrixClient),

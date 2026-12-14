@@ -318,7 +318,10 @@ describe('KeywordRulesBlockComponent', () => {
       add: vi.fn(() =>
         throwError(
           () =>
-            new KeywordValidationError('A keyword cannot contain “*” or “?”.'),
+            new KeywordValidationError(
+              'for the log',
+              'settings.notifications.keywords.glob',
+            ),
         ),
       ),
     });
