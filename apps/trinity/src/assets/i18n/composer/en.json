@@ -185,7 +185,9 @@
   },
   "spoiler": {
     "reveal": "Spoiler, activate to reveal",
-    "revealReason": "Spoiler: {reason}, activate to reveal"
+    "revealReason": "Spoiler: {reason}, activate to reveal",
+    "bar": "Spoiler",
+    "barReason": "Spoiler: {reason}"
   },
   "forward": {
     "done": "Message forwarded.",
