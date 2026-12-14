@@ -17,11 +17,11 @@ import { PresenceSectionComponent } from './presence-section.component';
  * call stays open until the test settles it, and success updates the published values.
  */
 async function setup(
-  over: { presence?: PresenceState; status?: string; available?: boolean } = {},
+  over: { presence?: PresenceState; status?: string; failed?: boolean } = {},
 ) {
   const published = signal<PresenceState>(over.presence ?? 'online');
   const publishedStatus = signal(over.status ?? '');
-  const available = signal(over.available ?? true);
+  const failed = signal(over.failed ?? false);
   const calls: Subject<void>[] = [];
   const setOwnPresence = vi.fn((state: PresenceState, status: string) => {
     const call = new Subject<void>();
@@ -41,7 +41,7 @@ async function setup(
       MockProvider(IdentityPresenceService, {
         myPresence: published.asReadonly(),
         myStatusMessage: publishedStatus.asReadonly(),
-        presenceAvailable: available.asReadonly(),
+        presenceFailed: failed.asReadonly(),
         loadOwnPresence: vi.fn(),
         setOwnPresence,
       }),
@@ -74,7 +74,8 @@ async function setup(
     setOwnPresence,
     published,
     publishedStatus,
-    available,
+    failed,
+    calls,
     choose(state: PresenceState): void {
       radio(state).click();
       fixture.detectChanges();
@@ -84,8 +85,10 @@ async function setup(
       status.dispatchEvent(new Event('input'));
       fixture.detectChanges();
     },
-    pressEnter(): void {
-      status.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    pressEnter(init: KeyboardEventInit = {}): void {
+      status.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', ...init }),
+      );
       fixture.detectChanges();
     },
     /** Settles the oldest open publish. */
@@ -282,15 +285,114 @@ describe('PresenceSectionComponent', () => {
     expect(view.setOwnPresence).toHaveBeenLastCalledWith('offline', 'lunch');
   });
 
-  it('warns when presence is unavailable and keeps the controls usable', async () => {
-    const view = await setup({ available: false });
-    expect(view.byId('presence-server-off')).not.toBeNull();
+  it('warns when presence has failed, not while it loads, and keeps the controls usable', async () => {
+    const view = await setup();
+    expect(view.byId('presence-not-working')).toBeNull();
+
+    view.failed.set(true);
+    view.fixture.detectChanges();
+    expect(view.byId('presence-not-working')).not.toBeNull();
     expect(view.radio('offline').disabled).toBe(false);
     expect(view.status.disabled).toBe(false);
+  });
 
-    view.available.set(true);
+  it('keeps text typed while its save was on the way, and leaves Save enabled', async () => {
+    const view = await setup();
+    view.type('lunch');
+    view.save.click();
+    view.type('lunch, back at 1');
+    view.settle();
+
+    expect(view.publishedStatus()).toBe('lunch');
+    expect(view.status.value).toBe('lunch, back at 1');
+    expect(view.save.disabled).toBe(false);
+    expect(view.byId('presence-saved')).toBeNull();
+  });
+
+  it('follows another device even while a save is on the way', async () => {
+    const view = await setup();
+    view.type('lunch');
+    view.save.click();
+    view.type('lunch, back at 1');
+    view.publishedStatus.set('Back at 3');
     view.fixture.detectChanges();
-    expect(view.byId('presence-server-off')).toBeNull();
+
+    expect(view.status.value).toBe('Back at 3');
+  });
+
+  it('does not report a failed save against text typed since', async () => {
+    const view = await setup();
+    view.type('lunch');
+    view.save.click();
+    view.type('lunch, back at 1');
+    view.settle('fail');
+
+    expect(view.byId('presence-status-error')).toBeNull();
+    expect(view.status.value).toBe('lunch, back at 1');
+    expect(view.save.disabled).toBe(false);
+    expect(view.save.textContent?.trim()).toBe('Save');
+  });
+
+  // WebKit ends the composition before this keydown, so only keyCode 229 marks it.
+  it('does not save on the Enter that accepts an input-method candidate', async () => {
+    const view = await setup();
+    view.type('にほん');
+    view.pressEnter({ keyCode: 229 });
+    view.pressEnter({ isComposing: true });
+    expect(view.setOwnPresence).not.toHaveBeenCalled();
+
+    view.pressEnter();
+    expect(view.setOwnPresence).toHaveBeenCalledOnce();
+  });
+
+  it('holds a save asked for during an availability change, then sends it', async () => {
+    const view = await setup();
+    view.choose('unavailable');
+    view.type('lunch');
+    view.pressEnter();
+    expect(view.setOwnPresence).toHaveBeenCalledTimes(1);
+    expect(view.save.getAttribute('aria-busy')).toBe('true');
+
+    view.settle();
+    expect(view.setOwnPresence).toHaveBeenLastCalledWith(
+      'unavailable',
+      'lunch',
+    );
+    view.settle();
+    expect(view.byId('presence-saved')).not.toBeNull();
+    expect(view.save.getAttribute('aria-busy')).toBeNull();
+  });
+
+  it('finishes a change, and the one waiting behind it, after Settings is closed', async () => {
+    const view = await setup();
+    view.choose('unavailable');
+    view.choose('offline');
+    view.fixture.destroy();
+
+    expect(view.calls[0].observed).toBe(true);
+    view.calls.shift()!.complete();
+    expect(view.setOwnPresence).toHaveBeenLastCalledWith('offline', '');
+    view.calls.shift()!.complete();
+    expect(view.published()).toBe('offline');
+  });
+
+  it('drops an availability error once what is published changes', async () => {
+    const view = await setup();
+    view.choose('unavailable');
+    view.settle('fail');
+    expect(view.byId('presence-state-error')).not.toBeNull();
+
+    view.type('lunch');
+    view.save.click();
+    view.settle();
+    expect(view.byId('presence-state-error')).toBeNull();
+
+    view.choose('unavailable');
+    view.settle('fail');
+    expect(view.byId('presence-state-error')).not.toBeNull();
+    view.published.set('offline');
+    view.fixture.detectChanges();
+    expect(view.byId('presence-state-error')).toBeNull();
   });
 
   // Save would otherwise publish the form's old values over the newer choice.

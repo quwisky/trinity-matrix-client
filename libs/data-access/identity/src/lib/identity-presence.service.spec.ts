@@ -12,6 +12,7 @@ import {
   PREFERENCE_STORAGE_ADAPTER,
   type PreferenceStorageAdapter,
 } from '@trinity/runtime/preferences';
+import { ProjectionRuntime } from '@trinity/runtime/projection';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { toPresenceState } from '@trinity/util/matrix';
 import { IdentityPresenceService } from './identity-presence.service';
@@ -384,6 +385,21 @@ describe('IdentityPresenceService', () => {
       lifetime.unsubscribe();
       expect(details()).toBeNull();
     });
+  });
+
+  it('tells failed presence from presence that is still loading', () => {
+    const { svc } = setup();
+    expect(svc.presenceFailed()).toBe(false);
+
+    vi.spyOn(TestBed.inject(ProjectionRuntime), 'observe').mockReturnValue(
+      of({ generation: 1, condition: 'failed' }),
+    );
+    const projection = svc.runProjection().subscribe();
+    expect(svc.presenceAvailable()).toBe(false);
+    expect(svc.presenceFailed()).toBe(true);
+
+    projection.unsubscribe();
+    expect(svc.presenceFailed()).toBe(false);
   });
 
   it('memoizes the signal per user id', () => {

@@ -1,13 +1,11 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  DestroyRef,
   computed,
   inject,
   linkedSignal,
   signal,
 } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import {
   TrnButton,
@@ -24,6 +22,7 @@ import {
   IdentityService,
 } from '@trinity/data-access/identity';
 import { initialOf, type PresenceState } from '@trinity/util/matrix';
+import { isImeKeydown } from '@trinity/util/ui';
 import { settingsTranslator } from '../shared/settings-translator';
 
 interface PresenceChoice {
@@ -90,18 +89,26 @@ export class PresenceSectionComponent {
   private readonly presence = inject(IdentityPresenceService);
   private readonly identity = inject(IdentityService);
   private readonly identities = inject(AccountIdentitiesService);
-  private readonly destroyRef = inject(DestroyRef);
   private readonly translate = settingsTranslator();
 
   /** The availability chosen here and not published yet; the newest choice wins. */
   private readonly pendingState = signal<PresenceState | null>(null);
-  /** The availability whose publish failed; cleared by the next choice. */
-  private readonly failedState = signal<PresenceState | null>(null);
+  /**
+   * The availability whose publish failed. Any change to what is published, here or on
+   * another device, makes it out of date.
+   */
+  private readonly failedState = linkedSignal<string, PresenceState | null>({
+    source: () =>
+      `${this.presence.myPresence()}\n${this.presence.myStatusMessage()}`,
+    computation: () => null,
+  });
   /** One publish at a time: each sends both values, so two at once could cross. */
   private readonly publishing = signal(false);
+  /** The text of the save in flight, as it was typed; null when none is. */
+  private sentStatus: string | null = null;
 
   readonly maxLength = MAX_STATUS_LENGTH;
-  readonly presenceAvailable = this.presence.presenceAvailable;
+  readonly presenceFailed = this.presence.presenceFailed;
   readonly publishedState = this.presence.myPresence;
 
   readonly choices = computed(() => {
@@ -141,14 +148,23 @@ export class PresenceSectionComponent {
 
   /**
    * The text being typed. It follows the published message, which another device can
-   * change while the form is open: Save must not publish the old text over it.
+   * change while the form is open: Save must not publish the old text over it. The one
+   * exception is this form's own save landing after more was typed, which keeps the typing.
    */
-  readonly statusDraft = linkedSignal(() => this.presence.myStatusMessage());
+  readonly statusDraft = linkedSignal<string, string>({
+    source: this.presence.myStatusMessage,
+    computation: (published, previous) =>
+      previous !== undefined &&
+      this.sentStatus !== null &&
+      published === this.sentStatus.trim() &&
+      previous.value !== this.sentStatus
+        ? previous.value
+        : published,
+  });
   readonly statusDirty = computed(
     () => this.statusDraft().trim() !== this.presence.myStatusMessage(),
   );
-  readonly canSave = computed(() => this.statusDirty() && !this.publishing());
-  /** A status save is on its way; a rate-limiting server can hold it for some seconds. */
+  /** A save was asked for and has not settled: it is in flight, or waits its turn. */
   readonly saving = signal(false);
   readonly statusFailed = signal(false);
   readonly justSaved = signal(false);
@@ -160,9 +176,7 @@ export class PresenceSectionComponent {
   chooseState(state: PresenceState): void {
     this.failedState.set(null);
     this.pendingState.set(state);
-    if (!this.publishing()) {
-      this.publishPendingState();
-    }
+    this.publishNext();
   }
 
   onStatusInput(event: Event): void {
@@ -176,24 +190,18 @@ export class PresenceSectionComponent {
   }
 
   saveOnEnter(event: Event): void {
-    // Enter that confirms an input-method composition is not a save.
-    if (!(event as KeyboardEvent).isComposing) {
+    if (!isImeKeydown(event)) {
       this.save();
     }
   }
 
   save(): void {
-    if (!this.canSave()) {
+    if (!this.statusDirty() || this.saving()) {
       return;
     }
-    this.statusFailed.set(false);
     this.saving.set(true);
-    this.publish(this.publishedState(), this.statusDraft(), (failed) => {
-      this.saving.set(false);
-      this.statusFailed.set(failed);
-      this.justSaved.set(!failed);
-      this.publishPendingState();
-    });
+    this.statusFailed.set(false);
+    this.publishNext();
   }
 
   private editStatus(text: string): void {
@@ -202,20 +210,44 @@ export class PresenceSectionComponent {
     this.statusFailed.set(false);
   }
 
-  private publishPendingState(): void {
-    const target = this.pendingState();
-    if (target === null || target === this.publishedState()) {
-      this.pendingState.set(null);
+  /** Starts what waits, unless a publish is in flight: a chosen availability, then a save. */
+  private publishNext(): void {
+    if (this.publishing()) {
       return;
     }
-    this.publish(target, this.presence.myStatusMessage(), (failed) => {
-      if (this.pendingState() !== target) {
-        // Another availability was chosen meanwhile; a failure of this one no longer matters.
-        this.publishPendingState();
-        return;
-      }
-      this.pendingState.set(null);
-      this.failedState.set(failed ? target : null);
+    const target = this.pendingState();
+    if (target !== null && target !== this.publishedState()) {
+      this.publish(target, this.presence.myStatusMessage(), (failed) => {
+        // A newer choice replaces this one, and a failure of this one no longer matters.
+        if (this.pendingState() === target) {
+          this.pendingState.set(null);
+          this.failedState.set(failed ? target : null);
+        }
+      });
+      return;
+    }
+    this.pendingState.set(null);
+    if (this.saving()) {
+      this.publishStatus();
+    }
+  }
+
+  private publishStatus(): void {
+    if (!this.statusDirty()) {
+      // Edited back, or published from another device, while the save waited its turn.
+      this.saving.set(false);
+      return;
+    }
+    const sent = this.statusDraft();
+    this.sentStatus = sent;
+    this.publish(this.publishedState(), sent, (failed) => {
+      // Read before the save is forgotten: the draft decides lazily whether to follow it.
+      const edited = this.statusDraft().trim() !== sent.trim();
+      this.sentStatus = null;
+      this.saving.set(false);
+      // The outcome is about the text that was sent; text typed since has none yet.
+      this.statusFailed.set(failed && !edited);
+      this.justSaved.set(!failed && !edited);
     });
   }
 
@@ -228,10 +260,12 @@ export class PresenceSectionComponent {
     const settle = (failed: boolean): void => {
       this.publishing.set(false);
       settled(failed);
+      this.publishNext();
     };
+    // Not bound to the component's lifetime: closing Settings must not cancel a write that
+    // is on its way, or drop a choice waiting behind it. Settling only sets signals.
     this.presence
       .setOwnPresence(state, status)
-      .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({ error: () => settle(true), complete: () => settle(false) });
   }
 }

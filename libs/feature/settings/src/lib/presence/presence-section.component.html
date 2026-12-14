@@ -2,12 +2,12 @@
   *transloco="let t; prefix: 'settings.presence'"
   [description]="t('description')"
 >
-  @if (!presenceAvailable()) {
+  @if (presenceFailed()) {
     <p
       class="m-0 mt-3 rounded-md bg-warning px-3 py-2 text-sm text-warning-foreground"
-      data-testid="presence-server-off"
+      data-testid="presence-not-working"
     >
-      {{ t('serverOff') }}
+      {{ t('notWorking') }}
     </p>
   }
 
@@ -158,7 +158,7 @@
       type="button"
       size="sm"
       class="shrink-0 max-sm:w-full"
-      [disabled]="!canSave()"
+      [disabled]="!statusDirty() || saving()"
       [loading]="saving()"
       (click)="save()"
       data-testid="presence-save"
@@ -175,7 +175,7 @@
       {{ t('saveFailed') }}
     </p>
   } @else if (!justSaved()) {
-    <p class="m-0 mt-2 text-xs text-muted-foreground">
+    <p class="m-0 mt-2 text-xs text-muted-foreground pointer-coarse:hidden">
       {{ t('enterToSave') }}
     </p>
   }

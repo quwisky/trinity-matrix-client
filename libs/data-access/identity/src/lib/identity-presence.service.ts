@@ -88,6 +88,9 @@ export class IdentityPresenceService {
   private readonly available = signal(false);
   /** Whether presence is known at all; false while it is loading or the server has it off. */
   readonly presenceAvailable = this.available.asReadonly();
+  private readonly failed = signal(false);
+  /** Presence is known not to work: its projection failed, as opposed to still loading. */
+  readonly presenceFailed = this.failed.asReadonly();
   private readonly views = new Map<string, Signal<PresenceState | null>>();
 
   /** One writable signal per tracked user id, updated in place as presence changes. */
@@ -251,13 +254,15 @@ export class IdentityPresenceService {
       ownership.add(
         this.runtime
           .observe('identity.presence', { kind: 'active-account' })
-          .subscribe((state) =>
-            this.available.set(state.condition === 'available'),
-          ),
+          .subscribe((state) => {
+            this.available.set(state.condition === 'available');
+            this.failed.set(state.condition === 'failed');
+          }),
       );
       return () => {
         ownership.unsubscribe();
         this.available.set(false);
+        this.failed.set(false);
       };
     });
   }

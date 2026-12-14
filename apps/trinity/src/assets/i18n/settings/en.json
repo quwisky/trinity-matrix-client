@@ -347,7 +347,7 @@
   },
   "presence": {
     "description": "Choose the availability and status message other people see.",
-    "serverOff": "Presence isn't available from your homeserver right now, so other people won't see your availability or status.",
+    "notWorking": "Presence isn't working right now, so other people may not see your availability or status.",
     "preview": "How others see you",
     "previewWithStatus": "{state} · {status}",
     "availability": "Availability",
