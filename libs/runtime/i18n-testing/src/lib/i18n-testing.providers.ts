@@ -40,6 +40,21 @@ function readSource(scope: I18nScope): Translation {
 }
 
 /**
+ * The English message at `key` inside `scope`'s file, for a spec that holds the same text
+ * elsewhere and must not drift from it. Undefined when the file has no such message.
+ */
+export function sourceMessage(
+  scope: I18nScope,
+  key: string,
+): string | undefined {
+  let node: unknown = readSource(scope);
+  for (const part of key.split('.')) {
+    node = (node as Record<string, unknown> | undefined)?.[part];
+  }
+  return typeof node === 'string' ? node : undefined;
+}
+
+/**
  * A `LocaleService` that follows the device and ships English only, for specs that render dates
  * and numbers but not the language; `overrides` stand in for the language controls' members.
  */
