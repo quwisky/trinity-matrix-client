@@ -1,0 +1,257 @@
+{
+  "editor": {
+    "sendingGif": "GIF küldése…",
+    "openSettings": "Beállítások megnyitása",
+    "dismiss": "Elvetés",
+    "preview": "Üzenet előnézete",
+    "captionPlaceholder": "Képaláírás hozzáadása…",
+    "editPlaceholder": "Üzenet szerkesztése…",
+    "messagePlaceholder": "Üzenet ide: #{room}",
+    "expressions": "Emodzsik, GIF-ek és matricák",
+    "send": "Küldés",
+    "sendMessage": "Üzenet küldése",
+    "postUnavailable": "Nincs jogosultságod üzenetet küldeni ebben a szobában.",
+    "spinnerLabel": "Betöltés"
+  },
+  "banner": {
+    "editing": "Üzenet szerkesztése — megszakítás: Esc",
+    "cancelEdit": "Szerkesztés megszakítása",
+    "replyingTo": "Válasz erre:",
+    "cancelReply": "Válasz megszakítása"
+  },
+  "strip": {
+    "uploading": "{subject, select, namedCount {Feltöltés: {name} ({index}/{total})} named {Feltöltés: {name}} count {Feltöltés: {index}/{total}} other {Melléklet feltöltése}}",
+    "uploadingLabel": "{subject, select, namedCount {Feltöltés: {name} ({index}/{total})…} named {Feltöltés: {name}…} count {Feltöltés: {index}/{total}…} other {Melléklet feltöltése…}}",
+    "uploadingPercent": "{subject, select, namedCount {Feltöltés: {name} ({index}/{total})… {percent}%} named {Feltöltés: {name}… {percent}%} count {Feltöltés: {index}/{total}… {percent}%} other {Melléklet feltöltése… {percent}%}}",
+    "notSent": "Nincs elküldve",
+    "retry": "Újra: {name}",
+    "remove": "Eltávolítás: {name}"
+  },
+  "format": {
+    "label": "Üzenet formázása",
+    "tooltip": "Formázás",
+    "bold": "Félkövér",
+    "italic": "Dőlt",
+    "strike": "Áthúzott",
+    "code": "Soron belüli kód",
+    "codeblock": "Kódblokk",
+    "quote": "Idézet",
+    "link": "Hivatkozás",
+    "list": "Felsorolás",
+    "tasklist": "Feladatlista",
+    "editMessage": "Üzenet szerkesztése",
+    "preview": "Előnézet",
+    "cancel": "Mégse"
+  },
+  "insert": {
+    "label": "Hozzáadás az üzenethez",
+    "attach": "Csatolás",
+    "attachFile": "Fájl csatolása",
+    "photos": "Fényképek",
+    "takePhoto": "Fénykép készítése",
+    "recordVideo": "Videó felvétele",
+    "poll": "Szavazás",
+    "location": "Tartózkodási hely",
+    "voice": "Hangüzenet",
+    "format": "Üzenet formázása",
+    "cancel": "Mégse",
+    "spinnerLabel": "Betöltés"
+  },
+  "suggestions": {
+    "emoji": "Emodzsijavaslatok",
+    "members": "Tagjavaslatok",
+    "commands": "Parancsok"
+  },
+  "slash": {
+    "me": "Küldés cselekvésként, harmadik személyben",
+    "append": "Hozzáfűzés: {art}",
+    "plain": "Küldés formázás nélkül, a markdown jelekkel együtt",
+    "spoiler": "Az üzenet elrejtése, amíg rá nem kattintanak"
+  },
+  "voiceBar": {
+    "started": "A hangfelvétel elindult",
+    "cancel": "Hangfelvétel megszakítása",
+    "recording": "Felvétel: {time}",
+    "send": "Hangüzenet küldése"
+  },
+  "recording": {
+    "busy": "Már folyamatban van egy hangfelvétel.",
+    "micFailed": "Nem sikerült hozzáférni a mikrofonhoz.",
+    "finishFailed": "Nem sikerült befejezni a hangfelvételt.",
+    "sendFailed": "Nem sikerült elküldeni a hangüzenetet."
+  },
+  "attachments": {
+    "gifFailed": "Nem sikerült betölteni a GIF-et.",
+    "empty": "Üres melléklet nem küldhető el.",
+    "galleryFailed": "Nem sikerült megnyitni a galériát.",
+    "noCamera": "Ezen az eszközön nincs kamera.",
+    "photoFailed": "Nem sikerült fényképet készíteni. Próbáld újra.",
+    "videoFailed": "Nem sikerült videót felvenni. Próbáld újra.",
+    "cameraDenied": "A Trinity nem tudja használni a kamerát. Engedélyezd a kamera-hozzáférést az eszköz beállításaiban.",
+    "photosDenied": "A Trinity nem tud menteni a fotótáradba. Engedélyezd a fényképekhez való hozzáférést az eszköz beállításaiban, vagy kapcsold ki a mentést az Adatvédelem alatt.",
+    "galleryDenied": "A fényképekhez való hozzáférés le van tiltva. Képek csatolásához engedélyezd a Beállításokban."
+  },
+  "tooLarge": {
+    "photoHomeserver": "{count, plural, one {Ez a fénykép túl nagy a küldéshez. A Matrix-kiszolgálód legfeljebb {size} méretű fájlokat fogad.} other {# fénykép túl nagy a küldéshez. A Matrix-kiszolgálód legfeljebb {size} méretű fájlokat fogad.}}",
+    "videoHomeserver": "{count, plural, one {Ez a videó túl nagy a küldéshez. A Matrix-kiszolgálód legfeljebb {size} méretű fájlokat fogad.} other {# videó túl nagy a küldéshez. A Matrix-kiszolgálód legfeljebb {size} méretű fájlokat fogad.}}",
+    "fileHomeserver": "{count, plural, one {Ez a fájl túl nagy a küldéshez. A Matrix-kiszolgálód legfeljebb {size} méretű fájlokat fogad.} other {# fájl túl nagy a küldéshez. A Matrix-kiszolgálód legfeljebb {size} méretű fájlokat fogad.}}",
+    "photoDevice": "{count, plural, one {Ez a fénykép túl nagy a küldéshez. A Trinity ezen az eszközön legfeljebb {size} méretű fájlokat tud küldeni.} other {# fénykép túl nagy a küldéshez. A Trinity ezen az eszközön legfeljebb {size} méretű fájlokat tud küldeni.}}",
+    "videoDevice": "{count, plural, one {Ez a videó túl nagy a küldéshez. A Trinity ezen az eszközön legfeljebb {size} méretű fájlokat tud küldeni.} other {# videó túl nagy a küldéshez. A Trinity ezen az eszközön legfeljebb {size} méretű fájlokat tud küldeni.}}",
+    "fileDevice": "{count, plural, one {Ez a fájl túl nagy a küldéshez. A Trinity ezen az eszközön legfeljebb {size} méretű fájlokat tud küldeni.} other {# fájl túl nagy a küldéshez. A Trinity ezen az eszközön legfeljebb {size} méretű fájlokat tud küldeni.}}"
+  },
+  "expression": {
+    "title": "Emodzsik, GIF-ek és matricák",
+    "tabs": "Választó típusa",
+    "gif": "GIF-ek",
+    "sticker": "Matricák",
+    "emoji": "Emodzsik",
+    "yourEmoji": "Saját emodzsik",
+    "close": "Bezárás"
+  },
+  "gif": {
+    "search": "GIF-ek keresése",
+    "loading": "Betöltés…",
+    "failed": "Nem sikerült betölteni a GIF-eket.",
+    "retry": "Próbáld újra",
+    "empty": "Nem található GIF.",
+    "unnamed": "GIF"
+  },
+  "sticker": {
+    "title": "Matricák",
+    "manage": "Kezelés",
+    "search": "Matricák keresése",
+    "searchPlaceholder": "Matricák keresése…",
+    "yours": "Saját matricák",
+    "allRooms": "Minden szoba",
+    "thisRoom": "Ez a szoba",
+    "empty": "Nem található matrica."
+  },
+  "addImages": {
+    "label": "Képek hozzáadása",
+    "add": "Hozzáadás"
+  },
+  "reaction": {
+    "title": "Válassz reakciót",
+    "close": "Bezárás",
+    "cancel": "Mégse"
+  },
+  "voiceMessage": {
+    "loading": "Hangüzenet betöltése",
+    "pause": "Hangüzenet szüneteltetése",
+    "play": "Hangüzenet lejátszása",
+    "failed": "Nem sikerült betölteni ezt a hangüzenetet. Próbáld újra."
+  },
+  "location": {
+    "open": "Megnyitás térképen",
+    "title": "Tartózkodási hely megosztása",
+    "hint": "Illessz be egy OpenStreetMap- vagy Google Maps-hivatkozást, vagy írd be a koordinátákat lat, lng formában.",
+    "label": "Tartózkodási hely",
+    "placeholder": "48.8584, 2.2945 vagy egy térképhivatkozás",
+    "approximate": "Hozzávetőleges helyem használata",
+    "approximateNote": "A városodat az IP-címed alapján becsüli meg egy külső szolgáltatás (ipapi.co) segítségével.",
+    "approximateSet": "Hozzávetőleges hely beállítva: {lat}, {lng}.",
+    "estimateFailed": "Nem sikerült megbecsülni a tartózkodási helyed.",
+    "cancel": "Mégse",
+    "share": "Megosztás",
+    "timedOut": "A helylekérés időtúllépés miatt megszakadt. Próbáld újra.",
+    "leftRoom": "A tartózkodási hely nem lett megosztva: elhagytad a szobát, amelybe szántad.",
+    "failed": "Nem sikerült megosztani a tartózkodási helyed.",
+    "close": "Bezárás",
+    "spinnerLabel": "Betöltés",
+    "locateFailed": "Nem sikerült lekérni a tartózkodási helyed.",
+    "unavailable": "A tartózkodási hely nem érhető el ezen az eszközön.",
+    "approximateUnavailable": "A hozzávetőleges hely itt nem érhető el."
+  },
+  "userPicker": {
+    "title": "Személyek keresése",
+    "confirm": "Kiválasztás",
+    "placeholder": "@user:server vagy egy név",
+    "cancel": "Mégse",
+    "hintIdle": "Keress név szerint, vagy írj be egy teljes Matrix-azonosítót, például: @alice:example.org.",
+    "hintShort": "Írj tovább a címtárban való kereséshez.",
+    "hintConfirm": "Nincs találat a címtárban — ennek a Matrix-azonosítónak a használatához erősítsd meg.",
+    "hintNone": "Nincs találat. Írj be egy teljes Matrix-azonosítót, például: @alice:example.org.",
+    "close": "Bezárás",
+    "spinnerLabel": "Betöltés"
+  },
+  "inlineImage": {
+    "addToEmoji": "Hozzáadás a saját emodzsikhoz",
+    "cancel": "Mégse",
+    "openFailed": "Nem sikerült megnyitni ezt a képet. Próbáld újra.",
+    "emojiAlt": "egyéni emodzsi",
+    "imageAlt": "Kép",
+    "view": "Kép megtekintése",
+    "viewNamed": "Kép megtekintése: {name}"
+  },
+  "spoiler": {
+    "reveal": "Spoiler, a felfedéshez aktiváld",
+    "revealReason": "Spoiler: {reason}, a felfedéshez aktiváld",
+    "bar": "Spoiler",
+    "barReason": "Spoiler: {reason}"
+  },
+  "forward": {
+    "done": "Üzenet továbbítva.",
+    "failed": "Nem sikerült továbbítani az üzenetet."
+  },
+  "share": {
+    "chooseRoom": "Válassz szobát vagy csevegést, amelybe megosztod.",
+    "unreadable": "{count, plural, one {Egy megosztott fájlt nem sikerült beolvasni.} other {# megosztott fájlt nem sikerült beolvasni.}}",
+    "openFailed": "Nem sikerült megnyitni a beszélgetést.",
+    "readFailed": "Nem sikerült beolvasni a megosztott tartalmat."
+  },
+  "report": {
+    "reason": "Indok (nem kötelező)",
+    "confirm": "Bejelentés",
+    "done": "Kész",
+    "sentHeader": "Bejelentés elküldve",
+    "nextSteps": "A további lépésekről a kiszolgálód adminisztrátorai döntenek. Lehet, hogy nem válaszolnak.",
+    "nextStepsDeclined": "A további lépésekről a kiszolgálód adminisztrátorai döntenek. Lehet, hogy nem válaszolnak. A meghívó el lett utasítva.",
+    "sent": "Bejelentés elküldve. A további lépésekről a kiszolgálód adminisztrátorai döntenek. Lehet, hogy nem válaszolnak.",
+    "sentDeclined": "Bejelentés elküldve. A további lépésekről a kiszolgálód adminisztrátorai döntenek. Lehet, hogy nem válaszolnak. A meghívó el lett utasítva.",
+    "block": "{name} letiltása",
+    "blocked": "Letiltva — nem fogod látni az üzeneteit.",
+    "blockFailed": "Nem sikerült módosítani a letiltást.",
+    "unblocked": "Letiltás feloldva.",
+    "message": {
+      "header": "Üzenet bejelentése",
+      "message": "Bejelented ezt az üzenetet a kiszolgálód adminisztrátorainak?",
+      "sent": "Bejelentve a kiszolgálód adminisztrátorainak.",
+      "failed": "Nem sikerült bejelenteni az üzenetet."
+    },
+    "room": {
+      "header": "Szoba bejelentése",
+      "message": "A kiszolgálód adminisztrátorai látni fogják ezt a bejelentést és az indokod. A szoba tagjai nem kapnak róla értesítést.",
+      "leave": "A további lépésekről a kiszolgálód adminisztrátorai döntenek. Lehet, hogy nem válaszolnak.\n\nHa elhagyod a szobát, a visszatéréshez új meghívó vagy nyilvános csatlakozás kell.",
+      "leaveAs": "A további lépésekről a kiszolgálód adminisztrátorai döntenek. Lehet, hogy nem válaszolnak.\n\nHa ezzel a fiókkal hagyod el a szobát: {account}, a visszatéréshez új meghívó vagy nyilvános csatlakozás kell.",
+      "leaveConfirm": "Szoba elhagyása",
+      "leaveFailed": "Nem sikerült elhagyni a szobát."
+    },
+    "user": {
+      "header": "{name} bejelentése",
+      "message": "A kiszolgálód adminisztrátorai látni fogják ezt a bejelentést és az indokod. Az érintett nem kap róla értesítést."
+    },
+    "invite": {
+      "message": "A kiszolgálód adminisztrátorai látni fogják ezt a bejelentést és az indokod. A szoba tagjai nem kapnak róla értesítést. A meghívó el lesz utasítva.",
+      "confirm": "Elutasítás és bejelentés",
+      "notSentHeader": "A bejelentés nem lett elküldve",
+      "declineAnyway": "{reason}\n\nÍgy is elutasítod a meghívót?",
+      "decline": "Elutasítás",
+      "keep": "Meghívó megtartása",
+      "sentNotDeclined": "A bejelentés el lett küldve, de a meghívót nem sikerült elutasítani. Az újrapróbáláshoz használd az Elutasítás gombot.",
+      "declineFailed": "Nem sikerült elutasítani a meghívót. Próbáld újra.",
+      "joined": "Egy másik eszközön csatlakoztál ehhez a szobához, ezért a meghívó nem lett elutasítva.",
+      "sentJoined": "Bejelentés elküldve. Egy másik eszközön csatlakoztál ehhez a szobához, ezért a meghívó nem lett elutasítva."
+    },
+    "failure": {
+      "rateLimited": "Most túl sok a bejelentés. Próbáld újra hamarosan.",
+      "rateLimitedFor": "{seconds, plural, one {Most túl sok a bejelentés. Próbáld újra # másodperc múlva.} other {Most túl sok a bejelentés. Próbáld újra # másodperc múlva.}}",
+      "notFoundRoom": "A kiszolgálód nem ismeri ezt a szobát, ezért nem tudja fogadni a bejelentést.",
+      "notFoundUser": "A kiszolgálód nem ismeri ezt a felhasználót, ezért nem tudja fogadni a bejelentést.",
+      "unsupportedRoom": "A kiszolgálód nem fogad szobákra vonatkozó bejelentéseket.",
+      "unsupportedUser": "A kiszolgálód nem fogad felhasználókra vonatkozó bejelentéseket.",
+      "reasonTooLong": "Ez az indok túl hosszú. Rövidítsd le, és próbáld újra.",
+      "failed": "Nem sikerült elküldeni a bejelentést. Próbáld újra."
+    },
+    "cancel": "Mégse"
+  }
+}

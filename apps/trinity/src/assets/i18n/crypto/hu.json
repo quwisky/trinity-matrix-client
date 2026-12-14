@@ -1,0 +1,233 @@
+{
+  "setup": {
+    "title": "Titkosítás beállítása",
+    "saveKey": {
+      "heading": "Mentsd el a helyreállítási kulcsod",
+      "intro": "Ez a kulcs állítja vissza a titkosított üzeneteidet egy új eszközön. Tárold biztonságos helyen, például egy jelszókezelőben.",
+      "warning": "Ezt a kulcsot csak egyszer mutatjuk meg. Nélküle nem tudod visszaállítani az üzenetelőzményeidet.",
+      "confirm": "Tovább a Trinitybe"
+    },
+    "heading": "Tedd biztonságossá az üzeneteidet",
+    "lead": "Állítsd be a végpontok közötti titkosítást, hogy csak te és a beszélgetőpartnereid olvashassátok az elküldött üzeneteket. Létrehozunk neked egy helyreállítási kulcsot, amelyet el kell mentened.",
+    "start": "Titkosítás beállítása",
+    "busy": "Titkosítás beállítása…",
+    "tryAgain": "Próbáld újra",
+    "securitySettings": "Biztonsági beállítások",
+    "switchedAccount": "Semmi sem lett beállítva: fiókot váltottál, amíg ez nyitva volt.",
+    "password": {
+      "header": "Erősítsd meg a jelszavad",
+      "message": "A titkosítás beállításához add meg a fiók jelszavát: {accountId}.",
+      "placeholder": "Jelszó",
+      "confirm": "Megerősítés"
+    }
+  },
+  "unlock": {
+    "title": {
+      "identityReset": "Személyazonosság alaphelyzetbe állítva",
+      "resetIdentity": "Személyazonosság alaphelyzetbe állítása",
+      "enterKey": "Helyreállítási kulcs megadása",
+      "verifyDevice": "Eszköz ellenőrzése"
+    },
+    "newKey": {
+      "heading": "Mentsd el az új helyreállítási kulcsod",
+      "warning": "Ezt a kulcsot csak egyszer mutatjuk meg. Nélküle nem tudod visszaállítani az üzenetelőzményeidet egy másik eszközön.",
+      "confirm": "Kész"
+    },
+    "noKey": {
+      "heading": "Nincs megadható helyreállítási kulcs",
+      "lead": "Ennek a fióknak a titkosítását egy másik eszközön állították be, helyreállítási kulcs nélkül. Ha azt az eszközt nem tudod használni, állítsd alaphelyzetbe a személyazonosságod, és kezdd újra egy új helyreállítási kulccsal.",
+      "reset": "Személyazonosságom alaphelyzetbe állítása"
+    },
+    "heading": "Add meg a helyreállítási kulcsod",
+    "leadVerified": "Ezt az eszközt egy másik eszköz ellenőrizte, ezért nincs meg rajta minden kulcs. A lekérésükhöz add meg egyszer a helyreállítási kulcsod.",
+    "leadUntrusted": "Ez az eszköz még nem megbízható. Add meg a titkosítás beállításakor elmentett helyreállítási kulcsot, hogy itt is feloldd a titkosított üzeneteidet.",
+    "keyLabel": "Helyreállítási kulcs",
+    "keyHint": "Illeszd be a beállításkor elmentett kulcsot. A szóközök nem számítanak.",
+    "submit": "Feloldás",
+    "busyReason": "Várd meg, amíg ez a lépés befejeződik",
+    "resetting": "Személyazonosság alaphelyzetbe állítása…",
+    "unlocking": "Titkosított üzenetek feloldása…",
+    "openProvider": "Azonosítószolgáltatóm megnyitása",
+    "lostKey": "Elvesztettem a helyreállítási kulcsom",
+    "nothingUnlocked": "Semmi sem lett feloldva: fiókot váltottál, amíg ez nyitva volt.",
+    "nothingReset": "Semmi sem lett alaphelyzetbe állítva: fiókot váltottál, amíg ez nyitva volt.",
+    "noKeysInRecovery": "A fiók helyreállítása nem tudja megadni ennek az eszköznek a hiányzó kulcsokat. Arról az eszközről ellenőrizz másokat, amelyen a titkosítást beállítottad, vagy fejezd be ott a helyreállítás beállítását.",
+    "close": "Bezárás",
+    "cancel": "Mégse"
+  },
+  "reset": {
+    "header": "Személyazonosság alaphelyzetbe állítása",
+    "account": "Ez a következő fiók személyazonosságát állítja alaphelyzetbe: {accountId}.",
+    "consequences": "A kiszolgálón lévő üzenetmentésed törlődik. Azok az üzenetek, amelyeket az eszközeid most sem tudnak elolvasni, olvashatatlanok maradnak — örökre.\n\nA többi eszközöd elveszíti az ellenőrzött állapotát, és újra ellenőrizni kell őket. Bejelentkezve maradnak.\n\nÚj helyreállítási kulcsot kapsz. Mentsd el.",
+    "typeToConfirm": "A megerősítéshez írd be: {word}.",
+    "inputLabel": "A megerősítéshez írd be: {word}",
+    "confirm": "Személyazonosság alaphelyzetbe állítása",
+    "cancel": "Mégse",
+    "mistyped": "Semmi sem lett alaphelyzetbe állítva. A megerősítéshez írd be pontosan: {word}.",
+    "password": {
+      "header": "Erősítsd meg a jelszavad",
+      "message": "A személyazonosságod alaphelyzetbe állításához add meg a fiók jelszavát: {accountId}.",
+      "placeholder": "Jelszó",
+      "confirm": "Megerősítés"
+    },
+    "providerOnly": "Ennél a fióknál az azonosítószolgáltatódnak kell alaphelyzetbe állítania a személyazonosságod. A Trinity ezt itt nem tudja megtenni.",
+    "providerPage": "Ezt az azonosítószolgáltatód kezeli. Fejezd be ott az alaphelyzetbe állítást, majd térj vissza, és jelentkezz be újra."
+  },
+  "leave": {
+    "unsavedKey": {
+      "header": "Kilépsz a kulcs elmentése nélkül?",
+      "message": "Ez a kulcs csak egyszer jelenik meg. Ha most kilépsz, nem fogod tudni visszaállítani az üzeneteidet egy másik eszközön."
+    },
+    "setupInFlight": {
+      "header": "A titkosítás beállítása folyamatban van",
+      "message": "A kilépés nem állítja le, a létrejövő helyreállítási kulcs pedig elveszik — az üzeneteidről olyan kulccsal készülne mentés, amelyet sosem láttál. Várd meg, amíg befejeződik."
+    },
+    "resetInFlight": {
+      "header": "A személyazonosság alaphelyzetbe állítása folyamatban van",
+      "message": "A kilépés nem állítja le, a létrejövő új helyreállítási kulcs pedig elveszik. Várd meg, amíg befejeződik."
+    },
+    "confirm": "Kilépés mindenképp",
+    "cancel": "Maradok"
+  },
+  "recoveryKey": {
+    "copy": "Másolás",
+    "copied": "Másolva",
+    "download": "Letöltés",
+    "copyHint": "Nem sikerült automatikusan másolni — jelöld ki a fenti kulcsot, és másold ki kézzel.",
+    "copiedAnnouncement": "A helyreállítási kulcs a vágólapra másolva.",
+    "copyFailedAnnouncement": "Nem sikerült másolni — jelöld ki a kulcsot, és másold ki kézzel.",
+    "downloadedAnnouncement": "A helyreállítási kulcs letöltve.",
+    "downloadFailedAnnouncement": "Nem sikerült letölteni a helyreállítási kulcsot."
+  },
+  "recoveryKeySave": {
+    "account": "Ez a helyreállítási kulcs a következő fiókhoz tartozik: {account}.",
+    "saved": "Biztonságos helyre mentettem a helyreállítási kulcsom"
+  },
+  "confirmation": {
+    "title": "Eszköz ellenőrzése",
+    "heading": "Igazold, hogy te vagy az",
+    "lead": "Ez egy új eszköz ennél a fióknál. Mielőtt folytatnád, ellenőrizd, hogy a titkosított üzeneteid itt is olvashatók legyenek, és mások alkalmazásai továbbra is küldjenek rá üzeneteket.",
+    "useRecoveryKey": "Helyreállítási kulcs használata",
+    "otherDevice": "Ellenőrzés másik eszközzel",
+    "noRecoveryKey": "Ennek a fióknak még nincs helyreállítási kulcsa. Ellenőrizd egy olyan eszközzel, amelyen már be vagy jelentkezve.",
+    "cantVerify": "Nem tudod ellenőrizni? A személyazonosságod alaphelyzetbe állításával folytathatod, de akik ellenőriztek téged, azoknak ezt újra meg kell tenniük, és az üzenetmentésed törlődik.",
+    "reset": "Személyazonosságom alaphelyzetbe állítása",
+    "remove": "Fiók eltávolítása erről az eszközről",
+    "otherAccount": "Másik fiók használata",
+    "skip": "Kihagyás most (hibakereső build)",
+    "stalled": "Az eszköz ellenőrzése a vártnál tovább tart. Próbáld újra.",
+    "retry": "Próbáld újra",
+    "continue": "Folytatás",
+    "checking": "Eszköz ellenőrzése…",
+    "removalFailed": "Ezt a fiókot most nem sikerült eltávolítani. Próbáld újra.",
+    "skipFailed": "Az ellenőrzés kihagyása nem sikerült. Próbáld újra.",
+    "switchFailed": "Most nem sikerült másik fiókra váltani. Próbáld újra."
+  },
+  "verify": {
+    "title": "Eszköz ellenőrzése",
+    "close": "Bezárás",
+    "newSession": {
+      "heading": "Egy új munkamenet hozzáférést kér a titkosított üzeneteidhez",
+      "name": "Név",
+      "deviceId": "Eszközazonosító",
+      "lastSeenFrom": "Utoljára innen látva",
+      "lastSeen": "Utoljára látva",
+      "unknown": "ismeretlen",
+      "warning": "Csak akkor fogadd el, ha épp most jelentkeztél be te magad azon az eszközön. Akit beengedsz, az olvashatja a titkosított üzeneteidet.",
+      "decline": "Nem én voltam",
+      "accept": "Én voltam"
+    },
+    "incoming": {
+      "selfHeading": "Ellenőrzöd ezt az eszközt?",
+      "self": "Egy másik munkameneted ellenőrizni szeretné ezt a munkamenetet. Fogadd el, és ellenőrizd QR-kóddal vagy emodzsikkal.",
+      "selfDevice": "Egy másik munkameneted ellenőrizni szeretné ezt a munkamenetet ({deviceId}). Fogadd el, és ellenőrizd QR-kóddal vagy emodzsikkal.",
+      "userHeading": "Ellenőrzöl egy másik felhasználót?",
+      "user": "{userId} — valaki más, nem a saját munkameneted — ellenőrzést szeretne veled. Csak akkor fogadd el, ha személyesen vagy egy már megbízható hívásban össze tudjátok hasonlítani az emodzsikat.",
+      "cannotSign": "Ez az eszköz még nem tud másokat ellenőrizni.",
+      "declines": "Ha ezt teszed, a kérés el lesz utasítva.",
+      "accept": "Elfogadás",
+      "decline": "Elutasítás"
+    },
+    "requested": {
+      "heading": "Várakozás a másik eszközödre…",
+      "lead": "Fogadd el az ellenőrzési kérést a másik munkamenetedben."
+    },
+    "scan": {
+      "heading": "Olvasd be a másik eszközt",
+      "lead": "A QR-kódnak egy előtted lévő másik eszközön kell lennie."
+    },
+    "choose": {
+      "heading": "Válaszd ki az ellenőrzés módját",
+      "lead": "Használj QR-kódot, ha a két eszköz egymás mellett van, vagy hasonlíts össze emodzsikat.",
+      "showQr": "QR-kód megjelenítése",
+      "scanQr": "QR-kód beolvasása",
+      "emoji": "Inkább emodzsik használata"
+    },
+    "ready": {
+      "heading": "Indítsd el az emodzsis ellenőrzést",
+      "lead": "Mindkét munkamenet készen áll. Kezdd el összehasonlítani az emodzsikat.",
+      "start": "Emodzsis ellenőrzés indítása"
+    },
+    "qr": {
+      "heading": "Olvasd be ezt a kódot a másik eszközöddel",
+      "private": "Ezt a kódot tartsd titokban.",
+      "warning": "Ne oszd meg, ne készíts róla képernyőképet, és ne mutasd képernyőmegosztás közben. Csak az előtted lévő eszköz olvassa be.",
+      "alt": "QR-kód az eszköz ellenőrzéséhez",
+      "waiting": "Várakozás, hogy a másik eszköz beolvassa a kódot…",
+      "otherMethod": "Másik mód választása",
+      "renderFailed": "Nem sikerült megjeleníteni a QR-kódot."
+    },
+    "qrConfirm": {
+      "heading": "Beolvasta a másik eszközöd ezt a kódot?",
+      "lead": "Csak akkor erősítsd meg, ha az előtted lévő eszköz épp most olvasta be az itt látható QR-kódot.",
+      "yes": "Igen, beolvasta a kódot",
+      "no": "Nem, ellenőrzés megszakítása"
+    },
+    "waiting": {
+      "heading": "Beállítás…",
+      "lead": "Várakozás, hogy a másik eszköz befejezze…"
+    },
+    "sas": {
+      "unavailableHeading": "Itt nem lehet összehasonlítani",
+      "unavailable": "A másik alkalmazás nem tud emodzsikat összehasonlítani, ezért ez az ellenőrzés itt nem fejezhető be.",
+      "heading": "Hasonlítsd össze az emodzsikat",
+      "withUser": "Partner: {userId}. Csak akkor erősítsd meg, ha közvetlenül vele hasonlítod össze ezeket.",
+      "newSession": "Hasonlítsd össze annak az eszköznek a képernyőjével, amelyen épp most jelentkeztél be."
+    },
+    "done": {
+      "deviceVerified": "Eszköz ellenőrizve",
+      "userVerified": "Felhasználó ellenőrizve",
+      "emojiMatched": "Az emodzsik egyeztek",
+      "verifiedUser": "Ellenőrizted ezt a felhasználót: {userId}. Figyelmeztetést kapsz, ha megváltozik a személyazonossága.",
+      "matchedUser": "Az emodzsik egyeztek ezzel a felhasználóval: {userId}. Még nincs ellenőrzöttként megjelölve.",
+      "needsSetup": "Ehhez be kell fejezni az eszköz saját titkosítási beállítását.",
+      "sessionAccess": "{session} mostantól olvashatja a titkosított üzeneteidet.",
+      "thatSessionAccess": "Az a munkamenet mostantól olvashatja a titkosított üzeneteidet.",
+      "trusted": "Ez a munkamenet mostantól megbízható. A titkosított előzményeid szinkronizálódni fognak.",
+      "done": "Kész"
+    },
+    "stopped": {
+      "heading": "Az ellenőrzés leállt",
+      "close": "Bezárás",
+      "mismatchedSas": "Az emodzsik nem egyeztek — az ellenőrzés leállt.",
+      "timedOut": "Az ellenőrzés időtúllépés miatt megszakadt.",
+      "cancelled": "Az ellenőrzés megszakadt."
+    },
+    "start": {
+      "heading": "Ellenőrzés másik eszközzel",
+      "lead": "Igazold, hogy valóban te vagy az: olvass be egy QR-kódot, vagy hasonlíts össze emodzsikat egy másik, már bejelentkezett munkamenettel — ez a helyreállítási kulcs alternatívája.",
+      "start": "Ellenőrzés indítása"
+    },
+    "noOtherDevice": "Nem tudod használni a másik eszközöd?",
+    "securitySettings": "Biztonsági beállítások megnyitása",
+    "cancel": "Mégse"
+  },
+  "sas": {
+    "compare": "Hasonlítsd össze ezeket az emodzsikat a másik eszközöddel",
+    "waiting": "Várakozás, hogy a másik eszköz megerősítse az emodzsik egyezését…",
+    "question": "Egyeznek ezek az emodzsik a másik eszközödön láthatókkal?",
+    "match": "Egyeznek",
+    "mismatch": "Nem egyeznek",
+    "cancel": "Mégse"
+  }
+}
