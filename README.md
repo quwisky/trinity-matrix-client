@@ -104,7 +104,7 @@ or from the `Trinity-Web-X.Y.Z.zip` attached to each
 | Voice/video calls (MatrixRTC)     | 🟡 (iOS not device-tested)      | ✅                  | ✅        | ✅         | ✅    |
 | Invisible cryptography (MSC4153)  | ❌                              | 🟡                  | 🟡        | 🟡         | ❌    |
 | Simplified sliding sync (MSC4186) | ❌                              | 🟡                  | ✅        | ❌         | ❌    |
-| Multi-language interface          | ❌ (English only)               | ✅                  | ✅        | ✅         | ❌    |
+| Multi-language interface          | 🟡 (English and Hungarian)      | ✅                  | ✅        | ✅         | ❌    |
 
 ✅ supported · 🟡 partial · ❌ not supported · ❔ unknown · 🚧 in development ·
 — not offered by that app. Element X is Element's mobile app, so Element Web/Desktop

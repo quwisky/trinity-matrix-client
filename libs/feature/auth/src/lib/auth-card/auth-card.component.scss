@@ -42,7 +42,9 @@
     @media (min-width: 480px) {
       width: 480px;
       max-width: 100%;
-      flex: none;
+
+      // Shrinkable (not `none`) so a tall card scrolls inside the wrapper instead of overflowing it.
+      flex: 0 1 auto;
     }
   }
 

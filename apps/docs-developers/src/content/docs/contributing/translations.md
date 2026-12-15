@@ -14,13 +14,13 @@ Trinity shows text through [Transloco](https://jsverse.gitbook.io/transloco). En
 
 Each scope has a folder under `apps/trinity/src/assets/i18n/<scope>/` with one `<language>.json` per language. `common` holds text used across the app. Every other folder is a feature scope, such as `settings` or `auth`, loaded when that feature first renders. A scope name is one word or camelCase, such as `roomSettings`, because it is also the first part of each key. Add a new scope to `I18N_SCOPES` in `@trinity/runtime/i18n` as well.
 
-The service worker prefetches every `en.json`, so English works offline. Other languages are fetched the first time they are used.
+The service worker prefetches every `en.json`, so English works offline. Other languages are fetched the first time they are used. Hungarian (`hu`) ships in the repository beside English and is offered in the app.
 
 The Electron main process has no Transloco. Its menus, tray, dialogs and notifications read `electron/src/i18n/<language>.json` through `t(key, params)` in `electron/src/i18n.ts`: one flat file per language with `{name}` parameters only, shown in the operating system's language (not the one chosen in the app) with English as the fallback, covered by `pnpm i18n:check`, and a new language is also one entry in `catalogues` there.
 
 Text that native code shows while the app is closed lives outside these files: Android push notifications in `libs/native/capacitor-push/android/src/main/res/values/strings.xml`, the Android call notification in `android/app/src/main/res/values/strings.xml`, and iOS push notifications in `ios/App/App/en.lproj/Localizable.strings`, which the app and the notification extension both bundle (the same keys as Android; the Swift code carries the English as its fallback). The same file holds the iOS share extension's alert (`trinity_share_*`), and the iOS permission prompts are in `ios/App/App/en.lproj/InfoPlist.strings` under their `Info.plist` keys, with the `Info.plist` values as the fallback. `pnpm i18n:check` and Weblate do not cover these files, and they follow the device's language, not the one chosen in Trinity.
 
-Write English in `en.json` only. Translations into other languages come from the community through [Weblate](#weblate); `en-XA` is generated and never committed.
+Write English in `en.json` only. Translations into other languages come from the community through [Weblate](#weblate), except Hungarian, whose `hu.json` files were added in the repository at the maintainer's request and are updated either way; `en-XA` is generated and never committed.
 
 ## Convert a feature {#convert}
 

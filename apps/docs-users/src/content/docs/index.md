@@ -114,6 +114,14 @@ The desktop app always runs in one window, so this doesn't apply to it.
 
 <!-- x-release-please-end -->
 
+## Change the language {#language}
+
+Trinity is available in English and Hungarian. Choose the language on the sign-in screen or
+in Settings › Appearance; **System default** follows your browser or device. Hungarian is
+new: it reaches Trinity Next first and Trinity with the next release. The desktop app's
+menus and the notifications shown while Trinity is closed follow your operating system's
+language instead.
+
 ## Catch up with the inbox {#inbox}
 
 The **Inbox** button in the side rail lists what asked for your attention, so you can catch up
