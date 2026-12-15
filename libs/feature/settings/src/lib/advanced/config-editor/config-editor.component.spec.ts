@@ -4,10 +4,18 @@ import { join } from 'node:path';
 import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { currentCompletions, startCompletion } from '@codemirror/autocomplete';
-import { diagnosticCount, forceLinting } from '@codemirror/lint';
+import {
+  diagnosticCount,
+  forceLinting,
+  forEachDiagnostic,
+} from '@codemirror/lint';
 import { EditorView } from '@codemirror/view';
 import { TranslocoService } from '@jsverse/transloco';
-import { APP_CONFIG_ENTRIES, type ConfigEntry } from '@trinity/platform-native';
+import {
+  APP_CONFIG_ENTRIES,
+  choiceSetting,
+  type ConfigEntry,
+} from '@trinity/platform-native';
 import { render } from '@trinity/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { ConfigEditorComponent } from './config-editor.component';
@@ -117,6 +125,52 @@ describe('ConfigEditorComponent', () => {
     await vi.waitFor(() =>
       expect(diagnosticCount((view as EditorView).state)).toBe(1),
     );
+  });
+
+  it("words a refused value from the settings messages, not the validator's English", async () => {
+    const isPalette = (value: string): value is 'trinity' | 'amethyst' =>
+      value === 'trinity' || value === 'amethyst';
+    TestBed.overrideProvider(APP_CONFIG_ENTRIES, {
+      useValue: [
+        [
+          {
+            ...ENTRIES[0],
+            ...choiceSetting({
+              isValid: isPalette,
+              options: ['trinity', 'amethyst'],
+              noun: 'a palette',
+              set: () => undefined,
+            }),
+          },
+        ],
+      ],
+    });
+    const view = (await open(documentOf('neon'))).view as EditorView;
+
+    forceLinting(view);
+    await vi.waitFor(() => expect(diagnosticCount(view.state)).toBe(1));
+
+    const messages: string[] = [];
+    forEachDiagnostic(view.state, ({ message }) => messages.push(message));
+    expect(messages).toEqual([
+      "'neon' is not a value this setting takes (expected one of: trinity, amethyst)",
+    ]);
+  });
+
+  it('counts the settings of a group beside its completion', async () => {
+    // The editor looks every path's description up, so the path is one the messages have.
+    TestBed.overrideProvider(APP_CONFIG_ENTRIES, {
+      useValue: [[{ ...ENTRIES[0], path: 'appearance.theme' }]],
+    });
+    const view = (await open('{"settings":{}}')).view as EditorView;
+
+    view.dispatch({ selection: { anchor: view.state.doc.length - 2 } });
+    startCompletion(view);
+    await vi.waitFor(() =>
+      expect(currentCompletions(view.state)).toHaveLength(1),
+    );
+
+    expect(currentCompletions(view.state)[0].detail).toBe('1 setting');
   });
 
   it('drops the mark once the value is one Apply would accept', async () => {

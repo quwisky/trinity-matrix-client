@@ -1,4 +1,5 @@
 import { signal } from '@angular/core';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { TestBed } from '@angular/core/testing';
 import { MockProvider } from 'ng-mocks';
 import { firstValueFrom } from 'rxjs';
@@ -98,6 +99,8 @@ function setup(
   const activeUserId = signal<string | null>(active);
   TestBed.configureTestingModule({
     providers: [
+      // The injector is reset between tests, which drops the test setup's translations.
+      provideI18nTesting(),
       PushService,
       MockProvider(MatrixClientService, {
         isInitialized: true,

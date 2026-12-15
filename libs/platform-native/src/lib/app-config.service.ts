@@ -17,6 +17,7 @@ import {
 } from 'rxjs';
 import {
   planConfigApply,
+  rejectedConfigPlan,
   type AcceptedConfigPlan,
   type ConfigApplyPlan,
 } from './config-plan';
@@ -145,11 +146,10 @@ export class AppConfigService {
       parsed = JSON.parse(json) as unknown;
     } catch (error) {
       const detail = error instanceof Error ? error.message : 'unreadable';
-      return {
-        ok: false,
-        problems: [`This is not valid JSON: ${detail}`],
-        warnings: [],
-      };
+      return rejectedConfigPlan(`This is not valid JSON: ${detail}`, {
+        messageKey: 'settings.advanced.issue.invalidJson',
+        messageParams: { detail },
+      });
     }
     return this.validate(parsed);
   }
