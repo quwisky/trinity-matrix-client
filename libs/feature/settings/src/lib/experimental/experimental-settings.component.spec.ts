@@ -167,6 +167,7 @@ describe('ExperimentalSettingsComponent', () => {
       expect(TestBed.inject(TrnAlertService).confirm$).toHaveBeenCalledWith(
         expect.objectContaining({
           header: 'Turn off sliding sync?',
+          message: expect.stringContaining('goes back to its usual sync'),
           confirmText: 'Turn off',
         }),
       );
