@@ -314,9 +314,17 @@ test.describe('Sliding sync, rooms kept between launches', () => {
       released = true;
       await route.continue().catch(() => undefined);
     });
+    // The saved thread support stands in for /versions, so the rooms don't wait for it either.
+    let versionsReleased = false;
+    await page.route('**/_matrix/client/versions', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 15_000));
+      versionsReleased = true;
+      await route.continue().catch(() => undefined);
+    });
     await page.reload();
     await expectRooms(page, names, 10_000);
     expect(released).toBe(false);
+    expect(versionsReleased).toBe(false);
     // The first request, not a later poll, carries the saved connection position.
     await expect.poll(() => firstUrl).toMatch(/[?&]pos=/);
   });
