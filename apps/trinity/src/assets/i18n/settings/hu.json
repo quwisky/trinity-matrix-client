@@ -60,7 +60,7 @@
       "rail-unread-chats": {
         "option": {
           "up-to-5": "Legfeljebb 5",
-          "all": "Mind",
+          "all": "Összes",
           "off": "Kikapcsolva"
         },
         "label": "Olvasatlan csevegések a térsávban",
@@ -131,13 +131,13 @@
         },
         "avatar-presence": {
           "label": "Jelenlét megjelenítése az üzenetek profilképein",
-          "description": "Megjeleníti az idővonalon a küldő profilképén, hogy elérhető-e vagy távol van."
+          "description": "Megjeleníti az idővonalon a küldő profilképén, hogy online van-e, vagy nincs a gépnél."
         }
       }
     },
     "wait": {
-      "loading": "Várj, amíg a beállításaid betöltődnek",
-      "saving": "Várj, amíg a módosítás mentése befejeződik"
+      "loading": "Várd meg, amíg a beállításaid betöltődnek",
+      "saving": "Várd meg, amíg a módosítás mentése befejeződik"
     },
     "failure": {
       "save": "Ezt a beállítást nem sikerült menteni. Próbáld újra.",
@@ -219,7 +219,7 @@
       "addressTitle": "E-mail-cím hozzáadása",
       "addressBody": "Küldünk egy hivatkozást erre a címre, hogy ellenőrizzük, valóban a tiéd.",
       "addressLabel": "E-mail-cím",
-      "invalid": "Adj meg egy érvényes e-mail-címet.",
+      "invalid": "Érvényes e-mail-címet adj meg.",
       "sendLink": "Hivatkozás küldése",
       "sentTitle": "Nézd meg az e-mailjeidet",
       "sentBody": "Hivatkozást küldtünk ide: {email}. Nyisd meg, majd válaszd a Folytatás lehetőséget.",
@@ -265,7 +265,7 @@
       "publishSending": "Hivatkozás küldése…",
       "termsTitle": "Feltételek elfogadása: {host}",
       "termsBody": "Ahhoz, hogy e-mail-cím alapján rád találhassanak, {host} azt kéri, hogy fogadd el a következőket:",
-      "termsAccept": "Elfogadom",
+      "termsAccept": "Elfogadás",
       "termsDecline": "Most nem",
       "refusal": {
         "inUse": "Ezt a címet már egy másik fiók használja.",
@@ -290,7 +290,7 @@
       "openProvider": "Fiók törlése a szolgáltatónál",
       "providerHint": "Megnyitja ezt a böngésződben: {host}.",
       "providerOpened": "Miután ott törölted a fiókodat, gyere vissza a Trinitybe. Amint észleli, eltávolítja a fiókot erről az eszközről.",
-      "providerOpenedMentions": "Miután ott törölted a fiókodat, gyere vissza a Trinitybe. Amint észleli, eltávolítja a fiókot erről az eszközről. Ezzel a fiók megemlítési előzményei is törlődnek erről az eszközről.",
+      "providerOpenedMentions": "Miután ott törölted a fiókodat, gyere vissza a Trinitybe. Amint észleli, eltávolítja a fiókot erről az eszközről. Ez a fiók megemlítési előzményeit is törli erről az eszközről.",
       "providerMissing": "{server} nem kínál oldalt a fiókok törléséhez. Kérd meg az adminisztrátorát, hogy törölje.",
       "checkNow": "Ellenőrzés most",
       "stillExists": "A fiókod még létezik. Ha törölted, várj egy kicsit, és ellenőrizd újra.",
@@ -299,13 +299,13 @@
       "confirmListIntro": "Ha törlöd:",
       "consequence": {
         "signIn": "Többé egyetlen eszközön sem tudsz bejelentkezni vele. Minden munkamenete kijelentkezik.",
-        "userId": "Ezt a felhasználói azonosítót többé senki sem regisztrálhatja, te sem: {accountId}.",
-        "rooms": "Minden szobát és teret elhagysz, a megválaszolatlan meghívók pedig elutasításra kerülnek.",
+        "userId": "Ezt a felhasználóazonosítót többé senki sem regisztrálhatja, te sem: {accountId}.",
+        "rooms": "Minden szobát és teret elhagysz, a megválaszolatlan meghívókat pedig elutasítod.",
         "keys": "A titkosítási kulcsaid törlődnek, így elveszíted a hozzáférést a titkosított üzeneteidhez. Mások megtartják a saját példányaikat.",
         "messages": "Az elküldött üzeneteid láthatók maradnak azoknak, akik eddig is láthatták őket."
       },
       "othersUnaffected": "A Trinityben lévő többi fiókot ez nem érinti.",
-      "mentionHistoryLoss": "Ezzel a fiók megemlítési előzményei is törlődnek erről az eszközről.",
+      "mentionHistoryLoss": "Ez a fiók megemlítési előzményeit is törli erről az eszközről.",
       "eraseLabel": "Az üzeneteim is törlődjenek",
       "eraseDescription": "Arra kéri a kiszolgálót ({server}), hogy rejtse el az üzeneteidet a szobákhoz később csatlakozók elől, és törölje a fiókadataidat és az e-mail-címeidet. Akik már látták az üzeneteidet, megtartják őket, és más kiszolgálók is megőrizhetik a saját példányaikat.",
       "typeLabel": "A megerősítéshez írd be: {word}",
@@ -353,8 +353,8 @@
     "previewWithStatus": "{state} · {status}",
     "availability": "Elérhetőség",
     "state": {
-      "online": "Elérhető",
-      "unavailable": "Távol",
+      "online": "Online",
+      "unavailable": "Nincs a gépnél",
       "offline": "Offline"
     },
     "stateDescription": {
@@ -364,8 +364,8 @@
     },
     "appliesOnChoice": "A választásod azonnal érvénybe lép.",
     "switchFailed": {
-      "online": "Nem sikerült Elérhető állapotra váltani, ezért az elérhetőséged nem változott. Próbáld újra.",
-      "unavailable": "Nem sikerült Távol állapotra váltani, ezért az elérhetőséged nem változott. Próbáld újra.",
+      "online": "Nem sikerült Online állapotra váltani, ezért az elérhetőséged nem változott. Próbáld újra.",
+      "unavailable": "Nem sikerült „Nincs a gépnél” állapotra váltani, ezért az elérhetőséged nem változott. Próbáld újra.",
       "offline": "Nem sikerült Offline állapotra váltani, ezért az elérhetőséged nem változott. Próbáld újra."
     },
     "statusMessage": "Állapotüzenet",
@@ -431,7 +431,7 @@
       "setUpRecovery": "Helyreállítás beállítása",
       "needsRecovery": "Ez az eszköz még nincs ellenőrizve. Állítsd vissza a hozzáférést a helyreállítási kulcsoddal, vagy ellenőrizd lent egy másik bejelentkezett munkamenettel.",
       "enterRecoveryKey": "Helyreállítási kulcs megadása",
-      "lostRecoveryKey": "Elvesztettem a helyreállítási kulcsomat",
+      "lostRecoveryKey": "Elvesztettem a helyreállítási kulcsom",
       "needsVerification": "Ehhez a fiókhoz egy másik eszközön már be van állítva a titkosítás. Ellenőrizd ezt az eszközt azzal, hogy itt is olvashass és küldhess titkosított üzeneteket.",
       "verifyWithDevice": "Ellenőrzés másik eszközzel",
       "stale": "A titkosítás jelenlegi állapota nem érhető el. Az utolsó ismert állapot elavult lehet.",
@@ -441,8 +441,8 @@
       "title": "Alkalmazászár",
       "groupDescription": "A {appName} elrejtése zárolási képernyő mögé ezen az eszközön. A szinkronizálás és az értesítések zárolva is működnek.",
       "lockLabel": "{appName} zárolása",
-      "switchMethodOn": "{method, select, face {Feloldás Face ID-val vagy a {appName} PIN-kódoddal.} touch_id {Feloldás Touch ID-val vagy a {appName} PIN-kódoddal.} fingerprint {Feloldás az ujjlenyomatoddal vagy a {appName} PIN-kódoddal.} windows_hello {Feloldás a Windows Hello segítségével vagy a {appName} PIN-kódoddal.} passcode_only {Feloldás az eszköz jelkódjával vagy a {appName} PIN-kódoddal.} other {Feloldás az eszköz feloldási módjával vagy a {appName} PIN-kódoddal.}}",
-      "switchMethodOff": "{method, select, face {Feloldás Face ID-val vagy egy most beállított {appName} PIN-kóddal.} touch_id {Feloldás Touch ID-val vagy egy most beállított {appName} PIN-kóddal.} fingerprint {Feloldás az ujjlenyomatoddal vagy egy most beállított {appName} PIN-kóddal.} windows_hello {Feloldás a Windows Hello segítségével vagy egy most beállított {appName} PIN-kóddal.} passcode_only {Feloldás az eszköz jelkódjával vagy egy most beállított {appName} PIN-kóddal.} other {Feloldás az eszköz feloldási módjával vagy egy most beállított {appName} PIN-kóddal.}}",
+      "switchMethodOn": "{method, select, face {Feloldás Face ID-val vagy a {appName} PIN-kódoddal.} touch_id {Feloldás Touch ID-val vagy a {appName} PIN-kódoddal.} fingerprint {Feloldás az ujjlenyomatoddal vagy a {appName} PIN-kódoddal.} windows_hello {Feloldás Windows Hellóval vagy a {appName} PIN-kódoddal.} passcode_only {Feloldás az eszköz jelkódjával vagy a {appName} PIN-kódoddal.} other {Feloldás az eszköz feloldási módjával vagy a {appName} PIN-kódoddal.}}",
+      "switchMethodOff": "{method, select, face {Feloldás Face ID-val vagy egy most beállított {appName} PIN-kóddal.} touch_id {Feloldás Touch ID-val vagy egy most beállított {appName} PIN-kóddal.} fingerprint {Feloldás az ujjlenyomatoddal vagy egy most beállított {appName} PIN-kóddal.} windows_hello {Feloldás Windows Hellóval vagy egy most beállított {appName} PIN-kóddal.} passcode_only {Feloldás az eszköz jelkódjával vagy egy most beállított {appName} PIN-kóddal.} other {Feloldás az eszköz feloldási módjával vagy egy most beállított {appName} PIN-kóddal.}}",
       "switchPinOn": "Feloldás a {appName} PIN-kódoddal.",
       "switchPinOff": "Feloldás egy most beállított {appName} PIN-kóddal.",
       "lockAfter": "Zárolás ennyi idő után",
@@ -453,7 +453,7 @@
         "15m": "15 perc után",
         "60m": "1 óra után"
       },
-      "waitForSave": "Várj, amíg a módosítás mentése befejeződik",
+      "waitForSave": "Várd meg, amíg a módosítás mentése befejeződik",
       "pinLabel": "{appName} PIN-kód",
       "pinDescriptionMethod": "{method, select, face {Feloldja a {appName} alkalmazást, ha a Face ID nem működik.} touch_id {Feloldja a {appName} alkalmazást, ha a Touch ID nem működik.} fingerprint {Feloldja a {appName} alkalmazást, ha az ujjlenyomatod nem működik.} windows_hello {Feloldja a {appName} alkalmazást, ha a Windows Hello nem működik.} passcode_only {Feloldja a {appName} alkalmazást, ha az eszköz jelkódja nem működik.} other {Feloldja a {appName} alkalmazást, ha az eszköz feloldási módja nem működik.}}",
       "pinDescription": "Feloldja a {appName} alkalmazást ezen az eszközön.",
@@ -467,8 +467,8 @@
       "keyring": "Az alkalmazászárnak biztonságos tárolóra van szüksége a PIN-kódodhoz, de ezen az eszközön nincs olyan, amelyet a {appName} használni tudna. Linuxon állítsd be az asztali környezeted kulcstartóját (GNOME Keyring vagy KWallet), majd indítsd újra a {appName} alkalmazást.",
       "storedPinUnreadableClear": "A {appName} nem tudja beolvasni az eszközön tárolt PIN-kódot. Az alkalmazászár ki van kapcsolva, így ez a PIN-kód nincs használatban: ha törlöd, új PIN-kóddal kapcsolhatod be az alkalmazászárat.",
       "storedPinUnreadable": "A {appName} nem tudja beolvasni az eszközön tárolt PIN-kódot, ezért az alkalmazászár nem kapcsolható be. Próbáld újra. Ha ez nem segít, törölj minden adatot erről az eszközről: válaszd a Fiók hozzáadása, majd a bejelentkezési oldalon a Minden adat törlése erről az eszközről lehetőséget.",
-      "pinUnreadableMethod": "{method, select, face {A {appName} most nem tudja beolvasni a PIN-kódodat. Face ID-val beállíthatsz egy új PIN-kódot, amely lecseréli az olvashatatlant, vagy kikapcsolhatod az alkalmazászárat.} touch_id {A {appName} most nem tudja beolvasni a PIN-kódodat. Touch ID-val beállíthatsz egy új PIN-kódot, amely lecseréli az olvashatatlant, vagy kikapcsolhatod az alkalmazászárat.} fingerprint {A {appName} most nem tudja beolvasni a PIN-kódodat. Az ujjlenyomatoddal beállíthatsz egy új PIN-kódot, amely lecseréli az olvashatatlant, vagy kikapcsolhatod az alkalmazászárat.} windows_hello {A {appName} most nem tudja beolvasni a PIN-kódodat. A Windows Hello segítségével beállíthatsz egy új PIN-kódot, amely lecseréli az olvashatatlant, vagy kikapcsolhatod az alkalmazászárat.} passcode_only {A {appName} most nem tudja beolvasni a PIN-kódodat. Az eszköz jelkódjával beállíthatsz egy új PIN-kódot, amely lecseréli az olvashatatlant, vagy kikapcsolhatod az alkalmazászárat.} other {A {appName} most nem tudja beolvasni a PIN-kódodat. Az eszköz feloldási módjával beállíthatsz egy új PIN-kódot, amely lecseréli az olvashatatlant, vagy kikapcsolhatod az alkalmazászárat.}}",
-      "pinUnreadable": "A {appName} most nem tudja beolvasni a PIN-kódodat. Próbáld újra. Ha ez nem segít, zárold a {appName} alkalmazást, és a zárolási képernyőn válaszd a Minden adat törlése erről az eszközről lehetőséget.",
+      "pinUnreadableMethod": "{method, select, face {A {appName} most nem tudja beolvasni a PIN-kódod. Face ID-val beállíthatsz egy új PIN-kódot, amely lecseréli az olvashatatlant, vagy kikapcsolhatod az alkalmazászárat.} touch_id {A {appName} most nem tudja beolvasni a PIN-kódod. Touch ID-val beállíthatsz egy új PIN-kódot, amely lecseréli az olvashatatlant, vagy kikapcsolhatod az alkalmazászárat.} fingerprint {A {appName} most nem tudja beolvasni a PIN-kódod. Az ujjlenyomatoddal beállíthatsz egy új PIN-kódot, amely lecseréli az olvashatatlant, vagy kikapcsolhatod az alkalmazászárat.} windows_hello {A {appName} most nem tudja beolvasni a PIN-kódod. Windows Hellóval beállíthatsz egy új PIN-kódot, amely lecseréli az olvashatatlant, vagy kikapcsolhatod az alkalmazászárat.} passcode_only {A {appName} most nem tudja beolvasni a PIN-kódod. Az eszköz jelkódjával beállíthatsz egy új PIN-kódot, amely lecseréli az olvashatatlant, vagy kikapcsolhatod az alkalmazászárat.} other {A {appName} most nem tudja beolvasni a PIN-kódod. Az eszköz feloldási módjával beállíthatsz egy új PIN-kódot, amely lecseréli az olvashatatlant, vagy kikapcsolhatod az alkalmazászárat.}}",
+      "pinUnreadable": "A {appName} most nem tudja beolvasni a PIN-kódod. Próbáld újra. Ha ez nem segít, zárold a {appName} alkalmazást, és a zárolási képernyőn válaszd a Minden adat törlése erről az eszközről lehetőséget.",
       "screenPrivacyBlocksCapture": "Amíg az alkalmazászár be van kapcsolva, a {appName} a képernyőképeket és a képernyőfelvételt is letiltja, és elrejti az előnézetét a legutóbbi alkalmazások között.",
       "screenPrivacyCover": "Amíg az alkalmazászár be van kapcsolva, az alkalmazásváltó a beszélgetéseid helyett a {appName} kezdőképernyőjét mutatja. iPaden a kezdőképernyő akkor is megjelenhet, amikor a {appName} mellett egy másik alkalmazást használsz.",
       "noPin": "Ezen az eszközön nincs {appName} PIN-kód, ezért a {appName} nem tudja megerősíteni az alkalmazászár módosításait. A kikapcsolásához törölj minden adatot erről az eszközről: válaszd a Fiók hozzáadása, majd a bejelentkezési oldalon a Minden adat törlése erről az eszközről lehetőséget.",
@@ -476,14 +476,14 @@
         "notOffered": "{change, select, enable {A {appName} most nem tud PIN-kódot tárolni ezen az eszközön, ezért az alkalmazászár továbbra is ki van kapcsolva.} disable {A {appName} most nem tud PIN-kódot tárolni ezen az eszközön, ezért az alkalmazászár továbbra is be van kapcsolva.} lock_after {A {appName} most nem tud PIN-kódot tárolni ezen az eszközön, ezért a „Zárolás ennyi idő után” beállítás nem változott.} notification_text {A {appName} most nem tud PIN-kódot tárolni ezen az eszközön, ezért az „Értesítés szövege” beállítás nem változott.} change_pin {A {appName} most nem tud PIN-kódot tárolni ezen az eszközön, ezért a PIN-kódod nem változott.} clear_pin {A {appName} most nem tud PIN-kódot tárolni ezen az eszközön, ezért a tárolt PIN-kód megmaradt.} other {A {appName} most nem tud PIN-kódot tárolni ezen az eszközön, ezért semmi sem változott.}}",
         "notVerified": "{change, select, enable {A {appName} nem tudta megerősíteni, hogy te vagy az, ezért az alkalmazászár továbbra is ki van kapcsolva. Próbáld újra.} disable {A {appName} nem tudta megerősíteni, hogy te vagy az, ezért az alkalmazászár továbbra is be van kapcsolva. Próbáld újra.} lock_after {A {appName} nem tudta megerősíteni, hogy te vagy az, ezért a „Zárolás ennyi idő után” beállítás nem változott. Próbáld újra.} notification_text {A {appName} nem tudta megerősíteni, hogy te vagy az, ezért az „Értesítés szövege” beállítás nem változott. Próbáld újra.} change_pin {A {appName} nem tudta megerősíteni, hogy te vagy az, ezért a PIN-kódod nem változott. Próbáld újra.} clear_pin {A {appName} nem tudta megerősíteni, hogy te vagy az, ezért a tárolt PIN-kód megmaradt. Próbáld újra.} other {A {appName} nem tudta megerősíteni, hogy te vagy az, ezért semmi sem változott. Próbáld újra.}}",
         "pinInvalid": "{change, select, enable {A PIN-kódnak 4–16 számjegyből kell állnia, ezért az alkalmazászár továbbra is ki van kapcsolva. Próbáld újra.} disable {A PIN-kódnak 4–16 számjegyből kell állnia, ezért az alkalmazászár továbbra is be van kapcsolva. Próbáld újra.} lock_after {A PIN-kódnak 4–16 számjegyből kell állnia, ezért a „Zárolás ennyi idő után” beállítás nem változott. Próbáld újra.} notification_text {A PIN-kódnak 4–16 számjegyből kell állnia, ezért az „Értesítés szövege” beállítás nem változott. Próbáld újra.} change_pin {A PIN-kódnak 4–16 számjegyből kell állnia, ezért a PIN-kódod nem változott. Próbáld újra.} clear_pin {A PIN-kódnak 4–16 számjegyből kell állnia, ezért a tárolt PIN-kód megmaradt. Próbáld újra.} other {A PIN-kódnak 4–16 számjegyből kell állnia, ezért semmi sem változott. Próbáld újra.}}",
-        "pinNotSaved": "{change, select, enable {A {appName} nem tudta menteni a PIN-kódodat, ezért az alkalmazászár továbbra is ki van kapcsolva. Próbáld újra.} disable {A {appName} nem tudta menteni a PIN-kódodat, ezért az alkalmazászár továbbra is be van kapcsolva. Próbáld újra.} lock_after {A {appName} nem tudta menteni a PIN-kódodat, ezért a „Zárolás ennyi idő után” beállítás nem változott. Próbáld újra.} notification_text {A {appName} nem tudta menteni a PIN-kódodat, ezért az „Értesítés szövege” beállítás nem változott. Próbáld újra.} change_pin {A {appName} nem tudta menteni a PIN-kódodat, ezért a PIN-kódod nem változott. Próbáld újra.} clear_pin {A {appName} nem tudta menteni a PIN-kódodat, ezért a tárolt PIN-kód megmaradt. Próbáld újra.} other {A {appName} nem tudta menteni a PIN-kódodat, ezért semmi sem változott. Próbáld újra.}}",
+        "pinNotSaved": "{change, select, enable {A {appName} nem tudta menteni a PIN-kódod, ezért az alkalmazászár továbbra is ki van kapcsolva. Próbáld újra.} disable {A {appName} nem tudta menteni a PIN-kódod, ezért az alkalmazászár továbbra is be van kapcsolva. Próbáld újra.} lock_after {A {appName} nem tudta menteni a PIN-kódod, ezért a „Zárolás ennyi idő után” beállítás nem változott. Próbáld újra.} notification_text {A {appName} nem tudta menteni a PIN-kódod, ezért az „Értesítés szövege” beállítás nem változott. Próbáld újra.} change_pin {A {appName} nem tudta menteni a PIN-kódod, ezért a PIN-kódod nem változott. Próbáld újra.} clear_pin {A {appName} nem tudta menteni a PIN-kódod, ezért a tárolt PIN-kód megmaradt. Próbáld újra.} other {A {appName} nem tudta menteni a PIN-kódod, ezért semmi sem változott. Próbáld újra.}}",
         "settingNotSaved": "{change, select, enable {A {appName} nem tudta menteni ezt a beállítást, ezért az alkalmazászár továbbra is ki van kapcsolva. Próbáld újra.} disable {A {appName} nem tudta menteni ezt a beállítást, ezért az alkalmazászár továbbra is be van kapcsolva. Próbáld újra.} lock_after {A {appName} nem tudta menteni ezt a beállítást, ezért a „Zárolás ennyi idő után” beállítás nem változott. Próbáld újra.} notification_text {A {appName} nem tudta menteni ezt a beállítást, ezért az „Értesítés szövege” beállítás nem változott. Próbáld újra.} change_pin {A {appName} nem tudta menteni ezt a beállítást, ezért a PIN-kódod nem változott. Próbáld újra.} clear_pin {A {appName} nem tudta menteni ezt a beállítást, ezért a tárolt PIN-kód megmaradt. Próbáld újra.} other {A {appName} nem tudta menteni ezt a beállítást, ezért semmi sem változott. Próbáld újra.}}",
         "notAllowed": "{change, select, enable {A {appName} most nem tudja törölni a tárolt PIN-kódot, ezért az alkalmazászár továbbra is ki van kapcsolva.} disable {A {appName} most nem tudja törölni a tárolt PIN-kódot, ezért az alkalmazászár továbbra is be van kapcsolva.} lock_after {A {appName} most nem tudja törölni a tárolt PIN-kódot, ezért a „Zárolás ennyi idő után” beállítás nem változott.} notification_text {A {appName} most nem tudja törölni a tárolt PIN-kódot, ezért az „Értesítés szövege” beállítás nem változott.} change_pin {A {appName} most nem tudja törölni a tárolt PIN-kódot, ezért a PIN-kódod nem változott.} clear_pin {A {appName} most nem tudja törölni a tárolt PIN-kódot, ezért a tárolt PIN-kód megmaradt.} other {A {appName} most nem tudja törölni a tárolt PIN-kódot, ezért semmi sem változott.}}",
         "pinNotCleared": "{change, select, enable {A {appName} nem tudta törölni a tárolt PIN-kódot, ezért az alkalmazászár továbbra is ki van kapcsolva. Próbáld újra.} disable {A {appName} nem tudta törölni a tárolt PIN-kódot, ezért az alkalmazászár továbbra is be van kapcsolva. Próbáld újra.} lock_after {A {appName} nem tudta törölni a tárolt PIN-kódot, ezért a „Zárolás ennyi idő után” beállítás nem változott. Próbáld újra.} notification_text {A {appName} nem tudta törölni a tárolt PIN-kódot, ezért az „Értesítés szövege” beállítás nem változott. Próbáld újra.} change_pin {A {appName} nem tudta törölni a tárolt PIN-kódot, ezért a PIN-kódod nem változott. Próbáld újra.} clear_pin {A {appName} nem tudta törölni a tárolt PIN-kódot, ezért a tárolt PIN-kód megmaradt. Próbáld újra.} other {A {appName} nem tudta törölni a tárolt PIN-kódot, ezért semmi sem változott. Próbáld újra.}}",
         "other": "{change, select, enable {A {appName} nem tudta módosítani az alkalmazászárat, ezért az alkalmazászár továbbra is ki van kapcsolva. Próbáld újra.} disable {A {appName} nem tudta módosítani az alkalmazászárat, ezért az alkalmazászár továbbra is be van kapcsolva. Próbáld újra.} lock_after {A {appName} nem tudta módosítani az alkalmazászárat, ezért a „Zárolás ennyi idő után” beállítás nem változott. Próbáld újra.} notification_text {A {appName} nem tudta módosítani az alkalmazászárat, ezért az „Értesítés szövege” beállítás nem változott. Próbáld újra.} change_pin {A {appName} nem tudta módosítani az alkalmazászárat, ezért a PIN-kódod nem változott. Próbáld újra.} clear_pin {A {appName} nem tudta módosítani az alkalmazászárat, ezért a tárolt PIN-kód megmaradt. Próbáld újra.} other {A {appName} nem tudta módosítani az alkalmazászárat, ezért semmi sem változott. Próbáld újra.}}"
       },
       "noPinToCheck": {
-        "unreadable": "A {appName} most nem tudja beolvasni a PIN-kódodat, ezért nem tudja megerősíteni, hogy te vagy az. Próbáld újra.",
+        "unreadable": "A {appName} most nem tudja beolvasni a PIN-kódod, ezért nem tudja megerősíteni, hogy te vagy az. Próbáld újra.",
         "none": "Ezen az eszközön nincs {appName} PIN-kód, amellyel megerősíthető lenne, hogy te vagy az. Az alkalmazászár kikapcsolásához válaszd a Fiók hozzáadása, majd a bejelentkezési oldalon a Minden adat törlése erről az eszközről lehetőséget.",
         "other": "A {appName} most nem tudja megerősíteni, hogy te vagy az. Próbáld újra."
       },
@@ -500,8 +500,8 @@
       },
       "pin": {
         "setTitle": "{appName} PIN-kód beállítása",
-        "enterTitle": "Add meg a {appName} PIN-kódodat",
-        "warningMethod": "{method, select, face {Tartsd biztonságos helyen ezt a PIN-kódot. Ha nem tudod használni a Face ID-t vagy az eszköz jelkódját, és elfelejted ezt a PIN-kódot, a {appName} alkalmazásba csak úgy juthatsz vissza, ha minden adatot törölsz erről az eszközről. Ez minden fiókból kijelentkeztet. A titkosított üzenetek elvesznek, hacsak nincs meg a helyreállítási kulcsod vagy egy másik bejelentkezett eszközöd.} touch_id {Tartsd biztonságos helyen ezt a PIN-kódot. Ha nem tudod használni a Touch ID-t vagy az eszköz jelkódját, és elfelejted ezt a PIN-kódot, a {appName} alkalmazásba csak úgy juthatsz vissza, ha minden adatot törölsz erről az eszközről. Ez minden fiókból kijelentkeztet. A titkosított üzenetek elvesznek, hacsak nincs meg a helyreállítási kulcsod vagy egy másik bejelentkezett eszközöd.} touch_id_password {Tartsd biztonságos helyen ezt a PIN-kódot. Ha nem tudod használni a Touch ID-t vagy az eszköz jelszavát, és elfelejted ezt a PIN-kódot, a {appName} alkalmazásba csak úgy juthatsz vissza, ha minden adatot törölsz erről az eszközről. Ez minden fiókból kijelentkeztet. A titkosított üzenetek elvesznek, hacsak nincs meg a helyreállítási kulcsod vagy egy másik bejelentkezett eszközöd.} fingerprint {Tartsd biztonságos helyen ezt a PIN-kódot. Ha nem tudod használni az ujjlenyomatodat vagy az eszköz képernyőzárát, és elfelejted ezt a PIN-kódot, a {appName} alkalmazásba csak úgy juthatsz vissza, ha minden adatot törölsz erről az eszközről. Ez minden fiókból kijelentkeztet. A titkosított üzenetek elvesznek, hacsak nincs meg a helyreállítási kulcsod vagy egy másik bejelentkezett eszközöd.} windows_hello {Tartsd biztonságos helyen ezt a PIN-kódot. Ha nem tudod használni a Windows Hello szolgáltatást, és elfelejted ezt a PIN-kódot, a {appName} alkalmazásba csak úgy juthatsz vissza, ha minden adatot törölsz erről az eszközről. Ez minden fiókból kijelentkeztet. A titkosított üzenetek elvesznek, hacsak nincs meg a helyreállítási kulcsod vagy egy másik bejelentkezett eszközöd.} passcode_only {Tartsd biztonságos helyen ezt a PIN-kódot. Ha nem tudod használni az eszköz jelkódját, és elfelejted ezt a PIN-kódot, a {appName} alkalmazásba csak úgy juthatsz vissza, ha minden adatot törölsz erről az eszközről. Ez minden fiókból kijelentkeztet. A titkosított üzenetek elvesznek, hacsak nincs meg a helyreállítási kulcsod vagy egy másik bejelentkezett eszközöd.} other {Tartsd biztonságos helyen ezt a PIN-kódot. Ha nem tudod használni az eszköz feloldási módját, és elfelejted ezt a PIN-kódot, a {appName} alkalmazásba csak úgy juthatsz vissza, ha minden adatot törölsz erről az eszközről. Ez minden fiókból kijelentkeztet. A titkosított üzenetek elvesznek, hacsak nincs meg a helyreállítási kulcsod vagy egy másik bejelentkezett eszközöd.}}",
+        "enterTitle": "Add meg a {appName} PIN-kódod",
+        "warningMethod": "{method, select, face {Tartsd biztonságos helyen ezt a PIN-kódot. Ha nem tudod használni a Face ID-t vagy az eszköz jelkódját, és elfelejted ezt a PIN-kódot, a {appName} alkalmazásba csak úgy juthatsz vissza, ha minden adatot törölsz erről az eszközről. Ez minden fiókból kijelentkeztet. A titkosított üzenetek elvesznek, hacsak nincs meg a helyreállítási kulcsod vagy egy másik bejelentkezett eszközöd.} touch_id {Tartsd biztonságos helyen ezt a PIN-kódot. Ha nem tudod használni a Touch ID-t vagy az eszköz jelkódját, és elfelejted ezt a PIN-kódot, a {appName} alkalmazásba csak úgy juthatsz vissza, ha minden adatot törölsz erről az eszközről. Ez minden fiókból kijelentkeztet. A titkosított üzenetek elvesznek, hacsak nincs meg a helyreállítási kulcsod vagy egy másik bejelentkezett eszközöd.} touch_id_password {Tartsd biztonságos helyen ezt a PIN-kódot. Ha nem tudod használni a Touch ID-t vagy az eszköz jelszavát, és elfelejted ezt a PIN-kódot, a {appName} alkalmazásba csak úgy juthatsz vissza, ha minden adatot törölsz erről az eszközről. Ez minden fiókból kijelentkeztet. A titkosított üzenetek elvesznek, hacsak nincs meg a helyreállítási kulcsod vagy egy másik bejelentkezett eszközöd.} fingerprint {Tartsd biztonságos helyen ezt a PIN-kódot. Ha nem tudod használni az ujjlenyomatodat vagy az eszköz képernyőzárát, és elfelejted ezt a PIN-kódot, a {appName} alkalmazásba csak úgy juthatsz vissza, ha minden adatot törölsz erről az eszközről. Ez minden fiókból kijelentkeztet. A titkosított üzenetek elvesznek, hacsak nincs meg a helyreállítási kulcsod vagy egy másik bejelentkezett eszközöd.} windows_hello {Tartsd biztonságos helyen ezt a PIN-kódot. Ha nem tudod használni a Windows Hellót, és elfelejted ezt a PIN-kódot, a {appName} alkalmazásba csak úgy juthatsz vissza, ha minden adatot törölsz erről az eszközről. Ez minden fiókból kijelentkeztet. A titkosított üzenetek elvesznek, hacsak nincs meg a helyreállítási kulcsod vagy egy másik bejelentkezett eszközöd.} passcode_only {Tartsd biztonságos helyen ezt a PIN-kódot. Ha nem tudod használni az eszköz jelkódját, és elfelejted ezt a PIN-kódot, a {appName} alkalmazásba csak úgy juthatsz vissza, ha minden adatot törölsz erről az eszközről. Ez minden fiókból kijelentkeztet. A titkosított üzenetek elvesznek, hacsak nincs meg a helyreállítási kulcsod vagy egy másik bejelentkezett eszközöd.} other {Tartsd biztonságos helyen ezt a PIN-kódot. Ha nem tudod használni az eszköz feloldási módját, és elfelejted ezt a PIN-kódot, a {appName} alkalmazásba csak úgy juthatsz vissza, ha minden adatot törölsz erről az eszközről. Ez minden fiókból kijelentkeztet. A titkosított üzenetek elvesznek, hacsak nincs meg a helyreállítási kulcsod vagy egy másik bejelentkezett eszközöd.}}",
         "warning": "Ha elfelejted ezt a PIN-kódot, a {appName} alkalmazásba csak úgy juthatsz vissza, ha minden adatot törölsz erről az eszközről. Ez minden fiókból kijelentkeztet. A titkosított üzenetek elvesznek, hacsak nincs meg a helyreállítási kulcsod vagy egy másik bejelentkezett eszközöd.",
         "newPin": "Új PIN-kód",
         "currentPin": "{appName} PIN-kód",
@@ -511,15 +511,15 @@
         "cancel": "Mégse",
         "setPin": "PIN-kód beállítása",
         "confirm": "Megerősítés",
-        "digits": "Adj meg 4–16 számjegyet.",
-        "required": "Add meg a {appName} PIN-kódodat.",
+        "digits": "4–16 számjegyet adj meg.",
+        "required": "Add meg a {appName} PIN-kódod.",
         "mismatch": "A PIN-kódok nem egyeznek.",
         "canRetry": "Most újra próbálkozhatsz.",
         "wrongRetry": "Ez a PIN-kód nem jó. Próbáld újra.",
         "wrongWait": "Ez a PIN-kód nem jó. Próbáld újra ennyi idő múlva: {wait}.",
         "tooManyRetry": "Túl sok hibás PIN-kód. Próbáld újra.",
         "tooManyWait": "Túl sok hibás PIN-kód. Próbáld újra ennyi idő múlva: {wait}.",
-        "unreadableRetry": "A {appName} most nem tudja beolvasni a PIN-kódodat. Próbáld újra."
+        "unreadableRetry": "A {appName} most nem tudja beolvasni a PIN-kódod. Próbáld újra."
       }
     }
   },
@@ -553,7 +553,7 @@
       "continue": "Folytatás",
       "cancel": "Mégse",
       "fetching": "Kulcsok lekérése…",
-      "wait": "Várj, amíg ez a lépés befejeződik",
+      "wait": "Várd meg, amíg ez a lépés befejeződik",
       "noKeysInRecovery": "Ennek a fióknak a helyreállítása nem tudja megadni egy új eszköznek a szükséges kulcsokat. Kapcsold össze inkább az új eszközt arról az eszközről, amelyen beállítottad a titkosítást.",
       "noRecoveryTitle": "Kapcsold össze az új eszközt egy másik eszközről",
       "noRecoveryBody": "Ezt az eszközt egy másik eszköz ellenőrizte, ezért nincs meg rajta minden kulcs, amelyre egy új eszköznek szüksége van, a fiókodnak pedig nincs helyreállítási kulcsa, amellyel le lehetne kérni őket. Kapcsold össze az új eszközt arról az eszközről, amelyen beállítottad a titkosítást, vagy állítsd be a helyreállítást a Biztonság beállításaiban, és gyere vissza.",
@@ -589,7 +589,7 @@
         "insecure": "A kódok nem egyeztek, ezért semmi sem lett megosztva.",
         "unsupported": "A kiszolgálód nem támogatja a QR-kódos bejelentkezést.",
         "alreadySignedIn": "Az az eszköz már be van jelentkezve.",
-        "otherServer": "Az az eszköz egy másik kiszolgálón van bejelentkezve, ezért semmi sem lett megosztva.",
+        "otherServer": "Az az eszköz egy másik kiszolgálóra van bejelentkezve, ezért semmi sem lett megosztva.",
         "network": "Megszakadt a kapcsolat. Ellenőrizd a hálózatot, és próbáld újra.",
         "unknown": "Valami hiba történt. Próbáld újra, vagy jelentkezz be más módon."
       }
@@ -615,9 +615,9 @@
       "unblock": "Letiltás feloldása",
       "unblockLabel": "{name} letiltásának feloldása",
       "empty": "Még senkit sem tiltottál le.",
-      "fieldLabel": "Letiltás felhasználói azonosító alapján",
+      "fieldLabel": "Letiltás felhasználóazonosító alapján",
       "block": "Letiltás",
-      "invalidId": "Adj meg egy teljes felhasználói azonosítót, például: @name:example.org.",
+      "invalidId": "Adj meg egy teljes felhasználóazonosítót, például: @name:example.org.",
       "self": "Saját magadat nem tilthatod le.",
       "alreadyBlocked": "Őt már letiltottad: {userId}.",
       "blocked": "Letiltva: {userId}.",
@@ -657,7 +657,7 @@
       "server": "Kiszolgáló",
       "gifs": "GIF-ek",
       "stickers": "Matricák és emodzsik",
-      "shortcuts": "Billentyűparancsok",
+      "shortcuts": "Gyorsbillentyűk",
       "about": "Névjegy",
       "experimental": "Kísérleti",
       "advanced": "Speciális"
@@ -712,10 +712,10 @@
       "title": "Idővonal",
       "description": "Válaszd ki, mit mutasson az idővonal. A tevékenységsorok elrejtése nem változtat az olvasatlanok számán.",
       "membership": "Csatlakozások és kilépések megjelenítése",
-      "membershipDescription": "A meghívásokat, kopogásokat, eltávolításokat és kitiltásokat is tartalmazza.",
+      "membershipDescription": "A meghívásokat, csatlakozási kéréseket, eltávolításokat és kitiltásokat is tartalmazza.",
       "profile": "Megjelenítendő név és profilkép változásainak megjelenítése",
       "roomChanges": "Szobaváltozások megjelenítése",
-      "roomChangesDescription": "A név, a téma, a kép, a cím és a hozzáférés változásait, valamint a szoba létrehozásáról és a titkosításról szóló értesítéseket tartalmazza."
+      "roomChangesDescription": "A név, a téma, a kép, a szobacím és a hozzáférés változásait, valamint a szoba létrehozásáról és a titkosításról szóló értesítéseket tartalmazza."
     },
     "gestures": {
       "title": "Üzenetkézmozdulatok",
@@ -736,7 +736,7 @@
   },
   "shortcuts": {
     "description": "Az ezen az eszközön mentett billentyűkombinációk áttekintése és testreszabása.",
-    "resetAll": "Mind visszaállítása alapértelmezettre",
+    "resetAll": "Mind visszaállítása az alapértékekre",
     "captureHint": "Nyomj le egy kombinációt… (Esc: mégse)",
     "cancel": "Mégse",
     "unset": "Nincs beállítva",
@@ -749,8 +749,8 @@
       "desktopAlias": "Az asztali alkalmazásban a Ctrl+Tab is"
     },
     "confirmReset": {
-      "header": "Billentyűparancsok visszaállítása",
-      "message": "Visszaállítod az összes billentyűparancsot az alapértelmezett kiosztásra?",
+      "header": "Gyorsbillentyűk visszaállítása",
+      "message": "Visszaállítod az összes gyorsbillentyűt az alapértelmezett kiosztásra?",
       "confirm": "Mind visszaállítása",
       "cancel": "Mégse"
     },
@@ -766,7 +766,7 @@
     },
     "action": {
       "switcherOpen": "A gyorsváltó megnyitása",
-      "roomSearch": "Keresés a szoba üzeneteiben",
+      "roomSearch": "Üzenetek keresése ebben a szobában",
       "roomHopBack": "Ugrás az előző szobára (ismételd meg a további visszalépéshez)",
       "roomHopForward": "Ugrás előre a nemrég megnyitott szobák között",
       "roomWalkDown": "Lépés lefelé a szobalistában",
@@ -817,7 +817,7 @@
     },
     "sound": {
       "label": "Hang lejátszása",
-      "description": "Minden olyan értesítésre vonatkozik, amelyet a Trinity itt megjelenít, és a fiókoddal együtt tárolódik. Nem változtat azon a hangon, amelyet a telefonod a leküldéses értesítéseknél ad, és a Trinity saját beállítása – más Matrix-alkalmazások megtartják a sajátjukat."
+      "description": "Minden olyan értesítésre vonatkozik, amelyet a Trinity itt megjelenít, és a fiókoddal együtt tárolódik. Nem változtat azon a hangon, amelyet a telefonod a push-értesítéseknél ad, és a Trinity saját beállítása – más Matrix-alkalmazások megtartják a sajátjukat."
     },
     "updateFailed": "Nem sikerült frissíteni az értesítési beállításaidat.",
     "keywords": {
@@ -843,24 +843,24 @@
       "blank": "Adj meg egy szót, amelyről értesítést szeretnél kapni."
     },
     "inbox": {
-      "title": "Beérkezett üzenetek",
+      "title": "Postaláda",
       "description": "Ezek az eszközön lévő összes fiókra érvényesek.",
       "show": {
-        "label": "Beérkezett üzenetek megjelenítése",
-        "description": "Megjelenít egy Beérkezett üzenetek gombot, amellyel áttekintheted a megemlítéseket és az értesítéseket."
+        "label": "Postaláda megjelenítése",
+        "description": "Megjelenít egy Postaláda gombot, amellyel áttekintheted a megemlítéseket és az értesítéseket."
       },
       "record": {
         "label": "Megemlítések nyilvántartása ezen az eszközön",
-        "description": "Így a beérkezett üzenetek között a régebbi megemlítések és a titkosított szobák megemlítései is megjelenhetnek. Azt tárolja, mely üzenetek említettek meg, azt nem, hogy mi állt bennük. A legújabb 2000 megemlítésedet őrzi meg."
+        "description": "Így a postaládában a régebbi megemlítések és a titkosított szobák megemlítései is megjelenhetnek. Azt tárolja, mely üzenetek említettek meg, azt nem, hogy mi állt bennük. A legújabb 2000 megemlítésedet őrzi meg."
       },
-      "notRecording": "A Trinity nem tudta beolvasni a beérkezett üzenetek beállításait, ezért most nem rögzíti a megemlítéseket.",
+      "notRecording": "A Trinity nem tudta beolvasni a postaláda beállításait, ezért most nem rögzíti a megemlítéseket.",
       "deleteFailed": "Nem sikerült törölni a nyilvántartást. Próbáld újra.",
       "retry": "Próbáld újra",
       "saveFailed": "Nem sikerült menteni ezt a beállítást. Próbáld újra.",
       "confirmDelete": {
         "header": "Törlöd az eszköz megemlítési előzményeit?",
-        "message": "{count, plural, one {A Trinity törli az ezen az eszközön tárolt, {formatted} megemlítésről szóló nyilvántartását.} other {A Trinity törli az ezen az eszközön tárolt, {formatted} megemlítésről szóló nyilvántartását.}} Ezt nem lehet visszaállítani. A titkosított szobák régebbi megemlítései, valamint a csak megemlítésekre állított szobákból származók nem jelennek meg újra a beérkezett üzenetek között. Maguk az üzeneteid nem törlődnek.",
-        "messageUnknown": "A Trinity törli az ezen az eszközön tárolt, megemlítésekről szóló nyilvántartását. Ezt nem lehet visszaállítani. A titkosított szobák régebbi megemlítései, valamint a csak megemlítésekre állított szobákból származók nem jelennek meg újra a beérkezett üzenetek között. Maguk az üzeneteid nem törlődnek.",
+        "message": "{count, plural, one {A Trinity törli az ezen az eszközön tárolt, {formatted} megemlítésről szóló nyilvántartását.} other {A Trinity törli az ezen az eszközön tárolt, {formatted} megemlítésről szóló nyilvántartását.}} Ezt nem lehet visszaállítani. A titkosított szobák régebbi megemlítései, valamint a csak megemlítésekre állított szobákból származók nem jelennek meg újra a postaládában. Maguk az üzeneteid nem törlődnek.",
+        "messageUnknown": "A Trinity törli az ezen az eszközön tárolt, megemlítésekről szóló nyilvántartását. Ezt nem lehet visszaállítani. A titkosított szobák régebbi megemlítései, valamint a csak megemlítésekre állított szobákból származók nem jelennek meg újra a postaládában. Maguk az üzeneteid nem törlődnek.",
         "confirm": "Törlés és kikapcsolás",
         "cancel": "Mégse"
       }
@@ -909,15 +909,15 @@
     }
   },
   "gifs": {
-    "description": "Válassz keresőszolgáltatót, és add meg a szerkesztő által használt API-kulcsot.",
+    "description": "Válassz keresőszolgáltatót, és add meg az üzenetszerkesztő által használt API-kulcsot.",
     "migrated": "{retired} leállította az API-ját, ezért a GIF-keresés ide költözött: {provider}. A régi kulcsod ezzel nem működik – a GIF-keresés visszakapcsolásához illessz be alább egy újat.",
     "provider": "Keresőszolgáltató",
     "apiKey": "{provider} API-kulcs",
     "placeholder": "Illeszd be az API-kulcsod",
     "save": "Mentés",
     "clear": "Törlés",
-    "enabled": "A GIF-keresés be van kapcsolva – a szerkesztő GIF gombjával választhatsz GIF-eket.",
-    "disabled": "Adj meg egy ingyenes API-kulcsot a GIF-keresés bekapcsolásához a szerkesztőben.",
+    "enabled": "A GIF-keresés be van kapcsolva – az üzenetszerkesztő GIF gombjával választhatsz GIF-eket.",
+    "disabled": "Adj meg egy ingyenes API-kulcsot a GIF-keresés bekapcsolásához az üzenetszerkesztőben.",
     "getKey": "Ingyenes {provider} API-kulcs beszerzése"
   },
   "imagePacks": {
@@ -928,7 +928,7 @@
     "source": "{room} · állapotkulcs: „{stateKey}”",
     "stateKey": "Állapotkulcs: „{stateKey}”",
     "emptyStateKey": "(üres)",
-    "capabilities": "A csomag közzétevő által megadott képességei",
+    "capabilities": "A csomag közzétevő által megadott funkciói",
     "stickers": "Matricák",
     "customEmoji": "Egyéni emodzsik",
     "stable": "Stabil",
@@ -1013,7 +1013,7 @@
     "animatedTooLarge": "Ez az animált kép túl nagy (legfeljebb 1 MB).",
     "wrongType": "PNG, JPEG, WebP vagy GIF képet használj.",
     "addFailed": "Nem sikerült hozzáadni a képet.",
-    "busy": "Várj, amíg a matrica hozzáadása befejeződik",
+    "busy": "Várd meg, amíg a matrica hozzáadása befejeződik",
     "useAs": {
       "emoticon": "Emodzsi",
       "sticker": "Matrica",
@@ -1080,7 +1080,7 @@
     "accepts": "Elfogadott értékek: {choices}",
     "leavesOut": {
       "title": "Mi marad ki ebből a dokumentumból",
-      "otherPlatform": "Egy másik platformon készült dokumentum olyan beállításokat is megnevezhet, amelyeknek ezen a platformon nincs értelmük – például asztali billentyűparancsot telefonon. A Trinity a többit alkalmazza, és megmondja, melyeket hagyta ki, ahelyett hogy szó nélkül törölné őket a dokumentumodból."
+      "otherPlatform": "Egy másik platformon készült dokumentum olyan beállításokat is megnevezhet, amelyeknek ezen a platformon nincs értelmük – például asztali gyorsbillentyűt telefonon. A Trinity a többit alkalmazza, és megmondja, melyeket hagyta ki, ahelyett hogy szó nélkül törölné őket a dokumentumodból."
     },
     "review": {
       "unreadable": "Semmi sem lett alkalmazva. Ez a dokumentum nem olvasható:",
@@ -1092,19 +1092,19 @@
       "cancel": "Mégse"
     },
     "reset": {
-      "title": "Visszaállítás alapértelmezettre",
-      "button": "Visszaállítás alapértelmezettre",
-      "warning": "⚠ Minden fenti beállítást visszaállít az alapértelmezettre ezen az eszközön, és ez nem vonható vissza – előbb másold vagy exportáld. A fiókjaid nyilvántartása, az el nem küldött piszkozatok és a fiókonkénti térsorrend érintetlen marad.",
+      "title": "Visszaállítás az alapértékekre",
+      "button": "Visszaállítás az alapértékekre",
+      "warning": "⚠ Minden fenti beállítást visszaállít az alapértékére ezen az eszközön, és ez nem vonható vissza – előbb másold vagy exportáld. A fiókjaid nyilvántartása, az el nem küldött piszkozatok és a fiókonkénti térsorrend érintetlen marad.",
       "outstanding": "{count, plural, one {# beállítás még figyelmet igényel.} other {# beállítás még figyelmet igényel.}}",
       "retry": "A hátralévő beállítások újrapróbálása",
       "confirm": {
-        "header": "Beállítások visszaállítása alapértelmezettre",
+        "header": "Beállítások visszaállítása az alapértékekre",
         "typeToConfirm": "A megerősítéshez írd be: {word}.",
         "inputLabel": "A megerősítéshez írd be: {word}",
         "confirm": "Beállítások visszaállítása",
         "cancel": "Mégse"
       },
-      "done": "A beállítások visszaálltak az alapértelmezettre.",
+      "done": "A beállítások visszaálltak az alapértékekre.",
       "partial": "Néhány beállítást még vissza kell állítani.",
       "expired": "Ez a visszaállítási kísérlet már nem érhető el.",
       "failed": "Nem sikerült minden beállítást visszaállítani."
@@ -1120,7 +1120,7 @@
         "hint": "Nem kötelező. A GitHub-hibajegybe kerül, és nem tárolódik.",
         "public": "A GitHub-hibajegyek nyilvánosak. Ne írj a leírásba Matrix-azonosítókat, szobaneveket vagy más személyes adatokat.",
         "openFailed": "Nem sikerült megnyitni a GitHubot. Ellenőrizd a kapcsolatot. Próbáld újra.",
-        "open": "Hibajelentés megnyitása a GitHubon",
+        "open": "Hibabejelentés megnyitása a GitHubon",
         "tooLong": "Legfeljebb {max} karaktert írj; a GitHubon még kiegészítheted."
       }
     }
@@ -1162,7 +1162,7 @@
       },
       "timeline": {
         "avatarPresence": {
-          "description": "Megjeleníti az idővonalon a küldő profilképén, hogy elérhető-e vagy távol van."
+          "description": "Megjeleníti az idővonalon a küldő profilképén, hogy online van-e, vagy nincs a gépnél."
         },
         "messageWidth": {
           "description": "Az üzenetek szövege, a kód és a táblázatok többet használhatnak a széles ablakból."
@@ -1241,7 +1241,7 @@
       },
       "shortcuts": {
         "overrides": {
-          "description": "Az általad átállított billentyűparancsok, azonosító szerint; a null olyat jelöl, amelyet beállítatlanul hagytál. A nem módosított billentyűparancsok nem szerepelnek."
+          "description": "Az általad átállított gyorsbillentyűk, azonosító szerint; a null olyat jelöl, amelyet beállítatlanul hagytál. A nem módosított gyorsbillentyűk nem szerepelnek."
         }
       }
     }
