@@ -641,7 +641,9 @@ export class MatrixClientService {
   pauseSync(): void {
     this.syncPaused = true;
     for (const account of this.clients.values()) {
-      pauseClientSync(account.client);
+      // A sliding sync can't restart after stop(); the handover reloads the tab anyway.
+      if (account.slidingSync) account.slidingSync.stop();
+      else pauseClientSync(account.client);
     }
   }
 
@@ -653,7 +655,8 @@ export class MatrixClientService {
   suspendSync(): void {
     this.syncSuspended = true;
     for (const account of this.clients.values()) {
-      pauseClientSync(account.client);
+      // shortcut: sliding sync isn't suspended in the phone background (SlidingSync can't restart after stop()); rebuild it on resume before mobile ships it.
+      if (!account.slidingSync) pauseClientSync(account.client);
     }
   }
 
@@ -670,6 +673,7 @@ export class MatrixClientService {
       ...(active ? [active] : []),
       ...[...this.clients.values()].filter((other) => other !== active),
     ]) {
+      if (account.slidingSync) continue;
       resumeClientSync(account.client);
       // Only a loop that was stopped: one left running reports its next sync up to a poll later.
       if (suspended) account.markCatchingUp();
