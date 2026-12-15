@@ -199,11 +199,7 @@ export function mergeRoom(
   };
 }
 
-/**
- * Room data the SDK can process as a first sight of each room. `limited` rides
- * along with `prev_batch` because the SDK only sets the back-pagination token
- * for a limited response.
- */
+/** Room data the SDK processes as a first sight of each room; the SDK marks it `limited`. */
 export function replayRooms(
   rooms: Iterable<SnapshotRoom>,
 ): Record<string, MSC3575RoomData> {
@@ -212,14 +208,11 @@ export function replayRooms(
     const prevBatch = room.chunks[0]?.prevBatch;
     out[room.roomId] = {
       ...room.fields,
-      name: room.fields.name as string,
       required_state: [...room.requiredState],
       timeline: room.chunks.flatMap((c) => c.events),
-      ...(prevBatch === undefined
-        ? {}
-        : { prev_batch: prevBatch, limited: true }),
+      ...(prevBatch === undefined ? {} : { prev_batch: prevBatch }),
       initial: true,
-    };
+    } as MSC3575RoomData;
   }
   return out;
 }

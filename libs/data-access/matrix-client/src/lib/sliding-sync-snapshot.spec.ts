@@ -214,11 +214,19 @@ describe('sliding sync snapshot', () => {
     expect(replay).toMatchObject({
       name: 'Room',
       initial: true,
-      limited: true,
       prev_batch: 'p1',
     });
+    expect(replay).not.toHaveProperty('limited');
     expect(replay.timeline.map((e) => e.event_id)).toEqual(['$1', '$2']);
     expect(replay.num_live).toBeUndefined();
+  });
+
+  it('omits prev_batch and name when the snapshot has none', () => {
+    const room = merge(undefined, data({ timeline: [msg('$1')] }));
+
+    const replay = replayRooms([room])[ROOM];
+    expect(replay).not.toHaveProperty('prev_batch');
+    expect(replay).not.toHaveProperty('name');
   });
 
   it('replays extensions for rooms and global account data', () => {
