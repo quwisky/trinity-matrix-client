@@ -6,6 +6,7 @@ import {
   ConnectionError,
   HttpApiEvent,
   MatrixError,
+  SlidingSyncEvent,
   SyncState,
   createClient,
 } from 'matrix-js-sdk';
@@ -25,7 +26,7 @@ import {
   SessionStorageService,
 } from '@trinity/platform-native';
 import { type ProjectionReadiness } from '@trinity/runtime/projection';
-import { SlidingSync } from 'matrix-js-sdk/lib/sliding-sync';
+import { SlidingSync, SlidingSyncState } from 'matrix-js-sdk/lib/sliding-sync';
 import { SLIDING_SYNC_FEATURE } from './sliding-sync';
 import { SecretStorageKeyHolder } from './secret-storage-key-holder';
 import { desktopBridgeFixture } from '@trinity/testing';
@@ -235,6 +236,19 @@ describe('MatrixClientService', () => {
         expect(
           svc.slidingSyncFor(SESSION.userId)?.getRoomSubscriptions(),
         ).toEqual(new Set());
+      });
+
+      it('subscribes a room the client does not hold yet, with the safe subscription', async () => {
+        const { client, svc } = startWith(true, advertised);
+        Object.assign(client, { getRoom: vi.fn().mockReturnValue(null) });
+        await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+        const sliding = svc.slidingSyncFor(SESSION.userId)!;
+        const use = vi.spyOn(sliding, 'useCustomSubscription');
+
+        svc.focusRoom('!late:hs');
+
+        expect(sliding.getRoomSubscriptions()).toEqual(new Set(['!late:hs']));
+        expect(use).toHaveBeenCalledWith('!late:hs', 'encrypted');
       });
 
       it('does nothing on a classic account', async () => {
@@ -1688,6 +1702,36 @@ describe('MatrixClientService', () => {
 
       expect(svc.syncState()).toBe(SyncState.Prepared);
       expect(svc.serverSynced('@me:hs')).toBe(false);
+    });
+
+    it('waits for the sliding sync room list to be covered before it latches', async () => {
+      const client = fakeClient();
+      client.getVersions.mockResolvedValue({
+        versions: [],
+        unstable_features: { [SLIDING_SYNC_FEATURE]: true },
+      } as never);
+      const { svc } = setup(client);
+      TestBed.inject(FeatureFlagsService).setSlidingSync(true);
+      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      const sliding = svc.slidingSyncFor('@me:hs')!;
+      vi.spyOn(sliding, 'getListData').mockReturnValue({ joinedCount: 30 });
+      const sync = syncWithDataOf(client);
+      const respond = (): void => {
+        sliding.emit(
+          SlidingSyncEvent.Lifecycle,
+          SlidingSyncState.Complete,
+          null,
+        );
+        sync(SyncState.Syncing, SyncState.Prepared, {});
+      };
+
+      respond(); // rooms 0-19 of 30
+      await Promise.resolve();
+      expect(svc.serverSynced('@me:hs')).toBe(false);
+
+      respond(); // [0, 29] was requested; this response covers it
+      await Promise.resolve();
+      expect(svc.serverSynced('@me:hs')).toBe(true);
     });
 
     it.each([

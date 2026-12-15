@@ -1,9 +1,4 @@
-import {
-  EventType,
-  SlidingSyncEvent,
-  type MatrixClient,
-  type Room,
-} from 'matrix-js-sdk';
+import { EventType, SlidingSyncEvent, type MatrixClient } from 'matrix-js-sdk';
 import {
   MSC3575_STATE_KEY_LAZY,
   MSC3575_STATE_KEY_ME,
@@ -46,7 +41,15 @@ export function nextRoomRange(
   return [0, Math.min(end + GROWTH_STEP, count - 1)];
 }
 
-export function createSlidingSync(client: MatrixClient): SlidingSync {
+/**
+ * `listCovered` turns true once a response arrived for a window that already held every
+ * room, so the client knows the whole list rather than its first page.
+ */
+export function createSlidingSync(client: MatrixClient): {
+  slidingSync: SlidingSync;
+  listCovered: () => boolean;
+} {
+  let covered = false;
   const list: MSC3575List = {
     ranges: [[0, FIRST_RANGE_END]],
     timeline_limit: 1,
@@ -76,17 +79,25 @@ export function createSlidingSync(client: MatrixClient): SlidingSync {
     const end = slidingSync.getListParams(LIST_KEY)?.ranges[0]?.[1] ?? 0;
     const next = nextRoomRange(end, count);
     if (next) slidingSync.setListRanges(LIST_KEY, [next]);
+    else covered = true;
   });
-  return slidingSync;
+  return { slidingSync, listCovered: () => covered };
 }
 
-/** Makes `room` the only room subscription; `null` clears it. */
-export function focusRoom(slidingSync: SlidingSync, room: Room | null): void {
-  if (room) {
+/**
+ * Makes `roomId` the only room subscription; `null` clears it. The room need not be known
+ * yet: one not loaded gets the all-state `encrypted` subscription, the safe choice.
+ */
+export function focusRoom(
+  slidingSync: SlidingSync,
+  roomId: string | null,
+  encrypted: boolean,
+): void {
+  if (roomId) {
     slidingSync.useCustomSubscription(
-      room.roomId,
-      room.hasEncryptionStateEvent() ? 'encrypted' : 'unencrypted',
+      roomId,
+      encrypted ? 'encrypted' : 'unencrypted',
     );
   }
-  slidingSync.modifyRoomSubscriptions(new Set(room ? [room.roomId] : []));
+  slidingSync.modifyRoomSubscriptions(new Set(roomId ? [roomId] : []));
 }

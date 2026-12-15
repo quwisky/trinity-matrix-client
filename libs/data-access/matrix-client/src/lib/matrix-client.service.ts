@@ -429,10 +429,11 @@ export class MatrixClientService {
   focusRoom(roomId: string | null): void {
     const account = this.active();
     if (!account?.slidingSync) return;
-    if (roomId === null) return focusSlidingSyncRoom(account.slidingSync, null);
-    const room = account.client.getRoom(roomId);
-    // A room the client does not hold yet arrives through the list; the next navigation subscribes it.
-    if (room) focusSlidingSyncRoom(account.slidingSync, room);
+    const encrypted =
+      roomId === null
+        ? true
+        : (account.client.getRoom(roomId)?.hasEncryptionStateEvent() ?? true);
+    focusSlidingSyncRoom(account.slidingSync, roomId, encrypted);
   }
 
   /** Whether the account's refresh token lives in the native vault, so the push handoff holds no token. */
@@ -947,6 +948,8 @@ export class MatrixClientService {
       let resendQueued = false;
       const serverSynced = signal(false);
       let latestServerSynced = false;
+      // Set once a sliding sync exists: its first response holds only the first rooms.
+      let slidingListCovered: (() => boolean) | null = null;
       const roomsPrepared = signal(false);
       let latestRoomsPrepared = false;
       const catchingUp = signal(false);
@@ -1107,7 +1110,8 @@ export class MatrixClientService {
                     });
                 }
                 latestSyncState = state;
-                latestServerSynced ||= isServerSync(state, data);
+                latestServerSynced ||=
+                  isServerSync(state, data) && (slidingListCovered?.() ?? true);
                 latestRoomsPrepared ||=
                   state === SyncState.Prepared || state === SyncState.Syncing;
                 // A PREPARED that is not a server sync is the cache's replay.
@@ -1167,9 +1171,14 @@ export class MatrixClientService {
             ? serverAdvertises(created!, {
                 unstableFeature: SLIDING_SYNC_FEATURE,
               }).pipe(
-                map((supported) =>
-                  supported ? createSlidingSync(created!) : null,
-                ),
+                map((supported) => {
+                  if (!supported) return null;
+                  const { slidingSync, listCovered } = createSlidingSync(
+                    created!,
+                  );
+                  slidingListCovered = listCovered;
+                  return slidingSync;
+                }),
               )
             : of(null),
         ),

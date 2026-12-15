@@ -1,4 +1,4 @@
-import { SlidingSyncEvent, type MatrixClient, type Room } from 'matrix-js-sdk';
+import { SlidingSyncEvent, type MatrixClient } from 'matrix-js-sdk';
 import {
   SlidingSyncState,
   type SlidingSync,
@@ -7,13 +7,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { createSlidingSync, focusRoom, nextRoomRange } from './sliding-sync';
 
 const fakeClient = { baseUrl: 'https://hs.example' } as unknown as MatrixClient;
-
-function room(roomId: string, encrypted: boolean): Room {
-  return {
-    roomId,
-    hasEncryptionStateEvent: () => encrypted,
-  } as unknown as Room;
-}
 
 describe('nextRoomRange', () => {
   it.each([
@@ -30,7 +23,8 @@ describe('nextRoomRange', () => {
 
 describe('createSlidingSync', () => {
   it('starts with the first window and the required state', () => {
-    const params = createSlidingSync(fakeClient).getListParams('all_rooms');
+    const params =
+      createSlidingSync(fakeClient).slidingSync.getListParams('all_rooms');
     expect(params?.ranges).toEqual([[0, 19]]);
     expect(params?.timeline_limit).toBe(1);
     expect(params?.required_state).toEqual(
@@ -43,27 +37,48 @@ describe('createSlidingSync', () => {
   });
 
   it('grows the window on each Complete until every room is covered', () => {
-    const ss = createSlidingSync(fakeClient);
+    const { slidingSync: ss, listCovered } = createSlidingSync(fakeClient);
     vi.spyOn(ss, 'getListData').mockReturnValue({ joinedCount: 250 });
     ss.emit(SlidingSyncEvent.Lifecycle, SlidingSyncState.Complete, null);
     expect(ss.getListParams('all_rooms')?.ranges).toEqual([[0, 119]]);
+    expect(listCovered()).toBe(false);
     ss.emit(SlidingSyncEvent.Lifecycle, SlidingSyncState.RequestFinished, null);
     expect(ss.getListParams('all_rooms')?.ranges).toEqual([[0, 119]]);
     ss.emit(SlidingSyncEvent.Lifecycle, SlidingSyncState.Complete, null);
     ss.emit(SlidingSyncEvent.Lifecycle, SlidingSyncState.Complete, null);
-    ss.emit(SlidingSyncEvent.Lifecycle, SlidingSyncState.Complete, null);
     expect(ss.getListParams('all_rooms')?.ranges).toEqual([[0, 249]]);
+    expect(listCovered()).toBe(false);
+    ss.emit(SlidingSyncEvent.Lifecycle, SlidingSyncState.Complete, null);
+    expect(listCovered()).toBe(true);
+  });
+
+  it('is covered after the first Complete when every room fits the first window', () => {
+    const { slidingSync: ss, listCovered } = createSlidingSync(fakeClient);
+    vi.spyOn(ss, 'getListData').mockReturnValue({ joinedCount: 5 });
+    expect(listCovered()).toBe(false);
+    ss.emit(SlidingSyncEvent.Lifecycle, SlidingSyncState.Complete, null);
+    expect(listCovered()).toBe(true);
   });
 });
 
 describe('focusRoom', () => {
   it('subscribes only to the focused room, then clears it', () => {
-    const ss: SlidingSync = createSlidingSync(fakeClient);
-    focusRoom(ss, room('!a:x', true));
+    const { slidingSync: ss }: { slidingSync: SlidingSync } =
+      createSlidingSync(fakeClient);
+    focusRoom(ss, '!a:x', true);
     expect(ss.getRoomSubscriptions()).toEqual(new Set(['!a:x']));
-    focusRoom(ss, room('!b:x', false));
+    focusRoom(ss, '!b:x', false);
     expect(ss.getRoomSubscriptions()).toEqual(new Set(['!b:x']));
-    focusRoom(ss, null);
+    focusRoom(ss, null, true);
     expect(ss.getRoomSubscriptions()).toEqual(new Set());
+  });
+
+  it('picks the subscription by encryption', () => {
+    const { slidingSync: ss } = createSlidingSync(fakeClient);
+    const use = vi.spyOn(ss, 'useCustomSubscription');
+    focusRoom(ss, '!a:x', true);
+    focusRoom(ss, '!b:x', false);
+    expect(use).toHaveBeenNthCalledWith(1, '!a:x', 'encrypted');
+    expect(use).toHaveBeenNthCalledWith(2, '!b:x', 'unencrypted');
   });
 });
