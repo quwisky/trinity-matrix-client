@@ -170,6 +170,12 @@ describe('FeatureFlagsService', () => {
         key: SLIDING_SYNC_KEY,
         value: 'true',
       });
+      svc.setSlidingSync(false);
+      expect(svc.slidingSync()).toBe(false);
+      expect(set).toHaveBeenCalledWith({
+        key: SLIDING_SYNC_KEY,
+        value: 'false',
+      });
     });
   });
 });

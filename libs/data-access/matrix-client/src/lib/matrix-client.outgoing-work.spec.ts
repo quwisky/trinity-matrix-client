@@ -581,6 +581,44 @@ describe('MatrixClientService outgoing work', () => {
       stop.mockRestore();
     });
 
+    describe('with a classic account beside it', () => {
+      async function both() {
+        const classic = { ...fakeClient(), syncApi: { stop: vi.fn() } };
+        const sliding = slidingClient();
+        const { svc } = setup(classic as never, sliding as never);
+        await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+        // Flagged only now, so the first account started on classic sync.
+        TestBed.inject(FeatureFlagsService).setSlidingSync(true);
+        await firstValueFrom(startAccount(svc, SESSION_B));
+        expect(svc.slidingSyncFor(SESSION.userId)).toBeNull();
+        const stop = vi
+          .spyOn(svc.slidingSyncFor(SESSION_B.userId)!, 'stop')
+          .mockImplementation(() => {});
+        return { svc, classic, stop };
+      }
+
+      it('pauseSync pauses the classic one and stops the sliding one', async () => {
+        const { svc, classic, stop } = await both();
+
+        svc.pauseSync();
+
+        expect(pauseClientSync).toHaveBeenCalledWith(classic);
+        expect(stop).toHaveBeenCalledOnce();
+      });
+
+      it('suspend and resume touch only the classic one', async () => {
+        const { svc, classic, stop } = await both();
+
+        svc.suspendSync();
+        svc.resumeSync();
+
+        expect(pauseClientSync).toHaveBeenCalledWith(classic);
+        expect(resumeClientSync).toHaveBeenCalledWith(classic);
+        expect(pauseClientSync).toHaveBeenCalledTimes(1);
+        expect(stop).not.toHaveBeenCalled();
+      });
+    });
+
     it('still pauses and resumes a classic account beside it', async () => {
       const a = { ...fakeClient(), syncApi: { stop: vi.fn() } };
       const { svc } = setup(a as never);

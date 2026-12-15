@@ -197,6 +197,24 @@ describe('MatrixClientService', () => {
       expect(svc.slidingSyncFor(SESSION.userId)).toBeNull();
     });
 
+    it('rolls a start back when it is unsubscribed while /versions is pending', async () => {
+      const client = fakeClient();
+      let release!: () => void;
+      client.getVersions.mockReturnValue(
+        new Promise((resolve) => {
+          release = () => resolve(advertised as never);
+        }),
+      );
+      const { svc } = setup(client);
+      TestBed.inject(FeatureFlagsService).setSlidingSync(true);
+
+      startAccount(svc, SESSION, 'replace').subscribe().unsubscribe();
+      release();
+
+      await vi.waitFor(() => expect(client.stopClient).toHaveBeenCalled());
+      expect(svc.clientFor(SESSION.userId)).toBeNull();
+    });
+
     it('falls back when /versions cannot be read', async () => {
       const { client, svc } = startWith(true, new Error('offline'));
 
@@ -249,6 +267,31 @@ describe('MatrixClientService', () => {
 
         expect(sliding.getRoomSubscriptions()).toEqual(new Set(['!late:hs']));
         expect(use).toHaveBeenCalledWith('!late:hs', 'encrypted');
+      });
+
+      it('clears the subscription of an account you switched away from', async () => {
+        const a = fakeClient();
+        const b = fakeClient();
+        for (const client of [a, b]) {
+          client.getVersions.mockResolvedValue(advertised as never);
+          Object.assign(client, { getRoom: vi.fn().mockReturnValue(room) });
+        }
+        const { svc } = setup(a, b);
+        TestBed.inject(FeatureFlagsService).setSlidingSync(true);
+        await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+        await firstValueFrom(startAccount(svc, SESSION_B));
+        svc.setActive(SESSION.userId);
+        svc.focusRoom('!a:hs');
+        svc.setActive(SESSION_B.userId);
+
+        svc.focusRoom('!b:hs');
+
+        expect(
+          svc.slidingSyncFor(SESSION.userId)?.getRoomSubscriptions(),
+        ).toEqual(new Set());
+        expect(
+          svc.slidingSyncFor(SESSION_B.userId)?.getRoomSubscriptions(),
+        ).toEqual(new Set(['!b:hs']));
       });
 
       it('does nothing on a classic account', async () => {

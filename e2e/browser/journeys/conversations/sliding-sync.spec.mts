@@ -3,7 +3,6 @@ import {
   homeserverSession,
   login,
   seedPreference,
-  type HomeserverSession,
 } from '../../../support/app.mts';
 import {
   apiLogin,
@@ -32,7 +31,7 @@ test.describe('Sliding sync', () => {
   }) => {
     test.setTimeout(180_000);
     const hs = session.hs as string;
-    const runId = `${testResourceId('run')}ss`;
+    const runId = testResourceId('run');
     const user = `sliding-sync-${runId}`;
     const pass = `${user}-pass`;
 
@@ -63,15 +62,29 @@ test.describe('Sliding sync', () => {
       encryptedName,
     );
 
-    const syncPaths: string[] = [];
+    // Sync requests to the homeserver, kept per phase: before and after the reload.
+    const syncPaths = { launch: [] as string[], reload: [] as string[] };
+    let phase: keyof typeof syncPaths = 'launch';
     page.on('request', (req) => {
+      if (!req.url().startsWith(hs)) return;
       const { pathname } = new URL(req.url());
       if (/\/sync$/.test(pathname)) {
-        syncPaths.push(`${req.method()} ${pathname}`);
+        syncPaths[phase].push(`${req.method()} ${pathname}`);
       }
     });
+    const expectSyncPath = (paths: string[]) => {
+      const slidingSync = paths.filter((p) => p.includes(FEATURE));
+      const classicSync = paths.filter((p) => p.endsWith('/v3/sync'));
+      if (advertised) {
+        expect(slidingSync.some((p) => p.startsWith('POST'))).toBe(true);
+        expect(classicSync).toEqual([]);
+      } else {
+        expect(slidingSync).toEqual([]);
+        expect(classicSync.length).toBeGreaterThan(0);
+      }
+    };
     await seedPreference(page, FLAG_KEY, 'true');
-    await login(page, { available: true, hs, user, pass } as HomeserverSession);
+    await login(page, { available: true, hs, user, pass });
 
     await page.getByTestId('rail-rooms').click();
     for (const name of names) {
@@ -80,15 +93,7 @@ test.describe('Sliding sync', () => {
       ).toBeVisible({ timeout: 30_000 });
     }
 
-    const slidingSync = syncPaths.filter((p) => p.includes(FEATURE));
-    const classicSync = syncPaths.filter((p) => p.endsWith('/v3/sync'));
-    if (advertised) {
-      expect(slidingSync.some((p) => p.startsWith('POST'))).toBe(true);
-      expect(classicSync).toEqual([]);
-    } else {
-      expect(slidingSync).toEqual([]);
-      expect(classicSync.length).toBeGreaterThan(0);
-    }
+    expectSyncPath(syncPaths.launch);
 
     // Encrypted round trip: a message typed in the app is sent as ciphertext the API reader
     // sees, and it decrypts again after the app restarts on the same sync protocol.
@@ -146,7 +151,7 @@ test.describe('Sliding sync', () => {
         hs,
         user: peerUser,
         pass: peerPass,
-      } as HomeserverSession);
+      });
       await peerPage.getByTestId('rail-rooms').click();
       await peerPage
         .locator('.channel', { hasText: encryptedName })
@@ -164,9 +169,11 @@ test.describe('Sliding sync', () => {
       await peerContext.close();
     }
 
+    phase = 'reload';
     await page.reload();
     await page.getByTestId('rail-rooms').click();
     await page.locator('.channel', { hasText: encryptedName }).first().click();
     await expect(shown).toBeVisible({ timeout: 30_000 });
+    expectSyncPath(syncPaths.reload);
   });
 });

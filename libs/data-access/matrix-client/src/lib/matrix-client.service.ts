@@ -425,9 +425,17 @@ export class MatrixClientService {
     return this.clients.get(userId)?.slidingSync ?? null;
   }
 
-  /** Loads the open room in full on the active sliding sync account; classic sync needs nothing. */
+  /**
+   * Loads the open room in full on the active sliding sync account and clears the open-room
+   * subscription of the others; classic sync needs nothing.
+   */
   focusRoom(roomId: string | null): void {
     const account = this.active();
+    for (const other of this.clients.values()) {
+      if (other !== account && other.slidingSync) {
+        focusSlidingSyncRoom(other.slidingSync, null, false);
+      }
+    }
     if (!account?.slidingSync) return;
     const encrypted =
       roomId === null
@@ -656,8 +664,9 @@ export class MatrixClientService {
   pauseSync(): void {
     this.syncPaused = true;
     for (const account of this.clients.values()) {
+      const { slidingSync } = account;
       // A sliding sync can't restart after stop(); the handover reloads the tab anyway.
-      if (account.slidingSync) account.slidingSync.stop();
+      if (slidingSync) slidingSync.stop();
       else pauseClientSync(account.client);
     }
   }
