@@ -5,7 +5,11 @@ import {
   seedPreference,
   type HomeserverSession,
 } from '../../../support/app.mts';
-import { passwordLogin, registerUser } from '../../../support/account.mts';
+import {
+  apiLogin,
+  passwordLogin,
+  registerUser,
+} from '../../../support/account.mts';
 import { createEncryptedRoom } from '../../support/encryption-journey.mts';
 import { sendWithRetry } from '../../support/cs-api.mts';
 
@@ -23,8 +27,10 @@ test.describe('Sliding sync', () => {
 
   test('syncs on the server-advertised protocol and shows every room', async ({
     page,
+    browser,
     request,
   }) => {
+    test.setTimeout(180_000);
     const hs = session.hs as string;
     const runId = `${testResourceId('run')}ss`;
     const user = `sliding-sync-${runId}`;
@@ -97,22 +103,66 @@ test.describe('Sliding sync', () => {
     });
     await expect(shown).toBeVisible({ timeout: 30_000 });
 
+    // The event the app sent, read back through the API, is ciphertext.
+    const sentId = await shown.getAttribute('data-mid');
     await expect
       .poll(async () => {
         const res = await request.get(
-          `${hs}/_matrix/client/v3/rooms/${encodeURIComponent(encryptedRoomId)}/messages?dir=b&limit=10`,
+          `${hs}/_matrix/client/v3/rooms/${encodeURIComponent(encryptedRoomId)}/event/${encodeURIComponent(sentId as string)}`,
           { headers },
         );
-        const { chunk } = (await res.json()) as {
-          chunk?: { type: string; content: Record<string, unknown> }[];
+        const event = (await res.json()) as {
+          type?: string;
+          content?: Record<string, unknown>;
         };
-        return (chunk ?? []).some(
-          (e) =>
-            e.type === 'm.room.encrypted' &&
-            !JSON.stringify(e.content).includes(text),
+        return (
+          event.type === 'm.room.encrypted' &&
+          !JSON.stringify(event.content).includes(text)
         );
       })
       .toBe(true);
+
+    // Someone else's message: its room key reaches this device through the sliding sync
+    // to-device and e2ee extensions, so the plaintext only shows if those work.
+    const peerUser = `sliding-peer-${runId}`;
+    const peerPass = `${peerUser}-pass`;
+    await registerUser(request, peerUser, peerPass);
+    const peer = await apiLogin(request, hs, peerUser, peerPass);
+    const roomPath = `${hs}/_matrix/client/v3/rooms/${encodeURIComponent(encryptedRoomId)}`;
+    await sendWithRetry('invite peer', () =>
+      request.post(`${roomPath}/invite`, {
+        headers,
+        data: { user_id: peer.userId },
+      }),
+    );
+    await sendWithRetry('peer joins', () =>
+      request.post(`${roomPath}/join`, { headers: peer.headers, data: {} }),
+    );
+    const peerContext = await browser.newContext();
+    try {
+      const peerPage = await peerContext.newPage();
+      await login(peerPage, {
+        available: true,
+        hs,
+        user: peerUser,
+        pass: peerPass,
+      } as HomeserverSession);
+      await peerPage.getByTestId('rail-rooms').click();
+      await peerPage
+        .locator('.channel', { hasText: encryptedName })
+        .first()
+        .click();
+      const peerText = `sliding sync from another user ${runId}`;
+      const peerComposer = peerPage.locator('textarea.composer__input').first();
+      await peerComposer.click();
+      await peerPage.keyboard.type(peerText);
+      await peerPage.keyboard.press('Enter');
+      await expect(
+        page.locator('.scroll .msg[data-mid^="$"]', { hasText: peerText }),
+      ).toBeVisible({ timeout: 60_000 });
+    } finally {
+      await peerContext.close();
+    }
 
     await page.reload();
     await page.getByTestId('rail-rooms').click();
