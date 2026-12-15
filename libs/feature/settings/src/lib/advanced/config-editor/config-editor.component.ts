@@ -26,7 +26,7 @@ import {
   indentUnit,
 } from '@codemirror/language';
 import { lintKeymap, linter, lintGutter } from '@codemirror/lint';
-import { EditorState, type Extension } from '@codemirror/state';
+import { Compartment, EditorState, type Extension } from '@codemirror/state';
 import {
   EditorView,
   hoverTooltip,
@@ -80,6 +80,28 @@ export class ConfigEditorComponent implements ConfigEditorHost {
     viewChild.required<ElementRef<HTMLElement>>('editorHost');
   private readonly view = signal<EditorView | null>(null);
   private readonly translate = settingsTranslator();
+  private readonly phrases = new Compartment();
+
+  /** CodeMirror's own words (lint panel, completion list, announcements) in the UI language. */
+  private readonly phraseMap = computed(() => {
+    const translate = this.translate();
+    const phrases: Record<string, string> = {
+      Diagnostics: translate('settings.advanced.editor.diagnostics'),
+      'No diagnostics': translate('settings.advanced.editor.noDiagnostics'),
+      Completions: translate('settings.advanced.editor.completions'),
+      close: translate('settings.advanced.editor.close'),
+      'Selection deleted': translate(
+        'settings.advanced.editor.selectionDeleted',
+      ),
+      'Control character': translate(
+        'settings.advanced.editor.controlCharacter',
+      ),
+    };
+    // Before the scope loads every message is '': keep CodeMirror's English until then.
+    return Object.fromEntries(
+      Object.entries(phrases).filter(([, text]) => text),
+    );
+  });
 
   /** The settings the registry publishes, as the editor's model of the document. */
   private readonly schema = computed(() =>
@@ -119,11 +141,19 @@ export class ConfigEditorComponent implements ConfigEditorHost {
       });
     });
 
+    effect(() => {
+      const phrases = this.phraseMap();
+      this.view()?.dispatch({
+        effects: this.phrases.reconfigure(EditorState.phrases.of(phrases)),
+      });
+    });
+
     inject(DestroyRef).onDestroy(() => this.view()?.destroy());
   }
 
   private extensions(): readonly Extension[] {
     return [
+      this.phrases.of(EditorState.phrases.of(this.phraseMap())),
       lineNumbers(),
       lintGutter(),
       history(),

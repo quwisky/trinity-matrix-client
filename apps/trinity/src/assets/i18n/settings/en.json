@@ -1080,6 +1080,14 @@
     "accepts": "Accepts: {choices}",
     "settingCount": "{count, plural, one {# setting} other {# settings}}",
     "typeOr": "{types} or {last}",
+    "editor": {
+      "diagnostics": "Diagnostics",
+      "noDiagnostics": "No diagnostics",
+      "completions": "Completions",
+      "close": "Close",
+      "selectionDeleted": "Selection deleted",
+      "controlCharacter": "Control character"
+    },
     "issue": {
       "invalidJson": "This is not valid JSON: {detail}",
       "notDocument": "This is not a settings document: expected a JSON object holding a version and a settings block.",
@@ -1092,10 +1100,37 @@
       "notAFlag": "{value} is not true or false",
       "notANumber": "{value} is not a number (this setting takes {min} to {max})",
       "notText": "{value} is not text",
-      "tooLong": "this is longer than {max} characters, so it is not a value this setting takes"
+      "tooLong": "this is longer than {max} characters, so it is not a value this setting takes",
+      "notShortcutBindings": "{value} is not a set of shortcut bindings (expected an object of shortcut id to binding)",
+      "notAChord": "the binding for {id} is not a keyboard chord (expected accel, alt and shift as true or false, and a key)",
+      "noModifier": "the binding for {id} has no Ctrl/Cmd, Alt or Shift, so it would fire while you type",
+      "unknownShortcuts": "{count, plural, one {{ids} is not a shortcut this version of Trinity has, so it will not be applied} other {{ids} are not shortcuts this version of Trinity has, so they will not be applied}}",
+      "fixedShortcuts": "{count, plural, one {{ids} cannot be rebound, so it will not be applied} other {{ids} cannot be rebound, so they will not be applied}}",
+      "browserReservedShortcuts": "{count, plural, one {the binding for {ids} is one the browser keeps for itself, so it will only work in the desktop app} other {the bindings for {ids} are ones the browser keeps for itself, so they will only work in the desktop app}}",
+      "retiredGifProvider": "{retired} is no longer a GIF provider Trinity can talk to, so this was read as {replacement}. Your old key will not work with it — paste a new one in Settings › GIFs."
     },
     "leavesOut": {
       "title": "What this document leaves out",
+      "accounts": {
+        "what": "Your signed-in accounts",
+        "reason": "This is a preferences transfer, not a sign-in transfer. The account registry keys each account by user id and device id, and those are what the stored access token and the per-device crypto store are addressed by — so a copied entry names a token and a crypto store that are not there. Sign in on the new device, then import."
+      },
+      "secrets": {
+        "what": "Access tokens and encryption keys",
+        "reason": "They live in secure storage, which nothing here reads, so no account credential or key material can reach this document. The GIF API key is the one third-party secret it does carry — it is a service quota key, not an account credential."
+      },
+      "drafts": {
+        "what": "Unsent message drafts",
+        "reason": "Half-typed messages are not configuration, and this document is meant to be safe to share. Reset to defaults leaves them alone too."
+      },
+      "accountData": {
+        "what": "Settings your account carries for you",
+        "reason": "Notification rules and the notification sound live on your homeserver in Matrix account data, so they already follow you to a new device."
+      },
+      "signIn": {
+        "what": "Half-finished sign-in state",
+        "reason": "The transient `oidc.*` and `sso.*` values exist only between leaving for a login page and coming back; restoring one elsewhere could only resume a flow that is over."
+      },
       "otherPlatform": "A document written on another platform can name settings this one has no use for — a desktop keyboard shortcut on a phone, say. Trinity applies the rest and tells you which ones it left, rather than quietly dropping them from your document."
     },
     "review": {

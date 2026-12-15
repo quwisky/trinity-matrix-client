@@ -143,6 +143,7 @@
   },
   "location": {
     "open": "Megnyitás térképen",
+    "shared": "Megosztott tartózkodási hely",
     "title": "Tartózkodási hely megosztása",
     "hint": "Illessz be egy OpenStreetMap- vagy Google Maps-hivatkozást, vagy írd be a koordinátákat lat, lng formában.",
     "label": "Tartózkodási hely",

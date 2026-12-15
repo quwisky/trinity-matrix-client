@@ -618,7 +618,8 @@ export function normalizeTimelineEvent(
           string(content['body']) ?? '[location]',
         );
       }
-      const body = string(content['body']) ?? 'Shared location';
+      // Empty when the event names no place; the location card words its own fallback.
+      const body = string(content['body']) ?? '';
       return Object.freeze({
         ...common,
         type: 'location',

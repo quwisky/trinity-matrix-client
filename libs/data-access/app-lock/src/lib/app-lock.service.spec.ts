@@ -25,7 +25,7 @@ import {
 } from 'rxjs';
 import { desktopBridgeFixture } from '@trinity/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { APP_LOCK_CLOCK } from './app-lock.tokens';
+import { APP_LOCK_CLOCK, APP_LOCK_PROMPT_REASON } from './app-lock.tokens';
 import {
   GUARD_WINDOW_MS,
   PRESENCE_REASONS,
@@ -557,6 +557,58 @@ describe('AppLockService', () => {
         reason: 'Unlock Trinity',
       });
       expect(PRESENCE_REASONS.unlock('Trinity')).toBe('Unlock Trinity');
+    });
+
+    it('shows the reason the app words, except on a Mac Touch ID sheet', async () => {
+      TestBed.overrideProvider(APP_LOCK_PROMPT_REASON, {
+        useValue: (kind: string, appName: string) => `${kind}:${appName}`,
+      });
+      const { lock, adapter } = setup();
+      await hydrated(lock);
+      await firstValueFrom(lock.unlockWithSystem());
+      expect(adapter.verify).toHaveBeenCalledWith({ reason: 'unlock:Trinity' });
+
+      TestBed.resetTestingModule();
+      TestBed.overrideProvider(APP_LOCK_PROMPT_REASON, {
+        useValue: (kind: string, appName: string) => `${kind}:${appName}`,
+      });
+      // macOS frames the reason as "<App> is trying to <reason>" in its own language.
+      const mac = setup({
+        support: {
+          system: {
+            kind: 'available',
+            biometry: 'touch-id',
+            fallback: 'password',
+          },
+          pin: { kind: 'available', set: true, nextAttemptAt: null },
+        },
+      });
+      await hydrated(mac.lock);
+      await firstValueFrom(mac.lock.unlockWithSystem());
+      expect(mac.adapter.verify).toHaveBeenCalledWith({
+        reason: 'Unlock Trinity',
+      });
+
+      TestBed.resetTestingModule();
+      TestBed.overrideProvider(APP_LOCK_PROMPT_REASON, {
+        useValue: (kind: string, appName: string) => `${kind}:${appName}`,
+      });
+      // iOS Touch ID shows the reason as written, so it keeps the app's wording.
+      const ios = setup({
+        support: {
+          system: {
+            kind: 'available',
+            biometry: 'touch-id',
+            fallback: 'passcode',
+          },
+          pin: { kind: 'available', set: true, nextAttemptAt: null },
+        },
+      });
+      await hydrated(ios.lock);
+      await firstValueFrom(ios.lock.unlockWithSystem());
+      expect(ios.adapter.verify).toHaveBeenCalledWith({
+        reason: 'unlock:Trinity',
+      });
     });
 
     it('holds the away timer while its own prompt is open', async () => {

@@ -725,7 +725,12 @@ export class MessageRowComponent {
   /** The focusable row's accessible name: who, when, and the start of what was said. */
   readonly rowLabel = computed(() => {
     const r = this.row();
-    const text = (r.body ?? '').trim().replace(/\s+/g, ' ');
+    // A location without a body is named the way its card names it.
+    const body =
+      r.kind === 'location' && !r.body?.trim()
+        ? this.translate()('composer.location.shared')
+        : r.body;
+    const text = (body ?? '').trim().replace(/\s+/g, ' ');
     const excerpt = text.length > 80 ? `${text.slice(0, 80)}…` : text;
     const head = [r.senderName, this.fmt.dateTime(r.timestamp)]
       .filter(Boolean)

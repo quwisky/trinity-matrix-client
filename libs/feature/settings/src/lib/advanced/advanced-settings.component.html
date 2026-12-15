@@ -157,7 +157,7 @@
     partId="what-this-document-leaves-out"
   >
     <ul class="m-0 list-none p-0 pt-3" data-testid="advanced-exclusions">
-      @for (note of exclusions; track note.what) {
+      @for (note of exclusions(); track $index) {
         <li class="py-1 text-13 text-muted-foreground">
           <span class="font-medium text-foreground">{{ note.what }}</span> —
           {{ note.reason }}

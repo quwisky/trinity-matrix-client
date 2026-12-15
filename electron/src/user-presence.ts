@@ -71,6 +71,7 @@ export function presenceReason(raw: unknown): string | null {
 /**
  * macOS shows the reason as "<App> is trying to <reason>", so "Unlock Trinity Next" must read
  * "unlock Trinity Next" there. Only the first letter changes: the app's name keeps its case.
+ * The renderer sends a Mac the English reason for this reason, whatever the app's language.
  */
 export function touchIdReason(reason: string): string {
   return reason.charAt(0).toLowerCase() + reason.slice(1);

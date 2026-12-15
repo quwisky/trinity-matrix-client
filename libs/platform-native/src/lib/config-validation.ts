@@ -43,7 +43,7 @@ export function describeConfigValue(value: unknown): string {
  * A rejected value as a translated message names it: {@link describeConfigValue} without
  * its English words, so the same text fits every language.
  */
-function echoConfigValue(value: unknown): string {
+export function echoConfigValue(value: unknown): string {
   if (Array.isArray(value)) {
     return '[…]';
   }

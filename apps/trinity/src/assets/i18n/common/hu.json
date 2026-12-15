@@ -159,6 +159,11 @@
       "running": "A törlés még fut. Az állapotához próbáld újra.",
       "restart": "A {appName} nem tudott mindent törölni. Indítsd újra az alkalmazást, majd próbáld újra.",
       "incomplete": "A {appName} nem tudott mindent törölni erről az eszközről. Próbáld újra."
+    },
+    "prompt": {
+      "unlock": "{appName} feloldása",
+      "enable": "Alkalmazászár bekapcsolása",
+      "change": "Alkalmazászár-beállítások módosítása"
     }
   },
   "status": {

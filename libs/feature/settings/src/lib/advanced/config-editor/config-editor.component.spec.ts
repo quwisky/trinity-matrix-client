@@ -251,6 +251,27 @@ describe('ConfigEditorComponent', () => {
     expect(await noteAt()).toBe('Das Design.');
   });
 
+  it("words CodeMirror's own labels in the language in use, and in a new one", async () => {
+    const { fixture, view } = await open(documentOf('trinity'));
+    const editor = view as EditorView;
+
+    expect(editor.state.phrase('Diagnostics')).toBe('Diagnostics');
+    expect(editor.state.phrase('Completions')).toBe('Completions');
+
+    const transloco = TestBed.inject(TranslocoService);
+    transloco.setAvailableLangs(['en', 'de']);
+    transloco.setTranslation(transloco.getTranslation('en'), 'de');
+    transloco.setTranslation(
+      { advanced: { editor: { diagnostics: 'Diagnose' } } },
+      'settings/de',
+    );
+    transloco.setActiveLang('de');
+    await fixture.whenStable();
+    TestBed.inject(ApplicationRef).tick();
+
+    expect(editor.state.phrase('Diagnostics')).toBe('Diagnose');
+  });
+
   it('tears the editor down with the component', async () => {
     const { fixture, view } = await open(documentOf('trinity'));
     const destroy = vi.spyOn(view as EditorView, 'destroy');
