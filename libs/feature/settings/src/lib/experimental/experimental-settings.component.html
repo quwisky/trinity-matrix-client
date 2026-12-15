@@ -38,7 +38,7 @@
       inputId="flag-sliding-sync-switch"
       aria-describedby="flag-sliding-sync-switch-description"
       [checked]="flags.slidingSync()"
-      (checkedChange)="flags.setSlidingSync($event)"
+      (checkedChange)="toggleSlidingSync($event)"
     />
   </trn-settings-row>
 </trn-settings-group>

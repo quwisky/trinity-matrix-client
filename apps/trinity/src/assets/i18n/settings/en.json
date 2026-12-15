@@ -1052,7 +1052,17 @@
     },
     "slidingSync": {
       "label": "Faster sync (sliding sync)",
-      "description": "Loads your most recent rooms first and the rest in the background, on servers that support it. Rooms aren't kept between launches yet. Takes effect next time Trinity starts."
+      "description": "Loads your most recent rooms first and the rest in the background, on servers that support it. Rooms aren't kept between launches yet. Takes effect next time Trinity starts.",
+      "turnOn": {
+        "header": "Turn on sliding sync?",
+        "message": "This is experimental and may not work as expected.\n\nRooms aren't kept between launches yet: if Trinity starts without a connection, it won't show any rooms until it's back online.\n\nThe change takes effect next time Trinity starts.",
+        "confirm": "Turn on"
+      },
+      "turnOff": {
+        "header": "Turn off sliding sync?",
+        "message": "Trinity goes back to its usual sync next time it starts. The first sync after that may take a while if sliding sync has been on for long.",
+        "confirm": "Turn off"
+      }
     }
   },
   "advanced": {
