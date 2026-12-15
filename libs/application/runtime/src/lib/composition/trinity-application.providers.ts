@@ -73,6 +73,7 @@ import {
 } from '../application-dialog-loaders';
 import { applicationCapabilityProviders } from './application-capability.providers';
 import { appLockProviders } from './app-lock.providers';
+import { provideSlidingSyncFocus } from './sliding-sync-focus';
 import { trinityBugReportProviders } from './bug-report.providers';
 import { PreloadAfterFirstNavigation } from './preload-after-first-navigation.strategy';
 import { AccountDeletionLauncherAdapter } from './account-deletion-launcher.adapter';
@@ -166,6 +167,7 @@ export function provideTrinityApplication(
     provideCapacitorPreferenceStorage(),
     ...applicationCapabilityProviders(options),
     appLockProviders(),
+    provideSlidingSyncFocus(),
     provideTrnIcons(),
     provideBrowserGlobalErrorListeners(),
     { provide: ErrorHandler, useClass: TrinityErrorHandler },

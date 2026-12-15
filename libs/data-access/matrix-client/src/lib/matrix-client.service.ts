@@ -60,7 +60,11 @@ import {
   trackEncryptedNonMessages,
 } from '@trinity/util/matrix';
 import { SecretStorageKeyHolder } from './secret-storage-key-holder';
-import { SLIDING_SYNC_FEATURE, createSlidingSync } from './sliding-sync';
+import {
+  SLIDING_SYNC_FEATURE,
+  createSlidingSync,
+  focusRoom as focusSlidingSyncRoom,
+} from './sliding-sync';
 import { serverAdvertises } from './server-support';
 import { roomEncryptionRepair } from './room-encryption-repair';
 import { repairStaleMembership } from './stale-membership-repair';
@@ -419,6 +423,16 @@ export class MatrixClientService {
   /** The account's sliding sync, or null when it runs on classic sync. */
   slidingSyncFor(userId: string): SlidingSync | null {
     return this.clients.get(userId)?.slidingSync ?? null;
+  }
+
+  /** Loads the open room in full on the active sliding sync account; classic sync needs nothing. */
+  focusRoom(roomId: string | null): void {
+    const account = this.active();
+    if (!account?.slidingSync) return;
+    if (roomId === null) return focusSlidingSyncRoom(account.slidingSync, null);
+    const room = account.client.getRoom(roomId);
+    // A room the client does not hold yet arrives through the list; the next navigation subscribes it.
+    if (room) focusSlidingSyncRoom(account.slidingSync, room);
   }
 
   /** Whether the account's refresh token lives in the native vault, so the push handoff holds no token. */

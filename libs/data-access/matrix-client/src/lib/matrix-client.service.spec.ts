@@ -218,6 +218,34 @@ describe('MatrixClientService', () => {
       expect(svc.slidingSyncFor(SESSION.userId)).toBeNull();
     });
 
+    describe('focusRoom', () => {
+      const room = { roomId: '!a:hs', hasEncryptionStateEvent: () => false };
+
+      it('subscribes the open room on a sliding sync account', async () => {
+        const { client, svc } = startWith(true, advertised);
+        Object.assign(client, { getRoom: vi.fn().mockReturnValue(room) });
+        await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+
+        svc.focusRoom('!a:hs');
+
+        expect(
+          svc.slidingSyncFor(SESSION.userId)?.getRoomSubscriptions(),
+        ).toEqual(new Set(['!a:hs']));
+        svc.focusRoom(null);
+        expect(
+          svc.slidingSyncFor(SESSION.userId)?.getRoomSubscriptions(),
+        ).toEqual(new Set());
+      });
+
+      it('does nothing on a classic account', async () => {
+        const { client, svc } = startWith(false, advertised);
+        Object.assign(client, { getRoom: vi.fn().mockReturnValue(room) });
+        await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+
+        expect(() => svc.focusRoom('!a:hs')).not.toThrow();
+      });
+    });
+
     it('starts the sync store even on sliding sync', async () => {
       vi.stubGlobal('indexedDB', {});
       const { svc } = startWith(true, advertised);
