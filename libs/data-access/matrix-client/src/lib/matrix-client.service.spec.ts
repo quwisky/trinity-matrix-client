@@ -210,9 +210,8 @@ describe('MatrixClientService', () => {
 
       startAccount(svc, SESSION, 'replace').subscribe().unsubscribe();
       release();
-      await new Promise((resolve) => setTimeout(resolve, 0));
 
-      expect(client.stopClient).toHaveBeenCalled();
+      await vi.waitFor(() => expect(client.stopClient).toHaveBeenCalled());
       expect(svc.clientFor(SESSION.userId)).toBeNull();
     });
 

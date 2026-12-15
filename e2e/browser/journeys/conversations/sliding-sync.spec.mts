@@ -31,7 +31,7 @@ test.describe('Sliding sync', () => {
   }) => {
     test.setTimeout(180_000);
     const hs = session.hs as string;
-    const runId = `${testResourceId('run')}`;
+    const runId = testResourceId('run');
     const user = `sliding-sync-${runId}`;
     const pass = `${user}-pass`;
 
