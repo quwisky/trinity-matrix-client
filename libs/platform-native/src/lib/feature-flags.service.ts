@@ -8,13 +8,9 @@ import {
   type PreferenceInitializationRead,
 } from './preference-initialization';
 
-const VIRTUAL_TIMELINE_KEY = 'trinity.flags.virtual-timeline';
 const DEFER_MEDIA_WHILE_SCROLLING_KEY =
   'trinity.flags.defer-media-while-scrolling';
 const FLING_PLACEHOLDERS_KEY = 'trinity.flags.fling-placeholders';
-
-/** The windowed timeline is on unless the user opts out. */
-export const DEFAULT_VIRTUAL_TIMELINE = true;
 
 /** Timeline images load as their rows mount unless the user opts in to waiting. */
 export const DEFAULT_DEFER_MEDIA_WHILE_SCROLLING = false;
@@ -30,20 +26,10 @@ export const DEFAULT_FLING_PLACEHOLDERS = false;
  */
 @Injectable({ providedIn: 'root' })
 export class FeatureFlagsService {
-  private readonly _virtualTimeline = signal(DEFAULT_VIRTUAL_TIMELINE);
   private readonly _deferMediaWhileScrolling = signal(
     DEFAULT_DEFER_MEDIA_WHILE_SCROLLING,
   );
   private readonly _flingPlaceholders = signal(DEFAULT_FLING_PLACEHOLDERS);
-
-  /**
-   * Windowed message timeline: render only the on-screen rows plus spacers so the DOM
-   * stays bounded in long rooms.
-   *
-   * ON by default: the non-windowed list renders every loaded row and nothing caps
-   * retention. An explicit stored preference wins.
-   */
-  readonly virtualTimeline = this._virtualTimeline.asReadonly();
 
   /**
    * Timeline images (and video posters) wait to load until their row is near the
@@ -62,7 +48,6 @@ export class FeatureFlagsService {
   /** Read the saved flags and apply them. Call once at app startup. */
   async init(): Promise<PreferenceInitializationOutcome> {
     const outcomes = await Promise.all([
-      this.restore(VIRTUAL_TIMELINE_KEY, this._virtualTimeline),
       this.restore(
         DEFER_MEDIA_WHILE_SCROLLING_KEY,
         this._deferMediaWhileScrolling,
@@ -70,12 +55,6 @@ export class FeatureFlagsService {
       this.restore(FLING_PLACEHOLDERS_KEY, this._flingPlaceholders),
     ]);
     return combinePreferenceInitialization(outcomes);
-  }
-
-  /** Toggle + persist the virtualized-timeline flag. */
-  setVirtualTimeline(on: boolean): void {
-    this._virtualTimeline.set(on);
-    this.persist(VIRTUAL_TIMELINE_KEY, on);
   }
 
   /** Toggle + persist whether timeline images wait for a fast scroll to slow down. */

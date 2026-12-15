@@ -233,12 +233,11 @@
              shows the skeleton, or the unavailable error with Retry. Everything needing a real
              room stays behind activeRoom(): the composer (composerEnabled) and the panels.
 
-             The experimental flags only switch windowing, when row images load and whether
-             rows flying past render as placeholders. Flipping one changes this same list in
+             The experimental flags only switch when row images load and whether rows flying
+             past render as placeholders. Flipping one changes this same list in
              place, so the reader keeps their position. -->
           <trn-message-list
             [attr.inert]="panelPage() ? '' : null"
-            [windowed]="flags.virtualTimeline()"
             [deferMediaWhileScrolling]="flags.deferMediaWhileScrolling()"
             [flingPlaceholders]="flags.flingPlaceholders()"
             [introShown]="roomIntro()"

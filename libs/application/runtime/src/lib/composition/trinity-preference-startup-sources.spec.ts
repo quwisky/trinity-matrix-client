@@ -93,7 +93,7 @@ describe('TrinityPreferenceStartupSources', () => {
       kind: 'defaulted',
       code: 'feature-flags-hydration-failed',
     });
-    expect(TestBed.inject(FeatureFlagsService).virtualTimeline()).toBe(true);
+    expect(TestBed.inject(FeatureFlagsService).flingPlaceholders()).toBe(false);
   });
 
   it('distinguishes an invalid stored value from unavailable storage', async () => {

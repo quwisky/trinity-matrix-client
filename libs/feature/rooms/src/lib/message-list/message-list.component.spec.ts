@@ -1707,54 +1707,6 @@ describe('MessageListComponent', () => {
     });
   });
 
-  describe('windowed input', () => {
-    it('renders every row, with empty spacers, when windowing is off', async () => {
-      const { fixture, container } = await renderList({
-        messages: many(200),
-        windowed: false,
-      });
-      expect(container.querySelectorAll('.msg')).toHaveLength(200);
-      expect(
-        [...container.querySelectorAll<HTMLElement>('.vpad')].map(
-          (p) => p.style.height,
-        ),
-      ).toEqual(['0px', '0px']);
-      expect(fixture.componentInstance.windowedRows()).toHaveLength(200);
-    });
-
-    it('re-windows in place, keeping the reader, when windowing is switched off and on', async () => {
-      const { fixture, container } = await renderList({ messages: many(200) });
-      const cmp = fixture.componentInstance;
-      const scroll = container.querySelector('.scroll') as HTMLElement;
-      let st = 5000;
-      setScrollGeometry(scroll, {
-        scrollTop: {
-          get: () => st,
-          set: (v: number) => (st = v),
-        },
-        clientHeight: 600,
-        scrollHeight: 200 * EST,
-      });
-      cmp.onScroll();
-      fixture.detectChanges();
-      const reading = `$${Math.floor(5000 / EST)}`; // the row at the viewport top
-      expect(scroll.querySelector(`[data-mid="${reading}"]`)).not.toBeNull();
-      expect(scroll.querySelectorAll('.msg').length).toBeLessThan(200);
-
-      fixture.componentRef.setInput('windowed', false);
-      fixture.detectChanges();
-      expect(fixture.componentInstance).toBe(cmp);
-      expect(scroll.querySelectorAll('.msg')).toHaveLength(200);
-      expect(cmp.topPad()).toBe(0);
-      expect(st).toBe(5000);
-
-      fixture.componentRef.setInput('windowed', true);
-      fixture.detectChanges();
-      expect(scroll.querySelector(`[data-mid="${reading}"]`)).not.toBeNull();
-      expect(cmp.topPad()).toBeGreaterThan(0);
-      expect(st).toBe(5000);
-    });
-  });
   describe('hover while scrolling (#1288)', () => {
     afterEach(() => vi.useRealTimers());
 

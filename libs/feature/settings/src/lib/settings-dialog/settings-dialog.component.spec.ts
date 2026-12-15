@@ -149,8 +149,6 @@ describe('SettingsDialogComponent', () => {
   it('titles the page with the open section, not with Settings', async () => {
     TestBed.overrideProvider(FeatureFlagsService, {
       useValue: {
-        virtualTimeline: signal(false),
-        setVirtualTimeline: vi.fn(),
         deferMediaWhileScrolling: signal(false),
         setDeferMediaWhileScrolling: vi.fn(),
         flingPlaceholders: signal(false),
@@ -173,8 +171,6 @@ describe('SettingsDialogComponent', () => {
   it('renders a section inside the layout, so its groups register as parts', async () => {
     TestBed.overrideProvider(FeatureFlagsService, {
       useValue: {
-        virtualTimeline: signal(false),
-        setVirtualTimeline: vi.fn(),
         deferMediaWhileScrolling: signal(false),
         setDeferMediaWhileScrolling: vi.fn(),
         flingPlaceholders: signal(false),
@@ -220,8 +216,6 @@ describe('SettingsDialogComponent', () => {
           {
             provide: FeatureFlagsService,
             useValue: {
-              virtualTimeline: signal(false),
-              setVirtualTimeline: vi.fn(),
               deferMediaWhileScrolling: signal(false),
               setDeferMediaWhileScrolling: vi.fn(),
               flingPlaceholders: signal(false),

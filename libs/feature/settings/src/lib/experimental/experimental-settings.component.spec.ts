@@ -10,12 +10,10 @@ import { FeatureFlagsService } from '@trinity/platform-native';
 import { ExperimentalSettingsComponent } from './experimental-settings.component';
 
 describe('ExperimentalSettingsComponent', () => {
-  let virtualTimeline: ReturnType<typeof signal<boolean>>;
   let deferMediaWhileScrolling: ReturnType<typeof signal<boolean>>;
   let flingPlaceholders: ReturnType<typeof signal<boolean>>;
 
   beforeEach(() => {
-    virtualTimeline = signal(false);
     deferMediaWhileScrolling = signal(false);
     flingPlaceholders = signal(false);
   });
@@ -25,7 +23,6 @@ describe('ExperimentalSettingsComponent', () => {
       providers: [
         provideI18nTesting(['common', 'settings']),
         MockProvider(FeatureFlagsService, {
-          virtualTimeline,
           deferMediaWhileScrolling,
           flingPlaceholders,
         }),
@@ -42,29 +39,6 @@ describe('ExperimentalSettingsComponent', () => {
       .query(By.css(`[data-testid=${testId}]`))
       .query(By.directive(TrnSwitchComponent)).componentInstance;
   }
-
-  it('reflects and toggles the virtualized-timeline flag', async () => {
-    const { fixture, container } = await renderPage();
-
-    expect(
-      container.querySelector('[data-testid=flag-virtual-timeline]'),
-    ).not.toBeNull();
-    const control = fixture.debugElement.query(
-      By.directive(TrnSwitchComponent),
-    );
-    expect(control.componentInstance.checked()).toBe(false); // off by default
-
-    // The switch reflects the persisted signal.
-    virtualTimeline.set(true);
-    fixture.detectChanges();
-    expect(control.componentInstance.checked()).toBe(true);
-
-    // Toggling emits checkedChange → the flag is persisted.
-    control.componentInstance.checkedChange.emit(false);
-    expect(
-      TestBed.inject(FeatureFlagsService).setVirtualTimeline,
-    ).toHaveBeenCalledWith(false);
-  });
 
   it('offers loading images after fast scrolling as an opt-in, and toggles it', async () => {
     const { fixture } = await renderPage();
@@ -96,7 +70,7 @@ describe('ExperimentalSettingsComponent', () => {
       name: 'Blank rows while scrolling fast',
     });
     expect(control).toHaveAccessibleDescription(
-      'Messages that fly past show as blank space until scrolling slows down, which uses less memory. Needs Virtualized timeline.',
+      'Messages that fly past show as blank space until scrolling slows down, which uses less memory.',
     );
     const toggle = switchIn(fixture, 'flag-fling-placeholders');
     expect(toggle.checked()).toBe(false);

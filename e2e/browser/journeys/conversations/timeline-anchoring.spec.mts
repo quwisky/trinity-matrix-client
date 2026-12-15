@@ -8,7 +8,6 @@ import {
 } from '../../../fixtures.mts';
 import {
   login,
-  seedPreference,
   homeserverSession,
   type HomeserverSession,
 } from '../../../support/app.mts';
@@ -42,8 +41,6 @@ const MESSAGE_COUNT = 45;
 
 interface AnchorCase {
   readonly position: 'top' | 'near-bottom';
-  /** Settings → Experimental "Virtualized timeline"; false runs the list with windowing off. */
-  readonly windowed: boolean;
   /** Messages seeded into the room. */
   readonly seed: number;
   /** Page this many messages in before measuring, so the measured prepend lands in a windowed DOM. 0 skips. */
@@ -101,9 +98,6 @@ async function anchorCase(
       if (!page.isClosed()) await route.continue();
     });
   if (c.preload === 0) await holdHistory();
-  if (!c.windowed) {
-    await seedPreference(page, 'trinity.flags.virtual-timeline', 'false');
-  }
   await login(page, { available: true, hs, user, pass } as HomeserverSession);
   await openRoom(page, roomName);
 
@@ -111,7 +105,7 @@ async function anchorCase(
   await expect(scroll).toBeVisible();
   await expect(
     scroll.locator(':scope > .vpad'),
-    'both modes render the two spacers',
+    'the list renders the two spacers',
   ).toHaveCount(2);
 
   // Settle by waiting for the NEWEST message to be on screen, rather than polling a
@@ -139,9 +133,8 @@ async function anchorCase(
     await scroll.evaluate((el) => (el.scrollTop = el.scrollHeight / 2));
     await page.waitForTimeout(1500);
     await holdHistory();
-    // Windowed: at least `preload` rows are loaded, fewer are in the DOM. Windowing off: all render.
-    if (c.windowed) expect(await rowCount()).toBeLessThan(c.preload);
-    else expect(await rowCount()).toBeGreaterThanOrEqual(c.preload);
+    // At least `preload` rows are loaded, fewer are in the DOM.
+    expect(await rowCount()).toBeLessThan(c.preload);
   }
 
   /** The oldest seeded line in the DOM, negated so that more history is a larger number. */
@@ -281,7 +274,6 @@ test.describe('Timeline anchoring', () => {
     }) => {
       await anchorCase(page, request, {
         position,
-        windowed: true,
         seed: MESSAGE_COUNT,
         preload: 0,
       });
@@ -295,20 +287,6 @@ test.describe('Timeline anchoring', () => {
     test.slow(); // seeds 160 messages and pages 100 of them in first
     await anchorCase(page, request, {
       position: 'top',
-      windowed: true,
-      seed: 160,
-      preload: 100,
-    });
-  });
-
-  test('keeps the reader in place when older history pages into a long room with windowing off', async ({
-    page,
-    request,
-  }) => {
-    test.slow(); // seeds 160 messages and pages 100 of them in first
-    await anchorCase(page, request, {
-      position: 'top',
-      windowed: false,
       seed: 160,
       preload: 100,
     });
@@ -325,7 +303,6 @@ test.describe('Timeline anchoring on a phone', () => {
   }) => {
     await anchorCase(page, request, {
       position: 'top',
-      windowed: true,
       seed: MESSAGE_COUNT,
       preload: 0,
     });

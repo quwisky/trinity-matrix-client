@@ -93,10 +93,9 @@ const SCROLL_IDLE_MS = 150;
 export { ENTER_CLEAR_MS } from './row-entrance';
 
 /**
- * The room timeline. With `windowed` on (the default) it renders only the rows in and near the
- * viewport plus top and bottom spacers, so the DOM stays bounded in long rooms; off (Settings →
- * Experimental) it renders every loaded row through the same anchoring, measurement and jump
- * code. Rooms of {@link SMALL_LIST_ROWS} rows or fewer render in full either way.
+ * The room timeline. It renders only the rows in and near the viewport plus top and bottom
+ * spacers, so the DOM stays bounded in long rooms. Rooms of {@link SMALL_LIST_ROWS} rows or
+ * fewer render in full.
  *
  * Windowing trade-off: native find (Ctrl-F), linear screen-reader order and cross-row text
  * selection only cover the rendered rows.
@@ -237,7 +236,7 @@ export class MessageListComponent extends MessageListBase {
           overscanPx: OVERSCAN_PX,
           pinBottom: this.atBottomSig(),
           smallListThreshold: SMALL_LIST_ROWS,
-          enabled: this.windowed(),
+          enabled: true,
         },
         this.prefix(),
       ),
@@ -276,9 +275,6 @@ export class MessageListComponent extends MessageListBase {
     const row = rows[firstRowWithin(prefix, viewport + OVERSCAN_PX)];
     return row.systemRun?.events[0]?.id ?? row.id;
   });
-
-  /** Render only the rows near the viewport. Off (Settings → Experimental) renders every loaded row. */
-  readonly windowed = input(true);
 
   /**
    * Hold row images back until their row is near the viewport and the list is no longer
@@ -329,7 +325,7 @@ export class MessageListComponent extends MessageListBase {
 
   /** Rows of the window rendered as placeholders during a fling; see {@link FlingRows}. */
   private readonly fling = new FlingRows(
-    () => this.flingPlaceholders() && this.windowed(),
+    () => this.flingPlaceholders(),
     computed(() => this.windowedRows().map((row) => row.id)),
   );
 

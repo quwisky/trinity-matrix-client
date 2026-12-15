@@ -1042,17 +1042,13 @@
   },
   "experimental": {
     "description": "Try unfinished features that may still change or behave unexpectedly.",
-    "virtualTimeline": {
-      "label": "Virtualized timeline",
-      "description": "Renders only the messages currently on screen, keeping memory low and scrolling smooth in very long rooms."
-    },
     "deferMedia": {
       "label": "Load images after fast scrolling",
       "description": "Images in the timeline wait until scrolling slows down, which uses less memory."
     },
     "flingPlaceholders": {
       "label": "Blank rows while scrolling fast",
-      "description": "Messages that fly past show as blank space until scrolling slows down, which uses less memory. Needs Virtualized timeline."
+      "description": "Messages that fly past show as blank space until scrolling slows down, which uses less memory."
     }
   },
   "advanced": {
@@ -1267,14 +1263,11 @@
         }
       },
       "flags": {
-        "virtualTimeline": {
-          "description": "Whether long timelines render only the rows on screen, keeping big rooms fast."
-        },
         "deferMediaWhileScrolling": {
           "description": "Whether images in the timeline wait to load until fast scrolling slows down, which uses less memory."
         },
         "flingPlaceholders": {
-          "description": "Whether messages that fly past in a fast scroll show as blank rows until scrolling slows down, which uses less memory. Works only with flags.virtualTimeline on."
+          "description": "Whether messages that fly past in a fast scroll show as blank rows until scrolling slows down, which uses less memory."
         }
       },
       "gif": {

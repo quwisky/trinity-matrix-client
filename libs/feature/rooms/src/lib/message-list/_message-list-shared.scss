@@ -1,5 +1,5 @@
 // Timeline chrome for the message list (scroll region, dividers, jump pills, empty
-// state), shared by windowed and unwindowed rendering. @use'd by the component stylesheet.
+// state). @use'd by the component stylesheet.
 @use '../styles/mixins' as *;
 
 @mixin message-list-shared {

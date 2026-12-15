@@ -31,12 +31,8 @@ type ListOptions = NonNullable<
   Parameters<typeof render<MessageListComponent>>[1]
 >;
 
-/** Every case in this file runs with windowing off: the Settings → Experimental opt-out. */
-function renderUnwindowed(options: ListOptions = {}) {
-  return render(MessageListComponent, {
-    ...options,
-    inputs: { ...options.inputs, windowed: false },
-  });
+function renderTimeline(options: ListOptions = {}) {
+  return render(MessageListComponent, options);
 }
 
 function msg(
@@ -105,7 +101,7 @@ const afterDivider = (el: Element | null | undefined): Element | null => {
     : next;
 };
 
-describe('MessageListComponent with windowing off', () => {
+describe('MessageListComponent behaviour', () => {
   compileMessageListBeforeTests();
 
   afterEach(() => vi.unstubAllGlobals());
@@ -128,7 +124,7 @@ describe('MessageListComponent with windowing off', () => {
   });
 
   it('renders a row per message and groups consecutive senders', async () => {
-    const { container } = await renderUnwindowed({
+    const { container } = await renderTimeline({
       inputs: {
         messages: [
           msg('$1', '@a:hs', 'Alice', 1000),
@@ -146,7 +142,7 @@ describe('MessageListComponent with windowing off', () => {
 
   it('jumping to a system event hidden in a run expands the run and targets its row', async () => {
     Element.prototype.scrollIntoView = vi.fn();
-    const { fixture, container } = await renderUnwindowed({
+    const { fixture, container } = await renderTimeline({
       inputs: {
         messages: [
           msg('$m1', '@a:hs', 'Alice', 1000),
@@ -167,7 +163,7 @@ describe('MessageListComponent with windowing off', () => {
   });
 
   it('renders state events as system lines that break sender grouping', async () => {
-    const { container } = await renderUnwindowed({
+    const { container } = await renderTimeline({
       inputs: {
         messages: [
           msg('$1', '@a:hs', 'Alice', 1000),
@@ -190,7 +186,7 @@ describe('MessageListComponent with windowing off', () => {
   });
 
   it('marks others’ messages deletable only when canRedactOthers (moderator)', async () => {
-    const { fixture } = await renderUnwindowed({
+    const { fixture } = await renderTimeline({
       inputs: {
         messages: [msg('$1', '@a:hs', 'Alice', 1000)], // not own
         canRedactOthers: false,
@@ -208,7 +204,7 @@ describe('MessageListComponent with windowing off', () => {
   });
 
   it('renders no composer while the Room is not held by the client', async () => {
-    const { fixture } = await renderUnwindowed({
+    const { fixture } = await renderTimeline({
       providers: [MockProvider(TrnAlertService)],
       inputs: { composerEnabled: false },
     });
@@ -225,7 +221,7 @@ describe('MessageListComponent with windowing off', () => {
       kind: 'image',
       body: 'IMG_1234.jpg',
     };
-    const { fixture } = await renderUnwindowed({
+    const { fixture } = await renderTimeline({
       providers: [MockProvider(TrnAlertService)],
       inputs: { messages: [text, media] },
     });
@@ -256,7 +252,7 @@ describe('MessageListComponent with windowing off', () => {
       isOwn: true,
       status: 'sending',
     };
-    const { fixture } = await renderUnwindowed({
+    const { fixture } = await renderTimeline({
       inputs: { messages: [sending], canPin: true },
     });
     const cmp = fixture.componentInstance;
@@ -280,7 +276,7 @@ describe('MessageListComponent with windowing off', () => {
     // rendered row (each pulling ~12 child components) on every incoming message —
     // defeating the rowCache right next to this, which exists to preserve row identity.
     const first = msg('$1', '@a:hs', 'Alice', 1000);
-    const { fixture } = await renderUnwindowed({
+    const { fixture } = await renderTimeline({
       inputs: { messages: [first], canRedactOthers: false },
     });
     const cmp = fixture.componentInstance;
@@ -302,7 +298,7 @@ describe('MessageListComponent with windowing off', () => {
   });
 
   it('suppresses announcements while Conversation Runtime changes rooms', async () => {
-    const { fixture } = await renderUnwindowed({
+    const { fixture } = await renderTimeline({
       inputs: {
         roomId: '!a:hs',
         messages: [msg('$1', '@a:hs', 'Alice', 1000)],
@@ -323,7 +319,7 @@ describe('MessageListComponent with windowing off', () => {
   });
 
   it('renders formatted markdown via innerHTML', async () => {
-    const { container } = await renderUnwindowed({
+    const { container } = await renderTimeline({
       inputs: {
         messages: [
           {
@@ -359,7 +355,7 @@ describe('MessageListComponent with windowing off', () => {
   });
 
   it('renders a reply preview above a reply message', async () => {
-    const { container } = await renderUnwindowed({
+    const { container } = await renderTimeline({
       inputs: {
         messages: [
           {
@@ -384,7 +380,7 @@ describe('MessageListComponent with windowing off', () => {
   });
 
   it('shows the header on a reply even when it continues the same sender', async () => {
-    const { container } = await renderUnwindowed({
+    const { container } = await renderTimeline({
       inputs: {
         messages: [
           msg('$1', '@a:hs', 'Alice', 1000),
@@ -417,7 +413,7 @@ describe('MessageListComponent with windowing off', () => {
   });
 
   it('editLastOwn selects the most recent editable own message', async () => {
-    const { fixture } = await renderUnwindowed({
+    const { fixture } = await renderTimeline({
       inputs: {
         messages: [
           { ...msg('$1', '@me:hs', 'Me', 1000), isOwn: true },
@@ -449,7 +445,7 @@ describe('MessageListComponent with windowing off', () => {
       jumped = this;
     });
 
-    const { fixture } = await renderUnwindowed({
+    const { fixture } = await renderTimeline({
       inputs: {
         messages: [
           msg('$1', '@a:hs', 'Alice', 1000),
@@ -470,7 +466,7 @@ describe('MessageListComponent with windowing off', () => {
     Element.prototype.scrollIntoView = vi.fn(function (this: Element) {
       scrolled.push(this.getAttribute('data-mid'));
     });
-    const { fixture } = await renderUnwindowed({
+    const { fixture } = await renderTimeline({
       inputs: { messages: [], jumpToId: '$2', jumpToNonce: 1 },
     });
     expect(scrolled).toEqual([]);
@@ -490,7 +486,7 @@ describe('MessageListComponent with windowing off', () => {
     Element.prototype.scrollIntoView = scrollIntoView;
     const now = vi.spyOn(Date, 'now');
     now.mockReturnValue(1_000_000);
-    const { fixture } = await renderUnwindowed({
+    const { fixture } = await renderTimeline({
       inputs: { messages: [], jumpToId: '$2', jumpToNonce: 1 },
     });
 
@@ -510,7 +506,7 @@ describe('MessageListComponent with windowing off', () => {
     Element.prototype.scrollIntoView = vi.fn(function (this: Element) {
       scrolled.push(this.getAttribute('data-mid'));
     });
-    const { fixture } = await renderUnwindowed({
+    const { fixture } = await renderTimeline({
       inputs: { messages: [], jumpToId: '$1', jumpToNonce: 1 },
     });
 
@@ -540,7 +536,7 @@ describe('MessageListComponent with windowing off', () => {
     async function jumped() {
       const scrollIntoView = vi.fn();
       Element.prototype.scrollIntoView = scrollIntoView;
-      const { fixture } = await renderUnwindowed({
+      const { fixture } = await renderTimeline({
         inputs: {
           messages: [
             msg('$1', '@a:hs', 'Alice', 1000),
@@ -611,7 +607,7 @@ describe('MessageListComponent with windowing off', () => {
   it('drops a not-yet-loaded jump once the reader scrolls', async () => {
     const scrollIntoView = vi.fn();
     Element.prototype.scrollIntoView = scrollIntoView;
-    const { fixture } = await renderUnwindowed({
+    const { fixture } = await renderTimeline({
       inputs: { messages: [], jumpToId: '$2', jumpToNonce: 1 },
     });
 
@@ -634,7 +630,7 @@ describe('MessageListComponent with windowing off', () => {
   it('drops a not-yet-loaded jump once the request is withdrawn', async () => {
     const scrollIntoView = vi.fn();
     Element.prototype.scrollIntoView = scrollIntoView;
-    const { fixture } = await renderUnwindowed({
+    const { fixture } = await renderTimeline({
       inputs: { messages: [], jumpToId: '$2', jumpToNonce: 1 },
     });
 
@@ -654,7 +650,7 @@ describe('MessageListComponent with windowing off', () => {
     Element.prototype.scrollIntoView = scrollIntoView;
 
     // render() paints the rows first (the jump reads the DOM).
-    const { fixture } = await renderUnwindowed({
+    const { fixture } = await renderTimeline({
       inputs: {
         messages: [
           msg('$1', '@a:hs', 'Alice', 1000),
@@ -685,7 +681,7 @@ describe('MessageListComponent with windowing off', () => {
       eventRow('$e3', 'Alice left', 4000),
       msg('$m2', '@b:hs', 'Bob', 5000),
     ];
-    const { fixture } = await renderUnwindowed({
+    const { fixture } = await renderTimeline({
       inputs: { messages },
     });
     const list = fixture.componentInstance;
@@ -712,7 +708,7 @@ describe('MessageListComponent with windowing off', () => {
   it('re-applies the flash class on a repeat jump to the same row', async () => {
     Element.prototype.scrollIntoView = vi.fn();
 
-    const { fixture, container } = await renderUnwindowed({
+    const { fixture, container } = await renderTimeline({
       inputs: {
         messages: [
           msg('$1', '@a:hs', 'Alice', 1000),
@@ -735,7 +731,7 @@ describe('MessageListComponent with windowing off', () => {
   });
 
   it('emits loadOlder when scrolled near the top (and history remains)', async () => {
-    const { fixture, container } = await renderUnwindowed({
+    const { fixture, container } = await renderTimeline({
       inputs: { canLoadOlder: true },
     });
 
@@ -748,7 +744,7 @@ describe('MessageListComponent with windowing off', () => {
   });
 
   it('does not auto-load when there is no more history', async () => {
-    const { fixture, container } = await renderUnwindowed({
+    const { fixture, container } = await renderTimeline({
       inputs: { canLoadOlder: false },
     });
 
@@ -760,7 +756,7 @@ describe('MessageListComponent with windowing off', () => {
   });
 
   it('shows the jump-to-latest pill when scrolled up and returns to the bottom', async () => {
-    const { fixture, container } = await renderUnwindowed({
+    const { fixture, container } = await renderTimeline({
       inputs: {
         messages: [
           msg('$1', '@a:hs', 'Alice', 1000),
@@ -803,7 +799,7 @@ describe('MessageListComponent with windowing off', () => {
   });
 
   it('announces a new incoming message, but not the first load or own messages', async () => {
-    const { fixture } = await renderUnwindowed(); // render resolves the scroll viewchild
+    const { fixture } = await renderTimeline(); // render resolves the scroll viewchild
     const cmp = fixture.componentInstance;
 
     fixture.componentRef.setInput('messages', [
@@ -844,7 +840,6 @@ describe('MessageListComponent with windowing off', () => {
     // — without this the room is stuck showing "No messages yet." forever.
     it('backfills an empty projection that still has history behind it', () => {
       const fixture = TestBed.createComponent(MessageListComponent);
-      fixture.componentRef.setInput('windowed', false);
       fixture.componentRef.setInput('canLoadOlder', true);
       fixture.detectChanges();
 
@@ -872,7 +867,6 @@ describe('MessageListComponent with windowing off', () => {
       // ticks on our explicit fixture.detectChanges(), which is what this timing
       // test needs.
       const fixture = TestBed.createComponent(MessageListComponent);
-      fixture.componentRef.setInput('windowed', false);
       fixture.componentRef.setInput('canLoadOlder', true);
       fixture.detectChanges(); // resolve the scroll viewchild
 
@@ -913,7 +907,7 @@ describe('MessageListComponent with windowing off', () => {
     });
   });
 
-  // Handlers provided by MessageListBase, exercised here with windowing off.
+  // Handlers provided by MessageListBase.
   describe('shared behaviour (base)', () => {
     const row = (id: string) => ({
       ...msg(id, '@a:hs', 'A', 1),
@@ -921,7 +915,7 @@ describe('MessageListComponent with windowing off', () => {
     });
 
     async function make() {
-      const { fixture } = await renderUnwindowed({
+      const { fixture } = await renderTimeline({
         providers: [MockProvider(TrnAlertService)],
       });
       return fixture.componentInstance;
@@ -936,7 +930,7 @@ describe('MessageListComponent with windowing off', () => {
     });
 
     it('reacts with the emoji chosen from the full picker on react-more', async () => {
-      const { fixture } = await renderUnwindowed({
+      const { fixture } = await renderTimeline({
         providers: [
           MockProvider(TrnAlertService),
           MockProvider(TrnSurfaceService, {
@@ -954,7 +948,7 @@ describe('MessageListComponent with windowing off', () => {
     });
 
     it('sends no reaction when the picker is dismissed', async () => {
-      const { fixture } = await renderUnwindowed({
+      const { fixture } = await renderTimeline({
         providers: [
           MockProvider(TrnAlertService),
           MockProvider(TrnSurfaceService, {
@@ -974,7 +968,7 @@ describe('MessageListComponent with windowing off', () => {
     // The detail lives in `typing-indicator.component.spec.ts`; what the list owes is the
     // wiring — its own typingNames input reaching the child that renders them.
     it('feeds the typing names to the indicator', async () => {
-      const { fixture, container } = await renderUnwindowed({
+      const { fixture, container } = await renderTimeline({
         inputs: { typingNames: ['Alice', 'Bob'] },
         providers: [MockProvider(TrnAlertService)],
       });
@@ -1016,7 +1010,7 @@ describe('MessageListComponent with windowing off', () => {
     });
 
     it('quotes a message into the composer as a > block', async () => {
-      const { fixture } = await renderUnwindowed({
+      const { fixture } = await renderTimeline({
         providers: [MockProvider(TrnAlertService)],
         inputs: { messages: [msg('$1', '@a:hs', 'Alice', 1000)] },
       });
@@ -1033,7 +1027,7 @@ describe('MessageListComponent with windowing off', () => {
     });
 
     it('keeps the reply target when quoting', async () => {
-      const { fixture } = await renderUnwindowed({
+      const { fixture } = await renderTimeline({
         providers: [MockProvider(TrnAlertService)],
         inputs: { messages: [msg('$1', '@a:hs', 'Alice', 1000)] },
       });
@@ -1057,7 +1051,7 @@ describe('MessageListComponent with windowing off', () => {
       // inserts in the same tick, so the input only flips on the next change detection —
       // after the insert. Without ordering the two, the restore lands last and the quote
       // is silently discarded.
-      const { fixture } = await renderUnwindowed({
+      const { fixture } = await renderTimeline({
         providers: [MockProvider(TrnAlertService)],
         inputs: {
           roomId: '!r:hs',
@@ -1138,7 +1132,7 @@ describe('MessageListComponent with windowing off', () => {
     });
 
     it('offers Edit only on a failed text message of your own', async () => {
-      const { fixture } = await renderUnwindowed({
+      const { fixture } = await renderTimeline({
         providers: [MockProvider(TrnAlertService)],
       });
       fixture.componentRef.setInput('canEditUnsent', true);
@@ -1168,7 +1162,7 @@ describe('MessageListComponent with windowing off', () => {
     });
 
     it('hands an unsent message back to the composer, and moves focus there', async () => {
-      const { fixture } = await renderUnwindowed({
+      const { fixture } = await renderTimeline({
         providers: [MockProvider(TrnAlertService)],
       });
       const cmp = fixture.componentInstance;
@@ -1194,7 +1188,7 @@ describe('MessageListComponent with windowing off', () => {
     });
 
     it('copies a matrix.to permalink for copy-link', async () => {
-      const { fixture } = await renderUnwindowed({
+      const { fixture } = await renderTimeline({
         inputs: { roomId: '!a:hs' },
         providers: [MockProvider(TrnAlertService)],
       });
@@ -1214,7 +1208,7 @@ describe('MessageListComponent with windowing off', () => {
 
     it('opens the source dialog for view-source', async () => {
       const open = vi.fn();
-      const { fixture } = await renderUnwindowed({
+      const { fixture } = await renderTimeline({
         inputs: { roomId: '!a:hs' },
         providers: [
           MockProvider(TrnAlertService),
@@ -1241,7 +1235,7 @@ describe('MessageListComponent with windowing off', () => {
     ];
 
     it('renders a "New messages" divider before the first unread row', async () => {
-      const { container } = await renderUnwindowed({
+      const { container } = await renderTimeline({
         inputs: { messages: three, firstUnreadId: '$2' },
       });
 
@@ -1258,7 +1252,7 @@ describe('MessageListComponent with windowing off', () => {
     });
 
     it('renders no divider when nothing is unread', async () => {
-      const { container } = await renderUnwindowed({
+      const { container } = await renderTimeline({
         inputs: { messages: three, firstUnreadId: null },
       });
       expect(
@@ -1267,7 +1261,7 @@ describe('MessageListComponent with windowing off', () => {
     });
 
     it('jumpToUnread scrolls to the first unread message', async () => {
-      const { fixture } = await renderUnwindowed({
+      const { fixture } = await renderTimeline({
         inputs: { messages: three, firstUnreadId: '$2' },
       });
       const cmp = fixture.componentInstance;
@@ -1279,7 +1273,7 @@ describe('MessageListComponent with windowing off', () => {
     });
 
     it('jumpToUnread does not expand the run whose first member is the first unread', async () => {
-      const { fixture } = await renderUnwindowed({
+      const { fixture } = await renderTimeline({
         inputs: {
           messages: [
             msg('$m1', '@a:hs', 'Alice', 1000),
@@ -1323,7 +1317,7 @@ describe('MessageListComponent with windowing off', () => {
       inputs: Record<string, unknown> = {},
       todayStart = signal(TODAY),
     ) {
-      return renderUnwindowed({
+      return renderTimeline({
         inputs: { messages, ...inputs },
         providers: [{ provide: DayBoundaryService, useValue: { todayStart } }],
       });
@@ -1510,7 +1504,7 @@ describe('MessageListComponent with windowing off', () => {
     // The drop target is the whole room, which this component owns — but staging belongs to
     // the composer, two layers down. This is the wiring between them, and nothing else
     // exercises it: the directive's own spec stops at the output.
-    const { fixture, container } = await renderUnwindowed({
+    const { fixture, container } = await renderTimeline({
       inputs: { messages: [msg('$1', '@a:hs', 'Alice', 1000)] },
     });
     const host = fixture.nativeElement as HTMLElement;
@@ -1549,7 +1543,7 @@ describe('MessageListComponent with windowing off', () => {
     // `onBatchCaption()` directly passes even with the binding deleted — which is exactly how
     // the thread shipped without one, since an unbound output is legal and the AOT build is
     // silent about it.
-    const { fixture } = await renderUnwindowed({
+    const { fixture } = await renderTimeline({
       inputs: { messages: [msg('$1', '@a:hs', 'Alice', 1000)] },
     });
     const cmp = fixture.componentInstance;

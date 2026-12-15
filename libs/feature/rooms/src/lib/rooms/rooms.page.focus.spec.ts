@@ -234,7 +234,6 @@ function buildPage({
       MockProvider(InvitesService),
       MockProvider(TimelineActionsService),
       MockProvider(FeatureFlagsService, {
-        virtualTimeline: signal(false),
         deferMediaWhileScrolling: signal(false),
         flingPlaceholders: signal(false),
       }),

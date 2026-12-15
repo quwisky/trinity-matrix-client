@@ -65,9 +65,9 @@ async function openComposer(
       `${hs}/_matrix/client/v3/rooms/${encodeURIComponent(roomId)}/send/m.room.message/${runId}-${index}`,
       {
         headers: { Authorization: `Bearer ${token}` },
-        // Keep the first sync page taller than the viewport so the unwindowed list does not
+        // Keep the first sync page taller than the viewport so the list does not
         // immediately backfill the second page merely to fill empty space. The test below
-        // controls that pagination explicitly and asserts its exact 20 -> 40 boundary.
+        // controls that pagination explicitly from the 20-event initial-sync boundary.
         data: {
           msgtype: 'm.text',
           body: `Anchor message ${index}\nAnchor detail ${index}\nAnchor tail ${index}`,
@@ -336,41 +336,53 @@ test.describe('Composer formatting', () => {
     }
   });
 
-  test('composer growth preserves the unwindowed timeline anchor', async ({
+  test('composer growth preserves the timeline anchor', async ({
     page,
     request,
   }) => {
-    // Turn windowing off before first opening the seeded room. Opening it once and
-    // then reloading lets its viewport-fill backfill cache all 40 events, so the reload no
-    // longer begins at the 20-event initial-sync boundary this test is meant to paginate.
+    // Sign in without opening the seeded room. Opening it early lets its viewport-fill
+    // backfill cache older events, so the room no longer begins at the 20-event
+    // initial-sync boundary this test paginates from. More than 80 messages (the
+    // render-everything threshold) so the list is windowed once history is in.
+    const seeded = 100;
     const { composer, openRoom } = await openComposer(
       page,
       request,
       'ah',
-      40,
+      seeded,
       false,
     );
     const scroller = page.locator('.scroll');
+    const rows = page.locator('.msg__text');
 
-    await seedPreference(page, 'trinity.flags.virtual-timeline', 'false');
-    await page.reload({ waitUntil: 'domcontentloaded' });
     await openRoom();
     await expect(page.locator('trn-message-list')).toBeVisible();
-    await expect(page.locator('.msg__text')).toHaveCount(20, {
-      timeout: 30_000,
-    });
-    await scroller.evaluate((element) => {
-      element.scrollTop = 0;
-      element.dispatchEvent(new Event('scroll'));
-    });
-    await expect(page.locator('.msg__text')).toHaveCount(40, {
-      timeout: 30_000,
-    });
+    await expect(rows).toHaveCount(20, { timeout: 30_000 });
+    // Page in the whole room from the top.
+    await expect
+      .poll(
+        async () => {
+          await scroller.evaluate((element) => {
+            element.scrollTop = 0;
+            element.dispatchEvent(new Event('scroll'));
+          });
+          return rows.filter({ hasText: 'Anchor message 0' }).count();
+        },
+        { timeout: 60_000, intervals: [1_000] },
+      )
+      .toBeGreaterThan(0);
 
     await scroller.evaluate((element) => {
       element.scrollTop = element.scrollHeight;
       element.dispatchEvent(new Event('scroll'));
     });
+    await expect(
+      rows.filter({ hasText: `Anchor message ${seeded - 1}` }),
+    ).toBeInViewport({ timeout: 15_000 });
+    // Windowed: the oldest rows have left the DOM.
+    await expect(rows.filter({ hasText: 'Anchor message 0' })).toHaveCount(0);
+    expect(await rows.count()).toBeLessThan(seeded);
+
     await composer.fill('one line');
     await composer.fill('one\ntwo\nthree\nfour\nfive\nsix');
     await expect

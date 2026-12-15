@@ -13,7 +13,7 @@ import { provideTestMessageListCommands } from './message-list-commands.testing'
 /**
  * The "Loading older messages…" strip, and when it is allowed to appear.
  *
- * A new file rather than more tests in `message-list.component.unwindowed.spec.ts`: that one is
+ * A new file rather than more tests in `message-list.behaviour.spec.ts`: that one is
  * already at 48 TestBed tests, and a TestBed test retains enough that a single file has
  * previously died part-way through and reported the rest as never run.
  *

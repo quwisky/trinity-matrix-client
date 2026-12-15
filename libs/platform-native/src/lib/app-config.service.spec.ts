@@ -320,7 +320,6 @@ describe('AppConfigService', () => {
       expect(at(settings, 'shell.sidebarWidth')).toBe(420);
       expect(at(settings, 'privacy.sendReadReceipts')).toBe(true);
       expect(at(settings, 'privacy.keepPhotoMetadata')).toBe(false);
-      expect(at(settings, 'flags.virtualTimeline')).toBe(true);
       expect(at(settings, 'flags.deferMediaWhileScrolling')).toBe(false);
       expect(at(settings, 'flags.flingPlaceholders')).toBe(false);
       // The stored key must not leak into the document — the path IS the format.
