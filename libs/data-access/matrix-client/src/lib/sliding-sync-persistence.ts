@@ -1,7 +1,6 @@
 import {
   ClientEvent,
   SlidingSyncEvent,
-  Thread,
   type IMinimalEvent,
   type MatrixClient,
 } from 'matrix-js-sdk';
@@ -13,6 +12,7 @@ import {
 import {
   SNAPSHOT_SCHEMA_VERSION,
   mergeRoom,
+  type SnapshotMeta,
   type SnapshotRoom,
 } from './sliding-sync-snapshot';
 import type {
@@ -52,6 +52,19 @@ export function persistSlidingSync(options: SlidingSyncPersistenceOptions): {
   let fresh = !options.resumed;
   const sent = new Set<string>();
   let stopped = false;
+  // This account's own server answer: the SDK's Thread statics are shared by every account.
+  let threadSupport = snapshot.meta?.threadSupport;
+  let threadSupportKnown = false;
+  const askThreadSupport = (): void => {
+    client.doesServerSupportThread().then(
+      (support) => {
+        threadSupport = support;
+        threadSupportKnown = true;
+      },
+      () => undefined,
+    );
+  };
+  askThreadSupport();
 
   const onLifecycle = (
     state: SlidingSyncState,
@@ -68,6 +81,8 @@ export function persistSlidingSync(options: SlidingSyncPersistenceOptions): {
       return;
     }
     if (state !== SlidingSyncState.Complete || !resp) return;
+    // `/versions` is memoised, so asking again costs a request only after a failure.
+    if (!threadSupportKnown) askThreadSupport();
 
     const extensions = resp.extensions as {
       to_device?: { next_batch?: string };
@@ -114,21 +129,18 @@ export function persistSlidingSync(options: SlidingSyncPersistenceOptions): {
       }
     }
 
+    const meta: SnapshotMeta = {
+      version: SNAPSHOT_SCHEMA_VERSION,
+      homeserver,
+      pos: resp.pos,
+      rangeEnd: options.rangeEnd(),
+      toDeviceSince,
+      supportsSlidingSync: true,
+      confirmedAt: Date.now(),
+      ...(threadSupport && { threadSupport }),
+    };
     store.write({
-      meta: {
-        version: SNAPSHOT_SCHEMA_VERSION,
-        homeserver,
-        pos: resp.pos,
-        rangeEnd: options.rangeEnd(),
-        toDeviceSince,
-        supportsSlidingSync: true,
-        confirmedAt: Date.now(),
-        threadSupport: {
-          threads: Thread.hasServerSideSupport,
-          list: Thread.hasServerSideListSupport,
-          fwdPagination: Thread.hasServerSideFwdPaginationSupport,
-        },
-      },
+      meta,
       rooms: [...changed.values()],
       removedRoomIds,
       globalAccountData: globalChanged,

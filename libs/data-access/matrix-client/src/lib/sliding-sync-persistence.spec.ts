@@ -52,12 +52,17 @@ function setup(options: {
   snapshot?: SlidingSyncSnapshot;
   resumed?: boolean;
   covered?: () => boolean;
+  threadSupport?: () => ReturnType<MatrixClient['doesServerSupportThread']>;
+  userId?: string;
 }) {
   const client = createClient({
     baseUrl: 'https://hs.example',
-    userId: '@me:hs.example',
+    userId: options.userId ?? '@me:hs.example',
     store: new MemoryStore(),
   });
+  const threadSupport = vi
+    .spyOn(client, 'doesServerSupportThread')
+    .mockImplementation(options.threadSupport ?? (() => new Promise(() => {})));
   const slidingSync = new SlidingSync(
     'https://hs.example',
     new Map(),
@@ -84,7 +89,7 @@ function setup(options: {
       lists: {},
       ...resp,
     } as MSC3575SlidingSyncResponse);
-  return { client, slidingSync, write, handle, complete };
+  return { client, slidingSync, write, handle, complete, threadSupport };
 }
 
 const lastDelta = (write: ReturnType<typeof setup>['write']) =>
@@ -113,31 +118,71 @@ describe('persistSlidingSync', () => {
       toDeviceSince: 'td9',
       supportsSlidingSync: true,
       confirmedAt: expect.any(Number),
-      threadSupport: {
-        threads: FeatureSupport.None,
-        list: FeatureSupport.None,
-        fwdPagination: FeatureSupport.None,
-      },
     });
     expect(delta.rooms.map((r) => [r.roomId, r.fields.name])).toEqual([
       ['!a', 'A'],
     ]);
   });
 
-  it('saves the current thread support with the position', () => {
-    const { write, complete } = setup({});
-    Thread.setServerSideSupport(FeatureSupport.Stable);
-    Thread.setServerSideListSupport(FeatureSupport.Experimental);
-    Thread.setServerSideFwdPaginationSupport(FeatureSupport.None);
-    complete({ pos: 'p9' });
-    expect(lastDelta(write).meta).toMatchObject({
-      pos: 'p9',
-      threadSupport: {
-        threads: FeatureSupport.Stable,
-        list: FeatureSupport.Experimental,
-        fwdPagination: FeatureSupport.None,
+  it("saves each account's own thread support, not the shared statics", async () => {
+    const stable = {
+      threads: FeatureSupport.Stable,
+      list: FeatureSupport.Stable,
+      fwdPagination: FeatureSupport.Stable,
+    };
+    const none = {
+      threads: FeatureSupport.None,
+      list: FeatureSupport.None,
+      fwdPagination: FeatureSupport.None,
+    };
+    const first = setup({ threadSupport: async () => stable });
+    const second = setup({
+      userId: '@other:hs.example',
+      threadSupport: async () => none,
+    });
+    Thread.setServerSideSupport(FeatureSupport.Experimental);
+    await Promise.resolve();
+    first.complete({ pos: 'p1' });
+    second.complete({ pos: 'p2' });
+    expect(lastDelta(first.write).meta.threadSupport).toEqual(stable);
+    expect(lastDelta(second.write).meta.threadSupport).toEqual(none);
+  });
+
+  it('keeps the saved thread support until the server answers', () => {
+    const saved = {
+      threads: FeatureSupport.Stable,
+      list: FeatureSupport.None,
+      fwdPagination: FeatureSupport.None,
+    };
+    const snapshot = snapshotOf([]);
+    const { write, complete } = setup({
+      snapshot: {
+        ...snapshot,
+        meta: { ...snapshot.meta!, threadSupport: saved },
       },
     });
+    complete({ pos: 'p9' });
+    expect(lastDelta(write).meta.threadSupport).toEqual(saved);
+  });
+
+  it('asks again after a failed answer', async () => {
+    const answer = vi
+      .fn<() => ReturnType<MatrixClient['doesServerSupportThread']>>()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue({
+        threads: FeatureSupport.Stable,
+        list: FeatureSupport.Stable,
+        fwdPagination: FeatureSupport.Stable,
+      });
+    const { write, complete } = setup({ threadSupport: answer });
+    await Promise.resolve();
+    complete({ pos: 'p1' });
+    expect(lastDelta(write).meta.threadSupport).toBeUndefined();
+    await Promise.resolve();
+    complete({ pos: 'p2' });
+    expect(lastDelta(write).meta.threadSupport?.threads).toBe(
+      FeatureSupport.Stable,
+    );
   });
 
   it('keeps the previous to-device since when a response has none', () => {
