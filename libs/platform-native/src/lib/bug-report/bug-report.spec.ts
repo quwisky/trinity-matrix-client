@@ -30,15 +30,48 @@ describe('BugReportFactsService', () => {
   afterEach(() => TestBed.resetTestingModule());
 
   it('names the build, the platform and each homeserver’s software once', async () => {
-    const synapse = { software: { name: 'Synapse', version: '1.140.0' } };
+    const synapse = {
+      software: { name: 'Synapse', version: '1.140.0' },
+      syncStarts: [],
+    };
 
     expect(
-      await readFacts(() => of([synapse, { software: null }, synapse])),
+      await readFacts(() =>
+        of([synapse, { software: null, syncStarts: [] }, synapse]),
+      ),
     ).toEqual({
       version: 'Trinity v1.2.3 · abc1234',
       platform: expect.any(String),
       homeservers: ['Synapse 1.140.0'],
+      syncStarts: [],
     });
+  });
+
+  it('formats sync starts per account', async () => {
+    const start = (
+      startedAt: number,
+      mode: string,
+      msToFirstRooms: number | null,
+      msToFirstServerResponse: number | null,
+    ) => ({ startedAt, mode, msToFirstRooms, msToFirstServerResponse });
+    const account = (syncStarts: BugReportAccount['syncStarts']) => ({
+      software: null,
+      syncStarts,
+    });
+
+    expect(
+      (
+        await readFacts(() =>
+          of([
+            account([
+              start(1, 'classic', null, 1400),
+              start(2, 'sliding-resumed', 120, 900),
+            ]),
+            account([]),
+          ]),
+        )
+      ).syncStarts,
+    ).toEqual(['sliding-resumed 120/900 ms, classic –/1400 ms']);
   });
 
   it('leaves the homeservers out without an account source', async () => {

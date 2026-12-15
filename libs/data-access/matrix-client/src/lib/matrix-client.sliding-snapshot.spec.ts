@@ -374,4 +374,55 @@ describe('MatrixClientService sliding sync snapshot', () => {
     await stopping;
     expect(store.close).toHaveBeenCalled();
   });
+
+  it('records the mode and both timings of a start', async () => {
+    let now = 1_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    const store = fakeStore();
+    snapshotOpen.mockResolvedValue(store);
+    const { svc, client } = start(true, never);
+    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    const onSync = onSyncOf(client);
+
+    now = 1_120;
+    onSync(SyncState.Prepared, null, { fromCache: true });
+    now = 1_900;
+    onSync(SyncState.Syncing, SyncState.Prepared);
+
+    expect(store.putStart).toHaveBeenLastCalledWith({
+      mode: 'sliding-resumed',
+      startedAt: 1_000,
+      fromSnapshot: true,
+      msToFirstRooms: 120,
+      msToFirstServerResponse: 900,
+    });
+  });
+
+  it('records nothing while the flag is off', async () => {
+    const { svc, client } = start(false, async () => ADVERTISED);
+    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+
+    onSyncOf(client)(SyncState.Syncing, SyncState.Prepared);
+
+    expect(snapshotOpen).not.toHaveBeenCalled();
+    expect(await svc.syncStarts(SESSION.userId)).toEqual([]);
+  });
+
+  it("reads an account's starts from its live store", async () => {
+    const starts = [
+      {
+        startedAt: 1,
+        mode: 'classic' as const,
+        fromSnapshot: false,
+        msToFirstRooms: null,
+        msToFirstServerResponse: 1400,
+      },
+    ];
+    snapshotOpen.mockResolvedValue(fakeStore({ ...savedSnapshot(), starts }));
+    const { svc } = start(true, never);
+    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+
+    expect(await svc.syncStarts(SESSION.userId)).toEqual(starts);
+    expect(await svc.syncStarts('@nobody:hs')).toEqual([]);
+  });
 });

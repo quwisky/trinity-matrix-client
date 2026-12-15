@@ -73,6 +73,7 @@ import {
   SlidingSyncSnapshotStore,
   type SlidingSyncSnapshot,
   type SyncMode,
+  type SyncStartRecord,
 } from './sliding-sync-snapshot-store';
 import { persistSlidingSync } from './sliding-sync-persistence';
 import { roomEncryptionRepair } from './room-encryption-repair';
@@ -145,6 +146,8 @@ interface SyncStart {
   readonly startedAt: number;
   /** Set when the saved rooms replay, which can come after the start resolves. */
   fromSnapshot: boolean;
+  msToFirstRooms: number | null;
+  msToFirstServerResponse: number | null;
 }
 
 /** One signed-in account's live client + the per-account state bound to it. */
@@ -441,6 +444,17 @@ export class MatrixClientService {
   /** The live client for a specific account, or null (e.g. per-account server logout). */
   clientFor(userId: string): MatrixClient | null {
     return this.clients.get(userId)?.client ?? null;
+  }
+
+  /** The last starts recorded for the account, oldest first; empty without a snapshot store. */
+  async syncStarts(userId: string): Promise<readonly SyncStartRecord[]> {
+    const store = this.clients.get(userId)?.snapshotStore;
+    if (!store) return [];
+    try {
+      return (await store.read()).starts;
+    } catch {
+      return [];
+    }
   }
 
   /** The account's sliding sync, or null when it runs on classic sync. */
@@ -983,6 +997,7 @@ export class MatrixClientService {
       let snapshotOpening: Promise<OpenedSnapshot | null> | null = null;
       let snapshotStore: SlidingSyncSnapshotStore | null = null;
       let syncStart: SyncStart | null = null;
+      let recordedSnapshot = false;
       let snapshotWrites: { stop(): void } | null = null;
       let supportCheck: Subscription | null = null;
       const stopSnapshotWrites = (): void => {
@@ -1170,6 +1185,27 @@ export class MatrixClientService {
                 ) {
                   syncStart.fromSnapshot = true;
                 }
+                if (syncStart && snapshotStore) {
+                  const first = syncStart;
+                  const elapsed = Date.now() - first.startedAt;
+                  const rooms =
+                    first.msToFirstRooms === null &&
+                    (state === SyncState.Prepared ||
+                      state === SyncState.Syncing);
+                  const server =
+                    first.msToFirstServerResponse === null &&
+                    isServerSync(state, data);
+                  if (rooms) first.msToFirstRooms = elapsed;
+                  if (server) first.msToFirstServerResponse = elapsed;
+                  if (
+                    rooms ||
+                    server ||
+                    first.fromSnapshot !== recordedSnapshot
+                  ) {
+                    recordedSnapshot = first.fromSnapshot;
+                    snapshotStore.putStart({ ...first });
+                  }
+                }
                 repairEncryption(state);
                 invalidate();
               };
@@ -1250,6 +1286,8 @@ export class MatrixClientService {
                       mode: 'classic',
                       startedAt,
                       fromSnapshot: false,
+                      msToFirstRooms: null,
+                      msToFirstServerResponse: null,
                     };
                     return null;
                   }
@@ -1284,6 +1322,8 @@ export class MatrixClientService {
                     mode: meta?.pos ? 'sliding-resumed' : 'sliding-fresh',
                     startedAt,
                     fromSnapshot: false,
+                    msToFirstRooms: null,
+                    msToFirstServerResponse: null,
                   };
                   return slidingSync;
                 }),
