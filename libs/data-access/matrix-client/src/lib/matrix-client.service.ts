@@ -1213,7 +1213,12 @@ export class MatrixClientService {
           };
           account = started;
           this.clients.set(session.userId, started);
-          if (this.syncPaused || this.syncSuspended) pauseClientSync(created!);
+          // Sliding sync follows pauseSync/suspendSync: stopped for a handover, left running in the background.
+          if (sliding) {
+            if (this.syncPaused) sliding.stop();
+          } else if (this.syncPaused || this.syncSuspended) {
+            pauseClientSync(created!);
+          }
           // A logout recorded for a replaced client must not end this one; a token that is
           // still dead reports itself again.
           const held = this.logoutHolds.get(session.userId);

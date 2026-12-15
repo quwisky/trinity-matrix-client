@@ -501,14 +501,18 @@ describe('MatrixClientService outgoing work', () => {
   });
 
   describe('pausing a sliding sync', () => {
-    async function slidingAccount() {
-      const client = {
+    function slidingClient() {
+      return {
         ...fakeClient(),
         getVersions: vi.fn().mockResolvedValue({
           versions: [],
           unstable_features: { [SLIDING_SYNC_FEATURE]: true },
         }),
       };
+    }
+
+    async function slidingAccount() {
+      const client = slidingClient();
       const { svc } = setup(client as never);
       TestBed.inject(FeatureFlagsService).setSlidingSync(true);
       await firstValueFrom(startAccount(svc, SESSION, 'replace'));
@@ -542,6 +546,39 @@ describe('MatrixClientService outgoing work', () => {
       expect(pauseClientSync).not.toHaveBeenCalledWith(client);
       expect(resumeClientSync).not.toHaveBeenCalledWith(client);
       expect(svc.catchingUp()).toBe(false);
+    });
+
+    it('a sliding sync that finishes starting in the background keeps running', async () => {
+      const client = slidingClient();
+      const { svc } = setup(client as never);
+      TestBed.inject(FeatureFlagsService).setSlidingSync(true);
+      const stop = vi
+        .spyOn(SlidingSync.prototype, 'stop')
+        .mockImplementation(() => {});
+      svc.suspendSync();
+
+      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+
+      expect(svc.slidingSyncFor(SESSION.userId)).toBeInstanceOf(SlidingSync);
+      expect(stop).not.toHaveBeenCalled();
+      expect(pauseClientSync).not.toHaveBeenCalledWith(client);
+      stop.mockRestore();
+    });
+
+    it('a sliding sync that finishes starting during a handover is stopped', async () => {
+      const client = slidingClient();
+      const { svc } = setup(client as never);
+      TestBed.inject(FeatureFlagsService).setSlidingSync(true);
+      const stop = vi
+        .spyOn(SlidingSync.prototype, 'stop')
+        .mockImplementation(() => {});
+      svc.pauseSync();
+
+      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+
+      expect(stop).toHaveBeenCalledOnce();
+      expect(pauseClientSync).not.toHaveBeenCalledWith(client);
+      stop.mockRestore();
     });
 
     it('still pauses and resumes a classic account beside it', async () => {
