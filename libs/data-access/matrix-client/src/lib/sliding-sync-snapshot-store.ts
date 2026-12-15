@@ -75,6 +75,9 @@ const transactionDone = (tx: IDBTransaction): Promise<void> =>
     tx.onabort = () => reject(tx.error);
   });
 
+const oldestFirst = (starts: unknown[]): SyncStartRecord[] =>
+  (starts as SyncStartRecord[]).sort((a, b) => a.startedAt - b.startedAt);
+
 function openDatabase(idb: IDBFactory, name: string): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = idb.open(name, SNAPSHOT_SCHEMA_VERSION);
@@ -125,7 +128,12 @@ export class SlidingSyncSnapshotStore {
     const attempt = async () => {
       const store = new SlidingSyncSnapshotStore(await openDatabase(idb, name));
       try {
-        const meta = (await store.read()).meta;
+        const meta = await requestResult<SnapshotMeta | undefined>(
+          store.db
+            .transaction('meta', 'readonly')
+            .objectStore('meta')
+            .get(META_KEY),
+        );
         if (meta && meta.version !== SNAPSHOT_SCHEMA_VERSION) {
           throw new Error('snapshot schema version mismatch');
         }
@@ -158,10 +166,13 @@ export class SlidingSyncSnapshotStore {
       meta: meta ?? null,
       rooms,
       globalAccountData,
-      starts: (starts as SyncStartRecord[]).sort(
-        (a, b) => a.startedAt - b.startedAt,
-      ),
+      starts: oldestFirst(starts),
     };
+  }
+
+  async readStarts(): Promise<SyncStartRecord[]> {
+    const tx = this.db.transaction('starts', 'readonly');
+    return oldestFirst(await requestResult(tx.objectStore('starts').getAll()));
   }
 
   write(delta: SnapshotDelta): void {

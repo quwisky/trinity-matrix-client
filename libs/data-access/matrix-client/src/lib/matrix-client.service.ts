@@ -451,7 +451,7 @@ export class MatrixClientService {
     const store = this.clients.get(userId)?.snapshotStore;
     if (!store) return [];
     try {
-      return (await store.read()).starts;
+      return await store.readStarts();
     } catch {
       return [];
     }
@@ -1741,7 +1741,11 @@ async function openSnapshot(userId: string): Promise<OpenedSnapshot | null> {
     store = await SlidingSyncSnapshotStore.open(idb, userId);
     return { store, snapshot: await store.read() };
   } catch {
-    store?.close();
+    if (store) {
+      store.close();
+      // Opening checks only the meta record, so an unreadable room is caught here.
+      void deleteSnapshotDatabase(userId);
+    }
     return null;
   }
 }

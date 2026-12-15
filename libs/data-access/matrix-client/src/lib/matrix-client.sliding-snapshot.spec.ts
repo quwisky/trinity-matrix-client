@@ -91,6 +91,7 @@ function savedSnapshot(
 function fakeStore(snapshot: SlidingSyncSnapshot = savedSnapshot()) {
   return {
     read: vi.fn().mockResolvedValue(snapshot),
+    readStarts: vi.fn().mockResolvedValue(snapshot.starts),
     write: vi.fn(),
     putStart: vi.fn(),
     flush: vi.fn().mockResolvedValue(undefined),
@@ -279,7 +280,9 @@ describe('MatrixClientService sliding sync snapshot', () => {
     ).toEqual([[0, 19]]);
   });
 
-  it('a snapshot that fails to read starts fresh and closes it', async () => {
+  it('a snapshot that fails to read starts fresh, closes it and deletes it', async () => {
+    const deleted: string[] = [];
+    vi.stubGlobal('indexedDB', fakeIndexedDb(deleted));
     const store = fakeStore();
     store.read.mockRejectedValue(new Error('read failed'));
     snapshotOpen.mockResolvedValue(store);
@@ -288,6 +291,7 @@ describe('MatrixClientService sliding sync snapshot', () => {
     await firstValueFrom(startAccount(svc, SESSION, 'replace'));
 
     expect(store.close).toHaveBeenCalled();
+    expect(deleted).toEqual([slidingSyncSnapshotDbName(SESSION.userId)]);
     expect(svc.all()[0].snapshotStore).toBeNull();
     expect(svc.all()[0].syncStart).toMatchObject({ mode: 'sliding-fresh' });
   });
@@ -418,11 +422,14 @@ describe('MatrixClientService sliding sync snapshot', () => {
         msToFirstServerResponse: 1400,
       },
     ];
-    snapshotOpen.mockResolvedValue(fakeStore({ ...savedSnapshot(), starts }));
+    const store = fakeStore({ ...savedSnapshot(), starts });
+    snapshotOpen.mockResolvedValue(store);
     const { svc } = start(true, never);
     await firstValueFrom(startAccount(svc, SESSION, 'replace'));
 
     expect(await svc.syncStarts(SESSION.userId)).toEqual(starts);
+    // Only the start's own read loads the rooms.
+    expect(store.read).toHaveBeenCalledOnce();
     expect(await svc.syncStarts('@nobody:hs')).toEqual([]);
   });
 });

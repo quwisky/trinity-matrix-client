@@ -331,6 +331,19 @@ describe('SlidingSyncSnapshotStore', () => {
     });
   });
 
+  it('opening reads only the meta record', async () => {
+    const { factory, transactions } = fakeIdb();
+    const first = await SlidingSyncSnapshotStore.open(factory, '@a:hs');
+    first.write(delta('1', { rooms: [room('!a')] }));
+    await first.flush();
+    first.close();
+    transactions.length = 0;
+
+    await SlidingSyncSnapshotStore.open(factory, '@a:hs');
+
+    expect(transactions.map((tx) => tx.stores)).toEqual([['meta']]);
+  });
+
   it('a snapshot of another schema version is deleted and reopened empty', async () => {
     const { factory, deleted } = fakeIdb();
     const first = await SlidingSyncSnapshotStore.open(factory, '@a:hs');
@@ -351,7 +364,7 @@ describe('SlidingSyncSnapshotStore', () => {
     for (let i = 1; i <= 22; i++) store.putStart(start(i));
     store.putStart({ ...start(22), mode: 'classic' });
     await store.flush();
-    const { starts } = await store.read();
+    const starts = await store.readStarts();
 
     expect(starts.map((s) => s.startedAt)).toEqual(
       Array.from({ length: 20 }, (_, i) => i + 3),
