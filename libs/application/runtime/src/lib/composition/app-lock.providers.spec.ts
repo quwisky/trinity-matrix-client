@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { AppearanceEffects } from '@trinity/application/appearance';
 import { QR_SCANNER_SUSPENDED } from '@trinity/components/controls';
 import {
+  APP_LOCK_PROMPT_REASON,
   AppLockService,
   type AppLockStatus,
   type NotificationText,
@@ -210,6 +211,19 @@ describe('appLockProviders', () => {
   });
 });
 
+describe('the system prompt reason', () => {
+  it('words it in the app language and keeps the app name', () => {
+    TestBed.configureTestingModule({
+      providers: [appLockProviders(), provideI18nTesting(['common'])],
+    });
+    const reason = TestBed.inject(APP_LOCK_PROMPT_REASON);
+
+    expect(reason('unlock', 'Trinity Next')).toBe('Unlock Trinity Next');
+    expect(reason('enable', 'Trinity')).toBe('Turn on app lock');
+    expect(reason('change', 'Trinity')).toBe('Change app lock settings');
+  });
+});
+
 describe('visibilityWhileLocked', () => {
   const open = {
     foreground: true,
@@ -372,6 +386,7 @@ describe('App lock on a desktop whose first host negotiation fails', () => {
     TestBed.configureTestingModule({
       providers: [
         appLockProviders(),
+        provideI18nTesting(['common']),
         {
           provide: PREFERENCE_STORAGE_ADAPTER,
           useValue: {

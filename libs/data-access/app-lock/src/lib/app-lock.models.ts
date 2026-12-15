@@ -14,8 +14,9 @@ export const SUPPORT_TIMEOUT_MS = 3_000;
 /** One verification covers further App lock changes for this long (decision 7). */
 export const GUARD_WINDOW_MS = 60_000;
 /**
- * What the system prompt says; the OS shows it, so it is user-facing copy. The unlock reason
- * names the running app ("Unlock Trinity Next" in the desktop prerelease).
+ * What the system prompt says in English; the OS shows it, so the app words it in its own
+ * language through `APP_LOCK_PROMPT_REASON`. The unlock reason names the running app
+ * ("Unlock Trinity Next" in the desktop prerelease).
  */
 export const PRESENCE_REASONS = {
   unlock: (appName: string): string => `Unlock ${appName}`,

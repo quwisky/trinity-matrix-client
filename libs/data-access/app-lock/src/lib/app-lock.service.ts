@@ -46,7 +46,6 @@ import {
   PIN_NOT_CLEARED,
   PIN_NOT_SAVED,
   PIN_UNAVAILABLE,
-  PRESENCE_REASONS,
   SETTINGS_TIMEOUT_MS,
   SETTINGS_UNREADABLE,
   SETTING_NOT_SAVED,
@@ -68,7 +67,7 @@ import {
   AppLockSystemPrompt,
   type SystemPromptKind,
 } from './app-lock-system-prompt';
-import { APP_LOCK_CLOCK } from './app-lock.tokens';
+import { APP_LOCK_CLOCK, APP_LOCK_PROMPT_REASON } from './app-lock.tokens';
 import { effectiveNotificationText } from './notification-text-policy';
 import { isValidPin } from './pin-policy';
 
@@ -83,6 +82,7 @@ export class AppLockService {
   private readonly presence = inject(HostUserPresenceService);
   private readonly preferences = inject(PreferenceStoreService);
   private readonly now = inject(APP_LOCK_CLOCK);
+  private readonly promptReason = inject(APP_LOCK_PROMPT_REASON);
   private readonly _status = signal<AppLockStatus>('unknown');
   private readonly statusChanges = new BehaviorSubject<AppLockStatus>(
     'unknown',
@@ -260,7 +260,7 @@ export class AppLockService {
         return of({ kind: 'delayed', until });
       }
       return this.systemPrompt
-        .prompt(PRESENCE_REASONS.unlock(this.appName), 'unlock')
+        .prompt(this.promptReason('unlock', this.appName), 'unlock')
         .pipe(
           // The prompt itself unlocks (see presenceVerified), even if this caller left.
           map((outcome) =>
@@ -280,7 +280,10 @@ export class AppLockService {
 
   /** Setup step 1: the system prompt. A success opens the 60-second window. */
   confirmPresence(): Observable<HostPresenceOutcome> {
-    return this.systemPrompt.prompt(PRESENCE_REASONS.enable, 'enable');
+    return this.systemPrompt.prompt(
+      this.promptReason('enable', this.appName),
+      'enable',
+    );
   }
 
   /**
@@ -330,7 +333,7 @@ export class AppLockService {
       if (this.recentlyVerified()) return of('verified');
       if (!this.systemAvailable()) return of('use-pin');
       return this.systemPrompt
-        .prompt(PRESENCE_REASONS.change, 'change')
+        .prompt(this.promptReason('change', this.appName), 'change')
         .pipe(map(guardOutcome));
     });
   }
@@ -345,7 +348,7 @@ export class AppLockService {
       if (this.recentlySystemVerified()) return of('verified');
       if (!this.systemAvailable()) return of('use-pin');
       return this.systemPrompt
-        .prompt(PRESENCE_REASONS.change, 'change')
+        .prompt(this.promptReason('change', this.appName), 'change')
         .pipe(map(guardOutcome));
     });
   }

@@ -143,6 +143,7 @@
   },
   "location": {
     "open": "Open in maps",
+    "shared": "Shared location",
     "title": "Share location",
     "hint": "Paste an OpenStreetMap or Google Maps link, or type coordinates as lat, lng.",
     "label": "Location",

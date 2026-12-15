@@ -159,6 +159,11 @@
       "running": "Erasing is still running. Try again to check on it.",
       "restart": "{appName} couldn’t erase everything. Restart {appName}, then try again.",
       "incomplete": "{appName} couldn’t erase everything on this device. Try again."
+    },
+    "prompt": {
+      "unlock": "Unlock {appName}",
+      "enable": "Turn on app lock",
+      "change": "Change app lock settings"
     }
   },
   "status": {
