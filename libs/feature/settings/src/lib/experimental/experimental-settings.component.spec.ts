@@ -100,7 +100,7 @@ describe('ExperimentalSettingsComponent', () => {
       name: 'Faster sync (sliding sync)',
     });
     expect(control).toHaveAccessibleDescription(
-      'Loads your most recent rooms first and the rest in the background, on servers that support it. Rooms are kept between launches, so Trinity shows them straight away, even without a connection. Takes effect next time Trinity starts.',
+      'Loads your most recent rooms first and the rest in the background, on servers that support it (MSC4186). Rooms are kept between launches, so Trinity shows them straight away, even without a connection. Takes effect next time Trinity starts.',
     );
     const toggle = switchIn(fixture, 'flag-sliding-sync');
     expect(toggle.checked()).toBe(false);

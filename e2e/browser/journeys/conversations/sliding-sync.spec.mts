@@ -405,7 +405,10 @@ test.describe('Sliding sync, rooms kept between launches', () => {
     const firstSliding = reopened.waitForRequest(SLIDING_SYNC);
     await reopened.goto('/rooms');
     // The catch-up runs on the saved connection, not a fresh one.
-    expect((await firstSliding).url()).toMatch(/[?&]pos=/);
+    const resumedRequest = await firstSliding;
+    expect(resumedRequest.url()).toMatch(/[?&]pos=/);
+    // Accepted, not answered with M_UNKNOWN_POS and replaced by a fresh connection.
+    expect((await resumedRequest.response())?.status()).toBe(200);
     await reopened.getByTestId('rail-rooms').click();
     await channel(reopened, name).click();
 
@@ -495,7 +498,10 @@ test.describe('Sliding sync, rooms kept between launches', () => {
       const firstSliding = reopened.waitForRequest(SLIDING_SYNC);
       await reopened.goto('/rooms');
       // The message arrives on the saved connection, not a fresh one.
-      expect((await firstSliding).url()).toMatch(/[?&]pos=/);
+      const resumedRequest = await firstSliding;
+      expect(resumedRequest.url()).toMatch(/[?&]pos=/);
+      // Accepted, not answered with M_UNKNOWN_POS and replaced by a fresh connection.
+      expect((await resumedRequest.response())?.status()).toBe(200);
       await reopened.getByTestId('rail-rooms').click();
       await channel(reopened, name).click();
       await expect(

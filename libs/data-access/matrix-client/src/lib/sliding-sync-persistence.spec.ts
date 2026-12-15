@@ -222,10 +222,11 @@ describe('persistSlidingSync', () => {
       fields: { name: 'Old', is_dm: true },
     };
     const snapshot = snapshotOf(['!b']);
-    const { write, clearSnapshot, onReplayFailed, complete } = setup({
+    const { client, write, clearSnapshot, onReplayFailed, complete } = setup({
       replayFailed: true,
       snapshot: { ...snapshot, rooms: [stale, ...snapshot.rooms] },
     });
+    const removeRoom = vi.spyOn(client.store, 'removeRoom');
     complete({ rooms: { '!a': data('A') } });
 
     expect(clearSnapshot).toHaveBeenCalledOnce();
@@ -235,6 +236,7 @@ describe('persistSlidingSync', () => {
       ['!a', { name: 'A' }],
     ]);
     expect(delta.removedRoomIds).toEqual(['!b']);
+    expect(removeRoom).toHaveBeenCalledWith('!b');
   });
 
   it('keeps the snapshot when the replay succeeded', () => {
@@ -270,7 +272,7 @@ describe('persistSlidingSync', () => {
   });
 
   it('a 400 makes a resumed connection prune like a fresh one', () => {
-    const { slidingSync, write, complete } = setup({
+    const { slidingSync, write, clearSnapshot, complete } = setup({
       snapshot: snapshotOf(['!old', '!kept']),
     });
     slidingSync.emit(
@@ -281,6 +283,8 @@ describe('persistSlidingSync', () => {
     );
     complete({ rooms: { '!kept': data('K') } });
     expect(lastDelta(write).removedRoomIds).toEqual(['!old']);
+    // A forgotten connection is not a failed replay: the saved rooms stay valid.
+    expect(clearSnapshot).not.toHaveBeenCalled();
   });
 
   it('writes nothing after stop', () => {

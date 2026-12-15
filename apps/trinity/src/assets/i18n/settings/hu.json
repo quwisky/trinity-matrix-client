@@ -1052,7 +1052,7 @@
     },
     "slidingSync": {
       "label": "Gyorsabb szinkronizálás (sliding sync)",
-      "description": "Először a legutóbbi szobáidat tölti be, a többit a háttérben, ha a szerver támogatja. A szobák megmaradnak az indítások között, ezért a Trinity azonnal megmutatja őket, kapcsolat nélkül is. A Trinity következő indításakor lép életbe.",
+      "description": "Először a legutóbbi szobáidat tölti be, a többit a háttérben, ha a szerver támogatja (MSC4186). A szobák megmaradnak az indítások között, ezért a Trinity azonnal megmutatja őket, kapcsolat nélkül is. A Trinity következő indításakor lép életbe.",
       "turnOn": {
         "header": "Bekapcsolod a sliding sync-et?",
         "message": "Ez kísérleti funkció, és előfordulhat, hogy nem a várt módon működik.\n\nA Trinity megőrzi a szobáidat az indítások között, és azonnal megmutatja őket, akkor is, ha kapcsolat nélkül indul.\n\nA változás a Trinity következő indításakor lép életbe.",
@@ -1284,7 +1284,7 @@
           "description": "Üres sorként jelennek-e meg a gyors görgetés közben elsuhanó üzenetek, amíg a görgetés le nem lassul, így kevesebb memória kell."
         },
         "slidingSync": {
-          "description": "Szinkronizál-e a Trinity sliding sync-kel a támogató szervereken, a következő indítástól."
+          "description": "Szinkronizál-e a Trinity sliding sync-kel (MSC4186) a támogató szervereken, a következő indítástól."
         }
       },
       "gif": {

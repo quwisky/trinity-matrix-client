@@ -47,9 +47,6 @@ export function persistSlidingSync(options: SlidingSyncPersistenceOptions): {
   const rooms = new Map<string, SnapshotRoom>(
     snapshot.rooms.map((room) => [room.roomId, room]),
   );
-  const globalData = new Map<string, IMinimalEvent>(
-    snapshot.globalAccountData.map((event) => [event.type, event]),
-  );
   let toDeviceSince = snapshot.meta?.toDeviceSince ?? null;
   let fresh = !options.resumed;
   const sent = new Set<string>();
@@ -71,7 +68,6 @@ export function persistSlidingSync(options: SlidingSyncPersistenceOptions): {
       if (slidingSync.getResumeState()?.pos === undefined) {
         discarded = true;
         fresh = true;
-        globalData.clear();
         store.clearSnapshot().catch(() => undefined);
         options.onReplayFailed?.();
       }
@@ -114,7 +110,6 @@ export function persistSlidingSync(options: SlidingSyncPersistenceOptions): {
     }
 
     const globalChanged = accountData?.global ?? [];
-    for (const event of globalChanged) globalData.set(event.type, event);
 
     const removedRoomIds: string[] = [];
     if (fresh) {
