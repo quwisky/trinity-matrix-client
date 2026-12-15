@@ -971,6 +971,169 @@ index bdb3f153ebc554acf115e92840ffa2be56870d9b..c65488cf99f1e24084d95879b47ae8b1
          }
        };
        this.emit(VerifierEvent.ShowSas, this.callbacks);
+diff --git a/lib/sliding-sync-sdk.js b/lib/sliding-sync-sdk.js
+index cc9e8e5240ffc069adc7e3d83ebc468947cb7c15..11aec22e5469965383b298b969645618b15de328 100644
+--- a/lib/sliding-sync-sdk.js
++++ b/lib/sliding-sync-sdk.js
+@@ -113,9 +113,9 @@ class ExtensionE2EE {
+   }
+ }
+ class ExtensionToDevice {
+-  constructor(collector) {
+-    _defineProperty(this, "nextBatch", null);
++  constructor(collector, nextBatch) {
+     this.collector = collector;
++    this.nextBatch = nextBatch;
+   }
+   name() {
+     return "to_device";
+@@ -323,7 +323,7 @@ export class SlidingSyncSdk {
+     // The `e2ee` and `to_device` extensions feed a shared collector, so that the crypto layer sees all the
+     // encryption-relevant data from a response in a single call.
+     const e2eeCollector = new E2EESyncChangesCollector(this.client, this.syncOpts.cryptoCallbacks);
+-    const extensions = [new ExtensionToDevice(e2eeCollector), new ExtensionAccountData(this.client), new ExtensionTyping(this.client), new ExtensionReceipts(this.client), new ExtensionStickyEvents(this.client)];
++    const extensions = [new ExtensionToDevice(e2eeCollector, this.slidingSync.getResumeState()?.toDeviceSince ?? null), new ExtensionAccountData(this.client), new ExtensionTyping(this.client), new ExtensionReceipts(this.client), new ExtensionStickyEvents(this.client)];
+     if (this.syncOpts.cryptoCallbacks) {
+       extensions.push(new ExtensionE2EE(this.syncOpts.cryptoCallbacks, e2eeCollector));
+     }
+@@ -802,6 +802,17 @@ export class SlidingSyncSdk {
+   async sync() {
+     this.syncOpts.logger.debug("Sliding sync init loop");
+ 
++    // Show the saved rooms before any network round trip. `lastPos` stays null, so the first response still
++    // emits a live PREPARED.
++    if (await this.slidingSync.replayResumeState()) {
++      this.updateSyncState(SyncState.Prepared, {
++        oldSyncToken: undefined,
++        nextSyncToken: undefined,
++        catchingUp: false,
++        fromCache: true
++      });
++    }
++
+     //   1) We need to get push rules so we can check if events should bing as we get
+     //      them from /sync.
+     while (!this.client.isGuest()) {
+diff --git a/lib/sliding-sync.d.ts b/lib/sliding-sync.d.ts
+index 330bec1bbeca6de08c41f017a999afd39bd6adf4..b6954e27405df5cc7ba85a0e83f26690cdc8605d 100644
+--- a/lib/sliding-sync.d.ts
++++ b/lib/sliding-sync.d.ts
+@@ -91,6 +91,16 @@ export interface MSC3575RoomData {
+ interface ListResponse {
+     count: number;
+ }
++/**
++ * A saved connection and its last known rooms, used to resume sliding sync where a previous session stopped.
++ * `extensions` holds response-shaped payloads of PostProcess extensions such as `account_data` and `receipts`.
++ */
++export interface SlidingSyncResumeState {
++    pos?: string;
++    toDeviceSince?: string | null;
++    rooms: Record<string, MSC3575RoomData>;
++    extensions: Record<string, object>;
++}
+ /**
+  * A complete Sliding Sync response
+  */
+@@ -206,6 +216,7 @@ export declare class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, Sli
+     private roomIdToCustomSubscription;
+     private pendingReq?;
+     private abortController?;
++    private resumeState?;
+     /**
+      * Create a new sliding sync instance
+      * @param proxyBaseUrl - The base URL of the sliding sync proxy
+@@ -290,6 +301,19 @@ export declare class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, Sli
+      * @param ext - The extension to register.
+      */
+     registerExtension(ext: Extension<any, any>): void;
++    /**
++     * Resume a saved connection. Call before the sync loop starts (before `startClient`), so that the first
++     * request carries `pos` and `SlidingSyncSdk` restores the to-device `since`.
++     * @param state - The saved connection and rooms.
++     */
++    resume(state: SlidingSyncResumeState): void;
++    getResumeState(): SlidingSyncResumeState | undefined;
++    /**
++     * Feed the saved rooms to the RoomData listeners as new rooms, then the saved extension payloads to the
++     * PostProcess extensions, and drop them. PreProcess extensions (to-device, e2ee) never see saved data.
++     * @returns true if at least one room was replayed; false on any later call.
++     */
++    replayResumeState(): Promise<boolean>;
+     private getExtensionRequest;
+     private onPreExtensionsResponse;
+     private onPostExtensionsResponse;
+diff --git a/lib/sliding-sync.js b/lib/sliding-sync.js
+index 9ea0f6f4065230b568628b0f78e7341b86e79fd8..01043147057b3f923aa8fd1ce3dd233ac8133520 100644
+--- a/lib/sliding-sync.js
++++ b/lib/sliding-sync.js
+@@ -217,6 +217,7 @@ export class SlidingSync extends TypedEventEmitter {
+     _defineProperty(this, "roomIdToCustomSubscription", new Map());
+     _defineProperty(this, "pendingReq", void 0);
+     _defineProperty(this, "abortController", void 0);
++    _defineProperty(this, "resumeState", void 0);
+     this.proxyBaseUrl = proxyBaseUrl;
+     this.roomSubscriptionInfo = roomSubscriptionInfo;
+     this.client = client;
+@@ -369,6 +370,49 @@ export class SlidingSync extends TypedEventEmitter {
+     }
+     this.extensions[ext.name()] = ext;
+   }
++  /**
++   * Resume a saved connection. Call before the sync loop starts (before `startClient`), so that the first
++   * request carries `pos` and `SlidingSyncSdk` restores the to-device `since`.
++   * @param state - The saved connection and rooms.
++   */
++  resume(state) {
++    this.resumeState = state;
++  }
++  getResumeState() {
++    return this.resumeState;
++  }
++
++  /**
++   * Feed the saved rooms to the RoomData listeners as new rooms, then the saved extension payloads to the
++   * PostProcess extensions, and drop them. PreProcess extensions (to-device, e2ee) never see saved data.
++   * @returns true if at least one room was replayed; false on any later call.
++   */
++  async replayResumeState() {
++    if (!this.resumeState) {
++      return false;
++    }
++    const {
++      rooms,
++      extensions,
++      ...connection
++    } = this.resumeState;
++    this.resumeState = {
++      ...connection,
++      rooms: {},
++      extensions: {}
++    };
++    // oxlint-disable-next-line guard-for-in
++    for (const roomId in rooms) {
++      const roomData = rooms[roomId];
++      await this.invokeRoomDataListeners(roomId, {
++        ...roomData,
++        initial: true,
++        limited: roomData.prev_batch !== undefined || roomData.limited
++      });
++    }
++    await this.onPostExtensionsResponse(extensions);
++    return Object.keys(rooms).length > 0;
++  }
+   async getExtensionRequest(isInitial) {
+     const ext = {};
+     // oxlint-disable-next-line guard-for-in
+@@ -468,7 +512,7 @@ export class SlidingSync extends TypedEventEmitter {
+    */
+   async start() {
+     this.abortController = new AbortController();
+-    let currentPos;
++    let currentPos = this.resumeState?.pos;
+     while (!this.terminated) {
+       this.needsResend = false;
+       let resp;
 diff --git a/src/http-api/fetch.ts b/src/http-api/fetch.ts
 index 0e3baa59beaea7daa74080e15a2a961cd182415e..81a160cee24ee0bc367700d1fc3328ec025df2f8 100644
 --- a/src/http-api/fetch.ts
@@ -1710,3 +1873,131 @@ index 3d05ad6a07d0181666ded1180fbb3022004f13b3..4210d564c992494967f3188833c0740f
                  },
              };
              this.emit(VerifierEvent.ShowSas, this.callbacks);
+diff --git a/src/sliding-sync-sdk.ts b/src/sliding-sync-sdk.ts
+index c5ecde35899407eeb0148e77bdfc9bef29dc6e82..f88a34110d2da26eb84116313e6566ad20f63939 100644
+--- a/src/sliding-sync-sdk.ts
++++ b/src/sliding-sync-sdk.ts
+@@ -177,9 +177,10 @@ type ExtensionToDeviceResponse = {
+ };
+ 
+ class ExtensionToDevice implements Extension<ExtensionToDeviceRequest, ExtensionToDeviceResponse> {
+-    private nextBatch: string | null = null;
+-
+-    public constructor(private readonly collector: E2EESyncChangesCollector) {}
++    public constructor(
++        private readonly collector: E2EESyncChangesCollector,
++        private nextBatch: string | null,
++    ) {}
+ 
+     public name(): string {
+         return "to_device";
+@@ -449,7 +450,7 @@ export class SlidingSyncSdk {
+         // encryption-relevant data from a response in a single call.
+         const e2eeCollector = new E2EESyncChangesCollector(this.client, this.syncOpts.cryptoCallbacks);
+         const extensions: Extension<any, any>[] = [
+-            new ExtensionToDevice(e2eeCollector),
++            new ExtensionToDevice(e2eeCollector, this.slidingSync.getResumeState()?.toDeviceSince ?? null),
+             new ExtensionAccountData(this.client),
+             new ExtensionTyping(this.client),
+             new ExtensionReceipts(this.client),
+@@ -991,6 +992,17 @@ export class SlidingSyncSdk {
+     public async sync(): Promise<void> {
+         this.syncOpts.logger.debug("Sliding sync init loop");
+ 
++        // Show the saved rooms before any network round trip. `lastPos` stays null, so the first response still
++        // emits a live PREPARED.
++        if (await this.slidingSync.replayResumeState()) {
++            this.updateSyncState(SyncState.Prepared, {
++                oldSyncToken: undefined,
++                nextSyncToken: undefined,
++                catchingUp: false,
++                fromCache: true,
++            });
++        }
++
+         //   1) We need to get push rules so we can check if events should bing as we get
+         //      them from /sync.
+         while (!this.client.isGuest()) {
+diff --git a/src/sliding-sync.ts b/src/sliding-sync.ts
+index 0968abf344e167d64792bfba42cfe84ba82567e7..037d76dc98ea9fc553d62dfc6512e819440de9e5 100644
+--- a/src/sliding-sync.ts
++++ b/src/sliding-sync.ts
+@@ -128,6 +128,17 @@ interface ListResponse {
+     count: number;
+ }
+ 
++/**
++ * A saved connection and its last known rooms, used to resume sliding sync where a previous session stopped.
++ * `extensions` holds response-shaped payloads of PostProcess extensions such as `account_data` and `receipts`.
++ */
++export interface SlidingSyncResumeState {
++    pos?: string;
++    toDeviceSince?: string | null;
++    rooms: Record<string, MSC3575RoomData>;
++    extensions: Record<string, object>;
++}
++
+ /**
+  * A complete Sliding Sync response
+  */
+@@ -332,6 +343,7 @@ export class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, SlidingSync
+ 
+     private pendingReq?: Promise<MSC3575SlidingSyncResponse>;
+     private abortController?: AbortController;
++    private resumeState?: SlidingSyncResumeState;
+ 
+     /**
+      * Create a new sliding sync instance
+@@ -498,6 +510,43 @@ export class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, SlidingSync
+         this.extensions[ext.name()] = ext;
+     }
+ 
++    /**
++     * Resume a saved connection. Call before the sync loop starts (before `startClient`), so that the first
++     * request carries `pos` and `SlidingSyncSdk` restores the to-device `since`.
++     * @param state - The saved connection and rooms.
++     */
++    public resume(state: SlidingSyncResumeState): void {
++        this.resumeState = state;
++    }
++
++    public getResumeState(): SlidingSyncResumeState | undefined {
++        return this.resumeState;
++    }
++
++    /**
++     * Feed the saved rooms to the RoomData listeners as new rooms, then the saved extension payloads to the
++     * PostProcess extensions, and drop them. PreProcess extensions (to-device, e2ee) never see saved data.
++     * @returns true if at least one room was replayed; false on any later call.
++     */
++    public async replayResumeState(): Promise<boolean> {
++        if (!this.resumeState) {
++            return false;
++        }
++        const { rooms, extensions, ...connection } = this.resumeState;
++        this.resumeState = { ...connection, rooms: {}, extensions: {} };
++        // oxlint-disable-next-line guard-for-in
++        for (const roomId in rooms) {
++            const roomData = rooms[roomId];
++            await this.invokeRoomDataListeners(roomId, {
++                ...roomData,
++                initial: true,
++                limited: roomData.prev_batch !== undefined || roomData.limited,
++            });
++        }
++        await this.onPostExtensionsResponse(extensions);
++        return Object.keys(rooms).length > 0;
++    }
++
+     private async getExtensionRequest(isInitial: boolean): Promise<Record<string, object | undefined>> {
+         const ext: Record<string, object | undefined> = {};
+         // oxlint-disable-next-line guard-for-in
+@@ -604,7 +653,7 @@ export class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, SlidingSync
+     public async start(): Promise<void> {
+         this.abortController = new AbortController();
+ 
+-        let currentPos: string | undefined;
++        let currentPos = this.resumeState?.pos;
+         while (!this.terminated) {
+             this.needsResend = false;
+             let resp: MSC3575SlidingSyncResponse | undefined;

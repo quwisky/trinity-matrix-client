@@ -1,0 +1,258 @@
+import {
+  ClientEvent,
+  Direction,
+  EventType,
+  MemoryStore,
+  SyncState,
+  createClient,
+  type MatrixClient,
+} from 'matrix-js-sdk';
+import {
+  ExtensionState,
+  SlidingSync,
+  type Extension,
+  type MSC3575RoomData,
+  type MSC3575SlidingSyncRequest,
+} from 'matrix-js-sdk/lib/sliding-sync';
+import { logger } from 'matrix-js-sdk/lib/logger';
+import { SlidingSyncSdk } from 'matrix-js-sdk/lib/sliding-sync-sdk';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const USER_ID = '@me:hs';
+const ROOM_ID = '!a:hs';
+
+/** A real client whose sliding sync requests and push rules the test answers. */
+function testClient(): MatrixClient {
+  const client = createClient({
+    baseUrl: 'https://hs.test',
+    userId: USER_ID,
+    accessToken: 'token',
+    deviceId: 'DEVICE',
+    store: new MemoryStore(),
+  });
+  vi.spyOn(client, 'slidingSync').mockImplementation((_body, _proxy, signal) =>
+    pendingUntilAborted(signal),
+  );
+  return client;
+}
+
+function pendingUntilAborted(signal?: AbortSignal): Promise<never> {
+  return new Promise((_resolve, reject) =>
+    signal?.addEventListener('abort', () => reject(signal.reason)),
+  );
+}
+
+const running: SlidingSync[] = [];
+
+function slidingSyncFor(client: MatrixClient): SlidingSync {
+  const slidingSync = new SlidingSync('', new Map(), {}, client, 1000);
+  running.push(slidingSync);
+  return slidingSync;
+}
+
+/** Wires the SDK's extensions and RoomData listener into `slidingSync`, as `startClient` does. */
+function sdkFor(
+  slidingSync: SlidingSync,
+  client: MatrixClient,
+): SlidingSyncSdk {
+  return new SlidingSyncSdk(slidingSync, client, {}, { logger });
+}
+
+function requestBodies(client: MatrixClient): MSC3575SlidingSyncRequest[] {
+  return vi.mocked(client.slidingSync).mock.calls.map(([body]) => body);
+}
+
+async function requestsAfterStart(
+  client: MatrixClient,
+  slidingSync: SlidingSync,
+  count: number,
+): Promise<MSC3575SlidingSyncRequest[]> {
+  void slidingSync.start();
+  await vi.waitFor(() =>
+    expect(client.slidingSync).toHaveBeenCalledTimes(count),
+  );
+  return requestBodies(client);
+}
+
+function spyExtension(): Extension<object, object> {
+  return {
+    name: () => 'spy',
+    when: () => ExtensionState.PreProcess,
+    onRequest: vi.fn(async () => ({})),
+    onResponse: vi.fn(async () => undefined),
+  };
+}
+
+function savedRoom(eventId: string): MSC3575RoomData {
+  return {
+    name: 'Saved',
+    required_state: [],
+    timeline: [
+      {
+        event_id: eventId,
+        type: 'm.room.message',
+        sender: '@other:hs',
+        origin_server_ts: 1,
+        content: { msgtype: 'm.text', body: 'hello' },
+      },
+    ],
+    prev_batch: 'prev1',
+    initial: false,
+  } as MSC3575RoomData;
+}
+
+beforeEach(() => {
+  for (const level of ['debug', 'info', 'warn'] as const) {
+    vi.spyOn(logger, level).mockImplementation(() => undefined);
+  }
+});
+
+afterEach(() => {
+  running.splice(0).forEach((slidingSync) => slidingSync.stop());
+  vi.restoreAllMocks();
+});
+
+describe('SlidingSync resume (matrix-js-sdk patch)', () => {
+  it('sends the resumed pos on the first request', async () => {
+    const client = testClient();
+    const slidingSync = slidingSyncFor(client);
+    const extension = spyExtension();
+    slidingSync.registerExtension(extension);
+    slidingSync.resume({ pos: 'p1', rooms: {}, extensions: {} });
+
+    const [first] = await requestsAfterStart(client, slidingSync, 1);
+
+    expect(first.pos).toBe('p1');
+    expect(extension.onRequest).toHaveBeenCalledWith(false);
+  });
+
+  it('sends no pos without a resume', async () => {
+    const client = testClient();
+    const slidingSync = slidingSyncFor(client);
+    const extension = spyExtension();
+    slidingSync.registerExtension(extension);
+
+    const [first] = await requestsAfterStart(client, slidingSync, 1);
+
+    expect(first.pos).toBeUndefined();
+    expect(extension.onRequest).toHaveBeenCalledWith(true);
+  });
+
+  it('a 400 drops the resumed pos', async () => {
+    const client = testClient();
+    vi.mocked(client.slidingSync).mockRejectedValueOnce({ httpStatus: 400 });
+    const slidingSync = slidingSyncFor(client);
+    slidingSync.resume({ pos: 'p1', rooms: {}, extensions: {} });
+
+    const [first, second] = await requestsAfterStart(client, slidingSync, 2);
+
+    expect(first.pos).toBe('p1');
+    expect(second.pos).toBeUndefined();
+  });
+
+  it('restores the to-device since', async () => {
+    const client = testClient();
+    const slidingSync = slidingSyncFor(client);
+    slidingSync.resume({
+      pos: 'p1',
+      toDeviceSince: 's9',
+      rooms: {},
+      extensions: {},
+    });
+    sdkFor(slidingSync, client);
+
+    const [first] = await requestsAfterStart(client, slidingSync, 1);
+
+    expect(first.extensions).toMatchObject({ to_device: { since: 's9' } });
+  });
+
+  it('replays rooms and emits a cached PREPARED before push rules', async () => {
+    const client = testClient();
+    vi.spyOn(client, 'getPushRules').mockReturnValue(
+      new Promise(() => undefined),
+    );
+    const syncStates = vi.fn();
+    client.on(ClientEvent.Sync, syncStates);
+    const slidingSync = slidingSyncFor(client);
+    slidingSync.resume({
+      pos: 'p1',
+      rooms: { [ROOM_ID]: savedRoom('$saved') },
+      extensions: {},
+    });
+    const sdk = sdkFor(slidingSync, client);
+
+    void sdk.sync();
+
+    await vi.waitFor(() => expect(syncStates).toHaveBeenCalledTimes(1));
+    const liveTimeline = client.getRoom(ROOM_ID)?.getLiveTimeline();
+    expect(liveTimeline?.getEvents().map((event) => event.getId())).toContain(
+      '$saved',
+    );
+    expect(liveTimeline?.getPaginationToken(Direction.Backward)).toBe('prev1');
+    expect(syncStates).toHaveBeenCalledWith(
+      SyncState.Prepared,
+      null,
+      expect.objectContaining({ fromCache: true }),
+    );
+    expect(syncStates.mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(client.getPushRules).mock.invocationCallOrder[0],
+    );
+    expect(client.slidingSync).not.toHaveBeenCalled();
+  });
+
+  it('replayed account data reaches the client', async () => {
+    const client = testClient();
+    const slidingSync = slidingSyncFor(client);
+    const direct = { '@other:hs': [ROOM_ID] };
+    slidingSync.resume({
+      pos: 'p1',
+      rooms: { [ROOM_ID]: savedRoom('$saved') },
+      extensions: {
+        account_data: {
+          global: [{ type: EventType.Direct, content: direct }],
+          rooms: {},
+        },
+      },
+    });
+    sdkFor(slidingSync, client);
+
+    await slidingSync.replayResumeState();
+
+    expect(client.getAccountData(EventType.Direct)?.getContent()).toEqual(
+      direct,
+    );
+  });
+
+  it('never feeds saved data to PreProcess extensions', async () => {
+    const client = testClient();
+    const slidingSync = slidingSyncFor(client);
+    const extension = spyExtension();
+    slidingSync.registerExtension(extension);
+    slidingSync.resume({ rooms: {}, extensions: { spy: { events: [] } } });
+
+    await slidingSync.replayResumeState();
+
+    expect(extension.onResponse).not.toHaveBeenCalled();
+  });
+
+  it('replays only once', async () => {
+    const client = testClient();
+    const slidingSync = slidingSyncFor(client);
+    slidingSync.resume({
+      pos: 'p1',
+      toDeviceSince: 's9',
+      rooms: { [ROOM_ID]: savedRoom('$saved') },
+      extensions: {},
+    });
+    sdkFor(slidingSync, client);
+
+    await expect(slidingSync.replayResumeState()).resolves.toBe(true);
+    await expect(slidingSync.replayResumeState()).resolves.toBe(false);
+    expect(slidingSync.getResumeState()).toMatchObject({
+      pos: 'p1',
+      toDeviceSince: 's9',
+      rooms: {},
+      extensions: {},
+    });
+  });
+});
