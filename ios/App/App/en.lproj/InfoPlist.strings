@@ -1,0 +1,9 @@
+/* The permission prompts, under their Info.plist keys. iOS reads them from here in the
+   device's language; the same English in Info.plist is the fallback. */
+"NSCameraUsageDescription" = "Trinity needs camera access for video calls, to take photos and videos for your messages, and to scan QR codes for device verification and linking new devices.";
+"NSFaceIDUsageDescription" = "Trinity uses Face ID to unlock when App lock is on.";
+"NSPhotoLibraryUsageDescription" = "Trinity needs photo library access to attach images to your messages.";
+"NSPhotoLibraryAddUsageDescription" = "Trinity needs permission to save images you receive, and photos and videos you take when that setting is on.";
+"NSMicrophoneUsageDescription" = "Trinity needs microphone access for calls, to record voice messages, and for the sound in videos you take.";
+"NSLocationWhenInUseUsageDescription" = "Trinity needs your location to share it in a message when you choose to.";
+"NSLocationAlwaysAndWhenInUseUsageDescription" = "Trinity needs your location to share it in a message when you choose to.";
