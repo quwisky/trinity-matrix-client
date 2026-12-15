@@ -402,7 +402,10 @@ test.describe('Sliding sync, rooms kept between launches', () => {
     }
 
     const reopened = await context.newPage();
+    const firstSliding = reopened.waitForRequest(SLIDING_SYNC);
     await reopened.goto('/rooms');
+    // The catch-up runs on the saved connection, not a fresh one.
+    expect((await firstSliding).url()).toMatch(/[?&]pos=/);
     await reopened.getByTestId('rail-rooms').click();
     await channel(reopened, name).click();
 
@@ -489,7 +492,10 @@ test.describe('Sliding sync, rooms kept between launches', () => {
       ).toBeVisible({ timeout: 60_000 });
 
       const reopened = await context.newPage();
+      const firstSliding = reopened.waitForRequest(SLIDING_SYNC);
       await reopened.goto('/rooms');
+      // The message arrives on the saved connection, not a fresh one.
+      expect((await firstSliding).url()).toMatch(/[?&]pos=/);
       await reopened.getByTestId('rail-rooms').click();
       await channel(reopened, name).click();
       await expect(

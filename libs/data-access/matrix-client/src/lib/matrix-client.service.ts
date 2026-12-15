@@ -145,7 +145,8 @@ export type PersistedAccountActivation = 'activate' | 'background';
 
 /** How a start on the sliding-sync flag went, for its timing record. */
 interface SyncStart {
-  readonly mode: SyncMode;
+  /** `sliding-resumed` turns `sliding-fresh` when the SDK can't replay the saved rooms. */
+  mode: SyncMode;
   readonly startedAt: number;
   /** Set when the saved rooms replay, which can come after the start resolves. */
   fromSnapshot: boolean;
@@ -1336,6 +1337,9 @@ export class MatrixClientService {
                       resumed: !!pos,
                       listCovered,
                       rangeEnd,
+                      onReplayFailed: () => {
+                        if (syncStart) syncStart.mode = 'sliding-fresh';
+                      },
                     });
                   }
                   syncStart = {

@@ -23,13 +23,15 @@ import type {
 export interface SlidingSyncPersistenceOptions {
   readonly slidingSync: SlidingSync;
   readonly client: MatrixClient;
-  readonly store: Pick<SlidingSyncSnapshotStore, 'write'>;
+  readonly store: Pick<SlidingSyncSnapshotStore, 'write' | 'clearSnapshot'>;
   readonly snapshot: SlidingSyncSnapshot;
   readonly homeserver: string;
   /** Whether the first request continues the saved connection. */
   readonly resumed: boolean;
   readonly listCovered: () => boolean;
   readonly rangeEnd: () => number;
+  /** The SDK couldn't replay the saved rooms and opened a fresh connection instead. */
+  readonly onReplayFailed?: () => void;
 }
 
 interface AccountDataExtension {
@@ -52,6 +54,10 @@ export function persistSlidingSync(options: SlidingSyncPersistenceOptions): {
   let fresh = !options.resumed;
   const sent = new Set<string>();
   let stopped = false;
+  let replayChecked = !options.resumed;
+  // After a failed replay the saved rooms are no merge base; each is rebuilt from what the server sends.
+  let discarded = false;
+  const rebuilt = new Set<string>();
 
   const onLifecycle = (
     state: SlidingSyncState,
@@ -59,6 +65,17 @@ export function persistSlidingSync(options: SlidingSyncPersistenceOptions): {
     err?: Error,
   ): void => {
     if (stopped) return;
+    if (!replayChecked) {
+      replayChecked = true;
+      // The SDK drops `pos` when the saved rooms fail to replay; their data can't be trusted either.
+      if (slidingSync.getResumeState()?.pos === undefined) {
+        discarded = true;
+        fresh = true;
+        globalData.clear();
+        store.clearSnapshot().catch(() => undefined);
+        options.onReplayFailed?.();
+      }
+    }
     if (state === SlidingSyncState.RequestFinished) {
       // The SDK has dropped `pos`: the server treats the next request as a new connection.
       if ((err as { httpStatus?: number } | undefined)?.httpStatus === 400) {
@@ -85,7 +102,10 @@ export function persistSlidingSync(options: SlidingSyncPersistenceOptions): {
       ...Object.keys(receipts),
     ]);
     for (const roomId of touched) {
-      const room = mergeRoom(rooms.get(roomId), roomId, resp.rooms[roomId], {
+      const prev =
+        discarded && !rebuilt.has(roomId) ? undefined : rooms.get(roomId);
+      if (discarded) rebuilt.add(roomId);
+      const room = mergeRoom(prev, roomId, resp.rooms[roomId], {
         accountData: accountData?.rooms?.[roomId],
         receipt: receipts[roomId],
       });

@@ -33,7 +33,7 @@ export interface BugReportSyncStart {
 export interface BugReportAccount {
   /** What the server says it runs, or null when it did not answer. */
   readonly software: { readonly name: string; readonly version: string } | null;
-  /** Recorded sync starts; empty when the sliding sync switch was never on. */
+  /** Recorded sync starts; empty while the sliding sync switch is off or the account isn't running. */
   readonly syncStarts: readonly BugReportSyncStart[];
 }
 

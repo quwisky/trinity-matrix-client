@@ -204,6 +204,25 @@ describe('MatrixClientService sliding sync snapshot', () => {
     );
   });
 
+  it('a replay the SDK gives up on clears the snapshot and counts as fresh', async () => {
+    const store = fakeStore();
+    snapshotOpen.mockResolvedValue(store);
+    const { svc } = start(true, never);
+    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    const sliding = svc.slidingSyncFor(SESSION.userId)!;
+
+    // What the patched SDK does when the saved rooms fail to replay: resume without `pos`.
+    sliding.resume({ toDeviceSince: 't1', rooms: {}, extensions: {} });
+    sliding.emit(
+      SlidingSyncEvent.Lifecycle,
+      SlidingSyncState.RequestFinished,
+      null,
+    );
+
+    expect(store.clearSnapshot).toHaveBeenCalled();
+    expect(svc.all()[0].syncStart).toMatchObject({ mode: 'sliding-fresh' });
+  });
+
   it('hands the saved thread support to resume', async () => {
     const threadSupport = {
       threads: FeatureSupport.Stable,

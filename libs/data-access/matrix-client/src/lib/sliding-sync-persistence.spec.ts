@@ -53,6 +53,8 @@ function setup(options: {
   resumed?: boolean;
   covered?: () => boolean;
   userId?: string;
+  /** The SDK failed to replay the saved rooms and dropped `pos`. */
+  replayFailed?: boolean;
 }) {
   const client = createClient({
     baseUrl: 'https://hs.example',
@@ -66,16 +68,28 @@ function setup(options: {
     client as MatrixClient,
     1000,
   );
+  const resumed = options.resumed ?? true;
+  if (resumed) {
+    slidingSync.resume({
+      ...(options.replayFailed ? {} : { pos: 'p0' }),
+      toDeviceSince: 'td0',
+      rooms: {},
+      extensions: {},
+    });
+  }
   const write = vi.fn<(delta: SnapshotDelta) => void>();
+  const clearSnapshot = vi.fn(() => Promise.resolve());
+  const onReplayFailed = vi.fn();
   const handle = persistSlidingSync({
     slidingSync,
     client,
-    store: { write },
+    store: { write, clearSnapshot },
     snapshot: options.snapshot ?? snapshotOf([]),
     homeserver: 'https://hs.example',
-    resumed: options.resumed ?? true,
+    resumed,
     listCovered: options.covered ?? (() => true),
     rangeEnd: () => 19,
+    onReplayFailed,
   });
   const complete = (resp: Partial<MSC3575SlidingSyncResponse>) =>
     slidingSync.emit(SlidingSyncEvent.Lifecycle, SlidingSyncState.Complete, {
@@ -85,7 +99,15 @@ function setup(options: {
       lists: {},
       ...resp,
     } as MSC3575SlidingSyncResponse);
-  return { client, slidingSync, write, handle, complete };
+  return {
+    client,
+    slidingSync,
+    write,
+    clearSnapshot,
+    onReplayFailed,
+    handle,
+    complete,
+  };
 }
 
 const lastDelta = (write: ReturnType<typeof setup>['write']) =>
@@ -192,6 +214,34 @@ describe('persistSlidingSync', () => {
     expect(saved.accountData['m.tag']).toEqual(tag);
     expect(saved.receipt?.content).toEqual(receipt.content);
     expect(lastDelta(write).globalAccountData).toEqual([global]);
+  });
+
+  it('rebuilds the snapshot when the SDK could not replay it', () => {
+    const stale: SnapshotRoom = {
+      ...room('!a'),
+      fields: { name: 'Old', is_dm: true },
+    };
+    const snapshot = snapshotOf(['!b']);
+    const { write, clearSnapshot, onReplayFailed, complete } = setup({
+      replayFailed: true,
+      snapshot: { ...snapshot, rooms: [stale, ...snapshot.rooms] },
+    });
+    complete({ rooms: { '!a': data('A') } });
+
+    expect(clearSnapshot).toHaveBeenCalledOnce();
+    expect(onReplayFailed).toHaveBeenCalledOnce();
+    const delta = lastDelta(write);
+    expect(delta.rooms.map((r) => [r.roomId, r.fields])).toEqual([
+      ['!a', { name: 'A' }],
+    ]);
+    expect(delta.removedRoomIds).toEqual(['!b']);
+  });
+
+  it('keeps the snapshot when the replay succeeded', () => {
+    const { clearSnapshot, onReplayFailed, complete } = setup({});
+    complete({ rooms: { '!a': data('A') } });
+    expect(clearSnapshot).not.toHaveBeenCalled();
+    expect(onReplayFailed).not.toHaveBeenCalled();
   });
 
   it('prunes rooms a fresh connection never sent once the list is covered', () => {

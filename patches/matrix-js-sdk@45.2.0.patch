@@ -1275,8 +1275,21 @@ index bdb3f153ebc554acf115e92840ffa2be56870d9b..c65488cf99f1e24084d95879b47ae8b1
          }
        };
        this.emit(VerifierEvent.ShowSas, this.callbacks);
+diff --git a/lib/sliding-sync-sdk.d.ts b/lib/sliding-sync-sdk.d.ts
+index 289a18cdae7faf0f86539399cf276a8a1c81bcfb..64746b1b49873ff7373a2cf12be21d1ab1412143 100644
+--- a/lib/sliding-sync-sdk.d.ts
++++ b/lib/sliding-sync-sdk.d.ts
+@@ -16,6 +16,8 @@ export declare class SlidingSyncSdk {
+     private syncStateData?;
+     private lastPos;
+     private failCount;
++    /** Trinity patch: set by `stop()`, so a stopped client stops retrying push rules. */
++    private stopped;
+     private notifEvents;
+     constructor(slidingSync: SlidingSync, client: MatrixClient, opts: IStoredClientOpts | undefined, syncOpts: SyncApiOptions);
+     private onRoomData;
 diff --git a/lib/sliding-sync-sdk.js b/lib/sliding-sync-sdk.js
-index cc9e8e5240ffc069adc7e3d83ebc468947cb7c15..48fcdcf5ec8bfdb14b54629e4e2bc7c0c0b02682 100644
+index cc9e8e5240ffc069adc7e3d83ebc468947cb7c15..895eeb92bfdbf0631e249e617f4c6226b462caa0 100644
 --- a/lib/sliding-sync-sdk.js
 +++ b/lib/sliding-sync-sdk.js
 @@ -17,7 +17,7 @@ limitations under the License.
@@ -1300,7 +1313,16 @@ index cc9e8e5240ffc069adc7e3d83ebc468947cb7c15..48fcdcf5ec8bfdb14b54629e4e2bc7c0
    }
    name() {
      return "to_device";
-@@ -323,7 +323,7 @@ export class SlidingSyncSdk {
+@@ -310,6 +310,8 @@ export class SlidingSyncSdk {
+     _defineProperty(this, "syncStateData", void 0);
+     _defineProperty(this, "lastPos", null);
+     _defineProperty(this, "failCount", 0);
++    /** Trinity patch: set by `stop()`, so a stopped client stops retrying push rules. */
++    _defineProperty(this, "stopped", false);
+     _defineProperty(this, "notifEvents", []);
+     this.slidingSync = slidingSync;
+     this.client = client;
+@@ -323,7 +325,7 @@ export class SlidingSyncSdk {
      // The `e2ee` and `to_device` extensions feed a shared collector, so that the crypto layer sees all the
      // encryption-relevant data from a response in a single call.
      const e2eeCollector = new E2EESyncChangesCollector(this.client, this.syncOpts.cryptoCallbacks);
@@ -1309,7 +1331,7 @@ index cc9e8e5240ffc069adc7e3d83ebc468947cb7c15..48fcdcf5ec8bfdb14b54629e4e2bc7c0
      if (this.syncOpts.cryptoCallbacks) {
        extensions.push(new ExtensionE2EE(this.syncOpts.cryptoCallbacks, e2eeCollector));
      }
-@@ -545,6 +545,12 @@ export class SlidingSyncSdk {
+@@ -545,6 +547,12 @@ export class SlidingSyncSdk {
          // old events are scrollback, insert them now
          room.addEventsToTimeline(oldEvents, true, false, room.getLiveTimeline(), roomData.prev_batch);
        }
@@ -1322,7 +1344,7 @@ index cc9e8e5240ffc069adc7e3d83ebc468947cb7c15..48fcdcf5ec8bfdb14b54629e4e2bc7c0
      }
      const encrypted = room.hasEncryptionStateEvent();
      // we do this first so it's correct when any of the events fire
-@@ -588,53 +594,6 @@ export class SlidingSyncSdk {
+@@ -588,53 +596,6 @@ export class SlidingSyncSdk {
        room.getLiveTimeline().setPaginationToken(roomData.prev_batch ?? null, EventTimeline.BACKWARDS);
      }
  
@@ -1376,7 +1398,7 @@ index cc9e8e5240ffc069adc7e3d83ebc468947cb7c15..48fcdcf5ec8bfdb14b54629e4e2bc7c0
      await this.injectRoomEvents(room, stateEvents, timelineEvents, roomData.num_live);
  
      // we deliberately don't add ephemeral events to the timeline
-@@ -802,8 +761,31 @@ export class SlidingSyncSdk {
+@@ -802,8 +763,31 @@ export class SlidingSyncSdk {
    async sync() {
      this.syncOpts.logger.debug("Sliding sync init loop");
  
@@ -1408,7 +1430,7 @@ index cc9e8e5240ffc069adc7e3d83ebc468947cb7c15..48fcdcf5ec8bfdb14b54629e4e2bc7c0
      while (!this.client.isGuest()) {
        try {
          this.syncOpts.logger.debug("Getting push rules...");
-@@ -816,6 +798,11 @@ export class SlidingSyncSdk {
+@@ -816,6 +800,12 @@ export class SlidingSyncSdk {
          if (this.shouldAbortSync(err)) {
            return;
          }
@@ -1417,8 +1439,17 @@ index cc9e8e5240ffc069adc7e3d83ebc468947cb7c15..48fcdcf5ec8bfdb14b54629e4e2bc7c0
 +          error: err
 +        });
 +        await sleep(Math.min(1000 * 2 ** (pushRuleFailures - 1), 5000));
++        if (this.stopped) return;
        }
      }
+ 
+@@ -828,6 +818,7 @@ export class SlidingSyncSdk {
+    */
+   stop() {
+     this.syncOpts.logger.debug("SyncApi.stop");
++    this.stopped = true;
+     this.slidingSync.stop();
+   }
  
 diff --git a/lib/sliding-sync.d.ts b/lib/sliding-sync.d.ts
 index 330bec1bbeca6de08c41f017a999afd39bd6adf4..15896300482846b0a79ae48a7d6be3ee6e14becc 100644
@@ -2568,7 +2599,7 @@ index 3d05ad6a07d0181666ded1180fbb3022004f13b3..4210d564c992494967f3188833c0740f
              };
              this.emit(VerifierEvent.ShowSas, this.callbacks);
 diff --git a/src/sliding-sync-sdk.ts b/src/sliding-sync-sdk.ts
-index c5ecde35899407eeb0148e77bdfc9bef29dc6e82..7e05ddd89d2d6b187e40ee467364ad4a8659abd8 100644
+index c5ecde35899407eeb0148e77bdfc9bef29dc6e82..034302b14a1688755afe681d93235f97faaed53d 100644
 --- a/src/sliding-sync-sdk.ts
 +++ b/src/sliding-sync-sdk.ts
 @@ -17,7 +17,7 @@ limitations under the License.
@@ -2594,7 +2625,16 @@ index c5ecde35899407eeb0148e77bdfc9bef29dc6e82..7e05ddd89d2d6b187e40ee467364ad4a
  
      public name(): string {
          return "to_device";
-@@ -449,7 +450,7 @@ export class SlidingSyncSdk {
+@@ -428,6 +429,8 @@ export class SlidingSyncSdk {
+     private syncStateData?: ISyncStateData;
+     private lastPos: string | null = null;
+     private failCount = 0;
++    /** Trinity patch: set by `stop()`, so a stopped client stops retrying push rules. */
++    private stopped = false;
+     private notifEvents: MatrixEvent[] = []; // accumulator of sync events in the current sync response
+ 
+     public constructor(
+@@ -449,7 +452,7 @@ export class SlidingSyncSdk {
          // encryption-relevant data from a response in a single call.
          const e2eeCollector = new E2EESyncChangesCollector(this.client, this.syncOpts.cryptoCallbacks);
          const extensions: Extension<any, any>[] = [
@@ -2603,7 +2643,7 @@ index c5ecde35899407eeb0148e77bdfc9bef29dc6e82..7e05ddd89d2d6b187e40ee467364ad4a
              new ExtensionAccountData(this.client),
              new ExtensionTyping(this.client),
              new ExtensionReceipts(this.client),
-@@ -708,6 +709,12 @@ export class SlidingSyncSdk {
+@@ -708,6 +711,12 @@ export class SlidingSyncSdk {
                  // old events are scrollback, insert them now
                  room.addEventsToTimeline(oldEvents, true, false, room.getLiveTimeline(), roomData.prev_batch);
              }
@@ -2616,7 +2656,7 @@ index c5ecde35899407eeb0148e77bdfc9bef29dc6e82..7e05ddd89d2d6b187e40ee467364ad4a
          }
  
          const encrypted = room.hasEncryptionStateEvent();
-@@ -756,59 +763,6 @@ export class SlidingSyncSdk {
+@@ -756,59 +765,6 @@ export class SlidingSyncSdk {
              room.getLiveTimeline().setPaginationToken(roomData.prev_batch ?? null, EventTimeline.BACKWARDS);
          }
  
@@ -2676,7 +2716,7 @@ index c5ecde35899407eeb0148e77bdfc9bef29dc6e82..7e05ddd89d2d6b187e40ee467364ad4a
          await this.injectRoomEvents(room, stateEvents, timelineEvents, roomData.num_live);
  
          // we deliberately don't add ephemeral events to the timeline
-@@ -991,8 +945,31 @@ export class SlidingSyncSdk {
+@@ -991,8 +947,31 @@ export class SlidingSyncSdk {
      public async sync(): Promise<void> {
          this.syncOpts.logger.debug("Sliding sync init loop");
  
@@ -2708,15 +2748,24 @@ index c5ecde35899407eeb0148e77bdfc9bef29dc6e82..7e05ddd89d2d6b187e40ee467364ad4a
          while (!this.client.isGuest()) {
              try {
                  this.syncOpts.logger.debug("Getting push rules...");
-@@ -1005,6 +982,9 @@ export class SlidingSyncSdk {
+@@ -1005,6 +984,10 @@ export class SlidingSyncSdk {
                  if (this.shouldAbortSync(<MatrixError>err)) {
                      return;
                  }
 +                pushRuleFailures++;
 +                this.updateSyncState(SyncState.Error, { error: <MatrixError>err });
 +                await sleep(Math.min(1000 * 2 ** (pushRuleFailures - 1), 5_000));
++                if (this.stopped) return;
              }
          }
+ 
+@@ -1017,6 +1000,7 @@ export class SlidingSyncSdk {
+      */
+     public stop(): void {
+         this.syncOpts.logger.debug("SyncApi.stop");
++        this.stopped = true;
+         this.slidingSync.stop();
+     }
  
 diff --git a/src/sliding-sync.ts b/src/sliding-sync.ts
 index 0968abf344e167d64792bfba42cfe84ba82567e7..ede7663ab976ba194d526cd87ab1bbcb65712aaf 100644

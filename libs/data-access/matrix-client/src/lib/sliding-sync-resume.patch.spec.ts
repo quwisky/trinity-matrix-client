@@ -514,6 +514,23 @@ describe('SlidingSync resume (matrix-js-sdk patch)', () => {
     expect(client.slidingSync).toHaveBeenCalledTimes(1);
   });
 
+  it('stops retrying push rules once stopped', async () => {
+    vi.useFakeTimers();
+    const client = testClient();
+    vi.spyOn(client, 'getPushRules').mockRejectedValue(new Error('offline'));
+    vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+    const sdk = sdkFor(slidingSyncFor(client), client);
+
+    const sync = sdk.sync();
+    await vi.advanceTimersByTimeAsync(0);
+    sdk.stop();
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    await expect(sync).resolves.toBeUndefined();
+    expect(client.getPushRules).toHaveBeenCalledTimes(1);
+    expect(client.slidingSync).not.toHaveBeenCalled();
+  });
+
   it('stops on M_UNKNOWN_TOKEN', async () => {
     vi.useFakeTimers();
     const client = testClient();
