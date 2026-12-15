@@ -1052,10 +1052,10 @@
     },
     "slidingSync": {
       "label": "Gyorsabb szinkronizálás (sliding sync)",
-      "description": "Először a legutóbbi szobáidat tölti be, a többit a háttérben, ha a szerver támogatja. A szobák még nem maradnak meg az indítások között. A Trinity következő indításakor lép életbe.",
+      "description": "Először a legutóbbi szobáidat tölti be, a többit a háttérben, ha a szerver támogatja. A szobák még nem maradnak meg az indítások között, ezért kapcsolat nélküli indításkor a szokásos szinkronizálásra vált vissza. A Trinity következő indításakor lép életbe.",
       "turnOn": {
         "header": "Bekapcsolod a sliding sync-et?",
-        "message": "Ez kísérleti funkció, és előfordulhat, hogy nem a várt módon működik.\n\nA szobák még nem maradnak meg az indítások között: ha a Trinity kapcsolat nélkül indul, nem mutat egyetlen szobát sem, amíg újra online nem leszel.\n\nA változás a Trinity következő indításakor lép életbe.",
+        "message": "Ez kísérleti funkció, és előfordulhat, hogy nem a várt módon működik.\n\nA szobák még nem maradnak meg az indítások között. Ha a Trinity kapcsolat nélkül indul, arra a munkamenetre a szokásos szinkronizálást használja, és a megjelenő szobák elavultak lehetnek.\n\nA változás a Trinity következő indításakor lép életbe.",
         "confirm": "Bekapcsolás"
       },
       "turnOff": {

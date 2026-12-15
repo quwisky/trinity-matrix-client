@@ -100,7 +100,7 @@ describe('ExperimentalSettingsComponent', () => {
       name: 'Faster sync (sliding sync)',
     });
     expect(control).toHaveAccessibleDescription(
-      "Loads your most recent rooms first and the rest in the background, on servers that support it. Rooms aren't kept between launches yet. Takes effect next time Trinity starts.",
+      "Loads your most recent rooms first and the rest in the background, on servers that support it. Rooms aren't kept between launches yet, so starting offline falls back to the usual sync. Takes effect next time Trinity starts.",
     );
     const toggle = switchIn(fixture, 'flag-sliding-sync');
     expect(toggle.checked()).toBe(false);
@@ -127,7 +127,9 @@ describe('ExperimentalSettingsComponent', () => {
       expect(TestBed.inject(TrnAlertService).confirm$).toHaveBeenCalledWith(
         expect.objectContaining({
           header: 'Turn on sliding sync?',
-          message: expect.stringContaining("won't show any rooms"),
+          message: expect.stringContaining(
+            'uses its usual sync for that session',
+          ),
           confirmText: 'Turn on',
           variant: 'neutral',
         }),
