@@ -148,6 +148,18 @@ describe('MessageRowComponent', () => {
     });
   }
 
+  it('names a location without a body the way its card does', async () => {
+    const { fixture } = await renderRow({
+      row: row({
+        kind: 'location',
+        body: '',
+        location: { lat: 52.51, lng: 13.38, label: '' },
+      }),
+    });
+
+    expect(fixture.componentInstance.rowLabel()).toContain(': Shared location');
+  });
+
   // The load-bearing test for #22: the format preference must reach an already-rendered row.
   //
   // This is exactly what a pure pipe cannot do. `| date:` caches on its input, and a

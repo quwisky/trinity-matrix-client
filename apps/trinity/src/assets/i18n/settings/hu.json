@@ -1107,7 +1107,7 @@
       "unknownShortcuts": "{count, plural, one {{ids} nem olyan gyorsbillentyű, amely a Trinity ezen verziójában létezik, ezért nem lesz alkalmazva} other {{ids} nem olyan gyorsbillentyűk, amelyek a Trinity ezen verziójában léteznek, ezért nem lesznek alkalmazva}}",
       "fixedShortcuts": "{count, plural, one {{ids} nem állítható át, ezért nem lesz alkalmazva} other {{ids} nem állíthatók át, ezért nem lesznek alkalmazva}}",
       "browserReservedShortcuts": "{count, plural, one {a(z) {ids} kiosztását a böngésző magának tartja fenn, ezért csak az asztali alkalmazásban fog működni} other {a(z) {ids} kiosztásait a böngésző magának tartja fenn, ezért csak az asztali alkalmazásban fognak működni}}",
-      "retiredGifProvider": "A(z) {retired} már nem olyan GIF-szolgáltató, amellyel a Trinity kapcsolatba tud lépni, ezért ez {replacement} értékként lett beolvasva. A régi kulcsod ezzel nem működik – illessz be egy újat a Beállítások → GIF-ek alatt."
+      "retiredGifProvider": "A(z) {retired} már nem olyan GIF-szolgáltató, amellyel a Trinity kapcsolatba tud lépni, ezért ez {replacement} értékként lett beolvasva. A régi kulcsod ezzel nem működik – illessz be egy újat a Beállítások › GIF-ek alatt."
     },
     "leavesOut": {
       "title": "Mi marad ki ebből a dokumentumból",

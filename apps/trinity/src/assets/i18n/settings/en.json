@@ -1107,7 +1107,7 @@
       "unknownShortcuts": "{count, plural, one {{ids} is not a shortcut this version of Trinity has, so it will not be applied} other {{ids} are not shortcuts this version of Trinity has, so they will not be applied}}",
       "fixedShortcuts": "{count, plural, one {{ids} cannot be rebound, so it will not be applied} other {{ids} cannot be rebound, so they will not be applied}}",
       "browserReservedShortcuts": "{count, plural, one {the binding for {ids} is one the browser keeps for itself, so it will only work in the desktop app} other {the bindings for {ids} are ones the browser keeps for itself, so they will only work in the desktop app}}",
-      "retiredGifProvider": "{retired} is no longer a GIF provider Trinity can talk to, so this was read as {replacement}. Your old key will not work with it — paste a new one in Settings → GIFs."
+      "retiredGifProvider": "{retired} is no longer a GIF provider Trinity can talk to, so this was read as {replacement}. Your old key will not work with it — paste a new one in Settings › GIFs."
     },
     "leavesOut": {
       "title": "What this document leaves out",

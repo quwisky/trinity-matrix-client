@@ -50,6 +50,7 @@ import {
   SETTINGS_UNREADABLE,
   SETTING_NOT_SAVED,
   SUPPORT_TIMEOUT_MS,
+  englishPresenceReason,
   futureOrNull,
   guardOutcome,
   pinStateOf,
@@ -259,15 +260,25 @@ export class AppLockService {
       if (until !== null && this.now() < until) {
         return of({ kind: 'delayed', until });
       }
-      return this.systemPrompt
-        .prompt(this.promptReason('unlock', this.appName), 'unlock')
-        .pipe(
-          // The prompt itself unlocks (see presenceVerified), even if this caller left.
-          map((outcome) =>
-            systemUnlockOutcome(outcome, this.systemWaitUntil()),
-          ),
-        );
+      return this.systemPrompt.prompt(this.reasonFor('unlock'), 'unlock').pipe(
+        // The prompt itself unlocks (see presenceVerified), even if this caller left.
+        map((outcome) => systemUnlockOutcome(outcome, this.systemWaitUntil())),
+      );
     });
+  }
+
+  /**
+   * The prompt's reason. A Mac's Touch ID sheet reads "<App> is trying to <reason>" in the
+   * system's language, so only an English verb phrase fits there; every other prompt shows
+   * the reason as it is, in the app's language.
+   */
+  private reasonFor(kind: SystemPromptKind): string {
+    const system = this._support().system;
+    return system.kind === 'available' &&
+      system.biometry === 'touch-id' &&
+      system.fallback === 'password'
+      ? englishPresenceReason(kind, this.appName)
+      : this.promptReason(kind, this.appName);
   }
 
   unlockWithPin(pin: string): Observable<UnlockOutcome> {
@@ -280,10 +291,7 @@ export class AppLockService {
 
   /** Setup step 1: the system prompt. A success opens the 60-second window. */
   confirmPresence(): Observable<HostPresenceOutcome> {
-    return this.systemPrompt.prompt(
-      this.promptReason('enable', this.appName),
-      'enable',
-    );
+    return this.systemPrompt.prompt(this.reasonFor('enable'), 'enable');
   }
 
   /**
@@ -333,7 +341,7 @@ export class AppLockService {
       if (this.recentlyVerified()) return of('verified');
       if (!this.systemAvailable()) return of('use-pin');
       return this.systemPrompt
-        .prompt(this.promptReason('change', this.appName), 'change')
+        .prompt(this.reasonFor('change'), 'change')
         .pipe(map(guardOutcome));
     });
   }
@@ -348,7 +356,7 @@ export class AppLockService {
       if (this.recentlySystemVerified()) return of('verified');
       if (!this.systemAvailable()) return of('use-pin');
       return this.systemPrompt
-        .prompt(this.promptReason('change', this.appName), 'change')
+        .prompt(this.reasonFor('change'), 'change')
         .pipe(map(guardOutcome));
     });
   }

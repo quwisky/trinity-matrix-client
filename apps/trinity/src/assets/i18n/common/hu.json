@@ -161,7 +161,7 @@
       "incomplete": "A {appName} nem tudott mindent törölni erről az eszközről. Próbáld újra."
     },
     "prompt": {
-      "unlock": "A {appName} feloldása",
+      "unlock": "{appName} feloldása",
       "enable": "Alkalmazászár bekapcsolása",
       "change": "Alkalmazászár-beállítások módosítása"
     }

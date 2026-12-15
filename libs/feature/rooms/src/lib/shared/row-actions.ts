@@ -308,7 +308,11 @@ export function dispatchSharedRowAction(
       ctx.quote(row);
       return true;
     case 'copy':
-      void navigator.clipboard?.writeText(row.body);
+      void navigator.clipboard?.writeText(
+        row.kind === 'location' && !row.body.trim()
+          ? ctx.translate('composer.location.shared')
+          : row.body,
+      );
       return true;
     case 'copy-link':
       void navigator.clipboard?.writeText(

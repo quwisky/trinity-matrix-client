@@ -1,5 +1,5 @@
 import { InjectionToken } from '@angular/core';
-import { PRESENCE_REASONS } from './app-lock.models';
+import { englishPresenceReason, PRESENCE_REASONS } from './app-lock.models';
 
 /** Epoch milliseconds; replaced in tests. */
 export const APP_LOCK_CLOCK = new InjectionToken<() => number>(
@@ -18,8 +18,5 @@ export const APP_LOCK_PROMPT_REASON = new InjectionToken<
   (kind: keyof typeof PRESENCE_REASONS, appName: string) => string
 >('APP_LOCK_PROMPT_REASON', {
   providedIn: 'root',
-  factory: () => (kind, appName) =>
-    kind === 'unlock'
-      ? PRESENCE_REASONS.unlock(appName)
-      : PRESENCE_REASONS[kind],
+  factory: () => englishPresenceReason,
 });

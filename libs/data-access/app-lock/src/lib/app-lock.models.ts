@@ -24,6 +24,16 @@ export const PRESENCE_REASONS = {
   change: 'Change app lock settings',
 } as const;
 
+/** One of {@link PRESENCE_REASONS} as the prompt shows it. */
+export function englishPresenceReason(
+  kind: keyof typeof PRESENCE_REASONS,
+  appName: string,
+): string {
+  return kind === 'unlock'
+    ? PRESENCE_REASONS.unlock(appName)
+    : PRESENCE_REASONS[kind];
+}
+
 export type AppLockStatus = 'unknown' | 'off' | 'locked' | 'unlocked';
 
 /**
