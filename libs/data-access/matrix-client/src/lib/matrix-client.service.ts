@@ -21,7 +21,10 @@ import {
   type SyncStateData,
 } from 'matrix-js-sdk';
 import { CryptoEvent } from 'matrix-js-sdk/lib/crypto-api';
-import type { SlidingSync } from 'matrix-js-sdk/lib/sliding-sync';
+import type {
+  MSC3575RoomData,
+  SlidingSync,
+} from 'matrix-js-sdk/lib/sliding-sync';
 import {
   Observable,
   Subject,
@@ -1294,32 +1297,48 @@ export class MatrixClientService {
                   const { slidingSync, listCovered, rangeEnd } =
                     createSlidingSync(client, { rangeEnd: meta?.rangeEnd });
                   slidingListCovered = listCovered;
+                  let saved = snapshot;
+                  let pos = meta?.pos;
                   if (snapshot && meta) {
-                    slidingSync.resume({
-                      pos: meta.pos,
-                      toDeviceSince: meta.toDeviceSince ?? null,
-                      rooms: replayRooms(snapshot.rooms),
-                      extensions: replayExtensions(
+                    let rooms: Record<string, MSC3575RoomData> = {};
+                    let extensions: Record<string, object> = {};
+                    try {
+                      rooms = replayRooms(snapshot.rooms);
+                      extensions = replayExtensions(
                         snapshot.rooms,
                         snapshot.globalAccountData,
-                      ),
+                      );
+                    } catch (error) {
+                      console.warn(
+                        "Couldn't replay the saved rooms; starting a fresh sliding sync connection.",
+                        error,
+                      );
+                      pos = undefined;
+                      saved = { ...snapshot, rooms: [], globalAccountData: [] };
+                      snapshotStore?.clearSnapshot().catch(() => undefined);
+                    }
+                    slidingSync.resume({
+                      pos,
+                      toDeviceSince: meta.toDeviceSince ?? null,
+                      rooms,
+                      extensions,
                     });
                   }
                   // Listening before startClient, so no response goes unsaved.
-                  if (snapshotStore && snapshot) {
+                  if (snapshotStore && saved) {
                     snapshotWrites = persistSlidingSync({
                       slidingSync,
                       client,
                       store: snapshotStore,
-                      snapshot,
+                      snapshot: saved,
                       homeserver: client.baseUrl,
-                      resumed: !!meta?.pos,
+                      resumed: !!pos,
                       listCovered,
                       rangeEnd,
                     });
                   }
                   syncStart = {
-                    mode: meta?.pos ? 'sliding-resumed' : 'sliding-fresh',
+                    mode: pos ? 'sliding-resumed' : 'sliding-fresh',
                     startedAt,
                     fromSnapshot: false,
                     msToFirstRooms: null,

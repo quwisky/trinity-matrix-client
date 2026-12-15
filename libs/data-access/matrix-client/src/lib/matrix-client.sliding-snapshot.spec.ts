@@ -203,6 +203,49 @@ describe('MatrixClientService sliding sync snapshot', () => {
     );
   });
 
+  it('saved rooms that cannot be replayed start a fresh connection and drop the snapshot', async () => {
+    const broken = savedSnapshot();
+    const store = fakeStore({
+      ...broken,
+      rooms: [{ ...broken.rooms[0], chunks: undefined as never }],
+    });
+    snapshotOpen.mockResolvedValue(store);
+    const resume = vi.spyOn(SlidingSync.prototype, 'resume');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { svc, client } = start(true, never);
+
+    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+
+    expect(client.startClient).toHaveBeenCalledWith(
+      expect.objectContaining({ slidingSync: expect.any(SlidingSync) }),
+    );
+    expect(resume).toHaveBeenCalledWith({
+      pos: undefined,
+      toDeviceSince: 't1',
+      rooms: {},
+      extensions: {},
+    });
+    expect(warn).toHaveBeenCalledOnce();
+    expect(store.clearSnapshot).toHaveBeenCalled();
+    expect(svc.all()[0].syncStart).toMatchObject({ mode: 'sliding-fresh' });
+
+    // The fresh connection is saved without the broken room.
+    svc
+      .slidingSyncFor(SESSION.userId)!
+      .emit(SlidingSyncEvent.Lifecycle, SlidingSyncState.Complete, {
+        pos: 'p2',
+        lists: {},
+        rooms: {},
+        extensions: {},
+      });
+    expect(store.write).toHaveBeenCalledWith(
+      expect.objectContaining({
+        meta: expect.objectContaining({ pos: 'p2', toDeviceSince: 't1' }),
+        rooms: [],
+      }),
+    );
+  });
+
   it('the background check clearing support deletes the snapshot', async () => {
     const store = fakeStore();
     snapshotOpen.mockResolvedValue(store);
