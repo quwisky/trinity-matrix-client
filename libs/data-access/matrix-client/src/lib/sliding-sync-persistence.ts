@@ -52,19 +52,6 @@ export function persistSlidingSync(options: SlidingSyncPersistenceOptions): {
   let fresh = !options.resumed;
   const sent = new Set<string>();
   let stopped = false;
-  // This account's own server answer: the SDK's Thread statics are shared by every account.
-  let threadSupport = snapshot.meta?.threadSupport;
-  let threadSupportKnown = false;
-  const askThreadSupport = (): void => {
-    client.doesServerSupportThread().then(
-      (support) => {
-        threadSupport = support;
-        threadSupportKnown = true;
-      },
-      () => undefined,
-    );
-  };
-  askThreadSupport();
 
   const onLifecycle = (
     state: SlidingSyncState,
@@ -81,8 +68,6 @@ export function persistSlidingSync(options: SlidingSyncPersistenceOptions): {
       return;
     }
     if (state !== SlidingSyncState.Complete || !resp) return;
-    // `/versions` is memoised, so asking again costs a request only after a failure.
-    if (!threadSupportKnown) askThreadSupport();
 
     const extensions = resp.extensions as {
       to_device?: { next_batch?: string };
@@ -129,6 +114,9 @@ export function persistSlidingSync(options: SlidingSyncPersistenceOptions): {
       }
     }
 
+    // Until `startClient` sets the client's own answer, keep the saved one.
+    const threadSupport =
+      client.serverThreadSupport ?? snapshot.meta?.threadSupport;
     const meta: SnapshotMeta = {
       version: SNAPSHOT_SCHEMA_VERSION,
       homeserver,

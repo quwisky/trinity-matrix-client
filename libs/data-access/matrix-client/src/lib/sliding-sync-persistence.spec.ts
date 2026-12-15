@@ -52,7 +52,6 @@ function setup(options: {
   snapshot?: SlidingSyncSnapshot;
   resumed?: boolean;
   covered?: () => boolean;
-  threadSupport?: () => ReturnType<MatrixClient['doesServerSupportThread']>;
   userId?: string;
 }) {
   const client = createClient({
@@ -60,9 +59,6 @@ function setup(options: {
     userId: options.userId ?? '@me:hs.example',
     store: new MemoryStore(),
   });
-  const threadSupport = vi
-    .spyOn(client, 'doesServerSupportThread')
-    .mockImplementation(options.threadSupport ?? (() => new Promise(() => {})));
   const slidingSync = new SlidingSync(
     'https://hs.example',
     new Map(),
@@ -89,7 +85,7 @@ function setup(options: {
       lists: {},
       ...resp,
     } as MSC3575SlidingSyncResponse);
-  return { client, slidingSync, write, handle, complete, threadSupport };
+  return { client, slidingSync, write, handle, complete };
 }
 
 const lastDelta = (write: ReturnType<typeof setup>['write']) =>
@@ -124,7 +120,7 @@ describe('persistSlidingSync', () => {
     ]);
   });
 
-  it("saves each account's own thread support, not the shared statics", async () => {
+  it("saves each account's own thread support, not the shared statics", () => {
     const stable = {
       threads: FeatureSupport.Stable,
       list: FeatureSupport.Stable,
@@ -135,27 +131,30 @@ describe('persistSlidingSync', () => {
       list: FeatureSupport.None,
       fwdPagination: FeatureSupport.None,
     };
-    const first = setup({ threadSupport: async () => stable });
-    const second = setup({
-      userId: '@other:hs.example',
-      threadSupport: async () => none,
-    });
+    const first = setup({});
+    const second = setup({ userId: '@other:hs.example' });
+    first.client.serverThreadSupport = stable;
+    second.client.serverThreadSupport = none;
     Thread.setServerSideSupport(FeatureSupport.Experimental);
-    await Promise.resolve();
     first.complete({ pos: 'p1' });
     second.complete({ pos: 'p2' });
     expect(lastDelta(first.write).meta.threadSupport).toEqual(stable);
     expect(lastDelta(second.write).meta.threadSupport).toEqual(none);
   });
 
-  it('keeps the saved thread support until the server answers', () => {
+  it('keeps the saved thread support until the client has its own', () => {
+    const own = {
+      threads: FeatureSupport.None,
+      list: FeatureSupport.None,
+      fwdPagination: FeatureSupport.None,
+    };
     const saved = {
       threads: FeatureSupport.Stable,
       list: FeatureSupport.None,
       fwdPagination: FeatureSupport.None,
     };
     const snapshot = snapshotOf([]);
-    const { write, complete } = setup({
+    const { client, write, complete } = setup({
       snapshot: {
         ...snapshot,
         meta: { ...snapshot.meta!, threadSupport: saved },
@@ -163,26 +162,9 @@ describe('persistSlidingSync', () => {
     });
     complete({ pos: 'p9' });
     expect(lastDelta(write).meta.threadSupport).toEqual(saved);
-  });
-
-  it('asks again after a failed answer', async () => {
-    const answer = vi
-      .fn<() => ReturnType<MatrixClient['doesServerSupportThread']>>()
-      .mockRejectedValueOnce(new Error('offline'))
-      .mockResolvedValue({
-        threads: FeatureSupport.Stable,
-        list: FeatureSupport.Stable,
-        fwdPagination: FeatureSupport.Stable,
-      });
-    const { write, complete } = setup({ threadSupport: answer });
-    await Promise.resolve();
-    complete({ pos: 'p1' });
-    expect(lastDelta(write).meta.threadSupport).toBeUndefined();
-    await Promise.resolve();
-    complete({ pos: 'p2' });
-    expect(lastDelta(write).meta.threadSupport?.threads).toBe(
-      FeatureSupport.Stable,
-    );
+    client.serverThreadSupport = own;
+    complete({ pos: 'p10' });
+    expect(lastDelta(write).meta.threadSupport).toEqual(own);
   });
 
   it('keeps the previous to-device since when a response has none', () => {

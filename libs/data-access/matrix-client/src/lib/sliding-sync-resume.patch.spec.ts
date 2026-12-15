@@ -5,9 +5,12 @@ import {
   FeatureSupport,
   MatrixError,
   MemoryStore,
+  Room,
   SyncState,
+  THREAD_RELATION_TYPE,
   Thread,
   createClient,
+  threadSupportOf,
   type MatrixClient,
 } from 'matrix-js-sdk';
 import {
@@ -211,11 +214,45 @@ describe('startClient with a resumed sliding sync (matrix-js-sdk patch)', () => 
       ),
     );
     expect(liveEventIds(client)).toEqual(['$saved']);
-    expect(Thread.hasServerSideSupport).toBe(FeatureSupport.Stable);
-    expect(Thread.hasServerSideListSupport).toBe(FeatureSupport.Stable);
-    expect(Thread.hasServerSideFwdPaginationSupport).toBe(
-      FeatureSupport.Stable,
-    );
+    expect(client.serverThreadSupport).toEqual(STABLE_THREADS);
+  });
+
+  it("keeps each client's thread support to itself", async () => {
+    const none = {
+      threads: FeatureSupport.None,
+      list: FeatureSupport.None,
+      fwdPagination: FeatureSupport.None,
+    };
+    client = startingClient();
+    const other = startingClient();
+    for (const [account, support] of [
+      [client, STABLE_THREADS],
+      [other, none],
+    ] as const) {
+      vi.spyOn(account, 'doesServerSupportThread').mockReturnValue(
+        new Promise(() => undefined),
+      );
+      const slidingSync = slidingSyncFor(account);
+      slidingSync.resume({ rooms: {}, extensions: {}, threadSupport: support });
+      await account.startClient({ slidingSync });
+    }
+
+    try {
+      expect(threadSupportOf(client)).toEqual(STABLE_THREADS);
+      expect(threadSupportOf(other)).toEqual(none);
+      expect(Thread.hasServerSideSupport).toBe(FeatureSupport.None);
+      // A server without thread support must not switch the shared relation names.
+      expect(THREAD_RELATION_TYPE.name).toBe('m.thread');
+      const threadOf = (account: MatrixClient) =>
+        new Thread('$root', undefined, {
+          room: new Room(ROOM_ID, account, USER_ID),
+          client: account,
+        });
+      expect(threadOf(client).initialEventsFetched).toBe(false);
+      expect(threadOf(other).initialEventsFetched).toBe(true);
+    } finally {
+      other.stopClient();
+    }
   });
 
   it('waits for /versions without saved thread support', async () => {
@@ -257,7 +294,7 @@ describe('startClient with a resumed sliding sync (matrix-js-sdk patch)', () => 
     });
 
     await client.startClient({ slidingSync });
-    expect(Thread.hasServerSideSupport).toBe(FeatureSupport.Stable);
+    expect(client.serverThreadSupport).toEqual(STABLE_THREADS);
     answer({
       threads: FeatureSupport.None,
       list: FeatureSupport.None,
@@ -265,10 +302,12 @@ describe('startClient with a resumed sliding sync (matrix-js-sdk patch)', () => 
     });
 
     await vi.waitFor(() =>
-      expect(Thread.hasServerSideSupport).toBe(FeatureSupport.None),
+      expect(client.serverThreadSupport).toEqual({
+        threads: FeatureSupport.None,
+        list: FeatureSupport.None,
+        fwdPagination: FeatureSupport.None,
+      }),
     );
-    expect(Thread.hasServerSideListSupport).toBe(FeatureSupport.None);
-    expect(Thread.hasServerSideFwdPaginationSupport).toBe(FeatureSupport.None);
   });
 });
 
