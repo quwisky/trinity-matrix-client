@@ -82,6 +82,7 @@ describe('per-message authenticity shields', () => {
       baseUrl: 'https://hs',
       handlers,
       getRoom: () => room,
+      decryptEventIfNeeded: () => Promise.resolve(),
       getUserId: () => '@me:hs',
       on: (event: string, handler: (...a: unknown[]) => void) => {
         handlers.set(`client:${event}`, handler);
