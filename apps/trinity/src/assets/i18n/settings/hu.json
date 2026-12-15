@@ -320,7 +320,7 @@
       "unconfirmedTitle": "A törlés nincs megerősítve",
       "unconfirmed": "A Trinity nem tudta megerősíteni, hogy a fiókod törlődött-e.",
       "removeFromDevice": "Eltávolítás erről az eszközről",
-      "checkAgain": "Ellenőrzés újra",
+      "checkAgain": "Újraellenőrzés",
       "refusal": {
         "attemptsExceeded": "Túl sok helytelen jelszó. Semmi sem lett törölve.",
         "noUsableStage": "{server} olyan megerősítési lépést kér, amelyet a Trinity nem tud elvégezni. Töröld a fiókot egy másik Matrix-alkalmazásból, vagy fordulj a kiszolgáló adminisztrátorához. Semmi sem lett törölve.",
@@ -718,19 +718,19 @@
       "roomChangesDescription": "A név, a téma, a kép, a szobacím és a hozzáférés változásait, valamint a szoba létrehozásáról és a titkosításról szóló értesítéseket tartalmazza."
     },
     "gestures": {
-      "title": "Üzenetkézmozdulatok",
+      "title": "Üzenetgesztusok",
       "description": "Válaszd ki, mit tegyen az oldalirányú húzás telefonokon és más, elsősorban érintéssel vezérelt eszközökön.",
-      "swipeLabel": "Legyintés művelete",
+      "swipeLabel": "Elhúzás művelete",
       "swipeDescription": "Az előbukkanó ikon az elengedés előtt megerősíti a műveletet",
       "swipePlaceholder": "Válassz irányt",
-      "note": "Alapértelmezés szerint kikapcsolva, mert az idővonalon végzett legyintés ütközhet a telefonod saját vissza kézmozdulatával."
+      "note": "Alapértelmezés szerint kikapcsolva, mert az idővonalon végzett elhúzás ütközhet a telefonod saját vissza gesztusával."
     },
     "window": {
       "title": "Ablak",
       "description": "Válaszd ki, hogyan rajzolja meg az asztali alkalmazás az ablakkeretét.",
       "systemTitleBar": "A rendszer címsorának használata",
       "systemTitleBarDescription": "Az operációs rendszered ablakkerete és menüsora jelenik meg a Trinity címsora helyett.",
-      "restartPrompt": "Az alkalmazáshoz újraindítás szükséges",
+      "restartPrompt": "A módosításhoz újra kell indítani",
       "restart": "Újraindítás"
     }
   },
@@ -881,10 +881,10 @@
     "description": "Nézd meg, mi fut az egyes bejelentkezett fiókok Matrix-kiszolgálóján.",
     "checked": {
       "label": "Munkamenetenként egyszer ellenőrizve",
-      "description": "Az Ellenőrzés újra lehetőséggel megnézheted, változott-e azóta valami. Egyes kiszolgálók nem teszik közzé a szoftververziójukat, ezeknél egyszerűen „Ismeretlen” áll."
+      "description": "Az Újraellenőrzés lehetőséggel megnézheted, változott-e azóta valami. Egyes kiszolgálók nem teszik közzé a szoftververziójukat, ezeknél egyszerűen „Ismeretlen” áll."
     },
     "checking": "Ellenőrzés…",
-    "checkAgain": "Ellenőrzés újra",
+    "checkAgain": "Újraellenőrzés",
     "noAccount": "Egyetlen fiók sincs bejelentkezve.",
     "block": {
       "regionLabel": "{name} Matrix-kiszolgálója",
