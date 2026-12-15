@@ -32,6 +32,20 @@ Match the established owner before introducing a new pattern. Repository checks 
 - Put unit specs beside their source and use real-browser evidence for layout and interaction claims.
 - Keep screenshots, traces, prototypes, and pixel baselines in ignored output.
 
+## Readable code {#readability}
+
+Write for the next person who reads the code. One top-to-bottom read of a file should show what it does and why. Reading speed is the measure, not line count.
+
+- **Names carry the meaning.** Use the domain language in `CONTEXT.md`, spell words out, let a boolean read as a question (`isEncrypted`, `hasSavedPosition`), and start a function name with a verb.
+- **One level of detail per function.** When a block needs a heading comment to say what it does, extract it into a named function. Keep nesting shallow: return early instead of wrapping the rest of a function in an `if`.
+- **Name the steps of a flow.** A long RxJS pipe, or a callback inside a callback, becomes a sequence of named functions or operators that reads like the steps of the workflow.
+- **Plain over clever.** Prefer an explicit `if` to a dense expression and a named constant to a magic number. A one-liner that needs decoding is not short.
+- **Top-down order.** Put the entry point first and its helpers below it in the order it calls them. Keep code that changes together in one place.
+- **Tests read as specifications.** The test name states the behaviour, and the setup, action and checks are visible in the test body. Add a helper only when it removes noise.
+- **Refactors keep behaviour.** A readability change moves code verbatim where it can and keeps exported names, so a reviewer can follow it.
+
+Before asking for review, check that someone new to the file could follow it in one read.
+
 ## Comments {#comments}
 
 Comment only what the code can't say: a constraint, an invariant, a non-obvious reason, or a trap for the next editor. Keep it to one to three lines.
