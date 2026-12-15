@@ -2,6 +2,7 @@ import {
   ClientEvent,
   Direction,
   EventType,
+  MatrixError,
   MemoryStore,
   SyncState,
   createClient,
@@ -83,22 +84,60 @@ function spyExtension(): Extension<object, object> {
   };
 }
 
-function savedRoom(eventId: string): MSC3575RoomData {
+function message(eventId: string): MSC3575RoomData['timeline'][number] {
+  return {
+    event_id: eventId,
+    type: 'm.room.message',
+    sender: '@other:hs',
+    origin_server_ts: 1,
+    content: { msgtype: 'm.text', body: 'hello' },
+  } as MSC3575RoomData['timeline'][number];
+}
+
+function savedRoom(...eventIds: string[]): MSC3575RoomData {
   return {
     name: 'Saved',
     required_state: [],
-    timeline: [
-      {
-        event_id: eventId,
-        type: 'm.room.message',
-        sender: '@other:hs',
-        origin_server_ts: 1,
-        content: { msgtype: 'm.text', body: 'hello' },
-      },
-    ],
+    timeline: eventIds.map(message),
     prev_batch: 'prev1',
     initial: false,
   } as MSC3575RoomData;
+}
+
+function liveEventIds(client: MatrixClient): (string | undefined)[] {
+  return (
+    client
+      .getRoom(ROOM_ID)
+      ?.getLiveTimeline()
+      .getEvents()
+      .map((event) => event.getId()) ?? []
+  );
+}
+
+/** Replays a saved room holding A and B, then answers the first request with `roomData`. */
+async function afterReplayOfAB(
+  roomData: Partial<MSC3575RoomData>,
+): Promise<MatrixClient> {
+  const client = testClient();
+  vi.mocked(client.slidingSync).mockResolvedValueOnce({
+    pos: 'p2',
+    lists: {},
+    rooms: {
+      [ROOM_ID]: { required_state: [], ...roomData } as MSC3575RoomData,
+    },
+    extensions: {},
+  });
+  const slidingSync = slidingSyncFor(client);
+  slidingSync.resume({
+    pos: 'p1',
+    rooms: { [ROOM_ID]: savedRoom('$A', '$B') },
+    extensions: {},
+  });
+  sdkFor(slidingSync, client);
+  await slidingSync.replayResumeState();
+  expect(liveEventIds(client)).toEqual(['$A', '$B']);
+  await requestsAfterStart(client, slidingSync, 2);
+  return client;
 }
 
 beforeEach(() => {
@@ -109,6 +148,7 @@ beforeEach(() => {
 
 afterEach(() => {
   running.splice(0).forEach((slidingSync) => slidingSync.stop());
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -283,5 +323,86 @@ describe('SlidingSync resume (matrix-js-sdk patch)', () => {
       rooms: {},
       extensions: {},
     });
+  });
+
+  it('retries push rules with backoff', async () => {
+    vi.useFakeTimers();
+    const client = testClient();
+    const failure = new Error('offline');
+    const start = Date.now();
+    const callTimes: number[] = [];
+    vi.spyOn(client, 'getPushRules').mockImplementation(async () => {
+      callTimes.push(Date.now() - start);
+      if (callTimes.length <= 3) throw failure;
+      return { global: {} };
+    });
+    vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+    const syncStates = vi.fn();
+    client.on(ClientEvent.Sync, syncStates);
+    const sdk = sdkFor(slidingSyncFor(client), client);
+
+    void sdk.sync();
+
+    await vi.advanceTimersByTimeAsync(0);
+    expect(syncStates).toHaveBeenCalledWith(SyncState.Error, null, {
+      error: failure,
+    });
+    await vi.advanceTimersByTimeAsync(6999);
+    expect(callTimes).toEqual([0, 1000, 3000]);
+    expect(client.slidingSync).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(callTimes).toEqual([0, 1000, 3000, 7000]);
+    expect(client.slidingSync).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops on M_UNKNOWN_TOKEN', async () => {
+    vi.useFakeTimers();
+    const client = testClient();
+    vi.spyOn(client, 'getPushRules').mockRejectedValue(
+      new MatrixError({ errcode: 'M_UNKNOWN_TOKEN' }),
+    );
+    vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+    const sdk = sdkFor(slidingSyncFor(client), client);
+
+    const sync = sdk.sync();
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    await expect(sync).resolves.toBeUndefined();
+    expect(client.getPushRules).toHaveBeenCalledTimes(1);
+    expect(client.slidingSync).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['', false],
+    [' (initial resend)', true],
+  ])(
+    'a limited response with no known event resets the live timeline%s',
+    async (_label, initial) => {
+      const client = await afterReplayOfAB({
+        initial,
+        limited: true,
+        prev_batch: 'pb',
+        timeline: [message('$Z')],
+      });
+
+      await vi.waitFor(() => expect(liveEventIds(client)).toEqual(['$Z']));
+      expect(
+        client
+          .getRoom(ROOM_ID)
+          ?.getLiveTimeline()
+          .getPaginationToken(Direction.Backward),
+      ).toBe('pb');
+    },
+  );
+
+  it('a limited response that overlaps keeps the timeline', async () => {
+    const client = await afterReplayOfAB({
+      limited: true,
+      timeline: [message('$B'), message('$C')],
+    });
+
+    await vi.waitFor(() =>
+      expect(liveEventIds(client)).toEqual(['$A', '$B', '$C']),
+    );
   });
 });
