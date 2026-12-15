@@ -114,7 +114,7 @@ interface Batch {
 export class SlidingSyncSnapshotStore {
   private chain: Promise<unknown> = Promise.resolve();
   /** The queued batch no step has taken yet. */
-  private open: Batch | null = null;
+  private waitingBatch: Batch | null = null;
   /** A delta whose transaction failed, folded into the next one so no change is lost. */
   private carry: SnapshotDelta | null = null;
 
@@ -176,16 +176,16 @@ export class SlidingSyncSnapshotStore {
   }
 
   write(delta: SnapshotDelta): void {
-    if (this.open) {
-      this.open.delta = this.open.delta
-        ? mergeDeltas(this.open.delta, delta)
+    if (this.waitingBatch) {
+      this.waitingBatch.delta = this.waitingBatch.delta
+        ? mergeDeltas(this.waitingBatch.delta, delta)
         : delta;
       return;
     }
     const batch: Batch = { delta };
-    this.open = batch;
+    this.waitingBatch = batch;
     void this.enqueue(async () => {
-      if (this.open === batch) this.open = null;
+      if (this.waitingBatch === batch) this.waitingBatch = null;
       if (!batch.delta) return;
       const merged = this.carry
         ? mergeDeltas(this.carry, batch.delta)
@@ -205,11 +205,9 @@ export class SlidingSyncSnapshotStore {
       const store = tx.objectStore('starts');
       store.put(record);
       const keys = (await requestResult(store.getAllKeys())) as number[];
-      for (const key of keys
-        .sort((a, b) => a - b)
-        .slice(0, Math.max(0, keys.length - MAX_STARTS))) {
-        store.delete(key);
-      }
+      const oldestFirstKeys = keys.sort((a, b) => a - b);
+      const excess = Math.max(0, keys.length - MAX_STARTS);
+      for (const key of oldestFirstKeys.slice(0, excess)) store.delete(key);
       await transactionDone(tx);
     }).catch(() => undefined);
   }
@@ -222,8 +220,8 @@ export class SlidingSyncSnapshotStore {
   /** Drops meta, rooms and account data, not the start history. */
   clearSnapshot(): Promise<void> {
     // A batch still waiting is superseded; later writes open a new one after the clear.
-    if (this.open) this.open.delta = null;
-    this.open = null;
+    if (this.waitingBatch) this.waitingBatch.delta = null;
+    this.waitingBatch = null;
     this.carry = null;
     return this.enqueue(async () => {
       const tx = this.db.transaction(

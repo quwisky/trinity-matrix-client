@@ -39,6 +39,12 @@ interface AccountDataExtension {
   rooms?: Record<string, IMinimalEvent[]>;
 }
 
+interface ResponseExtensions {
+  to_device?: { next_batch?: string };
+  account_data?: AccountDataExtension;
+  receipts?: { rooms?: Record<string, IMinimalEvent> };
+}
+
 /** Saves every processed response as one snapshot delta; prunes rooms a fresh connection never sent. */
 export function persistSlidingSync(options: SlidingSyncPersistenceOptions): {
   stop(): void;
@@ -62,16 +68,7 @@ export function persistSlidingSync(options: SlidingSyncPersistenceOptions): {
     err?: Error,
   ): void => {
     if (stopped) return;
-    if (!replayChecked) {
-      replayChecked = true;
-      // The SDK drops `pos` when the saved rooms fail to replay; their data can't be trusted either.
-      if (slidingSync.getResumeState()?.pos === undefined) {
-        discarded = true;
-        fresh = true;
-        store.clearSnapshot().catch(() => undefined);
-        options.onReplayFailed?.();
-      }
-    }
+    if (!replayChecked) checkReplay();
     if (state === SlidingSyncState.RequestFinished) {
       // The SDK has dropped `pos`: the server treats the next request as a new connection.
       if ((err as { httpStatus?: number } | undefined)?.httpStatus === 400) {
@@ -81,16 +78,39 @@ export function persistSlidingSync(options: SlidingSyncPersistenceOptions): {
       return;
     }
     if (state !== SlidingSyncState.Complete || !resp) return;
+    saveResponse(resp);
+  };
 
-    const extensions = resp.extensions as {
-      to_device?: { next_batch?: string };
-      account_data?: AccountDataExtension;
-      receipts?: { rooms?: Record<string, IMinimalEvent> };
-    };
+  function checkReplay(): void {
+    replayChecked = true;
+    // The SDK drops `pos` when the saved rooms fail to replay; their data can't be trusted either.
+    if (slidingSync.getResumeState()?.pos !== undefined) return;
+    discarded = true;
+    fresh = true;
+    store.clearSnapshot().catch(() => undefined);
+    options.onReplayFailed?.();
+  }
+
+  function saveResponse(resp: MSC3575SlidingSyncResponse): void {
+    const extensions = resp.extensions as ResponseExtensions;
+    toDeviceSince = extensions.to_device?.next_batch ?? toDeviceSince;
+    const changed = mergeTouchedRooms(resp, extensions);
+    const removedRoomIds = fresh ? pruneUnsentRooms(resp, changed) : [];
+    store.write({
+      meta: currentMeta(resp.pos),
+      rooms: [...changed.values()],
+      removedRoomIds,
+      globalAccountData: extensions.account_data?.global ?? [],
+    });
+  }
+
+  /** Merges every room the response or its extensions mention; returns them by id. */
+  function mergeTouchedRooms(
+    resp: MSC3575SlidingSyncResponse,
+    extensions: ResponseExtensions,
+  ): Map<string, SnapshotRoom> {
     const accountData = extensions.account_data;
     const receipts = extensions.receipts?.rooms ?? {};
-    toDeviceSince = extensions.to_device?.next_batch ?? toDeviceSince;
-
     const changed = new Map<string, SnapshotRoom>();
     const touched = new Set([
       ...Object.keys(resp.rooms),
@@ -108,47 +128,48 @@ export function persistSlidingSync(options: SlidingSyncPersistenceOptions): {
       rooms.set(roomId, room);
       changed.set(roomId, room);
     }
+    return changed;
+  }
 
-    const globalChanged = accountData?.global ?? [];
-
-    const removedRoomIds: string[] = [];
-    if (fresh) {
-      for (const roomId of Object.keys(resp.rooms)) sent.add(roomId);
-      if (options.listCovered()) {
-        for (const roomId of rooms.keys()) {
-          if (!sent.has(roomId)) removedRoomIds.push(roomId);
-        }
-        for (const roomId of removedRoomIds) {
-          rooms.delete(roomId);
-          changed.delete(roomId);
-          client.store.removeRoom(roomId);
-          client.emit(ClientEvent.DeleteRoom, roomId);
-        }
-        fresh = false;
-        sent.clear();
-      }
+  /**
+   * On a fresh connection, collects the rooms it sent; once the list is covered, drops every
+   * saved room it never sent, from the snapshot and the client. Returns the dropped ids.
+   */
+  function pruneUnsentRooms(
+    resp: MSC3575SlidingSyncResponse,
+    changed: Map<string, SnapshotRoom>,
+  ): string[] {
+    for (const roomId of Object.keys(resp.rooms)) sent.add(roomId);
+    if (!options.listCovered()) return [];
+    const removedRoomIds = [...rooms.keys()].filter(
+      (roomId) => !sent.has(roomId),
+    );
+    for (const roomId of removedRoomIds) {
+      rooms.delete(roomId);
+      changed.delete(roomId);
+      client.store.removeRoom(roomId);
+      client.emit(ClientEvent.DeleteRoom, roomId);
     }
+    fresh = false;
+    sent.clear();
+    return removedRoomIds;
+  }
 
+  function currentMeta(pos: string): SnapshotMeta {
     // Until `startClient` sets the client's own answer, keep the saved one.
     const threadSupport =
       client.serverThreadSupport ?? snapshot.meta?.threadSupport;
-    const meta: SnapshotMeta = {
+    return {
       version: SNAPSHOT_SCHEMA_VERSION,
       homeserver,
-      pos: resp.pos,
+      pos,
       rangeEnd: options.rangeEnd(),
       toDeviceSince,
       supportsSlidingSync: true,
       confirmedAt: Date.now(),
       ...(threadSupport && { threadSupport }),
     };
-    store.write({
-      meta,
-      rooms: [...changed.values()],
-      removedRoomIds,
-      globalAccountData: globalChanged,
-    });
-  };
+  }
 
   slidingSync.on(SlidingSyncEvent.Lifecycle, onLifecycle);
   return {

@@ -71,19 +71,8 @@ export function bugReportFacts(
   const homeservers = accounts.flatMap(({ software }) =>
     software ? [`${software.name} ${software.version}`] : [],
   );
-  const millis = (value: number | null): string => value?.toString() ?? '–';
   const syncStarts = accounts.flatMap(({ syncStarts: starts }) =>
-    starts.length === 0
-      ? []
-      : [
-          [...starts]
-            .sort((a, b) => b.startedAt - a.startedAt)
-            .map(
-              (start) =>
-                `${start.mode} ${millis(start.msToFirstRooms)}/${millis(start.msToFirstServerResponse)} ms`,
-            )
-            .join(', '),
-        ],
+    starts.length === 0 ? [] : [describeSyncStarts(starts)],
   );
   return {
     version: buildLabel(build),
@@ -91,6 +80,17 @@ export function bugReportFacts(
     homeservers: [...new Set(homeservers)],
     syncStarts,
   };
+}
+
+function describeSyncStarts(starts: readonly BugReportSyncStart[]): string {
+  const millis = (value: number | null): string => value?.toString() ?? '–';
+  return [...starts]
+    .sort((a, b) => b.startedAt - a.startedAt)
+    .map(
+      (start) =>
+        `${start.mode} ${millis(start.msToFirstRooms)}/${millis(start.msToFirstServerResponse)} ms`,
+    )
+    .join(', ');
 }
 
 /** Reads the facts a bug report pre-fills on GitHub. */

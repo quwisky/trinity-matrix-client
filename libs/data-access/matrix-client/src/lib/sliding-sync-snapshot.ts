@@ -113,42 +113,57 @@ function mergeTimeline(
   data: MSC3575RoomData,
 ): { chunks: SnapshotChunk[]; requiredState: IStateEvent[] } {
   const incoming = data.timeline;
-  if (incoming.length === 0) return { chunks: [...chunks], requiredState };
-
   const known = new Set(chunks.flatMap((c) => c.events.map((e) => e.event_id)));
   const fresh = incoming.filter((e) => !known.has(e.event_id));
-  const overlaps = fresh.length < incoming.length;
+  if (fresh.length === 0) return { chunks: [...chunks], requiredState };
 
-  let next: SnapshotChunk[];
-  let state = requiredState;
-  if (data.limited && !overlaps) {
-    state = mergeState(state, stateOf(chunks), true);
-    next = [{ prevBatch: data.prev_batch, events: incoming }];
-  } else if (fresh.length > 0) {
-    // Unknown events before the first known one are older history (an expanded
-    // or initial timeline); prev_batch belongs to the response's oldest event.
-    const firstKnown = incoming.findIndex((e) => known.has(e.event_id));
-    const older = firstKnown > 0 ? incoming.slice(0, firstKnown) : [];
-    const newer = fresh.slice(older.length);
-    next = [
-      ...(older.length > 0
-        ? [{ prevBatch: data.prev_batch, events: older }]
-        : []),
-      ...chunks,
-      ...(newer.length > 0
-        ? [
-            {
-              prevBatch: older.length > 0 ? undefined : data.prev_batch,
-              events: newer,
-            },
-          ]
-        : []),
-    ];
-  } else {
-    return { chunks: [...chunks], requiredState };
+  const isGap = data.limited && fresh.length === incoming.length;
+  if (isGap) {
+    return trimToSoftCap(
+      [{ prevBatch: data.prev_batch, events: incoming }],
+      mergeState(requiredState, stateOf(chunks), true),
+    );
   }
+  return trimToSoftCap(
+    addAroundKnown(chunks, incoming, fresh, known, data.prev_batch),
+    requiredState,
+  );
+}
 
+/** Puts unknown events before the first known one in front of `chunks`, the rest after them. */
+function addAroundKnown(
+  chunks: readonly SnapshotChunk[],
+  incoming: readonly IRoomEvent[],
+  fresh: readonly IRoomEvent[],
+  known: ReadonlySet<string>,
+  prevBatch: string | undefined,
+): SnapshotChunk[] {
+  // Unknown events before the first known one are older history (an expanded
+  // or initial timeline); prev_batch belongs to the response's oldest event.
+  const firstKnown = incoming.findIndex((e) => known.has(e.event_id));
+  const older = firstKnown > 0 ? incoming.slice(0, firstKnown) : [];
+  const newer = fresh.slice(older.length);
+  const next: SnapshotChunk[] = [];
+  if (older.length > 0) next.push({ prevBatch, events: older });
+  next.push(...chunks);
+  if (newer.length > 0) {
+    next.push({
+      prevBatch: older.length > 0 ? undefined : prevBatch,
+      events: newer,
+    });
+  }
+  return next;
+}
+
+/** Drops the oldest chunks while the rest hold {@link TAIL_SOFT_CAP} events, keeping their state. */
+function trimToSoftCap(
+  chunks: SnapshotChunk[],
+  requiredState: IStateEvent[],
+): { chunks: SnapshotChunk[]; requiredState: IStateEvent[] } {
+  let next = chunks;
+  let state = requiredState;
   let total = next.reduce((n, c) => n + c.events.length, 0);
+  // The chunk that becomes the oldest needs a prev_batch to paginate back from.
   while (
     next.length > 1 &&
     next[1].prevBatch !== undefined &&
@@ -166,27 +181,13 @@ function mergeReceipt(
   incoming: IMinimalEvent | undefined,
 ): IMinimalEvent | undefined {
   if (!incoming) return prev;
-  const content = structuredClone(
-    (prev?.content ?? {}) as ReceiptContent,
-  ) as ReceiptContent;
-  const threadOf = (r: { thread_id?: string }) => r.thread_id ?? '';
-
+  const content = structuredClone(prev?.content ?? {}) as ReceiptContent;
   for (const [eventId, types] of Object.entries(
     incoming.content as ReceiptContent,
   )) {
     for (const [type, users] of Object.entries(types)) {
       for (const [userId, receipt] of Object.entries(users)) {
-        for (const [otherId, other] of Object.entries(content)) {
-          const mine = other[type]?.[userId];
-          if (
-            otherId !== eventId &&
-            mine &&
-            threadOf(mine) === threadOf(receipt)
-          ) {
-            delete other[type][userId];
-            if (Object.keys(other[type]).length === 0) delete other[type];
-          }
-        }
+        removeOtherReceipts(content, { eventId, type, userId, receipt });
         ((content[eventId] ??= {})[type] ??= {})[userId] = receipt;
       }
     }
@@ -195,6 +196,27 @@ function mergeReceipt(
     if (Object.keys(types).length === 0) delete content[eventId];
   }
   return { ...(prev ?? incoming), type: 'm.receipt', content };
+}
+
+/** Removes the user's receipt of the same type and thread from every other event. */
+function removeOtherReceipts(
+  content: ReceiptContent,
+  incoming: {
+    eventId: string;
+    type: string;
+    userId: string;
+    receipt: { thread_id?: string };
+  },
+): void {
+  const { eventId, type, userId, receipt } = incoming;
+  const threadOf = (r: { thread_id?: string }) => r.thread_id ?? '';
+  for (const [otherId, other] of Object.entries(content)) {
+    const mine = other[type]?.[userId];
+    if (otherId !== eventId && mine && threadOf(mine) === threadOf(receipt)) {
+      delete other[type][userId];
+      if (Object.keys(other[type]).length === 0) delete other[type];
+    }
+  }
 }
 
 /** Folds one response (and its extension data) for a room into the saved room. */

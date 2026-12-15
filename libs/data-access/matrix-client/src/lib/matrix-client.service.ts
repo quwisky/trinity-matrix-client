@@ -21,10 +21,7 @@ import {
   type SyncStateData,
 } from 'matrix-js-sdk';
 import { CryptoEvent } from 'matrix-js-sdk/lib/crypto-api';
-import type {
-  MSC3575RoomData,
-  SlidingSync,
-} from 'matrix-js-sdk/lib/sliding-sync';
+import type { SlidingSync } from 'matrix-js-sdk/lib/sliding-sync';
 import {
   Observable,
   Subject,
@@ -37,7 +34,6 @@ import {
   of,
   shareReplay,
   switchMap,
-  type Subscription,
   tap,
   throwError,
 } from 'rxjs';
@@ -65,20 +61,17 @@ import {
   trackEncryptedNonMessages,
 } from '@trinity/util/matrix';
 import { SecretStorageKeyHolder } from './secret-storage-key-holder';
-import {
-  SLIDING_SYNC_FEATURE,
-  createSlidingSync,
-  focusRoom as focusSlidingSyncRoom,
-} from './sliding-sync';
-import { serverAdvertises } from './server-support';
-import { replayExtensions, replayRooms } from './sliding-sync-snapshot';
-import {
+import { focusRoom as focusSlidingSyncRoom } from './sliding-sync';
+import type {
   SlidingSyncSnapshotStore,
-  type SlidingSyncSnapshot,
-  type SyncMode,
-  type SyncStartRecord,
+  SyncStartRecord,
 } from './sliding-sync-snapshot-store';
-import { persistSlidingSync } from './sliding-sync-persistence';
+import {
+  SlidingSyncStart,
+  closeSnapshot,
+  deleteSnapshotDatabase,
+  type SyncStart,
+} from './sliding-sync-start';
 import { roomEncryptionRepair } from './room-encryption-repair';
 import { repairStaleMembership } from './stale-membership-repair';
 import { syncStore } from './sync-store-worker';
@@ -142,17 +135,6 @@ export const MATRIX_SYNC_PROJECTION_BASELINE = {
 } as const;
 
 export type PersistedAccountActivation = 'activate' | 'background';
-
-/** How a start on the sliding-sync flag went, for its timing record. */
-interface SyncStart {
-  /** `sliding-resumed` turns `sliding-fresh` when the SDK can't replay the saved rooms. */
-  mode: SyncMode;
-  readonly startedAt: number;
-  /** Set when the saved rooms replay, which can come after the start resolves. */
-  fromSnapshot: boolean;
-  msToFirstRooms: number | null;
-  msToFirstServerResponse: number | null;
-}
 
 /** One signed-in account's live client + the per-account state bound to it. */
 interface AccountClient {
@@ -996,18 +978,7 @@ export class MatrixClientService {
       let resendQueued = false;
       const serverSynced = signal(false);
       let latestServerSynced = false;
-      // Set once a sliding sync exists: its first response holds only the first rooms.
-      let slidingListCovered: (() => boolean) | null = null;
-      let snapshotOpening: Promise<OpenedSnapshot | null> | null = null;
-      let snapshotStore: SlidingSyncSnapshotStore | null = null;
-      let syncStart: SyncStart | null = null;
-      let recordedSnapshot = false;
-      let snapshotWrites: { stop(): void } | null = null;
-      let supportCheck: Subscription | null = null;
-      const stopSnapshotWrites = (): void => {
-        snapshotWrites?.stop();
-        supportCheck?.unsubscribe();
-      };
+      const slidingStart = new SlidingSyncStart();
       const roomsPrepared = signal(false);
       let latestRoomsPrepared = false;
       const catchingUp = signal(false);
@@ -1062,11 +1033,7 @@ export class MatrixClientService {
         holder.clear();
         this.oauth.forgetOAuthTokens(session.userId, created);
         this.closeStore(store);
-        stopSnapshotWrites();
-        // Also a store whose open finishes after the start was cancelled.
-        void snapshotOpening?.then(
-          (opened) => opened && closeSnapshot(opened.store),
-        );
+        slidingStart.discard();
       };
       let pendingStorageKey: Promise<Uint8Array | null> = Promise.resolve(null);
       return from(this.wipes.get(session.userId) ?? Promise.resolve()).pipe(
@@ -1174,42 +1141,14 @@ export class MatrixClientService {
                 }
                 latestSyncState = state;
                 latestServerSynced ||=
-                  isServerSync(state, data) && (slidingListCovered?.() ?? true);
+                  isServerSync(state, data) && slidingStart.isListCovered();
                 latestRoomsPrepared ||=
                   state === SyncState.Prepared || state === SyncState.Syncing;
                 // A PREPARED that is not a server sync is the cache's replay.
                 latestCatchingUp =
                   !isServerSync(state, data) &&
                   (latestCatchingUp || state === SyncState.Prepared);
-                // Classic sync's cache replay is its own store's, not the snapshot.
-                if (
-                  data?.fromCache &&
-                  syncStart &&
-                  syncStart.mode !== 'classic'
-                ) {
-                  syncStart.fromSnapshot = true;
-                }
-                if (syncStart && snapshotStore) {
-                  const first = syncStart;
-                  const elapsed = Date.now() - first.startedAt;
-                  const rooms =
-                    first.msToFirstRooms === null &&
-                    (state === SyncState.Prepared ||
-                      state === SyncState.Syncing);
-                  const server =
-                    first.msToFirstServerResponse === null &&
-                    isServerSync(state, data);
-                  if (rooms) first.msToFirstRooms = elapsed;
-                  if (server) first.msToFirstServerResponse = elapsed;
-                  if (
-                    rooms ||
-                    server ||
-                    first.fromSnapshot !== recordedSnapshot
-                  ) {
-                    recordedSnapshot = first.fromSnapshot;
-                    snapshotStore.putStart({ ...first });
-                  }
-                }
+                slidingStart.recordSync(state, data, isServerSync(state, data));
                 repairEncryption(state);
                 invalidate();
               };
@@ -1258,103 +1197,11 @@ export class MatrixClientService {
           );
         }),
         // A fresh SlidingSync per start: stop() removes its listeners, so one cannot restart.
-        switchMap(() => {
-          if (!this.flags.slidingSync()) return of(null);
-          const client = created!;
-          const startedAt = Date.now();
-          snapshotOpening = openSnapshot(session.userId);
-          return from(snapshotOpening).pipe(
-            switchMap((opened) => {
-              snapshotStore = opened?.store ?? null;
-              const snapshot = opened?.snapshot ?? null;
-              const meta = snapshot?.meta ?? null;
-              const support = serverAdvertises(client, {
-                unstableFeature: SLIDING_SYNC_FEATURE,
-              });
-              // Rooms show at once, offline too, where the server supported sliding sync last time.
-              const remembered =
-                meta?.supportsSlidingSync === true &&
-                meta.homeserver === client.baseUrl;
-              if (remembered) {
-                supportCheck = support.subscribe((supported) => {
-                  if (supported !== false) return;
-                  // The session keeps running; the next start waits for /versions.
-                  snapshotWrites?.stop();
-                  snapshotStore?.clearSnapshot().catch(() => undefined);
-                });
-              }
-              return (remembered ? of(true) : support).pipe(
-                map((supported) => {
-                  if (!supported) {
-                    syncStart = {
-                      mode: 'classic',
-                      startedAt,
-                      fromSnapshot: false,
-                      msToFirstRooms: null,
-                      msToFirstServerResponse: null,
-                    };
-                    return null;
-                  }
-                  const { slidingSync, listCovered, rangeEnd } =
-                    createSlidingSync(client, { rangeEnd: meta?.rangeEnd });
-                  slidingListCovered = listCovered;
-                  let saved = snapshot;
-                  let pos = meta?.pos;
-                  if (snapshot && meta) {
-                    let rooms: Record<string, MSC3575RoomData> = {};
-                    let extensions: Record<string, object> = {};
-                    try {
-                      rooms = replayRooms(snapshot.rooms);
-                      extensions = replayExtensions(
-                        snapshot.rooms,
-                        snapshot.globalAccountData,
-                      );
-                    } catch (error) {
-                      console.warn(
-                        "Couldn't replay the saved rooms; starting a fresh sliding sync connection.",
-                        error,
-                      );
-                      pos = undefined;
-                      saved = { ...snapshot, rooms: [], globalAccountData: [] };
-                      snapshotStore?.clearSnapshot().catch(() => undefined);
-                    }
-                    slidingSync.resume({
-                      pos,
-                      toDeviceSince: meta.toDeviceSince ?? null,
-                      rooms,
-                      extensions,
-                      threadSupport: meta.threadSupport,
-                    });
-                  }
-                  // Listening before startClient, so no response goes unsaved.
-                  if (snapshotStore && saved) {
-                    snapshotWrites = persistSlidingSync({
-                      slidingSync,
-                      client,
-                      store: snapshotStore,
-                      snapshot: saved,
-                      homeserver: client.baseUrl,
-                      resumed: !!pos,
-                      listCovered,
-                      rangeEnd,
-                      onReplayFailed: () => {
-                        if (syncStart) syncStart.mode = 'sliding-fresh';
-                      },
-                    });
-                  }
-                  syncStart = {
-                    mode: pos ? 'sliding-resumed' : 'sliding-fresh',
-                    startedAt,
-                    fromSnapshot: false,
-                    msToFirstRooms: null,
-                    msToFirstServerResponse: null,
-                  };
-                  return slidingSync;
-                }),
-              );
-            }),
-          );
-        }),
+        switchMap(() =>
+          this.flags.slidingSync()
+            ? slidingStart.start(created!, session.userId)
+            : of(null),
+        ),
         switchMap((sliding) =>
           from(
             // Lazy members: a first sync carries only the members its events name; a room
@@ -1391,9 +1238,9 @@ export class MatrixClientService {
             nativeDevice: nativeCrypto ? session.deviceId : undefined,
             slidingSync: sliding,
             syncStore: store,
-            snapshotStore,
-            syncStart,
-            stopSnapshotWrites,
+            snapshotStore: slidingStart.snapshotStore,
+            syncStart: slidingStart.syncStart,
+            stopSnapshotWrites: () => slidingStart.stopSnapshotWrites(),
             syncState,
             waitingCount,
             onLocalEchoUpdated,
@@ -1749,46 +1596,6 @@ export class MatrixClientService {
         .catch(() => undefined);
     }
   }
-}
-
-interface OpenedSnapshot {
-  readonly store: SlidingSyncSnapshotStore;
-  readonly snapshot: SlidingSyncSnapshot;
-}
-
-/** The account's snapshot and its open store, or null: a broken snapshot never fails a start. */
-async function openSnapshot(userId: string): Promise<OpenedSnapshot | null> {
-  const idb = globalThis.indexedDB;
-  if (typeof idb === 'undefined') return null;
-  let store: SlidingSyncSnapshotStore | null = null;
-  try {
-    store = await SlidingSyncSnapshotStore.open(idb, userId);
-    return { store, snapshot: await store.read() };
-  } catch {
-    if (store) {
-      store.close();
-      // Opening checks only the meta record, so an unreadable room is caught here.
-      void deleteSnapshotDatabase(userId);
-    }
-    return null;
-  }
-}
-
-/** Closes `store` once what it holds is written. */
-function closeSnapshot(store: SlidingSyncSnapshotStore): Promise<void> {
-  return store
-    .flush()
-    .catch(() => undefined)
-    .then(() => store.close());
-}
-
-function deleteSnapshotDatabase(userId: string): Promise<unknown> {
-  const idb = globalThis.indexedDB;
-  return typeof idb === 'undefined'
-    ? Promise.resolve()
-    : deleteDatabase(idb, slidingSyncSnapshotDbName(userId)).catch(
-        () => undefined,
-      );
 }
 
 /** Counts both published and pending payloads without double-counting one shared value. */
