@@ -171,6 +171,10 @@ describe('GIF config entries', () => {
       expect(plan.warnings[0]).toContain('gif.provider');
       expect(plan.warnings[0]).toContain('klipy');
       expect(plan.warnings[0]).toContain('key');
+      expect(plan.issues[0]).toMatchObject({
+        messageKey: 'settings.advanced.issue.retiredGifProvider',
+        messageParams: { retired: 'tenor', replacement: 'klipy' },
+      });
     });
 
     it('still refuses an id that was never a provider', () => {

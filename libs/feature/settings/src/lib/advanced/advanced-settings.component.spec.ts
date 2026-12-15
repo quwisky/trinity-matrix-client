@@ -73,7 +73,9 @@ function validateDesktopOnly(value: unknown): ConfigValidation {
     ? {
         ok: true,
         value,
-        warning: 'the desktop app is the only place this does anything',
+        warnings: [
+          { message: 'the desktop app is the only place this does anything' },
+        ],
       }
     : { ok: true, value };
 }

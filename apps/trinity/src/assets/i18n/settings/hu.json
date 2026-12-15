@@ -1080,6 +1080,14 @@
     "accepts": "Elfogadott értékek: {choices}",
     "settingCount": "{count, plural, one {# beállítás} other {# beállítás}}",
     "typeOr": "{types} vagy {last}",
+    "editor": {
+      "diagnostics": "Diagnosztika",
+      "noDiagnostics": "Nincs diagnosztikai üzenet",
+      "completions": "Kiegészítési javaslatok",
+      "close": "Bezárás",
+      "selectionDeleted": "Kijelölés törölve",
+      "controlCharacter": "Vezérlőkarakter"
+    },
     "issue": {
       "invalidJson": "Ez nem érvényes JSON: {detail}",
       "notDocument": "Ez nem beállításdokumentum: verziót és beállításblokkot tartalmazó JSON-objektumnak kellene lennie.",
@@ -1092,10 +1100,37 @@
       "notAFlag": "{value} nem true vagy false",
       "notANumber": "{value} nem szám (ez a beállítás {min} és {max} közötti értéket fogad el)",
       "notText": "{value} nem szöveg",
-      "tooLong": "ez hosszabb {max} karakternél, ezért ez a beállítás nem fogadja el"
+      "tooLong": "ez hosszabb {max} karakternél, ezért ez a beállítás nem fogadja el",
+      "notShortcutBindings": "{value} nem gyorsbillentyű-kiosztások halmaza (gyorsbillentyű-azonosítókhoz kiosztást rendelő objektumnak kellene lennie)",
+      "notAChord": "a(z) {id} kiosztása nem billentyűkombináció (az accel, alt és shift értéke true vagy false legyen, és kell egy key is)",
+      "noModifier": "a(z) {id} kiosztásában nincs Ctrl/Cmd, Alt vagy Shift, így gépelés közben is aktiválódna",
+      "unknownShortcuts": "{count, plural, one {{ids} nem olyan gyorsbillentyű, amely a Trinity ezen verziójában létezik, ezért nem lesz alkalmazva} other {{ids} nem olyan gyorsbillentyűk, amelyek a Trinity ezen verziójában léteznek, ezért nem lesznek alkalmazva}}",
+      "fixedShortcuts": "{count, plural, one {{ids} nem állítható át, ezért nem lesz alkalmazva} other {{ids} nem állíthatók át, ezért nem lesznek alkalmazva}}",
+      "browserReservedShortcuts": "{count, plural, one {a(z) {ids} kiosztását a böngésző magának tartja fenn, ezért csak az asztali alkalmazásban fog működni} other {a(z) {ids} kiosztásait a böngésző magának tartja fenn, ezért csak az asztali alkalmazásban fognak működni}}",
+      "retiredGifProvider": "A(z) {retired} már nem olyan GIF-szolgáltató, amellyel a Trinity kapcsolatba tud lépni, ezért ez {replacement} értékként lett beolvasva. A régi kulcsod ezzel nem működik – illessz be egy újat a Beállítások → GIF-ek alatt."
     },
     "leavesOut": {
       "title": "Mi marad ki ebből a dokumentumból",
+      "accounts": {
+        "what": "A bejelentkezett fiókjaid",
+        "reason": "Ez a beállítások átvitele, nem a bejelentkezésé. A fióknyilvántartás minden fiókot felhasználói azonosító és eszközazonosító szerint tart nyilván, és a tárolt hozzáférési token és az eszközönkénti titkosítási tár is ezek alapján érhető el – így egy átmásolt bejegyzés olyan tokenre és titkosítási tárra mutatna, amely ott nincs meg. Jelentkezz be az új eszközön, majd importálj."
+      },
+      "secrets": {
+        "what": "Hozzáférési tokenek és titkosítási kulcsok",
+        "reason": "Ezek a biztonságos tárolóban vannak, amelyet itt semmi sem olvas, így fiókhoz tartozó hitelesítő adat vagy kulcs nem kerülhet ebbe a dokumentumba. Az egyetlen külső titok, amelyet tartalmaz, a GIF API-kulcs – ez egy szolgáltatási kvótakulcs, nem fiókhoz tartozó hitelesítő adat."
+      },
+      "drafts": {
+        "what": "El nem küldött üzenetpiszkozatok",
+        "reason": "A félig begépelt üzenetek nem beállítások, ezt a dokumentumot pedig biztonságosan meg lehet osztani. Az alapértékekre való visszaállítás sem nyúl hozzájuk."
+      },
+      "accountData": {
+        "what": "A fiókodhoz tartozó beállítások",
+        "reason": "Az értesítési szabályok és az értesítési hang a Matrix-kiszolgálódon, a Matrix-fiókadatokban vannak, így már most is követnek az új eszközre."
+      },
+      "signIn": {
+        "what": "Félbehagyott bejelentkezés állapota",
+        "reason": "Az átmeneti `oidc.*` és `sso.*` értékek csak addig léteznek, amíg a bejelentkezési oldalra lépsz, majd onnan visszatérsz; ha máshol állítanál vissza egyet, az csak egy már lezárult folyamatot folytathatna."
+      },
       "otherPlatform": "Egy másik platformon készült dokumentum olyan beállításokat is megnevezhet, amelyeknek ezen a platformon nincs értelmük – például asztali gyorsbillentyűt telefonon. A Trinity a többit alkalmazza, és megmondja, melyeket hagyta ki, ahelyett hogy szó nélkül törölné őket a dokumentumodból."
     },
     "review": {

@@ -326,12 +326,25 @@ describe('planConfigApply', () => {
       entry('push.gateway', null, () => ({
         ok: true,
         value: null,
-        warning: 'does nothing here',
+        warnings: [
+          {
+            message: 'does nothing here',
+            messageKey: 'settings.advanced.issue.unknownSetting',
+          },
+        ],
       })),
     ];
 
     const plan = planConfigApply(document({ push: { gateway: null } }), inert);
 
     expect(plan.warnings).toEqual(['push.gateway: does nothing here']);
+    expect(plan.issues).toEqual([
+      {
+        severity: 'warning',
+        message: 'push.gateway: does nothing here',
+        path: 'push.gateway',
+        messageKey: 'settings.advanced.issue.unknownSetting',
+      },
+    ]);
   });
 });

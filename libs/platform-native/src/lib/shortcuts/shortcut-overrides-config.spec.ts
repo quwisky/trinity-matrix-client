@@ -40,9 +40,13 @@ describe('validateShortcutOverrides', () => {
     });
 
     expect(outcome.ok).toBe(false);
-    expect(outcome.ok === false && outcome.problem).toContain(
-      "the binding for 'switcher.open' is not a keyboard chord",
-    );
+    expect(outcome).toMatchObject({
+      problem: expect.stringContaining(
+        "the binding for 'switcher.open' is not a keyboard chord",
+      ),
+      messageKey: 'settings.advanced.issue.notAChord',
+      messageParams: { id: 'switcher.open' },
+    });
   });
 
   it('refuses a chord with no modifier, which would fire while you type', () => {
@@ -70,8 +74,14 @@ describe('validateShortcutOverrides', () => {
     expect(outcome).toEqual({
       ok: true,
       value: { 'switcher.open': CTRL_J },
-      warning:
-        'time.travel is not a shortcut this version of Trinity has, so it will not be applied',
+      warnings: [
+        {
+          message:
+            'time.travel is not a shortcut this version of Trinity has, so it will not be applied',
+          messageKey: 'settings.advanced.issue.unknownShortcuts',
+          messageParams: { ids: 'time.travel', count: 1 },
+        },
+      ],
     });
   });
 
@@ -79,7 +89,7 @@ describe('validateShortcutOverrides', () => {
     const outcome = validateShortcutOverrides({ 'room.jump': CTRL_J });
 
     expect(outcome.ok).toBe(true);
-    expect(outcome.ok === true && outcome.warning).toContain(
+    expect(outcome.ok === true && outcome.warnings?.[0]?.message).toContain(
       'room.jump cannot be rebound',
     );
     expect(outcome.ok === true && outcome.value).toEqual({});
@@ -93,7 +103,7 @@ describe('validateShortcutOverrides', () => {
     });
 
     expect(outcome.ok).toBe(true);
-    expect(outcome.ok === true && outcome.warning).toContain(
+    expect(outcome.ok === true && outcome.warnings?.[0]?.message).toContain(
       'only work in the desktop app',
     );
     expect(outcome.ok === true && outcome.value).toEqual({

@@ -1,8 +1,13 @@
-import { describeConfigValue, isConfigRecord } from '../config-validation';
+import {
+  describeConfigValue,
+  echoConfigValue,
+  isConfigRecord,
+} from '../config-validation';
 import type {
   ConfigEntry,
   ConfigValidation,
   ConfigValue,
+  ConfigWarning,
 } from '../config-entry';
 import { getTrinityDesktopBridge } from '../trinity-desktop-bridge';
 import { hasModifier, isBrowserReserved, isChord, type Chord } from './chord';
@@ -63,6 +68,8 @@ export function validateShortcutOverrides(value: unknown): ConfigValidation {
     return {
       ok: false,
       problem: `${describeConfigValue(value)} is not a set of shortcut bindings (expected an object of shortcut id to binding)`,
+      messageKey: 'settings.advanced.issue.notShortcutBindings',
+      messageParams: { value: echoConfigValue(value) },
     };
   }
 
@@ -89,12 +96,16 @@ export function validateShortcutOverrides(value: unknown): ConfigValidation {
       return {
         ok: false,
         problem: `the binding for '${id}' is not a keyboard chord (expected accel, alt and shift as true or false, and a key)`,
+        messageKey: 'settings.advanced.issue.notAChord',
+        messageParams: { id },
       };
     }
     if (!hasModifier(binding)) {
       return {
         ok: false,
         problem: `the binding for '${id}' has no Ctrl/Cmd, Alt or Shift, so it would fire while you type`,
+        messageKey: 'settings.advanced.issue.noModifier',
+        messageParams: { id },
       };
     }
     if (!onDesktop && isBrowserReserved(binding)) {
@@ -110,24 +121,30 @@ export function validateShortcutOverrides(value: unknown): ConfigValidation {
     };
   }
 
-  const warnings: string[] = [];
+  const warnings: ConfigWarning[] = [];
   if (unknownIds.length > 0) {
-    warnings.push(
-      `${unknownIds.join(', ')} ${unknownIds.length === 1 ? 'is not a shortcut' : 'are not shortcuts'} this version of Trinity has, so it will not be applied`,
-    );
+    warnings.push({
+      message: `${unknownIds.join(', ')} ${unknownIds.length === 1 ? 'is not a shortcut' : 'are not shortcuts'} this version of Trinity has, so it will not be applied`,
+      messageKey: 'settings.advanced.issue.unknownShortcuts',
+      messageParams: { ids: unknownIds.join(', '), count: unknownIds.length },
+    });
   }
   if (fixedIds.length > 0) {
-    warnings.push(
-      `${fixedIds.join(', ')} cannot be rebound, so it will not be applied`,
-    );
+    warnings.push({
+      message: `${fixedIds.join(', ')} cannot be rebound, so it will not be applied`,
+      messageKey: 'settings.advanced.issue.fixedShortcuts',
+      messageParams: { ids: fixedIds.join(', '), count: fixedIds.length },
+    });
   }
   if (reservedIds.length > 0) {
-    warnings.push(
-      `the binding for ${reservedIds.join(', ')} is one the browser keeps for itself, so it will only work in the desktop app`,
-    );
+    warnings.push({
+      message: `the binding for ${reservedIds.join(', ')} is one the browser keeps for itself, so it will only work in the desktop app`,
+      messageKey: 'settings.advanced.issue.browserReservedShortcuts',
+      messageParams: { ids: reservedIds.join(', '), count: reservedIds.length },
+    });
   }
   return warnings.length > 0
-    ? { ok: true, value: accepted, warning: warnings.join('; ') }
+    ? { ok: true, value: accepted, warnings }
     : { ok: true, value: accepted };
 }
 

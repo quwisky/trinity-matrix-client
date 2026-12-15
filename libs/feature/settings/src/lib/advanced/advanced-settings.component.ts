@@ -128,7 +128,13 @@ export class AdvancedSettingsComponent {
   private readonly warningIssues = signal<readonly ConfigIssue[]>([]);
 
   /** What the export leaves out and why — the section's copy, not a hardcoded list. */
-  readonly exclusions = CONFIG_EXCLUSION_NOTES;
+  readonly exclusions = computed(() => {
+    const translate = this.translate();
+    return CONFIG_EXCLUSION_NOTES.map(({ whatKey, reasonKey }) => ({
+      what: translate(whatKey),
+      reason: translate(reasonKey),
+    }));
+  });
   /** Report a problem, only where the build names a repository to file in. */
   readonly canReportBug = inject(BUG_REPORT_CONFIG).issueRepositoryUrl !== null;
 

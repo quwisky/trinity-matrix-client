@@ -79,6 +79,11 @@ export interface ConfigMessageKey {
   readonly messageParams?: Readonly<Record<string, string | number>>;
 }
 
+/** One thing a validator warns about: English for logs, and the message Settings shows. */
+export type ConfigWarning = {
+  readonly message: string;
+} & Partial<ConfigMessageKey>;
+
 /**
  * The outcome of checking one pasted value against the setting that owns it.
  *
@@ -90,7 +95,7 @@ export interface ConfigMessageKey {
  * so a validator never has to know where in the document it sits. It stays English, for
  * logs; a validator that also gives a `messageKey` is shown in the user's language.
  *
- * `warning` is for a value that is accepted and applied but will not *do* anything on this
+ * `warnings` are for a value that is accepted and applied but will not *do* anything on this
  * device — a push gateway on a platform with no push, a shortcut id this build does not
  * have. Decision 4 on the issue: warn and proceed, naming what will not apply here, rather
  * than silently filtering.
@@ -99,7 +104,7 @@ export type ConfigValidation =
   | {
       readonly ok: true;
       readonly value: ConfigValue;
-      readonly warning?: string;
+      readonly warnings?: readonly ConfigWarning[];
     }
   | ({
       readonly ok: false;

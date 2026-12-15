@@ -177,10 +177,11 @@ export function planConfigApply(
       });
       continue;
     }
-    if (outcome.warning) {
+    for (const warning of outcome.warnings ?? []) {
       warnings.push({
+        ...warning,
         severity: 'warning',
-        message: `${entry.path}: ${outcome.warning}`,
+        message: `${entry.path}: ${warning.message}`,
         path: entry.path,
       });
     }
