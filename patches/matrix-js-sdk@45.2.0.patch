@@ -972,7 +972,7 @@ index bdb3f153ebc554acf115e92840ffa2be56870d9b..c65488cf99f1e24084d95879b47ae8b1
        };
        this.emit(VerifierEvent.ShowSas, this.callbacks);
 diff --git a/lib/sliding-sync-sdk.js b/lib/sliding-sync-sdk.js
-index cc9e8e5240ffc069adc7e3d83ebc468947cb7c15..11aec22e5469965383b298b969645618b15de328 100644
+index cc9e8e5240ffc069adc7e3d83ebc468947cb7c15..2874be93de760ef8bd7738cc156f869876db2133 100644
 --- a/lib/sliding-sync-sdk.js
 +++ b/lib/sliding-sync-sdk.js
 @@ -113,9 +113,9 @@ class ExtensionE2EE {
@@ -996,18 +996,29 @@ index cc9e8e5240ffc069adc7e3d83ebc468947cb7c15..11aec22e5469965383b298b969645618
      if (this.syncOpts.cryptoCallbacks) {
        extensions.push(new ExtensionE2EE(this.syncOpts.cryptoCallbacks, e2eeCollector));
      }
-@@ -802,6 +802,17 @@ export class SlidingSyncSdk {
+@@ -802,6 +802,28 @@ export class SlidingSyncSdk {
    async sync() {
      this.syncOpts.logger.debug("Sliding sync init loop");
  
 +    // Show the saved rooms before any network round trip. `lastPos` stays null, so the first response still
 +    // emits a live PREPARED.
-+    if (await this.slidingSync.replayResumeState()) {
-+      this.updateSyncState(SyncState.Prepared, {
-+        oldSyncToken: undefined,
-+        nextSyncToken: undefined,
-+        catchingUp: false,
-+        fromCache: true
++    try {
++      if (await this.slidingSync.replayResumeState()) {
++        this.updateSyncState(SyncState.Prepared, {
++          oldSyncToken: undefined,
++          nextSyncToken: undefined,
++          catchingUp: false,
++          fromCache: true
++        });
++      }
++    } catch (err) {
++      // A bad snapshot must not stop sync. Without `pos` the server sends whole rooms rather than deltas
++      // onto a half-replayed state.
++      this.syncOpts.logger.error("Replaying the saved sliding sync state failed", err);
++      this.slidingSync.resume({
++        toDeviceSince: this.slidingSync.getResumeState()?.toDeviceSince,
++        rooms: {},
++        extensions: {}
 +      });
 +    }
 +
@@ -1874,7 +1885,7 @@ index 3d05ad6a07d0181666ded1180fbb3022004f13b3..4210d564c992494967f3188833c0740f
              };
              this.emit(VerifierEvent.ShowSas, this.callbacks);
 diff --git a/src/sliding-sync-sdk.ts b/src/sliding-sync-sdk.ts
-index c5ecde35899407eeb0148e77bdfc9bef29dc6e82..f88a34110d2da26eb84116313e6566ad20f63939 100644
+index c5ecde35899407eeb0148e77bdfc9bef29dc6e82..a2be8b998f032d7dc4ef18301ec2018c06aac14a 100644
 --- a/src/sliding-sync-sdk.ts
 +++ b/src/sliding-sync-sdk.ts
 @@ -177,9 +177,10 @@ type ExtensionToDeviceResponse = {
@@ -1900,18 +1911,29 @@ index c5ecde35899407eeb0148e77bdfc9bef29dc6e82..f88a34110d2da26eb84116313e6566ad
              new ExtensionAccountData(this.client),
              new ExtensionTyping(this.client),
              new ExtensionReceipts(this.client),
-@@ -991,6 +992,17 @@ export class SlidingSyncSdk {
+@@ -991,6 +992,28 @@ export class SlidingSyncSdk {
      public async sync(): Promise<void> {
          this.syncOpts.logger.debug("Sliding sync init loop");
  
 +        // Show the saved rooms before any network round trip. `lastPos` stays null, so the first response still
 +        // emits a live PREPARED.
-+        if (await this.slidingSync.replayResumeState()) {
-+            this.updateSyncState(SyncState.Prepared, {
-+                oldSyncToken: undefined,
-+                nextSyncToken: undefined,
-+                catchingUp: false,
-+                fromCache: true,
++        try {
++            if (await this.slidingSync.replayResumeState()) {
++                this.updateSyncState(SyncState.Prepared, {
++                    oldSyncToken: undefined,
++                    nextSyncToken: undefined,
++                    catchingUp: false,
++                    fromCache: true,
++                });
++            }
++        } catch (err) {
++            // A bad snapshot must not stop sync. Without `pos` the server sends whole rooms rather than deltas
++            // onto a half-replayed state.
++            this.syncOpts.logger.error("Replaying the saved sliding sync state failed", err);
++            this.slidingSync.resume({
++                toDeviceSince: this.slidingSync.getResumeState()?.toDeviceSince,
++                rooms: {},
++                extensions: {},
 +            });
 +        }
 +

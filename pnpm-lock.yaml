@@ -188,7 +188,7 @@ patchedDependencies:
   '@capacitor/privacy-screen@3.0.0': af2042b41945ed091a61e6d3a030bbd04b2f26acae2a4a22a7319a3b2a7d7081
   '@ctrl/ngx-emoji-mart@9.3.0': 4d506eef6b9b44e36ca18f16eba0a7f341de02c0100116ea377a328e5f890b0e
   '@spartan-ng/brain@1.11.3': cf019b55eb708d91dff9d3f82606597d463231cd4d88c11d60ab6687fd7fd606
-  matrix-js-sdk@45.2.0: 268ed97fde08ecca059a9970deb6a3d1e686da444a579531331f00b616723d56
+  matrix-js-sdk@45.2.0: 664d5c8bdba042be1f5c36fa3f5178034501a2c6ec6ea7eb63515e33fba2a69d
   matrix-widget-api@1.20.0: 91cea261f6205a2447b8841d35ae12e99d438546e56e4aeffe6bf8d7acd1a79c
 
 importers:
@@ -365,7 +365,7 @@ importers:
         version: 18.4.1
       matrix-js-sdk:
         specifier: 45.2.0
-        version: 45.2.0(patch_hash=268ed97fde08ecca059a9970deb6a3d1e686da444a579531331f00b616723d56)
+        version: 45.2.0(patch_hash=664d5c8bdba042be1f5c36fa3f5178034501a2c6ec6ea7eb63515e33fba2a69d)
       matrix-widget-api:
         specifier: 1.20.0
         version: 1.20.0(patch_hash=91cea261f6205a2447b8841d35ae12e99d438546e56e4aeffe6bf8d7acd1a79c)
@@ -18480,7 +18480,7 @@ snapshots:
 
   matrix-events-sdk@0.0.1: {}
 
-  matrix-js-sdk@45.2.0(patch_hash=268ed97fde08ecca059a9970deb6a3d1e686da444a579531331f00b616723d56):
+  matrix-js-sdk@45.2.0(patch_hash=664d5c8bdba042be1f5c36fa3f5178034501a2c6ec6ea7eb63515e33fba2a69d):
     dependencies:
       '@babel/runtime': 8.1.5
       '@matrix-org/matrix-sdk-crypto-wasm': link:libs/native/crypto-backend

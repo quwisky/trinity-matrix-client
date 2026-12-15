@@ -235,6 +235,35 @@ describe('SlidingSync resume (matrix-js-sdk patch)', () => {
     expect(extension.onResponse).not.toHaveBeenCalled();
   });
 
+  it('a failing replay still syncs, without the resumed pos', async () => {
+    const client = testClient();
+    vi.spyOn(client, 'getPushRules').mockResolvedValue({ global: {} });
+    const replayError = vi
+      .spyOn(logger, 'error')
+      .mockImplementation(() => undefined);
+    const slidingSync = slidingSyncFor(client);
+    const extension = spyExtension();
+    slidingSync.registerExtension(extension);
+    slidingSync.resume({
+      pos: 'p1',
+      toDeviceSince: 's9',
+      rooms: {},
+      extensions: {
+        account_data: { global: [], rooms: { [ROOM_ID]: 'not events' } },
+      },
+    });
+    const sdk = sdkFor(slidingSync, client);
+
+    void sdk.sync();
+
+    await vi.waitFor(() => expect(client.slidingSync).toHaveBeenCalledTimes(1));
+    const [first] = requestBodies(client);
+    expect(first.pos).toBeUndefined();
+    expect(first.extensions).toMatchObject({ to_device: { since: 's9' } });
+    expect(extension.onRequest).toHaveBeenCalledWith(true);
+    expect(replayError).toHaveBeenCalled();
+  });
+
   it('replays only once', async () => {
     const client = testClient();
     const slidingSync = slidingSyncFor(client);
