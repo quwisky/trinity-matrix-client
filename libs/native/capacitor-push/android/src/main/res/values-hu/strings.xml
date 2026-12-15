@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Hungarian for values/strings.xml. The "… küldött" bodies follow the sender's name, as
+         in "Alice: képet küldött". -->
+    <string name="trinity_push_messages_channel">Üzenetek</string>
+    <string name="trinity_push_new_message">Új üzenet</string>
+    <string name="trinity_push_expired_token">Az üzenet elolvasásához nyisd meg a Trinityt</string>
+    <string name="trinity_push_encrypted_message">Titkosított üzenet</string>
+    <string name="trinity_push_sent_image">képet küldött</string>
+    <string name="trinity_push_sent_video">videót küldött</string>
+    <string name="trinity_push_sent_audio">hangüzenetet küldött</string>
+    <string name="trinity_push_sent_file">fájlt küldött</string>
+    <string name="trinity_push_shared_location">tartózkodási helyet osztott meg</string>
+    <string name="trinity_push_sent_sticker">matricát küldött</string>
+</resources>

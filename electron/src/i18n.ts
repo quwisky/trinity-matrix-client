@@ -1,10 +1,14 @@
 import { app } from 'electron';
 import en from './i18n/en.json';
+import hu from './i18n/hu.json';
 
 type MessageKey = keyof typeof en;
 
 // A new language is its `i18n/<tag>.json` and one entry here.
-const catalogues: Record<string, Partial<Record<MessageKey, string>>> = { en };
+const catalogues: Record<string, Partial<Record<MessageKey, string>>> = {
+  en,
+  hu,
+};
 
 /**
  * Main-process text in the OS language, falling back to English. The renderer's language

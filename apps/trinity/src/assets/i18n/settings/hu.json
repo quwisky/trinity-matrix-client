@@ -1,0 +1,1265 @@
+{
+  "preference": {
+    "select": {
+      "placeholder": "Válassz: {label}"
+    },
+    "design-system": {
+      "appearance": {
+        "theme": {
+          "option": {
+            "trinity": "Grafit",
+            "amethyst": "Ametiszt"
+          },
+          "label": "Téma",
+          "description": "Válaszd ki a vizuális tokenkészletet a világos vagy sötét módtól függetlenül."
+        },
+        "mode": {
+          "option": {
+            "system": "Rendszerbeállítás használata",
+            "light": "Világos",
+            "dark": "Sötét"
+          },
+          "label": "Mód",
+          "description": "Kövesd a rendszer színsémáját, vagy válassz világos vagy sötét módot."
+        },
+        "text-size": {
+          "option": {
+            "small": "Kicsi",
+            "default": "Alapértelmezett",
+            "large": "Nagy",
+            "larger": "Nagyobb"
+          },
+          "label": "Szövegméret",
+          "description": "Az alkalmazás szövegének méretezése a böngésző vagy az eszköz alapértelmezéséhez képest."
+        },
+        "density": {
+          "option": {
+            "cosy": "Kényelmes",
+            "compact": "Kompakt",
+            "spacious": "Tágas"
+          },
+          "label": "Beszélgetések sűrűsége",
+          "description": "Válassz kényelmes, kompakt vagy tágas térközöket az alkalmazásban."
+        },
+        "room-list": {
+          "option": {
+            "rich": "Részletes",
+            "compact": "Kompakt"
+          },
+          "label": "Szobalista",
+          "description": "A részletes sorok megjelenítik az egyes szobák utolsó üzenetét; a kompakt sorokkal több szoba fér el."
+        },
+        "true-black": {
+          "label": "Valódi fekete háttér",
+          "description": "A sötét mód tiszta feketéje kíméli az akkumulátort OLED-kijelzőn.",
+          "description-light": "A sötét mód tiszta feketéje kíméli az akkumulátort OLED-kijelzőn. Sötét módban lép érvénybe."
+        }
+      }
+    },
+    "room-library": {
+      "rail-unread-chats": {
+        "option": {
+          "up-to-5": "Legfeljebb 5",
+          "all": "Összes",
+          "off": "Kikapcsolva"
+        },
+        "label": "Olvasatlan csevegések a térsávban",
+        "description": "Új üzenetet tartalmazó csevegések a Szobák alatt, a legújabb elöl."
+      }
+    },
+    "conversations": {
+      "privacy": {
+        "search-memory": {
+          "option": {
+            "room-open": "Amíg a szoba nyitva van",
+            "session": "Amíg ki nem jelentkezem vagy be nem zárom a Trinityt"
+          },
+          "label": "Keresett üzenetek megtartása a memóriában",
+          "description": "Ha egy titkosított szobában régebbi üzenetek között keresel, a Trinity beolvassa és visszafejti őket. Ez azt szabja meg, meddig marad ez a szöveg a memóriában. Lemezre soha nem kerül."
+        },
+        "send-read-receipts": {
+          "label": "Olvasási visszaigazolások küldése",
+          "description": "Mások láthatják, mikor olvastad el az üzeneteiket. Kikapcsolva az olvasatlan jelzéseid továbbra is eltűnnek, de az, hogy mit olvastál, ezen az eszközön marad, csak neked."
+        },
+        "link-previews": {
+          "label": "Hivatkozások előnézetének megjelenítése",
+          "description": "Előnézet megjelenítése az üzenetekben lévő hivatkozásokhoz. Az előnézeteket a Matrix-kiszolgálód kéri le – nem titkosított szobában ez olyan hivatkozás, amelyet az amúgy is lát."
+        },
+        "link-previews-encrypted": {
+          "label": "Hivatkozások előnézete titkosított szobákban",
+          "description": "⚠ Alapértelmezés szerint kikapcsolva. Ha bekapcsolod, a titkosított üzeneteidben lévő hivatkozásokat a Trinity elküldi a Matrix-kiszolgálódnak az előnézet lekéréséhez – így az olyan hivatkozást ismer meg, amelyet egyébként nem láthatna."
+        },
+        "save-captures-to-gallery": {
+          "label": "Az általam készített fényképek és videók mentése az eszköz galériájába",
+          "description": "Alapértelmezés szerint kikapcsolva. Bekapcsolva a Trinityben készített fényképek és videók a fényképtáradba is bekerülnek, a Trinityn kívül."
+        },
+        "keep-photo-metadata": {
+          "label": "Fényképek és videók metaadatainak megtartása",
+          "description": "⚠ Alapértelmezés szerint kikapcsolva. Bekapcsolva az üzenetben küldött fényképek és videók változatlanul mennek el: a szobában bárki láthatja, hol és milyen eszközzel készültek, és megmaradnak a HDR- és Motion Photo-adatok. A profilképek és a szobák képei mindig ezek nélkül mennek el, mert nyilvánosak és tartósan elérhetők."
+        }
+      },
+      "appearance": {
+        "code-size": {
+          "option": {
+            "smaller": "Kisebb",
+            "default": "Alapértelmezett",
+            "larger": "Nagyobb"
+          },
+          "label": "Kód mérete",
+          "description": "A megjelenített üzenetekben lévő kód méretezése az alkalmazás szövegméretétől függetlenül."
+        },
+        "code-line-presentation": {
+          "option": {
+            "off": "Kikapcsolva",
+            "auto": "5 sornál hosszabb blokkoknál",
+            "always": "Mindig"
+          },
+          "label": "Kódsorok számozása",
+          "description": "Válaszd ki, mikor jelenjen meg sorszámozás a megjelenített kódblokkok mellett."
+        }
+      },
+      "timeline": {
+        "message-width": {
+          "option": {
+            "standard": "Normál",
+            "wide": "Széles",
+            "wider": "Szélesebb",
+            "full": "Teljes szélesség"
+          },
+          "label": "Üzenetek szélessége",
+          "description": "Az üzenetek szövege, a kód és a táblázatok többet használhatnak a széles ablakból."
+        },
+        "avatar-presence": {
+          "label": "Jelenlét megjelenítése az üzenetek profilképein",
+          "description": "Megjeleníti az idővonalon a küldő profilképén, hogy online van-e, vagy nincs a gépnél."
+        }
+      }
+    },
+    "wait": {
+      "loading": "Várd meg, amíg a beállításaid betöltődnek",
+      "saving": "Várd meg, amíg a módosítás mentése befejeződik"
+    },
+    "failure": {
+      "save": "Ezt a beállítást nem sikerült menteni. Próbáld újra.",
+      "value": "Ez az érték nem fogadható el.",
+      "scope": "Ez a beállítás a kiválasztott hatókörben nem érhető el."
+    }
+  },
+  "format": {
+    "time": {
+      "option": {
+        "system": "A rendszer szerint",
+        "h12": "12 órás",
+        "h24": "24 órás"
+      }
+    },
+    "date": {
+      "option": {
+        "system": "A rendszer szerint",
+        "dmy": "Nap elöl",
+        "mdy": "Hónap elöl",
+        "iso": "ISO"
+      }
+    }
+  },
+  "language": {
+    "label": "Nyelv",
+    "description": "Válaszd ki, milyen nyelven jelenjen meg a Trinity."
+  },
+  "account": {
+    "description": "A Matrix-kiszolgálód által biztosított hitelesítő adatok és fiókbeállítások kezelése.",
+    "optionsLoadFailed": "A Trinity nem tudta betölteni a fiókbeállításokat innen: {server}. Ellenőrizd a kapcsolatot, és próbáld újra.",
+    "optionsStillFailed": "A fiókbeállításokat továbbra sem sikerült betölteni.",
+    "optionsLoaded": "A fiókbeállítások betöltve.",
+    "tryAgain": "Próbáld újra",
+    "tryingAgain": "Újrapróbálkozás…",
+    "cancel": "Mégse",
+    "close": "Bezárás",
+    "continue": "Folytatás",
+    "credentials": "Hitelesítő adatok és munkamenetek",
+    "credentialsDescription": "A jelszavadat és a munkameneteidet az azonosítószolgáltatód kezeli.",
+    "manageAccount": "Fiók kezelése",
+    "password": {
+      "current": "Jelenlegi jelszó",
+      "new": "Új jelszó",
+      "confirm": "Új jelszó megerősítése",
+      "change": "Jelszó módosítása",
+      "changing": "Módosítás…",
+      "incomplete": "{min, plural, one {Tölts ki minden mezőt (az új jelszó legalább # karakter).} other {Tölts ki minden mezőt (az új jelszó legalább # karakter).}}",
+      "mismatch": "Az új jelszavak nem egyeznek.",
+      "reused": "Válassz a jelenlegitől eltérő új jelszót.",
+      "changed": "Jelszó módosítva: {account}.",
+      "notChanged": "A jelszó nem módosult ({account}): {error}",
+      "incorrect": "A jelenlegi jelszavad helytelen."
+    },
+    "reauth": {
+      "back": "Vissza",
+      "password": "Jelszó",
+      "passwordTitle": "Add meg a jelszavad",
+      "openPage": "Megerősítő oldal megnyitása",
+      "browserTitle": "Erősítsd meg a böngésződben",
+      "browserBody": "{server} azt kéri, hogy ezt a böngésződben erősítsd meg. Ha végeztél, gyere vissza ide.",
+      "browserPending": "{server} még nem kapta meg a megerősítésedet. Fejezd be a böngésződben, majd próbáld újra."
+    },
+    "emails": {
+      "title": "E-mail-címek",
+      "groupDescription": "A fiókodhoz tartozó címek, amelyekkel visszaállíthatod a jelszavad.",
+      "providerLine": "Az e-mail-címeidet az azonosítószolgáltatód kezeli.",
+      "readOnlyLine": "A fiókhoz tartozó címeket {server} kezeli.",
+      "loadFailed": "A Trinity nem tudta betölteni az e-mail-címeidet innen: {server}.",
+      "empty": "Még nincs e-mail-cím. Adj hozzá egyet, hogy vissza tudd állítani a jelszavad.",
+      "remove": "Eltávolítás",
+      "removeLabel": "{address} eltávolítása",
+      "removeTitle": "Eltávolítod ezt a címet: {address}?",
+      "removeBody": "Ezzel többé nem tudod visszaállítani a jelszavad.",
+      "removed": "{address} eltávolítva.",
+      "removedStillFindable": "{address} eltávolítva. {host} továbbra is lehetővé teheti, hogy ez alapján rád találjanak.",
+      "removedMayStillFindable": "{address} eltávolítva. Egy azonosítási kiszolgáló továbbra is lehetővé teheti, hogy ez alapján rád találjanak.",
+      "addButton": "E-mail-cím hozzáadása",
+      "addressTitle": "E-mail-cím hozzáadása",
+      "addressBody": "Küldünk egy hivatkozást erre a címre, hogy ellenőrizzük, valóban a tiéd.",
+      "addressLabel": "E-mail-cím",
+      "invalid": "Érvényes e-mail-címet adj meg.",
+      "sendLink": "Hivatkozás küldése",
+      "sentTitle": "Nézd meg az e-mailjeidet",
+      "sentBody": "Hivatkozást küldtünk ide: {email}. Nyisd meg, majd válaszd a Folytatás lehetőséget.",
+      "notVerified": "Azt a hivatkozást még nem nyitották meg.",
+      "resend": "Újraküldés",
+      "resent": "Új hivatkozást küldtünk ide: {email}.",
+      "added": "{email} hozzáadva.",
+      "workingTitle": "Cím hozzáadása…",
+      "stoppedTitle": "A cím nem lett hozzáadva",
+      "passwordBody": "A cím hozzáadásához add meg ennek a fióknak a jelszavát: {accountId}.",
+      "passwordRejected": "Ez a jelszó helytelen. A cím nem lett hozzáadva.",
+      "submitLabel": "Cím hozzáadása",
+      "doneLabel": "Megerősítettem, cím hozzáadása",
+      "identityServerLabel": "Azonosítási kiszolgáló",
+      "identityServerDescription": "Lehetővé teszi, hogy akik ismerik valamelyik e-mail-címedet, megtaláljanak a Matrixon.",
+      "identityServerOff": "Kikapcsolva",
+      "identityServerNone": "Nincs",
+      "changeButton": "Módosítás",
+      "changeServerTitle": "Azonosítási kiszolgáló módosítása",
+      "changeServerQuestion": "Módosítod az azonosítási kiszolgálót?",
+      "changeAnywayTitle": "Mégis módosítod?",
+      "changeAnyway": "Módosítás mindenképp",
+      "serverFieldLabel": "Azonosítási kiszolgáló címe",
+      "useServer": "Ennek a kiszolgálónak a használata",
+      "notHttps": "Olyan címet adj meg, amely így kezdődik: https://.",
+      "notIdentityServer": "A Trinity nem talált azonosítási kiszolgálót ezen a címen.",
+      "turnOffButton": "Kikapcsolás",
+      "turnOffAriaLabel": "Azonosítási kiszolgáló kikapcsolása",
+      "turnOffTitle": "Kikapcsolod az azonosítási kiszolgálót?",
+      "turnOffBody": "Senki sem fog tudni megtalálni e-mail-cím alapján, amíg újra nem választasz egyet.",
+      "turnOffAnywayTitle": "Mégis kikapcsolod?",
+      "turnOffAnyway": "Kikapcsolás mindenképp",
+      "mayStillFindAll": "{host} továbbra is lehetővé teheti, hogy az e-mail-címeid alapján rád találjanak.",
+      "unpublishBody": "{count, plural, one {A Trinity előbb megszünteti # címed kereshetőségét itt: {host}.} other {A Trinity előbb megszünteti # címed kereshetőségét itt: {host}.}}",
+      "serverUnreachable": "A Trinity nem tudta elérni ezt: {host}. Próbáld újra később.",
+      "saveFailed": "A Trinity nem tudta menteni a módosítást itt: {server}. Próbáld újra.",
+      "findableLabel": "Megtalálható",
+      "findableAriaLabel": "Megtalálható: mások rád találhatnak ezzel a címmel: {email}",
+      "stillFindable": "{host} továbbra is lehetővé teheti, hogy rád találjanak ezzel a címmel: {email}.",
+      "published": "Akik ismerik ezt a címet, mostantól megtalálhatnak: {email}.",
+      "unpublished": "Ezzel a címmel többé nem találhatnak rád: {email}.",
+      "publishBody": "{host} hivatkozást küldött ide: {email}. Nyisd meg, majd válaszd a Folytatás lehetőséget.",
+      "publishSending": "Hivatkozás küldése…",
+      "termsTitle": "Feltételek elfogadása: {host}",
+      "termsBody": "Ahhoz, hogy e-mail-cím alapján rád találhassanak, {host} azt kéri, hogy fogadd el a következőket:",
+      "termsAccept": "Elfogadás",
+      "termsDecline": "Most nem",
+      "refusal": {
+        "inUse": "Ezt a címet már egy másik fiók használja.",
+        "cannotSend": "{server} most nem tud e-mailt küldeni.",
+        "rateLimited": "Túl sok próbálkozás. Próbáld újra hamarosan.",
+        "rateLimitedSeconds": "{seconds, plural, one {Túl sok próbálkozás. Próbáld újra # másodperc múlva.} other {Túl sok próbálkozás. Próbáld újra # másodperc múlva.}}",
+        "unreachable": "A Trinity nem tudta elérni ezt: {server}. Ellenőrizd a kapcsolatot, és próbáld újra.",
+        "attemptsExceeded": "Túl sok helytelen jelszó. A cím nem lett hozzáadva.",
+        "noUsableStage": "{server} olyan megerősítési lépést kér, amelyet a Trinity nem tud elvégezni. Add hozzá a címet egy másik Matrix-alkalmazásból, vagy fordulj a kiszolgáló adminisztrátorához. A cím nem lett hozzáadva.",
+        "failed": "Valami hiba történt. Próbáld újra."
+      }
+    },
+    "delete": {
+      "title": "Fiók törlése",
+      "groupDescription": "A fiók végleges törlése a kiszolgálójáról.",
+      "planUnknown": "A Trinity nem tudta betölteni, hogyan törölhető ez a fiók innen: {server}. Ellenőrizd a kapcsolatot, és próbáld újra.",
+      "planStillFailed": "Továbbra sem sikerült betölteni, hogyan törölhető ez a fiók.",
+      "planLoaded": "A fióktörlési lehetőségek betöltve.",
+      "rowDescription": "A fiók ({accountId}) végleges megszüntetése. Ez nem vonható vissza.",
+      "open": "Fiók törlése…",
+      "providerRowDescription": "A fiókodat a kiszolgáló ({server}) bejelentkezési szolgáltatója kezeli. Ott tudod törölni.",
+      "openProvider": "Fiók törlése a szolgáltatónál",
+      "providerHint": "Megnyitja ezt a böngésződben: {host}.",
+      "providerOpened": "Miután ott törölted a fiókodat, gyere vissza a Trinitybe. Amint észleli, eltávolítja a fiókot erről az eszközről.",
+      "providerOpenedMentions": "Miután ott törölted a fiókodat, gyere vissza a Trinitybe. Amint észleli, eltávolítja a fiókot erről az eszközről. Ez a fiók megemlítési előzményeit is törli erről az eszközről.",
+      "providerMissing": "{server} nem kínál oldalt a fiókok törléséhez. Kérd meg az adminisztrátorát, hogy törölje.",
+      "checkNow": "Ellenőrzés most",
+      "stillExists": "A fiókod még létezik. Ha törölted, várj egy kicsit, és ellenőrizd újra.",
+      "confirmTitle": "Törlöd ezt a fiókot: {accountId}?",
+      "confirmIntro": "A fiók törlése végleges. Nem vonható vissza.",
+      "confirmListIntro": "Ha törlöd:",
+      "consequence": {
+        "signIn": "Többé egyetlen eszközön sem tudsz bejelentkezni vele. Minden munkamenete kijelentkezik.",
+        "userId": "Ezt a felhasználóazonosítót többé senki sem regisztrálhatja, te sem: {accountId}.",
+        "rooms": "Minden szobát és teret elhagysz, a megválaszolatlan meghívókat pedig elutasítod.",
+        "keys": "A titkosítási kulcsaid törlődnek, így elveszíted a hozzáférést a titkosított üzeneteidhez. Mások megtartják a saját példányaikat.",
+        "messages": "Az elküldött üzeneteid láthatók maradnak azoknak, akik eddig is láthatták őket."
+      },
+      "othersUnaffected": "A Trinityben lévő többi fiókot ez nem érinti.",
+      "mentionHistoryLoss": "Ez a fiók megemlítési előzményeit is törli erről az eszközről.",
+      "eraseLabel": "Az üzeneteim is törlődjenek",
+      "eraseDescription": "Arra kéri a kiszolgálót ({server}), hogy rejtse el az üzeneteidet a szobákhoz később csatlakozók elől, és törölje a fiókadataidat és az e-mail-címeidet. Akik már látták az üzeneteidet, megtartják őket, és más kiszolgálók is megőrizhetik a saját példányaikat.",
+      "typeLabel": "A megerősítéshez írd be: {word}",
+      "mistyped": "Semmi sem lett törölve. A megerősítéshez írd be pontosan ezt: {word}.",
+      "submit": "Fiók törlése",
+      "passwordBody": "A törléshez add meg ennek a fióknak a jelszavát: {accountId}.",
+      "passwordRejected": "Ez a jelszó helytelen. Semmi sem lett törölve.",
+      "browserDone": "Megerősítettem, fiók törlése",
+      "deletingTitle": "A fiókod törlése…",
+      "deletingBody": "Tartsd nyitva a Trinityt, amíg ez befejeződik.",
+      "stoppedTitle": "Semmi sem lett törölve",
+      "unconfirmedTitle": "A törlés nincs megerősítve",
+      "unconfirmed": "A Trinity nem tudta megerősíteni, hogy a fiókod törlődött-e.",
+      "removeFromDevice": "Eltávolítás erről az eszközről",
+      "checkAgain": "Újraellenőrzés",
+      "refusal": {
+        "attemptsExceeded": "Túl sok helytelen jelszó. Semmi sem lett törölve.",
+        "noUsableStage": "{server} olyan megerősítési lépést kér, amelyet a Trinity nem tud elvégezni. Töröld a fiókot egy másik Matrix-alkalmazásból, vagy fordulj a kiszolgáló adminisztrátorához. Semmi sem lett törölve.",
+        "unsupported": "{server} nem engedi, hogy alkalmazások fiókot töröljenek. Fordulj az adminisztrátorához.",
+        "forbidden": "{server} nem engedélyezi a fiókok törlését. Fordulj az adminisztrátorához.",
+        "rateLimited": "Túl sok kérés. Próbáld újra hamarosan. Semmi sem lett törölve.",
+        "rateLimitedSeconds": "{seconds, plural, one {Túl sok kérés. Próbáld újra # másodperc múlva. Semmi sem lett törölve.} other {Túl sok kérés. Próbáld újra # másodperc múlva. Semmi sem lett törölve.}}",
+        "unreachable": "A Trinity nem tudta elérni ezt: {server}. Semmi sem lett törölve.",
+        "stillActive": "A fiókod nem lett törölve. Próbáld újra.",
+        "signedOut": "Ez az eszköz kijelentkezett a fiókból, mielőtt azt törölni lehetett volna. Semmi sem lett törölve.",
+        "busy": "A Trinity éppen kijelentkezést vagy fiókváltást végez. Próbáld újra egy pillanat múlva.",
+        "failed": "Valami hiba történt. Semmi sem lett törölve. Próbáld újra."
+      }
+    }
+  },
+  "profile": {
+    "description": "A Matrixon mások által látott neved és profilképed kezelése.",
+    "changePicture": "Profilkép módosítása",
+    "uploadingPicture": "Profilkép feltöltése",
+    "displayName": "Megjelenítendő név",
+    "save": "Mentés",
+    "loading": "Profil betöltése…",
+    "notImage": "Válassz egy képfájlt.",
+    "tooLarge": "Ez a kép túl nagy (legfeljebb 8 MB)."
+  },
+  "presence": {
+    "description": "Válaszd ki a mások által látott elérhetőségedet és állapotüzenetedet.",
+    "notWorking": "A jelenlét most nem működik, ezért lehet, hogy mások nem látják az elérhetőségedet vagy az állapotodat.",
+    "preview": "Így látnak mások",
+    "previewWithStatus": "{state} · {status}",
+    "availability": "Elérhetőség",
+    "state": {
+      "online": "Online",
+      "unavailable": "Nincs a gépnél",
+      "offline": "Offline"
+    },
+    "stateDescription": {
+      "online": "Aktívként jelensz meg.",
+      "unavailable": "Tétlenként jelensz meg.",
+      "offline": "Az üzeneteket továbbra is megkapod."
+    },
+    "appliesOnChoice": "A választásod azonnal érvénybe lép.",
+    "switchFailed": {
+      "online": "Nem sikerült Online állapotra váltani, ezért az elérhetőséged nem változott. Próbáld újra.",
+      "unavailable": "Nem sikerült „Nincs a gépnél” állapotra váltani, ezért az elérhetőséged nem változott. Próbáld újra.",
+      "offline": "Nem sikerült Offline állapotra váltani, ezért az elérhetőséged nem változott. Próbáld újra."
+    },
+    "statusMessage": "Állapotüzenet",
+    "statusPlaceholder": "Mivel foglalkozol éppen?",
+    "statusCount": "{count} / {max}",
+    "clearStatus": "Állapotüzenet törlése",
+    "save": "Mentés",
+    "tryAgain": "Próbáld újra",
+    "enterToSave": "A mentéshez nyomd meg az Enter billentyűt.",
+    "saved": "Mentve",
+    "saveFailed": "Nem sikerült menteni az állapotodat. Ellenőrizd a kapcsolatot, és próbáld újra.",
+    "caveat": "Egyes Matrix-kiszolgálók letiltják vagy korlátozzák a jelenlétet, ezért nem mindig lép érvénybe."
+  },
+  "security": {
+    "thisSession": "Ez a munkamenet",
+    "sessionVerified": "Ez a munkamenet ellenőrizve van.",
+    "sessionUnverifiedSeeAbove": "Ez a munkamenet még nincs ellenőrizve. Ellenőrizd fent egy másik eszközzel.",
+    "sessionUnverified": "Ez a munkamenet még nincs ellenőrizve.",
+    "verifyWithDevice": "Ellenőrzés másik eszközzel",
+    "sessionUnavailable": "A munkamenet ellenőrzésének jelenlegi állapota nem érhető el.",
+    "keyBackup": "Kulcsmentés",
+    "keyBackupOn": "Az üzenetkulcsaidról biztonsági mentés készül a kiszolgálóra.",
+    "keyBackupOffElsewhere": "A kulcsmentés ki van kapcsolva. Állítsd be a helyreállítást azon az eszközön, amelyen először beállítottad a titkosítást.",
+    "keyBackupOff": "A kulcsmentés ki van kapcsolva – állítsd be a helyreállítást, hogy mentés készüljön az üzenetkulcsaidról.",
+    "keyBackupUnavailable": "A kulcsmentés jelenlegi állapota nem érhető el.",
+    "noKeyring": "Nincs kulcstartó ezen az eszközön",
+    "noKeyringBody": "A Trinity nem tud kulcstartót használni ezen az eszközön, ezért a bejelentkezési és titkosítási kulcsaid védelem nélkül tárolódnak a lemezen. Bárki, aki olvasni tudja a fájljaidat, felhasználhatja őket az üzeneteid elolvasására.",
+    "localData": "Helyi adatok ezen az eszközön",
+    "localDataBody": "Az iOS törölheti a Trinity helyi adatait, ha a telefonodon nagyon kevés a szabad hely.",
+    "localDataBackedUp": "Az iOS törölheti a Trinity helyi adatait, ha a telefonodon nagyon kevés a szabad hely. A helyreállítási kulcsoddal visszaállíthatod a titkosított üzeneteidet.",
+    "localDataNoBackup": "Az iOS törölheti a Trinity helyi adatait, ha a telefonodon nagyon kevés a szabad hely. A titkosított üzeneteid ekkor olvashatatlanná válnának ezen az eszközön. Állítsd be a helyreállítást, hogy vissza tudd állítani őket.",
+    "lowSpace": "Szabad hely ezen az eszközön",
+    "lowSpaceBody": "Ezen az eszközön fogytán a szabad hely, ezért előfordulhat, hogy a Trinity hamarosan nem tudja menteni az új titkosítási kulcsokat. Szabadíts fel helyet az eszközön, hogy az üzeneteid olvashatók maradjanak.",
+    "storedKeys": "Kulcsok ezen az eszközön",
+    "storedKeysNoBackup": "A kulcsmentés ki van kapcsolva, ezért előbb mentsd a szobakulcsaidat az alábbi Titkosított kulcsexportálással: a kijelentkezés törli az eszközön lévő kulcsokat. Ezután jelentkezz ki, majd újra be ezen az eszközön, hogy a tárolt kulcsaid titkosítva legyenek.",
+    "storedKeysBody": "Jelentkezz ki, majd újra be ezen az eszközön, hogy a tárolt kulcsaid titkosítva legyenek. A kijelentkezés törli az eszközön lévő kulcsokat, ezért előbb ellenőrizd, hogy a kulcsmentés be van-e kapcsolva, és megvan-e a helyreállítási kulcsod.",
+    "keyExport": "Titkosított kulcsexportálás",
+    "keyExportDescription": "Mentsd az üzenetkulcsaidat jelmondattal védett fájlba, vagy importálj kulcsokat ilyen fájlból. A kiszolgálótól független biztonsági mentésként hasznos.",
+    "exportKeys": "Szobakulcsok exportálása",
+    "importKeys": "Szobakulcsok importálása",
+    "exportPassphraseMessage": "Válassz jelmondatot a fájl védelméhez. A kulcsok későbbi importálásához szükséged lesz rá.",
+    "exportRepeatMessage": "Megerősítésként add meg újra a jelmondatot.",
+    "passphrase": "Jelmondat",
+    "repeatPassphrase": "Jelmondat újra",
+    "export": "Exportálás",
+    "passphraseMismatch": "A jelmondatok nem egyeznek.",
+    "exported": "Szobakulcsok exportálva: {account}.",
+    "exportFailed": "Nem sikerült exportálni a szobakulcsokat: {account}.",
+    "exportSwitched": "A kulcsok nem lettek exportálva: fiókot váltottál, amíg ez nyitva volt.",
+    "importPassphraseMessage": "Add meg azt a jelmondatot, amellyel ezt a fájlt exportálták.",
+    "import": "Importálás",
+    "cancel": "Mégse",
+    "imported": "Szobakulcsok importálva: {account}.",
+    "importFailed": "A szobakulcsok nem lettek importálva ({account}): {error}",
+    "importUnreadable": "A szobakulcsok nem lettek importálva ({account}): a fájlt nem sikerült beolvasni.",
+    "importSwitched": "A kulcsok nem lettek importálva: fiókot váltottál, amíg ez nyitva volt.",
+    "encryption": {
+      "description": "A titkosítás, a munkamenet-ellenőrzés és a független szobakulcs-mentések ellenőrzése.",
+      "ready": "Az üzeneteidet ezen az eszközön végpontok közötti titkosítás védi.",
+      "setupElsewhere": "Ez az eszköz ellenőrizve van, de nincsenek meg rajta a helyreállítás beállításához szükséges kulcsok. Állítsd be a helyreállítást azon az eszközön, amelyen először beállítottad a titkosítást.",
+      "resetIdentity": "Személyazonosságom alaphelyzetbe állítása",
+      "needsSetup": "Állíts be biztonsági mentést, hogy soha ne veszítsd el a hozzáférést a titkosított üzeneteidhez.",
+      "setUpRecovery": "Helyreállítás beállítása",
+      "needsRecovery": "Ez az eszköz még nincs ellenőrizve. Állítsd vissza a hozzáférést a helyreállítási kulcsoddal, vagy ellenőrizd lent egy másik bejelentkezett munkamenettel.",
+      "enterRecoveryKey": "Helyreállítási kulcs megadása",
+      "lostRecoveryKey": "Elvesztettem a helyreállítási kulcsom",
+      "needsVerification": "Ehhez a fiókhoz egy másik eszközön már be van állítva a titkosítás. Ellenőrizd ezt az eszközt azzal, hogy itt is olvashass és küldhess titkosított üzeneteket.",
+      "verifyWithDevice": "Ellenőrzés másik eszközzel",
+      "stale": "A titkosítás jelenlegi állapota nem érhető el. Az utolsó ismert állapot elavult lehet.",
+      "unavailable": "A titkosítás jelenlegi állapota nem érhető el."
+    },
+    "appLock": {
+      "title": "Alkalmazászár",
+      "groupDescription": "A {appName} elrejtése zárolási képernyő mögé ezen az eszközön. A szinkronizálás és az értesítések zárolva is működnek.",
+      "lockLabel": "{appName} zárolása",
+      "switchMethodOn": "{method, select, face {Feloldás Face ID-val vagy a {appName} PIN-kódoddal.} touch_id {Feloldás Touch ID-val vagy a {appName} PIN-kódoddal.} fingerprint {Feloldás az ujjlenyomatoddal vagy a {appName} PIN-kódoddal.} windows_hello {Feloldás Windows Hellóval vagy a {appName} PIN-kódoddal.} passcode_only {Feloldás az eszköz jelkódjával vagy a {appName} PIN-kódoddal.} other {Feloldás az eszköz feloldási módjával vagy a {appName} PIN-kódoddal.}}",
+      "switchMethodOff": "{method, select, face {Feloldás Face ID-val vagy egy most beállított {appName} PIN-kóddal.} touch_id {Feloldás Touch ID-val vagy egy most beállított {appName} PIN-kóddal.} fingerprint {Feloldás az ujjlenyomatoddal vagy egy most beállított {appName} PIN-kóddal.} windows_hello {Feloldás Windows Hellóval vagy egy most beállított {appName} PIN-kóddal.} passcode_only {Feloldás az eszköz jelkódjával vagy egy most beállított {appName} PIN-kóddal.} other {Feloldás az eszköz feloldási módjával vagy egy most beállított {appName} PIN-kóddal.}}",
+      "switchPinOn": "Feloldás a {appName} PIN-kódoddal.",
+      "switchPinOff": "Feloldás egy most beállított {appName} PIN-kóddal.",
+      "lockAfter": "Zárolás ennyi idő után",
+      "lockAfterOption": {
+        "immediately": "Azonnal",
+        "1m": "1 perc után",
+        "5m": "5 perc után",
+        "15m": "15 perc után",
+        "60m": "1 óra után"
+      },
+      "waitForSave": "Várd meg, amíg a módosítás mentése befejeződik",
+      "pinLabel": "{appName} PIN-kód",
+      "pinDescriptionMethod": "{method, select, face {Feloldja a {appName} alkalmazást, ha a Face ID nem működik.} touch_id {Feloldja a {appName} alkalmazást, ha a Touch ID nem működik.} fingerprint {Feloldja a {appName} alkalmazást, ha az ujjlenyomatod nem működik.} windows_hello {Feloldja a {appName} alkalmazást, ha a Windows Hello nem működik.} passcode_only {Feloldja a {appName} alkalmazást, ha az eszköz jelkódja nem működik.} other {Feloldja a {appName} alkalmazást, ha az eszköz feloldási módja nem működik.}}",
+      "pinDescription": "Feloldja a {appName} alkalmazást ezen az eszközön.",
+      "changePin": "PIN-kód módosítása",
+      "noScreenLock": "Ezen az eszközön nincs képernyőzár, ezért a {appName} csak a PIN-kódoddal oldható fel. Ha az eszköz beállításaiban képernyőzárat állítasz be, az az eszköz többi részét is védi.",
+      "tryAgain": "Próbáld újra",
+      "clearStoredPin": "Tárolt PIN-kód törlése",
+      "stillUnreadable": "A {appName} továbbra sem tudja beolvasni a tárolt PIN-kódot.",
+      "pinChanged": "A PIN-kódod módosult.",
+      "storedPinCleared": "A tárolt PIN-kód törölve. Az alkalmazászárat új PIN-kóddal kapcsolhatod be.",
+      "keyring": "Az alkalmazászárnak biztonságos tárolóra van szüksége a PIN-kódodhoz, de ezen az eszközön nincs olyan, amelyet a {appName} használni tudna. Linuxon állítsd be az asztali környezeted kulcstartóját (GNOME Keyring vagy KWallet), majd indítsd újra a {appName} alkalmazást.",
+      "storedPinUnreadableClear": "A {appName} nem tudja beolvasni az eszközön tárolt PIN-kódot. Az alkalmazászár ki van kapcsolva, így ez a PIN-kód nincs használatban: ha törlöd, új PIN-kóddal kapcsolhatod be az alkalmazászárat.",
+      "storedPinUnreadable": "A {appName} nem tudja beolvasni az eszközön tárolt PIN-kódot, ezért az alkalmazászár nem kapcsolható be. Próbáld újra. Ha ez nem segít, törölj minden adatot erről az eszközről: válaszd a Fiók hozzáadása, majd a bejelentkezési oldalon a Minden adat törlése erről az eszközről lehetőséget.",
+      "pinUnreadableMethod": "{method, select, face {A {appName} most nem tudja beolvasni a PIN-kódod. Face ID-val beállíthatsz egy új PIN-kódot, amely lecseréli az olvashatatlant, vagy kikapcsolhatod az alkalmazászárat.} touch_id {A {appName} most nem tudja beolvasni a PIN-kódod. Touch ID-val beállíthatsz egy új PIN-kódot, amely lecseréli az olvashatatlant, vagy kikapcsolhatod az alkalmazászárat.} fingerprint {A {appName} most nem tudja beolvasni a PIN-kódod. Az ujjlenyomatoddal beállíthatsz egy új PIN-kódot, amely lecseréli az olvashatatlant, vagy kikapcsolhatod az alkalmazászárat.} windows_hello {A {appName} most nem tudja beolvasni a PIN-kódod. Windows Hellóval beállíthatsz egy új PIN-kódot, amely lecseréli az olvashatatlant, vagy kikapcsolhatod az alkalmazászárat.} passcode_only {A {appName} most nem tudja beolvasni a PIN-kódod. Az eszköz jelkódjával beállíthatsz egy új PIN-kódot, amely lecseréli az olvashatatlant, vagy kikapcsolhatod az alkalmazászárat.} other {A {appName} most nem tudja beolvasni a PIN-kódod. Az eszköz feloldási módjával beállíthatsz egy új PIN-kódot, amely lecseréli az olvashatatlant, vagy kikapcsolhatod az alkalmazászárat.}}",
+      "pinUnreadable": "A {appName} most nem tudja beolvasni a PIN-kódod. Próbáld újra. Ha ez nem segít, zárold a {appName} alkalmazást, és a zárolási képernyőn válaszd a Minden adat törlése erről az eszközről lehetőséget.",
+      "screenPrivacyBlocksCapture": "Amíg az alkalmazászár be van kapcsolva, a {appName} a képernyőképeket és a képernyőfelvételt is letiltja, és elrejti az előnézetét a legutóbbi alkalmazások között.",
+      "screenPrivacyCover": "Amíg az alkalmazászár be van kapcsolva, az alkalmazásváltó a beszélgetéseid helyett a {appName} kezdőképernyőjét mutatja. iPaden a kezdőképernyő akkor is megjelenhet, amikor a {appName} mellett egy másik alkalmazást használsz.",
+      "noPin": "Ezen az eszközön nincs {appName} PIN-kód, ezért a {appName} nem tudja megerősíteni az alkalmazászár módosításait. A kikapcsolásához törölj minden adatot erről az eszközről: válaszd a Fiók hozzáadása, majd a bejelentkezési oldalon a Minden adat törlése erről az eszközről lehetőséget.",
+      "failure": {
+        "notOffered": "{change, select, enable {A {appName} most nem tud PIN-kódot tárolni ezen az eszközön, ezért az alkalmazászár továbbra is ki van kapcsolva.} disable {A {appName} most nem tud PIN-kódot tárolni ezen az eszközön, ezért az alkalmazászár továbbra is be van kapcsolva.} lock_after {A {appName} most nem tud PIN-kódot tárolni ezen az eszközön, ezért a „Zárolás ennyi idő után” beállítás nem változott.} notification_text {A {appName} most nem tud PIN-kódot tárolni ezen az eszközön, ezért az „Értesítés szövege” beállítás nem változott.} change_pin {A {appName} most nem tud PIN-kódot tárolni ezen az eszközön, ezért a PIN-kódod nem változott.} clear_pin {A {appName} most nem tud PIN-kódot tárolni ezen az eszközön, ezért a tárolt PIN-kód megmaradt.} other {A {appName} most nem tud PIN-kódot tárolni ezen az eszközön, ezért semmi sem változott.}}",
+        "notVerified": "{change, select, enable {A {appName} nem tudta megerősíteni, hogy te vagy az, ezért az alkalmazászár továbbra is ki van kapcsolva. Próbáld újra.} disable {A {appName} nem tudta megerősíteni, hogy te vagy az, ezért az alkalmazászár továbbra is be van kapcsolva. Próbáld újra.} lock_after {A {appName} nem tudta megerősíteni, hogy te vagy az, ezért a „Zárolás ennyi idő után” beállítás nem változott. Próbáld újra.} notification_text {A {appName} nem tudta megerősíteni, hogy te vagy az, ezért az „Értesítés szövege” beállítás nem változott. Próbáld újra.} change_pin {A {appName} nem tudta megerősíteni, hogy te vagy az, ezért a PIN-kódod nem változott. Próbáld újra.} clear_pin {A {appName} nem tudta megerősíteni, hogy te vagy az, ezért a tárolt PIN-kód megmaradt. Próbáld újra.} other {A {appName} nem tudta megerősíteni, hogy te vagy az, ezért semmi sem változott. Próbáld újra.}}",
+        "pinInvalid": "{change, select, enable {A PIN-kódnak 4–16 számjegyből kell állnia, ezért az alkalmazászár továbbra is ki van kapcsolva. Próbáld újra.} disable {A PIN-kódnak 4–16 számjegyből kell állnia, ezért az alkalmazászár továbbra is be van kapcsolva. Próbáld újra.} lock_after {A PIN-kódnak 4–16 számjegyből kell állnia, ezért a „Zárolás ennyi idő után” beállítás nem változott. Próbáld újra.} notification_text {A PIN-kódnak 4–16 számjegyből kell állnia, ezért az „Értesítés szövege” beállítás nem változott. Próbáld újra.} change_pin {A PIN-kódnak 4–16 számjegyből kell állnia, ezért a PIN-kódod nem változott. Próbáld újra.} clear_pin {A PIN-kódnak 4–16 számjegyből kell állnia, ezért a tárolt PIN-kód megmaradt. Próbáld újra.} other {A PIN-kódnak 4–16 számjegyből kell állnia, ezért semmi sem változott. Próbáld újra.}}",
+        "pinNotSaved": "{change, select, enable {A {appName} nem tudta menteni a PIN-kódod, ezért az alkalmazászár továbbra is ki van kapcsolva. Próbáld újra.} disable {A {appName} nem tudta menteni a PIN-kódod, ezért az alkalmazászár továbbra is be van kapcsolva. Próbáld újra.} lock_after {A {appName} nem tudta menteni a PIN-kódod, ezért a „Zárolás ennyi idő után” beállítás nem változott. Próbáld újra.} notification_text {A {appName} nem tudta menteni a PIN-kódod, ezért az „Értesítés szövege” beállítás nem változott. Próbáld újra.} change_pin {A {appName} nem tudta menteni a PIN-kódod, ezért a PIN-kódod nem változott. Próbáld újra.} clear_pin {A {appName} nem tudta menteni a PIN-kódod, ezért a tárolt PIN-kód megmaradt. Próbáld újra.} other {A {appName} nem tudta menteni a PIN-kódod, ezért semmi sem változott. Próbáld újra.}}",
+        "settingNotSaved": "{change, select, enable {A {appName} nem tudta menteni ezt a beállítást, ezért az alkalmazászár továbbra is ki van kapcsolva. Próbáld újra.} disable {A {appName} nem tudta menteni ezt a beállítást, ezért az alkalmazászár továbbra is be van kapcsolva. Próbáld újra.} lock_after {A {appName} nem tudta menteni ezt a beállítást, ezért a „Zárolás ennyi idő után” beállítás nem változott. Próbáld újra.} notification_text {A {appName} nem tudta menteni ezt a beállítást, ezért az „Értesítés szövege” beállítás nem változott. Próbáld újra.} change_pin {A {appName} nem tudta menteni ezt a beállítást, ezért a PIN-kódod nem változott. Próbáld újra.} clear_pin {A {appName} nem tudta menteni ezt a beállítást, ezért a tárolt PIN-kód megmaradt. Próbáld újra.} other {A {appName} nem tudta menteni ezt a beállítást, ezért semmi sem változott. Próbáld újra.}}",
+        "notAllowed": "{change, select, enable {A {appName} most nem tudja törölni a tárolt PIN-kódot, ezért az alkalmazászár továbbra is ki van kapcsolva.} disable {A {appName} most nem tudja törölni a tárolt PIN-kódot, ezért az alkalmazászár továbbra is be van kapcsolva.} lock_after {A {appName} most nem tudja törölni a tárolt PIN-kódot, ezért a „Zárolás ennyi idő után” beállítás nem változott.} notification_text {A {appName} most nem tudja törölni a tárolt PIN-kódot, ezért az „Értesítés szövege” beállítás nem változott.} change_pin {A {appName} most nem tudja törölni a tárolt PIN-kódot, ezért a PIN-kódod nem változott.} clear_pin {A {appName} most nem tudja törölni a tárolt PIN-kódot, ezért a tárolt PIN-kód megmaradt.} other {A {appName} most nem tudja törölni a tárolt PIN-kódot, ezért semmi sem változott.}}",
+        "pinNotCleared": "{change, select, enable {A {appName} nem tudta törölni a tárolt PIN-kódot, ezért az alkalmazászár továbbra is ki van kapcsolva. Próbáld újra.} disable {A {appName} nem tudta törölni a tárolt PIN-kódot, ezért az alkalmazászár továbbra is be van kapcsolva. Próbáld újra.} lock_after {A {appName} nem tudta törölni a tárolt PIN-kódot, ezért a „Zárolás ennyi idő után” beállítás nem változott. Próbáld újra.} notification_text {A {appName} nem tudta törölni a tárolt PIN-kódot, ezért az „Értesítés szövege” beállítás nem változott. Próbáld újra.} change_pin {A {appName} nem tudta törölni a tárolt PIN-kódot, ezért a PIN-kódod nem változott. Próbáld újra.} clear_pin {A {appName} nem tudta törölni a tárolt PIN-kódot, ezért a tárolt PIN-kód megmaradt. Próbáld újra.} other {A {appName} nem tudta törölni a tárolt PIN-kódot, ezért semmi sem változott. Próbáld újra.}}",
+        "other": "{change, select, enable {A {appName} nem tudta módosítani az alkalmazászárat, ezért az alkalmazászár továbbra is ki van kapcsolva. Próbáld újra.} disable {A {appName} nem tudta módosítani az alkalmazászárat, ezért az alkalmazászár továbbra is be van kapcsolva. Próbáld újra.} lock_after {A {appName} nem tudta módosítani az alkalmazászárat, ezért a „Zárolás ennyi idő után” beállítás nem változott. Próbáld újra.} notification_text {A {appName} nem tudta módosítani az alkalmazászárat, ezért az „Értesítés szövege” beállítás nem változott. Próbáld újra.} change_pin {A {appName} nem tudta módosítani az alkalmazászárat, ezért a PIN-kódod nem változott. Próbáld újra.} clear_pin {A {appName} nem tudta módosítani az alkalmazászárat, ezért a tárolt PIN-kód megmaradt. Próbáld újra.} other {A {appName} nem tudta módosítani az alkalmazászárat, ezért semmi sem változott. Próbáld újra.}}"
+      },
+      "noPinToCheck": {
+        "unreadable": "A {appName} most nem tudja beolvasni a PIN-kódod, ezért nem tudja megerősíteni, hogy te vagy az. Próbáld újra.",
+        "none": "Ezen az eszközön nincs {appName} PIN-kód, amellyel megerősíthető lenne, hogy te vagy az. Az alkalmazászár kikapcsolásához válaszd a Fiók hozzáadása, majd a bejelentkezési oldalon a Minden adat törlése erről az eszközről lehetőséget.",
+        "other": "A {appName} most nem tudja megerősíteni, hogy te vagy az. Próbáld újra."
+      },
+      "notificationText": {
+        "label": "Értesítés szövege",
+        "show": "Megjelenítés",
+        "showDescription": "Az értesítések megmutatják, ki írt, melyik szobában, és magát az üzenetet.",
+        "lockScreen": "Elrejtés a zárolási képernyőn",
+        "lockScreenDescription": "A zárolási képernyő elrejti, hogy ki és mit írt; a teljes szöveg a telefon feloldása után jelenik meg. A telefonod zárolási képernyős értesítési beállítását követi.",
+        "alwaysHide": "Mindig elrejtve",
+        "alwaysHideDescription": "Az értesítésekben mindenhol csak ennyi áll: „Új üzenet”.",
+        "previews": "Az iPhone-od jelenleg megjeleníti az előnézeteket a zárolási képernyőn. Állítsd az Előnézetek megjelenítése beállítást Feloldva értékre.",
+        "openSettings": "Értesítési beállítások megnyitása"
+      },
+      "pin": {
+        "setTitle": "{appName} PIN-kód beállítása",
+        "enterTitle": "Add meg a {appName} PIN-kódod",
+        "warningMethod": "{method, select, face {Tartsd biztonságos helyen ezt a PIN-kódot. Ha nem tudod használni a Face ID-t vagy az eszköz jelkódját, és elfelejted ezt a PIN-kódot, a {appName} alkalmazásba csak úgy juthatsz vissza, ha minden adatot törölsz erről az eszközről. Ez minden fiókból kijelentkeztet. A titkosított üzenetek elvesznek, hacsak nincs meg a helyreállítási kulcsod vagy egy másik bejelentkezett eszközöd.} touch_id {Tartsd biztonságos helyen ezt a PIN-kódot. Ha nem tudod használni a Touch ID-t vagy az eszköz jelkódját, és elfelejted ezt a PIN-kódot, a {appName} alkalmazásba csak úgy juthatsz vissza, ha minden adatot törölsz erről az eszközről. Ez minden fiókból kijelentkeztet. A titkosított üzenetek elvesznek, hacsak nincs meg a helyreállítási kulcsod vagy egy másik bejelentkezett eszközöd.} touch_id_password {Tartsd biztonságos helyen ezt a PIN-kódot. Ha nem tudod használni a Touch ID-t vagy az eszköz jelszavát, és elfelejted ezt a PIN-kódot, a {appName} alkalmazásba csak úgy juthatsz vissza, ha minden adatot törölsz erről az eszközről. Ez minden fiókból kijelentkeztet. A titkosított üzenetek elvesznek, hacsak nincs meg a helyreállítási kulcsod vagy egy másik bejelentkezett eszközöd.} fingerprint {Tartsd biztonságos helyen ezt a PIN-kódot. Ha nem tudod használni az ujjlenyomatodat vagy az eszköz képernyőzárát, és elfelejted ezt a PIN-kódot, a {appName} alkalmazásba csak úgy juthatsz vissza, ha minden adatot törölsz erről az eszközről. Ez minden fiókból kijelentkeztet. A titkosított üzenetek elvesznek, hacsak nincs meg a helyreállítási kulcsod vagy egy másik bejelentkezett eszközöd.} windows_hello {Tartsd biztonságos helyen ezt a PIN-kódot. Ha nem tudod használni a Windows Hellót, és elfelejted ezt a PIN-kódot, a {appName} alkalmazásba csak úgy juthatsz vissza, ha minden adatot törölsz erről az eszközről. Ez minden fiókból kijelentkeztet. A titkosított üzenetek elvesznek, hacsak nincs meg a helyreállítási kulcsod vagy egy másik bejelentkezett eszközöd.} passcode_only {Tartsd biztonságos helyen ezt a PIN-kódot. Ha nem tudod használni az eszköz jelkódját, és elfelejted ezt a PIN-kódot, a {appName} alkalmazásba csak úgy juthatsz vissza, ha minden adatot törölsz erről az eszközről. Ez minden fiókból kijelentkeztet. A titkosított üzenetek elvesznek, hacsak nincs meg a helyreállítási kulcsod vagy egy másik bejelentkezett eszközöd.} other {Tartsd biztonságos helyen ezt a PIN-kódot. Ha nem tudod használni az eszköz feloldási módját, és elfelejted ezt a PIN-kódot, a {appName} alkalmazásba csak úgy juthatsz vissza, ha minden adatot törölsz erről az eszközről. Ez minden fiókból kijelentkeztet. A titkosított üzenetek elvesznek, hacsak nincs meg a helyreállítási kulcsod vagy egy másik bejelentkezett eszközöd.}}",
+        "warning": "Ha elfelejted ezt a PIN-kódot, a {appName} alkalmazásba csak úgy juthatsz vissza, ha minden adatot törölsz erről az eszközről. Ez minden fiókból kijelentkeztet. A titkosított üzenetek elvesznek, hacsak nincs meg a helyreállítási kulcsod vagy egy másik bejelentkezett eszközöd.",
+        "newPin": "Új PIN-kód",
+        "currentPin": "{appName} PIN-kód",
+        "pin": "PIN-kód",
+        "hint": "4–16 számjegy. Ha lehet, használj legalább ennyit: {suggested}.",
+        "confirmPin": "PIN-kód megerősítése",
+        "cancel": "Mégse",
+        "setPin": "PIN-kód beállítása",
+        "confirm": "Megerősítés",
+        "digits": "4–16 számjegyet adj meg.",
+        "required": "Add meg a {appName} PIN-kódod.",
+        "mismatch": "A PIN-kódok nem egyeznek.",
+        "canRetry": "Most újra próbálkozhatsz.",
+        "wrongRetry": "Ez a PIN-kód nem jó. Próbáld újra.",
+        "wrongWait": "Ez a PIN-kód nem jó. Próbáld újra ennyi idő múlva: {wait}.",
+        "tooManyRetry": "Túl sok hibás PIN-kód. Próbáld újra.",
+        "tooManyWait": "Túl sok hibás PIN-kód. Próbáld újra ennyi idő múlva: {wait}.",
+        "unreadableRetry": "A {appName} most nem tudja beolvasni a PIN-kódod. Próbáld újra."
+      }
+    }
+  },
+  "devices": {
+    "description": "A fiókhoz kapcsolódó eszközök áttekintése, ellenőrzése, átnevezése és kijelentkeztetése.",
+    "lastSeen": "{id} · Utoljára innen látva: {ip}",
+    "thisDevice": "Ez az eszköz",
+    "verified": "Ellenőrizve",
+    "unverified": "Nincs ellenőrizve",
+    "renameLabel": "{name} átnevezése",
+    "signOutLabel": "{name} kijelentkeztetése",
+    "loading": "Eszközök betöltése…",
+    "linkNew": "Új eszköz összekapcsolása",
+    "verifyAnother": "Másik munkamenet ellenőrzése",
+    "missingKeys": "Ezen az eszközön még mindig nincs meg minden kulcs, amelyre egy új eszköznek szüksége van. Kapcsold össze az új eszközt arról az eszközről, amelyen beállítottad a titkosítást.",
+    "renameTitle": "Eszköz átnevezése",
+    "deviceName": "Eszköz neve",
+    "save": "Mentés",
+    "signOutTitle": "Eszköz kijelentkeztetése",
+    "signOutBody": "„{name}” ki lesz jelentkeztetve, és elveszíti a hozzáférést a fiókodhoz.",
+    "signOut": "Kijelentkeztetés",
+    "passwordTitle": "Erősítsd meg a jelszavad",
+    "passwordBody": "Az eszköz kijelentkeztetéséhez add meg ennek a fióknak a jelszavát: {accountId}.",
+    "password": "Jelszó",
+    "confirm": "Megerősítés",
+    "cancel": "Mégse",
+    "keys": {
+      "title": "Eszköz összekapcsolásához add meg a helyreállítási kulcsod",
+      "lead": "Ezt az eszközt egy másik eszköz ellenőrizte, ezért nincs meg rajta minden kulcs, amelyre egy új eszköznek szüksége van. A lekérésükhöz add meg egyszer a helyreállítási kulcsod.",
+      "recoveryKey": "Helyreállítási kulcs",
+      "continue": "Folytatás",
+      "cancel": "Mégse",
+      "fetching": "Kulcsok lekérése…",
+      "wait": "Várd meg, amíg ez a lépés befejeződik",
+      "noKeysInRecovery": "Ennek a fióknak a helyreállítása nem tudja megadni egy új eszköznek a szükséges kulcsokat. Kapcsold össze inkább az új eszközt arról az eszközről, amelyen beállítottad a titkosítást.",
+      "noRecoveryTitle": "Kapcsold össze az új eszközt egy másik eszközről",
+      "noRecoveryBody": "Ezt az eszközt egy másik eszköz ellenőrizte, ezért nincs meg rajta minden kulcs, amelyre egy új eszköznek szüksége van, a fiókodnak pedig nincs helyreállítási kulcsa, amellyel le lehetne kérni őket. Kapcsold össze az új eszközt arról az eszközről, amelyen beállítottad a titkosítást, vagy állítsd be a helyreállítást a Biztonság beállításaiban, és gyere vissza.",
+      "close": "Bezárás"
+    },
+    "link": {
+      "scanTitle": "Olvasd be az új eszközödön látható kódot",
+      "scanBody": "Az új eszközödön válaszd a „Bejelentkezés QR-kóddal” lehetőséget.",
+      "notSignInCode": "Ez nem Trinity bejelentkezési kód",
+      "checkTitle": "Ellenőrizd a kódot az új eszközödön",
+      "checkBody": "Ugyanez a szám látható az új eszközödön?",
+      "checkCodeSpoken": "Ellenőrző kód: {code}",
+      "match": "Egyeznek",
+      "noMatch": "Nem egyeznek",
+      "doneTitle": "Eszköz összekapcsolva",
+      "doneBody": "A titkosítási kulcsaid el lettek küldve az új eszközödre. A beállítás ott fejeződik be.",
+      "linked": "Eszköz összekapcsolva.",
+      "failedTitle": "Nem sikerült összekapcsolni az eszközt",
+      "scanAgain": "Beolvasás újra",
+      "connectingTitle": "Kapcsolódás",
+      "connecting": "Kapcsolódás az új eszközödhöz…",
+      "approveTitle": "Hagyd jóvá a bejelentkezést",
+      "approveBody": "Nyisd meg a jóváhagyási oldalt, és hagyd jóvá az új eszközt. A Trinity ezután megosztja vele a titkosítási kulcsaidat.",
+      "approveAnnouncement": "Nyisd meg a jóváhagyási oldalt, és hagyd jóvá a bejelentkezést.",
+      "openFailed": "Nem sikerült megnyitni az oldalt. Használd az alábbi hivatkozást.",
+      "openPage": "Jóváhagyási oldal megnyitása",
+      "waiting": "Várakozás a jóváhagyásra…",
+      "close": "Bezárás",
+      "cancel": "Mégse",
+      "failure": {
+        "expired": "A kód lejárt.",
+        "declined": "A bejelentkezést megszakították a másik eszközön.",
+        "insecure": "A kódok nem egyeztek, ezért semmi sem lett megosztva.",
+        "unsupported": "A kiszolgálód nem támogatja a QR-kódos bejelentkezést.",
+        "alreadySignedIn": "Az az eszköz már be van jelentkezve.",
+        "otherServer": "Az az eszköz egy másik kiszolgálóra van bejelentkezve, ezért semmi sem lett megosztva.",
+        "network": "Megszakadt a kapcsolat. Ellenőrizd a hálózatot, és próbáld újra.",
+        "unknown": "Valami hiba történt. Próbáld újra, vagy jelentkezz be más módon."
+      }
+    }
+  },
+  "privacy": {
+    "general": "Általános",
+    "description": "A visszaigazolások, a hivatkozás-előnézetek, a fényképek és videók metaadatai, valamint a Trinity által az eszközön tárolt adatok szabályozása.",
+    "noLinkPreviews": "⚠ A Matrix-kiszolgálód nem biztosít hivatkozás-előnézeteket, ezért egy sem fog megjelenni.",
+    "invites": {
+      "title": "Meghívók",
+      "accountDescription": "Meghívók ehhez a fiókhoz: {account}.",
+      "who": "Ki hívhat meg",
+      "allow": "Minden meghívó engedélyezése",
+      "block": "Minden meghívó letiltása",
+      "blockDescription": "A kiszolgálód minden meghívót visszautasít. Akik meghívnak, hibaüzenetet látnak, a már meglévő meghívóid pedig el vannak rejtve.",
+      "saveFailed": "Ezt nem sikerült módosítani. Próbáld újra."
+    },
+    "blocked": {
+      "title": "Letiltott felhasználók",
+      "accountDescription": "Letiltások ebben a fiókban: {account}. Ezektől a személyektől nem látsz üzeneteket és meghívókat.",
+      "description": "Az általad letiltott személyektől nem látsz üzeneteket és meghívókat.",
+      "unblock": "Letiltás feloldása",
+      "unblockLabel": "{name} letiltásának feloldása",
+      "empty": "Még senkit sem tiltottál le.",
+      "fieldLabel": "Letiltás felhasználóazonosító alapján",
+      "block": "Letiltás",
+      "invalidId": "Adj meg egy teljes felhasználóazonosítót, például: @name:example.org.",
+      "self": "Saját magadat nem tilthatod le.",
+      "alreadyBlocked": "Őt már letiltottad: {userId}.",
+      "blocked": "Letiltva: {userId}.",
+      "blockFailed": "Nem sikerült letiltani: {userId}. Próbáld újra.",
+      "unblocked": "{name} letiltása feloldva.",
+      "unblockFailed": "{name} letiltásának feloldása nem sikerült. Próbáld újra."
+    }
+  },
+  "shell": {
+    "title": "Beállítások",
+    "whatsNew": "Újdonságok",
+    "search": {
+      "label": "Keresés a beállításokban",
+      "clear": "Keresés törlése",
+      "found": "{count, plural, one {# találat a szakaszok között} other {# találat a szakaszok között}}",
+      "empty": "Nincs találat a szakaszok között.",
+      "matching": "Egyező beállítások",
+      "partResult": "{section} › {part}"
+    }
+  },
+  "sections": {
+    "group": {
+      "account": "Fiók",
+      "preferences": "Beállítások",
+      "app": "Alkalmazás",
+      "developer": "Fejlesztő"
+    },
+    "label": {
+      "profile": "Profil",
+      "presence": "Jelenlét",
+      "devices": "Eszközök",
+      "account": "Fiók",
+      "security": "Biztonság",
+      "appearance": "Megjelenés",
+      "notifications": "Értesítések",
+      "privacy": "Adatvédelem",
+      "server": "Kiszolgáló",
+      "gifs": "GIF-ek",
+      "stickers": "Matricák és emodzsik",
+      "shortcuts": "Gyorsbillentyűk",
+      "about": "Névjegy",
+      "experimental": "Kísérleti",
+      "advanced": "Speciális"
+    }
+  },
+  "appearance": {
+    "hydration": {
+      "warning": "Az egyik megjelenési beállítást nem sikerült visszaállítani. A többi választásod változatlan.",
+      "recover": "Az érintett alapértelmezések visszaállítása"
+    },
+    "saveFailed": "Ezt a választást nem sikerült menteni.",
+    "tryAgain": "Próbáld újra",
+    "modeTheme": {
+      "title": "Mód és téma",
+      "description": "Válaszd ki a számodra legkényelmesebb felületkontrasztot és színkiemeléseket.",
+      "mode": "Mód",
+      "showingLight": "A világos mód látható.",
+      "showingDark": "A sötét mód látható."
+    },
+    "layout": {
+      "title": "Elrendezés",
+      "description": "A sűrűség a térközöket változtatja, az akadálymentes érintési célok mérete ugyanaz marad."
+    },
+    "codeBlocks": {
+      "title": "Kódblokkok",
+      "description": "Állítsd be külön a kód szövegét úgy, hogy közben arányos marad az alkalmazás szövegméretével."
+    },
+    "dateTime": {
+      "title": "Dátum és idő",
+      "description": "Válaszd ki, hogyan jelenjenek meg az időbélyegek a Trinityben.",
+      "timeLabel": "Időformátum",
+      "timeDescription": "12 órás, 24 órás vagy a rendszer beállítása",
+      "timePlaceholder": "Válassz időformátumot",
+      "dateLabel": "Dátumformátum",
+      "dateDescription": "Nap elöl, hónap elöl, ISO vagy a rendszer szerint",
+      "datePlaceholder": "Válassz dátumformátumot",
+      "showing": "Így jelenik meg: {sample}. „A rendszer szerint” az eszközöd nyelvét követi."
+    },
+    "roomLists": {
+      "title": "Szobalisták",
+      "description": "Válaszd ki a terekben lévő szobák alapértelmezett sorrendjét.",
+      "orderLabel": "Szobák sorrendje a terekben",
+      "orderDescription": "Fiókonként mentve ezen az eszközön",
+      "orderPlaceholder": "Válassz sorrendet",
+      "note": "Az egyedileg rendezett tér megtartja a saját beállítását. A kedvencek mindig a saját csoportjukban maradnak."
+    },
+    "spaceRail": {
+      "title": "Térsáv",
+      "description": "Válaszd ki, mit mutasson a szobáid melletti sáv."
+    },
+    "timeline": {
+      "title": "Idővonal",
+      "description": "Válaszd ki, mit mutasson az idővonal. A tevékenységsorok elrejtése nem változtat az olvasatlanok számán.",
+      "membership": "Csatlakozások és kilépések megjelenítése",
+      "membershipDescription": "A meghívásokat, csatlakozási kéréseket, eltávolításokat és kitiltásokat is tartalmazza.",
+      "profile": "Megjelenítendő név és profilkép változásainak megjelenítése",
+      "roomChanges": "Szobaváltozások megjelenítése",
+      "roomChangesDescription": "A név, a téma, a kép, a szobacím és a hozzáférés változásait, valamint a szoba létrehozásáról és a titkosításról szóló értesítéseket tartalmazza."
+    },
+    "gestures": {
+      "title": "Üzenetgesztusok",
+      "description": "Válaszd ki, mit tegyen az oldalirányú húzás telefonokon és más, elsősorban érintéssel vezérelt eszközökön.",
+      "swipeLabel": "Elhúzás művelete",
+      "swipeDescription": "Az előbukkanó ikon az elengedés előtt megerősíti a műveletet",
+      "swipePlaceholder": "Válassz irányt",
+      "note": "Alapértelmezés szerint kikapcsolva, mert az idővonalon végzett elhúzás ütközhet a telefonod saját vissza gesztusával."
+    },
+    "window": {
+      "title": "Ablak",
+      "description": "Válaszd ki, hogyan rajzolja meg az asztali alkalmazás az ablakkeretét.",
+      "systemTitleBar": "A rendszer címsorának használata",
+      "systemTitleBarDescription": "Az operációs rendszered ablakkerete és menüsora jelenik meg a Trinity címsora helyett.",
+      "restartPrompt": "A módosításhoz újra kell indítani",
+      "restart": "Újraindítás"
+    }
+  },
+  "shortcuts": {
+    "description": "Az ezen az eszközön mentett billentyűkombinációk áttekintése és testreszabása.",
+    "resetAll": "Mind visszaállítása az alapértékekre",
+    "captureHint": "Nyomj le egy kombinációt… (Esc: mégse)",
+    "cancel": "Mégse",
+    "unset": "Nincs beállítva",
+    "edit": "Szerkesztés",
+    "reset": "Visszaállítás",
+    "lock": "{appName} zárolása",
+    "hint": {
+      "lockOff": "Akkor érhető el, ha az alkalmazászár be van kapcsolva",
+      "desktopOnly": "Csak az asztali alkalmazásban",
+      "desktopAlias": "Az asztali alkalmazásban a Ctrl+Tab is"
+    },
+    "confirmReset": {
+      "header": "Gyorsbillentyűk visszaállítása",
+      "message": "Visszaállítod az összes gyorsbillentyűt az alapértelmezett kiosztásra?",
+      "confirm": "Mind visszaállítása",
+      "cancel": "Mégse"
+    },
+    "needsModifier": "Használj módosítóbillentyűt: Ctrl, Cmd vagy Alt.",
+    "taken": "Ezt a kombinációt a rögzített „{holder}” művelet használja.",
+    "removed": "Eltávolítva innen: „{name}” (most nincs beállítva).",
+    "desktopOnlyChord": "Ez a kombináció csak az asztali alkalmazásban működik.",
+    "removedDesktopOnlyChord": "Eltávolítva innen: „{name}” (most nincs beállítva). Ez a kombináció csak az asztali alkalmazásban működik.",
+    "category": {
+      "navigation": "Navigáció",
+      "general": "Általános",
+      "formatting": "Formázás"
+    },
+    "action": {
+      "switcherOpen": "A gyorsváltó megnyitása",
+      "roomSearch": "Üzenetek keresése ebben a szobában",
+      "roomHopBack": "Ugrás az előző szobára (ismételd meg a további visszalépéshez)",
+      "roomHopForward": "Ugrás előre a nemrég megnyitott szobák között",
+      "roomWalkDown": "Lépés lefelé a szobalistában",
+      "roomWalkUp": "Lépés felfelé a szobalistában",
+      "roomWalkUnreadDown": "Ugrás a következő olvasatlan szobára",
+      "roomWalkUnreadUp": "Ugrás az előző olvasatlan szobára",
+      "roomJump": "Ugrás közvetlenül a 9 legutóbbi szobád egyikére",
+      "formatBold": "A kijelölt szöveg félkövérré tétele",
+      "formatItalic": "A kijelölt szöveg dőltté tétele",
+      "formatStrike": "A kijelölt szöveg áthúzása",
+      "formatCode": "A kijelölt szöveg formázása soron belüli kódként",
+      "formatLink": "A kijelölt szöveg hivatkozássá alakítása"
+    }
+  },
+  "about": {
+    "trinity": "Trinity",
+    "version": "Verzió: {version} ({commit})",
+    "versionBuilt": "Verzió: {version} ({commit}), összeállítva: {date}",
+    "mitLicence": "MIT-licenc",
+    "thirdParty": {
+      "title": "Harmadik féltől származó licencek",
+      "description": "A Trinity más projektek szoftvereit is tartalmazza. Mindegyik itt szerepel a licencével együtt.",
+      "loading": "Licencek betöltése…",
+      "absent": "Ez a kiadás nem tartalmaz licencinformációkat.",
+      "failed": "A licenceket nem sikerült betölteni.",
+      "tryAgain": "Próbáld újra",
+      "appMissing": "Ez a kiadás nem tartalmazza az alkalmazás saját csomagjainak licenceit.",
+      "searchPlaceholder": "Keresés név vagy licenc alapján",
+      "searchLabel": "Keresés a harmadik féltől származó összetevők között",
+      "found": "{count, plural, one {# összetevő található} other {# összetevő található}}",
+      "source": "Forrás",
+      "noText": "Ez a csomag nem tartalmaz licencszöveget.",
+      "noMatch": "Nincs egyező összetevő",
+      "group": {
+        "app": "Alkalmazás",
+        "crypto": "Titkosítási könyvtár",
+        "android": "Android",
+        "ios": "iOS",
+        "desktop": "Asztali"
+      }
+    }
+  },
+  "notifications": {
+    "description": "Válaszd ki, miről kapj értesítést. Ezek a szabályok a fiókodba bejelentkezett minden eszközre érvényesek.",
+    "reactions": {
+      "label": "Amikor valaki reagál az üzenetemre",
+      "description": "Amíg a Trinity fut, az üzeneteidre érkező reakciókat üzenetenként egy értesítésbe csoportosítja."
+    },
+    "sound": {
+      "label": "Hang lejátszása",
+      "description": "Minden olyan értesítésre vonatkozik, amelyet a Trinity itt megjelenít, és a fiókoddal együtt tárolódik. Nem változtat azon a hangon, amelyet a telefonod a push-értesítéseknél ad, és a Trinity saját beállítása – más Matrix-alkalmazások megtartják a sajátjukat."
+    },
+    "updateFailed": "Nem sikerült frissíteni az értesítési beállításaidat.",
+    "keywords": {
+      "title": "Kulcsszavak",
+      "description": "Értesítést kapsz, valahányszor ezen egész szavak valamelyike elhangzik bármelyik szobában – a „call” nem egyezik az „oncall” szóval. A némított szoba némítva marad: a kulcsszavak ezt nem írják felül.",
+      "loading": "Kulcsszavak betöltése…",
+      "empty": "Még nincsenek kulcsszavaid.",
+      "off": "Kikapcsolva",
+      "soundLabel": "Hang lejátszása ennél a kulcsszónál: {keyword}",
+      "sound": "Hang",
+      "removeLabel": "Kulcsszó eltávolítása: {keyword}",
+      "remove": "Eltávolítás",
+      "placeholder": "Szó hozzáadása…",
+      "inputLabel": "Kulcsszó hozzáadása",
+      "adding": "Hozzáadás…",
+      "add": "Hozzáadás",
+      "duplicate": "„{word}” már szerepel a kulcsszavaid között.",
+      "addFailed": "Nem sikerült hozzáadni: „{word}”.",
+      "removeFailed": "Nem sikerült eltávolítani: „{word}”.",
+      "updateFailed": "Nem sikerült frissíteni: „{word}”.",
+      "glob": "A kulcsszó nem tartalmazhat „*” vagy „?” karaktert.",
+      "unusable": "A kulcsszó nem kezdődhet „.” karakterrel, és nem tartalmazhat „/” karaktert.",
+      "blank": "Adj meg egy szót, amelyről értesítést szeretnél kapni."
+    },
+    "inbox": {
+      "title": "Postaláda",
+      "description": "Ezek az eszközön lévő összes fiókra érvényesek.",
+      "show": {
+        "label": "Postaláda megjelenítése",
+        "description": "Megjelenít egy Postaláda gombot, amellyel áttekintheted a megemlítéseket és az értesítéseket."
+      },
+      "record": {
+        "label": "Megemlítések nyilvántartása ezen az eszközön",
+        "description": "Így a postaládában a régebbi megemlítések és a titkosított szobák megemlítései is megjelenhetnek. Azt tárolja, mely üzenetek említettek meg, azt nem, hogy mi állt bennük. A legújabb 2000 megemlítésedet őrzi meg."
+      },
+      "notRecording": "A Trinity nem tudta beolvasni a postaláda beállításait, ezért most nem rögzíti a megemlítéseket.",
+      "deleteFailed": "Nem sikerült törölni a nyilvántartást. Próbáld újra.",
+      "retry": "Próbáld újra",
+      "saveFailed": "Nem sikerült menteni ezt a beállítást. Próbáld újra.",
+      "confirmDelete": {
+        "header": "Törlöd az eszköz megemlítési előzményeit?",
+        "message": "{count, plural, one {A Trinity törli az ezen az eszközön tárolt, {formatted} megemlítésről szóló nyilvántartását.} other {A Trinity törli az ezen az eszközön tárolt, {formatted} megemlítésről szóló nyilvántartását.}} Ezt nem lehet visszaállítani. A titkosított szobák régebbi megemlítései, valamint a csak megemlítésekre állított szobákból származók nem jelennek meg újra a postaládában. Maguk az üzeneteid nem törlődnek.",
+        "messageUnknown": "A Trinity törli az ezen az eszközön tárolt, megemlítésekről szóló nyilvántartását. Ezt nem lehet visszaállítani. A titkosított szobák régebbi megemlítései, valamint a csak megemlítésekre állított szobákból származók nem jelennek meg újra a postaládában. Maguk az üzeneteid nem törlődnek.",
+        "confirm": "Törlés és kikapcsolás",
+        "cancel": "Mégse"
+      }
+    },
+    "rule": {
+      "master": "Értesítések engedélyezése ennél a fióknál",
+      "invite": "Amikor meghívnak egy szobába",
+      "userMention": "Amikor valaki megemlíti a nevemet",
+      "roomMention": "Amikor valaki @room megemlítést küld",
+      "call": "Hívásmeghívások",
+      "directMessages": "Üzenetek közvetlen csevegésekben",
+      "encryptedDirectMessages": "Üzenetek titkosított közvetlen csevegésekben",
+      "roomMessages": "Üzenetek szobákban",
+      "encryptedRoomMessages": "Üzenetek titkosított szobákban"
+    }
+  },
+  "server": {
+    "description": "Nézd meg, mi fut az egyes bejelentkezett fiókok Matrix-kiszolgálóján.",
+    "checked": {
+      "label": "Munkamenetenként egyszer ellenőrizve",
+      "description": "Az Újraellenőrzés lehetőséggel megnézheted, változott-e azóta valami. Egyes kiszolgálók nem teszik közzé a szoftververziójukat, ezeknél egyszerűen „Ismeretlen” áll."
+    },
+    "checking": "Ellenőrzés…",
+    "checkAgain": "Újraellenőrzés",
+    "noAccount": "Egyetlen fiók sincs bejelentkezve.",
+    "block": {
+      "regionLabel": "{name} Matrix-kiszolgálója",
+      "regionLabelUnverified": "{name} Matrix-kiszolgálója, nincs ellenőrizve",
+      "unverified": "Nincs ellenőrizve",
+      "software": "Szoftver",
+      "unknown": "Ismeretlen",
+      "homeserver": "Matrix-kiszolgáló",
+      "serverName": "Kiszolgáló neve",
+      "differs": "– a fenti Matrix-kiszolgáló címe eltér ettől a névtől",
+      "specVersions": "Specifikációverziók",
+      "roomVersion": "Alapértelmezett szobaverzió",
+      "passwordChange": "Jelszómódosítás",
+      "passwordSupported": "Itt támogatott",
+      "passwordNotOffered": "Ez a kiszolgáló nem kínálja",
+      "unstable": "Nem stabil funkciók",
+      "unstableCount": "{count, plural, one {# engedélyezve} other {# engedélyezve}}",
+      "checking": "A kiszolgáló ellenőrzése…",
+      "notChecked": "Még nincs ellenőrizve.",
+      "announceChecking": "{name} kiszolgálójának ellenőrzése…",
+      "announceUnknown": "{name}: a kiszolgáló verziója ismeretlen"
+    }
+  },
+  "gifs": {
+    "description": "Válassz keresőszolgáltatót, és add meg az üzenetszerkesztő által használt API-kulcsot.",
+    "migrated": "{retired} leállította az API-ját, ezért a GIF-keresés ide költözött: {provider}. A régi kulcsod ezzel nem működik – a GIF-keresés visszakapcsolásához illessz be alább egy újat.",
+    "provider": "Keresőszolgáltató",
+    "apiKey": "{provider} API-kulcs",
+    "placeholder": "Illeszd be az API-kulcsod",
+    "save": "Mentés",
+    "clear": "Törlés",
+    "enabled": "A GIF-keresés be van kapcsolva – az üzenetszerkesztő GIF gombjával választhatsz GIF-eket.",
+    "disabled": "Adj meg egy ingyenes API-kulcsot a GIF-keresés bekapcsolásához az üzenetszerkesztőben.",
+    "getKey": "Ingyenes {provider} API-kulcs beszerzése"
+  },
+  "imagePacks": {
+    "deletedName": "Törölt képcsomag",
+    "unavailableName": "Nem elérhető képcsomag",
+    "description": "Telepíts képcsomagokat matricákhoz és egyéni emodzsijavaslatokhoz.",
+    "installed": "Minden szobához telepítve",
+    "source": "{room} · állapotkulcs: „{stateKey}”",
+    "stateKey": "Állapotkulcs: „{stateKey}”",
+    "emptyStateKey": "(üres)",
+    "capabilities": "A csomag közzétevő által megadott funkciói",
+    "stickers": "Matricák",
+    "customEmoji": "Egyéni emodzsik",
+    "stable": "Stabil",
+    "legacy": "Örökölt",
+    "useFor": "A csomag használata ehhez",
+    "usageNote": "Ezek a választások szinkronizálódnak a Trinityt futtató eszközeid között. Az egyéni emodzsik beírása üzenetbe még nem érhető el.",
+    "removeLabel": "{name} eltávolítása a fiókodból",
+    "remove": "Eltávolítás",
+    "noneInstalled": "Még nincs telepített képcsomagod.",
+    "install": {
+      "title": "Telepítés szobából",
+      "description": "Ha megadsz egy szobát, a Trinity szükség esetén csatlakozik hozzá. A csomag későbbi eltávolításával nem hagyod el a szobát.",
+      "sourceLabel": "Szobaazonosító vagy álnév",
+      "finding": "Keresés…",
+      "find": "Csomagok keresése",
+      "available": "Elérhető itt: {room}",
+      "installLabel": "{name} telepítése minden szobához",
+      "installed": "Telepítve",
+      "installing": "Telepítés…",
+      "install": "Telepítés",
+      "invalidSource": "Adj meg egy Matrix-szobaazonosítót vagy álnevet, például: #stickers:example.org."
+    },
+    "nowAvailable": "{name} mostantól minden szobában elérhető.",
+    "removed": "{name} eltávolítva a fiókodból.",
+    "usageUpdated": "{name} használata frissítve.",
+    "confirmRemove": {
+      "header": "Eltávolítod ezt: {name}?",
+      "message": "Ez csak a fiókodból távolítja el a csomagot. A forrásszobában bent maradsz, annak állapota és médiatartalma pedig nem törlődik.",
+      "confirm": "Csomag eltávolítása",
+      "cancel": "Mégse"
+    },
+    "status": {
+      "available": "{count, plural, one {# kép} other {# kép}}",
+      "empty": "Ebben a csomagban nincsenek képek.",
+      "unavailable": "A forrásszoba nem érhető el ezen az eszközön.",
+      "missing": "A csomag állapota törlődött vagy hiányzik.",
+      "malformed": "A csomag adatai hibásak, ezért nem használható."
+    },
+    "error": {
+      "invalidSource": "Adj meg egy érvényes Matrix-szobaazonosítót vagy álnevet.",
+      "notSignedIn": "A képcsomagok kezeléséhez előbb jelentkezz be.",
+      "noPacks": "Abban a szobában nincs használható képcsomag.",
+      "writeConflict": "Egy másik eszköz ugyanekkor módosította a csomagjaidat. Próbáld újra.",
+      "discover": "Nem sikerült csatlakozni a szobához vagy beolvasni azt. Ellenőrizd a címet és a hozzáférésedet.",
+      "install": "Nem sikerült telepíteni a csomagot. Próbáld újra.",
+      "usage": "Nem sikerült frissíteni a csomagot. Próbáld újra.",
+      "remove": "Nem sikerült eltávolítani a csomagot. Próbáld újra."
+    },
+    "pack": {
+      "personal": {
+        "title": "Saját emodzsik",
+        "empty": "Adj hozzá képeket, hogy minden szobában használhasd a saját emodzsijaidat és matricáidat.",
+        "full": "Az emodzsicsomagod megtelt.",
+        "remove": "Eltávolítod ezt a saját emodzsijaid közül: :{code}:?",
+        "changeFailed": "Nem sikerült módosítani az emodzsijaidat. Próbáld újra.",
+        "taken": "Ez már megvan neked: :{code}:. Válassz másik rövid kódot.",
+        "addTitle": "Hozzáadás a saját emodzsikhoz",
+        "adding": "Hozzáadás a saját emodzsikhoz…",
+        "signInToAdd": "Emodzsi hozzáadásához jelentkezz be.",
+        "signInToChange": "Az emodzsijaid módosításához jelentkezz be.",
+        "notAllowed": "A kiszolgálód nem engedi az emodzsijaid módosítását.",
+        "loadFailed": "Nem sikerült betölteni az emodzsijaidat."
+      },
+      "room": {
+        "title": "A szoba emodzsijai",
+        "empty": "Adj hozzá képeket, hogy a szobában mindenki használhassa a szoba saját emodzsijait és matricáit.",
+        "full": "A szoba emodzsicsomagja megtelt.",
+        "remove": "Eltávolítod ezt a szoba emodzsijai közül: :{code}:?",
+        "changeFailed": "Nem sikerült módosítani a szoba emodzsijait. Próbáld újra.",
+        "taken": "Ebben a szobában már van ilyen: :{code}:. Válassz másik rövid kódot.",
+        "addTitle": "Hozzáadás a szoba emodzsijaihoz",
+        "adding": "Hozzáadás a szoba emodzsijaihoz…",
+        "signInToAdd": "A szoba emodzsijainak módosításához jelentkezz be újra.",
+        "signInToChange": "A szoba emodzsijainak módosításához jelentkezz be újra.",
+        "notAllowed": "A szereped már nem módosíthatja a szoba emodzsijait.",
+        "loadFailed": "Nem sikerült betölteni a szoba emodzsijait."
+      }
+    },
+    "shortcodeHint": "1–100 betűt, számjegyet, aláhúzásjelet vagy kötőjelet használj.",
+    "tooLarge": "Ez a kép nagyobb, mint amit a kiszolgálód enged (legfeljebb {limit} MB).",
+    "chooseUsage": "Válaszd ki, hogyan használod ezt a képet.",
+    "animatedTooLarge": "Ez az animált kép túl nagy (legfeljebb 1 MB).",
+    "wrongType": "PNG, JPEG, WebP vagy GIF képet használj.",
+    "addFailed": "Nem sikerült hozzáadni a képet.",
+    "busy": "Várd meg, amíg a matrica hozzáadása befejeződik",
+    "useAs": {
+      "emoticon": "Emodzsi",
+      "sticker": "Matrica",
+      "both": "Mindkettő"
+    },
+    "add": {
+      "shortcode": "Rövid kód",
+      "useAs": "Használat módja",
+      "retry": "Próbáld újra",
+      "cancel": "Mégse",
+      "confirm": "Hozzáadás"
+    },
+    "editor": {
+      "addImages": "Képek hozzáadása",
+      "unencrypted": "Az itt hozzáadott képek titkosítatlanul tárolódnak a kiszolgálón, akárcsak a szoba képe.",
+      "renameLabel": "Új rövid kód ehhez: :{code}:",
+      "save": "Mentés",
+      "cancel": "Mégse",
+      "rename": "Rövid kód átnevezése",
+      "useAsEmoji": "Használat emodzsiként",
+      "useAsSticker": "Használat matricaként",
+      "useAsBoth": "Használat emodzsiként és matricaként",
+      "delete": "Törlés",
+      "remove": "Eltávolítás"
+    }
+  },
+  "experimental": {
+    "description": "Próbálj ki befejezetlen funkciókat, amelyek még változhatnak vagy váratlanul viselkedhetnek.",
+    "virtualTimeline": {
+      "label": "Virtualizált idővonal",
+      "description": "Csak a képernyőn éppen látható üzeneteket jeleníti meg, így nagyon hosszú szobákban is kevés memóriát használ, és a görgetés gördülékeny marad."
+    },
+    "deferMedia": {
+      "label": "Képek betöltése gyors görgetés után",
+      "description": "Az idővonal képei megvárják, amíg a görgetés lelassul, így kevesebb memória kell."
+    },
+    "flingPlaceholders": {
+      "label": "Üres sorok gyors görgetés közben",
+      "description": "Az elsuhanó üzenetek helyén üres terület látszik, amíg a görgetés le nem lassul, így kevesebb memória kell. A Virtualizált idővonal szükséges hozzá."
+    }
+  },
+  "advanced": {
+    "description": "Az ezen az eszközön tárolt beállítások megtekintése, áthelyezése vagy alaphelyzetbe állítása.",
+    "intro": "Minden beállítás, amelyet a Trinity ezen az eszközön tárol, egyetlen dokumentumban – hogy átmásolhasd egy másik eszközre, kísérletezés előtt elmenthess egy példányt, vagy beilleszthesd egy támogatási beszélgetésbe. Csak beállításokat tartalmaz: fiókokat, hozzáférési tokeneket és el nem küldött piszkozatokat nem.",
+    "gifKeyNote": "Az általad mentett GIF API-kulcs viszont benne van, amely egy külső szolgáltatás kulcsa – a megosztott példánnyal bánj úgy, ahogy magával a kulccsal bánnál.",
+    "canEdit": "Itt szerkesztheted, vagy importálhatsz egyet egy másik eszközről; a Trinity a teljes dokumentumot ellenőrzi, és mielőtt bármit kiírna, pontosan megmutatja, mi fog változni.",
+    "json": "Beállítások JSON-ja",
+    "editedNote": "A saját példányodat szerkeszted, ezért ez a mező már nem követi az élő beállításaidat. Még semmi sem változott – alkalmazd, vagy vesd el, hogy visszatérj ahhoz, amit a Trinity jelenleg tárol.",
+    "copy": "Másolás",
+    "export": "Exportálás fájlba",
+    "importFile": "Importálás fájlból",
+    "paste": "Beillesztés a vágólapról",
+    "discard": "Módosítások elvetése",
+    "apply": "Beállítások alkalmazása…",
+    "editingUnavailable": "A mobilalkalmazásban ez a dokumentum nem szerkeszthető – egy JSON-szerkesztő telefonbillentyűzettel rosszabb módja egy beállítás módosításának, mint a hozzá tartozó kapcsoló, és egy félig begépelt dokumentumot könnyű véletlenül alkalmazni. Itt a beállításokat a saját képernyőjükön módosítsd; ezt pedig másold ki, hogy átvidd egy számítógépre, ahol szerkeszthető és alkalmazható.",
+    "exportUnavailable": "Fájl mentésére itt nincs lehetőség – a mobilalkalmazásban nincs megbízható letöltés. A Másolás ugyanezt a dokumentumot a vágólapra teszi: illeszd be egy jegyzetbe vagy egy magadnak írt üzenetbe, hogy eljusson egy másik eszközre.",
+    "copied": "Beállítások másolva.",
+    "copyFailed": "Nem sikerült másolni a beállításaidat.",
+    "exportFailed": "Nem sikerült exportálni a beállításaidat.",
+    "applied": "{count, plural, one {# beállítás alkalmazva.} other {# beállítás alkalmazva.}}",
+    "applyFailed": "Nem sikerült minden beállítást alkalmazni.",
+    "clipboardUnreadable": "Nem sikerült beolvasni a vágólapot. Illeszd be inkább a dokumentumot a mezőbe.",
+    "invalidJson": "Ez itt nem érvényes JSON.",
+    "accepts": "Elfogadott értékek: {choices}",
+    "settingCount": "{count, plural, one {# beállítás} other {# beállítás}}",
+    "typeOr": "{types} vagy {last}",
+    "issue": {
+      "invalidJson": "Ez nem érvényes JSON: {detail}",
+      "notDocument": "Ez nem beállításdokumentum: verziót és beállításblokkot tartalmazó JSON-objektumnak kellene lennie.",
+      "noVersion": "Ez nem beállításdokumentum: nincs verziószáma, ezért nem olvasható be exportként.",
+      "noSettings": "Ez nem beállításdokumentum: hiányzik a beállításblokkja, vagy az nem JSON-objektum.",
+      "newerVersion": "Ezt a dokumentumot a Trinity egy újabb verziója írta ({version}. formátumverzió; ez a kiadás a(z) {supported}. verziót olvassa). Az általa hozzáadott beállítások alább szerepelnek, és nem lesznek alkalmazva.",
+      "migratedAppearance": "Az 1-es hordozható formátumverzió megjelenési beállításai át lettek helyezve a jelenlegi útvonalukra.",
+      "unknownSetting": "{path} nem olyan beállítás, amely a Trinity ezen verziójában létezik, ezért nem lesz alkalmazva.",
+      "notAChoice": "{value} nem olyan érték, amelyet ez a beállítás elfogad (elfogadott értékek: {options})",
+      "notAFlag": "{value} nem true vagy false",
+      "notANumber": "{value} nem szám (ez a beállítás {min} és {max} közötti értéket fogad el)",
+      "notText": "{value} nem szöveg",
+      "tooLong": "ez hosszabb {max} karakternél, ezért ez a beállítás nem fogadja el"
+    },
+    "leavesOut": {
+      "title": "Mi marad ki ebből a dokumentumból",
+      "otherPlatform": "Egy másik platformon készült dokumentum olyan beállításokat is megnevezhet, amelyeknek ezen a platformon nincs értelmük – például asztali gyorsbillentyűt telefonon. A Trinity a többit alkalmazza, és megmondja, melyeket hagyta ki, ahelyett hogy szó nélkül törölné őket a dokumentumodból."
+    },
+    "review": {
+      "unreadable": "Semmi sem lett alkalmazva. Ez a dokumentum nem olvasható:",
+      "wontApply": "Ennek egy része itt nem alkalmazható:",
+      "restApplied": "Minden más a szokásos módon érvénybe lép, a dokumentum pedig megtartja ezeket az értékeket annak az eszköznek, amelyről származnak.",
+      "nothing": "A beállításaid már megegyeznek ezzel a dokumentummal, így nincs mit módosítani.",
+      "willChange": "Ezek a beállítások fognak változni. Még semmi sem lett kiírva.",
+      "confirm": "{count, plural, one {# módosítás alkalmazása} other {# módosítás alkalmazása}}",
+      "cancel": "Mégse"
+    },
+    "reset": {
+      "title": "Visszaállítás az alapértékekre",
+      "button": "Visszaállítás az alapértékekre",
+      "warning": "⚠ Minden fenti beállítást visszaállít az alapértékére ezen az eszközön, és ez nem vonható vissza – előbb másold vagy exportáld. A fiókjaid nyilvántartása, az el nem küldött piszkozatok és a fiókonkénti térsorrend érintetlen marad.",
+      "outstanding": "{count, plural, one {# beállítás még figyelmet igényel.} other {# beállítás még figyelmet igényel.}}",
+      "retry": "A hátralévő beállítások újrapróbálása",
+      "confirm": {
+        "header": "Beállítások visszaállítása az alapértékekre",
+        "typeToConfirm": "A megerősítéshez írd be: {word}.",
+        "inputLabel": "A megerősítéshez írd be: {word}",
+        "confirm": "Beállítások visszaállítása",
+        "cancel": "Mégse"
+      },
+      "done": "A beállítások visszaálltak az alapértékekre.",
+      "partial": "Néhány beállítást még vissza kell állítani.",
+      "expired": "Ez a visszaállítási kísérlet már nem érhető el.",
+      "failed": "Nem sikerült minden beállítást visszaállítani."
+    },
+    "report": {
+      "title": "Probléma bejelentése",
+      "description": "Szólj a fejlesztőknek, ha valami nem működik.",
+      "button": "Hiba bejelentése",
+      "dialog": {
+        "title": "Hiba bejelentése",
+        "close": "Hiba bejelentése bezárása",
+        "label": "Mi romlott el?",
+        "hint": "Nem kötelező. A GitHub-hibajegybe kerül, és nem tárolódik.",
+        "public": "A GitHub-hibajegyek nyilvánosak. Ne írj a leírásba Matrix-azonosítókat, szobaneveket vagy más személyes adatokat.",
+        "openFailed": "Nem sikerült megnyitni a GitHubot. Ellenőrizd a kapcsolatot. Próbáld újra.",
+        "open": "Hibabejelentés megnyitása a GitHubon",
+        "tooLong": "Legfeljebb {max} karaktert írj; a GitHubon még kiegészítheted."
+      }
+    }
+  },
+  "config": {
+    "exportedAt": {
+      "description": "Az exportálás időpontja ISO-8601 időbélyegként. Tájékoztató jellegű: importáláskor semmi sem függ tőle."
+    },
+    "version": {
+      "description": "A formátum verziója. Egy újabb verzióból származó dokumentumot ez a kiadás addig olvas be, ameddig érti, és amit nem tud alkalmazni, azt megnevezi, nem pedig szó nélkül elhagyja."
+    },
+    "settings": {
+      "description": "Minden beállítás, amelyet ez a kiadás ismer, az alkalmazás azon része szerint csoportosítva, amelyhez tartozik. A kihagyott beállításhoz az importálás nem nyúl, ezért az egyetlen beállítást megadó dokumentum is érvényes dokumentum.",
+      "appearance": {
+        "mode": {
+          "description": "Kövesd a rendszer színsémáját, vagy válassz világos vagy sötét módot."
+        },
+        "theme": {
+          "description": "Válaszd ki a vizuális tokenkészletet a világos vagy sötét módtól függetlenül."
+        },
+        "textSize": {
+          "description": "Az alkalmazás szövegének méretezése a böngésző vagy az eszköz alapértelmezéséhez képest."
+        },
+        "density": {
+          "description": "Válassz kényelmes, kompakt vagy tágas térközöket az alkalmazásban."
+        },
+        "roomList": {
+          "description": "A részletes sorok megjelenítik az egyes szobák utolsó üzenetét; a kompakt sorokkal több szoba fér el."
+        },
+        "codeSize": {
+          "description": "A megjelenített üzenetekben lévő kód méretezése az alkalmazás szövegméretétől függetlenül."
+        },
+        "codeLinePresentation": {
+          "description": "Válaszd ki, mikor jelenjen meg sorszámozás a megjelenített kódblokkok mellett."
+        },
+        "trueBlack": {
+          "description": "A sötét mód tiszta feketéje kíméli az akkumulátort OLED-kijelzőn."
+        }
+      },
+      "timeline": {
+        "avatarPresence": {
+          "description": "Megjeleníti az idővonalon a küldő profilképén, hogy online van-e, vagy nincs a gépnél."
+        },
+        "messageWidth": {
+          "description": "Az üzenetek szövege, a kód és a táblázatok többet használhatnak a széles ablakból."
+        },
+        "showMembership": {
+          "description": "Megjelennek-e sorként az idővonalon a csatlakozások, kilépések, meghívások és eltávolítások."
+        },
+        "showProfile": {
+          "description": "Megjelennek-e sorként az idővonalon a megjelenítendő név és a profilkép változásai."
+        },
+        "showRoomChanges": {
+          "description": "Megjelennek-e sorként az idővonalon a szoba nevének, témájának és képének változásai."
+        }
+      },
+      "shell": {
+        "sidebarWidth": {
+          "description": "A sáv és a szobalista oszlopának szélessége képpontban. Az alkalmazásban a szélénél fogva húzhatod."
+        },
+        "rightPanelWidth": {
+          "description": "A jobb oldali panel – szálak, kitűzött üzenetek, keresés – szélessége képpontban."
+        }
+      },
+      "privacy": {
+        "sendReadReceipts": {
+          "description": "Jelzi-e az üzenet elolvasása a szobának, hogy elolvastad."
+        },
+        "linkPreviews": {
+          "description": "Kibővülnek-e az üzenetekben lévő hivatkozások a Matrix-kiszolgálód által lekért előnézetté."
+        },
+        "linkPreviewsInEncryptedRooms": {
+          "description": "Lekéri-e a hivatkozások előnézetét titkosított szobákban is, ahol a lekérés elárulja a Matrix-kiszolgálódnak, hogy valaki elküldött egy hivatkozást."
+        },
+        "saveCapturesToGallery": {
+          "description": "Bekerülnek-e a Trinityben készített fényképek és videók az eszköz galériájába is."
+        },
+        "keepPhotoMetadata": {
+          "description": "Megtartják-e az üzenetben küldött fényképek és videók a helyadatokat, a kamera adatait és az egyéb metaadatokat. A profilképek és a szobák képei soha."
+        }
+      },
+      "format": {
+        "time": {
+          "description": "Hogyan jelennek meg az időpontok."
+        },
+        "date": {
+          "description": "Hogyan jelennek meg a dátumok."
+        }
+      },
+      "gestures": {
+        "messageSwipe": {
+          "description": "Melyik irányba kell húzni egy üzenetet a szerkesztéséhez vagy a megválaszolásához, vagy kikapcsolva."
+        }
+      },
+      "flags": {
+        "virtualTimeline": {
+          "description": "Csak a képernyőn lévő sorokat jelenítik-e meg a hosszú idővonalak, hogy a nagy szobák gyorsak maradjanak."
+        },
+        "deferMediaWhileScrolling": {
+          "description": "Megvárják-e az idővonal képei a betöltéssel, amíg a gyors görgetés lelassul, így kevesebb memória kell."
+        },
+        "flingPlaceholders": {
+          "description": "Üres sorként jelennek-e meg a gyors görgetés közben elsuhanó üzenetek, amíg a görgetés le nem lassul, így kevesebb memória kell. Csak akkor működik, ha a flags.virtualTimeline be van kapcsolva."
+        }
+      },
+      "gif": {
+        "provider": {
+          "description": "Melyik GIF-szolgáltatásban keres a választó."
+        },
+        "apiKey": {
+          "description": "A saját API-kulcsod ehhez a GIF-szolgáltatáshoz, vagy üres, ha a választó kikapcsolva marad."
+        }
+      },
+      "spaceRail": {
+        "unreadChats": {
+          "description": "Új üzenetet tartalmazó csevegések a Szobák alatt, a legújabb elöl."
+        }
+      },
+      "shortcuts": {
+        "overrides": {
+          "description": "Az általad átállított gyorsbillentyűk, azonosító szerint; a null olyat jelöl, amelyet beállítatlanul hagytál. A nem módosított gyorsbillentyűk nem szerepelnek."
+        }
+      }
+    }
+  }
+}
