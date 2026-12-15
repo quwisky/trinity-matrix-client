@@ -1322,6 +1322,7 @@ export class MatrixClientService {
                       toDeviceSince: meta.toDeviceSince ?? null,
                       rooms,
                       extensions,
+                      threadSupport: meta.threadSupport,
                     });
                   }
                   // Listening before startClient, so no response goes unsaved.

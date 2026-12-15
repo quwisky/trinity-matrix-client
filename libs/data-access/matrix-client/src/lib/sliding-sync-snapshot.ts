@@ -1,4 +1,9 @@
-import type { IMinimalEvent, IRoomEvent, IStateEvent } from 'matrix-js-sdk';
+import type {
+  FeatureSupport,
+  IMinimalEvent,
+  IRoomEvent,
+  IStateEvent,
+} from 'matrix-js-sdk';
 import type { MSC3575RoomData } from 'matrix-js-sdk/lib/sliding-sync';
 
 export const SNAPSHOT_SCHEMA_VERSION = 1;
@@ -27,6 +32,12 @@ export interface SnapshotMeta {
   readonly toDeviceSince: string | null;
   readonly supportsSlidingSync: boolean;
   readonly confirmedAt: number;
+  /** The server's thread support when saved; a start without it waits for `/versions`. */
+  readonly threadSupport?: {
+    readonly threads: FeatureSupport;
+    readonly list: FeatureSupport;
+    readonly fwdPagination: FeatureSupport;
+  };
 }
 
 export interface SnapshotDelta {

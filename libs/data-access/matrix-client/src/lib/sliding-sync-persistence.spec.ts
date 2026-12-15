@@ -1,6 +1,8 @@
 import {
+  FeatureSupport,
   MemoryStore,
   Room,
+  Thread,
   SlidingSyncEvent,
   createClient,
   type IMinimalEvent,
@@ -12,7 +14,7 @@ import {
   type MSC3575RoomData,
   type MSC3575SlidingSyncResponse,
 } from 'matrix-js-sdk/lib/sliding-sync';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { persistSlidingSync } from './sliding-sync-persistence';
 import type { SnapshotDelta, SnapshotRoom } from './sliding-sync-snapshot';
 import type { SlidingSyncSnapshot } from './sliding-sync-snapshot-store';
@@ -89,6 +91,12 @@ const lastDelta = (write: ReturnType<typeof setup>['write']) =>
   write.mock.calls.at(-1)![0];
 
 describe('persistSlidingSync', () => {
+  afterEach(() => {
+    Thread.setServerSideSupport(FeatureSupport.None);
+    Thread.setServerSideListSupport(FeatureSupport.None);
+    Thread.setServerSideFwdPaginationSupport(FeatureSupport.None);
+  });
+
   it('writes pos, to-device since and changed rooms after a response', () => {
     const { write, complete } = setup({});
     complete({
@@ -105,10 +113,31 @@ describe('persistSlidingSync', () => {
       toDeviceSince: 'td9',
       supportsSlidingSync: true,
       confirmedAt: expect.any(Number),
+      threadSupport: {
+        threads: FeatureSupport.None,
+        list: FeatureSupport.None,
+        fwdPagination: FeatureSupport.None,
+      },
     });
     expect(delta.rooms.map((r) => [r.roomId, r.fields.name])).toEqual([
       ['!a', 'A'],
     ]);
+  });
+
+  it('saves the current thread support with the position', () => {
+    const { write, complete } = setup({});
+    Thread.setServerSideSupport(FeatureSupport.Stable);
+    Thread.setServerSideListSupport(FeatureSupport.Experimental);
+    Thread.setServerSideFwdPaginationSupport(FeatureSupport.None);
+    complete({ pos: 'p9' });
+    expect(lastDelta(write).meta).toMatchObject({
+      pos: 'p9',
+      threadSupport: {
+        threads: FeatureSupport.Stable,
+        list: FeatureSupport.Experimental,
+        fwdPagination: FeatureSupport.None,
+      },
+    });
   });
 
   it('keeps the previous to-device since when a response has none', () => {

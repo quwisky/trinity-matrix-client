@@ -1,6 +1,7 @@
 import {
   ClientEvent,
   SlidingSyncEvent,
+  Thread,
   type IMinimalEvent,
   type MatrixClient,
 } from 'matrix-js-sdk';
@@ -122,6 +123,11 @@ export function persistSlidingSync(options: SlidingSyncPersistenceOptions): {
         toDeviceSince,
         supportsSlidingSync: true,
         confirmedAt: Date.now(),
+        threadSupport: {
+          threads: Thread.hasServerSideSupport,
+          list: Thread.hasServerSideListSupport,
+          fwdPagination: Thread.hasServerSideFwdPaginationSupport,
+        },
       },
       rooms: [...changed.values()],
       removedRoomIds,

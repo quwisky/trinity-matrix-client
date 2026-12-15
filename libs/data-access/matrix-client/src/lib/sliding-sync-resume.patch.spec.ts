@@ -2,9 +2,11 @@ import {
   ClientEvent,
   Direction,
   EventType,
+  FeatureSupport,
   MatrixError,
   MemoryStore,
   SyncState,
+  Thread,
   createClient,
   type MatrixClient,
 } from 'matrix-js-sdk';
@@ -148,8 +150,126 @@ beforeEach(() => {
 
 afterEach(() => {
   running.splice(0).forEach((slidingSync) => slidingSync.stop());
+  Thread.setServerSideSupport(FeatureSupport.None);
+  Thread.setServerSideListSupport(FeatureSupport.None);
+  Thread.setServerSideFwdPaginationSupport(FeatureSupport.None);
   vi.useRealTimers();
   vi.restoreAllMocks();
+});
+
+const STABLE_THREADS = {
+  threads: FeatureSupport.Stable,
+  list: FeatureSupport.Stable,
+  fwdPagination: FeatureSupport.Stable,
+};
+
+/** A real client whose `/versions`, push rules and other requests never answer. */
+function startingClient(): MatrixClient {
+  // The client logs through its own child loggers, not the muted `logger`.
+  for (const level of ['debug', 'info', 'log', 'warn'] as const) {
+    vi.spyOn(console, level).mockImplementation(() => undefined);
+  }
+  const client = testClient();
+  vi.stubGlobal('fetch', () => new Promise(() => undefined));
+  vi.spyOn(client, 'getVersions').mockReturnValue(new Promise(() => undefined));
+  vi.spyOn(client, 'getPushRules').mockReturnValue(
+    new Promise(() => undefined),
+  );
+  return client;
+}
+
+describe('startClient with a resumed sliding sync (matrix-js-sdk patch)', () => {
+  let client: MatrixClient;
+
+  afterEach(() => {
+    client.stopClient();
+    vi.unstubAllGlobals();
+  });
+
+  it('starts sliding sync before /versions answers when thread support was saved', async () => {
+    client = startingClient();
+    vi.spyOn(client, 'doesServerSupportThread').mockReturnValue(
+      new Promise(() => undefined),
+    );
+    const syncStates = vi.fn();
+    client.on(ClientEvent.Sync, syncStates);
+    const slidingSync = slidingSyncFor(client);
+    slidingSync.resume({
+      pos: 'p1',
+      rooms: { [ROOM_ID]: savedRoom('$saved') },
+      extensions: {},
+      threadSupport: STABLE_THREADS,
+    });
+
+    await client.startClient({ slidingSync });
+
+    await vi.waitFor(() =>
+      expect(syncStates).toHaveBeenCalledWith(
+        SyncState.Prepared,
+        null,
+        expect.objectContaining({ fromCache: true }),
+      ),
+    );
+    expect(liveEventIds(client)).toEqual(['$saved']);
+    expect(Thread.hasServerSideSupport).toBe(FeatureSupport.Stable);
+    expect(Thread.hasServerSideListSupport).toBe(FeatureSupport.Stable);
+    expect(Thread.hasServerSideFwdPaginationSupport).toBe(
+      FeatureSupport.Stable,
+    );
+  });
+
+  it('waits for /versions without saved thread support', async () => {
+    client = startingClient();
+    vi.spyOn(client, 'doesServerSupportThread').mockReturnValue(
+      new Promise(() => undefined),
+    );
+    const syncStates = vi.fn();
+    client.on(ClientEvent.Sync, syncStates);
+    const slidingSync = slidingSyncFor(client);
+    slidingSync.resume({
+      pos: 'p1',
+      rooms: { [ROOM_ID]: savedRoom('$saved') },
+      extensions: {},
+    });
+
+    void client.startClient({ slidingSync });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(syncStates).not.toHaveBeenCalled();
+    expect(client.getRoom(ROOM_ID)).toBeNull();
+  });
+
+  it('a later /versions answer replaces the saved thread support', async () => {
+    client = startingClient();
+    vi.mocked(client.getVersions).mockResolvedValue({
+      versions: [],
+      unstable_features: {},
+    });
+    let answer!: (support: typeof STABLE_THREADS) => void;
+    vi.spyOn(client, 'doesServerSupportThread').mockReturnValue(
+      new Promise((resolve) => (answer = resolve)),
+    );
+    const slidingSync = slidingSyncFor(client);
+    slidingSync.resume({
+      rooms: {},
+      extensions: {},
+      threadSupport: STABLE_THREADS,
+    });
+
+    await client.startClient({ slidingSync });
+    expect(Thread.hasServerSideSupport).toBe(FeatureSupport.Stable);
+    answer({
+      threads: FeatureSupport.None,
+      list: FeatureSupport.None,
+      fwdPagination: FeatureSupport.None,
+    });
+
+    await vi.waitFor(() =>
+      expect(Thread.hasServerSideSupport).toBe(FeatureSupport.None),
+    );
+    expect(Thread.hasServerSideListSupport).toBe(FeatureSupport.None);
+    expect(Thread.hasServerSideFwdPaginationSupport).toBe(FeatureSupport.None);
+  });
 });
 
 describe('SlidingSync resume (matrix-js-sdk patch)', () => {

@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import {
   ClientEvent,
+  FeatureSupport,
   SlidingSyncEvent,
   SyncState,
   createClient,
@@ -201,6 +202,23 @@ describe('MatrixClientService sliding sync snapshot', () => {
         meta: expect.objectContaining({ pos: 'p2', rangeEnd: 119 }),
       }),
     );
+  });
+
+  it('hands the saved thread support to resume', async () => {
+    const threadSupport = {
+      threads: FeatureSupport.Stable,
+      list: FeatureSupport.Experimental,
+      fwdPagination: FeatureSupport.None,
+    };
+    snapshotOpen.mockResolvedValue(
+      fakeStore(savedSnapshot(meta({ threadSupport }))),
+    );
+    const resume = vi.spyOn(SlidingSync.prototype, 'resume');
+    const { svc } = start(true, never);
+
+    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+
+    expect(resume.mock.calls[0][0].threadSupport).toEqual(threadSupport);
   });
 
   it('saved rooms that cannot be replayed start a fresh connection and drop the snapshot', async () => {

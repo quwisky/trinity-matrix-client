@@ -1,5 +1,5 @@
 diff --git a/lib/client.js b/lib/client.js
-index d1cbfe6476b4dafe0805ee23a9a424b88606f52a..732ba4dd1b4cf7d66b7c459f2d3b13f24a332fd7 100644
+index d1cbfe6476b4dafe0805ee23a9a424b88606f52a..dce8b0d97e173a54c50016f8f98b76b331e4be8b 100644
 --- a/lib/client.js
 +++ b/lib/client.js
 @@ -26,10 +26,7 @@ limitations under the License.
@@ -101,7 +101,57 @@ index d1cbfe6476b4dafe0805ee23a9a424b88606f52a..732ba4dd1b4cf7d66b7c459f2d3b13f2
  
      // Create our own user object artificially (instead of waiting for sync)
      // so it's always available, even if the user is not in any rooms etc.
-@@ -693,7 +659,6 @@ export class MatrixClient extends TypedEventEmitter {
+@@ -633,21 +599,34 @@ export class MatrixClient extends TypedEventEmitter {
+       this.logger.error("Still have sync object whilst not running: stopping old one");
+       this.syncApi.stop();
+     }
+-    try {
+-      await this.getVersions();
+-
+-      // This should be done with `canSupport`
+-      // TODO: https://github.com/vector-im/element-web/issues/23643
+-      const {
+-        threads,
+-        list,
+-        fwdPagination
+-      } = await this.doesServerSupportThread();
+-      Thread.setServerSideSupport(threads);
+-      Thread.setServerSideListSupport(list);
+-      Thread.setServerSideFwdPaginationSupport(fwdPagination);
+-    } catch (e) {
+-      this.logger.error("Can't fetch server versions, continuing to initialise sync, this will be retried later", e);
++    const checkVersions = async () => {
++      try {
++        await this.getVersions();
++
++        // This should be done with `canSupport`
++        // TODO: https://github.com/vector-im/element-web/issues/23643
++        const {
++          threads,
++          list,
++          fwdPagination
++        } = await this.doesServerSupportThread();
++        Thread.setServerSideSupport(threads);
++        Thread.setServerSideListSupport(list);
++        Thread.setServerSideFwdPaginationSupport(fwdPagination);
++      } catch (e) {
++        this.logger.error("Can't fetch server versions, continuing to initialise sync, this will be retried later", e);
++      }
++    };
++    // Trinity patch: a resumed sliding sync files its saved thread events with the thread support saved
++    // alongside them, so the saved rooms show before /versions answers; the answer replaces it later.
++    const savedThreadSupport = opts?.slidingSync?.getResumeState()?.threadSupport;
++    if (savedThreadSupport) {
++      Thread.setServerSideSupport(savedThreadSupport.threads);
++      Thread.setServerSideListSupport(savedThreadSupport.list);
++      Thread.setServerSideFwdPaginationSupport(savedThreadSupport.fwdPagination);
++      void checkVersions();
++    } else {
++      await checkVersions();
+     }
+     this.clientOpts = opts ?? {};
+     if (this.clientOpts.slidingSync) {
+@@ -693,7 +672,6 @@ export class MatrixClient extends TypedEventEmitter {
    stopClient() {
      this.cryptoBackend?.stop(); // crypto might have been initialised even if the client wasn't fully started
  
@@ -109,7 +159,7 @@ index d1cbfe6476b4dafe0805ee23a9a424b88606f52a..732ba4dd1b4cf7d66b7c459f2d3b13f2
      if (!this.clientRunning) return; // already stopped
  
      this.logger.debug("stopping MatrixClient");
-@@ -708,7 +673,6 @@ export class MatrixClient extends TypedEventEmitter {
+@@ -708,7 +686,6 @@ export class MatrixClient extends TypedEventEmitter {
      globalThis.clearInterval(this.checkTurnServersIntervalID);
      this.checkTurnServersIntervalID = undefined;
      this.toDeviceMessageQueue.stop();
@@ -117,7 +167,7 @@ index d1cbfe6476b4dafe0805ee23a9a424b88606f52a..732ba4dd1b4cf7d66b7c459f2d3b13f2
      this.serverCapabilitiesService.stop();
      this.retentionPolicyService?.stop();
      this.cachedRtcTransports.stop();
-@@ -839,7 +803,8 @@ export class MatrixClient extends TypedEventEmitter {
+@@ -839,7 +816,8 @@ export class MatrixClient extends TypedEventEmitter {
     * @returns
     */
    getMediaHandler() {
@@ -127,7 +177,7 @@ index d1cbfe6476b4dafe0805ee23a9a424b88606f52a..732ba4dd1b4cf7d66b7c459f2d3b13f2
    }
  
    /**
-@@ -877,7 +842,7 @@ export class MatrixClient extends TypedEventEmitter {
+@@ -877,7 +855,7 @@ export class MatrixClient extends TypedEventEmitter {
     * @returns the call or null if the browser doesn't support calling.
     */
    createCall(roomId) {
@@ -136,7 +186,7 @@ index d1cbfe6476b4dafe0805ee23a9a424b88606f52a..732ba4dd1b4cf7d66b7c459f2d3b13f2
    }
  
    /**
-@@ -887,17 +852,7 @@ export class MatrixClient extends TypedEventEmitter {
+@@ -887,17 +865,7 @@ export class MatrixClient extends TypedEventEmitter {
     * @param roomId - The room the call is to be placed in.
     */
    async createGroupCall(roomId, type, isPtt, intent, dataChannelsEnabled, dataChannelOptions) {
@@ -155,7 +205,7 @@ index d1cbfe6476b4dafe0805ee23a9a424b88606f52a..732ba4dd1b4cf7d66b7c459f2d3b13f2
    }
    getLivekitServiceURL() {
      return this.livekitServiceURL;
-@@ -2795,7 +2750,7 @@ export class MatrixClient extends TypedEventEmitter {
+@@ -2795,7 +2763,7 @@ export class MatrixClient extends TypedEventEmitter {
     * @throws May throw a `MatrixSafetyError` if content is deemed unsafe.
     * @see MatrixSafetyError
     */
@@ -1117,10 +1167,18 @@ index cc9e8e5240ffc069adc7e3d83ebc468947cb7c15..48fcdcf5ec8bfdb14b54629e4e2bc7c0
      }
  
 diff --git a/lib/sliding-sync.d.ts b/lib/sliding-sync.d.ts
-index 330bec1bbeca6de08c41f017a999afd39bd6adf4..b6954e27405df5cc7ba85a0e83f26690cdc8605d 100644
+index 330bec1bbeca6de08c41f017a999afd39bd6adf4..15896300482846b0a79ae48a7d6be3ee6e14becc 100644
 --- a/lib/sliding-sync.d.ts
 +++ b/lib/sliding-sync.d.ts
-@@ -91,6 +91,16 @@ export interface MSC3575RoomData {
+@@ -1,6 +1,7 @@
+ import { type MatrixClient } from "./client.ts";
+ import { type IRoomEvent, type IStateEvent } from "./sync-accumulator.ts";
+ import { TypedEventEmitter } from "./models/typed-event-emitter.ts";
++import { type FeatureSupport } from "./models/thread.ts";
+ export declare const MSC3575_WILDCARD = "*";
+ export declare const MSC3575_STATE_KEY_ME = "$ME";
+ export declare const MSC3575_STATE_KEY_LAZY = "$LAZY";
+@@ -91,6 +92,22 @@ export interface MSC3575RoomData {
  interface ListResponse {
      count: number;
  }
@@ -1133,11 +1191,17 @@ index 330bec1bbeca6de08c41f017a999afd39bd6adf4..b6954e27405df5cc7ba85a0e83f26690
 +    toDeviceSince?: string | null;
 +    rooms: Record<string, MSC3575RoomData>;
 +    extensions: Record<string, object>;
++    /** The server's thread support when saved; `startClient` uses it and checks `/versions` in the background. */
++    threadSupport?: {
++        threads: FeatureSupport;
++        list: FeatureSupport;
++        fwdPagination: FeatureSupport;
++    };
 +}
  /**
   * A complete Sliding Sync response
   */
-@@ -206,6 +216,7 @@ export declare class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, Sli
+@@ -206,6 +223,7 @@ export declare class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, Sli
      private roomIdToCustomSubscription;
      private pendingReq?;
      private abortController?;
@@ -1145,7 +1209,7 @@ index 330bec1bbeca6de08c41f017a999afd39bd6adf4..b6954e27405df5cc7ba85a0e83f26690
      /**
       * Create a new sliding sync instance
       * @param proxyBaseUrl - The base URL of the sliding sync proxy
-@@ -290,6 +301,19 @@ export declare class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, Sli
+@@ -290,6 +308,19 @@ export declare class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, Sli
       * @param ext - The extension to register.
       */
      registerExtension(ext: Extension<any, any>): void;
@@ -1236,6 +1300,58 @@ index 9ea0f6f4065230b568628b0f78e7341b86e79fd8..01043147057b3f923aa8fd1ce3dd233a
      while (!this.terminated) {
        this.needsResend = false;
        let resp;
+diff --git a/src/client.ts b/src/client.ts
+index 994f4cad277a8a08deff71486dc9ad53485ad631..0c9037ed9f34d13d632b8c1575ead0d47bbba247 100644
+--- a/src/client.ts
++++ b/src/client.ts
+@@ -1550,20 +1550,33 @@ export class MatrixClient extends TypedEventEmitter<EmittedEvents, ClientEventHa
+             this.syncApi.stop();
+         }
+ 
+-        try {
+-            await this.getVersions();
+-
+-            // This should be done with `canSupport`
+-            // TODO: https://github.com/vector-im/element-web/issues/23643
+-            const { threads, list, fwdPagination } = await this.doesServerSupportThread();
+-            Thread.setServerSideSupport(threads);
+-            Thread.setServerSideListSupport(list);
+-            Thread.setServerSideFwdPaginationSupport(fwdPagination);
+-        } catch (e) {
+-            this.logger.error(
+-                "Can't fetch server versions, continuing to initialise sync, this will be retried later",
+-                e,
+-            );
++        const checkVersions = async (): Promise<void> => {
++            try {
++                await this.getVersions();
++
++                // This should be done with `canSupport`
++                // TODO: https://github.com/vector-im/element-web/issues/23643
++                const { threads, list, fwdPagination } = await this.doesServerSupportThread();
++                Thread.setServerSideSupport(threads);
++                Thread.setServerSideListSupport(list);
++                Thread.setServerSideFwdPaginationSupport(fwdPagination);
++            } catch (e) {
++                this.logger.error(
++                    "Can't fetch server versions, continuing to initialise sync, this will be retried later",
++                    e,
++                );
++            }
++        };
++        // Trinity patch: a resumed sliding sync files its saved thread events with the thread support saved
++        // alongside them, so the saved rooms show before /versions answers; the answer replaces it later.
++        const savedThreadSupport = opts?.slidingSync?.getResumeState()?.threadSupport;
++        if (savedThreadSupport) {
++            Thread.setServerSideSupport(savedThreadSupport.threads);
++            Thread.setServerSideListSupport(savedThreadSupport.list);
++            Thread.setServerSideFwdPaginationSupport(savedThreadSupport.fwdPagination);
++            void checkVersions();
++        } else {
++            await checkVersions();
+         }
+ 
+         this.clientOpts = opts ?? {};
 diff --git a/src/http-api/fetch.ts b/src/http-api/fetch.ts
 index 0e3baa59beaea7daa74080e15a2a961cd182415e..81a160cee24ee0bc367700d1fc3328ec025df2f8 100644
 --- a/src/http-api/fetch.ts
@@ -2127,10 +2243,18 @@ index c5ecde35899407eeb0148e77bdfc9bef29dc6e82..7e05ddd89d2d6b187e40ee467364ad4a
          }
  
 diff --git a/src/sliding-sync.ts b/src/sliding-sync.ts
-index 0968abf344e167d64792bfba42cfe84ba82567e7..037d76dc98ea9fc553d62dfc6512e819440de9e5 100644
+index 0968abf344e167d64792bfba42cfe84ba82567e7..ede7663ab976ba194d526cd87ab1bbcb65712aaf 100644
 --- a/src/sliding-sync.ts
 +++ b/src/sliding-sync.ts
-@@ -128,6 +128,17 @@ interface ListResponse {
+@@ -20,6 +20,7 @@ import { type IRoomEvent, type IStateEvent } from "./sync-accumulator.ts";
+ import { TypedEventEmitter } from "./models/typed-event-emitter.ts";
+ import { sleep } from "./utils.ts";
+ import { type HTTPError } from "./http-api/index.ts";
++import { type FeatureSupport } from "./models/thread.ts";
+ 
+ // /sync requests allow you to set a timeout= but the request may continue
+ // beyond that and wedge forever, so we need to track how long we are willing
+@@ -128,6 +129,23 @@ interface ListResponse {
      count: number;
  }
  
@@ -2143,12 +2267,18 @@ index 0968abf344e167d64792bfba42cfe84ba82567e7..037d76dc98ea9fc553d62dfc6512e819
 +    toDeviceSince?: string | null;
 +    rooms: Record<string, MSC3575RoomData>;
 +    extensions: Record<string, object>;
++    /** The server's thread support when saved; `startClient` uses it and checks `/versions` in the background. */
++    threadSupport?: {
++        threads: FeatureSupport;
++        list: FeatureSupport;
++        fwdPagination: FeatureSupport;
++    };
 +}
 +
  /**
   * A complete Sliding Sync response
   */
-@@ -332,6 +343,7 @@ export class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, SlidingSync
+@@ -332,6 +350,7 @@ export class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, SlidingSync
  
      private pendingReq?: Promise<MSC3575SlidingSyncResponse>;
      private abortController?: AbortController;
@@ -2156,7 +2286,7 @@ index 0968abf344e167d64792bfba42cfe84ba82567e7..037d76dc98ea9fc553d62dfc6512e819
  
      /**
       * Create a new sliding sync instance
-@@ -498,6 +510,43 @@ export class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, SlidingSync
+@@ -498,6 +517,43 @@ export class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, SlidingSync
          this.extensions[ext.name()] = ext;
      }
  
@@ -2200,7 +2330,7 @@ index 0968abf344e167d64792bfba42cfe84ba82567e7..037d76dc98ea9fc553d62dfc6512e819
      private async getExtensionRequest(isInitial: boolean): Promise<Record<string, object | undefined>> {
          const ext: Record<string, object | undefined> = {};
          // oxlint-disable-next-line guard-for-in
-@@ -604,7 +653,7 @@ export class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, SlidingSync
+@@ -604,7 +660,7 @@ export class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, SlidingSync
      public async start(): Promise<void> {
          this.abortController = new AbortController();
  
