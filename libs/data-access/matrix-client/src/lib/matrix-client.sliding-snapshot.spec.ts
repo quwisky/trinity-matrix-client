@@ -283,7 +283,7 @@ describe('MatrixClientService sliding sync snapshot', () => {
     );
   });
 
-  it('the background check clearing support deletes the snapshot', async () => {
+  it('the background check clearing support clears the snapshot', async () => {
     const store = fakeStore();
     snapshotOpen.mockResolvedValue(store);
     const { svc, client } = start(true, async () => ({ versions: [] }));

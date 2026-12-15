@@ -110,6 +110,7 @@ interface FakeTx {
   readonly puts: { store: string; value: unknown; key?: unknown }[];
   readonly deletes: { store: string; key: unknown }[];
   finish(): void;
+  abort(): void;
 }
 
 /** A minimal in-memory IDBFactory; with `hold`, transactions complete only on `finish()`. */
@@ -178,6 +179,7 @@ function fakeIdb(options: { failOpens?: number; hold?: boolean } = {}) {
       } as unknown as FakeTx & Record<string, unknown>;
       const done = () => (tx['oncomplete'] as (() => void) | undefined)?.();
       tx.finish = done;
+      tx.abort = () => (tx['onabort'] as (() => void) | undefined)?.();
       transactions.push(tx);
       let timer: ReturnType<typeof setTimeout> | undefined;
       const touch = () => {
@@ -300,6 +302,31 @@ describe('SlidingSyncSnapshotStore', () => {
         .filter((p) => p.store === 'rooms')
         .map((p) => p.key ?? p.value),
     ).toHaveLength(2);
+  });
+
+  it('a failed write is carried into the next one', async () => {
+    const { factory, transactions } = fakeIdb({ hold: true });
+    const store = await SlidingSyncSnapshotStore.open(factory, '@a:hs');
+
+    store.write(delta('1', { rooms: [room('!a')] }));
+    await tick();
+    transactions.filter(writes)[0].abort();
+    await tick();
+    store.write(delta('2', { rooms: [room('!b')] }));
+    await tick();
+    const next = transactions.filter(writes)[1];
+    next.finish();
+    await store.flush();
+
+    expect(
+      next.puts.find((p) => p.store === 'meta')?.value as SnapshotMeta,
+    ).toMatchObject({ pos: '2' });
+    expect(
+      next.puts
+        .filter((p) => p.store === 'rooms')
+        .map((p) => (p.value as { roomId: string }).roomId)
+        .sort(),
+    ).toEqual(['!a', '!b']);
   });
 
   it('flush resolves after the last write', async () => {
