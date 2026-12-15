@@ -30,7 +30,6 @@ import {
 import {
   DEFAULT_DEFER_MEDIA_WHILE_SCROLLING,
   DEFAULT_FLING_PLACEHOLDERS,
-  DEFAULT_VIRTUAL_TIMELINE,
   FeatureFlagsService,
 } from './feature-flags.service';
 import { PrivacySettingsService } from './privacy-settings.service';
@@ -241,15 +240,6 @@ function gestureEntries(
 function flagEntries(flags: FeatureFlagsService): readonly ConfigEntry[] {
   return [
     {
-      path: 'flags.virtualTimeline',
-      key: 'trinity.flags.virtual-timeline',
-      description:
-        'Whether long timelines render only the rows on screen, keeping big rooms fast.',
-      read: () => flags.virtualTimeline(),
-      reset: () => flags.setVirtualTimeline(DEFAULT_VIRTUAL_TIMELINE),
-      ...flagSetting((on) => flags.setVirtualTimeline(on)),
-    },
-    {
       path: 'flags.deferMediaWhileScrolling',
       key: 'trinity.flags.defer-media-while-scrolling',
       description:
@@ -263,7 +253,7 @@ function flagEntries(flags: FeatureFlagsService): readonly ConfigEntry[] {
       path: 'flags.flingPlaceholders',
       key: 'trinity.flags.fling-placeholders',
       description:
-        'Whether messages that fly past in a fast scroll show as blank rows until scrolling slows down, which uses less memory. Works only with flags.virtualTimeline on.',
+        'Whether messages that fly past in a fast scroll show as blank rows until scrolling slows down, which uses less memory.',
       read: () => flags.flingPlaceholders(),
       reset: () => flags.setFlingPlaceholders(DEFAULT_FLING_PLACEHOLDERS),
       ...flagSetting((on) => flags.setFlingPlaceholders(on)),

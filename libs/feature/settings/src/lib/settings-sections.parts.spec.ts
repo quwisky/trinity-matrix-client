@@ -338,7 +338,6 @@ const SETUPS: Record<string, () => Setup> = {
   experimental: () => ({
     providers: [
       MockProvider(FeatureFlagsService, {
-        virtualTimeline: signal(false),
         deferMediaWhileScrolling: signal(false),
         flingPlaceholders: signal(false),
       }),

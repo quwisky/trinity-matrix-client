@@ -3,19 +3,6 @@
   [description]="t('description')"
 >
   <trn-settings-row
-    [label]="t('virtualTimeline.label')"
-    [description]="t('virtualTimeline.description')"
-    for="flag-virtual-timeline-switch"
-    data-testid="flag-virtual-timeline"
-  >
-    <trn-switch
-      inputId="flag-virtual-timeline-switch"
-      aria-describedby="flag-virtual-timeline-switch-description"
-      [checked]="flags.virtualTimeline()"
-      (checkedChange)="flags.setVirtualTimeline($event)"
-    />
-  </trn-settings-row>
-  <trn-settings-row
     [label]="t('deferMedia.label')"
     [description]="t('deferMedia.description')"
     for="flag-defer-media-switch"

@@ -65,7 +65,7 @@ async function openComposer(
       `${hs}/_matrix/client/v3/rooms/${encodeURIComponent(roomId)}/send/m.room.message/${runId}-${index}`,
       {
         headers: { Authorization: `Bearer ${token}` },
-        // Keep the first sync page taller than the viewport so the unwindowed list does not
+        // Keep the first sync page taller than the viewport so the list does not
         // immediately backfill the second page merely to fill empty space. The test below
         // controls that pagination explicitly and asserts its exact 20 -> 40 boundary.
         data: {
@@ -336,13 +336,13 @@ test.describe('Composer formatting', () => {
     }
   });
 
-  test('composer growth preserves the unwindowed timeline anchor', async ({
+  test('composer growth preserves the timeline anchor', async ({
     page,
     request,
   }) => {
-    // Turn windowing off before first opening the seeded room. Opening it once and
-    // then reloading lets its viewport-fill backfill cache all 40 events, so the reload no
-    // longer begins at the 20-event initial-sync boundary this test is meant to paginate.
+    // Sign in without opening the seeded room. Opening it early lets its viewport-fill
+    // backfill cache all 40 events, so the room no longer begins at the 20-event
+    // initial-sync boundary this test is meant to paginate.
     const { composer, openRoom } = await openComposer(
       page,
       request,
@@ -352,8 +352,6 @@ test.describe('Composer formatting', () => {
     );
     const scroller = page.locator('.scroll');
 
-    await seedPreference(page, 'trinity.flags.virtual-timeline', 'false');
-    await page.reload({ waitUntil: 'domcontentloaded' });
     await openRoom();
     await expect(page.locator('trn-message-list')).toBeVisible();
     await expect(page.locator('.msg__text')).toHaveCount(20, {

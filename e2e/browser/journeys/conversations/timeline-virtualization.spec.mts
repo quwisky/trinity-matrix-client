@@ -1,22 +1,17 @@
 import { testResourceId, test, expect } from '../../../fixtures.mts';
-import {
-  login,
-  seedPreference,
-  homeserverSession,
-} from '../../../support/app.mts';
+import { login, homeserverSession } from '../../../support/app.mts';
 
-// Seeds a long room over the CS API, turns on the virtualized-timeline flag, and
-// asserts the timeline windows: even after every message is paged into the client,
-// only a bounded number of rows are in the DOM, and both ends of the room stay
-// reachable (oldest at the top, newest at the bottom). This is the real-browser
-// check the unit tests can't do (jsdom has no layout). Needs a Synapse homeserver
-// (Docker) and self-skips otherwise, like the other web e2e specs.
+// Seeds a long room over the CS API and asserts the timeline windows: even after
+// every message is paged into the client, only a bounded number of rows are in the
+// DOM, and both ends of the room stay reachable (oldest at the top, newest at the
+// bottom). This is the real-browser check the unit tests can't do (jsdom has no
+// layout). Needs a Synapse homeserver (Docker) and self-skips otherwise, like the
+// other web e2e specs.
 const session = homeserverSession();
 const SEED = 200;
 /** Upper bound on rows kept in the DOM at once — comfortably above the window,
  * far below SEED, so a bounded DOM is unambiguous. */
 const MAX_RENDERED = 80;
-const FLAG_KEY = 'trinity.flags.virtual-timeline';
 
 test.describe('Timeline virtualization', () => {
   test.skip(!session.available, 'needs a Synapse homeserver (Docker)');
@@ -60,8 +55,6 @@ test.describe('Timeline virtualization', () => {
         },
       );
     }
-
-    await seedPreference(page, FLAG_KEY, 'true');
 
     await login(page, session);
 

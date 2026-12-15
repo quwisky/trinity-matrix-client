@@ -1042,17 +1042,13 @@
   },
   "experimental": {
     "description": "Próbálj ki befejezetlen funkciókat, amelyek még változhatnak vagy váratlanul viselkedhetnek.",
-    "virtualTimeline": {
-      "label": "Virtualizált idővonal",
-      "description": "Csak a képernyőn éppen látható üzeneteket jeleníti meg, így nagyon hosszú szobákban is kevés memóriát használ, és a görgetés gördülékeny marad."
-    },
     "deferMedia": {
       "label": "Képek betöltése gyors görgetés után",
       "description": "Az idővonal képei megvárják, amíg a görgetés lelassul, így kevesebb memória kell."
     },
     "flingPlaceholders": {
       "label": "Üres sorok gyors görgetés közben",
-      "description": "Az elsuhanó üzenetek helyén üres terület látszik, amíg a görgetés le nem lassul, így kevesebb memória kell. A Virtualizált idővonal szükséges hozzá."
+      "description": "Az elsuhanó üzenetek helyén üres terület látszik, amíg a görgetés le nem lassul, így kevesebb memória kell."
     }
   },
   "advanced": {
@@ -1232,14 +1228,11 @@
         }
       },
       "flags": {
-        "virtualTimeline": {
-          "description": "Csak a képernyőn lévő sorokat jelenítik-e meg a hosszú idővonalak, hogy a nagy szobák gyorsak maradjanak."
-        },
         "deferMediaWhileScrolling": {
           "description": "Megvárják-e az idővonal képei a betöltéssel, amíg a gyors görgetés lelassul, így kevesebb memória kell."
         },
         "flingPlaceholders": {
-          "description": "Üres sorként jelennek-e meg a gyors görgetés közben elsuhanó üzenetek, amíg a görgetés le nem lassul, így kevesebb memória kell. Csak akkor működik, ha a flags.virtualTimeline be van kapcsolva."
+          "description": "Üres sorként jelennek-e meg a gyors görgetés közben elsuhanó üzenetek, amíg a görgetés le nem lassul, így kevesebb memória kell."
         }
       },
       "gif": {

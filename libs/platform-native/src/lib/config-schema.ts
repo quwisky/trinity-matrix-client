@@ -233,11 +233,6 @@ export const CONFIG_KEY_LEDGER: readonly ConfigKeyRecord[] = [
   // — feature-flags.service.ts —
   {
     disposition: 'exported',
-    key: 'trinity.flags.virtual-timeline',
-    owner: 'platform-native',
-  },
-  {
-    disposition: 'exported',
     key: 'trinity.flags.defer-media-while-scrolling',
     owner: 'platform-native',
   },

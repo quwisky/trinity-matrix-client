@@ -7,7 +7,7 @@ import {
   type Page,
   type Route,
 } from '../../../fixtures.mts';
-import { homeserverSession, seedPreference } from '../../../support/app.mts';
+import { homeserverSession } from '../../../support/app.mts';
 import { nextTestResourceId } from '../../../support/namespace.mts';
 import { sendWithRetry } from '../../support/cs-api.mts';
 import {
@@ -250,69 +250,56 @@ test.describe('Show more on long messages', () => {
     await expect(button).toBeInViewport({ timeout: 15_000 });
   });
 
-  for (const windowed of [true, false]) {
-    test(`keeps a message expanded after scrolling away and back ${windowed ? 'with' : 'without'} the virtual timeline`, async ({
-      page,
-      request,
-    }) => {
-      test.slow();
-      const hs = session.hs as string;
-      const room = await seedFormattedRoom(
-        request,
-        hs,
-        windowed ? 'show-more-vt' : 'show-more-flat',
-      );
-      await sendMessage(request, hs, room, { body: lines(40, 'kept') });
-      for (let i = 0; i < 100; i += 1) {
-        await sendMessage(request, hs, room, { body: `filler ${i}` });
-      }
-      await seedPreference(
-        page,
-        'trinity.flags.virtual-timeline',
-        String(windowed),
-      );
-      await signInAndOpen(page, room);
-      const newest = page
-        .locator(ROOM_SCROLL)
-        .getByText('filler 99', { exact: true });
-      await expect(newest).toBeVisible({ timeout: 30_000 });
+  test('keeps a message expanded after scrolling away and back', async ({
+    page,
+    request,
+  }) => {
+    test.slow();
+    const hs = session.hs as string;
+    const room = await seedFormattedRoom(request, hs, 'show-more-vt');
+    await sendMessage(request, hs, room, { body: lines(40, 'kept') });
+    for (let i = 0; i < 100; i += 1) {
+      await sendMessage(request, hs, room, { body: `filler ${i}` });
+    }
+    await signInAndOpen(page, room);
+    const newest = page
+      .locator(ROOM_SCROLL)
+      .getByText('filler 99', { exact: true });
+    await expect(newest).toBeVisible({ timeout: 30_000 });
 
-      const kept = rowWith(page, 'kept line 1');
-      await expect
-        .poll(
-          async () => {
-            await scrollTimelineTo(page, 'top');
-            return kept.count();
-          },
-          { timeout: 60_000, intervals: [1_000] },
-        )
-        .toBeGreaterThan(0);
-      const button = kept.getByTestId('msg-show-more');
-      await button.click();
-      await expect(button).toHaveAttribute('aria-expanded', 'true');
+    const kept = rowWith(page, 'kept line 1');
+    await expect
+      .poll(
+        async () => {
+          await scrollTimelineTo(page, 'top');
+          return kept.count();
+        },
+        { timeout: 60_000, intervals: [1_000] },
+      )
+      .toBeGreaterThan(0);
+    const button = kept.getByTestId('msg-show-more');
+    await button.click();
+    await expect(button).toHaveAttribute('aria-expanded', 'true');
 
-      await scrollTimelineTo(page, 'bottom');
-      await expect(newest).toBeInViewport({ timeout: 15_000 });
-      if (windowed) {
-        // The virtual timeline let the row go; the store keeps its state.
-        await expect(kept).toHaveCount(0, { timeout: 15_000 });
-      }
+    await scrollTimelineTo(page, 'bottom');
+    await expect(newest).toBeInViewport({ timeout: 15_000 });
+    // The virtual timeline let the row go; the store keeps its state.
+    await expect(kept).toHaveCount(0, { timeout: 15_000 });
 
-      await expect
-        .poll(
-          async () => {
-            await scrollTimelineTo(page, 'top');
-            return kept.count();
-          },
-          { timeout: 30_000, intervals: [1_000] },
-        )
-        .toBeGreaterThan(0);
-      await expect(kept.getByTestId('msg-show-more')).toHaveAttribute(
-        'aria-expanded',
-        'true',
-      );
-    });
-  }
+    await expect
+      .poll(
+        async () => {
+          await scrollTimelineTo(page, 'top');
+          return kept.count();
+        },
+        { timeout: 30_000, intervals: [1_000] },
+      )
+      .toBeGreaterThan(0);
+    await expect(kept.getByTestId('msg-show-more')).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+  });
 
   test('collapses again after leaving the room and coming back', async ({
     page,

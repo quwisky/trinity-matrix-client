@@ -231,40 +231,6 @@ test.describe('Settings', () => {
     });
   });
 
-  test('toggles and persists the virtualized-timeline flag', async ({
-    page,
-  }) => {
-    await openSection(page, 'experimental');
-    const KEY = 'trinity.flags.virtual-timeline';
-    const read = () => readPreference(page, KEY);
-
-    const checkbox = page
-      .getByTestId('flag-virtual-timeline')
-      .locator('trn-switch');
-    await expect(checkbox).toBeVisible();
-    // The virtualized timeline is on by default (163fcc4) and nothing is persisted
-    // until the flag is toggled, so the first click turns it OFF and writes 'false'.
-    expect(await read()).toBeNull();
-
-    await checkbox.click();
-    await expect.poll(read).toBe('false'); // persisted to Preferences
-
-    // Survives a reload through the deliberate routed deep-link fallback.
-    await page.goto('/settings/experimental');
-    await page.reload();
-    await expect(
-      page.getByTestId('flag-virtual-timeline').locator('trn-switch'),
-    ).toBeVisible({ timeout: 20_000 });
-    expect(await read()).toBe('false');
-
-    // Toggling back on persists too.
-    await page
-      .getByTestId('flag-virtual-timeline')
-      .locator('trn-switch')
-      .click();
-    await expect.poll(read).toBe('true');
-  });
-
   test('turns on loading images after fast scrolling and keeps the choice', async ({
     page,
   }) => {

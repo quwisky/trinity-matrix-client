@@ -98,7 +98,7 @@ const ENTRIES: readonly ConfigEntry[] = [
   },
   {
     path: 'desktop.only',
-    key: 'trinity.flags.virtual-timeline',
+    key: 'trinity.flags.fling-placeholders',
     description: 'A setting only the desktop app acts on.',
     type: 'boolean',
     read: () => desktopOnly(),

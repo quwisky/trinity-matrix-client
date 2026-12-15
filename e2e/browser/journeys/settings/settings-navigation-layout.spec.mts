@@ -26,7 +26,7 @@ test.describe('Settings', () => {
     await openSection(page, 'appearance');
     await expect(page.getByTestId('mode-dark')).toBeVisible();
     await openSection(page, 'experimental');
-    await expect(page.getByTestId('flag-virtual-timeline')).toBeVisible();
+    await expect(page.getByTestId('flag-defer-media')).toBeVisible();
   });
 
   test('desktop: auto-selects the first section and shows both panes', async ({

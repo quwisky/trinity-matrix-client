@@ -112,7 +112,6 @@ let lastRender: {
   activeAccountId: WritableSignal<string | null>;
 };
 let lastFixture: ComponentFixture<RoomsPage>;
-const windowingFlag = signal(false);
 const deferMediaFlag = signal(false);
 const flingPlaceholdersFlag = signal(false);
 
@@ -126,7 +125,6 @@ function renderHeader(
     calls?: Partial<CallService>;
   } = {},
 ) {
-  windowingFlag.set(false);
   deferMediaFlag.set(false);
   flingPlaceholdersFlag.set(false);
   const presenceByUser = opts.presenceByUser ?? {};
@@ -238,7 +236,6 @@ function renderHeader(
       MockProvider(InvitesService),
       MockProvider(TimelineActionsService),
       MockProvider(FeatureFlagsService, {
-        virtualTimeline: windowingFlag,
         deferMediaWhileScrolling: deferMediaFlag,
         flingPlaceholders: flingPlaceholdersFlag,
       }),
@@ -641,21 +638,6 @@ describe('RoomsPage header for a linked room the client does not hold yet', () =
 });
 
 describe('RoomsPage timeline', () => {
-  it('renders one list, binds the windowing flag to it, and keeps it when the flag flips', () => {
-    renderHeader(0);
-    const lists = () =>
-      ngMocks.findAll(lastFixture.debugElement, MessageListComponent);
-    expect(lists()).toHaveLength(1);
-    const list = lists()[0].componentInstance;
-    expect(list.windowed()).toBe(false);
-
-    windowingFlag.set(true);
-    lastFixture.detectChanges();
-    expect(lists()).toHaveLength(1);
-    expect(lists()[0].componentInstance).toBe(list);
-    expect(list.windowed()).toBe(true);
-  });
-
   it('binds "Load images after fast scrolling" to the list as it flips', () => {
     renderHeader(0);
     const list = ngMocks.find(
