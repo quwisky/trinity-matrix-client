@@ -43,15 +43,20 @@ export function nextRoomRange(
 
 /**
  * `listCovered` turns true once a response arrived for a window that already held every
- * room, so the client knows the whole list rather than its first page.
+ * room, so the client knows the whole list rather than its first page. `rangeEnd` starts
+ * the window where a saved one ended, so a resumed connection keeps its range.
  */
-export function createSlidingSync(client: MatrixClient): {
+export function createSlidingSync(
+  client: MatrixClient,
+  options: { rangeEnd?: number } = {},
+): {
   slidingSync: SlidingSync;
   listCovered: () => boolean;
+  rangeEnd: () => number;
 } {
   let covered = false;
   const list: MSC3575List = {
-    ranges: [[0, FIRST_RANGE_END]],
+    ranges: [[0, options.rangeEnd ?? FIRST_RANGE_END]],
     timeline_limit: 1,
     required_state: LIST_REQUIRED_STATE,
   };
@@ -73,15 +78,16 @@ export function createSlidingSync(client: MatrixClient): {
       [EventType.RoomMember, MSC3575_STATE_KEY_LAZY],
     ],
   });
+  const rangeEnd = (): number =>
+    slidingSync.getListParams(LIST_KEY)?.ranges[0]?.[1] ?? 0;
   slidingSync.on(SlidingSyncEvent.Lifecycle, (state) => {
     if (state !== SlidingSyncState.Complete) return;
     const count = slidingSync.getListData(LIST_KEY)?.joinedCount ?? 0;
-    const end = slidingSync.getListParams(LIST_KEY)?.ranges[0]?.[1] ?? 0;
-    const next = nextRoomRange(end, count);
+    const next = nextRoomRange(rangeEnd(), count);
     if (next) slidingSync.setListRanges(LIST_KEY, [next]);
     else covered = true;
   });
-  return { slidingSync, listCovered: () => covered };
+  return { slidingSync, listCovered: () => covered, rangeEnd };
 }
 
 /**

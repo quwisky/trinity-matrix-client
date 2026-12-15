@@ -1,0 +1,377 @@
+import { TestBed } from '@angular/core/testing';
+import {
+  ClientEvent,
+  SlidingSyncEvent,
+  SyncState,
+  createClient,
+  type SyncStateData,
+} from 'matrix-js-sdk';
+import { SlidingSync, SlidingSyncState } from 'matrix-js-sdk/lib/sliding-sync';
+import { firstValueFrom } from 'rxjs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FeatureFlagsService } from '@trinity/platform-native';
+import { slidingSyncSnapshotDbName } from '@trinity/util/matrix';
+import { SLIDING_SYNC_FEATURE } from './sliding-sync';
+import {
+  SNAPSHOT_SCHEMA_VERSION,
+  type SnapshotMeta,
+} from './sliding-sync-snapshot';
+import type { SlidingSyncSnapshot } from './sliding-sync-snapshot-store';
+import {
+  SESSION,
+  SESSION_B,
+  fakeClient,
+  setup,
+  startAccount,
+} from './matrix-client.spec-harness';
+
+const snapshotOpen = vi.hoisted(() => vi.fn());
+
+vi.mock('matrix-js-sdk', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('matrix-js-sdk')>()),
+  createClient: vi.fn(),
+  IndexedDBStore: class {
+    startup = vi.fn().mockResolvedValue(undefined);
+    destroy = vi.fn().mockResolvedValue(undefined);
+  },
+}));
+
+vi.mock('@trinity/util/matrix', async (importOriginal) => {
+  const { of: rxOf } = await import('rxjs');
+  return {
+    ...(await importOriginal<typeof import('@trinity/util/matrix')>()),
+    preloadCryptoWasm: () => rxOf(undefined),
+  };
+});
+
+vi.mock('./sliding-sync-snapshot-store', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./sliding-sync-snapshot-store')>()),
+  SlidingSyncSnapshotStore: { open: snapshotOpen },
+}));
+
+const ADVERTISED = {
+  versions: [],
+  unstable_features: { [SLIDING_SYNC_FEATURE]: true },
+};
+
+function meta(overrides: Partial<SnapshotMeta> = {}): SnapshotMeta {
+  return {
+    version: SNAPSHOT_SCHEMA_VERSION,
+    homeserver: SESSION.baseUrl,
+    pos: 'p1',
+    rangeEnd: 119,
+    toDeviceSince: 't1',
+    supportsSlidingSync: true,
+    confirmedAt: 1,
+    ...overrides,
+  };
+}
+
+function savedSnapshot(
+  snapshotMeta: SnapshotMeta | null = meta(),
+): SlidingSyncSnapshot {
+  return {
+    meta: snapshotMeta,
+    rooms: snapshotMeta
+      ? [
+          {
+            roomId: '!a:hs',
+            fields: { name: 'A' },
+            requiredState: [],
+            chunks: [],
+            accountData: {},
+          },
+        ]
+      : [],
+    globalAccountData: [],
+    starts: [],
+  };
+}
+
+function fakeStore(snapshot: SlidingSyncSnapshot = savedSnapshot()) {
+  return {
+    read: vi.fn().mockResolvedValue(snapshot),
+    write: vi.fn(),
+    putStart: vi.fn(),
+    flush: vi.fn().mockResolvedValue(undefined),
+    clearSnapshot: vi.fn().mockResolvedValue(undefined),
+    close: vi.fn(),
+  };
+}
+
+/** A minimal IDBFactory that records deletes and reports each as a success. */
+function fakeIndexedDb(deleted: string[]) {
+  return {
+    deleteDatabase(name: string) {
+      deleted.push(name);
+      const request: { onsuccess: (() => void) | null } = { onsuccess: null };
+      setTimeout(() => request.onsuccess?.(), 0);
+      return request as unknown as IDBOpenDBRequest;
+    },
+  };
+}
+
+const never = () => new Promise<never>(() => undefined);
+
+function start(flagged: boolean, versions: () => Promise<unknown>) {
+  const client = fakeClient();
+  client.getVersions.mockImplementation(versions);
+  const ctx = setup(client);
+  TestBed.inject(FeatureFlagsService).setSlidingSync(flagged);
+  return { client, ...ctx };
+}
+
+const onSyncOf = (client: ReturnType<typeof fakeClient>) =>
+  client.on.mock.calls.find(
+    (c: unknown[]) => c[0] === ClientEvent.Sync,
+  )?.[1] as (
+    state: SyncState,
+    previous: SyncState | null,
+    data?: Partial<SyncStateData>,
+  ) => void;
+
+describe('MatrixClientService sliding sync snapshot', () => {
+  beforeEach(() => {
+    vi.mocked(createClient).mockReset();
+    snapshotOpen.mockReset();
+    vi.stubGlobal('indexedDB', fakeIndexedDb([]));
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('flag off never opens the snapshot', async () => {
+    const { svc, client } = start(false, async () => ADVERTISED);
+
+    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+
+    expect(snapshotOpen).not.toHaveBeenCalled();
+    expect(client.startClient.mock.calls[0][0]).not.toHaveProperty(
+      'slidingSync',
+    );
+    expect(svc.all()[0].syncStart).toBeNull();
+    expect(svc.all()[0].snapshotStore).toBeNull();
+  });
+
+  it('remembered support starts sliding without waiting for /versions', async () => {
+    snapshotOpen.mockResolvedValue(fakeStore());
+    const { svc, client } = start(true, never);
+
+    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+
+    expect(client.startClient).toHaveBeenCalledWith(
+      expect.objectContaining({ slidingSync: expect.any(SlidingSync) }),
+    );
+  });
+
+  it('a resumed start hands the saved pos and rooms to sliding sync', async () => {
+    const store = fakeStore();
+    snapshotOpen.mockResolvedValue(store);
+    const resume = vi.spyOn(SlidingSync.prototype, 'resume');
+    const { svc, client } = start(true, never);
+
+    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+
+    expect(resume).toHaveBeenCalledOnce();
+    const [state] = resume.mock.calls[0];
+    expect(state.pos).toBe('p1');
+    expect(state.toDeviceSince).toBe('t1');
+    expect(Object.keys(state.rooms)).toEqual(['!a:hs']);
+    expect(resume.mock.invocationCallOrder[0]).toBeLessThan(
+      client.startClient.mock.invocationCallOrder[0],
+    );
+    const sliding = svc.slidingSyncFor(SESSION.userId)!;
+    expect(sliding.getListParams('all_rooms')?.ranges).toEqual([[0, 119]]);
+    expect(svc.all()[0].syncStart).toMatchObject({
+      mode: 'sliding-resumed',
+    });
+
+    // Keeps saving each response.
+    sliding.emit(SlidingSyncEvent.Lifecycle, SlidingSyncState.Complete, {
+      pos: 'p2',
+      lists: {},
+      rooms: {},
+      extensions: {},
+    });
+    expect(store.write).toHaveBeenCalledWith(
+      expect.objectContaining({
+        meta: expect.objectContaining({ pos: 'p2', rangeEnd: 119 }),
+      }),
+    );
+  });
+
+  it('the background check clearing support deletes the snapshot', async () => {
+    const store = fakeStore();
+    snapshotOpen.mockResolvedValue(store);
+    const { svc, client } = start(true, async () => ({ versions: [] }));
+
+    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+
+    await vi.waitFor(() => expect(store.clearSnapshot).toHaveBeenCalled());
+    expect(svc.clientFor(SESSION.userId)).toBe(client);
+    const sliding = svc.slidingSyncFor(SESSION.userId)!;
+    expect(sliding).toBeInstanceOf(SlidingSync);
+    // The writer stopped: a later response saves nothing.
+    sliding.emit(SlidingSyncEvent.Lifecycle, SlidingSyncState.Complete, {
+      pos: 'p2',
+      lists: {},
+      rooms: {},
+      extensions: {},
+    });
+    expect(store.write).not.toHaveBeenCalled();
+  });
+
+  it('a different homeserver in the snapshot waits for /versions', async () => {
+    snapshotOpen.mockResolvedValue(
+      fakeStore(savedSnapshot(meta({ homeserver: 'https://old.example' }))),
+    );
+    const { svc, client } = start(true, async () => ({ versions: [] }));
+
+    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+
+    expect(client.startClient.mock.calls[0][0]).not.toHaveProperty(
+      'slidingSync',
+    );
+    expect(svc.all()[0].syncStart).toMatchObject({ mode: 'classic' });
+  });
+
+  it('no remembered support and an unreadable /versions starts classic', async () => {
+    const store = fakeStore(savedSnapshot(null));
+    snapshotOpen.mockResolvedValue(store);
+    const { svc, client } = start(true, async () => {
+      throw new Error('offline');
+    });
+
+    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+
+    expect(client.startClient.mock.calls[0][0]).not.toHaveProperty(
+      'slidingSync',
+    );
+    const [account] = svc.all();
+    expect(account.syncStart).toMatchObject({
+      mode: 'classic',
+      fromSnapshot: false,
+    });
+    expect(account.syncStart?.startedAt).toEqual(expect.any(Number));
+    // Kept for the start records.
+    expect(account.snapshotStore).toBe(store);
+    expect(store.clearSnapshot).not.toHaveBeenCalled();
+  });
+
+  it('a snapshot that fails to open starts fresh', async () => {
+    snapshotOpen.mockRejectedValue(new Error('deleting is blocked'));
+    const resume = vi.spyOn(SlidingSync.prototype, 'resume');
+    const { svc, client } = start(true, async () => ADVERTISED);
+
+    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+
+    expect(client.startClient).toHaveBeenCalledWith(
+      expect.objectContaining({ slidingSync: expect.any(SlidingSync) }),
+    );
+    expect(resume).not.toHaveBeenCalled();
+    const [account] = svc.all();
+    expect(account.snapshotStore).toBeNull();
+    expect(account.syncStart).toMatchObject({ mode: 'sliding-fresh' });
+    expect(
+      svc.slidingSyncFor(SESSION.userId)?.getListParams('all_rooms')?.ranges,
+    ).toEqual([[0, 19]]);
+  });
+
+  it('a snapshot that fails to read starts fresh and closes it', async () => {
+    const store = fakeStore();
+    store.read.mockRejectedValue(new Error('read failed'));
+    snapshotOpen.mockResolvedValue(store);
+    const { svc } = start(true, async () => ADVERTISED);
+
+    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+
+    expect(store.close).toHaveBeenCalled();
+    expect(svc.all()[0].snapshotStore).toBeNull();
+    expect(svc.all()[0].syncStart).toMatchObject({ mode: 'sliding-fresh' });
+  });
+
+  it('a cached PREPARED does not mark the server synced', async () => {
+    snapshotOpen.mockResolvedValue(fakeStore());
+    const { svc, client } = start(true, never);
+    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    const onSync = onSyncOf(client);
+
+    onSync(SyncState.Prepared, null, { fromCache: true });
+    await Promise.resolve();
+
+    expect(svc.serverSynced(SESSION.userId)).toBe(false);
+    expect(svc.roomsPrepared(SESSION.userId)).toBe(true);
+    expect(svc.catchingUp()).toBe(true);
+    expect(svc.all()[0].syncStart?.fromSnapshot).toBe(true);
+
+    // Offline, the push-rule fetch then fails: the saved rooms stay on screen.
+    onSync(SyncState.Error, SyncState.Prepared);
+    await Promise.resolve();
+    expect(svc.roomsPrepared(SESSION.userId)).toBe(true);
+    expect(svc.catchingUp()).toBe(true);
+    expect(svc.serverSynced(SESSION.userId)).toBe(false);
+  });
+
+  it('removing an account deletes only its snapshot database', async () => {
+    const deleted: string[] = [];
+    vi.stubGlobal('indexedDB', fakeIndexedDb(deleted));
+    const storeA = fakeStore();
+    const storeB = fakeStore(
+      savedSnapshot(meta({ homeserver: SESSION_B.baseUrl })),
+    );
+    snapshotOpen.mockImplementation(async (_idb: unknown, userId: string) =>
+      userId === SESSION.userId ? storeA : storeB,
+    );
+    const a = fakeClient();
+    const b = fakeClient(SESSION_B.baseUrl);
+    for (const client of [a, b]) client.getVersions.mockImplementation(never);
+    const { svc } = setup(a, b);
+    TestBed.inject(FeatureFlagsService).setSlidingSync(true);
+    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION_B));
+
+    await firstValueFrom(svc.remove(SESSION.userId));
+    await vi.waitFor(() =>
+      expect(deleted).toContain(slidingSyncSnapshotDbName(SESSION.userId)),
+    );
+
+    expect(deleted).not.toContain(slidingSyncSnapshotDbName(SESSION_B.userId));
+    expect(storeA.close).toHaveBeenCalled();
+    expect(storeB.close).not.toHaveBeenCalled();
+  });
+
+  it('wiping an account without a live client deletes its snapshot database', async () => {
+    const deleted: string[] = [];
+    vi.stubGlobal('indexedDB', fakeIndexedDb(deleted));
+    const { svc } = setup();
+
+    await firstValueFrom(svc.remove('@ghost:hs'));
+
+    await vi.waitFor(() =>
+      expect(deleted).toContain(slidingSyncSnapshotDbName('@ghost:hs')),
+    );
+  });
+
+  it('stop waits for the pending snapshot write', async () => {
+    const store = fakeStore();
+    let finishWrite!: () => void;
+    store.flush.mockReturnValue(
+      new Promise<void>((resolve) => (finishWrite = resolve)),
+    );
+    snapshotOpen.mockResolvedValue(store);
+    const { svc } = start(true, never);
+    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+
+    let stopped = false;
+    const stopping = firstValueFrom(svc.stop()).then(() => (stopped = true));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(stopped).toBe(false);
+    expect(store.close).not.toHaveBeenCalled();
+
+    finishWrite();
+    await stopping;
+    expect(store.close).toHaveBeenCalled();
+  });
+});

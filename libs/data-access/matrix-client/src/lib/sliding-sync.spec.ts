@@ -59,6 +59,17 @@ describe('createSlidingSync', () => {
     ss.emit(SlidingSyncEvent.Lifecycle, SlidingSyncState.Complete, null);
     expect(listCovered()).toBe(true);
   });
+
+  it('starts from a saved window end and reports the current one', () => {
+    const { slidingSync: ss, rangeEnd } = createSlidingSync(fakeClient, {
+      rangeEnd: 219,
+    });
+    expect(ss.getListParams('all_rooms')?.ranges).toEqual([[0, 219]]);
+    expect(rangeEnd()).toBe(219);
+    vi.spyOn(ss, 'getListData').mockReturnValue({ joinedCount: 250 });
+    ss.emit(SlidingSyncEvent.Lifecycle, SlidingSyncState.Complete, null);
+    expect(rangeEnd()).toBe(249);
+  });
 });
 
 describe('focusRoom', () => {
