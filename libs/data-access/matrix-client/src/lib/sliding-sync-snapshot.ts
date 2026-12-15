@@ -114,7 +114,25 @@ function mergeTimeline(
     state = mergeState(state, stateOf(chunks), true);
     next = [{ prevBatch: data.prev_batch, events: incoming }];
   } else if (fresh.length > 0) {
-    next = [...chunks, { prevBatch: data.prev_batch, events: fresh }];
+    // Unknown events before the first known one are older history (an expanded
+    // or initial timeline); prev_batch belongs to the response's oldest event.
+    const firstKnown = incoming.findIndex((e) => known.has(e.event_id));
+    const older = firstKnown > 0 ? incoming.slice(0, firstKnown) : [];
+    const newer = fresh.slice(older.length);
+    next = [
+      ...(older.length > 0
+        ? [{ prevBatch: data.prev_batch, events: older }]
+        : []),
+      ...chunks,
+      ...(newer.length > 0
+        ? [
+            {
+              prevBatch: older.length > 0 ? undefined : data.prev_batch,
+              events: newer,
+            },
+          ]
+        : []),
+    ];
   } else {
     return { chunks: [...chunks], requiredState };
   }

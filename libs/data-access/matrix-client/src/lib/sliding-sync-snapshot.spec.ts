@@ -83,6 +83,35 @@ describe('sliding sync snapshot', () => {
     expect(b.chunks[1].events.map((e) => e.event_id)).toEqual(['$3']);
   });
 
+  it.each([['expanded_timeline'], ['initial']] as const)(
+    'prepends the older events of a %s response',
+    (flag) => {
+      const tail = merge(undefined, data({ timeline: [msg('$Z')] }));
+      const room = merge(
+        tail,
+        data({
+          [flag]: true,
+          prev_batch: 'pb',
+          timeline: [msg('$A'), msg('$B'), msg('$Z')],
+        }),
+      );
+
+      expect(
+        room.chunks.flatMap((c) => c.events.map((e) => e.event_id)),
+      ).toEqual(['$A', '$B', '$Z']);
+      expect(room.chunks[0].prevBatch).toBe('pb');
+    },
+  );
+
+  it('keeps new events after the known one', () => {
+    const tail = merge(undefined, data({ timeline: [msg('$A')] }));
+    const room = merge(tail, data({ timeline: [msg('$A'), msg('$B')] }));
+
+    expect(room.chunks.flatMap((c) => c.events.map((e) => e.event_id))).toEqual(
+      ['$A', '$B'],
+    );
+  });
+
   it('a limited response without overlap replaces the tail', () => {
     const a = merge(
       undefined,
