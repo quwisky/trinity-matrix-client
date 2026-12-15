@@ -302,18 +302,18 @@ test.describe('Sliding sync, rooms kept between launches', () => {
     await waitForSnapshot(page, user, ROOMS);
 
     let released = false;
+    let firstUrl: string | undefined;
     await page.route(SLIDING_SYNC, async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 5_000));
+      firstUrl ??= route.request().url();
+      await new Promise((resolve) => setTimeout(resolve, 15_000));
       released = true;
       await route.continue().catch(() => undefined);
     });
-    const resumed = page.waitForRequest(
-      (req) => req.url().includes(FEATURE) && /[?&]pos=/.test(req.url()),
-    );
     await page.reload();
-    await expectRooms(page, names, 4_000);
+    await expectRooms(page, names, 10_000);
     expect(released).toBe(false);
-    await resumed;
+    // The first request, not a later poll, carries the saved connection position.
+    await expect.poll(() => firstUrl).toMatch(/[?&]pos=/);
   });
 
   test("starts from the snapshot when the server can't be reached", async ({
@@ -335,6 +335,9 @@ test.describe('Sliding sync, rooms kept between launches', () => {
     await page.reload();
     await expectRooms(page, names, 30_000);
     expect(new URL(page.url()).pathname).not.toMatch(/login|error/);
+    await expect
+      .poll(() => page.locator('.channel').count())
+      .toBeGreaterThanOrEqual(ROOMS);
   });
 
   test('catches up on messages sent while closed, without a gap', async ({
