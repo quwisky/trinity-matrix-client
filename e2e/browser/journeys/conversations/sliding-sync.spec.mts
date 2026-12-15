@@ -302,9 +302,14 @@ test.describe('Sliding sync, rooms kept between launches', () => {
     await waitForSnapshot(page, user, ROOMS);
 
     let released = false;
+    let reloaded = false;
     let firstUrl: string | undefined;
+    // The old page can poll until the reload commits; only the reloaded page's first request counts.
+    page.on('framenavigated', (frame) => {
+      if (frame === page.mainFrame()) reloaded = true;
+    });
     await page.route(SLIDING_SYNC, async (route) => {
-      firstUrl ??= route.request().url();
+      if (reloaded) firstUrl ??= route.request().url();
       await new Promise((resolve) => setTimeout(resolve, 15_000));
       released = true;
       await route.continue().catch(() => undefined);
