@@ -325,7 +325,7 @@ describe('SlidingSync resume (matrix-js-sdk patch)', () => {
     });
   });
 
-  it('retries push rules with backoff', async () => {
+  it('retries push rules with backoff capped at five seconds', async () => {
     vi.useFakeTimers();
     const client = testClient();
     const failure = new Error('offline');
@@ -333,7 +333,7 @@ describe('SlidingSync resume (matrix-js-sdk patch)', () => {
     const callTimes: number[] = [];
     vi.spyOn(client, 'getPushRules').mockImplementation(async () => {
       callTimes.push(Date.now() - start);
-      if (callTimes.length <= 3) throw failure;
+      if (callTimes.length <= 5) throw failure;
       return { global: {} };
     });
     vi.spyOn(logger, 'error').mockImplementation(() => undefined);
@@ -347,11 +347,11 @@ describe('SlidingSync resume (matrix-js-sdk patch)', () => {
     expect(syncStates).toHaveBeenCalledWith(SyncState.Error, null, {
       error: failure,
     });
-    await vi.advanceTimersByTimeAsync(6999);
-    expect(callTimes).toEqual([0, 1000, 3000]);
+    await vi.advanceTimersByTimeAsync(16_999);
+    expect(callTimes).toEqual([0, 1000, 3000, 7000, 12_000]);
     expect(client.slidingSync).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
-    expect(callTimes).toEqual([0, 1000, 3000, 7000]);
+    expect(callTimes).toEqual([0, 1000, 3000, 7000, 12_000, 17_000]);
     expect(client.slidingSync).toHaveBeenCalledTimes(1);
   });
 

@@ -972,7 +972,7 @@ index bdb3f153ebc554acf115e92840ffa2be56870d9b..c65488cf99f1e24084d95879b47ae8b1
        };
        this.emit(VerifierEvent.ShowSas, this.callbacks);
 diff --git a/lib/sliding-sync-sdk.js b/lib/sliding-sync-sdk.js
-index cc9e8e5240ffc069adc7e3d83ebc468947cb7c15..4b06a4bfc333dc04ff71210016b6b388c3afda0e 100644
+index cc9e8e5240ffc069adc7e3d83ebc468947cb7c15..48fcdcf5ec8bfdb14b54629e4e2bc7c0c0b02682 100644
 --- a/lib/sliding-sync-sdk.js
 +++ b/lib/sliding-sync-sdk.js
 @@ -17,7 +17,7 @@ limitations under the License.
@@ -1018,7 +1018,61 @@ index cc9e8e5240ffc069adc7e3d83ebc468947cb7c15..4b06a4bfc333dc04ff71210016b6b388
      }
      const encrypted = room.hasEncryptionStateEvent();
      // we do this first so it's correct when any of the events fire
-@@ -802,8 +808,31 @@ export class SlidingSyncSdk {
+@@ -588,53 +594,6 @@ export class SlidingSyncSdk {
+       room.getLiveTimeline().setPaginationToken(roomData.prev_batch ?? null, EventTimeline.BACKWARDS);
+     }
+ 
+-    /* TODO
+-    else if (roomData.limited) {
+-         let limited = true;
+-         // we've got a limited sync, so we *probably* have a gap in the
+-        // timeline, so should reset. But we might have been peeking or
+-        // paginating and already have some of the events, in which
+-        // case we just want to append any subsequent events to the end
+-        // of the existing timeline.
+-        //
+-        // This is particularly important in the case that we already have
+-        // *all* of the events in the timeline - in that case, if we reset
+-        // the timeline, we'll end up with an entirely empty timeline,
+-        // which we'll try to paginate but not get any new events (which
+-        // will stop us linking the empty timeline into the chain).
+-        //
+-        for (let i = timelineEvents.length - 1; i >= 0; i--) {
+-            const eventId = timelineEvents[i].getId();
+-            if (room.getTimelineForEvent(eventId)) {
+-                this.syncOpts.logger.debug("Already have event " + eventId + " in limited " +
+-                    "sync - not resetting");
+-                limited = false;
+-                 // we might still be missing some of the events before i;
+-                // we don't want to be adding them to the end of the
+-                // timeline because that would put them out of order.
+-                timelineEvents.splice(0, i);
+-                 // XXX: there's a problem here if the skipped part of the
+-                // timeline modifies the state set in stateEvents, because
+-                // we'll end up using the state from stateEvents rather
+-                // than the later state from timelineEvents. We probably
+-                // need to wind stateEvents forward over the events we're
+-                // skipping.
+-                break;
+-            }
+-        }
+-         if (limited) {
+-            room.resetLiveTimeline(
+-                roomData.prev_batch,
+-                null, // TODO this.syncOpts.canResetEntireTimeline(room.roomId) ? null : syncEventData.oldSyncToken,
+-            );
+-             // We have to assume any gap in any timeline is
+-            // reason to stop incrementally tracking notifications and
+-            // reset the timeline.
+-            this.client.resetNotifTimelineSet();
+-            this.registerStateListeners(room);
+-        }
+-    } */
+-
+     await this.injectRoomEvents(room, stateEvents, timelineEvents, roomData.num_live);
+ 
+     // we deliberately don't add ephemeral events to the timeline
+@@ -802,8 +761,31 @@ export class SlidingSyncSdk {
    async sync() {
      this.syncOpts.logger.debug("Sliding sync init loop");
  
@@ -1050,7 +1104,7 @@ index cc9e8e5240ffc069adc7e3d83ebc468947cb7c15..4b06a4bfc333dc04ff71210016b6b388
      while (!this.client.isGuest()) {
        try {
          this.syncOpts.logger.debug("Getting push rules...");
-@@ -816,6 +845,11 @@ export class SlidingSyncSdk {
+@@ -816,6 +798,11 @@ export class SlidingSyncSdk {
          if (this.shouldAbortSync(err)) {
            return;
          }
@@ -1058,7 +1112,7 @@ index cc9e8e5240ffc069adc7e3d83ebc468947cb7c15..4b06a4bfc333dc04ff71210016b6b388
 +        this.updateSyncState(SyncState.Error, {
 +          error: err
 +        });
-+        await sleep(Math.min(1000 * 2 ** (pushRuleFailures - 1), 30000));
++        await sleep(Math.min(1000 * 2 ** (pushRuleFailures - 1), 5000));
        }
      }
  
@@ -1922,7 +1976,7 @@ index 3d05ad6a07d0181666ded1180fbb3022004f13b3..4210d564c992494967f3188833c0740f
              };
              this.emit(VerifierEvent.ShowSas, this.callbacks);
 diff --git a/src/sliding-sync-sdk.ts b/src/sliding-sync-sdk.ts
-index c5ecde35899407eeb0148e77bdfc9bef29dc6e82..3295d3d8b14004b3a57cb9afacaa644294d10438 100644
+index c5ecde35899407eeb0148e77bdfc9bef29dc6e82..7e05ddd89d2d6b187e40ee467364ad4a8659abd8 100644
 --- a/src/sliding-sync-sdk.ts
 +++ b/src/sliding-sync-sdk.ts
 @@ -17,7 +17,7 @@ limitations under the License.
@@ -1970,7 +2024,67 @@ index c5ecde35899407eeb0148e77bdfc9bef29dc6e82..3295d3d8b14004b3a57cb9afacaa6442
          }
  
          const encrypted = room.hasEncryptionStateEvent();
-@@ -991,8 +998,31 @@ export class SlidingSyncSdk {
+@@ -756,59 +763,6 @@ export class SlidingSyncSdk {
+             room.getLiveTimeline().setPaginationToken(roomData.prev_batch ?? null, EventTimeline.BACKWARDS);
+         }
+ 
+-        /* TODO
+-        else if (roomData.limited) {
+-
+-            let limited = true;
+-
+-            // we've got a limited sync, so we *probably* have a gap in the
+-            // timeline, so should reset. But we might have been peeking or
+-            // paginating and already have some of the events, in which
+-            // case we just want to append any subsequent events to the end
+-            // of the existing timeline.
+-            //
+-            // This is particularly important in the case that we already have
+-            // *all* of the events in the timeline - in that case, if we reset
+-            // the timeline, we'll end up with an entirely empty timeline,
+-            // which we'll try to paginate but not get any new events (which
+-            // will stop us linking the empty timeline into the chain).
+-            //
+-            for (let i = timelineEvents.length - 1; i >= 0; i--) {
+-                const eventId = timelineEvents[i].getId();
+-                if (room.getTimelineForEvent(eventId)) {
+-                    this.syncOpts.logger.debug("Already have event " + eventId + " in limited " +
+-                        "sync - not resetting");
+-                    limited = false;
+-
+-                    // we might still be missing some of the events before i;
+-                    // we don't want to be adding them to the end of the
+-                    // timeline because that would put them out of order.
+-                    timelineEvents.splice(0, i);
+-
+-                    // XXX: there's a problem here if the skipped part of the
+-                    // timeline modifies the state set in stateEvents, because
+-                    // we'll end up using the state from stateEvents rather
+-                    // than the later state from timelineEvents. We probably
+-                    // need to wind stateEvents forward over the events we're
+-                    // skipping.
+-                    break;
+-                }
+-            }
+-
+-            if (limited) {
+-                room.resetLiveTimeline(
+-                    roomData.prev_batch,
+-                    null, // TODO this.syncOpts.canResetEntireTimeline(room.roomId) ? null : syncEventData.oldSyncToken,
+-                );
+-
+-                // We have to assume any gap in any timeline is
+-                // reason to stop incrementally tracking notifications and
+-                // reset the timeline.
+-                this.client.resetNotifTimelineSet();
+-                this.registerStateListeners(room);
+-            }
+-        } */
+-
+         await this.injectRoomEvents(room, stateEvents, timelineEvents, roomData.num_live);
+ 
+         // we deliberately don't add ephemeral events to the timeline
+@@ -991,8 +945,31 @@ export class SlidingSyncSdk {
      public async sync(): Promise<void> {
          this.syncOpts.logger.debug("Sliding sync init loop");
  
@@ -2002,13 +2116,13 @@ index c5ecde35899407eeb0148e77bdfc9bef29dc6e82..3295d3d8b14004b3a57cb9afacaa6442
          while (!this.client.isGuest()) {
              try {
                  this.syncOpts.logger.debug("Getting push rules...");
-@@ -1005,6 +1035,9 @@ export class SlidingSyncSdk {
+@@ -1005,6 +982,9 @@ export class SlidingSyncSdk {
                  if (this.shouldAbortSync(<MatrixError>err)) {
                      return;
                  }
 +                pushRuleFailures++;
 +                this.updateSyncState(SyncState.Error, { error: <MatrixError>err });
-+                await sleep(Math.min(1000 * 2 ** (pushRuleFailures - 1), 30_000));
++                await sleep(Math.min(1000 * 2 ** (pushRuleFailures - 1), 5_000));
              }
          }
  
