@@ -38,9 +38,9 @@
       "retry-startup": "A Trinity egyik szükséges része nem készült el. Az adataid nem lettek visszaállítva korábbi állapotra."
     },
     "recovery": {
-      "retry-startup": "Indítás újra",
+      "retry-startup": "Újraindítás",
       "reset-preferences": "Beállítások alaphelyzetbe állítása",
-      "reauthenticate": "Bejelentkezés újra",
+      "reauthenticate": "Újbóli bejelentkezés",
       "reset-installation": "A telepítés alaphelyzetbe állítása"
     },
     "removeAccount": "Fiók eltávolítása",
@@ -451,7 +451,7 @@
           "condition": "Ez a Trinity-környezet másik integrációs protokollt használ.",
           "consequence": "Előfordulhat, hogy egy vagy több eszközművelet nem működik.",
           "fallback": "Az alapvető üzenetküldés továbbra is elérhető.",
-          "recovery": "Ellenőrzés újra"
+          "recovery": "Újraellenőrzés"
         }
       },
       "storage": {
@@ -467,7 +467,7 @@
           "condition": "Kevés hely maradt a helyi Trinity-adatoknak.",
           "consequence": "Előfordulhat, hogy az új titkosítási kulcsokat nem sikerül menteni, így az üzenetek olvashatatlanok maradnak.",
           "fallback": "Szabadíts fel helyet az eszközön, hogy a Trinity tovább működhessen.",
-          "recovery": "Ellenőrzés újra"
+          "recovery": "Újraellenőrzés"
         }
       },
       "unknown": {

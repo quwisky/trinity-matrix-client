@@ -61,7 +61,7 @@
   },
   "signInAgain": {
     "message": "Jelentkezz be újra, hogy az eszközön lévő kulcsok titkosítva legyenek.",
-    "action": "Bejelentkezés újra",
+    "action": "Újbóli bejelentkezés",
     "dismiss": "Elvetés",
     "confirmHeader": "Bejelentkezel újra?",
     "confirmMessage": "Ahhoz, hogy ezután itt is elolvashasd a régebbi titkosított üzeneteket, szükséged lesz a fiók helyreállítási kulcsára vagy egy másik bejelentkezett eszközre. Ezek nélkül az üzenetek nem olvashatók ezen az eszközön.",
@@ -115,7 +115,7 @@
       "mixedShort": "Fiókonként eltér",
       "notifyAll": "Minden üzenet",
       "sheetNotifyAll": "Értesítés minden üzenetről",
-      "notifyMentions": "Némítás, kivéve megemlítések és kulcsszavak",
+      "notifyMentions": "Némítás, kivéve a megemlítéseket és a kulcsszavakat",
       "notifyMute": "Minden némítása",
       "cancel": "Mégse"
     },

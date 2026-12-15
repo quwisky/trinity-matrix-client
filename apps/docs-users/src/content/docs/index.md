@@ -120,7 +120,7 @@ Trinity is available in English and Hungarian. Choose the language on the sign-i
 in Settings › Appearance; **System default** follows your browser or device. Hungarian is
 new: it reaches Trinity Next first and Trinity with the next release. The desktop app's
 menus and the notifications shown while Trinity is closed follow your operating system's
-language and are still in English.
+language instead.
 
 ## Catch up with the inbox {#inbox}
 
