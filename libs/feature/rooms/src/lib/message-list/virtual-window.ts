@@ -22,7 +22,7 @@ export interface WindowInput {
   readonly pinBottom: boolean;
   /** At or below this row count, render everything (no windowing). */
   readonly smallListThreshold: number;
-  /** Master switch: when false, render everything (the member list drives it). */
+  /** Master switch: when false, render everything (the sidebar room list drives it). */
   readonly enabled: boolean;
 }
 
