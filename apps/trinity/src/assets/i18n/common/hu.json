@@ -565,6 +565,9 @@
     "callStarted": "Hívás indult",
     "reacted": "{others, plural, =0 {{name}} one {{name} és # másik személy} other {{name} és # másik személy}} reagált: {keys}",
     "yourMessage": "{hasBody, select, true {Az üzeneted: {body}} other {Az üzeneted}}",
+    "messagesChannel": {
+      "name": "Üzenetek"
+    },
     "silentChannel": {
       "name": "Néma értesítések",
       "description": "Üzenetértesítések hang és rezgés nélkül"
