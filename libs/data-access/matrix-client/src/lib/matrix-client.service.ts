@@ -21,6 +21,7 @@ import {
   type SyncStateData,
 } from 'matrix-js-sdk';
 import { CryptoEvent } from 'matrix-js-sdk/lib/crypto-api';
+import type { SlidingSync } from 'matrix-js-sdk/lib/sliding-sync';
 import {
   Observable,
   Subject,
@@ -38,6 +39,7 @@ import {
 } from 'rxjs';
 import {
   CryptoStoreKeyService,
+  FeatureFlagsService,
   HostNetworkPolicyService,
   NativeTokenBridge,
   SessionStorageService,
@@ -58,6 +60,8 @@ import {
   trackEncryptedNonMessages,
 } from '@trinity/util/matrix';
 import { SecretStorageKeyHolder } from './secret-storage-key-holder';
+import { SLIDING_SYNC_FEATURE, createSlidingSync } from './sliding-sync';
+import { serverAdvertises } from './server-support';
 import { roomEncryptionRepair } from './room-encryption-repair';
 import { repairStaleMembership } from './stale-membership-repair';
 import { syncStore } from './sync-store-worker';
@@ -139,6 +143,8 @@ interface AccountClient {
   readonly deviceId: string;
   /** `deviceId` where crypto is native. */
   readonly nativeDevice: string | undefined;
+  /** The sliding sync this client runs on, or null on classic sync. */
+  readonly slidingSync: SlidingSync | null;
   /** The account's persistent sync store, retained so its IndexedDB can be closed. */
   readonly syncStore: IndexedDBStore | null;
   /** This account's coarse sync state (null until its first sync transition). */
@@ -216,6 +222,7 @@ export class MatrixClientService {
   private readonly projections = inject(ProjectionRuntime);
   private readonly hostNetworkPolicy = inject(HostNetworkPolicyService);
   private readonly nativeTokens = inject(NativeTokenBridge);
+  private readonly flags = inject(FeatureFlagsService);
   private readonly oauth = new OAuthTokenOwner();
 
   private readonly clients = new Map<string, AccountClient>();
@@ -407,6 +414,11 @@ export class MatrixClientService {
   /** The live client for a specific account, or null (e.g. per-account server logout). */
   clientFor(userId: string): MatrixClient | null {
     return this.clients.get(userId)?.client ?? null;
+  }
+
+  /** The account's sliding sync, or null when it runs on classic sync. */
+  slidingSyncFor(userId: string): SlidingSync | null {
+    return this.clients.get(userId)?.slidingSync ?? null;
   }
 
   /** Whether the account's refresh token lives in the native vault, so the push handoff holds no token. */
@@ -1007,6 +1019,7 @@ export class MatrixClientService {
           this.oauth.bindNativeTokens(created, session);
           this.oauth.track(session, created);
           // A corrupt or blocked IndexedDB must NOT block login.
+          // Started on sliding sync too: the classic cache stays for when the flag is turned off.
           return from(
             store ? store.startup().catch(() => undefined) : Promise.resolve(),
           );
@@ -1130,7 +1143,19 @@ export class MatrixClientService {
             onBackupKeysRemaining,
           );
         }),
+        // A fresh SlidingSync per start: stop() removes its listeners, so one cannot restart.
         switchMap(() =>
+          this.flags.slidingSync()
+            ? serverAdvertises(created!, {
+                unstableFeature: SLIDING_SYNC_FEATURE,
+              }).pipe(
+                map((supported) =>
+                  supported ? createSlidingSync(created!) : null,
+                ),
+              )
+            : of(null),
+        ),
+        switchMap((sliding) =>
           from(
             // Lazy members: a first sync carries only the members its events name; a room
             // loads the rest when it is opened, observed in settings or upgraded.
@@ -1138,6 +1163,7 @@ export class MatrixClientService {
               initialSyncLimit: 20,
               threadSupport: true,
               lazyLoadMembers: true,
+              ...(sliding && { slidingSync: sliding }),
             }),
           ).pipe(
             catchError((error: unknown) => {
@@ -1146,9 +1172,10 @@ export class MatrixClientService {
                 ? throwError(() => new MatrixClientStartupError(failure, error))
                 : throwError(() => error);
             }),
+            map(() => sliding),
           ),
         ),
-        map(() => {
+        map((sliding) => {
           if (!syncProjection) {
             throw new Error(
               `Matrix Runtime started without a sync projection: ${session.userId}`,
@@ -1162,6 +1189,7 @@ export class MatrixClientService {
               session.cryptoStoreKeyed === true || nativeCrypto,
             deviceId: session.deviceId,
             nativeDevice: nativeCrypto ? session.deviceId : undefined,
+            slidingSync: sliding,
             syncStore: store,
             syncState,
             waitingCount,

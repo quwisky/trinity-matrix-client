@@ -20,10 +20,13 @@ import {
 } from './matrix-client.service';
 import {
   CryptoStoreKeyService,
+  FeatureFlagsService,
   SecureStorageService,
   SessionStorageService,
 } from '@trinity/platform-native';
 import { type ProjectionReadiness } from '@trinity/runtime/projection';
+import { SlidingSync } from 'matrix-js-sdk/lib/sliding-sync';
+import { SLIDING_SYNC_FEATURE } from './sliding-sync';
 import { SecretStorageKeyHolder } from './secret-storage-key-holder';
 import { desktopBridgeFixture } from '@trinity/testing';
 import type { MatrixSession } from '@trinity/util/matrix';
@@ -151,6 +154,81 @@ describe('MatrixClientService', () => {
 
     expect(client.startClient).toHaveBeenCalledOnce();
     expect(svc.isInitialized).toBe(true);
+  });
+
+  describe('sliding sync', () => {
+    const advertised = {
+      versions: [],
+      unstable_features: { [SLIDING_SYNC_FEATURE]: true },
+    };
+
+    function startWith(flagged: boolean, versions: unknown) {
+      const client = fakeClient();
+      if (versions instanceof Error) {
+        client.getVersions.mockRejectedValue(versions);
+      } else {
+        client.getVersions.mockResolvedValue(versions as never);
+      }
+      const { svc } = setup(client);
+      TestBed.inject(FeatureFlagsService).setSlidingSync(flagged);
+      return { client, svc };
+    }
+
+    it('starts on sliding sync when flagged and advertised', async () => {
+      const { client, svc } = startWith(true, advertised);
+
+      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+
+      expect(client.startClient).toHaveBeenCalledWith(
+        expect.objectContaining({ slidingSync: expect.any(SlidingSync) }),
+      );
+      expect(svc.slidingSyncFor(SESSION.userId)).toBeInstanceOf(SlidingSync);
+    });
+
+    it('falls back to classic sync when not advertised', async () => {
+      const { client, svc } = startWith(true, { versions: [] });
+
+      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+
+      expect(client.startClient.mock.calls[0][0]).not.toHaveProperty(
+        'slidingSync',
+      );
+      expect(svc.slidingSyncFor(SESSION.userId)).toBeNull();
+    });
+
+    it('falls back when /versions cannot be read', async () => {
+      const { client, svc } = startWith(true, new Error('offline'));
+
+      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+
+      expect(client.startClient.mock.calls[0][0]).not.toHaveProperty(
+        'slidingSync',
+      );
+      expect(svc.isInitialized).toBe(true);
+    });
+
+    it('keeps classic sync when the flag is off', async () => {
+      const { client, svc } = startWith(false, advertised);
+
+      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+
+      expect(client.startClient.mock.calls[0][0]).not.toHaveProperty(
+        'slidingSync',
+      );
+      expect(svc.slidingSyncFor(SESSION.userId)).toBeNull();
+    });
+
+    it('starts the sync store even on sliding sync', async () => {
+      vi.stubGlobal('indexedDB', {});
+      const { svc } = startWith(true, advertised);
+
+      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+
+      expect(storeMock.startup).toHaveBeenCalledOnce();
+      expect(vi.mocked(createClient)).toHaveBeenCalledWith(
+        expect.objectContaining({ store: expect.anything() }),
+      );
+    });
   });
 
   it('scopes the crypto store to the account via cryptoDatabasePrefix', async () => {
