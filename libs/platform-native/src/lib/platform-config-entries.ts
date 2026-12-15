@@ -30,6 +30,7 @@ import {
 import {
   DEFAULT_DEFER_MEDIA_WHILE_SCROLLING,
   DEFAULT_FLING_PLACEHOLDERS,
+  DEFAULT_SLIDING_SYNC,
   FeatureFlagsService,
 } from './feature-flags.service';
 import { PrivacySettingsService } from './privacy-settings.service';
@@ -257,6 +258,15 @@ function flagEntries(flags: FeatureFlagsService): readonly ConfigEntry[] {
       read: () => flags.flingPlaceholders(),
       reset: () => flags.setFlingPlaceholders(DEFAULT_FLING_PLACEHOLDERS),
       ...flagSetting((on) => flags.setFlingPlaceholders(on)),
+    },
+    {
+      path: 'flags.slidingSync',
+      key: 'trinity.flags.sliding-sync',
+      description:
+        'Whether Trinity syncs with sliding sync on servers that support it, from the next start.',
+      read: () => flags.slidingSync(),
+      reset: () => flags.setSlidingSync(DEFAULT_SLIDING_SYNC),
+      ...flagSetting((on) => flags.setSlidingSync(on)),
     },
   ];
 }

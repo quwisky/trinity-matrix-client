@@ -12,10 +12,12 @@ import { ExperimentalSettingsComponent } from './experimental-settings.component
 describe('ExperimentalSettingsComponent', () => {
   let deferMediaWhileScrolling: ReturnType<typeof signal<boolean>>;
   let flingPlaceholders: ReturnType<typeof signal<boolean>>;
+  let slidingSync: ReturnType<typeof signal<boolean>>;
 
   beforeEach(() => {
     deferMediaWhileScrolling = signal(false);
     flingPlaceholders = signal(false);
+    slidingSync = signal(false);
   });
 
   function renderPage() {
@@ -25,6 +27,7 @@ describe('ExperimentalSettingsComponent', () => {
         MockProvider(FeatureFlagsService, {
           deferMediaWhileScrolling,
           flingPlaceholders,
+          slidingSync,
         }),
       ],
     });
@@ -82,6 +85,28 @@ describe('ExperimentalSettingsComponent', () => {
     toggle.checkedChange.emit(false);
     expect(
       TestBed.inject(FeatureFlagsService).setFlingPlaceholders,
+    ).toHaveBeenCalledWith(false);
+  });
+
+  it('offers faster sync as an opt-in, and toggles it', async () => {
+    const { fixture } = await renderPage();
+
+    const control = screen.getByRole('switch', {
+      name: 'Faster sync (sliding sync)',
+    });
+    expect(control).toHaveAccessibleDescription(
+      "Loads your most recent rooms first and the rest in the background, on servers that support it. Rooms aren't kept between launches yet. Takes effect next time Trinity starts.",
+    );
+    const toggle = switchIn(fixture, 'flag-sliding-sync');
+    expect(toggle.checked()).toBe(false);
+
+    slidingSync.set(true);
+    fixture.detectChanges();
+    expect(toggle.checked()).toBe(true);
+
+    toggle.checkedChange.emit(false);
+    expect(
+      TestBed.inject(FeatureFlagsService).setSlidingSync,
     ).toHaveBeenCalledWith(false);
   });
 });

@@ -12,6 +12,7 @@ const set = Preferences.set as unknown as Mock;
 
 const DEFER_MEDIA_KEY = 'trinity.flags.defer-media-while-scrolling';
 const FLING_PLACEHOLDERS_KEY = 'trinity.flags.fling-placeholders';
+const SLIDING_SYNC_KEY = 'trinity.flags.sliding-sync';
 
 /** Answer `Preferences.get` from a key → stored value table; unlisted keys hold nothing. */
 function stored(values: Record<string, string>): void {
@@ -136,6 +137,38 @@ describe('FeatureFlagsService', () => {
       expect(set).toHaveBeenLastCalledWith({
         key: FLING_PLACEHOLDERS_KEY,
         value: 'false',
+      });
+    });
+  });
+
+  describe('sliding sync', () => {
+    it('is off until the person opts in', async () => {
+      const svc = service();
+      await expect(svc.init()).resolves.toEqual({ kind: 'ready' });
+      expect(svc.slidingSync()).toBe(false);
+    });
+
+    it('restores a stored opt-in on init', async () => {
+      stored({ [SLIDING_SYNC_KEY]: 'true' });
+      const svc = service();
+      await expect(svc.init()).resolves.toEqual({ kind: 'ready' });
+      expect(svc.slidingSync()).toBe(true);
+    });
+
+    it('ignores an invalid stored value and reports the default', async () => {
+      stored({ [SLIDING_SYNC_KEY]: 'yes' });
+      const svc = service();
+      expect((await svc.init()).kind).toBe('defaulted');
+      expect(svc.slidingSync()).toBe(false);
+    });
+
+    it('persists a toggle and moves the signal at once', () => {
+      const svc = service();
+      svc.setSlidingSync(true);
+      expect(svc.slidingSync()).toBe(true);
+      expect(set).toHaveBeenCalledWith({
+        key: SLIDING_SYNC_KEY,
+        value: 'true',
       });
     });
   });
