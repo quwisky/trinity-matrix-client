@@ -135,7 +135,10 @@ export class ConfigEditorComponent implements ConfigEditorHost {
       ...TRINITY_CONFIG_EDITOR_THEME_EXTENSIONS,
       autocompletion({
         // Read on each request, so the notes follow a language change.
-        override: [(context) => configCompletionSource(this.schema())(context)],
+        override: [
+          (context) =>
+            configCompletionSource(this.schema(), this.translate())(context),
+        ],
       }),
       hoverTooltip((view, pos) => this.tooltip(view.state, pos)),
       linter(
@@ -144,6 +147,7 @@ export class ConfigEditorComponent implements ConfigEditorHost {
             view.state,
             this.config.validateJson(view.state.doc.toString()),
             this.translate()('settings.advanced.invalidJson'),
+            this.translate(),
           ),
         { delay: LINT_DELAY },
       ),
@@ -173,7 +177,7 @@ export class ConfigEditorComponent implements ConfigEditorHost {
   }
 
   private tooltip(state: EditorState, pos: number): Tooltip | null {
-    const info = configHoverInfo(this.schema(), state, pos);
+    const info = configHoverInfo(this.schema(), state, pos, this.translate());
     return info
       ? {
           pos: info.from,

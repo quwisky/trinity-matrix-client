@@ -106,6 +106,37 @@ describe('planConfigApply', () => {
       expect(problems(plan)).toEqual(['theme.palette: 7 is not text']);
     });
 
+    it("carries the validator's message key beside the English line, for the UI to word", () => {
+      const keyed = entry('theme.palette', 'trinity', () => ({
+        ok: false,
+        problem: '7 is not text',
+        messageKey: 'settings.advanced.issue.notText',
+        messageParams: { value: '7' },
+      }));
+
+      const plan = planConfigApply(
+        document({ theme: { palette: 7, fromTheFuture: 1 } }),
+        [keyed],
+      );
+
+      expect(plan.issues).toEqual([
+        {
+          severity: 'problem',
+          message: 'theme.palette: 7 is not text',
+          path: 'theme.palette',
+          messageKey: 'settings.advanced.issue.notText',
+          messageParams: { value: '7' },
+        },
+        {
+          severity: 'warning',
+          message:
+            'theme.fromTheFuture is not a setting this version of Trinity has, so it will not be applied.',
+          messageKey: 'settings.advanced.issue.unknownSetting',
+          messageParams: { path: 'theme.fromTheFuture' },
+        },
+      ]);
+    });
+
     it('leaves no change behind for the settings that were fine', () => {
       const plan = planConfigApply(
         document({ theme: { palette: 7, mode: 'dark' } }),

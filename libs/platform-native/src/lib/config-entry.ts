@@ -71,6 +71,15 @@ export type ConfigJsonType =
   'string' | 'number' | 'boolean' | 'object' | 'array' | 'null';
 
 /**
+ * What Settings shows in place of an English message: a `settings` scope key and the
+ * parameters its message names. This library never translates; it only names the message.
+ */
+export interface ConfigMessageKey {
+  readonly messageKey: string;
+  readonly messageParams?: Readonly<Record<string, string | number>>;
+}
+
+/**
  * The outcome of checking one pasted value against the setting that owns it.
  *
  * `value` is the value as it will actually be *stored*, which may differ from what was
@@ -78,7 +87,8 @@ export type ConfigJsonType =
  * names what the app will end up holding rather than what was typed.
  *
  * `problem` is prose about the value alone; the plan prefixes it with the offending path,
- * so a validator never has to know where in the document it sits.
+ * so a validator never has to know where in the document it sits. It stays English, for
+ * logs; a validator that also gives a `messageKey` is shown in the user's language.
  *
  * `warning` is for a value that is accepted and applied but will not *do* anything on this
  * device — a push gateway on a platform with no push, a shortcut id this build does not
@@ -91,7 +101,10 @@ export type ConfigValidation =
       readonly value: ConfigValue;
       readonly warning?: string;
     }
-  | { readonly ok: false; readonly problem: string };
+  | ({
+      readonly ok: false;
+      readonly problem: string;
+    } & Partial<ConfigMessageKey>);
 
 /**
  * One exported setting: where it appears in the document, which stored key it stands for,

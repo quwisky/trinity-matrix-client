@@ -1,4 +1,8 @@
-import type { ConfigAction, ConfigEntry } from './config-entry';
+import type {
+  ConfigAction,
+  ConfigEntry,
+  ConfigValidation,
+} from './config-entry';
 
 /**
  * The building blocks every {@link ConfigEntry} validator is made of.
@@ -33,6 +37,17 @@ export function describeConfigValue(value: unknown): string {
     return String(value);
   }
   return typeof value === 'object' ? 'an object' : `a ${typeof value}`;
+}
+
+/**
+ * A rejected value as a translated message names it: {@link describeConfigValue} without
+ * its English words, so the same text fits every language.
+ */
+function echoConfigValue(value: unknown): string {
+  if (Array.isArray(value)) {
+    return '[…]';
+  }
+  return isConfigRecord(value) ? '{…}' : describeConfigValue(value);
 }
 
 /** `['system', 'light', 'dark']` → `system, light or dark`. */
@@ -76,6 +91,11 @@ export function choiceSetting<T extends string>(spec: {
         : {
             ok: false,
             problem: `${describeConfigValue(value)} is not ${spec.noun} (expected ${listOptions(spec.options)})`,
+            messageKey: 'settings.advanced.issue.notAChoice',
+            messageParams: {
+              value: echoConfigValue(value),
+              options: spec.options.join(', '),
+            },
           },
     // Re-narrow rather than assert, keeping `as` out of the path that moves the app.
     write: (value) => {
@@ -99,6 +119,8 @@ export function flagSetting(
         : {
             ok: false,
             problem: `${describeConfigValue(value)} is not true or false`,
+            messageKey: 'settings.advanced.issue.notAFlag',
+            messageParams: { value: echoConfigValue(value) },
           },
     write: (value) => {
       if (typeof value === 'boolean') {
@@ -136,6 +158,12 @@ export function boundedNumberSetting(spec: {
         : {
             ok: false,
             problem: `${describeConfigValue(value)} is not ${spec.noun}`,
+            messageKey: 'settings.advanced.issue.notANumber',
+            messageParams: {
+              value: echoConfigValue(value),
+              min: spec.min,
+              max: spec.max,
+            },
           },
     write: (value) => {
       if (typeof value === 'number' && Number.isFinite(value)) {
@@ -156,11 +184,13 @@ export function textSetting(spec: {
 }): Pick<ConfigEntry, 'validate' | 'write' | 'type'> {
   return {
     type: 'string',
-    validate: (value) => {
+    validate: (value): ConfigValidation => {
       if (typeof value !== 'string') {
         return {
           ok: false,
           problem: `${describeConfigValue(value)} is not text`,
+          messageKey: 'settings.advanced.issue.notText',
+          messageParams: { value: echoConfigValue(value) },
         };
       }
       const trimmed = value.trim();
@@ -168,6 +198,8 @@ export function textSetting(spec: {
         return {
           ok: false,
           problem: `this is longer than ${spec.maxLength} characters, so it is not a value this setting takes`,
+          messageKey: 'settings.advanced.issue.tooLong',
+          messageParams: { max: spec.maxLength },
         };
       }
       return { ok: true, value: trimmed };

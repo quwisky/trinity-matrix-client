@@ -20,6 +20,7 @@ import {
   CONFIG_EXCLUSION_NOTES,
   describeConfigChange,
   type ConfigApplyPlan,
+  type ConfigIssue,
   TrackFileChooserDirective,
 } from '@trinity/platform-native';
 import { HostFileExportService } from '@trinity/runtime/host';
@@ -32,6 +33,7 @@ import { ConfigEditorOutletDirective } from './config-editor-outlet.directive';
 import { readClipboardConfig$, readPickedConfigFile$ } from './import-config';
 import { AdvancedSettingsResetService } from './advanced-settings-reset.service';
 import { ConfigApplyReviewComponent } from './config-apply-review.component';
+import { configIssueLine } from './config-issue-text';
 import { ConfigResetGroupComponent } from './config-reset-group.component';
 import { ReportBugGroupComponent } from './report-bug-group/report-bug-group.component';
 import { settingsTranslator } from '../shared/settings-translator';
@@ -118,6 +120,13 @@ export class AdvancedSettingsComponent {
   /** The last plan {@link apply} produced, awaiting confirmation; any edit clears it. */
   private readonly reviewed = signal<ConfigApplyPlan | null>(null);
 
+  /**
+   * Settings that will be applied but do nothing here, and paths this build does not have.
+   * Held apart from {@link reviewed} so they survive the apply that clears the summary: a
+   * "desktop-only" warning is needed after pressing Apply. Warn and proceed; don't filter.
+   */
+  private readonly warningIssues = signal<readonly ConfigIssue[]>([]);
+
   /** What the export leaves out and why — the section's copy, not a hardcoded list. */
   readonly exclusions = CONFIG_EXCLUSION_NOTES;
   /** Report a problem, only where the build names a repository to file in. */
@@ -160,17 +169,14 @@ export class AdvancedSettingsComponent {
   readonly edited = computed(() => this.draft() !== null);
 
   /** Why the document was refused, each line naming the path that refused it. */
-  readonly problems = computed(() => {
-    const plan = this.reviewed();
-    return plan && !plan.ok ? plan.problems : [];
-  });
+  readonly problems = computed(() =>
+    this.issueLines(this.reviewed()?.issues ?? [], 'problem'),
+  );
 
-  /**
-   * Settings that will be applied but do nothing here, and paths this build does not have.
-   * Held apart from {@link reviewed} so they survive the apply that clears the summary: a
-   * "desktop-only" warning is needed after pressing Apply. Warn and proceed; don't filter.
-   */
-  readonly warnings = signal<readonly string[]>([]);
+  /** The warnings of the last check, each line naming the path it is about. */
+  readonly warnings = computed(() =>
+    this.issueLines(this.warningIssues(), 'warning'),
+  );
 
   /** The change summary: one line per setting that would move, and where to. */
   readonly changeLines = computed(() => {
@@ -275,7 +281,7 @@ export class AdvancedSettingsComponent {
   review(): void {
     const plan = this.config.validateJson(this.editorValue());
     this.reviewed.set(plan);
-    this.warnings.set(plan.warnings);
+    this.warningIssues.set(plan.issues);
   }
 
   /** Write the reviewed plan through the owning services, so the app follows immediately. */
@@ -368,6 +374,16 @@ export class AdvancedSettingsComponent {
 
   private clearReview(): void {
     this.reviewed.set(null);
-    this.warnings.set([]);
+    this.warningIssues.set([]);
+  }
+
+  private issueLines(
+    issues: readonly ConfigIssue[],
+    severity: ConfigIssue['severity'],
+  ): readonly string[] {
+    const translate = this.translate();
+    return issues
+      .filter((issue) => issue.severity === severity)
+      .map((issue) => configIssueLine(issue, translate));
   }
 }

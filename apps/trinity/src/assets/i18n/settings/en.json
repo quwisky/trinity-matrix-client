@@ -1078,6 +1078,22 @@
     "clipboardUnreadable": "Could not read your clipboard. Paste the document into the box instead.",
     "invalidJson": "This isn't valid JSON here.",
     "accepts": "Accepts: {choices}",
+    "settingCount": "{count, plural, one {# setting} other {# settings}}",
+    "typeOr": "{types} or {last}",
+    "issue": {
+      "invalidJson": "This is not valid JSON: {detail}",
+      "notDocument": "This is not a settings document: expected a JSON object holding a version and a settings block.",
+      "noVersion": "This is not a settings document: it has no version number, so it cannot be read as an export.",
+      "noSettings": "This is not a settings document: its settings block is missing, or is not a JSON object.",
+      "newerVersion": "This document was written by a newer version of Trinity (format version {version}; this build reads version {supported}). Settings it added are named below and will not be applied.",
+      "migratedAppearance": "Appearance settings from portable format version 1 were migrated to their current paths.",
+      "unknownSetting": "{path} is not a setting this version of Trinity has, so it will not be applied.",
+      "notAChoice": "{value} is not a value this setting takes (expected one of: {options})",
+      "notAFlag": "{value} is not true or false",
+      "notANumber": "{value} is not a number (this setting takes {min} to {max})",
+      "notText": "{value} is not text",
+      "tooLong": "this is longer than {max} characters, so it is not a value this setting takes"
+    },
     "leavesOut": {
       "title": "What this document leaves out",
       "otherPlatform": "A document written on another platform can name settings this one has no use for — a desktop keyboard shortcut on a phone, say. Trinity applies the rest and tells you which ones it left, rather than quietly dropping them from your document."
