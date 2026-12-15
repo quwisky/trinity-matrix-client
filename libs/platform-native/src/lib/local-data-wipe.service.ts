@@ -3,6 +3,7 @@ import { Preferences } from '@capacitor/preferences';
 import { HostUserPresenceService } from '@trinity/runtime/host';
 import {
   rustCryptoStoreDbNames,
+  slidingSyncSnapshotDbName,
   syncStoreIndexedDbName,
 } from '@trinity/util/matrix';
 import { WRAPPING_KEY_DB_NAME } from './crypto-store-wrapping-keys';
@@ -98,6 +99,7 @@ export class LocalDataWipeService {
     for (const record of records) {
       // The SDK prefixes what it is given, so this is NOT `trinity-sync:<userId>`.
       names.add(syncStoreIndexedDbName(record.userId));
+      names.add(slidingSyncSnapshotDbName(record.userId));
       for (const name of rustCryptoStoreDbNames(record.cryptoPrefix)) {
         names.add(name);
       }

@@ -21,6 +21,8 @@ export async function sweepOrphans(
   isRustCryptoStoreDbName: typeof matrix.isRustCryptoStoreDbName,
   syncStoreIndexedDbName: typeof matrix.syncStoreIndexedDbName,
   isSyncStoreDbName: typeof matrix.isSyncStoreDbName,
+  slidingSyncSnapshotDbName: typeof matrix.slidingSyncSnapshotDbName,
+  isSlidingSyncSnapshotDbName: typeof matrix.isSlidingSyncSnapshotDbName,
 ): Promise<void> {
   const readRegistry = () => service['readRegistry']();
   const storeKeys = service['storeKeys'];
@@ -41,7 +43,7 @@ export async function sweepOrphans(
     return;
   }
   const databases = await idb.databases().catch(() => []);
-  // Databases a registered account owns (crypto stores and sync store): never delete.
+  // Databases a registered account owns (crypto stores, sync store and sliding-sync snapshot): never delete.
   const owned = new Set<string>();
   const orphanedStores = new Set<string>();
   for (const account of accounts) {
@@ -49,6 +51,7 @@ export async function sweepOrphans(
       owned.add(dbName);
     }
     owned.add(syncStoreIndexedDbName(account.userId));
+    owned.add(slidingSyncSnapshotDbName(account.userId));
   }
   for (const { name } of databases) {
     // Sync stores are swept too: the factory reset can leave one behind when a second
@@ -56,7 +59,9 @@ export async function sweepOrphans(
     const orphaned =
       !!name &&
       !owned.has(name) &&
-      (isRustCryptoStoreDbName(name) || isSyncStoreDbName(name));
+      (isRustCryptoStoreDbName(name) ||
+        isSyncStoreDbName(name) ||
+        isSlidingSyncSnapshotDbName(name));
     if (orphaned) {
       try {
         idb.deleteDatabase(name);
