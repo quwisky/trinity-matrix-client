@@ -588,6 +588,27 @@ describe('AppLockService', () => {
       expect(mac.adapter.verify).toHaveBeenCalledWith({
         reason: 'Unlock Trinity',
       });
+
+      TestBed.resetTestingModule();
+      TestBed.overrideProvider(APP_LOCK_PROMPT_REASON, {
+        useValue: (kind: string, appName: string) => `${kind}:${appName}`,
+      });
+      // iOS Touch ID shows the reason as written, so it keeps the app's wording.
+      const ios = setup({
+        support: {
+          system: {
+            kind: 'available',
+            biometry: 'touch-id',
+            fallback: 'passcode',
+          },
+          pin: { kind: 'available', set: true, nextAttemptAt: null },
+        },
+      });
+      await hydrated(ios.lock);
+      await firstValueFrom(ios.lock.unlockWithSystem());
+      expect(ios.adapter.verify).toHaveBeenCalledWith({
+        reason: 'unlock:Trinity',
+      });
     });
 
     it('holds the away timer while its own prompt is open', async () => {
