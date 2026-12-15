@@ -1,6 +1,7 @@
 import {
   CONFIG_EXPORT_VERSION,
   type ConfigEntry,
+  type ConfigMessageKey,
   type ConfigValue,
 } from './config-entry';
 import { isConfigRecord } from './config-validation';
@@ -30,6 +31,18 @@ export interface ConfigChange {
 }
 
 /**
+ * One problem or warning, for a UI that words it in the user's language. `message` is the
+ * English line, the same text as in the plan's `problems` or `warnings`. With a
+ * `messageKey` the UI shows that message instead, after `path` when the issue has one.
+ */
+export interface ConfigIssue extends Partial<ConfigMessageKey> {
+  readonly severity: 'problem' | 'warning';
+  readonly message: string;
+  /** The setting a validator refused or warned about. */
+  readonly path?: string;
+}
+
+/**
  * A document that can be applied. `changes` is empty when the document matches the app
  * exactly, so re-applying an untouched export is a no-op.
  */
@@ -37,6 +50,7 @@ export interface AcceptedConfigPlan {
   readonly ok: true;
   readonly changes: readonly ConfigChange[];
   readonly warnings: readonly string[];
+  readonly issues: readonly ConfigIssue[];
 }
 
 /**
@@ -48,6 +62,7 @@ export interface RejectedConfigPlan {
   readonly ok: false;
   readonly problems: readonly string[];
   readonly warnings: readonly string[];
+  readonly issues: readonly ConfigIssue[];
 }
 
 /** What checking a document produced. Warnings appear on both: they never block. */
@@ -76,9 +91,10 @@ export function planConfigApply(
   entries: readonly ConfigEntry[],
 ): ConfigApplyPlan {
   if (!isConfigRecord(document)) {
-    return rejected([
+    return rejectedConfigPlan(
       'This is not a settings document: expected a JSON object holding a version and a settings block.',
-    ]);
+      { messageKey: 'settings.advanced.issue.notDocument' },
+    );
   }
   const version = document['version'];
   if (
@@ -87,22 +103,27 @@ export function planConfigApply(
     version < 1
   ) {
     // Without a version an older export cannot be told from a damaged file.
-    return rejected([
+    return rejectedConfigPlan(
       'This is not a settings document: it has no version number, so it cannot be read as an export.',
-    ]);
+      { messageKey: 'settings.advanced.issue.noVersion' },
+    );
   }
   const settings = document['settings'];
   if (!isConfigRecord(settings)) {
-    return rejected([
+    return rejectedConfigPlan(
       'This is not a settings document: its settings block is missing, or is not a JSON object.',
-    ]);
+      { messageKey: 'settings.advanced.issue.noSettings' },
+    );
   }
 
-  const warnings: string[] = [];
+  const warnings: ConfigIssue[] = [];
   if (version > CONFIG_EXPORT_VERSION) {
-    warnings.push(
-      `This document was written by a newer version of Trinity (format version ${version}; this build reads version ${CONFIG_EXPORT_VERSION}). Settings it added are named below and will not be applied.`,
-    );
+    warnings.push({
+      severity: 'warning',
+      message: `This document was written by a newer version of Trinity (format version ${version}; this build reads version ${CONFIG_EXPORT_VERSION}). Settings it added are named below and will not be applied.`,
+      messageKey: 'settings.advanced.issue.newerVersion',
+      messageParams: { version, supported: CONFIG_EXPORT_VERSION },
+    });
   }
 
   const pasted = new Map<string, unknown>();
@@ -127,12 +148,15 @@ export function planConfigApply(
     pasted.set('appearance.trueBlack', true);
   }
   if (migratedPaths.size > 0) {
-    warnings.unshift(
-      'Appearance settings from portable format version 1 were migrated to their current paths.',
-    );
+    warnings.unshift({
+      severity: 'warning',
+      message:
+        'Appearance settings from portable format version 1 were migrated to their current paths.',
+      messageKey: 'settings.advanced.issue.migratedAppearance',
+    });
   }
 
-  const problems: string[] = [];
+  const problems: ConfigIssue[] = [];
   const changes: ConfigChange[] = [];
   for (const entry of entries) {
     if (!pasted.has(entry.path)) {
@@ -140,11 +164,25 @@ export function planConfigApply(
     }
     const outcome = entry.validate(pasted.get(entry.path));
     if (!outcome.ok) {
-      problems.push(`${entry.path}: ${outcome.problem}`);
+      problems.push({
+        severity: 'problem',
+        message: `${entry.path}: ${outcome.problem}`,
+        path: entry.path,
+        ...(outcome.messageKey
+          ? {
+              messageKey: outcome.messageKey,
+              messageParams: outcome.messageParams,
+            }
+          : {}),
+      });
       continue;
     }
     if (outcome.warning) {
-      warnings.push(`${entry.path}: ${outcome.warning}`);
+      warnings.push({
+        severity: 'warning',
+        message: `${entry.path}: ${outcome.warning}`,
+        path: entry.path,
+      });
     }
     const current = entry.read();
     if (!sameValue(current, outcome.value)) {
@@ -152,9 +190,16 @@ export function planConfigApply(
     }
   }
 
+  const issues = [...problems, ...warnings];
+  const warningLines = warnings.map(({ message }) => message);
   return problems.length > 0
-    ? { ok: false, problems, warnings }
-    : { ok: true, changes, warnings };
+    ? {
+        ok: false,
+        problems: problems.map(({ message }) => message),
+        warnings: warningLines,
+        issues,
+      }
+    : { ok: true, changes, warnings: warningLines, issues };
 }
 
 /**
@@ -173,7 +218,7 @@ function collect(
     pasted: Map<string, unknown>;
     directPaths: Set<string>;
     migratedPaths: Set<string>;
-    warnings: string[];
+    warnings: ConfigIssue[];
   },
   version: number,
 ): void {
@@ -197,14 +242,26 @@ function collect(
       collect(value, path, paths, out, version);
       continue;
     }
-    out.warnings.push(
-      `${path} is not a setting this version of Trinity has, so it will not be applied.`,
-    );
+    out.warnings.push({
+      severity: 'warning',
+      message: `${path} is not a setting this version of Trinity has, so it will not be applied.`,
+      messageKey: 'settings.advanced.issue.unknownSetting',
+      messageParams: { path },
+    });
   }
 }
 
-function rejected(problems: readonly string[]): RejectedConfigPlan {
-  return { ok: false, problems, warnings: [] };
+/** A document refused as a whole, for one reason that names no setting. */
+export function rejectedConfigPlan(
+  message: string,
+  key: ConfigMessageKey,
+): RejectedConfigPlan {
+  return {
+    ok: false,
+    problems: [message],
+    warnings: [],
+    issues: [{ severity: 'problem', message, ...key }],
+  };
 }
 
 /**

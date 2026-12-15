@@ -31,11 +31,20 @@ final class ShareViewController: UIViewController {
                 return
             }
             let alert = UIAlertController(
-                title: saved ? "Saved for Trinity" : "Trinity could not take this",
-                message: saved ? "Open Trinity to choose the room." : nil,
+                title: saved
+                    ? NSLocalizedString("trinity_share_saved_title", value: "Saved for Trinity", comment: "")
+                    : NSLocalizedString(
+                        "trinity_share_failed_title", value: "Trinity could not take this", comment: ""
+                    ),
+                message: saved
+                    ? NSLocalizedString(
+                        "trinity_share_saved_message", value: "Open Trinity to choose the room.", comment: ""
+                    )
+                    : nil,
                 preferredStyle: .alert
             )
-            alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in
+            let ok = NSLocalizedString("trinity_share_ok", value: "OK", comment: "")
+            alert.addAction(UIAlertAction(title: ok, style: .default) { _ in
                 self.extensionContext?.completeRequest(returningItems: nil)
             })
             present(alert, animated: true)

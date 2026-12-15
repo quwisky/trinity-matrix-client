@@ -1078,6 +1078,22 @@
     "clipboardUnreadable": "Nem sikerült beolvasni a vágólapot. Illeszd be inkább a dokumentumot a mezőbe.",
     "invalidJson": "Ez itt nem érvényes JSON.",
     "accepts": "Elfogadott értékek: {choices}",
+    "settingCount": "{count, plural, one {# beállítás} other {# beállítás}}",
+    "typeOr": "{types} vagy {last}",
+    "issue": {
+      "invalidJson": "Ez nem érvényes JSON: {detail}",
+      "notDocument": "Ez nem beállításdokumentum: verziót és beállításblokkot tartalmazó JSON-objektumnak kellene lennie.",
+      "noVersion": "Ez nem beállításdokumentum: nincs verziószáma, ezért nem olvasható be exportként.",
+      "noSettings": "Ez nem beállításdokumentum: hiányzik a beállításblokkja, vagy az nem JSON-objektum.",
+      "newerVersion": "Ezt a dokumentumot a Trinity egy újabb verziója írta ({version}. formátumverzió; ez a kiadás a(z) {supported}. verziót olvassa). Az általa hozzáadott beállítások alább szerepelnek, és nem lesznek alkalmazva.",
+      "migratedAppearance": "Az 1-es hordozható formátumverzió megjelenési beállításai át lettek helyezve a jelenlegi útvonalukra.",
+      "unknownSetting": "{path} nem olyan beállítás, amely a Trinity ezen verziójában létezik, ezért nem lesz alkalmazva.",
+      "notAChoice": "{value} nem olyan érték, amelyet ez a beállítás elfogad (elfogadott értékek: {options})",
+      "notAFlag": "{value} nem true vagy false",
+      "notANumber": "{value} nem szám (ez a beállítás {min} és {max} közötti értéket fogad el)",
+      "notText": "{value} nem szöveg",
+      "tooLong": "ez hosszabb {max} karakternél, ezért ez a beállítás nem fogadja el"
+    },
     "leavesOut": {
       "title": "Mi marad ki ebből a dokumentumból",
       "otherPlatform": "Egy másik platformon készült dokumentum olyan beállításokat is megnevezhet, amelyeknek ezen a platformon nincs értelmük – például asztali gyorsbillentyűt telefonon. A Trinity a többit alkalmazza, és megmondja, melyeket hagyta ki, ahelyett hogy szó nélkül törölné őket a dokumentumodból."

@@ -3,6 +3,7 @@ import { Capacitor, type PluginListenerHandle } from '@capacitor/core';
 import { PushNotifications } from '@capacitor/push-notifications';
 import { Observable, catchError, defer, from, map, of, switchMap } from 'rxjs';
 import { PushHandoffBridge } from '@trinity/capacitor-push';
+import { commonTranslator } from '@trinity/runtime/i18n';
 
 export type NativePushRegistrationEvent =
   | { readonly kind: 'ready' }
@@ -24,6 +25,7 @@ export type NativePushRegisterOutcome = 'requested' | 'unavailable';
 @Injectable({ providedIn: 'root' })
 export class NativePushRegistrationService {
   private readonly handoff = inject(PushHandoffBridge);
+  private readonly translate = commonTranslator();
 
   readonly platform = nativePushPlatform();
 
@@ -48,7 +50,8 @@ export class NativePushRegistrationService {
       return from(
         PushNotifications.createChannel({
           id: 'messages',
-          name: 'Messages',
+          // The plugin requires a name; native renames the channel from device resources on each push.
+          name: this.translate('notification.messagesChannel.name'),
           importance: 5,
           visibility: 1,
         }),
