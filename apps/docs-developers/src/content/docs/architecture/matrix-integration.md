@@ -28,6 +28,8 @@ For active-client projections, the shared `projectFromClient` adapter coordinate
 
 Commands call the SDK and then allow sync or the relevant SDK event to reconcile current state. Preserve a typed error or outcome for the initiating action, but do not claim that an accepted network request has already become authoritative local state unless the SDK contract guarantees it.
 
+The experimental "Faster sync (sliding sync)" switch (`trinity.flags.sliding-sync`, Settings › Experimental) is read when an account starts, so changing it takes effect at the next start. With it on, `MatrixClientService` reads `/versions` and, only if `unstable_features` advertises `org.matrix.simplified_msc3575` as `true`, starts the client on MSC4186 sliding sync; if the server does not advertise it, or `/versions` cannot be read, the account starts on classic `/sync` without an error. Phase 1 adds no persistence: a sliding-sync launch does not restore rooms from the cache, so an offline launch shows no rooms, and on phones a background account keeps its long poll running. The classic sync cache stays in place for when the switch is turned off.
+
 Authentication, persistence, and cryptographic storage require stronger lifecycle rules than ordinary Matrix reads. When a homeserver offers both OAuth 2.0 sign-in and legacy SSO, Trinity prefers OAuth 2.0, because only that flow lets the client check that the sign-in response comes from the provider it started with. Continue with [encryption and trust](../encryption-and-trust/). For signal and command behavior, read [state and reactivity](../state-and-reactivity/).
 
 ## Calls {#calls}
