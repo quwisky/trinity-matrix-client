@@ -7,12 +7,14 @@ import {
   catchError,
   defer,
   finalize,
+  from,
   map,
   of,
   shareReplay,
   switchMap,
 } from 'rxjs';
 import { drainOutgoingWork } from './composition/session-handover.workflow';
+import { UnsentDraftsWriter } from './composition/unsent-drafts.writer';
 
 /**
  * Moves an account whose server stopped offering sliding sync to classic sync without
@@ -25,6 +27,7 @@ export class SlidingSyncFallback {
   private readonly accounts = inject(AccountRuntimeService);
   private readonly appRestart = inject(AppRestartService);
   private readonly errors = inject(ErrorHandler);
+  private readonly unsentDrafts = inject(UnsentDraftsWriter);
   private readonly inFlight = new Map<string, Observable<void>>();
   private readonly switchingIds = signal<ReadonlySet<string>>(new Set());
 
@@ -39,6 +42,7 @@ export class SlidingSyncFallback {
       const run = drainOutgoingWork(() =>
         this.matrix.hasOutgoingWorkFor(userId),
       ).pipe(
+        switchMap(() => this.keepUnsent(userId)),
         switchMap(() => this.accounts.restartAccount(userId)),
         map((): void => undefined),
         // A failed restart reaches the account's health, which offers Retry.
@@ -62,7 +66,24 @@ export class SlidingSyncFallback {
   /** Reloads the app once the sends and uploads of every account are through, or after a wait. */
   restartApp(): Observable<void> {
     return drainOutgoingWork(() => this.matrix.hasOutgoingWork()).pipe(
+      switchMap(() => this.keepUnsent()),
       map(() => this.appRestart.reload()),
     );
+  }
+
+  /**
+   * Texts that failed or are still on their way go with the client, so they are kept as drafts
+   * first, as a session handover does. A failed write must not stop the restart.
+   */
+  private keepUnsent(accountId?: string): Observable<void> {
+    return defer(() => {
+      const unsent = this.matrix
+        .pendingTextMessages()
+        .filter(
+          (message) =>
+            accountId === undefined || message.accountId === accountId,
+        );
+      return from(this.unsentDrafts.writeBack(unsent));
+    }).pipe(catchError(() => of(undefined)));
   }
 }
