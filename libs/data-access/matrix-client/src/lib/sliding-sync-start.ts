@@ -61,6 +61,13 @@ export class SlidingSyncStart {
   /** Set once a sliding sync exists: its first response holds only the first rooms. */
   private listCovered: (() => boolean) | null = null;
 
+  constructor(
+    private readonly options: {
+      /** The background check found that a remembered server no longer offers sliding sync. */
+      readonly onServerDropped?: () => void;
+    } = {},
+  ) {}
+
   /** Its sliding-sync snapshot database; null with the flag off or when it could not open. */
   get snapshotStore(): SlidingSyncSnapshotStore | null {
     return this.store;
@@ -76,15 +83,25 @@ export class SlidingSyncStart {
     return this.listCovered?.() ?? true;
   }
 
-  /** The sliding sync to start the client with, or null where the server lacks it. */
-  start(client: MatrixClient, userId: string): Observable<SlidingSync | null> {
+  /**
+   * The sliding sync to start the client with, or null where the server lacks it. With
+   * `dropped`, the server stopped offering it this session: classic, without asking again.
+   */
+  start(
+    client: MatrixClient,
+    userId: string,
+    dropped = false,
+  ): Observable<SlidingSync | null> {
     const startedAt = Date.now();
     this.opening = openSnapshot(userId);
     return from(this.opening).pipe(
       switchMap((opened) => {
         this.store = opened?.store ?? null;
         const snapshot = opened?.snapshot ?? null;
-        return this.serverSupport(client, snapshot?.meta ?? null).pipe(
+        const support = dropped
+          ? of(false)
+          : this.serverSupport(client, snapshot?.meta ?? null);
+        return support.pipe(
           map((supported) =>
             supported
               ? this.startSliding(client, snapshot, startedAt)
@@ -158,6 +175,7 @@ export class SlidingSyncStart {
       // The session keeps running; the next start waits for /versions.
       this.snapshotWrites?.stop();
       this.store?.clearSnapshot().catch(() => undefined);
+      this.options.onServerDropped?.();
     });
     return of(true);
   }

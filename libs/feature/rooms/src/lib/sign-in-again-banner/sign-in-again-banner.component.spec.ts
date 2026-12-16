@@ -1,6 +1,9 @@
 import { signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { WORKSPACE_SYSTEM_STATUS } from '@trinity/application/workspace';
+import {
+  WORKSPACE_SYSTEM_STATUS,
+  type BannerSlotKind,
+} from '@trinity/application/workspace';
 import { TrnAlertService } from '@trinity/components/overlay';
 import { ACCOUNT_LIFECYCLE_PORT } from '@trinity/data-access/accounts';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
@@ -13,9 +16,7 @@ import { SignInAgainBannerComponent } from './sign-in-again-banner.component';
 const MENTION_HISTORY_LOSS =
   "This also deletes this account's mention history on this device.";
 
-const slot = signal<'status' | 'encryption' | 'sign-in-again' | null>(
-  'sign-in-again',
-);
+const slot = signal<BannerSlotKind | null>('sign-in-again');
 const dismissSignInAgain = vi.fn();
 const navigate = vi.fn(() => Promise.resolve(true));
 const confirm$ = vi.fn(() => of(true));

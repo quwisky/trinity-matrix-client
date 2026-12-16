@@ -5,6 +5,7 @@ import {
   SlidingSyncEvent,
   SyncState,
   createClient,
+  type MatrixClient,
   type SyncStateData,
 } from 'matrix-js-sdk';
 import { SlidingSync, SlidingSyncState } from 'matrix-js-sdk/lib/sliding-sync';
@@ -18,6 +19,7 @@ import {
   type SnapshotMeta,
 } from './sliding-sync-snapshot';
 import type { SlidingSyncSnapshot } from './sliding-sync-snapshot-store';
+import { SlidingSyncStart } from './sliding-sync-start';
 import {
   SESSION,
   SESSION_B,
@@ -511,5 +513,167 @@ describe('MatrixClientService sliding sync snapshot', () => {
     // Only the start's own read loads the rooms.
     expect(store.read).toHaveBeenCalledOnce();
     expect(await svc.syncStarts('@nobody:hs')).toEqual([]);
+  });
+});
+
+describe('sliding sync dropped by the server mid-session', () => {
+  beforeEach(() => {
+    vi.mocked(createClient).mockReset();
+    snapshotOpen.mockReset();
+    vi.stubGlobal('indexedDB', fakeIndexedDb([]));
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  function slidingStart(versions: () => Promise<unknown>) {
+    snapshotOpen.mockResolvedValue(fakeStore());
+    const client = fakeClient();
+    client.getVersions.mockImplementation(versions);
+    const onServerDropped = vi.fn();
+    const sliding = new SlidingSyncStart({ onServerDropped });
+    const started = firstValueFrom(
+      sliding.start(client as unknown as MatrixClient, SESSION.userId),
+    );
+    return { client, onServerDropped, started };
+  }
+
+  it('reports a remembered server that stopped advertising sliding sync', async () => {
+    const { onServerDropped, started } = slidingStart(async () => ({
+      versions: [],
+    }));
+
+    await expect(started).resolves.toBeInstanceOf(SlidingSync);
+    await vi.waitFor(() => expect(onServerDropped).toHaveBeenCalledOnce());
+  });
+
+  it('does not report when /versions could not be read', async () => {
+    const { client, onServerDropped, started } = slidingStart(async () => {
+      throw new Error('offline');
+    });
+
+    await started;
+    await vi.waitFor(() => expect(client.getVersions).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(onServerDropped).not.toHaveBeenCalled();
+  });
+
+  it('lists an account whose server dropped sliding sync, and forgets it when it restarts on classic sync', async () => {
+    let openRestart!: (store: ReturnType<typeof fakeStore>) => void;
+    snapshotOpen
+      .mockResolvedValueOnce(fakeStore())
+      // The background check cleared the snapshot.
+      .mockReturnValueOnce(new Promise((resolve) => (openRestart = resolve)));
+    const { svc, client } = start(true, async () => ({ versions: [] }));
+    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await vi.waitFor(() =>
+      expect(svc.slidingSyncLost()).toEqual([SESSION.userId]),
+    );
+
+    const restarted = firstValueFrom(svc.restorePersisted(SESSION, 'activate'));
+    await vi.waitFor(() => expect(snapshotOpen).toHaveBeenCalledTimes(2));
+    // Still listed while it restarts, and it doesn't count as signed out meanwhile.
+    expect(svc.slidingSyncLost()).toEqual([SESSION.userId]);
+    expect(svc.restarting()).toEqual(new Set([SESSION.userId]));
+    openRestart(fakeStore(savedSnapshot(null)));
+
+    await expect(restarted).resolves.toEqual({ kind: 'ready' });
+    expect(client.startClient.mock.calls[1][0]).not.toHaveProperty(
+      'slidingSync',
+    );
+    expect(svc.slidingSyncLost()).toEqual([]);
+    expect(svc.restarting().size).toBe(0);
+    expect(svc.activeUserId()).toBe(SESSION.userId);
+  });
+
+  it('restarts an account whose server dropped sliding sync on classic sync without waiting for /versions', async () => {
+    snapshotOpen
+      .mockResolvedValueOnce(fakeStore())
+      .mockResolvedValue(fakeStore(savedSnapshot(null)));
+    const { svc, client } = start(true, async () => ({ versions: [] }));
+    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await vi.waitFor(() =>
+      expect(svc.slidingSyncLost()).toEqual([SESSION.userId]),
+    );
+    client.getVersions.mockImplementation(never);
+
+    await expect(
+      firstValueFrom(svc.restorePersisted(SESSION, 'activate')),
+    ).resolves.toEqual({ kind: 'ready' });
+
+    expect(client.startClient.mock.calls[1][0]).not.toHaveProperty(
+      'slidingSync',
+    );
+    expect(svc.all()[0].syncStart?.mode).toBe('classic');
+    expect(svc.slidingSyncLost()).toEqual([]);
+  });
+
+  it('forgets an account whose server dropped sliding sync when its restart fails', async () => {
+    snapshotOpen.mockResolvedValue(fakeStore(savedSnapshot(null)));
+    snapshotOpen.mockResolvedValueOnce(fakeStore());
+    const { svc, client } = start(true, async () => ({ versions: [] }));
+    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await vi.waitFor(() =>
+      expect(svc.slidingSyncLost()).toEqual([SESSION.userId]),
+    );
+    client.startClient.mockRejectedValueOnce(new Error('boom'));
+
+    await expect(
+      firstValueFrom(svc.restorePersisted(SESSION, 'activate')),
+    ).rejects.toThrow('boom');
+
+    expect(svc.slidingSyncLost()).toEqual([]);
+    expect(svc.restarting().size).toBe(0);
+  });
+
+  it('stops counting an account as restarting once its restart is given up', async () => {
+    snapshotOpen
+      .mockResolvedValueOnce(fakeStore())
+      // The restart hangs.
+      .mockReturnValue(new Promise(() => undefined));
+    const { svc } = start(true, async () => ({ versions: [] }));
+    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await vi.waitFor(() =>
+      expect(svc.slidingSyncLost()).toEqual([SESSION.userId]),
+    );
+
+    // As the restore policy's deadline does.
+    const restart = svc.restorePersisted(SESSION, 'activate').subscribe();
+    await vi.waitFor(() => expect(snapshotOpen).toHaveBeenCalledTimes(2));
+    expect(svc.restarting()).toEqual(new Set([SESSION.userId]));
+    restart.unsubscribe();
+
+    expect(svc.restarting().size).toBe(0);
+    expect(svc.slidingSyncLost()).toEqual([]);
+  });
+
+  it('forgets an account whose server dropped sliding sync once it is removed', async () => {
+    snapshotOpen.mockResolvedValue(fakeStore());
+    const { svc } = start(true, async () => ({ versions: [] }));
+    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await vi.waitFor(() =>
+      expect(svc.slidingSyncLost()).toEqual([SESSION.userId]),
+    );
+
+    await firstValueFrom(svc.remove(SESSION.userId));
+
+    expect(svc.slidingSyncLost()).toEqual([]);
+  });
+
+  it('tells outgoing work apart per account', async () => {
+    const a = { ...fakeClient(), getCurrentUploads: () => [] };
+    const b = {
+      ...fakeClient(SESSION_B.baseUrl),
+      getCurrentUploads: () => [{ loaded: 1, total: 2 }],
+    };
+    const { svc } = setup(a, b);
+    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await firstValueFrom(startAccount(svc, SESSION_B));
+
+    expect(svc.hasOutgoingWorkFor(SESSION.userId)).toBe(false);
+    expect(svc.hasOutgoingWorkFor(SESSION_B.userId)).toBe(true);
+    expect(svc.hasOutgoingWorkFor('@nobody:hs')).toBe(false);
   });
 });

@@ -3,11 +3,13 @@ import {
   ErrorHandler,
   Injector,
   computed,
+  effect,
   inject,
   makeEnvironmentProviders,
   provideBrowserGlobalErrorListeners,
   provideZonelessChangeDetection,
   runInInjectionContext,
+  signal,
   type EnvironmentProviders,
   type Signal,
 } from '@angular/core';
@@ -38,7 +40,16 @@ import {
 } from '@trinity/data-access/media';
 import type { PushConfig } from '@trinity/data-access/notifications';
 import type { Translation } from '@jsverse/transloco';
-import { forkJoin, map, take, throwIfEmpty } from 'rxjs';
+import {
+  EMPTY,
+  catchError,
+  defer,
+  forkJoin,
+  map,
+  switchMap,
+  take,
+  throwIfEmpty,
+} from 'rxjs';
 import {
   resolveI18nScopes,
   type SupportedLanguage,
@@ -86,6 +97,7 @@ import { WorkspaceApplicationSurfacePresenterAdapter } from './workspace-applica
 import { CapabilityHealthService } from '../capability-health.service';
 import { CapabilityStatusService } from '../capability-status.service';
 import { SystemStatusVisibilityService } from '../system-status-visibility.service';
+import type { SlidingSyncFallback } from '../sliding-sync-fallback';
 
 export interface TrinityApplicationDialogLoaders {
   readonly settings: ApplicationDialogLoader;
@@ -194,6 +206,27 @@ export function provideTrinityApplication(
         const health = inject(CapabilityHealthService);
         const visibility = inject(SystemStatusVisibilityService);
         const status = inject(CapabilityStatusService);
+        const injector = inject(Injector);
+        const errors = inject(ErrorHandler);
+        const loaded = signal<SlidingSyncFallback | null>(null);
+        let chunk: Promise<SlidingSyncFallback> | undefined;
+        // A failed fetch is forgotten so the next press retries.
+        const load = (): Promise<SlidingSyncFallback> =>
+          (chunk ??= import('../sliding-sync-fallback')
+            .then((module) => {
+              const instance = injector.get(module.SlidingSyncFallback);
+              loaded.set(instance);
+              return instance;
+            })
+            .catch((error: unknown) => {
+              chunk = undefined;
+              throw error;
+            }));
+        // Rare, so it loads when the notice appears rather than at startup.
+        effect(() => {
+          if (status.slidingSyncLostAccount()) load().catch(() => undefined);
+        });
+        const fallback = defer(load);
         return {
           hasProblems: computed(() => health.problems().length > 0),
           bannerSlot: status.bannerSlot,
@@ -209,12 +242,28 @@ export function provideTrinityApplication(
             | null
           >,
           announcedPrompt: status.announcedPrompt,
+          slidingSyncLostAccount: status.slidingSyncLostAccount,
+          switchingToClassic: computed(
+            () => loaded()?.switching() ?? new Set<string>(),
+          ),
+          switchToClassic: (userId) =>
+            fallback.pipe(
+              switchMap((instance) => instance.switchToClassic(userId)),
+              catchError((error: unknown) => {
+                errors.handleError(error);
+                return EMPTY;
+              }),
+            ),
+          restartApp: () =>
+            fallback.pipe(switchMap((instance) => instance.restartApp())),
           shellDisplayed: (compact) => status.shellDisplayed(compact),
           shellLeft: () => status.shellLeft(),
           releaseLateBanners: () => status.releaseLateBanners(),
           settleBanner: (want, urgent) => status.settleBanner(want, urgent),
           dismissEncryption: () => status.dismissEncryption(),
           dismissSignInAgain: () => status.dismissSignInAgain(),
+          dismissSlidingSyncLost: (userId) =>
+            status.dismissSlidingSyncLost(userId),
           show: () => visibility.show(),
         };
       },
