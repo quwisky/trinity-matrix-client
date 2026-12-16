@@ -117,6 +117,7 @@ describe('SlidingSyncFallback', () => {
     expect(restart.observed).toBe(true);
     restart.next({ kind: 'ready' });
     restart.complete();
+    await vi.advanceTimersByTimeAsync(0);
     expect(fallback.switching().size).toBe(0);
   });
 
@@ -147,7 +148,7 @@ describe('SlidingSyncFallback', () => {
     expect(reload).toHaveBeenCalledOnce();
   });
 
-  it("keeps that account's unsent texts as drafts before restarting it", async () => {
+  it("keeps that account's unsent texts as drafts once the restart has replaced its client", async () => {
     const fallback = TestBed.inject(SlidingSyncFallback);
     pending = [
       { accountId: '@me:hs', text: 'failed' },
@@ -156,28 +157,65 @@ describe('SlidingSyncFallback', () => {
 
     fallback.switchToClassic('@me:hs').subscribe();
     await vi.advanceTimersByTimeAsync(0);
+    expect(restartAccount).toHaveBeenCalledExactlyOnceWith('@me:hs');
+    // Read before the restart, written after it.
+    pending = [];
+    expect(writeBack).not.toHaveBeenCalled();
+
+    restart.next({ kind: 'ready' });
+    restart.complete();
+    await vi.advanceTimersByTimeAsync(0);
 
     expect(writeBack).toHaveBeenCalledExactlyOnceWith([
       { accountId: '@me:hs', text: 'failed' },
     ]);
-    expect(restartAccount).toHaveBeenCalledExactlyOnceWith('@me:hs');
-    expect(writeBack.mock.invocationCallOrder[0]).toBeLessThan(
-      restartAccount.mock.invocationCallOrder[0],
-    );
   });
 
-  it("keeps every account's unsent texts before reloading, even when the write fails", async () => {
+  it('leaves the texts on the live client when the restart is refused', async () => {
+    const fallback = TestBed.inject(SlidingSyncFallback);
+    pending = [{ accountId: '@me:hs', text: 'failed' }];
+
+    fallback.switchToClassic('@me:hs').subscribe();
+    await vi.advanceTimersByTimeAsync(0);
+    restart.next({ kind: 'transition-in-progress' } as never);
+    restart.complete();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(writeBack).not.toHaveBeenCalled();
+    expect(fallback.switching().size).toBe(0);
+  });
+
+  it("reloads only once every account's unsent texts are written", async () => {
     const fallback = TestBed.inject(SlidingSyncFallback);
     pending = [
       { accountId: '@me:hs', text: 'one' },
       { accountId: '@other:hs', text: 'two' },
     ];
-    writeBack.mockRejectedValueOnce(new Error('storage'));
+    let written!: () => void;
+    writeBack.mockReturnValueOnce(
+      new Promise<void>((resolve) => (written = resolve)),
+    );
 
     fallback.restartApp().subscribe();
     await vi.advanceTimersByTimeAsync(0);
-
     expect(writeBack).toHaveBeenCalledExactlyOnceWith(pending);
+    expect(reload).not.toHaveBeenCalled();
+
+    written();
+    await vi.advanceTimersByTimeAsync(0);
     expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it('reloads anyway when the write fails or never settles', async () => {
+    const fallback = TestBed.inject(SlidingSyncFallback);
+    writeBack.mockRejectedValueOnce(new Error('storage'));
+    fallback.restartApp().subscribe();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(reload).toHaveBeenCalledOnce();
+
+    writeBack.mockReturnValueOnce(new Promise<void>(() => undefined));
+    fallback.restartApp().subscribe();
+    await vi.advanceTimersByTimeAsync(SESSION_HANDOVER_DRAIN_MS);
+    expect(reload).toHaveBeenCalledTimes(2);
   });
 });
