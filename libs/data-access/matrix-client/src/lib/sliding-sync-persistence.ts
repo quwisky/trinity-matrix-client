@@ -56,8 +56,21 @@ function hasLeft(room: MSC3575RoomData, userId: string | null): boolean {
       'state_key' in event &&
       event.state_key === userId,
   );
-  const membership = own.at(-1)?.content['membership'];
+  const membership = own.at(-1)?.content?.['membership'];
   return membership === 'leave' || membership === 'ban';
+}
+
+/**
+ * Whether `data` can start a saved room: an `initial` room, or one sent with its create event,
+ * which a server sends only along with the room's whole required state.
+ */
+function describesWholeRoom(data: MSC3575RoomData | undefined): boolean {
+  return (
+    data?.initial === true ||
+    (data?.required_state ?? []).some(
+      (event) => event.type === EventType.RoomCreate,
+    )
+  );
 }
 
 /**
@@ -152,8 +165,11 @@ export function persistSlidingSync(options: SlidingSyncPersistenceOptions): {
       if (left.has(roomId)) continue;
       const prev =
         discarded && !rebuilt.has(roomId) ? undefined : rooms.get(roomId);
+      const data = resp.rooms[roomId];
+      // Saved without its name or encryption state, the room would replay as a stub.
+      if (!prev && !describesWholeRoom(data)) continue;
       if (discarded) rebuilt.add(roomId);
-      const room = mergeRoom(prev, roomId, resp.rooms[roomId], {
+      const room = mergeRoom(prev, roomId, data, {
         accountData: accountData?.rooms?.[roomId],
         receipt: receipts[roomId],
       });

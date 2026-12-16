@@ -48,7 +48,12 @@ const snapshotOf = (
 });
 
 const data = (name: string): MSC3575RoomData =>
-  ({ name, required_state: [], timeline: [] }) as unknown as MSC3575RoomData;
+  ({
+    name,
+    initial: true,
+    required_state: [],
+    timeline: [],
+  }) as unknown as MSC3575RoomData;
 
 const member = (membership: string, userId = '@me:hs.example') =>
   ({
@@ -59,6 +64,21 @@ const member = (membership: string, userId = '@me:hs.example') =>
     origin_server_ts: 1,
     content: { membership },
   }) as IStateEvent;
+
+const create = {
+  type: 'm.room.create',
+  state_key: '',
+  sender: '@me:hs.example',
+  event_id: '$create',
+  origin_server_ts: 1,
+  content: {},
+} as IStateEvent;
+
+const tag = { type: 'm.tag', content: {} } as IMinimalEvent;
+const receipt = {
+  type: 'm.receipt',
+  content: { $e: { 'm.read': { '@u:hs': { ts: 1 } } } },
+} as IMinimalEvent;
 
 const withMembers = (
   name: string,
@@ -223,11 +243,6 @@ describe('persistSlidingSync', () => {
 
   it("writes room account data and receipts for rooms the response didn't list", () => {
     const { write, complete } = setup({ snapshot: snapshotOf(['!a']) });
-    const tag = { type: 'm.tag', content: {} } as IMinimalEvent;
-    const receipt = {
-      type: 'm.receipt',
-      content: { $e: { 'm.read': { '@u:hs': { ts: 1 } } } },
-    } as IMinimalEvent;
     const global = { type: 'm.push_rules', content: {} } as IMinimalEvent;
     complete({
       extensions: {
@@ -348,6 +363,10 @@ describe('persistSlidingSync', () => {
           timeline: [member('leave', '@other:hs.example')],
         }),
       },
+      extensions: {
+        account_data: { rooms: { '!a': [tag] } },
+        receipts: { rooms: { '!a': receipt } },
+      },
     });
     const delta = lastDelta(write);
     expect(delta.rooms.map((r) => r.roomId)).toEqual(['!b']);
@@ -385,6 +404,40 @@ describe('persistSlidingSync', () => {
     });
     expect(lastDelta(write).rooms.map((r) => r.roomId)).toEqual(['!a']);
     expect(lastDelta(write).removedRoomIds).toEqual([]);
+  });
+
+  it('does not save a room it has no copy of from a partial update', () => {
+    const { write, complete } = setup({});
+    const rejoin = withMembers('A', { timeline: [member('join')] });
+    complete({ rooms: { '!a': { ...rejoin, initial: undefined } } });
+    expect(lastDelta(write).rooms).toEqual([]);
+
+    complete({ rooms: { '!a': rejoin } });
+    expect(lastDelta(write).rooms.map((r) => r.roomId)).toEqual(['!a']);
+  });
+
+  it('saves a room it has no copy of from an update with its create event', () => {
+    const { write, complete } = setup({});
+    complete({
+      rooms: {
+        '!a': {
+          ...withMembers('A', { requiredState: [create, member('join')] }),
+          initial: undefined,
+        },
+      },
+    });
+    expect(lastDelta(write).rooms.map((r) => r.roomId)).toEqual(['!a']);
+  });
+
+  it('does not save a room it has no copy of from account data or a receipt alone', () => {
+    const { write, complete } = setup({});
+    complete({
+      extensions: {
+        account_data: { rooms: { '!x': [tag] } },
+        receipts: { rooms: { '!x': receipt } },
+      },
+    });
+    expect(lastDelta(write).rooms).toEqual([]);
   });
 
   it('writes nothing after stop', () => {

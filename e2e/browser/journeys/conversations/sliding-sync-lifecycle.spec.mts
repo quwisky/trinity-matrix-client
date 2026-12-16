@@ -22,6 +22,7 @@ import {
   expectRooms,
   registerWithRooms,
   roomApi,
+  savedRoom,
   session,
   signIn,
   skipUnlessAdvertised,
@@ -32,7 +33,7 @@ import {
 
 // How an account on the "Faster sync (sliding sync)" flag starts when its saved connection
 // has expired, when the server stops advertising sliding sync, when the flag is turned off,
-// with two accounts at once, and after a room was left while the app was closed.
+// with two accounts at once, and after a room was left while the app was closed and rejoined.
 const ROOMS = 3;
 const ROOM_SCROLL =
   'trn-message-list:not(trn-thread-view trn-message-list) .scroll';
@@ -311,7 +312,7 @@ test.describe('Sliding sync lifecycle', () => {
   // A resumed connection hears of the leave from the server; a fresh one never mentions the
   // room, so it is pruned once the room list is covered.
   for (const connection of ['resumed', 'expired'] as const) {
-    test(`drops a room left while the app was closed (${connection} connection)`, async ({
+    test(`drops a room left while the app was closed, then saves it whole on rejoin (${connection} connection)`, async ({
       page,
       request,
     }) => {
@@ -323,6 +324,24 @@ test.describe('Sliding sync lifecycle', () => {
         ROOMS,
       );
       const [left, ...kept] = rooms;
+      // A public room with another member stays joinable after the user leaves it.
+      const friend = await registerWithRooms(
+        request,
+        `left-${connection}-friend`,
+        0,
+      );
+      await sendWithRetry('make room public', () =>
+        request.put(`${roomApi(left.roomId)}/state/m.room.join_rules/`, {
+          headers: me.headers,
+          data: { join_rule: 'public' },
+        }),
+      );
+      await sendWithRetry('friend joins', () =>
+        request.post(`${roomApi(left.roomId)}/join`, {
+          headers: friend.me.headers,
+          data: {},
+        }),
+      );
       await signIn(page, user, pass);
       await expectRooms(
         page,
@@ -369,8 +388,29 @@ test.describe('Sliding sync lifecycle', () => {
         await expect(channel(reopened, room.name)).toBeVisible();
       }
       await expect
-        .poll(() => snapshotRoomIds(reopened, user))
-        .not.toContain(left.roomId);
+        .poll(async () => (await snapshotRoomIds(reopened, user)).sort())
+        .toEqual(kept.map((room) => room.roomId).sort());
+
+      // Rejoined while open: the saved copy must be whole, or a restart replays it unnamed.
+      await sendWithRetry('rejoin room', () =>
+        request.post(`${roomApi(left.roomId)}/join`, {
+          headers: me.headers,
+          data: {},
+        }),
+      );
+      await expect(channel(reopened, left.name)).toBeVisible({
+        timeout: 30_000,
+      });
+      await expect
+        .poll(() => savedRoom(reopened, user, left.roomId), {
+          timeout: 30_000,
+        })
+        .toEqual({
+          name: left.name,
+          stateTypes: expect.arrayContaining(['m.room.create']),
+        });
+      await reopened.reload();
+      await expectRooms(reopened, [left.name], 30_000);
     });
   }
 });
