@@ -455,7 +455,12 @@ export class MatrixClientService {
   focusRoom(roomId: string | null): void {
     const account = this.active();
     for (const other of this.clients.values()) {
-      if (other !== account && other.slidingSync) {
+      // Changing subscriptions aborts the account's long poll, so leave one without any alone.
+      if (
+        other !== account &&
+        other.slidingSync &&
+        other.slidingSync.getRoomSubscriptions().size > 0
+      ) {
         focusSlidingSyncRoom(other.slidingSync, null, false);
       }
     }

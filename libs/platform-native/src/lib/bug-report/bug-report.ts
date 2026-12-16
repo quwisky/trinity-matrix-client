@@ -82,10 +82,14 @@ export function bugReportFacts(
   };
 }
 
+/** Starts per account in a report; the issue URL also has to fit the user's description. */
+const REPORTED_STARTS = 5;
+
 function describeSyncStarts(starts: readonly BugReportSyncStart[]): string {
   const millis = (value: number | null): string => value?.toString() ?? '–';
   return [...starts]
     .sort((a, b) => b.startedAt - a.startedAt)
+    .slice(0, REPORTED_STARTS)
     .map(
       (start) =>
         `${start.mode} ${millis(start.msToFirstRooms)}/${millis(start.msToFirstServerResponse)} ms`,

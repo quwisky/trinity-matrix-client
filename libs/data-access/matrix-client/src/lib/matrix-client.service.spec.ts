@@ -297,6 +297,29 @@ describe('MatrixClientService', () => {
         ).toEqual(new Set(['!b:hs']));
       });
 
+      it('leaves an account without a subscription alone when another account changes room', async () => {
+        const a = fakeClient();
+        const b = fakeClient();
+        for (const client of [a, b]) {
+          client.getVersions.mockResolvedValue(advertised as never);
+          Object.assign(client, { getRoom: vi.fn().mockReturnValue(room) });
+        }
+        const { svc } = setup(a, b);
+        TestBed.inject(FeatureFlagsService).setSlidingSync(true);
+        await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+        await firstValueFrom(startAccount(svc, SESSION_B));
+        svc.setActive(SESSION_B.userId);
+        const resend = vi.spyOn(
+          svc.slidingSyncFor(SESSION.userId) as SlidingSync,
+          'resend',
+        );
+
+        svc.focusRoom('!b:hs');
+        svc.focusRoom('!c:hs');
+
+        expect(resend).not.toHaveBeenCalled();
+      });
+
       it('does nothing on a classic account', async () => {
         const { client, svc } = startWith(false, advertised);
         Object.assign(client, { getRoom: vi.fn().mockReturnValue(room) });

@@ -160,7 +160,7 @@ test.describe('Sliding sync lifecycle', () => {
     }
   });
 
-  test('stays on classic sync when the server stops advertising sliding sync', async ({
+  test('uses classic sync when /versions does not advertise sliding sync', async ({
     page,
     request,
   }) => {

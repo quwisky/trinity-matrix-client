@@ -74,6 +74,27 @@ describe('BugReportFactsService', () => {
     ).toEqual(['sliding-resumed 120/900 ms, classic –/1400 ms']);
   });
 
+  it('reports only the newest five starts of an account', async () => {
+    const starts = Array.from({ length: 20 }, (_, i) => ({
+      startedAt: i,
+      mode: `start-${i}`,
+      msToFirstRooms: null,
+      msToFirstServerResponse: null,
+    }));
+
+    const [described] = (
+      await readFacts(() => of([{ software: null, syncStarts: starts }]))
+    ).syncStarts;
+
+    expect(described.split(', ').map((s) => s.split(' ')[0])).toEqual([
+      'start-19',
+      'start-18',
+      'start-17',
+      'start-16',
+      'start-15',
+    ]);
+  });
+
   it('leaves the homeservers out without an account source', async () => {
     expect((await readFacts()).homeservers).toEqual([]);
   });
