@@ -40,13 +40,12 @@ function fakeServer(replies: Reply[]) {
   return { client, requests };
 }
 
-const listReply = (pos: string, count: number): MSC3575SlidingSyncResponse =>
-  ({
-    pos,
-    lists: { all_rooms: { count } },
-    rooms: {},
-    extensions: {},
-  }) as never;
+const listReply = (pos: string, count: number): MSC3575SlidingSyncResponse => ({
+  pos,
+  lists: { all_rooms: { count } },
+  rooms: {},
+  extensions: {},
+});
 
 /** Resolves once the SDK has sent `count` requests. */
 const sent = (requests: unknown[], count: number) =>

@@ -5,6 +5,7 @@ import {
   type APIRequestContext,
   type Page,
 } from '../../../fixtures.mts';
+import { nextTestResourceId } from '../../../support/namespace.mts';
 import type { ApiUser } from '../../../support/account.mts';
 import { readPreference } from '../../../support/app.mts';
 import { openSettingsSection } from '../../../support/journeys/navigation.mts';
@@ -164,6 +165,7 @@ test.describe('Sliding sync lifecycle', () => {
     request,
   }) => {
     test.setTimeout(180_000);
+    await skipUnlessAdvertised(request);
     const { user, pass, rooms } = await registerWithRooms(
       request,
       'fallback',
@@ -248,7 +250,9 @@ test.describe('Sliding sync lifecycle', () => {
 
     await signIn(page, first.user, first.pass);
     await addAccountViaUi(page, hs, second.user, second.pass);
-    await expect.poll(() => slidingTokens.size).toBe(2);
+    // Counted only from here, so both accounts are shown to sync at once.
+    slidingTokens.clear();
+    await expect.poll(() => slidingTokens.size, { timeout: 60_000 }).toBe(2);
     expect(requests.classic).toEqual([]);
 
     for (const account of [second, first]) {
@@ -271,11 +275,11 @@ test.describe('Sliding sync lifecycle', () => {
         );
         return ((await response.json()) as { event_id: string }).event_id;
       };
-      const rootId = await send('root', {
+      const rootId = await send(nextTestResourceId('txn'), {
         msgtype: 'm.text',
         body: 'Thread root',
       });
-      const replyId = await send('reply', {
+      const replyId = await send(nextTestResourceId('txn'), {
         msgtype: 'm.text',
         body: 'Thread reply',
         'm.relates_to': {
@@ -334,6 +338,13 @@ test.describe('Sliding sync lifecycle', () => {
       const reopened = await context.newPage();
       if (connection === 'expired') await forgetSavedConnection(reopened);
       const firstRequest = await holdSlidingRequest(reopened, () => true);
+      const resumedResponse =
+        connection === 'resumed'
+          ? reopened.waitForResponse(
+              (res) =>
+                res.url().includes(`/${FEATURE}/sync`) && hasPos(res.url()),
+            )
+          : null;
       await reopened.goto('/rooms');
       // Before the server answers, the left room still shows from the snapshot.
       await expect.poll(firstRequest.isHeld).toBe(true);
@@ -343,6 +354,7 @@ test.describe('Sliding sync lifecycle', () => {
         30_000,
       );
       firstRequest.release();
+      if (resumedResponse) expect((await resumedResponse).status()).toBe(200);
       // Once a later message shows, the server's answer about the left room has been processed.
       await expectMessageArrives(reopened, request, me, kept[0]);
       await expect(
