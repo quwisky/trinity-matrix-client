@@ -36,7 +36,7 @@ import { MockProvider } from 'ng-mocks';
 import { configureMatrixSdkLogging } from '@trinity/data-access/matrix-client';
 import { PREFERENCE_STORAGE_ADAPTER } from '@trinity/runtime/preferences';
 import { TranslocoService } from '@jsverse/transloco';
-import { EMPTY, NEVER, of, Subject } from 'rxjs';
+import { EMPTY, NEVER, lastValueFrom, of, Subject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import {
   DEVICE_CONFIRMATION_POLICY,
@@ -54,6 +54,11 @@ import { applicationCapabilityProviders } from './application-capability.provide
 import { ENCRYPTION_DIALOG_COMPONENTS } from '../application-dialog-loaders';
 import { ReportBugLauncherAdapter } from './report-bug-launcher.adapter';
 import { provideTrinityApplication } from './trinity-application.providers';
+import { CapabilityHealthService } from '../capability-health.service';
+import { CapabilityStatusService } from '../capability-status.service';
+import { SlidingSyncFallback } from '../sliding-sync-fallback';
+import { SystemStatusVisibilityService } from '../system-status-visibility.service';
+import { WORKSPACE_SYSTEM_STATUS } from '@trinity/application/workspace';
 
 /**
  * Stands in for Report a bug (feature-settings, which Application Runtime may not import):
@@ -352,6 +357,51 @@ describe('Trinity application provider composition', () => {
       expect(TestBed.inject(ACCOUNT_SWITCH_LAUNCHER)).toBe(
         TestBed.inject(AccountSwitchLauncherAdapter),
       );
+    } finally {
+      TestBed.resetTestingModule();
+      configureMatrixSdkLogging('debug');
+    }
+  });
+
+  it('loads the switch to classic sync on first use and shows the accounts it moves', async () => {
+    const switchToClassic = vi.fn(() => of(undefined));
+    TestBed.configureTestingModule({
+      providers: [
+        provideTrinityApplication({
+          routes: [],
+          pushConfig: null,
+          languages: [{ tag: 'en', endonym: 'English' }],
+          matrixSdkLogLevel: 'warn',
+          issueRepositoryUrl: null,
+          buildInfo: {} as BuildInfo,
+          releaseNotes: [],
+          dialogLoaders: {
+            settings: () => NEVER,
+            encryption: { unlock: () => NEVER, verify: () => NEVER },
+            reportBug: () => NEVER,
+            whatsNew: () => NEVER,
+            addToImagePack: () => NEVER,
+            imagePackEditor: () => NEVER,
+          },
+        }),
+        MockProvider(CapabilityHealthService),
+        MockProvider(CapabilityStatusService),
+        MockProvider(SystemStatusVisibilityService),
+        MockProvider(SlidingSyncFallback, {
+          switching: signal(new Set(['@me:hs'])),
+          switchToClassic,
+        }),
+      ],
+    });
+
+    try {
+      const status = TestBed.inject(WORKSPACE_SYSTEM_STATUS);
+      expect(status.switchingToClassic()).toEqual(new Set());
+
+      await lastValueFrom(status.switchToClassic('@me:hs'));
+
+      expect(switchToClassic).toHaveBeenCalledWith('@me:hs');
+      expect(status.switchingToClassic()).toEqual(new Set(['@me:hs']));
     } finally {
       TestBed.resetTestingModule();
       configureMatrixSdkLogging('debug');
