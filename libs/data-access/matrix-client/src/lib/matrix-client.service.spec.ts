@@ -28,6 +28,7 @@ import {
 import { type ProjectionReadiness } from '@trinity/runtime/projection';
 import { SlidingSync, SlidingSyncState } from 'matrix-js-sdk/lib/sliding-sync';
 import { SLIDING_SYNC_FEATURE } from './sliding-sync';
+import { deleteSnapshotDatabase } from './sliding-sync-start';
 import { SecretStorageKeyHolder } from './secret-storage-key-holder';
 import { desktopBridgeFixture } from '@trinity/testing';
 import {
@@ -82,6 +83,15 @@ vi.mock('@trinity/util/matrix', async (importOriginal) => {
   return {
     ...(await importOriginal<typeof import('@trinity/util/matrix')>()),
     preloadCryptoWasm: () => rxOf(undefined),
+  };
+});
+
+vi.mock('./sliding-sync-start', async (importOriginal) => {
+  const original =
+    await importOriginal<typeof import('./sliding-sync-start')>();
+  return {
+    ...original,
+    deleteSnapshotDatabase: vi.fn(original.deleteSnapshotDatabase),
   };
 });
 
@@ -272,6 +282,88 @@ describe('MatrixClientService', () => {
         expect(use).toHaveBeenCalledWith('!late:hs', 'encrypted');
       });
 
+      describe('once an unknown room loads', () => {
+        const unencrypted = {
+          roomId: '!late:hs',
+          hasEncryptionStateEvent: () => false,
+        };
+
+        function roomArrival(client: ReturnType<typeof fakeClient>) {
+          const call = client.on.mock.calls.find(
+            ([event]) => event === ClientEvent.Room,
+          );
+          return call?.[1] as (room: unknown) => void;
+        }
+
+        it("re-picks an unencrypted room's subscription", async () => {
+          const { client, svc } = startWith(true, advertised);
+          const getRoom = vi.fn().mockReturnValue(null);
+          Object.assign(client, { getRoom });
+          await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+          const use = vi.spyOn(
+            svc.slidingSyncFor(SESSION.userId)!,
+            'useCustomSubscription',
+          );
+          svc.focusRoom('!late:hs');
+          getRoom.mockReturnValue(unencrypted);
+
+          roomArrival(client)(unencrypted);
+
+          expect(use).toHaveBeenLastCalledWith('!late:hs', 'unencrypted');
+          expect(client.off).toHaveBeenCalledWith(
+            ClientEvent.Room,
+            expect.any(Function),
+          );
+        });
+
+        it('does not re-pick after another room was opened', async () => {
+          const { client, svc } = startWith(true, advertised);
+          const getRoom = vi.fn().mockReturnValue(null);
+          Object.assign(client, { getRoom });
+          await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+          const use = vi.spyOn(
+            svc.slidingSyncFor(SESSION.userId)!,
+            'useCustomSubscription',
+          );
+          svc.focusRoom('!late:hs');
+          const onRoom = roomArrival(client);
+          svc.focusRoom('!other:hs');
+          getRoom.mockReturnValue(unencrypted);
+          use.mockClear();
+
+          onRoom(unencrypted);
+
+          expect(use).not.toHaveBeenCalled();
+        });
+
+        it('does not re-pick on an account that is no longer active', async () => {
+          const a = fakeClient();
+          const b = fakeClient();
+          for (const client of [a, b]) {
+            client.getVersions.mockResolvedValue(advertised as never);
+            Object.assign(client, { getRoom: vi.fn().mockReturnValue(null) });
+          }
+          const { svc } = setup(a, b);
+          TestBed.inject(FeatureFlagsService).setSlidingSync(true);
+          await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+          await firstValueFrom(startAccount(svc, SESSION_B));
+          svc.setActive(SESSION.userId);
+          const use = vi.spyOn(
+            svc.slidingSyncFor(SESSION.userId)!,
+            'useCustomSubscription',
+          );
+          svc.focusRoom('!late:hs');
+          const onRoom = roomArrival(a);
+          svc.setActive(SESSION_B.userId);
+          Object.assign(a, { getRoom: vi.fn().mockReturnValue(unencrypted) });
+          use.mockClear();
+
+          onRoom(unencrypted);
+
+          expect(use).not.toHaveBeenCalled();
+        });
+      });
+
       it('clears the subscription of an account you switched away from', async () => {
         const a = fakeClient();
         const b = fakeClient();
@@ -326,6 +418,29 @@ describe('MatrixClientService', () => {
         await firstValueFrom(startAccount(svc, SESSION, 'replace'));
 
         expect(() => svc.focusRoom('!a:hs')).not.toThrow();
+      });
+    });
+
+    describe('the snapshot database', () => {
+      beforeEach(() => vi.mocked(deleteSnapshotDatabase).mockClear());
+
+      it('is deleted by a start with the switch off, without waiting for it', async () => {
+        vi.mocked(deleteSnapshotDatabase).mockReturnValueOnce(
+          new Promise(() => undefined),
+        );
+        const { svc } = startWith(false, advertised);
+
+        await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+
+        expect(deleteSnapshotDatabase).toHaveBeenCalledWith(SESSION.userId);
+      });
+
+      it('is kept by a start with the switch on', async () => {
+        const { svc } = startWith(true, advertised);
+
+        await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+
+        expect(deleteSnapshotDatabase).not.toHaveBeenCalled();
       });
     });
 

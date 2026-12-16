@@ -47,43 +47,76 @@ export const signIn = async (
   await login(page, { available: true, hs, user, pass });
 };
 
+/** The names of `user`'s snapshot databases that exist. */
+export const snapshotDatabaseNames = (page: Page, user: string) =>
+  page.evaluate(
+    async (localpart) =>
+      (await indexedDB.databases())
+        .map((d) => d.name ?? '')
+        .filter((n) => n.startsWith(`trinity-sliding-sync:@${localpart}:`)),
+    user,
+  );
+
+/** Reads the `rooms` store of `user`'s snapshot database: one room, or every key without `roomId`. */
+const readSnapshotRooms = (page: Page, user: string, roomId?: string) =>
+  page.evaluate(
+    async ({ localpart, roomId }) => {
+      const dbs = await indexedDB.databases();
+      const name = dbs
+        .map((d) => d.name ?? '')
+        .find((n) => n.startsWith(`trinity-sliding-sync:@${localpart}:`));
+      if (!name) return undefined;
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const req = indexedDB.open(name);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      try {
+        if (!db.objectStoreNames.contains('rooms')) return undefined;
+        const rooms = db.transaction('rooms', 'readonly').objectStore('rooms');
+        return await new Promise<unknown>((resolve, reject) => {
+          const req =
+            roomId === undefined ? rooms.getAllKeys() : rooms.get(roomId);
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+      } finally {
+        db.close();
+      }
+    },
+    { localpart: user, roomId },
+  );
+
+/** The room ids saved in `user`'s snapshot database; none before it exists. */
+export const snapshotRoomIds = async (page: Page, user: string) =>
+  ((await readSnapshotRooms(page, user)) as string[] | undefined) ?? [];
+
+/** The name and state event types saved for `roomId`, or `null` when the snapshot lacks it. */
+export const savedRoom = async (page: Page, user: string, roomId: string) => {
+  const room = (await readSnapshotRooms(page, user, roomId)) as
+    | {
+        fields: { name?: string };
+        requiredState: { type: string }[];
+        chunks: { events: { type: string; state_key?: string }[] }[];
+      }
+    | undefined;
+  if (!room) return null;
+  const timelineState = room.chunks
+    .flatMap((chunk) => chunk.events)
+    .filter((event) => event.state_key !== undefined);
+  return {
+    name: room.fields.name,
+    stateTypes: [...room.requiredState, ...timelineState].map((e) => e.type),
+  };
+};
+
 // The snapshot database holds every saved room, so a reload starts from it.
 export const waitForSnapshot = (page: Page, user: string, rooms: number) =>
   expect
-    .poll(
-      () =>
-        page.evaluate(
-          async ([localpart, wanted]) => {
-            const dbs = await indexedDB.databases();
-            const name = dbs
-              .map((d) => d.name ?? '')
-              .find((n) => n.startsWith(`trinity-sliding-sync:@${localpart}:`));
-            if (!name) return false;
-            const db = await new Promise<IDBDatabase>((resolve, reject) => {
-              const req = indexedDB.open(name);
-              req.onsuccess = () => resolve(req.result);
-              req.onerror = () => reject(req.error);
-            });
-            try {
-              if (!db.objectStoreNames.contains('rooms')) return false;
-              const count = await new Promise<number>((resolve, reject) => {
-                const req = db
-                  .transaction('rooms', 'readonly')
-                  .objectStore('rooms')
-                  .count();
-                req.onsuccess = () => resolve(req.result);
-                req.onerror = () => reject(req.error);
-              });
-              return count >= wanted;
-            } finally {
-              db.close();
-            }
-          },
-          [user, rooms] as const,
-        ),
-      { timeout: 30_000 },
-    )
-    .toBe(true);
+    .poll(async () => (await snapshotRoomIds(page, user)).length, {
+      timeout: 30_000,
+    })
+    .toBeGreaterThanOrEqual(rooms);
 
 export const channel = (page: Page, name: string) =>
   page.locator('.channel', { hasText: name }).first();

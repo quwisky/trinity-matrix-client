@@ -1,14 +1,17 @@
 import {
   ClientEvent,
+  EventType,
   SlidingSyncEvent,
   type IMinimalEvent,
   type MatrixClient,
 } from 'matrix-js-sdk';
 import {
   SlidingSyncState,
+  type MSC3575RoomData,
   type MSC3575SlidingSyncResponse,
   type SlidingSync,
 } from 'matrix-js-sdk/lib/sliding-sync';
+import { isConnectionReset } from './sliding-sync';
 import {
   SNAPSHOT_SCHEMA_VERSION,
   mergeRoom,
@@ -45,7 +48,35 @@ interface ResponseExtensions {
   receipts?: { rooms?: Record<string, IMinimalEvent> };
 }
 
-/** Saves every processed response as one snapshot delta; prunes rooms a fresh connection never sent. */
+/** Whether the user's own latest membership in `room` is `leave` or `ban`; a later timeline event wins. */
+function hasLeft(room: MSC3575RoomData, userId: string | null): boolean {
+  const own = [...(room.required_state ?? []), ...(room.timeline ?? [])].filter(
+    (event) =>
+      event.type === EventType.RoomMember &&
+      'state_key' in event &&
+      event.state_key === userId,
+  );
+  const membership = own.at(-1)?.content?.['membership'];
+  return membership === 'leave' || membership === 'ban';
+}
+
+/**
+ * Whether `data` can start a saved room: an `initial` room, or one sent with its create event,
+ * which a server sends only along with the room's whole required state.
+ */
+function describesWholeRoom(data: MSC3575RoomData | undefined): boolean {
+  return (
+    data?.initial === true ||
+    (data?.required_state ?? []).some(
+      (event) => event.type === EventType.RoomCreate,
+    )
+  );
+}
+
+/**
+ * Saves every processed response as one snapshot delta; drops rooms the user left and, on a
+ * fresh connection, rooms it never sent.
+ */
 export function persistSlidingSync(options: SlidingSyncPersistenceOptions): {
   stop(): void;
 } {
@@ -70,8 +101,7 @@ export function persistSlidingSync(options: SlidingSyncPersistenceOptions): {
     if (stopped) return;
     if (!replayChecked) checkReplay();
     if (state === SlidingSyncState.RequestFinished) {
-      // The SDK has dropped `pos`: the server treats the next request as a new connection.
-      if ((err as { httpStatus?: number } | undefined)?.httpStatus === 400) {
+      if (isConnectionReset(err)) {
         fresh = true;
         sent.clear();
       }
@@ -94,20 +124,34 @@ export function persistSlidingSync(options: SlidingSyncPersistenceOptions): {
   function saveResponse(resp: MSC3575SlidingSyncResponse): void {
     const extensions = resp.extensions as ResponseExtensions;
     toDeviceSince = extensions.to_device?.next_batch ?? toDeviceSince;
-    const changed = mergeTouchedRooms(resp, extensions);
-    const removedRoomIds = fresh ? pruneUnsentRooms(resp, changed) : [];
+    const left = dropLeftRooms(resp);
+    const changed = mergeTouchedRooms(resp, extensions, left);
+    const pruned = fresh ? pruneUnsentRooms(resp, changed) : [];
     store.write({
       meta: currentMeta(resp.pos),
       rooms: [...changed.values()],
-      removedRoomIds,
+      removedRoomIds: [...left, ...pruned],
       globalAccountData: extensions.account_data?.global ?? [],
     });
   }
 
-  /** Merges every room the response or its extensions mention; returns them by id. */
+  /** Forgets the saved rooms the user left; the room list already hides them. Returns their ids. */
+  function dropLeftRooms(resp: MSC3575SlidingSyncResponse): Set<string> {
+    const userId = client.getUserId();
+    const left = new Set(
+      Object.keys(resp.rooms).filter((roomId) =>
+        hasLeft(resp.rooms[roomId], userId),
+      ),
+    );
+    for (const roomId of left) rooms.delete(roomId);
+    return left;
+  }
+
+  /** Merges every room the response or its extensions mention, except `left`; returns them by id. */
   function mergeTouchedRooms(
     resp: MSC3575SlidingSyncResponse,
     extensions: ResponseExtensions,
+    left: Set<string>,
   ): Map<string, SnapshotRoom> {
     const accountData = extensions.account_data;
     const receipts = extensions.receipts?.rooms ?? {};
@@ -118,10 +162,14 @@ export function persistSlidingSync(options: SlidingSyncPersistenceOptions): {
       ...Object.keys(receipts),
     ]);
     for (const roomId of touched) {
+      if (left.has(roomId)) continue;
       const prev =
         discarded && !rebuilt.has(roomId) ? undefined : rooms.get(roomId);
+      const data = resp.rooms[roomId];
+      // Saved without its name or encryption state, the room would replay as a stub.
+      if (!prev && !describesWholeRoom(data)) continue;
       if (discarded) rebuilt.add(roomId);
-      const room = mergeRoom(prev, roomId, resp.rooms[roomId], {
+      const room = mergeRoom(prev, roomId, data, {
         accountData: accountData?.rooms?.[roomId],
         receipt: receipts[roomId],
       });

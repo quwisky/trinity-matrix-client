@@ -32,6 +32,11 @@ const LIST_REQUIRED_STATE: RequiredState = [
   [EventType.RoomPowerLevels, ''],
 ];
 
+/** The server forgot the connection; the SDK dropped `pos`, so the next request starts afresh. */
+export function isConnectionReset(err?: Error): boolean {
+  return (err as { httpStatus?: number } | undefined)?.httpStatus === 400;
+}
+
 /** The next `[0, newEnd]` window, or `null` once it already covers `count` rooms. */
 export function nextRoomRange(
   end: number,
@@ -42,8 +47,8 @@ export function nextRoomRange(
 }
 
 /**
- * `listCovered` turns true once a response arrived for a window that already held every
- * room, so the client knows the whole list rather than its first page. `rangeEnd` starts
+ * `listCovered` is true while the latest response arrived for a window that already held
+ * every room, so the client knows the whole list rather than its first page. `rangeEnd` starts
  * the window where a saved one ended, so a resumed connection keeps its range.
  */
 export function createSlidingSync(
@@ -80,12 +85,15 @@ export function createSlidingSync(
   });
   const rangeEnd = (): number =>
     slidingSync.getListParams(LIST_KEY)?.ranges[0]?.[1] ?? 0;
-  slidingSync.on(SlidingSyncEvent.Lifecycle, (state) => {
+  slidingSync.on(SlidingSyncEvent.Lifecycle, (state, _resp, err) => {
+    if (state === SlidingSyncState.RequestFinished && isConnectionReset(err)) {
+      covered = false;
+    }
     if (state !== SlidingSyncState.Complete) return;
     const count = slidingSync.getListData(LIST_KEY)?.joinedCount ?? 0;
     const next = nextRoomRange(rangeEnd(), count);
+    covered = !next;
     if (next) slidingSync.setListRanges(LIST_KEY, [next]);
-    else covered = true;
   });
   return { slidingSync, listCovered: () => covered, rangeEnd };
 }
