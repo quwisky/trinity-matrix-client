@@ -536,33 +536,87 @@ describe('MatrixClientService outgoing work', () => {
       expect(pauseClientSync).not.toHaveBeenCalledWith(client);
     });
 
-    it('suspend and resume leave a sliding sync running', async () => {
+    it('suspending pauses each sliding sync account', async () => {
       const { svc, client, stop } = await slidingAccount();
+      const pause = vi
+        .spyOn(svc.slidingSyncFor(SESSION.userId)!, 'pause')
+        .mockImplementation(() => {});
 
       svc.suspendSync();
-      svc.resumeSync();
 
+      expect(pause).toHaveBeenCalledOnce();
       expect(stop).not.toHaveBeenCalled();
       expect(pauseClientSync).not.toHaveBeenCalledWith(client);
-      expect(resumeClientSync).not.toHaveBeenCalledWith(client);
-      expect(svc.catchingUp()).toBe(false);
     });
 
-    it('a sliding sync that finishes starting in the background keeps running', async () => {
+    it('resuming restarts sliding sync, the active account first, and marks it catching up', async () => {
+      const { svc } = setup(slidingClient() as never, slidingClient() as never);
+      TestBed.inject(FeatureFlagsService).setSlidingSync(true);
+      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION_B));
+      svc.setActive(SESSION_B.userId);
+      const started: string[] = [];
+      for (const { userId } of [SESSION, SESSION_B]) {
+        const sliding = svc.slidingSyncFor(userId)!;
+        vi.spyOn(sliding, 'pause').mockImplementation(() => {});
+        vi.spyOn(sliding, 'start').mockImplementation(async () => {
+          started.push(userId);
+        });
+      }
+
+      svc.suspendSync();
+      expect(started).toEqual([]);
+      svc.resumeSync();
+
+      expect(started).toEqual([SESSION_B.userId, SESSION.userId]);
+      expect(svc.catchingUp()).toBe(true);
+    });
+
+    it('resuming without a suspension leaves sliding sync alone', async () => {
+      const { svc } = await slidingAccount();
+      const start = vi
+        .spyOn(svc.slidingSyncFor(SESSION.userId)!, 'start')
+        .mockResolvedValue();
+
+      svc.resumeSync();
+
+      expect(start).not.toHaveBeenCalled();
+    });
+
+    it('a sliding account that finishes starting while suspended starts paused', async () => {
       const client = slidingClient();
       const { svc } = setup(client as never);
       TestBed.inject(FeatureFlagsService).setSlidingSync(true);
-      const stop = vi
-        .spyOn(SlidingSync.prototype, 'stop')
+      const pause = vi
+        .spyOn(SlidingSync.prototype, 'pause')
         .mockImplementation(() => {});
+      const start = vi
+        .spyOn(SlidingSync.prototype, 'start')
+        .mockResolvedValue();
       svc.suspendSync();
 
       await firstValueFrom(startAccount(svc, SESSION, 'replace'));
 
-      expect(svc.slidingSyncFor(SESSION.userId)).toBeInstanceOf(SlidingSync);
-      expect(stop).not.toHaveBeenCalled();
+      expect(pause).toHaveBeenCalledOnce();
       expect(pauseClientSync).not.toHaveBeenCalledWith(client);
-      stop.mockRestore();
+      start.mockClear();
+      svc.resumeSync();
+      expect(start).toHaveBeenCalledOnce();
+      pause.mockRestore();
+      start.mockRestore();
+    });
+
+    it('a handover pause still stops sliding sync for good', async () => {
+      const { svc, stop } = await slidingAccount();
+      const start = vi
+        .spyOn(svc.slidingSyncFor(SESSION.userId)!, 'start')
+        .mockResolvedValue();
+
+      svc.pauseSync();
+      svc.resumeSync();
+
+      expect(stop).toHaveBeenCalledOnce();
+      expect(start).not.toHaveBeenCalled();
     });
 
     it('a sliding sync that finishes starting during a handover is stopped', async () => {
@@ -606,8 +660,11 @@ describe('MatrixClientService outgoing work', () => {
         expect(stop).toHaveBeenCalledOnce();
       });
 
-      it('suspend and resume touch only the classic one', async () => {
+      it('suspend and resume pause and restart each in its own way', async () => {
         const { svc, classic, stop } = await both();
+        const sliding = svc.slidingSyncFor(SESSION_B.userId)!;
+        const pause = vi.spyOn(sliding, 'pause').mockImplementation(() => {});
+        const start = vi.spyOn(sliding, 'start').mockResolvedValue();
 
         svc.suspendSync();
         svc.resumeSync();
@@ -615,6 +672,8 @@ describe('MatrixClientService outgoing work', () => {
         expect(pauseClientSync).toHaveBeenCalledWith(classic);
         expect(resumeClientSync).toHaveBeenCalledWith(classic);
         expect(pauseClientSync).toHaveBeenCalledTimes(1);
+        expect(pause).toHaveBeenCalledOnce();
+        expect(start).toHaveBeenCalledOnce();
         expect(stop).not.toHaveBeenCalled();
       });
     });

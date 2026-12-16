@@ -1289,7 +1289,7 @@ index 289a18cdae7faf0f86539399cf276a8a1c81bcfb..64746b1b49873ff7373a2cf12be21d1a
      constructor(slidingSync: SlidingSync, client: MatrixClient, opts: IStoredClientOpts | undefined, syncOpts: SyncApiOptions);
      private onRoomData;
 diff --git a/lib/sliding-sync-sdk.js b/lib/sliding-sync-sdk.js
-index cc9e8e5240ffc069adc7e3d83ebc468947cb7c15..895eeb92bfdbf0631e249e617f4c6226b462caa0 100644
+index cc9e8e5240ffc069adc7e3d83ebc468947cb7c15..58270ba23fa15cdc837ed4ce62924cf31ff1f120 100644
 --- a/lib/sliding-sync-sdk.js
 +++ b/lib/sliding-sync-sdk.js
 @@ -17,7 +17,7 @@ limitations under the License.
@@ -1430,7 +1430,7 @@ index cc9e8e5240ffc069adc7e3d83ebc468947cb7c15..895eeb92bfdbf0631e249e617f4c6226
      while (!this.client.isGuest()) {
        try {
          this.syncOpts.logger.debug("Getting push rules...");
-@@ -816,6 +800,12 @@ export class SlidingSyncSdk {
+@@ -816,10 +800,17 @@ export class SlidingSyncSdk {
          if (this.shouldAbortSync(err)) {
            return;
          }
@@ -1443,7 +1443,13 @@ index cc9e8e5240ffc069adc7e3d83ebc468947cb7c15..895eeb92bfdbf0631e249e617f4c6226
        }
      }
  
-@@ -828,6 +818,7 @@ export class SlidingSyncSdk {
+-    // start syncing
++    // A loop paused before it started is left for the caller to start.
++    if (this.slidingSync.isPaused()) return;
+     await this.slidingSync.start();
+   }
+ 
+@@ -828,6 +819,7 @@ export class SlidingSyncSdk {
     */
    stop() {
      this.syncOpts.logger.debug("SyncApi.stop");
@@ -1452,7 +1458,7 @@ index cc9e8e5240ffc069adc7e3d83ebc468947cb7c15..895eeb92bfdbf0631e249e617f4c6226
    }
  
 diff --git a/lib/sliding-sync.d.ts b/lib/sliding-sync.d.ts
-index 330bec1bbeca6de08c41f017a999afd39bd6adf4..15896300482846b0a79ae48a7d6be3ee6e14becc 100644
+index 330bec1bbeca6de08c41f017a999afd39bd6adf4..d44ff4b91c63c430bc2fe74012b54d005f6f1125 100644
 --- a/lib/sliding-sync.d.ts
 +++ b/lib/sliding-sync.d.ts
 @@ -1,6 +1,7 @@
@@ -1486,15 +1492,19 @@ index 330bec1bbeca6de08c41f017a999afd39bd6adf4..15896300482846b0a79ae48a7d6be3ee
  /**
   * A complete Sliding Sync response
   */
-@@ -206,6 +223,7 @@ export declare class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, Sli
+@@ -206,6 +223,11 @@ export declare class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, Sli
      private roomIdToCustomSubscription;
      private pendingReq?;
      private abortController?;
 +    private resumeState?;
++    private lastPos?;
++    private loopGeneration;
++    private currentIteration?;
++    private paused;
      /**
       * Create a new sliding sync instance
       * @param proxyBaseUrl - The base URL of the sliding sync proxy
-@@ -290,6 +308,19 @@ export declare class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, Sli
+@@ -290,6 +312,19 @@ export declare class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, Sli
       * @param ext - The extension to register.
       */
      registerExtension(ext: Extension<any, any>): void;
@@ -1514,19 +1524,51 @@ index 330bec1bbeca6de08c41f017a999afd39bd6adf4..15896300482846b0a79ae48a7d6be3ee
      private getExtensionRequest;
      private onPreExtensionsResponse;
      private onPostExtensionsResponse;
+@@ -318,6 +353,12 @@ export declare class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, Sli
+      * Resend a Sliding Sync request. Used when something has changed in the request.
+      */
+     resend(): void;
++    /**
++     * Pause syncing with the server: end the request loop and abort the open request. Unlike `stop()`, keep the
++     * listeners, extensions, lists and subscriptions, so that `start()` can continue from the last `pos`.
++     */
++    pause(): void;
++    isPaused(): boolean;
+     /**
+      * Stop syncing with the server.
+      */
+@@ -326,8 +367,12 @@ export declare class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, Sli
+      * Re-setup this connection e.g in the event of an expired session.
+      */
+     private resetup;
++    private isCurrentLoop;
+     /**
+-     * Start syncing with the server. Blocks until stopped.
++     * Start syncing with the server. Blocks until paused or stopped. After `pause()` it continues from the last
++     * `pos` the loop received, or the resumed one; after `stop()` it returns at once.
++     * A restart waits for the paused loop to finish the response it is handling, so call it without awaiting from
++     * inside a sync listener.
+      */
+     start(): Promise<void>;
+ }
 diff --git a/lib/sliding-sync.js b/lib/sliding-sync.js
-index 9ea0f6f4065230b568628b0f78e7341b86e79fd8..01043147057b3f923aa8fd1ce3dd233ac8133520 100644
+index 9ea0f6f4065230b568628b0f78e7341b86e79fd8..4c5cda4591dea8e2f7ec514b1a9dc7386e666c86 100644
 --- a/lib/sliding-sync.js
 +++ b/lib/sliding-sync.js
-@@ -217,6 +217,7 @@ export class SlidingSync extends TypedEventEmitter {
+@@ -217,6 +217,12 @@ export class SlidingSync extends TypedEventEmitter {
      _defineProperty(this, "roomIdToCustomSubscription", new Map());
      _defineProperty(this, "pendingReq", void 0);
      _defineProperty(this, "abortController", void 0);
 +    _defineProperty(this, "resumeState", void 0);
++    _defineProperty(this, "lastPos", void 0);
++    // Bumped by each start() and pause(); a loop runs only while its generation is the current one.
++    _defineProperty(this, "loopGeneration", 0);
++    _defineProperty(this, "currentIteration", void 0);
++    _defineProperty(this, "paused", false);
      this.proxyBaseUrl = proxyBaseUrl;
      this.roomSubscriptionInfo = roomSubscriptionInfo;
      this.client = client;
-@@ -369,6 +370,49 @@ export class SlidingSync extends TypedEventEmitter {
+@@ -369,6 +375,50 @@ export class SlidingSync extends TypedEventEmitter {
      }
      this.extensions[ext.name()] = ext;
    }
@@ -1537,6 +1579,7 @@ index 9ea0f6f4065230b568628b0f78e7341b86e79fd8..01043147057b3f923aa8fd1ce3dd233a
 +   */
 +  resume(state) {
 +    this.resumeState = state;
++    this.lastPos = state.pos;
 +  }
 +  getResumeState() {
 +    return this.resumeState;
@@ -1576,15 +1619,234 @@ index 9ea0f6f4065230b568628b0f78e7341b86e79fd8..01043147057b3f923aa8fd1ce3dd233a
    async getExtensionRequest(isInitial) {
      const ext = {};
      // oxlint-disable-next-line guard-for-in
-@@ -468,7 +512,7 @@ export class SlidingSync extends TypedEventEmitter {
+@@ -438,6 +488,20 @@ export class SlidingSync extends TypedEventEmitter {
+     this.abortController = new AbortController();
+   }
+ 
++  /**
++   * Pause syncing with the server: end the request loop and abort the open request. Unlike `stop()`, keep the
++   * listeners, extensions, lists and subscriptions, so that `start()` can continue from the last `pos`.
++   */
++  pause() {
++    this.paused = true;
++    this.loopGeneration++;
++    this.abortController?.abort();
++  }
++
++  isPaused() {
++    return this.paused;
++  }
++
+   /**
+    * Stop syncing with the server.
+    */
+@@ -463,98 +527,125 @@ export class SlidingSync extends TypedEventEmitter {
+     this.resend();
+   }
+ 
++  isCurrentLoop(generation) {
++    return !this.terminated && generation === this.loopGeneration;
++  }
++
+   /**
+-   * Start syncing with the server. Blocks until stopped.
++   * Start syncing with the server. Blocks until paused or stopped. After `pause()` it continues from the last
++   * `pos` the loop received, or the resumed one; after `stop()` it returns at once.
++   * A restart waits for the paused loop to finish the response it is handling, so call it without awaiting from
++   * inside a sync listener.
     */
    async start() {
++    this.abortController?.abort();
++    this.paused = false;
++    const generation = ++this.loopGeneration;
++    // A restarted loop catches up at once instead of long-polling on its first request.
++    let timeout = generation === 1 ? this.timeoutMS : 0;
++    // A paused loop may still be processing a response; this loop's first request needs its pos and since.
++    await this.currentIteration;
      this.abortController = new AbortController();
 -    let currentPos;
-+    let currentPos = this.resumeState?.pos;
-     while (!this.terminated) {
-       this.needsResend = false;
-       let resp;
+-    while (!this.terminated) {
+-      this.needsResend = false;
+-      let resp;
+-      try {
+-        const reqLists = {};
+-        this.lists.forEach((l, key) => {
+-          reqLists[key] = l.getList(true);
+-        });
+-        const reqBody = {
+-          lists: reqLists,
+-          pos: currentPos,
+-          timeout: this.timeoutMS,
+-          clientTimeout: this.timeoutMS + BUFFER_PERIOD_MS,
+-          extensions: await this.getExtensionRequest(currentPos === undefined)
+-        };
+-        // check if we are (un)subscribing to a room and modify request this one time for it
+-        const newSubscriptions = difference(this.desiredRoomSubscriptions, this.confirmedRoomSubscriptions);
+-        const unsubscriptions = difference(this.confirmedRoomSubscriptions, this.desiredRoomSubscriptions);
+-        if (unsubscriptions.size > 0) {
+-          reqBody.unsubscribe_rooms = Array.from(unsubscriptions);
+-        }
+-        if (newSubscriptions.size > 0) {
+-          reqBody.room_subscriptions = {};
++    let finishIteration = () => undefined;
++    try {
++      while (this.isCurrentLoop(generation)) {
++        finishIteration();
++        this.currentIteration = new Promise((resolve) => (finishIteration = resolve));
++        this.needsResend = false;
++        let resp;
++        try {
++          const reqLists = {};
++          this.lists.forEach((l, key) => {
++            reqLists[key] = l.getList(true);
++          });
++          const reqBody = {
++            lists: reqLists,
++            pos: this.lastPos,
++            timeout,
++            clientTimeout: this.timeoutMS + BUFFER_PERIOD_MS,
++            extensions: await this.getExtensionRequest(this.lastPos === undefined)
++          };
++          // check if we are (un)subscribing to a room and modify request this one time for it
++          const newSubscriptions = difference(this.desiredRoomSubscriptions, this.confirmedRoomSubscriptions);
++          const unsubscriptions = difference(this.confirmedRoomSubscriptions, this.desiredRoomSubscriptions);
++          if (unsubscriptions.size > 0) {
++            reqBody.unsubscribe_rooms = Array.from(unsubscriptions);
++          }
++          if (newSubscriptions.size > 0) {
++            reqBody.room_subscriptions = {};
++            for (const roomId of newSubscriptions) {
++              const customSubName = this.roomIdToCustomSubscription.get(roomId);
++              let sub = this.roomSubscriptionInfo;
++              if (customSubName && this.customSubscriptions.has(customSubName)) {
++                sub = this.customSubscriptions.get(customSubName);
++              }
++              reqBody.room_subscriptions[roomId] = sub;
++            }
++          }
++          if (!this.isCurrentLoop(generation)) {
++            // Paused while building the request; the signal now belongs to the next loop.
++            break;
++          }
++          this.pendingReq = this.client.slidingSync(reqBody, this.proxyBaseUrl, this.abortController.signal);
++          resp = await this.pendingReq;
++          this.lastPos = resp.pos;
++          timeout = this.timeoutMS;
++          // update what we think we're subscribed to.
+           for (const roomId of newSubscriptions) {
+-            const customSubName = this.roomIdToCustomSubscription.get(roomId);
+-            let sub = this.roomSubscriptionInfo;
+-            if (customSubName && this.customSubscriptions.has(customSubName)) {
+-              sub = this.customSubscriptions.get(customSubName);
++            this.confirmedRoomSubscriptions.add(roomId);
++          }
++          for (const roomId of unsubscriptions) {
++            this.confirmedRoomSubscriptions.delete(roomId);
++          }
++          // mark all these lists as having been sent as sticky so we don't keep sending sticky params
++          this.lists.forEach(l => {
++            l.setModified(false);
++          });
++          // set default empty values so we don't need to null check
++          resp.lists = resp.lists ?? {};
++          resp.rooms = resp.rooms ?? {};
++          resp.extensions = resp.extensions ?? {};
++          Object.keys(resp.lists).forEach(key => {
++            const list = this.lists.get(key);
++            if (!list || !resp) {
++              return;
+             }
+-            reqBody.room_subscriptions[roomId] = sub;
++            list.joinedCount = resp.lists[key].count;
++          });
++          this.invokeLifecycleListeners(SlidingSyncState.RequestFinished, resp);
++        } catch (err) {
++          if (err.httpStatus) {
++            this.invokeLifecycleListeners(SlidingSyncState.RequestFinished, null, err);
++            if (err.httpStatus === 400) {
++              // session probably expired TODO: assign an errcode
++              // so drop state and re-request
++              this.resetup();
++              this.lastPos = undefined;
++              finishIteration();
++              await sleep(50); // in case the 400 was for something else; don't tightloop
++              continue;
++            } // else fallthrough to generic error handling
++          } else if (this.needsResend || err.name === "AbortError") {
++            continue; // don't sleep as we caused this error by abort()ing the request.
+           }
++          logger.error(err);
++          finishIteration();
++          await sleep(5000);
+         }
+-        this.pendingReq = this.client.slidingSync(reqBody, this.proxyBaseUrl, this.abortController.signal);
+-        resp = await this.pendingReq;
+-        currentPos = resp.pos;
+-        // update what we think we're subscribed to.
+-        for (const roomId of newSubscriptions) {
+-          this.confirmedRoomSubscriptions.add(roomId);
+-        }
+-        for (const roomId of unsubscriptions) {
+-          this.confirmedRoomSubscriptions.delete(roomId);
+-        }
+-        // mark all these lists as having been sent as sticky so we don't keep sending sticky params
+-        this.lists.forEach(l => {
+-          l.setModified(false);
+-        });
+-        // set default empty values so we don't need to null check
+-        resp.lists = resp.lists ?? {};
+-        resp.rooms = resp.rooms ?? {};
+-        resp.extensions = resp.extensions ?? {};
+-        Object.keys(resp.lists).forEach(key => {
+-          const list = this.lists.get(key);
+-          if (!list || !resp) {
+-            return;
+-          }
+-          list.joinedCount = resp.lists[key].count;
+-        });
+-        this.invokeLifecycleListeners(SlidingSyncState.RequestFinished, resp);
+-      } catch (err) {
+-        if (err.httpStatus) {
+-          this.invokeLifecycleListeners(SlidingSyncState.RequestFinished, null, err);
+-          if (err.httpStatus === 400) {
+-            // session probably expired TODO: assign an errcode
+-            // so drop state and re-request
+-            this.resetup();
+-            currentPos = undefined;
+-            await sleep(50); // in case the 400 was for something else; don't tightloop
+-            continue;
+-          } // else fallthrough to generic error handling
+-        } else if (this.needsResend || err.name === "AbortError") {
+-          continue; // don't sleep as we caused this error by abort()ing the request.
++        if (!resp) {
++          continue;
+         }
+-        logger.error(err);
+-        await sleep(5000);
+-      }
+-      if (!resp) {
+-        continue;
+-      }
+-      await this.onPreExtensionsResponse(resp.extensions);
++        await this.onPreExtensionsResponse(resp.extensions);
+ 
+-      // oxlint-disable-next-line guard-for-in
+-      for (const roomId in resp.rooms) {
+-        await this.invokeRoomDataListeners(roomId, resp.rooms[roomId]);
++        // oxlint-disable-next-line guard-for-in
++        for (const roomId in resp.rooms) {
++          await this.invokeRoomDataListeners(roomId, resp.rooms[roomId]);
++        }
++        this.invokeLifecycleListeners(SlidingSyncState.Complete, resp);
++        await this.onPostExtensionsResponse(resp.extensions);
+       }
+-      this.invokeLifecycleListeners(SlidingSyncState.Complete, resp);
+-      await this.onPostExtensionsResponse(resp.extensions);
++    } finally {
++      finishIteration();
+     }
+   }
+ }
 diff --git a/src/client.ts b/src/client.ts
 index 994f4cad277a8a08deff71486dc9ad53485ad631..804cb2d836d47dbd1b69720cb01bf19c03d2d443 100644
 --- a/src/client.ts
@@ -2599,7 +2861,7 @@ index 3d05ad6a07d0181666ded1180fbb3022004f13b3..4210d564c992494967f3188833c0740f
              };
              this.emit(VerifierEvent.ShowSas, this.callbacks);
 diff --git a/src/sliding-sync-sdk.ts b/src/sliding-sync-sdk.ts
-index c5ecde35899407eeb0148e77bdfc9bef29dc6e82..034302b14a1688755afe681d93235f97faaed53d 100644
+index c5ecde35899407eeb0148e77bdfc9bef29dc6e82..228d3832397323f667b9bed5ae0805b65c75f419 100644
 --- a/src/sliding-sync-sdk.ts
 +++ b/src/sliding-sync-sdk.ts
 @@ -17,7 +17,7 @@ limitations under the License.
@@ -2748,7 +3010,7 @@ index c5ecde35899407eeb0148e77bdfc9bef29dc6e82..034302b14a1688755afe681d93235f97
          while (!this.client.isGuest()) {
              try {
                  this.syncOpts.logger.debug("Getting push rules...");
-@@ -1005,6 +984,10 @@ export class SlidingSyncSdk {
+@@ -1005,10 +984,15 @@ export class SlidingSyncSdk {
                  if (this.shouldAbortSync(<MatrixError>err)) {
                      return;
                  }
@@ -2759,7 +3021,13 @@ index c5ecde35899407eeb0148e77bdfc9bef29dc6e82..034302b14a1688755afe681d93235f97
              }
          }
  
-@@ -1017,6 +1000,7 @@ export class SlidingSyncSdk {
+-        // start syncing
++        // A loop paused before it started is left for the caller to start.
++        if (this.slidingSync.isPaused()) return;
+         await this.slidingSync.start();
+     }
+ 
+@@ -1017,6 +1001,7 @@ export class SlidingSyncSdk {
       */
      public stop(): void {
          this.syncOpts.logger.debug("SyncApi.stop");
@@ -2768,7 +3036,7 @@ index c5ecde35899407eeb0148e77bdfc9bef29dc6e82..034302b14a1688755afe681d93235f97
      }
  
 diff --git a/src/sliding-sync.ts b/src/sliding-sync.ts
-index 0968abf344e167d64792bfba42cfe84ba82567e7..ede7663ab976ba194d526cd87ab1bbcb65712aaf 100644
+index 0968abf344e167d64792bfba42cfe84ba82567e7..166a9757775fd852b008484dc2c4bb0c55b0b59c 100644
 --- a/src/sliding-sync.ts
 +++ b/src/sliding-sync.ts
 @@ -20,6 +20,7 @@ import { type IRoomEvent, type IStateEvent } from "./sync-accumulator.ts";
@@ -2803,15 +3071,20 @@ index 0968abf344e167d64792bfba42cfe84ba82567e7..ede7663ab976ba194d526cd87ab1bbcb
  /**
   * A complete Sliding Sync response
   */
-@@ -332,6 +350,7 @@ export class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, SlidingSync
+@@ -332,6 +350,12 @@ export class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, SlidingSync
  
      private pendingReq?: Promise<MSC3575SlidingSyncResponse>;
      private abortController?: AbortController;
 +    private resumeState?: SlidingSyncResumeState;
++    private lastPos?: string;
++    // Bumped by each start() and pause(); a loop runs only while its generation is the current one.
++    private loopGeneration = 0;
++    private currentIteration?: Promise<void>;
++    private paused = false;
  
      /**
       * Create a new sliding sync instance
-@@ -498,6 +517,43 @@ export class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, SlidingSync
+@@ -498,6 +522,44 @@ export class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, SlidingSync
          this.extensions[ext.name()] = ext;
      }
  
@@ -2822,6 +3095,7 @@ index 0968abf344e167d64792bfba42cfe84ba82567e7..ede7663ab976ba194d526cd87ab1bbcb
 +     */
 +    public resume(state: SlidingSyncResumeState): void {
 +        this.resumeState = state;
++        this.lastPos = state.pos;
 +    }
 +
 +    public getResumeState(): SlidingSyncResumeState | undefined {
@@ -2855,12 +3129,233 @@ index 0968abf344e167d64792bfba42cfe84ba82567e7..ede7663ab976ba194d526cd87ab1bbcb
      private async getExtensionRequest(isInitial: boolean): Promise<Record<string, object | undefined>> {
          const ext: Record<string, object | undefined> = {};
          // oxlint-disable-next-line guard-for-in
-@@ -604,7 +660,7 @@ export class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, SlidingSync
+@@ -573,6 +635,20 @@ export class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, SlidingSync
+         this.abortController = new AbortController();
+     }
+ 
++    /**
++     * Pause syncing with the server: end the request loop and abort the open request. Unlike `stop()`, keep the
++     * listeners, extensions, lists and subscriptions, so that `start()` can continue from the last `pos`.
++     */
++    public pause(): void {
++        this.paused = true;
++        this.loopGeneration++;
++        this.abortController?.abort();
++    }
++
++    public isPaused(): boolean {
++        return this.paused;
++    }
++
+     /**
+      * Stop syncing with the server.
+      */
+@@ -598,100 +674,127 @@ export class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, SlidingSync
+         this.resend();
+     }
+ 
++    private isCurrentLoop(generation: number): boolean {
++        return !this.terminated && generation === this.loopGeneration;
++    }
++
+     /**
+-     * Start syncing with the server. Blocks until stopped.
++     * Start syncing with the server. Blocks until paused or stopped. After `pause()` it continues from the last
++     * `pos` the loop received, or the resumed one; after `stop()` it returns at once.
++     * A restart waits for the paused loop to finish the response it is handling, so call it without awaiting from
++     * inside a sync listener.
+      */
      public async start(): Promise<void> {
++        this.abortController?.abort();
++        this.paused = false;
++        const generation = ++this.loopGeneration;
++        // A restarted loop catches up at once instead of long-polling on its first request.
++        let timeout = generation === 1 ? this.timeoutMS : 0;
++        // A paused loop may still be processing a response; this loop's first request needs its pos and since.
++        await this.currentIteration;
          this.abortController = new AbortController();
  
 -        let currentPos: string | undefined;
-+        let currentPos = this.resumeState?.pos;
-         while (!this.terminated) {
-             this.needsResend = false;
-             let resp: MSC3575SlidingSyncResponse | undefined;
+-        while (!this.terminated) {
+-            this.needsResend = false;
+-            let resp: MSC3575SlidingSyncResponse | undefined;
+-            try {
+-                const reqLists: Record<string, MSC3575List> = {};
+-                this.lists.forEach((l: SlidingList, key: string) => {
+-                    reqLists[key] = l.getList(true);
+-                });
+-                const reqBody: MSC3575SlidingSyncRequest = {
+-                    lists: reqLists,
+-                    pos: currentPos,
+-                    timeout: this.timeoutMS,
+-                    clientTimeout: this.timeoutMS + BUFFER_PERIOD_MS,
+-                    extensions: await this.getExtensionRequest(currentPos === undefined),
+-                };
+-                // check if we are (un)subscribing to a room and modify request this one time for it
+-                const newSubscriptions = difference(this.desiredRoomSubscriptions, this.confirmedRoomSubscriptions);
+-                const unsubscriptions = difference(this.confirmedRoomSubscriptions, this.desiredRoomSubscriptions);
+-                if (unsubscriptions.size > 0) {
+-                    reqBody.unsubscribe_rooms = Array.from(unsubscriptions);
+-                }
+-                if (newSubscriptions.size > 0) {
+-                    reqBody.room_subscriptions = {};
++        let finishIteration = (): void => undefined;
++        try {
++            while (this.isCurrentLoop(generation)) {
++                finishIteration();
++                this.currentIteration = new Promise<void>((resolve) => (finishIteration = resolve));
++                this.needsResend = false;
++                let resp: MSC3575SlidingSyncResponse | undefined;
++                try {
++                    const reqLists: Record<string, MSC3575List> = {};
++                    this.lists.forEach((l: SlidingList, key: string) => {
++                        reqLists[key] = l.getList(true);
++                    });
++                    const reqBody: MSC3575SlidingSyncRequest = {
++                        lists: reqLists,
++                        pos: this.lastPos,
++                        timeout,
++                        clientTimeout: this.timeoutMS + BUFFER_PERIOD_MS,
++                        extensions: await this.getExtensionRequest(this.lastPos === undefined),
++                    };
++                    // check if we are (un)subscribing to a room and modify request this one time for it
++                    const newSubscriptions = difference(this.desiredRoomSubscriptions, this.confirmedRoomSubscriptions);
++                    const unsubscriptions = difference(this.confirmedRoomSubscriptions, this.desiredRoomSubscriptions);
++                    if (unsubscriptions.size > 0) {
++                        reqBody.unsubscribe_rooms = Array.from(unsubscriptions);
++                    }
++                    if (newSubscriptions.size > 0) {
++                        reqBody.room_subscriptions = {};
++                        for (const roomId of newSubscriptions) {
++                            const customSubName = this.roomIdToCustomSubscription.get(roomId);
++                            let sub = this.roomSubscriptionInfo;
++                            if (customSubName && this.customSubscriptions.has(customSubName)) {
++                                sub = this.customSubscriptions.get(customSubName)!;
++                            }
++                            reqBody.room_subscriptions[roomId] = sub;
++                        }
++                    }
++                    if (!this.isCurrentLoop(generation)) {
++                        // Paused while building the request; the signal now belongs to the next loop.
++                        break;
++                    }
++                    this.pendingReq = this.client.slidingSync(reqBody, this.proxyBaseUrl, this.abortController.signal);
++                    resp = await this.pendingReq;
++                    this.lastPos = resp.pos;
++                    timeout = this.timeoutMS;
++                    // update what we think we're subscribed to.
+                     for (const roomId of newSubscriptions) {
+-                        const customSubName = this.roomIdToCustomSubscription.get(roomId);
+-                        let sub = this.roomSubscriptionInfo;
+-                        if (customSubName && this.customSubscriptions.has(customSubName)) {
+-                            sub = this.customSubscriptions.get(customSubName)!;
++                        this.confirmedRoomSubscriptions.add(roomId);
++                    }
++                    for (const roomId of unsubscriptions) {
++                        this.confirmedRoomSubscriptions.delete(roomId);
++                    }
++                    // mark all these lists as having been sent as sticky so we don't keep sending sticky params
++                    this.lists.forEach((l) => {
++                        l.setModified(false);
++                    });
++                    // set default empty values so we don't need to null check
++                    resp.lists = resp.lists ?? {};
++                    resp.rooms = resp.rooms ?? {};
++                    resp.extensions = resp.extensions ?? {};
++                    Object.keys(resp.lists).forEach((key: string) => {
++                        const list = this.lists.get(key);
++                        if (!list || !resp) {
++                            return;
+                         }
+-                        reqBody.room_subscriptions[roomId] = sub;
++                        list.joinedCount = resp.lists[key].count;
++                    });
++                    this.invokeLifecycleListeners(SlidingSyncState.RequestFinished, resp);
++                } catch (err) {
++                    if ((<HTTPError>err).httpStatus) {
++                        this.invokeLifecycleListeners(SlidingSyncState.RequestFinished, null, <Error>err);
++                        if ((<HTTPError>err).httpStatus === 400) {
++                            // session probably expired TODO: assign an errcode
++                            // so drop state and re-request
++                            this.resetup();
++                            this.lastPos = undefined;
++                            finishIteration();
++                            await sleep(50); // in case the 400 was for something else; don't tightloop
++                            continue;
++                        } // else fallthrough to generic error handling
++                    } else if (this.needsResend || (<Error>err).name === "AbortError") {
++                        continue; // don't sleep as we caused this error by abort()ing the request.
+                     }
++                    logger.error(err);
++                    finishIteration();
++                    await sleep(5000);
+                 }
+-                this.pendingReq = this.client.slidingSync(reqBody, this.proxyBaseUrl, this.abortController.signal);
+-                resp = await this.pendingReq;
+-                currentPos = resp.pos;
+-                // update what we think we're subscribed to.
+-                for (const roomId of newSubscriptions) {
+-                    this.confirmedRoomSubscriptions.add(roomId);
+-                }
+-                for (const roomId of unsubscriptions) {
+-                    this.confirmedRoomSubscriptions.delete(roomId);
++                if (!resp) {
++                    continue;
+                 }
+-                // mark all these lists as having been sent as sticky so we don't keep sending sticky params
+-                this.lists.forEach((l) => {
+-                    l.setModified(false);
+-                });
+-                // set default empty values so we don't need to null check
+-                resp.lists = resp.lists ?? {};
+-                resp.rooms = resp.rooms ?? {};
+-                resp.extensions = resp.extensions ?? {};
+-                Object.keys(resp.lists).forEach((key: string) => {
+-                    const list = this.lists.get(key);
+-                    if (!list || !resp) {
+-                        return;
+-                    }
+-                    list.joinedCount = resp.lists[key].count;
+-                });
+-                this.invokeLifecycleListeners(SlidingSyncState.RequestFinished, resp);
+-            } catch (err) {
+-                if ((<HTTPError>err).httpStatus) {
+-                    this.invokeLifecycleListeners(SlidingSyncState.RequestFinished, null, <Error>err);
+-                    if ((<HTTPError>err).httpStatus === 400) {
+-                        // session probably expired TODO: assign an errcode
+-                        // so drop state and re-request
+-                        this.resetup();
+-                        currentPos = undefined;
+-                        await sleep(50); // in case the 400 was for something else; don't tightloop
+-                        continue;
+-                    } // else fallthrough to generic error handling
+-                } else if (this.needsResend || (<Error>err).name === "AbortError") {
+-                    continue; // don't sleep as we caused this error by abort()ing the request.
++                await this.onPreExtensionsResponse(resp.extensions);
++
++                // oxlint-disable-next-line guard-for-in
++                for (const roomId in resp.rooms) {
++                    await this.invokeRoomDataListeners(roomId, resp.rooms[roomId]);
+                 }
+-                logger.error(err);
+-                await sleep(5000);
+-            }
+-            if (!resp) {
+-                continue;
+-            }
+-            await this.onPreExtensionsResponse(resp.extensions);
+ 
+-            // oxlint-disable-next-line guard-for-in
+-            for (const roomId in resp.rooms) {
+-                await this.invokeRoomDataListeners(roomId, resp.rooms[roomId]);
++                this.invokeLifecycleListeners(SlidingSyncState.Complete, resp);
++                await this.onPostExtensionsResponse(resp.extensions);
+             }
+-
+-            this.invokeLifecycleListeners(SlidingSyncState.Complete, resp);
+-            await this.onPostExtensionsResponse(resp.extensions);
++        } finally {
++            finishIteration();
+         }
+     }
+ }
