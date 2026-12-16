@@ -4,6 +4,7 @@ import {
   DestroyRef,
   computed,
   inject,
+  signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
@@ -15,7 +16,6 @@ import {
   type TrnBannerPlacement,
 } from '@trinity/components/generic-content';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
-import { AppRestartService } from '@trinity/platform-native';
 
 /**
  * Tells the person that an account's server stopped offering sliding sync, and offers to
@@ -33,8 +33,8 @@ import { AppRestartService } from '@trinity/platform-native';
 export class SlidingSyncLostBannerComponent {
   private readonly systemStatus = inject(WORKSPACE_SYSTEM_STATUS);
   private readonly matrix = inject(MatrixClientService);
-  private readonly appRestart = inject(AppRestartService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly restartPressed = signal(false);
 
   /** The account the notice is about; `null` while the slot holds another banner. */
   readonly account = computed(() =>
@@ -55,6 +55,9 @@ export class SlidingSyncLostBannerComponent {
     return !!account && this.systemStatus.switchingToClassic().has(account);
   });
 
+  /** Waiting for every account's sends and uploads before the reload. */
+  readonly restarting = this.restartPressed.asReadonly();
+
   readonly placement = computed<TrnBannerPlacement>(() =>
     this.systemStatus.bannerSlotReserved() ? 'global' : 'inline',
   );
@@ -69,7 +72,12 @@ export class SlidingSyncLostBannerComponent {
   }
 
   restart(): void {
-    this.appRestart.reload();
+    if (this.restartPressed()) return;
+    this.restartPressed.set(true);
+    this.systemStatus
+      .restartApp()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe();
   }
 
   dismiss(): void {

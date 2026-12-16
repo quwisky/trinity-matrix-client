@@ -45,13 +45,15 @@ export interface WorkspaceSystemStatus {
   readonly bannerPrompt: Signal<BannerPrompt | null>;
   /**
    * The account whose server stopped offering sliding sync, active account first; `null`
-   * when none is left undismissed.
+   * when none is left undismissed. Held with {@link bannerSlot} while a pointer is pressed.
    */
   readonly slidingSyncLostAccount: Signal<string | null>;
   /** Accounts on their way to classic sync. */
   readonly switchingToClassic: Signal<ReadonlySet<string>>;
   /** Restart the account on classic sync; joins a switch already running and never errors. */
   switchToClassic(userId: string): Observable<void>;
+  /** Reload the app once the sends and uploads of every account are through, or after a wait. */
+  restartApp(): Observable<void>;
   /**
    * The rooms shell is on screen; `compact` says whether it is the one-page-at-a-time phone
    * layout. From here on, on a compact layout, a non-blocking banner that arrives waits

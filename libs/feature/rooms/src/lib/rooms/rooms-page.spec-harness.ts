@@ -197,6 +197,7 @@ export const SYSTEM_STATUS_PROVIDER: Provider = {
     slidingSyncLostAccount: signal(null),
     switchingToClassic: signal(new Set()),
     switchToClassic: vi.fn(() => EMPTY),
+    restartApp: vi.fn(() => EMPTY),
     dismissSlidingSyncLost: vi.fn(),
     dismissEncryption: vi.fn(),
     shellDisplayed: vi.fn(),

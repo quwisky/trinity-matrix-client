@@ -214,6 +214,7 @@ export function provideTrinityApplication(
           slidingSyncLostAccount: status.slidingSyncLostAccount,
           switchingToClassic: fallback.switching,
           switchToClassic: (userId) => fallback.switchToClassic(userId),
+          restartApp: () => fallback.restartApp(),
           shellDisplayed: (compact) => status.shellDisplayed(compact),
           shellLeft: () => status.shellLeft(),
           releaseLateBanners: () => status.releaseLateBanners(),

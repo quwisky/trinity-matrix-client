@@ -1,6 +1,7 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { ErrorHandler, Injectable, inject, signal } from '@angular/core';
 import { AccountRuntimeService } from '@trinity/data-access/accounts';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
+import { AppRestartService } from '@trinity/platform-native';
 import {
   Observable,
   catchError,
@@ -22,6 +23,8 @@ import { drainOutgoingWork } from './composition/session-handover.workflow';
 export class SlidingSyncFallback {
   private readonly matrix = inject(MatrixClientService);
   private readonly accounts = inject(AccountRuntimeService);
+  private readonly appRestart = inject(AppRestartService);
+  private readonly errors = inject(ErrorHandler);
   private readonly inFlight = new Map<string, Observable<void>>();
   private readonly switchingIds = signal<ReadonlySet<string>>(new Set());
 
@@ -40,7 +43,7 @@ export class SlidingSyncFallback {
         map((): void => undefined),
         // A failed restart reaches the account's health, which offers Retry.
         catchError((error: unknown) => {
-          console.warn("Couldn't move the account to classic sync.", error);
+          this.errors.handleError(error);
           return of(undefined);
         }),
         finalize(() => {
@@ -54,5 +57,12 @@ export class SlidingSyncFallback {
       this.switchingIds.set(new Set(this.inFlight.keys()));
       return run;
     });
+  }
+
+  /** Reloads the app once the sends and uploads of every account are through, or after a wait. */
+  restartApp(): Observable<void> {
+    return drainOutgoingWork(() => this.matrix.hasOutgoingWork()).pipe(
+      map(() => this.appRestart.reload()),
+    );
   }
 }

@@ -26,9 +26,11 @@
           presentation="outline"
           size="sm"
           type="button"
+          [loading]="restarting()"
+          [attr.aria-disabled]="restarting() ? 'true' : null"
           (click)="restart()"
         >
-          {{ t('restart') }}
+          {{ restarting() ? t('restarting') : t('restart') }}
         </button>
         <button
           trnBtn

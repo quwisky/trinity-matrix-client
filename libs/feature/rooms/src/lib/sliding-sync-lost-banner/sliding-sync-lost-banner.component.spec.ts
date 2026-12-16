@@ -1,16 +1,16 @@
 import { signal } from '@angular/core';
-import { WORKSPACE_SYSTEM_STATUS } from '@trinity/application/workspace';
+import {
+  WORKSPACE_SYSTEM_STATUS,
+  type BannerSlotKind,
+} from '@trinity/application/workspace';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
-import { AppRestartService } from '@trinity/platform-native';
 import { fireEvent, render, screen } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
 import { NEVER } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SlidingSyncLostBannerComponent } from './sliding-sync-lost-banner.component';
 
-const slot = signal<
-  'status' | 'encryption' | 'sign-in-again' | 'sliding-sync-lost' | null
->('sliding-sync-lost');
+const slot = signal<BannerSlotKind | null>('sliding-sync-lost');
 const lostAccount = signal<string | null>('@me:hs');
 const accountIds = signal<readonly string[]>(['@me:hs']);
 const switching = signal<ReadonlySet<string>>(new Set());
@@ -19,7 +19,7 @@ const switchToClassic = vi.fn((userId: string) => {
   return NEVER;
 });
 const dismissSlidingSyncLost = vi.fn();
-const reload = vi.fn();
+const restartApp = vi.fn(() => NEVER);
 
 function renderBanner() {
   return render(SlidingSyncLostBannerComponent, {
@@ -28,7 +28,6 @@ function renderBanner() {
         accountIds,
         restarting: signal<ReadonlySet<string>>(new Set()).asReadonly(),
       }),
-      MockProvider(AppRestartService, { reload }),
       {
         provide: WORKSPACE_SYSTEM_STATUS,
         useValue: {
@@ -38,6 +37,7 @@ function renderBanner() {
           switchingToClassic: switching,
           switchToClassic,
           dismissSlidingSyncLost,
+          restartApp,
         },
       },
     ],
@@ -92,10 +92,18 @@ describe('SlidingSyncLostBannerComponent', () => {
     expect(busy.getAttribute('aria-busy')).toBe('true');
   });
 
-  it('restarts Trinity', async () => {
-    await renderBanner();
+  it('restarts Trinity and shows it is busy meanwhile', async () => {
+    const { fixture } = await renderBanner();
     fireEvent.click(screen.getByRole('button', { name: 'Restart Trinity' }));
-    expect(reload).toHaveBeenCalledOnce();
+    fixture.detectChanges();
+
+    expect(restartApp).toHaveBeenCalledOnce();
+    const busy = screen.getByRole('button', { name: 'Restarting…' });
+    expect(busy.getAttribute('aria-busy')).toBe('true');
+
+    // Busy, a second press starts no second restart.
+    fireEvent.click(busy);
+    expect(restartApp).toHaveBeenCalledOnce();
   });
 
   it('dismisses the notice for its account', async () => {

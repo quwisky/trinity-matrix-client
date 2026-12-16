@@ -1,9 +1,19 @@
+import { ErrorHandler } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { AccountRuntimeService } from '@trinity/data-access/accounts';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
+import { AppRestartService } from '@trinity/platform-native';
 import { MockProvider } from 'ng-mocks';
 import { Subject, firstValueFrom } from 'rxjs';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+  type Mock,
+} from 'vitest';
 import { SESSION_HANDOVER_DRAIN_MS } from './composition/session-handover.workflow';
 import { SlidingSyncFallback } from './sliding-sync-fallback';
 
@@ -11,18 +21,25 @@ describe('SlidingSyncFallback', () => {
   let outgoing: Set<string>;
   let restart: Subject<{ readonly kind: 'ready' }>;
   let restartAccount: ReturnType<typeof vi.fn>;
+  let handleError: ReturnType<typeof vi.fn>;
+  let reload: Mock<() => void>;
 
   beforeEach(() => {
     vi.useFakeTimers();
     outgoing = new Set();
     restart = new Subject();
     restartAccount = vi.fn(() => restart);
+    handleError = vi.fn();
+    reload = vi.fn();
     TestBed.configureTestingModule({
       providers: [
         MockProvider(MatrixClientService, {
           hasOutgoingWorkFor: (userId: string) => outgoing.has(userId),
+          hasOutgoingWork: () => outgoing.size > 0,
         }),
         MockProvider(AccountRuntimeService, { restartAccount } as never),
+        MockProvider(AppRestartService, { reload }),
+        { provide: ErrorHandler, useValue: { handleError } },
       ],
     });
   });
@@ -66,7 +83,6 @@ describe('SlidingSyncFallback', () => {
   });
 
   it('only completes for its caller when the restart throws', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const fallback = TestBed.inject(SlidingSyncFallback);
 
     const switched = firstValueFrom(fallback.switchToClassic('@me:hs'), {
@@ -76,10 +92,7 @@ describe('SlidingSyncFallback', () => {
     restart.error(new Error('defect'));
 
     await expect(switched).resolves.toBeUndefined();
-    expect(warn).toHaveBeenCalledWith(
-      "Couldn't move the account to classic sync.",
-      new Error('defect'),
-    );
+    expect(handleError).toHaveBeenCalledExactlyOnceWith(new Error('defect'));
     expect(fallback.switching().size).toBe(0);
   });
 
@@ -98,5 +111,32 @@ describe('SlidingSyncFallback', () => {
     restart.next({ kind: 'ready' });
     restart.complete();
     expect(fallback.switching().size).toBe(0);
+  });
+
+  it("restartApp reloads once every account's outgoing work is through", async () => {
+    const fallback = TestBed.inject(SlidingSyncFallback);
+    outgoing.add('@me:hs');
+    outgoing.add('@other:hs');
+
+    fallback.restartApp().subscribe();
+    outgoing.delete('@me:hs');
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(reload).not.toHaveBeenCalled();
+
+    outgoing.delete('@other:hs');
+    await vi.advanceTimersByTimeAsync(300);
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it('restartApp reloads anyway once the wait runs out', async () => {
+    const fallback = TestBed.inject(SlidingSyncFallback);
+    outgoing.add('@me:hs');
+
+    fallback.restartApp().subscribe();
+    await vi.advanceTimersByTimeAsync(SESSION_HANDOVER_DRAIN_MS - 100);
+    expect(reload).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(200);
+
+    expect(reload).toHaveBeenCalledOnce();
   });
 });
