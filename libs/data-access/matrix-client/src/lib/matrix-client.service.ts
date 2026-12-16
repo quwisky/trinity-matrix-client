@@ -705,8 +705,8 @@ export class MatrixClientService {
   suspendSync(): void {
     this.syncSuspended = true;
     for (const account of this.clients.values()) {
-      // shortcut: sliding sync isn't suspended in the phone background (SlidingSync can't restart after stop()); rebuild it on resume before mobile ships it.
-      if (!account.slidingSync) pauseClientSync(account.client);
+      if (account.slidingSync) pauseSlidingSync(account);
+      else pauseClientSync(account.client);
     }
   }
 
@@ -723,8 +723,11 @@ export class MatrixClientService {
       ...(active ? [active] : []),
       ...[...this.clients.values()].filter((other) => other !== active),
     ]) {
-      if (account.slidingSync) continue;
-      resumeClientSync(account.client);
+      if (account.slidingSync) {
+        if (suspended) startSlidingSync(account.slidingSync);
+      } else {
+        resumeClientSync(account.client);
+      }
       // Only a loop that was stopped: one left running reports its next sync up to a poll later.
       if (suspended) account.markCatchingUp();
     }
@@ -1264,9 +1267,10 @@ export class MatrixClientService {
           };
           account = started;
           this.clients.set(session.userId, started);
-          // Sliding sync follows pauseSync/suspendSync: stopped for a handover, left running in the background.
+          // Sliding sync follows pauseSync/suspendSync: stopped for a handover, paused in the background.
           if (sliding) {
             if (this.syncPaused) sliding.stop();
+            else if (this.syncSuspended) pauseSlidingSync(started);
           } else if (this.syncPaused || this.syncSuspended) {
             pauseClientSync(created!);
           }
@@ -1604,6 +1608,19 @@ export class MatrixClientService {
 }
 
 /** Counts both published and pending payloads without double-counting one shared value. */
+/** Ends the request loop and saves what the snapshot holds, so a killed background app resumes from it. */
+function pauseSlidingSync(account: AccountClient): void {
+  account.slidingSync?.pause();
+  void account.snapshotStore?.flush().catch(() => undefined);
+}
+
+function startSlidingSync(slidingSync: SlidingSync): void {
+  // Not awaited: a restart first waits for the paused loop to finish its last response.
+  slidingSync.start().catch((error: unknown) => {
+    console.warn("Couldn't restart sliding sync.", error);
+  });
+}
+
 function retainedSyncProjectionBytes(
   publishedState: SyncState | null,
   latestState: SyncState | null,
