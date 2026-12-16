@@ -606,6 +606,27 @@ describe('sliding sync dropped by the server mid-session', () => {
     expect(svc.restarting().size).toBe(0);
   });
 
+  it('stops counting an account as restarting once its restart is given up', async () => {
+    snapshotOpen
+      .mockResolvedValueOnce(fakeStore())
+      // The restart hangs.
+      .mockReturnValue(new Promise(() => undefined));
+    const { svc } = start(true, async () => ({ versions: [] }));
+    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await vi.waitFor(() =>
+      expect(svc.slidingSyncLost()).toEqual([SESSION.userId]),
+    );
+
+    // As the restore policy's deadline does.
+    const restart = svc.restorePersisted(SESSION, 'activate').subscribe();
+    await vi.waitFor(() => expect(snapshotOpen).toHaveBeenCalledTimes(2));
+    expect(svc.restarting()).toEqual(new Set([SESSION.userId]));
+    restart.unsubscribe();
+
+    expect(svc.restarting().size).toBe(0);
+    expect(svc.slidingSyncLost()).toEqual([]);
+  });
+
   it('forgets an account whose server dropped sliding sync once it is removed', async () => {
     snapshotOpen.mockResolvedValue(fakeStore());
     const { svc } = start(true, async () => ({ versions: [] }));

@@ -1,7 +1,16 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { AccountRuntimeService } from '@trinity/data-access/accounts';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
-import { Observable, defer, finalize, map, shareReplay, switchMap } from 'rxjs';
+import {
+  Observable,
+  catchError,
+  defer,
+  finalize,
+  map,
+  of,
+  shareReplay,
+  switchMap,
+} from 'rxjs';
 import { drainOutgoingWork } from './composition/session-handover.workflow';
 
 /**
@@ -19,7 +28,7 @@ export class SlidingSyncFallback {
   /** The accounts waiting for their outgoing work or restarting. */
   readonly switching = this.switchingIds.asReadonly();
 
-  /** Joins a switch of the same account already running. */
+  /** Joins a switch of the same account already running; never errors. */
   switchToClassic(userId: string): Observable<void> {
     return defer(() => {
       const running = this.inFlight.get(userId);
@@ -29,6 +38,11 @@ export class SlidingSyncFallback {
       ).pipe(
         switchMap(() => this.accounts.restartAccount(userId)),
         map((): void => undefined),
+        // A failed restart reaches the account's health, which offers Retry.
+        catchError((error: unknown) => {
+          console.warn("Couldn't move the account to classic sync.", error);
+          return of(undefined);
+        }),
         finalize(() => {
           this.inFlight.delete(userId);
           this.switchingIds.set(new Set(this.inFlight.keys()));

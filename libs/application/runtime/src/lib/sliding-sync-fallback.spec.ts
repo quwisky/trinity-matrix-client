@@ -65,6 +65,24 @@ describe('SlidingSyncFallback', () => {
     expect(restartAccount).toHaveBeenCalledExactlyOnceWith('@me:hs');
   });
 
+  it('only completes for its caller when the restart throws', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const fallback = TestBed.inject(SlidingSyncFallback);
+
+    const switched = firstValueFrom(fallback.switchToClassic('@me:hs'), {
+      defaultValue: undefined,
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    restart.error(new Error('defect'));
+
+    await expect(switched).resolves.toBeUndefined();
+    expect(warn).toHaveBeenCalledWith(
+      "Couldn't move the account to classic sync.",
+      new Error('defect'),
+    );
+    expect(fallback.switching().size).toBe(0);
+  });
+
   it('joins a second press, and keeps going after the caller leaves', async () => {
     const fallback = TestBed.inject(SlidingSyncFallback);
 

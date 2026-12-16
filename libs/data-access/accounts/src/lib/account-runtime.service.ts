@@ -167,9 +167,11 @@ export class AccountRuntimeService {
           operation: conflict,
         });
       }
-      return this.inactiveRestore.restart(accountId, (outcome) =>
-        this.publishInactiveOutcome(outcome),
-      );
+      return this.inactiveRestore.restart(accountId, (outcome) => {
+        this.publishInactiveOutcome(outcome);
+        // The account is no longer live: its health offers Retry.
+        if (outcome.kind !== 'ready') this.lateInactiveOutcomes.next(outcome);
+      });
     });
   }
 

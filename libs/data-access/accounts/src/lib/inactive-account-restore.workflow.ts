@@ -1,5 +1,13 @@
-import { Injectable, inject, signal } from '@angular/core';
-import { Observable, finalize, map, of, shareReplay, switchMap } from 'rxjs';
+import { ErrorHandler, Injectable, inject, signal } from '@angular/core';
+import {
+  Observable,
+  catchError,
+  finalize,
+  map,
+  of,
+  shareReplay,
+  switchMap,
+} from 'rxjs';
 import {
   ACCOUNT_RESTORE_POLICY,
   ACCOUNT_RUNTIME_ADAPTER,
@@ -15,6 +23,7 @@ import { restoreAccountWithinPolicy } from './account-restore-attempt';
 export class InactiveAccountRestoreWorkflow {
   private readonly adapter = inject(ACCOUNT_RUNTIME_ADAPTER);
   private readonly policy = inject(ACCOUNT_RESTORE_POLICY);
+  private readonly errors = inject(ErrorHandler);
   private readonly attempts = new Map<
     string,
     Observable<InactiveAccountRestoreRetryOutcome>
@@ -43,15 +52,25 @@ export class InactiveAccountRestoreWorkflow {
     publish: (outcome: AccountRestoreOutcome) => void,
   ): Observable<InactiveAccountRestoreRetryOutcome> {
     return this.attempt(accountId, () =>
-      this.adapter
-        .readSavedAccounts()
-        .pipe(
-          switchMap((saved): Observable<InactiveAccountRestoreRetryOutcome> =>
-            saved.kind === 'available' && saved.accountIds.includes(accountId)
-              ? this.restore(accountId, publish)
-              : of({ kind: 'unavailable' }),
-          ),
+      this.adapter.readSavedAccounts().pipe(
+        switchMap((saved): Observable<InactiveAccountRestoreRetryOutcome> =>
+          saved.kind === 'available' && saved.accountIds.includes(accountId)
+            ? this.restore(accountId, publish)
+            : of({ kind: 'unavailable' }),
         ),
+        catchError((error: unknown) => {
+          this.errors.handleError(error);
+          // An outcome all the same, so health reports it and a retry can reach it.
+          const crashed: AccountRestoreOutcome = {
+            kind: 'failed',
+            failure: 'unexpected',
+            accountId,
+            role: this.roleOf(accountId),
+          };
+          publish(crashed);
+          return of(crashed);
+        }),
+      ),
     );
   }
 
@@ -84,13 +103,17 @@ export class InactiveAccountRestoreWorkflow {
       this.adapter,
       this.policy,
       accountId,
-      // Restarted as the active one only while it still is: a switch since must stay.
-      this.adapter.activeAccountId() === accountId ? 'active' : 'inactive',
+      this.roleOf(accountId),
     ).pipe(
       map((outcome) => {
         publish(outcome);
         return outcome;
       }),
     );
+  }
+
+  /** Restarted as the active one only while it still is: a switch since must stay. */
+  private roleOf(accountId: string): AccountRestoreOutcome['role'] {
+    return this.adapter.activeAccountId() === accountId ? 'active' : 'inactive';
   }
 }

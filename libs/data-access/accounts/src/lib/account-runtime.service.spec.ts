@@ -882,6 +882,56 @@ describe('AccountRuntimeService', () => {
       expect(test.restoreAccount).not.toHaveBeenCalled();
     });
 
+    it.each([
+      ['@me:hs', 'active'],
+      ['@other:hs', 'inactive'],
+    ] as const)(
+      'reports a restart of %s that failed, so its health shows Retry',
+      async (accountId, role) => {
+        const { restart, runtime } = await restartSetup();
+        const late = vi.fn();
+        runtime.inactiveRestoreOutcomes.subscribe(late);
+
+        const outcome = firstValueFrom(runtime.restartAccount(accountId));
+        await vi.waitFor(() => expect(restart.observed).toBe(true));
+        restart.next({ kind: 'failed', failure: 'crypto-failure' });
+        restart.complete();
+
+        const failed = {
+          kind: 'failed',
+          failure: 'crypto-failure',
+          accountId,
+          role,
+        } as const;
+        await expect(outcome).resolves.toEqual(failed);
+        expect(late).toHaveBeenCalledExactlyOnceWith(failed);
+      },
+    );
+
+    it('reports a restart that throws as an unexpected failure', async () => {
+      const handleError = vi.fn();
+      TestBed.configureTestingModule({
+        providers: [{ provide: ErrorHandler, useValue: { handleError } }],
+      });
+      const { restart, runtime } = await restartSetup();
+      const late = vi.fn();
+      runtime.inactiveRestoreOutcomes.subscribe(late);
+
+      const outcome = firstValueFrom(runtime.restartAccount('@other:hs'));
+      await vi.waitFor(() => expect(restart.observed).toBe(true));
+      restart.error(new Error('defect'));
+
+      const failed = {
+        kind: 'failed',
+        failure: 'unexpected',
+        accountId: '@other:hs',
+        role: 'inactive',
+      } as const;
+      await expect(outcome).resolves.toEqual(failed);
+      expect(late).toHaveBeenCalledExactlyOnceWith(failed);
+      expect(handleError).toHaveBeenCalledWith(new Error('defect'));
+    });
+
     it('is refused while a sign-out runs', async () => {
       const { test, runtime } = await restartSetup();
       vi.mocked(test.adapter.signOutAccount).mockReturnValue(NEVER);

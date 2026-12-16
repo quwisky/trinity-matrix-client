@@ -656,6 +656,9 @@ export class MatrixClientService {
             })
           : throwError(() => error),
       ),
+      // A restart given up on (the restore deadline) can still be pending underneath; once it
+      // ends unwanted, it rolls itself back.
+      finalize(() => this.endRestart(session.userId)),
     );
   }
 
@@ -998,16 +1001,7 @@ export class MatrixClientService {
             )
           : this.startPrepared(prepared.session, newDevice, consumed),
       ),
-      finalize(() => {
-        if (!this._restarting().has(session.userId)) return;
-        const others = new Set(this._restarting());
-        others.delete(session.userId);
-        this._restarting.set(others);
-        // A replacement that failed leaves the account not live.
-        if (!this.clients.has(session.userId)) {
-          this.setSlidingSyncLost(session.userId, false);
-        }
-      }),
+      finalize(() => this.endRestart(session.userId)),
     );
   }
 
@@ -1629,6 +1623,15 @@ export class MatrixClientService {
     if (active) {
       this.storage.setActive(active).subscribe({ error: () => undefined });
     }
+  }
+
+  private endRestart(userId: string): void {
+    if (!this._restarting().has(userId)) return;
+    const others = new Set(this._restarting());
+    others.delete(userId);
+    this._restarting.set(others);
+    // A replacement that failed leaves the account not live.
+    if (!this.clients.has(userId)) this.setSlidingSyncLost(userId, false);
   }
 
   private setSlidingSyncLost(userId: string, lost: boolean): void {
