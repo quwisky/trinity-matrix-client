@@ -1289,7 +1289,7 @@ index 289a18cdae7faf0f86539399cf276a8a1c81bcfb..64746b1b49873ff7373a2cf12be21d1a
      constructor(slidingSync: SlidingSync, client: MatrixClient, opts: IStoredClientOpts | undefined, syncOpts: SyncApiOptions);
      private onRoomData;
 diff --git a/lib/sliding-sync-sdk.js b/lib/sliding-sync-sdk.js
-index cc9e8e5240ffc069adc7e3d83ebc468947cb7c15..895eeb92bfdbf0631e249e617f4c6226b462caa0 100644
+index cc9e8e5240ffc069adc7e3d83ebc468947cb7c15..58270ba23fa15cdc837ed4ce62924cf31ff1f120 100644
 --- a/lib/sliding-sync-sdk.js
 +++ b/lib/sliding-sync-sdk.js
 @@ -17,7 +17,7 @@ limitations under the License.
@@ -1430,7 +1430,7 @@ index cc9e8e5240ffc069adc7e3d83ebc468947cb7c15..895eeb92bfdbf0631e249e617f4c6226
      while (!this.client.isGuest()) {
        try {
          this.syncOpts.logger.debug("Getting push rules...");
-@@ -816,6 +800,12 @@ export class SlidingSyncSdk {
+@@ -816,10 +800,17 @@ export class SlidingSyncSdk {
          if (this.shouldAbortSync(err)) {
            return;
          }
@@ -1443,7 +1443,13 @@ index cc9e8e5240ffc069adc7e3d83ebc468947cb7c15..895eeb92bfdbf0631e249e617f4c6226
        }
      }
  
-@@ -828,6 +818,7 @@ export class SlidingSyncSdk {
+-    // start syncing
++    // A loop paused before it started is left for the caller to start.
++    if (this.slidingSync.isPaused()) return;
+     await this.slidingSync.start();
+   }
+ 
+@@ -828,6 +819,7 @@ export class SlidingSyncSdk {
     */
    stop() {
      this.syncOpts.logger.debug("SyncApi.stop");
@@ -1452,7 +1458,7 @@ index cc9e8e5240ffc069adc7e3d83ebc468947cb7c15..895eeb92bfdbf0631e249e617f4c6226
    }
  
 diff --git a/lib/sliding-sync.d.ts b/lib/sliding-sync.d.ts
-index 330bec1bbeca6de08c41f017a999afd39bd6adf4..6d8e9a617c88870e26cb30d570f20ba6d3b793b1 100644
+index 330bec1bbeca6de08c41f017a999afd39bd6adf4..d44ff4b91c63c430bc2fe74012b54d005f6f1125 100644
 --- a/lib/sliding-sync.d.ts
 +++ b/lib/sliding-sync.d.ts
 @@ -1,6 +1,7 @@
@@ -1486,7 +1492,7 @@ index 330bec1bbeca6de08c41f017a999afd39bd6adf4..6d8e9a617c88870e26cb30d570f20ba6
  /**
   * A complete Sliding Sync response
   */
-@@ -206,6 +223,10 @@ export declare class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, Sli
+@@ -206,6 +223,11 @@ export declare class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, Sli
      private roomIdToCustomSubscription;
      private pendingReq?;
      private abortController?;
@@ -1494,10 +1500,11 @@ index 330bec1bbeca6de08c41f017a999afd39bd6adf4..6d8e9a617c88870e26cb30d570f20ba6
 +    private lastPos?;
 +    private loopGeneration;
 +    private currentIteration?;
++    private paused;
      /**
       * Create a new sliding sync instance
       * @param proxyBaseUrl - The base URL of the sliding sync proxy
-@@ -290,6 +311,19 @@ export declare class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, Sli
+@@ -290,6 +312,19 @@ export declare class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, Sli
       * @param ext - The extension to register.
       */
      registerExtension(ext: Extension<any, any>): void;
@@ -1517,7 +1524,7 @@ index 330bec1bbeca6de08c41f017a999afd39bd6adf4..6d8e9a617c88870e26cb30d570f20ba6
      private getExtensionRequest;
      private onPreExtensionsResponse;
      private onPostExtensionsResponse;
-@@ -318,6 +352,11 @@ export declare class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, Sli
+@@ -318,6 +353,12 @@ export declare class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, Sli
       * Resend a Sliding Sync request. Used when something has changed in the request.
       */
      resend(): void;
@@ -1526,10 +1533,11 @@ index 330bec1bbeca6de08c41f017a999afd39bd6adf4..6d8e9a617c88870e26cb30d570f20ba6
 +     * listeners, extensions, lists and subscriptions, so that `start()` can continue from the last `pos`.
 +     */
 +    pause(): void;
++    isPaused(): boolean;
      /**
       * Stop syncing with the server.
       */
-@@ -326,8 +365,10 @@ export declare class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, Sli
+@@ -326,8 +367,12 @@ export declare class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, Sli
       * Re-setup this connection e.g in the event of an expired session.
       */
      private resetup;
@@ -1538,14 +1546,16 @@ index 330bec1bbeca6de08c41f017a999afd39bd6adf4..6d8e9a617c88870e26cb30d570f20ba6
 -     * Start syncing with the server. Blocks until stopped.
 +     * Start syncing with the server. Blocks until paused or stopped. After `pause()` it continues from the last
 +     * `pos` the loop received, or the resumed one; after `stop()` it returns at once.
++     * A restart waits for the paused loop to finish the response it is handling, so call it without awaiting from
++     * inside a sync listener.
       */
      start(): Promise<void>;
  }
 diff --git a/lib/sliding-sync.js b/lib/sliding-sync.js
-index 9ea0f6f4065230b568628b0f78e7341b86e79fd8..584673fafe539f706b404686ee707b34c5268eeb 100644
+index 9ea0f6f4065230b568628b0f78e7341b86e79fd8..4c5cda4591dea8e2f7ec514b1a9dc7386e666c86 100644
 --- a/lib/sliding-sync.js
 +++ b/lib/sliding-sync.js
-@@ -217,6 +217,11 @@ export class SlidingSync extends TypedEventEmitter {
+@@ -217,6 +217,12 @@ export class SlidingSync extends TypedEventEmitter {
      _defineProperty(this, "roomIdToCustomSubscription", new Map());
      _defineProperty(this, "pendingReq", void 0);
      _defineProperty(this, "abortController", void 0);
@@ -1554,10 +1564,11 @@ index 9ea0f6f4065230b568628b0f78e7341b86e79fd8..584673fafe539f706b404686ee707b34
 +    // Bumped by each start() and pause(); a loop runs only while its generation is the current one.
 +    _defineProperty(this, "loopGeneration", 0);
 +    _defineProperty(this, "currentIteration", void 0);
++    _defineProperty(this, "paused", false);
      this.proxyBaseUrl = proxyBaseUrl;
      this.roomSubscriptionInfo = roomSubscriptionInfo;
      this.client = client;
-@@ -369,6 +374,50 @@ export class SlidingSync extends TypedEventEmitter {
+@@ -369,6 +375,50 @@ export class SlidingSync extends TypedEventEmitter {
      }
      this.extensions[ext.name()] = ext;
    }
@@ -1608,7 +1619,7 @@ index 9ea0f6f4065230b568628b0f78e7341b86e79fd8..584673fafe539f706b404686ee707b34
    async getExtensionRequest(isInitial) {
      const ext = {};
      // oxlint-disable-next-line guard-for-in
-@@ -438,6 +487,15 @@ export class SlidingSync extends TypedEventEmitter {
+@@ -438,6 +488,20 @@ export class SlidingSync extends TypedEventEmitter {
      this.abortController = new AbortController();
    }
  
@@ -1617,14 +1628,19 @@ index 9ea0f6f4065230b568628b0f78e7341b86e79fd8..584673fafe539f706b404686ee707b34
 +   * listeners, extensions, lists and subscriptions, so that `start()` can continue from the last `pos`.
 +   */
 +  pause() {
++    this.paused = true;
 +    this.loopGeneration++;
 +    this.abortController?.abort();
++  }
++
++  isPaused() {
++    return this.paused;
 +  }
 +
    /**
     * Stop syncing with the server.
     */
-@@ -463,98 +521,119 @@ export class SlidingSync extends TypedEventEmitter {
+@@ -463,98 +527,125 @@ export class SlidingSync extends TypedEventEmitter {
      this.resend();
    }
  
@@ -1636,10 +1652,15 @@ index 9ea0f6f4065230b568628b0f78e7341b86e79fd8..584673fafe539f706b404686ee707b34
 -   * Start syncing with the server. Blocks until stopped.
 +   * Start syncing with the server. Blocks until paused or stopped. After `pause()` it continues from the last
 +   * `pos` the loop received, or the resumed one; after `stop()` it returns at once.
++   * A restart waits for the paused loop to finish the response it is handling, so call it without awaiting from
++   * inside a sync listener.
     */
    async start() {
 +    this.abortController?.abort();
++    this.paused = false;
 +    const generation = ++this.loopGeneration;
++    // A restarted loop catches up at once instead of long-polling on its first request.
++    let timeout = generation === 1 ? this.timeoutMS : 0;
 +    // A paused loop may still be processing a response; this loop's first request needs its pos and since.
 +    await this.currentIteration;
      this.abortController = new AbortController();
@@ -1682,7 +1703,7 @@ index 9ea0f6f4065230b568628b0f78e7341b86e79fd8..584673fafe539f706b404686ee707b34
 +          const reqBody = {
 +            lists: reqLists,
 +            pos: this.lastPos,
-+            timeout: this.timeoutMS,
++            timeout,
 +            clientTimeout: this.timeoutMS + BUFFER_PERIOD_MS,
 +            extensions: await this.getExtensionRequest(this.lastPos === undefined)
 +          };
@@ -1710,6 +1731,7 @@ index 9ea0f6f4065230b568628b0f78e7341b86e79fd8..584673fafe539f706b404686ee707b34
 +          this.pendingReq = this.client.slidingSync(reqBody, this.proxyBaseUrl, this.abortController.signal);
 +          resp = await this.pendingReq;
 +          this.lastPos = resp.pos;
++          timeout = this.timeoutMS;
 +          // update what we think we're subscribed to.
            for (const roomId of newSubscriptions) {
 -            const customSubName = this.roomIdToCustomSubscription.get(roomId);
@@ -2839,7 +2861,7 @@ index 3d05ad6a07d0181666ded1180fbb3022004f13b3..4210d564c992494967f3188833c0740f
              };
              this.emit(VerifierEvent.ShowSas, this.callbacks);
 diff --git a/src/sliding-sync-sdk.ts b/src/sliding-sync-sdk.ts
-index c5ecde35899407eeb0148e77bdfc9bef29dc6e82..034302b14a1688755afe681d93235f97faaed53d 100644
+index c5ecde35899407eeb0148e77bdfc9bef29dc6e82..228d3832397323f667b9bed5ae0805b65c75f419 100644
 --- a/src/sliding-sync-sdk.ts
 +++ b/src/sliding-sync-sdk.ts
 @@ -17,7 +17,7 @@ limitations under the License.
@@ -2988,7 +3010,7 @@ index c5ecde35899407eeb0148e77bdfc9bef29dc6e82..034302b14a1688755afe681d93235f97
          while (!this.client.isGuest()) {
              try {
                  this.syncOpts.logger.debug("Getting push rules...");
-@@ -1005,6 +984,10 @@ export class SlidingSyncSdk {
+@@ -1005,10 +984,15 @@ export class SlidingSyncSdk {
                  if (this.shouldAbortSync(<MatrixError>err)) {
                      return;
                  }
@@ -2999,7 +3021,13 @@ index c5ecde35899407eeb0148e77bdfc9bef29dc6e82..034302b14a1688755afe681d93235f97
              }
          }
  
-@@ -1017,6 +1000,7 @@ export class SlidingSyncSdk {
+-        // start syncing
++        // A loop paused before it started is left for the caller to start.
++        if (this.slidingSync.isPaused()) return;
+         await this.slidingSync.start();
+     }
+ 
+@@ -1017,6 +1001,7 @@ export class SlidingSyncSdk {
       */
      public stop(): void {
          this.syncOpts.logger.debug("SyncApi.stop");
@@ -3008,7 +3036,7 @@ index c5ecde35899407eeb0148e77bdfc9bef29dc6e82..034302b14a1688755afe681d93235f97
      }
  
 diff --git a/src/sliding-sync.ts b/src/sliding-sync.ts
-index 0968abf344e167d64792bfba42cfe84ba82567e7..c251b50d53868b196a32923d7237d80ab39eaedf 100644
+index 0968abf344e167d64792bfba42cfe84ba82567e7..166a9757775fd852b008484dc2c4bb0c55b0b59c 100644
 --- a/src/sliding-sync.ts
 +++ b/src/sliding-sync.ts
 @@ -20,6 +20,7 @@ import { type IRoomEvent, type IStateEvent } from "./sync-accumulator.ts";
@@ -3043,7 +3071,7 @@ index 0968abf344e167d64792bfba42cfe84ba82567e7..c251b50d53868b196a32923d7237d80a
  /**
   * A complete Sliding Sync response
   */
-@@ -332,6 +350,11 @@ export class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, SlidingSync
+@@ -332,6 +350,12 @@ export class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, SlidingSync
  
      private pendingReq?: Promise<MSC3575SlidingSyncResponse>;
      private abortController?: AbortController;
@@ -3052,10 +3080,11 @@ index 0968abf344e167d64792bfba42cfe84ba82567e7..c251b50d53868b196a32923d7237d80a
 +    // Bumped by each start() and pause(); a loop runs only while its generation is the current one.
 +    private loopGeneration = 0;
 +    private currentIteration?: Promise<void>;
++    private paused = false;
  
      /**
       * Create a new sliding sync instance
-@@ -498,6 +521,44 @@ export class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, SlidingSync
+@@ -498,6 +522,44 @@ export class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, SlidingSync
          this.extensions[ext.name()] = ext;
      }
  
@@ -3100,7 +3129,7 @@ index 0968abf344e167d64792bfba42cfe84ba82567e7..c251b50d53868b196a32923d7237d80a
      private async getExtensionRequest(isInitial: boolean): Promise<Record<string, object | undefined>> {
          const ext: Record<string, object | undefined> = {};
          // oxlint-disable-next-line guard-for-in
-@@ -573,6 +634,15 @@ export class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, SlidingSync
+@@ -573,6 +635,20 @@ export class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, SlidingSync
          this.abortController = new AbortController();
      }
  
@@ -3109,14 +3138,19 @@ index 0968abf344e167d64792bfba42cfe84ba82567e7..c251b50d53868b196a32923d7237d80a
 +     * listeners, extensions, lists and subscriptions, so that `start()` can continue from the last `pos`.
 +     */
 +    public pause(): void {
++        this.paused = true;
 +        this.loopGeneration++;
 +        this.abortController?.abort();
++    }
++
++    public isPaused(): boolean {
++        return this.paused;
 +    }
 +
      /**
       * Stop syncing with the server.
       */
-@@ -598,100 +668,121 @@ export class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, SlidingSync
+@@ -598,100 +674,127 @@ export class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, SlidingSync
          this.resend();
      }
  
@@ -3128,10 +3162,15 @@ index 0968abf344e167d64792bfba42cfe84ba82567e7..c251b50d53868b196a32923d7237d80a
 -     * Start syncing with the server. Blocks until stopped.
 +     * Start syncing with the server. Blocks until paused or stopped. After `pause()` it continues from the last
 +     * `pos` the loop received, or the resumed one; after `stop()` it returns at once.
++     * A restart waits for the paused loop to finish the response it is handling, so call it without awaiting from
++     * inside a sync listener.
       */
      public async start(): Promise<void> {
 +        this.abortController?.abort();
++        this.paused = false;
 +        const generation = ++this.loopGeneration;
++        // A restarted loop catches up at once instead of long-polling on its first request.
++        let timeout = generation === 1 ? this.timeoutMS : 0;
 +        // A paused loop may still be processing a response; this loop's first request needs its pos and since.
 +        await this.currentIteration;
          this.abortController = new AbortController();
@@ -3175,7 +3214,7 @@ index 0968abf344e167d64792bfba42cfe84ba82567e7..c251b50d53868b196a32923d7237d80a
 +                    const reqBody: MSC3575SlidingSyncRequest = {
 +                        lists: reqLists,
 +                        pos: this.lastPos,
-+                        timeout: this.timeoutMS,
++                        timeout,
 +                        clientTimeout: this.timeoutMS + BUFFER_PERIOD_MS,
 +                        extensions: await this.getExtensionRequest(this.lastPos === undefined),
 +                    };
@@ -3203,6 +3242,7 @@ index 0968abf344e167d64792bfba42cfe84ba82567e7..c251b50d53868b196a32923d7237d80a
 +                    this.pendingReq = this.client.slidingSync(reqBody, this.proxyBaseUrl, this.abortController.signal);
 +                    resp = await this.pendingReq;
 +                    this.lastPos = resp.pos;
++                    timeout = this.timeoutMS;
 +                    // update what we think we're subscribed to.
                      for (const roomId of newSubscriptions) {
 -                        const customSubName = this.roomIdToCustomSubscription.get(roomId);
