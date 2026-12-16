@@ -1,12 +1,56 @@
 import { SlidingSyncEvent, type MatrixClient } from 'matrix-js-sdk';
 import {
   SlidingSyncState,
+  type MSC3575SlidingSyncRequest,
+  type MSC3575SlidingSyncResponse,
   type SlidingSync,
 } from 'matrix-js-sdk/lib/sliding-sync';
 import { describe, expect, it, vi } from 'vitest';
 import { createSlidingSync, focusRoom, nextRoomRange } from './sliding-sync';
 
 const fakeClient = { baseUrl: 'https://hs.example' } as unknown as MatrixClient;
+
+type Reply = MSC3575SlidingSyncResponse | { httpStatus: number };
+
+/**
+ * A client whose sliding sync endpoint records each request body and answers from `replies`
+ * in order; with none left, a request stays open until the SDK aborts it.
+ */
+function fakeServer(replies: Reply[]) {
+  const requests: MSC3575SlidingSyncRequest[] = [];
+  const slidingSync = vi.fn(
+    (body: MSC3575SlidingSyncRequest, _url: string, signal: AbortSignal) => {
+      requests.push(structuredClone(body));
+      const reply = replies.shift();
+      if (reply && 'httpStatus' in reply) {
+        return Promise.reject(Object.assign(new Error('bad request'), reply));
+      }
+      if (reply) return Promise.resolve(reply);
+      return new Promise<never>((_, reject) =>
+        signal.addEventListener('abort', () =>
+          reject(Object.assign(new Error('aborted'), { name: 'AbortError' })),
+        ),
+      );
+    },
+  );
+  const client = {
+    baseUrl: 'https://hs.example',
+    slidingSync,
+  } as unknown as MatrixClient;
+  return { client, requests };
+}
+
+const listReply = (pos: string, count: number): MSC3575SlidingSyncResponse =>
+  ({
+    pos,
+    lists: { all_rooms: { count } },
+    rooms: {},
+    extensions: {},
+  }) as never;
+
+/** Resolves once the SDK has sent `count` requests. */
+const sent = (requests: unknown[], count: number) =>
+  vi.waitFor(() => expect(requests.length).toBeGreaterThanOrEqual(count));
 
 describe('nextRoomRange', () => {
   it.each([
@@ -60,6 +104,26 @@ describe('createSlidingSync', () => {
     expect(listCovered()).toBe(true);
   });
 
+  it('keeps a covered window when the list shrinks, and widens it when the list grows', () => {
+    const { slidingSync: ss, listCovered } = createSlidingSync(fakeClient, {
+      rangeEnd: 249,
+    });
+    const listData = vi
+      .spyOn(ss, 'getListData')
+      .mockReturnValue({ joinedCount: 250 });
+    ss.emit(SlidingSyncEvent.Lifecycle, SlidingSyncState.Complete, null);
+    expect(listCovered()).toBe(true);
+
+    listData.mockReturnValue({ joinedCount: 30 });
+    ss.emit(SlidingSyncEvent.Lifecycle, SlidingSyncState.Complete, null);
+    expect(ss.getListParams('all_rooms')?.ranges).toEqual([[0, 249]]);
+    expect(listCovered()).toBe(true);
+
+    listData.mockReturnValue({ joinedCount: 300 });
+    ss.emit(SlidingSyncEvent.Lifecycle, SlidingSyncState.Complete, null);
+    expect(ss.getListParams('all_rooms')?.ranges).toEqual([[0, 299]]);
+  });
+
   it('starts from a saved window end and reports the current one', () => {
     const { slidingSync: ss, rangeEnd } = createSlidingSync(fakeClient, {
       rangeEnd: 219,
@@ -91,5 +155,47 @@ describe('focusRoom', () => {
     focusRoom(ss, '!b:x', false);
     expect(use).toHaveBeenNthCalledWith(1, '!a:x', 'encrypted');
     expect(use).toHaveBeenNthCalledWith(2, '!b:x', 'unencrypted');
+  });
+});
+
+describe('sliding sync requests', () => {
+  it('subscribes only the last room opened before the server answers', async () => {
+    const { client, requests } = fakeServer([]);
+    const { slidingSync: ss } = createSlidingSync(client);
+    void ss.start();
+    await sent(requests, 1);
+
+    focusRoom(ss, '!a:x', true);
+    focusRoom(ss, '!b:x', false);
+    await sent(requests, 2);
+    ss.stop();
+
+    const last = requests.at(-1);
+    expect(Object.keys(last?.room_subscriptions ?? {})).toEqual(['!b:x']);
+    expect(last?.room_subscriptions?.['!b:x']?.required_state).toContainEqual([
+      'm.room.member',
+      '$LAZY',
+    ]);
+    expect(last?.unsubscribe_rooms).toBeUndefined();
+  });
+
+  it('after the server forgets the connection, resends the grown window and the open room without a position', async () => {
+    const { client, requests } = fakeServer([
+      listReply('1', 250),
+      listReply('2', 250),
+      { httpStatus: 400 },
+    ]);
+    const { slidingSync: ss } = createSlidingSync(client);
+    focusRoom(ss, '!a:x', true);
+    void ss.start();
+    await sent(requests, 4);
+    ss.stop();
+
+    const [first, second, , afterReset] = requests;
+    expect(first.room_subscriptions).toHaveProperty(['!a:x']);
+    expect(second.room_subscriptions).toBeUndefined();
+    expect(afterReset.pos).toBeUndefined();
+    expect(afterReset.lists?.['all_rooms']?.ranges).toEqual([[0, 219]]);
+    expect(Object.keys(afterReset.room_subscriptions ?? {})).toEqual(['!a:x']);
   });
 });
