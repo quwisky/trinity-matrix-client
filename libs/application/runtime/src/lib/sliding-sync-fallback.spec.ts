@@ -1,0 +1,84 @@
+import { TestBed } from '@angular/core/testing';
+import { AccountRuntimeService } from '@trinity/data-access/accounts';
+import { MatrixClientService } from '@trinity/data-access/matrix-client';
+import { MockProvider } from 'ng-mocks';
+import { Subject, firstValueFrom } from 'rxjs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SESSION_HANDOVER_DRAIN_MS } from './composition/session-handover.workflow';
+import { SlidingSyncFallback } from './sliding-sync-fallback';
+
+describe('SlidingSyncFallback', () => {
+  let outgoing: Set<string>;
+  let restart: Subject<{ readonly kind: 'ready' }>;
+  let restartAccount: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    outgoing = new Set();
+    restart = new Subject();
+    restartAccount = vi.fn(() => restart);
+    TestBed.configureTestingModule({
+      providers: [
+        MockProvider(MatrixClientService, {
+          hasOutgoingWorkFor: (userId: string) => outgoing.has(userId),
+        }),
+        MockProvider(AccountRuntimeService, { restartAccount } as never),
+      ],
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("switchToClassic waits for that account's outgoing work before restarting", async () => {
+    const fallback = TestBed.inject(SlidingSyncFallback);
+    outgoing.add('@me:hs');
+    outgoing.add('@other:hs');
+
+    const switched = firstValueFrom(fallback.switchToClassic('@me:hs'));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(restartAccount).not.toHaveBeenCalled();
+    expect(fallback.switching()).toEqual(new Set(['@me:hs']));
+
+    // Another account's sends don't hold it back.
+    outgoing.delete('@me:hs');
+    await vi.advanceTimersByTimeAsync(300);
+    expect(restartAccount).toHaveBeenCalledExactlyOnceWith('@me:hs');
+    expect(fallback.switching()).toEqual(new Set(['@me:hs']));
+
+    restart.next({ kind: 'ready' });
+    restart.complete();
+    await expect(switched).resolves.toBeUndefined();
+    expect(fallback.switching().size).toBe(0);
+  });
+
+  it('restarts anyway once the wait runs out', async () => {
+    const fallback = TestBed.inject(SlidingSyncFallback);
+    outgoing.add('@me:hs');
+
+    fallback.switchToClassic('@me:hs').subscribe();
+    await vi.advanceTimersByTimeAsync(SESSION_HANDOVER_DRAIN_MS - 100);
+    expect(restartAccount).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(200);
+
+    expect(restartAccount).toHaveBeenCalledExactlyOnceWith('@me:hs');
+  });
+
+  it('joins a second press, and keeps going after the caller leaves', async () => {
+    const fallback = TestBed.inject(SlidingSyncFallback);
+
+    const first = fallback.switchToClassic('@me:hs').subscribe();
+    const second = fallback.switchToClassic('@me:hs').subscribe();
+    await vi.advanceTimersByTimeAsync(0);
+    first.unsubscribe();
+    second.unsubscribe();
+
+    expect(restartAccount).toHaveBeenCalledOnce();
+    // A banner closing mid-restart must not cancel it: the start would roll the account back.
+    expect(restart.observed).toBe(true);
+    restart.next({ kind: 'ready' });
+    restart.complete();
+    expect(fallback.switching().size).toBe(0);
+  });
+});

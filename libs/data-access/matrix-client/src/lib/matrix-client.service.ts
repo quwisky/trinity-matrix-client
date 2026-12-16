@@ -302,6 +302,20 @@ export class MatrixClientService {
    */
   readonly reauthTargets = this._reauthTargets.asReadonly();
 
+  private readonly _slidingSyncLost = signal<readonly string[]>([]);
+  /**
+   * Accounts whose server stopped offering sliding sync this session. Each leaves when its
+   * account is removed or starts again without the loss.
+   */
+  readonly slidingSyncLost = this._slidingSyncLost.asReadonly();
+
+  private readonly _restarting = signal<ReadonlySet<string>>(new Set());
+  /**
+   * Accounts whose live client a new start is replacing. Meanwhile the account is not live,
+   * and when it was the only one, no account is active.
+   */
+  readonly restarting = this._restarting.asReadonly();
+
   private readonly _cryptoLost = new Subject<CryptoLostOutcome>();
   /**
    * Accounts whose native crypto machine was lost (the bridge failed or the crate could not
@@ -759,6 +773,12 @@ export class MatrixClientService {
     );
   }
 
+  /** Whether `userId`'s live client still has a message or an upload on its way. */
+  hasOutgoingWorkFor(userId: string): boolean {
+    const account = this.clients.get(userId);
+    return !!account && clientHasOutgoingWork(account.client);
+  }
+
   /**
    * Text messages the live clients have not got onto the homeserver. Read before {@link stop}:
    * the local echoes go with the clients.
@@ -962,7 +982,8 @@ export class MatrixClientService {
       // its Sync listener and its sync store are never orphaned, and its per-account
       // IndexedDB is never opened twice.
       if (this.clients.has(session.userId)) {
-        this.removeInternal(session.userId, false);
+        this._restarting.update((ids) => new Set(ids).add(session.userId));
+        this.removeInternal(session.userId, false, true);
       }
       return this.nativeTokens.prepare(session);
     }).pipe(
@@ -977,6 +998,16 @@ export class MatrixClientService {
             )
           : this.startPrepared(prepared.session, newDevice, consumed),
       ),
+      finalize(() => {
+        if (!this._restarting().has(session.userId)) return;
+        const others = new Set(this._restarting());
+        others.delete(session.userId);
+        this._restarting.set(others);
+        // A replacement that failed leaves the account not live.
+        if (!this.clients.has(session.userId)) {
+          this.setSlidingSyncLost(session.userId, false);
+        }
+      }),
     );
   }
 
@@ -1005,7 +1036,14 @@ export class MatrixClientService {
       let resendQueued = false;
       const serverSynced = signal(false);
       let latestServerSynced = false;
-      const slidingStart = new SlidingSyncStart();
+      let serverDropped = false;
+      const slidingStart = new SlidingSyncStart({
+        onServerDropped: () => {
+          serverDropped = true;
+          // Before the account is registered, its registration lists it.
+          if (account) this.setSlidingSyncLost(session.userId, true);
+        },
+      });
       const roomsPrepared = signal(false);
       let latestRoomsPrepared = false;
       const catchingUp = signal(false);
@@ -1304,6 +1342,7 @@ export class MatrixClientService {
           }
           this._accountIds.set([...this.clients.keys()]);
           this.publishCorsOrigins();
+          this.setSlidingSyncLost(session.userId, serverDropped);
           // A successful (re-)start means re-auth restored the account.
           const signedInAgain = this._softLoggedOut().includes(session.userId);
           this.clearSoftLoggedOut(session.userId);
@@ -1415,6 +1454,7 @@ export class MatrixClientService {
     this._activeUserId.set(null);
     this._softLoggedOut.set([]);
     this._reauthTargets.set([]);
+    this._slidingSyncLost.set([]);
     this.logoutHolds.clear();
     return Promise.all(snapshotsClosed).then(() => undefined);
   }
@@ -1423,12 +1463,15 @@ export class MatrixClientService {
    * Remove one account: stop it, drop it from the map, repoint active if it was
    * active, and either wipe (logout) or just close (switch-away) its stores. Resolves with
    * the native crypto store's deletion, which the rest of the wipe does not wait for.
+   * `replacing` when a new start for the account follows at once.
    */
   private removeInternal(
     userId: string,
     wipe: boolean,
+    replacing = false,
   ): ReturnType<typeof deleteNativeCryptoStore> {
     this.clearSoftLoggedOut(userId);
+    if (!replacing) this.setSlidingSyncLost(userId, false);
     if (wipe) {
       this.logoutHolds.delete(userId);
     }
@@ -1586,6 +1629,14 @@ export class MatrixClientService {
     if (active) {
       this.storage.setActive(active).subscribe({ error: () => undefined });
     }
+  }
+
+  private setSlidingSyncLost(userId: string, lost: boolean): void {
+    const listed = this._slidingSyncLost();
+    if (listed.includes(userId) === lost) return;
+    this._slidingSyncLost.set(
+      lost ? [...listed, userId] : listed.filter((id) => id !== userId),
+    );
   }
 
   /** Drop a user id from the soft-logged-out set (on re-auth or full removal). */

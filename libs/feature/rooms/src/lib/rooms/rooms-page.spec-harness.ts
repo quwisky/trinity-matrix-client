@@ -548,6 +548,7 @@ export function invitesProvider(over: Partial<InvitesService> = {}) {
 export function matrixClientProvider(
   options: {
     readonly activeUserId?: Signal<string | null>;
+    readonly restarting?: Signal<ReadonlySet<string>>;
     readonly accountIds?: readonly string[];
     readonly reauthTargets?: readonly string[];
     readonly syncState?: SyncState;
@@ -563,6 +564,8 @@ export function matrixClientProvider(
     instance: { getUserId: () => '@me:hs', getUser: () => null } as never,
     activeUserId:
       options.activeUserId ?? signal<string | null>('@me:hs').asReadonly(),
+    restarting:
+      options.restarting ?? signal<ReadonlySet<string>>(new Set()).asReadonly(),
     accountIds: signal<readonly string[]>(
       options.accountIds ?? ['@me:hs'],
     ).asReadonly(),

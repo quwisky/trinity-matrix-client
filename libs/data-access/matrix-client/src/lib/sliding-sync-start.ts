@@ -61,6 +61,13 @@ export class SlidingSyncStart {
   /** Set once a sliding sync exists: its first response holds only the first rooms. */
   private listCovered: (() => boolean) | null = null;
 
+  constructor(
+    private readonly options: {
+      /** The background check found that a remembered server no longer offers sliding sync. */
+      readonly onServerDropped?: () => void;
+    } = {},
+  ) {}
+
   /** Its sliding-sync snapshot database; null with the flag off or when it could not open. */
   get snapshotStore(): SlidingSyncSnapshotStore | null {
     return this.store;
@@ -158,6 +165,7 @@ export class SlidingSyncStart {
       // The session keeps running; the next start waits for /versions.
       this.snapshotWrites?.stop();
       this.store?.clearSnapshot().catch(() => undefined);
+      this.options.onServerDropped?.();
     });
     return of(true);
   }

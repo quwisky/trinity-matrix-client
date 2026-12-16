@@ -444,10 +444,12 @@ export class RoomsPage {
     // If every account is gone (e.g. a server-side soft-logout of the last one), the
     // shell has nothing to show — return to login instead of leaving it broken. Not while
     // handing the session to another tab: that stops every client and reloads this URL, and
-    // a redirect racing the reload could leave the tab on the sign-in page.
+    // a redirect racing the reload could leave the tab on the sign-in page. Nor while the
+    // only account restarts: it is active again once its new client is up.
     effect(() => {
       if (
         !this.matrix.activeUserId() &&
+        this.matrix.restarting().size === 0 &&
         this.sessionLock.state() !== 'releasing'
       ) {
         const target = untracked(this.matrix.reauthTargets)[0];

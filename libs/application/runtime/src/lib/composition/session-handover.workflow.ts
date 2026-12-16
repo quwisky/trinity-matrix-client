@@ -191,17 +191,23 @@ export class SessionHandoverWorkflow {
     }
   }
 
-  /** Until nothing is on its way, or five seconds, whichever comes first. */
   private drain(): Observable<void> {
-    return timer(0, DRAIN_POLL_MS).pipe(
-      filter(() => !this.matrix.hasOutgoingWork()),
-      take(1),
-      map((): void => undefined),
-      timeout({
-        first: SESSION_HANDOVER_DRAIN_MS,
-        with: () => of(undefined),
-      }),
-      catchError(() => of(undefined)),
-    );
+    return drainOutgoingWork(() => this.matrix.hasOutgoingWork());
   }
+}
+
+/** Emits once nothing is on its way, or after five seconds, whichever comes first. */
+export function drainOutgoingWork(
+  hasOutgoingWork: () => boolean,
+): Observable<void> {
+  return timer(0, DRAIN_POLL_MS).pipe(
+    filter(() => !hasOutgoingWork()),
+    take(1),
+    map((): void => undefined),
+    timeout({
+      first: SESSION_HANDOVER_DRAIN_MS,
+      with: () => of(undefined),
+    }),
+    catchError(() => of(undefined)),
+  );
 }
