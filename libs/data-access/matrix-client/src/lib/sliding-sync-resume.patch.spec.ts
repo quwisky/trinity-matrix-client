@@ -662,13 +662,35 @@ describe('SlidingSync pause (matrix-js-sdk patch)', () => {
     slidingSync.on(SlidingSyncEvent.RoomData, roomData);
     void slidingSync.start();
     await vi.waitFor(() => expect(roomData).toHaveBeenCalled());
+    vi.useFakeTimers();
 
     slidingSync.pause();
-    await requestsAfterStart(client, slidingSync, 2);
+    void slidingSync.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(client.slidingSync).toHaveBeenCalledTimes(1);
     releaseRoom();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await vi.advanceTimersByTimeAsync(0);
 
     expect(client.slidingSync).toHaveBeenCalledTimes(2);
+    expect(openRequests(client)).toBe(1);
+  });
+
+  it('a restart while a response arrives sends its pos', async () => {
+    const client = testClient();
+    const slidingSync = slidingSyncFor(client);
+    vi.mocked(client.slidingSync).mockImplementationOnce(() => {
+      const arriving = Promise.resolve(response('p1'));
+      // Runs before the loop's own continuation, as when a thawed WebView resumes sync.
+      void arriving.then(() => {
+        slidingSync.pause();
+        void slidingSync.start();
+      });
+      return arriving;
+    });
+
+    const [, second] = await requestsAfterStart(client, slidingSync, 2);
+
+    expect(second.pos).toBe('p1');
     expect(openRequests(client)).toBe(1);
   });
 
@@ -683,11 +705,12 @@ describe('SlidingSync pause (matrix-js-sdk patch)', () => {
     slidingSync.registerExtension(extension);
     void slidingSync.start();
     await vi.waitFor(() => expect(extension.onRequest).toHaveBeenCalled());
+    vi.useFakeTimers();
 
     slidingSync.pause();
-    await requestsAfterStart(client, slidingSync, 1);
+    void slidingSync.start();
     releaseRequest();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await vi.advanceTimersByTimeAsync(0);
 
     expect(client.slidingSync).toHaveBeenCalledTimes(1);
     expect(openRequests(client)).toBe(1);
@@ -710,11 +733,12 @@ describe('SlidingSync pause (matrix-js-sdk patch)', () => {
 
   it('stop after pause is still final', async () => {
     const { client, slidingSync } = await pollingAfterP1();
+    vi.useFakeTimers();
 
     slidingSync.pause();
     slidingSync.stop();
     void slidingSync.start();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await vi.advanceTimersByTimeAsync(0);
 
     expect(client.slidingSync).toHaveBeenCalledTimes(2);
   });
