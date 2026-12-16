@@ -639,6 +639,21 @@ describe('SessionStorageService', () => {
       expect(deleteDatabase).not.toHaveBeenCalled();
     });
 
+    it("keeps a registered account's snapshot and deletes an orphaned one", async () => {
+      const { svc } = setup();
+      await firstValueFrom(save(svc, ALICE));
+      const deleteDatabase = stubIndexedDbWith([
+        'trinity-sliding-sync:@alice:hs',
+        'trinity-sliding-sync:@ghost:hs',
+      ]);
+
+      await firstValueFrom(svc.sweepOrphanedCryptoStores());
+
+      expect(deleteDatabase.mock.calls).toEqual([
+        ['trinity-sliding-sync:@ghost:hs'],
+      ]);
+    });
+
     it('is a no-op where indexedDB.databases() is unavailable (e.g. Firefox)', async () => {
       const deleteDatabase = vi.fn();
       vi.stubGlobal('indexedDB', { deleteDatabase }); // no databases()

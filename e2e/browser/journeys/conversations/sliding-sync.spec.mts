@@ -1,4 +1,10 @@
-import { testResourceId, test, expect } from '../../../fixtures.mts';
+import {
+  testResourceId,
+  test,
+  expect,
+  type APIRequestContext,
+  type Page,
+} from '../../../fixtures.mts';
 import {
   homeserverSession,
   login,
@@ -175,5 +181,334 @@ test.describe('Sliding sync', () => {
     await page.locator('.channel', { hasText: encryptedName }).first().click();
     await expect(shown).toBeVisible({ timeout: 30_000 });
     expectSyncPath(syncPaths.reload);
+  });
+});
+
+// With the flag on and sliding sync advertised, the account keeps its rooms between
+// launches: they show before the server answers, show with the server unreachable, and
+// the events sent while the app was closed arrive without a gap.
+test.describe('Sliding sync, rooms kept between launches', () => {
+  test.skip(!session.available, 'needs a Matrix homeserver');
+  // The two list tests share one account so Synapse's room-creation limit is paid once.
+  test.describe.configure({ mode: 'serial' });
+
+  const hs = session.hs as string;
+  const SLIDING_SYNC = `**/${FEATURE}/sync*`;
+
+  const skipUnlessAdvertised = async (request: APIRequestContext) => {
+    const versions = (await (
+      await request.get(`${hs}/_matrix/client/versions`)
+    ).json()) as { unstable_features?: Record<string, boolean> };
+    test.skip(
+      versions.unstable_features?.[FEATURE] !== true,
+      'the homeserver does not advertise sliding sync',
+    );
+  };
+
+  const roomApi = (roomId: string) =>
+    `${hs}/_matrix/client/v3/rooms/${encodeURIComponent(roomId)}`;
+
+  const signIn = async (
+    page: Page,
+    user: string,
+    pass: string,
+  ): Promise<void> => {
+    await seedPreference(page, FLAG_KEY, 'true');
+    await login(page, { available: true, hs, user, pass });
+  };
+
+  // The snapshot database holds every saved room, so a reload starts from it.
+  const waitForSnapshot = (page: Page, user: string, rooms: number) =>
+    expect
+      .poll(
+        () =>
+          page.evaluate(
+            async ([localpart, wanted]) => {
+              const dbs = await indexedDB.databases();
+              const name = dbs
+                .map((d) => d.name ?? '')
+                .find((n) =>
+                  n.startsWith(`trinity-sliding-sync:@${localpart}:`),
+                );
+              if (!name) return false;
+              const db = await new Promise<IDBDatabase>((resolve, reject) => {
+                const req = indexedDB.open(name);
+                req.onsuccess = () => resolve(req.result);
+                req.onerror = () => reject(req.error);
+              });
+              try {
+                if (!db.objectStoreNames.contains('rooms')) return false;
+                const count = await new Promise<number>((resolve, reject) => {
+                  const req = db
+                    .transaction('rooms', 'readonly')
+                    .objectStore('rooms')
+                    .count();
+                  req.onsuccess = () => resolve(req.result);
+                  req.onerror = () => reject(req.error);
+                });
+                return count >= wanted;
+              } finally {
+                db.close();
+              }
+            },
+            [user, rooms] as const,
+          ),
+        { timeout: 30_000 },
+      )
+      .toBe(true);
+
+  const channel = (page: Page, name: string) =>
+    page.locator('.channel', { hasText: name }).first();
+
+  const expectRooms = async (page: Page, names: string[], timeout: number) => {
+    await page.getByTestId('rail-rooms').click();
+    for (const name of names) {
+      await expect(channel(page, name)).toBeVisible({ timeout });
+    }
+  };
+
+  let listAccount:
+    Promise<{ user: string; pass: string; names: string[] }> | undefined;
+  const accountWithRooms = (request: APIRequestContext) =>
+    (listAccount ??= (async () => {
+      const runId = testResourceId('run');
+      const user = `sliding-saved-${runId}`;
+      const pass = `${user}-pass`;
+      await registerUser(request, user, pass);
+      const account = await passwordLogin(request, hs, user, pass);
+      const names: string[] = [];
+      for (let i = 0; i < ROOMS; i += 1) {
+        const name = `Saved ${runId} ${String(i).padStart(2, '0')}`;
+        names.push(name);
+        await sendWithRetry(`create room ${i}`, () =>
+          request.post(`${hs}/_matrix/client/v3/createRoom`, {
+            headers: { Authorization: `Bearer ${account.accessToken}` },
+            data: { name, preset: 'private_chat' },
+          }),
+        );
+      }
+      return { user, pass, names };
+    })());
+
+  test('shows saved rooms before the first sliding response', async ({
+    page,
+    request,
+  }) => {
+    test.setTimeout(240_000);
+    await skipUnlessAdvertised(request);
+    const { user, pass, names } = await accountWithRooms(request);
+    await signIn(page, user, pass);
+    await expectRooms(page, names, 30_000);
+    await waitForSnapshot(page, user, ROOMS);
+
+    let released = false;
+    let reloaded = false;
+    let firstUrl: string | undefined;
+    // The old page can poll until the reload commits; only the reloaded page's first request counts.
+    page.on('framenavigated', (frame) => {
+      if (frame === page.mainFrame()) reloaded = true;
+    });
+    await page.route(SLIDING_SYNC, async (route) => {
+      if (reloaded) firstUrl ??= route.request().url();
+      await new Promise((resolve) => setTimeout(resolve, 15_000));
+      released = true;
+      await route.continue().catch(() => undefined);
+    });
+    // The saved thread support stands in for /versions, so the rooms don't wait for it either.
+    let versionsReleased = false;
+    await page.route('**/_matrix/client/versions', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 15_000));
+      versionsReleased = true;
+      await route.continue().catch(() => undefined);
+    });
+    await page.reload();
+    await expectRooms(page, names, 10_000);
+    expect(released).toBe(false);
+    expect(versionsReleased).toBe(false);
+    // The first request, not a later poll, carries the saved connection position.
+    await expect.poll(() => firstUrl).toMatch(/[?&]pos=/);
+  });
+
+  test("starts from the snapshot when the server can't be reached", async ({
+    page,
+    request,
+  }) => {
+    test.setTimeout(240_000);
+    await skipUnlessAdvertised(request);
+    const { user, pass, names } = await accountWithRooms(request);
+    await signIn(page, user, pass);
+    await expectRooms(page, names, 30_000);
+    await waitForSnapshot(page, user, ROOMS);
+
+    await page
+      .context()
+      .route(`${new URL(hs).origin}/**`, (route) =>
+        route.abort('internetdisconnected'),
+      );
+    await page.reload();
+    await expectRooms(page, names, 30_000);
+    expect(new URL(page.url()).pathname).not.toMatch(/login|error/);
+    await expect
+      .poll(() => page.locator('.channel').count())
+      .toBeGreaterThanOrEqual(ROOMS);
+  });
+
+  test('catches up on messages sent while closed, without a gap', async ({
+    page,
+    request,
+  }) => {
+    test.setTimeout(240_000);
+    await skipUnlessAdvertised(request);
+    const runId = testResourceId('run');
+    const user = `sliding-gap-${runId}`;
+    const pass = `${user}-pass`;
+    await registerUser(request, user, pass);
+    const me = await passwordLogin(request, hs, user, pass);
+    const peerUser = `sliding-gap-peer-${runId}`;
+    await registerUser(request, peerUser, `${peerUser}-pass`);
+    const peer = await apiLogin(request, hs, peerUser, `${peerUser}-pass`);
+    const name = `Sliding gap ${runId}`;
+    const created = await sendWithRetry('create room', () =>
+      request.post(`${hs}/_matrix/client/v3/createRoom`, {
+        headers: { Authorization: `Bearer ${me.accessToken}` },
+        data: { name, preset: 'private_chat', invite: [peer.userId] },
+      }),
+    );
+    const { room_id: roomId } = (await created.json()) as { room_id: string };
+    await sendWithRetry('peer joins', () =>
+      request.post(`${roomApi(roomId)}/join`, {
+        headers: peer.headers,
+        data: {},
+      }),
+    );
+
+    await signIn(page, user, pass);
+    await page.getByTestId('rail-rooms').click();
+    await channel(page, name).click();
+    await waitForSnapshot(page, user, 1);
+    const context = page.context();
+    await page.close();
+
+    for (let i = 1; i <= 60; i += 1) {
+      await sendWithRetry(`send m${i}`, () =>
+        request.put(
+          `${roomApi(roomId)}/send/m.room.message/gap-${runId}-${i}`,
+          {
+            headers: peer.headers,
+            data: { msgtype: 'm.text', body: `m${i}` },
+          },
+        ),
+      );
+    }
+
+    const reopened = await context.newPage();
+    const firstSliding = reopened.waitForRequest(SLIDING_SYNC);
+    await reopened.goto('/rooms');
+    // The catch-up runs on the saved connection, not a fresh one.
+    const resumedRequest = await firstSliding;
+    expect(resumedRequest.url()).toMatch(/[?&]pos=/);
+    // Accepted, not answered with M_UNKNOWN_POS and replaced by a fresh connection.
+    expect((await resumedRequest.response())?.status()).toBe(200);
+    await reopened.getByTestId('rail-rooms').click();
+    await channel(reopened, name).click();
+
+    const seen = new Set<number>();
+    const messages = reopened.locator('.scroll .msg[data-mid^="$"]');
+    for (let step = 0; step < 60 && seen.size < 60; step += 1) {
+      const window = (await messages.allInnerTexts())
+        .map((text) => /^m(\d+)$/m.exec(text)?.[1])
+        .filter((n): n is string => n !== undefined)
+        .map(Number);
+      // Each window of the timeline is consecutive: a hole would skip a number.
+      window.forEach((n, i) => {
+        if (i > 0) expect(n).toBe(window[i - 1] + 1);
+        seen.add(n);
+      });
+      await reopened
+        .locator('.scroll')
+        .first()
+        .evaluate((el) => {
+          el.scrollTop = 0;
+        });
+      await reopened.waitForTimeout(500);
+    }
+    expect([...seen].sort((a, b) => a - b)).toEqual(
+      Array.from({ length: 60 }, (_, i) => i + 1),
+    );
+  });
+
+  test('decrypts an encrypted message sent while closed', async ({
+    page,
+    browser,
+    request,
+  }) => {
+    test.setTimeout(240_000);
+    await skipUnlessAdvertised(request);
+    const runId = testResourceId('run');
+    const user = `sliding-closed-${runId}`;
+    const pass = `${user}-pass`;
+    await registerUser(request, user, pass);
+    const me = await passwordLogin(request, hs, user, pass);
+    const peerUser = `sliding-closed-peer-${runId}`;
+    const peerPass = `${peerUser}-pass`;
+    await registerUser(request, peerUser, peerPass);
+    const peer = await apiLogin(request, hs, peerUser, peerPass);
+    const name = `Sliding closed ${runId}`;
+    const roomId = await createEncryptedRoom(request, hs, me, name);
+    await sendWithRetry('invite peer', () =>
+      request.post(`${roomApi(roomId)}/invite`, {
+        headers: { Authorization: `Bearer ${me.accessToken}` },
+        data: { user_id: peer.userId },
+      }),
+    );
+    await sendWithRetry('peer joins', () =>
+      request.post(`${roomApi(roomId)}/join`, {
+        headers: peer.headers,
+        data: {},
+      }),
+    );
+
+    await signIn(page, user, pass);
+    await page.getByTestId('rail-rooms').click();
+    await channel(page, name).click();
+    await waitForSnapshot(page, user, 1);
+    const context = page.context();
+    await page.close();
+
+    const peerContext = await browser.newContext();
+    try {
+      const peerPage = await peerContext.newPage();
+      await login(peerPage, {
+        available: true,
+        hs,
+        user: peerUser,
+        pass: peerPass,
+      });
+      await peerPage.getByTestId('rail-rooms').click();
+      await channel(peerPage, name).click();
+      const text = `sent while closed ${runId}`;
+      await peerPage.locator('textarea.composer__input').first().click();
+      await peerPage.keyboard.type(text);
+      await peerPage.keyboard.press('Enter');
+      await expect(
+        peerPage.locator('.scroll .msg[data-mid^="$"]', { hasText: text }),
+      ).toBeVisible({ timeout: 60_000 });
+
+      const reopened = await context.newPage();
+      const firstSliding = reopened.waitForRequest(SLIDING_SYNC);
+      await reopened.goto('/rooms');
+      // The message arrives on the saved connection, not a fresh one.
+      const resumedRequest = await firstSliding;
+      expect(resumedRequest.url()).toMatch(/[?&]pos=/);
+      // Accepted, not answered with M_UNKNOWN_POS and replaced by a fresh connection.
+      expect((await resumedRequest.response())?.status()).toBe(200);
+      await reopened.getByTestId('rail-rooms').click();
+      await channel(reopened, name).click();
+      await expect(
+        reopened.locator('.scroll .msg[data-mid^="$"]', { hasText: text }),
+      ).toBeVisible({ timeout: 60_000 });
+    } finally {
+      await peerContext.close();
+    }
   });
 });

@@ -10,6 +10,7 @@ const FACTS = {
   version: 'Trinity v0.4.0 · 261efbe9',
   platform: 'Web, Firefox 141 on Linux',
   homeservers: ['Synapse 1.140.0'],
+  syncStarts: [],
 };
 
 function fields(url: string | null): Record<string, string> {
@@ -25,6 +26,25 @@ function draft(overrides: Partial<BugReportDraft> = {}): BugReportDraft {
 }
 
 describe('buildBugReportUrl', () => {
+  it('puts sync starts in the observations field', () => {
+    const facts = {
+      ...FACTS,
+      syncStarts: ['classic –/1400 ms', 'sliding-fresh 90/400 ms'],
+    };
+
+    expect(
+      fields(buildBugReportUrl(REPOSITORY, draft({ facts })))['context'],
+    ).toBe(
+      'Sync starts (rooms/server): classic –/1400 ms; sliding-fresh 90/400 ms',
+    );
+  });
+
+  it('leaves the observations field out without sync starts', () => {
+    expect(fields(buildBugReportUrl(REPOSITORY, draft()))).not.toHaveProperty(
+      'context',
+    );
+  });
+
   it('fills the bug report form by field id', () => {
     const url = buildBugReportUrl(REPOSITORY, draft());
 

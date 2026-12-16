@@ -30,7 +30,10 @@ import { SlidingSync, SlidingSyncState } from 'matrix-js-sdk/lib/sliding-sync';
 import { SLIDING_SYNC_FEATURE } from './sliding-sync';
 import { SecretStorageKeyHolder } from './secret-storage-key-holder';
 import { desktopBridgeFixture } from '@trinity/testing';
-import type { MatrixSession } from '@trinity/util/matrix';
+import {
+  slidingSyncSnapshotDbName,
+  type MatrixSession,
+} from '@trinity/util/matrix';
 import {
   SESSION,
   SESSION_B,
@@ -2370,6 +2373,7 @@ describe('MatrixClientService', () => {
         'matrix-js-sdk:trinity-sync:@ghost:hs',
         'trinity-crypto:@ghost:hs::matrix-sdk-crypto',
         'trinity-crypto:@ghost:hs::matrix-sdk-crypto-meta',
+        slidingSyncSnapshotDbName('@ghost:hs'),
       ]);
     });
 
@@ -2383,7 +2387,10 @@ describe('MatrixClientService', () => {
       await firstValueFrom(svc.remove('@ghost:hs'));
       await new Promise((resolve) => setTimeout(resolve, 0));
 
-      expect(deleted).toEqual(['matrix-js-sdk:trinity-sync:@ghost:hs']);
+      expect(deleted).toEqual([
+        'matrix-js-sdk:trinity-sync:@ghost:hs',
+        slidingSyncSnapshotDbName('@ghost:hs'),
+      ]);
     });
   });
 

@@ -1,5 +1,6 @@
 import { inject, type Provider } from '@angular/core';
 import { HomeserverInfoService } from '@trinity/data-access/homeserver';
+import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import {
   BUG_REPORT_ACCOUNT_SOURCE,
   BUG_REPORT_CONFIG,
@@ -22,7 +23,13 @@ export function trinityBugReportProviders(
       useFactory: (): BugReportAccountSource => {
         const sessions = inject(SessionStorageService);
         const homeservers = inject(HomeserverInfoService);
-        return { accounts: () => bugReportAccounts(sessions, homeservers) };
+        const matrix = inject(MatrixClientService);
+        return {
+          accounts: () =>
+            bugReportAccounts(sessions, homeservers, (userId) =>
+              matrix.syncStarts(userId),
+            ),
+        };
       },
     },
     {

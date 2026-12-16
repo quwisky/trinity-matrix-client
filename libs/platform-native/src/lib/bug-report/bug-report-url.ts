@@ -37,6 +37,12 @@ export function buildBugReportUrl(
     if (draft.facts.homeservers.length > 0) {
       params.set('homeserver', draft.facts.homeservers.join('; '));
     }
+    if (draft.facts.syncStarts.length > 0) {
+      params.set(
+        'context',
+        `Sync starts (rooms/server): ${draft.facts.syncStarts.join('; ')}`,
+      );
+    }
     return `${base}?${params.toString()}`;
   };
 

@@ -75,6 +75,44 @@ describe('TimelineService', () => {
     expect(loadMembersIfNeeded).toHaveBeenCalledOnce();
   });
 
+  it('decrypts the events the room holds when it opens and those that arrive later', async () => {
+    // Sliding sync decrypts only a room's newest events. An older one (a saved room replayed
+    // at launch, history the server sends when the room opens) stays ciphertext, and
+    // ciphertext shows no row.
+    const ciphertext = (id: string) => {
+      const event = fakeEvent({
+        id,
+        sender: '@me:hs',
+        body: id,
+        encrypted: true,
+      });
+      let type = 'm.room.encrypted';
+      return Object.assign(event, {
+        getType: () => type,
+        decrypt: () => (type = 'm.room.message'),
+      });
+    };
+    const held = ciphertext('$held');
+    const later = ciphertext('$later');
+    const events = [held];
+    const room = fakeRoom(events);
+    const client = clientFor(room, {
+      decryptEventIfNeeded: (event: ReturnType<typeof ciphertext>) => {
+        event.decrypt();
+        client.handlers.get('Event.decrypted')?.(event);
+        return Promise.resolve();
+      },
+    });
+    const svc = openTimeline(client);
+    await Promise.resolve();
+    expect(svc.messages().map((m) => m.id)).toEqual(['$held']);
+
+    events.push(later);
+    room.handlers.get(RoomEvent.Timeline)?.(later, room, false, false);
+    await Promise.resolve();
+    expect(svc.messages().map((m) => m.id)).toEqual(['$held', '$later']);
+  });
+
   it('reports ready and ignores retry without a readiness owner', () => {
     const svc = setup([]);
     expect(svc.loadState()).toEqual({ kind: 'ready' });
@@ -433,6 +471,7 @@ describe('TimelineService', () => {
     const client = {
       baseUrl: 'https://hs',
       getRoom: () => room,
+      decryptEventIfNeeded: () => Promise.resolve(),
       getUserId: () => '@me:hs',
       on: () => {},
       off: () => {},
@@ -881,6 +920,7 @@ describe('TimelineService', () => {
       return {
         baseUrl: 'https://hs',
         getRoom: () => room,
+        decryptEventIfNeeded: () => Promise.resolve(),
         getUserId: () => '@me:hs',
         on: (ev: string, h: unknown) => void (handlers[ev] ??= []).push(h),
         off: (ev: string, h: unknown) => {
@@ -1060,6 +1100,7 @@ describe('TimelineService', () => {
       return {
         baseUrl: 'https://hs',
         getRoom: () => room,
+        decryptEventIfNeeded: () => Promise.resolve(),
         getUserId: () => '@me:hs',
         on: () => {},
         off: () => {},
@@ -1126,6 +1167,7 @@ describe('TimelineService', () => {
       return {
         baseUrl: 'https://hs',
         getRoom: () => room,
+        decryptEventIfNeeded: () => Promise.resolve(),
         getUserId: () => '@me:hs',
         on: () => {},
         off: () => {},

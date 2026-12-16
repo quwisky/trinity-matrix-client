@@ -21,10 +21,20 @@ export const BUG_REPORT_CONFIG = new InjectionToken<BugReportConfig>(
   { providedIn: 'root', factory: () => ({ issueRepositoryUrl: null }) },
 );
 
-/** One signed-in account as a bug report sees it: only what its server runs. */
+/** How one sync start went; structurally the data-access snapshot store's record. */
+export interface BugReportSyncStart {
+  readonly startedAt: number;
+  readonly mode: string;
+  readonly msToFirstRooms: number | null;
+  readonly msToFirstServerResponse: number | null;
+}
+
+/** One signed-in account as a bug report sees it: what its server runs and how its syncs started. */
 export interface BugReportAccount {
   /** What the server says it runs, or null when it did not answer. */
   readonly software: { readonly name: string; readonly version: string } | null;
+  /** Recorded sync starts; empty while the sliding sync switch is off or the account isn't running. */
+  readonly syncStarts: readonly BugReportSyncStart[];
 }
 
 /** Supplies the signed-in accounts for a bug report; implemented by the app. */
@@ -41,6 +51,8 @@ export interface BugReportFacts {
   readonly version: string;
   readonly platform: string;
   readonly homeservers: readonly string[];
+  /** Per account with records: `<mode> <rooms|–>/<server|–> ms`, newest first, joined by `, `. */
+  readonly syncStarts: readonly string[];
 }
 
 /** `Trinity v0.4.0 · 261efbe9`, the shape the issue template's version field asks for. */
@@ -59,11 +71,26 @@ export function bugReportFacts(
   const homeservers = accounts.flatMap(({ software }) =>
     software ? [`${software.name} ${software.version}`] : [],
   );
+  const syncStarts = accounts.flatMap(({ syncStarts: starts }) =>
+    starts.length === 0 ? [] : [describeSyncStarts(starts)],
+  );
   return {
     version: buildLabel(build),
     platform,
     homeservers: [...new Set(homeservers)],
+    syncStarts,
   };
+}
+
+function describeSyncStarts(starts: readonly BugReportSyncStart[]): string {
+  const millis = (value: number | null): string => value?.toString() ?? '–';
+  return [...starts]
+    .sort((a, b) => b.startedAt - a.startedAt)
+    .map(
+      (start) =>
+        `${start.mode} ${millis(start.msToFirstRooms)}/${millis(start.msToFirstServerResponse)} ms`,
+    )
+    .join(', ');
 }
 
 /** Reads the facts a bug report pre-fills on GitHub. */
