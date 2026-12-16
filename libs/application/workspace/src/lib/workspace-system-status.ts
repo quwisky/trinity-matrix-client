@@ -44,8 +44,8 @@ export interface WorkspaceSystemStatus {
    */
   readonly bannerPrompt: Signal<BannerPrompt | null>;
   /**
-   * The account whose server stopped offering sliding sync, active account first; `null`
-   * when none is left undismissed. Held with {@link bannerSlot} while a pointer is pressed.
+   * The account whose server stopped offering sliding sync: one restarting first, then the
+   * active account, then the others; `null` when none is left undismissed. Held with {@link bannerSlot} while a pointer is pressed.
    */
   readonly slidingSyncLostAccount: Signal<string | null>;
   /** Accounts on their way to classic sync. */

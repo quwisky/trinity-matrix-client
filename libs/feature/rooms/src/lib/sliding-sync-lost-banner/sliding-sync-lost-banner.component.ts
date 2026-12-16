@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  ErrorHandler,
   computed,
   inject,
   signal,
@@ -34,6 +35,7 @@ export class SlidingSyncLostBannerComponent {
   private readonly systemStatus = inject(WORKSPACE_SYSTEM_STATUS);
   private readonly matrix = inject(MatrixClientService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly errors = inject(ErrorHandler);
   private readonly restartPressed = signal(false);
 
   /** The account the notice is about; `null` while the slot holds another banner. */
@@ -77,7 +79,12 @@ export class SlidingSyncLostBannerComponent {
     this.systemStatus
       .restartApp()
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe();
+      .subscribe({
+        error: (error: unknown) => {
+          this.restartPressed.set(false);
+          this.errors.handleError(error);
+        },
+      });
   }
 
   dismiss(): void {

@@ -1,4 +1,4 @@
-import { signal } from '@angular/core';
+import { ErrorHandler, signal } from '@angular/core';
 import {
   WORKSPACE_SYSTEM_STATUS,
   type BannerSlotKind,
@@ -6,7 +6,7 @@ import {
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { fireEvent, render, screen } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
-import { NEVER } from 'rxjs';
+import { NEVER, throwError, type Observable } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SlidingSyncLostBannerComponent } from './sliding-sync-lost-banner.component';
 
@@ -19,11 +19,13 @@ const switchToClassic = vi.fn((userId: string) => {
   return NEVER;
 });
 const dismissSlidingSyncLost = vi.fn();
-const restartApp = vi.fn(() => NEVER);
+const restartApp = vi.fn((): Observable<void> => NEVER);
+const handleError = vi.fn();
 
 function renderBanner() {
   return render(SlidingSyncLostBannerComponent, {
     providers: [
+      { provide: ErrorHandler, useValue: { handleError } },
       MockProvider(MatrixClientService, {
         accountIds,
         restarting: signal<ReadonlySet<string>>(new Set()).asReadonly(),
@@ -104,6 +106,21 @@ describe('SlidingSyncLostBannerComponent', () => {
     // Busy, a second press starts no second restart.
     fireEvent.click(busy);
     expect(restartApp).toHaveBeenCalledOnce();
+  });
+
+  it('offers Restart again and reports the error when the reload fails', async () => {
+    const failure = new Error('reload failed');
+    restartApp.mockReturnValueOnce(throwError(() => failure));
+    const { fixture } = await renderBanner();
+    fireEvent.click(screen.getByRole('button', { name: 'Restart Trinity' }));
+    fixture.detectChanges();
+
+    expect(handleError).toHaveBeenCalledExactlyOnceWith(failure);
+    expect(
+      screen
+        .getByRole('button', { name: 'Restart Trinity' })
+        .getAttribute('aria-busy'),
+    ).not.toBe('true');
   });
 
   it('dismisses the notice for its account', async () => {
