@@ -6,6 +6,7 @@ import {
   SlidingSyncEvent,
   createClient,
   type IMinimalEvent,
+  type IStateEvent,
   type MatrixClient,
 } from 'matrix-js-sdk';
 import {
@@ -15,6 +16,7 @@ import {
   type MSC3575SlidingSyncResponse,
 } from 'matrix-js-sdk/lib/sliding-sync';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createSlidingSync } from './sliding-sync';
 import { persistSlidingSync } from './sliding-sync-persistence';
 import type { SnapshotDelta, SnapshotRoom } from './sliding-sync-snapshot';
 import type { SlidingSyncSnapshot } from './sliding-sync-snapshot-store';
@@ -48,6 +50,25 @@ const snapshotOf = (
 const data = (name: string): MSC3575RoomData =>
   ({ name, required_state: [], timeline: [] }) as unknown as MSC3575RoomData;
 
+const member = (membership: string, userId = '@me:hs.example') =>
+  ({
+    type: 'm.room.member',
+    state_key: userId,
+    sender: userId,
+    event_id: `$${membership}`,
+    origin_server_ts: 1,
+    content: { membership },
+  }) as IStateEvent;
+
+const withMembers = (
+  name: string,
+  members: { timeline?: IStateEvent[]; requiredState?: IStateEvent[] },
+): MSC3575RoomData => ({
+  ...data(name),
+  timeline: members.timeline ?? [],
+  required_state: members.requiredState ?? [],
+});
+
 function setup(options: {
   snapshot?: SlidingSyncSnapshot;
   resumed?: boolean;
@@ -55,19 +76,24 @@ function setup(options: {
   userId?: string;
   /** The SDK failed to replay the saved rooms and dropped `pos`. */
   replayFailed?: boolean;
+  /** Use the app's own growing list for `listCovered` and `rangeEnd`. */
+  growingList?: boolean;
 }) {
   const client = createClient({
     baseUrl: 'https://hs.example',
     userId: options.userId ?? '@me:hs.example',
     store: new MemoryStore(),
   });
-  const slidingSync = new SlidingSync(
-    'https://hs.example',
-    new Map(),
-    {},
-    client as MatrixClient,
-    1000,
-  );
+  const list = options.growingList ? createSlidingSync(client) : undefined;
+  const slidingSync =
+    list?.slidingSync ??
+    new SlidingSync(
+      'https://hs.example',
+      new Map(),
+      {},
+      client as MatrixClient,
+      1000,
+    );
   const resumed = options.resumed ?? true;
   if (resumed) {
     slidingSync.resume({
@@ -87,8 +113,8 @@ function setup(options: {
     snapshot: options.snapshot ?? snapshotOf([]),
     homeserver: 'https://hs.example',
     resumed,
-    listCovered: options.covered ?? (() => true),
-    rangeEnd: () => 19,
+    listCovered: list?.listCovered ?? options.covered ?? (() => true),
+    rangeEnd: list?.rangeEnd ?? (() => 19),
     onReplayFailed,
   });
   const complete = (resp: Partial<MSC3575SlidingSyncResponse>) =>
@@ -285,6 +311,80 @@ describe('persistSlidingSync', () => {
     expect(lastDelta(write).removedRoomIds).toEqual(['!old']);
     // A forgotten connection is not a failed replay: the saved rooms stay valid.
     expect(clearSnapshot).not.toHaveBeenCalled();
+  });
+
+  it('after a reset, prunes only once the fresh list is covered again', () => {
+    const { slidingSync, write, complete } = setup({
+      snapshot: snapshotOf(['!a', '!b', '!c']),
+      growingList: true,
+    });
+    const listData = vi
+      .spyOn(slidingSync, 'getListData')
+      .mockReturnValue({ joinedCount: 3 });
+    complete({ rooms: {} });
+    slidingSync.emit(
+      SlidingSyncEvent.Lifecycle,
+      SlidingSyncState.RequestFinished,
+      null,
+      Object.assign(new Error('unknown pos'), { httpStatus: 400 }),
+    );
+
+    listData.mockReturnValue({ joinedCount: 25 });
+    complete({ rooms: { '!a': data('A') } });
+    expect(lastDelta(write).removedRoomIds).toEqual([]);
+    complete({ rooms: {} });
+    expect(lastDelta(write).removedRoomIds).toEqual(['!b', '!c']);
+  });
+
+  it('removes a room the user left from the snapshot', () => {
+    const { client, write, complete } = setup({
+      snapshot: snapshotOf(['!a', '!b']),
+    });
+    const removeRoom = vi.spyOn(client.store, 'removeRoom');
+    complete({
+      rooms: {
+        '!a': withMembers('A', { timeline: [member('leave')] }),
+        '!b': withMembers('B', {
+          timeline: [member('leave', '@other:hs.example')],
+        }),
+      },
+    });
+    const delta = lastDelta(write);
+    expect(delta.rooms.map((r) => r.roomId)).toEqual(['!b']);
+    expect(delta.removedRoomIds).toEqual(['!a']);
+    expect(removeRoom).not.toHaveBeenCalled();
+  });
+
+  it('removes a room the user was banned from', () => {
+    const { write, complete } = setup({ snapshot: snapshotOf(['!a']) });
+    complete({
+      rooms: { '!a': withMembers('A', { requiredState: [member('ban')] }) },
+    });
+    expect(lastDelta(write).rooms).toEqual([]);
+    expect(lastDelta(write).removedRoomIds).toEqual(['!a']);
+  });
+
+  it('keeps an invited room', () => {
+    const { write, complete } = setup({});
+    complete({
+      rooms: { '!a': withMembers('A', { requiredState: [member('invite')] }) },
+    });
+    expect(lastDelta(write).rooms.map((r) => r.roomId)).toEqual(['!a']);
+    expect(lastDelta(write).removedRoomIds).toEqual([]);
+  });
+
+  it('keeps a room rejoined after leaving in the same response', () => {
+    const { write, complete } = setup({ snapshot: snapshotOf(['!a']) });
+    complete({
+      rooms: {
+        '!a': withMembers('A', {
+          timeline: [member('leave'), member('join')],
+          requiredState: [member('leave')],
+        }),
+      },
+    });
+    expect(lastDelta(write).rooms.map((r) => r.roomId)).toEqual(['!a']);
+    expect(lastDelta(write).removedRoomIds).toEqual([]);
   });
 
   it('writes nothing after stop', () => {

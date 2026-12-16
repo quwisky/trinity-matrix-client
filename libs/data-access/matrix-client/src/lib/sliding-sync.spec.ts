@@ -121,6 +121,24 @@ describe('createSlidingSync', () => {
     listData.mockReturnValue({ joinedCount: 300 });
     ss.emit(SlidingSyncEvent.Lifecycle, SlidingSyncState.Complete, null);
     expect(ss.getListParams('all_rooms')?.ranges).toEqual([[0, 299]]);
+    expect(listCovered()).toBe(false);
+  });
+
+  it('a reset forgets that the list was covered', () => {
+    const { slidingSync: ss, listCovered } = createSlidingSync(fakeClient);
+    vi.spyOn(ss, 'getListData').mockReturnValue({ joinedCount: 5 });
+    ss.emit(SlidingSyncEvent.Lifecycle, SlidingSyncState.Complete, null);
+    expect(listCovered()).toBe(true);
+
+    ss.emit(
+      SlidingSyncEvent.Lifecycle,
+      SlidingSyncState.RequestFinished,
+      null,
+      Object.assign(new Error('unknown pos'), { httpStatus: 400 }),
+    );
+    expect(listCovered()).toBe(false);
+    ss.emit(SlidingSyncEvent.Lifecycle, SlidingSyncState.Complete, null);
+    expect(listCovered()).toBe(true);
   });
 
   it('starts from a saved window end and reports the current one', () => {

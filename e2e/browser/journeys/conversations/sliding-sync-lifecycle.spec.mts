@@ -25,6 +25,7 @@ import {
   session,
   signIn,
   skipUnlessAdvertised,
+  snapshotRoomIds,
   waitForSnapshot,
 } from '../../support/sliding-sync-journey.mts';
 
@@ -363,6 +364,9 @@ test.describe('Sliding sync lifecycle', () => {
       for (const room of kept) {
         await expect(channel(reopened, room.name)).toBeVisible();
       }
+      await expect
+        .poll(() => snapshotRoomIds(reopened, user))
+        .not.toContain(left.roomId);
     });
   }
 });

@@ -47,43 +47,41 @@ export const signIn = async (
   await login(page, { available: true, hs, user, pass });
 };
 
+/** The room ids saved in `user`'s snapshot database; none before it exists. */
+export const snapshotRoomIds = (page: Page, user: string) =>
+  page.evaluate(async (localpart) => {
+    const dbs = await indexedDB.databases();
+    const name = dbs
+      .map((d) => d.name ?? '')
+      .find((n) => n.startsWith(`trinity-sliding-sync:@${localpart}:`));
+    if (!name) return [];
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open(name);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    try {
+      if (!db.objectStoreNames.contains('rooms')) return [];
+      return await new Promise<string[]>((resolve, reject) => {
+        const req = db
+          .transaction('rooms', 'readonly')
+          .objectStore('rooms')
+          .getAllKeys();
+        req.onsuccess = () => resolve(req.result as string[]);
+        req.onerror = () => reject(req.error);
+      });
+    } finally {
+      db.close();
+    }
+  }, user);
+
 // The snapshot database holds every saved room, so a reload starts from it.
 export const waitForSnapshot = (page: Page, user: string, rooms: number) =>
   expect
-    .poll(
-      () =>
-        page.evaluate(
-          async ([localpart, wanted]) => {
-            const dbs = await indexedDB.databases();
-            const name = dbs
-              .map((d) => d.name ?? '')
-              .find((n) => n.startsWith(`trinity-sliding-sync:@${localpart}:`));
-            if (!name) return false;
-            const db = await new Promise<IDBDatabase>((resolve, reject) => {
-              const req = indexedDB.open(name);
-              req.onsuccess = () => resolve(req.result);
-              req.onerror = () => reject(req.error);
-            });
-            try {
-              if (!db.objectStoreNames.contains('rooms')) return false;
-              const count = await new Promise<number>((resolve, reject) => {
-                const req = db
-                  .transaction('rooms', 'readonly')
-                  .objectStore('rooms')
-                  .count();
-                req.onsuccess = () => resolve(req.result);
-                req.onerror = () => reject(req.error);
-              });
-              return count >= wanted;
-            } finally {
-              db.close();
-            }
-          },
-          [user, rooms] as const,
-        ),
-      { timeout: 30_000 },
-    )
-    .toBe(true);
+    .poll(async () => (await snapshotRoomIds(page, user)).length, {
+      timeout: 30_000,
+    })
+    .toBeGreaterThanOrEqual(rooms);
 
 export const channel = (page: Page, name: string) =>
   page.locator('.channel', { hasText: name }).first();
