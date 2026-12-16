@@ -28,10 +28,11 @@ interface SlotTrust {
   readonly forecast: boolean;
 }
 
-/** What the slot shows: which banner, and the trust state its prompt is drawn from. */
+/** What the slot shows: which banner, and the state its content is drawn from. */
 interface SlotState {
   readonly slot: BannerSlotKind | null;
   readonly trust: SlotTrust;
+  readonly slidingSyncLost: string | null;
 }
 
 /** Which banner takes the single global slot, and when a change to it may show. */
@@ -73,6 +74,23 @@ export class BannerSlot {
       this.matrix.cryptoStoreEncrypted() === false &&
       this.trust.keyBackupActive() === true &&
       !this.signInAgainDismissed().has(userId)
+    );
+  });
+  /**
+   * The account the sliding sync notice is about: one restarting on classic sync first, since
+   * another account stands in as active meanwhile, then the active one, then the others.
+   */
+  private readonly liveSlidingSyncLost = computed(() => {
+    const dismissed = this.slidingSyncLostDismissed();
+    const lost = this.matrix
+      .slidingSyncLost()
+      .filter((userId) => !dismissed.has(userId));
+    return (
+      [
+        ...this.matrix.restarting(),
+        this.matrix.activeUserId(),
+        ...this.matrix.accountIds(),
+      ].find((userId) => userId !== null && lost.includes(userId)) ?? null
     );
   });
   /** Trust has reported that it cannot read this Account's status (dismissed or not). */
@@ -130,17 +148,21 @@ export class BannerSlot {
     )
       return 'encryption';
     if (this.signInAgain()) return 'sign-in-again';
-    if (this.slidingSyncLostAccount()) return 'sliding-sync-lost';
+    if (this.liveSlidingSyncLost()) return 'sliding-sync-lost';
     return limited ? 'status' : null;
   });
 
   /**
-   * The slot as rendered and the trust state its prompt is drawn from, latched together:
-   * while a pointer is pressed neither changes, so a tap never straddles the slot or its
-   * content growing, shrinking or changing kind above it. The change applies on release.
+   * The slot as rendered and the state its content is drawn from, latched together: while a
+   * pointer is pressed none of them changes, so a tap never straddles the slot or its content
+   * growing, shrinking or changing above it. The change applies on release.
    */
   private readonly slotState = this.settled<SlotState>(
-    () => ({ slot: this.liveSlot(), trust: this.slotTrust() }),
+    () => ({
+      slot: this.liveSlot(),
+      trust: this.slotTrust(),
+      slidingSyncLost: this.liveSlidingSyncLost(),
+    }),
     ({ slot }) => slot === null,
     ({ slot }) => slot === 'status' && this.hasBlocking(),
   );
@@ -191,23 +213,10 @@ export class BannerSlot {
       : null;
   });
 
-  /**
-   * The account the sliding sync notice is about: one restarting on classic sync first, since
-   * another account stands in as active meanwhile, then the active one, then the others.
-   */
-  readonly slidingSyncLostAccount = computed(() => {
-    const dismissed = this.slidingSyncLostDismissed();
-    const lost = this.matrix
-      .slidingSyncLost()
-      .filter((userId) => !dismissed.has(userId));
-    return (
-      [
-        ...this.matrix.restarting(),
-        this.matrix.activeUserId(),
-        ...this.matrix.accountIds(),
-      ].find((userId) => userId !== null && lost.includes(userId)) ?? null
-    );
-  });
+  /** The account the sliding sync notice is about, held with the slot while a pointer is pressed. */
+  readonly slidingSyncLostAccount = computed(
+    () => this.slotState().slidingSyncLost,
+  );
 
   constructor(
     private readonly hasBlocking: Signal<boolean>,

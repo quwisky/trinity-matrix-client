@@ -944,6 +944,34 @@ describe('CapabilityStatusService', () => {
         expect(status.bannerSlot()).toBe('status');
         expect(status.bannerPrompt()).toBeNull();
       });
+
+      it('holds the sliding sync notice’s account until release', () => {
+        accountIds.set(['@a:hs', '@b:hs']);
+        slidingSyncLost.set(['@a:hs', '@b:hs']);
+        press();
+        expect(status.slidingSyncLostAccount()).toBe('@a:hs');
+
+        // @a:hs is live on classic sync again.
+        slidingSyncLost.set(['@b:hs']);
+        expect(status.bannerSlot()).toBe('sliding-sync-lost');
+        expect(status.slidingSyncLostAccount()).toBe('@a:hs');
+
+        release();
+        expect(status.slidingSyncLostAccount()).toBe('@b:hs');
+      });
+
+      it('keeps the sliding sync notice until release when its account leaves the list', () => {
+        slidingSyncLost.set(['@a:hs']);
+        press();
+
+        slidingSyncLost.set([]);
+        expect(status.bannerSlot()).toBe('sliding-sync-lost');
+        expect(status.slidingSyncLostAccount()).toBe('@a:hs');
+
+        release();
+        expect(status.bannerSlot()).toBeNull();
+        expect(status.slidingSyncLostAccount()).toBeNull();
+      });
     });
 
     it('names the limited capability instead of counting it', () => {
