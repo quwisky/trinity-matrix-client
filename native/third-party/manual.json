@@ -78,6 +78,18 @@
     "source": "https://android.googlesource.com/platform/frameworks/support"
   },
   {
+    "name": "androidx.window:window",
+    "group": "android",
+    "license": "Apache-2.0",
+    "source": "https://android.googlesource.com/platform/frameworks/support"
+  },
+  {
+    "name": "androidx.window:window-java",
+    "group": "android",
+    "license": "Apache-2.0",
+    "source": "https://android.googlesource.com/platform/frameworks/support"
+  },
+  {
     "name": "com.capacitorjs:core",
     "group": "android",
     "license": "MIT",
