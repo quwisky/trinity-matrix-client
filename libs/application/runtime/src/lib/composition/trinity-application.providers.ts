@@ -3,6 +3,7 @@ import {
   ErrorHandler,
   Injector,
   computed,
+  effect,
   inject,
   makeEnvironmentProviders,
   provideBrowserGlobalErrorListeners,
@@ -209,21 +210,23 @@ export function provideTrinityApplication(
         const errors = inject(ErrorHandler);
         const loaded = signal<SlidingSyncFallback | null>(null);
         let chunk: Promise<SlidingSyncFallback> | undefined;
-        // Rare, so it loads on first use; a failed fetch is forgotten so the next press retries.
-        const fallback = defer(
-          () =>
-            (chunk ??= import('../sliding-sync-fallback').then(
-              (module) => {
-                const instance = injector.get(module.SlidingSyncFallback);
-                loaded.set(instance);
-                return instance;
-              },
-              (error: unknown) => {
-                chunk = undefined;
-                throw error;
-              },
-            )),
-        );
+        // A failed fetch is forgotten so the next press retries.
+        const load = (): Promise<SlidingSyncFallback> =>
+          (chunk ??= import('../sliding-sync-fallback')
+            .then((module) => {
+              const instance = injector.get(module.SlidingSyncFallback);
+              loaded.set(instance);
+              return instance;
+            })
+            .catch((error: unknown) => {
+              chunk = undefined;
+              throw error;
+            }));
+        // Rare, so it loads when the notice appears rather than at startup.
+        effect(() => {
+          if (status.slidingSyncLostAccount()) load().catch(() => undefined);
+        });
+        const fallback = defer(load);
         return {
           hasProblems: computed(() => health.problems().length > 0),
           bannerSlot: status.bannerSlot,

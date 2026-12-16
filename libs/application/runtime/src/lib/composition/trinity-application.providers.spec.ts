@@ -408,6 +408,55 @@ describe('Trinity application provider composition', () => {
     }
   });
 
+  it('loads the switch to classic sync as soon as the notice appears', async () => {
+    const lostAccount = signal<string | null>(null);
+    TestBed.configureTestingModule({
+      providers: [
+        provideTrinityApplication({
+          routes: [],
+          pushConfig: null,
+          languages: [{ tag: 'en', endonym: 'English' }],
+          matrixSdkLogLevel: 'warn',
+          issueRepositoryUrl: null,
+          buildInfo: {} as BuildInfo,
+          releaseNotes: [],
+          dialogLoaders: {
+            settings: () => NEVER,
+            encryption: { unlock: () => NEVER, verify: () => NEVER },
+            reportBug: () => NEVER,
+            whatsNew: () => NEVER,
+            addToImagePack: () => NEVER,
+            imagePackEditor: () => NEVER,
+          },
+        }),
+        MockProvider(CapabilityHealthService),
+        MockProvider(CapabilityStatusService, {
+          slidingSyncLostAccount: lostAccount,
+        }),
+        MockProvider(SystemStatusVisibilityService),
+        MockProvider(SlidingSyncFallback, {
+          switching: signal(new Set(['@me:hs'])),
+        }),
+      ],
+    });
+
+    try {
+      const status = TestBed.inject(WORKSPACE_SYSTEM_STATUS);
+      TestBed.tick();
+      await vi.dynamicImportSettled();
+      expect(status.switchingToClassic()).toEqual(new Set());
+
+      lostAccount.set('@me:hs');
+      TestBed.tick();
+      await vi.dynamicImportSettled();
+
+      expect(status.switchingToClassic()).toEqual(new Set(['@me:hs']));
+    } finally {
+      TestBed.resetTestingModule();
+      configureMatrixSdkLogging('debug');
+    }
+  });
+
   it('finishes a QR sign-in through the shared sign-in path', () => {
     TestBed.configureTestingModule({
       providers: [
