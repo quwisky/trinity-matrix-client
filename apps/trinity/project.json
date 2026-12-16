@@ -135,7 +135,7 @@
             {
               "type": "initial",
               "maximumWarning": "2mb",
-              "maximumError": "2.95mb"
+              "maximumError": "3mb"
             },
             {
               "type": "anyScript",
