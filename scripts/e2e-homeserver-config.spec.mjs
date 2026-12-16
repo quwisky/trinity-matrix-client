@@ -730,7 +730,7 @@ describe('Opt-in call stack', () => {
 
   it('pins LiveKit and lk-jwt-service', () => {
     const { services } = callsCompose();
-    expect(services.livekit.image).toBe('livekit/livekit-server:v1.13.11');
+    expect(services.livekit.image).toBe('livekit/livekit-server:v1.14.0');
     expect(services['lk-jwt'].image).toBe(
       'ghcr.io/element-hq/lk-jwt-service:0.10.0',
     );
