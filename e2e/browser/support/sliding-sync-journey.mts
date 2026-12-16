@@ -47,6 +47,16 @@ export const signIn = async (
   await login(page, { available: true, hs, user, pass });
 };
 
+/** The names of `user`'s snapshot databases that exist. */
+export const snapshotDatabaseNames = (page: Page, user: string) =>
+  page.evaluate(
+    async (localpart) =>
+      (await indexedDB.databases())
+        .map((d) => d.name ?? '')
+        .filter((n) => n.startsWith(`trinity-sliding-sync:@${localpart}:`)),
+    user,
+  );
+
 /** The room ids saved in `user`'s snapshot database; none before it exists. */
 export const snapshotRoomIds = (page: Page, user: string) =>
   page.evaluate(async (localpart) => {

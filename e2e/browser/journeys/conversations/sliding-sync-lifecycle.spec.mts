@@ -25,6 +25,7 @@ import {
   session,
   signIn,
   skipUnlessAdvertised,
+  snapshotDatabaseNames,
   snapshotRoomIds,
   waitForSnapshot,
 } from '../../support/sliding-sync-journey.mts';
@@ -231,6 +232,9 @@ test.describe('Sliding sync lifecycle', () => {
     await reopened.goto('/rooms');
     await expectRooms(reopened, names, 30_000);
     await expectClassicSyncOnly(nextStart);
+    await expect
+      .poll(() => snapshotDatabaseNames(reopened, user), { timeout: 15_000 })
+      .toEqual([]);
   });
 
   test('files thread replies into their thread on two accounts', async ({

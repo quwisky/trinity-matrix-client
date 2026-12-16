@@ -28,6 +28,7 @@ import {
 import { type ProjectionReadiness } from '@trinity/runtime/projection';
 import { SlidingSync, SlidingSyncState } from 'matrix-js-sdk/lib/sliding-sync';
 import { SLIDING_SYNC_FEATURE } from './sliding-sync';
+import { deleteSnapshotDatabase } from './sliding-sync-start';
 import { SecretStorageKeyHolder } from './secret-storage-key-holder';
 import { desktopBridgeFixture } from '@trinity/testing';
 import {
@@ -82,6 +83,15 @@ vi.mock('@trinity/util/matrix', async (importOriginal) => {
   return {
     ...(await importOriginal<typeof import('@trinity/util/matrix')>()),
     preloadCryptoWasm: () => rxOf(undefined),
+  };
+});
+
+vi.mock('./sliding-sync-start', async (importOriginal) => {
+  const original =
+    await importOriginal<typeof import('./sliding-sync-start')>();
+  return {
+    ...original,
+    deleteSnapshotDatabase: vi.fn(original.deleteSnapshotDatabase),
   };
 });
 
@@ -408,6 +418,29 @@ describe('MatrixClientService', () => {
         await firstValueFrom(startAccount(svc, SESSION, 'replace'));
 
         expect(() => svc.focusRoom('!a:hs')).not.toThrow();
+      });
+    });
+
+    describe('the snapshot database', () => {
+      beforeEach(() => vi.mocked(deleteSnapshotDatabase).mockClear());
+
+      it('is deleted by a start with the switch off, without waiting for it', async () => {
+        vi.mocked(deleteSnapshotDatabase).mockReturnValueOnce(
+          new Promise(() => undefined),
+        );
+        const { svc } = startWith(false, advertised);
+
+        await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+
+        expect(deleteSnapshotDatabase).toHaveBeenCalledWith(SESSION.userId);
+      });
+
+      it('is kept by a start with the switch on', async () => {
+        const { svc } = startWith(true, advertised);
+
+        await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+
+        expect(deleteSnapshotDatabase).not.toHaveBeenCalled();
       });
     });
 

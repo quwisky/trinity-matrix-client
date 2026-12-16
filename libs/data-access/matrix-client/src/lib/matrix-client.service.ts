@@ -1223,11 +1223,14 @@ export class MatrixClientService {
           );
         }),
         // A fresh SlidingSync per start: stop() removes its listeners, so one cannot restart.
-        switchMap(() =>
-          this.flags.slidingSync()
-            ? slidingStart.start(created!, session.userId)
-            : of(null),
-        ),
+        switchMap(() => {
+          if (this.flags.slidingSync()) {
+            return slidingStart.start(created!, session.userId);
+          }
+          // Nothing reads the snapshot while the switch is off, and it would be stale later.
+          void deleteSnapshotDatabase(session.userId);
+          return of(null);
+        }),
         switchMap((sliding) =>
           from(
             // Lazy members: a first sync carries only the members its events name; a room
