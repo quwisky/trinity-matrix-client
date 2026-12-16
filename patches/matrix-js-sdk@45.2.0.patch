@@ -1552,7 +1552,7 @@ index 330bec1bbeca6de08c41f017a999afd39bd6adf4..d44ff4b91c63c430bc2fe74012b54d00
      start(): Promise<void>;
  }
 diff --git a/lib/sliding-sync.js b/lib/sliding-sync.js
-index 9ea0f6f4065230b568628b0f78e7341b86e79fd8..4c5cda4591dea8e2f7ec514b1a9dc7386e666c86 100644
+index 9ea0f6f4065230b568628b0f78e7341b86e79fd8..93715cb17979e095368571c5e03ecabfead2886a 100644
 --- a/lib/sliding-sync.js
 +++ b/lib/sliding-sync.js
 @@ -217,6 +217,12 @@ export class SlidingSync extends TypedEventEmitter {
@@ -1659,8 +1659,8 @@ index 9ea0f6f4065230b568628b0f78e7341b86e79fd8..4c5cda4591dea8e2f7ec514b1a9dc738
 +    this.abortController?.abort();
 +    this.paused = false;
 +    const generation = ++this.loopGeneration;
-+    // A restarted loop catches up at once instead of long-polling on its first request.
-+    let timeout = generation === 1 ? this.timeoutMS : 0;
++    // Like SyncApi before it is Syncing, each loop catches up at once and long-polls only after that.
++    let timeout = 0;
 +    // A paused loop may still be processing a response; this loop's first request needs its pos and since.
 +    await this.currentIteration;
      this.abortController = new AbortController();
@@ -3036,7 +3036,7 @@ index c5ecde35899407eeb0148e77bdfc9bef29dc6e82..228d3832397323f667b9bed5ae0805b6
      }
  
 diff --git a/src/sliding-sync.ts b/src/sliding-sync.ts
-index 0968abf344e167d64792bfba42cfe84ba82567e7..166a9757775fd852b008484dc2c4bb0c55b0b59c 100644
+index 0968abf344e167d64792bfba42cfe84ba82567e7..d32cc0f977c6db753c9868aeeedf0f5b7ef90463 100644
 --- a/src/sliding-sync.ts
 +++ b/src/sliding-sync.ts
 @@ -20,6 +20,7 @@ import { type IRoomEvent, type IStateEvent } from "./sync-accumulator.ts";
@@ -3169,8 +3169,8 @@ index 0968abf344e167d64792bfba42cfe84ba82567e7..166a9757775fd852b008484dc2c4bb0c
 +        this.abortController?.abort();
 +        this.paused = false;
 +        const generation = ++this.loopGeneration;
-+        // A restarted loop catches up at once instead of long-polling on its first request.
-+        let timeout = generation === 1 ? this.timeoutMS : 0;
++        // Like SyncApi before it is Syncing, each loop catches up at once and long-polls only after that.
++        let timeout = 0;
 +        // A paused loop may still be processing a response; this loop's first request needs its pos and since.
 +        await this.currentIteration;
          this.abortController = new AbortController();

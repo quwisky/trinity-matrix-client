@@ -665,7 +665,23 @@ describe('SlidingSync pause (matrix-js-sdk patch)', () => {
       (body) => body.timeout,
     );
 
-    expect(timeouts).toEqual([1000, 1000, 0, 1000]);
+    expect(timeouts).toEqual([0, 1000, 0, 1000]);
+  });
+
+  it.each([
+    ['fresh', undefined],
+    ['resumed', 'p1'],
+  ])('a %s first start catches up at once', async (_label, pos) => {
+    const client = testClient();
+    vi.mocked(client.slidingSync).mockResolvedValueOnce(response('p2'));
+    const slidingSync = slidingSyncFor(client);
+    if (pos) slidingSync.resume({ pos, rooms: {}, extensions: {} });
+
+    const timeouts = (await requestsAfterStart(client, slidingSync, 2)).map(
+      (body) => body.timeout,
+    );
+
+    expect(timeouts).toEqual([0, 1000]);
   });
 
   it('listeners survive a pause', async () => {
