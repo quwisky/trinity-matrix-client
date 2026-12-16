@@ -40,17 +40,42 @@ const ROOM_SCROLL =
 
 const hasPos = (url: string) => /[?&]pos=/.test(url);
 
-/** The sync requests `page` sends to the homeserver, by protocol. */
+/** The sync requests `page` sends to the homeserver, by protocol, as their access tokens. */
 function recordSyncRequests(page: Page) {
   const hs = session.hs as string;
   const requests = { sliding: [] as string[], classic: [] as string[] };
   page.on('request', (req) => {
     if (!req.url().startsWith(hs)) return;
     const { pathname } = new URL(req.url());
-    if (pathname.endsWith(`/${FEATURE}/sync`)) requests.sliding.push(req.url());
-    if (pathname.endsWith('/v3/sync')) requests.classic.push(req.url());
+    const token = req.headers()['authorization'] ?? '';
+    if (pathname.endsWith(`/${FEATURE}/sync`)) requests.sliding.push(token);
+    if (pathname.endsWith('/v3/sync')) requests.classic.push(token);
   });
   return requests;
+}
+
+/**
+ * Expects the account that pressed Switch to stay on classic sync: after its first classic
+ * request, its classic syncs go on and none of its syncs uses sliding sync. Another account
+ * may stay on sliding sync.
+ */
+async function expectSwitchedToClassic(
+  page: Page,
+  requests: ReturnType<typeof recordSyncRequests>,
+) {
+  await expect
+    .poll(() => requests.classic.length, { timeout: 30_000 })
+    .toBeGreaterThan(0);
+  const switched = requests.classic[0];
+  expect(switched).toMatch(/^Bearer /);
+  requests.classic.length = 0;
+  requests.sliding.length = 0;
+  await expect
+    .poll(() => requests.classic.length, { timeout: 45_000 })
+    .toBeGreaterThan(0);
+  // A sliding sync loop left running would have sent its next request by now.
+  await page.waitForTimeout(3_000);
+  expect(requests.sliding.filter((token) => token === switched)).toEqual([]);
 }
 
 async function expectClassicSyncOnly(
@@ -241,9 +266,7 @@ test.describe('Sliding sync lifecycle', () => {
     await notice
       .getByRole('button', { name: 'Switch to classic sync' })
       .click();
-    await expect
-      .poll(() => requests.classic.length, { timeout: 30_000 })
-      .toBeGreaterThan(0);
+    await expectSwitchedToClassic(page, requests);
     await expectRooms(page, names, 30_000);
     await expect(notice).toHaveCount(0);
   });
@@ -276,9 +299,7 @@ test.describe('Sliding sync lifecycle', () => {
     await notice
       .getByRole('button', { name: 'Switch to classic sync' })
       .click();
-    await expect
-      .poll(() => requests.classic.length, { timeout: 30_000 })
-      .toBeGreaterThan(0);
+    await expectSwitchedToClassic(page, requests);
     // Once the switched account is live again, the other account's notice takes its place.
     await expect(notice).toContainText(
       `Faster sync isn't available for ${first.me.userId} any more.`,
