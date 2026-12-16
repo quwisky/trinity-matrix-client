@@ -11,6 +11,7 @@ import {
   Thread,
   createClient,
   threadSupportOf,
+  type IPushRules,
   type MatrixClient,
 } from 'matrix-js-sdk';
 import {
@@ -28,6 +29,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const USER_ID = '@me:hs';
 const ROOM_ID = '!a:hs';
+const OTHER_ROOM_ID = '!b:hs';
 
 /** A real client whose sliding sync requests and push rules the test answers. */
 function testClient(): MatrixClient {
@@ -68,6 +70,12 @@ function sdkFor(
 
 function requestBodies(client: MatrixClient): MSC3575SlidingSyncRequest[] {
   return vi.mocked(client.slidingSync).mock.calls.map(([body]) => body);
+}
+
+function openRequests(client: MatrixClient): number {
+  return vi
+    .mocked(client.slidingSync)
+    .mock.calls.filter(([, , signal]) => !signal?.aborted).length;
 }
 
 async function requestsAfterStart(
@@ -301,6 +309,77 @@ describe('startClient with a resumed sliding sync (matrix-js-sdk patch)', () => 
     await vi.waitFor(() => expect(client.slidingSync).toHaveBeenCalled());
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(client.slidingSync).toHaveBeenCalledOnce();
+  });
+
+  it('a start while push rules are pending waits for them', async () => {
+    client = startingClient();
+    let answerPushRules!: (rules: IPushRules) => void;
+    vi.mocked(client.getPushRules).mockReturnValue(
+      new Promise((resolve) => (answerPushRules = resolve)),
+    );
+    const pushRulesAtRequest = vi.fn();
+    vi.mocked(client.slidingSync).mockImplementation(
+      (_body, _proxy, signal) => {
+        pushRulesAtRequest(client.pushRules);
+        return pendingUntilAborted(signal);
+      },
+    );
+    const slidingSync = slidingSyncFor(client);
+    slidingSync.resume({
+      rooms: {},
+      extensions: {},
+      threadSupport: STABLE_THREADS,
+    });
+
+    await client.startClient({ slidingSync });
+    slidingSync.pause();
+    void slidingSync.start();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(client.slidingSync).not.toHaveBeenCalled();
+
+    answerPushRules({ global: {} });
+    await vi.waitFor(() => expect(client.slidingSync).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(pushRulesAtRequest).toHaveBeenCalledExactlyOnceWith({ global: {} });
+    expect(openRequests(client)).toBe(1);
+  });
+
+  it('a start during the replay processes the saved rooms first', async () => {
+    client = startingClient();
+    vi.mocked(client.getPushRules).mockResolvedValue({ global: {} });
+    vi.mocked(client.slidingSync).mockResolvedValueOnce({
+      pos: 'p2',
+      lists: {},
+      rooms: { [OTHER_ROOM_ID]: savedRoom('$live') },
+      extensions: {},
+    });
+    const slidingSync = slidingSyncFor(client);
+    slidingSync.resume({
+      pos: 'p1',
+      rooms: { [ROOM_ID]: savedRoom('$saved') },
+      extensions: {},
+      threadSupport: STABLE_THREADS,
+    });
+    const processed: string[] = [];
+    let finishReplay!: () => void;
+    slidingSync.on(SlidingSyncEvent.RoomData, async (roomId: string) => {
+      if (roomId === ROOM_ID) {
+        await new Promise<void>((resolve) => (finishReplay = resolve));
+      }
+      processed.push(roomId);
+    });
+
+    await client.startClient({ slidingSync });
+    slidingSync.pause();
+    void slidingSync.start();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(client.slidingSync).not.toHaveBeenCalled();
+
+    finishReplay();
+    await vi.waitFor(() => expect(processed).toEqual([ROOM_ID, OTHER_ROOM_ID]));
+    await vi.waitFor(() => expect(client.slidingSync).toHaveBeenCalledTimes(2));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(client.slidingSync).toHaveBeenCalledTimes(2);
   });
 
   it('a later /versions answer replaces the saved thread support', async () => {
@@ -558,6 +637,24 @@ describe('SlidingSync resume (matrix-js-sdk patch)', () => {
     expect(client.slidingSync).not.toHaveBeenCalled();
   });
 
+  it('a later start still polls after the preparation failed', async () => {
+    const client = testClient();
+    vi.spyOn(client, 'getPushRules').mockRejectedValue(new Error('offline'));
+    vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+    client.on(ClientEvent.Sync, (state) => {
+      if (state === SyncState.Error) throw new Error('listener failed');
+    });
+    const slidingSync = slidingSyncFor(client);
+    const sdk = sdkFor(slidingSync, client);
+    await expect(sdk.sync()).rejects.toThrow('listener failed');
+
+    const restartFailed = vi.fn();
+    slidingSync.start().catch(restartFailed);
+
+    await vi.waitFor(() => expect(client.slidingSync).toHaveBeenCalledOnce());
+    expect(restartFailed).not.toHaveBeenCalled();
+  });
+
   it('stops on M_UNKNOWN_TOKEN', async () => {
     vi.useFakeTimers();
     const client = testClient();
@@ -618,12 +715,6 @@ describe('SlidingSync pause (matrix-js-sdk patch)', () => {
     return { pos, lists: {}, rooms, extensions: {} };
   }
 
-  function openRequests(client: MatrixClient): number {
-    return vi
-      .mocked(client.slidingSync)
-      .mock.calls.filter(([, , signal]) => !signal?.aborted).length;
-  }
-
   /** Starts after a first response with `p1`, while the second request is open. */
   async function pollingAfterP1(): Promise<{
     client: MatrixClient;
@@ -665,7 +756,38 @@ describe('SlidingSync pause (matrix-js-sdk patch)', () => {
       (body) => body.timeout,
     );
 
-    expect(timeouts).toEqual([1000, 1000, 0, 1000]);
+    expect(timeouts).toEqual([0, 1000, 0, 1000]);
+  });
+
+  it.each([
+    ['fresh', undefined],
+    ['resumed', 'p1'],
+  ])('a %s first start catches up at once', async (_label, pos) => {
+    const client = testClient();
+    vi.mocked(client.slidingSync).mockResolvedValueOnce(response('p2'));
+    const slidingSync = slidingSyncFor(client);
+    if (pos) slidingSync.resume({ pos, rooms: {}, extensions: {} });
+
+    const timeouts = (await requestsAfterStart(client, slidingSync, 2)).map(
+      (body) => body.timeout,
+    );
+
+    expect(timeouts).toEqual([0, 1000]);
+  });
+
+  it('sends the catch-up timeout of 0 to the server', async () => {
+    const client = testClient();
+    vi.mocked(client.slidingSync).mockRestore();
+    const authedRequest = vi
+      .spyOn(client.http, 'authedRequest')
+      .mockImplementation((_method, _path, _query, _body, opts) =>
+        pendingUntilAborted(opts?.abortSignal),
+      );
+
+    void slidingSyncFor(client).start();
+
+    await vi.waitFor(() => expect(authedRequest).toHaveBeenCalledOnce());
+    expect(authedRequest.mock.calls[0][2]).toEqual({ timeout: 0 });
   });
 
   it('listeners survive a pause', async () => {
