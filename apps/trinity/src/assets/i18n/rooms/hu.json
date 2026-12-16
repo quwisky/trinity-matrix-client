@@ -68,6 +68,14 @@
     "confirmAction": "Folytatás",
     "cancel": "Mégse"
   },
+  "slidingSyncLost": {
+    "message": "Ezen a szerveren már nem érhető el a gyorsabb szinkronizálás.",
+    "messageNamed": "A gyorsabb szinkronizálás már nem érhető el ennél a fióknál: {account}.",
+    "switch": "Váltás klasszikus szinkronizálásra",
+    "switching": "Váltás…",
+    "restart": "A Trinity újraindítása",
+    "dismiss": "Elvetés"
+  },
   "tombstone": {
     "message": "Ezt a szobát frissítették, és már nem aktív.",
     "go": "Ugrás az új szobába"

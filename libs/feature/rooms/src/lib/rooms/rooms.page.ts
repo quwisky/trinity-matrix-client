@@ -67,6 +67,7 @@ import { provideRoomMessageListCommands } from '../message-list/message-list-com
 import { MessageListComponent } from '../message-list/message-list.component';
 import { EncryptionBannerComponent } from '../encryption-banner/encryption-banner.component';
 import { SignInAgainBannerComponent } from '../sign-in-again-banner/sign-in-again-banner.component';
+import { SlidingSyncLostBannerComponent } from '../sliding-sync-lost-banner/sliding-sync-lost-banner.component';
 import { ConnectivityBannerComponent } from '../connectivity-banner/connectivity-banner.component';
 import { TombstoneBannerComponent } from '../tombstone-banner/tombstone-banner.component';
 import { IdentityChangeBannerComponent } from '../identity-change/identity-change-banner.component';
@@ -153,6 +154,7 @@ const PANEL_DRAWER_PX = 360;
     MessageListComponent,
     EncryptionBannerComponent,
     SignInAgainBannerComponent,
+    SlidingSyncLostBannerComponent,
     ConnectivityBannerComponent,
     TombstoneBannerComponent,
     IdentityChangeBannerComponent,

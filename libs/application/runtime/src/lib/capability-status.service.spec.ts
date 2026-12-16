@@ -36,6 +36,9 @@ describe('CapabilityStatusService', () => {
   let keyBackupActive: WritableSignal<boolean | null>;
   let storeEncrypted: WritableSignal<boolean | null>;
   let activeUserId: WritableSignal<string | null>;
+  let accountIds: WritableSignal<readonly string[]>;
+  let slidingSyncLost: WritableSignal<readonly string[]>;
+  let restarting: WritableSignal<ReadonlySet<string>>;
 
   beforeEach(() => {
     runtimeState = signal({ phase: 'ready', attempt: 7, settlements: [] });
@@ -46,6 +49,9 @@ describe('CapabilityStatusService', () => {
     keyBackupActive = signal<boolean | null>(true);
     storeEncrypted = signal<boolean | null>(true);
     activeUserId = signal<string | null>('@a:hs');
+    accountIds = signal<readonly string[]>(['@a:hs']);
+    slidingSyncLost = signal<readonly string[]>([]);
+    restarting = signal<ReadonlySet<string>>(new Set());
     TestBed.configureTestingModule({
       providers: [
         provideI18nTesting(),
@@ -63,6 +69,9 @@ describe('CapabilityStatusService', () => {
           provide: MatrixClientService,
           useValue: {
             activeUserId,
+            accountIds,
+            slidingSyncLost,
+            restarting,
             cryptoStoreEncrypted: storeEncrypted,
           },
         },
@@ -601,6 +610,66 @@ describe('CapabilityStatusService', () => {
 
         activeUserId.set('@a:hs');
         expect(status.bannerSlot()).toBeNull();
+      });
+    });
+
+    describe('sliding sync notice', () => {
+      it('shows the sliding sync notice for an account that lost it', () => {
+        expect(status.bannerSlot()).toBeNull();
+
+        slidingSyncLost.set(['@a:hs']);
+        expect(status.bannerSlot()).toBe('sliding-sync-lost');
+        expect(status.slidingSyncLostAccount()).toBe('@a:hs');
+
+        report('@a:hs', 'accounts', 'restore');
+        expect(status.bannerSlot()).toBe('sliding-sync-lost');
+
+        slidingSyncLost.set([]);
+        expect(status.bannerSlot()).toBe('status');
+        expect(status.slidingSyncLostAccount()).toBeNull();
+      });
+
+      it('the sign-in prompt outranks the sliding sync notice', () => {
+        slidingSyncLost.set(['@a:hs']);
+        storeEncrypted.set(false);
+        expect(status.bannerSlot()).toBe('sign-in-again');
+
+        status.dismissSignInAgain();
+        expect(status.bannerSlot()).toBe('sliding-sync-lost');
+      });
+
+      it('dismissing hides it for that account only', () => {
+        accountIds.set(['@a:hs', '@b:hs']);
+        slidingSyncLost.set(['@a:hs', '@b:hs']);
+
+        status.dismissSlidingSyncLost('@a:hs');
+        expect(status.slidingSyncLostAccount()).toBe('@b:hs');
+
+        status.dismissSlidingSyncLost('@b:hs');
+        expect(status.slidingSyncLostAccount()).toBeNull();
+        expect(status.bannerSlot()).toBeNull();
+      });
+
+      it("the active account's notice shows first", () => {
+        accountIds.set(['@a:hs', '@b:hs', '@c:hs']);
+        slidingSyncLost.set(['@c:hs', '@b:hs']);
+        expect(status.slidingSyncLostAccount()).toBe('@b:hs');
+
+        activeUserId.set('@c:hs');
+        expect(status.slidingSyncLostAccount()).toBe('@c:hs');
+      });
+
+      it('keeps the notice of an account moving to classic sync while another stands in', () => {
+        accountIds.set(['@a:hs', '@b:hs']);
+        activeUserId.set('@b:hs');
+        slidingSyncLost.set(['@a:hs', '@b:hs']);
+        expect(status.slidingSyncLostAccount()).toBe('@b:hs');
+
+        // Restarting @b:hs leaves @a:hs active until @b:hs is live again.
+        restarting.set(new Set(['@b:hs']));
+        accountIds.set(['@a:hs']);
+        activeUserId.set('@a:hs');
+        expect(status.slidingSyncLostAccount()).toBe('@b:hs');
       });
     });
 

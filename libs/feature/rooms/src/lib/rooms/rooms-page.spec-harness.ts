@@ -60,12 +60,13 @@ import {
 import {
   WORKSPACE_SYSTEM_STATUS,
   WorkspaceApplicationSurfaceService,
+  type BannerSlotKind,
   type WorkspaceApplicationSurfaceRequest,
 } from '@trinity/application/workspace';
 
 import { MockProvider } from 'ng-mocks';
 import { ACCOUNT_REMOVAL_LAUNCHER } from '@trinity/platform-native';
-import { BehaviorSubject, Subject, of, switchMap } from 'rxjs';
+import { BehaviorSubject, EMPTY, Subject, of, switchMap } from 'rxjs';
 import { vi } from 'vitest';
 import { RoomsPage } from './rooms.page';
 import { RoomShellStore } from './room-shell-store';
@@ -191,10 +192,12 @@ export const SYSTEM_STATUS_PROVIDER: Provider = {
   useFactory: () => ({
     hasProblems: signal(false),
     show: vi.fn(),
-    bannerSlot: signal<'status' | 'encryption' | 'sign-in-again' | null>(
-      'encryption',
-    ),
+    bannerSlot: signal<BannerSlotKind | null>('encryption'),
     dismissSignInAgain: vi.fn(),
+    slidingSyncLostAccount: signal(null),
+    switchingToClassic: signal(new Set()),
+    switchToClassic: vi.fn(() => EMPTY),
+    dismissSlidingSyncLost: vi.fn(),
     dismissEncryption: vi.fn(),
     shellDisplayed: vi.fn(),
     shellLeft: vi.fn(),

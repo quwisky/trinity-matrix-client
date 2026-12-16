@@ -86,6 +86,7 @@ import { WorkspaceApplicationSurfacePresenterAdapter } from './workspace-applica
 import { CapabilityHealthService } from '../capability-health.service';
 import { CapabilityStatusService } from '../capability-status.service';
 import { SystemStatusVisibilityService } from '../system-status-visibility.service';
+import { SlidingSyncFallback } from '../sliding-sync-fallback';
 
 export interface TrinityApplicationDialogLoaders {
   readonly settings: ApplicationDialogLoader;
@@ -194,6 +195,7 @@ export function provideTrinityApplication(
         const health = inject(CapabilityHealthService);
         const visibility = inject(SystemStatusVisibilityService);
         const status = inject(CapabilityStatusService);
+        const fallback = inject(SlidingSyncFallback);
         return {
           hasProblems: computed(() => health.problems().length > 0),
           bannerSlot: status.bannerSlot,
@@ -209,12 +211,17 @@ export function provideTrinityApplication(
             | null
           >,
           announcedPrompt: status.announcedPrompt,
+          slidingSyncLostAccount: status.slidingSyncLostAccount,
+          switchingToClassic: fallback.switching,
+          switchToClassic: (userId) => fallback.switchToClassic(userId),
           shellDisplayed: (compact) => status.shellDisplayed(compact),
           shellLeft: () => status.shellLeft(),
           releaseLateBanners: () => status.releaseLateBanners(),
           settleBanner: (want, urgent) => status.settleBanner(want, urgent),
           dismissEncryption: () => status.dismissEncryption(),
           dismissSignInAgain: () => status.dismissSignInAgain(),
+          dismissSlidingSyncLost: (userId) =>
+            status.dismissSlidingSyncLost(userId),
           show: () => visibility.show(),
         };
       },

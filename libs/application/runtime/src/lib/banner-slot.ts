@@ -7,7 +7,10 @@ import {
   untracked,
   type Signal,
 } from '@angular/core';
-import type { BannerPrompt } from '@trinity/application/workspace';
+import type {
+  BannerPrompt,
+  BannerSlotKind,
+} from '@trinity/application/workspace';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import {
   TrustService,
@@ -27,7 +30,7 @@ interface SlotTrust {
 
 /** What the slot shows: which banner, and the trust state its prompt is drawn from. */
 interface SlotState {
-  readonly slot: 'status' | 'encryption' | 'sign-in-again' | null;
+  readonly slot: BannerSlotKind | null;
   readonly trust: SlotTrust;
 }
 
@@ -41,6 +44,10 @@ export class BannerSlot {
   private readonly matrix = inject(MatrixClientService);
   /** Accounts whose sign-in prompt was dismissed; in memory, so it returns next session. */
   private readonly signInAgainDismissed = signal<ReadonlySet<string>>(
+    new Set(),
+  );
+  /** Accounts whose sliding sync notice was dismissed; in memory, so it returns next session. */
+  private readonly slidingSyncLostDismissed = signal<ReadonlySet<string>>(
     new Set(),
   );
   /**
@@ -98,15 +105,14 @@ export class BannerSlot {
    * The single global banner slot, by priority: a blocking capability error, then the
    * encryption prompt (the user's one pending setup step), then a limited capability
    * (non-blocking, reachable from System Status). The prompt to sign in again over keys
-   * stored unencrypted sits between the encryption prompt and a limited capability. Guidance to set up recovery on another
+   * stored unencrypted sits between the encryption prompt and a limited capability, followed by
+   * the notice that an account's server dropped sliding sync. Guidance to set up recovery on another
    * device is no step on this one, so it takes the slot only when nothing is limited.
    * Per-room banners sit outside this slot. Until the live trust status arrives, the
    * Account's forecast decides it the same way, so the banner that will appear holds its
    * space from the first frame.
    */
-  private readonly liveSlot = computed<
-    'status' | 'encryption' | 'sign-in-again' | null
-  >(() => {
+  private readonly liveSlot = computed<BannerSlotKind | null>(() => {
     if (this.hasBlocking()) return 'status';
     const { status: trust, elsewhere } = this.slotTrust();
     const limited = this.visibleEntries().length > 0;
@@ -124,6 +130,7 @@ export class BannerSlot {
     )
       return 'encryption';
     if (this.signInAgain()) return 'sign-in-again';
+    if (this.slidingSyncLostAccount()) return 'sliding-sync-lost';
     return limited ? 'status' : null;
   });
 
@@ -182,6 +189,24 @@ export class BannerSlot {
     return this.liveSlot() === 'encryption' && !live.forecast
       ? promptKind(live)
       : null;
+  });
+
+  /**
+   * The account the sliding sync notice is about: one restarting on classic sync first, since
+   * another account stands in as active meanwhile, then the active one, then the others.
+   */
+  readonly slidingSyncLostAccount = computed(() => {
+    const dismissed = this.slidingSyncLostDismissed();
+    const lost = this.matrix
+      .slidingSyncLost()
+      .filter((userId) => !dismissed.has(userId));
+    return (
+      [
+        ...this.matrix.restarting(),
+        this.matrix.activeUserId(),
+        ...this.matrix.accountIds(),
+      ].find((userId) => userId !== null && lost.includes(userId)) ?? null
+    );
   });
 
   constructor(
@@ -288,6 +313,13 @@ export class BannerSlot {
     const userId = this.matrix.activeUserId();
     if (!userId) return;
     this.signInAgainDismissed.update((dismissed) =>
+      new Set(dismissed).add(userId),
+    );
+  }
+
+  /** Hide the sliding sync notice for this account until the app starts again. */
+  dismissSlidingSyncLost(userId: string): void {
+    this.slidingSyncLostDismissed.update((dismissed) =>
       new Set(dismissed).add(userId),
     );
   }
