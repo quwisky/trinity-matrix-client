@@ -588,6 +588,28 @@ describe('sliding sync dropped by the server mid-session', () => {
     expect(svc.activeUserId()).toBe(SESSION.userId);
   });
 
+  it('restarts an account whose server dropped sliding sync on classic sync without waiting for /versions', async () => {
+    snapshotOpen
+      .mockResolvedValueOnce(fakeStore())
+      .mockResolvedValue(fakeStore(savedSnapshot(null)));
+    const { svc, client } = start(true, async () => ({ versions: [] }));
+    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    await vi.waitFor(() =>
+      expect(svc.slidingSyncLost()).toEqual([SESSION.userId]),
+    );
+    client.getVersions.mockImplementation(never);
+
+    await expect(
+      firstValueFrom(svc.restorePersisted(SESSION, 'activate')),
+    ).resolves.toEqual({ kind: 'ready' });
+
+    expect(client.startClient.mock.calls[1][0]).not.toHaveProperty(
+      'slidingSync',
+    );
+    expect(svc.all()[0].syncStart?.mode).toBe('classic');
+    expect(svc.slidingSyncLost()).toEqual([]);
+  });
+
   it('forgets an account whose server dropped sliding sync when its restart fails', async () => {
     snapshotOpen.mockResolvedValue(fakeStore(savedSnapshot(null)));
     snapshotOpen.mockResolvedValueOnce(fakeStore());

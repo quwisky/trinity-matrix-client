@@ -304,8 +304,9 @@ export class MatrixClientService {
 
   private readonly _slidingSyncLost = signal<readonly string[]>([]);
   /**
-   * Accounts whose server stopped offering sliding sync this session. Each leaves when its
-   * account is removed or starts again without the loss.
+   * Accounts whose server stopped offering sliding sync this session. A listed account starts
+   * again on classic sync without asking the server, and leaves when it is live again or
+   * removed.
    */
   readonly slidingSyncLost = this._slidingSyncLost.asReadonly();
 
@@ -1258,7 +1259,11 @@ export class MatrixClientService {
         // A fresh SlidingSync per start: stop() removes its listeners, so one cannot restart.
         switchMap(() => {
           if (this.flags.slidingSync()) {
-            return slidingStart.start(created!, session.userId);
+            return slidingStart.start(
+              created!,
+              session.userId,
+              this._slidingSyncLost().includes(session.userId),
+            );
           }
           // Nothing reads the snapshot while the switch is off, and it would be stale later.
           void deleteSnapshotDatabase(session.userId);

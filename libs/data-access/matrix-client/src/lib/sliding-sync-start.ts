@@ -83,15 +83,25 @@ export class SlidingSyncStart {
     return this.listCovered?.() ?? true;
   }
 
-  /** The sliding sync to start the client with, or null where the server lacks it. */
-  start(client: MatrixClient, userId: string): Observable<SlidingSync | null> {
+  /**
+   * The sliding sync to start the client with, or null where the server lacks it. With
+   * `dropped`, the server stopped offering it this session: classic, without asking again.
+   */
+  start(
+    client: MatrixClient,
+    userId: string,
+    dropped = false,
+  ): Observable<SlidingSync | null> {
     const startedAt = Date.now();
     this.opening = openSnapshot(userId);
     return from(this.opening).pipe(
       switchMap((opened) => {
         this.store = opened?.store ?? null;
         const snapshot = opened?.snapshot ?? null;
-        return this.serverSupport(client, snapshot?.meta ?? null).pipe(
+        const support = dropped
+          ? of(false)
+          : this.serverSupport(client, snapshot?.meta ?? null);
+        return support.pipe(
           map((supported) =>
             supported
               ? this.startSliding(client, snapshot, startedAt)
