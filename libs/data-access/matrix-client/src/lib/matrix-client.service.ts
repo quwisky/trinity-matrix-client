@@ -705,7 +705,7 @@ export class MatrixClientService {
   suspendSync(): void {
     this.syncSuspended = true;
     for (const account of this.clients.values()) {
-      if (account.slidingSync) pauseSlidingSync(account);
+      if (account.slidingSync) account.slidingSync.pause();
       else pauseClientSync(account.client);
     }
   }
@@ -1270,7 +1270,7 @@ export class MatrixClientService {
           // Sliding sync follows pauseSync/suspendSync: stopped for a handover, paused in the background.
           if (sliding) {
             if (this.syncPaused) sliding.stop();
-            else if (this.syncSuspended) pauseSlidingSync(started);
+            else if (this.syncSuspended) sliding.pause();
           } else if (this.syncPaused || this.syncSuspended) {
             pauseClientSync(created!);
           }
@@ -1607,13 +1607,6 @@ export class MatrixClientService {
   }
 }
 
-/** Counts both published and pending payloads without double-counting one shared value. */
-/** Ends the request loop and saves what the snapshot holds, so a killed background app resumes from it. */
-function pauseSlidingSync(account: AccountClient): void {
-  account.slidingSync?.pause();
-  void account.snapshotStore?.flush().catch(() => undefined);
-}
-
 function startSlidingSync(slidingSync: SlidingSync): void {
   // Not awaited: a restart first waits for the paused loop to finish its last response.
   slidingSync.start().catch((error: unknown) => {
@@ -1621,6 +1614,7 @@ function startSlidingSync(slidingSync: SlidingSync): void {
   });
 }
 
+/** Counts both published and pending payloads without double-counting one shared value. */
 function retainedSyncProjectionBytes(
   publishedState: SyncState | null,
   latestState: SyncState | null,

@@ -536,17 +536,6 @@ describe('MatrixClientService outgoing work', () => {
       expect(pauseClientSync).not.toHaveBeenCalledWith(client);
     });
 
-    function accountOf(svc: unknown) {
-      return (
-        svc as {
-          clients: Map<
-            string,
-            { snapshotStore: { flush(): Promise<void> } | null }
-          >;
-        }
-      ).clients.get(SESSION.userId)!;
-    }
-
     it('suspending pauses each sliding sync account', async () => {
       const { svc, client, stop } = await slidingAccount();
       const pause = vi
@@ -560,31 +549,26 @@ describe('MatrixClientService outgoing work', () => {
       expect(pauseClientSync).not.toHaveBeenCalledWith(client);
     });
 
-    it('suspending saves what the snapshot holds', async () => {
-      const { svc } = await slidingAccount();
-      vi.spyOn(svc.slidingSyncFor(SESSION.userId)!, 'pause').mockImplementation(
-        () => {},
-      );
-      const flush = vi.fn().mockResolvedValue(undefined);
-      // The test homeserver has no snapshot store, so give the account one.
-      (accountOf(svc) as { snapshotStore: unknown }).snapshotStore = { flush };
-
-      svc.suspendSync();
-
-      expect(flush).toHaveBeenCalledOnce();
-    });
-
     it('resuming restarts sliding sync, the active account first, and marks it catching up', async () => {
-      const { svc } = await slidingAccount();
-      const sliding = svc.slidingSyncFor(SESSION.userId)!;
-      vi.spyOn(sliding, 'pause').mockImplementation(() => {});
-      const start = vi.spyOn(sliding, 'start').mockResolvedValue();
+      const { svc } = setup(slidingClient() as never, slidingClient() as never);
+      TestBed.inject(FeatureFlagsService).setSlidingSync(true);
+      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      await firstValueFrom(startAccount(svc, SESSION_B));
+      svc.setActive(SESSION_B.userId);
+      const started: string[] = [];
+      for (const { userId } of [SESSION, SESSION_B]) {
+        const sliding = svc.slidingSyncFor(userId)!;
+        vi.spyOn(sliding, 'pause').mockImplementation(() => {});
+        vi.spyOn(sliding, 'start').mockImplementation(async () => {
+          started.push(userId);
+        });
+      }
 
       svc.suspendSync();
-      expect(start).not.toHaveBeenCalled();
+      expect(started).toEqual([]);
       svc.resumeSync();
 
-      expect(start).toHaveBeenCalledOnce();
+      expect(started).toEqual([SESSION_B.userId, SESSION.userId]);
       expect(svc.catchingUp()).toBe(true);
     });
 
