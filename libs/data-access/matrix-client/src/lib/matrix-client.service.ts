@@ -245,6 +245,7 @@ export class MatrixClientService {
   private readonly logoutHolds = new Map<string, LogoutHoldState>();
   /** Set by a session handover's {@link pauseSync}: a reconnect then resends nothing. */
   private syncPaused = false;
+  private cancelRoomRepick: (() => void) | null = null;
   /** Between {@link suspendSync} and {@link resumeSync}: the app is in a phone's background. */
   private syncSuspended = false;
 
@@ -453,6 +454,8 @@ export class MatrixClientService {
    * subscription of the others; classic sync needs nothing.
    */
   focusRoom(roomId: string | null): void {
+    this.cancelRoomRepick?.();
+    this.cancelRoomRepick = null;
     const account = this.active();
     for (const other of this.clients.values()) {
       // Changing subscriptions aborts the account's long poll, so leave one without any alone.
@@ -465,11 +468,26 @@ export class MatrixClientService {
       }
     }
     if (!account?.slidingSync) return;
-    const encrypted =
-      roomId === null
-        ? true
-        : (account.client.getRoom(roomId)?.hasEncryptionStateEvent() ?? true);
-    focusSlidingSyncRoom(account.slidingSync, roomId, encrypted);
+    const room = roomId === null ? null : account.client.getRoom(roomId);
+    focusSlidingSyncRoom(
+      account.slidingSync,
+      roomId,
+      room?.hasEncryptionStateEvent() ?? true,
+    );
+    if (roomId !== null && !room) this.repickWhenRoomLoads(account, roomId);
+  }
+
+  /** The room was subscribed as possibly encrypted; once it loads, pick its real subscription. */
+  private repickWhenRoomLoads(account: AccountClient, roomId: string): void {
+    const cancel = () => account.client.off(ClientEvent.Room, onRoom);
+    const onRoom = (room: Room) => {
+      if (room.roomId !== roomId || this.cancelRoomRepick !== cancel) return;
+      cancel();
+      this.cancelRoomRepick = null;
+      if (this.active() === account) this.focusRoom(roomId);
+    };
+    account.client.on(ClientEvent.Room, onRoom);
+    this.cancelRoomRepick = cancel;
   }
 
   /** Whether the account's refresh token lives in the native vault, so the push handoff holds no token. */
