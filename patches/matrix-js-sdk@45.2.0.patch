@@ -30,7 +30,7 @@ index 23a753abdcca9aa2e44a7889afa6dd077cfb14f1..5ced5cc6ee0914ded20a9c756a823086
          threads: FeatureSupport;
          list: FeatureSupport;
 diff --git a/lib/client.js b/lib/client.js
-index d1cbfe6476b4dafe0805ee23a9a424b88606f52a..26801ddb4c5a7d08de74791cdcbd57676956c7cc 100644
+index d1cbfe6476b4dafe0805ee23a9a424b88606f52a..bd939d4fbd41189f0531e44c02a69ef216309239 100644
 --- a/lib/client.js
 +++ b/lib/client.js
 @@ -26,10 +26,7 @@ limitations under the License.
@@ -306,6 +306,15 @@ index d1cbfe6476b4dafe0805ee23a9a424b88606f52a..26801ddb4c5a7d08de74791cdcbd5767
        params = replaceParam("dir", "org.matrix.msc3715.dir", params);
      }
      if (this.canSupport.get(Feature.RelationsRecursion) === ServerSupport.Unstable) {
+@@ -7134,7 +7101,7 @@ export class MatrixClient extends TypedEventEmitter {
+       qps.pos = req.pos;
+       delete req.pos;
+     }
+-    if (req.timeout) {
++    if (req.timeout !== undefined) {
+       qps.timeout = req.timeout;
+       delete req.timeout;
+     }
 diff --git a/lib/http-api/fetch.d.ts b/lib/http-api/fetch.d.ts
 index 19e3a3a664c26599c863c0b3ac41ad1ccf6a6197..bfc8bdfbe0352be250914f2b673860922eb9b587 100644
 --- a/lib/http-api/fetch.d.ts
@@ -1276,7 +1285,7 @@ index bdb3f153ebc554acf115e92840ffa2be56870d9b..c65488cf99f1e24084d95879b47ae8b1
        };
        this.emit(VerifierEvent.ShowSas, this.callbacks);
 diff --git a/lib/sliding-sync-sdk.d.ts b/lib/sliding-sync-sdk.d.ts
-index 289a18cdae7faf0f86539399cf276a8a1c81bcfb..60de4577cbbb0f2f0d48059e0fc8c0dcb9ce2f36 100644
+index 289a18cdae7faf0f86539399cf276a8a1c81bcfb..012dcf4e4a651ffae79352cd1b499a9190cb3829 100644
 --- a/lib/sliding-sync-sdk.d.ts
 +++ b/lib/sliding-sync-sdk.d.ts
 @@ -16,6 +16,8 @@ export declare class SlidingSyncSdk {
@@ -1288,20 +1297,17 @@ index 289a18cdae7faf0f86539399cf276a8a1c81bcfb..60de4577cbbb0f2f0d48059e0fc8c0dc
      private notifEvents;
      constructor(slidingSync: SlidingSync, client: MatrixClient, opts: IStoredClientOpts | undefined, syncOpts: SyncApiOptions);
      private onRoomData;
-@@ -76,6 +78,11 @@ export declare class SlidingSyncSdk {
+@@ -76,6 +78,8 @@ export declare class SlidingSyncSdk {
       * Main entry point. Blocks until stop() is called.
       */
      sync(): Promise<void>;
-+    /**
-+     * Replay the saved rooms and fetch push rules.
-+     * @returns false if sync stopped meanwhile.
-+     */
++    /** @returns false if sync stopped meanwhile. */
 +    private prepareToSync;
      /**
       * Stops the sync object from syncing.
       */
 diff --git a/lib/sliding-sync-sdk.js b/lib/sliding-sync-sdk.js
-index cc9e8e5240ffc069adc7e3d83ebc468947cb7c15..75edb912b67fe486da9a5655a25627a26b6947df 100644
+index cc9e8e5240ffc069adc7e3d83ebc468947cb7c15..0ba13e4fe721c06c6f83c040707edcf1df101156 100644
 --- a/lib/sliding-sync-sdk.js
 +++ b/lib/sliding-sync-sdk.js
 @@ -17,7 +17,7 @@ limitations under the License.
@@ -1410,23 +1416,20 @@ index cc9e8e5240ffc069adc7e3d83ebc468947cb7c15..75edb912b67fe486da9a5655a25627a2
      await this.injectRoomEvents(room, stateEvents, timelineEvents, roomData.num_live);
  
      // we deliberately don't add ephemeral events to the timeline
-@@ -801,9 +762,45 @@ export class SlidingSyncSdk {
+@@ -801,9 +762,42 @@ export class SlidingSyncSdk {
     */
    async sync() {
      this.syncOpts.logger.debug("Sliding sync init loop");
 +    const prepared = this.prepareToSync();
 +    // A start() by the caller meanwhile must wait for the saved rooms and push rules too.
-+    this.slidingSync.holdStartUntil(prepared);
++    this.slidingSync.holdStartUntil(prepared.catch(() => true));
 +    if (!(await prepared)) return;
 +    // A loop paused before it started is left for the caller to start.
 +    if (this.slidingSync.isPaused()) return;
 +    await this.slidingSync.start();
 +  }
 +
-+  /**
-+   * Replay the saved rooms and fetch push rules.
-+   * @returns false if sync stopped meanwhile.
-+   */
++  /** @returns false if sync stopped meanwhile. */
 +  async prepareToSync() {
 +    // Show the saved rooms before any network round trip. `lastPos` stays null, so the first response still
 +    // emits a live PREPARED.
@@ -1456,7 +1459,7 @@ index cc9e8e5240ffc069adc7e3d83ebc468947cb7c15..75edb912b67fe486da9a5655a25627a2
      while (!this.client.isGuest()) {
        try {
          this.syncOpts.logger.debug("Getting push rules...");
-@@ -814,13 +811,17 @@ export class SlidingSyncSdk {
+@@ -814,13 +808,17 @@ export class SlidingSyncSdk {
        } catch (err) {
          this.syncOpts.logger.error("Getting push rules failed", err);
          if (this.shouldAbortSync(err)) {
@@ -1478,7 +1481,7 @@ index cc9e8e5240ffc069adc7e3d83ebc468947cb7c15..75edb912b67fe486da9a5655a25627a2
    }
  
    /**
-@@ -828,6 +829,7 @@ export class SlidingSyncSdk {
+@@ -828,6 +826,7 @@ export class SlidingSyncSdk {
     */
    stop() {
      this.syncOpts.logger.debug("SyncApi.stop");
@@ -1893,7 +1896,7 @@ index 9ea0f6f4065230b568628b0f78e7341b86e79fd8..b19d9588126f5a5e050318a96669a36d
    }
  }
 diff --git a/src/client.ts b/src/client.ts
-index 994f4cad277a8a08deff71486dc9ad53485ad631..804cb2d836d47dbd1b69720cb01bf19c03d2d443 100644
+index 994f4cad277a8a08deff71486dc9ad53485ad631..a5f85c211552bef1d7e7068ecc438c7ffa4ac391 100644
 --- a/src/client.ts
 +++ b/src/client.ts
 @@ -207,10 +207,13 @@ import { SlidingSyncSdk } from "./sliding-sync-sdk.ts";
@@ -2024,6 +2027,15 @@ index 994f4cad277a8a08deff71486dc9ad53485ad631..804cb2d836d47dbd1b69720cb01bf19c
              params = replaceParam("dir", "org.matrix.msc3715.dir", params);
          }
          if (this.canSupport.get(Feature.RelationsRecursion) === ServerSupport.Unstable) {
+@@ -9187,7 +9208,7 @@ export class MatrixClient extends TypedEventEmitter<EmittedEvents, ClientEventHa
+             qps.pos = req.pos;
+             delete req.pos;
+         }
+-        if (req.timeout) {
++        if (req.timeout !== undefined) {
+             qps.timeout = req.timeout;
+             delete req.timeout;
+         }
 diff --git a/src/http-api/fetch.ts b/src/http-api/fetch.ts
 index 0e3baa59beaea7daa74080e15a2a961cd182415e..81a160cee24ee0bc367700d1fc3328ec025df2f8 100644
 --- a/src/http-api/fetch.ts
@@ -2906,7 +2918,7 @@ index 3d05ad6a07d0181666ded1180fbb3022004f13b3..4210d564c992494967f3188833c0740f
              };
              this.emit(VerifierEvent.ShowSas, this.callbacks);
 diff --git a/src/sliding-sync-sdk.ts b/src/sliding-sync-sdk.ts
-index c5ecde35899407eeb0148e77bdfc9bef29dc6e82..cfaffb4731ef29dddc117805ec3b13a0d2257361 100644
+index c5ecde35899407eeb0148e77bdfc9bef29dc6e82..ae97c16acbcb807619c1d86ebc1d3bac80fd2fcc 100644
 --- a/src/sliding-sync-sdk.ts
 +++ b/src/sliding-sync-sdk.ts
 @@ -17,7 +17,7 @@ limitations under the License.
@@ -3023,23 +3035,20 @@ index c5ecde35899407eeb0148e77bdfc9bef29dc6e82..cfaffb4731ef29dddc117805ec3b13a0
          await this.injectRoomEvents(room, stateEvents, timelineEvents, roomData.num_live);
  
          // we deliberately don't add ephemeral events to the timeline
-@@ -990,9 +946,45 @@ export class SlidingSyncSdk {
+@@ -990,9 +946,42 @@ export class SlidingSyncSdk {
       */
      public async sync(): Promise<void> {
          this.syncOpts.logger.debug("Sliding sync init loop");
 +        const prepared = this.prepareToSync();
 +        // A start() by the caller meanwhile must wait for the saved rooms and push rules too.
-+        this.slidingSync.holdStartUntil(prepared);
++        this.slidingSync.holdStartUntil(prepared.catch(() => true));
 +        if (!(await prepared)) return;
 +        // A loop paused before it started is left for the caller to start.
 +        if (this.slidingSync.isPaused()) return;
 +        await this.slidingSync.start();
 +    }
 +
-+    /**
-+     * Replay the saved rooms and fetch push rules.
-+     * @returns false if sync stopped meanwhile.
-+     */
++    /** @returns false if sync stopped meanwhile. */
 +    private async prepareToSync(): Promise<boolean> {
 +        // Show the saved rooms before any network round trip. `lastPos` stays null, so the first response still
 +        // emits a live PREPARED.
@@ -3069,7 +3078,7 @@ index c5ecde35899407eeb0148e77bdfc9bef29dc6e82..cfaffb4731ef29dddc117805ec3b13a0
          while (!this.client.isGuest()) {
              try {
                  this.syncOpts.logger.debug("Getting push rules...");
-@@ -1003,13 +995,15 @@ export class SlidingSyncSdk {
+@@ -1003,13 +992,15 @@ export class SlidingSyncSdk {
              } catch (err) {
                  this.syncOpts.logger.error("Getting push rules failed", err);
                  if (this.shouldAbortSync(<MatrixError>err)) {
@@ -3089,7 +3098,7 @@ index c5ecde35899407eeb0148e77bdfc9bef29dc6e82..cfaffb4731ef29dddc117805ec3b13a0
      }
  
      /**
-@@ -1017,6 +1011,7 @@ export class SlidingSyncSdk {
+@@ -1017,6 +1008,7 @@ export class SlidingSyncSdk {
       */
      public stop(): void {
          this.syncOpts.logger.debug("SyncApi.stop");

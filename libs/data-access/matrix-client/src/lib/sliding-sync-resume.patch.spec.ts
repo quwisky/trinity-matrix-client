@@ -637,6 +637,24 @@ describe('SlidingSync resume (matrix-js-sdk patch)', () => {
     expect(client.slidingSync).not.toHaveBeenCalled();
   });
 
+  it('a later start still polls after the preparation failed', async () => {
+    const client = testClient();
+    vi.spyOn(client, 'getPushRules').mockRejectedValue(new Error('offline'));
+    vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+    client.on(ClientEvent.Sync, (state) => {
+      if (state === SyncState.Error) throw new Error('listener failed');
+    });
+    const slidingSync = slidingSyncFor(client);
+    const sdk = sdkFor(slidingSync, client);
+    await expect(sdk.sync()).rejects.toThrow('listener failed');
+
+    const restartFailed = vi.fn();
+    slidingSync.start().catch(restartFailed);
+
+    await vi.waitFor(() => expect(client.slidingSync).toHaveBeenCalledOnce());
+    expect(restartFailed).not.toHaveBeenCalled();
+  });
+
   it('stops on M_UNKNOWN_TOKEN', async () => {
     vi.useFakeTimers();
     const client = testClient();
@@ -755,6 +773,21 @@ describe('SlidingSync pause (matrix-js-sdk patch)', () => {
     );
 
     expect(timeouts).toEqual([0, 1000]);
+  });
+
+  it('sends the catch-up timeout of 0 to the server', async () => {
+    const client = testClient();
+    vi.mocked(client.slidingSync).mockRestore();
+    const authedRequest = vi
+      .spyOn(client.http, 'authedRequest')
+      .mockImplementation((_method, _path, _query, _body, opts) =>
+        pendingUntilAborted(opts?.abortSignal),
+      );
+
+    void slidingSyncFor(client).start();
+
+    await vi.waitFor(() => expect(authedRequest).toHaveBeenCalledOnce());
+    expect(authedRequest.mock.calls[0][2]).toEqual({ timeout: 0 });
   });
 
   it('listeners survive a pause', async () => {
