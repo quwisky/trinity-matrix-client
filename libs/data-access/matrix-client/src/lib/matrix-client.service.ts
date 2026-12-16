@@ -245,9 +245,10 @@ export class MatrixClientService {
   private readonly logoutHolds = new Map<string, LogoutHoldState>();
   /** Set by a session handover's {@link pauseSync}: a reconnect then resends nothing. */
   private syncPaused = false;
-  private cancelRoomRepick: (() => void) | null = null;
   /** Between {@link suspendSync} and {@link resumeSync}: the app is in a phone's background. */
   private syncSuspended = false;
+  /** Stops {@link focusRoom} waiting for the open room to load. */
+  private cancelRoomRepick: (() => void) | null = null;
 
   /**
    * Tell the Electron main process which origins we legitimately talk to, so its CORS
