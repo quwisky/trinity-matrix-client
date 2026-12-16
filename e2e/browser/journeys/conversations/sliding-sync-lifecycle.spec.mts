@@ -1,0 +1,356 @@
+import {
+  test,
+  expect,
+  testResourceId,
+  type APIRequestContext,
+  type Page,
+} from '../../../fixtures.mts';
+import type { ApiUser } from '../../../support/account.mts';
+import { readPreference } from '../../../support/app.mts';
+import { openSettingsSection } from '../../../support/journeys/navigation.mts';
+import {
+  addAccountViaUi,
+  expectWorkspaceAccount,
+} from '../../support/multi-account-journey.mts';
+import { sendWithRetry } from '../../support/cs-api.mts';
+import {
+  FEATURE,
+  FLAG_KEY,
+  SLIDING_SYNC,
+  channel,
+  expectRooms,
+  registerWithRooms,
+  roomApi,
+  session,
+  signIn,
+  skipUnlessAdvertised,
+  waitForSnapshot,
+} from '../../support/sliding-sync-journey.mts';
+
+// How an account on the "Faster sync (sliding sync)" flag starts when its saved connection
+// has expired, when the server stops advertising sliding sync, when the flag is turned off,
+// with two accounts at once, and after a room was left while the app was closed.
+const ROOMS = 3;
+const ROOM_SCROLL =
+  'trn-message-list:not(trn-thread-view trn-message-list) .scroll';
+
+const hasPos = (url: string) => /[?&]pos=/.test(url);
+
+/** The sync requests `page` sends to the homeserver, by protocol. */
+function recordSyncRequests(page: Page) {
+  const hs = session.hs as string;
+  const requests = { sliding: [] as string[], classic: [] as string[] };
+  page.on('request', (req) => {
+    if (!req.url().startsWith(hs)) return;
+    const { pathname } = new URL(req.url());
+    if (pathname.endsWith(`/${FEATURE}/sync`)) requests.sliding.push(req.url());
+    if (pathname.endsWith('/v3/sync')) requests.classic.push(req.url());
+  });
+  return requests;
+}
+
+async function expectClassicSyncOnly(
+  requests: ReturnType<typeof recordSyncRequests>,
+) {
+  await expect.poll(() => requests.classic.length).toBeGreaterThan(0);
+  expect(requests.sliding).toEqual([]);
+}
+
+/** Answers the first request that continues the saved connection as a server that forgot it. */
+async function forgetSavedConnection(page: Page): Promise<() => boolean> {
+  let forgotten = false;
+  await page.route(SLIDING_SYNC, async (route) => {
+    if (forgotten || !hasPos(route.request().url())) return route.fallback();
+    forgotten = true;
+    await route.fulfill({
+      status: 400,
+      json: { errcode: 'M_UNKNOWN_POS', error: 'Unknown position' },
+    });
+  });
+  return () => forgotten;
+}
+
+/** Holds the first sliding sync request that `matches` until released. */
+async function holdSlidingRequest(
+  page: Page,
+  matches: (url: string) => boolean,
+): Promise<{ isHeld: () => boolean; release: () => void }> {
+  let held = false;
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(SLIDING_SYNC, async (route) => {
+    if (!held && matches(route.request().url())) {
+      held = true;
+      await released;
+    }
+    await route.fallback().catch(() => undefined);
+  });
+  return { isHeld: () => held, release };
+}
+
+/** Sends a message through the API and waits until `page` shows it in that room. */
+async function expectMessageArrives(
+  page: Page,
+  request: APIRequestContext,
+  sender: ApiUser,
+  room: { roomId: string; name: string },
+): Promise<void> {
+  const text = `Sent after the start ${testResourceId('message')}`;
+  await sendWithRetry('send message', () =>
+    request.put(
+      `${roomApi(room.roomId)}/send/m.room.message/${testResourceId('txn')}`,
+      { headers: sender.headers, data: { msgtype: 'm.text', body: text } },
+    ),
+  );
+  await channel(page, room.name).click();
+  await expect(
+    page.locator('.scroll .msg[data-mid^="$"]', { hasText: text }),
+  ).toBeVisible({ timeout: 30_000 });
+}
+
+test.describe('Sliding sync lifecycle', () => {
+  test.skip(!session.available, 'needs a Matrix homeserver');
+
+  const hs = session.hs as string;
+
+  test('keeps the saved rooms when the server has forgotten the connection', async ({
+    page,
+    request,
+  }) => {
+    test.setTimeout(180_000);
+    await skipUnlessAdvertised(request);
+    const { user, pass, me, rooms } = await registerWithRooms(
+      request,
+      'expired',
+      ROOMS,
+    );
+    const names = rooms.map((room) => room.name);
+    await signIn(page, user, pass);
+    await expectRooms(page, names, 30_000);
+    await waitForSnapshot(page, user, ROOMS);
+    const context = page.context();
+    await page.close();
+
+    const reopened = await context.newPage();
+    // Held so the saved rooms can be checked between the expiry and the fresh answer.
+    const freshRequest = await holdSlidingRequest(
+      reopened,
+      (url) => !hasPos(url),
+    );
+    const wasForgotten = await forgetSavedConnection(reopened);
+    const freshResponse = reopened.waitForResponse(
+      (res) => res.url().includes(`/${FEATURE}/sync`) && !hasPos(res.url()),
+    );
+    await reopened.goto('/rooms');
+
+    await expect.poll(freshRequest.isHeld).toBe(true);
+    expect(wasForgotten()).toBe(true);
+    await expectRooms(reopened, names, 10_000);
+    freshRequest.release();
+    expect((await freshResponse).status()).toBe(200);
+
+    await expectMessageArrives(reopened, request, me, rooms[0]);
+    for (const name of names) {
+      await expect(reopened.locator('.channel', { hasText: name })).toHaveCount(
+        1,
+      );
+    }
+  });
+
+  test('stays on classic sync when the server stops advertising sliding sync', async ({
+    page,
+    request,
+  }) => {
+    test.setTimeout(180_000);
+    const { user, pass, rooms } = await registerWithRooms(
+      request,
+      'fallback',
+      ROOMS,
+    );
+    await page.route(
+      `${new URL(hs).origin}/_matrix/client/versions`,
+      async (route) => {
+        const response = await route.fetch();
+        const versions = (await response.json()) as {
+          unstable_features?: Record<string, boolean>;
+        };
+        delete versions.unstable_features?.[FEATURE];
+        await route.fulfill({ response, json: versions });
+      },
+    );
+    const requests = recordSyncRequests(page);
+    await signIn(page, user, pass);
+
+    await expectRooms(
+      page,
+      rooms.map((room) => room.name),
+      30_000,
+    );
+    await expectClassicSyncOnly(requests);
+    await expect(page.getByTestId('inbox-error')).toHaveCount(0);
+    await expect(page.getByRole('alert')).toHaveCount(0);
+  });
+
+  test('returns to classic sync after the switch is turned off', async ({
+    page,
+    request,
+  }) => {
+    test.setTimeout(180_000);
+    await skipUnlessAdvertised(request);
+    const { user, pass, rooms } = await registerWithRooms(
+      request,
+      'switch-off',
+      ROOMS,
+    );
+    const names = rooms.map((room) => room.name);
+    const firstStart = recordSyncRequests(page);
+    await signIn(page, user, pass);
+    await expectRooms(page, names, 30_000);
+    expect(firstStart.sliding.length).toBeGreaterThan(0);
+    expect(firstStart.classic).toEqual([]);
+
+    await openSettingsSection(page, 'experimental');
+    await page
+      .getByRole('switch', { name: 'Faster sync (sliding sync)' })
+      .click();
+    await page
+      .locator('trn-alert-dialog', { hasText: 'Turn off sliding sync?' })
+      .getByTestId('alert-confirm')
+      .click();
+    await expect.poll(() => readPreference(page, FLAG_KEY)).toBe('false');
+    const context = page.context();
+    await page.close();
+
+    const reopened = await context.newPage();
+    const nextStart = recordSyncRequests(reopened);
+    await reopened.goto('/rooms');
+    await expectRooms(reopened, names, 30_000);
+    await expectClassicSyncOnly(nextStart);
+  });
+
+  test('files thread replies into their thread on two accounts', async ({
+    page,
+    request,
+  }) => {
+    test.setTimeout(240_000);
+    await skipUnlessAdvertised(request);
+    const first = await registerWithRooms(request, 'threads-a', 1);
+    const second = await registerWithRooms(request, 'threads-b', 1);
+    const requests = recordSyncRequests(page);
+    const slidingTokens = new Set<string>();
+    page.on('request', (req) => {
+      if (req.url().startsWith(hs) && req.url().includes(`/${FEATURE}/sync`)) {
+        slidingTokens.add(req.headers()['authorization'] ?? '');
+      }
+    });
+
+    await signIn(page, first.user, first.pass);
+    await addAccountViaUi(page, hs, second.user, second.pass);
+    await expect.poll(() => slidingTokens.size).toBe(2);
+    expect(requests.classic).toEqual([]);
+
+    for (const account of [second, first]) {
+      await page.getByTestId('user-menu-trigger').click();
+      await page
+        .getByTestId('account-row')
+        .filter({ hasText: account.me.userId })
+        .click();
+      await expectWorkspaceAccount(page, account.user);
+      const [room] = account.rooms;
+      await expectRooms(page, [room.name], 30_000);
+      await channel(page, room.name).click();
+
+      const send = async (txnId: string, content: Record<string, unknown>) => {
+        const response = await sendWithRetry(txnId, () =>
+          request.put(`${roomApi(room.roomId)}/send/m.room.message/${txnId}`, {
+            headers: account.me.headers,
+            data: content,
+          }),
+        );
+        return ((await response.json()) as { event_id: string }).event_id;
+      };
+      const rootId = await send('root', {
+        msgtype: 'm.text',
+        body: 'Thread root',
+      });
+      const replyId = await send('reply', {
+        msgtype: 'm.text',
+        body: 'Thread reply',
+        'm.relates_to': {
+          rel_type: 'm.thread',
+          event_id: rootId,
+          is_falling_back: true,
+          'm.in_reply_to': { event_id: rootId },
+        },
+      });
+
+      const root = page.locator(`${ROOM_SCROLL} .msg[data-mid="${rootId}"]`);
+      const summary = root.getByTestId('message-thread-summary');
+      await expect(summary).toBeVisible({ timeout: 30_000 });
+      await expect(
+        page.locator(`${ROOM_SCROLL} .msg[data-mid="${replyId}"]`),
+      ).toHaveCount(0);
+      await summary.click();
+      await expect(
+        page.getByTestId('thread-view').locator(`.msg[data-mid="${replyId}"]`),
+      ).toBeVisible({ timeout: 30_000 });
+    }
+  });
+
+  // A resumed connection hears of the leave from the server; a fresh one never mentions the
+  // room, so it is pruned once the room list is covered.
+  for (const connection of ['resumed', 'expired'] as const) {
+    test(`drops a room left while the app was closed (${connection} connection)`, async ({
+      page,
+      request,
+    }) => {
+      test.setTimeout(180_000);
+      await skipUnlessAdvertised(request);
+      const { user, pass, me, rooms } = await registerWithRooms(
+        request,
+        `left-${connection}`,
+        ROOMS,
+      );
+      const [left, ...kept] = rooms;
+      await signIn(page, user, pass);
+      await expectRooms(
+        page,
+        rooms.map((room) => room.name),
+        30_000,
+      );
+      await waitForSnapshot(page, user, ROOMS);
+      const context = page.context();
+      await page.close();
+
+      await sendWithRetry('leave room', () =>
+        request.post(`${roomApi(left.roomId)}/leave`, {
+          headers: me.headers,
+          data: {},
+        }),
+      );
+
+      const reopened = await context.newPage();
+      if (connection === 'expired') await forgetSavedConnection(reopened);
+      const firstRequest = await holdSlidingRequest(reopened, () => true);
+      await reopened.goto('/rooms');
+      // Before the server answers, the left room still shows from the snapshot.
+      await expect.poll(firstRequest.isHeld).toBe(true);
+      await expectRooms(
+        reopened,
+        rooms.map((room) => room.name),
+        30_000,
+      );
+      firstRequest.release();
+      // Once a later message shows, the server's answer about the left room has been processed.
+      await expectMessageArrives(reopened, request, me, kept[0]);
+      await expect(
+        reopened.locator('.channel', { hasText: left.name }),
+      ).toHaveCount(0);
+      for (const room of kept) {
+        await expect(channel(reopened, room.name)).toBeVisible();
+      }
+    });
+  }
+});
