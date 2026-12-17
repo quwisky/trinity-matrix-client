@@ -24,6 +24,36 @@ it('carries no dark: text variants, which have no Helm class to override', () =>
   }
 });
 
+it('reads a primary link button in the link colour, not the accent fill, at every shape and size', () => {
+  for (const shape of ['label', 'icon', 'row', 'inline'] as const) {
+    for (const size of ['xs', 'sm', 'md', 'lg'] as const) {
+      const classes = trnButtonRecipe({
+        presentation: 'link',
+        shape,
+        size,
+        variant: 'primary',
+      }).split(' ');
+
+      expect(classes, `${shape} ${size}`).toContain('text-link');
+      expect(classes, `${shape} ${size}`).not.toContain('text-primary');
+    }
+  }
+});
+
+it('keeps the secondary and danger link colours', () => {
+  const link = (variant: TrnButtonVariant) =>
+    trnButtonRecipe({
+      presentation: 'link',
+      shape: 'label',
+      size: 'md',
+      variant,
+    }).split(' ');
+
+  expect(link('secondary')).toContain('text-secondary-foreground');
+  expect(link('danger')).toContain('text-danger');
+  expect([...link('secondary'), ...link('danger')]).not.toContain('text-link');
+});
+
 it('lets a row shape wrap its label instead of keeping the fixed height and nowrap', () => {
   const row = trnButtonRecipe({
     presentation: 'ghost',
@@ -102,13 +132,6 @@ describe('inline shape', () => {
         ]),
       );
     }
-  });
-
-  it('reads a primary link button in the link colour, not the accent fill', () => {
-    const link = recipe('label', 'md');
-
-    expect(link).toContain('text-link');
-    expect(link).not.toContain('text-primary');
   });
 
   it('leaves the label shape as it was', () => {
