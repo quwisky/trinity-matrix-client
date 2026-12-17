@@ -18,10 +18,12 @@
       [attr.aria-label]="t('dismiss', { title: title() })"
       (click)="dismissed.emit()"
     >
-      <trn-icon name="x" />
+      <trn-icon name="x" motion="rotate" />
     </button>
   </div>
-  <p class="attention-card__body">{{ body() }}</p>
+  @if (body()) {
+    <p class="attention-card__body">{{ body() }}</p>
+  }
   <div class="attention-card__actions">
     <ng-content select="[trnAttentionActions]" />
   </div>

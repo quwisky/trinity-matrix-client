@@ -1,0 +1,157 @@
+import { signal, type Signal } from '@angular/core';
+import {
+  WORKSPACE_SYSTEM_STATUS,
+  WorkspaceApplicationSurfaceService,
+  type AttentionItem,
+  type WorkspaceApplicationSurfaceRequest,
+} from '@trinity/application/workspace';
+import { TrustService } from '@trinity/data-access/trust';
+import { fireEvent, render, screen } from '@trinity/testing';
+import { MockProvider } from 'ng-mocks';
+import { of } from 'rxjs';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { AttentionActionsService } from './attention-actions.service';
+import { EncryptionCardComponent } from './encryption-card.component';
+
+const attention = signal<readonly AttentionItem[]>([]);
+const dismissEncryption = vi.fn();
+const open = vi.fn((request: WorkspaceApplicationSurfaceRequest) =>
+  of({ kind: 'presented' as const, surface: request.surface }),
+);
+let settleBanner: (want: Signal<boolean>) => Signal<boolean>;
+
+function renderCard() {
+  return render(EncryptionCardComponent, {
+    providers: [
+      AttentionActionsService,
+      MockProvider(TrustService, {
+        activeAccountId: signal<string | null>('@me:hs').asReadonly(),
+      }),
+      MockProvider(WorkspaceApplicationSurfaceService, { open }),
+      {
+        provide: WORKSPACE_SYSTEM_STATUS,
+        useValue: {
+          attention,
+          dismissEncryption,
+          settleBanner: (want: Signal<boolean>) => settleBanner(want),
+        },
+      },
+    ],
+  });
+}
+
+function prompt(
+  kind: Extract<AttentionItem, { kind: 'encryption' }>['prompt'],
+  forecast = false,
+): void {
+  attention.set([{ kind: 'encryption', prompt: kind, forecast }]);
+}
+
+const card = (container: Element) =>
+  container.querySelector('[data-testid="encryption-card"]');
+
+beforeEach(() => {
+  attention.set([]);
+  settleBanner = (want) => want;
+  open.mockClear();
+  dismissEncryption.mockClear();
+});
+
+describe('EncryptionCardComponent', () => {
+  it('shows nothing without an encryption prompt', async () => {
+    attention.set([{ kind: 'sign-in-again', accountId: '@me:hs' }]);
+    const { container } = await renderCard();
+    expect(card(container)).toBeNull();
+  });
+
+  it('holds its place hidden for a forecast', async () => {
+    prompt('needs-recovery', true);
+    const { container } = await renderCard();
+
+    const frame = card(container)!;
+    expect(frame).not.toBeNull();
+    expect(frame.hasAttribute('data-forecast')).toBe(true);
+    expect(frame.getAttribute('aria-hidden')).toBe('true');
+    expect(frame.hasAttribute('inert')).toBe(true);
+    expect(frame.textContent).toContain('This device isn’t verified');
+    expect(
+      screen.queryByRole('button', { name: 'Use recovery key' }),
+    ).toBeNull();
+  });
+
+  it('reveals in place when confirmed', async () => {
+    prompt('needs-recovery', true);
+    const { container, fixture } = await renderCard();
+    const before = container.querySelector('trn-attention-card');
+
+    prompt('needs-recovery');
+    fixture.detectChanges();
+
+    const frame = card(container)!;
+    expect(container.querySelector('trn-attention-card')).toBe(before);
+    expect(frame.hasAttribute('data-forecast')).toBe(false);
+    expect(frame.hasAttribute('aria-hidden')).toBe(false);
+    expect(frame.hasAttribute('inert')).toBe(false);
+    expect(
+      screen.getByRole('button', { name: 'Use recovery key' }),
+    ).toBeTruthy();
+  });
+
+  it('offers only the primary action', async () => {
+    prompt('needs-recovery');
+    await renderCard();
+    expect(
+      screen.queryByRole('button', { name: 'Verify with another device' }),
+    ).toBeNull();
+  });
+
+  it('primary action runs the encryption flow', async () => {
+    prompt('needs-setup');
+    await renderCard();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Set up' }));
+
+    expect(open).toHaveBeenCalledExactlyOnceWith({
+      surface: { kind: 'trust', flow: 'setup' },
+      context: { accountId: '@me:hs' },
+    });
+  });
+
+  it('× dismisses the prompt kind', async () => {
+    prompt('needs-setup');
+    await renderCard();
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Dismiss: Encryption isn’t set up',
+      }),
+    );
+
+    expect(dismissEncryption).toHaveBeenCalledOnce();
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('waits to appear while the page holds it back', async () => {
+    settleBanner = () => signal(false);
+    prompt('needs-setup');
+    const { container } = await renderCard();
+    expect(card(container)).toBeNull();
+  });
+
+  it('keeps a prompt that goes while held as a hidden placeholder', async () => {
+    const held = signal(true);
+    settleBanner = () => held;
+    prompt('needs-setup');
+    const { container, fixture } = await renderCard();
+
+    attention.set([]);
+    fixture.detectChanges();
+    const frame = card(container)!;
+    expect(frame.textContent).toContain('Encryption isn’t set up');
+    expect(frame.hasAttribute('inert')).toBe(true);
+
+    held.set(false);
+    fixture.detectChanges();
+    expect(card(container)).toBeNull();
+  });
+});

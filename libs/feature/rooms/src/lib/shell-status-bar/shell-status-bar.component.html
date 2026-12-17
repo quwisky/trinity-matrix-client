@@ -1,0 +1,37 @@
+<ng-container *transloco="let t; prefix: 'rooms'">
+  <!-- Always-mounted live regions: a role="status" or role="alert" node inserted at the same
+     moment its text appears (as the @if bar below is) is not reliably announced, so mirror
+     the state here where the regions already exist when the text changes. -->
+  <span class="sr-only" role="status" aria-live="polite">
+    {{ liveText() }}
+  </span>
+  <span class="sr-only" role="alert">{{ blockingMessage() ?? '' }}</span>
+  @if (shown()) {
+    <trn-banner variant="neutral" data-testid="shell-status-bar">
+      @if (blockingMessage(); as message) {
+        <trn-icon trnBannerIcon name="shield-alert" />
+        {{ message }}
+        <span trnBannerActions>
+          <button
+            trnBtn
+            presentation="outline"
+            size="sm"
+            type="button"
+            (click)="systemStatus.show()"
+          >
+            {{ t('statusBar.details') }}
+          </button>
+        </span>
+      } @else {
+        @if (offline()) {
+          <trn-icon trnBannerIcon name="cloud-off" />
+          {{ t('connectivity.offline') }}
+        } @else if (updating()) {
+          <trn-icon trnBannerIcon name="loader-circle" />
+          {{ t('connectivity.updating') }}
+        }
+        {{ waitingText() }}
+      }
+    </trn-banner>
+  }
+</ng-container>

@@ -60,8 +60,8 @@ export function showsAccountContent(url: string): boolean {
  * `required` gate is confirmed with a fresh read of that exact Account, because just after
  * an Account switch it can still reflect the previous Account's status. A failed read, or
  * one that takes longer than the settle time, lets the route through too. Meanwhile it
- * loads the active Account's banner forecast, so Rooms first renders with the global
- * banner slot already sized; that read waits at most `FORECAST_HYDRATE_MS` and fails
+ * loads the active Account's encryption prompt forecast, so Rooms first renders with the
+ * room list's encryption card already in place; that read waits at most `FORECAST_HYDRATE_MS` and fails
  * open. Use it after `authGuard` and the Back guard.
  */
 export function deviceConfirmationGuard(

@@ -34,13 +34,6 @@
     "waiting": "{count, plural, one {# üzenet vár küldésre} other {# üzenet vár küldésre}}"
   },
   "encryption": {
-    "dismiss": "Elvetés",
-    "dismissLabel": "Titkosítási figyelmeztetés elvetése",
-    "short": {
-      "setupElsewhere": "Állítsd be a helyreállítást az első eszközödön.",
-      "unverified": "Ez az eszköz nincs ellenőrizve.",
-      "needsSetup": "A titkosítás nincs beállítva."
-    },
     "full": {
       "setupElsewhere": "Állítsd be a helyreállítást azon az eszközön, amelyen először beállítottad a titkosítást.",
       "needsRecovery": "Ez az eszköz még nincs ellenőrizve — oldd fel a titkosított üzeneteidet.",
@@ -62,7 +55,6 @@
   "signInAgain": {
     "message": "Jelentkezz be újra, hogy az eszközön lévő kulcsok titkosítva legyenek.",
     "action": "Újbóli bejelentkezés",
-    "dismiss": "Elvetés",
     "confirmHeader": "Bejelentkezel újra?",
     "confirmMessage": "Ahhoz, hogy ezután itt is elolvashasd a régebbi titkosított üzeneteket, szükséged lesz a fiók helyreállítási kulcsára vagy egy másik bejelentkezett eszközre. Ezek nélkül az üzenetek nem olvashatók ezen az eszközön.",
     "confirmAction": "Folytatás",
@@ -74,8 +66,7 @@
     "switch": "Váltás klasszikus szinkronizálásra",
     "switching": "Váltás…",
     "restart": "A Trinity újraindítása",
-    "restarting": "Újraindítás…",
-    "dismiss": "Elvetés"
+    "restarting": "Újraindítás…"
   },
   "attention": {
     "title": "Beavatkozást igényel",
@@ -443,5 +434,8 @@
       "abandonedRoom": "{abandoned, plural, one {# melléklet nem lett elküldve — elhagytad a szobát, mielőtt kimentek volna.} other {# melléklet nem lett elküldve — elhagytad a szobát, mielőtt kimentek volna.}}",
       "abandonedThread": "{abandoned, plural, one {# melléklet nem lett elküldve — elhagytad a szálat, mielőtt kimentek volna.} other {# melléklet nem lett elküldve — elhagytad a szálat, mielőtt kimentek volna.}}"
     }
+  },
+  "statusBar": {
+    "details": "Részletek"
   }
 }

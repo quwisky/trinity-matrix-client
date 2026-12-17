@@ -5,19 +5,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WORKSPACE_SYSTEM_STATUS } from '@trinity/application/workspace';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import {
-  ConnectivityBannerComponent,
+  ShellStatusBarComponent,
   UPDATING_NOTICE_DELAY_MS,
-} from './connectivity-banner.component';
+} from './shell-status-bar.component';
 
-describe('ConnectivityBannerComponent', () => {
+describe('ShellStatusBarComponent', () => {
   let connectivity: ReturnType<typeof signal<'online' | 'offline'>>;
   let waitingCount: ReturnType<typeof signal<number>>;
   let catchingUp: ReturnType<typeof signal<boolean>>;
+  let blockingMessage: ReturnType<typeof signal<string | null>>;
+  let show: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     catchingUp = signal(false);
     connectivity = signal<'online' | 'offline'>('online');
     waitingCount = signal(0);
+    blockingMessage = signal<string | null>(null);
+    show = vi.fn();
   });
 
   let settleBanner: (
@@ -30,7 +34,7 @@ describe('ConnectivityBannerComponent', () => {
   });
 
   const renderBanner = () =>
-    render(ConnectivityBannerComponent, {
+    render(ShellStatusBarComponent, {
       providers: [
         MockProvider(MatrixClientService, {
           connectivity,
@@ -39,17 +43,71 @@ describe('ConnectivityBannerComponent', () => {
         }),
         {
           provide: WORKSPACE_SYSTEM_STATUS,
-          useValue: { settleBanner },
+          useValue: { settleBanner, blockingMessage, show },
         },
       ],
     });
 
   const banner = (el: HTMLElement) => el.querySelector('trn-banner');
 
-  it('renders nothing while online', async () => {
+  it('nothing when online and caught up', async () => {
     const { container } = await renderBanner();
 
     expect(banner(container)).toBeNull();
+    expect(container.querySelector('[role="alert"]')?.textContent?.trim()).toBe(
+      '',
+    );
+  });
+
+  it('blocking beats offline beats updating', async () => {
+    vi.useFakeTimers();
+    try {
+      const { container, fixture } = await renderBanner();
+      catchingUp.set(true);
+      fixture.detectChanges();
+      vi.advanceTimersByTime(UPDATING_NOTICE_DELAY_MS);
+      fixture.detectChanges();
+      expect(banner(container)?.textContent).toContain('Updating…');
+
+      connectivity.set('offline');
+      fixture.detectChanges();
+      expect(banner(container)?.textContent).toContain('offline');
+
+      blockingMessage.set('Protected browser storage is unavailable.');
+      fixture.detectChanges();
+      const text = banner(container)?.textContent ?? '';
+      expect(text).toContain('Protected browser storage is unavailable.');
+      expect(text).not.toContain('offline');
+      expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+        'Protected browser storage is unavailable.',
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('Details opens System status', async () => {
+    blockingMessage.set('Protected browser storage is unavailable.');
+    const { container } = await renderBanner();
+
+    const details = [...container.querySelectorAll('button')].find(
+      (button) => button.textContent?.trim() === 'Details',
+    );
+    expect(details).toBeDefined();
+    details?.click();
+
+    expect(show).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a blocking problem at once, never held for the next switch', async () => {
+    const urgent: boolean[] = [];
+    settleBanner = (want, isUrgent) => {
+      urgent.push(isUrgent?.() ?? false);
+      return want;
+    };
+    blockingMessage.set('Protected browser storage is unavailable.');
+    await renderBanner();
+    expect(urgent).toEqual([true]);
   });
 
   it('shows the offline banner when connectivity drops', async () => {
@@ -61,6 +119,7 @@ describe('ConnectivityBannerComponent', () => {
     const el = banner(container);
     expect(el).not.toBeNull();
     expect(el?.textContent).toContain('offline');
+    expect(el?.getAttribute('data-testid')).toBe('shell-status-bar');
   });
 
   it('mirrors the offline state in an always-mounted live region', async () => {

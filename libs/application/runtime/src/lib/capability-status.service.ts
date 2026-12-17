@@ -180,11 +180,6 @@ export class CapabilityStatusService {
     this.bannerMessage,
   );
   readonly attention = this.banner.attention;
-  readonly bannerSlot = this.banner.bannerSlot;
-  readonly bannerPrompt = this.banner.bannerPrompt;
-  readonly bannerSlotReserved = this.banner.bannerSlotReserved;
-  readonly announcedPrompt = this.banner.announcedPrompt;
-  readonly slidingSyncLostAccount = this.banner.slidingSyncLostAccount;
   readonly recoveryAnnouncement = computed(() => {
     const notice = this.health.recoveryNotice();
     return notice

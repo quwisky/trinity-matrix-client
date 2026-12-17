@@ -137,13 +137,11 @@ describe('AttentionNotices', () => {
     expect(status.attention()).toEqual([
       { kind: 'encryption', prompt: 'needs-setup', forecast: true },
     ]);
-    expect(status.announcedPrompt()).toBeNull();
 
     trust.set('needs-setup');
     expect(status.attention()).toEqual([
       { kind: 'encryption', prompt: 'needs-setup', forecast: false },
     ]);
-    expect(status.announcedPrompt()).toBe('needs-setup');
   });
 
   it('drops the forecast at once when trust reports a projection failure', () => {
@@ -211,6 +209,27 @@ describe('AttentionNotices', () => {
   it('dismissLimited dismisses every non-blocking problem shown', () => {
     report();
     status.dismissLimited();
+    expect(kinds()).toEqual([]);
+  });
+
+  it('dismissLimited keeps a blocking problem', () => {
+    reportHostBlocked();
+    status.dismissLimited();
+    expect(status.blockingMessage()).not.toBeNull();
+  });
+
+  it('still lists an encryption item while a blocking problem exists', () => {
+    trust.set('needs-setup');
+    reportHostBlocked();
+    expect(status.attention()).toEqual([
+      { kind: 'encryption', prompt: 'needs-setup', forecast: false },
+    ]);
+  });
+
+  it('drops a dismissed sign-in-again from the list', () => {
+    storeEncrypted.set(false);
+    expect(kinds()).toEqual(['sign-in-again']);
+    status.dismissSignInAgain();
     expect(kinds()).toEqual([]);
   });
 

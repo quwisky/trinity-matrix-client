@@ -7,11 +7,7 @@ import {
   untracked,
   type Signal,
 } from '@angular/core';
-import type {
-  AttentionItem,
-  BannerPrompt,
-  BannerSlotKind,
-} from '@trinity/application/workspace';
+import type { AttentionItem } from '@trinity/application/workspace';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import {
   TrustService,
@@ -22,29 +18,20 @@ import {
 import { CapabilityHealthService } from './capability-health.service';
 import { PointerPressService } from './pointer-press.service';
 
-/** The trust state the slot is decided on, and whether it is only the forecast. */
-interface SlotTrust {
+/** The trust state the encryption prompt is decided on, and whether it is only the forecast. */
+interface PromptTrust {
   readonly status: TrustStatus;
   readonly elsewhere: boolean;
   readonly forecast: boolean;
 }
 
-/** What the slot shows: which banner, and the state its content is drawn from. */
-interface SlotState {
-  readonly slot: BannerSlotKind | null;
-  readonly trust: SlotTrust;
-  readonly slidingSyncLost: string | null;
-}
-
 /**
- * The notices that ask for attention: {@link attention} lists every undismissed one, and the
- * single global banner slot still picks one of them until the banners are retired. Also holds
- * when a change to the slot may show.
+ * The notices that ask for attention: {@link attention} lists every undismissed one. Also
+ * decides when a notice that moves the page may show ({@link settleBanner}).
  */
 export class AttentionNotices {
   private readonly health = inject(CapabilityHealthService);
   private readonly trust = inject(TrustService);
-  private readonly slotHeldStatus = signal(false);
   private readonly press = inject(PointerPressService);
   private readonly slotForecast = inject(TrustSlotForecastService);
   private readonly matrix = inject(MatrixClientService);
@@ -82,8 +69,8 @@ export class AttentionNotices {
     );
   });
   /**
-   * The accounts the sliding sync notice is about: one restarting on classic sync first, since
-   * another account stands in as active meanwhile, then the active one, then the others.
+   * The accounts whose sliding sync notice is listed: one restarting on classic sync first,
+   * since another account stands in as active meanwhile, then the active one, then the others.
    */
   private readonly liveSlidingSyncLostAccounts = computed(() => {
     const dismissed = this.slidingSyncLostDismissed();
@@ -100,9 +87,6 @@ export class AttentionNotices {
       (userId): userId is string => userId !== null && lost.includes(userId),
     );
   });
-  private readonly liveSlidingSyncLost = computed(
-    () => this.liveSlidingSyncLostAccounts()[0] ?? null,
-  );
   /** Trust has reported that it cannot read this Account's status (dismissed or not). */
   private readonly trustFailed = computed(() =>
     this.health
@@ -112,8 +96,8 @@ export class AttentionNotices {
           capability === 'trust' && operation === 'projection',
       ),
   );
-  /** The trust state the slot is decided on: the live one, or the forecast until it arrives. */
-  private readonly slotTrust = computed<SlotTrust>(() => {
+  /** The trust state the prompt is decided on: the live one, or the forecast until it arrives. */
+  private readonly promptTrust = computed<PromptTrust>(() => {
     const live = this.trust.status();
     if (live !== 'unknown') {
       return {
@@ -122,103 +106,12 @@ export class AttentionNotices {
         forecast: false,
       };
     }
-    // A reported Trust failure ends the forecast at once: its notice takes the slot.
+    // A reported Trust failure ends the forecast at once: its notice is listed instead.
     const forecast = this.trustFailed() ? null : this.slotForecast.forecast();
     if (!forecast) return { status: live, elsewhere: false, forecast: false };
     return forecast === 'setup-elsewhere'
       ? { status: 'needs-setup', elsewhere: true, forecast: true }
       : { status: forecast, elsewhere: false, forecast: true };
-  });
-  /**
-   * The single global banner slot, by priority: a blocking capability error, then the
-   * encryption prompt (the user's one pending setup step), then a limited capability
-   * (non-blocking, reachable from System Status). The prompt to sign in again over keys
-   * stored unencrypted sits between the encryption prompt and a limited capability, followed by
-   * the notice that an account's server dropped sliding sync. Guidance to set up recovery on another
-   * device is no step on this one, so it takes the slot only when nothing is limited.
-   * Per-room banners sit outside this slot. Until the live trust status arrives, the
-   * Account's forecast decides it the same way, so the banner that will appear holds its
-   * space from the first frame.
-   */
-  private readonly liveSlot = computed<BannerSlotKind | null>(() => {
-    if (this.hasBlocking()) return 'status';
-    const { status: trust, elsewhere } = this.slotTrust();
-    const limited = this.visibleEntries().length > 0;
-    // Dismissed, that kind of prompt gives way; setup stays in Settings › Security.
-    const prompted =
-      this.encryptionDismissed().get(this.matrix.activeUserId() ?? '') !==
-      promptKind(this.slotTrust());
-    if (prompted && trust === 'needs-setup' && elsewhere)
-      return limited ? 'status' : 'encryption';
-    if (
-      prompted &&
-      (trust === 'needs-setup' ||
-        trust === 'needs-recovery' ||
-        trust === 'needs-verification')
-    )
-      return 'encryption';
-    if (this.signInAgain()) return 'sign-in-again';
-    if (this.liveSlidingSyncLost()) return 'sliding-sync-lost';
-    return limited ? 'status' : null;
-  });
-
-  /**
-   * The slot as rendered and the state its content is drawn from, latched together: while a
-   * pointer is pressed none of them changes, so a tap never straddles the slot or its content
-   * growing, shrinking or changing above it. The change applies on release.
-   */
-  private readonly slotState = this.settled<SlotState>(
-    () => ({
-      slot: this.liveSlot(),
-      trust: this.slotTrust(),
-      slidingSyncLost: this.liveSlidingSyncLost(),
-    }),
-    ({ slot }) => slot === null,
-    ({ slot }) => slot === 'status' && this.hasBlocking(),
-  );
-
-  /** The slot as rendered: {@link liveSlot}, except that a change waits for a press to end. */
-  readonly bannerSlot = computed(() => this.slotState().slot);
-  /**
-   * The encryption prompt the slot holds; `null` unless the slot is `'encryption'`. Its
-   * kind is held with the slot. It is perceivable only when the live status confirms that
-   * kind and the slot is not held: a forecast, and a held prompt the live status no longer
-   * supports, are placeholders of the same kind and height until the press ends.
-   */
-  readonly bannerPrompt = computed<BannerPrompt | null>(
-    () => {
-      const { slot, trust } = this.slotState();
-      const kind = promptKind(trust);
-      if (slot !== 'encryption' || !kind) return null;
-      const live = this.slotTrust();
-      const confirmed =
-        !trust.forecast && !live.forecast && promptKind(live) === kind;
-      return { kind, placeholder: !confirmed };
-    },
-    {
-      equal: (a, b) =>
-        a === b ||
-        (a !== null &&
-          b !== null &&
-          a.kind === b.kind &&
-          a.placeholder === b.placeholder),
-    },
-  );
-  /**
-   * Whether the slot has held the status notice in this app session. Only then can a
-   * prompt replace that two-action notice, so only then does the prompt keep the
-   * notice's height (`placement="global"` on the banner). Sticky: the notice can take the
-   * slot back at any time.
-   */
-  readonly bannerSlotReserved = this.slotHeldStatus.asReadonly();
-  /**
-   * The encryption prompt the live status asks for, whether or not the slot is showing it
-   * yet: held banners still announce at once, since that moves no layout. `null` for a
-   * forecast, which is not confirmed.
-   */
-  readonly announcedPrompt = computed<SlotForecast | null>(() => {
-    const item = this.encryptionItem();
-    return item && !item.forecast ? item.prompt : null;
   });
   /** Undismissed notices in display order; a limited capability only when none blocks. */
   readonly attention = computed<readonly AttentionItem[]>(() => {
@@ -239,7 +132,7 @@ export class AttentionNotices {
     AttentionItem,
     { kind: 'encryption' }
   > | null>(() => {
-    const live = this.slotTrust();
+    const live = this.promptTrust();
     const prompt = promptKind(live);
     // Dismissed, that kind of prompt gives way; setup stays in Settings › Security.
     const dismissed =
@@ -250,24 +143,14 @@ export class AttentionNotices {
       : null;
   });
 
-  /** The account the sliding sync notice is about, held with the slot while a pointer is pressed. */
-  readonly slidingSyncLostAccount = computed(
-    () => this.slotState().slidingSyncLost,
-  );
-
   constructor(
     private readonly hasBlocking: Signal<boolean>,
     private readonly visibleEntries: Signal<readonly unknown[]>,
     private readonly bannerMessage: Signal<string>,
   ) {
-    // Recorded as the slot changes rather than derived when read: a lazy derivation would
-    // miss a notice that nobody asked about before the prompt replaced it.
-    effect(() => {
-      if (this.bannerSlot() === 'status') this.slotHeldStatus.set(true);
-    });
     // A ready account has nothing to dismiss: a later reset prompts again.
     effect(() => {
-      const { status, forecast } = this.slotTrust();
+      const { status, forecast } = this.promptTrust();
       const userId = this.matrix.activeUserId();
       if (
         status === 'ready' &&
@@ -310,7 +193,7 @@ export class AttentionNotices {
   /** Hide the encryption prompt the person is looking at, until the app starts again. */
   dismissEncryption(): void {
     const userId = this.matrix.activeUserId();
-    const kind = promptKind(this.slotState().trust);
+    const kind = this.encryptionItem()?.prompt;
     if (!userId || !kind) return;
     this.encryptionDismissed.update((dismissed) =>
       new Map(dismissed).set(userId, kind),
@@ -373,7 +256,7 @@ export class AttentionNotices {
 }
 
 /** The encryption prompt a trust state asks for, if any. */
-function promptKind({ status, elsewhere }: SlotTrust): SlotForecast | null {
+function promptKind({ status, elsewhere }: PromptTrust): SlotForecast | null {
   if (status === 'needs-setup' && elsewhere) return 'setup-elsewhere';
   return status === 'needs-setup' ||
     status === 'needs-recovery' ||

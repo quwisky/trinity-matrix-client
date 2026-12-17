@@ -1,9 +1,9 @@
 @use '../styles/mixins' as *;
 
 @layer components {
-  // The room shell holds the app-global banners above the rail + chat columns. Under a phone's
-  // status bar, the first banner (global.scss) or else the bar at the top of each column takes
-  // the top inset, so the status bar is that bar's colour, also mid-slide.
+  // The room shell holds its status bar above the rail + chat columns. Under a phone's status
+  // bar, that bar (global.scss) or else whatever heads each column takes the top inset, so the
+  // phone's status bar is that bar's colour, also mid-slide.
   .rooms-shell {
     background: var(--trinity-surface-app);
   }
@@ -84,7 +84,7 @@
     position: relative;
     display: grid;
     grid-template-columns: 72px minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr) auto;
     width: 100%;
     height: 100%;
     min-height: 0;
@@ -126,11 +126,27 @@
   }
 
   // Both of its views open with a navigation header, which can be another tone than the column.
+  // The encryption card heads the room-list column. When it is laid out it is the top of the
+  // column, so it clears the status bar and the list below it does not.
+  .shell-side__notice {
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
+  }
+
+  .shell-side__notice[data-shown] {
+    padding-top: var(--trinity-top-inset);
+  }
+
+  .shell-side__notice[data-shown] ~ .shell-side__rooms {
+    --trinity-top-inset: 0px;
+  }
+
   .shell-side__rooms {
     border-top: var(--trinity-top-inset) solid
       var(--trinity-surface-navigation-header);
     grid-column: 2;
-    grid-row: 1;
+    grid-row: 2;
     min-width: 0;
     min-height: 0;
   }

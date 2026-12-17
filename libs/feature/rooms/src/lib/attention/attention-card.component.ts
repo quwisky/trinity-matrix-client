@@ -15,7 +15,7 @@ import { TrnCardImports } from '@trinity/components/navigation-layout';
 let nextId = 0;
 
 /**
- * One notice in the Needs attention list: an icon, a title, one sentence, the caller's
+ * One notice asking for attention: an icon, a title, an optional sentence, the caller's
  * actions (projected with `trnAttentionActions`) and a dismiss button named after the title.
  */
 @Component({
@@ -31,6 +31,6 @@ export class AttentionCardComponent {
 
   readonly icon = input.required<TrnIconName>();
   readonly title = input.required<string>();
-  readonly body = input.required<string>();
+  readonly body = input('');
   readonly dismissed = output<void>();
 }

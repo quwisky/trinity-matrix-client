@@ -47,8 +47,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChannelSidebarComponent } from '../channel-sidebar/channel-sidebar.component';
 import { NotificationInboxComponent } from '../inbox/notification-inbox.component';
 import { SidebarUserPanelComponent } from '../channel-sidebar/sidebar-user-panel/sidebar-user-panel.component';
-import { ConnectivityBannerComponent } from '../connectivity-banner/connectivity-banner.component';
-import { EncryptionBannerComponent } from '../encryption-banner/encryption-banner.component';
+import { ShellStatusBarComponent } from '../shell-status-bar/shell-status-bar.component';
+import { EncryptionCardComponent } from '../attention/encryption-card.component';
 import { MessageListComponent } from '../message-list/message-list.component';
 import {
   NO_RAIL_UNREAD_CHATS,
@@ -264,8 +264,8 @@ function buildPage() {
         SidebarUserPanelComponent,
         PaneHandleComponent,
         MessageListComponent,
-        EncryptionBannerComponent,
-        ConnectivityBannerComponent,
+        EncryptionCardComponent,
+        ShellStatusBarComponent,
         TombstoneBannerComponent,
         IdentityChangeBannerComponent,
         JoinRequestsBannerComponent,
@@ -321,8 +321,8 @@ function buildPage() {
         MockComponent(SidebarUserPanelComponent),
         MockComponent(PaneHandleComponent),
         MockComponent(MessageListComponent),
-        MockComponent(EncryptionBannerComponent),
-        MockComponent(ConnectivityBannerComponent),
+        MockComponent(EncryptionCardComponent),
+        MockComponent(ShellStatusBarComponent),
         MockComponent(TombstoneBannerComponent),
         MockComponent(IdentityChangeBannerComponent),
         MockComponent(JoinRequestsBannerComponent),

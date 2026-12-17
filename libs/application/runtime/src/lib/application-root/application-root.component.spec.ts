@@ -182,9 +182,6 @@ describe('ApplicationRootComponent', () => {
           provide: WORKSPACE_SYSTEM_STATUS,
           useValue: {
             hasProblems: signal(false),
-            bannerSlot: signal(null),
-            bannerSlotReserved: signal(false),
-            bannerPrompt: signal(null),
             show: vi.fn(),
           },
         },

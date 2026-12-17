@@ -2,16 +2,13 @@
   *transloco="let t; prefix: 'rooms.shell'"
   class="rooms-shell flex min-h-0 flex-1 flex-col"
 >
-  <!-- App-global status banners sit above the columns, so they show (and their
-       live regions announce) on both the mobile room-list page and the chat page —
-       not just inside .main, which the master-detail layout hides on the list page. -->
+  <!-- The status bar sits above the columns, so it shows (and its live regions announce)
+       on both the mobile room-list page and the chat page — not just inside .main, which
+       the master-detail layout hides on the list page. -->
   <span class="sr-only" role="status" data-testid="attention-announcer">{{
     announcer.message()
   }}</span>
-  <trn-connectivity-banner />
-  <trn-encryption-banner />
-  <trn-sign-in-again-banner />
-  <trn-sliding-sync-lost-banner />
+  <trn-shell-status-bar />
 
   <!-- `data-shell-root` is what a pane handle writes its custom property on during a drag.
        The two properties are seeded from the persisted widths and read by rooms.page.scss;
@@ -39,6 +36,7 @@
         callCardShown() ? callCardHeight() : 0
       "
     >
+      <trn-encryption-card class="shell-side__notice" />
       <trn-server-rail
         class="shell-side__rail"
         [spaces]="vm.railSpaces()"

@@ -6,7 +6,7 @@ export const PRESS_WATCHDOG_MS = 1_000;
 
 /**
  * Whether a pointer is pressed anywhere in the page. Layout owners that would move content
- * under a tap (the global banner slot) hold their change until release, so a press and its
+ * under a tap (a notice that settles through `settleBanner`) hold their change until release, so a press and its
  * release always land on the same target. Each pointer is tracked by its id, so lifting one
  * of two fingers keeps the press. A pointer's press ends on its up, cancel (the browser took
  * the gesture for a scroll) or lost capture; window blur, a hidden page and a watchdog for

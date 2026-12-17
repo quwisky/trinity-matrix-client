@@ -65,10 +65,8 @@ import { PaneHandleComponent } from './pane-handle.component';
 import { DrawerSwipeDirective } from './drawer-swipe.directive';
 import { provideRoomMessageListCommands } from '../message-list/message-list-commands';
 import { MessageListComponent } from '../message-list/message-list.component';
-import { EncryptionBannerComponent } from '../encryption-banner/encryption-banner.component';
-import { SignInAgainBannerComponent } from '../sign-in-again-banner/sign-in-again-banner.component';
-import { SlidingSyncLostBannerComponent } from '../sliding-sync-lost-banner/sliding-sync-lost-banner.component';
-import { ConnectivityBannerComponent } from '../connectivity-banner/connectivity-banner.component';
+import { EncryptionCardComponent } from '../attention/encryption-card.component';
+import { ShellStatusBarComponent } from '../shell-status-bar/shell-status-bar.component';
 import { TombstoneBannerComponent } from '../tombstone-banner/tombstone-banner.component';
 import { IdentityChangeBannerComponent } from '../identity-change/identity-change-banner.component';
 import { JoinRequestsBannerComponent } from '../join-requests-banner/join-requests-banner.component';
@@ -157,10 +155,8 @@ const PANEL_DRAWER_PX = 360;
     PaneHandleComponent,
     DrawerSwipeDirective,
     MessageListComponent,
-    EncryptionBannerComponent,
-    SignInAgainBannerComponent,
-    SlidingSyncLostBannerComponent,
-    ConnectivityBannerComponent,
+    EncryptionCardComponent,
+    ShellStatusBarComponent,
     TombstoneBannerComponent,
     IdentityChangeBannerComponent,
     JoinRequestsBannerComponent,

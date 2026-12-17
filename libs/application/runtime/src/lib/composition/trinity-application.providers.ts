@@ -23,7 +23,7 @@ import {
 import {
   WORKSPACE_APPLICATION_SURFACE_PRESENTER,
   WORKSPACE_SYSTEM_STATUS,
-  type BannerPrompt,
+  type AttentionItem,
   type SlotForecast as WorkspaceSlotForecast,
   type WorkspaceSystemStatus,
 } from '@trinity/application/workspace';
@@ -232,23 +232,17 @@ export function provideTrinityApplication(
         const fallback = defer(load);
         return {
           hasProblems: computed(() => health.problems().length > 0),
-          bannerSlot: status.bannerSlot,
-          bannerSlotReserved: status.bannerSlotReserved,
           // Fails to compile when the port's prompt kinds and Trust's diverge.
-          bannerPrompt: status.bannerPrompt satisfies Signal<
-            | (BannerPrompt & {
-                readonly kind: SameUnion<
-                  TrustSlotForecast,
-                  WorkspaceSlotForecast
-                >;
-              })
-            | null
+          attention: status.attention satisfies Signal<
+            readonly (AttentionItem & {
+              readonly prompt?: SameUnion<
+                TrustSlotForecast,
+                WorkspaceSlotForecast
+              >;
+            })[]
           >,
-          announcedPrompt: status.announcedPrompt,
-          attention: status.attention,
           blockingMessage: status.blockingMessage,
           dismissLimited: () => status.dismissLimited(),
-          slidingSyncLostAccount: status.slidingSyncLostAccount,
           switchingToClassic: computed(
             () => loaded()?.switching() ?? new Set<string>(),
           ),
