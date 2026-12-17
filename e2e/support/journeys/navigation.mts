@@ -49,18 +49,43 @@ export async function closeSettings(page: Page): Promise<void> {
 }
 
 /**
- * Open System Status from the rooms shell. The global banner slot shows one banner at a
- * time, so a limited-capability summary can be hidden behind the encryption prompt; the
- * sidebar button (or the room overflow menu on a phone) is always reachable.
+ * Open the Needs attention list from the account bar's shield, once it counts at least one
+ * item (without one the shield opens System status instead).
+ */
+export async function openNeedsAttention(page: Page): Promise<Locator> {
+  const shield = page.getByTestId('open-system-status');
+  await expect(shield).toHaveAccessibleName(/needs? attention$/, {
+    timeout: 30_000,
+  });
+  await shield.click();
+  const list = page.getByRole('dialog', { name: 'Needs attention' });
+  await expect(list).toBeVisible();
+  return list;
+}
+
+/**
+ * Open System Status from the rooms shell: the account bar's shield, through the Needs
+ * attention list when it counts items, or the room overflow menu on a phone's room page.
  */
 export async function openSystemStatusFromRooms(page: Page): Promise<void> {
   // The list stays rendered while a phone's room slides over it.
   await expect(page.locator('[data-pane-slide]')).toHaveCount(0);
-  const sidebar = page.getByTestId('open-system-status');
-  if (await sidebar.isVisible()) {
-    await sidebar.click();
+  const shield = page.getByTestId('open-system-status');
+  if (!(await shield.isVisible())) {
+    await page.getByTestId('room-actions-overflow').click();
+    await page.getByTestId('overflow-open-system-status').click();
     return;
   }
-  await page.getByTestId('room-actions-overflow').click();
-  await page.getByTestId('overflow-open-system-status').click();
+  await shield.click();
+  await expect(
+    page.getByRole('dialog', { name: /^(System status|Needs attention)$/ }),
+  ).toBeVisible();
+  const list = page.getByRole('dialog', { name: 'Needs attention' });
+  if (await list.isVisible()) {
+    // The footer and the limited-features card both close the list, then open System status.
+    await list
+      .getByRole('button', { name: 'System status', exact: true })
+      .first()
+      .click();
+  }
 }

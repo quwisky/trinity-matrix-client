@@ -7,6 +7,7 @@ import {
 import { login, homeserverSession } from '../../../support/app.mts';
 import { apiLogin } from '../../../support/account.mts';
 import {
+  expectForecastStored,
   freshAccount,
   setUpEncryption,
 } from '../../support/encryption-journey.mts';
@@ -172,7 +173,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     });
     test.describe.configure({ timeout: 150_000 });
 
-    test('matches the bar below with a banner, on the room list, mid-slide, in a room, its panels, the image viewer and a sheet', async ({
+    test('matches the bar below with the encryption card and the status bar, on the room list, mid-slide, in a room, its panels, the image viewer and a sheet', async ({
       page,
       request,
     }) => {
@@ -195,36 +196,47 @@ for (const colorScheme of ['light', 'dark'] as const) {
       });
       const back = page.getByTestId('back-to-rooms');
 
-      // A new account is asked to set up encryption: that banner is the top bar.
+      // A new account is asked to set up encryption: that card heads the room list. On a
+      // phone it waits for the next page switch, so let the status arrive, then open the room.
       await login(page, account.asSession);
       await page.getByTestId('rail-rooms').click();
       await expect(room).toBeVisible({ timeout: 60_000 });
-      await expect(
-        page.locator('trn-encryption-banner trn-banner'),
-      ).toBeVisible();
-      await expectStatusBarMatchesTopBar(page, 'room list with a banner');
+      await expectForecastStored(page, 'needs-setup');
       await room.click();
       await expect(back).toBeVisible();
-      await expectStatusBarMatchesTopBar(page, 'room with a banner');
+      await expectStatusBarMatchesTopBar(page, 'room');
 
-      // Encryption set up, the browser test host reports its storage: the root's own banner.
+      // A message sent offline waits to send: the shell's status bar is the top bar.
+      await page.context().setOffline(true);
+      // On a phone Enter is a new line: send with the button.
+      await page.getByTestId('composer-input').fill(`Offline ${account.user}`);
+      await page.getByTestId('composer-send').click();
+      const shellBar = page.getByTestId('shell-status-bar');
+      await expect(shellBar).toContainText('1 message waiting to send', {
+        timeout: 30_000,
+      });
+      await expectStatusBarMatchesTopBar(page, 'room with the status bar');
+      await back.click();
+      await expect(room).toBeVisible();
+      await expect(
+        page
+          .getByTestId('encryption-card')
+          .getByRole('button', { name: 'Set up', exact: true }),
+      ).toBeVisible();
+      await expectStatusBarMatchesTopBar(
+        page,
+        'room list with the status bar and the card',
+      );
+      await page.context().setOffline(false);
+      await expect(shellBar).toHaveCount(0, { timeout: 60_000 });
+      await expectStatusBarMatchesTopBar(page, 'room list with the card');
+
       await setUpEncryption(page, account.pass);
       await page.getByTestId('rail-rooms').click();
       await expect(room).toBeVisible({ timeout: 60_000 });
-      await expect(
-        page.locator('trn-encryption-banner trn-banner'),
-      ).toHaveCount(0);
-      const summary = page.getByTestId('app-capability-summary');
-      if (await summary.isVisible()) {
-        await expectStatusBarMatchesTopBar(
-          page,
-          'room list with a root banner',
-        );
-        await summary.getByRole('button', { name: 'Dismiss' }).click();
-        await expect(summary).toBeHidden();
-      }
+      await expect(page.getByTestId('encryption-card')).toHaveCount(0);
 
-      // Without a banner, each column's top bar reaches under the status bar.
+      // With neither, each column's top bar reaches under the phone's status bar.
       await expectStatusBarMatchesTopBar(page, 'room list');
 
       await pauseNextPaneSlide(page);

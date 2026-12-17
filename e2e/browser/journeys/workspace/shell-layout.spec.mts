@@ -19,6 +19,7 @@ import {
 } from '../../../support/account.mts';
 import { describeFailure } from '../../../support/http-failure.mts';
 import { membership } from '../../support/space-journey.mts';
+import { dismissEncryptionCard } from '../../support/encryption-journey.mts';
 
 /**
  * Rendered Phase 2 shell contract.
@@ -797,6 +798,8 @@ test.describe('Modern room shell layout', () => {
       timeout: 15_000,
     });
 
+    await dismissEncryptionCard(page);
+
     // Beside static panels the header carries the inline search field, not the icon.
     await expect(page.getByTestId('header-search')).toBeVisible();
     await expect(page.getByTestId('search-messages')).toBeHidden();
@@ -808,8 +811,9 @@ test.describe('Modern room shell layout', () => {
     await expect(page.getByTestId('pinned-close')).toBeVisible();
 
     // The room-list and conversation headers share one 48px band: their bottom edges line
-    // up at 1280x800. From 1280px the side panel runs the full height of the room beside the
-    // conversation header, so its 48px header shares that band too.
+    // up at 1280x800 (the encryption card above the room list is dismissed). From 1280px the
+    // side panel runs the full height of the room beside the conversation header, so its
+    // 48px header shares that band too.
     const conversationHeader = await page
       .locator('header[data-trn-layout="toolbar"]')
       .boundingBox();

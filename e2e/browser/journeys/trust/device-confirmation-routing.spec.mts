@@ -10,7 +10,10 @@ import {
   webNavigate,
 } from '../../../support/app.mts';
 import { publishIdentityWithoutRecovery } from '../../../support/cross-signing.mts';
-import { freshAccount } from '../../support/encryption-journey.mts';
+import {
+  confirmedEncryptionCard,
+  freshAccount,
+} from '../../support/encryption-journey.mts';
 
 // MSC4153 Phase 0, PR 3: where the new-device check applies and where it does not, and
 // what it does to the rest of the app. Accounts get their identity from a throwaway crypto
@@ -31,22 +34,20 @@ test.describe('The new-device check in the app', () => {
       session.hs as string,
       'dc-none',
     );
-    const banner = page.locator('trn-encryption-banner trn-banner');
+    const card = confirmedEncryptionCard(page);
 
     await login(page, asSession, webNavigate, 'forbid');
-    // Settled: the status is known (the setup banner shows) and the app is still on Rooms.
-    await expect(banner).toContainText(
-      'Set up encryption to secure your messages.',
-      { timeout: 30_000 },
-    );
+    // Settled: the status is known (the setup card shows) and the app is still on Rooms.
+    await expect(card).toContainText('Encryption isn’t set up', {
+      timeout: 30_000,
+    });
     expect(new URL(page.url()).pathname).toBe('/rooms');
 
     await page.reload({ waitUntil: 'domcontentloaded' });
     await waitForRooms(page);
-    await expect(banner).toContainText(
-      'Set up encryption to secure your messages.',
-      { timeout: 30_000 },
-    );
+    await expect(card).toContainText('Encryption isn’t set up', {
+      timeout: 30_000,
+    });
     expect(new URL(page.url()).pathname).toBe('/rooms');
   });
 
@@ -62,22 +63,20 @@ test.describe('The new-device check in the app', () => {
       hs,
       'dc-later',
     );
-    const banner = page.locator('trn-encryption-banner trn-banner');
+    const card = confirmedEncryptionCard(page);
     await login(page, asSession, webNavigate, 'forbid');
-    await expect(banner).toContainText(
-      'Set up encryption to secure your messages.',
-      { timeout: 30_000 },
-    );
+    await expect(card).toContainText('Encryption isn’t set up', {
+      timeout: 30_000,
+    });
 
     // Another client sets up an identity for the account.
     await publishIdentityWithoutRecovery(request, hs, user, pass);
     await page.reload({ waitUntil: 'domcontentloaded' });
     await waitForRooms(page);
-    // Settled: this device now reads the identity (the banner asks to verify), and stays.
-    await expect(banner).toContainText(
-      'verify it with one of your other devices',
-      { timeout: 60_000 },
-    );
+    // Settled: this device now reads the identity (the card asks to verify), and stays.
+    await expect(
+      card.getByRole('button', { name: 'Verify with another device' }),
+    ).toBeVisible({ timeout: 60_000 });
     expect(new URL(page.url()).pathname).toBe('/rooms');
   });
 
@@ -113,10 +112,11 @@ test.describe('The new-device check in the app', () => {
     await fillLabeledInput(page, 'Password', pass);
     await page.getByRole('button', { name: 'Sign in' }).click();
     await settleSignIn(page, 'forbid');
-    // Settled: the status is known (the banner asks to verify), and no check came.
-    await expect(
-      page.locator('trn-encryption-banner trn-banner'),
-    ).toContainText('isn’t verified yet', { timeout: 30_000 });
+    // Settled: the status is known (the card asks to verify), and no check came.
+    await expect(confirmedEncryptionCard(page)).toContainText(
+      'This device isn’t verified',
+      { timeout: 30_000 },
+    );
     expect(new URL(page.url()).pathname).toBe('/rooms');
   });
 

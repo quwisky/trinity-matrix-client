@@ -1,6 +1,7 @@
 import { expect, test } from './fixtures.mts';
 import { login, homeserverSession, waitForRooms } from '../support/app.mts';
 import { registerUser } from '../support/account.mts';
+import { openSystemStatusFromRooms } from '../support/journeys/navigation.mts';
 import { createElectronProfile, launchApp } from './support/launch.mts';
 
 const session = homeserverSession();
@@ -38,7 +39,7 @@ test('restores a signed-in Account without a storage warning after restart', asy
       true,
     );
 
-    await restored.getByTestId('open-system-status').click();
+    await openSystemStatusFromRooms(restored);
     const status = restored.getByRole('dialog', { name: 'System status' });
     await expect(status).toBeVisible();
     await expect(status.getByTestId('system-status-all-working')).toBeVisible();

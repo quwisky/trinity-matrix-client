@@ -3,12 +3,17 @@ import {
   expect,
   testResourceId,
   type APIRequestContext,
+  type Locator,
   type Page,
 } from '../../../fixtures.mts';
 import { nextTestResourceId } from '../../../support/namespace.mts';
 import type { ApiUser } from '../../../support/account.mts';
 import { readPreference } from '../../../support/app.mts';
-import { openSettingsSection } from '../../../support/journeys/navigation.mts';
+import {
+  openNeedsAttention,
+  openSettingsSection,
+} from '../../../support/journeys/navigation.mts';
+import { sendComposerLines } from '../../../support/message-composer.mts';
 import {
   addAccountViaUi,
   expectWorkspaceAccount,
@@ -85,13 +90,38 @@ async function expectClassicSyncOnly(
   expect(requests.sliding).toEqual([]);
 }
 
-/** Dismisses the encryption setup prompt, which outranks the sliding sync notice. */
-async function dismissEncryptionPrompt(page: Page): Promise<void> {
-  await page
-    .locator('trn-encryption-banner trn-banner')
-    .getByRole('button', { name: 'Dismiss' })
-    .click({ timeout: 30_000 });
+/**
+ * Holds every message send until released. The pending message is outgoing work, which a
+ * switch to classic sync or a restart waits for (at most five seconds) before it acts.
+ */
+async function holdSends(
+  page: Page,
+): Promise<{ isHeld: () => boolean; release: () => void }> {
+  let held = false;
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/send/m.room.message/**', async (route) => {
+    held = true;
+    await released;
+    await route.fallback().catch(() => undefined);
+  });
+  return { isHeld: () => held, release };
 }
+
+/** Sends a message from the composer of `room` that stays on its way until released. */
+async function sendHeldMessage(page: Page, room: string): Promise<() => void> {
+  const sends = await holdSends(page);
+  await channel(page, room).click();
+  await sendComposerLines(page, [`Held ${testResourceId('message')}`]);
+  await expect.poll(sends.isHeld).toBe(true);
+  return sends.release;
+}
+
+/** The faster-sync cards in the Needs attention list. */
+const slidingSyncCards = (list: Locator) =>
+  list.getByRole('article', { name: 'Faster sync stopped' });
 
 /** Answers `/versions` as a server that no longer advertises sliding sync. */
 async function dropSlidingSyncFromVersions(page: Page): Promise<void> {
@@ -233,10 +263,13 @@ test.describe('Sliding sync lifecycle', () => {
     );
     await expectClassicSyncOnly(requests);
     await expect(page.getByTestId('inbox-error')).toHaveCount(0);
-    await expect(page.getByRole('alert')).toHaveCount(0);
+    // The status bar's alert region is always mounted, and empty while nothing blocks.
+    await expect(page.getByRole('alert').filter({ hasText: /\S/ })).toHaveCount(
+      0,
+    );
   });
 
-  test('offers classic sync when the server stops advertising sliding sync', async ({
+  test('offers classic sync when the server stops advertising sliding sync, and the switch outlives the list', async ({
     page,
     request,
   }) => {
@@ -255,23 +288,69 @@ test.describe('Sliding sync lifecycle', () => {
     // The remembered start resumes at once; the background /versions check finds it gone.
     await dropSlidingSyncFromVersions(page);
     await page.reload();
-    await dismissEncryptionPrompt(page);
-    const notice = page.locator('trn-sliding-sync-lost-banner trn-banner');
-    await expect(notice).toContainText(
+    await expectRooms(page, names, 30_000);
+    // Keeps the switch waiting, so it is still running when the list is reopened.
+    const releaseSend = await sendHeldMessage(page, names[0]);
+    const list = await openNeedsAttention(page);
+    const card = slidingSyncCards(list);
+    await expect(card).toContainText(
       "Faster sync isn't available on this server any more.",
       { timeout: 30_000 },
     );
 
     const requests = recordSyncRequests(page);
-    await notice
-      .getByRole('button', { name: 'Switch to classic sync' })
-      .click();
+    await card.getByRole('button', { name: 'Switch to classic sync' }).click();
+    await page.keyboard.press('Escape');
+    await expect(list).toBeHidden();
+    await openNeedsAttention(page);
+    await expect(card).toContainText('Switching…');
+    await expect(
+      card.getByRole('button', { name: /Switching/ }),
+    ).toHaveAttribute('aria-disabled', 'true');
+    releaseSend();
     await expectSwitchedToClassic(page, requests);
+    await expect(card).toHaveCount(0, { timeout: 30_000 });
+    await page.keyboard.press('Escape');
+    await expect(list).toBeHidden();
     await expectRooms(page, names, 30_000);
-    await expect(notice).toHaveCount(0);
   });
 
-  test('moves one of two accounts to classic sync and keeps it in view', async ({
+  test('keeps restarting Trinity after the Needs attention list closes', async ({
+    page,
+    request,
+  }) => {
+    test.setTimeout(180_000);
+    await skipUnlessAdvertised(request);
+    const { user, pass, rooms } = await registerWithRooms(
+      request,
+      'restart',
+      1,
+    );
+    const names = rooms.map((room) => room.name);
+    await signIn(page, user, pass);
+    await expectRooms(page, names, 30_000);
+    await waitForSnapshot(page, user, 1);
+
+    await dropSlidingSyncFromVersions(page);
+    await page.reload();
+    await expectRooms(page, names, 30_000);
+    const releaseSend = await sendHeldMessage(page, names[0]);
+    const list = await openNeedsAttention(page);
+    const card = slidingSyncCards(list);
+    await expect(card).toBeVisible({ timeout: 30_000 });
+
+    await card.getByRole('button', { name: 'Restart Trinity' }).click();
+    await page.keyboard.press('Escape');
+    await expect(list).toBeHidden();
+    await openNeedsAttention(page);
+    await expect(card).toContainText('Restarting…');
+    const reloaded = page.waitForEvent('load');
+    releaseSend();
+    await reloaded;
+    await expectRooms(page, names, 30_000);
+  });
+
+  test('lists both of two accounts that lost sliding sync and moves one to classic sync', async ({
     page,
     request,
   }) => {
@@ -288,28 +367,39 @@ test.describe('Sliding sync lifecycle', () => {
 
     await dropSlidingSyncFromVersions(page);
     await page.reload();
-    await dismissEncryptionPrompt(page);
-    const notice = page.locator('trn-sliding-sync-lost-banner trn-banner');
-    await expect(notice).toContainText(
-      `Faster sync isn't available for ${second.me.userId} any more.`,
-      { timeout: 30_000 },
-    );
+    await expectRooms(page, [second.rooms[0].name], 30_000);
+    const list = await openNeedsAttention(page);
+    const cards = slidingSyncCards(list);
+    const named = (account: { me: ApiUser }) =>
+      cards.filter({
+        hasText: `Faster sync isn't available for ${account.me.userId} any more.`,
+      });
+    await expect(named(second)).toBeVisible({ timeout: 30_000 });
+    await expect(named(first)).toBeVisible({ timeout: 30_000 });
+    await expect(cards).toHaveCount(2);
 
     const requests = recordSyncRequests(page);
-    await notice
+    await named(second)
       .getByRole('button', { name: 'Switch to classic sync' })
       .click();
     await expectSwitchedToClassic(page, requests);
-    // Once the switched account is live again, the other account's notice takes its place.
-    await expect(notice).toContainText(
-      `Faster sync isn't available for ${first.me.userId} any more.`,
-      { timeout: 30_000 },
-    );
+    await expect(named(second)).toHaveCount(0, { timeout: 30_000 });
+    // The other account's card is untouched: still listed, its switch not started.
+    const otherSwitch = named(first).getByRole('button', {
+      name: 'Switch to classic sync',
+    });
+    await expect(otherSwitch).toBeVisible();
+    await expect(otherSwitch).not.toHaveAttribute('aria-disabled', 'true');
+    await page.keyboard.press('Escape');
+    await expect(list).toBeHidden();
     await expectWorkspaceAccount(page, second.user);
     await expectRooms(page, [second.rooms[0].name], 30_000);
 
-    await notice.getByRole('button', { name: 'Dismiss' }).click();
-    await expect(notice).toHaveCount(0);
+    await openNeedsAttention(page);
+    await named(first)
+      .getByRole('button', { name: 'Dismiss: Faster sync stopped' })
+      .click();
+    await expect(cards).toHaveCount(0);
   });
 
   test('returns to classic sync after the switch is turned off', async ({
