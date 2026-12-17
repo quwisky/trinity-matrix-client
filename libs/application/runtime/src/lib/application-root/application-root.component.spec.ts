@@ -82,6 +82,18 @@ const READY: ApplicationRuntimeState = {
   settlements: [],
 };
 
+function reportLimited(health: CapabilityHealthService): void {
+  health.report(
+    healthFact({
+      capability: 'accounts',
+      operation: 'restore',
+      context: Symbol('account'),
+      code: 'account-restore-transient-network',
+    }),
+    () => of({ kind: 'success' as const }),
+  );
+}
+
 function blocked(
   failure: Extract<ApplicationRuntimeState, { phase: 'blocked' }>['failure'],
   attempt = 1,
@@ -946,26 +958,45 @@ describe('ApplicationRootComponent', () => {
     expect(status.textContent).toContain('1 actionable scope');
   });
 
-  it('shows one banner at a time and yields the slot to the encryption prompt', async () => {
-    const { fixture, health, trust, getByTestId, queryByTestId } =
-      await setup(READY);
+  it('shows the summary bar on a non-shell route for a limited problem', async () => {
+    const { fixture, router, health, getByTestId, getByRole } = await setup(
+      READY,
+      [{ path: 'login', component: RouteProbeComponent }],
+    );
+    await router.navigateByUrl('/login');
+    reportLimited(health);
+    settle(fixture);
+
+    expect(getByTestId('app-capability-summary')).toBeTruthy();
+    expect(getByRole('button', { name: 'System status' })).toBeTruthy();
+    expect(getByRole('button', { name: 'Dismiss' })).toBeTruthy();
+  });
+
+  it('shows no summary bar on the shell route, even for a blocking problem', async () => {
+    const { fixture, router, health, queryByTestId } = await setup(READY, [
+      { path: 'rooms', component: RouteProbeComponent },
+    ]);
+    await router.navigateByUrl('/rooms');
     health.report(
       healthFact({
-        capability: 'accounts',
-        operation: 'restore',
-        context: Symbol('account'),
-        code: 'account-restore-transient-network',
+        capability: 'host',
+        operation: 'contract',
+        context: Symbol('host'),
+        condition: 'blocked',
+        code: 'host-contract-unavailable',
       }),
       () => of({ kind: 'success' as const }),
     );
-    fixture.detectChanges();
-    expect(getByTestId('app-capability-summary')).toBeTruthy();
+    settle(fixture);
 
-    trust.set('needs-setup');
-    fixture.detectChanges();
     expect(queryByTestId('app-capability-summary')).toBeNull();
+    expect(queryByTestId('system-status-access')).toBeNull();
+  });
 
-    trust.set('ready');
+  it('keeps the summary bar when the encryption prompt is also pending', async () => {
+    const { fixture, health, trust, getByTestId } = await setup(READY);
+    reportLimited(health);
+    trust.set('needs-setup');
     fixture.detectChanges();
     expect(getByTestId('app-capability-summary')).toBeTruthy();
   });

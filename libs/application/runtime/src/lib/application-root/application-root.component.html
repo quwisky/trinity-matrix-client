@@ -130,52 +130,54 @@
       }}</span>
     </main>
   } @else {
-    @if (status.bannerSlot() === 'status') {
-      <trn-banner
-        variant="neutral"
-        placement="global"
-        data-testid="app-capability-summary"
-      >
-        <span
-          [attr.role]="status.hasBlocking() ? 'alert' : 'status'"
-          [attr.aria-live]="status.hasBlocking() ? 'assertive' : 'polite'"
-          >{{ status.bannerMessage() }}</span
+    @if (!isShellRoute()) {
+      @if (status.visibleEntries().length) {
+        <trn-banner
+          variant="neutral"
+          placement="global"
+          data-testid="app-capability-summary"
         >
-        <span trnBannerActions>
-          <button
-            trnBtn
-            presentation="outline"
-            size="sm"
-            type="button"
-            (click)="status.show()"
+          <span
+            [attr.role]="status.hasBlocking() ? 'alert' : 'status'"
+            [attr.aria-live]="status.hasBlocking() ? 'assertive' : 'polite'"
+            >{{ status.bannerMessage() }}</span
           >
-            {{ t('shell.systemStatus') }}
-          </button>
-          @if (!status.hasBlocking()) {
+          <span trnBannerActions>
             <button
               trnBtn
-              presentation="ghost"
+              presentation="outline"
               size="sm"
               type="button"
-              (click)="dismissSummary()"
+              (click)="status.show()"
             >
-              {{ t('status.dismiss') }}
+              {{ t('shell.systemStatus') }}
             </button>
-          }
-        </span>
-      </trn-banner>
-    } @else if (!isShellRoute()) {
-      <button
-        trnBtn
-        presentation="ghost"
-        size="sm"
-        class="system-status-access"
-        type="button"
-        data-testid="system-status-access"
-        (click)="status.show()"
-      >
-        {{ t('shell.systemStatus') }}
-      </button>
+            @if (!status.hasBlocking()) {
+              <button
+                trnBtn
+                presentation="ghost"
+                size="sm"
+                type="button"
+                (click)="dismissSummary()"
+              >
+                {{ t('status.dismiss') }}
+              </button>
+            }
+          </span>
+        </trn-banner>
+      } @else {
+        <button
+          trnBtn
+          presentation="ghost"
+          size="sm"
+          class="system-status-access"
+          type="button"
+          data-testid="system-status-access"
+          (click)="status.show()"
+        >
+          {{ t('shell.systemStatus') }}
+        </button>
+      }
     }
     <router-outlet #outlet (activate)="markRoutedPage(outlet)" />
     <trn-verification-host />
