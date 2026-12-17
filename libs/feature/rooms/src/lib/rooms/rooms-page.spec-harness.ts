@@ -60,6 +60,7 @@ import {
 import {
   WORKSPACE_SYSTEM_STATUS,
   WorkspaceApplicationSurfaceService,
+  type AttentionItem,
   type BannerSlotKind,
   type WorkspaceApplicationSurfaceRequest,
 } from '@trinity/application/workspace';
@@ -192,6 +193,7 @@ export const SYSTEM_STATUS_PROVIDER: Provider = {
   useFactory: () => ({
     hasProblems: signal(false),
     show: vi.fn(),
+    attention: signal<readonly AttentionItem[]>([]),
     bannerSlot: signal<BannerSlotKind | null>('encryption'),
     dismissSignInAgain: vi.fn(),
     slidingSyncLostAccount: signal(null),

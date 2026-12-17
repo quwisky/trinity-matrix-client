@@ -121,6 +121,12 @@
     &--problem {
       color: var(--trinity-danger);
     }
+
+    &--count {
+      width: auto;
+      gap: var(--trinity-space-1);
+      padding-inline: var(--trinity-space-2);
+    }
   }
 
   .account-row {

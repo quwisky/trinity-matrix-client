@@ -22,6 +22,7 @@ import {
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { AttentionActionsService } from './attention-actions.service';
 import { AttentionCardComponent } from './attention-card.component';
+import { encryptionTitleKey } from './attention-titles';
 
 /**
  * The Needs attention dialog: one card per undismissed notice, with today's banner copy and
@@ -88,17 +89,7 @@ export class AttentionListComponent {
     });
   }
 
-  encryptionTitleKey(prompt: SlotForecast): string {
-    switch (prompt) {
-      case 'setup-elsewhere':
-        return 'rooms.attention.encryption.setupElsewhere';
-      case 'needs-recovery':
-      case 'needs-verification':
-        return 'rooms.attention.encryption.unverified';
-      case 'needs-setup':
-        return 'rooms.attention.encryption.needsSetup';
-    }
-  }
+  protected readonly encryptionTitleKey = encryptionTitleKey;
 
   encryptionBodyKey(prompt: SlotForecast): string {
     switch (prompt) {

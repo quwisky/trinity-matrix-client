@@ -11,7 +11,6 @@ import {
 } from '@angular/core';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { TitleBarState } from '@trinity/application/workspace';
 import { AvatarComponent, TrnBadge } from '@trinity/components/generic-content';
 import { TrnActionAvailability, TrnButton } from '@trinity/components/controls';
 import { AppLockService } from '@trinity/data-access/app-lock';
@@ -103,8 +102,6 @@ export class SidebarUserPanelComponent {
   protected readonly menuSheetOpen = signal(false);
   private readonly translate = roomsTranslator();
 
-  /** The desktop title row carries system status itself, so the panel then drops it. */
-  protected readonly titleBar = inject(TitleBarState);
   /** "Lock Trinity" is offered only while App lock is on. */
   protected readonly appLockOn = this.appLock.enabled;
   /** "Trinity", or "Trinity Next" in the desktop prerelease. */
@@ -160,7 +157,16 @@ export class SidebarUserPanelComponent {
   /** Gear — open the settings page. */
   readonly openSettings = output<void>();
   readonly hasSystemStatusProblems = input(false);
+  /** Notices waiting in the Needs attention list; the shield counts them and opens it. */
+  readonly attentionCount = input(0);
+  protected readonly shieldLabel = computed(() => {
+    const text = this.translate();
+    return this.attentionCount() > 0
+      ? text('rooms.attention.shieldLabel', { count: this.attentionCount() })
+      : text('rooms.accounts.systemStatus');
+  });
   readonly openSystemStatus = output<void>();
+  readonly openAttention = output<void>();
 
   /** The user ticked/unticked an account in the "Accounts in view" picker. */
   readonly toggleAccountShown = output<string>();

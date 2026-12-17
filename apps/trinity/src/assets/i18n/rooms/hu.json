@@ -88,7 +88,9 @@
     },
     "signInAgain": "Újbóli bejelentkezés",
     "slidingSyncLost": "Leállt a gyorsabb szinkronizálás",
-    "limited": "Néhány funkció korlátozott"
+    "limited": "Néhány funkció korlátozott",
+    "announce": "Beavatkozást igényel: {title}",
+    "shieldLabel": "{count, plural, one {# elem beavatkozást igényel} other {# elem beavatkozást igényel}}"
   },
   "tombstone": {
     "message": "Ezt a szobát frissítették, és már nem aktív.",

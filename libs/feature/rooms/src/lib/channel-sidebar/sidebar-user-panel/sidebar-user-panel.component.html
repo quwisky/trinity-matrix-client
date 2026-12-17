@@ -53,26 +53,32 @@
         >+{{ otherAccountCount() }}</span
       >
     }
-    @if (!(titleBar.active() && hasSystemStatusProblems())) {
-      <button
-        trnBtn
-        presentation="ghost"
-        shape="icon"
-        size="sm"
-        class="userbar__system-status"
-        [class.userbar__system-status--problem]="hasSystemStatusProblems()"
-        (click)="openSystemStatus.emit()"
-        [attr.aria-label]="t('systemStatus')"
-        [trnTooltip]="t('systemStatus')"
-        data-testid="open-system-status"
-      >
-        <trn-icon
-          name="shield-alert"
-          [variant]="hasSystemStatusProblems() ? 'danger' : 'muted'"
-          motion="pop"
-        />
-      </button>
-    }
+    <button
+      trnBtn
+      presentation="ghost"
+      shape="icon"
+      size="sm"
+      class="userbar__system-status"
+      [class.userbar__system-status--problem]="hasSystemStatusProblems()"
+      [class.userbar__system-status--count]="attentionCount() > 0"
+      (click)="
+        attentionCount() > 0 ? openAttention.emit() : openSystemStatus.emit()
+      "
+      [attr.aria-label]="shieldLabel()"
+      [trnTooltip]="t('systemStatus')"
+      data-testid="open-system-status"
+    >
+      <trn-icon
+        name="shield-alert"
+        [variant]="hasSystemStatusProblems() ? 'danger' : 'muted'"
+        motion="pop"
+      />
+      @if (attentionCount() > 0) {
+        <span trnBadge variant="danger" size="xs" aria-hidden="true">{{
+          attentionCount()
+        }}</span>
+      }
+    </button>
     <button
       trnBtn
       presentation="ghost"

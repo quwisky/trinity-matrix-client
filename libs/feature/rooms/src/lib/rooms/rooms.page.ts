@@ -82,6 +82,9 @@ import { ShellStatusService } from './shell-status.service';
 import { RoomShellViewModel } from './room-shell-view-model';
 import { RoomShellNavigationService } from './room-shell-navigation.service';
 import { AttentionActionsService } from '../attention/attention-actions.service';
+import { AttentionAnnouncer } from '../attention/attention-announcer';
+import { injectRoomsTranslate } from '../shared/rooms-translator';
+import { TrnSurfaceService } from '@trinity/components/overlay';
 import { MemberActionsService } from './member-actions.service';
 import { AccountRoutingService } from './account-routing.service';
 import { InviteActionsService } from './invite-actions.service';
@@ -299,6 +302,17 @@ export class RoomsPage {
   readonly shortcutActions = inject(ShellShortcutsService);
   readonly session = inject(SessionActionsService);
   readonly systemStatus = inject(WORKSPACE_SYSTEM_STATUS);
+  private readonly surface = inject(TrnSurfaceService);
+  private readonly translate = injectRoomsTranslate();
+  protected readonly announcer = new AttentionAnnouncer();
+  /** A forecast prompt is not confirmed yet, so it is not counted. */
+  protected readonly attentionCount = computed(
+    () =>
+      this.systemStatus
+        .attention()
+        .filter((item) => !(item.kind === 'encryption' && item.forecast))
+        .length,
+  );
   protected readonly titleBar = inject(TitleBarState);
   private readonly presence = inject(IdentityPresenceService);
   private readonly reporting = inject(ContentReportingService);
@@ -397,6 +411,17 @@ export class RoomsPage {
       case 'system-status':
         return this.systemStatus.show();
     }
+  }
+
+  /** Opened with the page's injector so the card actions resolve its scoped service. */
+  protected async openAttention(): Promise<void> {
+    const { AttentionListComponent } =
+      await import('../attention/attention-list.component');
+    this.surface.open(AttentionListComponent, {
+      ariaLabel: this.translate('rooms.attention.title'),
+      autoFocus: 'first-heading',
+      injector: this.injector,
+    });
   }
 
   constructor() {
