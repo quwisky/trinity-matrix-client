@@ -58,7 +58,10 @@ import { CapabilityHealthService } from '../capability-health.service';
 import { CapabilityStatusService } from '../capability-status.service';
 import { SlidingSyncFallback } from '../sliding-sync-fallback';
 import { SystemStatusVisibilityService } from '../system-status-visibility.service';
-import { WORKSPACE_SYSTEM_STATUS } from '@trinity/application/workspace';
+import {
+  WORKSPACE_SYSTEM_STATUS,
+  type AttentionItem,
+} from '@trinity/application/workspace';
 
 /**
  * Stands in for Report a bug (feature-settings, which Application Runtime may not import):
@@ -409,7 +412,7 @@ describe('Trinity application provider composition', () => {
   });
 
   it('loads the switch to classic sync as soon as the notice appears', async () => {
-    const lostAccount = signal<string | null>(null);
+    const attention = signal<readonly AttentionItem[]>([]);
     TestBed.configureTestingModule({
       providers: [
         provideTrinityApplication({
@@ -431,7 +434,7 @@ describe('Trinity application provider composition', () => {
         }),
         MockProvider(CapabilityHealthService),
         MockProvider(CapabilityStatusService, {
-          slidingSyncLostAccount: lostAccount,
+          attention,
         }),
         MockProvider(SystemStatusVisibilityService),
         MockProvider(SlidingSyncFallback, {
@@ -446,7 +449,7 @@ describe('Trinity application provider composition', () => {
       await vi.dynamicImportSettled();
       expect(status.switchingToClassic()).toEqual(new Set());
 
-      lostAccount.set('@me:hs');
+      attention.set([{ kind: 'sliding-sync-lost', accountId: '@me:hs' }]);
       TestBed.tick();
       await vi.dynamicImportSettled();
 

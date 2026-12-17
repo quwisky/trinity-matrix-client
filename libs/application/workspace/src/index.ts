@@ -1,6 +1,7 @@
 export * from './lib/workspace-application-surface.service';
 export {
   WORKSPACE_SYSTEM_STATUS,
+  type AttentionItem,
   type BannerPrompt,
   type BannerSlotKind,
   type SlotForecast,

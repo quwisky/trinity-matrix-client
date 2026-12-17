@@ -224,7 +224,10 @@ export function provideTrinityApplication(
             }));
         // Rare, so it loads when the notice appears rather than at startup.
         effect(() => {
-          if (status.slidingSyncLostAccount()) load().catch(() => undefined);
+          if (
+            status.attention().some((item) => item.kind === 'sliding-sync-lost')
+          )
+            load().catch(() => undefined);
         });
         const fallback = defer(load);
         return {
@@ -242,6 +245,9 @@ export function provideTrinityApplication(
             | null
           >,
           announcedPrompt: status.announcedPrompt,
+          attention: status.attention,
+          blockingMessage: status.blockingMessage,
+          dismissLimited: () => status.dismissLimited(),
           slidingSyncLostAccount: status.slidingSyncLostAccount,
           switchingToClassic: computed(
             () => loaded()?.switching() ?? new Set<string>(),

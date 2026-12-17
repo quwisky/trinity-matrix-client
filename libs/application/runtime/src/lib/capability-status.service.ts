@@ -15,7 +15,7 @@ import {
 import type { CapabilityRecoveryOutcome } from '@trinity/runtime/projection';
 import { take } from 'rxjs';
 import { ApplicationRuntimeService } from './application-runtime.service';
-import { BannerSlot } from './banner-slot';
+import { AttentionNotices } from './attention-notices';
 import {
   CapabilityHealthService,
   type ApplicationCapabilityHealth,
@@ -170,10 +170,16 @@ export class CapabilityStatusService {
       ({ problem }) => problem.severity === 'blocking',
     ),
   );
-  private readonly banner = new BannerSlot(
+  /** The blocking problem's one-line text; `null` when nothing blocks. */
+  readonly blockingMessage = computed(() =>
+    this.hasBlocking() ? this.bannerMessage() : null,
+  );
+  private readonly banner = new AttentionNotices(
     this.hasBlocking,
     this.visibleEntries,
+    this.bannerMessage,
   );
+  readonly attention = this.banner.attention;
   readonly bannerSlot = this.banner.bannerSlot;
   readonly bannerPrompt = this.banner.bannerPrompt;
   readonly bannerSlotReserved = this.banner.bannerSlotReserved;
@@ -232,6 +238,11 @@ export class CapabilityStatusService {
       );
       return next;
     });
+  }
+
+  /** Dismiss every non-blocking problem shown now. */
+  dismissLimited(): void {
+    for (const entry of this.visibleEntries()) this.dismiss(entry);
   }
 
   dismissSignInAgain(): void {

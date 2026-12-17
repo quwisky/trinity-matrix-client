@@ -23,6 +23,18 @@ export interface BannerPrompt {
   readonly placeholder: boolean;
 }
 
+/** One notice that asks for attention, in the list the status surface shows. */
+export type AttentionItem =
+  | {
+      readonly kind: 'encryption';
+      readonly prompt: SlotForecast;
+      /** Not yet confirmed by the live trust status. */
+      readonly forecast: boolean;
+    }
+  | { readonly kind: 'sign-in-again'; readonly accountId: string }
+  | { readonly kind: 'sliding-sync-lost'; readonly accountId: string }
+  | { readonly kind: 'limited'; readonly message: string };
+
 /** Navigation access to application-owned health and its startup-safe status surface. */
 export interface WorkspaceSystemStatus {
   readonly hasProblems: Signal<boolean>;
@@ -48,6 +60,10 @@ export interface WorkspaceSystemStatus {
    * active account, then the others; `null` when none is left undismissed. Held with {@link bannerSlot} while a pointer is pressed.
    */
   readonly slidingSyncLostAccount: Signal<string | null>;
+  /** Undismissed notices, in display order. */
+  readonly attention: Signal<readonly AttentionItem[]>;
+  /** The blocking problem's one-line text; `null` when nothing blocks. */
+  readonly blockingMessage: Signal<string | null>;
   /** Accounts on their way to classic sync. */
   readonly switchingToClassic: Signal<ReadonlySet<string>>;
   /** Restart the account on classic sync; joins a switch already running and never errors. */
@@ -74,6 +90,8 @@ export interface WorkspaceSystemStatus {
   ): Signal<boolean>;
   /** Hide the encryption prompt for the active Account until the next app start. */
   dismissEncryption(): void;
+  /** Dismiss every non-blocking capability problem shown now. */
+  dismissLimited(): void;
   /** Hide the prompt to sign in again for the active Account until the next app start. */
   dismissSignInAgain(): void;
   /** Hide the sliding sync notice for this account until the next app start. */

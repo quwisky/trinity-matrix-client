@@ -8,6 +8,7 @@ import {
   type Signal,
 } from '@angular/core';
 import type {
+  AttentionItem,
   BannerPrompt,
   BannerSlotKind,
 } from '@trinity/application/workspace';
@@ -35,8 +36,12 @@ interface SlotState {
   readonly slidingSyncLost: string | null;
 }
 
-/** Which banner takes the single global slot, and when a change to it may show. */
-export class BannerSlot {
+/**
+ * The notices that ask for attention: {@link attention} lists every undismissed one, and the
+ * single global banner slot still picks one of them until the banners are retired. Also holds
+ * when a change to the slot may show.
+ */
+export class AttentionNotices {
   private readonly health = inject(CapabilityHealthService);
   private readonly trust = inject(TrustService);
   private readonly slotHeldStatus = signal(false);
@@ -77,22 +82,27 @@ export class BannerSlot {
     );
   });
   /**
-   * The account the sliding sync notice is about: one restarting on classic sync first, since
+   * The accounts the sliding sync notice is about: one restarting on classic sync first, since
    * another account stands in as active meanwhile, then the active one, then the others.
    */
-  private readonly liveSlidingSyncLost = computed(() => {
+  private readonly liveSlidingSyncLostAccounts = computed(() => {
     const dismissed = this.slidingSyncLostDismissed();
     const lost = this.matrix
       .slidingSyncLost()
       .filter((userId) => !dismissed.has(userId));
-    return (
-      [
+    return [
+      ...new Set([
         ...this.matrix.restarting(),
         this.matrix.activeUserId(),
         ...this.matrix.accountIds(),
-      ].find((userId) => userId !== null && lost.includes(userId)) ?? null
+      ]),
+    ].filter(
+      (userId): userId is string => userId !== null && lost.includes(userId),
     );
   });
+  private readonly liveSlidingSyncLost = computed(
+    () => this.liveSlidingSyncLostAccounts()[0] ?? null,
+  );
   /** Trust has reported that it cannot read this Account's status (dismissed or not). */
   private readonly trustFailed = computed(() =>
     this.health
@@ -207,9 +217,36 @@ export class BannerSlot {
    * forecast, which is not confirmed.
    */
   readonly announcedPrompt = computed<SlotForecast | null>(() => {
+    const item = this.encryptionItem();
+    return item && !item.forecast ? item.prompt : null;
+  });
+  /** Undismissed notices in display order; a limited capability only when none blocks. */
+  readonly attention = computed<readonly AttentionItem[]>(() => {
+    const items: AttentionItem[] = [];
+    const encryption = this.encryptionItem();
+    if (encryption) items.push(encryption);
+    const userId = this.matrix.activeUserId();
+    if (this.signInAgain() && userId)
+      items.push({ kind: 'sign-in-again', accountId: userId });
+    for (const accountId of this.liveSlidingSyncLostAccounts())
+      items.push({ kind: 'sliding-sync-lost', accountId });
+    if (!this.hasBlocking() && this.visibleEntries().length > 0)
+      items.push({ kind: 'limited', message: this.bannerMessage() });
+    return items;
+  });
+
+  private readonly encryptionItem = computed<Extract<
+    AttentionItem,
+    { kind: 'encryption' }
+  > | null>(() => {
     const live = this.slotTrust();
-    return this.liveSlot() === 'encryption' && !live.forecast
-      ? promptKind(live)
+    const prompt = promptKind(live);
+    // Dismissed, that kind of prompt gives way; setup stays in Settings › Security.
+    const dismissed =
+      this.encryptionDismissed().get(this.matrix.activeUserId() ?? '') ===
+      prompt;
+    return prompt && !dismissed
+      ? { kind: 'encryption', prompt, forecast: live.forecast }
       : null;
   });
 
@@ -221,6 +258,7 @@ export class BannerSlot {
   constructor(
     private readonly hasBlocking: Signal<boolean>,
     private readonly visibleEntries: Signal<readonly unknown[]>,
+    private readonly bannerMessage: Signal<string>,
   ) {
     // Recorded as the slot changes rather than derived when read: a lazy derivation would
     // miss a notice that nobody asked about before the prompt replaced it.
