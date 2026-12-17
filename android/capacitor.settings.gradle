@@ -46,7 +46,7 @@ include ':capawesome-capacitor-badge'
 project(':capawesome-capacitor-badge').projectDir = new File('../node_modules/.pnpm/@capawesome+capacitor-badge@8.0.4_@capacitor+core@9.2.0/node_modules/@capawesome/capacitor-badge/android')
 
 include ':capgo-capacitor-native-biometric'
-project(':capgo-capacitor-native-biometric').projectDir = new File('../node_modules/.pnpm/@capgo+capacitor-native-biometric@9.0.0_@capacitor+core@9.2.0/node_modules/@capgo/capacitor-native-biometric/android')
+project(':capgo-capacitor-native-biometric').projectDir = new File('../node_modules/.pnpm/@capgo+capacitor-native-biometric@9.0.1_@capacitor+core@9.2.0/node_modules/@capgo/capacitor-native-biometric/android')
 
 include ':trinity-capacitor-app-lock'
 project(':trinity-capacitor-app-lock').projectDir = new File('../libs/native/capacitor-app-lock/android')
