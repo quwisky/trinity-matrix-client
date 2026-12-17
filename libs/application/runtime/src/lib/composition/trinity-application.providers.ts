@@ -260,7 +260,7 @@ export function provideTrinityApplication(
           shellLeft: () => status.shellLeft(),
           releaseLateBanners: () => status.releaseLateBanners(),
           settleBanner: (want, urgent) => status.settleBanner(want, urgent),
-          dismissEncryption: () => status.dismissEncryption(),
+          dismissEncryption: (prompt) => status.dismissEncryption(prompt),
           dismissSignInAgain: () => status.dismissSignInAgain(),
           dismissSlidingSyncLost: (userId) =>
             status.dismissSlidingSyncLost(userId),

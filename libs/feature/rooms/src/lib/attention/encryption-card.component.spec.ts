@@ -1,4 +1,4 @@
-import { signal, type Signal } from '@angular/core';
+import { linkedSignal, signal, type Signal } from '@angular/core';
 import {
   WORKSPACE_SYSTEM_STATUS,
   WorkspaceApplicationSurfaceService,
@@ -18,7 +18,15 @@ const dismissEncryption = vi.fn();
 const open = vi.fn((request: WorkspaceApplicationSurfaceRequest) =>
   of({ kind: 'presented' as const, surface: request.surface }),
 );
-let settleBanner: (want: Signal<boolean>) => Signal<boolean>;
+const pressed = signal(false);
+/** Holds its last value while {@link pressed}, as the runtime's settle does. */
+const settleWhilePressed = <T>(want: Signal<T>): Signal<T> =>
+  linkedSignal<{ value: T; pressed: boolean }, T>({
+    source: () => ({ value: want(), pressed: pressed() }),
+    computation: (source, previous) =>
+      source.pressed && previous ? previous.value : source.value,
+  });
+let settleBanner: <T>(want: Signal<T>) => Signal<T>;
 
 function renderCard() {
   return render(EncryptionCardComponent, {
@@ -33,7 +41,7 @@ function renderCard() {
         useValue: {
           attention,
           dismissEncryption,
-          settleBanner: (want: Signal<boolean>) => settleBanner(want),
+          settleBanner: <T>(want: Signal<T>) => settleBanner(want),
         },
       },
     ],
@@ -52,7 +60,8 @@ const card = (container: Element) =>
 
 beforeEach(() => {
   attention.set([]);
-  settleBanner = (want) => want;
+  pressed.set(false);
+  settleBanner = settleWhilePressed;
   open.mockClear();
   dismissEncryption.mockClear();
 });
@@ -127,22 +136,22 @@ describe('EncryptionCardComponent', () => {
       }),
     );
 
-    expect(dismissEncryption).toHaveBeenCalledOnce();
+    expect(dismissEncryption).toHaveBeenCalledExactlyOnceWith('needs-setup');
     expect(open).not.toHaveBeenCalled();
   });
 
   it('waits to appear while the page holds it back', async () => {
-    settleBanner = () => signal(false);
+    settleBanner = <T>() => signal(null as T);
     prompt('needs-setup');
     const { container } = await renderCard();
     expect(card(container)).toBeNull();
   });
 
-  it('keeps a prompt that goes while held as a hidden placeholder', async () => {
-    const held = signal(true);
-    settleBanner = () => held;
+  it('keeps a prompt that goes while pressed as a hidden placeholder', async () => {
     prompt('needs-setup');
     const { container, fixture } = await renderCard();
+    pressed.set(true);
+    fixture.detectChanges();
 
     attention.set([]);
     fixture.detectChanges();
@@ -150,8 +159,70 @@ describe('EncryptionCardComponent', () => {
     expect(frame.textContent).toContain('Encryption isn’t set up');
     expect(frame.hasAttribute('inert')).toBe(true);
 
-    held.set(false);
+    pressed.set(false);
     fixture.detectChanges();
     expect(card(container)).toBeNull();
+  });
+
+  it('keeps its kind and action while pressed; applies on release', async () => {
+    prompt('needs-setup');
+    const { container, fixture } = await renderCard();
+    pressed.set(true);
+    fixture.detectChanges();
+
+    prompt('needs-recovery');
+    fixture.detectChanges();
+    const frame = card(container)!;
+    expect(frame.textContent).toContain('Encryption isn’t set up');
+    expect(
+      [...frame.querySelectorAll('button')].map((b) => b.textContent?.trim()),
+    ).toContain('Set up');
+    // The held kind is stale, so it is out of reach until the release.
+    expect(frame.hasAttribute('inert')).toBe(true);
+
+    pressed.set(false);
+    fixture.detectChanges();
+    expect(card(container)!.textContent).toContain(
+      'This device isn’t verified',
+    );
+    expect(card(container)!.hasAttribute('inert')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Use recovery key' }));
+    expect(open).toHaveBeenCalledExactlyOnceWith({
+      surface: { kind: 'trust', flow: 'unlock' },
+      context: { accountId: '@me:hs' },
+    });
+  });
+
+  it('reveals a forecast confirmed during a press on the release', async () => {
+    prompt('needs-setup', true);
+    const { container, fixture } = await renderCard();
+    pressed.set(true);
+    fixture.detectChanges();
+
+    prompt('needs-setup');
+    fixture.detectChanges();
+    expect(card(container)!.hasAttribute('inert')).toBe(true);
+
+    pressed.set(false);
+    fixture.detectChanges();
+    expect(card(container)!.hasAttribute('inert')).toBe(false);
+  });
+
+  it('× dismisses the kind on screen while pressed', async () => {
+    prompt('needs-setup');
+    const { fixture } = await renderCard();
+    pressed.set(true);
+    fixture.detectChanges();
+    prompt('needs-recovery');
+    fixture.detectChanges();
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Dismiss: Encryption isn’t set up',
+        hidden: true,
+      }),
+    );
+
+    expect(dismissEncryption).toHaveBeenCalledExactlyOnceWith('needs-setup');
   });
 });

@@ -176,12 +176,20 @@ describe('AttentionNotices', () => {
 
   it('omits the encryption item for a dismissed prompt kind; a new kind shows again', () => {
     trust.set('needs-setup');
-    status.dismissEncryption();
+    status.dismissEncryption('needs-setup');
     expect(kinds()).toEqual([]);
 
     trust.set('needs-verification');
     expect(status.attention()).toEqual([
       { kind: 'encryption', prompt: 'needs-verification', forecast: false },
+    ]);
+  });
+
+  it('dismisses the kind on screen, not a live kind that replaced it', () => {
+    trust.set('needs-recovery');
+    status.dismissEncryption('needs-setup');
+    expect(status.attention()).toEqual([
+      { kind: 'encryption', prompt: 'needs-recovery', forecast: false },
     ]);
   });
 

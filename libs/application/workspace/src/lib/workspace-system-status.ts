@@ -44,15 +44,13 @@ export interface WorkspaceSystemStatus {
   /** The person switched page or room, so nothing is being read: waiting banners appear. */
   releaseLateBanners(): void;
   /**
-   * A notice that moves the page when it shows: `want` says whether it should show. While it
-   * is held back, or a pointer is pressed, it keeps its last value; `urgent` shows it at once.
+   * A notice that moves the page when it shows: `want` is what it should show, falsy for
+   * nothing. While it is held back, or a pointer is pressed, it keeps its last value;
+   * `urgent` shows it at once.
    */
-  settleBanner(
-    want: Signal<boolean>,
-    urgent?: Signal<boolean>,
-  ): Signal<boolean>;
-  /** Hide the encryption prompt for the active Account until the next app start. */
-  dismissEncryption(): void;
+  settleBanner<T>(want: Signal<T>, urgent?: Signal<boolean>): Signal<T>;
+  /** Hide this kind of encryption prompt for the active Account until the next app start. */
+  dismissEncryption(prompt: SlotForecast): void;
   /** Dismiss every non-blocking capability problem shown now. */
   dismissLimited(): void;
   /** Hide the prompt to sign in again for the active Account until the next app start. */

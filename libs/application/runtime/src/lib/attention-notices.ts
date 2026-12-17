@@ -179,24 +179,23 @@ export class AttentionNotices {
     this.releases.update((count) => count + 1);
   }
 
-  settleBanner(
-    want: Signal<boolean>,
+  settleBanner<T>(
+    want: Signal<T>,
     urgent: Signal<boolean> = signal(false),
-  ): Signal<boolean> {
+  ): Signal<T> {
     return this.settled(
       () => want(),
-      (shown) => !shown,
+      (value) => !value,
       () => urgent(),
     );
   }
 
-  /** Hide the encryption prompt the person is looking at, until the app starts again. */
-  dismissEncryption(): void {
+  /** Hide this kind of encryption prompt for the active Account, until the app starts again. */
+  dismissEncryption(prompt: SlotForecast): void {
     const userId = this.matrix.activeUserId();
-    const kind = this.encryptionItem()?.prompt;
-    if (!userId || !kind) return;
+    if (!userId) return;
     this.encryptionDismissed.update((dismissed) =>
-      new Map(dismissed).set(userId, kind),
+      new Map(dismissed).set(userId, prompt),
     );
   }
 

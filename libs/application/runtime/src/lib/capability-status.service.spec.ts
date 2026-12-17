@@ -416,7 +416,7 @@ describe('CapabilityStatusService', () => {
     it('hides a dismissed prompt only while this account needs that kind of prompt', () => {
       trust.set('needs-setup');
       expect(kinds()).toEqual(['encryption']);
-      status.dismissEncryption();
+      status.dismissEncryption('needs-setup');
       expect(kinds()).toEqual([]);
 
       // Set up elsewhere in the meantime: a different state, so the prompt returns.
@@ -430,7 +430,7 @@ describe('CapabilityStatusService', () => {
 
     it('forgets a dismissal once the account is ready, so a later reset prompts again', () => {
       trust.set('needs-setup');
-      status.dismissEncryption();
+      status.dismissEncryption('needs-setup');
       expect(kinds()).toEqual([]);
 
       trust.set('ready');
@@ -521,6 +521,21 @@ describe('CapabilityStatusService', () => {
         TestBed.tick();
         expect(shown()).toBe(false);
       });
+    });
+
+    it('settles a value, not only whether it shows: held while pressed', () => {
+      const want = signal<string | null>('needs-setup');
+      const shown = status.settleBanner(want);
+      expect(shown()).toBe('needs-setup');
+
+      pressed.set(true);
+      want.set('needs-recovery');
+      TestBed.tick();
+      expect(shown()).toBe('needs-setup');
+
+      pressed.set(false);
+      TestBed.tick();
+      expect(shown()).toBe('needs-recovery');
     });
 
     it('is empty when nothing is limited and encryption needs nothing', () => {

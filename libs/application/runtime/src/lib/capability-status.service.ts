@@ -6,6 +6,7 @@ import {
   type Signal,
 } from '@angular/core';
 import { AccountIdentitiesService } from '@trinity/data-access/identity';
+import type { SlotForecast } from '@trinity/data-access/trust';
 import {
   BUILD_INFO,
   isElectronRenderer,
@@ -203,15 +204,12 @@ export class CapabilityStatusService {
     this.banner.releaseLateBanners();
   }
 
-  settleBanner(
-    want: Signal<boolean>,
-    urgent?: Signal<boolean>,
-  ): Signal<boolean> {
+  settleBanner<T>(want: Signal<T>, urgent?: Signal<boolean>): Signal<T> {
     return this.banner.settleBanner(want, urgent);
   }
 
-  dismissEncryption(): void {
-    this.banner.dismissEncryption();
+  dismissEncryption(prompt: SlotForecast): void {
+    this.banner.dismissEncryption(prompt);
   }
 
   show(): void {

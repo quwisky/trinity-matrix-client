@@ -160,7 +160,7 @@ export class AttentionActionsService {
   dismiss(item: AttentionItem): void {
     switch (item.kind) {
       case 'encryption':
-        this.systemStatus.dismissEncryption();
+        this.systemStatus.dismissEncryption(item.prompt);
         return;
       case 'sign-in-again':
         this.systemStatus.dismissSignInAgain();

@@ -257,7 +257,7 @@ describe('AttentionActionsService', () => {
     ];
     items.forEach((item) => actions.dismiss(item));
 
-    expect(dismissEncryption).toHaveBeenCalledOnce();
+    expect(dismissEncryption).toHaveBeenCalledExactlyOnceWith('needs-setup');
     expect(dismissSignInAgain).toHaveBeenCalledOnce();
     expect(dismissSlidingSyncLost).toHaveBeenCalledExactlyOnceWith('@other:hs');
     expect(dismissLimited).toHaveBeenCalledOnce();

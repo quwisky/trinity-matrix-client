@@ -3,7 +3,6 @@ import {
   Component,
   computed,
   inject,
-  linkedSignal,
 } from '@angular/core';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import {
@@ -20,9 +19,10 @@ type EncryptionItem = Extract<AttentionItem, { kind: 'encryption' }>;
 /**
  * The encryption prompt at the top of the room list: its short title, its primary action and a
  * dismiss button. A forecast is laid out hidden, unannounced and inert, so the prompt holds its
- * space from the first frame and is revealed in place once the live status confirms it. An
- * arrival waits as the page decides (`settleBanner`), and a prompt that goes while it is held
- * stays as such a placeholder until then.
+ * space from the first frame and is revealed in place once the live status confirms it. The
+ * prompt shown settles as the page decides (`settleBanner`): while a pointer is pressed it keeps
+ * its kind, and a prompt the live status no longer supports stays as such a placeholder until
+ * the release, so nothing changes size or action under a finger.
  */
 @Component({
   selector: 'trn-encryption-card',
@@ -50,23 +50,26 @@ export class EncryptionCardComponent {
           a.forecast === b.forecast),
     },
   );
-  private readonly last = linkedSignal<
-    EncryptionItem | null,
-    EncryptionItem | null
-  >({
-    source: this.live,
-    computation: (item, previous) => item ?? previous?.value ?? null,
-  });
-  private readonly shown = this.systemStatus.settleBanner(
-    computed(() => this.live() !== null),
-  );
 
   protected readonly actions = inject(AttentionActionsService);
   protected readonly encryptionTitleKey = encryptionTitleKey;
 
-  readonly item = computed(() => (this.shown() ? this.last() : null));
-  /** A forecast, or a prompt gone while held: laid out only. */
-  readonly pending = computed(() => this.live()?.forecast ?? true);
+  readonly item = this.systemStatus.settleBanner(this.live);
+  /**
+   * A forecast, or a held prompt the live status does not confirm (yet): laid out only. A
+   * forecast confirmed during a press is revealed on the release.
+   */
+  readonly pending = computed(() => {
+    const live = this.live();
+    const shown = this.item();
+    return (
+      !live ||
+      live.forecast ||
+      !shown ||
+      shown.forecast ||
+      live.prompt !== shown.prompt
+    );
+  });
   readonly primary = computed(() => {
     const item = this.item();
     return item ? this.actions.encryptionActions(item.prompt)[0] : null;
