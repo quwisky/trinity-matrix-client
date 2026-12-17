@@ -81,6 +81,7 @@ import { ShellSlides } from './shell-slides';
 import { ShellStatusService } from './shell-status.service';
 import { RoomShellViewModel } from './room-shell-view-model';
 import { RoomShellNavigationService } from './room-shell-navigation.service';
+import { AttentionActionsService } from '../attention/attention-actions.service';
 import { MemberActionsService } from './member-actions.service';
 import { AccountRoutingService } from './account-routing.service';
 import { InviteActionsService } from './invite-actions.service';
@@ -118,6 +119,7 @@ const PANEL_DRAWER_PX = 360;
     RoomShellViewModel,
     RoomShellNavigationService,
     MemberActionsService,
+    AttentionActionsService,
     AccountRoutingService,
     InviteActionsService,
     SpaceActionsService,

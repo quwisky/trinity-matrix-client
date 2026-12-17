@@ -11,6 +11,7 @@ import { fireEvent, render, screen } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
 import { of } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { AttentionActionsService } from '../attention/attention-actions.service';
 import { EncryptionBannerComponent } from './encryption-banner.component';
 
 const status = signal<TrustStatus>('unknown');
@@ -28,6 +29,7 @@ const open = vi.fn((request: WorkspaceApplicationSurfaceRequest) =>
 function renderBanner() {
   return render(EncryptionBannerComponent, {
     providers: [
+      AttentionActionsService,
       MockProvider(TrustService, {
         status: status.asReadonly(),
         recoverySetupElsewhere: setupElsewhere.asReadonly(),

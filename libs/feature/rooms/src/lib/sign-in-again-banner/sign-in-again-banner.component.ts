@@ -1,13 +1,10 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  DestroyRef,
   computed,
   inject,
 } from '@angular/core';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Router } from '@angular/router';
 import { WORKSPACE_SYSTEM_STATUS } from '@trinity/application/workspace';
 import { TrnButton } from '@trinity/components/controls';
 import {
@@ -15,11 +12,7 @@ import {
   type TrnBannerPlacement,
 } from '@trinity/components/generic-content';
 import { TrnIconComponent } from '@trinity/components/foundations';
-import { TrnAlertService } from '@trinity/components/overlay';
-import { ACCOUNT_LIFECYCLE_PORT } from '@trinity/data-access/accounts';
-import { MatrixClientService } from '@trinity/data-access/matrix-client';
-import { filter, finalize, switchMap, take } from 'rxjs';
-import { injectRoomsTranslate } from '../shared/rooms-translator';
+import { AttentionActionsService } from '../attention/attention-actions.service';
 
 /**
  * Asks the active account to sign in again on this device when its crypto store predates
@@ -37,14 +30,7 @@ import { injectRoomsTranslate } from '../shared/rooms-translator';
 })
 export class SignInAgainBannerComponent {
   private readonly systemStatus = inject(WORKSPACE_SYSTEM_STATUS);
-  private readonly matrix = inject(MatrixClientService);
-  private readonly router = inject(Router);
-  private readonly alert = inject(TrnAlertService);
-  private readonly lifecycle = inject(ACCOUNT_LIFECYCLE_PORT);
-  private readonly translate = injectRoomsTranslate();
-  /** The question opens only after the history is read, so a second press could beat it. */
-  private asking = false;
-  private readonly destroyRef = inject(DestroyRef);
+  private readonly attention = inject(AttentionActionsService);
 
   readonly visible = computed(
     () => this.systemStatus.bannerSlot() === 'sign-in-again',
@@ -54,35 +40,8 @@ export class SignInAgainBannerComponent {
     this.systemStatus.bannerSlotReserved() ? 'global' : 'inline',
   );
 
-  /**
-   * Asks first: key backup being on does not prove the person still has the recovery key,
-   * and the new device can read older messages only with it or another signed-in device.
-   */
   signInAgain(): void {
-    const userId = this.matrix.activeUserId();
-    if (!userId || this.asking) return;
-    this.asking = true;
-    this.lifecycle
-      .hasMentionHistory(userId)
-      .pipe(
-        take(1),
-        switchMap((hasHistory) =>
-          this.alert.confirm$({
-            cancelText: this.translate('rooms.signInAgain.cancel'),
-            header: this.translate('rooms.signInAgain.confirmHeader'),
-            message: `${this.translate('rooms.signInAgain.confirmMessage')}${hasHistory ? `\n\n${this.translate('accountCleanup.mentionHistoryLoss')}` : ''}`,
-            confirmText: this.translate('rooms.signInAgain.confirmAction'),
-          }),
-        ),
-        finalize(() => (this.asking = false)),
-        filter(Boolean),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe(() => {
-        void this.router.navigate(['/login'], {
-          queryParams: { reauth: userId, device: 'new' },
-        });
-      });
+    this.attention.signInAgain();
   }
 
   dismiss(): void {

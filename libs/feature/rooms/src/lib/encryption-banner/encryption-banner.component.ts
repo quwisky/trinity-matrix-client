@@ -6,12 +6,9 @@ import {
   inject,
 } from '@angular/core';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   WORKSPACE_SYSTEM_STATUS,
-  WorkspaceApplicationSurfaceService,
   type SlotForecast,
-  type WorkspaceApplicationSurfaceRequest,
 } from '@trinity/application/workspace';
 import { TrnButton } from '@trinity/components/controls';
 import {
@@ -19,18 +16,12 @@ import {
   type TrnBannerPlacement,
 } from '@trinity/components/generic-content';
 import { TrnIconComponent } from '@trinity/components/foundations';
-import { TrustService } from '@trinity/data-access/trust';
 import { BELOW_MD_QUERY, mediaQuerySignal } from '@trinity/util/ui';
+import {
+  AttentionActionsService,
+  type EncryptionAction,
+} from '../attention/attention-actions.service';
 import { roomsTranslator } from '../shared/rooms-translator';
-
-/** Which surface a banner action opens: an encryption flow, or Security settings. */
-type BannerActionKind = 'setup' | 'unlock' | 'verify' | 'security';
-
-/** A banner call-to-action: a label and the surface it opens. */
-interface BannerAction {
-  label: string;
-  kind: BannerActionKind;
-}
 
 /**
  * Non-blocking prompt, dismissible for the session, shown in the rooms shell when this device's encryption
@@ -61,12 +52,8 @@ interface BannerAction {
   templateUrl: './encryption-banner.component.html',
 })
 export class EncryptionBannerComponent {
-  private readonly applicationSurfaces = inject(
-    WorkspaceApplicationSurfaceService,
-  );
+  private readonly attention = inject(AttentionActionsService);
   private readonly systemStatus = inject(WORKSPACE_SYSTEM_STATUS);
-  private readonly trust = inject(TrustService);
-  private readonly destroyRef = inject(DestroyRef);
   private readonly translate = roomsTranslator();
   /** The prompt the slot holds; null when the slot holds no encryption prompt. */
   private readonly slotPrompt = this.systemStatus.bannerPrompt;
@@ -121,67 +108,18 @@ export class EncryptionBannerComponent {
     this.compact() ? this.actions().slice(0, 1) : this.actions(),
   );
 
-  readonly actions = computed<BannerAction[]>(() => {
-    const text = this.translate();
-    switch (this.kind()) {
-      case 'setup-elsewhere':
-        // No "Set up": it would replace the identity the other device holds. Security
-        // settings explains the way out, including the confirmed reset.
-        return [
-          {
-            label: text('rooms.encryption.action.security'),
-            kind: 'security',
-          },
-        ];
-      case 'needs-setup':
-        return [
-          { label: text('rooms.encryption.action.setup'), kind: 'setup' },
-        ];
-      case 'needs-recovery':
-        return [
-          {
-            label: text('rooms.encryption.action.unlock'),
-            kind: 'unlock',
-          },
-          {
-            label: text('rooms.encryption.action.verify'),
-            kind: 'verify',
-          },
-        ];
-      case 'needs-verification':
-        return [
-          {
-            label: text('rooms.encryption.action.verify'),
-            kind: 'verify',
-          },
-        ];
-      default:
-        return [];
-    }
+  readonly actions = computed(() => {
+    const kind = this.kind();
+    return kind ? this.attention.encryptionActions(kind) : [];
   });
+
   /** Hide the prompt for this session; setup stays in Settings › Security. */
   dismiss(): void {
     this.systemStatus.dismissEncryption();
   }
 
-  /**
-   * Open a trust surface or Security settings. The application adapter picks a modal or
-   * route, keeping Router and platform policy out of this capability. A trust surface is
-   * given the Account on screen at the press, so it cannot act for one that replaces it.
-   */
-  run(kind: BannerActionKind): void {
-    const accountId = this.trust.activeAccountId();
-    const request: WorkspaceApplicationSurfaceRequest =
-      kind === 'security'
-        ? { surface: { kind: 'settings', section: 'security' } }
-        : {
-            surface: { kind: 'trust', flow: kind },
-            ...(accountId ? { context: { accountId } } : {}),
-          };
-    this.applicationSurfaces
-      .open(request)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe();
+  run(kind: EncryptionAction): void {
+    this.attention.runEncryption(kind);
   }
 }
 

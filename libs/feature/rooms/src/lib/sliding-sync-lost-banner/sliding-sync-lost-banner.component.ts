@@ -1,13 +1,9 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  DestroyRef,
-  ErrorHandler,
   computed,
   inject,
-  signal,
 } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { WORKSPACE_SYSTEM_STATUS } from '@trinity/application/workspace';
 import { TrnButton } from '@trinity/components/controls';
@@ -17,6 +13,7 @@ import {
   type TrnBannerPlacement,
 } from '@trinity/components/generic-content';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
+import { AttentionActionsService } from '../attention/attention-actions.service';
 
 /**
  * Tells the person that an account's server stopped offering sliding sync, and offers to
@@ -33,10 +30,8 @@ import { MatrixClientService } from '@trinity/data-access/matrix-client';
 })
 export class SlidingSyncLostBannerComponent {
   private readonly systemStatus = inject(WORKSPACE_SYSTEM_STATUS);
+  private readonly attention = inject(AttentionActionsService);
   private readonly matrix = inject(MatrixClientService);
-  private readonly destroyRef = inject(DestroyRef);
-  private readonly errors = inject(ErrorHandler);
-  private readonly restartPressed = signal(false);
 
   /** The account the notice is about; `null` while the slot holds another banner. */
   readonly account = computed(() =>
@@ -54,11 +49,10 @@ export class SlidingSyncLostBannerComponent {
 
   readonly switching = computed(() => {
     const account = this.account();
-    return !!account && this.systemStatus.switchingToClassic().has(account);
+    return !!account && this.attention.switching(account);
   });
 
-  /** Waiting for every account's sends and uploads before the reload. */
-  readonly restarting = this.restartPressed.asReadonly();
+  readonly restarting = this.attention.restarting;
 
   readonly placement = computed<TrnBannerPlacement>(() =>
     this.systemStatus.bannerSlotReserved() ? 'global' : 'inline',
@@ -66,25 +60,11 @@ export class SlidingSyncLostBannerComponent {
 
   switchToClassic(): void {
     const account = this.account();
-    if (!account) return;
-    this.systemStatus
-      .switchToClassic(account)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe();
+    if (account) this.attention.switchToClassic(account);
   }
 
   restart(): void {
-    if (this.restartPressed()) return;
-    this.restartPressed.set(true);
-    this.systemStatus
-      .restartApp()
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        error: (error: unknown) => {
-          this.restartPressed.set(false);
-          this.errors.handleError(error);
-        },
-      });
+    this.attention.restart();
   }
 
   dismiss(): void {

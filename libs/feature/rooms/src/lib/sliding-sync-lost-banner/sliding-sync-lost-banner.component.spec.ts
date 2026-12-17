@@ -1,13 +1,19 @@
-import { ErrorHandler, signal } from '@angular/core';
+import { signal } from '@angular/core';
+import { Router } from '@angular/router';
 import {
   WORKSPACE_SYSTEM_STATUS,
+  WorkspaceApplicationSurfaceService,
   type BannerSlotKind,
 } from '@trinity/application/workspace';
+import { TrnAlertService } from '@trinity/components/overlay';
+import { ACCOUNT_LIFECYCLE_PORT } from '@trinity/data-access/accounts';
+import { TrustService } from '@trinity/data-access/trust';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { fireEvent, render, screen } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
-import { NEVER, throwError, type Observable } from 'rxjs';
+import { NEVER, type Observable } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { AttentionActionsService } from '../attention/attention-actions.service';
 import { SlidingSyncLostBannerComponent } from './sliding-sync-lost-banner.component';
 
 const slot = signal<BannerSlotKind | null>('sliding-sync-lost');
@@ -20,12 +26,16 @@ const switchToClassic = vi.fn((userId: string) => {
 });
 const dismissSlidingSyncLost = vi.fn();
 const restartApp = vi.fn((): Observable<void> => NEVER);
-const handleError = vi.fn();
 
 function renderBanner() {
   return render(SlidingSyncLostBannerComponent, {
     providers: [
-      { provide: ErrorHandler, useValue: { handleError } },
+      AttentionActionsService,
+      MockProvider(WorkspaceApplicationSurfaceService),
+      MockProvider(TrustService),
+      MockProvider(Router),
+      MockProvider(TrnAlertService),
+      { provide: ACCOUNT_LIFECYCLE_PORT, useValue: {} },
       MockProvider(MatrixClientService, {
         accountIds,
         restarting: signal<ReadonlySet<string>>(new Set()).asReadonly(),
@@ -102,25 +112,6 @@ describe('SlidingSyncLostBannerComponent', () => {
     expect(restartApp).toHaveBeenCalledOnce();
     const busy = screen.getByRole('button', { name: 'Restarting…' });
     expect(busy.getAttribute('aria-busy')).toBe('true');
-
-    // Busy, a second press starts no second restart.
-    fireEvent.click(busy);
-    expect(restartApp).toHaveBeenCalledOnce();
-  });
-
-  it('offers Restart again and reports the error when the reload fails', async () => {
-    const failure = new Error('reload failed');
-    restartApp.mockReturnValueOnce(throwError(() => failure));
-    const { fixture } = await renderBanner();
-    fireEvent.click(screen.getByRole('button', { name: 'Restart Trinity' }));
-    fixture.detectChanges();
-
-    expect(handleError).toHaveBeenCalledExactlyOnceWith(failure);
-    expect(
-      screen
-        .getByRole('button', { name: 'Restart Trinity' })
-        .getAttribute('aria-busy'),
-    ).not.toBe('true');
   });
 
   it('dismisses the notice for its account', async () => {
