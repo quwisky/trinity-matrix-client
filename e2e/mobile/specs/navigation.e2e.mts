@@ -298,7 +298,19 @@ describe('mobile navigation', () => {
 
     await tap('[data-testid="room-actions-overflow"]');
     await tap('[data-testid="overflow-open-system-status"]');
+    // While notices wait, the entry opens Needs attention, which closes before System status.
+    const attention = $('[role="dialog"][aria-label="Needs attention"]');
     const status = $('[role="dialog"][aria-label="System status"]');
+    await browser.waitUntil(
+      async () =>
+        (await attention.isDisplayed()) || (await status.isDisplayed()),
+      { timeout: 10_000 },
+    );
+    if (await attention.isDisplayed()) {
+      await $(
+        '//*[@role="dialog"][@aria-label="Needs attention"]//button[normalize-space()="System status"]',
+      ).click();
+    }
     await expect(status).toBeDisplayed({ wait: 10_000 });
     await expect($('[data-testid="sheet-handle"]')).toBeDisplayed();
     const sections = $('nav[aria-label="System status sections"]');

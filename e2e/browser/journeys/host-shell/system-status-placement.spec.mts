@@ -173,12 +173,15 @@ test.describe('System status navigation placement', () => {
         body: await page.screenshot({ animations: 'disabled' }),
         contentType: 'image/png',
       });
+      // A fresh account has notices waiting, so the entry stands in for the account bar's
+      // shield: it reads Needs attention and opens that list.
+      await expect(mobileStatus).toHaveText('Needs attention');
       await mobileStatus.click();
 
-      const dialog = page.getByRole('dialog', { name: 'System status' });
+      const dialog = page.getByRole('dialog', { name: 'Needs attention' });
       await expect(dialog).toBeVisible();
-      // A phone sheet closes from its Close block.
-      await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+      // A phone sheet closes from its Cancel block.
+      await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
       await expect(dialog).toBeHidden();
       await expect(overflow).toBeFocused();
 
