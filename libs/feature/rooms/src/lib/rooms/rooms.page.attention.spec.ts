@@ -106,6 +106,7 @@ const listRef = () => ({ close: vi.fn(), closed: new Subject<unknown>() });
 const open = vi.fn().mockImplementation(listRef);
 const items = signal<readonly AttentionItem[]>([]);
 const activeUserId = signal<string | null>('@me:hs');
+const accountIds = signal<readonly string[]>(['@me:hs']);
 
 function buildPage() {
   const memberActions = { onSelectMember: vi.fn() };
@@ -222,7 +223,7 @@ function buildPage() {
       }),
       MockProvider(MatrixClientService, {
         activeUserId,
-        accountIds: signal<readonly string[]>(['@me:hs']),
+        accountIds,
       }),
       MockProvider(TrustService),
       MockProvider(IdentityPresenceService, {
@@ -343,6 +344,11 @@ function buildPage() {
 
 const SIGN_IN: AttentionItem = { kind: 'sign-in-again', accountId: '@me:hs' };
 const LIMITED: AttentionItem = { kind: 'limited', message: 'Offline mode' };
+const NEEDS_SETUP: AttentionItem = {
+  kind: 'encryption',
+  prompt: 'needs-setup',
+  forecast: false,
+};
 
 const announced = (fixture: ComponentFixture<RoomsPage>) =>
   fixture.nativeElement
@@ -382,6 +388,7 @@ describe('RoomsPage attention', () => {
     open.mockClear();
     items.set([]);
     activeUserId.set('@me:hs');
+    accountIds.set(['@me:hs']);
   });
 
   async function shown() {
@@ -563,6 +570,7 @@ describe('RoomsPage attention', () => {
   });
 
   it('does not announce on account switch or for a forecast', async () => {
+    accountIds.set(['@me:hs', '@other:hs']);
     const fixture = await shown();
 
     items.set([{ kind: 'encryption', prompt: 'needs-setup', forecast: true }]);
@@ -583,6 +591,48 @@ describe('RoomsPage attention', () => {
     await settle(fixture);
     await vi.waitFor(() =>
       expect(announced(fixture)).toBe('Needs attention: Faster sync stopped'),
+    );
+  });
+
+  it('announces the items of an account signed in since, even ones another account has', async () => {
+    items.set([NEEDS_SETUP]);
+    const fixture = await shown();
+    await vi.waitFor(() =>
+      expect(announced(fixture)).toBe(
+        'Needs attention: Encryption isn’t set up',
+      ),
+    );
+    const spoken = record(fixture);
+
+    accountIds.set(['@me:hs', '@new:hs']);
+    await settle(fixture);
+    activeUserId.set('@new:hs');
+    await settle(fixture);
+    await vi.waitFor(() =>
+      expect(spoken).toEqual(['', 'Needs attention: Encryption isn’t set up']),
+    );
+  });
+
+  it('announces the items of an account signed out and in again', async () => {
+    items.set([SIGN_IN]);
+    const fixture = await shown();
+    await vi.waitFor(() =>
+      expect(announced(fixture)).toBe('Needs attention: Sign in again'),
+    );
+    fixture.destroy();
+
+    accountIds.set([]);
+    activeUserId.set(null);
+    items.set([]);
+    TestBed.tick();
+    accountIds.set(['@me:hs']);
+    activeUserId.set('@me:hs');
+    items.set([SIGN_IN]);
+
+    const back = TestBed.createComponent(RoomsPage);
+    await settle(back);
+    await vi.waitFor(() =>
+      expect(announced(back)).toBe('Needs attention: Sign in again'),
     );
   });
 });
