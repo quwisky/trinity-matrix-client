@@ -240,6 +240,7 @@ function buildPage({
       MockProvider(MatrixClientService, {
         activeUserId: signal<string | null>('@me:hs'),
         accountIds: signal<readonly string[]>(['@me:hs']),
+        restarting: signal<ReadonlySet<string>>(new Set()),
       }),
       MockProvider(TrustService),
       MockProvider(IdentityPresenceService, {

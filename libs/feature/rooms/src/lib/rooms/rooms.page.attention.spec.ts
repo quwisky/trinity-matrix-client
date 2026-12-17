@@ -16,6 +16,7 @@ import {
   TrustService,
 } from '@trinity/data-access/trust';
 import { InvitesService } from '@trinity/data-access/room-library';
+import { AccountRuntimeService } from '@trinity/data-access/accounts';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import {
   IgnoredUsersService,
@@ -107,6 +108,8 @@ const open = vi.fn().mockImplementation(listRef);
 const items = signal<readonly AttentionItem[]>([]);
 const activeUserId = signal<string | null>('@me:hs');
 const accountIds = signal<readonly string[]>(['@me:hs']);
+const restarting = signal<ReadonlySet<string>>(new Set());
+const restoring = signal(false);
 
 function buildPage() {
   const memberActions = { onSelectMember: vi.fn() };
@@ -224,6 +227,10 @@ function buildPage() {
       MockProvider(MatrixClientService, {
         activeUserId,
         accountIds,
+        restarting,
+      }),
+      MockProvider(AccountRuntimeService, {
+        restoringInBackground: () => restoring(),
       }),
       MockProvider(TrustService),
       MockProvider(IdentityPresenceService, {
@@ -389,6 +396,8 @@ describe('RoomsPage attention', () => {
     items.set([]);
     activeUserId.set('@me:hs');
     accountIds.set(['@me:hs']);
+    restarting.set(new Set());
+    restoring.set(false);
   });
 
   async function shown() {
@@ -634,5 +643,52 @@ describe('RoomsPage attention', () => {
     await vi.waitFor(() =>
       expect(announced(back)).toBe('Needs attention: Sign in again'),
     );
+  });
+
+  it('does not announce again across a restart', async () => {
+    items.set([{ kind: 'sliding-sync-lost', accountId: '@me:hs' }]);
+    const fixture = await shown();
+    await vi.waitFor(() =>
+      expect(announced(fixture)).toBe('Needs attention: Faster sync stopped'),
+    );
+    const spoken = record(fixture);
+
+    restarting.set(new Set(['@me:hs']));
+    accountIds.set([]);
+    activeUserId.set(null);
+    await settle(fixture);
+    accountIds.set(['@me:hs']);
+    activeUserId.set('@me:hs');
+    restarting.set(new Set());
+    await settle(fixture);
+    await nextFrame(fixture);
+    expect(spoken).toEqual([]);
+  });
+
+  it('does not announce on a switch to an account restored after the first render', async () => {
+    restoring.set(true);
+    const fixture = await shown();
+    accountIds.set(['@me:hs', '@late:hs']);
+    await settle(fixture);
+    restoring.set(false);
+    await settle(fixture);
+
+    activeUserId.set('@late:hs');
+    items.set([{ kind: 'sliding-sync-lost', accountId: '@late:hs' }]);
+    await settle(fixture);
+    await nextFrame(fixture);
+    expect(announced(fixture)).toBe('');
+  });
+
+  it('does not announce on the switch that signing out one of two accounts makes', async () => {
+    accountIds.set(['@me:hs', '@other:hs']);
+    const fixture = await shown();
+
+    accountIds.set(['@other:hs']);
+    activeUserId.set('@other:hs');
+    items.set([NEEDS_SETUP]);
+    await settle(fixture);
+    await nextFrame(fixture);
+    expect(announced(fixture)).toBe('');
   });
 });

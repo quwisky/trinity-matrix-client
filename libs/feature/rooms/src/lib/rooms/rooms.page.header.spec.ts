@@ -242,6 +242,7 @@ function renderHeader(
       MockProvider(MatrixClientService, {
         activeUserId: signal<string | null>('@me:hs'),
         accountIds: signal(['@me:hs']),
+        restarting: signal<ReadonlySet<string>>(new Set()),
       }),
       MockProvider(TrustService),
       MockProvider(IdentityPresenceService, {

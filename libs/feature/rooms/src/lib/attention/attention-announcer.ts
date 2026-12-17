@@ -1,21 +1,32 @@
-import { DestroyRef, Injectable, effect, inject, signal } from '@angular/core';
+import {
+  DestroyRef,
+  Injectable,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
 import {
   WORKSPACE_SYSTEM_STATUS,
   type AttentionItem,
 } from '@trinity/application/workspace';
+import { AccountRuntimeService } from '@trinity/data-access/accounts';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { roomsTranslator } from '../shared/rooms-translator';
 import { attentionTitleKey } from './attention-titles';
 
 /**
  * What the announcer last saw, kept for the app session rather than the page, so coming back
- * to the rooms from another page announces only what is new since. It forgets an account as it
- * signs out, so the same account signed in again has its items announced again.
+ * to the rooms from another page announces only what is new since. Items present at the first
+ * render are announced once. Switching to an account restored at the start only resets the
+ * baseline, since its items are not new; one signed in since, or signed out and in again, has
+ * its items announced.
  */
 @Injectable({ providedIn: 'root' })
 export class AttentionAnnounced {
   private readonly matrix = inject(MatrixClientService);
-  /** The items last seen, by identity, with the account each is about (null: none). */
+  private readonly accountRuntime = inject(AccountRuntimeService);
+  /** The items last seen, by identity, with the account each is about (null: about no account). */
   private known: ReadonlyMap<string, string | null> | null = null;
   private account: string | null = null;
   /** Accounts whose items were already there for the reader: switching to one announces nothing. */
@@ -24,7 +35,14 @@ export class AttentionAnnounced {
   constructor() {
     // A root effect, so a sign-out is seen while the rooms page is closed too.
     effect(() => {
-      const signedIn = new Set(this.matrix.accountIds());
+      // A restarting account is off the list only until its new start.
+      const signedIn = new Set([
+        ...this.matrix.accountIds(),
+        ...this.matrix.restarting(),
+      ]);
+      if (this.known === null || this.accountRuntime.restoringInBackground()) {
+        for (const account of signedIn) this.familiar.add(account);
+      }
       for (const account of this.familiar) {
         if (!signedIn.has(account)) this.familiar.delete(account);
       }
@@ -38,18 +56,14 @@ export class AttentionAnnounced {
     });
   }
 
-  /**
-   * Note the items now shown for `account` and return those to announce. Items present at the
-   * first render are announced once; switching to an account signed in before then only resets
-   * the baseline, since its items are not new. One signed in since has its items announced.
-   */
+  /** Note the items now shown for `account` and return those to announce. */
   remember(
     items: readonly AttentionItem[],
     account: string | null,
   ): AttentionItem[] {
     const known = this.known;
     if (known === null) {
-      for (const id of this.matrix.accountIds()) this.familiar.add(id);
+      for (const id of untracked(this.matrix.accountIds)) this.familiar.add(id);
     }
     const quiet =
       known !== null &&
