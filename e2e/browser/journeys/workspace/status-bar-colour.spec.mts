@@ -196,7 +196,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       });
       const back = page.getByTestId('back-to-rooms');
 
-      // A new account is asked to set up encryption: that card heads the room list. On a
+      // A new account is asked to set up encryption: that card sits above the rows. On a
       // phone it waits for the next page switch, so let the status arrive, then open the room.
       await login(page, account.asSession);
       await page.getByTestId('rail-rooms').click();

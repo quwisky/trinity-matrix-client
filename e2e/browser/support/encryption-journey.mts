@@ -127,8 +127,8 @@ export const confirmedEncryptionCard = (page: Page) =>
   page.locator('[data-testid="encryption-card"]:not([data-forecast])');
 
 /**
- * Dismiss a fresh account's "Encryption isn’t set up" card, which heads the room-list column
- * once the encryption status arrives, for a journey that measures the column without it.
+ * Dismiss a fresh account's "Encryption isn’t set up" card, which shows above the room list's
+ * rows once the encryption status arrives.
  */
 export async function dismissEncryptionCard(page: Page): Promise<void> {
   await page

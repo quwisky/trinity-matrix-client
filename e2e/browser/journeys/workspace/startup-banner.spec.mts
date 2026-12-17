@@ -125,7 +125,7 @@ async function framesWithRow(page: Page): Promise<CardFrame[]> {
 }
 
 /*
- * The encryption prompt is a card at the top of the room-list column. It must never move
+ * The encryption prompt is a card above the room list's rows. It must never move
  * the list under a tap in flight: on a restart the stored forecast holds its space, hidden,
  * from the first frame, and a card that arrives once the list is on a phone's screen waits
  * for the next page switch.
@@ -301,20 +301,23 @@ test.describe('Encryption card in the room list', () => {
         expect(boxes?.forecast, 'card box while hidden').toBeTruthy();
         expect(boxes!.shown, 'card box when revealed').toEqual(boxes!.forecast);
 
-        // The card heads the side column, above the room list.
+        // The card is the first item of the room list: below its header and filter, above
+        // the rows.
         const order = await page.evaluate(() => {
-          const side = document.querySelector('aside.shell-side')!;
-          const list = side.querySelector('.shell-side__rooms')!;
+          const card = document.querySelector('trn-encryption-card')!;
+          const box = (selector: string) =>
+            document.querySelector(selector)!.getBoundingClientRect();
           return {
-            first: side.firstElementChild?.tagName.toLowerCase(),
-            cardBottom: side
-              .querySelector('trn-encryption-card')!
-              .getBoundingClientRect().bottom,
-            listTop: list.getBoundingClientRect().top,
+            inList: card.closest('trn-channel-sidebar') !== null,
+            filterBottom: box('.sidebar__filter').bottom,
+            cardTop: box('trn-encryption-card').top,
+            cardBottom: box('trn-encryption-card').bottom,
+            rowTop: box('button.channel').top,
           };
         });
-        expect(order.first).toBe('trn-encryption-card');
-        expect(order.cardBottom).toBeLessThanOrEqual(order.listTop + 0.5);
+        expect(order.inList).toBe(true);
+        expect(order.cardTop).toBeGreaterThanOrEqual(order.filterBottom - 0.5);
+        expect(order.cardBottom).toBeLessThanOrEqual(order.rowTop + 0.5);
       });
     }
   }

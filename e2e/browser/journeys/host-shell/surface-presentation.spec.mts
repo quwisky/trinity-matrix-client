@@ -14,7 +14,6 @@ import {
 import { registerUser } from '../../../support/account.mts';
 import { DESIGN_VIEWPORTS } from '../../support/design-viewports.mts';
 import { createRoom } from '../../support/space-journey.mts';
-import { dismissEncryptionCard } from '../../support/encryption-journey.mts';
 
 // One rule decides how every modal surface opens: a bottom sheet with a handle on a phone
 // or tablet and below md, a centred dialog otherwise; an action list opens as a menu beside
@@ -224,8 +223,12 @@ test.describe('Modal surfaces', () => {
       request,
     }) => {
       await signIn(page, request, 'short');
-      // The card would push the header's button under the account bar at these heights.
-      await dismissEncryptionCard(page);
+      // The encryption card is on screen too: it must not push the header's button away.
+      await expect(
+        page
+          .getByTestId('encryption-card')
+          .getByRole('button', { name: 'Set up', exact: true }),
+      ).toBeVisible({ timeout: 30_000 });
       const plus = page.getByRole('button', {
         name: 'New room or direct message',
       });
