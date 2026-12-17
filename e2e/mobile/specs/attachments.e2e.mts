@@ -85,15 +85,18 @@ describe('mobile attachments', () => {
     await tap('[data-testid="insert-photos"]');
 
     // Capacitor's gallery picker is the OS photo picker (no READ_MEDIA_* grant needed on
-    // API 33+). The newest item is the file seeded above; multi-select confirms with "Done".
+    // API 33+). The newest item is the file seeded above; multi-select confirms with a button
+    // that picker updates label "Done" or "Add (1)".
     await native();
     const thumbnail = uiSelector(
-      'new UiSelector().descriptionStartsWith("Photo taken on")',
+      // Newest first: a reused emulator still holds earlier runs' photos.
+      'new UiSelector().descriptionStartsWith("Photo taken on").instance(0)',
     );
     await expect(thumbnail).toBeDisplayed({ wait: 30_000 });
-    const add = uiSelector('new UiSelector().text("Done")');
+    const add = $('//*[@text="Done" or starts-with(@text, "Add (")]');
     // The grid can draw before it accepts taps, so a first tap may select nothing; tap again
-    // until the selection shows "Done". A late "Done" may cost a deselect, which the next tap undoes.
+    // until the selection shows the button. A late button may cost a deselect, which the next tap
+    // undoes.
     await browser.waitUntil(
       async () => {
         if (await add.isDisplayed()) return true;
@@ -102,7 +105,8 @@ describe('mobile attachments', () => {
       },
       {
         timeout: 40_000,
-        timeoutMsg: 'Photo picker never showed "Done" after tapping the photo',
+        timeoutMsg:
+          'Photo picker never showed its "Done" or "Add" button after tapping the photo',
       },
     );
     await add.click();
