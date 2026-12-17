@@ -86,10 +86,10 @@ describe('mobile attachments', () => {
 
     // Capacitor's gallery picker is the OS photo picker (no READ_MEDIA_* grant needed on
     // API 33+). The newest item is the file seeded above; multi-select confirms with a button
-    // that picker updates label "Done" or "Add (1)".
+    // labelled "Done" or "Add (N)", depending on the picker version.
     await native();
     const thumbnail = uiSelector(
-      // Newest first: a reused emulator still holds earlier runs' photos.
+      // The picker lists newest first; a reused emulator still holds earlier runs' photos.
       'new UiSelector().descriptionStartsWith("Photo taken on").instance(0)',
     );
     await expect(thumbnail).toBeDisplayed({ wait: 30_000 });
