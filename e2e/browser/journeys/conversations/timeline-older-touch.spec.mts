@@ -25,7 +25,7 @@ const session = homeserverSession();
 const { defaultBrowserType: _browser, ...iPhone } = devices['iPhone 14'];
 // Rows stay one line on any font: a wrapped row leaves the gesture short of the load zone.
 const MESSAGE_COUNT = 60;
-// The message list's own load zone.
+// A copy of the message list's private AUTO_LOAD_THRESHOLD_PX: keep the two in step.
 const AUTO_LOAD_THRESHOLD_PX = 150;
 
 test.describe('Older history under a finger on an iPhone', () => {
@@ -78,7 +78,8 @@ test.describe('Older history under a finger on an iPhone', () => {
       page.locator('.msg', { hasText: `line ${MESSAGE_COUNT - 1}` }),
     ).toBeVisible({ timeout: 30_000 });
     // A viewport that opens the room inside the load zone pages history in at once: let that land
-    // and count from the page the gesture asks for.
+    // and count from the page the gesture asks for. Settled first: estimated rows can pass the zone.
+    await waitUntilStill(page.locator('.msg').last());
     await expect
       .poll(() => scroll.evaluate((el) => el.scrollTop))
       .toBeGreaterThan(AUTO_LOAD_THRESHOLD_PX);
