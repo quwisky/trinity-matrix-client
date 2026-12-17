@@ -166,6 +166,42 @@ test.describe('Offline resend', () => {
     expect(await room.bodies()).toEqual([refused]);
   });
 
+  test.describe('on a coarse pointer', () => {
+    test.use({ hasTouch: true });
+
+    test('the actions on a failed message stay thumb-sized targets', async ({
+      page,
+      request,
+    }) => {
+      const runId = `${testResourceId('run')}t`;
+      const room = await seed(request, session.hs as string, runId);
+      const refused = `refused ${runId}`;
+
+      await login(page, room.reader);
+      await openNamedRoom(page, room.roomName);
+      await page.route('**/_matrix/client/v3/rooms/*/send/**', (route) =>
+        route.fulfill({
+          status: 403,
+          json: { errcode: 'M_FORBIDDEN', error: 'refused for the test' },
+        }),
+      );
+      await sendComposerLines(page, [refused]);
+      const failed = page.locator('.msg', { hasText: refused });
+      await expect(failed.getByText(/Failed to send/)).toBeVisible({
+        timeout: 30_000,
+      });
+
+      for (const action of [
+        failed.getByText(/Failed to send/),
+        failed.getByTestId('msg-edit-unsent'),
+        failed.getByTestId('msg-delete-unsent'),
+      ]) {
+        const box = await action.boundingBox();
+        expect(box?.height).toBeGreaterThanOrEqual(44);
+      }
+    });
+  });
+
   test('a cancelled offline message is never sent', async ({
     page,
     request,

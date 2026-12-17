@@ -276,8 +276,10 @@
         <div class="msg__waiting">
           {{ t('waiting') }}
           <button
+            trnBtn
             type="button"
-            class="msg__cancel msg__target"
+            presentation="link"
+            class="msg__target"
             data-testid="msg-cancel"
             [attr.aria-label]="t('cancelLabel', { message: rowLabel() })"
             (click)="action.emit({ type: 'cancel' })"
@@ -290,16 +292,22 @@
       @if (!caps().readOnly && r.status === 'failed') {
         <div class="msg__failed">
           <button
+            trnBtn
             type="button"
-            class="msg__retry msg__target"
+            variant="danger"
+            presentation="link"
+            shape="inline"
+            class="msg__target"
             (click)="action.emit({ type: 'retry' })"
           >
             {{ t('retry') }}
           </button>
           @if (caps().toComposer) {
             <button
+              trnBtn
               type="button"
-              class="msg__cancel msg__target"
+              presentation="link"
+              class="msg__target"
               data-testid="msg-edit-unsent"
               [attr.aria-label]="t('editLabel', { message: rowLabel() })"
               (click)="action.emit({ type: 'to-composer' })"
@@ -308,8 +316,10 @@
             </button>
           }
           <button
+            trnBtn
             type="button"
-            class="msg__cancel msg__target"
+            presentation="link"
+            class="msg__target"
             data-testid="msg-delete-unsent"
             [attr.aria-label]="t('deleteLabel', { message: rowLabel() })"
             (click)="action.emit({ type: 'discard' })"

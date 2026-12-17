@@ -12,7 +12,7 @@ import {
 } from '@angular/core';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { EmptyStateComponent } from '@trinity/components/generic-content';
-import { TrnInput } from '@trinity/components/controls';
+import { TrnButton, TrnInput } from '@trinity/components/controls';
 import {
   PERSONAL_IMAGE_PACK_ID as PERSONAL,
   type ImagePack,
@@ -37,6 +37,7 @@ import { StickerImageComponent } from '../sticker-image/sticker-image.component'
     AddImagesTileComponent,
     EmptyStateComponent,
     StickerImageComponent,
+    TrnButton,
     TrnInput,
   ],
   templateUrl: './sticker-picker.component.html',

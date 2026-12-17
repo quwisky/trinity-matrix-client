@@ -2,7 +2,7 @@ import { type DebugElement, type Provider, signal } from '@angular/core';
 import { By } from '@angular/platform-browser';
 import { TestBed } from '@angular/core/testing';
 import { TrnTooltip } from '@trinity/components/generic-content';
-import { fireEvent, render, waitFor } from '@trinity/testing';
+import { fireEvent, render, screen, waitFor } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { of } from 'rxjs';
@@ -1197,7 +1197,9 @@ describe('MessageRowComponent', () => {
     });
 
     expect(container.querySelector('trn-message-toolbar')).toBeNull();
-    expect(container.querySelector('.msg__retry')).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'Failed to send — retry' }),
+    ).toBeNull();
   });
 
   it('shows Waiting to send with a named Cancel and no Retry while waiting', async () => {
@@ -1210,7 +1212,9 @@ describe('MessageRowComponent', () => {
     expect(container.querySelector('.msg__waiting')?.textContent).toContain(
       'Waiting to send',
     );
-    expect(container.querySelector('.msg__retry')).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'Failed to send — retry' }),
+    ).toBeNull();
     const cancel = container.querySelector<HTMLButtonElement>(
       '[data-testid="msg-cancel"]',
     );
@@ -1232,7 +1236,9 @@ describe('MessageRowComponent', () => {
       { action },
     );
 
-    fireEvent.click(container.querySelector('.msg__retry') as HTMLElement);
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Failed to send — retry' }),
+    );
     expect(action).toHaveBeenCalledWith({ type: 'retry' });
     const edit = container.querySelector<HTMLButtonElement>(
       '[data-testid="msg-edit-unsent"]',
@@ -1252,6 +1258,39 @@ describe('MessageRowComponent', () => {
     );
     fireEvent.click(remove as HTMLElement);
     expect(action).toHaveBeenCalledWith({ type: 'discard' });
+  });
+
+  it('offers Retry, Edit and Delete on a failed message as library buttons', async () => {
+    const { container } = await renderRow({
+      row: row({ status: 'failed', body: 'see you soon' }),
+      caps: caps({ toComposer: true }),
+    });
+
+    const retry = screen.getByRole('button', {
+      name: 'Failed to send — retry',
+    });
+    expect(retry.dataset['trnVariant']).toBe('danger');
+    expect(retry.dataset['trnPresentation']).toBe('link');
+    expect(retry.dataset['trnShape']).toBe('inline');
+    for (const id of ['msg-edit-unsent', 'msg-delete-unsent']) {
+      const button = container.querySelector<HTMLElement>(
+        `[data-testid="${id}"]`,
+      );
+      expect(button?.dataset['trnVariant']).toBe('primary');
+      expect(button?.dataset['trnPresentation']).toBe('link');
+    }
+  });
+
+  it('offers Cancel on a waiting message as a library button', async () => {
+    const { container } = await renderRow({
+      row: row({ status: 'waiting' }),
+    });
+
+    const cancel = container.querySelector<HTMLElement>(
+      '[data-testid="msg-cancel"]',
+    );
+    expect(cancel?.dataset['trnVariant']).toBe('primary');
+    expect(cancel?.dataset['trnPresentation']).toBe('link');
   });
 
   it('offers no Edit for a failed message where the composer cannot take it back', async () => {

@@ -32,27 +32,6 @@
     font-weight: 700;
   }
 
-  .picker__manage {
-    min-width: 2.75rem;
-    min-height: 2.75rem;
-    padding: 0 0.625rem;
-    border: 0;
-    border-radius: var(--trinity-shape-control-radius);
-    background: transparent;
-    color: var(--trinity-link);
-    cursor: pointer;
-  }
-
-  .picker__manage:focus-visible {
-    background: var(--trinity-hover);
-  }
-
-  @media (hover: hover) {
-    .picker__manage:hover {
-      background: var(--trinity-hover);
-    }
-  }
-
   .picker__scroll {
     // `dvh` shrinks with a mobile browser's toolbars; `vh` is the fallback before it.
     max-height: min(28rem, 55vh);
