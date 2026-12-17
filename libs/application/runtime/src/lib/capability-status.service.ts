@@ -6,6 +6,7 @@ import {
   type Signal,
 } from '@angular/core';
 import { AccountIdentitiesService } from '@trinity/data-access/identity';
+import type { SlotForecast } from '@trinity/data-access/trust';
 import {
   BUILD_INFO,
   isElectronRenderer,
@@ -15,7 +16,7 @@ import {
 import type { CapabilityRecoveryOutcome } from '@trinity/runtime/projection';
 import { take } from 'rxjs';
 import { ApplicationRuntimeService } from './application-runtime.service';
-import { BannerSlot } from './banner-slot';
+import { AttentionNotices } from './attention-notices';
 import {
   CapabilityHealthService,
   type ApplicationCapabilityHealth,
@@ -170,15 +171,16 @@ export class CapabilityStatusService {
       ({ problem }) => problem.severity === 'blocking',
     ),
   );
-  private readonly banner = new BannerSlot(
+  /** The blocking problem's one-line text; `null` when nothing blocks. */
+  readonly blockingMessage = computed(() =>
+    this.hasBlocking() ? this.bannerMessage() : null,
+  );
+  private readonly banner = new AttentionNotices(
     this.hasBlocking,
     this.visibleEntries,
+    this.bannerMessage,
   );
-  readonly bannerSlot = this.banner.bannerSlot;
-  readonly bannerPrompt = this.banner.bannerPrompt;
-  readonly bannerSlotReserved = this.banner.bannerSlotReserved;
-  readonly announcedPrompt = this.banner.announcedPrompt;
-  readonly slidingSyncLostAccount = this.banner.slidingSyncLostAccount;
+  readonly attention = this.banner.attention;
   readonly recoveryAnnouncement = computed(() => {
     const notice = this.health.recoveryNotice();
     return notice
@@ -202,15 +204,12 @@ export class CapabilityStatusService {
     this.banner.releaseLateBanners();
   }
 
-  settleBanner(
-    want: Signal<boolean>,
-    urgent?: Signal<boolean>,
-  ): Signal<boolean> {
+  settleBanner<T>(want: Signal<T>, urgent?: Signal<boolean>): Signal<T> {
     return this.banner.settleBanner(want, urgent);
   }
 
-  dismissEncryption(): void {
-    this.banner.dismissEncryption();
+  dismissEncryption(prompt: SlotForecast): void {
+    this.banner.dismissEncryption(prompt);
   }
 
   show(): void {
@@ -232,6 +231,11 @@ export class CapabilityStatusService {
       );
       return next;
     });
+  }
+
+  /** Dismiss every non-blocking problem shown now. */
+  dismissLimited(): void {
+    for (const entry of this.visibleEntries()) this.dismiss(entry);
   }
 
   dismissSignInAgain(): void {

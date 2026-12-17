@@ -12,6 +12,7 @@ import {
 } from '../../../support/account.mts';
 import { publishIdentityWithoutRecovery } from '../../../support/cross-signing.mts';
 import { closeSettings } from '../../../support/journeys/navigation.mts';
+import { confirmedEncryptionCard } from '../../support/encryption-journey.mts';
 
 // MSC4153 brief, gap G3: an account whose cross-signing identity was published by another
 // client, with no secret storage, used to read as "needs setup" — and setup there replaced
@@ -48,14 +49,13 @@ test.describe('An identity set up elsewhere without recovery', () => {
     } as HomeserverSession);
 
     // The persistent prompt names the real situation and does not offer "Set up".
-    const banner = page.locator('trn-encryption-banner trn-banner');
-    await expect(banner).toContainText(
-      'verify it with one of your other devices',
-      { timeout: 30_000 },
-    );
-    await expect(banner.getByRole('button', { name: 'Set up' })).toHaveCount(0);
+    const card = confirmedEncryptionCard(page);
+    await expect(card).toContainText('This device isn’t verified', {
+      timeout: 30_000,
+    });
+    await expect(card.getByRole('button', { name: 'Set up' })).toHaveCount(0);
     await expect(
-      banner.getByRole('button', { name: 'Verify with another device' }),
+      card.getByRole('button', { name: 'Verify with another device' }),
     ).toBeVisible();
 
     await page.goto('/settings/security', { waitUntil: 'domcontentloaded' });
@@ -102,17 +102,17 @@ test.describe('An identity set up elsewhere without recovery', () => {
       user,
       pass,
     } as HomeserverSession);
-    const banner = page.locator('trn-encryption-banner trn-banner');
-    await expect(banner).toBeVisible({ timeout: 30_000 });
-    // The banner offers nothing destructive here. This only guards against a regression:
+    const card = confirmedEncryptionCard(page);
+    await expect(card).toBeVisible({ timeout: 30_000 });
+    // The card offers nothing destructive here. This only guards against a regression:
     // it never offered a reset in this state, and its actions are unit-tested.
-    await expect(banner.getByRole('button', { name: /reset/i })).toHaveCount(0);
+    await expect(card.getByRole('button', { name: /reset/i })).toHaveCount(0);
 
-    // With no other device to answer, the verify dialog the banner opens is the way on:
+    // With no other device to answer, the verify dialog the card opens is the way on:
     // it leads to Security settings, which holds the confirmed reset. Settings
-    // opens over the rooms shell, so the same app instance shows the banner going away
+    // opens over the rooms shell, so the same app instance shows the card going away
     // once the reset has finished.
-    await banner
+    await card
       .getByRole('button', { name: 'Verify with another device' })
       .click();
     const verify = page.getByRole('dialog', { name: 'Verify device' });
@@ -127,7 +127,7 @@ test.describe('An identity set up elsewhere without recovery', () => {
     await expect(verify).toBeHidden();
     const settings = page.getByRole('dialog', { name: 'Settings' });
     await expect(settings).toBeVisible();
-    // Focus follows into Settings rather than falling back to the banner or the body.
+    // Focus follows into Settings rather than falling back to the card or the body.
     await expect(settings.locator(':focus')).toHaveCount(1);
     await page.getByTestId('security-reset-identity').click();
 
@@ -180,6 +180,8 @@ test.describe('An identity set up elsewhere without recovery', () => {
       0,
     );
     await closeSettings(page);
-    await expect(banner).toHaveCount(0, { timeout: 30_000 });
+    await expect(page.getByTestId('encryption-card')).toHaveCount(0, {
+      timeout: 30_000,
+    });
   });
 });

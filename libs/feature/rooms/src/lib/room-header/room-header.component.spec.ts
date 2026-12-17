@@ -378,6 +378,22 @@ describe('RoomHeaderComponent actions and search field', () => {
     ).not.toBeNull();
   });
 
+  it('offers Needs attention in place of System status while items wait', async () => {
+    const { byId, actions } = await build({
+      attentionCount: 2,
+      systemStatusProblems: true,
+    });
+    byId('room-actions-overflow')?.click();
+    const item = document.querySelector<HTMLElement>(
+      '[data-testid="overflow-open-system-status"]',
+    )!;
+
+    expect(item.textContent?.trim()).toBe('Needs attention');
+    expect(item.querySelector('[aria-label]')).toBeNull();
+    item.click();
+    expect(actions).toEqual([{ type: 'attention' }]);
+  });
+
   async function type(value: string, inputs: Record<string, unknown> = {}) {
     const built = await build(inputs);
     const field = built.byId('header-search') as HTMLInputElement;

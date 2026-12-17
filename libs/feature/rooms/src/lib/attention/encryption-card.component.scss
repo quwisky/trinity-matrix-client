@@ -1,0 +1,15 @@
+@layer components {
+  :host {
+    display: block;
+  }
+
+  .encryption-card {
+    padding: var(--trinity-space-3);
+  }
+
+  // A forecast holds its exact space while the live status is on its way; it is revealed in
+  // place, so the room list below it does not move.
+  .encryption-card[data-forecast] {
+    visibility: hidden;
+  }
+}

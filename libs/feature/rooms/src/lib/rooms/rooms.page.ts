@@ -19,7 +19,7 @@ import {
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { Router } from '@angular/router';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
-import { EMPTY, concatMap, switchMap } from 'rxjs';
+import { EMPTY, concatMap, switchMap, take } from 'rxjs';
 import {
   InboundRoomLinkService,
   roomTitle,
@@ -65,10 +65,8 @@ import { PaneHandleComponent } from './pane-handle.component';
 import { DrawerSwipeDirective } from './drawer-swipe.directive';
 import { provideRoomMessageListCommands } from '../message-list/message-list-commands';
 import { MessageListComponent } from '../message-list/message-list.component';
-import { EncryptionBannerComponent } from '../encryption-banner/encryption-banner.component';
-import { SignInAgainBannerComponent } from '../sign-in-again-banner/sign-in-again-banner.component';
-import { SlidingSyncLostBannerComponent } from '../sliding-sync-lost-banner/sliding-sync-lost-banner.component';
-import { ConnectivityBannerComponent } from '../connectivity-banner/connectivity-banner.component';
+import { EncryptionCardComponent } from '../attention/encryption-card.component';
+import { ShellStatusBarComponent } from '../shell-status-bar/shell-status-bar.component';
 import { TombstoneBannerComponent } from '../tombstone-banner/tombstone-banner.component';
 import { IdentityChangeBannerComponent } from '../identity-change/identity-change-banner.component';
 import { JoinRequestsBannerComponent } from '../join-requests-banner/join-requests-banner.component';
@@ -81,6 +79,10 @@ import { ShellSlides } from './shell-slides';
 import { ShellStatusService } from './shell-status.service';
 import { RoomShellViewModel } from './room-shell-view-model';
 import { RoomShellNavigationService } from './room-shell-navigation.service';
+import { AttentionActionsService } from '../attention/attention-actions.service';
+import { AttentionAnnouncer } from '../attention/attention-announcer';
+import { injectRoomsTranslate } from '../shared/rooms-translator';
+import { TrnSurfaceService } from '@trinity/components/overlay';
 import { MemberActionsService } from './member-actions.service';
 import { AccountRoutingService } from './account-routing.service';
 import { InviteActionsService } from './invite-actions.service';
@@ -118,6 +120,7 @@ const PANEL_DRAWER_PX = 360;
     RoomShellViewModel,
     RoomShellNavigationService,
     MemberActionsService,
+    AttentionActionsService,
     AccountRoutingService,
     InviteActionsService,
     SpaceActionsService,
@@ -152,10 +155,8 @@ const PANEL_DRAWER_PX = 360;
     PaneHandleComponent,
     DrawerSwipeDirective,
     MessageListComponent,
-    EncryptionBannerComponent,
-    SignInAgainBannerComponent,
-    SlidingSyncLostBannerComponent,
-    ConnectivityBannerComponent,
+    EncryptionCardComponent,
+    ShellStatusBarComponent,
     TombstoneBannerComponent,
     IdentityChangeBannerComponent,
     JoinRequestsBannerComponent,
@@ -297,6 +298,19 @@ export class RoomsPage {
   readonly shortcutActions = inject(ShellShortcutsService);
   readonly session = inject(SessionActionsService);
   readonly systemStatus = inject(WORKSPACE_SYSTEM_STATUS);
+  private readonly surface = inject(TrnSurfaceService);
+  private readonly destroyRef = inject(DestroyRef);
+  private attentionOpen = false;
+  private readonly translate = injectRoomsTranslate();
+  protected readonly announcer = new AttentionAnnouncer();
+  /** A forecast prompt is not confirmed yet, so it is not counted. */
+  protected readonly attentionCount = computed(
+    () =>
+      this.systemStatus
+        .attention()
+        .filter((item) => !(item.kind === 'encryption' && item.forecast))
+        .length,
+  );
   protected readonly titleBar = inject(TitleBarState);
   private readonly presence = inject(IdentityPresenceService);
   private readonly reporting = inject(ContentReportingService);
@@ -394,6 +408,37 @@ export class RoomsPage {
         return this.roomActions.onReportActiveRoom();
       case 'system-status':
         return this.systemStatus.show();
+      case 'attention':
+        return void this.openAttention();
+    }
+  }
+
+  /**
+   * Opened with the page's injector so the card actions resolve its scoped service. A press
+   * while the list loads or is open opens nothing more; a list that fails to load falls back
+   * to System status, which shows the same problems.
+   */
+  protected async openAttention(): Promise<void> {
+    if (this.attentionOpen) return;
+    this.attentionOpen = true;
+    try {
+      const { AttentionListComponent } =
+        await import('../attention/attention-list.component');
+      if (this.destroyRef.destroyed) return;
+      const ref = this.surface.open(AttentionListComponent, {
+        ariaLabel: this.translate('rooms.attention.title'),
+        autoFocus: 'first-heading',
+        injector: this.injector,
+      });
+      // Dialogs stay open across navigation, so the list leaves with its page.
+      const leave = this.destroyRef.onDestroy(() => ref.close());
+      ref.closed.pipe(take(1)).subscribe(() => {
+        this.attentionOpen = false;
+        if (!this.destroyRef.destroyed) leave();
+      });
+    } catch {
+      this.attentionOpen = false;
+      this.systemStatus.show();
     }
   }
 

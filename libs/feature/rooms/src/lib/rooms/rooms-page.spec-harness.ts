@@ -60,7 +60,7 @@ import {
 import {
   WORKSPACE_SYSTEM_STATUS,
   WorkspaceApplicationSurfaceService,
-  type BannerSlotKind,
+  type AttentionItem,
   type WorkspaceApplicationSurfaceRequest,
 } from '@trinity/application/workspace';
 
@@ -192,9 +192,8 @@ export const SYSTEM_STATUS_PROVIDER: Provider = {
   useFactory: () => ({
     hasProblems: signal(false),
     show: vi.fn(),
-    bannerSlot: signal<BannerSlotKind | null>('encryption'),
+    attention: signal<readonly AttentionItem[]>([]),
     dismissSignInAgain: vi.fn(),
-    slidingSyncLostAccount: signal(null),
     switchingToClassic: signal(new Set()),
     switchToClassic: vi.fn(() => EMPTY),
     restartApp: vi.fn(() => EMPTY),
@@ -204,9 +203,8 @@ export const SYSTEM_STATUS_PROVIDER: Provider = {
     shellLeft: vi.fn(),
     releaseLateBanners: vi.fn(),
     settleBanner: (want: Signal<boolean>) => want,
-    bannerSlotReserved: signal(false),
-    bannerPrompt: signal(null),
-    announcedPrompt: signal(null),
+    blockingMessage: signal<string | null>(null),
+    dismissLimited: vi.fn(),
   }),
 };
 

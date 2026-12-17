@@ -10,6 +10,7 @@ import { map, of, switchMap, timer } from 'rxjs';
 import { WORKSPACE_SYSTEM_STATUS } from '@trinity/application/workspace';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { BannerComponent } from '@trinity/components/generic-content';
+import { TrnButton } from '@trinity/components/controls';
 import { TrnIconComponent } from '@trinity/components/foundations';
 import { roomsTranslator } from '../shared/rooms-translator';
 
@@ -17,21 +18,22 @@ import { roomsTranslator } from '../shared/rooms-translator';
 export const UPDATING_NOTICE_DELAY_MS = 1_000;
 
 /**
- * Slim banner shown in the rooms shell when the sync connection is lost, or while the app shows
- * cached rooms and a sync to catch up is on its way: it tells the user that what they see is
- * cached. Renders nothing when up to date with nothing waiting.
+ * The rooms shell's one status bar, by priority: a blocking problem (with Details, which opens
+ * System status), then a lost sync connection, then a catch-up on its way or messages waiting
+ * to send. Renders nothing when nothing blocks, the app is up to date and nothing is waiting.
  */
 @Component({
-  selector: 'trn-connectivity-banner',
+  selector: 'trn-shell-status-bar',
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [provideTranslocoScope('rooms')],
-  imports: [TranslocoDirective, TrnIconComponent, BannerComponent],
-  templateUrl: './connectivity-banner.component.html',
+  imports: [TranslocoDirective, TrnButton, TrnIconComponent, BannerComponent],
+  templateUrl: './shell-status-bar.component.html',
 })
-export class ConnectivityBannerComponent {
+export class ShellStatusBarComponent {
   private readonly matrix = inject(MatrixClientService);
-  private readonly systemStatus = inject(WORKSPACE_SYSTEM_STATUS);
   private readonly translate = roomsTranslator();
+
+  protected readonly systemStatus = inject(WORKSPACE_SYSTEM_STATUS);
 
   readonly offline = computed(() => this.matrix.connectivity() === 'offline');
 
@@ -55,16 +57,28 @@ export class ConnectivityBannerComponent {
     return this.translate()('rooms.connectivity.waiting', { count });
   });
 
+  readonly blockingMessage = this.systemStatus.blockingMessage;
+
   /**
    * Offline waits for the next page or room switch on a phone, so it never moves a row being
    * read. Messages waiting mean the person just tried to send, so that shows at once; so does
-   * updating, which starts as the app opens or returns, before a row is being read.
+   * updating, which starts as the app opens or returns, before a row is being read, and a
+   * blocking problem.
    */
   readonly shown = this.systemStatus.settleBanner(
     computed(
-      () => this.offline() || this.updating() || this.waitingText() !== '',
+      () =>
+        this.blockingMessage() !== null ||
+        this.offline() ||
+        this.updating() ||
+        this.waitingText() !== '',
     ),
-    computed(() => this.updating() || this.waitingText() !== ''),
+    computed(
+      () =>
+        this.blockingMessage() !== null ||
+        this.updating() ||
+        this.waitingText() !== '',
+    ),
   );
 
   readonly liveText = computed(() => {

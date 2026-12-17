@@ -1,9 +1,9 @@
 @use '../styles/mixins' as *;
 
 @layer components {
-  // The room shell holds the app-global banners above the rail + chat columns. Under a phone's
-  // status bar, the first banner (global.scss) or else the bar at the top of each column takes
-  // the top inset, so the status bar is that bar's colour, also mid-slide.
+  // The room shell holds its status bar above the rail + chat columns. Under a phone's status
+  // bar, that bar (global.scss) or else whatever heads each column takes the top inset, so the
+  // phone's status bar is that bar's colour, also mid-slide.
   .rooms-shell {
     background: var(--trinity-surface-app);
   }

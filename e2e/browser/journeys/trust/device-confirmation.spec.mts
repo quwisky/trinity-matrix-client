@@ -39,15 +39,15 @@ async function waitForStage(
 }
 
 interface TrustReading {
-  /** The encryption group's text says messages are secured: the banner has nothing to offer. */
+  /** The encryption group's text says messages are secured: the card has nothing to offer. */
   readonly ready: boolean;
   readonly backup: 'on' | 'off' | 'unavailable';
 }
 
 /**
  * The device's settled trust state, read from Security settings, which projects the same
- * `TrustService.status` as the encryption banner (it renders only for the `needs-*`
- * statuses, so `ready` means no banner). A count of zero on the banner is not evidence:
+ * `TrustService.status` as the encryption card (it renders only for the `needs-*`
+ * statuses, so `ready` means no card). A count of zero on the card is not evidence:
  * it is also what an unresolved `unknown` status renders. Security settings shows an
  * explicit "unavailable" while the status is unresolved, so wait for that to clear, then
  * give the key-backup row a bounded time to report, since the backup key can arrive after
@@ -125,7 +125,7 @@ test.describe('The new-device check', () => {
     await deviceB.getByTestId('unlock-submit').click();
     await waitForRooms(deviceB, 60_000);
     // Entering the key restores the backup key too: wait for the settled state, not an
-    // empty banner count.
+    // empty card count.
     expect(await settledTrust(deviceB)).toEqual({ ready: true, backup: 'on' });
   });
 
@@ -194,8 +194,8 @@ test.describe('The new-device check', () => {
       type: 'msc4153-risk-2',
       description:
         trust.ready && trust.backup === 'on'
-          ? 'verifying delivered the backup key: no banner, key backup on'
-          : `verifying did not deliver everything: encryption ${trust.ready ? 'ready' : 'still needs recovery (banner offers it)'}, key backup ${trust.backup}`,
+          ? 'verifying delivered the backup key: no card, key backup on'
+          : `verifying did not deliver everything: encryption ${trust.ready ? 'ready' : 'still needs recovery (card offers it)'}, key backup ${trust.backup}`,
     });
   });
 

@@ -30,6 +30,7 @@ import {
 import { type RoomSummary } from '@trinity/data-access/room-library';
 import { type RenderedRoomSurface } from '../rooms/room-surface-lifecycle';
 import { RoomCallButtonComponent } from './room-call-button/room-call-button.component';
+import { roomsTranslator } from '../shared/rooms-translator';
 import { escapeHtml, linkifyMessageText } from '@trinity/util/matrix';
 import {
   MatrixLinkDirective,
@@ -50,7 +51,9 @@ export type RoomHeaderAction =
   | { type: 'settings' }
   | { type: 'jump-to-date' }
   | { type: 'report' }
-  | { type: 'system-status' };
+  | { type: 'system-status' }
+  /** Open the Needs attention list, offered instead of System status while it has items. */
+  | { type: 'attention' };
 
 /** The identity the shell is acting as, shown only while accounts are mixed. */
 export interface RoomHeaderActingAs {
@@ -90,6 +93,7 @@ export interface RoomHeaderActingAs {
   styleUrl: './room-header.component.scss',
 })
 export class RoomHeaderComponent {
+  private readonly translate = roomsTranslator();
   private readonly searchField =
     viewChild<ElementRef<HTMLInputElement>>('searchField');
 
@@ -112,6 +116,11 @@ export class RoomHeaderComponent {
     reason: null,
   });
   readonly systemStatusProblems = input(false);
+  /** Notices waiting in Needs attention; above zero the System status item opens them. */
+  readonly attentionCount = input(0);
+  protected readonly attentionTitle = computed(() =>
+    this.translate()('rooms.attention.title'),
+  );
   /** People in the room's call right now; above zero the button offers to join. */
   readonly callParticipants = input(0);
   readonly callAvailable = input(true);

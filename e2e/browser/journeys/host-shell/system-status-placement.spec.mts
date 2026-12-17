@@ -12,6 +12,7 @@ import {
   type HomeserverSession,
 } from '../../../support/app.mts';
 import { registerUser } from '../../../support/account.mts';
+import { dismissEncryptionCard } from '../../support/encryption-journey.mts';
 
 // System status is an application surface, but its entry point follows the shell's navigation:
 // an icon left of Settings on desktop and in the room header's mobile overflow when the sidebar page is
@@ -85,7 +86,16 @@ test.describe('System status navigation placement', () => {
     page,
     request,
   }, testInfo) => {
+    // With nothing needing attention the shield is the plain System status icon: the
+    // browser grants persistent storage, and the encryption card is dismissed.
+    await page.addInitScript(() =>
+      Object.defineProperty(StorageManager.prototype, 'persisted', {
+        configurable: true,
+        value: () => Promise.resolve(true),
+      }),
+    );
     await openRoom(page, request, 'desktop');
+    await dismissEncryptionCard(page);
 
     const sidebarStatus = statusButton(page);
     const settings = page.getByTestId('open-settings');
@@ -163,12 +173,15 @@ test.describe('System status navigation placement', () => {
         body: await page.screenshot({ animations: 'disabled' }),
         contentType: 'image/png',
       });
+      // A fresh account has notices waiting, so the entry stands in for the account bar's
+      // shield: it reads Needs attention and opens that list.
+      await expect(mobileStatus).toHaveText('Needs attention');
       await mobileStatus.click();
 
-      const dialog = page.getByRole('dialog', { name: 'System status' });
+      const dialog = page.getByRole('dialog', { name: 'Needs attention' });
       await expect(dialog).toBeVisible();
-      // A phone sheet closes from its Close block.
-      await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+      // A phone sheet closes from its Cancel block.
+      await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
       await expect(dialog).toBeHidden();
       await expect(overflow).toBeFocused();
 

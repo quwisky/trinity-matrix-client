@@ -22,7 +22,6 @@ const migratedRoomNavigationRoots = [
   'libs/feature/rooms/src/lib/server-rail',
 ];
 const migratedConversationRoots = [
-  'libs/feature/rooms/src/lib/encryption-banner',
   'libs/feature/rooms/src/lib/message-actions',
   'libs/feature/rooms/src/lib/message-composer',
   'libs/feature/rooms/src/lib/message-list',

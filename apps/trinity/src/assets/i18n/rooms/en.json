@@ -34,13 +34,6 @@
     "waiting": "{count, plural, one {# message waiting to send} other {# messages waiting to send}}"
   },
   "encryption": {
-    "dismiss": "Dismiss",
-    "dismissLabel": "Dismiss encryption prompt",
-    "short": {
-      "setupElsewhere": "Set up recovery on your first device.",
-      "unverified": "This device isn’t verified.",
-      "needsSetup": "Encryption isn’t set up."
-    },
     "full": {
       "setupElsewhere": "Set up recovery on the device where you first set up encryption.",
       "needsRecovery": "This device isn’t verified yet — unlock your encrypted messages.",
@@ -62,7 +55,6 @@
   "signInAgain": {
     "message": "Sign in again to encrypt the keys on this device.",
     "action": "Sign in again",
-    "dismiss": "Dismiss",
     "confirmHeader": "Sign in again?",
     "confirmMessage": "To read older encrypted messages here afterwards, you need this account’s recovery key or another signed-in device. Without either, they can’t be read on this device.",
     "confirmAction": "Continue",
@@ -74,8 +66,22 @@
     "switch": "Switch to classic sync",
     "switching": "Switching…",
     "restart": "Restart Trinity",
-    "restarting": "Restarting…",
-    "dismiss": "Dismiss"
+    "restarting": "Restarting…"
+  },
+  "attention": {
+    "title": "Needs attention",
+    "dismiss": "Dismiss: {title}",
+    "systemStatus": "System status",
+    "encryption": {
+      "needsSetup": "Encryption isn’t set up",
+      "unverified": "This device isn’t verified",
+      "setupElsewhere": "Recovery isn’t set up"
+    },
+    "signInAgain": "Sign in again",
+    "slidingSyncLost": "Faster sync stopped",
+    "limited": "Some features are limited",
+    "announce": "Needs attention: {title}",
+    "shieldLabel": "{count, plural, one {# item needs attention} other {# items need attention}}"
   },
   "tombstone": {
     "message": "This room has been upgraded and is no longer active.",
@@ -428,5 +434,8 @@
       "abandonedRoom": "{abandoned, plural, one {# attachment was not sent — you left the room before they went out.} other {# attachments were not sent — you left the room before they went out.}}",
       "abandonedThread": "{abandoned, plural, one {# attachment was not sent — you left the thread before they went out.} other {# attachments were not sent — you left the thread before they went out.}}"
     }
+  },
+  "statusBar": {
+    "details": "Details"
   }
 }

@@ -296,15 +296,21 @@
             class="md:hidden"
             role="separator"
           ></div>
+          <!-- A phone's room page has no account bar, so this item stands in for its shield. -->
+          @let needsAttention = attentionCount() > 0;
           <button
             class="md:hidden"
             trnDropdownMenuItem
-            (triggered)="action.emit({ type: 'system-status' })"
+            (triggered)="
+              action.emit({
+                type: needsAttention ? 'attention' : 'system-status',
+              })
+            "
             data-testid="overflow-open-system-status"
           >
             <trn-icon name="shield-alert" />
-            {{ t('systemStatus') }}
-            @if (systemStatusProblems()) {
+            {{ needsAttention ? attentionTitle() : t('systemStatus') }}
+            @if (!needsAttention && systemStatusProblems()) {
               <span
                 class="ml-auto text-danger"
                 [attr.aria-label]="t('needsAttention')"
