@@ -65,6 +65,11 @@ export class AttentionListComponent {
       1,
   );
 
+  /** The limited card's own action opens System status, so the footer would repeat it. */
+  readonly hasLimited = computed(() =>
+    this.items().some(({ item }) => item.kind === 'limited'),
+  );
+
   constructor() {
     effect(() => {
       if (this.items().length === 0) this.ref?.close();
@@ -108,7 +113,9 @@ export class AttentionListComponent {
     }
   }
 
+  /** System status never opens on top of this list. */
   showSystemStatus(): void {
+    this.ref?.close();
     this.systemStatus.show();
   }
 }

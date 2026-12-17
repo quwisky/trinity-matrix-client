@@ -117,17 +117,19 @@
       }
     }
   </div>
-  <div trnDialogActions>
-    <button
-      trnBtn
-      variant="secondary"
-      presentation="ghost"
-      size="sm"
-      type="button"
-      data-testid="attention-system-status"
-      (click)="showSystemStatus()"
-    >
-      {{ t('rooms.attention.systemStatus') }}
-    </button>
-  </div>
+  @if (!hasLimited()) {
+    <div trnDialogActions>
+      <button
+        trnBtn
+        variant="secondary"
+        presentation="ghost"
+        size="sm"
+        type="button"
+        data-testid="attention-system-status"
+        (click)="showSystemStatus()"
+      >
+        {{ t('rooms.attention.systemStatus') }}
+      </button>
+    </div>
+  }
 </trn-dialog-shell>

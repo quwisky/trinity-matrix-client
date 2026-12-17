@@ -194,12 +194,39 @@ describe('AttentionListComponent', () => {
     expect(cardTitles()).toEqual(['Sign in again']);
   });
 
-  it('System status opens the full page', async () => {
+  it('System status closes the list, then opens the full page', async () => {
     attention.set([{ kind: 'sign-in-again', accountId: '@me:hs' }]);
     await renderList();
 
     fireEvent.click(screen.getByRole('button', { name: 'System status' }));
 
+    expect(close).toHaveBeenCalledOnce();
     expect(show).toHaveBeenCalledOnce();
+    expect(close.mock.invocationCallOrder[0]).toBeLessThan(
+      show.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('hides the footer System status button while a limited card is listed', async () => {
+    attention.set([
+      { kind: 'sign-in-again', accountId: '@me:hs' },
+      { kind: 'limited', message: 'Protected storage is unavailable.' },
+    ]);
+    const { fixture } = await renderList();
+
+    const [limited] = screen
+      .getAllByRole('article')
+      .filter((card) => within(card).queryByText('Some features are limited'));
+    expect(screen.getAllByRole('button', { name: 'System status' })).toEqual([
+      within(limited).getByRole('button', { name: 'System status' }),
+    ]);
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Dismiss: Some features are limited',
+      }),
+    );
+    fixture.detectChanges();
+    expect(screen.getByTestId('attention-system-status')).toBeTruthy();
   });
 });
