@@ -103,7 +103,7 @@ const ROOM: RoomSummary = roomSummary({
 beforeEach(() => setRouteRoom(null));
 
 const listRef = () => ({ close: vi.fn(), closed: new Subject<unknown>() });
-const open = vi.fn(listRef);
+const open = vi.fn().mockImplementation(listRef);
 const items = signal<readonly AttentionItem[]>([]);
 const activeUserId = signal<string | null>('@me:hs');
 

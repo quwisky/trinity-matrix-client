@@ -233,7 +233,7 @@ describe('AttentionListComponent', () => {
         )
         .mockImplementation(() => undefined);
 
-      fireEvent.click(screen.getByRole('button', { name, exact: true }));
+      fireEvent.click(screen.getByRole('button', { name }));
 
       expect(close).toHaveBeenCalledOnce();
       expect(action).toHaveBeenCalledOnce();
