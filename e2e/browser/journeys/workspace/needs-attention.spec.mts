@@ -20,16 +20,21 @@ declare global {
   }
 }
 
-/** Installed before the app loads: every text the attention live region speaks, in order. */
+/**
+ * Installed before the app loads: every text the attention live region shows, in order,
+ * clears included as '', so a cleared and rewritten announcement counts twice.
+ */
 function recordAnnouncements(): void {
   const spoken: string[] = [];
+  let last = '';
   window.__announced = spoken;
   new MutationObserver(() => {
     const text =
       document
         .querySelector('[data-testid="attention-announcer"]')
         ?.textContent?.trim() ?? '';
-    if (text && text !== spoken.at(-1)) spoken.push(text);
+    if (text !== last) spoken.push(text);
+    last = text;
   }).observe(document, { subtree: true, childList: true, characterData: true });
 }
 
@@ -124,6 +129,27 @@ test.describe('Needs attention', () => {
       ),
       `announcements: ${JSON.stringify(announced)}`,
     ).toHaveLength(1);
+  });
+
+  test('closes the list before Set up leaves for the setup page', async ({
+    page,
+    request,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await signInFresh(page, request, 'attention-setup');
+    const list = await openNeedsAttention(page);
+
+    await list
+      .getByRole('article', { name: 'Encryption isn’t set up' })
+      .getByRole('button', { name: 'Set up', exact: true })
+      .click();
+
+    await expect(page).toHaveURL(/\/encryption\/setup/);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    // A trial click fails if anything still covers the page.
+    await page
+      .getByRole('button', { name: 'Set up encryption' })
+      .click({ trial: true });
   });
 
   test('shows a blocking problem in the status bar, whose Details open System status', async ({
