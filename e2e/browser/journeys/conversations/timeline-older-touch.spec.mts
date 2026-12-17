@@ -25,6 +25,8 @@ const session = homeserverSession();
 const { defaultBrowserType: _browser, ...iPhone } = devices['iPhone 14'];
 // Rows stay one line on any font: a wrapped row leaves the gesture short of the load zone.
 const MESSAGE_COUNT = 60;
+// The message list's own load zone.
+const AUTO_LOAD_THRESHOLD_PX = 150;
 
 test.describe('Older history under a finger on an iPhone', () => {
   test.skip(!session.available, 'needs a Synapse homeserver (Docker)');
@@ -75,6 +77,12 @@ test.describe('Older history under a finger on an iPhone', () => {
     await expect(
       page.locator('.msg', { hasText: `line ${MESSAGE_COUNT - 1}` }),
     ).toBeVisible({ timeout: 30_000 });
+    // A viewport that opens the room inside the load zone pages history in at once: let that land
+    // and count from the page the gesture asks for.
+    await expect
+      .poll(() => scroll.evaluate((el) => el.scrollTop))
+      .toBeGreaterThan(AUTO_LOAD_THRESHOLD_PX);
+    pages = 0;
 
     // Hold the page back until the finger is down and the row is read.
     let release = (): void => undefined;
