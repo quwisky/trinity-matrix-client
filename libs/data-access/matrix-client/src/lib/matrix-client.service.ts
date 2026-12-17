@@ -21,6 +21,7 @@ import {
   type SyncStateData,
 } from 'matrix-js-sdk';
 import { CryptoEvent } from 'matrix-js-sdk/lib/crypto-api';
+import type { SlidingSync } from 'matrix-js-sdk/lib/sliding-sync';
 import {
   Observable,
   Subject,
@@ -38,6 +39,7 @@ import {
 } from 'rxjs';
 import {
   CryptoStoreKeyService,
+  FeatureFlagsService,
   HostNetworkPolicyService,
   NativeTokenBridge,
   SessionStorageService,
@@ -53,11 +55,23 @@ import {
   MatrixSession,
   preloadCryptoWasm,
   rustCryptoStoreDbNames,
+  slidingSyncSnapshotDbName,
   syncStoreDbName,
   syncStoreIndexedDbName,
   trackEncryptedNonMessages,
 } from '@trinity/util/matrix';
 import { SecretStorageKeyHolder } from './secret-storage-key-holder';
+import { focusRoom as focusSlidingSyncRoom } from './sliding-sync';
+import type {
+  SlidingSyncSnapshotStore,
+  SyncStartRecord,
+} from './sliding-sync-snapshot-store';
+import {
+  SlidingSyncStart,
+  closeSnapshot,
+  deleteSnapshotDatabase,
+  type SyncStart,
+} from './sliding-sync-start';
 import { roomEncryptionRepair } from './room-encryption-repair';
 import { repairStaleMembership } from './stale-membership-repair';
 import { syncStore } from './sync-store-worker';
@@ -139,8 +153,16 @@ interface AccountClient {
   readonly deviceId: string;
   /** `deviceId` where crypto is native. */
   readonly nativeDevice: string | undefined;
+  /** The sliding sync this client runs on, or null on classic sync. */
+  readonly slidingSync: SlidingSync | null;
   /** The account's persistent sync store, retained so its IndexedDB can be closed. */
   readonly syncStore: IndexedDBStore | null;
+  /** Its sliding-sync snapshot database; null with the flag off or when it could not open. */
+  readonly snapshotStore: SlidingSyncSnapshotStore | null;
+  /** Null with the flag off. */
+  readonly syncStart: SyncStart | null;
+  /** Stops saving responses to {@link snapshotStore} and the background support check. */
+  readonly stopSnapshotWrites: () => void;
   /** This account's coarse sync state (null until its first sync transition). */
   readonly syncState: WritableSignal<SyncState | null>;
   /** How many of its messages wait to be sent by themselves; see {@link waitingEchoCount}. */
@@ -216,6 +238,7 @@ export class MatrixClientService {
   private readonly projections = inject(ProjectionRuntime);
   private readonly hostNetworkPolicy = inject(HostNetworkPolicyService);
   private readonly nativeTokens = inject(NativeTokenBridge);
+  private readonly flags = inject(FeatureFlagsService);
   private readonly oauth = new OAuthTokenOwner();
 
   private readonly clients = new Map<string, AccountClient>();
@@ -224,6 +247,8 @@ export class MatrixClientService {
   private syncPaused = false;
   /** Between {@link suspendSync} and {@link resumeSync}: the app is in a phone's background. */
   private syncSuspended = false;
+  /** Stops {@link focusRoom} waiting for the open room to load. */
+  private cancelRoomRepick: (() => void) | null = null;
 
   /**
    * Tell the Electron main process which origins we legitimately talk to, so its CORS
@@ -276,6 +301,21 @@ export class MatrixClientService {
    * the order they ended. Consumers read the first.
    */
   readonly reauthTargets = this._reauthTargets.asReadonly();
+
+  private readonly _slidingSyncLost = signal<readonly string[]>([]);
+  /**
+   * Accounts whose server stopped offering sliding sync this session. A listed account starts
+   * again on classic sync without asking the server, and leaves when it is live again or
+   * removed.
+   */
+  readonly slidingSyncLost = this._slidingSyncLost.asReadonly();
+
+  private readonly _restarting = signal<ReadonlySet<string>>(new Set());
+  /**
+   * Accounts whose live client a new start is replacing. Meanwhile the account is not live,
+   * and when it was the only one, no account is active.
+   */
+  readonly restarting = this._restarting.asReadonly();
 
   private readonly _cryptoLost = new Subject<CryptoLostOutcome>();
   /**
@@ -407,6 +447,63 @@ export class MatrixClientService {
   /** The live client for a specific account, or null (e.g. per-account server logout). */
   clientFor(userId: string): MatrixClient | null {
     return this.clients.get(userId)?.client ?? null;
+  }
+
+  /** The last starts recorded for the account, oldest first; empty without a snapshot store. */
+  async syncStarts(userId: string): Promise<readonly SyncStartRecord[]> {
+    const store = this.clients.get(userId)?.snapshotStore;
+    if (!store) return [];
+    try {
+      return await store.readStarts();
+    } catch {
+      return [];
+    }
+  }
+
+  /** The account's sliding sync, or null when it runs on classic sync. */
+  slidingSyncFor(userId: string): SlidingSync | null {
+    return this.clients.get(userId)?.slidingSync ?? null;
+  }
+
+  /**
+   * Loads the open room in full on the active sliding sync account and clears the open-room
+   * subscription of the others; classic sync needs nothing.
+   */
+  focusRoom(roomId: string | null): void {
+    this.cancelRoomRepick?.();
+    this.cancelRoomRepick = null;
+    const account = this.active();
+    for (const other of this.clients.values()) {
+      // Changing subscriptions aborts the account's long poll, so leave one without any alone.
+      if (
+        other !== account &&
+        other.slidingSync &&
+        other.slidingSync.getRoomSubscriptions().size > 0
+      ) {
+        focusSlidingSyncRoom(other.slidingSync, null, false);
+      }
+    }
+    if (!account?.slidingSync) return;
+    const room = roomId === null ? null : account.client.getRoom(roomId);
+    focusSlidingSyncRoom(
+      account.slidingSync,
+      roomId,
+      room?.hasEncryptionStateEvent() ?? true,
+    );
+    if (roomId !== null && !room) this.repickWhenRoomLoads(account, roomId);
+  }
+
+  /** The room was subscribed as possibly encrypted; once it loads, pick its real subscription. */
+  private repickWhenRoomLoads(account: AccountClient, roomId: string): void {
+    const cancel = () => account.client.off(ClientEvent.Room, onRoom);
+    const onRoom = (room: Room) => {
+      if (room.roomId !== roomId || this.cancelRoomRepick !== cancel) return;
+      cancel();
+      this.cancelRoomRepick = null;
+      if (this.active() === account) this.focusRoom(roomId);
+    };
+    account.client.on(ClientEvent.Room, onRoom);
+    this.cancelRoomRepick = cancel;
   }
 
   /** Whether the account's refresh token lives in the native vault, so the push handoff holds no token. */
@@ -560,6 +657,9 @@ export class MatrixClientService {
             })
           : throwError(() => error),
       ),
+      // A restart given up on (the restore deadline) can still be pending underneath; once it
+      // ends unwanted, it rolls itself back.
+      finalize(() => this.endRestart(session.userId)),
     );
   }
 
@@ -615,10 +715,8 @@ export class MatrixClientService {
 
   /** Stop syncing and tear down every client (without clearing any stores). */
   stop(): Observable<void> {
-    return defer(() => {
-      this.teardownAll();
-      return of(void 0);
-    });
+    // Waits for the snapshot writes, so a handover reload reads the last one.
+    return defer(() => from(this.teardownAll()));
   }
 
   /**
@@ -629,7 +727,10 @@ export class MatrixClientService {
   pauseSync(): void {
     this.syncPaused = true;
     for (const account of this.clients.values()) {
-      pauseClientSync(account.client);
+      const { slidingSync } = account;
+      // A sliding sync can't restart after stop(); the handover reloads the tab anyway.
+      if (slidingSync) slidingSync.stop();
+      else pauseClientSync(account.client);
     }
   }
 
@@ -641,7 +742,8 @@ export class MatrixClientService {
   suspendSync(): void {
     this.syncSuspended = true;
     for (const account of this.clients.values()) {
-      pauseClientSync(account.client);
+      if (account.slidingSync) account.slidingSync.pause();
+      else pauseClientSync(account.client);
     }
   }
 
@@ -658,7 +760,11 @@ export class MatrixClientService {
       ...(active ? [active] : []),
       ...[...this.clients.values()].filter((other) => other !== active),
     ]) {
-      resumeClientSync(account.client);
+      if (account.slidingSync) {
+        if (suspended) startSlidingSync(account.slidingSync);
+      } else {
+        resumeClientSync(account.client);
+      }
       // Only a loop that was stopped: one left running reports its next sync up to a poll later.
       if (suspended) account.markCatchingUp();
     }
@@ -669,6 +775,12 @@ export class MatrixClientService {
     return [...this.clients.values()].some((account) =>
       clientHasOutgoingWork(account.client),
     );
+  }
+
+  /** Whether `userId`'s live client still has a message or an upload on its way. */
+  hasOutgoingWorkFor(userId: string): boolean {
+    const account = this.clients.get(userId);
+    return !!account && clientHasOutgoingWork(account.client);
   }
 
   /**
@@ -874,7 +986,8 @@ export class MatrixClientService {
       // its Sync listener and its sync store are never orphaned, and its per-account
       // IndexedDB is never opened twice.
       if (this.clients.has(session.userId)) {
-        this.removeInternal(session.userId, false);
+        this._restarting.update((ids) => new Set(ids).add(session.userId));
+        this.removeInternal(session.userId, false, true);
       }
       return this.nativeTokens.prepare(session);
     }).pipe(
@@ -889,6 +1002,7 @@ export class MatrixClientService {
             )
           : this.startPrepared(prepared.session, newDevice, consumed),
       ),
+      finalize(() => this.endRestart(session.userId)),
     );
   }
 
@@ -917,6 +1031,14 @@ export class MatrixClientService {
       let resendQueued = false;
       const serverSynced = signal(false);
       let latestServerSynced = false;
+      let serverDropped = false;
+      const slidingStart = new SlidingSyncStart({
+        onServerDropped: () => {
+          serverDropped = true;
+          // Before the account is registered, its registration lists it.
+          if (account) this.setSlidingSyncLost(session.userId, true);
+        },
+      });
       const roomsPrepared = signal(false);
       let latestRoomsPrepared = false;
       const catchingUp = signal(false);
@@ -971,6 +1093,7 @@ export class MatrixClientService {
         holder.clear();
         this.oauth.forgetOAuthTokens(session.userId, created);
         this.closeStore(store);
+        slidingStart.discard();
       };
       let pendingStorageKey: Promise<Uint8Array | null> = Promise.resolve(null);
       return from(this.wipes.get(session.userId) ?? Promise.resolve()).pipe(
@@ -1007,6 +1130,7 @@ export class MatrixClientService {
           this.oauth.bindNativeTokens(created, session);
           this.oauth.track(session, created);
           // A corrupt or blocked IndexedDB must NOT block login.
+          // Started on sliding sync too: the classic cache stays for when the flag is turned off.
           return from(
             store ? store.startup().catch(() => undefined) : Promise.resolve(),
           );
@@ -1076,13 +1200,15 @@ export class MatrixClientService {
                     });
                 }
                 latestSyncState = state;
-                latestServerSynced ||= isServerSync(state, data);
+                latestServerSynced ||=
+                  isServerSync(state, data) && slidingStart.isListCovered();
                 latestRoomsPrepared ||=
                   state === SyncState.Prepared || state === SyncState.Syncing;
                 // A PREPARED that is not a server sync is the cache's replay.
                 latestCatchingUp =
                   !isServerSync(state, data) &&
                   (latestCatchingUp || state === SyncState.Prepared);
+                slidingStart.recordSync(state, data, isServerSync(state, data));
                 repairEncryption(state);
                 invalidate();
               };
@@ -1130,7 +1256,20 @@ export class MatrixClientService {
             onBackupKeysRemaining,
           );
         }),
-        switchMap(() =>
+        // A fresh SlidingSync per start: stop() removes its listeners, so one cannot restart.
+        switchMap(() => {
+          if (this.flags.slidingSync()) {
+            return slidingStart.start(
+              created!,
+              session.userId,
+              this._slidingSyncLost().includes(session.userId),
+            );
+          }
+          // Nothing reads the snapshot while the switch is off, and it would be stale later.
+          void deleteSnapshotDatabase(session.userId);
+          return of(null);
+        }),
+        switchMap((sliding) =>
           from(
             // Lazy members: a first sync carries only the members its events name; a room
             // loads the rest when it is opened, observed in settings or upgraded.
@@ -1138,6 +1277,7 @@ export class MatrixClientService {
               initialSyncLimit: 20,
               threadSupport: true,
               lazyLoadMembers: true,
+              ...(sliding && { slidingSync: sliding }),
             }),
           ).pipe(
             catchError((error: unknown) => {
@@ -1146,9 +1286,10 @@ export class MatrixClientService {
                 ? throwError(() => new MatrixClientStartupError(failure, error))
                 : throwError(() => error);
             }),
+            map(() => sliding),
           ),
         ),
-        map(() => {
+        map((sliding) => {
           if (!syncProjection) {
             throw new Error(
               `Matrix Runtime started without a sync projection: ${session.userId}`,
@@ -1162,7 +1303,11 @@ export class MatrixClientService {
               session.cryptoStoreKeyed === true || nativeCrypto,
             deviceId: session.deviceId,
             nativeDevice: nativeCrypto ? session.deviceId : undefined,
+            slidingSync: sliding,
             syncStore: store,
+            snapshotStore: slidingStart.snapshotStore,
+            syncStart: slidingStart.syncStart,
+            stopSnapshotWrites: () => slidingStart.stopSnapshotWrites(),
             syncState,
             waitingCount,
             onLocalEchoUpdated,
@@ -1181,7 +1326,13 @@ export class MatrixClientService {
           };
           account = started;
           this.clients.set(session.userId, started);
-          if (this.syncPaused || this.syncSuspended) pauseClientSync(created!);
+          // Sliding sync follows pauseSync/suspendSync: stopped for a handover, paused in the background.
+          if (sliding) {
+            if (this.syncPaused) sliding.stop();
+            else if (this.syncSuspended) sliding.pause();
+          } else if (this.syncPaused || this.syncSuspended) {
+            pauseClientSync(created!);
+          }
           // A logout recorded for a replaced client must not end this one; a token that is
           // still dead reports itself again.
           const held = this.logoutHolds.get(session.userId);
@@ -1190,6 +1341,7 @@ export class MatrixClientService {
           }
           this._accountIds.set([...this.clients.keys()]);
           this.publishCorsOrigins();
+          this.setSlidingSyncLost(session.userId, serverDropped);
           // A successful (re-)start means re-auth restored the account.
           const signedInAgain = this._softLoggedOut().includes(session.userId);
           this.clearSoftLoggedOut(session.userId);
@@ -1270,9 +1422,13 @@ export class MatrixClientService {
     return result;
   }
 
-  /** Stop and drop every client (no store deletion), and forget the 4S keys. */
-  private teardownAll(): void {
+  /**
+   * Stop and drop every client (no store deletion), and forget the 4S keys. Resolves once
+   * every snapshot store has written what it holds and closed.
+   */
+  private teardownAll(): Promise<void> {
     this.syncPaused = false;
+    const snapshotsClosed: Promise<void>[] = [];
     for (const account of this.clients.values()) {
       account.syncProjection.release();
       account.client.off(HttpApiEvent.SessionLoggedOut, account.onLoggedOut);
@@ -1284,6 +1440,10 @@ export class MatrixClientService {
       account.client.stopClient();
       account.holder.clear();
       this.closeStore(account.syncStore);
+      account.stopSnapshotWrites();
+      if (account.snapshotStore) {
+        snapshotsClosed.push(closeSnapshot(account.snapshotStore));
+      }
       // A start still in flight keeps its pair: it is not torn down here.
       this.oauth.forgetOAuthTokens(account.userId, account.client);
     }
@@ -1293,19 +1453,24 @@ export class MatrixClientService {
     this._activeUserId.set(null);
     this._softLoggedOut.set([]);
     this._reauthTargets.set([]);
+    this._slidingSyncLost.set([]);
     this.logoutHolds.clear();
+    return Promise.all(snapshotsClosed).then(() => undefined);
   }
 
   /**
    * Remove one account: stop it, drop it from the map, repoint active if it was
    * active, and either wipe (logout) or just close (switch-away) its stores. Resolves with
    * the native crypto store's deletion, which the rest of the wipe does not wait for.
+   * `replacing` when a new start for the account follows at once.
    */
   private removeInternal(
     userId: string,
     wipe: boolean,
+    replacing = false,
   ): ReturnType<typeof deleteNativeCryptoStore> {
     this.clearSoftLoggedOut(userId);
+    if (!replacing) this.setSlidingSyncLost(userId, false);
     if (wipe) {
       this.logoutHolds.delete(userId);
     }
@@ -1327,6 +1492,7 @@ export class MatrixClientService {
     account.stopClientTrackers();
     account.client.stopClient(); // clearStores must run with the client stopped
     account.holder.clear();
+    account.stopSnapshotWrites();
     this.clients.delete(userId);
     this._accountIds.set([...this.clients.keys()]);
     this.publishCorsOrigins();
@@ -1344,6 +1510,8 @@ export class MatrixClientService {
       // A live account's store is native exactly where the host is: the other kind never starts.
       // Deleted alongside clearStores, which a blocked database can hold up indefinitely.
       const native = deleteNativeCryptoStore(account);
+      // Its pending writes are moot: the database goes.
+      account.snapshotStore?.close();
       this.trackWipe(
         userId,
         Promise.all([
@@ -1351,11 +1519,13 @@ export class MatrixClientService {
             .clearStores({ cryptoDatabasePrefix: account.cryptoPrefix })
             .catch(() => undefined),
           native,
+          deleteSnapshotDatabase(userId),
         ]).finally(() => this.closeStore(store)),
       );
       return native;
     }
     this.closeStore(account.syncStore);
+    if (account.snapshotStore) void closeSnapshot(account.snapshotStore);
     return Promise.resolve('deleted');
   }
 
@@ -1384,7 +1554,10 @@ export class MatrixClientService {
     );
     const wipeDone = record
       .then(async (found) => {
-        const names = [syncStoreIndexedDbName(userId)];
+        const names = [
+          syncStoreIndexedDbName(userId),
+          slidingSyncSnapshotDbName(userId),
+        ];
         if (found) {
           await native;
           names.push(...rustCryptoStoreDbNames(found.cryptoPrefix));
@@ -1457,6 +1630,23 @@ export class MatrixClientService {
     }
   }
 
+  private endRestart(userId: string): void {
+    if (!this._restarting().has(userId)) return;
+    const others = new Set(this._restarting());
+    others.delete(userId);
+    this._restarting.set(others);
+    // A replacement that failed leaves the account not live.
+    if (!this.clients.has(userId)) this.setSlidingSyncLost(userId, false);
+  }
+
+  private setSlidingSyncLost(userId: string, lost: boolean): void {
+    const listed = this._slidingSyncLost();
+    if (listed.includes(userId) === lost) return;
+    this._slidingSyncLost.set(
+      lost ? [...listed, userId] : listed.filter((id) => id !== userId),
+    );
+  }
+
   /** Drop a user id from the soft-logged-out set (on re-auth or full removal). */
   private clearSoftLoggedOut(userId: string): void {
     if (this._softLoggedOut().includes(userId)) {
@@ -1496,6 +1686,13 @@ export class MatrixClientService {
         .catch(() => undefined);
     }
   }
+}
+
+function startSlidingSync(slidingSync: SlidingSync): void {
+  // Not awaited: a restart first waits for the paused loop to finish its last response.
+  slidingSync.start().catch((error: unknown) => {
+    console.warn("Couldn't restart sliding sync.", error);
+  });
 }
 
 /** Counts both published and pending payloads without double-counting one shared value. */

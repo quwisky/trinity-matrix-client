@@ -151,6 +151,7 @@ export async function openConversation(
   vi.spyOn(client, 'getRoom').mockReturnValue(room);
   vi.spyOn(room, 'loadMembersIfNeeded').mockResolvedValue(true);
   // Decryption is the test's to drive (see `decryptor`), never the client's.
+  vi.spyOn(client, 'decryptEventIfNeeded').mockResolvedValue();
   const mapper = client.getEventMapper({ decrypt: false });
   /** State the next page carries, as a lazy-loading server sends its senders' members. */
   const pageState: IStateEvent[] = [];

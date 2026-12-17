@@ -67,6 +67,7 @@ import { provideRoomMessageListCommands } from '../message-list/message-list-com
 import { MessageListComponent } from '../message-list/message-list.component';
 import { EncryptionBannerComponent } from '../encryption-banner/encryption-banner.component';
 import { SignInAgainBannerComponent } from '../sign-in-again-banner/sign-in-again-banner.component';
+import { SlidingSyncLostBannerComponent } from '../sliding-sync-lost-banner/sliding-sync-lost-banner.component';
 import { ConnectivityBannerComponent } from '../connectivity-banner/connectivity-banner.component';
 import { TombstoneBannerComponent } from '../tombstone-banner/tombstone-banner.component';
 import { IdentityChangeBannerComponent } from '../identity-change/identity-change-banner.component';
@@ -153,6 +154,7 @@ const PANEL_DRAWER_PX = 360;
     MessageListComponent,
     EncryptionBannerComponent,
     SignInAgainBannerComponent,
+    SlidingSyncLostBannerComponent,
     ConnectivityBannerComponent,
     TombstoneBannerComponent,
     IdentityChangeBannerComponent,
@@ -444,10 +446,12 @@ export class RoomsPage {
     // If every account is gone (e.g. a server-side soft-logout of the last one), the
     // shell has nothing to show — return to login instead of leaving it broken. Not while
     // handing the session to another tab: that stops every client and reloads this URL, and
-    // a redirect racing the reload could leave the tab on the sign-in page.
+    // a redirect racing the reload could leave the tab on the sign-in page. Nor while the
+    // only account restarts: it is active again once its new client is up.
     effect(() => {
       if (
         !this.matrix.activeUserId() &&
+        this.matrix.restarting().size === 0 &&
         this.sessionLock.state() !== 'releasing'
       ) {
         const target = untracked(this.matrix.reauthTargets)[0];

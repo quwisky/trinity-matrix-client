@@ -1049,6 +1049,20 @@
     "flingPlaceholders": {
       "label": "Blank rows while scrolling fast",
       "description": "Messages that fly past show as blank space until scrolling slows down, which uses less memory."
+    },
+    "slidingSync": {
+      "label": "Faster sync (sliding sync)",
+      "description": "Loads your most recent rooms first and the rest in the background, on servers that support it (MSC4186). Rooms are kept between launches, so Trinity shows them straight away, even without a connection. Takes effect next time Trinity starts.",
+      "turnOn": {
+        "header": "Turn on sliding sync?",
+        "message": "This is experimental and may not work as expected.\n\nTrinity keeps your rooms between launches and shows them straight away, even when it starts without a connection.\n\nThe change takes effect next time Trinity starts.",
+        "confirm": "Turn on"
+      },
+      "turnOff": {
+        "header": "Turn off sliding sync?",
+        "message": "Trinity goes back to its usual sync next time it starts. The first sync after that may take a while if sliding sync has been on for long.",
+        "confirm": "Turn off"
+      }
     }
   },
   "advanced": {
@@ -1268,6 +1282,9 @@
         },
         "flingPlaceholders": {
           "description": "Whether messages that fly past in a fast scroll show as blank rows until scrolling slows down, which uses less memory."
+        },
+        "slidingSync": {
+          "description": "Whether Trinity syncs with sliding sync (MSC4186) on servers that support it, from the next start."
         }
       },
       "gif": {

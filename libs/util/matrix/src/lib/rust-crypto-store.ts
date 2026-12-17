@@ -10,6 +10,12 @@ const SDK_DB_NAME_PREFIX = 'matrix-js-sdk:';
 /** Our own per-account namespace for the message sync store, before the SDK's prefix. */
 const SYNC_STORE_PREFIX = 'trinity-sync:';
 
+/**
+ * The sliding-sync snapshot database. Opened by its own code, so the SDK prefix does not
+ * apply: this is both the name the app opens and the name on disk.
+ */
+const SLIDING_SYNC_SNAPSHOT_PREFIX = 'trinity-sliding-sync:';
+
 /** The two IndexedDB suffixes matrix-js-sdk appends to a `cryptoDatabasePrefix`. */
 const RUST_CRYPTO_DB_SUFFIXES = [
   '::matrix-sdk-crypto',
@@ -56,4 +62,14 @@ export function syncStoreIndexedDbName(userId: string): string {
 /** Whether `dbName` is a Trinity sync store, for picking them out of a database listing. */
 export function isSyncStoreDbName(dbName: string): boolean {
   return dbName.startsWith(`${SDK_DB_NAME_PREFIX}${SYNC_STORE_PREFIX}`);
+}
+
+/** An account's sliding-sync snapshot database, by the name the app opens and the disk holds. */
+export function slidingSyncSnapshotDbName(userId: string): string {
+  return `${SLIDING_SYNC_SNAPSHOT_PREFIX}${userId}`;
+}
+
+/** Whether `dbName` is a Trinity sliding-sync snapshot database. */
+export function isSlidingSyncSnapshotDbName(dbName: string): boolean {
+  return dbName.startsWith(SLIDING_SYNC_SNAPSHOT_PREFIX);
 }

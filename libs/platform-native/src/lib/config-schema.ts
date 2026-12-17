@@ -241,6 +241,11 @@ export const CONFIG_KEY_LEDGER: readonly ConfigKeyRecord[] = [
     key: 'trinity.flags.fling-placeholders',
     owner: 'platform-native',
   },
+  {
+    disposition: 'exported',
+    key: 'trinity.flags.sliding-sync',
+    owner: 'platform-native',
+  },
 
   // — shortcuts/keyboard-shortcuts.service.ts —
   {
