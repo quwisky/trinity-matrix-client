@@ -11,7 +11,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    gap: var(--card-spacing) var(--trinity-density-item-gap);
+    gap: var(--trinity-space-4) var(--trinity-density-item-gap);
   }
 
   .attention-card__body,
