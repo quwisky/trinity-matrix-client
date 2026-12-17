@@ -11,8 +11,9 @@ import { noteScrollbackPosition } from './live-timeline-trim';
  * never appear, and the new timeline's back token now skips them for good.
  *
  * This keeps scrollback's processing but pins the request to one timeline, and drops a page
- * that lands after that timeline stopped being live. The new live timeline then pages from
- * its own token on the next request.
+ * that lands after that timeline stopped being live. It then pages the new live timeline from
+ * its own token instead: a dropped page changes no rows, so a caller waiting for rows to change
+ * before paging again would never ask, and the gap would stay hidden.
  */
 export async function scrollbackLive(
   client: MatrixClient,
@@ -33,7 +34,7 @@ export async function scrollbackLive(
     Direction.Backward,
   );
   if (room.getLiveTimeline() !== timeline) {
-    return;
+    return scrollbackLive(client, room, limit);
   }
   const mapper = client.getEventMapper();
   if (res.state) {
