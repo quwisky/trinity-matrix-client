@@ -386,6 +386,23 @@ describe('RoomsPage attention', () => {
     );
   });
 
+  it('projects one encryption card into the list view on screen', async () => {
+    const { fixture, inboxView } = buildPage();
+    await settle(fixture);
+    const cards = (): HTMLElement[] => [
+      ...fixture.nativeElement.querySelectorAll('trn-encryption-card'),
+    ];
+    expect(cards()).toHaveLength(1);
+    expect(cards()[0].closest('trn-channel-sidebar')).not.toBeNull();
+
+    inboxView.set(true);
+    await settle(fixture);
+    await vi.waitFor(() =>
+      expect(cards()[0]?.closest('trn-notification-inbox')).toBeTruthy(),
+    );
+    expect(cards()).toHaveLength(1);
+  });
+
   it('announces a new item once', async () => {
     const fixture = await shown();
     expect(announced(fixture)).toBe('');

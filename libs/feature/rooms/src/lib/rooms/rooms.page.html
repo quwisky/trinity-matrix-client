@@ -36,7 +36,6 @@
         callCardShown() ? callCardHeight() : 0
       "
     >
-      <trn-encryption-card class="shell-side__notice" />
       <trn-server-rail
         class="shell-side__rail"
         [spaces]="vm.railSpaces()"
@@ -65,7 +64,9 @@
             [paneHidden]="store.placement() === 'conversation'"
             (openRow)="routing.openInboxRow($event)"
             (openSwitcher)="shortcutActions.openSwitcher()"
-          />
+          >
+            <trn-encryption-card />
+          </trn-notification-inbox>
         } @placeholder {
           <div
             class="shell-side__rooms"
@@ -128,7 +129,10 @@
           (priorityChange)="roomActions.onToggleLowPriority($event)"
           (markAllRead)="readState.onMarkAllRead()"
           (setSortMode)="spaceActions.onSetSpaceSort($event)"
-        />
+        >
+          <!-- Below the column's header, so it lines up with the conversation header. -->
+          <trn-encryption-card />
+        </trn-channel-sidebar>
       }
       @if (callCardShown()) {
         <trn-call-card (heightChange)="callCardHeight.set($event)" />

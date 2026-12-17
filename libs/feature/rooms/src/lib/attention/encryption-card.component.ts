@@ -31,7 +31,6 @@ type EncryptionItem = Extract<AttentionItem, { kind: 'encryption' }>;
   imports: [TranslocoDirective, TrnButton, AttentionCardComponent],
   templateUrl: './encryption-card.component.html',
   styleUrl: './encryption-card.component.scss',
-  host: { '[attr.data-shown]': "item() ? '' : null" },
 })
 export class EncryptionCardComponent {
   private readonly systemStatus = inject(WORKSPACE_SYSTEM_STATUS);

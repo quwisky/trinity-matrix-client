@@ -52,6 +52,9 @@
       <button trnTab="all" data-testid="inbox-tab-all">{{ t('all') }}</button>
     </div>
 
+    <!-- A notice the page places above the rows, such as the encryption card. -->
+    <ng-content />
+
     <div
       #scroller
       class="inbox__scroll"
