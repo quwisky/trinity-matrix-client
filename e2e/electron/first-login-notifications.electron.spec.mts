@@ -16,6 +16,24 @@ import {
 
 const session = homeserverSession();
 
+/** No capability warning: nothing blocks, and Needs attention lists no limited feature. */
+async function expectNoCapabilityWarning(page: Page): Promise<void> {
+  await expect(page.getByTestId('shell-status-bar')).toHaveCount(0);
+  const shield = page.getByTestId('open-system-status');
+  if (
+    !/needs? attention$/.test((await shield.getAttribute('aria-label')) ?? '')
+  )
+    return;
+  await shield.click();
+  const list = page.getByRole('dialog', { name: 'Needs attention' });
+  await expect(list.getByRole('article').first()).toBeVisible();
+  await expect(
+    list.getByRole('article', { name: 'Some features are limited' }),
+  ).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(list).toBeHidden();
+}
+
 const electronNavigate: Navigate = async (page: Page, path: string) => {
   const baseUrl = page.url() === 'about:blank' ? 'trinity://app/' : page.url();
   await page.goto(new URL(path, baseUrl).href, {
@@ -102,7 +120,7 @@ test.describe('Electron first-login notifications', () => {
         page.getByText(roomName, { exact: true }).first(),
       ).toBeVisible({ timeout: 30_000 });
       expect(await notificationBodies(app)).toEqual([]);
-      await expect(page.getByTestId('app-capability-summary')).toHaveCount(0);
+      await expectNoCapabilityWarning(page);
 
       await app.close();
       // Sent while the app is closed: the next start's catch-up sync brings it in as a
@@ -136,9 +154,7 @@ test.describe('Electron first-login notifications', () => {
       await expect(
         restartedPage.getByText('Sent while the app was closed').first(),
       ).toBeVisible({ timeout: 30_000 });
-      await expect(
-        restartedPage.getByTestId('app-capability-summary'),
-      ).toHaveCount(0);
+      await expectNoCapabilityWarning(restartedPage);
 
       // The preview shows only once the catch-up batch landed, so the live message
       // cannot share a batch with it.

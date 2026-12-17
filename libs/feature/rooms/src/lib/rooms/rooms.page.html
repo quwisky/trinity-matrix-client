@@ -2,12 +2,13 @@
   *transloco="let t; prefix: 'rooms.shell'"
   class="rooms-shell flex min-h-0 flex-1 flex-col"
 >
-  <!-- App-global status banners sit above the columns, so they show (and their
-       live regions announce) on both the mobile room-list page and the chat page —
-       not just inside .main, which the master-detail layout hides on the list page. -->
-  <trn-connectivity-banner />
-  <trn-encryption-banner />
-  <trn-sign-in-again-banner />
+  <!-- The status bar sits above the columns, so it shows (and its live regions announce)
+       on both the mobile room-list page and the chat page — not just inside .main, which
+       the master-detail layout hides on the list page. -->
+  <span class="sr-only" role="status" data-testid="attention-announcer">{{
+    announcer.message()
+  }}</span>
+  <trn-shell-status-bar />
 
   <!-- `data-shell-root` is what a pane handle writes its custom property on during a drag.
        The two properties are seeded from the persisted widths and read by rooms.page.scss;
@@ -63,7 +64,9 @@
             [paneHidden]="store.placement() === 'conversation'"
             (openRow)="routing.openInboxRow($event)"
             (openSwitcher)="shortcutActions.openSwitcher()"
-          />
+          >
+            <trn-encryption-card />
+          </trn-notification-inbox>
         } @placeholder {
           <div
             class="shell-side__rooms"
@@ -126,7 +129,10 @@
           (priorityChange)="roomActions.onToggleLowPriority($event)"
           (markAllRead)="readState.onMarkAllRead()"
           (setSortMode)="spaceActions.onSetSpaceSort($event)"
-        />
+        >
+          <!-- Below the column's header, so it lines up with the conversation header. -->
+          <trn-encryption-card />
+        </trn-channel-sidebar>
       }
       @if (callCardShown()) {
         <trn-call-card (heightChange)="callCardHeight.set($event)" />
@@ -143,7 +149,9 @@
         (toggleAccountShown)="routing.onToggleAccountShown($event)"
         (openSettings)="session.goToSettings()"
         [hasSystemStatusProblems]="systemStatus.hasProblems()"
+        [attentionCount]="attentionCount()"
         (openSystemStatus)="systemStatus.show()"
+        (openAttention)="openAttention()"
         (switchAccount)="session.switchAccount($event)"
         (reauthAccount)="session.reauthAccount($event)"
         (addAccount)="session.addAccount()"
@@ -187,6 +195,7 @@
         [inCall]="inActiveCall()"
         [invitePermission]="vm.roomInvitePermission()"
         [systemStatusProblems]="systemStatus.hasProblems()"
+        [attentionCount]="attentionCount()"
         [canReport]="canReportActiveRoom()"
         [(searchQuery)]="searchQuery"
         (action)="onHeaderAction($event)"

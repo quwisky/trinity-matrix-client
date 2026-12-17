@@ -225,8 +225,7 @@ export class ApplicationRootComponent {
   }
 
   dismissSummary(): void {
-    for (const entry of this.status.visibleEntries())
-      this.status.dismiss(entry);
+    this.status.dismissLimited();
   }
 
   readonly secondaryLabel = secondaryRecoveryLabel;

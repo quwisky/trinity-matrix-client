@@ -797,6 +797,13 @@ test.describe('Modern room shell layout', () => {
       timeout: 15_000,
     });
 
+    // The header band below holds with the encryption card on screen.
+    await expect(
+      page
+        .getByTestId('encryption-card')
+        .getByRole('button', { name: 'Set up', exact: true }),
+    ).toBeVisible({ timeout: 30_000 });
+
     // Beside static panels the header carries the inline search field, not the icon.
     await expect(page.getByTestId('header-search')).toBeVisible();
     await expect(page.getByTestId('search-messages')).toBeHidden();

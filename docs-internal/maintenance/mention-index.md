@@ -72,7 +72,7 @@ whatever is there:
 | Delete account in the app                             | `DeleteAccountDialogComponent`'s first step                   | Said               |
 | Delete account at an OAuth provider                   | `DeleteAccountGroupComponent`, once the page has been opened  | Said               |
 | Re-auth that moves device                             | The login page's subtitle                                     | Said               |
-| Sign in again banner                                  | Its question, ahead of that page                              | Not said           |
+| Sign in again (Needs attention card)                  | Its question, ahead of that page                              | Not said           |
 | Sign-in to a stored account, keys not fully backed up | `NewDeviceSignInPresenter`'s question                         | Said               |
 | Sign-in to a stored account, every key backed up      | The same question, which appears only for this                | Asks anyway        |
 

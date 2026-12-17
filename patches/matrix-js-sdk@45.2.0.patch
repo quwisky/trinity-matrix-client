@@ -1,5 +1,36 @@
+diff --git a/lib/client.d.ts b/lib/client.d.ts
+index 23a753abdcca9aa2e44a7889afa6dd077cfb14f1..5ced5cc6ee0914ded20a9c756a82308686786af9 100644
+--- a/lib/client.d.ts
++++ b/lib/client.d.ts
+@@ -46,7 +46,7 @@ import { TypedEventEmitter } from "./models/typed-event-emitter.ts";
+ import { ReceiptType } from "./@types/read_receipts.ts";
+ import { type MSC3575SlidingSyncRequest, type MSC3575SlidingSyncResponse, type SlidingSync } from "./sliding-sync.ts";
+ import { SlidingSyncSdk } from "./sliding-sync-sdk.ts";
+-import { FeatureSupport, ThreadFilterType } from "./models/thread.ts";
++import { FeatureSupport, ThreadFilterType, type ThreadSupport } from "./models/thread.ts";
+ import { type MBeaconInfoEventContent } from "./@types/beacon.ts";
+ import { NamespacedValue } from "./NamespacedValue.ts";
+ import { StickyEventSendQueue } from "./StickyEventSendQueue.ts";
+@@ -941,6 +941,8 @@ export declare class MatrixClient extends TypedEventEmitter<EmittedEvents, Clien
+     canSupport: Map<Feature, ServerSupport>;
+     readonly pushProcessor: PushProcessor;
+     protected serverVersionsPromise?: Promise<IServerVersions>;
++    /** Trinity patch: this client's server thread support, set by `startClient`; read it with `threadSupportOf`. */
++    serverThreadSupport?: ThreadSupport;
+     protected turnServers: ITurnServer[];
+     protected turnServersExpiry: number;
+     protected checkTurnServersIntervalID?: ReturnType<typeof setInterval>;
+@@ -2538,6 +2540,8 @@ export declare class MatrixClient extends TypedEventEmitter<EmittedEvents, Clien
+      * for the preset.
+      */
+     doesServerForceEncryptionForPreset(presetName: Preset): Promise<boolean>;
++    /** Trinity patch: records this client's server thread support. */
++    private setServerThreadSupport;
+     doesServerSupportThread(): Promise<{
+         threads: FeatureSupport;
+         list: FeatureSupport;
 diff --git a/lib/client.js b/lib/client.js
-index d1cbfe6476b4dafe0805ee23a9a424b88606f52a..732ba4dd1b4cf7d66b7c459f2d3b13f24a332fd7 100644
+index d1cbfe6476b4dafe0805ee23a9a424b88606f52a..bd939d4fbd41189f0531e44c02a69ef216309239 100644
 --- a/lib/client.js
 +++ b/lib/client.js
 @@ -26,10 +26,7 @@ limitations under the License.
@@ -13,7 +44,7 @@ index d1cbfe6476b4dafe0805ee23a9a424b88606f52a..732ba4dd1b4cf7d66b7c459f2d3b13f2
  import * as utils from "./utils.js";
  import { deepCompare, noUnsafeEventProps, replaceParam, safeSet, sleep } from "./utils.js";
  import { Direction, EventTimeline } from "./models/event-timeline.js";
-@@ -54,8 +51,6 @@ import { secureRandomString } from "./randomstring.js";
+@@ -54,12 +51,10 @@ import { secureRandomString } from "./randomstring.js";
  import { DEFAULT_TREE_POWER_LEVELS_TEMPLATE, MSC3089TreeSpace } from "./models/MSC3089TreeSpace.js";
  import { SearchOrderBy } from "./@types/search.js";
  import { PushRuleActionName, PushRuleKind } from "./@types/PushRules.js";
@@ -22,6 +53,11 @@ index d1cbfe6476b4dafe0805ee23a9a424b88606f52a..732ba4dd1b4cf7d66b7c459f2d3b13f2
  import { TypedEventEmitter } from "./models/typed-event-emitter.js";
  import { MAIN_ROOM_TIMELINE, ReceiptType } from "./@types/read_receipts.js";
  import { SlidingSyncSdk } from "./sliding-sync-sdk.js";
+-import { determineFeatureSupport, FeatureSupport, Thread, THREAD_RELATION_TYPE, ThreadFilterType, threadFilterTypeToFilter } from "./models/thread.js";
++import { determineFeatureSupport, FeatureSupport, preferUnstableThreadNames, Thread, THREAD_RELATION_TYPE, ThreadFilterType, threadFilterTypeToFilter, threadSupportOf } from "./models/thread.js";
+ import { M_BEACON_INFO } from "./@types/beacon.js";
+ import { NamespacedValue, UnstableValue } from "./NamespacedValue.js";
+ import { ToDeviceMessageQueue } from "./ToDeviceMessageQueue.js";
 @@ -69,17 +64,18 @@ import { buildFeatureSupportMap, Feature, ServerSupport } from "./feature.js";
  import { RUST_SDK_STORE_PREFIX } from "./rust-crypto/constants.js";
  import { CryptoEvent } from "./crypto-api/index.js";
@@ -43,7 +79,13 @@ index d1cbfe6476b4dafe0805ee23a9a424b88606f52a..732ba4dd1b4cf7d66b7c459f2d3b13f2
  import { createWellKnownCachedValue } from "./wellKnownCachedValue.js";
  const SCROLLBACK_DELAY_MS = 3000;
  const TURN_CHECK_INTERVAL = 10 * 60 * 1000; // poll for turn credentials every 10 minutes
-@@ -425,7 +421,6 @@ export class MatrixClient extends TypedEventEmitter {
+@@ -421,11 +417,12 @@ export class MatrixClient extends TypedEventEmitter {
+     // Promise to a response of the server's /versions response
+     // TODO: This should expire: https://github.com/matrix-org/matrix-js-sdk/issues/1020
+     _defineProperty(this, "serverVersionsPromise", void 0);
++    /** Trinity patch: this client's server thread support, set by `startClient`; read it with `threadSupportOf`. */
++    _defineProperty(this, "serverThreadSupport", void 0);
+     _defineProperty(this, "turnServers", []);
      _defineProperty(this, "turnServersExpiry", 0);
      _defineProperty(this, "checkTurnServersIntervalID", void 0);
      _defineProperty(this, "txnCtr", 0);
@@ -51,7 +93,7 @@ index d1cbfe6476b4dafe0805ee23a9a424b88606f52a..732ba4dd1b4cf7d66b7c459f2d3b13f2
      _defineProperty(this, "sessionId", void 0);
      /** IDs of events which are currently being encrypted.
       *
-@@ -445,21 +440,6 @@ export class MatrixClient extends TypedEventEmitter {
+@@ -445,21 +442,6 @@ export class MatrixClient extends TypedEventEmitter {
      _defineProperty(this, "_unstable_shouldApplyMessageRetention", void 0);
      _defineProperty(this, "cachedRtcTransports", void 0);
      _defineProperty(this, "cachedWellKnown", void 0);
@@ -73,7 +115,7 @@ index d1cbfe6476b4dafe0805ee23a9a424b88606f52a..732ba4dd1b4cf7d66b7c459f2d3b13f2
      /**
       * Once the client has been initialised, we want to clear notifications we
       * know for a fact should be here.
-@@ -544,19 +524,6 @@ export class MatrixClient extends TypedEventEmitter {
+@@ -544,19 +526,6 @@ export class MatrixClient extends TypedEventEmitter {
        });
      }
      this.disableVoip = opts.disableVoip ?? false;
@@ -93,7 +135,7 @@ index d1cbfe6476b4dafe0805ee23a9a424b88606f52a..732ba4dd1b4cf7d66b7c459f2d3b13f2
      this.serverCapabilitiesService = new ServerCapabilities(this.logger, this.http);
      this.retentionPolicyService = new RetentionPolicyService(this.logger, this.http);
      this._unstable_shouldApplyMessageRetention = opts.unstableMSC1763Retention ?? false;
-@@ -612,7 +579,6 @@ export class MatrixClient extends TypedEventEmitter {
+@@ -612,7 +581,6 @@ export class MatrixClient extends TypedEventEmitter {
        return;
      }
      this.clientRunning = true;
@@ -101,7 +143,47 @@ index d1cbfe6476b4dafe0805ee23a9a424b88606f52a..732ba4dd1b4cf7d66b7c459f2d3b13f2
  
      // Create our own user object artificially (instead of waiting for sync)
      // so it's always available, even if the user is not in any rooms etc.
-@@ -693,7 +659,6 @@ export class MatrixClient extends TypedEventEmitter {
+@@ -633,21 +601,25 @@ export class MatrixClient extends TypedEventEmitter {
+       this.logger.error("Still have sync object whilst not running: stopping old one");
+       this.syncApi.stop();
+     }
+-    try {
+-      await this.getVersions();
++    const checkVersions = async () => {
++      try {
++        await this.getVersions();
+ 
+-      // This should be done with `canSupport`
+-      // TODO: https://github.com/vector-im/element-web/issues/23643
+-      const {
+-        threads,
+-        list,
+-        fwdPagination
+-      } = await this.doesServerSupportThread();
+-      Thread.setServerSideSupport(threads);
+-      Thread.setServerSideListSupport(list);
+-      Thread.setServerSideFwdPaginationSupport(fwdPagination);
+-    } catch (e) {
+-      this.logger.error("Can't fetch server versions, continuing to initialise sync, this will be retried later", e);
++        // This should be done with `canSupport`
++        // TODO: https://github.com/vector-im/element-web/issues/23643
++        this.setServerThreadSupport(await this.doesServerSupportThread());
++      } catch (e) {
++        this.logger.error("Can't fetch server versions, continuing to initialise sync, this will be retried later", e);
++      }
++    };
++    // Trinity patch: a resumed sliding sync files its saved thread events with the thread support saved
++    // alongside them, so the saved rooms show before /versions answers; the answer replaces it later.
++    const savedThreadSupport = opts?.slidingSync?.getResumeState()?.threadSupport;
++    if (savedThreadSupport) {
++      this.setServerThreadSupport(savedThreadSupport);
++      void checkVersions();
++    } else {
++      await checkVersions();
+     }
+     this.clientOpts = opts ?? {};
+     if (this.clientOpts.slidingSync) {
+@@ -693,7 +665,6 @@ export class MatrixClient extends TypedEventEmitter {
    stopClient() {
      this.cryptoBackend?.stop(); // crypto might have been initialised even if the client wasn't fully started
  
@@ -109,7 +191,7 @@ index d1cbfe6476b4dafe0805ee23a9a424b88606f52a..732ba4dd1b4cf7d66b7c459f2d3b13f2
      if (!this.clientRunning) return; // already stopped
  
      this.logger.debug("stopping MatrixClient");
-@@ -708,7 +673,6 @@ export class MatrixClient extends TypedEventEmitter {
+@@ -708,7 +679,6 @@ export class MatrixClient extends TypedEventEmitter {
      globalThis.clearInterval(this.checkTurnServersIntervalID);
      this.checkTurnServersIntervalID = undefined;
      this.toDeviceMessageQueue.stop();
@@ -117,7 +199,7 @@ index d1cbfe6476b4dafe0805ee23a9a424b88606f52a..732ba4dd1b4cf7d66b7c459f2d3b13f2
      this.serverCapabilitiesService.stop();
      this.retentionPolicyService?.stop();
      this.cachedRtcTransports.stop();
-@@ -839,7 +803,8 @@ export class MatrixClient extends TypedEventEmitter {
+@@ -839,7 +809,8 @@ export class MatrixClient extends TypedEventEmitter {
     * @returns
     */
    getMediaHandler() {
@@ -127,7 +209,7 @@ index d1cbfe6476b4dafe0805ee23a9a424b88606f52a..732ba4dd1b4cf7d66b7c459f2d3b13f2
    }
  
    /**
-@@ -877,7 +842,7 @@ export class MatrixClient extends TypedEventEmitter {
+@@ -877,7 +848,7 @@ export class MatrixClient extends TypedEventEmitter {
     * @returns the call or null if the browser doesn't support calling.
     */
    createCall(roomId) {
@@ -136,7 +218,7 @@ index d1cbfe6476b4dafe0805ee23a9a424b88606f52a..732ba4dd1b4cf7d66b7c459f2d3b13f2
    }
  
    /**
-@@ -887,17 +852,7 @@ export class MatrixClient extends TypedEventEmitter {
+@@ -887,17 +858,7 @@ export class MatrixClient extends TypedEventEmitter {
     * @param roomId - The room the call is to be placed in.
     */
    async createGroupCall(roomId, type, isPtt, intent, dataChannelsEnabled, dataChannelOptions) {
@@ -155,7 +237,7 @@ index d1cbfe6476b4dafe0805ee23a9a424b88606f52a..732ba4dd1b4cf7d66b7c459f2d3b13f2
    }
    getLivekitServiceURL() {
      return this.livekitServiceURL;
-@@ -2795,7 +2750,7 @@ export class MatrixClient extends TypedEventEmitter {
+@@ -2795,7 +2756,7 @@ export class MatrixClient extends TypedEventEmitter {
     * @throws May throw a `MatrixSafetyError` if content is deemed unsafe.
     * @see MatrixSafetyError
     */
@@ -164,6 +246,75 @@ index d1cbfe6476b4dafe0805ee23a9a424b88606f52a..732ba4dd1b4cf7d66b7c459f2d3b13f2
      const content = {
        "m.relates_to": {
          event_id: notificationEventId,
+@@ -3511,8 +3472,9 @@ export class MatrixClient extends TypedEventEmitter {
+       return undefined;
+     }
+     const recurse = this.canSupport.get(Feature.RelationsRecursion) !== ServerSupport.Unsupported;
+-    if (Thread.hasServerSideSupport) {
+-      if (Thread.hasServerSideFwdPaginationSupport) {
++    const threadSupport = threadSupportOf(this);
++    if (threadSupport.threads) {
++      if (threadSupport.fwdPagination) {
+         if (!timelineSet.thread) {
+           throw new Error("could not get thread timeline: not a thread timeline");
+         }
+@@ -3627,7 +3589,7 @@ export class MatrixClient extends TypedEventEmitter {
+     if (timelineSet.threadListType !== null) {
+       const res = await this.createThreadListMessagesRequest(timelineSet.room.roomId, null, 1, Direction.Backward, timelineSet.threadListType, timelineSet.getFilter());
+       event = res.chunk?.[0];
+-    } else if (timelineSet.thread && Thread.hasServerSideSupport) {
++    } else if (timelineSet.thread && threadSupportOf(this).threads) {
+       const recurse = this.canSupport.get(Feature.RelationsRecursion) !== ServerSupport.Unsupported;
+       const res = await this.fetchRelations(timelineSet.room.roomId, timelineSet.thread.id, THREAD_RELATION_TYPE.name, null, {
+         dir: Direction.Backward,
+@@ -3730,7 +3692,7 @@ export class MatrixClient extends TypedEventEmitter {
+       params.filter = JSON.stringify(filter);
+     }
+     const opts = {
+-      prefix: Thread.hasServerSideListSupport === FeatureSupport.Stable ? ClientPrefix.V1 : "/_matrix/client/unstable/org.matrix.msc3856"
++      prefix: threadSupportOf(this).list === FeatureSupport.Stable ? ClientPrefix.V1 : "/_matrix/client/unstable/org.matrix.msc3856"
+     };
+     return this.http.authedRequest(Method.Get, path, params, undefined, opts).then(res => _objectSpread(_objectSpread({}, res), {}, {
+       chunk: res.chunk?.reverse(),
+@@ -3817,7 +3779,7 @@ export class MatrixClient extends TypedEventEmitter {
+       if (!room) {
+         throw new Error("Unknown room " + eventTimeline.getRoomId());
+       }
+-      if (!Thread.hasServerSideFwdPaginationSupport && dir === Direction.Forward) {
++      if (!threadSupportOf(this).fwdPagination && dir === Direction.Forward) {
+         throw new Error("Cannot paginate threads forwards without server-side support for MSC 3715");
+       }
+       promise = this.createThreadListMessagesRequest(eventTimeline.getRoomId(), token, opts.limit, dir, threadListType, eventTimeline.getFilter()).then(res => {
+@@ -4957,6 +4919,11 @@ export class MatrixClient extends TypedEventEmitter {
+     const versionsPresetName = presetName.includes("_chat") ? presetName.substring(0, presetName.indexOf("_chat")) : presetName;
+     return unstableFeatures && !!unstableFeatures[`io.element.e2ee_forced.${versionsPresetName}`];
+   }
++  /** Trinity patch: records this client's server thread support. */
++  setServerThreadSupport(support) {
++    this.serverThreadSupport = support;
++    preferUnstableThreadNames(support.threads);
++  }
+   async doesServerSupportThread() {
+     if (await this.isVersionSupported("v1.4")) {
+       return {
+@@ -5503,7 +5470,7 @@ export class MatrixClient extends TypedEventEmitter {
+     dir: Direction.Backward
+   }) {
+     let params = opts;
+-    if (Thread.hasServerSideFwdPaginationSupport === FeatureSupport.Experimental) {
++    if (threadSupportOf(this).fwdPagination === FeatureSupport.Experimental) {
+       params = replaceParam("dir", "org.matrix.msc3715.dir", params);
+     }
+     if (this.canSupport.get(Feature.RelationsRecursion) === ServerSupport.Unstable) {
+@@ -7134,7 +7101,7 @@ export class MatrixClient extends TypedEventEmitter {
+       qps.pos = req.pos;
+       delete req.pos;
+     }
+-    if (req.timeout) {
++    if (req.timeout !== undefined) {
+       qps.timeout = req.timeout;
+       delete req.timeout;
+     }
 diff --git a/lib/http-api/fetch.d.ts b/lib/http-api/fetch.d.ts
 index 19e3a3a664c26599c863c0b3ac41ad1ccf6a6197..bfc8bdfbe0352be250914f2b673860922eb9b587 100644
 --- a/lib/http-api/fetch.d.ts
@@ -562,11 +713,121 @@ index 77f13bbe7e256f427972166772753f05adbbbfa2..45a3dd6810d0dbc967d2af93bfaa01ee
 +// Trinity patch: createRoomWidgetClient removed with the embedded.js re-export.
  //# sourceMappingURL=matrix.js.map
 \ No newline at end of file
+diff --git a/lib/models/room.js b/lib/models/room.js
+index 4dd18d146162a06328967147fceff4388bb6a308..e7e0b6e7446ec3710b949a7f53b5c8a7513b7cf3 100644
+--- a/lib/models/room.js
++++ b/lib/models/room.js
+@@ -33,7 +33,7 @@ import { PendingEventOrdering } from "../client.js";
+ import { Filter } from "../filter.js";
+ import { RoomStateEvent } from "./room-state.js";
+ import { BeaconEvent } from "./beacon.js";
+-import { FILTER_RELATED_BY_REL_TYPES, FILTER_RELATED_BY_SENDERS, Thread, THREAD_RELATION_TYPE, ThreadEvent, ThreadFilterType } from "./thread.js";
++import { FILTER_RELATED_BY_REL_TYPES, FILTER_RELATED_BY_SENDERS, Thread, THREAD_RELATION_TYPE, ThreadEvent, ThreadFilterType, threadSupportOf } from "./thread.js";
+ import { MAIN_ROOM_TIMELINE, ReceiptType } from "../@types/read_receipts.js";
+ import { RelationsContainer } from "./relations-container.js";
+ import { ReadReceipt, synthesizeReceipt } from "./read-receipt.js";
+@@ -275,7 +275,7 @@ export class Room extends ReadReceipt {
+         if (recreateEvent) {
+           timelineSet.removeEvent(thread.id);
+         }
+-        if (Thread.hasServerSideSupport) {
++        if (threadSupportOf(this.client).threads) {
+           timelineSet.addLiveEvent(thread.rootEvent, {
+             duplicateStrategy: DuplicateStrategy.Replace,
+             fromCache: false,
+@@ -1774,12 +1774,12 @@ export class Room extends ReadReceipt {
+   }
+   async createThreadTimelineSet(filterType) {
+     let timelineSet;
+-    if (Thread.hasServerSideListSupport) {
++    if (threadSupportOf(this.client).list) {
+       timelineSet = new EventTimelineSet(this, _objectSpread(_objectSpread({}, this.opts), {}, {
+         pendingEvents: false
+       }), undefined, undefined, filterType ?? ThreadFilterType.All);
+       this.reEmitter.reEmit(timelineSet, [RoomEvent.Timeline, RoomEvent.TimelineReset]);
+-    } else if (Thread.hasServerSideSupport) {
++    } else if (threadSupportOf(this.client).threads) {
+       const filter = await this.getThreadListFilter(filterType);
+       timelineSet = this.getOrCreateFilteredTimelineSet(filter, {
+         prepopulateTimeline: false,
+@@ -1827,7 +1827,7 @@ export class Room extends ReadReceipt {
+     if (this.threadsReady || !this.client.supportsThreads()) {
+       return;
+     }
+-    if (Thread.hasServerSideListSupport) {
++    if (threadSupportOf(this.client).list) {
+       await Promise.all([this.fetchRoomThreadList(ThreadFilterType.All), this.fetchRoomThreadList(ThreadFilterType.My)]);
+     } else {
+       const allThreadsFilter = await this.getThreadListFilter();
+diff --git a/lib/models/thread.d.ts b/lib/models/thread.d.ts
+index 0701a60ec0a08ee445c2ddc5e567569fb29ecd9c..4fbd56070b621e4f5fa76b69ce5d64a184c4b08a 100644
+--- a/lib/models/thread.d.ts
++++ b/lib/models/thread.d.ts
+@@ -33,6 +33,25 @@ export declare enum FeatureSupport {
+     Stable = 2
+ }
+ export declare function determineFeatureSupport(stable: boolean, unstable: boolean): FeatureSupport;
++/** A server's thread support, as `MatrixClient.doesServerSupportThread` reports it. */
++export interface ThreadSupport {
++    threads: FeatureSupport;
++    list: FeatureSupport;
++    fwdPagination: FeatureSupport;
++}
++/**
++ * Trinity patch: thread support is kept per client, so accounts on different servers don't share it.
++ * A client that hasn't learnt its server's answer yet uses the `Thread` statics.
++ */
++export declare function threadSupportOf(client?: {
++    serverThreadSupport?: ThreadSupport;
++}): ThreadSupport;
++/**
++ * Switches the thread relation names to their unstable forms for a server that only speaks those.
++ * Trinity patch: upstream also switched for a server with no thread support, which speaks neither form, and the
++ * names are shared by every client, so one such account broke thread replies for accounts on current servers.
++ */
++export declare function preferUnstableThreadNames(status: FeatureSupport): void;
+ export declare class Thread extends ReadReceipt<ThreadEmittedEvents, ThreadEventHandlerMap> {
+     readonly id: string;
+     rootEvent: MatrixEvent | undefined;
 diff --git a/lib/models/thread.js b/lib/models/thread.js
-index 8b8e526e9e3828d48436fc446d9148cfcf97980c..bc5454958523525604563ad5e1371d3dc4bc0557 100644
+index 8b8e526e9e3828d48436fc446d9148cfcf97980c..68416ffa498ca7ac5b00c2a025f7ebd4b4af1bb2 100644
 --- a/lib/models/thread.js
 +++ b/lib/models/thread.js
-@@ -119,6 +119,8 @@ export class Thread extends ReadReceipt {
+@@ -72,6 +72,33 @@ async function withInitialFetchSlot(fn) {
+     waitingInitialFetches.shift()?.();
+   }
+ }
++/** A server's thread support, as `MatrixClient.doesServerSupportThread` reports it. */
++
++/**
++ * Trinity patch: thread support is kept per client, so accounts on different servers don't share it.
++ * A client that hasn't learnt its server's answer yet uses the `Thread` statics.
++ */
++export function threadSupportOf(client) {
++  return client?.serverThreadSupport ?? {
++    threads: Thread.hasServerSideSupport,
++    list: Thread.hasServerSideListSupport,
++    fwdPagination: Thread.hasServerSideFwdPaginationSupport
++  };
++}
++
++/**
++ * Switches the thread relation names to their unstable forms for a server that only speaks those.
++ * Trinity patch: upstream also switched for a server with no thread support, which speaks neither form, and the
++ * names are shared by every client, so one such account broke thread replies for accounts on current servers.
++ */
++export function preferUnstableThreadNames(status) {
++  // XXX: This global latching behaviour is really unexpected and means that you can't undo when moving to a server without support
++  if (status === FeatureSupport.Experimental) {
++    FILTER_RELATED_BY_SENDERS.setPreferUnstable(true);
++    FILTER_RELATED_BY_REL_TYPES.setPreferUnstable(true);
++    THREAD_RELATION_TYPE.setPreferUnstable(true);
++  }
++}
+ export class Thread extends ReadReceipt {
+   constructor(id, rootEvent, opts) {
+     super();
+@@ -119,6 +146,8 @@ export class Thread extends ReadReceipt {
      _defineProperty(this, "replyCount", 0);
      _defineProperty(this, "lastPendingEvent", void 0);
      _defineProperty(this, "pendingReplyCount", 0);
@@ -575,7 +836,16 @@ index 8b8e526e9e3828d48436fc446d9148cfcf97980c..bc5454958523525604563ad5e1371d3d
      _defineProperty(this, "room", void 0);
      _defineProperty(this, "client", void 0);
      _defineProperty(this, "pendingEventOrdering", void 0);
-@@ -179,7 +181,9 @@ export class Thread extends ReadReceipt {
+@@ -128,7 +157,7 @@ export class Thread extends ReadReceipt {
+      * only do this if the server has support for it, so if it doesn't we just pretend
+      * that we've already fetched them.
+      */
+-    _defineProperty(this, "initialEventsFetched", !Thread.hasServerSideSupport);
++    _defineProperty(this, "initialEventsFetched", void 0);
+     _defineProperty(this, "initalEventFetchProm", void 0);
+     _defineProperty(this, "preInitEventTargets", new Map());
+     _defineProperty(this, "preInitObserverState", {
+@@ -179,7 +208,9 @@ export class Thread extends ReadReceipt {
          if (sender && room && this.shouldSendLocalEchoReceipt(sender, event)) {
            room.addLocalEchoReceipt(sender, event, ReceiptType.Read);
          }
@@ -586,14 +856,57 @@ index 8b8e526e9e3828d48436fc446d9148cfcf97980c..bc5454958523525604563ad5e1371d3d
            this.replyCount++;
          }
        }
-@@ -495,6 +499,7 @@ export class Thread extends ReadReceipt {
+@@ -208,6 +239,7 @@ export class Thread extends ReadReceipt {
+     }
+     this.room = opts.room;
+     this.client = opts.client;
++    this.initialEventsFetched = !threadSupportOf(this.client).threads;
+     this.pendingEventOrdering = opts.pendingEventOrdering ?? PendingEventOrdering.Chronological;
+     this.timelineSet = new EventTimelineSet(this.room, {
+       timelineSupport: true,
+@@ -244,12 +276,7 @@ export class Thread extends ReadReceipt {
+   }
+   static setServerSideSupport(status) {
+     Thread.hasServerSideSupport = status;
+-    // XXX: This global latching behaviour is really unexpected and means that you can't undo when moving to a server without support
+-    if (status !== FeatureSupport.Stable) {
+-      FILTER_RELATED_BY_SENDERS.setPreferUnstable(true);
+-      FILTER_RELATED_BY_REL_TYPES.setPreferUnstable(true);
+-      THREAD_RELATION_TYPE.setPreferUnstable(true);
+-    }
++    preferUnstableThreadNames(status);
+   }
+   static setServerSideListSupport(status) {
+     Thread.hasServerSideListSupport = status;
+@@ -349,7 +376,7 @@ export class Thread extends ReadReceipt {
+     // Decide whether this event is going to be added at the end of the timeline.
+     const lastReply = this.lastReply();
+     const isNewestReply = !lastReply || event.localTimestamp >= lastReply.localTimestamp;
+-    if (!Thread.hasServerSideSupport) {
++    if (!threadSupportOf(this.client).threads) {
+       // When there's no server-side support, just add it to the end of the timeline.
+       this.addEventToTimeline(event, toStartOfTimeline);
+       this.client.decryptEventIfNeeded(event);
+@@ -493,8 +520,9 @@ export class Thread extends ReadReceipt {
+   }
+   async processRootEvent() {
      const bundledRelationship = this.getRootEventBundledRelationship();
-     if (Thread.hasServerSideSupport && bundledRelationship) {
+-    if (Thread.hasServerSideSupport && bundledRelationship) {
++    if (threadSupportOf(this.client).threads && bundledRelationship) {
        this.replyCount = bundledRelationship.count;
 +      this.serverCountedReplyId = bundledRelationship.latest_event?.event_id;
        this._currentUserParticipated = !!bundledRelationship.current_user_participated;
        const mapper = this.client.getEventMapper();
        // re-insert roomId
+@@ -561,7 +589,7 @@ export class Thread extends ReadReceipt {
+     }
+   }
+   async updateThreadFromRootEvent() {
+-    if (Thread.hasServerSideSupport) {
++    if (threadSupportOf(this.client).threads) {
+       // Ensure we show *something* as soon as possible, we'll update it as soon as we get better data, but we
+       // don't want the thread preview to be empty if we can avoid it
+       if (!this.initialEventsFetched && !this.lastEvent) {
 diff --git a/lib/oauth/index.d.ts b/lib/oauth/index.d.ts
 index becabb6271ed8b84954be18042cb497b104b8257..1bba861d2fc065e2de4c909e6211ac1e7f9e994c 100644
 --- a/lib/oauth/index.d.ts
@@ -971,6 +1284,758 @@ index bdb3f153ebc554acf115e92840ffa2be56870d9b..c65488cf99f1e24084d95879b47ae8b1
          }
        };
        this.emit(VerifierEvent.ShowSas, this.callbacks);
+diff --git a/lib/sliding-sync-sdk.d.ts b/lib/sliding-sync-sdk.d.ts
+index 289a18cdae7faf0f86539399cf276a8a1c81bcfb..012dcf4e4a651ffae79352cd1b499a9190cb3829 100644
+--- a/lib/sliding-sync-sdk.d.ts
++++ b/lib/sliding-sync-sdk.d.ts
+@@ -16,6 +16,8 @@ export declare class SlidingSyncSdk {
+     private syncStateData?;
+     private lastPos;
+     private failCount;
++    /** Trinity patch: set by `stop()`, so a stopped client stops retrying push rules. */
++    private stopped;
+     private notifEvents;
+     constructor(slidingSync: SlidingSync, client: MatrixClient, opts: IStoredClientOpts | undefined, syncOpts: SyncApiOptions);
+     private onRoomData;
+@@ -76,6 +78,8 @@ export declare class SlidingSyncSdk {
+      * Main entry point. Blocks until stop() is called.
+      */
+     sync(): Promise<void>;
++    /** @returns false if sync stopped meanwhile. */
++    private prepareToSync;
+     /**
+      * Stops the sync object from syncing.
+      */
+diff --git a/lib/sliding-sync-sdk.js b/lib/sliding-sync-sdk.js
+index cc9e8e5240ffc069adc7e3d83ebc468947cb7c15..0ba13e4fe721c06c6f83c040707edcf1df101156 100644
+--- a/lib/sliding-sync-sdk.js
++++ b/lib/sliding-sync-sdk.js
+@@ -17,7 +17,7 @@ limitations under the License.
+ 
+ import { NotificationCountType, Room, RoomEvent } from "./models/room.js";
+ import { logger } from "./logger.js";
+-import { promiseMapSeries } from "./utils.js";
++import { promiseMapSeries, sleep } from "./utils.js";
+ import { EventTimeline } from "./models/event-timeline.js";
+ import { ClientEvent } from "./client.js";
+ import { SyncState, _createAndReEmitRoom, defaultClientOpts, defaultSyncApiOpts, processSyncCryptoChanges } from "./sync.js";
+@@ -113,9 +113,9 @@ class ExtensionE2EE {
+   }
+ }
+ class ExtensionToDevice {
+-  constructor(collector) {
+-    _defineProperty(this, "nextBatch", null);
++  constructor(collector, nextBatch) {
+     this.collector = collector;
++    this.nextBatch = nextBatch;
+   }
+   name() {
+     return "to_device";
+@@ -310,6 +310,8 @@ export class SlidingSyncSdk {
+     _defineProperty(this, "syncStateData", void 0);
+     _defineProperty(this, "lastPos", null);
+     _defineProperty(this, "failCount", 0);
++    /** Trinity patch: set by `stop()`, so a stopped client stops retrying push rules. */
++    _defineProperty(this, "stopped", false);
+     _defineProperty(this, "notifEvents", []);
+     this.slidingSync = slidingSync;
+     this.client = client;
+@@ -323,7 +325,7 @@ export class SlidingSyncSdk {
+     // The `e2ee` and `to_device` extensions feed a shared collector, so that the crypto layer sees all the
+     // encryption-relevant data from a response in a single call.
+     const e2eeCollector = new E2EESyncChangesCollector(this.client, this.syncOpts.cryptoCallbacks);
+-    const extensions = [new ExtensionToDevice(e2eeCollector), new ExtensionAccountData(this.client), new ExtensionTyping(this.client), new ExtensionReceipts(this.client), new ExtensionStickyEvents(this.client)];
++    const extensions = [new ExtensionToDevice(e2eeCollector, this.slidingSync.getResumeState()?.toDeviceSince ?? null), new ExtensionAccountData(this.client), new ExtensionTyping(this.client), new ExtensionReceipts(this.client), new ExtensionStickyEvents(this.client)];
+     if (this.syncOpts.cryptoCallbacks) {
+       extensions.push(new ExtensionE2EE(this.syncOpts.cryptoCallbacks, e2eeCollector));
+     }
+@@ -545,6 +547,12 @@ export class SlidingSyncSdk {
+         // old events are scrollback, insert them now
+         room.addEventsToTimeline(oldEvents, true, false, room.getLiveTimeline(), roomData.prev_batch);
+       }
++      // A limited timeline that shares no event with ours leaves a gap; appending it would hide the gap.
++      if (roomData.limited && !seenKnownEvent && knownEvents.size > 0 && newEvents.length > 0) {
++        room.resetLiveTimeline(roomData.prev_batch ?? null, null);
++        this.client.resetNotifTimelineSet();
++        this.registerStateListeners(room);
++      }
+     }
+     const encrypted = room.hasEncryptionStateEvent();
+     // we do this first so it's correct when any of the events fire
+@@ -588,53 +596,6 @@ export class SlidingSyncSdk {
+       room.getLiveTimeline().setPaginationToken(roomData.prev_batch ?? null, EventTimeline.BACKWARDS);
+     }
+ 
+-    /* TODO
+-    else if (roomData.limited) {
+-         let limited = true;
+-         // we've got a limited sync, so we *probably* have a gap in the
+-        // timeline, so should reset. But we might have been peeking or
+-        // paginating and already have some of the events, in which
+-        // case we just want to append any subsequent events to the end
+-        // of the existing timeline.
+-        //
+-        // This is particularly important in the case that we already have
+-        // *all* of the events in the timeline - in that case, if we reset
+-        // the timeline, we'll end up with an entirely empty timeline,
+-        // which we'll try to paginate but not get any new events (which
+-        // will stop us linking the empty timeline into the chain).
+-        //
+-        for (let i = timelineEvents.length - 1; i >= 0; i--) {
+-            const eventId = timelineEvents[i].getId();
+-            if (room.getTimelineForEvent(eventId)) {
+-                this.syncOpts.logger.debug("Already have event " + eventId + " in limited " +
+-                    "sync - not resetting");
+-                limited = false;
+-                 // we might still be missing some of the events before i;
+-                // we don't want to be adding them to the end of the
+-                // timeline because that would put them out of order.
+-                timelineEvents.splice(0, i);
+-                 // XXX: there's a problem here if the skipped part of the
+-                // timeline modifies the state set in stateEvents, because
+-                // we'll end up using the state from stateEvents rather
+-                // than the later state from timelineEvents. We probably
+-                // need to wind stateEvents forward over the events we're
+-                // skipping.
+-                break;
+-            }
+-        }
+-         if (limited) {
+-            room.resetLiveTimeline(
+-                roomData.prev_batch,
+-                null, // TODO this.syncOpts.canResetEntireTimeline(room.roomId) ? null : syncEventData.oldSyncToken,
+-            );
+-             // We have to assume any gap in any timeline is
+-            // reason to stop incrementally tracking notifications and
+-            // reset the timeline.
+-            this.client.resetNotifTimelineSet();
+-            this.registerStateListeners(room);
+-        }
+-    } */
+-
+     await this.injectRoomEvents(room, stateEvents, timelineEvents, roomData.num_live);
+ 
+     // we deliberately don't add ephemeral events to the timeline
+@@ -801,9 +762,42 @@ export class SlidingSyncSdk {
+    */
+   async sync() {
+     this.syncOpts.logger.debug("Sliding sync init loop");
++    const prepared = this.prepareToSync();
++    // A start() by the caller meanwhile must wait for the saved rooms and push rules too.
++    this.slidingSync.holdStartUntil(prepared.catch(() => true));
++    if (!(await prepared)) return;
++    // A loop paused before it started is left for the caller to start.
++    if (this.slidingSync.isPaused()) return;
++    await this.slidingSync.start();
++  }
++
++  /** @returns false if sync stopped meanwhile. */
++  async prepareToSync() {
++    // Show the saved rooms before any network round trip. `lastPos` stays null, so the first response still
++    // emits a live PREPARED.
++    try {
++      if (await this.slidingSync.replayResumeState()) {
++        this.updateSyncState(SyncState.Prepared, {
++          oldSyncToken: undefined,
++          nextSyncToken: undefined,
++          catchingUp: false,
++          fromCache: true
++        });
++      }
++    } catch (err) {
++      // A bad snapshot must not stop sync. Without `pos` the server sends whole rooms rather than deltas
++      // onto a half-replayed state.
++      this.syncOpts.logger.error("Replaying the saved sliding sync state failed", err);
++      this.slidingSync.resume({
++        toDeviceSince: this.slidingSync.getResumeState()?.toDeviceSince,
++        rooms: {},
++        extensions: {}
++      });
++    }
+ 
+     //   1) We need to get push rules so we can check if events should bing as we get
+     //      them from /sync.
++    let pushRuleFailures = 0;
+     while (!this.client.isGuest()) {
+       try {
+         this.syncOpts.logger.debug("Getting push rules...");
+@@ -814,13 +808,17 @@ export class SlidingSyncSdk {
+       } catch (err) {
+         this.syncOpts.logger.error("Getting push rules failed", err);
+         if (this.shouldAbortSync(err)) {
+-          return;
++          return false;
+         }
++        pushRuleFailures++;
++        this.updateSyncState(SyncState.Error, {
++          error: err
++        });
++        await sleep(Math.min(1000 * 2 ** (pushRuleFailures - 1), 5000));
++        if (this.stopped) return false;
+       }
+     }
+-
+-    // start syncing
+-    await this.slidingSync.start();
++    return true;
+   }
+ 
+   /**
+@@ -828,6 +826,7 @@ export class SlidingSyncSdk {
+    */
+   stop() {
+     this.syncOpts.logger.debug("SyncApi.stop");
++    this.stopped = true;
+     this.slidingSync.stop();
+   }
+ 
+diff --git a/lib/sliding-sync.d.ts b/lib/sliding-sync.d.ts
+index 330bec1bbeca6de08c41f017a999afd39bd6adf4..5d40d61a4a783d7c46972bc36338d9e3382f4f99 100644
+--- a/lib/sliding-sync.d.ts
++++ b/lib/sliding-sync.d.ts
+@@ -1,6 +1,7 @@
+ import { type MatrixClient } from "./client.ts";
+ import { type IRoomEvent, type IStateEvent } from "./sync-accumulator.ts";
+ import { TypedEventEmitter } from "./models/typed-event-emitter.ts";
++import { type FeatureSupport } from "./models/thread.ts";
+ export declare const MSC3575_WILDCARD = "*";
+ export declare const MSC3575_STATE_KEY_ME = "$ME";
+ export declare const MSC3575_STATE_KEY_LAZY = "$LAZY";
+@@ -91,6 +92,22 @@ export interface MSC3575RoomData {
+ interface ListResponse {
+     count: number;
+ }
++/**
++ * A saved connection and its last known rooms, used to resume sliding sync where a previous session stopped.
++ * `extensions` holds response-shaped payloads of PostProcess extensions such as `account_data` and `receipts`.
++ */
++export interface SlidingSyncResumeState {
++    pos?: string;
++    toDeviceSince?: string | null;
++    rooms: Record<string, MSC3575RoomData>;
++    extensions: Record<string, object>;
++    /** The server's thread support when saved; `startClient` uses it and checks `/versions` in the background. */
++    threadSupport?: {
++        threads: FeatureSupport;
++        list: FeatureSupport;
++        fwdPagination: FeatureSupport;
++    };
++}
+ /**
+  * A complete Sliding Sync response
+  */
+@@ -206,6 +223,12 @@ export declare class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, Sli
+     private roomIdToCustomSubscription;
+     private pendingReq?;
+     private abortController?;
++    private resumeState?;
++    private lastPos?;
++    private loopGeneration;
++    private currentIteration?;
++    private paused;
++    private startGate?;
+     /**
+      * Create a new sliding sync instance
+      * @param proxyBaseUrl - The base URL of the sliding sync proxy
+@@ -290,6 +313,19 @@ export declare class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, Sli
+      * @param ext - The extension to register.
+      */
+     registerExtension(ext: Extension<any, any>): void;
++    /**
++     * Resume a saved connection. Call before the sync loop starts (before `startClient`), so that the first
++     * request carries `pos` and `SlidingSyncSdk` restores the to-device `since`.
++     * @param state - The saved connection and rooms.
++     */
++    resume(state: SlidingSyncResumeState): void;
++    getResumeState(): SlidingSyncResumeState | undefined;
++    /**
++     * Feed the saved rooms to the RoomData listeners as new rooms, then the saved extension payloads to the
++     * PostProcess extensions, and drop them. PreProcess extensions (to-device, e2ee) never see saved data.
++     * @returns true if at least one room was replayed; false on any later call.
++     */
++    replayResumeState(): Promise<boolean>;
+     private getExtensionRequest;
+     private onPreExtensionsResponse;
+     private onPostExtensionsResponse;
+@@ -318,6 +354,17 @@ export declare class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, Sli
+      * Resend a Sliding Sync request. Used when something has changed in the request.
+      */
+     resend(): void;
++    /**
++     * Pause syncing with the server: end the request loop and abort the open request. Unlike `stop()`, keep the
++     * listeners, extensions, lists and subscriptions, so that `start()` can continue from the last `pos`.
++     */
++    pause(): void;
++    isPaused(): boolean;
++    /**
++     * Hold the first request of every `start()` until `ready` resolves. `SlidingSyncSdk.sync()` holds it while it
++     * replays the saved rooms and fetches push rules.
++     */
++    holdStartUntil(ready: Promise<unknown>): void;
+     /**
+      * Stop syncing with the server.
+      */
+@@ -326,8 +373,12 @@ export declare class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, Sli
+      * Re-setup this connection e.g in the event of an expired session.
+      */
+     private resetup;
++    private isCurrentLoop;
+     /**
+-     * Start syncing with the server. Blocks until stopped.
++     * Start syncing with the server. Blocks until paused or stopped. After `pause()` it continues from the last
++     * `pos` the loop received, or the resumed one; after `stop()` it returns at once.
++     * A restart waits for the paused loop to finish the response it is handling, so call it without awaiting from
++     * inside a sync listener.
+      */
+     start(): Promise<void>;
+ }
+diff --git a/lib/sliding-sync.js b/lib/sliding-sync.js
+index 9ea0f6f4065230b568628b0f78e7341b86e79fd8..b19d9588126f5a5e050318a96669a36dda16bc6c 100644
+--- a/lib/sliding-sync.js
++++ b/lib/sliding-sync.js
+@@ -217,6 +217,13 @@ export class SlidingSync extends TypedEventEmitter {
+     _defineProperty(this, "roomIdToCustomSubscription", new Map());
+     _defineProperty(this, "pendingReq", void 0);
+     _defineProperty(this, "abortController", void 0);
++    _defineProperty(this, "resumeState", void 0);
++    _defineProperty(this, "lastPos", void 0);
++    // Bumped by each start() and pause(); a loop runs only while its generation is the current one.
++    _defineProperty(this, "loopGeneration", 0);
++    _defineProperty(this, "currentIteration", void 0);
++    _defineProperty(this, "paused", false);
++    _defineProperty(this, "startGate", void 0);
+     this.proxyBaseUrl = proxyBaseUrl;
+     this.roomSubscriptionInfo = roomSubscriptionInfo;
+     this.client = client;
+@@ -369,6 +376,50 @@ export class SlidingSync extends TypedEventEmitter {
+     }
+     this.extensions[ext.name()] = ext;
+   }
++  /**
++   * Resume a saved connection. Call before the sync loop starts (before `startClient`), so that the first
++   * request carries `pos` and `SlidingSyncSdk` restores the to-device `since`.
++   * @param state - The saved connection and rooms.
++   */
++  resume(state) {
++    this.resumeState = state;
++    this.lastPos = state.pos;
++  }
++  getResumeState() {
++    return this.resumeState;
++  }
++
++  /**
++   * Feed the saved rooms to the RoomData listeners as new rooms, then the saved extension payloads to the
++   * PostProcess extensions, and drop them. PreProcess extensions (to-device, e2ee) never see saved data.
++   * @returns true if at least one room was replayed; false on any later call.
++   */
++  async replayResumeState() {
++    if (!this.resumeState) {
++      return false;
++    }
++    const {
++      rooms,
++      extensions,
++      ...connection
++    } = this.resumeState;
++    this.resumeState = {
++      ...connection,
++      rooms: {},
++      extensions: {}
++    };
++    // oxlint-disable-next-line guard-for-in
++    for (const roomId in rooms) {
++      const roomData = rooms[roomId];
++      await this.invokeRoomDataListeners(roomId, {
++        ...roomData,
++        initial: true,
++        limited: roomData.prev_batch !== undefined || roomData.limited
++      });
++    }
++    await this.onPostExtensionsResponse(extensions);
++    return Object.keys(rooms).length > 0;
++  }
+   async getExtensionRequest(isInitial) {
+     const ext = {};
+     // oxlint-disable-next-line guard-for-in
+@@ -438,6 +489,28 @@ export class SlidingSync extends TypedEventEmitter {
+     this.abortController = new AbortController();
+   }
+ 
++  /**
++   * Pause syncing with the server: end the request loop and abort the open request. Unlike `stop()`, keep the
++   * listeners, extensions, lists and subscriptions, so that `start()` can continue from the last `pos`.
++   */
++  pause() {
++    this.paused = true;
++    this.loopGeneration++;
++    this.abortController?.abort();
++  }
++
++  isPaused() {
++    return this.paused;
++  }
++
++  /**
++   * Hold the first request of every `start()` until `ready` resolves. `SlidingSyncSdk.sync()` holds it while it
++   * replays the saved rooms and fetches push rules.
++   */
++  holdStartUntil(ready) {
++    this.startGate = ready;
++  }
++
+   /**
+    * Stop syncing with the server.
+    */
+@@ -463,98 +536,126 @@ export class SlidingSync extends TypedEventEmitter {
+     this.resend();
+   }
+ 
++  isCurrentLoop(generation) {
++    return !this.terminated && generation === this.loopGeneration;
++  }
++
+   /**
+-   * Start syncing with the server. Blocks until stopped.
++   * Start syncing with the server. Blocks until paused or stopped. After `pause()` it continues from the last
++   * `pos` the loop received, or the resumed one; after `stop()` it returns at once.
++   * A restart waits for the paused loop to finish the response it is handling, so call it without awaiting from
++   * inside a sync listener.
+    */
+   async start() {
++    this.abortController?.abort();
++    this.paused = false;
++    const generation = ++this.loopGeneration;
++    // Like SyncApi before it is Syncing, each loop catches up at once and long-polls only after that.
++    let timeout = 0;
++    // A paused loop may still be processing a response; this loop's first request needs its pos and since.
++    await this.currentIteration;
++    await this.startGate;
+     this.abortController = new AbortController();
+-    let currentPos;
+-    while (!this.terminated) {
+-      this.needsResend = false;
+-      let resp;
+-      try {
+-        const reqLists = {};
+-        this.lists.forEach((l, key) => {
+-          reqLists[key] = l.getList(true);
+-        });
+-        const reqBody = {
+-          lists: reqLists,
+-          pos: currentPos,
+-          timeout: this.timeoutMS,
+-          clientTimeout: this.timeoutMS + BUFFER_PERIOD_MS,
+-          extensions: await this.getExtensionRequest(currentPos === undefined)
+-        };
+-        // check if we are (un)subscribing to a room and modify request this one time for it
+-        const newSubscriptions = difference(this.desiredRoomSubscriptions, this.confirmedRoomSubscriptions);
+-        const unsubscriptions = difference(this.confirmedRoomSubscriptions, this.desiredRoomSubscriptions);
+-        if (unsubscriptions.size > 0) {
+-          reqBody.unsubscribe_rooms = Array.from(unsubscriptions);
+-        }
+-        if (newSubscriptions.size > 0) {
+-          reqBody.room_subscriptions = {};
++    let finishIteration = () => undefined;
++    try {
++      while (this.isCurrentLoop(generation)) {
++        finishIteration();
++        this.currentIteration = new Promise((resolve) => (finishIteration = resolve));
++        this.needsResend = false;
++        let resp;
++        try {
++          const reqLists = {};
++          this.lists.forEach((l, key) => {
++            reqLists[key] = l.getList(true);
++          });
++          const reqBody = {
++            lists: reqLists,
++            pos: this.lastPos,
++            timeout,
++            clientTimeout: this.timeoutMS + BUFFER_PERIOD_MS,
++            extensions: await this.getExtensionRequest(this.lastPos === undefined)
++          };
++          // check if we are (un)subscribing to a room and modify request this one time for it
++          const newSubscriptions = difference(this.desiredRoomSubscriptions, this.confirmedRoomSubscriptions);
++          const unsubscriptions = difference(this.confirmedRoomSubscriptions, this.desiredRoomSubscriptions);
++          if (unsubscriptions.size > 0) {
++            reqBody.unsubscribe_rooms = Array.from(unsubscriptions);
++          }
++          if (newSubscriptions.size > 0) {
++            reqBody.room_subscriptions = {};
++            for (const roomId of newSubscriptions) {
++              const customSubName = this.roomIdToCustomSubscription.get(roomId);
++              let sub = this.roomSubscriptionInfo;
++              if (customSubName && this.customSubscriptions.has(customSubName)) {
++                sub = this.customSubscriptions.get(customSubName);
++              }
++              reqBody.room_subscriptions[roomId] = sub;
++            }
++          }
++          if (!this.isCurrentLoop(generation)) {
++            // Paused while building the request; the signal now belongs to the next loop.
++            break;
++          }
++          this.pendingReq = this.client.slidingSync(reqBody, this.proxyBaseUrl, this.abortController.signal);
++          resp = await this.pendingReq;
++          this.lastPos = resp.pos;
++          timeout = this.timeoutMS;
++          // update what we think we're subscribed to.
+           for (const roomId of newSubscriptions) {
+-            const customSubName = this.roomIdToCustomSubscription.get(roomId);
+-            let sub = this.roomSubscriptionInfo;
+-            if (customSubName && this.customSubscriptions.has(customSubName)) {
+-              sub = this.customSubscriptions.get(customSubName);
++            this.confirmedRoomSubscriptions.add(roomId);
++          }
++          for (const roomId of unsubscriptions) {
++            this.confirmedRoomSubscriptions.delete(roomId);
++          }
++          // mark all these lists as having been sent as sticky so we don't keep sending sticky params
++          this.lists.forEach(l => {
++            l.setModified(false);
++          });
++          // set default empty values so we don't need to null check
++          resp.lists = resp.lists ?? {};
++          resp.rooms = resp.rooms ?? {};
++          resp.extensions = resp.extensions ?? {};
++          Object.keys(resp.lists).forEach(key => {
++            const list = this.lists.get(key);
++            if (!list || !resp) {
++              return;
+             }
+-            reqBody.room_subscriptions[roomId] = sub;
++            list.joinedCount = resp.lists[key].count;
++          });
++          this.invokeLifecycleListeners(SlidingSyncState.RequestFinished, resp);
++        } catch (err) {
++          if (err.httpStatus) {
++            this.invokeLifecycleListeners(SlidingSyncState.RequestFinished, null, err);
++            if (err.httpStatus === 400) {
++              // session probably expired TODO: assign an errcode
++              // so drop state and re-request
++              this.resetup();
++              this.lastPos = undefined;
++              finishIteration();
++              await sleep(50); // in case the 400 was for something else; don't tightloop
++              continue;
++            } // else fallthrough to generic error handling
++          } else if (this.needsResend || err.name === "AbortError") {
++            continue; // don't sleep as we caused this error by abort()ing the request.
+           }
++          logger.error(err);
++          finishIteration();
++          await sleep(5000);
+         }
+-        this.pendingReq = this.client.slidingSync(reqBody, this.proxyBaseUrl, this.abortController.signal);
+-        resp = await this.pendingReq;
+-        currentPos = resp.pos;
+-        // update what we think we're subscribed to.
+-        for (const roomId of newSubscriptions) {
+-          this.confirmedRoomSubscriptions.add(roomId);
++        if (!resp) {
++          continue;
+         }
+-        for (const roomId of unsubscriptions) {
+-          this.confirmedRoomSubscriptions.delete(roomId);
+-        }
+-        // mark all these lists as having been sent as sticky so we don't keep sending sticky params
+-        this.lists.forEach(l => {
+-          l.setModified(false);
+-        });
+-        // set default empty values so we don't need to null check
+-        resp.lists = resp.lists ?? {};
+-        resp.rooms = resp.rooms ?? {};
+-        resp.extensions = resp.extensions ?? {};
+-        Object.keys(resp.lists).forEach(key => {
+-          const list = this.lists.get(key);
+-          if (!list || !resp) {
+-            return;
+-          }
+-          list.joinedCount = resp.lists[key].count;
+-        });
+-        this.invokeLifecycleListeners(SlidingSyncState.RequestFinished, resp);
+-      } catch (err) {
+-        if (err.httpStatus) {
+-          this.invokeLifecycleListeners(SlidingSyncState.RequestFinished, null, err);
+-          if (err.httpStatus === 400) {
+-            // session probably expired TODO: assign an errcode
+-            // so drop state and re-request
+-            this.resetup();
+-            currentPos = undefined;
+-            await sleep(50); // in case the 400 was for something else; don't tightloop
+-            continue;
+-          } // else fallthrough to generic error handling
+-        } else if (this.needsResend || err.name === "AbortError") {
+-          continue; // don't sleep as we caused this error by abort()ing the request.
+-        }
+-        logger.error(err);
+-        await sleep(5000);
+-      }
+-      if (!resp) {
+-        continue;
+-      }
+-      await this.onPreExtensionsResponse(resp.extensions);
++        await this.onPreExtensionsResponse(resp.extensions);
+ 
+-      // oxlint-disable-next-line guard-for-in
+-      for (const roomId in resp.rooms) {
+-        await this.invokeRoomDataListeners(roomId, resp.rooms[roomId]);
++        // oxlint-disable-next-line guard-for-in
++        for (const roomId in resp.rooms) {
++          await this.invokeRoomDataListeners(roomId, resp.rooms[roomId]);
++        }
++        this.invokeLifecycleListeners(SlidingSyncState.Complete, resp);
++        await this.onPostExtensionsResponse(resp.extensions);
+       }
+-      this.invokeLifecycleListeners(SlidingSyncState.Complete, resp);
+-      await this.onPostExtensionsResponse(resp.extensions);
++    } finally {
++      finishIteration();
+     }
+   }
+ }
+diff --git a/src/client.ts b/src/client.ts
+index 994f4cad277a8a08deff71486dc9ad53485ad631..a5f85c211552bef1d7e7068ecc438c7ffa4ac391 100644
+--- a/src/client.ts
++++ b/src/client.ts
+@@ -207,10 +207,13 @@ import { SlidingSyncSdk } from "./sliding-sync-sdk.ts";
+ import {
+     determineFeatureSupport,
+     FeatureSupport,
++    preferUnstableThreadNames,
+     Thread,
+     THREAD_RELATION_TYPE,
+     ThreadFilterType,
+     threadFilterTypeToFilter,
++    threadSupportOf,
++    type ThreadSupport,
+ } from "./models/thread.ts";
+ import { M_BEACON_INFO, type MBeaconInfoEventContent } from "./@types/beacon.ts";
+ import { NamespacedValue, UnstableValue } from "./NamespacedValue.ts";
+@@ -1344,6 +1347,9 @@ export class MatrixClient extends TypedEventEmitter<EmittedEvents, ClientEventHa
+     // TODO: This should expire: https://github.com/matrix-org/matrix-js-sdk/issues/1020
+     protected serverVersionsPromise?: Promise<IServerVersions>;
+ 
++    /** Trinity patch: this client's server thread support, set by `startClient`; read it with `threadSupportOf`. */
++    public serverThreadSupport?: ThreadSupport;
++
+     protected turnServers: ITurnServer[] = [];
+     protected turnServersExpiry = 0;
+     protected checkTurnServersIntervalID?: ReturnType<typeof setInterval>;
+@@ -1550,20 +1556,28 @@ export class MatrixClient extends TypedEventEmitter<EmittedEvents, ClientEventHa
+             this.syncApi.stop();
+         }
+ 
+-        try {
+-            await this.getVersions();
+-
+-            // This should be done with `canSupport`
+-            // TODO: https://github.com/vector-im/element-web/issues/23643
+-            const { threads, list, fwdPagination } = await this.doesServerSupportThread();
+-            Thread.setServerSideSupport(threads);
+-            Thread.setServerSideListSupport(list);
+-            Thread.setServerSideFwdPaginationSupport(fwdPagination);
+-        } catch (e) {
+-            this.logger.error(
+-                "Can't fetch server versions, continuing to initialise sync, this will be retried later",
+-                e,
+-            );
++        const checkVersions = async (): Promise<void> => {
++            try {
++                await this.getVersions();
++
++                // This should be done with `canSupport`
++                // TODO: https://github.com/vector-im/element-web/issues/23643
++                this.setServerThreadSupport(await this.doesServerSupportThread());
++            } catch (e) {
++                this.logger.error(
++                    "Can't fetch server versions, continuing to initialise sync, this will be retried later",
++                    e,
++                );
++            }
++        };
++        // Trinity patch: a resumed sliding sync files its saved thread events with the thread support saved
++        // alongside them, so the saved rooms show before /versions answers; the answer replaces it later.
++        const savedThreadSupport = opts?.slidingSync?.getResumeState()?.threadSupport;
++        if (savedThreadSupport) {
++            this.setServerThreadSupport(savedThreadSupport);
++            void checkVersions();
++        } else {
++            await checkVersions();
+         }
+ 
+         this.clientOpts = opts ?? {};
+@@ -4983,8 +4997,9 @@ export class MatrixClient extends TypedEventEmitter<EmittedEvents, ClientEventHa
+         }
+ 
+         const recurse = this.canSupport.get(Feature.RelationsRecursion) !== ServerSupport.Unsupported;
+-        if (Thread.hasServerSideSupport) {
+-            if (Thread.hasServerSideFwdPaginationSupport) {
++        const threadSupport = threadSupportOf(this);
++        if (threadSupport.threads) {
++            if (threadSupport.fwdPagination) {
+                 if (!timelineSet.thread) {
+                     throw new Error("could not get thread timeline: not a thread timeline");
+                 }
+@@ -5131,7 +5146,7 @@ export class MatrixClient extends TypedEventEmitter<EmittedEvents, ClientEventHa
+                 timelineSet.getFilter(),
+             );
+             event = res.chunk?.[0];
+-        } else if (timelineSet.thread && Thread.hasServerSideSupport) {
++        } else if (timelineSet.thread && threadSupportOf(this).threads) {
+             const recurse = this.canSupport.get(Feature.RelationsRecursion) !== ServerSupport.Unsupported;
+             const res = await this.fetchRelations(
+                 timelineSet.room.roomId,
+@@ -5261,7 +5276,7 @@ export class MatrixClient extends TypedEventEmitter<EmittedEvents, ClientEventHa
+ 
+         const opts = {
+             prefix:
+-                Thread.hasServerSideListSupport === FeatureSupport.Stable
++                threadSupportOf(this).list === FeatureSupport.Stable
+                     ? ClientPrefix.V1
+                     : "/_matrix/client/unstable/org.matrix.msc3856",
+         };
+@@ -5369,7 +5384,7 @@ export class MatrixClient extends TypedEventEmitter<EmittedEvents, ClientEventHa
+                 throw new Error("Unknown room " + eventTimeline.getRoomId());
+             }
+ 
+-            if (!Thread.hasServerSideFwdPaginationSupport && dir === Direction.Forward) {
++            if (!threadSupportOf(this).fwdPagination && dir === Direction.Forward) {
+                 throw new Error("Cannot paginate threads forwards without server-side support for MSC 3715");
+             }
+ 
+@@ -6720,6 +6735,12 @@ export class MatrixClient extends TypedEventEmitter<EmittedEvents, ClientEventHa
+         return unstableFeatures && !!unstableFeatures[`io.element.e2ee_forced.${versionsPresetName}`];
+     }
+ 
++    /** Trinity patch: records this client's server thread support. */
++    private setServerThreadSupport(support: ThreadSupport): void {
++        this.serverThreadSupport = support;
++        preferUnstableThreadNames(support.threads);
++    }
++
+     public async doesServerSupportThread(): Promise<{
+         threads: FeatureSupport;
+         list: FeatureSupport;
+@@ -7328,7 +7349,7 @@ export class MatrixClient extends TypedEventEmitter<EmittedEvents, ClientEventHa
+         opts: IRelationsRequestOpts = { dir: Direction.Backward },
+     ): Promise<IRelationsResponse> {
+         let params = opts as QueryDict;
+-        if (Thread.hasServerSideFwdPaginationSupport === FeatureSupport.Experimental) {
++        if (threadSupportOf(this).fwdPagination === FeatureSupport.Experimental) {
+             params = replaceParam("dir", "org.matrix.msc3715.dir", params);
+         }
+         if (this.canSupport.get(Feature.RelationsRecursion) === ServerSupport.Unstable) {
+@@ -9187,7 +9208,7 @@ export class MatrixClient extends TypedEventEmitter<EmittedEvents, ClientEventHa
+             qps.pos = req.pos;
+             delete req.pos;
+         }
+-        if (req.timeout) {
++        if (req.timeout !== undefined) {
+             qps.timeout = req.timeout;
+             delete req.timeout;
+         }
 diff --git a/src/http-api/fetch.ts b/src/http-api/fetch.ts
 index 0e3baa59beaea7daa74080e15a2a961cd182415e..81a160cee24ee0bc367700d1fc3328ec025df2f8 100644
 --- a/src/http-api/fetch.ts
@@ -1266,11 +2331,101 @@ index 67182e07ce84a552d8affff6055282d58f4098c6..b3a2d61fe01b6f90db2495e2ff56ddd5
 -    return new RoomWidgetClient(widgetApi, capabilities, roomId, amendClientOpts(opts), sendContentLoaded);
 -}
 +// Trinity patch: createRoomWidgetClient removed with the embedded.js re-export.
+diff --git a/src/models/room.ts b/src/models/room.ts
+index f01b44c236ac7014e3fcf05c1165043e8be8c23a..dea99bbe1a708d27f402ebab64f78f794d897d15 100644
+--- a/src/models/room.ts
++++ b/src/models/room.ts
+@@ -60,6 +60,7 @@ import {
+     ThreadEvent,
+     type ThreadEventHandlerMap as ThreadHandlerMap,
+     ThreadFilterType,
++    threadSupportOf,
+ } from "./thread.ts";
+ import {
+     type CachedReceiptStructure,
+@@ -2099,7 +2100,7 @@ export class Room extends ReadReceipt<RoomEmittedEvents, RoomEventHandlerMap> {
+ 
+     private async createThreadTimelineSet(filterType?: ThreadFilterType): Promise<EventTimelineSet> {
+         let timelineSet: EventTimelineSet;
+-        if (Thread.hasServerSideListSupport) {
++        if (threadSupportOf(this.client).list) {
+             timelineSet = new EventTimelineSet(
+                 this,
+                 {
+@@ -2111,7 +2112,7 @@ export class Room extends ReadReceipt<RoomEmittedEvents, RoomEventHandlerMap> {
+                 filterType ?? ThreadFilterType.All,
+             );
+             this.reEmitter.reEmit(timelineSet, [RoomEvent.Timeline, RoomEvent.TimelineReset]);
+-        } else if (Thread.hasServerSideSupport) {
++        } else if (threadSupportOf(this.client).threads) {
+             const filter = await this.getThreadListFilter(filterType);
+ 
+             timelineSet = this.getOrCreateFilteredTimelineSet(filter, {
+@@ -2166,7 +2167,7 @@ export class Room extends ReadReceipt<RoomEmittedEvents, RoomEventHandlerMap> {
+             return;
+         }
+ 
+-        if (Thread.hasServerSideListSupport) {
++        if (threadSupportOf(this.client).list) {
+             await Promise.all([
+                 this.fetchRoomThreadList(ThreadFilterType.All),
+                 this.fetchRoomThreadList(ThreadFilterType.My),
+@@ -2525,7 +2526,7 @@ export class Room extends ReadReceipt<RoomEmittedEvents, RoomEventHandlerMap> {
+             if (recreateEvent) {
+                 timelineSet.removeEvent(thread.id);
+             }
+-            if (Thread.hasServerSideSupport) {
++            if (threadSupportOf(this.client).threads) {
+                 timelineSet.addLiveEvent(thread.rootEvent, {
+                     duplicateStrategy: DuplicateStrategy.Replace,
+                     fromCache: false,
 diff --git a/src/models/thread.ts b/src/models/thread.ts
-index 664081edb98f96144d39d0cf82e0a4735aa41aee..32bb44ccbc240fcffc9f24d36b42df59dbb0a3bc 100644
+index 664081edb98f96144d39d0cf82e0a4735aa41aee..0b6fb37c661c64c4f51ea807715c74e0adc20b13 100644
 --- a/src/models/thread.ts
 +++ b/src/models/thread.ts
-@@ -141,6 +141,8 @@ export class Thread extends ReadReceipt<ThreadEmittedEvents, ThreadEventHandlerM
+@@ -90,6 +90,41 @@ async function withInitialFetchSlot<T>(fn: () => Promise<T>): Promise<T> {
+     }
+ }
+ 
++/** A server's thread support, as `MatrixClient.doesServerSupportThread` reports it. */
++export interface ThreadSupport {
++    threads: FeatureSupport;
++    list: FeatureSupport;
++    fwdPagination: FeatureSupport;
++}
++
++/**
++ * Trinity patch: thread support is kept per client, so accounts on different servers don't share it.
++ * A client that hasn't learnt its server's answer yet uses the `Thread` statics.
++ */
++export function threadSupportOf(client?: { serverThreadSupport?: ThreadSupport }): ThreadSupport {
++    return (
++        client?.serverThreadSupport ?? {
++            threads: Thread.hasServerSideSupport,
++            list: Thread.hasServerSideListSupport,
++            fwdPagination: Thread.hasServerSideFwdPaginationSupport,
++        }
++    );
++}
++
++/**
++ * Switches the thread relation names to their unstable forms for a server that only speaks those.
++ * Trinity patch: upstream also switched for a server with no thread support, which speaks neither form, and the
++ * names are shared by every client, so one such account broke thread replies for accounts on current servers.
++ */
++export function preferUnstableThreadNames(status: FeatureSupport): void {
++    // XXX: This global latching behaviour is really unexpected and means that you can't undo when moving to a server without support
++    if (status === FeatureSupport.Experimental) {
++        FILTER_RELATED_BY_SENDERS.setPreferUnstable(true);
++        FILTER_RELATED_BY_REL_TYPES.setPreferUnstable(true);
++        THREAD_RELATION_TYPE.setPreferUnstable(true);
++    }
++}
++
+ export class Thread extends ReadReceipt<ThreadEmittedEvents, ThreadEventHandlerMap> {
+     public static hasServerSideSupport = FeatureSupport.None;
+     public static hasServerSideListSupport = FeatureSupport.None;
+@@ -141,6 +176,8 @@ export class Thread extends ReadReceipt<ThreadEmittedEvents, ThreadEventHandlerM
      private replyCount = 0;
      private lastPendingEvent: MatrixEvent | undefined;
      private pendingReplyCount = 0;
@@ -1279,7 +2434,38 @@ index 664081edb98f96144d39d0cf82e0a4735aa41aee..32bb44ccbc240fcffc9f24d36b42df59
  
      public readonly room: Room;
      public readonly client: MatrixClient;
-@@ -292,7 +294,13 @@ export class Thread extends ReadReceipt<ThreadEmittedEvents, ThreadEventHandlerM
+@@ -152,7 +189,7 @@ export class Thread extends ReadReceipt<ThreadEmittedEvents, ThreadEventHandlerM
+      * only do this if the server has support for it, so if it doesn't we just pretend
+      * that we've already fetched them.
+      */
+-    public initialEventsFetched = !Thread.hasServerSideSupport;
++    public initialEventsFetched: boolean;
+     private initalEventFetchProm: Promise<boolean> | undefined;
+     private preInitEventTargets = new Map<string, MatrixEvent>();
+     private preInitObserverState = { active: true };
+@@ -181,6 +218,7 @@ export class Thread extends ReadReceipt<ThreadEmittedEvents, ThreadEventHandlerM
+ 
+         this.room = opts.room;
+         this.client = opts.client;
++        this.initialEventsFetched = !threadSupportOf(this.client).threads;
+         this.pendingEventOrdering = opts.pendingEventOrdering ?? PendingEventOrdering.Chronological;
+         this.timelineSet = new EventTimelineSet(
+             this.room,
+@@ -233,12 +271,7 @@ export class Thread extends ReadReceipt<ThreadEmittedEvents, ThreadEventHandlerM
+ 
+     public static setServerSideSupport(status: FeatureSupport): void {
+         Thread.hasServerSideSupport = status;
+-        // XXX: This global latching behaviour is really unexpected and means that you can't undo when moving to a server without support
+-        if (status !== FeatureSupport.Stable) {
+-            FILTER_RELATED_BY_SENDERS.setPreferUnstable(true);
+-            FILTER_RELATED_BY_REL_TYPES.setPreferUnstable(true);
+-            THREAD_RELATION_TYPE.setPreferUnstable(true);
+-        }
++        preferUnstableThreadNames(status);
+     }
+ 
+     public static setServerSideListSupport(status: FeatureSupport): void {
+@@ -292,7 +325,13 @@ export class Thread extends ReadReceipt<ThreadEmittedEvents, ThreadEventHandlerM
              if (sender && room && this.shouldSendLocalEchoReceipt(sender, event)) {
                  room.addLocalEchoReceipt(sender, event, ReceiptType.Read);
              }
@@ -1294,14 +2480,35 @@ index 664081edb98f96144d39d0cf82e0a4735aa41aee..32bb44ccbc240fcffc9f24d36b42df59
                  this.replyCount++;
              }
          }
-@@ -580,6 +588,7 @@ export class Thread extends ReadReceipt<ThreadEmittedEvents, ThreadEventHandlerM
+@@ -418,7 +457,7 @@ export class Thread extends ReadReceipt<ThreadEmittedEvents, ThreadEventHandlerM
+         const lastReply = this.lastReply();
+         const isNewestReply = !lastReply || event.localTimestamp >= lastReply.localTimestamp;
+ 
+-        if (!Thread.hasServerSideSupport) {
++        if (!threadSupportOf(this.client).threads) {
+             // When there's no server-side support, just add it to the end of the timeline.
+             this.addEventToTimeline(event, toStartOfTimeline);
+             this.client.decryptEventIfNeeded(event);
+@@ -578,8 +617,9 @@ export class Thread extends ReadReceipt<ThreadEmittedEvents, ThreadEventHandlerM
+ 
+     private async processRootEvent(): Promise<void> {
          const bundledRelationship = this.getRootEventBundledRelationship();
-         if (Thread.hasServerSideSupport && bundledRelationship) {
+-        if (Thread.hasServerSideSupport && bundledRelationship) {
++        if (threadSupportOf(this.client).threads && bundledRelationship) {
              this.replyCount = bundledRelationship.count;
 +            this.serverCountedReplyId = bundledRelationship.latest_event?.event_id;
              this._currentUserParticipated = !!bundledRelationship.current_user_participated;
  
              const mapper = this.client.getEventMapper();
+@@ -665,7 +705,7 @@ export class Thread extends ReadReceipt<ThreadEmittedEvents, ThreadEventHandlerM
+     }
+ 
+     private async updateThreadFromRootEvent(): Promise<void> {
+-        if (Thread.hasServerSideSupport) {
++        if (threadSupportOf(this.client).threads) {
+             // Ensure we show *something* as soon as possible, we'll update it as soon as we get better data, but we
+             // don't want the thread preview to be empty if we can avoid it
+             if (!this.initialEventsFetched && !this.lastEvent) {
 diff --git a/src/oauth/index.ts b/src/oauth/index.ts
 index c930432862e4d648fcae77c6805f108fa7c6d0a5..95d4affa65eeb8f5fc1f47a50f5ea40e84b96281 100644
 --- a/src/oauth/index.ts
@@ -1710,3 +2917,526 @@ index 3d05ad6a07d0181666ded1180fbb3022004f13b3..4210d564c992494967f3188833c0740f
                  },
              };
              this.emit(VerifierEvent.ShowSas, this.callbacks);
+diff --git a/src/sliding-sync-sdk.ts b/src/sliding-sync-sdk.ts
+index c5ecde35899407eeb0148e77bdfc9bef29dc6e82..ae97c16acbcb807619c1d86ebc1d3bac80fd2fcc 100644
+--- a/src/sliding-sync-sdk.ts
++++ b/src/sliding-sync-sdk.ts
+@@ -17,7 +17,7 @@ limitations under the License.
+ import type { SyncCryptoCallbacks } from "./common-crypto/CryptoBackend.ts";
+ import { NotificationCountType, Room, RoomEvent } from "./models/room.ts";
+ import { logger } from "./logger.ts";
+-import { promiseMapSeries } from "./utils.ts";
++import { promiseMapSeries, sleep } from "./utils.ts";
+ import { EventTimeline } from "./models/event-timeline.ts";
+ import { ClientEvent, type IStoredClientOpts, type MatrixClient } from "./client.ts";
+ import {
+@@ -177,9 +177,10 @@ type ExtensionToDeviceResponse = {
+ };
+ 
+ class ExtensionToDevice implements Extension<ExtensionToDeviceRequest, ExtensionToDeviceResponse> {
+-    private nextBatch: string | null = null;
+-
+-    public constructor(private readonly collector: E2EESyncChangesCollector) {}
++    public constructor(
++        private readonly collector: E2EESyncChangesCollector,
++        private nextBatch: string | null,
++    ) {}
+ 
+     public name(): string {
+         return "to_device";
+@@ -428,6 +429,8 @@ export class SlidingSyncSdk {
+     private syncStateData?: ISyncStateData;
+     private lastPos: string | null = null;
+     private failCount = 0;
++    /** Trinity patch: set by `stop()`, so a stopped client stops retrying push rules. */
++    private stopped = false;
+     private notifEvents: MatrixEvent[] = []; // accumulator of sync events in the current sync response
+ 
+     public constructor(
+@@ -449,7 +452,7 @@ export class SlidingSyncSdk {
+         // encryption-relevant data from a response in a single call.
+         const e2eeCollector = new E2EESyncChangesCollector(this.client, this.syncOpts.cryptoCallbacks);
+         const extensions: Extension<any, any>[] = [
+-            new ExtensionToDevice(e2eeCollector),
++            new ExtensionToDevice(e2eeCollector, this.slidingSync.getResumeState()?.toDeviceSince ?? null),
+             new ExtensionAccountData(this.client),
+             new ExtensionTyping(this.client),
+             new ExtensionReceipts(this.client),
+@@ -708,6 +711,12 @@ export class SlidingSyncSdk {
+                 // old events are scrollback, insert them now
+                 room.addEventsToTimeline(oldEvents, true, false, room.getLiveTimeline(), roomData.prev_batch);
+             }
++            // A limited timeline that shares no event with ours leaves a gap; appending it would hide the gap.
++            if (roomData.limited && !seenKnownEvent && knownEvents.size > 0 && newEvents.length > 0) {
++                room.resetLiveTimeline(roomData.prev_batch ?? null, null);
++                this.client.resetNotifTimelineSet();
++                this.registerStateListeners(room);
++            }
+         }
+ 
+         const encrypted = room.hasEncryptionStateEvent();
+@@ -756,59 +765,6 @@ export class SlidingSyncSdk {
+             room.getLiveTimeline().setPaginationToken(roomData.prev_batch ?? null, EventTimeline.BACKWARDS);
+         }
+ 
+-        /* TODO
+-        else if (roomData.limited) {
+-
+-            let limited = true;
+-
+-            // we've got a limited sync, so we *probably* have a gap in the
+-            // timeline, so should reset. But we might have been peeking or
+-            // paginating and already have some of the events, in which
+-            // case we just want to append any subsequent events to the end
+-            // of the existing timeline.
+-            //
+-            // This is particularly important in the case that we already have
+-            // *all* of the events in the timeline - in that case, if we reset
+-            // the timeline, we'll end up with an entirely empty timeline,
+-            // which we'll try to paginate but not get any new events (which
+-            // will stop us linking the empty timeline into the chain).
+-            //
+-            for (let i = timelineEvents.length - 1; i >= 0; i--) {
+-                const eventId = timelineEvents[i].getId();
+-                if (room.getTimelineForEvent(eventId)) {
+-                    this.syncOpts.logger.debug("Already have event " + eventId + " in limited " +
+-                        "sync - not resetting");
+-                    limited = false;
+-
+-                    // we might still be missing some of the events before i;
+-                    // we don't want to be adding them to the end of the
+-                    // timeline because that would put them out of order.
+-                    timelineEvents.splice(0, i);
+-
+-                    // XXX: there's a problem here if the skipped part of the
+-                    // timeline modifies the state set in stateEvents, because
+-                    // we'll end up using the state from stateEvents rather
+-                    // than the later state from timelineEvents. We probably
+-                    // need to wind stateEvents forward over the events we're
+-                    // skipping.
+-                    break;
+-                }
+-            }
+-
+-            if (limited) {
+-                room.resetLiveTimeline(
+-                    roomData.prev_batch,
+-                    null, // TODO this.syncOpts.canResetEntireTimeline(room.roomId) ? null : syncEventData.oldSyncToken,
+-                );
+-
+-                // We have to assume any gap in any timeline is
+-                // reason to stop incrementally tracking notifications and
+-                // reset the timeline.
+-                this.client.resetNotifTimelineSet();
+-                this.registerStateListeners(room);
+-            }
+-        } */
+-
+         await this.injectRoomEvents(room, stateEvents, timelineEvents, roomData.num_live);
+ 
+         // we deliberately don't add ephemeral events to the timeline
+@@ -990,9 +946,42 @@ export class SlidingSyncSdk {
+      */
+     public async sync(): Promise<void> {
+         this.syncOpts.logger.debug("Sliding sync init loop");
++        const prepared = this.prepareToSync();
++        // A start() by the caller meanwhile must wait for the saved rooms and push rules too.
++        this.slidingSync.holdStartUntil(prepared.catch(() => true));
++        if (!(await prepared)) return;
++        // A loop paused before it started is left for the caller to start.
++        if (this.slidingSync.isPaused()) return;
++        await this.slidingSync.start();
++    }
++
++    /** @returns false if sync stopped meanwhile. */
++    private async prepareToSync(): Promise<boolean> {
++        // Show the saved rooms before any network round trip. `lastPos` stays null, so the first response still
++        // emits a live PREPARED.
++        try {
++            if (await this.slidingSync.replayResumeState()) {
++                this.updateSyncState(SyncState.Prepared, {
++                    oldSyncToken: undefined,
++                    nextSyncToken: undefined,
++                    catchingUp: false,
++                    fromCache: true,
++                });
++            }
++        } catch (err) {
++            // A bad snapshot must not stop sync. Without `pos` the server sends whole rooms rather than deltas
++            // onto a half-replayed state.
++            this.syncOpts.logger.error("Replaying the saved sliding sync state failed", err);
++            this.slidingSync.resume({
++                toDeviceSince: this.slidingSync.getResumeState()?.toDeviceSince,
++                rooms: {},
++                extensions: {},
++            });
++        }
+ 
+         //   1) We need to get push rules so we can check if events should bing as we get
+         //      them from /sync.
++        let pushRuleFailures = 0;
+         while (!this.client.isGuest()) {
+             try {
+                 this.syncOpts.logger.debug("Getting push rules...");
+@@ -1003,13 +992,15 @@ export class SlidingSyncSdk {
+             } catch (err) {
+                 this.syncOpts.logger.error("Getting push rules failed", err);
+                 if (this.shouldAbortSync(<MatrixError>err)) {
+-                    return;
++                    return false;
+                 }
++                pushRuleFailures++;
++                this.updateSyncState(SyncState.Error, { error: <MatrixError>err });
++                await sleep(Math.min(1000 * 2 ** (pushRuleFailures - 1), 5_000));
++                if (this.stopped) return false;
+             }
+         }
+-
+-        // start syncing
+-        await this.slidingSync.start();
++        return true;
+     }
+ 
+     /**
+@@ -1017,6 +1008,7 @@ export class SlidingSyncSdk {
+      */
+     public stop(): void {
+         this.syncOpts.logger.debug("SyncApi.stop");
++        this.stopped = true;
+         this.slidingSync.stop();
+     }
+ 
+diff --git a/src/sliding-sync.ts b/src/sliding-sync.ts
+index 0968abf344e167d64792bfba42cfe84ba82567e7..f2f61ae0308d268018398540a91f5258622149c7 100644
+--- a/src/sliding-sync.ts
++++ b/src/sliding-sync.ts
+@@ -20,6 +20,7 @@ import { type IRoomEvent, type IStateEvent } from "./sync-accumulator.ts";
+ import { TypedEventEmitter } from "./models/typed-event-emitter.ts";
+ import { sleep } from "./utils.ts";
+ import { type HTTPError } from "./http-api/index.ts";
++import { type FeatureSupport } from "./models/thread.ts";
+ 
+ // /sync requests allow you to set a timeout= but the request may continue
+ // beyond that and wedge forever, so we need to track how long we are willing
+@@ -128,6 +129,23 @@ interface ListResponse {
+     count: number;
+ }
+ 
++/**
++ * A saved connection and its last known rooms, used to resume sliding sync where a previous session stopped.
++ * `extensions` holds response-shaped payloads of PostProcess extensions such as `account_data` and `receipts`.
++ */
++export interface SlidingSyncResumeState {
++    pos?: string;
++    toDeviceSince?: string | null;
++    rooms: Record<string, MSC3575RoomData>;
++    extensions: Record<string, object>;
++    /** The server's thread support when saved; `startClient` uses it and checks `/versions` in the background. */
++    threadSupport?: {
++        threads: FeatureSupport;
++        list: FeatureSupport;
++        fwdPagination: FeatureSupport;
++    };
++}
++
+ /**
+  * A complete Sliding Sync response
+  */
+@@ -332,6 +350,13 @@ export class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, SlidingSync
+ 
+     private pendingReq?: Promise<MSC3575SlidingSyncResponse>;
+     private abortController?: AbortController;
++    private resumeState?: SlidingSyncResumeState;
++    private lastPos?: string;
++    // Bumped by each start() and pause(); a loop runs only while its generation is the current one.
++    private loopGeneration = 0;
++    private currentIteration?: Promise<void>;
++    private paused = false;
++    private startGate?: Promise<unknown>;
+ 
+     /**
+      * Create a new sliding sync instance
+@@ -498,6 +523,44 @@ export class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, SlidingSync
+         this.extensions[ext.name()] = ext;
+     }
+ 
++    /**
++     * Resume a saved connection. Call before the sync loop starts (before `startClient`), so that the first
++     * request carries `pos` and `SlidingSyncSdk` restores the to-device `since`.
++     * @param state - The saved connection and rooms.
++     */
++    public resume(state: SlidingSyncResumeState): void {
++        this.resumeState = state;
++        this.lastPos = state.pos;
++    }
++
++    public getResumeState(): SlidingSyncResumeState | undefined {
++        return this.resumeState;
++    }
++
++    /**
++     * Feed the saved rooms to the RoomData listeners as new rooms, then the saved extension payloads to the
++     * PostProcess extensions, and drop them. PreProcess extensions (to-device, e2ee) never see saved data.
++     * @returns true if at least one room was replayed; false on any later call.
++     */
++    public async replayResumeState(): Promise<boolean> {
++        if (!this.resumeState) {
++            return false;
++        }
++        const { rooms, extensions, ...connection } = this.resumeState;
++        this.resumeState = { ...connection, rooms: {}, extensions: {} };
++        // oxlint-disable-next-line guard-for-in
++        for (const roomId in rooms) {
++            const roomData = rooms[roomId];
++            await this.invokeRoomDataListeners(roomId, {
++                ...roomData,
++                initial: true,
++                limited: roomData.prev_batch !== undefined || roomData.limited,
++            });
++        }
++        await this.onPostExtensionsResponse(extensions);
++        return Object.keys(rooms).length > 0;
++    }
++
+     private async getExtensionRequest(isInitial: boolean): Promise<Record<string, object | undefined>> {
+         const ext: Record<string, object | undefined> = {};
+         // oxlint-disable-next-line guard-for-in
+@@ -573,6 +636,28 @@ export class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, SlidingSync
+         this.abortController = new AbortController();
+     }
+ 
++    /**
++     * Pause syncing with the server: end the request loop and abort the open request. Unlike `stop()`, keep the
++     * listeners, extensions, lists and subscriptions, so that `start()` can continue from the last `pos`.
++     */
++    public pause(): void {
++        this.paused = true;
++        this.loopGeneration++;
++        this.abortController?.abort();
++    }
++
++    public isPaused(): boolean {
++        return this.paused;
++    }
++
++    /**
++     * Hold the first request of every `start()` until `ready` resolves. `SlidingSyncSdk.sync()` holds it while it
++     * replays the saved rooms and fetches push rules.
++     */
++    public holdStartUntil(ready: Promise<unknown>): void {
++        this.startGate = ready;
++    }
++
+     /**
+      * Stop syncing with the server.
+      */
+@@ -598,100 +683,128 @@ export class SlidingSync extends TypedEventEmitter<SlidingSyncEvent, SlidingSync
+         this.resend();
+     }
+ 
++    private isCurrentLoop(generation: number): boolean {
++        return !this.terminated && generation === this.loopGeneration;
++    }
++
+     /**
+-     * Start syncing with the server. Blocks until stopped.
++     * Start syncing with the server. Blocks until paused or stopped. After `pause()` it continues from the last
++     * `pos` the loop received, or the resumed one; after `stop()` it returns at once.
++     * A restart waits for the paused loop to finish the response it is handling, so call it without awaiting from
++     * inside a sync listener.
+      */
+     public async start(): Promise<void> {
++        this.abortController?.abort();
++        this.paused = false;
++        const generation = ++this.loopGeneration;
++        // Like SyncApi before it is Syncing, each loop catches up at once and long-polls only after that.
++        let timeout = 0;
++        // A paused loop may still be processing a response; this loop's first request needs its pos and since.
++        await this.currentIteration;
++        await this.startGate;
+         this.abortController = new AbortController();
+ 
+-        let currentPos: string | undefined;
+-        while (!this.terminated) {
+-            this.needsResend = false;
+-            let resp: MSC3575SlidingSyncResponse | undefined;
+-            try {
+-                const reqLists: Record<string, MSC3575List> = {};
+-                this.lists.forEach((l: SlidingList, key: string) => {
+-                    reqLists[key] = l.getList(true);
+-                });
+-                const reqBody: MSC3575SlidingSyncRequest = {
+-                    lists: reqLists,
+-                    pos: currentPos,
+-                    timeout: this.timeoutMS,
+-                    clientTimeout: this.timeoutMS + BUFFER_PERIOD_MS,
+-                    extensions: await this.getExtensionRequest(currentPos === undefined),
+-                };
+-                // check if we are (un)subscribing to a room and modify request this one time for it
+-                const newSubscriptions = difference(this.desiredRoomSubscriptions, this.confirmedRoomSubscriptions);
+-                const unsubscriptions = difference(this.confirmedRoomSubscriptions, this.desiredRoomSubscriptions);
+-                if (unsubscriptions.size > 0) {
+-                    reqBody.unsubscribe_rooms = Array.from(unsubscriptions);
+-                }
+-                if (newSubscriptions.size > 0) {
+-                    reqBody.room_subscriptions = {};
++        let finishIteration = (): void => undefined;
++        try {
++            while (this.isCurrentLoop(generation)) {
++                finishIteration();
++                this.currentIteration = new Promise<void>((resolve) => (finishIteration = resolve));
++                this.needsResend = false;
++                let resp: MSC3575SlidingSyncResponse | undefined;
++                try {
++                    const reqLists: Record<string, MSC3575List> = {};
++                    this.lists.forEach((l: SlidingList, key: string) => {
++                        reqLists[key] = l.getList(true);
++                    });
++                    const reqBody: MSC3575SlidingSyncRequest = {
++                        lists: reqLists,
++                        pos: this.lastPos,
++                        timeout,
++                        clientTimeout: this.timeoutMS + BUFFER_PERIOD_MS,
++                        extensions: await this.getExtensionRequest(this.lastPos === undefined),
++                    };
++                    // check if we are (un)subscribing to a room and modify request this one time for it
++                    const newSubscriptions = difference(this.desiredRoomSubscriptions, this.confirmedRoomSubscriptions);
++                    const unsubscriptions = difference(this.confirmedRoomSubscriptions, this.desiredRoomSubscriptions);
++                    if (unsubscriptions.size > 0) {
++                        reqBody.unsubscribe_rooms = Array.from(unsubscriptions);
++                    }
++                    if (newSubscriptions.size > 0) {
++                        reqBody.room_subscriptions = {};
++                        for (const roomId of newSubscriptions) {
++                            const customSubName = this.roomIdToCustomSubscription.get(roomId);
++                            let sub = this.roomSubscriptionInfo;
++                            if (customSubName && this.customSubscriptions.has(customSubName)) {
++                                sub = this.customSubscriptions.get(customSubName)!;
++                            }
++                            reqBody.room_subscriptions[roomId] = sub;
++                        }
++                    }
++                    if (!this.isCurrentLoop(generation)) {
++                        // Paused while building the request; the signal now belongs to the next loop.
++                        break;
++                    }
++                    this.pendingReq = this.client.slidingSync(reqBody, this.proxyBaseUrl, this.abortController.signal);
++                    resp = await this.pendingReq;
++                    this.lastPos = resp.pos;
++                    timeout = this.timeoutMS;
++                    // update what we think we're subscribed to.
+                     for (const roomId of newSubscriptions) {
+-                        const customSubName = this.roomIdToCustomSubscription.get(roomId);
+-                        let sub = this.roomSubscriptionInfo;
+-                        if (customSubName && this.customSubscriptions.has(customSubName)) {
+-                            sub = this.customSubscriptions.get(customSubName)!;
++                        this.confirmedRoomSubscriptions.add(roomId);
++                    }
++                    for (const roomId of unsubscriptions) {
++                        this.confirmedRoomSubscriptions.delete(roomId);
++                    }
++                    // mark all these lists as having been sent as sticky so we don't keep sending sticky params
++                    this.lists.forEach((l) => {
++                        l.setModified(false);
++                    });
++                    // set default empty values so we don't need to null check
++                    resp.lists = resp.lists ?? {};
++                    resp.rooms = resp.rooms ?? {};
++                    resp.extensions = resp.extensions ?? {};
++                    Object.keys(resp.lists).forEach((key: string) => {
++                        const list = this.lists.get(key);
++                        if (!list || !resp) {
++                            return;
+                         }
+-                        reqBody.room_subscriptions[roomId] = sub;
++                        list.joinedCount = resp.lists[key].count;
++                    });
++                    this.invokeLifecycleListeners(SlidingSyncState.RequestFinished, resp);
++                } catch (err) {
++                    if ((<HTTPError>err).httpStatus) {
++                        this.invokeLifecycleListeners(SlidingSyncState.RequestFinished, null, <Error>err);
++                        if ((<HTTPError>err).httpStatus === 400) {
++                            // session probably expired TODO: assign an errcode
++                            // so drop state and re-request
++                            this.resetup();
++                            this.lastPos = undefined;
++                            finishIteration();
++                            await sleep(50); // in case the 400 was for something else; don't tightloop
++                            continue;
++                        } // else fallthrough to generic error handling
++                    } else if (this.needsResend || (<Error>err).name === "AbortError") {
++                        continue; // don't sleep as we caused this error by abort()ing the request.
+                     }
++                    logger.error(err);
++                    finishIteration();
++                    await sleep(5000);
+                 }
+-                this.pendingReq = this.client.slidingSync(reqBody, this.proxyBaseUrl, this.abortController.signal);
+-                resp = await this.pendingReq;
+-                currentPos = resp.pos;
+-                // update what we think we're subscribed to.
+-                for (const roomId of newSubscriptions) {
+-                    this.confirmedRoomSubscriptions.add(roomId);
+-                }
+-                for (const roomId of unsubscriptions) {
+-                    this.confirmedRoomSubscriptions.delete(roomId);
++                if (!resp) {
++                    continue;
+                 }
+-                // mark all these lists as having been sent as sticky so we don't keep sending sticky params
+-                this.lists.forEach((l) => {
+-                    l.setModified(false);
+-                });
+-                // set default empty values so we don't need to null check
+-                resp.lists = resp.lists ?? {};
+-                resp.rooms = resp.rooms ?? {};
+-                resp.extensions = resp.extensions ?? {};
+-                Object.keys(resp.lists).forEach((key: string) => {
+-                    const list = this.lists.get(key);
+-                    if (!list || !resp) {
+-                        return;
+-                    }
+-                    list.joinedCount = resp.lists[key].count;
+-                });
+-                this.invokeLifecycleListeners(SlidingSyncState.RequestFinished, resp);
+-            } catch (err) {
+-                if ((<HTTPError>err).httpStatus) {
+-                    this.invokeLifecycleListeners(SlidingSyncState.RequestFinished, null, <Error>err);
+-                    if ((<HTTPError>err).httpStatus === 400) {
+-                        // session probably expired TODO: assign an errcode
+-                        // so drop state and re-request
+-                        this.resetup();
+-                        currentPos = undefined;
+-                        await sleep(50); // in case the 400 was for something else; don't tightloop
+-                        continue;
+-                    } // else fallthrough to generic error handling
+-                } else if (this.needsResend || (<Error>err).name === "AbortError") {
+-                    continue; // don't sleep as we caused this error by abort()ing the request.
++                await this.onPreExtensionsResponse(resp.extensions);
++
++                // oxlint-disable-next-line guard-for-in
++                for (const roomId in resp.rooms) {
++                    await this.invokeRoomDataListeners(roomId, resp.rooms[roomId]);
+                 }
+-                logger.error(err);
+-                await sleep(5000);
+-            }
+-            if (!resp) {
+-                continue;
+-            }
+-            await this.onPreExtensionsResponse(resp.extensions);
+ 
+-            // oxlint-disable-next-line guard-for-in
+-            for (const roomId in resp.rooms) {
+-                await this.invokeRoomDataListeners(roomId, resp.rooms[roomId]);
++                this.invokeLifecycleListeners(SlidingSyncState.Complete, resp);
++                await this.onPostExtensionsResponse(resp.extensions);
+             }
+-
+-            this.invokeLifecycleListeners(SlidingSyncState.Complete, resp);
+-            await this.onPostExtensionsResponse(resp.extensions);
++        } finally {
++            finishIteration();
+         }
+     }
+ }

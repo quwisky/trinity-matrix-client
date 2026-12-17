@@ -14,8 +14,10 @@ import {
   MatrixSession,
   type OidcSessionBinding,
   isRustCryptoStoreDbName,
+  isSlidingSyncSnapshotDbName,
   isSyncStoreDbName,
   rustCryptoStoreDbNames,
+  slidingSyncSnapshotDbName,
   syncStoreIndexedDbName,
   trimTrailing,
 } from '@trinity/util/matrix';
@@ -473,6 +475,8 @@ export class SessionStorageService {
           isRustCryptoStoreDbName,
           syncStoreIndexedDbName,
           isSyncStoreDbName,
+          slidingSyncSnapshotDbName,
+          isSlidingSyncSnapshotDbName,
         ),
       ),
     );

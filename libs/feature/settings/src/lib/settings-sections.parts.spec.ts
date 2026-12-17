@@ -340,6 +340,7 @@ const SETUPS: Record<string, () => Setup> = {
       MockProvider(FeatureFlagsService, {
         deferMediaWhileScrolling: signal(false),
         flingPlaceholders: signal(false),
+        slidingSync: signal(false),
       }),
     ],
   }),

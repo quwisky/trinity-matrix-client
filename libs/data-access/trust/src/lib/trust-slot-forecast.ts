@@ -122,7 +122,7 @@ function accountContext(accountId: string): PreferenceContext {
 
 /**
  * Remembers, per Account on this device, which encryption prompt its device last needed, so
- * the global banner slot can reserve exactly that banner's space before the live status
+ * the room list's encryption card can hold exactly that prompt's place before the live status
  * arrives on the next start. It never stands in for the status: Trust decisions and flows
  * read {@link TrustHealthService} only. Reads and writes are best effort and fail open.
  */

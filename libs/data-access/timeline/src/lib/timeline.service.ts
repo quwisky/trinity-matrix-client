@@ -335,9 +335,16 @@ export class TimelineService {
       this.rows.markAll();
     } else {
       this.rows.noteEvent(event);
+      if (event) this.decrypt(event);
     }
     this.scheduleRefresh();
   };
+  // Sliding sync decrypts only a room's newest events, and ciphertext shows no row.
+  private decrypt(event: MatrixEvent): void {
+    void this.connectedClient
+      ?.decryptEventIfNeeded(event)
+      .catch(() => undefined);
+  }
   private readonly onLocalEcho = (
     event?: MatrixEvent,
     _room?: Room,
@@ -507,6 +514,7 @@ export class TimelineService {
     client.on(CryptoEvent.UserTrustStatusChanged, this.onUserTrust);
     client.on(CryptoEvent.DevicesUpdated, this.onDevicesUpdated);
     client.on(CryptoEvent.KeysChanged, this.onKeysChanged);
+    for (const event of room.getLiveTimeline().getEvents()) this.decrypt(event);
     // Members sync lazily, so the room knows only the senders seen so far; mentions, typing
     // names and sender profiles need everyone. They arrive as RoomState.members events,
     // which `onMember` re-projects.

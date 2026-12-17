@@ -112,15 +112,15 @@ test.describe('Trust marks for every signed-in account', () => {
       'Unverified',
     );
 
-    // Back to the marked account, which unlocks in place from its banner.
+    // Back to the marked account, which unlocks in place from its room-list card.
     await markedRow.click();
     await expect(page.locator('.userbar__handle')).toContainText(marked.user);
-    const banner = page.locator('trn-encryption-banner trn-banner');
-    await banner.getByRole('button', { name: 'Use recovery key' }).click();
+    const card = page.getByTestId('encryption-card');
+    await card.getByRole('button', { name: 'Use recovery key' }).click();
     await page.getByTestId('recovery-key-input').fill(recoveryKey);
     await page.getByTestId('unlock-submit').click();
     // Settled: the active account's own prompt goes once this device is unlocked.
-    await expect(banner).toHaveCount(0, { timeout: 60_000 });
+    await expect(card).toHaveCount(0, { timeout: 60_000 });
     await expect(page.getByTestId('unlock-error')).toHaveCount(0);
 
     await page.getByTestId('user-menu-trigger').click();

@@ -76,7 +76,9 @@ test.describe('Offline resend', () => {
 
     await sendOffline(page, [first, second]);
     await expect(
-      page.locator('.banner__text', { hasText: '2 messages waiting to send' }),
+      page.getByTestId('shell-status-bar').filter({
+        hasText: '2 messages waiting to send',
+      }),
     ).toBeVisible();
 
     await page.context().setOffline(false);
@@ -85,7 +87,9 @@ test.describe('Offline resend', () => {
       timeout: 60_000,
     });
     await expect(
-      page.locator('.banner__text', { hasText: /waiting to send/ }),
+      page
+        .getByTestId('shell-status-bar')
+        .filter({ hasText: /waiting to send/ }),
     ).toHaveCount(0);
     await expect(page.locator('.msg', { hasText: first })).toHaveCount(1);
     await expect(page.locator('.msg', { hasText: second })).toHaveCount(1);

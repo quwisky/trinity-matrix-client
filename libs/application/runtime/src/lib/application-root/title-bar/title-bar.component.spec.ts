@@ -70,9 +70,6 @@ describe('TitleBarComponent', () => {
           provide: WORKSPACE_SYSTEM_STATUS,
           useValue: {
             hasProblems: signal(opts.problems ?? false),
-            bannerSlot: signal(null),
-            bannerSlotReserved: signal(false),
-            bannerPrompt: signal(null),
             show,
           },
         },
@@ -118,9 +115,6 @@ describe('TitleBarComponent', () => {
           provide: WORKSPACE_SYSTEM_STATUS,
           useValue: {
             hasProblems: signal(false),
-            bannerSlot: signal(null),
-            bannerSlotReserved: signal(false),
-            bannerPrompt: signal(null),
             show: vi.fn(),
           },
         },
@@ -191,9 +185,6 @@ describe('TitleBarComponent', () => {
           provide: WORKSPACE_SYSTEM_STATUS,
           useValue: {
             hasProblems: signal(false),
-            bannerSlot: signal(null),
-            bannerSlotReserved: signal(false),
-            bannerPrompt: signal(null),
             show: vi.fn(),
           },
         },
@@ -235,9 +226,6 @@ describe('TitleBarComponent', () => {
           provide: WORKSPACE_SYSTEM_STATUS,
           useValue: {
             hasProblems: signal(false),
-            bannerSlot: signal(null),
-            bannerSlotReserved: signal(false),
-            bannerPrompt: signal(null),
             show: vi.fn(),
           },
         },
@@ -276,9 +264,6 @@ describe('TitleBarComponent', () => {
           provide: WORKSPACE_SYSTEM_STATUS,
           useValue: {
             hasProblems: signal(false),
-            bannerSlot: signal(null),
-            bannerSlotReserved: signal(false),
-            bannerPrompt: signal(null),
             show: vi.fn(),
           },
         },

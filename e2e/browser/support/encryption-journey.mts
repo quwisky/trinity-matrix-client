@@ -93,7 +93,7 @@ export async function answerUiaIfAsked(
 
 /**
  * Wait until this device has recorded which prompt the Account needs, which Trust writes
- * when the encryption status arrives. A phone holds a banner that arrives after the page is
+ * when the encryption status arrives. A phone holds a card that arrives after the page is
  * on screen until the next page switch, so a journey that wants the prompt after opening a
  * room waits for this first: the switch then shows it, instead of racing the status.
  */
@@ -117,6 +117,25 @@ export async function expectForecastStored(
       }, kind),
     )
     .toBe(true);
+}
+
+/**
+ * The room-list encryption card once the live status confirms it. A restart lays out the
+ * stored forecast first, hidden but holding the same text.
+ */
+export const confirmedEncryptionCard = (page: Page) =>
+  page.locator('[data-testid="encryption-card"]:not([data-forecast])');
+
+/**
+ * Dismiss a fresh account's "Encryption isn’t set up" card, which shows above the room list's
+ * rows once the encryption status arrives.
+ */
+export async function dismissEncryptionCard(page: Page): Promise<void> {
+  await page
+    .getByTestId('encryption-card')
+    .getByRole('button', { name: 'Dismiss: Encryption isn’t set up' })
+    .click({ timeout: 30_000 });
+  await expect(page.getByTestId('encryption-card')).toHaveCount(0);
 }
 
 /** First-device setup through the app; returns the recovery key it showed once. */

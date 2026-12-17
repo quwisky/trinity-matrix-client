@@ -1,5 +1,12 @@
 import { FlexibleConnectedPositionStrategy } from '@angular/cdk/overlay';
-import { ApplicationRef, Component, inject, input } from '@angular/core';
+import {
+  ApplicationRef,
+  Component,
+  InjectionToken,
+  Injector,
+  inject,
+  input,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Dialog, DialogRef } from '@angular/cdk/dialog';
 import { firstValueFrom, NEVER } from 'rxjs';
@@ -94,7 +101,26 @@ describe('TrnDialogService — dialog shell', () => {
   });
 });
 
+const SCOPED = new InjectionToken<string>('scoped');
+
+@Component({ standalone: true, template: `<p>{{ scoped }}</p>` })
+class ScopedDialogComponent {
+  protected readonly scoped = inject(SCOPED);
+}
+
 describe('TrnDialogService', () => {
+  it('resolves the opened component from a passed injector', () => {
+    const injector = Injector.create({
+      providers: [{ provide: SCOPED, useValue: 'from the opener' }],
+      parent: TestBed.inject(Injector),
+    });
+    TestBed.inject(TrnDialogService).open(ScopedDialogComponent, { injector });
+    TestBed.inject(ApplicationRef).tick();
+
+    expect(document.body.textContent).toContain('from the opener');
+    TestBed.inject(TrnDialogService).closeAll();
+  });
+
   it('opens a component, sets its inputs, and closes with a value', async () => {
     const svc = TestBed.inject(TrnDialogService);
     const ref = svc.open<string, TestDialogComponent>(TestDialogComponent, {

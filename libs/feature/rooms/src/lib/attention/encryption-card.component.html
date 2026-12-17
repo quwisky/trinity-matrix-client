@@ -1,0 +1,30 @@
+@if (item(); as item) {
+  <!-- `inert` is bound as an attribute: jsdom has no `inert` property to reflect it, and the
+       attribute is what the browser reads. -->
+  <div
+    class="encryption-card"
+    data-testid="encryption-card"
+    *transloco="let t"
+    [attr.data-forecast]="pending() ? '' : null"
+    [attr.aria-hidden]="pending() ? 'true' : null"
+    [attr.inert]="pending() ? '' : null"
+  >
+    <trn-attention-card
+      icon="lock"
+      [title]="t(encryptionTitleKey(item.prompt))"
+      (dismissed)="actions.dismiss(item)"
+    >
+      @if (primary(); as action) {
+        <button
+          trnBtn
+          trnAttentionActions
+          size="sm"
+          type="button"
+          (click)="actions.runEncryption(action.kind)"
+        >
+          {{ action.label }}
+        </button>
+      }
+    </trn-attention-card>
+  </div>
+}

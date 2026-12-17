@@ -1,4 +1,4 @@
-import { Injectable, inject, type Type } from '@angular/core';
+import { Injectable, inject, type Injector, type Type } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { Dialog, DialogRef } from '@angular/cdk/dialog';
 import {
@@ -82,6 +82,8 @@ export interface DialogOptions<C = object> extends DialogDetents {
   anchor?: HTMLElement;
   /** `false` when the opener restores focus itself, e.g. after a row opens another surface. */
   restoreFocus?: boolean;
+  /** Resolves the opened component's dependencies; defaults to the root injector. */
+  injector?: Injector;
 }
 
 /** The viewport height left below the desktop title row and above the iOS keyboard. */
@@ -294,6 +296,7 @@ export class TrnDialogService {
         ? ['cdk-overlay-transparent-backdrop']
         : ['cdk-overlay-dark-backdrop'],
       disableClose: opts.disableClose ?? false,
+      injector: opts.injector,
       // CDK would close on popstate before the router's Back guard can run the surface's own
       // Back step; that guard closes the topmost surface and keeps the route instead.
       closeOnNavigation: false,

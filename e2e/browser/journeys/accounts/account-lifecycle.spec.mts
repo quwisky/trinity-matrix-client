@@ -19,6 +19,7 @@ import {
   seedUnreadReader,
   session,
 } from '../../support/multi-account-journey.mts';
+import { confirmedEncryptionCard } from '../../support/encryption-journey.mts';
 
 test.describe('Multiple accounts', () => {
   configureMultiAccountSuite();
@@ -47,15 +48,12 @@ test.describe('Multiple accounts', () => {
     await expectWorkspaceAccount(page, userB);
 
     // 3b. Per-account encryption status reaches the UI: account B is brand new with
-    // no encryption set up, so its setup banner shows — proof the crypto status
-    // (its own per-account store) projected onto the newly-active account. Scope to
-    // the visible <trn-banner>: the banner also mirrors its message in an off-screen
-    // sr-only live region, so a bare getByText would match two elements.
-    await expect(
-      page.locator('trn-banner').getByText('Set up encryption'),
-    ).toBeVisible({
-      timeout: 20_000,
-    });
+    // no encryption set up, so its setup card shows — proof the crypto status
+    // (its own per-account store) projected onto the newly-active account.
+    await expect(confirmedEncryptionCard(page)).toContainText(
+      'Encryption isn’t set up',
+      { timeout: 20_000 },
+    );
 
     // 4. The switcher lists both accounts.
     await page.getByTestId('user-menu-trigger').click();
