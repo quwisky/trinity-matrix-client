@@ -68,6 +68,15 @@
     "confirmAction": "Continue",
     "cancel": "Cancel"
   },
+  "slidingSyncLost": {
+    "message": "Faster sync isn't available on this server any more.",
+    "messageNamed": "Faster sync isn't available for {account} any more.",
+    "switch": "Switch to classic sync",
+    "switching": "Switching…",
+    "restart": "Restart Trinity",
+    "restarting": "Restarting…",
+    "dismiss": "Dismiss"
+  },
   "tombstone": {
     "message": "This room has been upgraded and is no longer active.",
     "go": "Go to the new room"

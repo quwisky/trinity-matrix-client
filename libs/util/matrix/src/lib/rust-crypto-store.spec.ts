@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   isRustCryptoStoreDbName,
+  isSlidingSyncSnapshotDbName,
   isSyncStoreDbName,
+  slidingSyncSnapshotDbName,
   rustCryptoStoreDbNames,
   syncStoreDbName,
   syncStoreIndexedDbName,
@@ -101,5 +103,26 @@ describe('sync store names', () => {
     expect(isSyncStoreDbName('matrix-js-sdk::matrix-sdk-crypto-meta')).toBe(
       false,
     );
+  });
+});
+
+describe('sliding-sync snapshot database names', () => {
+  it('names one database per user, without the SDK prefix', () => {
+    expect(slidingSyncSnapshotDbName('@a:hs')).toBe(
+      'trinity-sliding-sync:@a:hs',
+    );
+    expect(slidingSyncSnapshotDbName('@b:hs')).not.toBe(
+      slidingSyncSnapshotDbName('@a:hs'),
+    );
+  });
+
+  it('recognizes its own name and nothing else', () => {
+    expect(
+      isSlidingSyncSnapshotDbName(slidingSyncSnapshotDbName('@a:hs')),
+    ).toBe(true);
+    expect(isSlidingSyncSnapshotDbName(syncStoreIndexedDbName('@a:hs'))).toBe(
+      false,
+    );
+    expect(isSlidingSyncSnapshotDbName('')).toBe(false);
   });
 });

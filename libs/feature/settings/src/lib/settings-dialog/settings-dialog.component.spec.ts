@@ -153,6 +153,8 @@ describe('SettingsDialogComponent', () => {
         setDeferMediaWhileScrolling: vi.fn(),
         flingPlaceholders: signal(false),
         setFlingPlaceholders: vi.fn(),
+        slidingSync: signal(false),
+        setSlidingSync: vi.fn(),
       },
     });
     const fixture = TestBed.createComponent(SettingsDialogComponent);
@@ -175,6 +177,8 @@ describe('SettingsDialogComponent', () => {
         setDeferMediaWhileScrolling: vi.fn(),
         flingPlaceholders: signal(false),
         setFlingPlaceholders: vi.fn(),
+        slidingSync: signal(false),
+        setSlidingSync: vi.fn(),
       },
     });
     const fixture = TestBed.createComponent(SettingsDialogComponent);
@@ -220,6 +224,8 @@ describe('SettingsDialogComponent', () => {
               setDeferMediaWhileScrolling: vi.fn(),
               flingPlaceholders: signal(false),
               setFlingPlaceholders: vi.fn(),
+              slidingSync: signal(false),
+              setSlidingSync: vi.fn(),
             },
           },
         ],

@@ -1,0 +1,117 @@
+import { EventType, SlidingSyncEvent, type MatrixClient } from 'matrix-js-sdk';
+import {
+  MSC3575_STATE_KEY_LAZY,
+  MSC3575_STATE_KEY_ME,
+  MSC3575_WILDCARD,
+  SlidingSync,
+  SlidingSyncState,
+  type MSC3575List,
+} from 'matrix-js-sdk/lib/sliding-sync';
+
+export const SLIDING_SYNC_FEATURE = 'org.matrix.simplified_msc3575';
+
+const LIST_KEY = 'all_rooms';
+const FIRST_RANGE_END = 19;
+const GROWTH_STEP = 100;
+const ROOM_TIMELINE_LIMIT = 50;
+const POLL_TIMEOUT_MS = 20_000;
+
+type RequiredState = [string, string][];
+
+const LIST_REQUIRED_STATE: RequiredState = [
+  [EventType.RoomJoinRules, ''],
+  [EventType.RoomAvatar, ''],
+  [EventType.RoomCanonicalAlias, ''],
+  [EventType.RoomTombstone, ''],
+  [EventType.RoomEncryption, ''],
+  [EventType.RoomCreate, ''],
+  [EventType.SpaceChild, MSC3575_WILDCARD],
+  [EventType.SpaceParent, MSC3575_WILDCARD],
+  [EventType.RoomMember, MSC3575_STATE_KEY_ME],
+  [EventType.RoomTopic, ''],
+  [EventType.RoomPowerLevels, ''],
+];
+
+/** The server forgot the connection; the SDK dropped `pos`, so the next request starts afresh. */
+export function isConnectionReset(err?: Error): boolean {
+  return (err as { httpStatus?: number } | undefined)?.httpStatus === 400;
+}
+
+/** The next `[0, newEnd]` window, or `null` once it already covers `count` rooms. */
+export function nextRoomRange(
+  end: number,
+  count: number,
+): [number, number] | null {
+  if (end >= count - 1) return null;
+  return [0, Math.min(end + GROWTH_STEP, count - 1)];
+}
+
+/**
+ * `listCovered` is true while the latest response arrived for a window that already held
+ * every room, so the client knows the whole list rather than its first page. `rangeEnd` starts
+ * the window where a saved one ended, so a resumed connection keeps its range.
+ */
+export function createSlidingSync(
+  client: MatrixClient,
+  options: { rangeEnd?: number } = {},
+): {
+  slidingSync: SlidingSync;
+  listCovered: () => boolean;
+  rangeEnd: () => number;
+} {
+  let covered = false;
+  const list: MSC3575List = {
+    ranges: [[0, options.rangeEnd ?? FIRST_RANGE_END]],
+    timeline_limit: 1,
+    required_state: LIST_REQUIRED_STATE,
+  };
+  const slidingSync = new SlidingSync(
+    client.baseUrl,
+    new Map([[LIST_KEY, list]]),
+    { timeline_limit: ROOM_TIMELINE_LIMIT, required_state: [] },
+    client,
+    POLL_TIMEOUT_MS,
+  );
+  slidingSync.addCustomSubscription('encrypted', {
+    timeline_limit: ROOM_TIMELINE_LIMIT,
+    required_state: [[MSC3575_WILDCARD, MSC3575_WILDCARD]],
+  });
+  slidingSync.addCustomSubscription('unencrypted', {
+    timeline_limit: ROOM_TIMELINE_LIMIT,
+    required_state: [
+      [EventType.RoomMember, MSC3575_STATE_KEY_ME],
+      [EventType.RoomMember, MSC3575_STATE_KEY_LAZY],
+    ],
+  });
+  const rangeEnd = (): number =>
+    slidingSync.getListParams(LIST_KEY)?.ranges[0]?.[1] ?? 0;
+  slidingSync.on(SlidingSyncEvent.Lifecycle, (state, _resp, err) => {
+    if (state === SlidingSyncState.RequestFinished && isConnectionReset(err)) {
+      covered = false;
+    }
+    if (state !== SlidingSyncState.Complete) return;
+    const count = slidingSync.getListData(LIST_KEY)?.joinedCount ?? 0;
+    const next = nextRoomRange(rangeEnd(), count);
+    covered = !next;
+    if (next) slidingSync.setListRanges(LIST_KEY, [next]);
+  });
+  return { slidingSync, listCovered: () => covered, rangeEnd };
+}
+
+/**
+ * Makes `roomId` the only room subscription; `null` clears it. The room need not be known
+ * yet: one not loaded gets the all-state `encrypted` subscription, the safe choice.
+ */
+export function focusRoom(
+  slidingSync: SlidingSync,
+  roomId: string | null,
+  encrypted: boolean,
+): void {
+  if (roomId) {
+    slidingSync.useCustomSubscription(
+      roomId,
+      encrypted ? 'encrypted' : 'unencrypted',
+    );
+  }
+  slidingSync.modifyRoomSubscriptions(new Set(roomId ? [roomId] : []));
+}

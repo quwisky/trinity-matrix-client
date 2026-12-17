@@ -28,4 +28,17 @@
       (checkedChange)="flags.setFlingPlaceholders($event)"
     />
   </trn-settings-row>
+  <trn-settings-row
+    [label]="t('slidingSync.label')"
+    [description]="t('slidingSync.description')"
+    for="flag-sliding-sync-switch"
+    data-testid="flag-sliding-sync"
+  >
+    <trn-switch
+      inputId="flag-sliding-sync-switch"
+      aria-describedby="flag-sliding-sync-switch-description"
+      [checked]="flags.slidingSync()"
+      (checkedChange)="toggleSlidingSync($event)"
+    />
+  </trn-settings-row>
 </trn-settings-group>

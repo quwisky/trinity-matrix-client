@@ -6,6 +6,7 @@ import {
   ConnectionError,
   HttpApiEvent,
   MatrixError,
+  SlidingSyncEvent,
   SyncState,
   createClient,
 } from 'matrix-js-sdk';
@@ -20,13 +21,20 @@ import {
 } from './matrix-client.service';
 import {
   CryptoStoreKeyService,
+  FeatureFlagsService,
   SecureStorageService,
   SessionStorageService,
 } from '@trinity/platform-native';
 import { type ProjectionReadiness } from '@trinity/runtime/projection';
+import { SlidingSync, SlidingSyncState } from 'matrix-js-sdk/lib/sliding-sync';
+import { SLIDING_SYNC_FEATURE } from './sliding-sync';
+import { deleteSnapshotDatabase } from './sliding-sync-start';
 import { SecretStorageKeyHolder } from './secret-storage-key-holder';
 import { desktopBridgeFixture } from '@trinity/testing';
-import type { MatrixSession } from '@trinity/util/matrix';
+import {
+  slidingSyncSnapshotDbName,
+  type MatrixSession,
+} from '@trinity/util/matrix';
 import {
   SESSION,
   SESSION_B,
@@ -75,6 +83,15 @@ vi.mock('@trinity/util/matrix', async (importOriginal) => {
   return {
     ...(await importOriginal<typeof import('@trinity/util/matrix')>()),
     preloadCryptoWasm: () => rxOf(undefined),
+  };
+});
+
+vi.mock('./sliding-sync-start', async (importOriginal) => {
+  const original =
+    await importOriginal<typeof import('./sliding-sync-start')>();
+  return {
+    ...original,
+    deleteSnapshotDatabase: vi.fn(original.deleteSnapshotDatabase),
   };
 });
 
@@ -151,6 +168,293 @@ describe('MatrixClientService', () => {
 
     expect(client.startClient).toHaveBeenCalledOnce();
     expect(svc.isInitialized).toBe(true);
+  });
+
+  describe('sliding sync', () => {
+    const advertised = {
+      versions: [],
+      unstable_features: { [SLIDING_SYNC_FEATURE]: true },
+    };
+
+    function startWith(flagged: boolean, versions: unknown) {
+      const client = fakeClient();
+      if (versions instanceof Error) {
+        client.getVersions.mockRejectedValue(versions);
+      } else {
+        client.getVersions.mockResolvedValue(versions as never);
+      }
+      const { svc } = setup(client);
+      TestBed.inject(FeatureFlagsService).setSlidingSync(flagged);
+      return { client, svc };
+    }
+
+    it('starts on sliding sync when flagged and advertised', async () => {
+      const { client, svc } = startWith(true, advertised);
+
+      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+
+      expect(client.startClient).toHaveBeenCalledWith(
+        expect.objectContaining({ slidingSync: expect.any(SlidingSync) }),
+      );
+      expect(svc.slidingSyncFor(SESSION.userId)).toBeInstanceOf(SlidingSync);
+    });
+
+    it('falls back to classic sync when not advertised', async () => {
+      const { client, svc } = startWith(true, { versions: [] });
+
+      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+
+      expect(client.startClient.mock.calls[0][0]).not.toHaveProperty(
+        'slidingSync',
+      );
+      expect(svc.slidingSyncFor(SESSION.userId)).toBeNull();
+    });
+
+    it('rolls a start back when it is unsubscribed while /versions is pending', async () => {
+      const client = fakeClient();
+      let release!: () => void;
+      client.getVersions.mockReturnValue(
+        new Promise((resolve) => {
+          release = () => resolve(advertised as never);
+        }),
+      );
+      const { svc } = setup(client);
+      TestBed.inject(FeatureFlagsService).setSlidingSync(true);
+
+      startAccount(svc, SESSION, 'replace').subscribe().unsubscribe();
+      release();
+
+      await vi.waitFor(() => expect(client.stopClient).toHaveBeenCalled());
+      expect(svc.clientFor(SESSION.userId)).toBeNull();
+    });
+
+    it('falls back when /versions cannot be read', async () => {
+      const { client, svc } = startWith(true, new Error('offline'));
+
+      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+
+      expect(client.startClient.mock.calls[0][0]).not.toHaveProperty(
+        'slidingSync',
+      );
+      expect(svc.isInitialized).toBe(true);
+    });
+
+    it('keeps classic sync when the flag is off', async () => {
+      const { client, svc } = startWith(false, advertised);
+
+      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+
+      expect(client.startClient.mock.calls[0][0]).not.toHaveProperty(
+        'slidingSync',
+      );
+      expect(svc.slidingSyncFor(SESSION.userId)).toBeNull();
+    });
+
+    describe('focusRoom', () => {
+      const room = { roomId: '!a:hs', hasEncryptionStateEvent: () => false };
+
+      it('subscribes the open room on a sliding sync account', async () => {
+        const { client, svc } = startWith(true, advertised);
+        Object.assign(client, { getRoom: vi.fn().mockReturnValue(room) });
+        await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+
+        svc.focusRoom('!a:hs');
+
+        expect(
+          svc.slidingSyncFor(SESSION.userId)?.getRoomSubscriptions(),
+        ).toEqual(new Set(['!a:hs']));
+        svc.focusRoom(null);
+        expect(
+          svc.slidingSyncFor(SESSION.userId)?.getRoomSubscriptions(),
+        ).toEqual(new Set());
+      });
+
+      it('subscribes a room the client does not hold yet, with the safe subscription', async () => {
+        const { client, svc } = startWith(true, advertised);
+        Object.assign(client, { getRoom: vi.fn().mockReturnValue(null) });
+        await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+        const sliding = svc.slidingSyncFor(SESSION.userId)!;
+        const use = vi.spyOn(sliding, 'useCustomSubscription');
+
+        svc.focusRoom('!late:hs');
+
+        expect(sliding.getRoomSubscriptions()).toEqual(new Set(['!late:hs']));
+        expect(use).toHaveBeenCalledWith('!late:hs', 'encrypted');
+      });
+
+      describe('once an unknown room loads', () => {
+        const unencrypted = {
+          roomId: '!late:hs',
+          hasEncryptionStateEvent: () => false,
+        };
+
+        function roomArrival(client: ReturnType<typeof fakeClient>) {
+          const call = client.on.mock.calls.find(
+            ([event]) => event === ClientEvent.Room,
+          );
+          return call?.[1] as (room: unknown) => void;
+        }
+
+        it("re-picks an unencrypted room's subscription", async () => {
+          const { client, svc } = startWith(true, advertised);
+          const getRoom = vi.fn().mockReturnValue(null);
+          Object.assign(client, { getRoom });
+          await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+          const use = vi.spyOn(
+            svc.slidingSyncFor(SESSION.userId)!,
+            'useCustomSubscription',
+          );
+          svc.focusRoom('!late:hs');
+          getRoom.mockReturnValue(unencrypted);
+
+          roomArrival(client)(unencrypted);
+
+          expect(use).toHaveBeenLastCalledWith('!late:hs', 'unencrypted');
+          expect(client.off).toHaveBeenCalledWith(
+            ClientEvent.Room,
+            expect.any(Function),
+          );
+        });
+
+        it('does not re-pick after another room was opened', async () => {
+          const { client, svc } = startWith(true, advertised);
+          const getRoom = vi.fn().mockReturnValue(null);
+          Object.assign(client, { getRoom });
+          await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+          const use = vi.spyOn(
+            svc.slidingSyncFor(SESSION.userId)!,
+            'useCustomSubscription',
+          );
+          svc.focusRoom('!late:hs');
+          const onRoom = roomArrival(client);
+          svc.focusRoom('!other:hs');
+          getRoom.mockReturnValue(unencrypted);
+          use.mockClear();
+
+          onRoom(unencrypted);
+
+          expect(use).not.toHaveBeenCalled();
+        });
+
+        it('does not re-pick on an account that is no longer active', async () => {
+          const a = fakeClient();
+          const b = fakeClient();
+          for (const client of [a, b]) {
+            client.getVersions.mockResolvedValue(advertised as never);
+            Object.assign(client, { getRoom: vi.fn().mockReturnValue(null) });
+          }
+          const { svc } = setup(a, b);
+          TestBed.inject(FeatureFlagsService).setSlidingSync(true);
+          await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+          await firstValueFrom(startAccount(svc, SESSION_B));
+          svc.setActive(SESSION.userId);
+          const use = vi.spyOn(
+            svc.slidingSyncFor(SESSION.userId)!,
+            'useCustomSubscription',
+          );
+          svc.focusRoom('!late:hs');
+          const onRoom = roomArrival(a);
+          svc.setActive(SESSION_B.userId);
+          Object.assign(a, { getRoom: vi.fn().mockReturnValue(unencrypted) });
+          use.mockClear();
+
+          onRoom(unencrypted);
+
+          expect(use).not.toHaveBeenCalled();
+        });
+      });
+
+      it('clears the subscription of an account you switched away from', async () => {
+        const a = fakeClient();
+        const b = fakeClient();
+        for (const client of [a, b]) {
+          client.getVersions.mockResolvedValue(advertised as never);
+          Object.assign(client, { getRoom: vi.fn().mockReturnValue(room) });
+        }
+        const { svc } = setup(a, b);
+        TestBed.inject(FeatureFlagsService).setSlidingSync(true);
+        await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+        await firstValueFrom(startAccount(svc, SESSION_B));
+        svc.setActive(SESSION.userId);
+        svc.focusRoom('!a:hs');
+        svc.setActive(SESSION_B.userId);
+
+        svc.focusRoom('!b:hs');
+
+        expect(
+          svc.slidingSyncFor(SESSION.userId)?.getRoomSubscriptions(),
+        ).toEqual(new Set());
+        expect(
+          svc.slidingSyncFor(SESSION_B.userId)?.getRoomSubscriptions(),
+        ).toEqual(new Set(['!b:hs']));
+      });
+
+      it('leaves an account without a subscription alone when another account changes room', async () => {
+        const a = fakeClient();
+        const b = fakeClient();
+        for (const client of [a, b]) {
+          client.getVersions.mockResolvedValue(advertised as never);
+          Object.assign(client, { getRoom: vi.fn().mockReturnValue(room) });
+        }
+        const { svc } = setup(a, b);
+        TestBed.inject(FeatureFlagsService).setSlidingSync(true);
+        await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+        await firstValueFrom(startAccount(svc, SESSION_B));
+        svc.setActive(SESSION_B.userId);
+        const resend = vi.spyOn(
+          svc.slidingSyncFor(SESSION.userId) as SlidingSync,
+          'resend',
+        );
+
+        svc.focusRoom('!b:hs');
+        svc.focusRoom('!c:hs');
+
+        expect(resend).not.toHaveBeenCalled();
+      });
+
+      it('does nothing on a classic account', async () => {
+        const { client, svc } = startWith(false, advertised);
+        Object.assign(client, { getRoom: vi.fn().mockReturnValue(room) });
+        await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+
+        expect(() => svc.focusRoom('!a:hs')).not.toThrow();
+      });
+    });
+
+    describe('the snapshot database', () => {
+      beforeEach(() => vi.mocked(deleteSnapshotDatabase).mockClear());
+
+      it('is deleted by a start with the switch off, without waiting for it', async () => {
+        vi.mocked(deleteSnapshotDatabase).mockReturnValueOnce(
+          new Promise(() => undefined),
+        );
+        const { svc } = startWith(false, advertised);
+
+        await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+
+        expect(deleteSnapshotDatabase).toHaveBeenCalledWith(SESSION.userId);
+      });
+
+      it('is kept by a start with the switch on', async () => {
+        const { svc } = startWith(true, advertised);
+
+        await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+
+        expect(deleteSnapshotDatabase).not.toHaveBeenCalled();
+      });
+    });
+
+    it('starts the sync store even on sliding sync', async () => {
+      vi.stubGlobal('indexedDB', {});
+      const { svc } = startWith(true, advertised);
+
+      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+
+      expect(storeMock.startup).toHaveBeenCalledOnce();
+      expect(vi.mocked(createClient)).toHaveBeenCalledWith(
+        expect.objectContaining({ store: expect.anything() }),
+      );
+    });
   });
 
   it('scopes the crypto store to the account via cryptoDatabasePrefix', async () => {
@@ -1584,6 +1888,36 @@ describe('MatrixClientService', () => {
       expect(svc.serverSynced('@me:hs')).toBe(false);
     });
 
+    it('waits for the sliding sync room list to be covered before it latches', async () => {
+      const client = fakeClient();
+      client.getVersions.mockResolvedValue({
+        versions: [],
+        unstable_features: { [SLIDING_SYNC_FEATURE]: true },
+      } as never);
+      const { svc } = setup(client);
+      TestBed.inject(FeatureFlagsService).setSlidingSync(true);
+      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+      const sliding = svc.slidingSyncFor('@me:hs')!;
+      vi.spyOn(sliding, 'getListData').mockReturnValue({ joinedCount: 30 });
+      const sync = syncWithDataOf(client);
+      const respond = (): void => {
+        sliding.emit(
+          SlidingSyncEvent.Lifecycle,
+          SlidingSyncState.Complete,
+          null,
+        );
+        sync(SyncState.Syncing, SyncState.Prepared, {});
+      };
+
+      respond(); // rooms 0-19 of 30
+      await Promise.resolve();
+      expect(svc.serverSynced('@me:hs')).toBe(false);
+
+      respond(); // [0, 29] was requested; this response covers it
+      await Promise.resolve();
+      expect(svc.serverSynced('@me:hs')).toBe(true);
+    });
+
     it.each([
       ['a PREPARED from the homeserver', SyncState.Prepared],
       ['a SYNCING', SyncState.Syncing],
@@ -2177,6 +2511,7 @@ describe('MatrixClientService', () => {
         'matrix-js-sdk:trinity-sync:@ghost:hs',
         'trinity-crypto:@ghost:hs::matrix-sdk-crypto',
         'trinity-crypto:@ghost:hs::matrix-sdk-crypto-meta',
+        slidingSyncSnapshotDbName('@ghost:hs'),
       ]);
     });
 
@@ -2190,7 +2525,10 @@ describe('MatrixClientService', () => {
       await firstValueFrom(svc.remove('@ghost:hs'));
       await new Promise((resolve) => setTimeout(resolve, 0));
 
-      expect(deleted).toEqual(['matrix-js-sdk:trinity-sync:@ghost:hs']);
+      expect(deleted).toEqual([
+        'matrix-js-sdk:trinity-sync:@ghost:hs',
+        slidingSyncSnapshotDbName('@ghost:hs'),
+      ]);
     });
   });
 

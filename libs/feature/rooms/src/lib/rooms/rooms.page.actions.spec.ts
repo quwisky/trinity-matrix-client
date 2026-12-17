@@ -100,6 +100,7 @@ describe('RoomsPage space actions', () => {
   ) {
     const activeAccountId = signal<string | null>(activeUserId);
     const lockState = signal<SessionLockState>('held');
+    const restarting = signal<ReadonlySet<string>>(new Set());
     alertPrompt = vi.fn(() => of(null));
     alertConfirm = vi.fn(() => of(false));
     accountRemoval = vi.fn(() => of<AccountRemovalOutcome>({ kind: 'kept' }));
@@ -151,6 +152,7 @@ describe('RoomsPage space actions', () => {
         MockProvider(TimelineActionsService),
         matrixClientProvider({
           activeUserId: activeAccountId.asReadonly(),
+          restarting: restarting.asReadonly(),
           accountIds,
           syncState: 'SYNCING' as SyncState,
         }),
@@ -192,7 +194,7 @@ describe('RoomsPage space actions', () => {
         MockProvider(SessionLockService, { state: lockState.asReadonly() }),
       ],
     });
-    return { ...shellFrom(), activeAccountId, lockState };
+    return { ...shellFrom(), activeAccountId, lockState, restarting };
   }
 
   it('creates a space and selects it on success', async () => {
@@ -532,6 +534,26 @@ describe('RoomsPage space actions', () => {
       '/login',
       expect.anything(),
     );
+  });
+
+  it('stays on the room while its account restarts', () => {
+    const shell = build();
+    const router = TestBed.inject(Router);
+
+    shell.restarting.set(new Set(['@me:hs']));
+    shell.activeAccountId.set(null);
+    TestBed.flushEffects();
+    expect(router.navigateByUrl).not.toHaveBeenCalledWith(
+      '/login',
+      expect.anything(),
+    );
+
+    // A restart that failed leaves no account to show.
+    shell.restarting.set(new Set());
+    TestBed.flushEffects();
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/login', {
+      replaceUrl: true,
+    });
   });
 
   it.each([

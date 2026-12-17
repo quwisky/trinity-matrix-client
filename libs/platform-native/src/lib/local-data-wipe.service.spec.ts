@@ -130,6 +130,17 @@ describe('LocalDataWipeService', () => {
       expect(deleted).not.toContain('trinity-sync:@alice:hs');
     });
 
+    it("erase local data deletes each account's snapshot database", async () => {
+      const { factory, deleted } = fakeIdb();
+      vi.stubGlobal('indexedDB', factory);
+      const BOB = { ...ALICE, userId: '@bob:hs' } as AccountRecord;
+
+      await setup().beginIndexedDbWipe([ALICE, BOB]).observation;
+
+      expect(deleted).toContain('trinity-sliding-sync:@alice:hs');
+      expect(deleted).toContain('trinity-sliding-sync:@bob:hs');
+    });
+
     it('deletes both crypto databases for the account and the SDK-default pair', async () => {
       const { factory, deleted } = fakeIdb();
       vi.stubGlobal('indexedDB', factory);
