@@ -1,18 +1,23 @@
-import { signal } from '@angular/core';
+import { ApplicationRef, Component, Injector, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import {
   WORKSPACE_SYSTEM_STATUS,
   WorkspaceApplicationSurfaceService,
   type AttentionItem,
 } from '@trinity/application/workspace';
-import { TrnAlertService, TrnDialogRef } from '@trinity/components/overlay';
+import {
+  TrnAlertService,
+  TrnDialogRef,
+  TrnSurfaceService,
+} from '@trinity/components/overlay';
 import { ACCOUNT_LIFECYCLE_PORT } from '@trinity/data-access/accounts';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { TrustService } from '@trinity/data-access/trust';
 import { fireEvent, render, screen, within } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
 import { NEVER, type Observable } from 'rxjs';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AttentionActionsService } from './attention-actions.service';
 import { AttentionListComponent } from './attention-list.component';
 
@@ -28,40 +33,43 @@ const without = (drop: (item: AttentionItem) => boolean) =>
 const show = vi.fn();
 const close = vi.fn();
 
+/** Everything the list needs except its own dialog ref. */
+const listProviders = () => [
+  AttentionActionsService,
+  MockProvider(WorkspaceApplicationSurfaceService),
+  MockProvider(TrustService),
+  MockProvider(Router),
+  MockProvider(TrnAlertService),
+  { provide: ACCOUNT_LIFECYCLE_PORT, useValue: {} },
+  MockProvider(MatrixClientService, {
+    accountIds,
+    restarting: signal<ReadonlySet<string>>(new Set()).asReadonly(),
+  }),
+  {
+    provide: WORKSPACE_SYSTEM_STATUS,
+    useValue: {
+      attention,
+      switchingToClassic: switching,
+      switchToClassic,
+      restartApp: () => NEVER,
+      show,
+      dismissEncryption: () => without(({ kind }) => kind === 'encryption'),
+      dismissSignInAgain: () => without(({ kind }) => kind === 'sign-in-again'),
+      dismissLimited: () => without(({ kind }) => kind === 'limited'),
+      dismissSlidingSyncLost: (accountId: string) =>
+        without(
+          (item) =>
+            item.kind === 'sliding-sync-lost' && item.accountId === accountId,
+        ),
+    },
+  },
+];
+
 function renderList() {
   return render(AttentionListComponent, {
     providers: [
-      AttentionActionsService,
-      MockProvider(WorkspaceApplicationSurfaceService),
-      MockProvider(TrustService),
-      MockProvider(Router),
-      MockProvider(TrnAlertService),
-      { provide: ACCOUNT_LIFECYCLE_PORT, useValue: {} },
+      ...listProviders(),
       { provide: TrnDialogRef, useValue: { close } },
-      MockProvider(MatrixClientService, {
-        accountIds,
-        restarting: signal<ReadonlySet<string>>(new Set()).asReadonly(),
-      }),
-      {
-        provide: WORKSPACE_SYSTEM_STATUS,
-        useValue: {
-          attention,
-          switchingToClassic: switching,
-          switchToClassic,
-          restartApp: () => NEVER,
-          show,
-          dismissEncryption: () => without(({ kind }) => kind === 'encryption'),
-          dismissSignInAgain: () =>
-            without(({ kind }) => kind === 'sign-in-again'),
-          dismissLimited: () => without(({ kind }) => kind === 'limited'),
-          dismissSlidingSyncLost: (accountId: string) =>
-            without(
-              (item) =>
-                item.kind === 'sliding-sync-lost' &&
-                item.accountId === accountId,
-            ),
-        },
-      },
     ],
   });
 }
@@ -207,6 +215,35 @@ describe('AttentionListComponent', () => {
     );
   });
 
+  it.each([
+    ['Set up', 'runEncryption', 'setup'],
+    ['Sign in again', 'signInAgain', undefined],
+  ] as const)(
+    '%s closes the list before it leaves for another surface',
+    async (name, method, kind) => {
+      attention.set([
+        { kind: 'encryption', prompt: 'needs-setup', forecast: false },
+        { kind: 'sign-in-again', accountId: '@me:hs' },
+      ]);
+      const { fixture } = await renderList();
+      const action = vi
+        .spyOn(
+          fixture.debugElement.injector.get(AttentionActionsService),
+          method,
+        )
+        .mockImplementation(() => undefined);
+
+      fireEvent.click(screen.getByRole('button', { name, exact: true }));
+
+      expect(close).toHaveBeenCalledOnce();
+      expect(action).toHaveBeenCalledOnce();
+      if (kind) expect(action).toHaveBeenCalledWith(kind);
+      expect(close.mock.invocationCallOrder[0]).toBeLessThan(
+        action.mock.invocationCallOrder[0],
+      );
+    },
+  );
+
   it('hides the footer System status button while a limited card is listed', async () => {
     attention.set([
       { kind: 'sign-in-again', accountId: '@me:hs' },
@@ -228,5 +265,50 @@ describe('AttentionListComponent', () => {
     );
     fixture.detectChanges();
     expect(screen.getByTestId('attention-system-status')).toBeTruthy();
+  });
+});
+
+@Component({
+  template: `<button type="button">Trust surface</button>`,
+})
+class SurfaceOnTopComponent {}
+
+describe('AttentionListComponent in a dialog', () => {
+  let opener: HTMLButtonElement;
+
+  beforeEach(() => {
+    opener = document.createElement('button');
+    opener.textContent = 'Shield';
+    document.body.append(opener);
+  });
+
+  afterEach(() => {
+    TestBed.inject(TrnSurfaceService).closeAll();
+    opener.remove();
+  });
+
+  it('closes when its last item resolves without taking focus from a surface on top', async () => {
+    attention.set([{ kind: 'sign-in-again', accountId: '@me:hs' }]);
+    TestBed.configureTestingModule({ providers: listProviders() });
+    const dialogs = TestBed.inject(TrnSurfaceService);
+    const tick = () => TestBed.inject(ApplicationRef).tick();
+    opener.focus();
+    const list = dialogs.open(AttentionListComponent, {
+      injector: TestBed.inject(Injector),
+    });
+    tick();
+    dialogs.open(SurfaceOnTopComponent);
+    tick();
+    const onTop = screen.getByRole('button', { name: 'Trust surface' });
+    onTop.focus();
+    const closed = vi.fn();
+    list.closed.subscribe(closed);
+
+    attention.set([]);
+    tick();
+    await TestBed.inject(ApplicationRef).whenStable();
+
+    expect(closed).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(onTop);
   });
 });

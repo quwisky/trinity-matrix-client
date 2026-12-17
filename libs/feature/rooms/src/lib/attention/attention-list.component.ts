@@ -20,7 +20,10 @@ import {
   TrnDialogShellComponent,
 } from '@trinity/components/overlay';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
-import { AttentionActionsService } from './attention-actions.service';
+import {
+  AttentionActionsService,
+  type EncryptionAction,
+} from './attention-actions.service';
 import { AttentionCardComponent } from './attention-card.component';
 import { encryptionTitleKey } from './attention-titles';
 
@@ -104,10 +107,23 @@ export class AttentionListComponent {
     }
   }
 
-  /** System status never opens on top of this list. */
+  /**
+   * Each of these leaves for another surface or page. The list closes first: it stays open
+   * across navigation, and closing under a surface opened on top would send focus behind it.
+   */
   showSystemStatus(): void {
     this.ref?.close();
     this.systemStatus.show();
+  }
+
+  runEncryption(kind: EncryptionAction): void {
+    this.ref?.close();
+    this.actions.runEncryption(kind);
+  }
+
+  signInAgain(): void {
+    this.ref?.close();
+    this.actions.signInAgain();
   }
 }
 

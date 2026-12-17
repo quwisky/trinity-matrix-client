@@ -24,7 +24,7 @@
                 size="sm"
                 [presentation]="$first ? 'solid' : 'outline'"
                 type="button"
-                (click)="actions.runEncryption(action.kind)"
+                (click)="runEncryption(action.kind)"
               >
                 {{ action.label }}
               </button>
@@ -43,7 +43,7 @@
               trnAttentionActions
               size="sm"
               type="button"
-              (click)="actions.signInAgain()"
+              (click)="signInAgain()"
             >
               {{ t('rooms.signInAgain.action') }}
             </button>

@@ -19,7 +19,7 @@ import {
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { Router } from '@angular/router';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
-import { EMPTY, concatMap, switchMap } from 'rxjs';
+import { EMPTY, concatMap, switchMap, take } from 'rxjs';
 import {
   InboundRoomLinkService,
   roomTitle,
@@ -299,6 +299,8 @@ export class RoomsPage {
   readonly session = inject(SessionActionsService);
   readonly systemStatus = inject(WORKSPACE_SYSTEM_STATUS);
   private readonly surface = inject(TrnSurfaceService);
+  private readonly destroyRef = inject(DestroyRef);
+  private attentionOpen = false;
   private readonly translate = injectRoomsTranslate();
   protected readonly announcer = new AttentionAnnouncer();
   /** A forecast prompt is not confirmed yet, so it is not counted. */
@@ -409,15 +411,33 @@ export class RoomsPage {
     }
   }
 
-  /** Opened with the page's injector so the card actions resolve its scoped service. */
+  /**
+   * Opened with the page's injector so the card actions resolve its scoped service. A press
+   * while the list loads or is open opens nothing more; a list that fails to load falls back
+   * to System status, which shows the same problems.
+   */
   protected async openAttention(): Promise<void> {
-    const { AttentionListComponent } =
-      await import('../attention/attention-list.component');
-    this.surface.open(AttentionListComponent, {
-      ariaLabel: this.translate('rooms.attention.title'),
-      autoFocus: 'first-heading',
-      injector: this.injector,
-    });
+    if (this.attentionOpen) return;
+    this.attentionOpen = true;
+    try {
+      const { AttentionListComponent } =
+        await import('../attention/attention-list.component');
+      if (this.destroyRef.destroyed) return;
+      const ref = this.surface.open(AttentionListComponent, {
+        ariaLabel: this.translate('rooms.attention.title'),
+        autoFocus: 'first-heading',
+        injector: this.injector,
+      });
+      // Dialogs stay open across navigation, so the list leaves with its page.
+      const leave = this.destroyRef.onDestroy(() => ref.close());
+      ref.closed.pipe(take(1)).subscribe(() => {
+        this.attentionOpen = false;
+        if (!this.destroyRef.destroyed) leave();
+      });
+    } catch {
+      this.attentionOpen = false;
+      this.systemStatus.show();
+    }
   }
 
   constructor() {
