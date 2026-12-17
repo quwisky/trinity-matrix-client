@@ -77,6 +77,19 @@
     "restarting": "Restarting…",
     "dismiss": "Dismiss"
   },
+  "attention": {
+    "title": "Needs attention",
+    "dismiss": "Dismiss: {title}",
+    "systemStatus": "System status",
+    "encryption": {
+      "needsSetup": "Encryption isn’t set up",
+      "unverified": "This device isn’t verified",
+      "setupElsewhere": "Recovery isn’t set up"
+    },
+    "signInAgain": "Sign in again",
+    "slidingSyncLost": "Faster sync stopped",
+    "limited": "Some features are limited"
+  },
   "tombstone": {
     "message": "This room has been upgraded and is no longer active.",
     "go": "Go to the new room"

@@ -1,0 +1,28 @@
+<article
+  trnCard
+  size="sm"
+  class="attention-card"
+  [attr.aria-labelledby]="titleId"
+  *transloco="let t; prefix: 'rooms.attention'"
+>
+  <div class="attention-card__head">
+    <trn-icon class="attention-card__icon" [name]="icon()" />
+    <h3 class="attention-card__title" [id]="titleId">{{ title() }}</h3>
+    <button
+      trnBtn
+      variant="secondary"
+      presentation="ghost"
+      shape="icon"
+      size="sm"
+      type="button"
+      [attr.aria-label]="t('dismiss', { title: title() })"
+      (click)="dismissed.emit()"
+    >
+      <trn-icon name="x" />
+    </button>
+  </div>
+  <p class="attention-card__body">{{ body() }}</p>
+  <div class="attention-card__actions">
+    <ng-content select="[trnAttentionActions]" />
+  </div>
+</article>

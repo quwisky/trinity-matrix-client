@@ -1,0 +1,125 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  afterRenderEffect,
+  computed,
+  effect,
+  inject,
+} from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
+import {
+  WORKSPACE_SYSTEM_STATUS,
+  type AttentionItem,
+  type SlotForecast,
+} from '@trinity/application/workspace';
+import { TrnButton } from '@trinity/components/controls';
+import {
+  TrnDialogActions,
+  TrnDialogRef,
+  TrnDialogShellComponent,
+} from '@trinity/components/overlay';
+import { MatrixClientService } from '@trinity/data-access/matrix-client';
+import { AttentionActionsService } from './attention-actions.service';
+import { AttentionCardComponent } from './attention-card.component';
+
+/**
+ * The Needs attention dialog: one card per undismissed notice, with today's banner copy and
+ * actions. The actions run in the rooms page's {@link AttentionActionsService}, so closing
+ * the dialog never cancels one. Closes itself once nothing is left.
+ */
+@Component({
+  selector: 'trn-attention-list',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('rooms')],
+  imports: [
+    TranslocoDirective,
+    TrnButton,
+    TrnDialogShellComponent,
+    TrnDialogActions,
+    AttentionCardComponent,
+  ],
+  templateUrl: './attention-list.component.html',
+})
+export class AttentionListComponent {
+  private readonly systemStatus = inject(WORKSPACE_SYSTEM_STATUS);
+  private readonly matrix = inject(MatrixClientService);
+  private readonly ref = inject(TrnDialogRef, { optional: true });
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private shownKeys: readonly string[] = [];
+
+  protected readonly actions = inject(AttentionActionsService);
+
+  /** A forecast prompt is not confirmed yet, so it is never offered. */
+  readonly items = computed(() =>
+    this.systemStatus
+      .attention()
+      .filter((item) => item.kind !== 'encryption' || !item.forecast)
+      .map((item) => ({ item, key: itemKey(item) })),
+  );
+
+  /** A restarting account is briefly out of `accountIds`, but is still signed in. */
+  readonly named = computed(
+    () =>
+      new Set([...this.matrix.accountIds(), ...this.matrix.restarting()]).size >
+      1,
+  );
+
+  constructor() {
+    effect(() => {
+      if (this.items().length === 0) this.ref?.close();
+    });
+    // A card that resolved took the focus with it: hand it to the card now in its place.
+    afterRenderEffect(() => {
+      const keys = this.items().map(({ key }) => key);
+      const removed = this.shownKeys.findIndex((key) => !keys.includes(key));
+      this.shownKeys = keys;
+      const focused = document.activeElement;
+      if (removed < 0 || (focused && focused !== document.body)) return;
+      const cards = this.host.nativeElement.querySelectorAll('article');
+      cards[Math.min(removed, cards.length - 1)]
+        ?.querySelector<HTMLElement>('[trnAttentionActions]')
+        ?.focus();
+    });
+  }
+
+  encryptionTitleKey(prompt: SlotForecast): string {
+    switch (prompt) {
+      case 'setup-elsewhere':
+        return 'rooms.attention.encryption.setupElsewhere';
+      case 'needs-recovery':
+      case 'needs-verification':
+        return 'rooms.attention.encryption.unverified';
+      case 'needs-setup':
+        return 'rooms.attention.encryption.needsSetup';
+    }
+  }
+
+  encryptionBodyKey(prompt: SlotForecast): string {
+    switch (prompt) {
+      case 'setup-elsewhere':
+        return 'rooms.encryption.full.setupElsewhere';
+      case 'needs-recovery':
+        return 'rooms.encryption.full.needsRecovery';
+      case 'needs-verification':
+        return 'rooms.encryption.full.needsVerification';
+      case 'needs-setup':
+        return 'rooms.encryption.full.needsSetup';
+    }
+  }
+
+  showSystemStatus(): void {
+    this.systemStatus.show();
+  }
+}
+
+function itemKey(item: AttentionItem): string {
+  switch (item.kind) {
+    case 'encryption':
+    case 'limited':
+      return item.kind;
+    case 'sign-in-again':
+    case 'sliding-sync-lost':
+      return `${item.kind}:${item.accountId}`;
+  }
+}

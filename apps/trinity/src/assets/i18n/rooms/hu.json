@@ -77,6 +77,19 @@
     "restarting": "Újraindítás…",
     "dismiss": "Elvetés"
   },
+  "attention": {
+    "title": "Beavatkozást igényel",
+    "dismiss": "Elvetés: {title}",
+    "systemStatus": "Rendszerállapot",
+    "encryption": {
+      "needsSetup": "A titkosítás nincs beállítva",
+      "unverified": "Ez az eszköz nincs ellenőrizve",
+      "setupElsewhere": "A helyreállítás nincs beállítva"
+    },
+    "signInAgain": "Újbóli bejelentkezés",
+    "slidingSyncLost": "Leállt a gyorsabb szinkronizálás",
+    "limited": "Néhány funkció korlátozott"
+  },
   "tombstone": {
     "message": "Ezt a szobát frissítették, és már nem aktív.",
     "go": "Ugrás az új szobába"

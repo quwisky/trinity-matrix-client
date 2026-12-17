@@ -1,0 +1,40 @@
+@layer components {
+  :host {
+    display: block;
+  }
+
+  .attention-card {
+    padding-inline: var(--card-spacing);
+  }
+
+  .attention-card__head {
+    display: flex;
+    align-items: center;
+    gap: var(--trinity-density-item-gap);
+  }
+
+  .attention-card__icon {
+    flex: 0 0 auto;
+    color: var(--trinity-text-muted);
+  }
+
+  .attention-card__title {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-weight: var(--trinity-type-control-weight);
+  }
+
+  .attention-card__body {
+    color: var(--trinity-text-muted);
+  }
+
+  .attention-card__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--trinity-density-item-gap);
+  }
+
+  .attention-card__actions:empty {
+    display: none;
+  }
+}
