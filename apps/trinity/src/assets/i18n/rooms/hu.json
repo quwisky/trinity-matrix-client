@@ -70,7 +70,6 @@
   },
   "attention": {
     "title": "Beavatkozást igényel",
-    "dismiss": "Elvetés: {title}",
     "systemStatus": "Rendszerállapot",
     "encryption": {
       "needsSetup": "A titkosítás nincs beállítva",

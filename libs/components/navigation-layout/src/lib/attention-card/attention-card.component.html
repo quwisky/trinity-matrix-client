@@ -3,7 +3,6 @@
   size="sm"
   class="attention-card"
   [attr.aria-labelledby]="titleId"
-  *transloco="let t; prefix: 'rooms.attention'"
 >
   <!-- Dismiss is last in the DOM, so Tab reaches the card's actions first; the grid still
        draws it at the end of the title row. -->
@@ -26,7 +25,9 @@
       shape="icon"
       size="sm"
       type="button"
-      [attr.aria-label]="t('dismiss', { title: title() })"
+      [attr.aria-label]="
+        t('components.attentionCard.dismiss', { title: title() })
+      "
       (click)="dismissed.emit()"
     >
       <trn-icon name="x" motion="rotate" />

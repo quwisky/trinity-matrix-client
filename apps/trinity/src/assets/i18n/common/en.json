@@ -591,6 +591,9 @@
     }
   },
   "components": {
+    "attentionCard": {
+      "dismiss": "Dismiss: {title}"
+    },
     "close": "Close",
     "cancel": "Cancel",
     "loading": "Loading",

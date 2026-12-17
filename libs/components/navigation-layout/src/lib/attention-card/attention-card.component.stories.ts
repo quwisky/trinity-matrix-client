@@ -10,7 +10,7 @@ import { AttentionCardComponent } from './attention-card.component';
 
 /** The cards of the Needs attention dialog, at a 390px phone width. */
 const meta: Meta<AttentionCardComponent> = {
-  title: 'Components/Attention Card',
+  title: 'Components/Attention card',
   component: AttentionCardComponent,
   decorators: [
     applicationConfig({ providers: [provideTrnIcons()] }),

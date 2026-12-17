@@ -70,7 +70,6 @@
   },
   "attention": {
     "title": "Needs attention",
-    "dismiss": "Dismiss: {title}",
     "systemStatus": "System status",
     "encryption": {
       "needsSetup": "Encryption isn’t set up",

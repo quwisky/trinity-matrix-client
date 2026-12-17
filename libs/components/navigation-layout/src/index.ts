@@ -1,4 +1,5 @@
 // Domain-neutral navigation and layout primitives.
+export { AttentionCardComponent } from './lib/attention-card/attention-card.component';
 export {
   TrnCard,
   TrnCardContent,

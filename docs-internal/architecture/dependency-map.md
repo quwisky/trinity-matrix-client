@@ -2,7 +2,7 @@
 
 <!-- Generated internally by `pnpm architecture:map`; do not edit by hand. -->
 
-This snapshot contains **87 Nx projects** and **375 dependencies**. No project cycles detected.
+This snapshot contains **87 Nx projects** and **377 dependencies**. No project cycles detected.
 
 ## Target dependency direction
 
@@ -139,7 +139,7 @@ The contract is in the `contracted` phase. Classification exceptions, secondary 
 | `components-controls`               | `libs/components/controls`               | role:design-system; capability:design-system    |                  10 |
 | `components-foundations`            | `libs/components/foundations`            | role:design-system; capability:design-system    |                   1 |
 | `components-generic-content`        | `libs/components/generic-content`        | role:design-system; capability:design-system    |                  12 |
-| `components-navigation-layout`      | `libs/components/navigation-layout`      | role:design-system; capability:design-system    |                   5 |
+| `components-navigation-layout`      | `libs/components/navigation-layout`      | role:design-system; capability:design-system    |                   7 |
 | `components-overlay`                | `libs/components/overlay`                | role:design-system; capability:design-system    |                  10 |
 | `components-storybook-host`         | `libs/components/storybook-host`         | role:design-system; capability:design-system    |                   2 |
 | `data-access-accounts`              | `libs/data-access/accounts`              | role:capability; capability:accounts            |                   4 |
