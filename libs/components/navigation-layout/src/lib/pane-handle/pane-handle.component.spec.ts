@@ -1,7 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { render } from '@trinity/testing';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PaneHandleComponent } from './pane-handle.component';
 
 /**
@@ -72,13 +72,33 @@ async function build() {
   return { handle, pane, shell, host: fixture.componentInstance };
 }
 
-/** The test setup's ResizeObserver stub: what each instance watches, and a way to fire it. */
-interface TestRO {
-  observed: Set<Element>;
-  emit(entries: ResizeObserverEntry[]): void;
+/** jsdom has no ResizeObserver: this stub records what each instance watches and can fire it. */
+class TestRO {
+  static readonly instances: TestRO[] = [];
+  readonly observed = new Set<Element>();
+  constructor(private readonly callback: ResizeObserverCallback) {
+    TestRO.instances.push(this);
+  }
+  observe(el: Element): void {
+    this.observed.add(el);
+  }
+  unobserve(el: Element): void {
+    this.observed.delete(el);
+  }
+  disconnect(): void {
+    this.observed.clear();
+  }
+  emit(entries: ResizeObserverEntry[]): void {
+    this.callback(entries, this as unknown as ResizeObserver);
+  }
 }
-const observers = () =>
-  (ResizeObserver as unknown as { instances: TestRO[] }).instances;
+beforeAll(() => {
+  vi.stubGlobal('ResizeObserver', TestRO);
+});
+afterAll(() => {
+  vi.unstubAllGlobals();
+});
+const observers = () => TestRO.instances;
 
 function paneObserver(): TestRO {
   const found = observers().find((o) =>

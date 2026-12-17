@@ -14,6 +14,11 @@
       "count": 1
     }
   },
+  "libs/components/navigation-layout/src/lib/pane-handle/pane-handle.component.scss": {
+    "declaration-property-value-disallowed-list": {
+      "count": 2
+    }
+  },
   "libs/feature/auth/src/lib/auth-card/auth-card.component.scss": {
     "declaration-property-value-disallowed-list": {
       "count": 2
@@ -147,11 +152,6 @@
   "libs/feature/rooms/src/lib/room-settings/room-widgets.component.scss": {
     "declaration-property-value-disallowed-list": {
       "count": 6
-    }
-  },
-  "libs/feature/rooms/src/lib/rooms/rooms.page.scss": {
-    "declaration-property-value-disallowed-list": {
-      "count": 2
     }
   },
   "libs/feature/rooms/src/lib/server-rail/server-rail.component.scss": {

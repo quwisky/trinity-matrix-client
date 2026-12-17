@@ -321,7 +321,8 @@
                  `invert` because this handle grows the pane to its RIGHT. Every panel reads
                  the one stored width, so switching panels never changes it. -->
               <trn-pane-handle
-                class="pane-handle--panel hidden members:block"
+                panel
+                class="hidden members:block"
                 cssVariable="--shell-right-panel-w"
                 paneSelector="[data-right-panel-surface]"
                 [label]="t('panelWidth')"
