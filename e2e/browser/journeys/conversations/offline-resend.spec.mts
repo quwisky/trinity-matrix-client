@@ -167,7 +167,7 @@ test.describe('Offline resend', () => {
   });
 
   test.describe('on a coarse pointer', () => {
-    test.use({ hasTouch: true });
+    test.use({ hasTouch: true, viewport: { width: 320, height: 720 } });
 
     test('the actions on a failed message stay thumb-sized targets', async ({
       page,
@@ -192,12 +192,13 @@ test.describe('Offline resend', () => {
       });
 
       for (const action of [
-        failed.getByText(/Failed to send/),
+        failed.getByRole('button', { name: /retry/i }),
         failed.getByTestId('msg-edit-unsent'),
         failed.getByTestId('msg-delete-unsent'),
       ]) {
         const box = await action.boundingBox();
-        expect(box?.height).toBeGreaterThanOrEqual(44);
+        expect(Math.round(box?.height ?? 0)).toBeGreaterThanOrEqual(44);
+        expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(320);
       }
     });
   });

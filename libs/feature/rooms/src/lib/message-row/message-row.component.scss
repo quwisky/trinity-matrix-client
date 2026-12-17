@@ -422,6 +422,7 @@
     flex-basis: 100%;
     margin-left: var(--message-body-indent);
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--trinity-space-2);
     color: var(--trinity-text-muted);

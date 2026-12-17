@@ -279,6 +279,7 @@
             trnBtn
             type="button"
             presentation="link"
+            size="sm"
             data-testid="msg-cancel"
             [attr.aria-label]="t('cancelLabel', { message: rowLabel() })"
             (click)="action.emit({ type: 'cancel' })"
@@ -295,6 +296,7 @@
             type="button"
             variant="danger"
             presentation="link"
+            size="sm"
             shape="inline"
             (click)="action.emit({ type: 'retry' })"
           >
@@ -305,6 +307,7 @@
               trnBtn
               type="button"
               presentation="link"
+              size="sm"
               data-testid="msg-edit-unsent"
               [attr.aria-label]="t('editLabel', { message: rowLabel() })"
               (click)="action.emit({ type: 'to-composer' })"
@@ -316,6 +319,7 @@
             trnBtn
             type="button"
             presentation="link"
+            size="sm"
             data-testid="msg-delete-unsent"
             [attr.aria-label]="t('deleteLabel', { message: rowLabel() })"
             (click)="action.emit({ type: 'discard' })"

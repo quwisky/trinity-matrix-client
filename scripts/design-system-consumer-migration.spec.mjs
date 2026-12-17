@@ -112,14 +112,14 @@ const RAW_ROOM_BUTTONS = {
   'member-info/member-rooms-tab/member-rooms-tab.component.html': 1,
   'member-list/member-list.component.html': 1,
   'message-reply-preview/message-reply-preview.component.html': 1,
-  'message-search/message-search.component.html': 4,
+  'message-search/message-search.component.html': 4, // toggle chips and one result row
   'pinned/pinned-messages-panel.component.html': 1,
   'quick-switcher/quick-switcher.component.html': 1,
   'shared/add-images-tile/add-images-tile.component.html': 1,
   'thread/threads-list.component.html': 1,
   'user-picker/user-picker.component.html': 1,
   // Timeline metadata targets.
-  'member-info/member-profile-tab/member-profile-tab.component.html': 1,
+  'member-info/member-profile-tab/member-profile-tab.component.html': 1, // a sessions disclosure row
   'message-reactions/message-reactions.component.html': 1,
   'message-receipts/message-receipts.component.html': 1,
   'message-row/message-row.component.html': 3,
@@ -127,7 +127,7 @@ const RAW_ROOM_BUTTONS = {
   'message-toolbar/message-toolbar.component.html': 1,
   // Toggle chips.
   'poll/poll.component.html': 1,
-  'room-state-viewer/room-state-viewer.component.html': 2,
+  'room-state-viewer/room-state-viewer.component.html': 2, // a group disclosure and event rows
   // Header titles.
   'room-header/room-header.component.html': 2,
   // Floating timeline pills.
