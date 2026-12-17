@@ -86,6 +86,9 @@ const conversationTemplates = templates.filter((file) =>
   migratedConversationRoots.some((root) => file.startsWith(`${root}/`)),
 );
 const typescript = productionSources.filter((file) => file.endsWith('.ts'));
+const roomTypescript = typescript.filter((file) =>
+  file.startsWith(`${migratedRoomsRoot}/`),
+);
 
 const markup = (file) => stripMarkupComments(read(file));
 const source = (file) => stripSourceComments(read(file));
@@ -109,17 +112,18 @@ const RAW_ROOM_BUTTONS = {
   'channel-sidebar/sidebar-room-list/sidebar-room-row/sidebar-room-row.component.html': 1,
   'inbox/inbox-row/inbox-row.component.html': 1,
   'media-bubble/media-bubble.component.html': 5,
+  'member-info/member-profile-tab/member-profile-tab.component.html': 1,
   'member-info/member-rooms-tab/member-rooms-tab.component.html': 1,
   'member-list/member-list.component.html': 1,
   'message-reply-preview/message-reply-preview.component.html': 1,
   'message-search/message-search.component.html': 4, // toggle chips and one result row
   'pinned/pinned-messages-panel.component.html': 1,
   'quick-switcher/quick-switcher.component.html': 1,
+  'room-state-viewer/room-state-viewer.component.html': 2,
   'shared/add-images-tile/add-images-tile.component.html': 1,
   'thread/threads-list.component.html': 1,
   'user-picker/user-picker.component.html': 1,
   // Timeline metadata targets.
-  'member-info/member-profile-tab/member-profile-tab.component.html': 1, // a sessions disclosure row
   'message-reactions/message-reactions.component.html': 1,
   'message-receipts/message-receipts.component.html': 1,
   'message-row/message-row.component.html': 3,
@@ -127,7 +131,6 @@ const RAW_ROOM_BUTTONS = {
   'message-toolbar/message-toolbar.component.html': 1,
   // Toggle chips.
   'poll/poll.component.html': 1,
-  'room-state-viewer/room-state-viewer.component.html': 2, // a group disclosure and event rows
   // Header titles.
   'room-header/room-header.component.html': 2,
   // Floating timeline pills.
@@ -155,8 +158,22 @@ describe('migrated application design-system consumers', () => {
   });
 
   it('keeps raw Rooms buttons to the reviewed set', () => {
+    const inlineButtons = roomTypescript.flatMap((file) =>
+      [...read(file).matchAll(/\btemplate:\s*`([^`]*)`/gu)].flatMap(
+        ([, html]) =>
+          [...stripMarkupComments(html).matchAll(/<button\b[^>]*>/gu)].map(
+            ([tag]) => [file, tag],
+          ),
+      ),
+    );
+    // Non-vacuous: Rooms has inline-template buttons, so a broken scan can't pass by finding none.
+    expect(inlineButtons.length).toBeGreaterThan(0);
+
     const counts = {};
-    for (const [file, tag] of tagsFrom(roomTemplates, /<button\b[^>]*>/gu)) {
+    for (const [file, tag] of [
+      ...tagsFrom(roomTemplates, /<button\b[^>]*>/gu),
+      ...inlineButtons,
+    ]) {
       if (/\b(?:trnBtn|trnIconButton|trnTab|trnDropdownMenu\w*)\b/u.test(tag)) {
         continue;
       }
