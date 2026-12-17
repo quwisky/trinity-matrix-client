@@ -108,9 +108,9 @@ describe('scrollbackLive', () => {
   // A gappy (`limited`) sync while the page is in flight replaces the live timeline. The
   // page belongs before the OLD timeline's first event, not before the new one's: splicing
   // it in would hide the gap's messages for good and hand the new timeline a back token
-  // that skips them.
-  it('drops a page that lands after a gappy sync replaced the live timeline', async () => {
-    const { client, room, sent, respond } = setup();
+  // that skips them. The new timeline is paged instead, as a dropped page changes no rows.
+  it('pages the new live timeline when a gappy sync replaced it mid-request', async () => {
+    const { client, room, request, sent, respond } = setup();
     room.getLiveTimeline().setPaginationToken('tOld', Direction.Backward);
     await room.addLiveEvents([new MatrixEvent(event('$5'))], {
       addToState: false,
@@ -127,11 +127,19 @@ describe('scrollbackLive', () => {
       start: 'tOld',
       end: 't2',
     });
+    await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+    await respond({ chunk: [event('$19')], start: 'tGap', end: 't18' });
     await paged;
 
-    expect(ids(room)).toEqual(['$20']);
-    expect(room.getLiveTimeline().getPaginationToken(Direction.Backward)).toBe(
+    expect(request).toHaveBeenLastCalledWith(
+      '!r:hs',
       'tGap',
+      30,
+      Direction.Backward,
+    );
+    expect(ids(room)).toEqual(['$19', '$20']);
+    expect(room.getLiveTimeline().getPaginationToken(Direction.Backward)).toBe(
+      't18',
     );
     expect(room.findEventById('$4')).toBeUndefined();
   });
