@@ -207,7 +207,11 @@ async function onlineDevices(): Promise<string[]> {
 
 async function runningAvdName(target: string): Promise<string> {
   const output = await adbFor(target, 'emu', 'avd', 'name');
-  return output.split(/\r?\n/, 1)[0]?.trim() ?? '';
+  const name = output.split(/\r?\n/, 1)[0]?.trim();
+  // Some adb releases print nothing for `emu`; the emulator's boot property names the AVD too.
+  return (
+    name || (await adbFor(target, 'shell', 'getprop', 'ro.boot.qemu.avd_name'))
+  );
 }
 
 async function selectOrStartDevice(): Promise<void> {
