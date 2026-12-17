@@ -338,8 +338,8 @@ export class TimelinePaging {
       if (loaded()) {
         return true;
       }
-      // Not an unchanged event count: a page of thread replies, or one dropped after a gappy
-      // sync, adds nothing to the live timeline while older history remains.
+      // Not an unchanged event count: a page of thread replies adds nothing to the live
+      // timeline while older history remains.
       if (
         room.getLiveTimeline().getPaginationToken(Direction.Backward) === null
       ) {
