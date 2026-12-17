@@ -29,16 +29,6 @@ describe('AttentionCardComponent', () => {
     expect(screen.getByRole('button', { name: 'Set up' })).toBeTruthy();
   });
 
-  it('names Dismiss after the card title', async () => {
-    await render(AttentionCardComponent, {
-      inputs: { icon: 'lock', title: 'Verify this device' },
-    });
-
-    expect(
-      screen.getByRole('button', { name: 'Dismiss: Verify this device' }),
-    ).toBeTruthy();
-  });
-
   it('names its dismiss button after the card', async () => {
     const dismissed = vi.fn();
     const { fixture } = await render(AttentionCardComponent, {

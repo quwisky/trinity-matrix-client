@@ -2,7 +2,7 @@
   // The draggable dividers: 4px of visible line inside a 12px grab area, because a 4px hit
   // target is a fair-weather one. The padding widens the target and `background-clip:
   // content-box` keeps the highlight on the 4px content box. The negative margin cancels the
-  // whole 12px again, so the handle costs the layout nothing and `--shell-sidebar-w` is the
+  // whole 12px again, so the handle costs the layout nothing and the caller's `cssVariable` is the
   // width the pane actually gets. Lifted so it sits over the two panes it straddles, otherwise
   // the padding that makes it forgiving is covered by whatever is beside it.
   :host {

@@ -152,6 +152,27 @@ describe('PaneHandleComponent', () => {
     expect(handle.getAttribute('tabindex')).toBe('0');
   });
 
+  it.each([
+    [true, 'draws the panel look when asked'],
+    [false, 'keeps the full-height look by default'],
+  ])('panel=%s: %s', async (panel) => {
+    const { fixture } = await render(PaneHandleComponent, {
+      inputs: {
+        cssVariable: '--w',
+        label: 'Width',
+        paneSelector: '.p',
+        value: 300,
+        min: 200,
+        max: 400,
+        panel,
+      },
+    });
+
+    expect(fixture.nativeElement.classList.contains('pane-handle--panel')).toBe(
+      panel,
+    );
+  });
+
   it('keeps its range valid when the pane is squeezed below the minimum', async () => {
     const { handle, pane } = await build();
     renderPaneAt(pane, 150);
