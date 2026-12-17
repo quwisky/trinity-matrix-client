@@ -15,6 +15,7 @@ import {
   type Mock,
 } from 'vitest';
 import { SESSION_HANDOVER_DRAIN_MS } from './composition/session-handover.workflow';
+import { UnsentDraftsWriter } from './composition/unsent-drafts.writer';
 import { SlidingSyncFallback } from './sliding-sync-fallback';
 
 describe('SlidingSyncFallback', () => {
@@ -23,6 +24,8 @@ describe('SlidingSyncFallback', () => {
   let restartAccount: ReturnType<typeof vi.fn>;
   let handleError: ReturnType<typeof vi.fn>;
   let reload: Mock<() => void>;
+  let pending: { readonly accountId: string; readonly text: string }[];
+  let writeBack: Mock<(messages: readonly unknown[]) => Promise<void>>;
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -31,12 +34,16 @@ describe('SlidingSyncFallback', () => {
     restartAccount = vi.fn(() => restart);
     handleError = vi.fn();
     reload = vi.fn();
+    pending = [];
+    writeBack = vi.fn(() => Promise.resolve());
     TestBed.configureTestingModule({
       providers: [
         MockProvider(MatrixClientService, {
           hasOutgoingWorkFor: (userId: string) => outgoing.has(userId),
           hasOutgoingWork: () => outgoing.size > 0,
+          pendingTextMessages: () => pending as never,
         }),
+        MockProvider(UnsentDraftsWriter, { writeBack }),
         MockProvider(AccountRuntimeService, { restartAccount } as never),
         MockProvider(AppRestartService, { reload }),
         { provide: ErrorHandler, useValue: { handleError } },
@@ -110,6 +117,7 @@ describe('SlidingSyncFallback', () => {
     expect(restart.observed).toBe(true);
     restart.next({ kind: 'ready' });
     restart.complete();
+    await vi.advanceTimersByTimeAsync(0);
     expect(fallback.switching().size).toBe(0);
   });
 
@@ -138,5 +146,76 @@ describe('SlidingSyncFallback', () => {
     await vi.advanceTimersByTimeAsync(200);
 
     expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it("keeps that account's unsent texts as drafts once the restart has replaced its client", async () => {
+    const fallback = TestBed.inject(SlidingSyncFallback);
+    pending = [
+      { accountId: '@me:hs', text: 'failed' },
+      { accountId: '@other:hs', text: 'not mine' },
+    ];
+
+    fallback.switchToClassic('@me:hs').subscribe();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(restartAccount).toHaveBeenCalledExactlyOnceWith('@me:hs');
+    // Read before the restart, written after it.
+    pending = [];
+    expect(writeBack).not.toHaveBeenCalled();
+
+    restart.next({ kind: 'ready' });
+    restart.complete();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(writeBack).toHaveBeenCalledExactlyOnceWith([
+      { accountId: '@me:hs', text: 'failed' },
+    ]);
+  });
+
+  it('leaves the texts on the live client when the restart is refused', async () => {
+    const fallback = TestBed.inject(SlidingSyncFallback);
+    pending = [{ accountId: '@me:hs', text: 'failed' }];
+
+    fallback.switchToClassic('@me:hs').subscribe();
+    await vi.advanceTimersByTimeAsync(0);
+    restart.next({ kind: 'transition-in-progress' } as never);
+    restart.complete();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(writeBack).not.toHaveBeenCalled();
+    expect(fallback.switching().size).toBe(0);
+  });
+
+  it("reloads only once every account's unsent texts are written", async () => {
+    const fallback = TestBed.inject(SlidingSyncFallback);
+    pending = [
+      { accountId: '@me:hs', text: 'one' },
+      { accountId: '@other:hs', text: 'two' },
+    ];
+    let written!: () => void;
+    writeBack.mockReturnValueOnce(
+      new Promise<void>((resolve) => (written = resolve)),
+    );
+
+    fallback.restartApp().subscribe();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(writeBack).toHaveBeenCalledExactlyOnceWith(pending);
+    expect(reload).not.toHaveBeenCalled();
+
+    written();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it('reloads anyway when the write fails or never settles', async () => {
+    const fallback = TestBed.inject(SlidingSyncFallback);
+    writeBack.mockRejectedValueOnce(new Error('storage'));
+    fallback.restartApp().subscribe();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(reload).toHaveBeenCalledOnce();
+
+    writeBack.mockReturnValueOnce(new Promise<void>(() => undefined));
+    fallback.restartApp().subscribe();
+    await vi.advanceTimersByTimeAsync(SESSION_HANDOVER_DRAIN_MS);
+    expect(reload).toHaveBeenCalledTimes(2);
   });
 });
