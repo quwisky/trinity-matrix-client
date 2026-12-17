@@ -195,6 +195,7 @@
         [inCall]="inActiveCall()"
         [invitePermission]="vm.roomInvitePermission()"
         [systemStatusProblems]="systemStatus.hasProblems()"
+        [attentionCount]="attentionCount()"
         [canReport]="canReportActiveRoom()"
         [(searchQuery)]="searchQuery"
         (action)="onHeaderAction($event)"

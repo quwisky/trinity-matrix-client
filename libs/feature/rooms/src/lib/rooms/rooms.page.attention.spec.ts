@@ -42,7 +42,7 @@ import {
   ShellLayoutService,
 } from '@trinity/platform-native';
 import { MockComponent, MockProvider, ngMocks } from 'ng-mocks';
-import { NEVER, of } from 'rxjs';
+import { NEVER, Subject, of } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChannelSidebarComponent } from '../channel-sidebar/channel-sidebar.component';
 import { NotificationInboxComponent } from '../inbox/notification-inbox.component';
@@ -69,6 +69,7 @@ import { RoomShellNavigationService } from './room-shell-navigation.service';
 import { RoomSurfaceLifecycle } from './room-surface-lifecycle';
 import { RoomShellViewModel } from './room-shell-view-model';
 import { RoomsPage } from './rooms.page';
+import { RoomHeaderComponent } from '../room-header/room-header.component';
 import { AttentionActionsService } from '../attention/attention-actions.service';
 import {
   ROUTE_PROVIDER,
@@ -101,7 +102,8 @@ const ROOM: RoomSummary = roomSummary({
 
 beforeEach(() => setRouteRoom(null));
 
-const open = vi.fn();
+const listRef = () => ({ close: vi.fn(), closed: new Subject<unknown>() });
+const open = vi.fn(listRef);
 const items = signal<readonly AttentionItem[]>([]);
 const activeUserId = signal<string | null>('@me:hs');
 
@@ -347,6 +349,34 @@ const announced = (fixture: ComponentFixture<RoomsPage>) =>
     .querySelector('[data-testid="attention-announcer"]')
     .textContent.trim();
 
+function pressShield(fixture: ComponentFixture<RoomsPage>) {
+  ngMocks
+    .output(
+      ngMocks.find(fixture.debugElement, SidebarUserPanelComponent),
+      'openAttention',
+    )
+    .emit();
+}
+
+/** Every text the live region shows from now on, clears included. */
+function record(fixture: ComponentFixture<RoomsPage>): string[] {
+  const spoken: string[] = [];
+  const region = fixture.nativeElement.querySelector(
+    '[data-testid="attention-announcer"]',
+  );
+  new MutationObserver(() => spoken.push(region.textContent.trim())).observe(
+    region,
+    { subtree: true, childList: true, characterData: true },
+  );
+  return spoken;
+}
+
+async function nextFrame(fixture: ComponentFixture<RoomsPage>) {
+  await new Promise((resolve) => requestAnimationFrame(resolve));
+  fixture.detectChanges();
+  await fixture.whenStable();
+}
+
 describe('RoomsPage attention', () => {
   beforeEach(() => {
     open.mockClear();
@@ -371,12 +401,7 @@ describe('RoomsPage attention', () => {
     items.set([SIGN_IN]);
     const fixture = await shown();
 
-    ngMocks
-      .output(
-        ngMocks.find(fixture.debugElement, SidebarUserPanelComponent),
-        'openAttention',
-      )
-      .emit();
+    pressShield(fixture);
     await vi.waitFor(() => expect(open).toHaveBeenCalledOnce());
 
     const [component, options] = open.mock.calls[0];
@@ -384,6 +409,62 @@ describe('RoomsPage attention', () => {
     expect(options.injector.get(AttentionActionsService)).toBeInstanceOf(
       AttentionActionsService,
     );
+  });
+
+  it('opens one list however often it is pressed, and again once it closed', async () => {
+    items.set([SIGN_IN]);
+    const fixture = await shown();
+
+    pressShield(fixture);
+    pressShield(fixture);
+    await vi.waitFor(() => expect(open).toHaveBeenCalledOnce());
+    pressShield(fixture);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(open).toHaveBeenCalledOnce();
+
+    open.mock.results[0].value.closed.next(undefined);
+    pressShield(fixture);
+    await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(2));
+  });
+
+  it('closes the list when the page goes, since dialogs outlive navigation', async () => {
+    items.set([SIGN_IN]);
+    const fixture = await shown();
+    pressShield(fixture);
+    await vi.waitFor(() => expect(open).toHaveBeenCalledOnce());
+    const ref = open.mock.results[0].value;
+
+    fixture.destroy();
+
+    expect(ref.close).toHaveBeenCalledOnce();
+  });
+
+  it('opens the list from the room menu, where a phone has no account bar', async () => {
+    items.set([SIGN_IN]);
+    const fixture = await shown();
+
+    ngMocks
+      .output(ngMocks.find(fixture.debugElement, RoomHeaderComponent), 'action')
+      .emit({ type: 'attention' });
+
+    await vi.waitFor(() => expect(open).toHaveBeenCalledOnce());
+    expect(open.mock.calls[0][0].name).toBe('AttentionListComponent');
+  });
+
+  it('falls back to System status when the list fails to load', async () => {
+    items.set([SIGN_IN]);
+    const fixture = await shown();
+    vi.doMock('../attention/attention-list.component', () => {
+      throw new Error('Failed to fetch dynamically imported module');
+    });
+    try {
+      pressShield(fixture);
+      const status = TestBed.inject(WORKSPACE_SYSTEM_STATUS);
+      await vi.waitFor(() => expect(status.show).toHaveBeenCalledOnce());
+      expect(open).not.toHaveBeenCalled();
+    } finally {
+      vi.doUnmock('../attention/attention-list.component');
+    }
   });
 
   it('projects one encryption card into the list view on screen', async () => {
@@ -409,18 +490,44 @@ describe('RoomsPage attention', () => {
 
     items.set([SIGN_IN]);
     await settle(fixture);
-    expect(announced(fixture)).toBe('Needs attention: Sign in again');
-
-    items.set([SIGN_IN, LIMITED]);
-    await settle(fixture);
-    expect(announced(fixture)).toBe(
-      'Needs attention: Some features are limited',
+    await vi.waitFor(() =>
+      expect(announced(fixture)).toBe('Needs attention: Sign in again'),
     );
 
     items.set([SIGN_IN, LIMITED]);
     await settle(fixture);
-    expect(announced(fixture)).toBe(
-      'Needs attention: Some features are limited',
+    await vi.waitFor(() =>
+      expect(announced(fixture)).toBe(
+        'Needs attention: Some features are limited',
+      ),
+    );
+
+    const spoken = record(fixture);
+    items.set([SIGN_IN, LIMITED]);
+    await settle(fixture);
+    await nextFrame(fixture);
+    expect(spoken).toEqual([]);
+  });
+
+  it('announces a returning item again, clearing the region first', async () => {
+    items.set([LIMITED]);
+    const fixture = await shown();
+    await vi.waitFor(() =>
+      expect(announced(fixture)).toBe(
+        'Needs attention: Some features are limited',
+      ),
+    );
+    const spoken = record(fixture);
+
+    items.set([]);
+    await settle(fixture);
+    items.set([LIMITED]);
+    await settle(fixture);
+    await vi.waitFor(() =>
+      expect(spoken).toEqual([
+        '',
+        'Needs attention: Some features are limited',
+      ]),
     );
   });
 
@@ -428,7 +535,31 @@ describe('RoomsPage attention', () => {
     items.set([SIGN_IN]);
     const fixture = await shown();
 
-    expect(announced(fixture)).toBe('Needs attention: Sign in again');
+    await vi.waitFor(() =>
+      expect(announced(fixture)).toBe('Needs attention: Sign in again'),
+    );
+  });
+
+  it('does not announce again what was announced before the page was left', async () => {
+    items.set([SIGN_IN]);
+    const fixture = await shown();
+    await vi.waitFor(() =>
+      expect(announced(fixture)).toBe('Needs attention: Sign in again'),
+    );
+    fixture.destroy();
+
+    const back = TestBed.createComponent(RoomsPage);
+    await settle(back);
+    await nextFrame(back);
+    expect(announced(back)).toBe('');
+
+    items.set([SIGN_IN, LIMITED]);
+    await settle(back);
+    await vi.waitFor(() =>
+      expect(announced(back)).toBe(
+        'Needs attention: Some features are limited',
+      ),
+    );
   });
 
   it('does not announce on account switch or for a forecast', async () => {
@@ -436,11 +567,13 @@ describe('RoomsPage attention', () => {
 
     items.set([{ kind: 'encryption', prompt: 'needs-setup', forecast: true }]);
     await settle(fixture);
+    await nextFrame(fixture);
     expect(announced(fixture)).toBe('');
 
     activeUserId.set('@other:hs');
     items.set([{ kind: 'sliding-sync-lost', accountId: '@other:hs' }]);
     await settle(fixture);
+    await nextFrame(fixture);
     expect(announced(fixture)).toBe('');
 
     items.set([
@@ -448,6 +581,8 @@ describe('RoomsPage attention', () => {
       { kind: 'sliding-sync-lost', accountId: '@me:hs' },
     ]);
     await settle(fixture);
-    expect(announced(fixture)).toBe('Needs attention: Faster sync stopped');
+    await vi.waitFor(() =>
+      expect(announced(fixture)).toBe('Needs attention: Faster sync stopped'),
+    );
   });
 });

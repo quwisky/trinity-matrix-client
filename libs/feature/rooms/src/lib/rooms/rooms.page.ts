@@ -408,6 +408,8 @@ export class RoomsPage {
         return this.roomActions.onReportActiveRoom();
       case 'system-status':
         return this.systemStatus.show();
+      case 'attention':
+        return void this.openAttention();
     }
   }
 

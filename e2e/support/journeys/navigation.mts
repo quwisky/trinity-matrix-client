@@ -64,19 +64,20 @@ export async function openNeedsAttention(page: Page): Promise<Locator> {
 }
 
 /**
- * Open System Status from the rooms shell: the account bar's shield, through the Needs
- * attention list when it counts items, or the room overflow menu on a phone's room page.
+ * Open System Status from the rooms shell: the account bar's shield, or the room overflow
+ * menu on a phone's room page, through the Needs attention list when it counts items.
  */
 export async function openSystemStatusFromRooms(page: Page): Promise<void> {
   // The list stays rendered while a phone's room slides over it.
   await expect(page.locator('[data-pane-slide]')).toHaveCount(0);
   const shield = page.getByTestId('open-system-status');
-  if (!(await shield.isVisible())) {
+  if (await shield.isVisible()) {
+    await shield.click();
+  } else {
+    // Reads "Needs attention" and opens the list while it has items, as the shield does.
     await page.getByTestId('room-actions-overflow').click();
     await page.getByTestId('overflow-open-system-status').click();
-    return;
   }
-  await shield.click();
   await expect(
     page.getByRole('dialog', { name: /^(System status|Needs attention)$/ }),
   ).toBeVisible();
