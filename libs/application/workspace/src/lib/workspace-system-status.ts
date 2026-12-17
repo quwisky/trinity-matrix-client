@@ -1,4 +1,5 @@
 import { InjectionToken, type Signal } from '@angular/core';
+import type { Observable } from 'rxjs';
 
 /**
  * Which encryption prompt the global banner slot holds. The same kinds as Trust's slot
@@ -6,6 +7,10 @@ import { InjectionToken, type Signal } from '@angular/core';
  */
 export type SlotForecast =
   'needs-setup' | 'needs-recovery' | 'needs-verification' | 'setup-elsewhere';
+
+/** The banners that can hold the one global banner slot. */
+export type BannerSlotKind =
+  'status' | 'encryption' | 'sign-in-again' | 'sliding-sync-lost';
 
 /** The encryption prompt laid out in the global banner slot. */
 export interface BannerPrompt {
@@ -22,7 +27,7 @@ export interface BannerPrompt {
 export interface WorkspaceSystemStatus {
   readonly hasProblems: Signal<boolean>;
   /** Which prompt owns the one global banner slot; `null` means no global banner. */
-  readonly bannerSlot: Signal<'status' | 'encryption' | 'sign-in-again' | null>;
+  readonly bannerSlot: Signal<BannerSlotKind | null>;
   /**
    * Whether the slot has held the status notice in this session, so a prompt that may
    * replace it keeps the notice's height instead of moving the page below the slot.
@@ -38,6 +43,17 @@ export interface WorkspaceSystemStatus {
    * `null` unless {@link bannerSlot} is `'encryption'`.
    */
   readonly bannerPrompt: Signal<BannerPrompt | null>;
+  /**
+   * The account whose server stopped offering sliding sync: one restarting first, then the
+   * active account, then the others; `null` when none is left undismissed. Held with {@link bannerSlot} while a pointer is pressed.
+   */
+  readonly slidingSyncLostAccount: Signal<string | null>;
+  /** Accounts on their way to classic sync. */
+  readonly switchingToClassic: Signal<ReadonlySet<string>>;
+  /** Restart the account on classic sync; joins a switch already running and never errors. */
+  switchToClassic(userId: string): Observable<void>;
+  /** Reload the app once the sends and uploads of every account are through, or after a wait. */
+  restartApp(): Observable<void>;
   /**
    * The rooms shell is on screen; `compact` says whether it is the one-page-at-a-time phone
    * layout. From here on, on a compact layout, a non-blocking banner that arrives waits
@@ -60,6 +76,8 @@ export interface WorkspaceSystemStatus {
   dismissEncryption(): void;
   /** Hide the prompt to sign in again for the active Account until the next app start. */
   dismissSignInAgain(): void;
+  /** Hide the sliding sync notice for this account until the next app start. */
+  dismissSlidingSyncLost(userId: string): void;
   /** Open System status; closing it returns focus to whatever had it. */
   show(): void;
 }

@@ -178,6 +178,7 @@ export class CapabilityStatusService {
   readonly bannerPrompt = this.banner.bannerPrompt;
   readonly bannerSlotReserved = this.banner.bannerSlotReserved;
   readonly announcedPrompt = this.banner.announcedPrompt;
+  readonly slidingSyncLostAccount = this.banner.slidingSyncLostAccount;
   readonly recoveryAnnouncement = computed(() => {
     const notice = this.health.recoveryNotice();
     return notice
@@ -235,6 +236,10 @@ export class CapabilityStatusService {
 
   dismissSignInAgain(): void {
     this.banner.dismissSignInAgain();
+  }
+
+  dismissSlidingSyncLost(userId: string): void {
+    this.banner.dismissSlidingSyncLost(userId);
   }
 
   retry(entry: CapabilityStatusEntry): void {

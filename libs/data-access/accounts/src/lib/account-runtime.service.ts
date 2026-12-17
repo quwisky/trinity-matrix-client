@@ -151,6 +151,30 @@ export class AccountRuntimeService {
     });
   }
 
+  /**
+   * Starts a live Account again the way a launch does, in its current role, closing its
+   * client first. Refused like {@link retryInactiveAccount}; `unavailable` for an Account no
+   * longer saved.
+   */
+  restartAccount(
+    accountId: string,
+  ): Observable<InactiveAccountRestoreRetryOutcome> {
+    return defer(() => {
+      const conflict = this.blockingInactiveRestoreOperation();
+      if (conflict) {
+        return of({
+          kind: 'transition-in-progress' as const,
+          operation: conflict,
+        });
+      }
+      return this.inactiveRestore.restart(accountId, (outcome) => {
+        this.publishInactiveOutcome(outcome);
+        // The account is no longer live: its health offers Retry.
+        if (outcome.kind !== 'ready') this.lateInactiveOutcomes.next(outcome);
+      });
+    });
+  }
+
   establishAuthenticatedAccount(
     grant: AuthenticatedAccountGrant,
     intent: AccountEstablishmentIntent,

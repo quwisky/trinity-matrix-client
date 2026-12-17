@@ -18,6 +18,7 @@ const FACTS: BugReportFacts = {
   version: 'Trinity v0.4.0 · abc1234',
   platform: 'Web, Firefox 141 on Linux',
   homeservers: ['Synapse 1.140.0'],
+  syncStarts: [],
 };
 const REPOSITORY = 'https://github.com/quwisky/trinity-matrix-client';
 
