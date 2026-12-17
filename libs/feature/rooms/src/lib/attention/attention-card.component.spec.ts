@@ -41,4 +41,14 @@ describe('AttentionCardComponent', () => {
     );
     expect(dismissed).toHaveBeenCalledOnce();
   });
+
+  it('puts the dismiss button after the actions, so Tab reaches an action first', async () => {
+    await render(HostComponent);
+
+    expect(
+      screen
+        .getAllByRole('button')
+        .map((b) => b.textContent?.trim() || b.getAttribute('aria-label')),
+    ).toEqual(['Set up', 'Dismiss: Encryption isn’t set up']);
+  });
 });

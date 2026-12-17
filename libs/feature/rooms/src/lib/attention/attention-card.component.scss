@@ -7,6 +7,23 @@
     padding-inline: var(--trinity-space-3);
   }
 
+  .attention-card__layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--card-spacing) var(--trinity-density-item-gap);
+  }
+
+  .attention-card__body,
+  .attention-card__actions {
+    grid-column: 1 / -1;
+  }
+
+  .attention-card__dismiss {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
   .attention-card__head {
     display: flex;
     align-items: center;

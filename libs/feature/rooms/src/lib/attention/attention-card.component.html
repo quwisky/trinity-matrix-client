@@ -5,11 +5,22 @@
   [attr.aria-labelledby]="titleId"
   *transloco="let t; prefix: 'rooms.attention'"
 >
-  <div class="attention-card__head">
-    <trn-icon class="attention-card__icon" [name]="icon()" />
-    <h3 class="attention-card__title" [id]="titleId">{{ title() }}</h3>
+  <!-- Dismiss is last in the DOM, so Tab reaches the card's actions first; the grid still
+       draws it at the end of the title row. -->
+  <div class="attention-card__layout">
+    <div class="attention-card__head">
+      <trn-icon class="attention-card__icon" [name]="icon()" />
+      <h3 class="attention-card__title" [id]="titleId">{{ title() }}</h3>
+    </div>
+    @if (body()) {
+      <p class="attention-card__body">{{ body() }}</p>
+    }
+    <div class="attention-card__actions">
+      <ng-content select="[trnAttentionActions]" />
+    </div>
     <button
       trnBtn
+      class="attention-card__dismiss"
       variant="secondary"
       presentation="ghost"
       shape="icon"
@@ -20,11 +31,5 @@
     >
       <trn-icon name="x" motion="rotate" />
     </button>
-  </div>
-  @if (body()) {
-    <p class="attention-card__body">{{ body() }}</p>
-  }
-  <div class="attention-card__actions">
-    <ng-content select="[trnAttentionActions]" />
   </div>
 </article>

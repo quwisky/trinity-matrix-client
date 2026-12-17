@@ -53,12 +53,12 @@ export class EncryptionCardComponent {
   protected readonly actions = inject(AttentionActionsService);
   protected readonly encryptionTitleKey = encryptionTitleKey;
 
-  readonly item = this.systemStatus.settleBanner(this.live);
+  protected readonly item = this.systemStatus.settleBanner(this.live);
   /**
    * A forecast, or a held prompt the live status does not confirm (yet): laid out only. A
    * forecast confirmed during a press is revealed on the release.
    */
-  readonly pending = computed(() => {
+  protected readonly pending = computed(() => {
     const live = this.live();
     const shown = this.item();
     return (
@@ -69,7 +69,7 @@ export class EncryptionCardComponent {
       live.prompt !== shown.prompt
     );
   });
-  readonly primary = computed(() => {
+  protected readonly primary = computed(() => {
     const item = this.item();
     return item ? this.actions.encryptionActions(item.prompt)[0] : null;
   });

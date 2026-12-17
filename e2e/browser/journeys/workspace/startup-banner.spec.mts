@@ -393,9 +393,9 @@ test.describe('Encryption card in the room list', () => {
     await expect(card).not.toHaveAttribute('data-forecast');
     await page.getByTestId('before-card').focus();
     await page.keyboard.press('Tab');
-    // The dismiss button sits in the card's title row, before its action.
+    // The card's action comes before its dismiss button in the Tab order.
     await expect(
-      card.getByRole('button', { name: 'Dismiss: Encryption isn’t set up' }),
+      card.getByRole('button', { name: 'Set up', exact: true }),
       'the confirmed card takes focus',
     ).toBeFocused();
   });
