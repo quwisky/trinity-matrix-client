@@ -310,7 +310,7 @@ describe('styling tokens', () => {
       },
     ];
 
-    // Scoped to the HOST RULE, not the file. a neighbouring rule in the same stylesheet may
+    // Scoped to the HOST RULE, not the file. A neighbouring rule in the same stylesheet may
     // declare `touch-action` too, so a file-level check stays green after the gesture surface
     // loses its own — which is exactly what this guard's first draft did.
     const ruleFor = (styles, selector) => {
