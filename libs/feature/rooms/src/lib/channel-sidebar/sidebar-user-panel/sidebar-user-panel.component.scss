@@ -129,6 +129,23 @@
     }
   }
 
+  // A new notice: one pulse of the count. The duration token drops to 0.01ms under reduced motion.
+  .userbar__count--pulse {
+    animation: userbar-count-pulse var(--trinity-duration-flash)
+      var(--trinity-ease-decelerate);
+  }
+
+  @keyframes userbar-count-pulse {
+    0%,
+    100% {
+      transform: scale(1);
+    }
+
+    25% {
+      transform: scale(1.35);
+    }
+  }
+
   .account-row {
     @include interactive-row;
 

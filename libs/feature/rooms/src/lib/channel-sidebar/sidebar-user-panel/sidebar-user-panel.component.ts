@@ -4,6 +4,7 @@ import {
   Component,
   DestroyRef,
   computed,
+  effect,
   inject,
   input,
   output,
@@ -165,6 +166,8 @@ export class SidebarUserPanelComponent {
       ? text('rooms.attention.shieldLabel', { count: this.attentionCount() })
       : text('rooms.accounts.systemStatus');
   });
+  /** The count badge pulses once when the count rises after the first render. */
+  protected readonly countPulse = signal(false);
   readonly openSystemStatus = output<void>();
   readonly openAttention = output<void>();
 
@@ -183,6 +186,12 @@ export class SidebarUserPanelComponent {
 
   constructor() {
     this.destroyRef.onDestroy(() => this.menuSheet?.close());
+    let shownCount: number | null = null;
+    effect(() => {
+      const count = this.attentionCount();
+      if (shownCount !== null && count > shownCount) this.countPulse.set(true);
+      shownCount = count;
+    });
   }
 
   protected openMenuSheet(): void {

@@ -65,7 +65,7 @@
         attentionCount() > 0 ? openAttention.emit() : openSystemStatus.emit()
       "
       [attr.aria-label]="shieldLabel()"
-      [trnTooltip]="t('systemStatus')"
+      [trnTooltip]="shieldLabel()"
       data-testid="open-system-status"
     >
       <trn-icon
@@ -74,9 +74,17 @@
         motion="pop"
       />
       @if (attentionCount() > 0) {
-        <span trnBadge variant="danger" size="xs" aria-hidden="true">{{
-          attentionCount()
-        }}</span>
+        <span
+          trnBadge
+          variant="danger"
+          size="xs"
+          class="userbar__count"
+          [class.userbar__count--pulse]="countPulse()"
+          aria-hidden="true"
+          data-testid="attention-count"
+          (animationend)="countPulse.set(false)"
+          >{{ attentionCount() }}</span
+        >
       }
     </button>
     <button

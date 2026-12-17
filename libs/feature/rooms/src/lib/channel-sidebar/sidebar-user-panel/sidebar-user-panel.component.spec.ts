@@ -494,6 +494,50 @@ describe('SidebarUserPanelComponent', () => {
     ).toBe('1 item needs attention');
   });
 
+  it('names the shield the same way in its tooltip as for assistive technology', async () => {
+    const { container } = await render(SidebarUserPanelComponent, {
+      inputs: { user: USER, attentionCount: 2 },
+    });
+    const shield = container.querySelector<HTMLElement>(
+      '[data-testid="open-system-status"]',
+    )!;
+
+    vi.useFakeTimers();
+    try {
+      fireEvent.pointerEnter(shield, { pointerType: 'mouse' });
+      await vi.advanceTimersByTimeAsync(300);
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect(screen.getByRole('tooltip').textContent?.trim()).toBe(
+      '2 items need attention',
+    );
+  });
+
+  it('pulses the count once when it rises, not when it falls', async () => {
+    const { fixture, container } = await render(SidebarUserPanelComponent, {
+      inputs: { user: USER, attentionCount: 1 },
+    });
+    const badge = () =>
+      container.querySelector<HTMLElement>('[data-testid="attention-count"]')!;
+    const setCount = (count: number) => {
+      fixture.componentRef.setInput('attentionCount', count);
+      fixture.detectChanges();
+    };
+    expect(badge()).not.toHaveClass('userbar__count--pulse');
+
+    setCount(2);
+    expect(badge()).toHaveClass('userbar__count--pulse');
+
+    badge().dispatchEvent(new Event('animationend'));
+    fixture.detectChanges();
+    expect(badge()).not.toHaveClass('userbar__count--pulse');
+
+    setCount(1);
+    expect(badge()).not.toHaveClass('userbar__count--pulse');
+  });
+
   it('opens the list from the shield when items exist, System status otherwise', async () => {
     const { fixture, container } = await render(SidebarUserPanelComponent, {
       inputs: { user: USER, attentionCount: 2 },

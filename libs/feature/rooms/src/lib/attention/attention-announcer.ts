@@ -1,4 +1,4 @@
-import { effect, inject, signal } from '@angular/core';
+import { Injectable, effect, inject, signal } from '@angular/core';
 import {
   WORKSPACE_SYSTEM_STATUS,
   type AttentionItem,
@@ -6,6 +6,16 @@ import {
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { roomsTranslator } from '../shared/rooms-translator';
 import { attentionTitleKey } from './attention-titles';
+
+/**
+ * What the announcer last saw, kept for the app session rather than the page, so coming back
+ * to the rooms from another page announces only what is new since.
+ */
+@Injectable({ providedIn: 'root' })
+export class AttentionAnnounced {
+  known: ReadonlySet<string> | null = null;
+  account: string | null = null;
+}
 
 /**
  * The text for an always-mounted live region: the titles of attention items that were not
@@ -17,8 +27,9 @@ export class AttentionAnnouncer {
   private readonly status = inject(WORKSPACE_SYSTEM_STATUS);
   private readonly matrix = inject(MatrixClientService);
   private readonly translate = roomsTranslator();
-  private known: ReadonlySet<string> | null = null;
-  private account: string | null = null;
+  private readonly seen = inject(AttentionAnnounced);
+  private frame = 0;
+  private pending: readonly string[] = [];
 
   readonly message = signal('');
 
@@ -31,22 +42,31 @@ export class AttentionAnnouncer {
       const text = this.translate();
       // Until the scope loads, keep the baseline so the first items are announced then.
       if (!text('rooms.attention.title')) return;
-      const switched = this.known !== null && account !== this.account;
+      const { known } = this.seen;
+      const switched = known !== null && account !== this.seen.account;
       const fresh = items.filter(
-        (item) => !switched && !this.known?.has(identity(item)),
+        (item) => !switched && !known?.has(identity(item)),
       );
-      this.known = new Set(items.map(identity));
-      this.account = account;
+      this.seen.known = new Set(items.map(identity));
+      this.seen.account = account;
       if (fresh.length === 0) return;
-      this.message.set(
-        fresh
-          .map((item) =>
-            text('rooms.attention.announce', {
-              title: text(attentionTitleKey(item)),
-            }),
-          )
-          .join('. '),
-      );
+      const message = [
+        ...this.pending,
+        ...fresh.map((item) =>
+          text('rooms.attention.announce', {
+            title: text(attentionTitleKey(item)),
+          }),
+        ),
+      ];
+      // Writing the same text again changes nothing a screen reader hears, so the region is
+      // emptied first and the text written on the next frame.
+      this.pending = message;
+      this.message.set('');
+      cancelAnimationFrame(this.frame);
+      this.frame = requestAnimationFrame(() => {
+        this.pending = [];
+        this.message.set(message.join('. '));
+      });
     });
   }
 }
