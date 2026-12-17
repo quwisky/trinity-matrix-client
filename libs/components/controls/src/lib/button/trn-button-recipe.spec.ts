@@ -104,6 +104,13 @@ describe('inline shape', () => {
     }
   });
 
+  it('reads a primary link button in the link colour, not the accent fill', () => {
+    const link = recipe('label', 'md');
+
+    expect(link).toContain('text-link');
+    expect(link).not.toContain('text-primary');
+  });
+
   it('leaves the label shape as it was', () => {
     for (const size of SIZES) {
       const label = recipe('label', size);
