@@ -85,7 +85,7 @@ const nonSolidTone = {
   primary: {
     outline: `${controlBorder} ${outlineOnAttention}`,
     ghost: '',
-    link: '',
+    link: 'text-link',
   },
   secondary: {
     outline: `${controlBorder} text-secondary-foreground hover:bg-secondary dark:hover:bg-secondary hover:text-secondary-foreground ${outlineOnAttention}`,

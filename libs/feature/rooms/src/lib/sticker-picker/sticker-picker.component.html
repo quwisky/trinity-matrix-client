@@ -9,8 +9,9 @@
   <div class="picker__header">
     <span>{{ t('title') }}</span>
     <button
+      trnBtn
       type="button"
-      class="picker__manage"
+      presentation="link"
       data-testid="manage-image-packs"
       (click)="manage.emit()"
     >
