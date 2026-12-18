@@ -1,0 +1,59 @@
+@layer components {
+  // The draggable dividers: 4px of visible line inside a 12px grab area, because a 4px hit
+  // target is a fair-weather one. The padding widens the target and `background-clip:
+  // content-box` keeps the highlight on the 4px content box. The negative margin cancels the
+  // whole 12px again, so the handle costs the layout nothing and the caller's `cssVariable` is the
+  // width the pane actually gets. Lifted so it sits over the two panes it straddles, otherwise
+  // the padding that makes it forgiving is covered by whatever is beside it.
+  :host {
+    position: relative;
+    z-index: var(--trinity-z-sticky);
+    flex: 0 0 auto;
+    box-sizing: border-box;
+    width: 12px;
+    padding: 0 4px;
+    margin: 0 -6px;
+    cursor: col-resize;
+    background: transparent;
+    background-clip: content-box;
+    touch-action: none;
+  }
+
+  :host(:focus-visible),
+  :host(.pane-handle--dragging) {
+    background: var(--trinity-focus-ring);
+    background-clip: content-box;
+  }
+
+  @media (hover: hover) {
+    :host(:hover) {
+      background: var(--trinity-focus-ring);
+      background-clip: content-box;
+    }
+  }
+
+  :host(:focus-visible) {
+    outline: var(--trinity-focus-ring-width) solid var(--trinity-focus-ring);
+    outline-offset: -3px;
+  }
+
+  // The panel's start edge: the same 12px grab area, drawn as a 2px accent line on hover and
+  // while dragging, centred on the panel's 1px border.
+  :host(.pane-handle--panel) {
+    --pane-handle-line: linear-gradient(
+        var(--trinity-accent),
+        var(--trinity-accent)
+      )
+      center / 2px 100% no-repeat border-box;
+  }
+
+  :host(.pane-handle--panel.pane-handle--dragging) {
+    background: var(--pane-handle-line);
+  }
+
+  @media (hover: hover) {
+    :host(.pane-handle--panel:hover) {
+      background: var(--pane-handle-line);
+    }
+  }
+}

@@ -9,7 +9,6 @@
     "../../*/src/**/*.stories.ts",
     "../../../feature/rooms/src/lib/media-bubble/*.stories.ts",
     "../../../feature/rooms/src/lib/message-toolbar/*.stories.ts",
-    "../../../feature/rooms/src/lib/attention/*.stories.ts",
     "*.ts"
   ]
 }

@@ -310,9 +310,9 @@ describe('styling tokens', () => {
       },
     ];
 
-    // Scoped to the HOST RULE, not the file. `.pane-handle` in the same stylesheet declares
-    // `touch-action` too, so a file-level check stays green after the gesture surface loses
-    // its own — which is exactly what this guard's first draft did.
+    // Scoped to the HOST RULE, not the file. A neighbouring rule in the same stylesheet may
+    // declare `touch-action` too, so a file-level check stays green after the gesture surface
+    // loses its own — which is exactly what this guard's first draft did.
     const ruleFor = (styles, selector) => {
       const at = code(styles).indexOf(`${selector} {`);
       return at < 0

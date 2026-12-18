@@ -4,13 +4,13 @@ import {
   input,
   output,
 } from '@angular/core';
-import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnButton } from '@trinity/components/controls';
 import {
   TrnIconComponent,
   type TrnIconName,
 } from '@trinity/components/foundations';
-import { TrnCardImports } from '@trinity/components/navigation-layout';
+import { commonTranslator } from '@trinity/runtime/i18n';
+import { TrnCardImports } from '../card/trn-card';
 
 let nextId = 0;
 
@@ -21,12 +21,12 @@ let nextId = 0;
 @Component({
   selector: 'trn-attention-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  providers: [provideTranslocoScope('rooms')],
-  imports: [TranslocoDirective, TrnButton, TrnIconComponent, TrnCardImports],
+  imports: [TrnButton, TrnIconComponent, TrnCardImports],
   templateUrl: './attention-card.component.html',
   styleUrl: './attention-card.component.scss',
 })
 export class AttentionCardComponent {
+  protected readonly t = commonTranslator();
   protected readonly titleId = `attention-card-${nextId++}`;
 
   readonly icon = input.required<TrnIconName>();

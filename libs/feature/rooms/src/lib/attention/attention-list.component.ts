@@ -14,6 +14,7 @@ import {
   type SlotForecast,
 } from '@trinity/application/workspace';
 import { TrnButton } from '@trinity/components/controls';
+import { AttentionCardComponent } from '@trinity/components/navigation-layout';
 import {
   TrnDialogActions,
   TrnDialogRef,
@@ -24,7 +25,6 @@ import {
   AttentionActionsService,
   type EncryptionAction,
 } from './attention-actions.service';
-import { AttentionCardComponent } from './attention-card.component';
 import { encryptionTitleKey } from './attention-titles';
 
 /**

@@ -10,8 +10,8 @@ import {
   type AttentionItem,
 } from '@trinity/application/workspace';
 import { TrnButton } from '@trinity/components/controls';
+import { AttentionCardComponent } from '@trinity/components/navigation-layout';
 import { AttentionActionsService } from './attention-actions.service';
-import { AttentionCardComponent } from './attention-card.component';
 import { encryptionTitleKey } from './attention-titles';
 
 type EncryptionItem = Extract<AttentionItem, { kind: 'encryption' }>;

@@ -591,6 +591,9 @@
     }
   },
   "components": {
+    "attentionCard": {
+      "dismiss": "Elvetés: {title}"
+    },
     "close": "Bezárás",
     "cancel": "Mégse",
     "loading": "Betöltés",

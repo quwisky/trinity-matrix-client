@@ -1,7 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { render } from '@trinity/testing';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PaneHandleComponent } from './pane-handle.component';
 
 /**
@@ -72,13 +72,33 @@ async function build() {
   return { handle, pane, shell, host: fixture.componentInstance };
 }
 
-/** The test setup's ResizeObserver stub: what each instance watches, and a way to fire it. */
-interface TestRO {
-  observed: Set<Element>;
-  emit(entries: ResizeObserverEntry[]): void;
+/** jsdom has no ResizeObserver: this stub records what each instance watches and can fire it. */
+class TestRO {
+  static readonly instances: TestRO[] = [];
+  readonly observed = new Set<Element>();
+  constructor(private readonly callback: ResizeObserverCallback) {
+    TestRO.instances.push(this);
+  }
+  observe(el: Element): void {
+    this.observed.add(el);
+  }
+  unobserve(el: Element): void {
+    this.observed.delete(el);
+  }
+  disconnect(): void {
+    this.observed.clear();
+  }
+  emit(entries: ResizeObserverEntry[]): void {
+    this.callback(entries, this as unknown as ResizeObserver);
+  }
 }
-const observers = () =>
-  (ResizeObserver as unknown as { instances: TestRO[] }).instances;
+beforeAll(() => {
+  vi.stubGlobal('ResizeObserver', TestRO);
+});
+afterAll(() => {
+  vi.unstubAllGlobals();
+});
+const observers = () => TestRO.instances;
 
 function paneObserver(): TestRO {
   const found = observers().find((o) =>
@@ -130,6 +150,27 @@ describe('PaneHandleComponent', () => {
     expect(handle.getAttribute('aria-label')).toBe('Room list width');
     // Focusable, or the keyboard path below is unreachable.
     expect(handle.getAttribute('tabindex')).toBe('0');
+  });
+
+  it.each([
+    [true, 'draws the panel look when asked'],
+    [false, 'keeps the full-height look by default'],
+  ])('panel=%s: %s', async (panel) => {
+    const { fixture } = await render(PaneHandleComponent, {
+      inputs: {
+        cssVariable: '--w',
+        label: 'Width',
+        paneSelector: '.p',
+        value: 300,
+        min: 200,
+        max: 400,
+        panel,
+      },
+    });
+
+    expect(fixture.nativeElement.classList.contains('pane-handle--panel')).toBe(
+      panel,
+    );
   });
 
   it('keeps its range valid when the pane is squeezed below the minimum', async () => {

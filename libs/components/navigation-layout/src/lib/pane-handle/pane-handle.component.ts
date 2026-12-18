@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  booleanAttribute,
   DestroyRef,
   ElementRef,
   afterRenderEffect,
@@ -42,6 +43,7 @@ const COARSE_STEP_PX = 64;
   selector: 'trn-pane-handle',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: '',
+  styleUrl: './pane-handle.component.scss',
   host: {
     role: 'separator',
     tabindex: '0',
@@ -51,6 +53,7 @@ const COARSE_STEP_PX = 64;
     '[attr.aria-valuemin]': 'announcedMin()',
     '[attr.aria-valuemax]': 'announcedMax()',
     '[class.pane-handle--dragging]': 'dragging',
+    '[class.pane-handle--panel]': 'panel()',
     class: 'pane-handle',
     '(pointerdown)': 'onPointerDown($event)',
     '(keydown)': 'onKeyDown($event)',
@@ -86,6 +89,9 @@ export class PaneHandleComponent {
    * moves right; the right-panel handle grows the pane to its RIGHT, so its delta is inverted.
    */
   readonly invert = input(false);
+
+  /** Draws the divider as an accent line on a panel's start edge instead of the full-height bar. */
+  readonly panel = input(false, { transform: booleanAttribute });
 
   /** Changes when the caller swaps the pane for another element, so the handle watches the new one. */
   readonly paneKey = input<unknown>(null);

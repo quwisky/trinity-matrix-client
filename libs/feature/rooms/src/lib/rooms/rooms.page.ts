@@ -61,7 +61,7 @@ import { PinnedMessagesPanelComponent } from '../pinned/pinned-messages-panel.co
 import { ShareIntoRoomService } from '../share-target/share-into-room.service';
 import { RoomMediaPanelComponent } from '../room-media/room-media-panel.component';
 import { MessageSearchComponent } from '../message-search/message-search.component';
-import { PaneHandleComponent } from './pane-handle.component';
+import { PaneHandleComponent } from '@trinity/components/navigation-layout';
 import { DrawerSwipeDirective } from './drawer-swipe.directive';
 import { provideRoomMessageListCommands } from '../message-list/message-list-commands';
 import { MessageListComponent } from '../message-list/message-list.component';

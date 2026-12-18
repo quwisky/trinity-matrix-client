@@ -63,7 +63,7 @@ import { AccountRoutingService } from './account-routing.service';
 import { InviteActionsService } from './invite-actions.service';
 import { MemberActionsService } from './member-actions.service';
 import { MessageActionsService } from './message-actions.service';
-import { PaneHandleComponent } from './pane-handle.component';
+import { PaneHandleComponent } from '@trinity/components/navigation-layout';
 import { ReadStateService } from './read-state.service';
 import { RoomActionsService } from './room-actions.service';
 import { RoomShellNavigationService } from './room-shell-navigation.service';
