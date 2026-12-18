@@ -40,9 +40,9 @@ const { defaultBrowserType: _browser, ...pixel5 } = devices['Pixel 5'];
 const MESSAGE_COUNT = 45;
 
 /**
- * Makes a message four lines tall, so a first page that is measured fills the timeline several
- * times over. Older messages from the same sender take the anchored row's sender header away when
- * they land, and the list needs content below the row to scroll it back into place.
+ * Makes a message four lines tall, so a first page that is measured is over two screens tall (the
+ * setup asserts it). Older messages from the same sender take the anchored row's sender header away
+ * when they land, and the list needs content below the row to scroll it back into place.
  */
 const ROW_FILLER = '\nsecond line\nthird line\nfourth line';
 
