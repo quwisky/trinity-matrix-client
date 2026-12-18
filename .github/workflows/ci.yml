@@ -961,6 +961,15 @@ jobs:
             ~/.gradle/wrapper
           key: gradle-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'android/**/*.gradle', 'libs/native/*/android/**/*.gradle', 'android/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: gradle-${{ runner.os }}-
+      # Mobile E2E's debug build never fetches some release-only artifacts, so its entry lacks
+      # them and every release build would download them again. Main keeps only the downloads
+      # here: the per-version caches are in the entry above already.
+      - id: gradle-release-deps
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/modules-2
+          key: gradle-release-deps-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'android/**/*.gradle', 'libs/native/*/android/**/*.gradle', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-release-deps-${{ runner.os }}-
       - run: pnpm nx run trinity-android:sync-prebuilt
       - run: ./android/gradlew -p android bundleRelease assembleRelease
       - run: node scripts/android-release-isolation.mjs android/app/build/outputs/bundle/release/app-release.aab android/app/build/outputs/apk/release/app-release-unsigned.apk
@@ -974,6 +983,11 @@ jobs:
       - name: Verify the release build left the worktree unchanged
         if: ${{ !cancelled() }}
         run: git diff --exit-code
+      - if: github.ref == 'refs/heads/main' && steps.gradle-release-deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/modules-2
+          key: ${{ steps.gradle-release-deps.outputs.cache-primary-key }}
 
   # Two jobs, each with its own emulator and homeserver, split the spec files by measured
   # duration (run 37659485183): navigation (~2:20) and deep-link (~1:30) are the slow ones
@@ -1238,10 +1252,11 @@ jobs:
         if: ${{ !cancelled() }}
         run: git diff --exit-code
 
-      # The restored entry carries every Gradle distribution an older key ever downloaded;
-      # only the one gradle-wrapper.properties names is used. The wrapper runs from the
-      # unpacked distribution once its .ok marker exists, so a downloaded zip beside it is dead
-      # weight too. Sizes are logged for tuning; this runs on every ref, saving only on main.
+      # The restored entry carries every Gradle distribution an older key ever downloaded, and
+      # each version's own cache under ~/.gradle/caches; only the version
+      # gradle-wrapper.properties names is used. The wrapper runs from the unpacked
+      # distribution once its .ok marker exists, so a downloaded zip beside it is dead weight
+      # too. Sizes are logged for tuning; this runs on every ref, saving only on main.
       - name: Prune the Gradle cache
         continue-on-error: true
         run: |
@@ -1253,6 +1268,11 @@ jobs:
             if [ "$(basename "$dist")" != "$current" ]; then rm -rf "$dist"; fi
           done
           find ~/.gradle/wrapper/dists -name '*.zip' -type f -print -delete
+          version=${current#gradle-}
+          version=${version%-*}
+          for cache in ~/.gradle/caches/[0-9]*/; do
+            if [ "$(basename "$cache")" != "$version" ]; then rm -rf "$cache"; fi
+          done
           du -sh ~/.gradle/caches ~/.gradle/wrapper
           du -sh ~/.gradle/caches/* | sort -h | tail -n 6
       # Shard 1 saves both, so the shards don't race to upload the same entries.

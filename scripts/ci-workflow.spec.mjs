@@ -150,6 +150,25 @@ describe('CI execution contract', () => {
   });
 });
 
+describe('android release Gradle cache', () => {
+  it("keeps the release build's downloads in their own entry, saved on main", () => {
+    const steps = workflow.jobs['android-release'].steps;
+    const restore = steps.find((step) => step.id === 'gradle-release-deps');
+    expect(restore.with.path).toBe('~/.gradle/caches/modules-2');
+    expect(restore.with.key).toMatch(/^gradle-release-deps-/);
+    const save = steps.find((step) =>
+      step.uses?.startsWith('actions/cache/save@'),
+    );
+    expect(save.if).toContain("github.ref == 'refs/heads/main'");
+    expect(save.with.key).toBe(
+      '${{ steps.gradle-release-deps.outputs.cache-primary-key }}',
+    );
+    expect(steps.indexOf(save)).toBeGreaterThan(
+      steps.findIndex((step) => step.run?.includes('bundleRelease')),
+    );
+  });
+});
+
 describe('split E2E jobs', () => {
   const jobs = workflow.jobs;
 
