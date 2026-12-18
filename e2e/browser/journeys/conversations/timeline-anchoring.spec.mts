@@ -39,6 +39,13 @@ const { defaultBrowserType: _browser, ...pixel5 } = devices['Pixel 5'];
 /** Comfortably more than one page, so scrolling to the top pages in real history. */
 const MESSAGE_COUNT = 45;
 
+/**
+ * Makes a message four lines tall, so a first page that is measured is over two screens tall (the
+ * setup asserts it). Older messages from the same sender take the anchored row's sender header away
+ * when they land, and the list needs content below the row to scroll it back into place.
+ */
+const ROW_FILLER = '\nsecond line\nthird line\nfourth line';
+
 interface AnchorCase {
   readonly position: 'top' | 'near-bottom';
   /** Messages seeded into the room. */
@@ -77,10 +84,15 @@ async function anchorCase(
     roomName,
   );
 
+  // A preloaded case waits for its oldest wanted row at the top, which tall rows would window away.
+  const filler = c.preload === 0 ? ROW_FILLER : '';
   for (let i = 0; i < c.seed; i++) {
     await request.put(
       `${hs}/_matrix/client/v3/rooms/${encodeURIComponent(roomId)}/send/m.room.message/${runId}-${i}`,
-      { headers, data: { msgtype: 'm.text', body: `line ${i} ${runId}` } },
+      {
+        headers,
+        data: { msgtype: 'm.text', body: `line ${i} ${runId}${filler}` },
+      },
     );
   }
 
@@ -157,6 +169,11 @@ async function anchorCase(
     await rowCount(),
     'expected a partial window to page into',
   ).toBeGreaterThan(5);
+  // A shorter page clamps the restore at the bottom of the list, and the clamp reads as drift.
+  expect(
+    await scroll.evaluate((el) => el.scrollHeight - 2 * el.clientHeight),
+    'the loaded history must be over two screens tall',
+  ).toBeGreaterThan(0);
   const before = await progress();
 
   // Preserve both a top-of-history reader and a deliberate 60px bottom offset.
