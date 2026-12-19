@@ -362,7 +362,7 @@ importers:
         version: 1.9.2
       marked:
         specifier: ^18.0.6
-        version: 18.4.1
+        version: 18.4.2
       matrix-js-sdk:
         specifier: 45.2.0
         version: 45.2.0(patch_hash=6768334ba42247540de3534ca5d23b43c97831d1d6cd9a74612074e0eff3e1ef)
@@ -7811,8 +7811,8 @@ packages:
   markdown-table@3.1.0:
     resolution: {integrity: sha512-xpeSCdM+B+6P3ncfgaB7FoDbtJ30xAe6Z18TGT7AgXJsHqCElCICZovQqdRMm7kHgpTyYv36EupqewoFFSB8vw==}
 
-  marked@18.4.1:
-    resolution: {integrity: sha512-t0LCLuEv9HH38OZDnLhwUQZ/bwCeg0tK8eY3ssZHKEtiYW0nS5CKWqwETSt/pP6OC46Zwa26S1m5bwbjKTJgPA==}
+  marked@18.4.2:
+    resolution: {integrity: sha512-EHujIgGWudiac7qfNcbxZNaxyQej0dGsZhcxGzbnO4HeqaAntrvOnVE5RGrDRMMLjnmooblSINei/xD05Ma0wQ==}
     engines: {node: '>= 20'}
     hasBin: true
 
@@ -18170,7 +18170,7 @@ snapshots:
 
   markdown-table@3.1.0: {}
 
-  marked@18.4.1: {}
+  marked@18.4.2: {}
 
   math-intrinsics@1.1.0: {}
 
