@@ -6,7 +6,7 @@ import { join } from 'node:path';
 
 const DRIVERS = {
   uiautomator2: {
-    version: '10.8.5',
+    version: '10.8.6',
     packageName: 'appium-uiautomator2-driver',
   },
   xcuitest: { version: '13.9.8', packageName: 'appium-xcuitest-driver' },
