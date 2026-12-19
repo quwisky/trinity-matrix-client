@@ -196,7 +196,7 @@
     "@wdio/types": "10.2.0",
     "angular-eslint": "22.8.0",
     "appium": "4.1.0",
-    "astro": "7.5.1",
+    "astro": "7.5.2",
     "axe-core": "4.14.1",
     "eslint": "^10.14.0",
     "eslint-plugin-tailwindcss": "^4.2.0",
