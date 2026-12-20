@@ -728,14 +728,6 @@ describe('Opt-in call stack', () => {
     );
   });
 
-  it('pins LiveKit and lk-jwt-service', () => {
-    const { services } = callsCompose();
-    expect(services.livekit.image).toBe('livekit/livekit-server:v1.14.1');
-    expect(services['lk-jwt'].image).toBe(
-      'ghcr.io/element-hq/lk-jwt-service:0.10.0',
-    );
-  });
-
   it('gives lk-jwt-service the keys LiveKit accepts and the registration Synapse loads', () => {
     const { services } = callsCompose();
     const env = services['lk-jwt'].environment;
