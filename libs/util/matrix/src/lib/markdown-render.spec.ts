@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { renderMarkdown } from './markdown-render';
 
 describe('renderMarkdown — custom emoji (MSC2545)', () => {
@@ -323,5 +323,16 @@ describe('renderMarkdown long space runs (#1306)', () => {
   it('leaves text that already holds the shield characters to marked', () => {
     const text = `a${LONG}b  c`;
     expect(renderMarkdown(text).html).toContain(`a${LONG}b  c`);
+  });
+});
+
+describe('renderMarkdown — lazy engine', () => {
+  it('throws until the engine has loaded, then renders', async () => {
+    vi.resetModules();
+    const fresh = await import('./markdown-render');
+
+    expect(() => fresh.renderMarkdown('**bold**')).toThrow();
+    await fresh.loadMarkdownRenderer();
+    expect(fresh.renderMarkdown('**bold**').html).toContain('<strong>');
   });
 });

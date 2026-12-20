@@ -15,8 +15,9 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { provideTranslocoScope } from '@jsverse/transloco';
+import { catchError, map, of } from 'rxjs';
 import { TrnButton, TrnIconButton } from '@trinity/components/controls';
 import {
   BannerComponent,
@@ -36,6 +37,7 @@ import {
   SHORTCODE_JOINER,
   type Mention,
   type SlashCommandContext,
+  whenMarkdownReady,
 } from '@trinity/util/matrix';
 import { ComposerFormatMenuComponent } from './composer-format-menu/composer-format-menu.component';
 import { ComposerAttachmentStripComponent } from './composer-attachment-strip/composer-attachment-strip.component';
@@ -259,16 +261,27 @@ export class MessageComposerComponent {
     };
   });
 
+  /** Whether the markdown engine has loaded; a failed load leaves the preview empty. */
+  private readonly markdownReady = toSignal(
+    whenMarkdownReady().pipe(
+      map(() => true),
+      catchError(() => of(false)),
+    ),
+    { initialValue: false },
+  );
+
   /** Whether the preview is showing in place of the input. */
   readonly previewing = signal(false);
 
   /** The message as it will arrive; see {@link composerPreview}. */
   readonly preview = computed(() =>
-    composerPreview(
-      this.text(),
-      untracked(() => this.menus.activeMentions()),
-      this.commandContext(),
-    ),
+    this.markdownReady()
+      ? composerPreview(
+          this.text(),
+          untracked(() => this.menus.activeMentions()),
+          this.commandContext(),
+        )
+      : { html: '', rich: false },
   );
 
   /**
