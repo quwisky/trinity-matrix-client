@@ -88,7 +88,7 @@
     "pnpm": ">=11"
   },
   "dependencies": {
-    "@angular/cdk": "22.3.3",
+    "@angular/cdk": "22.3.4",
     "@angular/common": "22.3.3",
     "@angular/compiler": "22.3.3",
     "@angular/core": "22.3.3",
@@ -155,8 +155,8 @@
   "devDependencies": {
     "@analogjs/vite-plugin-angular": "3.1.0",
     "@analogjs/vitest-angular": "3.1.0",
-    "@angular/build": "22.3.1",
-    "@angular/cli": "22.3.1",
+    "@angular/build": "22.3.2",
+    "@angular/cli": "22.3.2",
     "@angular/compiler-cli": "22.3.3",
     "@astrojs/check": "0.9.12",
     "@astrojs/markdown-remark": "7.4.0",
@@ -175,7 +175,7 @@
     "@nx/web": "24.1.1",
     "@playwright/test": "^1.62.1",
     "@resvg/resvg-js": "2.6.2",
-    "@schematics/angular": "22.3.1",
+    "@schematics/angular": "22.3.2",
     "@spartan-ng/cli": "1.11.3",
     "@storybook/addon-a11y": "10.6.10",
     "@storybook/angular-vite": "10.6.10",
