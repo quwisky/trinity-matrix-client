@@ -116,8 +116,22 @@ test.describe('Searching older messages in an encrypted room', () => {
     await expect(hit).toHaveCount(0);
     await expect(page.getByText('No results')).toBeVisible();
 
-    // Counted now, not on arrival: the view may still have been filling then.
-    const liveRows = await live.count();
+    // Counted once the view has stopped filling: a page of history that lands after the
+    // count would read as the scan leaking into the timeline.
+    let liveRows = -1;
+    await expect
+      .poll(
+        async () => {
+          const before = liveRows;
+          liveRows = await live.count();
+          return (
+            liveRows === before &&
+            (await page.locator('.load-older').count()) === 0
+          );
+        },
+        { intervals: [1_000], timeout: 30_000 },
+      )
+      .toBe(true);
     await page.getByRole('button', { name: 'Search older messages' }).click();
     const status = page.getByTestId('older-search-status');
     await expect(status).toHaveText(

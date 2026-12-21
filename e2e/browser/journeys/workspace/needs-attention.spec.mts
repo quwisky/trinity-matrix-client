@@ -226,10 +226,11 @@ test.describe('Needs attention', () => {
       expect(await buttons.count()).toBeGreaterThan(0);
       for (const button of await buttons.all()) {
         const box = (await button.boundingBox())!;
+        // 43.99, not 44: a box at a fractional offset measures 43.9999.
         expect(
           Math.min(box.width, box.height),
           `${await button.getAttribute('aria-label')} ${await button.textContent()}`,
-        ).toBeGreaterThanOrEqual(44);
+        ).toBeGreaterThanOrEqual(43.99);
       }
       // A phone sheet closes from its Cancel block.
       await list.getByRole('button', { name: 'Cancel', exact: true }).click();
