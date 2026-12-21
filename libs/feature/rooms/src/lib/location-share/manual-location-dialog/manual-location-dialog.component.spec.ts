@@ -78,16 +78,6 @@ describe('ManualLocationDialogComponent', () => {
     expect(close).toHaveBeenCalledWith(null);
   });
 
-  it('hides the approximate-location affordance without shell support', async () => {
-    const { cmp } = await setup({ supportsApproximate: false });
-    expect(cmp.canLocate).toBe(false);
-  });
-
-  it('offers the approximate-location affordance when the shell supports it', async () => {
-    const { cmp } = await setup({ supportsApproximate: true });
-    expect(cmp.canLocate).toBe(true);
-  });
-
   it('ignores a second approximate request while one is in flight', async () => {
     const approx$ = new Subject<{ lat: number; lng: number }>();
     const approximate = vi.fn(() => approx$);

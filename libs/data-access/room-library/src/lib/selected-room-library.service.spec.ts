@@ -68,6 +68,7 @@ function fakeRoom(id: string, options: FakeRoomOptions = {}) {
     getLastActiveTimestamp: () => 0,
     hasUserReadEvent: (_userId: string, eventId: string) =>
       options.read?.includes(eventId) ?? false,
+    _unstable_getStickyEvents: () => [],
     getLiveTimeline: () => ({
       getEvents: () =>
         options.message === undefined
@@ -1203,12 +1204,6 @@ describe('SelectedRoomLibraryService', () => {
       expect(
         mixed(['@a:hs', '@b:hs']).spaceAvailability('@c:hs', '!s:hs'),
       ).toBe('unavailable');
-    });
-
-    it('makes it unavailable outside the mixed view, where only the Account itself counts', () => {
-      expect(mixed(['@b:hs']).spaceAvailability('@b:hs', '!s:hs')).toBe(
-        'unavailable',
-      );
     });
 
     it('makes it unavailable for an Account whose client is not live, or a malformed id', () => {

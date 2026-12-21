@@ -1,7 +1,10 @@
 import { effect, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MockProvider } from 'ng-mocks';
-import { provideLocaleStub } from '@trinity/runtime/i18n-testing';
+import {
+  provideI18nTesting,
+  provideLocaleStub,
+} from '@trinity/runtime/i18n-testing';
 import { describe, expect, it, vi } from 'vitest';
 import {
   MatrixClientService,
@@ -124,6 +127,7 @@ function build(
   TestBed.configureTestingModule({
     providers: [
       provideLocaleStub(),
+      provideI18nTesting(['common', 'rooms', 'timeline', 'composer']),
       RoomShellStore,
       RoomShellViewModel,
       MockProvider(RoomLibraryService),
@@ -141,8 +145,8 @@ function build(
       MockProvider(SpaceChildrenService),
       MockProvider(RoomActionPermissionsService, {
         room: () => ({
-          invite: { available: true, reason: null },
-          curateSpace: { available: true, reason: null },
+          invite: { available: true, reasonKey: null },
+          curateSpace: { available: true, reasonKey: null },
         }),
       }),
       MockProvider(SpaceRoomOrderService),
@@ -221,7 +225,6 @@ function build(
     rosters,
     membersFor,
     selectedView,
-    showInbox,
     openInbox: () => {
       recentView.set(false);
       inboxView.set(true);
@@ -273,15 +276,6 @@ describe('RoomShellViewModel inbox', () => {
     openInbox();
 
     expect(vm.backLabel()).toBe('Back to inbox');
-  });
-
-  it('follows the show-the-inbox switch', () => {
-    const { vm, showInbox } = build();
-    expect(vm.inboxShown()).toBe(true);
-
-    showInbox.set(false);
-
-    expect(vm.inboxShown()).toBe(false);
   });
 
   it('walks every room in Recent order while the inbox shows, ignoring a hidden filter', () => {

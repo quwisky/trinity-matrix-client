@@ -17,6 +17,7 @@ import {
   type ApiUser,
 } from '../../../support/account.mts';
 import { describeFailure } from '../../../support/http-failure.mts';
+import { withSyncFence } from '../../../support/sync-fence.mts';
 import { focusWithKeyboard } from '../../support/keyboard-focus.mts';
 import {
   configureRoomSettingsSuite,
@@ -114,6 +115,34 @@ async function chooseLevel(
   await expect(levelSelect(page, label)).toContainText(level);
 }
 
+/**
+ * Save the admin's form while neither page has a /sync waiting at the server. Tuwunel can
+ * answer a sync the write wakes with the previous power levels (see `withSyncFence`), and
+ * that page then keeps them: the member's composer never follows, the admin's form resets.
+ */
+async function savePermissions(
+  request: APIRequestContext,
+  admin: { page: Page; user: ApiUser },
+  member: { page: Page; user: ApiUser },
+): Promise<void> {
+  const fenced = (
+    who: { page: Page; user: ApiUser },
+    write: () => Promise<void>,
+  ): Promise<void> =>
+    withSyncFence(who.page, request, session, who.user, write);
+  await fenced(member, () =>
+    fenced(admin, async () => {
+      const saved = admin.page.waitForResponse(
+        (response) =>
+          response.request().method() === 'PUT' &&
+          response.url().includes('/state/m.room.power_levels'),
+      );
+      await admin.page.getByTestId('permissions-save').click();
+      expect((await saved).ok()).toBe(true);
+    }),
+  );
+}
+
 test.describe('Roles and permissions', () => {
   configureRoomSettingsSuite();
 
@@ -144,8 +173,12 @@ test.describe('Roles and permissions', () => {
     await signIn(page, hs, admin);
     await openRoom(page, roomName);
     await openRoomPermissions(page);
+    const pages = [
+      { page, user: admin },
+      { page: memberPage, user: member },
+    ] as const;
     await chooseLevel(page, 'Send messages', 'Moderator');
-    await page.getByTestId('permissions-save').click();
+    await savePermissions(request, ...pages);
 
     await expect
       .poll(
@@ -164,7 +197,7 @@ test.describe('Roles and permissions', () => {
     await expect(memberPage.getByTestId('composer-input')).toHaveCount(0);
 
     await chooseLevel(page, 'Send messages', 'Member');
-    await page.getByTestId('permissions-save').click();
+    await savePermissions(request, ...pages);
     await expect(memberPage.getByTestId('composer-input')).toBeVisible({
       timeout: 30_000,
     });

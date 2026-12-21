@@ -12,7 +12,7 @@
       <div
         class="flex items-center gap-0.5 px-1 pb-1"
         role="group"
-        aria-label="Quick reactions"
+        [attr.aria-label]="t('components.quickReactions')"
       >
         @for (reaction of data().reactions; track reaction.key) {
           <button
@@ -27,7 +27,8 @@
           >
             <!-- Named from content, not aria-label: the visible emoji is part of the name
                  (WCAG 2.5.3 label in name), the hidden prefix says what it does. -->
-            <span class="sr-only">React with</span> {{ reaction.key }}
+            <span class="sr-only">{{ t('components.reactWith') }}</span>
+            {{ reaction.key }}
           </button>
         }
       </div>
@@ -74,7 +75,7 @@
         <div
           class="flex shrink-0 items-center justify-around gap-1 px-1 pb-1.5"
           role="group"
-          aria-label="Quick reactions"
+          [attr.aria-label]="t('components.quickReactions')"
         >
           @for (reaction of data().reactions; track reaction.key) {
             <button
@@ -87,7 +88,8 @@
               [attr.data-testid]="'sheet-react-' + reaction.key"
               (click)="onReact(reaction)"
             >
-              <span class="sr-only">React with</span> {{ reaction.key }}
+              <span class="sr-only">{{ t('components.reactWith') }}</span>
+              {{ reaction.key }}
             </button>
           }
         </div>

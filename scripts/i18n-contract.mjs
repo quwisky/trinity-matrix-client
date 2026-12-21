@@ -1,5 +1,6 @@
 // Checks community translations against the English catalogs: a translation may only use
-// keys and parameters that English defines, and each message must parse as ICU.
+// keys and parameters that English defines, and each message must parse as ICU. Also fails
+// on an English key that no source uses.
 // `pnpm run i18n:check` runs it after the keys manager has checked the keys used in code.
 import { parse, TYPE } from '@formatjs/icu-messageformat-parser';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -9,7 +10,27 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const I18N_DIR = join(ROOT, 'apps/trinity/src/assets/i18n');
+// The Electron main process has no Transloco: its text is one flat catalogue per language.
+const SHELL_I18N_DIR = join(ROOT, 'electron/src/i18n');
 const GENERATED = new Set(['en', 'en-XA']);
+
+// Dotted names in TypeScript that begin like a translation scope and are not keys: config
+// paths, projection ids and component file names.
+const NOT_KEYS = new Set([
+  'crypto.devices',
+  'crypto.users',
+  'crypto.verification-requests',
+  'rooms.list',
+  'rooms.page.html',
+  'rooms.page.scss',
+  'rooms.space-children',
+  'rooms.spaces',
+  'timeline.avatarPresence',
+  'timeline.messageWidth',
+  'timeline.showMembership',
+  'timeline.showProfile',
+  'timeline.showRoomChanges',
+]);
 
 const isPlainObject = (value) =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -88,39 +109,37 @@ function readObject(path) {
 
 /** ICU problems in each `<scope>/en.json`, then problems in every other `<scope>/<lang>.json` except the generated en-XA. */
 export function checkAll(dir = I18N_DIR) {
+  return readdirSync(dir)
+    .filter((scope) => statSync(join(dir, scope)).isDirectory())
+    .flatMap((scope) => checkCatalog(join(dir, scope), scope));
+}
+
+/** The same for one folder of `<lang>.json` files; `scope` names it in each problem. */
+export function checkCatalog(scopeDir, scope) {
   const problems = [];
-  for (const scope of readdirSync(dir)) {
-    const scopeDir = join(dir, scope);
-    if (!statSync(scopeDir).isDirectory()) continue;
-    let english;
+  let english;
+  try {
+    english = readObject(join(scopeDir, 'en.json'));
+  } catch (error) {
+    problems.push(`${scope}/en.json: ${firstLine(error)}`);
+    return problems;
+  }
+  for (const [key, message] of flatten(english)) {
     try {
-      english = readObject(join(scopeDir, 'en.json'));
+      parseMessage(message);
     } catch (error) {
-      problems.push(`${scope}/en.json: ${firstLine(error)}`);
-      continue;
+      problems.push(
+        `${scope}/en.json: ${key}: not valid ICU (${firstLine(error)})`,
+      );
     }
-    for (const [key, message] of flatten(english)) {
-      try {
-        parseMessage(message);
-      } catch (error) {
-        problems.push(
-          `${scope}/en.json: ${key}: not valid ICU (${firstLine(error)})`,
-        );
-      }
-    }
-    for (const file of readdirSync(scopeDir)) {
-      if (!file.endsWith('.json') || GENERATED.has(file.slice(0, -5))) continue;
-      try {
-        const found = checkTranslation(
-          english,
-          readObject(join(scopeDir, file)),
-        );
-        problems.push(
-          ...found.map((problem) => `${scope}/${file}: ${problem}`),
-        );
-      } catch (error) {
-        problems.push(`${scope}/${file}: ${firstLine(error)}`);
-      }
+  }
+  for (const file of readdirSync(scopeDir)) {
+    if (!file.endsWith('.json') || GENERATED.has(file.slice(0, -5))) continue;
+    try {
+      const found = checkTranslation(english, readObject(join(scopeDir, file)));
+      problems.push(...found.map((problem) => `${scope}/${file}: ${problem}`));
+    } catch (error) {
+      problems.push(`${scope}/${file}: ${firstLine(error)}`);
     }
   }
   return problems;
@@ -134,6 +153,7 @@ export function checkAll(dir = I18N_DIR) {
 export function checkSourceKeys(
   dir = I18N_DIR,
   roots = [join(ROOT, 'libs'), join(ROOT, 'apps/trinity/src')],
+  notKeys = NOT_KEYS,
 ) {
   const known = new Map();
   for (const scope of readdirSync(dir)) {
@@ -156,13 +176,92 @@ export function checkSourceKeys(
       if (!file.endsWith('.ts') || file.endsWith('.spec.ts')) continue;
       const source = readFileSync(join(root, file), 'utf8');
       for (const [, key] of source.matchAll(literal)) {
-        if (!known.get(key.split('.')[0]).has(key)) {
-          problems.push(`${file}: ${key} is not in en`);
+        if (!known.get(key.split('.')[0]).has(key) && !notKeys.has(key)) {
+          problems.push(
+            `${file}: ${key} is not in en (if it is not a translation key, add it to NOT_KEYS in scripts/i18n-contract.mjs)`,
+          );
         }
       }
     }
   }
   return problems;
+}
+
+function scopedKeys(dir) {
+  const keys = [];
+  for (const scope of readdirSync(dir)) {
+    const file = join(dir, scope, 'en.json');
+    if (!existsSync(file)) continue;
+    for (const [key] of flatten(readObject(file))) {
+      keys.push(scope === 'common' ? key : `${scope}.${key}`);
+    }
+  }
+  return keys;
+}
+
+/**
+ * English keys that no non-spec source under `roots` writes. The keys manager lists them only
+ * as a warning, because it cannot see a key held as data or built in code. A key counts as
+ * written when source has, in quotes: the whole key; the key's start and the rest of it in
+ * files of one folder (a template's `prefix` and its `t('…')`, or a component's relative key
+ * table); or the fixed start of a key built in code, up to a dot (`` `call.ended.${reason}` ``).
+ */
+export function checkUnusedKeys(
+  dir = I18N_DIR,
+  roots = [join(ROOT, 'libs'), join(ROOT, 'apps/trinity/src')],
+  keys = scopedKeys(dir),
+) {
+  const starts = new Set(
+    keys.flatMap((key) =>
+      [...key.matchAll(/\./g)].map(({ index }) => key.slice(0, index)),
+    ),
+  );
+  const folders = new Map();
+  for (const root of roots) {
+    for (const file of readdirSync(root, { recursive: true })) {
+      if (!/\.(ts|html)$/.test(file) || /\.(spec|stories)\.ts$/.test(file)) {
+        continue;
+      }
+      const folder = join(root, dirname(file));
+      const found = folders.get(folder) ?? { whole: new Set(), built: [] };
+      folders.set(folder, found);
+      const source = readFileSync(join(root, file), 'utf8');
+      for (const { 0: text, index } of source.matchAll(
+        /(?<=['"`])[\w-]+(?:\.[\w-]+)*\.?(?=['"`]|\$\{)/g,
+      )) {
+        if (!text.endsWith('.') && source[index + text.length] !== '$') {
+          found.whole.add(text);
+        } else if (text.endsWith('.')) {
+          found.built.push(text);
+        }
+      }
+    }
+  }
+  const written = new Set();
+  const built = new Set();
+  for (const found of folders.values()) {
+    const before = [
+      '',
+      ...[...found.whole]
+        .filter((text) => starts.has(text))
+        .map((s) => `${s}.`),
+    ];
+    for (const start of before) {
+      for (const text of found.whole) written.add(start + text);
+      for (const text of found.built) {
+        if (starts.has((start + text).slice(0, -1))) built.add(start + text);
+      }
+    }
+  }
+  return keys
+    .filter(
+      (key) =>
+        !written.has(key) && ![...built].some((start) => key.startsWith(start)),
+    )
+    .map(
+      (key) =>
+        `${key}: in en but not used in source (remove it, or see contributing/translations#check)`,
+    );
 }
 
 /**
@@ -185,6 +284,13 @@ if (import.meta.main) {
     ...checkConfig(config),
     ...checkAll(),
     ...checkSourceKeys(),
+    ...checkUnusedKeys(),
+    ...checkCatalog(SHELL_I18N_DIR, 'electron'),
+    ...checkUnusedKeys(
+      undefined,
+      [join(ROOT, 'electron/src')],
+      Object.keys(readObject(join(SHELL_I18N_DIR, 'en.json'))),
+    ),
   ];
   for (const problem of problems) console.error(problem);
   process.exitCode = problems.length > 0 ? 1 : 0;

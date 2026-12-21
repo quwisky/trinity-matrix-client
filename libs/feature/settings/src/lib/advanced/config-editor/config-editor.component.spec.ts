@@ -1,10 +1,21 @@
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { diagnosticCount, forceLinting } from '@codemirror/lint';
+import { currentCompletions, startCompletion } from '@codemirror/autocomplete';
+import {
+  diagnosticCount,
+  forceLinting,
+  forEachDiagnostic,
+} from '@codemirror/lint';
 import { EditorView } from '@codemirror/view';
-import { APP_CONFIG_ENTRIES, type ConfigEntry } from '@trinity/platform-native';
+import { TranslocoService } from '@jsverse/transloco';
+import {
+  APP_CONFIG_ENTRIES,
+  choiceSetting,
+  type ConfigEntry,
+} from '@trinity/platform-native';
 import { render } from '@trinity/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { ConfigEditorComponent } from './config-editor.component';
@@ -39,6 +50,7 @@ async function open(value: string) {
   const edits: string[] = [];
   const rendered = await render(ConfigEditorComponent, {
     providers: [
+      provideI18nTesting(['common', 'settings']),
       { provide: APP_CONFIG_ENTRIES, multi: true, useValue: ENTRIES },
     ],
     inputs: { value },
@@ -105,14 +117,50 @@ describe('ConfigEditorComponent', () => {
     expect(edits).toEqual([]);
   });
 
-  it('marks a value that Apply would refuse', async () => {
-    const { view } = await open(documentOf('neon'));
+  it("words a refused value from the settings messages, not the validator's English", async () => {
+    const isPalette = (value: string): value is 'trinity' | 'amethyst' =>
+      value === 'trinity' || value === 'amethyst';
+    TestBed.overrideProvider(APP_CONFIG_ENTRIES, {
+      useValue: [
+        [
+          {
+            ...ENTRIES[0],
+            ...choiceSetting({
+              isValid: isPalette,
+              options: ['trinity', 'amethyst'],
+              noun: 'a palette',
+              set: () => undefined,
+            }),
+          },
+        ],
+      ],
+    });
+    const view = (await open(documentOf('neon'))).view as EditorView;
 
-    forceLinting(view as EditorView);
+    forceLinting(view);
+    await vi.waitFor(() => expect(diagnosticCount(view.state)).toBe(1));
 
+    const messages: string[] = [];
+    forEachDiagnostic(view.state, ({ message }) => messages.push(message));
+    expect(messages).toEqual([
+      "'neon' is not a value this setting takes (expected one of: trinity, amethyst)",
+    ]);
+  });
+
+  it('counts the settings of a group beside its completion', async () => {
+    // The editor looks every path's description up, so the path is one the messages have.
+    TestBed.overrideProvider(APP_CONFIG_ENTRIES, {
+      useValue: [[{ ...ENTRIES[0], path: 'appearance.theme' }]],
+    });
+    const view = (await open('{"settings":{}}')).view as EditorView;
+
+    view.dispatch({ selection: { anchor: view.state.doc.length - 2 } });
+    startCompletion(view);
     await vi.waitFor(() =>
-      expect(diagnosticCount((view as EditorView).state)).toBe(1),
+      expect(currentCompletions(view.state)).toHaveLength(1),
     );
+
+    expect(currentCompletions(view.state)[0].detail).toBe('1 setting');
   });
 
   it('drops the mark once the value is one Apply would accept', async () => {
@@ -144,6 +192,74 @@ describe('ConfigEditorComponent', () => {
     expect(view?.state.doc.toString()).toBe(next);
     // The section's own text coming back out would mark a box dirty that nobody touched.
     expect(edits).toEqual([]);
+  });
+
+  it('describes a setting in the language in use, and in a new one', async () => {
+    TestBed.overrideProvider(APP_CONFIG_ENTRIES, {
+      useValue: [[{ ...ENTRIES[0], path: 'appearance.theme' }]],
+    });
+    const { fixture, view } = await open('{"settings":{"appearance":{}}}');
+    const editor = view as EditorView;
+    const noteAt = async (): Promise<unknown> => {
+      editor.dispatch({ selection: { anchor: editor.state.doc.length - 3 } });
+      startCompletion(editor);
+      await vi.waitFor(() =>
+        expect(currentCompletions(editor.state)).toHaveLength(1),
+      );
+      return currentCompletions(editor.state)[0].info;
+    };
+
+    // The entry's own English is the accent-colour sentence; the message wins.
+    expect(await noteAt()).toBe(
+      'Choose the visual token set independently from light or dark mode.',
+    );
+
+    const transloco = TestBed.inject(TranslocoService);
+    transloco.setAvailableLangs(['en', 'de']);
+    transloco.setTranslation(transloco.getTranslation('en'), 'de');
+    transloco.setTranslation(
+      {
+        config: {
+          settings: { appearance: { theme: { description: 'Das Design.' } } },
+        },
+      },
+      'settings/de',
+    );
+    transloco.setActiveLang('de');
+    await fixture.whenStable();
+    editor.dispatch({
+      changes: { from: 0, to: editor.state.doc.length, insert: '{}' },
+    });
+    editor.dispatch({
+      changes: {
+        from: 0,
+        to: editor.state.doc.length,
+        insert: '{"settings":{"appearance":{}}}',
+      },
+    });
+
+    expect(await noteAt()).toBe('Das Design.');
+  });
+
+  it("words CodeMirror's own labels in the language in use, and in a new one", async () => {
+    const { fixture, view } = await open(documentOf('trinity'));
+    const editor = view as EditorView;
+
+    expect(editor.state.phrase('Diagnostics')).toBe('Diagnostics');
+    expect(editor.state.phrase('Completions')).toBe('Completions');
+
+    const transloco = TestBed.inject(TranslocoService);
+    transloco.setAvailableLangs(['en', 'de']);
+    transloco.setTranslation(transloco.getTranslation('en'), 'de');
+    transloco.setTranslation(
+      { advanced: { editor: { diagnostics: 'Diagnose' } } },
+      'settings/de',
+    );
+    transloco.setActiveLang('de');
+    await fixture.whenStable();
+    TestBed.inject(ApplicationRef).tick();
+
+    expect(editor.state.phrase('Diagnostics')).toBe('Diagnose');
   });
 
   it('tears the editor down with the component', async () => {

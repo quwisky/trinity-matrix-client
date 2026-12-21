@@ -15,6 +15,7 @@ import {
   TimelineAvatarPresencePreference,
   TimelineMessageWidthPreference,
 } from '@trinity/data-access/timeline';
+import { sourceMessage } from '@trinity/runtime/i18n-testing';
 import { provideAppearanceConfigEntries } from './appearance-config-entries';
 import {
   APPEARANCE_PREFERENCE_DESCRIPTORS,
@@ -57,6 +58,16 @@ async function setup() {
 }
 
 describe('Appearance config entries', () => {
+  it('holds each description as the message the settings editor shows', async () => {
+    // The editor translates by path; English lives on the entry too, for the JSON Schema.
+    for (const { path, description } of (await setup()).config.entries) {
+      expect(
+        sourceMessage('settings', `config.settings.${path}.description`),
+        path,
+      ).toBe(description);
+    }
+  });
+
   it('derives ten portable paths, keys, choices, and defaults from descriptors', async () => {
     const { config } = await setup();
     const descriptorKeys = APPEARANCE_PREFERENCE_DESCRIPTORS.map(

@@ -71,6 +71,20 @@ export type ConfigJsonType =
   'string' | 'number' | 'boolean' | 'object' | 'array' | 'null';
 
 /**
+ * What Settings shows in place of an English message: a `settings` scope key and the
+ * parameters its message names. This library never translates; it only names the message.
+ */
+export interface ConfigMessageKey {
+  readonly messageKey: string;
+  readonly messageParams?: Readonly<Record<string, string | number>>;
+}
+
+/** One thing a validator warns about: English for logs, and the message Settings shows. */
+export type ConfigWarning = {
+  readonly message: string;
+} & Partial<ConfigMessageKey>;
+
+/**
  * The outcome of checking one pasted value against the setting that owns it.
  *
  * `value` is the value as it will actually be *stored*, which may differ from what was
@@ -78,9 +92,10 @@ export type ConfigJsonType =
  * names what the app will end up holding rather than what was typed.
  *
  * `problem` is prose about the value alone; the plan prefixes it with the offending path,
- * so a validator never has to know where in the document it sits.
+ * so a validator never has to know where in the document it sits. It stays English, for
+ * logs; a validator that also gives a `messageKey` is shown in the user's language.
  *
- * `warning` is for a value that is accepted and applied but will not *do* anything on this
+ * `warnings` are for a value that is accepted and applied but will not *do* anything on this
  * device — a push gateway on a platform with no push, a shortcut id this build does not
  * have. Decision 4 on the issue: warn and proceed, naming what will not apply here, rather
  * than silently filtering.
@@ -89,9 +104,12 @@ export type ConfigValidation =
   | {
       readonly ok: true;
       readonly value: ConfigValue;
-      readonly warning?: string;
+      readonly warnings?: readonly ConfigWarning[];
     }
-  | { readonly ok: false; readonly problem: string };
+  | ({
+      readonly ok: false;
+      readonly problem: string;
+    } & Partial<ConfigMessageKey>);
 
 /**
  * One exported setting: where it appears in the document, which stored key it stands for,
@@ -130,9 +148,11 @@ export interface ConfigEntry {
    * What this setting is, in one line, in the words the user would use.
    *
    * **Required**, so a setting cannot join the document without saying what it is. It is the
-   * only description there will ever be: it is the hover text in the editor, the
-   * `description` in {@link configJsonSchema}, and the note beside a completion — one
-   * sentence, no trailing context, because all three render it as a single line.
+   * `description` in {@link configJsonSchema}, and the hover text in the editor and the note
+   * beside a completion — one sentence, no trailing context, because all three render it as
+   * a single line. The schema keeps this English; the editor shows the message at
+   * `settings.config.settings.<path>.description` in `settings/en.json` instead, so add
+   * one there with the same text.
    */
   readonly description: string;
 

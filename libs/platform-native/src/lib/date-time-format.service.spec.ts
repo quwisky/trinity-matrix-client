@@ -197,7 +197,6 @@ describe('DateTimeFormatService', () => {
     // "no preference", but it is a different thing from "we have nothing to say", and the
     // cache key in date-format.ts distinguishes them.
     expect(svc.prefs().locales).toBeUndefined();
-    expect(() => new Intl.DateTimeFormat(undefined)).not.toThrow();
   });
 
   describe('under a chosen language', () => {

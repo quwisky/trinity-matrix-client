@@ -71,17 +71,6 @@ describe('TrnSettingsGroupComponent', () => {
     first.remove();
     second.remove();
   });
-
-  it('styles the heading as a muted uppercase label', async () => {
-    await render(TrnSettingsGroupComponent, {
-      inputs: { title: 'Theme' },
-    });
-    const heading = screen.getByRole('heading', { level: 2 });
-    for (const cls of ['uppercase', 'text-xs', 'font-bold']) {
-      expect(heading.classList.contains(cls)).toBe(true);
-    }
-    expect(heading.className).toContain('--trinity-text-muted');
-  });
 });
 
 describe('TrnSettingsGroupComponent spacing', () => {

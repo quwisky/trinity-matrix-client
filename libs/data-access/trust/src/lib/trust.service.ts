@@ -201,6 +201,7 @@ export class TrustService {
                 'stale-state',
                 'none',
                 SETUP_WITHDRAWN_MESSAGE,
+                'trust.setupWithdrawn',
               );
             }
           };
@@ -246,6 +247,7 @@ export class TrustService {
               'partial-update',
               'retry',
               PARTIAL_SETUP_MESSAGE,
+              'trust.partialSetup',
               true,
               encodedRecoveryKey(recoveryKey),
             );
@@ -291,6 +293,7 @@ export class TrustService {
           'not-ready',
           'none',
           RESET_NOT_SIGNED_IN_MESSAGE,
+          'trust.resetNotSignedIn',
         );
       }
       const client = context.client;
@@ -316,6 +319,7 @@ export class TrustService {
                 'stale-state',
                 'none',
                 cause.message,
+                'trust.resetWithdrawn',
               )
             : trustOperationFailure(
                 'reset-recovery',
@@ -387,6 +391,7 @@ export class TrustService {
               'invalid-secret',
               'reenter-secret',
               'The key export or its passphrase could not be verified.',
+              'trust.keyExportUnverified',
             );
           }
           await crypto.importRoomKeysAsJson(json);
@@ -421,6 +426,7 @@ export class TrustService {
               'recovery-not-configured',
               'verify-another-device',
               'No recovery key is set up on this account.',
+              'trust.noRecoveryKey',
             );
           }
           const keyInfo = tuple[1];
@@ -432,6 +438,7 @@ export class TrustService {
               'invalid-secret',
               'reenter-secret',
               'That recovery key is incorrect.',
+              'trust.recoveryKeyIncorrect',
             );
           }
           // With the keys neither here nor in 4S (a setup or reset that stopped after
@@ -453,6 +460,7 @@ export class TrustService {
               'recovery-not-configured',
               'verify-another-device',
               INCOMPLETE_RECOVERY_MESSAGE,
+              'trust.incompleteRecovery',
             );
           }
 
@@ -544,6 +552,7 @@ export class TrustService {
         'not-ready',
         'retry',
         'Trust is not ready for this account yet.',
+        'trust.notReady',
       );
     }
     return crypto;
@@ -558,6 +567,7 @@ export class TrustService {
         'invalid-secret',
         'reenter-secret',
         'That does not look like a valid recovery key.',
+        'trust.recoveryKeyInvalid',
       );
     }
   }

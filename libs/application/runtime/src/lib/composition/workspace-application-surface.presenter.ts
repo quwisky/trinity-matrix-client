@@ -1,4 +1,5 @@
 import { Injectable, computed, inject, signal, type Type } from '@angular/core';
+import { TranslocoService } from '@jsverse/transloco';
 import { NavigationStart, Router } from '@angular/router';
 import {
   ENCRYPTION_DIALOG_COMPONENTS,
@@ -61,6 +62,7 @@ function routeFor(surface: WorkspaceApplicationSurface): string {
 /** Host adapter combining Router, placement policy, lazy features, and UI dialogs. */
 @Injectable({ providedIn: 'root' })
 export class WorkspaceApplicationSurfacePresenterAdapter implements WorkspaceApplicationSurfacePresenter {
+  private readonly transloco = inject(TranslocoService);
   private readonly router = inject(Router);
   private readonly dialog = inject(TrnSurfaceService);
   private readonly toast = inject(TrnToastService);
@@ -152,7 +154,7 @@ export class WorkspaceApplicationSurfacePresenterAdapter implements WorkspaceApp
             ? { initialSource: context.sourceRoomId }
             : {}),
         },
-        ariaLabel: 'Settings',
+        ariaLabel: this.transloco.translate('surface.settings'),
         autoFocus: '[data-settings-autofocus]',
         detents: ['medium', 'large'],
       });
@@ -391,10 +393,13 @@ export class WorkspaceApplicationSurfacePresenterAdapter implements WorkspaceApp
   }
 
   private showOpenFailure(surface: WorkspaceApplicationSurface): void {
-    const name = surface.kind === 'settings' ? 'Settings' : 'Encryption';
-    this.toast.show(`Could not open ${name}. Please try again.`, {
-      duration: 5000,
-      variant: 'danger',
-    });
+    this.toast.show(
+      this.transloco.translate(
+        surface.kind === 'settings'
+          ? 'surface.settingsOpenFailed'
+          : 'surface.encryptionOpenFailed',
+      ),
+      { duration: 5000, variant: 'danger' },
+    );
   }
 }

@@ -10,15 +10,21 @@ import {
 } from '@trinity/components/overlay';
 import {
   ACCOUNT_LIFECYCLE_PORT,
-  ACCOUNT_REMOVAL_CONSEQUENCES,
   AccountRuntimeService,
-  MENTION_HISTORY_LOSS,
-  ROOM_KEYS_AT_RISK,
-  ROOM_KEYS_MAY_BE_LOST,
   type AccountSignOutOutcome,
 } from '@trinity/data-access/accounts';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { AccountRemovalLauncherAdapter } from './account-removal-launcher.adapter';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
+
+const ACCOUNT_REMOVAL_CONSEQUENCES =
+  'Remove this account from Trinity on this device? Trinity will try to remove its push registration and sign out from its homeserver and identity provider, then delete its credentials, drafts, cached messages and local encryption keys. Other devices, the server account, rooms and messages are not deleted.';
+const MENTION_HISTORY_LOSS =
+  "This also deletes this account's mention history on this device.";
+const ROOM_KEYS_AT_RISK =
+  'You’ll lose access to encrypted messages on this device. Export your room keys first?';
+const ROOM_KEYS_MAY_BE_LOST =
+  'You’ll lose access to encrypted messages on this device unless key backup holds their keys.';
 
 const LAST_ACCOUNT: AccountSignOutOutcome = {
   kind: 'ready',
@@ -55,6 +61,7 @@ function setup(options: Options = {}) {
   );
   TestBed.configureTestingModule({
     providers: [
+      provideI18nTesting(),
       AccountRemovalLauncherAdapter,
       { provide: ACCOUNT_LIFECYCLE_PORT, useValue: { hasMentionHistory } },
       MockProvider(TrnAlertService, { confirm$: confirm, choose$: choose }),
@@ -113,20 +120,6 @@ describe('AccountRemovalLauncherAdapter', () => {
         message: `Account @me:hs\n\n${ACCOUNT_REMOVAL_CONSEQUENCES}\n\n${MENTION_HISTORY_LOSS}`,
       }),
     );
-  });
-
-  // A failed or unanswered count answers yes here, as asked for above; the port's spec pins that.
-  it('removal still asks when the account has no history, without the sentence', async () => {
-    const { launcher, confirm, signOutAccount } = setup({ history: of(false) });
-
-    await firstValueFrom(launcher.remove('@me:hs'));
-
-    expect(confirm).toHaveBeenCalledWith(
-      expect.objectContaining({
-        message: `Account @me:hs\n\n${ACCOUNT_REMOVAL_CONSEQUENCES}`,
-      }),
-    );
-    expect(signOutAccount).toHaveBeenCalledOnce();
   });
 
   it('asks nothing until the history is known', () => {

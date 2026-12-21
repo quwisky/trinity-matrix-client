@@ -2,10 +2,13 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  computed,
   input,
   output,
   viewChild,
 } from '@angular/core';
+import { provideTranslocoScope } from '@jsverse/transloco';
+import { roomsTranslator } from '../../shared/rooms-translator';
 import { TrnIconButton } from '@trinity/components/controls';
 import { TrnIconComponent } from '@trinity/components/foundations';
 
@@ -18,6 +21,7 @@ import { TrnIconComponent } from '@trinity/components/foundations';
 @Component({
   selector: 'trn-composer-voice-bar',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('composer')],
   imports: [TrnIconButton, TrnIconComponent],
   templateUrl: './composer-voice-bar.component.html',
   styleUrl: './composer-voice-bar.component.scss',
@@ -32,6 +36,18 @@ export class ComposerVoiceBarComponent {
 
   readonly cancelRecording = output<void>();
   readonly sendRecording = output<void>();
+
+  private readonly translate = roomsTranslator('composer');
+  /** Read here, not through `*transloco`: {@link focusCancel} needs the button at once. */
+  protected readonly copy = computed(() => {
+    const t = this.translate();
+    return {
+      started: t('composer.voiceBar.started'),
+      cancel: t('composer.voiceBar.cancel'),
+      recording: t('composer.voiceBar.recording', { time: this.timeLabel() }),
+      send: t('composer.voiceBar.send'),
+    };
+  });
 
   /** Land keyboard focus on cancel, the safe default for a bar that just appeared. */
   focusCancel(): void {

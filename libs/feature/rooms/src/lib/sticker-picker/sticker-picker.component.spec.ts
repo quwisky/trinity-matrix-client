@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import {
   MediaService,
   PERSONAL_IMAGE_PACK_ID,
@@ -49,7 +50,6 @@ describe('StickerPickerComponent', () => {
             info: { mimetype: 'image/png', w: 32, h: 32 },
             usage: ['sticker'],
             packId: '!pack:hs:fun',
-            packName: 'Fun',
           },
         ],
       },
@@ -152,6 +152,7 @@ describe('StickerPickerComponent', () => {
     await TestBed.configureTestingModule({
       imports: [StickerPickerComponent],
       providers: [
+        provideI18nTesting(['common', 'rooms', 'timeline', 'composer']),
         {
           provide: MediaService,
           useValue: {
@@ -181,7 +182,6 @@ describe('StickerPickerComponent', () => {
           info: { mimetype: 'image/png', w: 32, h: 32 },
           usage: ['sticker'] as const,
           packId: '!pack:hs:large',
-          packName: 'Large',
         })),
       },
     ]);
@@ -196,7 +196,7 @@ describe('StickerPickerComponent', () => {
 
 describe('StickerPickerComponent with your emoji', () => {
   const adder = { available: signal(true), addFiles: vi.fn() };
-  const image = (shortcode: string, packId: string, packName: string) => ({
+  const image = (shortcode: string, packId: string) => ({
     shortcode,
     url: `mxc://hs/${shortcode}`,
     body: '',
@@ -206,16 +206,15 @@ describe('StickerPickerComponent with your emoji', () => {
     info: {},
     usage: ['sticker'] as const,
     packId,
-    packName,
   });
-  const pack = (id: string, name: string, shortcodes: string[]) => ({
+  const pack = (id: string, name: string | null, shortcodes: string[]) => ({
     id,
     roomId: '',
     stateKey: '',
     name,
     attribution: null,
     scope: { emoticon: null, sticker: 'account' as const },
-    images: shortcodes.map((code) => image(code, id, name)),
+    images: shortcodes.map((code) => image(code, id)),
   });
 
   async function setup(packs: unknown[]) {
@@ -258,6 +257,14 @@ describe('StickerPickerComponent with your emoji', () => {
     ]);
   });
 
+  it('names a pack that has no name of its own', async () => {
+    const host = await setup([pack('!r:hs:fun', null, ['party'])]);
+
+    expect(
+      [...host.querySelectorAll('h3')].map((h) => h.textContent?.trim()),
+    ).toEqual(['Your stickers', 'Image pack']);
+  });
+
   /** An emoji-only personal pack, in the shape the reader builds it. */
   const emojiOnly: ImagePack = {
     id: PERSONAL_IMAGE_PACK_ID,
@@ -268,7 +275,7 @@ describe('StickerPickerComponent with your emoji', () => {
     scope: { emoticon: 'account', sticker: null },
     images: [
       {
-        ...image('wave', PERSONAL_IMAGE_PACK_ID, 'Your emoji'),
+        ...image('wave', PERSONAL_IMAGE_PACK_ID),
         usage: ['emoticon'],
       },
     ],

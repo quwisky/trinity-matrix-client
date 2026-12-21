@@ -75,6 +75,7 @@ const mocks = vi.hoisted(() => {
 });
 
 vi.mock('electron', () => ({
+  app: { getLocale: () => 'en-US' },
   Notification: mocks.FakeNotification,
   ipcMain: {
     handle: (

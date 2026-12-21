@@ -6,10 +6,10 @@ import { join } from 'node:path';
 
 const DRIVERS = {
   uiautomator2: {
-    version: '10.6.0',
+    version: '10.8.7',
     packageName: 'appium-uiautomator2-driver',
   },
-  xcuitest: { version: '13.8.6', packageName: 'appium-xcuitest-driver' },
+  xcuitest: { version: '13.11.1', packageName: 'appium-xcuitest-driver' },
 };
 const workspaceRoot = join(import.meta.dirname, '..');
 const appiumHome = join(workspaceRoot, '.appium');

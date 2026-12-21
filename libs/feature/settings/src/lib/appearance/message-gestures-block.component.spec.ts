@@ -1,4 +1,5 @@
 import { signal } from '@angular/core';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { render } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
 import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
@@ -21,6 +22,7 @@ describe('MessageGesturesBlockComponent', () => {
   function renderBlock() {
     return render(MessageGesturesBlockComponent, {
       providers: [
+        provideI18nTesting(['common', 'settings']),
         MockProvider(MessageGestureSettingsService, {
           messageSwipe,
           // An instance FIELD, so `MockProvider` cannot infer it — the component's
@@ -75,22 +77,6 @@ describe('MessageGesturesBlockComponent', () => {
     fixture.componentInstance.onMessageSwipeChange(undefined);
 
     expect(setMessageSwipe).not.toHaveBeenCalled();
-  });
-
-  it('offers exactly the registered directions, Off among them', () => {
-    // Asserted against the registry rather than the rendered list, for the overlay reason
-    // above. Off is named explicitly because it is a first-class choice, not the absence of
-    // one — and it is the default, so it has to be offerable to be returned to.
-    expect(TRINITY_SWIPE_ACTIONS.map((action) => action.id)).toEqual([
-      'off',
-      'left',
-      'right',
-    ]);
-    expect(TRINITY_SWIPE_ACTIONS.map((action) => action.label)).toEqual([
-      'Off',
-      'Left',
-      'Right',
-    ]);
   });
 
   it('derives a harness hook for every option', async () => {

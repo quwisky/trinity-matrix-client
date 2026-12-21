@@ -164,12 +164,12 @@ describe('RoomsPage action error feedback', () => {
           room: () => {
             const curate = canCurate();
             return {
-              invite: { available: true, reason: null },
+              invite: { available: true, reasonKey: null },
               curateSpace: {
                 available: curate,
-                reason: curate
+                reasonKey: curate
                   ? null
-                  : 'You need permission to manage this space.',
+                  : ('roomPermission.curateSpace' as const),
               },
             };
           },
@@ -533,20 +533,6 @@ describe('RoomsPage action error feedback', () => {
         initialSection: undefined,
       },
     });
-  });
-
-  it('opens Space settings without choosing a placement of its own', async () => {
-    const shell = build();
-    shell.nav.onSelectSpace({ spaceId: '!s:hs', accountId: '@me:hs' });
-    await settleWorkspace();
-    railSpacesSignal.set([railSpace('!s:hs')]);
-    shell.spaces.onOpenSpaceSettings();
-    await vi.dynamicImportSettled();
-
-    expect(dialogOpen).toHaveBeenCalledWith(
-      SpaceSettingsComponent,
-      expect.not.objectContaining({ placement: expect.anything() }),
-    );
   });
 
   it('offers no history visibility to the space dialog', async () => {

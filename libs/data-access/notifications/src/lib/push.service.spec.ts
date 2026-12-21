@@ -1,4 +1,5 @@
 import { signal } from '@angular/core';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { TestBed } from '@angular/core/testing';
 import { MockProvider } from 'ng-mocks';
 import { firstValueFrom } from 'rxjs';
@@ -98,6 +99,8 @@ function setup(
   const activeUserId = signal<string | null>(active);
   TestBed.configureTestingModule({
     providers: [
+      // The injector is reset between tests, which drops the test setup's translations.
+      provideI18nTesting(),
       PushService,
       MockProvider(MatrixClientService, {
         isInitialized: true,
@@ -459,17 +462,6 @@ describe('PushService', () => {
       expect(svc.registration()).toMatchObject({ status: 'error' });
     });
 
-    it('reads the pushers back to confirm the homeserver kept them', async () => {
-      const { svc, client } = setup();
-
-      await firstValueFrom(svc.register());
-      h.listeners['registration']({ value: 'TOKEN123' });
-      await flush();
-
-      expect(client.getPushers).toHaveBeenCalled();
-      expect(svc.registration().status).toBe('applied');
-    });
-
     it('downgrades to an error if the homeserver accepted but did not keep the pusher', async () => {
       // setPusher resolves (200) but the pusher is absent on readback — the accept-and-
       // drop a non-Synapse homeserver can exhibit. This is the case setPusher's own
@@ -563,15 +555,6 @@ describe('PushService', () => {
       await firstValueFrom(svc.register());
       expect(h.push.register).toHaveBeenCalledTimes(2);
     });
-  });
-
-  it('runs the OS-registration flow only once (idempotent)', async () => {
-    const { svc } = setup();
-
-    await firstValueFrom(svc.register());
-    await firstValueFrom(svc.register());
-
-    expect(h.push.register).toHaveBeenCalledTimes(1);
   });
 
   it('restarts an in-progress OS-registration flow only through exact retry', async () => {

@@ -16,4 +16,14 @@ describe('LocationComponent', () => {
       'openstreetmap.org/?mlat=52.51&mlon=13.38',
     );
   });
+
+  it('names an unlabelled location in the language in use', async () => {
+    const { container } = await render(LocationComponent, {
+      inputs: { location: { lat: 52.51, lng: 13.38, label: '' } },
+    });
+
+    expect(
+      container.querySelector('.location__label')?.textContent?.trim(),
+    ).toBe('Shared location');
+  });
 });

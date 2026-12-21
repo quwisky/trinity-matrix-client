@@ -306,6 +306,7 @@ export class TrustDevicesService {
         'stale-state',
         'none',
         'To sign out the device you are using, remove this account from the account menu.',
+        'trust.signOutCurrentDevice',
       );
     }
     try {
@@ -353,6 +354,9 @@ export class TrustDevicesService {
         'stale-state',
         'none',
         `${refusal}: you switched account while this was open.`,
+        operation === 'rename-device'
+          ? 'trust.renameWithdrawn'
+          : 'trust.signOutWithdrawn',
       );
     }
     return client;

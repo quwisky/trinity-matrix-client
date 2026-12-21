@@ -57,7 +57,8 @@ function setup(
   const settingsFor = vi.fn(() => {
     const permission = {
       available: opts.maySend ?? true,
-      reason: opts.maySend === false ? 'Not allowed.' : null,
+      reasonKey:
+        opts.maySend === false ? ('roomPermission.aliases' as const) : null,
     };
     return {
       name: permission,

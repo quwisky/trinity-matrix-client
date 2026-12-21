@@ -17,6 +17,7 @@ import {
 } from '@angular/core';
 import { PickerComponent } from '@ctrl/ngx-emoji-mart';
 import type { EmojiEvent } from '@ctrl/ngx-emoji-mart/ngx-emoji';
+import { commonTranslator } from '@trinity/runtime/i18n';
 import { TrnEmojiIndex } from '../trn-emoji-index.service';
 import {
   TRN_EMOJI_TOUCH_CELL,
@@ -25,6 +26,20 @@ import {
   trnEmojiPickerGlyphSize,
   type TrnEmojiPickerSize,
 } from './trn-emoji-picker-recipe';
+
+const EMOJI_CATEGORIES = [
+  'search',
+  'recent',
+  'people',
+  'nature',
+  'foods',
+  'activity',
+  'places',
+  'objects',
+  'symbols',
+  'flags',
+  'custom',
+] as const;
 
 /** The vendor's own line length, which its fixed width is computed from. */
 const FIXED_PER_LINE = 9;
@@ -192,6 +207,20 @@ export class TrnEmojiPickerPanelComponent {
       destroyRef.onDestroy(() => observer.disconnect());
     });
   }
+
+  private readonly t = commonTranslator();
+  protected readonly i18n = computed(() => ({
+    search: this.t('components.emoji.search'),
+    emojilist: this.t('components.emoji.list'),
+    notfound: this.t('components.emoji.notFound'),
+    clear: this.t('components.emoji.clear'),
+    categories: Object.fromEntries(
+      EMOJI_CATEGORIES.map((id) => [
+        id,
+        this.t(`components.emoji.categories.${id}`),
+      ]),
+    ),
+  }));
 
   /** Trinity's accent, passed as the vendor's `color` because it lands in inline styles. */
   protected readonly accent = 'var(--trinity-accent)';

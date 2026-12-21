@@ -113,6 +113,12 @@ export function shouldDismiss(
   );
 }
 
+/** Which way a finished one-finger swipe went sideways: -1 left, 1 right, 0 for neither. */
+export const swipeStep = (dx: number, dy: number): -1 | 0 | 1 =>
+  Math.abs(dx) > FLICK_MIN_PX && Math.abs(dx) > 2 * Math.abs(dy)
+    ? (Math.sign(dx) as -1 | 1)
+    : 0;
+
 /** How much of the backdrop is left while the image is dragged down (1 at rest). */
 export const backdropOpacity = (dy: number, height: number): number =>
   Math.max(0.3, 1 - dy / height);

@@ -233,17 +233,17 @@ export const CONFIG_KEY_LEDGER: readonly ConfigKeyRecord[] = [
   // — feature-flags.service.ts —
   {
     disposition: 'exported',
-    key: 'trinity.flags.virtual-timeline',
-    owner: 'platform-native',
-  },
-  {
-    disposition: 'exported',
     key: 'trinity.flags.defer-media-while-scrolling',
     owner: 'platform-native',
   },
   {
     disposition: 'exported',
     key: 'trinity.flags.fling-placeholders',
+    owner: 'platform-native',
+  },
+  {
+    disposition: 'exported',
+    key: 'trinity.flags.sliding-sync',
     owner: 'platform-native',
   },
 
@@ -306,6 +306,14 @@ export const CONFIG_KEY_LEDGER: readonly ConfigKeyRecord[] = [
       'Whether this device’s person agreed to, or was told about, secrets stored without ' +
       'a keyring. It describes this device only; importing it elsewhere would skip that ' +
       'question there.',
+  },
+  {
+    disposition: 'excluded',
+    key: 'trinity.share-target.text',
+    owner: 'platform-native',
+    reason:
+      'Text shared to the installed web app, kept in session storage until the rooms page ' +
+      'asks where it goes. It is one pending action, not a preference.',
   },
   {
     disposition: 'internal',
@@ -467,43 +475,33 @@ export const CONFIG_KEY_LEDGER: readonly ConfigKeyRecord[] = [
   },
 ];
 
-/** The stores the export never touches, and why; shown in the Advanced section. */
+/**
+ * The stores the export never touches, and why, as `settings` scope messages that the
+ * Advanced section shows. This library never translates; it only names the messages.
+ */
 export const CONFIG_EXCLUSION_NOTES: readonly {
-  readonly what: string;
-  readonly reason: string;
+  readonly whatKey: string;
+  readonly reasonKey: string;
 }[] = [
   {
-    what: 'Your signed-in accounts',
-    reason:
-      'This is a preferences transfer, not a sign-in transfer. The account registry keys ' +
-      'each account by user id and device id, and those are what the stored access token ' +
-      'and the per-device crypto store are addressed by — so a copied entry names a token ' +
-      'and a crypto store that are not there. Sign in on the new device, then import.',
+    whatKey: 'settings.advanced.leavesOut.accounts.what',
+    reasonKey: 'settings.advanced.leavesOut.accounts.reason',
   },
   {
-    what: 'Access tokens and encryption keys',
-    reason:
-      'They live in secure storage, which nothing here reads, so no account credential ' +
-      'or key material can reach this document. The GIF API key is the one third-party ' +
-      'secret it does carry — it is a service quota key, not an account credential.',
+    whatKey: 'settings.advanced.leavesOut.secrets.what',
+    reasonKey: 'settings.advanced.leavesOut.secrets.reason',
   },
   {
-    what: 'Unsent message drafts',
-    reason:
-      'Half-typed messages are not configuration, and this document is meant to be safe to ' +
-      'share. Reset to defaults leaves them alone too.',
+    whatKey: 'settings.advanced.leavesOut.drafts.what',
+    reasonKey: 'settings.advanced.leavesOut.drafts.reason',
   },
   {
-    what: 'Settings your account carries for you',
-    reason:
-      'Notification rules and the notification sound live on your homeserver in Matrix ' +
-      'account data, so they already follow you to a new device.',
+    whatKey: 'settings.advanced.leavesOut.accountData.what',
+    reasonKey: 'settings.advanced.leavesOut.accountData.reason',
   },
   {
-    what: 'Half-finished sign-in state',
-    reason:
-      'The transient `oidc.*` and `sso.*` values exist only between leaving for a login ' +
-      'page and coming back; restoring one elsewhere could only resume a flow that is over.',
+    whatKey: 'settings.advanced.leavesOut.signIn.what',
+    reasonKey: 'settings.advanced.leavesOut.signIn.reason',
   },
 ];
 

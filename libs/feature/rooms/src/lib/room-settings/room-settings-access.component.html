@@ -1,31 +1,39 @@
-<section data-testid="room-settings-panel-access">
+<section
+  *transloco="let t; prefix: 'roomSettings.access'"
+  data-testid="room-settings-panel-access"
+>
   <form
     [formRoot]="draft.form"
     class="room-settings__form"
     (submit)="draft.saveAccess()"
   >
-    <trn-settings-group title="Joining">
-      <trn-settings-row label="Who can join" labelId="room-settings-join-label">
+    <trn-settings-group [title]="t('joining')">
+      <trn-settings-row
+        [label]="t('whoCanJoin')"
+        labelId="room-settings-join-label"
+      >
         <trn-field-lock class="w-48 max-sm:w-full">
           <trn-select
             aria-labelledby="room-settings-join-label"
             [options]="draft.joinRuleOptions()"
             [formField]="draft.form.joinRule"
-            [disabledReason]="draft.permissions().joinRule.reason"
+            [disabledReason]="
+              draft.permissions().joinRule.reasonKey | transloco
+            "
             data-testid="room-settings-join-rule"
           />
         </trn-field-lock>
       </trn-settings-row>
       @if (!draft.mayEditJoinRule()) {
         <p class="room-settings__restriction room-settings__note">
-          {{ draft.permissions().joinRule.reason }}
+          {{ draft.permissions().joinRule.reasonKey | transloco }}
         </p>
       }
 
       @if (draft.showSpaceChoices()) {
         <fieldset class="room-settings__spaces">
           <legend class="room-settings__label room-settings__legend">
-            Spaces whose members can join
+            {{ t('spacesWhoseMembers') }}
           </legend>
           @for (space of parentSpaces(); track space.id) {
             <trn-settings-row
@@ -43,22 +51,21 @@
           }
           @if (draft.noSpaceChosen()) {
             <p class="room-settings__error">
-              Choose at least one space, or nobody will be able to join.
+              {{ t('chooseSpace') }}
             </p>
           }
           @if (draft.unlistedAllowedSpaceCount(); as count) {
             <p class="room-settings__hint">
-              {{ count }} allowed {{ count === 1 ? 'Space is' : 'Spaces are' }}
-              not listed here and will be preserved.
+              {{ t('unlistedSpaces', { count }) }}
             </p>
           }
         </fieldset>
       }
     </trn-settings-group>
 
-    <trn-settings-group title="History">
+    <trn-settings-group [title]="t('history')">
       <trn-settings-row
-        label="Who can read history"
+        [label]="t('whoCanRead')"
         labelId="room-settings-history-label"
       >
         <trn-field-lock class="w-48 max-sm:w-full">
@@ -66,14 +73,14 @@
             aria-labelledby="room-settings-history-label"
             [options]="draft.historyOptions()"
             [formField]="draft.form.historyVisibility"
-            [disabledReason]="draft.permissions().history.reason"
+            [disabledReason]="draft.permissions().history.reasonKey | transloco"
             data-testid="room-settings-history"
           />
         </trn-field-lock>
       </trn-settings-row>
       @if (!draft.mayEditHistory()) {
         <p class="room-settings__restriction room-settings__note">
-          {{ draft.permissions().history.reason }}
+          {{ draft.permissions().history.reasonKey | transloco }}
         </p>
       }
     </trn-settings-group>
@@ -90,7 +97,7 @@
 
     @if (draft.noSpaceChosen()) {
       <p class="room-settings__error" data-testid="room-settings-blocked">
-        Choose at least one space before saving.
+        {{ t('chooseSpaceBeforeSaving') }}
       </p>
     }
 
@@ -107,7 +114,7 @@
           [disabled]="!draft.accessDirty() || draft.saving() === 'access'"
           (click)="draft.discardAccess()"
         >
-          Discard
+          {{ t('discard') }}
         </button>
         <button
           trnBtn
@@ -122,7 +129,7 @@
           "
           data-testid="room-settings-save"
         >
-          {{ draft.saving() === 'access' ? 'Saving…' : 'Save access' }}
+          {{ draft.saving() === 'access' ? t('saving') : t('save') }}
         </button>
       </div>
     }

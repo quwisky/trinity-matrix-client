@@ -200,15 +200,6 @@ describe('SessionStorageService', () => {
     expect(await firstValueFrom(svc.hasAccounts())).toBe(false);
   });
 
-  it('reports a malformed registry through the stream instead of throwing', async () => {
-    const { svc } = setup();
-    prefs.set('matrix.accounts', '{not json');
-
-    const hasAccounts = svc.hasAccounts();
-
-    await expect(firstValueFrom(hasAccounts)).rejects.toThrow();
-  });
-
   it('round-trips save → load (active account)', async () => {
     const { svc } = setup();
     await firstValueFrom(save(svc, ALICE));

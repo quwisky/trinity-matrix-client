@@ -1,0 +1,795 @@
+{
+  "shell": {
+    "systemStatus": "Rendszerállapot",
+    "reportBug": "Hiba bejelentése",
+    "reportBugOpenFailed": "Nem sikerült megnyitni a hibabejelentést. Próbáld újra."
+  },
+  "language": {
+    "label": "Nyelv",
+    "systemDefault": "Rendszer alapértelmezése",
+    "loadFailed": "Nem sikerült betölteni ezt a nyelvet. Ellenőrizd a kapcsolatot, és próbáld újra."
+  },
+  "startup": {
+    "removingAccount": "Fiók eltávolítása…",
+    "stalled": {
+      "title": "Még indul…",
+      "body": "Ez a szokásosnál tovább tart. Várhatsz még, vagy megpróbálhatod újra."
+    },
+    "step": {
+      "host-negotiation": "Eszköz ellenőrzése…",
+      "session-lock": "Más lapok keresése…",
+      "preference-hydration": "Beállítások visszaállítása…",
+      "account-restoration": "Fiókok visszaállítása…",
+      "session-capabilities": "Üzenetküldés előkészítése…",
+      "workspace-restoration": "Csevegések megnyitása…",
+      "readiness": "Indítás befejezése…"
+    },
+    "blocked": {
+      "kicker": "Az indítás beavatkozást igényel",
+      "title": "A Trinity nem tudta befejezni az indulást",
+      "stage": "Indítási szakasz: {stage}. Helyreállítás: {recovery}."
+    },
+    "detail": {
+      "keychain": "A rendszer kulcstartója zárolva van vagy nem érhető el. Oldd fel, és próbáld újra.",
+      "localState": "A Trinity nem tudta beolvasni az eszközön mentett adatait. Próbáld újra, mielőtt bármit eltávolítanál.",
+      "reauthenticate": "A szükséges fiókmunkamenet nem érhető el. Távolítsd el, és térj vissza a bejelentkezéshez.",
+      "reset-installation": "A szükséges helyi alkalmazásadatok nem érhetők el. Töröld őket, és térj vissza a bejelentkezéshez.",
+      "reset-preferences": "A szükséges beállításokat nem sikerült beolvasni. Állítsd vissza a helyi alapértékeket, és próbáld újra.",
+      "retry-startup": "A Trinity egyik szükséges része nem készült el. Az adataid nem lettek visszaállítva korábbi állapotra."
+    },
+    "recovery": {
+      "retry-startup": "Újraindítás",
+      "reset-preferences": "Beállítások alaphelyzetbe állítása",
+      "reauthenticate": "Újbóli bejelentkezés",
+      "reset-installation": "A telepítés alaphelyzetbe állítása"
+    },
+    "removeAccount": "Fiók eltávolítása",
+    "confirm": {
+      "removeAccountHeader": "Fiók eltávolítása és újbóli bejelentkezés",
+      "eraseHeader": "Minden Trinity-adat törlése",
+      "erase": "Minden törlése",
+      "resetSettingsHeader": "Beállítások visszaállítása az alapértékekre",
+      "resetSettings": "Beállítások visszaállítása",
+      "typeWord": "A megerősítéshez írd be: {word}",
+      "typeWordSentence": "A megerősítéshez írd be: {word}.",
+      "cancel": "Mégse"
+    },
+    "cleanup": {
+      "running": "A takarítás még fut. A képernyő elhagyása nem szakítja meg; ugyanennek a kísérletnek a követéséhez indítsd újra a helyreállítást.",
+      "restart": "A takarítás befejeződött, de maradtak hátra adatok. Indítsd újra a Trinityt, mielőtt újra megpróbálod a helyreállítást.",
+      "residue": "A takarítás befejeződött, de maradtak hátra adatok. Indítsd újra a helyreállítást, hogy csak a hátralévő biztonságos lépések fussanak le."
+    }
+  },
+  "sessionLock": {
+    "unavailable": {
+      "heading": "A Trinitynek biztonságos kapcsolatra van szüksége",
+      "body": "Ebben a böngészőben HTTPS-en keresztül nyisd meg a Trinityt."
+    },
+    "title": "A Trinity egy másik lapon van megnyitva",
+    "body": "A Trinity egyszerre csak egy lapon fut, hogy a titkosított üzeneteid olvashatók maradjanak. Áthozhatod erre a lapra.",
+    "moving": "A Trinity áthelyezése erre a lapra…",
+    "timedOut": "A másik lap nem válaszolt. Lehet, hogy alszik vagy elfoglalt.",
+    "timedOutHint": "Az újabb kéréshez válaszd a Próbáld újra lehetőséget.",
+    "tryAgain": "Próbáld újra",
+    "useHere": "Használat itt"
+  },
+  "appLock": {
+    "locked": "A {appName} zárolva van",
+    "enterPin": "A folytatáshoz add meg a PIN-kódod.",
+    "pickUp": "Oldd fel, és folytasd ott, ahol abbahagytad.",
+    "usePinInstead": "Inkább PIN-kód használata",
+    "pinLabel": "{appName} PIN-kód",
+    "pin": "PIN-kód",
+    "unlock": "Feloldás",
+    "unreadable": "A {appName} most nem tudja beolvasni a PIN-kódod. Próbáld újra, vagy oldd fel más módon.",
+    "retry": "Újra",
+    "backToPin": "Vissza a PIN-kódhoz",
+    "eraseAll": "Minden adat törlése erről az eszközről",
+    "forgotPin": "Elfelejtetted a PIN-kódod?",
+    "cancel": "Mégse",
+    "otherOptions": "További lehetőségek…",
+    "unlockWith": {
+      "face": "Feloldás Face ID-val",
+      "touch-id": "Feloldás Touch ID-val",
+      "fingerprint": "Feloldás ujjlenyomattal",
+      "windows-hello": "Feloldás Windows Hellóval",
+      "passcode-only": "Feloldás az eszköz jelkódjával"
+    },
+    "use": {
+      "face": "Face ID használata",
+      "touch-id": "Touch ID használata",
+      "fingerprint": "Ujjlenyomat használata",
+      "windows-hello": "Windows Hello használata",
+      "passcode-only": "Eszköz jelkódjának használata"
+    },
+    "forgot": {
+      "face": "Oldd fel Face ID-val, majd változtasd meg a PIN-kódod a Beállítások › Biztonság alatt.",
+      "touch-id": "Oldd fel Touch ID-val, majd változtasd meg a PIN-kódod a Beállítások › Biztonság alatt.",
+      "fingerprint": "Oldd fel ujjlenyomattal, majd változtasd meg a PIN-kódod a Beállítások › Biztonság alatt.",
+      "windows-hello": "Oldd fel Windows Hellóval, majd változtasd meg a PIN-kódod a Beállítások › Biztonság alatt.",
+      "passcode-only": "Oldd fel az eszköz jelkódjával, majd változtasd meg a PIN-kódod a Beállítások › Biztonság alatt.",
+      "unknown": "Oldd fel, majd változtasd meg a PIN-kódod a Beállítások › Biztonság alatt."
+    },
+    "tooManyTries": {
+      "face": "Túl sok próbálkozás Face ID-val.",
+      "touch-id": "Túl sok próbálkozás Touch ID-val.",
+      "fingerprint": "Túl sok próbálkozás ujjlenyomattal.",
+      "windows-hello": "Túl sok próbálkozás Windows Hellóval.",
+      "passcode-only": "Túl sok próbálkozás az eszköz jelkódjával.",
+      "unknown": "Túl sok próbálkozás az eszköz feloldási módjával."
+    },
+    "unavailable": {
+      "face": "A Face ID nem érhető el.",
+      "touch-id": "A Touch ID nem érhető el.",
+      "fingerprint": "Az ujjlenyomatos feloldás nem érhető el.",
+      "windows-hello": "A Windows Hello nem érhető el.",
+      "passcode-only": "Az eszköz jelkódja nem érhető el.",
+      "unknown": "Az eszköz feloldási módja nem érhető el."
+    },
+    "enterAppPin": "Add meg a PIN-kódod ({appName}).",
+    "digits": "4–16 számjegyet adj meg.",
+    "tryAgainIn": "Próbáld újra ennyi idő múlva: {wait}.",
+    "wrongPin": "Ez a PIN-kód nem jó.",
+    "failed": "Ez nem sikerült.",
+    "unreadableNow": "A {appName} most nem tudja beolvasni a PIN-kódod. Próbáld újra.",
+    "stillUnreadable": "A {appName} továbbra sem tudja beolvasni a PIN-kódod. Próbáld újra később.",
+    "canTryPin": "Újra megpróbálhatod a PIN-kódod.",
+    "canTry": "Újra megpróbálhatod.",
+    "heading": {
+      "pin-unreadable": "A PIN-kód nem olvasható be",
+      "forgot": "Elfelejtetted a PIN-kódod?",
+      "erase": "Törlöd az összes adatot?",
+      "no-pin": "Ezen az eszközön nincs PIN-kód",
+      "no-pin-store": "Itt nem ellenőrizhető a PIN-kód"
+    },
+    "recovery": {
+      "no-pin": "A {appName} alkalmazásnak nincs PIN-kódja ezen az eszközön.",
+      "no-pin-erase": "A {appName} alkalmazásnak nincs PIN-kódja ezen az eszközön, ezért nem oldható fel. Csak úgy juthatsz vissza, ha törlöd az összes adatot erről az eszközről.",
+      "no-pin-store": "A {appName} nem tud PIN-kódot ellenőrizni ezen az eszközön.",
+      "no-pin-store-erase": "A {appName} nem tud PIN-kódot ellenőrizni ezen az eszközön, ezért nem oldható fel. Csak úgy juthatsz vissza, ha törlöd az összes adatot erről az eszközről."
+    },
+    "erase": {
+      "lead": "Ha elfelejtetted a PIN-kódod, csak úgy juthatsz vissza az alkalmazásba ({appName}), ha törlöd az összes adatot erről az eszközről.",
+      "accounts": "Az eszközön lévő összes fiók kijelentkezik.",
+      "messages": "A titkosított üzenetek elvesznek, hacsak nincs meg a helyreállítási kulcsod vagy egy másik bejelentkezett eszközöd.",
+      "hello": "A Windows Hellóval történő feloldás is kikapcsol. Újra bekapcsolhatod a Beállítások › Biztonság › Alkalmazászár alatt."
+    },
+    "reset": {
+      "inProgress": "Egy másik fiókművelet még folyamatban van. Próbáld újra.",
+      "running": "A törlés még fut. Az állapotához próbáld újra.",
+      "restart": "A {appName} nem tudott mindent törölni. Indítsd újra az alkalmazást, majd próbáld újra.",
+      "incomplete": "A {appName} nem tudott mindent törölni erről az eszközről. Próbáld újra."
+    },
+    "prompt": {
+      "unlock": "{appName} feloldása",
+      "enable": "Alkalmazászár bekapcsolása",
+      "change": "Alkalmazászár-beállítások módosítása"
+    }
+  },
+  "status": {
+    "close": "Rendszerállapot bezárása",
+    "dismiss": "Elvetés",
+    "openFailed": "Nem sikerült megnyitni a rendszerállapotot. Próbáld újra.",
+    "section": {
+      "overview": "Áttekintés",
+      "support": "Támogatási adatok"
+    },
+    "group": {
+      "status": "Állapot",
+      "attention": "Beavatkozást igényel",
+      "support": "Támogatás"
+    },
+    "support": {
+      "explanation": "Csak hatókörre szűkített hivatkozást, funkciót, műveletet, indítási szakaszt, kísérletet, verziót, platformot, állapotot és biztonságos okkódot tartalmaz. Nem tartalmaz fiók- vagy szobaazonosítót, nevet, titkot, értéket vagy nyers hibát.",
+      "safeDetails": "Biztonságos támogatási adatok",
+      "copy": "Támogatási adatok másolása",
+      "copied": "Helyben másolva. Semmi sem lett feltöltve.",
+      "reportPrompt": "Ha jelezni szeretnél egy problémát a fejlesztőknek, jelents be egy hibát."
+    },
+    "intro": "A funkciók jelenlegi állapota és helyreállítása.",
+    "startupHeading": "Indítás",
+    "currentStage": "Jelenlegi szakasz: {stage}",
+    "allWorking": {
+      "title": "Minden rendszer működik",
+      "body": "Egyik funkcióval sincs aktív probléma."
+    },
+    "actionable": "{count, plural, one {# terület igényel beavatkozást} other {# terület igényel beavatkozást}}",
+    "recovering": "Helyreállítás…",
+    "dismissSummary": "Összefoglaló elvetése",
+    "outcome": {
+      "pending": "A helyreállítás folyamatban van. A nézet újbóli megnyitása ugyanezt a kísérletet követi.",
+      "success": "A helyreállítás befejeződött.",
+      "unavailable": "Ehhez a területhez már nem érhető el helyreállítás.",
+      "transition-in-progress": "Egy másik fiókváltás van folyamatban. Próbáld újra, miután lezárult.",
+      "timeout": "A helyreállítás a megfigyelési idő letelte után sem zárult le. Nem lett megszakítva.",
+      "failure": "A helyreállítás lezárult, de nem állította vissza ezt a funkciót.",
+      "partial": "A helyreállítás részben sikerült. A hátralévő teendők itt láthatók.",
+      "uncertain": "Bizonytalan, hogy ki végzi a helyreállítást. Indítsd újra a Trinityt, mielőtt újra megpróbálod."
+    },
+    "banner": {
+      "single": "{heading}.",
+      "limitedOne": "Korlátozott: {first}.",
+      "limitedTwo": "Korlátozott: {first} és {second}.",
+      "limitedMore": "Korlátozott: {first}, {second} és még {rest}."
+    },
+    "recovered": "Helyreállt: {capability}.",
+    "startup": {
+      "host-contract": {
+        "heading": "Az eszközintegrációt nem sikerült előkészíteni",
+        "consequence": "A Trinity még nem tudja biztonságosan használni ezt a környezetet."
+      },
+      "preference-hydration": {
+        "heading": "A biztonságos beállításokat nem sikerült előkészíteni",
+        "consequence": "A Trinity nem tud biztonságos alapbeállításokat kialakítani."
+      },
+      "account-registry": {
+        "heading": "A fiókokat nem sikerült visszaállítani",
+        "consequence": "A szükséges fiókmunkamenet nem érhető el."
+      },
+      "room-library": {
+        "heading": "A szobákat nem sikerült előkészíteni",
+        "consequence": "A szükséges szobatár nem érhető el."
+      },
+      "room-order": {
+        "heading": "A mentett szobasorrendet nem sikerült előkészíteni",
+        "consequence": "Előfordulhat, hogy a szobák nem a mentett sorrendben jelennek meg."
+      },
+      "browser-storage-persistence": {
+        "heading": "A védett helyi tárolót nem sikerült előkészíteni",
+        "consequence": "Ha fogy a tárhely, a helyi Trinity-adatok törlődhetnek."
+      },
+      "workspace": {
+        "heading": "A munkaterületet nem sikerült visszaállítani",
+        "consequence": "A Trinity nem tud biztonságos célhelyet megnyitni az alkalmazásban."
+      },
+      "readiness": {
+        "heading": "Az alkalmazás készenlétét nem sikerült megerősíteni",
+        "consequence": "A Trinity még nem tudja biztonságosan megjeleníteni a munkaterületet."
+      }
+    },
+    "consequence": {
+      "retry-startup": "Egy indításhoz szükséges függőség nem érhető el. A tartalom zárva marad, amíg el nem készül.",
+      "reset-preferences": "A szükséges alapbeállítások nem érhetők el. A visszaállítás az ezen az eszközön lévő beállításokat érinti.",
+      "reauthenticate": "A szükséges fiókmunkamenet nem érhető el. Az újbóli hitelesítés először eltávolítja a helyi munkamenetet.",
+      "reset-installation": "A szükséges helyi fiókadatok nem érhetők el. Az alaphelyzetbe állítás törli a Trinity adatait ezen a telepítésen."
+    },
+    "capability": {
+      "deviceIntegration": "Eszközintegráció",
+      "localStorage": "Helyi tároló",
+      "settings": "Beállítások",
+      "appearance": "Megjelenés",
+      "accounts": "Fiókok",
+      "rooms": "Szobák",
+      "encryption": "Titkosítás",
+      "people": "Személyek",
+      "notifications": "Értesítések",
+      "roomAdministration": "Szobaadminisztráció",
+      "appIcon": "Alkalmazásikon",
+      "updates": "Frissítések",
+      "trinity": "Trinity"
+    },
+    "catalog": {
+      "accounts": {
+        "restore": {
+          "heading": "Egy háttérben lévő fiók beavatkozást igényel",
+          "condition": "A Trinity nem tudta visszaállítani ezt a fiókot.",
+          "consequence": "A szobái és üzenetei átmenetileg nem érhetők el.",
+          "fallback": "A többi fiók és a megnyitott beszélgetések továbbra is használhatók.",
+          "recovery": "Fiók újrapróbálása"
+        }
+      },
+      "identity": {
+        "presence": {
+          "heading": "A jelenlét nem érhető el",
+          "condition": "A Trinity jelenleg nem tudja olvasni a jelenlétfrissítéseket.",
+          "consequence": "Az online állapot elavult lehet.",
+          "fallback": "Az üzenetküldés a szokott módon működik.",
+          "recovery": "Jelenlét újrapróbálása"
+        }
+      },
+      "preferences": {
+        "apply-appearance": {
+          "heading": "A megjelenés frissítése szünetel",
+          "condition": "Egy megjelenésváltozást nem sikerült alkalmazni.",
+          "consequence": "Előfordulhat, hogy az új megjelenési beállítások még nem lépnek életbe.",
+          "fallback": "A legutóbb alkalmazott megjelenés marad érvényben.",
+          "recovery": "Megjelenés újrapróbálása"
+        },
+        "hydrate": {
+          "fallback": "A biztonságos alapértékek vannak érvényben, és később módosíthatók.",
+          "recovery": "Beállítások újrapróbálása"
+        },
+        "hydrate-appearance": {
+          "heading": "A mentett megjelenés nem érhető el",
+          "condition": "A Trinity nem tudta visszaállítani a megjelenést.",
+          "consequence": "A megjelenés egy része eltérhet a mentett beállításaidtól."
+        },
+        "hydrate-shell-layout": {
+          "heading": "A mentett panelelrendezés nem érhető el",
+          "condition": "A Trinity nem tudta visszaállítani a panelelrendezést.",
+          "consequence": "A panelelrendezés egy része eltérhet a mentett beállításaidtól."
+        },
+        "hydrate-feature-flags": {
+          "heading": "A mentett kísérleti funkciók nem érhetők el",
+          "condition": "A Trinity nem tudta visszaállítani a kísérleti funkciókat.",
+          "consequence": "Néhány kísérleti funkció eltérhet a mentett beállításaidtól."
+        },
+        "hydrate-composer": {
+          "heading": "Az üzenetszerkesztő mentett beállításai nem érhetők el",
+          "condition": "A Trinity nem tudta visszaállítani az üzenetszerkesztő beállításait.",
+          "consequence": "Az üzenetszerkesztő néhány beállítása eltérhet a mentett beállításaidtól."
+        },
+        "hydrate-date-time": {
+          "heading": "A mentett dátum- és időbeállítások nem érhetők el",
+          "condition": "A Trinity nem tudta visszaállítani a dátum- és időbeállításokat.",
+          "consequence": "Néhány dátum- és időbeállítás eltérhet a mentett beállításaidtól."
+        },
+        "hydrate-gifs": {
+          "heading": "A mentett GIF-beállítások nem érhetők el",
+          "condition": "A Trinity nem tudta visszaállítani a GIF-beállításokat.",
+          "consequence": "Néhány GIF-beállítás eltérhet a mentett beállításaidtól."
+        },
+        "hydrate-gestures": {
+          "heading": "A mentett üzenetgesztusok nem érhetők el",
+          "condition": "A Trinity nem tudta visszaállítani az üzenetgesztusokat.",
+          "consequence": "Néhány üzenetgesztus eltérhet a mentett beállításaidtól."
+        },
+        "hydrate-privacy": {
+          "heading": "A mentett adatvédelmi beállítások nem érhetők el",
+          "condition": "A Trinity nem tudta visszaállítani az adatvédelmi beállításokat.",
+          "consequence": "Néhány adatvédelmi beállítás eltérhet a mentett beállításaidtól."
+        },
+        "hydrate-account-scope": {
+          "heading": "A mentett fiókhatókör nem érhető el",
+          "condition": "A Trinity nem tudta visszaállítani a fiókhatókört.",
+          "consequence": "A fiókhatókör egy része eltérhet a mentett beállításaidtól."
+        },
+        "hydrate-rail-unread": {
+          "heading": "A térsáv mentett beállításai nem érhetők el",
+          "condition": "A Trinity nem tudta visszaállítani a térsáv beállításait.",
+          "consequence": "A térsáv néhány beállítása eltérhet a mentett beállításaidtól."
+        },
+        "hydrate-mention-inbox": {
+          "heading": "A postaláda mentett beállításai nem érhetők el",
+          "condition": "A Trinity nem tudta visszaállítani a postaláda beállításait.",
+          "consequence": "A postaláda néhány beállítása eltérhet a mentett beállításaidtól."
+        },
+        "hydrate-language": {
+          "heading": "A mentett nyelvi beállítások nem érhetők el",
+          "condition": "A Trinity nem tudta visszaállítani a nyelvi beállításokat.",
+          "consequence": "Néhány nyelvi beállítás eltérhet a mentett beállításaidtól."
+        },
+        "hydrate-shortcuts": {
+          "heading": "A mentett gyorsbillentyűk nem érhetők el",
+          "condition": "A Trinity nem tudta visszaállítani a gyorsbillentyűket.",
+          "consequence": "Néhány gyorsbillentyű eltérhet a mentett beállításaidtól."
+        },
+        "hydrate-system-lines": {
+          "heading": "A rendszerüzenetek mentett beállításai nem érhetők el",
+          "condition": "A Trinity nem tudta visszaállítani a rendszerüzenetek beállításait.",
+          "consequence": "A rendszerüzenetek néhány beállítása eltérhet a mentett beállításaidtól."
+        }
+      },
+      "room-library": {
+        "hydrate-order": {
+          "heading": "A mentett szobasorrend nem érhető el",
+          "condition": "A Trinity nem tudta beolvasni ennek a fióknak a mentett szobasorrendjét.",
+          "consequence": "A szobák más sorrendben jelenhetnek meg.",
+          "fallback": "Az alapértelmezett sorrend továbbra is elérhető.",
+          "recovery": "Szobasorrend újrapróbálása"
+        }
+      },
+      "trust": {
+        "projection": {
+          "heading": "A titkosítás megbízhatósági állapota nem érhető el",
+          "condition": "A Trinity nem tudja megerősíteni a legfrissebb ellenőrzési állapotot.",
+          "consequence": "Az ellenőrzés és a helyreállítás állapota elavult lehet.",
+          "fallback": "A titkosított beszélgetések továbbra is használhatók.",
+          "recovery": "Megbízhatósági állapot újrapróbálása"
+        }
+      },
+      "notifications": {
+        "room-rules": {
+          "heading": "A szobák értesítési beállításai nem érhetők el",
+          "condition": "A Trinity nem tudja beolvasni a szobák legfrissebb értesítési szabályait.",
+          "consequence": "Egy szobánál elavult beállítások jelenhetnek meg.",
+          "fallback": "Az értesítések kézbesítése ettől függetlenül folytatódik.",
+          "recovery": "Szobabeállítások újrapróbálása"
+        },
+        "presentation": {
+          "heading": "Az eszköz értesítései nem érhetők el",
+          "condition": "Ez az eszköz jelenleg nem tud új értesítéseket megjeleníteni.",
+          "consequence": "Az új üzenetekről szóló jelzések a Trinityn kívül nem feltétlenül jelennek meg.",
+          "fallback": "Az üzenetküldés és a szobák értesítési beállításai továbbra is használhatók.",
+          "recovery": "Értesítések újrapróbálása"
+        }
+      },
+      "push": {
+        "registration": {
+          "heading": "A mobil push-értesítések nem érhetők el",
+          "condition": "Ez az eszköz nem tudott regisztrálni a push-üzenetekre.",
+          "consequence": "Előfordulhat, hogy nem érkeznek értesítések, amíg a Trinity be van zárva.",
+          "fallback": "Az alkalmazáson belüli üzenetküldés továbbra is használható.",
+          "recovery": "Mobil push újrapróbálása"
+        }
+      },
+      "room-administration": {
+        "shared": {
+          "consequence": "Az ettől függő adminisztrációs műveletek szünetelnek.",
+          "fallback": "Az üzenetküldés és a szoba többi beállítása továbbra is használható.",
+          "recovery": "Szobaadminisztráció újrapróbálása"
+        },
+        "permissions": {
+          "heading": "A szoba jelenlegi jogosultságai nem érhetők el",
+          "condition": "A Trinity nem tudja beolvasni a legfrissebb jogosultságokat."
+        },
+        "members": {
+          "heading": "A szoba jelenlegi taglistája nem érhető el",
+          "condition": "A Trinity nem tudja beolvasni a legfrissebb taglistát."
+        },
+        "bans": {
+          "heading": "A szoba jelenlegi tiltólistája nem érhető el",
+          "condition": "A Trinity nem tudja beolvasni a legfrissebb tiltólistát."
+        }
+      },
+      "badge": {
+        "support": {
+          "heading": "Az alkalmazásjelvény frissítése nem érhető el",
+          "condition": "A Trinity nem tudta frissíteni az alkalmazásikon jelvényét.",
+          "consequence": "Az ikon régi olvasatlanszámot mutathat.",
+          "fallback": "Az olvasatlanok száma a Trinityn belül továbbra is látható.",
+          "recovery": "Jelvény újrapróbálása"
+        }
+      },
+      "updates": {
+        "check": {
+          "heading": "Az automatikus frissítéskeresés nem érhető el",
+          "condition": "A Trinity nem tudta ellenőrizni, hogy van-e újabb verzió.",
+          "consequence": "Előfordulhat, hogy egy elérhető frissítésről nem kapsz jelzést.",
+          "fallback": "Használd tovább a Trinityt, és ellenőrizd újra később.",
+          "recovery": "Frissítéskeresés újrapróbálása"
+        }
+      },
+      "host": {
+        "contract": {
+          "heading": "Néhány eszközintegráció nem érhető el",
+          "condition": "Ez a Trinity-környezet másik integrációs protokollt használ.",
+          "consequence": "Előfordulhat, hogy egy vagy több eszközművelet nem működik.",
+          "fallback": "Az alapvető üzenetküldés továbbra is elérhető.",
+          "recovery": "Újraellenőrzés"
+        }
+      },
+      "storage": {
+        "persistence": {
+          "heading": "A védett böngészőtároló nem érhető el",
+          "condition": "A böngésző nem engedélyezte a tartós tárolást.",
+          "consequence": "Ha fogy a tárhely, a böngésző törölheti a helyi Trinity-adatokat.",
+          "fallback": "A Trinity a lehető legjobb módon, de garancia nélkül tárol helyben.",
+          "recovery": "Tárolás újbóli kérése"
+        },
+        "space": {
+          "heading": "Az eszközön fogytán van a tárhely",
+          "condition": "Kevés hely maradt a helyi Trinity-adatoknak.",
+          "consequence": "Előfordulhat, hogy az új titkosítási kulcsokat nem sikerül menteni, így az üzenetek olvashatatlanok maradnak.",
+          "fallback": "Szabadíts fel helyet az eszközön, hogy a Trinity tovább működhessen.",
+          "recovery": "Újraellenőrzés"
+        }
+      },
+      "unknown": {
+        "heading": "Egy funkció beavatkozást igényel",
+        "condition": "A Trinity olyan állapotot kapott, amelyet nem ismer fel.",
+        "consequence": "Az alkalmazás egy része átmenetileg korlátozott lehet.",
+        "fallback": "A többi funkció elérhető marad, ahol biztonságosan folytatható.",
+        "recovery": "Próbáld újra"
+      }
+    }
+  },
+  "titleBar": {
+    "menu": "Alkalmazásmenü",
+    "search": "Keresés (Ctrl/Cmd+K)"
+  },
+  "call": {
+    "label": "Hívás",
+    "failed": "A hívást nem sikerült elindítani",
+    "close": "Bezárás",
+    "inRoom": "Hívás itt: {room}",
+    "return": "Vissza",
+    "hangUp": "Hívás bontása",
+    "joining": "Csatlakozás a híváshoz",
+    "mute": "Mikrofon némítása",
+    "unmute": "Mikrofon némításának feloldása",
+    "cameraOn": "Kamera bekapcsolása",
+    "cameraOff": "Kamera kikapcsolása",
+    "ended": {
+      "missed": "Nincs válasz",
+      "declined": "Hívás elutasítva",
+      "answered-elsewhere": "Másik eszközön fogadva",
+      "ended": "A hívás véget ért"
+    },
+    "connected": "Kapcsolódva: {name}",
+    "connecting": "Kapcsolódás: {name}",
+    "ring": {
+      "label": "Bejövő hívás",
+      "video": "Bejövő videóhívás",
+      "voice": "Bejövő hanghívás",
+      "calling": "{name} hív",
+      "forAccount": "fiók: {account}",
+      "decline": "Elutasítás",
+      "join": "Csatlakozás",
+      "leaveHeader": "Kilépsz a hívásból? Szoba: {room}",
+      "leave": "Kilépés",
+      "cancel": "Mégse"
+    }
+  },
+  "accountRemoval": {
+    "header": "Fiók eltávolítása",
+    "account": "Fiók: {accountId}",
+    "confirm": "Fiók eltávolítása",
+    "removeAnyway": "Eltávolítás mindenképp",
+    "exportKeys": "Kulcsok exportálása",
+    "incompleteRestart": "A fiók eltávolítása befejeződött, de a takarítás egy része elmaradt. Indítsd újra a Trinityt, mielőtt újra megpróbálod.",
+    "incompleteRetry": "A fiók eltávolítása befejeződött, de a takarítás egy része elmaradt. Próbáld újra, hogy csak a hátralévő biztonságos lépések fussanak le.",
+    "stillRunning": "A fiók eltávolítása még fut. Az üzenet bezárása nem szakítja meg."
+  },
+  "accountDeletion": {
+    "nowUsing": "Törölve: {accountId}. Most ezt a fiókot használod: {next}.",
+    "incomplete": "Törölve: {accountId}. Néhány adatát nem sikerült eltávolítani erről az eszközről."
+  },
+  "newDeviceSignIn": {
+    "replaces": "Az újbóli bejelentkezés új munkamenetet indít ({userId}), és törli a régi munkamenet kulcsait erről az eszközről.",
+    "mentionHeader": "Törlöd az eszköz megemlítési előzményeit?",
+    "confirm": "Bejelentkezés mindenképp",
+    "exportKeys": "Kulcsok exportálása"
+  },
+  "unprotectedStorage": {
+    "consentHeader": "Kulcstartó nélkül tárolod ezt a fiókot?",
+    "consentMessage": "Ezen az eszközön nincs olyan kulcstartó, amelyet a Trinity használni tudna, ezért a fiók bejelentkezési adatai és titkosítási kulcsai védelem nélkül kerülnének a lemezre. Bárki, aki olvasni tudja a fájljaidat, elolvashatná velük az üzeneteidet.\n\nA Trinity ezen az eszközön nem kérdez rá újra.",
+    "consentConfirm": "Tárolás védelem nélkül",
+    "noticeHeader": "A bejelentkezésed nincs védve ezen az eszközön",
+    "noticeMessage": "Ezen az eszközön nincs olyan kulcstartó, amelyet a Trinity használni tudna, ezért a bejelentkezési adataid és titkosítási kulcsaid védelem nélkül vannak a lemezen. Bárki, aki olvasni tudja a fájljaidat, elolvashatná velük az üzeneteidet.",
+    "noticeConfirm": "Biztonsági beállítások",
+    "noticeClose": "Bezárás"
+  },
+  "surface": {
+    "settings": "Beállítások",
+    "settingsOpenFailed": "Nem sikerült megnyitni a beállításokat. Próbáld újra.",
+    "encryptionOpenFailed": "Nem sikerült megnyitni a titkosítást. Próbáld újra.",
+    "roomActionUnavailable": "Ez a szobaművelet nem érhető el."
+  },
+  "notice": {
+    "badgeFailed": "Az alkalmazásjelvényt nem sikerült frissíteni.",
+    "newVersion": "Elérhető a Trinity új verziója.",
+    "reload": "Újratöltés",
+    "notificationShowFailed": "Egy értesítést nem sikerült megjeleníteni.",
+    "notificationOpenFailed": "Az értesítés célját nem sikerült megnyitni.",
+    "hostNavigationFailed": "Egy navigációs műveletet nem sikerült végrehajtani."
+  },
+  "notification": {
+    "newMessage": "Új üzenet",
+    "someone": "Valaki",
+    "callStarted": "Hívás indult",
+    "reacted": "{others, plural, =0 {{name}} one {{name} és # másik személy} other {{name} és # másik személy}} reagált: {keys}",
+    "yourMessage": "{hasBody, select, true {Az üzeneted: {body}} other {Az üzeneted}}",
+    "messagesChannel": {
+      "name": "Üzenetek"
+    },
+    "silentChannel": {
+      "name": "Néma értesítések",
+      "description": "Üzenetértesítések hang és rezgés nélkül"
+    }
+  },
+  "whatsNew": {
+    "title": "A Trinity újdonságai",
+    "closeLabel": "Újdonságok bezárása",
+    "close": "Bezárás",
+    "fullNotes": "Teljes kiadási megjegyzések",
+    "sections": {
+      "added": "Új",
+      "fixed": "Javítva",
+      "changed": "Módosítva",
+      "reverted": "Visszavonva"
+    }
+  },
+  "components": {
+    "attentionCard": {
+      "dismiss": "Elvetés: {title}"
+    },
+    "close": "Bezárás",
+    "cancel": "Mégse",
+    "loading": "Betöltés",
+    "fieldLocked": "Miért van ez zárolva?",
+    "password": {
+      "noun": "jelszó",
+      "show": "Megjelenítés: {label}",
+      "hide": "Elrejtés: {label}"
+    },
+    "presence": {
+      "online": "Online",
+      "unavailable": "Nincs a gépnél",
+      "offline": "Offline"
+    },
+    "accountBadge": "Fiók: {name} ({id})",
+    "qrScanner": {
+      "preview": "Kamera előnézete QR-kód beolvasásához",
+      "starting": "Kamera megnyitása…",
+      "scanning": "Irányítsd a kamerát a QR-kódra.",
+      "retry": "Próbáld újra",
+      "cancel": "Beolvasás megszakítása",
+      "denied": "A kamera-hozzáférés meg lett tagadva. A kód beolvasásához engedélyezd a kamera használatát.",
+      "notFound": "Ezen az eszközön nem található kamera.",
+      "failed": "A kamerát nem sikerült megnyitni.",
+      "unavailable": "A QR-kód beolvasása nem érhető el ezen az eszközön.",
+      "loadFailed": "A QR-kód-olvasót nem sikerült betölteni. Ellenőrizd a kapcsolatot, és próbáld újra."
+    },
+    "settings": {
+      "close": "Beállítások bezárása",
+      "back": "Vissza a szakaszokhoz",
+      "sections": "{title} – szakaszok",
+      "parts": "{section} – részek"
+    },
+    "sheetHeight": "Lap magassága",
+    "quickReactions": "Gyors reakciók",
+    "reactWith": "Reagálás ezzel:",
+    "prompt": {
+      "tooLong": "{label}: legfeljebb {max} karakter lehet.",
+      "tooLongUnnamed": "Ez az érték legfeljebb {max} karakter lehet.",
+      "required": "{label}: kötelező megadni.",
+      "requiredUnnamed": "Ezt az értéket kötelező megadni."
+    },
+    "emoji": {
+      "search": "Keresés",
+      "list": "Emodzsik listája",
+      "notFound": "Nincs találat",
+      "clear": "Törlés",
+      "categories": {
+        "search": "Keresési találatok",
+        "recent": "Gyakran használt",
+        "people": "Hangulatjelek és emberek",
+        "nature": "Állatok és természet",
+        "foods": "Étel és ital",
+        "activity": "Tevékenységek",
+        "places": "Utazás és helyek",
+        "objects": "Tárgyak",
+        "symbols": "Szimbólumok",
+        "flags": "Zászlók",
+        "custom": "Egyéni"
+      }
+    }
+  },
+  "verifyBlock": {
+    "enterRecoveryKey": {
+      "reason": "Ezen az eszközön még nincs meg minden kulcs. Mások ellenőrzéséhez add meg a helyreállítási kulcsod.",
+      "action": "Helyreállítási kulcs megadása"
+    },
+    "verifyThisDevice": {
+      "reason": "Mások ellenőrzése előtt ellenőrizd ezt az eszközt.",
+      "action": "Eszköz ellenőrzése"
+    },
+    "setUpEncryption": {
+      "reason": "Mások ellenőrzéséhez állítsd be a titkosítást ezen az eszközön.",
+      "action": "Titkosítás beállítása"
+    },
+    "keysOnAnotherDevice": {
+      "reason": "Arról az eszközről ellenőrizz másokat, amelyen a titkosítást beállítottad, vagy állítsd be ott a helyreállítást."
+    }
+  },
+  "imagePack": {
+    "unnamed": "Képcsomag"
+  },
+  "roomSort": {
+    "recent": {
+      "label": "Legutóbbi aktivitás",
+      "description": "A legutóbb aktív elöl, mint minden más listában."
+    },
+    "space": {
+      "label": "A tér sorrendje",
+      "description": "Az a sorrend, amelybe maga a tér rendezi a szobáit."
+    },
+    "alphabetical": {
+      "label": "Betűrend",
+      "description": "Szobanév szerint, A-tól Z-ig."
+    }
+  },
+  "accountCleanup": {
+    "removalConsequences": "Eltávolítod ezt a fiókot a Trinityből ezen az eszközön? A Trinity megpróbálja eltávolítani a push-regisztrációját, és kijelentkezni a Matrix-kiszolgálójáról és az azonosítószolgáltatójától, majd törli a hitelesítő adatait, piszkozatait, gyorsítótárazott üzeneteit és helyi titkosítási kulcsait. A többi eszköz, a kiszolgálón lévő fiók, a szobák és az üzenetek nem törlődnek.",
+    "mentionHistoryLoss": "Ez a fiók megemlítési előzményeit is törli erről az eszközről.",
+    "roomKeysAtRisk": "Ezen az eszközön elveszíted a hozzáférést a titkosított üzenetekhez. Exportálod előbb a szobakulcsaidat?",
+    "roomKeysMayBeLost": "Ezen az eszközön elveszíted a hozzáférést a titkosított üzenetekhez, hacsak a kulcsmentés nem őrzi a kulcsaikat.",
+    "roomKeysNotBackedUp": "A szobakulcsokról nincs mentés",
+    "roomKeysMayNotBeBackedUp": "Lehet, hogy a szobakulcsokról nincs mentés",
+    "eraseSignedInUnknown": "Az ezen az eszközön bejelentkezett összes fiók kijelentkezik itt.",
+    "eraseConsequences": "Az eszközön lévő összes Trinity-fiók eltávolításra kerül a hitelesítő adataival, piszkozataival, gyorsítótárazott üzeneteivel és helyi titkosítási kulcsaival együtt. Azok az üzenetek, amelyek kulcsai máshol nincsenek meg, végleg olvashatatlanná válnak.\n\nA Trinity eltávolítja a push-regisztrációkat, és megpróbál kijelentkezni minden Matrix-kiszolgálóról és azonosítószolgáltatótól. Ha ez a hálózati takarítás nem tud befejeződni, egy eszköz a távoli listán maradhat.\n\nA beállítások, a webes tároló, a helyi adatbázisok, a service workerek és az offline PWA-gyorsítótárak törlődnek. A Trinity ezután újratöltődik, ezért az újbóli használathoz internetkapcsolat kell.\n\nA kiszolgálón semmi sem törlődik. A fiókod, az üzeneteid és a szobáid megmaradnak, és újra bejelentkezhetsz.",
+    "eraseMistyped": "Semmi sem lett törölve. A megerősítéshez írd be pontosan: {word}."
+  },
+  "requestFailure": {
+    "timeout": "A kérés időtúllépés miatt megszakadt. Próbáld újra.",
+    "sessionExpired": "A munkameneted lejárt. Jelentkezz be újra.",
+    "sessionRefresh": "A munkamenetedet nem sikerült megújítani. Ellenőrizd a kapcsolatot, és próbáld újra.",
+    "network": "Ellenőrizd a kapcsolatot, és próbáld újra.",
+    "permission": "Ehhez nincs jogosultságod.",
+    "rateLimited": "Túl sok kérés. Próbáld újra hamarosan.",
+    "rateLimitedSeconds": "{seconds, plural, one {Túl sok kérés. Próbáld újra # másodperc múlva.} other {Túl sok kérés. Próbáld újra # másodperc múlva.}}",
+    "server": "A Matrix-kiszolgáló nem érhető el. Próbáld újra.",
+    "unexpected": "Valami hiba történt. Próbáld újra.",
+    "notSignedIn": "Nem vagy bejelentkezve.",
+    "accountUnavailable": "A fiók nem érhető el."
+  },
+  "roomPermission": {
+    "unavailable": "A szoba jelenlegi jogosultságai nem érhetők el. Módosítás előtt próbáld újra a szobaadminisztrációt.",
+    "joinToChangeSettings": "A beállítások módosításához csatlakozz a szobához.",
+    "name": "A szereped nem módosíthatja a szoba nevét.",
+    "topic": "A szereped nem módosíthatja a szoba témáját.",
+    "avatar": "A szereped nem módosíthatja a szoba képét.",
+    "joinRule": "A szereped nem módosíthatja a szoba csatlakozási szabályát.",
+    "history": "A szereped nem módosíthatja a szoba előzményeinek láthatóságát.",
+    "aliases": "A szereped nem módosíthatja a szoba címeit.",
+    "upgrade": "A szereped nem módosíthatja a szoba verzióját.",
+    "directory": "A szereped nem módosíthatja a szoba megjelenését a szobajegyzékben.",
+    "imagePack": "A szereped nem módosíthatja a szoba emodzsijait.",
+    "permissions": "A szereped nem módosíthatja a szoba jogosultságait.",
+    "spacePermissions": "A szereped nem módosíthatja a tér jogosultságait.",
+    "encryption": "A titkosítást csak az kapcsolhatja be, aki módosíthatja a szoba beállításait.",
+    "joinToManageMembers": "A tagok kezeléséhez csatlakozz a szobához.",
+    "self": "Önmagad moderálása helyett használd a saját szobaműveleteidet.",
+    "memberLeft": "Ez a személy már nincs a szobában.",
+    "lowerRoleOnly": "Csak a nálad alacsonyabb szerepű tagokat kezelheted.",
+    "kick": "A szereped nem távolíthat el tagokat ebből a szobából.",
+    "ban": "A szereped nem tilthat ki tagokat ebből a szobából.",
+    "setPower": "A szereped nem módosíthatja más tagok szerepét.",
+    "roleAboveOwn": "Nem adhatsz a sajátodnál magasabb szerepet.",
+    "joinToManageBanned": "A kitiltott tagok kezeléséhez csatlakozz a szobához.",
+    "notBanned": "Ez a felhasználó már nincs kitiltva a szobából.",
+    "unbanLowerRoleOnly": "Csak a nálad alacsonyabb szerepű felhasználók kitiltását vonhatod vissza.",
+    "unban": "A szereped nem vonhatja vissza a tagok kitiltását ebben a szobában.",
+    "joinToUse": "A művelet használatához csatlakozz a szobához.",
+    "invite": "A szereped nem hívhat meg senkit ebbe a szobába.",
+    "curateSpace": "A szereped nem kezelheti a tér szobáit.",
+    "higherRole": "Ezt csak magasabb szerepű személy módosíthatja",
+    "noPermissionSettings": "Ennek a szobának nincsenek szerkeszthető jogosultsági beállításai.",
+    "roomSettingsUnavailable": "A szoba beállításai nem érhetők el.",
+    "spaceSettingsUnavailable": "A tér beállításai nem érhetők el."
+  },
+  "trust": {
+    "recoveryKeyExists": "Ennek a fióknak már van helyreállítási kulcsa. Inkább azzal oldd fel ezt az eszközt – ha itt újat állítanál be, az lecserélné a meglévőt, és törölné a fiók kulcsmentését.",
+    "recoveryKeyReplaced": "Ennek a fióknak mostantól másik helyreállítási kulcsa van, amelyet egy másik eszközről állítottak be. Ne használd a korábban megjelenített kulcsot. Inkább a fiók helyreállítási kulcsával oldd fel ezt az eszközt.",
+    "identityUnconfirmed": "A Matrix-kiszolgáló nem tudta megerősíteni a fiók titkosítási személyazonosságát. Próbáld újra.",
+    "recoveryElsewhere": "Ennél a fióknál a titkosítás már be van állítva egy másik eszközön. Inkább azon az eszközön állítsd be a helyreállítást, vagy ha nem tudod, állítsd alaphelyzetbe a személyazonosságod.",
+    "identityElsewhere": "Ennél a fióknál a titkosítás már be van állítva egy másik eszközön. Inkább azzal az eszközzel ellenőrizd ezt az eszközt, vagy ha nem tudod, állítsd alaphelyzetbe a személyazonosságod.",
+    "signOutCurrentDevice": "Ha a most használt eszközről szeretnél kijelentkezni, távolítsd el ezt a fiókot a fiókmenüben.",
+    "encryptionStarting": "A titkosítás még indul. Próbáld újra egy pillanat múlva.",
+    "verificationNotReady": "Ennél a felhasználónál az ellenőrzés még nem áll készen. Próbáld újra.",
+    "verificationChanged": "Az ellenőrzési kérés megváltozott. Próbáld újra.",
+    "qrUnavailable": "Ezeknél a munkameneteknél nem érhető el a QR-kódos ellenőrzés. Használd inkább az emodzsis ellenőrzést.",
+    "qrEmpty": "A beolvasott QR-kód üres volt.",
+    "emojiUnsupported": "A másik alkalmazás nem tud emodzsikat összehasonlítani, ezért ez az ellenőrzés itt nem fejezhető be.",
+    "accountChanged": "Megváltozott az aktív fiók. Kezdd újra az ellenőrzést.",
+    "notReady": "A megbízhatóság ennél a fióknál még nem áll készen.",
+    "cannotVerifyOthers": "Ez az eszköz még nem tud másokat ellenőrizni.",
+    "noVerification": "Nincs folyamatban ellenőrzés.",
+    "qrOwnDevicesOnly": "A QR-kódos ellenőrzés csak a saját eszközeid között érhető el.",
+    "setupWithdrawn": "Semmi sem lett beállítva: fiókot váltottál, amíg ez nyitva volt.",
+    "partialSetup": "A titkosítás beállítása nem fejeződött be. Mentsd el most ezt a helyreállítási kulcsot, mert lehet, hogy a fiókod már ezt használja. Ezután próbáld újra, hogy a kulcsmentés beállítása befejeződjön.",
+    "resetNotSignedIn": "Semmi sem lett alaphelyzetbe állítva: ez a fiók nincs bejelentkezve.",
+    "keyExportUnverified": "A kulcsexportot vagy a jelmondatát nem sikerült ellenőrizni.",
+    "noRecoveryKey": "Ennél a fióknál nincs beállítva helyreállítási kulcs.",
+    "recoveryKeyIncorrect": "Ez a helyreállítási kulcs helytelen.",
+    "incompleteRecovery": "Ez a helyreállítási kulcs helyes, de a fiók helyreállításának beállítása nem fejeződött be, ezért nem tudja ellenőrizni ezt az eszközt. Inkább egy másik eszközzel ellenőrizd ezt az eszközt, vagy ha nem tudod, állítsd alaphelyzetbe a személyazonosságod.",
+    "recoveryKeyInvalid": "Ez nem tűnik érvényes helyreállítási kulcsnak.",
+    "cancelled": "A megbízhatósági módosítás megszakadt.",
+    "partial": "Lehet, hogy a megbízhatósági módosítás csak részben történt meg. Újrapróbálás előtt nézd át a biztonsági beállításokat.",
+    "providerRequired": "Ezt a megbízhatósági módosítást az azonosítószolgáltatódnak kell elvégeznie.",
+    "authenticationRefused": "A Matrix-kiszolgáló nem fogadta el a hitelesítési kísérletet.",
+    "refused": "A Matrix-kiszolgáló elutasította ezt a megbízhatósági módosítást.",
+    "serverFailure": "A Matrix-kiszolgáló nem tudta végrehajtani ezt a megbízhatósági módosítást. Próbáld újra.",
+    "renameWithdrawn": "Az eszköz nem lett átnevezve: fiókot váltottál, amíg ez nyitva volt.",
+    "signOutWithdrawn": "Az eszköz nem lett kijelentkeztetve: fiókot váltottál, amíg ez nyitva volt.",
+    "resetWithdrawn": "Semmi sem lett alaphelyzetbe állítva: fiókot váltottál, amíg ez nyitva volt.",
+    "partialResetWithKey": "A személyazonosságod alaphelyzetbe lett állítva, de a Matrix-kiszolgáló nem válaszolt tovább, mielőtt a helyreállítás beállítása befejeződött volna. Mentsd el most ezt a helyreállítási kulcsot, mert lehet, hogy a fiókod már ezt használja. Ezután nézd meg a Beállítások → Biztonság alatt, hogy be van-e állítva a helyreállítás, mielőtt újabb alaphelyzetbe állítást indítasz."
+  },
+  "identity": {
+    "offline": "A személyazonossági adatok nem érhetők el, amíg ez az eszköz offline.",
+    "unavailable": "Ez a személyazonossági művelet nem érhető el a Matrix-kiszolgálón.",
+    "serverFailure": "A Matrix-kiszolgáló nem tudta végrehajtani ezt a személyazonossági műveletet. Próbáld újra.",
+    "notReady": "A személyazonosság még nem áll készen egyetlen aktív fióknál sem."
+  }
+}

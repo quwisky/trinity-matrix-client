@@ -27,11 +27,13 @@ import {
   type WidgetDraftFailure,
   validateRoomWidgetDraft,
 } from '@trinity/data-access/widgets';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
 import { isImeKeydown } from '@trinity/util/ui';
-
-/** Why the fields are locked for someone who cannot manage widgets here. */
-const NOT_EDITABLE = 'You don’t have permission to add widgets to this room';
+import {
+  injectRoomsTranslate,
+  type RoomsTranslate,
+} from '../../shared/rooms-translator';
 
 interface WidgetDraftModel {
   name: string;
@@ -43,18 +45,35 @@ const EMPTY_DRAFT: WidgetDraftModel = { name: '', rawUrl: '' };
 @Component({
   selector: 'trn-room-widget-create',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TrnFieldLockComponent, FormField, TrnButton, TrnInput, TrnLabel],
+  providers: [provideTranslocoScope('roomSettings')],
+  imports: [
+    TranslocoDirective,
+    TrnFieldLockComponent,
+    FormField,
+    TrnButton,
+    TrnInput,
+    TrnLabel,
+  ],
   templateUrl: './room-widget-create.component.html',
   styleUrl: './room-widget-create.component.scss',
 })
 export class RoomWidgetCreateComponent {
   private readonly management = inject(WidgetManagementService);
   private readonly toast = inject(TrnToastService);
+  private readonly translate = injectRoomsTranslate();
+  /** Why the fields are locked for someone who cannot manage widgets here. */
+  private readonly notEditable = this.translate(
+    'roomSettings.widgets.notEditable',
+  );
   private readonly model = signal<WidgetDraftModel>({ ...EMPTY_DRAFT });
   private readonly nameInput =
     viewChild<ElementRef<HTMLInputElement>>('nameInput');
   private readonly urlInput =
     viewChild<ElementRef<HTMLInputElement>>('urlInput');
+
+  /** An example, the same in every language. */
+  protected readonly urlExample =
+    'https://widgets.example/room/$matrix_room_id';
 
   readonly target = input.required<RoomWidgetTarget>();
   readonly editable = input(true);
@@ -65,8 +84,10 @@ export class RoomWidgetCreateComponent {
   });
 
   readonly form = form(this.model, (path) => {
-    disabled(path.name, { when: () => !this.editable() && NOT_EDITABLE });
-    disabled(path.rawUrl, { when: () => !this.editable() && NOT_EDITABLE });
+    disabled(path.name, { when: () => !this.editable() && this.notEditable });
+    disabled(path.rawUrl, {
+      when: () => !this.editable() && this.notEditable,
+    });
     validate(path.name, ({ value }) =>
       validationError(
         validateRoomWidgetDraft({
@@ -74,12 +95,14 @@ export class RoomWidgetCreateComponent {
           rawUrl: 'https://widgets.example',
         }).failure,
         'name',
+        this.translate,
       ),
     );
     validate(path.rawUrl, ({ value }) =>
       validationError(
         validateRoomWidgetDraft({ name: 'Widget', rawUrl: value() }).failure,
         'rawUrl',
+        this.translate,
       ),
     );
   });
@@ -95,14 +118,14 @@ export class RoomWidgetCreateComponent {
             this.management.create(this.target(), field().value()),
           );
           this.form().reset({ ...EMPTY_DRAFT });
-          this.toast.show('Widget added.', {
+          this.toast.show(this.translate('roomSettings.widgets.added'), {
             duration: 3000,
             variant: 'success',
           });
           this.focusName();
           return undefined;
         } catch (error) {
-          this.requestError.set(managementFailureText(error));
+          this.requestError.set(managementFailureText(error, this.translate));
           return undefined;
         }
       },
@@ -155,6 +178,7 @@ export class RoomWidgetCreateComponent {
 function validationError(
   failure: WidgetDraftFailure | null,
   field: keyof WidgetDraftModel,
+  tr: RoomsTranslate,
 ): { kind: WidgetDraftFailure; message: string } | undefined {
   if (!failure) {
     return undefined;
@@ -163,45 +187,35 @@ function validationError(
   if ((field === 'name') !== belongsToName) {
     return undefined;
   }
-  return { kind: failure, message: draftFailureText(failure) };
+  return { kind: failure, message: tr(DRAFT_FAILURE_KEYS[failure]) };
 }
 
-function draftFailureText(failure: WidgetDraftFailure): string {
-  switch (failure) {
-    case 'name-required':
-      return 'Enter a widget name.';
-    case 'name-too-long':
-      return 'Use at most 128 characters.';
-    case 'url-required':
-      return 'Enter the widget URL.';
-    case 'url-too-long':
-      return 'The URL is too long.';
-    case 'invalid-url':
-      return 'Enter a complete URL.';
-    case 'https-required':
-      return 'Use an HTTPS URL.';
-    case 'credentials':
-      return 'Remove the username or password from the URL.';
-    case 'dynamic-origin':
-      return 'The widget origin cannot contain Matrix variables.';
-  }
-}
+const DRAFT_FAILURE_KEYS: Record<WidgetDraftFailure, string> = {
+  'name-required': 'roomSettings.widgets.nameRequired',
+  'name-too-long': 'roomSettings.widgets.nameTooLong',
+  'url-required': 'roomSettings.widgets.urlRequired',
+  'url-too-long': 'roomSettings.widgets.urlTooLong',
+  'invalid-url': 'roomSettings.widgets.invalidUrl',
+  'https-required': 'roomSettings.widgets.httpsRequired',
+  credentials: 'roomSettings.widgets.credentials',
+  'dynamic-origin': 'roomSettings.widgets.dynamicOrigin',
+};
 
-function managementFailureText(error: unknown): string {
+function managementFailureText(error: unknown, tr: RoomsTranslate): string {
   if (error instanceof WidgetManagementError) {
     switch (error.code) {
       case 'forbidden':
-        return 'You no longer have permission to add widgets.';
+        return tr('roomSettings.widgets.addForbidden');
       case 'uuid-unavailable':
       case 'uuid-collision':
-        return 'Could not create a safe widget identifier. Try again.';
+        return tr('roomSettings.widgets.identifierFailed');
       case 'invalid-draft':
         return error.draftFailure
-          ? draftFailureText(error.draftFailure)
-          : 'Check the widget details and try again.';
+          ? tr(DRAFT_FAILURE_KEYS[error.draftFailure])
+          : tr('roomSettings.widgets.checkDetails');
       default:
         break;
     }
   }
-  return 'Could not add the widget. Try again.';
+  return tr('roomSettings.widgets.addFailed');
 }

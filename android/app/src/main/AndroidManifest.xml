@@ -43,6 +43,16 @@
                 <data android:scheme="dev.trinityproject.trinity" />
             </intent-filter>
 
+            <!-- Share into Trinity from another app's share sheet (ShareTargetPlugin): text,
+                 a link, or one or more files of any type. Nothing is sent until the person
+                 picks a room and presses Send. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+
         </activity>
 
         <!-- Route FCM notifications to the "messages" channel created at runtime

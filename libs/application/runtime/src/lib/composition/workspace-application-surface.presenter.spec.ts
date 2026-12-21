@@ -26,6 +26,7 @@ import {
 } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkspaceApplicationSurfacePresenterAdapter } from './workspace-application-surface.presenter';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 
 const platform = vi.hoisted(() => ({ native: false, mobile: false }));
 vi.mock('@trinity/platform-native', async (importOriginal) => ({
@@ -63,6 +64,7 @@ describe('Workspace application-surface composition adapter', () => {
     );
     TestBed.configureTestingModule({
       providers: [
+        provideI18nTesting(),
         WorkspaceApplicationSurfacePresenterAdapter,
         { provide: Router, useValue: { navigate, events } },
         {

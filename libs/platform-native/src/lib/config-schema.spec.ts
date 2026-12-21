@@ -71,7 +71,7 @@ describe('config key ledger', () => {
     expect([...exportedKeysFor('platform-native')].sort()).toEqual([
       'trinity.flags.defer-media-while-scrolling',
       'trinity.flags.fling-placeholders',
-      'trinity.flags.virtual-timeline',
+      'trinity.flags.sliding-sync',
       'trinity.format.date',
       'trinity.format.time',
       'trinity.message-swipe',
@@ -91,13 +91,11 @@ describe('config key ledger', () => {
 
   it('tells the user what the export leaves out, starting with their accounts', () => {
     // Decision 2: the section's copy must say this is a preferences transfer, not a
-    // sign-in transfer. These notes are that copy.
+    // sign-in transfer. These notes name that copy; the Advanced spec reads its English.
     expect(CONFIG_EXCLUSION_NOTES.length).toBeGreaterThanOrEqual(4);
-    expect(
-      CONFIG_EXCLUSION_NOTES.some((note) =>
-        note.reason.includes('not a sign-in transfer'),
-      ),
-    ).toBe(true);
+    expect(CONFIG_EXCLUSION_NOTES[0]?.reasonKey).toBe(
+      'settings.advanced.leavesOut.accounts.reason',
+    );
   });
 
   it('versions the retired push gateway override as format 4', () => {

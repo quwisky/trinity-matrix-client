@@ -225,19 +225,22 @@ export function buildRoomSummary(
   };
 }
 
-/** The room's live call members and their earliest expiry, from its `call.member` state. */
+/** The room's live call members, from `call.member` state and sticky events, and their earliest expiry. */
 export function roomCall(
   room: Room,
   nowMs: number,
 ): { count: number; nextExpiryMs: number | null } {
   return callParticipants(
-    (liveRoomState(room)?.getStateEvents(CALL_MEMBER_EVENT) ?? []).map(
-      (event) => ({
-        type: CALL_MEMBER_EVENT,
-        origin_server_ts: event.getTs(),
-        content: event.getContent(),
-      }),
-    ),
+    [
+      ...(liveRoomState(room)?.getStateEvents(CALL_MEMBER_EVENT) ?? []),
+      ...room._unstable_getStickyEvents(),
+    ].map((event) => ({
+      type: event.getType(),
+      origin_server_ts: event.getTs(),
+      content: event.getContent(),
+      sender: event.getSender(),
+      state_key: event.getStateKey(),
+    })),
     nowMs,
   );
 }
@@ -366,25 +369,25 @@ export function spaceChildIdsOf(
 }
 
 /**
- * The orderings a space's room list can be shown in, as `{ id, label, description }` for the UI.
+ * The orderings a space's room list can be shown in, with the `common` keys of their text.
  * The descriptions are needed: "Space order" is meaningless without saying whose order it is,
  * and both surfaces let you pick an ordering without seeing its effect.
  */
 export const TRINITY_ROOM_SORTS = [
   {
     id: 'recent',
-    label: 'Recent activity',
-    description: 'Most recently active first, like every other list.',
+    labelKey: 'roomSort.recent.label',
+    descriptionKey: 'roomSort.recent.description',
   },
   {
     id: 'space',
-    label: 'Space order',
-    description: 'The order the space itself arranges its rooms in.',
+    labelKey: 'roomSort.space.label',
+    descriptionKey: 'roomSort.space.description',
   },
   {
     id: 'alphabetical',
-    label: 'Alphabetical',
-    description: 'By room name, A to Z.',
+    labelKey: 'roomSort.alphabetical.label',
+    descriptionKey: 'roomSort.alphabetical.description',
   },
 ] as const;
 

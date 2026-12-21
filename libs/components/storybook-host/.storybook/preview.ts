@@ -2,7 +2,13 @@
 // establishes the cascade before this bundle because Tailwind hoists its imported output.
 import './global-styles.scss';
 
-import { type Decorator, type Preview } from '@storybook/angular-vite';
+import { provideHttpClient } from '@angular/common/http';
+import {
+  applicationConfig,
+  type Decorator,
+  type Preview,
+} from '@storybook/angular-vite';
+import { provideTrinityI18n } from '@trinity/runtime/i18n';
 import {
   THEME_CATALOG,
   type ResolvedThemeMode,
@@ -85,7 +91,16 @@ const withTheme: Decorator = (story, context) => {
 };
 
 const preview: Preview = {
-  decorators: [withTheme],
+  decorators: [
+    withTheme,
+    // The shared components read their own labels from the `common` translation file.
+    applicationConfig({
+      providers: [
+        provideHttpClient(),
+        provideTrinityI18n({ languages: [{ tag: 'en', endonym: 'English' }] }),
+      ],
+    }),
+  ],
   initialGlobals: {
     theme: THEME_CATALOG.defaults.theme,
     mode: defaultPreviewMode.id,

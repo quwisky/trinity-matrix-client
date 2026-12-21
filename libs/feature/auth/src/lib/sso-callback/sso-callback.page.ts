@@ -22,6 +22,7 @@ import {
   type SignInOutcome,
 } from '@trinity/data-access/auth';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
+import { KeyedError } from '@trinity/util/matrix';
 import { AuthCardComponent } from '../auth-card/auth-card.component';
 import {
   accountEstablishmentError,
@@ -288,9 +289,13 @@ export class SsoCallbackPage implements OnInit {
     }
   }
 
-  /** Errors the auth library does not name keep their own words: the provider's, mostly. */
+  /** Errors the auth library neither names nor keys keep their own words: the provider's, mostly. */
   private messageOf(err: unknown): AuthMessage {
-    return knownSignInError(err) ?? { text: rawMessage(err) };
+    const known = knownSignInError(err);
+    if (known) return known;
+    return err instanceof KeyedError
+      ? { key: err.messageKey, params: err.messageParams }
+      : { text: rawMessage(err) };
   }
 
   back(): void {

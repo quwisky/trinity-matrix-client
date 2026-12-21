@@ -10,13 +10,15 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { EmptyStateComponent } from '@trinity/components/generic-content';
-import { TrnInput } from '@trinity/components/controls';
+import { TrnButton, TrnInput } from '@trinity/components/controls';
 import {
   PERSONAL_IMAGE_PACK_ID as PERSONAL,
   type ImagePack,
   type ImagePackImage,
 } from '@trinity/data-access/media';
+import { commonTranslator } from '@trinity/runtime/i18n';
 import { AddImagesTileComponent } from '../shared/add-images-tile/add-images-tile.component';
 import { AddToMyEmojiService } from '../shared/add-to-my-emoji.service';
 import { StickerImageComponent } from '../sticker-image/sticker-image.component';
@@ -29,10 +31,13 @@ import { StickerImageComponent } from '../sticker-image/sticker-image.component'
 @Component({
   selector: 'trn-sticker-picker',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('composer')],
   imports: [
+    TranslocoDirective,
     AddImagesTileComponent,
     EmptyStateComponent,
     StickerImageComponent,
+    TrnButton,
     TrnInput,
   ],
   templateUrl: './sticker-picker.component.html',
@@ -40,6 +45,7 @@ import { StickerImageComponent } from '../sticker-image/sticker-image.component'
 })
 export class StickerPickerComponent {
   private readonly adder = inject(AddToMyEmojiService);
+  protected readonly common = commonTranslator();
   protected readonly personal = PERSONAL;
   readonly packs = input<readonly ImagePack[]>([]);
   readonly selected = output<ImagePackImage>();

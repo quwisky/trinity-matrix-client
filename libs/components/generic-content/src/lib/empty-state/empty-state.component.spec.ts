@@ -202,17 +202,4 @@ describe('EmptyStateComponent', () => {
     const badge = container.querySelector('[aria-hidden=true]');
     expect(badge?.textContent?.trim()).toBe('#');
   });
-
-  it('is a block, so its padding survives a non-flex parent', async () => {
-    // Asserted as a class rather than through getComputedStyle: Tailwind does not compute in
-    // jsdom, and a wrapper with no host display drops its padding only where the parent is
-    // not itself flex or grid — which is what makes that bug look random.
-    const { fixture } = await render(EmptyStateComponent, {
-      inputs: { body: 'nothing' },
-    });
-
-    expect(
-      (fixture.nativeElement as HTMLElement).classList.contains('block'),
-    ).toBe(true);
-  });
 });

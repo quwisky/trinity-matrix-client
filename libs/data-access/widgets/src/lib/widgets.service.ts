@@ -277,7 +277,7 @@ function widgetFrom(event: MatrixEvent): RoomWidget | null {
   const data = isRecord(content['data']) ? content['data'] : {};
   return {
     id,
-    name: text(content['name']) ?? text(data['title']) ?? 'Unnamed widget',
+    name: text(content['name']) ?? text(data['title']) ?? '',
     type,
     rawUrl,
     data,

@@ -397,6 +397,25 @@ export function linkifyMessageText(text: string): string | null {
   );
 }
 
+/**
+ * The addresses of the links in rendered message HTML that leave Trinity, each once, in the
+ * order shown: those {@link markExternalLinks} marked, so never a Matrix link or a mention.
+ * Not one behind a spoiler, which a list of them would give away.
+ */
+export function externalLinks(html: string): string[] {
+  const doc = new DOMParser().parseFromString(
+    `<!doctype html><body>${html}`,
+    'text/html',
+  );
+  return [
+    ...new Set(
+      [...doc.querySelectorAll('a[target="_blank"][href]')]
+        .filter((anchor) => !anchor.closest('.mx-spoiler'))
+        .map((anchor) => anchor.getAttribute('href') ?? ''),
+    ),
+  ];
+}
+
 /** Images one message may show inline; past it the rest read as their alt text. */
 const MAX_INLINE_IMAGES = 10;
 
@@ -411,11 +430,12 @@ const SENDER_SIZE = /^\d{1,5}$/;
  * Angular strips `data-*` at the leaf, so the browser never sees an `mxc:` URL (the CSP would
  * block it), and InlineMxcImagesDirective re-reads it and resolves it through authenticated
  * media. Any other image (no source, `data:`, `blob:`, remote), and every image over the cap,
- * becomes its alt text here, never a fetch; without one it reads "Image".
+ * becomes its alt text here, never a fetch; without one, an {@link unnamedImage} marker.
  *
  * MSC2545 custom emoji (`data-mx-emoticon`) are capped at the leaf (50). Other images are marked
  * `mx-image`, the first {@link MAX_INLINE_IMAGES} only, so a crafted message cannot fire many
- * downloads; outside a link they are buttons that open the viewer, named after their alt text.
+ * downloads; outside a link they are buttons that open the viewer. The leaf names an image in
+ * the user's language: its `alt` when the sender gave none, and the button's label.
  * Their `width`/`height` survive only as plain digits; the leaf caps the drawn size (300px tall).
  */
 function normaliseImages(root: ParentNode): void {
@@ -428,9 +448,8 @@ function normaliseImages(root: ParentNode): void {
       !MXC_IMAGE_SOURCE.test(source) ||
       (!emote && inline >= MAX_INLINE_IMAGES)
     ) {
-      image.replaceWith(
-        emote ? (alt ?? 'custom emoji') : alt?.trim() || 'Image',
-      );
+      const name = emote ? alt : alt?.trim() || null;
+      image.replaceWith(name ?? unnamedImage(image, emote));
       continue;
     }
     image.removeAttribute('src');
@@ -449,16 +468,30 @@ function normaliseImages(root: ParentNode): void {
     }
     const name = alt?.trim();
     image.classList.add('mx-image');
-    image.setAttribute('alt', name || 'Image');
+    if (name) {
+      image.setAttribute('alt', name);
+    } else {
+      image.removeAttribute('alt');
+    }
     if (!image.closest('a[href]')) {
       image.setAttribute('role', 'button');
       image.setAttribute('tabindex', '0');
-      image.setAttribute(
-        'aria-label',
-        name ? `View image: ${name}` : 'View image',
-      );
     }
   }
+}
+
+/**
+ * What stands for an image the message may not show and its sender did not name: an empty
+ * span InlineMxcImagesDirective turns into "Image" or "custom emoji" in the user's language.
+ * Until then it adds nothing to `textContent`, as a shown image adds nothing. A sender cannot
+ * write the class ({@link ALLOWED_CLASS}). Inside `code` it is nothing at all: an element there
+ * would stop the block being numbered and highlighted.
+ */
+function unnamedImage(image: Element, emote: boolean): HTMLElement | string {
+  if (image.closest('code')) return '';
+  const marker = image.ownerDocument.createElement('span');
+  marker.className = emote ? 'mx-unnamed-emoji' : 'mx-unnamed-image';
+  return marker;
 }
 
 /**
@@ -478,7 +511,9 @@ function normaliseMaths(root: ParentNode): void {
     if ((node.getAttribute('data-mx-maths') ?? '').trim()) {
       node.classList.add('mx-maths');
       for (const image of node.querySelectorAll('img')) {
-        image.replaceWith(image.getAttribute('alt')?.trim() || 'Image');
+        image.replaceWith(
+          image.getAttribute('alt')?.trim() || unnamedImage(image, false),
+        );
       }
     }
   }
@@ -602,10 +637,11 @@ function enforceMxcImages(root: ParentNode): void {
  * attributes it sets are not re-filtered against ALLOWED_ATTR, so `tabindex`/`role` (in neither
  * allowlist) would end up in outgoing `formatted_body`.
  *
- * The reason is copied into `label`, which Angular keeps and which is inert on `span`; CSS shows
- * it as generated content on the concealed bar (rendered-markdown.scss), keeping it out of
- * `textContent`, copies and the edit-history diff. `aria-label` names the concealed spoiler for
- * screen readers instead of its hidden text; SpoilerRevealDirective removes it and the role on
+ * The reason is copied into `label`, which Angular keeps and which is inert on `span`. The
+ * concealed bar shows it as generated content (rendered-markdown.scss), keeping it out of
+ * `textContent`, copies and the edit-history diff. SpoilerRevealDirective words that bar and
+ * names the concealed spoiler for screen readers in the user's language (`data-spoiler-bar`
+ * and `aria-label`, from `label`) instead of its hidden text; it removes both and the role on
  * reveal, and the tab stop once the revealed spoiler does not hold focus.
  */
 function normaliseSpoilers(root: ParentNode): void {
@@ -614,12 +650,7 @@ function normaliseSpoilers(root: ParentNode): void {
     node.setAttribute('tabindex', '0');
     node.setAttribute('role', 'button');
     const reason = spoilerReason(node.getAttribute('data-mx-spoiler') ?? '');
-    if (reason) {
-      node.setAttribute('label', reason);
-      node.setAttribute('aria-label', `Spoiler: ${reason}, activate to reveal`);
-    } else {
-      node.setAttribute('aria-label', 'Spoiler, activate to reveal');
-    }
+    if (reason) node.setAttribute('label', reason);
   }
 }
 

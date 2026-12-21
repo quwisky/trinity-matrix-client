@@ -18,7 +18,6 @@ import {
   concat,
   defer,
   distinctUntilChanged,
-  filter,
   finalize,
   from,
   map,
@@ -42,7 +41,11 @@ import { CALL_SESSION_HOST } from './call-session';
 import { LegacyCall, type LegacyCallState } from './legacy-call';
 import { legacyRuntimeFor, retainLegacyRuntimes } from './legacy-call-loader';
 import { matrixCallTransport } from './matrix-call-transport';
-import { CALL_MEMBER_TYPE, ownMembershipLost } from './own-membership';
+import {
+  callMemberChanges,
+  ownMembershipLost,
+  readCallMembers,
+} from './own-membership';
 
 interface ActiveCallBase {
   /** New for every started call, so a view can give each call its own frame. */
@@ -235,10 +238,7 @@ export class CallService {
     if (!accountId || !client) return;
     this.end();
     const transport = matrixCallTransport(client, roomId);
-    const ongoing = hasOngoingCall(
-      transport.readState(CALL_MEMBER_TYPE),
-      Date.now(),
-    );
+    const ongoing = hasOngoingCall(readCallMembers(transport), Date.now());
     const widgetUrl = callWidgetUrl({
       appOrigin: location.origin,
       widgetId: CALL_WIDGET_ID,
@@ -357,7 +357,7 @@ export class CallService {
         defer(() => {
           const now = Date.now();
           const { count, nextExpiryMs } = callParticipants(
-            transport.readState(CALL_MEMBER_TYPE),
+            readCallMembers(transport),
             now,
           );
           // Expiry is inclusive, so recheck just after the boundary.
@@ -371,8 +371,7 @@ export class CallService {
                 ).pipe(switchMap(recount)),
               );
         });
-      return transport.roomEvents().pipe(
-        filter((event) => event.type === CALL_MEMBER_TYPE),
+      return callMemberChanges(transport).pipe(
         startWith(null),
         switchMap(recount),
         distinctUntilChanged(),

@@ -2,7 +2,7 @@
 
 <!-- Generated internally by `pnpm architecture:map`; do not edit by hand. -->
 
-This snapshot contains **87 Nx projects** and **361 dependencies**. No project cycles detected.
+This snapshot contains **87 Nx projects** and **377 dependencies**. No project cycles detected.
 
 ## Target dependency direction
 
@@ -128,7 +128,7 @@ The contract is in the `contracted` phase. Classification exceptions, secondary 
 
 | Nx project                          | Root                                     | Architecture metadata                           | Direct dependencies |
 | ----------------------------------- | ---------------------------------------- | ----------------------------------------------- | ------------------: |
-| `application-appearance`            | `libs/application/appearance`            | role:application; capability:design-system      |                   4 |
+| `application-appearance`            | `libs/application/appearance`            | role:application; capability:design-system      |                   5 |
 | `application-badge`                 | `libs/application/badge`                 | role:application; capability:badge              |                   2 |
 | `application-runtime`               | `libs/application/runtime`               | role:application; capability:runtime            |                  33 |
 | `application-search`                | `libs/application/search`                | role:application; capability:search             |                   5 |
@@ -136,24 +136,24 @@ The contract is in the `contracted` phase. Classification exceptions, secondary 
 | `avatar`                            | `libs/spartan/avatar`                    | role:design-system; capability:design-system    |                   0 |
 | `button`                            | `libs/spartan/button`                    | role:design-system; capability:design-system    |                   1 |
 | `card`                              | `libs/spartan/card`                      | role:design-system; capability:design-system    |                   1 |
-| `components-controls`               | `libs/components/controls`               | role:design-system; capability:design-system    |                   8 |
+| `components-controls`               | `libs/components/controls`               | role:design-system; capability:design-system    |                  10 |
 | `components-foundations`            | `libs/components/foundations`            | role:design-system; capability:design-system    |                   1 |
-| `components-generic-content`        | `libs/components/generic-content`        | role:design-system; capability:design-system    |                  10 |
-| `components-navigation-layout`      | `libs/components/navigation-layout`      | role:design-system; capability:design-system    |                   5 |
-| `components-overlay`                | `libs/components/overlay`                | role:design-system; capability:design-system    |                   8 |
-| `components-storybook-host`         | `libs/components/storybook-host`         | role:design-system; capability:design-system    |                   1 |
+| `components-generic-content`        | `libs/components/generic-content`        | role:design-system; capability:design-system    |                  12 |
+| `components-navigation-layout`      | `libs/components/navigation-layout`      | role:design-system; capability:design-system    |                   7 |
+| `components-overlay`                | `libs/components/overlay`                | role:design-system; capability:design-system    |                  10 |
+| `components-storybook-host`         | `libs/components/storybook-host`         | role:design-system; capability:design-system    |                   2 |
 | `data-access-accounts`              | `libs/data-access/accounts`              | role:capability; capability:accounts            |                   4 |
 | `data-access-app-lock`              | `libs/data-access/app-lock`              | role:capability; capability:app-lock            |                   4 |
 | `data-access-auth`                  | `libs/data-access/auth`                  | role:capability; capability:accounts            |                   7 |
 | `data-access-calls`                 | `libs/data-access/calls`                 | role:capability; capability:conversations       |                   4 |
 | `data-access-contact-addresses`     | `libs/data-access/contact-addresses`     | role:capability; capability:accounts            |                   2 |
 | `data-access-discovery`             | `libs/data-access/discovery`             | role:capability; capability:discovery           |                   3 |
-| `data-access-gif`                   | `libs/data-access/gif`                   | role:capability; capability:conversations       |                   2 |
+| `data-access-gif`                   | `libs/data-access/gif`                   | role:capability; capability:conversations       |                   3 |
 | `data-access-homeserver`            | `libs/data-access/homeserver`            | role:capability; capability:discovery           |                   2 |
 | `data-access-identity`              | `libs/data-access/identity`              | role:capability; capability:identity            |                   5 |
 | `data-access-matrix-client`         | `libs/data-access/matrix-client`         | role:adapter; capability:matrix-runtime         |                   5 |
 | `data-access-media`                 | `libs/data-access/media`                 | role:adapter; capability:media                  |                   2 |
-| `data-access-notifications`         | `libs/data-access/notifications`         | role:capability; capability:notifications       |                   9 |
+| `data-access-notifications`         | `libs/data-access/notifications`         | role:capability; capability:notifications       |                  11 |
 | `data-access-room-administration`   | `libs/data-access/room-administration`   | role:capability; capability:room-administration |                   7 |
 | `data-access-room-library`          | `libs/data-access/room-library`          | role:capability; capability:room-library        |                   9 |
 | `data-access-timeline`              | `libs/data-access/timeline`              | role:capability; capability:conversations       |                   8 |
@@ -166,7 +166,7 @@ The contract is in the `contracted` phase. Classification exceptions, secondary 
 | `docs-users`                        | `apps/docs-users`                        | unmanaged tooling/test                          |                   1 |
 | `dropdown-menu`                     | `libs/spartan/dropdown-menu`             | role:design-system; capability:design-system    |                   1 |
 | `feature-auth`                      | `libs/feature/auth`                      | role:capability; capability:accounts            |                  15 |
-| `feature-crypto`                    | `libs/feature/crypto`                    | role:capability; capability:trust               |                  11 |
+| `feature-crypto`                    | `libs/feature/crypto`                    | role:capability; capability:trust               |                  12 |
 | `feature-rooms`                     | `libs/feature/rooms`                     | role:application; capability:workspace          |                  29 |
 | `feature-settings`                  | `libs/feature/settings`                  | role:application; capability:settings           |                  29 |
 | `feature-whats-new`                 | `libs/feature/whats-new`                 | role:application; capability:whats-new          |                   7 |
@@ -182,7 +182,7 @@ The contract is in the `contracted` phase. Classification exceptions, secondary 
 | `native-capacitor-push-android`     | `libs/native/capacitor-push/android`     | role:adapter; capability:host                   |                   0 |
 | `native-capacitor-push-ios`         | `libs/native/capacitor-push/ios`         | role:adapter; capability:host                   |                   0 |
 | `native-crypto-backend`             | `libs/native/crypto-backend`             | role:kernel; capability:shared                  |                   0 |
-| `platform-native`                   | `libs/platform-native`                   | role:adapter; capability:host                   |                  11 |
+| `platform-native`                   | `libs/platform-native`                   | role:adapter; capability:host                   |                  12 |
 | `progress`                          | `libs/spartan/progress`                  | role:design-system; capability:design-system    |                   1 |
 | `projection-runtime`                | `libs/runtime/projection`                | role:kernel; capability:shared                  |                   0 |
 | `runtime-host`                      | `libs/runtime/host`                      | role:kernel; capability:host                    |                   0 |
@@ -198,7 +198,7 @@ The contract is in the `contracted` phase. Classification exceptions, secondary 
 | `testing`                           | `libs/testing`                           | unmanaged tooling/test                          |                   0 |
 | `theme-foundation`                  | `libs/theme-foundation`                  | role:kernel; capability:design-system           |                   0 |
 | `tooltip`                           | `libs/spartan/tooltip`                   | role:design-system; capability:design-system    |                   1 |
-| `trinity`                           | `apps/trinity`                           | role:app; capability:composition                |                  10 |
+| `trinity`                           | `apps/trinity`                           | role:app; capability:composition                |                  11 |
 | `trinity-android`                   | `android`                                | role:app; capability:composition                |                   4 |
 | `trinity-desktop`                   | `electron`                               | role:app; capability:composition                |                   1 |
 | `trinity-e2e`                       | `e2e`                                    | unmanaged tooling/test                          |                   2 |

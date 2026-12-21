@@ -7,6 +7,7 @@ export const environment = {
   // `en-XA` is the generated pseudo-locale; only builds that copy its files may list it.
   languages: [
     { tag: 'en', endonym: 'English' },
+    { tag: 'hu', endonym: 'Magyar' },
     { tag: 'en-XA', endonym: '[Ƥşḗḗŭŭḓǿǿ]' },
   ],
   // Native push through the Trinity push gateway

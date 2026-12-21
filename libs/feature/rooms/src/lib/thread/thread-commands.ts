@@ -9,6 +9,7 @@ import {
   type ConversationThreadOutcome,
 } from '@trinity/data-access/timeline';
 import { latestGuard } from '@trinity/util/ui';
+import { injectRoomsTranslate } from '../shared/rooms-translator';
 import type { MessageListCommands } from '../message-list/message-list-commands';
 import type { ComposerSubmit } from '../message-composer/message-composer.component';
 import {
@@ -30,6 +31,7 @@ import {
 export class ThreadCommands implements MessageListCommands {
   private readonly timelineActions = inject(TimelineActionsService);
   private readonly toast = inject(TrnToastService);
+  private readonly translate = injectRoomsTranslate();
   private readonly destroyRef = inject(DestroyRef);
   /** Identity allocator and current owner for the progress signal shared by threads. */
   private readonly uploads = latestGuard();
@@ -109,7 +111,10 @@ export class ThreadCommands implements MessageListCommands {
    * since is not what it belongs to.
    */
   sendCaption({ text, mentions }: ComposerSubmit): void {
-    this.run((t) => t.send(text, mentions), 'Could not send the caption.');
+    this.run(
+      (t) => t.send(text, mentions),
+      this.translate('timeline.thread.error.caption'),
+    );
   }
 
   /** Composer submit — routes to an edit or reply when active, else a new send. */
@@ -123,7 +128,7 @@ export class ThreadCommands implements MessageListCommands {
       // Ends the edit only once it lands: a refused one keeps the composer's text to retry.
       this.run(
         (t) => t.edit(editId, text, mentions),
-        'Could not edit the message.',
+        this.translate('timeline.thread.error.edit'),
         {
           onApplied: () => {
             if (this.editRevision === revision) this.cancelEdit();
@@ -138,10 +143,13 @@ export class ThreadCommands implements MessageListCommands {
       // The reply's local echo (and its failed/retry state) surfaces the result.
       this.run(
         (t) => t.reply(replyId, text, mentions),
-        'Could not send the reply.',
+        this.translate('timeline.thread.error.reply'),
       );
     } else {
-      this.run((t) => t.send(text, mentions), 'Could not send the message.');
+      this.run(
+        (t) => t.send(text, mentions),
+        this.translate('timeline.thread.error.send'),
+      );
     }
   }
 
@@ -195,14 +203,16 @@ export class ThreadCommands implements MessageListCommands {
         if (!failed) {
           return;
         }
-        this.showError(batchFailureToast(failed, abandoned, 'thread'));
+        this.showError(
+          batchFailureToast(failed, abandoned, 'thread', this.translate),
+        );
       });
   }
 
   react(messageId: string, key: string): void {
     this.run(
       (t) => t.toggleReaction(messageId, key),
-      'Could not update the reaction.',
+      this.translate('timeline.thread.error.reaction'),
     );
   }
 
@@ -210,7 +220,7 @@ export class ThreadCommands implements MessageListCommands {
   voteInPoll(pollId: string, answerIds: readonly string[]): void {
     this.runAction(
       this.timelineActions.votePoll(pollId, answerIds),
-      'Could not cast your vote.',
+      this.translate('timeline.thread.error.vote'),
     );
   }
 
@@ -218,21 +228,30 @@ export class ThreadCommands implements MessageListCommands {
   endPoll(pollId: string): void {
     this.runAction(
       this.timelineActions.endPoll(pollId),
-      'Could not end the poll.',
+      this.translate('timeline.thread.error.endPoll'),
     );
   }
 
   retry(messageId: string): void {
-    this.run((t) => t.retry(messageId), 'Could not retry the message.');
+    this.run(
+      (t) => t.retry(messageId),
+      this.translate('timeline.thread.error.retry'),
+    );
   }
 
   cancel(messageId: string): void {
-    this.run((t) => t.cancel(messageId), 'Could not cancel the message.');
+    this.run(
+      (t) => t.cancel(messageId),
+      this.translate('timeline.thread.error.cancel'),
+    );
   }
 
   /** Redact a message the reader has already confirmed deleting (the message list asks). */
   delete(messageId: string): void {
-    this.run((t) => t.redact(messageId), 'Could not delete the message.');
+    this.run(
+      (t) => t.redact(messageId),
+      this.translate('timeline.thread.error.delete'),
+    );
   }
 
   /** Run a fire-and-forget room action, surfacing a failure as a toast. */

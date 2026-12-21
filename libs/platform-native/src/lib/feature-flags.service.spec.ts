@@ -10,9 +10,9 @@ vi.mock('@capacitor/preferences', () => ({
 const get = Preferences.get as unknown as Mock;
 const set = Preferences.set as unknown as Mock;
 
-const KEY = 'trinity.flags.virtual-timeline';
 const DEFER_MEDIA_KEY = 'trinity.flags.defer-media-while-scrolling';
 const FLING_PLACEHOLDERS_KEY = 'trinity.flags.fling-placeholders';
+const SLIDING_SYNC_KEY = 'trinity.flags.sliding-sync';
 
 /** Answer `Preferences.get` from a key → stored value table; unlisted keys hold nothing. */
 function stored(values: Record<string, string>): void {
@@ -32,53 +32,15 @@ describe('FeatureFlagsService', () => {
     return TestBed.inject(FeatureFlagsService);
   }
 
-  it('defaults the virtualized-timeline flag to on', () => {
-    // The non-windowed list retains every loaded row unbounded; windowing is the
-    // safe default. An explicit stored preference still overrides it (below).
-    expect(service().virtualTimeline()).toBe(true);
-  });
-
-  it('keeps the default when nothing is stored', async () => {
-    const svc = service();
-    await expect(svc.init()).resolves.toEqual({ kind: 'ready' });
-    expect(svc.virtualTimeline()).toBe(true);
-  });
-
-  it('restores a stored "true" flag on init', async () => {
-    get.mockResolvedValue({ value: 'true' });
-    const svc = service();
-    await expect(svc.init()).resolves.toEqual({ kind: 'ready' });
-    expect(svc.virtualTimeline()).toBe(true);
-    expect(get).toHaveBeenCalledWith({ key: KEY });
-  });
-
-  it('treats any non-"true" stored value as off', async () => {
-    get.mockResolvedValue({ value: 'false' });
-    const svc = service();
-    await svc.init();
-    expect(svc.virtualTimeline()).toBe(false);
-  });
-
-  it('keeps the default (on) when storage throws', async () => {
+  it('keeps the defaults when storage throws', async () => {
     get.mockRejectedValue(new Error('unavailable'));
     const svc = service();
     await expect(svc.init()).resolves.toEqual({
       kind: 'defaulted',
       reason: 'storage-unavailable',
     });
-    expect(svc.virtualTimeline()).toBe(true);
-  });
-
-  it('setVirtualTimeline updates the signal and persists the choice', () => {
-    const svc = service();
-
-    svc.setVirtualTimeline(true);
-    expect(svc.virtualTimeline()).toBe(true);
-    expect(set).toHaveBeenCalledWith({ key: KEY, value: 'true' });
-
-    svc.setVirtualTimeline(false);
-    expect(svc.virtualTimeline()).toBe(false);
-    expect(set).toHaveBeenLastCalledWith({ key: KEY, value: 'false' });
+    expect(svc.deferMediaWhileScrolling()).toBe(false);
+    expect(svc.flingPlaceholders()).toBe(false);
   });
 
   describe('defer media while scrolling', () => {
@@ -90,17 +52,17 @@ describe('FeatureFlagsService', () => {
     });
 
     it('restores a stored opt-in on init, independently of the other flags', async () => {
-      stored({ [DEFER_MEDIA_KEY]: 'true', [KEY]: 'false' });
+      stored({ [DEFER_MEDIA_KEY]: 'true', [FLING_PLACEHOLDERS_KEY]: 'false' });
       const svc = service();
 
       await expect(svc.init()).resolves.toEqual({ kind: 'ready' });
 
       expect(svc.deferMediaWhileScrolling()).toBe(true);
-      expect(svc.virtualTimeline()).toBe(false);
+      expect(svc.flingPlaceholders()).toBe(false);
     });
 
     it('keeps it off and reports an invalid stored value', async () => {
-      stored({ [DEFER_MEDIA_KEY]: 'yes', [KEY]: 'false' });
+      stored({ [DEFER_MEDIA_KEY]: 'yes', [FLING_PLACEHOLDERS_KEY]: 'true' });
       const svc = service();
 
       await expect(svc.init()).resolves.toEqual({
@@ -110,7 +72,7 @@ describe('FeatureFlagsService', () => {
 
       expect(svc.deferMediaWhileScrolling()).toBe(false);
       // The valid flag beside it is still applied.
-      expect(svc.virtualTimeline()).toBe(false);
+      expect(svc.flingPlaceholders()).toBe(true);
     });
 
     it('persists a toggle and moves the signal at once', () => {
@@ -174,6 +136,44 @@ describe('FeatureFlagsService', () => {
       expect(svc.flingPlaceholders()).toBe(false);
       expect(set).toHaveBeenLastCalledWith({
         key: FLING_PLACEHOLDERS_KEY,
+        value: 'false',
+      });
+    });
+  });
+
+  describe('sliding sync', () => {
+    it('is off until the person opts in', async () => {
+      const svc = service();
+      await expect(svc.init()).resolves.toEqual({ kind: 'ready' });
+      expect(svc.slidingSync()).toBe(false);
+    });
+
+    it('restores a stored opt-in on init', async () => {
+      stored({ [SLIDING_SYNC_KEY]: 'true' });
+      const svc = service();
+      await expect(svc.init()).resolves.toEqual({ kind: 'ready' });
+      expect(svc.slidingSync()).toBe(true);
+    });
+
+    it('ignores an invalid stored value and reports the default', async () => {
+      stored({ [SLIDING_SYNC_KEY]: 'yes' });
+      const svc = service();
+      expect((await svc.init()).kind).toBe('defaulted');
+      expect(svc.slidingSync()).toBe(false);
+    });
+
+    it('persists a toggle and moves the signal at once', () => {
+      const svc = service();
+      svc.setSlidingSync(true);
+      expect(svc.slidingSync()).toBe(true);
+      expect(set).toHaveBeenCalledWith({
+        key: SLIDING_SYNC_KEY,
+        value: 'true',
+      });
+      svc.setSlidingSync(false);
+      expect(svc.slidingSync()).toBe(false);
+      expect(set).toHaveBeenCalledWith({
+        key: SLIDING_SYNC_KEY,
         value: 'false',
       });
     });

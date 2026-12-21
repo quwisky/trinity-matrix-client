@@ -22,6 +22,8 @@ import { CapabilityHealthService } from './capability-health.service';
 import { CapabilityStatusService } from './capability-status.service';
 import { PointerPressService } from './pointer-press.service';
 import { healthFact } from './testing/capability-health.fixture';
+import { TranslocoService } from '@jsverse/transloco';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 
 describe('CapabilityStatusService', () => {
   let health: CapabilityHealthService;
@@ -34,6 +36,9 @@ describe('CapabilityStatusService', () => {
   let keyBackupActive: WritableSignal<boolean | null>;
   let storeEncrypted: WritableSignal<boolean | null>;
   let activeUserId: WritableSignal<string | null>;
+  let accountIds: WritableSignal<readonly string[]>;
+  let slidingSyncLost: WritableSignal<readonly string[]>;
+  let restarting: WritableSignal<ReadonlySet<string>>;
 
   beforeEach(() => {
     runtimeState = signal({ phase: 'ready', attempt: 7, settlements: [] });
@@ -44,8 +49,12 @@ describe('CapabilityStatusService', () => {
     keyBackupActive = signal<boolean | null>(true);
     storeEncrypted = signal<boolean | null>(true);
     activeUserId = signal<string | null>('@a:hs');
+    accountIds = signal<readonly string[]>(['@a:hs']);
+    slidingSyncLost = signal<readonly string[]>([]);
+    restarting = signal<ReadonlySet<string>>(new Set());
     TestBed.configureTestingModule({
       providers: [
+        provideI18nTesting(),
         CapabilityHealthService,
         CapabilityStatusService,
         {
@@ -60,6 +69,9 @@ describe('CapabilityStatusService', () => {
           provide: MatrixClientService,
           useValue: {
             activeUserId,
+            accountIds,
+            slidingSyncLost,
+            restarting,
             cryptoStoreEncrypted: storeEncrypted,
           },
         },
@@ -128,14 +140,27 @@ describe('CapabilityStatusService', () => {
         'updates:check',
       ].sort(),
     );
-    expect(
-      capabilityStatusCopy({
-        capability: 'new',
-        operation: 'future',
-        condition: 'degraded',
-        code: 'future-private-detail',
-      }),
-    ).toMatchObject({
+    const transloco = TestBed.inject(TranslocoService);
+    // A key the English file lacks throws here.
+    for (const { capability, ...keys } of Object.values(
+      CAPABILITY_STATUS_CATALOG,
+    )) {
+      transloco.translate([
+        `status.capability.${capability}`,
+        ...Object.values(keys),
+      ]);
+    }
+    const unknown = capabilityStatusCopy({
+      capability: 'new',
+      operation: 'future',
+      condition: 'degraded',
+      code: 'future-private-detail',
+    });
+    expect({
+      heading: transloco.translate(unknown.heading),
+      recovery: transloco.translate(unknown.recovery),
+      safeDiagnosticReason: unknown.safeDiagnosticReason,
+    }).toEqual({
       heading: 'A feature needs attention',
       recovery: 'Try again',
       safeDiagnosticReason: 'unrecognized-capability-status',
@@ -147,10 +172,7 @@ describe('CapabilityStatusService', () => {
         condition: 'degraded',
         code: 'account-private-detail',
       }),
-    ).toMatchObject({
-      heading: 'A feature needs attention',
-      safeDiagnosticReason: 'unrecognized-capability-status',
-    });
+    ).toEqual(unknown);
   });
 
   it('recognises a restore stopped by an unavailable keychain', () => {
@@ -386,331 +408,233 @@ describe('CapabilityStatusService', () => {
     expect(status.recoveryAnnouncement()).toBe('Accounts recovered.');
   });
 
-  describe('global banner slot', () => {
-    it('holds a slot change while a pointer is pressed and applies it on release', () => {
-      report('@a:hs', 'accounts', 'restore');
-      expect(status.bannerSlot()).toBe('status');
-
-      pressed.set(true);
-      trust.set('needs-setup');
-      TestBed.tick();
-      expect(status.bannerSlot()).toBe('status');
-
-      pressed.set(false);
-      TestBed.tick();
-      expect(status.bannerSlot()).toBe('encryption');
-    });
-
-    it('changes at once when nothing is pressed', () => {
-      trust.set('needs-setup');
-      TestBed.tick();
-      expect(status.bannerSlot()).toBe('encryption');
-    });
+  describe('attention notices', () => {
+    const kinds = () => status.attention().map((item) => item.kind);
+    const encryption = () =>
+      status.attention().find((item) => item.kind === 'encryption') ?? null;
 
     it('hides a dismissed prompt only while this account needs that kind of prompt', () => {
       trust.set('needs-setup');
-      expect(status.bannerSlot()).toBe('encryption');
-      status.dismissEncryption();
-      expect(status.bannerSlot()).toBeNull();
+      expect(kinds()).toEqual(['encryption']);
+      status.dismissEncryption('needs-setup');
+      expect(kinds()).toEqual([]);
 
       // Set up elsewhere in the meantime: a different state, so the prompt returns.
       trust.set('needs-verification');
-      expect(status.bannerSlot()).toBe('encryption');
+      expect(kinds()).toEqual(['encryption']);
 
       activeUserId.set('@b:hs');
       trust.set('needs-setup');
-      expect(status.bannerSlot()).toBe('encryption');
+      expect(kinds()).toEqual(['encryption']);
     });
 
     it('forgets a dismissal once the account is ready, so a later reset prompts again', () => {
       trust.set('needs-setup');
-      status.dismissEncryption();
-      expect(status.bannerSlot()).toBeNull();
+      status.dismissEncryption('needs-setup');
+      expect(kinds()).toEqual([]);
 
       trust.set('ready');
       TestBed.tick();
       trust.set('needs-setup');
-      expect(status.bannerSlot()).toBe('encryption');
+      expect(kinds()).toEqual(['encryption']);
     });
 
-    it('announces the live prompt even while the slot holds it back', () => {
-      status.shellDisplayed(signal(true));
-      TestBed.tick();
-      trust.set('needs-recovery');
-      TestBed.tick();
-      expect(status.bannerSlot()).toBeNull();
-      expect(status.announcedPrompt()).toBe('needs-recovery');
-    });
-
-    describe('a banner arriving after the shell is on screen', () => {
+    describe('a notice that moves the page', () => {
       const compact = signal(true);
+      let want: WritableSignal<boolean>;
+      let urgent: WritableSignal<boolean>;
+      let shown: () => boolean;
 
       beforeEach(() => {
         compact.set(true);
+        want = signal(false);
+        urgent = signal(false);
+        shown = status.settleBanner(want, urgent);
+        // Read as a rendered notice would be: a hold compares with the last value shown.
+        expect(shown()).toBe(false);
+      });
+
+      function arriveInShell(): void {
         status.shellDisplayed(compact);
         TestBed.tick();
+        want.set(true);
+        TestBed.tick();
+      }
+
+      it('holds a change while a pointer is pressed and applies it on release', () => {
+        pressed.set(true);
+        want.set(true);
+        TestBed.tick();
+        expect(shown()).toBe(false);
+
+        pressed.set(false);
+        TestBed.tick();
+        expect(shown()).toBe(true);
       });
 
       it('waits for the next page or room switch on a compact layout', () => {
-        trust.set('needs-setup');
-        TestBed.tick();
-        expect(status.bannerSlot()).toBeNull();
+        arriveInShell();
+        expect(shown()).toBe(false);
 
         status.releaseLateBanners();
         TestBed.tick();
-        expect(status.bannerSlot()).toBe('encryption');
+        expect(shown()).toBe(true);
       });
 
       it('appears at once on a layout that is not compact', () => {
         compact.set(false);
-        trust.set('needs-setup');
-        TestBed.tick();
-        expect(status.bannerSlot()).toBe('encryption');
+        arriveInShell();
+        expect(shown()).toBe(true);
       });
 
-      it('shows a blocking notice at once', () => {
-        reportHostBlocked();
-        TestBed.tick();
-        expect(status.hasBlocking()).toBe(true);
-        expect(status.bannerSlot()).toBe('status');
+      it('shows an urgent notice at once', () => {
+        urgent.set(true);
+        arriveInShell();
+        expect(shown()).toBe(true);
       });
 
       it('keeps a release that happens during a press for when the press ends', () => {
+        status.shellDisplayed(compact);
         pressed.set(true);
-        trust.set('needs-setup');
+        want.set(true);
         status.releaseLateBanners();
         TestBed.tick();
-        expect(status.bannerSlot()).toBeNull();
+        expect(shown()).toBe(false);
 
         pressed.set(false);
         TestBed.tick();
-        expect(status.bannerSlot()).toBe('encryption');
+        expect(shown()).toBe(true);
       });
 
       it('holds nothing once the shell has left the screen', () => {
+        status.shellDisplayed(compact);
         status.shellLeft();
-        trust.set('needs-setup');
-        TestBed.tick();
-        expect(status.bannerSlot()).toBe('encryption');
-      });
-
-      it('holds a banner the slot already showed through a swap', () => {
-        trust.set('needs-setup');
-        status.releaseLateBanners();
-        TestBed.tick();
-        trust.set('needs-recovery');
-        TestBed.tick();
-        expect(status.bannerSlot()).toBe('encryption');
-      });
-
-      it('settles an ordinary banner the same way, urgent ones at once', () => {
-        const want = signal(false);
-        const urgent = signal(false);
-        const shown = status.settleBanner(want, urgent);
-        expect(shown()).toBe(false);
         want.set(true);
-        TestBed.tick();
-        expect(shown()).toBe(false);
-        urgent.set(true);
         TestBed.tick();
         expect(shown()).toBe(true);
       });
+
+      it('goes at once when nothing is pressed', () => {
+        want.set(true);
+        TestBed.tick();
+        want.set(false);
+        TestBed.tick();
+        expect(shown()).toBe(false);
+      });
+    });
+
+    it('settles a value, not only whether it shows: held while pressed', () => {
+      const want = signal<string | null>('needs-setup');
+      const shown = status.settleBanner(want);
+      expect(shown()).toBe('needs-setup');
+
+      pressed.set(true);
+      want.set('needs-recovery');
+      TestBed.tick();
+      expect(shown()).toBe('needs-setup');
+
+      pressed.set(false);
+      TestBed.tick();
+      expect(shown()).toBe('needs-recovery');
     });
 
     it('is empty when nothing is limited and encryption needs nothing', () => {
-      expect(status.bannerSlot()).toBeNull();
+      expect(status.attention()).toEqual([]);
       expect(status.bannerMessage()).toBe('');
     });
 
-    it('offers the encryption prompt when it is the only thing to say', () => {
+    it('names the live prompt', () => {
       trust.set('needs-setup');
-      expect(status.bannerSlot()).toBe('encryption');
+      expect(encryption()).toEqual({
+        kind: 'encryption',
+        prompt: 'needs-setup',
+        forecast: false,
+      });
       trust.set('needs-recovery');
-      expect(status.bannerSlot()).toBe('encryption');
+      expect(encryption()).toMatchObject({ prompt: 'needs-recovery' });
       trust.set('needs-verification');
-      expect(status.bannerSlot()).toBe('encryption');
-    });
-
-    it('does not let guidance for another device outrank a limited capability', () => {
-      // Verified here, but recovery can only be set up on the device that holds the
-      // identity: there is no setup step on this device, so the slot is not claimed as one.
+      expect(encryption()).toMatchObject({ prompt: 'needs-verification' });
       trust.set('needs-setup');
       setupElsewhere.set(true);
-      expect(status.bannerSlot()).toBe('encryption');
-
-      report('@a:hs', 'accounts', 'restore');
-      expect(status.bannerSlot()).toBe('status');
-    });
-
-    it('lets the encryption prompt outrank a limited capability but not a blocking one', () => {
-      report('@a:hs', 'accounts', 'restore');
-      expect(status.bannerSlot()).toBe('status');
-
-      trust.set('needs-setup');
-      expect(status.bannerSlot()).toBe('encryption');
-
-      reportHostBlocked();
-      expect(status.hasBlocking()).toBe(true);
-      expect(status.bannerSlot()).toBe('status');
+      expect(encryption()).toMatchObject({ prompt: 'setup-elsewhere' });
     });
 
     describe('sign-in prompt for keys stored unencrypted', () => {
       it('asks only once key backup is on, so signing in again loses no history', () => {
         storeEncrypted.set(false);
         keyBackupActive.set(false);
-        expect(status.bannerSlot()).toBeNull();
+        expect(kinds()).toEqual([]);
         keyBackupActive.set(null);
-        expect(status.bannerSlot()).toBeNull();
+        expect(kinds()).toEqual([]);
 
         keyBackupActive.set(true);
-        expect(status.bannerSlot()).toBe('sign-in-again');
+        expect(kinds()).toEqual(['sign-in-again']);
 
         storeEncrypted.set(true);
-        expect(status.bannerSlot()).toBeNull();
-      });
-
-      it('gives way to the encryption prompt but outranks a limited problem', () => {
-        storeEncrypted.set(false);
-        report('@a:hs', 'accounts', 'restore');
-        expect(status.bannerSlot()).toBe('sign-in-again');
-
-        trust.set('needs-recovery');
-        expect(status.bannerSlot()).toBe('encryption');
+        expect(kinds()).toEqual([]);
       });
 
       it('stays dismissed for this account in this session only', () => {
         storeEncrypted.set(false);
         status.dismissSignInAgain();
-        expect(status.bannerSlot()).toBeNull();
+        expect(kinds()).toEqual([]);
 
         activeUserId.set('@b:hs');
-        expect(status.bannerSlot()).toBe('sign-in-again');
+        expect(status.attention()).toEqual([
+          { kind: 'sign-in-again', accountId: '@b:hs' },
+        ]);
 
         activeUserId.set('@a:hs');
-        expect(status.bannerSlot()).toBeNull();
+        expect(kinds()).toEqual([]);
       });
     });
 
-    it('reserves the slot height for a prompt only once the notice has held the slot', () => {
-      TestBed.tick();
-      trust.set('needs-setup');
-      TestBed.tick();
-      expect(status.bannerSlot()).toBe('encryption');
-      expect(status.bannerSlotReserved()).toBe(false);
+    describe('sliding sync notice', () => {
+      it('lists the account that lost sliding sync until it is back', () => {
+        slidingSyncLost.set(['@a:hs']);
+        expect(status.attention()).toEqual([
+          { kind: 'sliding-sync-lost', accountId: '@a:hs' },
+        ]);
 
-      trust.set('ready');
-      report('@a:hs', 'accounts', 'restore');
-      TestBed.tick();
-      expect(status.bannerSlot()).toBe('status');
-      expect(status.bannerSlotReserved()).toBe(true);
-
-      trust.set('needs-setup');
-      TestBed.tick();
-      expect(status.bannerSlot()).toBe('encryption');
-      expect(status.bannerSlotReserved()).toBe(true);
-
-      // Sticky: the slot can take the notice back at any time, so later prompts keep it.
-      trust.set('ready');
-      status.dismiss(status.visibleEntries()[0]!);
-      TestBed.tick();
-      expect(status.bannerSlot()).toBeNull();
-      trust.set('needs-recovery');
-      TestBed.tick();
-      expect(status.bannerSlotReserved()).toBe(true);
-    });
-
-    it('claims the slot for a forecast prompt while the live status is unknown', () => {
-      trust.set('unknown');
-      forecast.set('needs-recovery');
-      expect(status.bannerSlot()).toBe('encryption');
-      expect(status.bannerPrompt()).toEqual({
-        kind: 'needs-recovery',
-        placeholder: true,
+        slidingSyncLost.set([]);
+        expect(kinds()).toEqual([]);
       });
 
-      trust.set('needs-recovery');
-      forecast.set(null); // the service clears it once the live status is known
-      expect(status.bannerSlot()).toBe('encryption');
-      expect(status.bannerPrompt()).toEqual({
-        kind: 'needs-recovery',
-        placeholder: false,
+      it('keeps the notice of an account moving to classic sync while another stands in', () => {
+        accountIds.set(['@a:hs', '@b:hs']);
+        activeUserId.set('@b:hs');
+        slidingSyncLost.set(['@a:hs', '@b:hs']);
+
+        // Restarting @b:hs leaves @a:hs active until @b:hs is live again.
+        restarting.set(new Set(['@b:hs']));
+        accountIds.set(['@a:hs']);
+        activeUserId.set('@a:hs');
+        expect(status.attention()).toEqual([
+          { kind: 'sliding-sync-lost', accountId: '@b:hs' },
+          { kind: 'sliding-sync-lost', accountId: '@a:hs' },
+        ]);
       });
     });
 
-    it('names the live prompt it holds the slot for', () => {
-      trust.set('needs-setup');
-      expect(status.bannerPrompt()).toEqual({
-        kind: 'needs-setup',
-        placeholder: false,
-      });
-      trust.set('needs-verification');
-      expect(status.bannerPrompt()).toEqual({
-        kind: 'needs-verification',
-        placeholder: false,
-      });
-      trust.set('needs-setup');
-      setupElsewhere.set(true);
-      expect(status.bannerPrompt()).toEqual({
-        kind: 'setup-elsewhere',
-        placeholder: false,
-      });
-    });
-
-    it('holds no prompt while the slot holds the status notice or nothing', () => {
-      expect(status.bannerPrompt()).toBeNull();
-      trust.set('needs-setup');
-      reportHostBlocked();
-      expect(status.bannerSlot()).toBe('status');
-      expect(status.bannerPrompt()).toBeNull();
-    });
-
-    it('lets a forecast outrank a limited capability, as the live prompt would', () => {
-      report('@a:hs', 'accounts', 'restore');
+    it('drops the forecast prompt when the live status is ready', () => {
       trust.set('unknown');
       forecast.set('needs-setup');
-      expect(status.bannerSlot()).toBe('encryption');
-    });
+      expect(encryption()).toMatchObject({ forecast: true });
 
-    it('does not let a forecast of guidance for another device outrank a limited capability', () => {
-      report('@a:hs', 'accounts', 'restore');
-      trust.set('unknown');
-      forecast.set('setup-elsewhere');
-      expect(status.bannerSlot()).toBe('status');
-      expect(status.bannerPrompt()).toBeNull();
-    });
-
-    it('releases the slot when the live status is ready', () => {
-      trust.set('unknown');
-      forecast.set('needs-setup');
       trust.set('ready');
       forecast.set(null);
-      expect(status.bannerSlot()).toBeNull();
-      expect(status.bannerPrompt()).toBeNull();
+      expect(encryption()).toBeNull();
     });
 
     it('drops the forecast at once when Trust reports a failure, so the notice shows', () => {
       trust.set('unknown');
       forecast.set('needs-setup');
-      expect(status.bannerSlot()).toBe('encryption');
-
       reportTrustFailure();
 
-      expect(status.bannerSlot()).toBe('status');
-      expect(status.bannerPrompt()).toBeNull();
+      expect(kinds()).toEqual(['limited']);
       expect(status.bannerMessage()).toBe(
         'Encryption trust status is unavailable.',
       );
-    });
-
-    it('gives the slot to the trust failure notice over a stale snapshot’s prompt', () => {
-      // Mid-session read failure: the live status is unknown (only a stale snapshot is
-      // left) and Trust reports the failure. Whatever is forecast, the notice shows.
-      trust.set('unknown');
-      forecast.set('needs-setup');
-      reportTrustFailure();
-
-      expect(status.bannerSlot()).toBe('status');
-      expect(status.bannerPrompt()).toBeNull();
     });
 
     it('does not bring the forecast back when the trust failure notice is dismissed', () => {
@@ -719,149 +643,7 @@ describe('CapabilityStatusService', () => {
       reportTrustFailure();
       status.dismiss(status.visibleEntries()[0]!);
 
-      expect(status.bannerSlot()).toBeNull();
-      expect(status.bannerPrompt()).toBeNull();
-    });
-
-    describe('while a pointer is pressed', () => {
-      /** Press with the slot already decided, as a tap on the page would. */
-      function press(): void {
-        TestBed.tick();
-        pressed.set(true);
-        TestBed.tick();
-      }
-
-      function release(): void {
-        pressed.set(false);
-        TestBed.tick();
-      }
-
-      it('holds the forecast prompt’s kind when the forecast changes kind', () => {
-        trust.set('unknown');
-        forecast.set('needs-setup');
-        press();
-
-        forecast.set('needs-recovery');
-        expect(status.bannerSlot()).toBe('encryption');
-        expect(status.bannerPrompt()).toEqual({
-          kind: 'needs-setup',
-          placeholder: true,
-        });
-
-        release();
-        expect(status.bannerPrompt()).toEqual({
-          kind: 'needs-recovery',
-          placeholder: true,
-        });
-      });
-
-      it('keeps the forecast prompt’s placeholder when the live status turns out ready', () => {
-        trust.set('unknown');
-        forecast.set('needs-recovery');
-        press();
-
-        trust.set('ready');
-        forecast.set(null);
-        expect(status.bannerSlot()).toBe('encryption');
-        expect(status.bannerPrompt()).toEqual({
-          kind: 'needs-recovery',
-          placeholder: true,
-        });
-
-        release();
-        expect(status.bannerSlot()).toBeNull();
-        expect(status.bannerPrompt()).toBeNull();
-      });
-
-      it('keeps the forecast prompt’s placeholder when the forecast expires', () => {
-        trust.set('unknown');
-        forecast.set('needs-setup');
-        press();
-
-        forecast.set(null); // FORECAST_HOLD_MS passed with no live status
-        expect(status.bannerSlot()).toBe('encryption');
-        expect(status.bannerPrompt()).toEqual({
-          kind: 'needs-setup',
-          placeholder: true,
-        });
-
-        release();
-        expect(status.bannerSlot()).toBeNull();
-        expect(status.bannerPrompt()).toBeNull();
-      });
-
-      it('reveals a confirmed forecast prompt only on release', () => {
-        trust.set('unknown');
-        forecast.set('needs-recovery');
-        press();
-
-        trust.set('needs-recovery');
-        forecast.set(null);
-        expect(status.bannerPrompt()).toEqual({
-          kind: 'needs-recovery',
-          placeholder: true,
-        });
-
-        release();
-        expect(status.bannerPrompt()).toEqual({
-          kind: 'needs-recovery',
-          placeholder: false,
-        });
-      });
-
-      it('hides a shown prompt the live status no longer supports, keeping its kind until release', () => {
-        trust.set('needs-setup');
-        press();
-        expect(status.bannerPrompt()).toEqual({
-          kind: 'needs-setup',
-          placeholder: false,
-        });
-
-        trust.set('ready');
-        expect(status.bannerSlot()).toBe('encryption');
-        expect(status.bannerPrompt()).toEqual({
-          kind: 'needs-setup',
-          placeholder: true,
-        });
-
-        release();
-        expect(status.bannerSlot()).toBeNull();
-        expect(status.bannerPrompt()).toBeNull();
-      });
-
-      it('holds a shown prompt’s kind when the live status changes kind', () => {
-        trust.set('needs-setup');
-        press();
-
-        trust.set('needs-recovery');
-        expect(status.bannerPrompt()).toEqual({
-          kind: 'needs-setup',
-          placeholder: true,
-        });
-
-        release();
-        expect(status.bannerPrompt()).toEqual({
-          kind: 'needs-recovery',
-          placeholder: false,
-        });
-      });
-
-      it('keeps a shown prompt the live status still supports', () => {
-        trust.set('needs-setup');
-        press();
-
-        reportHostBlocked();
-        // The slot change waits for the release; the prompt it holds is still true.
-        expect(status.bannerSlot()).toBe('encryption');
-        expect(status.bannerPrompt()).toEqual({
-          kind: 'needs-setup',
-          placeholder: false,
-        });
-
-        release();
-        expect(status.bannerSlot()).toBe('status');
-        expect(status.bannerPrompt()).toBeNull();
-      });
+      expect(kinds()).toEqual([]);
     });
 
     it('names the limited capability instead of counting it', () => {
@@ -894,20 +676,6 @@ describe('CapabilityStatusService', () => {
         operation: 'projection',
         context,
         code: 'trust-reconciliation-failed',
-      }),
-      () => of({ kind: 'success' as const }),
-    );
-  }
-
-  /** The host contract is unavailable, which blocks rather than limits. */
-  function reportHostBlocked(): void {
-    health.report(
-      healthFact({
-        capability: 'host',
-        operation: 'contract',
-        context: Symbol('host'),
-        condition: 'blocked',
-        code: 'host-contract-unavailable',
       }),
       () => of({ kind: 'success' as const }),
     );

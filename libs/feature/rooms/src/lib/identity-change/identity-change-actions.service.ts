@@ -10,6 +10,8 @@ import {
   TrustVerificationService,
 } from '@trinity/data-access/trust';
 import { finalize, type Observable } from 'rxjs';
+import { injectRoomsTranslate } from '../shared/rooms-translator';
+import { errorText } from '@trinity/util/matrix';
 
 /**
  * Who an identity action is for: the Account they were listed for, the id it acts on and the
@@ -39,6 +41,7 @@ export class IdentityChangeActionsService {
   private readonly toast = inject(TrnToastService);
   private readonly workspace = inject(WorkspaceNavigationService);
   private readonly identity = inject(IdentityService);
+  private readonly translate = injectRoomsTranslate();
   private readonly running = signal<ReadonlyMap<string, IdentityChangeAction>>(
     new Map(),
   );
@@ -62,8 +65,10 @@ export class IdentityChangeActionsService {
       target,
       'acknowledge',
       () => this.trust.acknowledgeIdentity(target.userId),
-      `Couldn't accept ${target.name}'s new identity.`,
-      'Identity not accepted',
+      this.translate('roomSettings.identity.acceptFailed', {
+        name: target.name,
+      }),
+      this.translate('roomSettings.identity.notAcceptedSwitched'),
     );
   }
 
@@ -73,8 +78,10 @@ export class IdentityChangeActionsService {
       target,
       'withdraw',
       () => this.trust.withdrawVerification(target.userId),
-      `Couldn't withdraw verification for ${target.name}.`,
-      'Verification not withdrawn',
+      this.translate('roomSettings.identity.withdrawFailed', {
+        name: target.name,
+      }),
+      this.translate('roomSettings.identity.notWithdrawnSwitched'),
     );
   }
 
@@ -92,7 +99,7 @@ export class IdentityChangeActionsService {
           this.rooms.createDirectMessage(target.userId),
         ),
       null,
-      'Verification not started',
+      this.translate('roomSettings.identity.notStartedSwitched'),
       started,
     );
   }
@@ -113,7 +120,7 @@ export class IdentityChangeActionsService {
       accountId !== this.workspace.activeAccountId() ||
       accountId !== this.identity.activeUserId()
     ) {
-      this.toast.show(`${refusal}: you switched account while this was open.`, {
+      this.toast.show(refusal, {
         duration: 4000,
         variant: 'danger',
       });
@@ -136,8 +143,8 @@ export class IdentityChangeActionsService {
           this.toast.show(
             failure ??
               (error instanceof TrustOperationError
-                ? error.message
-                : 'Could not start verification.'),
+                ? errorText(error, this.translate)
+                : this.translate('roomSettings.identity.startFailed')),
             { duration: 4000, variant: 'danger' },
           ),
       });

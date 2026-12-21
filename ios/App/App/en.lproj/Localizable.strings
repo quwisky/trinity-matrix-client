@@ -1,0 +1,19 @@
+/* The text of rendered pushes, under the keys of the Android push module's
+   res/values/strings.xml, and below them the share extension's alert. The app and both
+   extensions bundle this file; PushText (TrinityPush), AppDelegate and ShareViewController
+   read it and fall back to the same English.
+   "New message" equals notification.newMessage in apps/trinity/src/assets/i18n/common/en.json.
+   The "sent ..." bodies stand under the sender's name. */
+"trinity_push_new_message" = "New message";
+"trinity_push_expired_token" = "Open Trinity to read this message";
+"trinity_push_encrypted_message" = "Encrypted message";
+"trinity_push_sent_image" = "sent an image";
+"trinity_push_sent_video" = "sent a video";
+"trinity_push_sent_audio" = "sent an audio message";
+"trinity_push_sent_file" = "sent a file";
+"trinity_push_shared_location" = "shared a location";
+"trinity_push_sent_sticker" = "sent a sticker";
+"trinity_share_saved_title" = "Saved for Trinity";
+"trinity_share_failed_title" = "Trinity could not take this";
+"trinity_share_saved_message" = "Open Trinity to choose the room.";
+"trinity_share_ok" = "OK";

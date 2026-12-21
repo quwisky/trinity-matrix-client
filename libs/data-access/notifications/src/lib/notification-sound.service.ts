@@ -4,6 +4,7 @@ import { projectFromClient } from '@trinity/data-access/matrix-client';
 import { Observable, defer, from, map, throwError } from 'rxjs';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { migratedAccountDataContent } from './legacy-account-data';
+import { notSignedInError } from '@trinity/util/matrix';
 
 /**
  * Account-data type holding the global "play a sound" preference.
@@ -115,7 +116,7 @@ export class NotificationSoundService {
   setOn(on: boolean): Observable<void> {
     return defer(() => {
       if (!this.matrix.isInitialized) {
-        return throwError(() => new Error('Not signed in.'));
+        return throwError(() => notSignedInError());
       }
       // The active account can change before the write returns.
       const client = this.matrix.instance;

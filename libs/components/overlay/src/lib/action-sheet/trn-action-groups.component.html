@@ -6,7 +6,7 @@
     <div
       class="grid grid-cols-[repeat(auto-fill,minmax(--spacing(11),1fr))] gap-1 px-2.5 pb-4"
       role="group"
-      aria-label="Quick reactions"
+      [attr.aria-label]="t('components.quickReactions')"
     >
       @for (reaction of data().reactions; track reaction.key) {
         <button
@@ -20,7 +20,8 @@
         >
           <!-- Named from content, not aria-label: the visible emoji is part of the name
              (WCAG 2.5.3 label in name), the hidden prefix says what it does. -->
-          <span class="sr-only">React with</span> {{ reaction.key }}
+          <span class="sr-only">{{ t('components.reactWith') }}</span>
+          {{ reaction.key }}
         </button>
       }
       @for (button of tiles(); track $index) {

@@ -72,7 +72,9 @@ describe('CapacitorNotificationPresentationAdapter', () => {
 
     await expect(
       firstValueFrom(
-        new CapacitorNotificationPresentationAdapter().presentationSupport(),
+        TestBed.inject(
+          CapacitorNotificationPresentationAdapter,
+        ).presentationSupport(),
       ),
     ).resolves.toEqual({ kind: 'unavailable', reason: 'not-supported' });
     expect(localNotifications.checkPermissions).not.toHaveBeenCalled();
@@ -85,7 +87,9 @@ describe('CapacitorNotificationPresentationAdapter', () => {
 
     await expect(
       firstValueFrom(
-        new CapacitorNotificationPresentationAdapter().requestPermission(),
+        TestBed.inject(
+          CapacitorNotificationPresentationAdapter,
+        ).requestPermission(),
       ),
     ).resolves.toEqual({ kind: 'completed' });
     expect(localNotifications.requestPermissions).toHaveBeenCalledOnce();
@@ -98,7 +102,9 @@ describe('CapacitorNotificationPresentationAdapter', () => {
     });
     await expect(
       firstValueFrom(
-        new CapacitorNotificationPresentationAdapter().requestPermission(),
+        TestBed.inject(
+          CapacitorNotificationPresentationAdapter,
+        ).requestPermission(),
       ),
     ).resolves.toEqual({
       kind: 'rejected',
@@ -111,7 +117,9 @@ describe('CapacitorNotificationPresentationAdapter', () => {
       new Error('native permission details'),
     );
     const checkFailure = await firstValueFrom(
-      new CapacitorNotificationPresentationAdapter().requestPermission(),
+      TestBed.inject(
+        CapacitorNotificationPresentationAdapter,
+      ).requestPermission(),
     );
     expect(checkFailure).toEqual({
       kind: 'rejected',
@@ -128,7 +136,9 @@ describe('CapacitorNotificationPresentationAdapter', () => {
       new Error('native prompt details'),
     );
     const promptFailure = await firstValueFrom(
-      new CapacitorNotificationPresentationAdapter().requestPermission(),
+      TestBed.inject(
+        CapacitorNotificationPresentationAdapter,
+      ).requestPermission(),
     );
     expect(promptFailure).toEqual({
       kind: 'rejected',
@@ -142,7 +152,9 @@ describe('CapacitorNotificationPresentationAdapter', () => {
   it('maps one typed intent into an audible local notification', async () => {
     await expect(
       firstValueFrom(
-        new CapacitorNotificationPresentationAdapter().present(request),
+        TestBed.inject(CapacitorNotificationPresentationAdapter).present(
+          request,
+        ),
       ),
     ).resolves.toEqual({ kind: 'completed' });
 
@@ -165,7 +177,7 @@ describe('CapacitorNotificationPresentationAdapter', () => {
 
   it('uses a no-sound Android channel for a silent intent', async () => {
     await firstValueFrom(
-      new CapacitorNotificationPresentationAdapter().present({
+      TestBed.inject(CapacitorNotificationPresentationAdapter).present({
         ...request,
         silent: true,
       }),
@@ -174,6 +186,8 @@ describe('CapacitorNotificationPresentationAdapter', () => {
     expect(localNotifications.createChannel).toHaveBeenCalledWith(
       expect.objectContaining({
         id: 'trinity-notifications-silent',
+        name: 'Silent notifications',
+        description: 'Message notifications without sound or vibration',
         vibration: false,
       }),
     );
@@ -189,7 +203,7 @@ describe('CapacitorNotificationPresentationAdapter', () => {
   it('keeps a silent iOS notification visible without adding a sound', async () => {
     cap.platform = 'ios';
     await firstValueFrom(
-      new CapacitorNotificationPresentationAdapter().present({
+      TestBed.inject(CapacitorNotificationPresentationAdapter).present({
         ...request,
         silent: true,
       }),
@@ -210,7 +224,7 @@ describe('CapacitorNotificationPresentationAdapter', () => {
     ): Promise<Record<string, unknown>> {
       cap.platform = platform;
       await firstValueFrom(
-        new CapacitorNotificationPresentationAdapter().present({
+        TestBed.inject(CapacitorNotificationPresentationAdapter).present({
           ...request,
           title: 'Trinity',
           body: 'New message',
@@ -258,7 +272,7 @@ describe('CapacitorNotificationPresentationAdapter', () => {
       new Error('native scheduling details'),
     );
     const scheduleFailure = await firstValueFrom(
-      new CapacitorNotificationPresentationAdapter().present(request),
+      TestBed.inject(CapacitorNotificationPresentationAdapter).present(request),
     );
     expect(scheduleFailure).toEqual({
       kind: 'rejected',
@@ -272,7 +286,7 @@ describe('CapacitorNotificationPresentationAdapter', () => {
       new Error('native channel details'),
     );
     const channelFailure = await firstValueFrom(
-      new CapacitorNotificationPresentationAdapter().present({
+      TestBed.inject(CapacitorNotificationPresentationAdapter).present({
         ...request,
         silent: true,
       }),
@@ -296,10 +310,9 @@ describe('CapacitorNotificationPresentationAdapter', () => {
       },
     );
     const values: unknown[] = [];
-    const subscription =
-      new CapacitorNotificationPresentationAdapter().activated.subscribe(
-        (value) => values.push(value),
-      );
+    const subscription = TestBed.inject(
+      CapacitorNotificationPresentationAdapter,
+    ).activated.subscribe((value) => values.push(value));
     await Promise.resolve();
     activate({ notification: { extra: { roomId: 42 } } });
     activate({ notification: { extra: destination } });

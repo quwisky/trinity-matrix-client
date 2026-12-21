@@ -598,8 +598,4 @@ describe('ConversationSearchController older messages', () => {
       expect(service.searchOlder('x').hits).toEqual([]);
     });
   });
-
-  it('no longer pages the live timeline', () => {
-    expect('loadOlder' in setup()).toBe(false);
-  });
 });

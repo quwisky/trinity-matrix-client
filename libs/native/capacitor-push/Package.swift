@@ -14,7 +14,7 @@ let package = Package(
         .library(name: "TrinityCapacitorPush", targets: ["PushHandoffPlugin"])
     ],
     dependencies: [
-        .package(name: "capacitor-ios", path: "../../../node_modules/@capacitor/ios"),
+        .package(name: "capacitor-ios", path: "../../../ios/App/CapApp-SPM/symlinks/capacitor-ios"),
         .package(path: "ios/TrinityPush"),
         .package(name: "TrinityCapacitorCrypto", path: "../capacitor-crypto"),
     ],

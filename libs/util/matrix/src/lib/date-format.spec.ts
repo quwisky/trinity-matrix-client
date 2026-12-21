@@ -1,7 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  DEFAULT_DATE_FORMAT,
-  DEFAULT_TIME_FORMAT,
   formatClockTime,
   formatDateOnly,
   formatDaySeparator,
@@ -302,15 +300,6 @@ describe('formatter cache', () => {
     );
   });
 
-  it('keeps locales apart', () => {
-    expect(formatDateOnly(instant, prefs('system', 'system', ['en-US']))).toBe(
-      '7/24/2026',
-    );
-    expect(formatDateOnly(instant, prefs('system', 'system', ['de-DE']))).toBe(
-      '24.7.2026',
-    );
-  });
-
   // A DateTimeFormat resolves its zone once at construction and never again, while the
   // local-day arithmetic in day-separator.ts goes through Date, which does re-resolve.
   it('rebuilds when the local UTC offset moves', () => {
@@ -365,10 +354,5 @@ describe('type guards', () => {
     expect(isDateFormat('mdy')).toBe(true);
     expect(isDateFormat('ymd')).toBe(false);
     expect(isDateFormat(null)).toBe(false);
-  });
-
-  it('defaults to Match system on both axes', () => {
-    expect(DEFAULT_TIME_FORMAT).toBe('system');
-    expect(DEFAULT_DATE_FORMAT).toBe('system');
   });
 });

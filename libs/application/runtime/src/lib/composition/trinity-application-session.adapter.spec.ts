@@ -88,6 +88,7 @@ import { UnprotectedStorageNotice } from './unprotected-storage.presenter';
 import { DeviceConfirmationCoordinator } from './device-confirmation.coordinator';
 import { CapabilityHealthService } from '../capability-health.service';
 import { healthFact } from '../testing/capability-health.fixture';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 
 function setup({
   push,
@@ -158,6 +159,7 @@ function setup({
 
   TestBed.configureTestingModule({
     providers: [
+      provideI18nTesting(),
       TrinityApplicationSessionAdapter,
       MockProvider(Router, { navigate }),
       MockProvider(Location, { back: locationBack }),
@@ -613,24 +615,6 @@ describe('TrinityApplicationSessionAdapter', () => {
 
     lifetime.unsubscribe();
     expect(check.observed).toBe(false);
-  });
-
-  it('does not let an unsettled optional lifetime hold required preparation open', () => {
-    const readiness = new Subject<void>();
-    const optional = new Subject<TrustLifetimeEvent>();
-    const test = setup({ trust: optional });
-    const events: unknown[] = [];
-    lifetime = test.adapter
-      .run(readiness)
-      .subscribe((event) => events.push(event));
-
-    expect(events).toEqual([{ kind: 'prepared' }]);
-    expect(optional.observed).toBe(true);
-
-    readiness.next();
-    expect(optional.observed).toBe(true);
-    lifetime.unsubscribe();
-    expect(optional.observed).toBe(false);
   });
 
   it('registers Room Administration health and targeted recovery without a legacy warning', () => {

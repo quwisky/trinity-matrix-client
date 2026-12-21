@@ -56,6 +56,7 @@ export type TrustOperation =
  * `server-failure` rather than crossing the capability boundary. The one secret is
  * `recoveryKey`: a setup or reset that failed after minting a new recovery key carries it
  * so the user can still save it, since the account may already use it. Never log it.
+ * `message` is for logs; `messageKey` is the `common` key a screen shows.
  */
 export class TrustOperationError extends Error {
   override readonly name = 'TrustOperationError';
@@ -65,6 +66,7 @@ export class TrustOperationError extends Error {
     readonly kind: TrustFailureKind,
     readonly recovery: TrustRecovery,
     message: string,
+    readonly messageKey?: `trust.${string}`,
     readonly partial = false,
     readonly recoveryKey: string | null = null,
   ) {
@@ -91,6 +93,9 @@ export function trustOperationFailure(
         ? cause.recovery
         : 'review-security-settings',
       (cause as Error).message,
+      cause instanceof TrustOperationError
+        ? cause.messageKey
+        : 'trust.partialResetWithKey',
       true,
       recoveryKey,
     );
@@ -103,6 +108,7 @@ export function trustOperationFailure(
       partial
         ? 'The Trust change may have completed only partly. Review Security settings before retrying.'
         : cause.message,
+      partial ? 'trust.partial' : cause.messageKey,
       partial || cause.partial,
     );
   }
@@ -112,6 +118,7 @@ export function trustOperationFailure(
       'cancelled',
       'none',
       'The Trust change was cancelled.',
+      'trust.cancelled',
       partial,
     );
   }
@@ -121,6 +128,7 @@ export function trustOperationFailure(
       'provider-action-required',
       'open-provider',
       'Your identity provider must complete this Trust change.',
+      'trust.providerRequired',
       partial,
     );
   }
@@ -130,6 +138,7 @@ export function trustOperationFailure(
       'permission-denied',
       'retry',
       'The homeserver did not accept the authentication attempt.',
+      'trust.authenticationRefused',
       partial,
     );
   }
@@ -143,6 +152,7 @@ export function trustOperationFailure(
       'permission-denied',
       'retry',
       'The homeserver refused this Trust change.',
+      'trust.refused',
       partial,
     );
   }
@@ -153,6 +163,7 @@ export function trustOperationFailure(
     partial
       ? 'The Trust change may have completed only partly. Review Security settings before retrying.'
       : 'The homeserver could not complete this Trust change. Try again.',
+    partial ? 'trust.partial' : 'trust.serverFailure',
     partial,
   );
 }

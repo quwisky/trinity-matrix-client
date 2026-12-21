@@ -1,5 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
+import { KeyedError } from '@trinity/util/matrix';
 import {
   ClientEvent,
   KnownMembership,
@@ -21,12 +22,31 @@ export const ROOM_READINESS_TIMEOUT_MS = 15_000;
 export type RoomReadinessFailure =
   'account-unavailable' | 'sync-stopped' | 'timed-out';
 
+/** English for logs, and the `rooms` key the shell shows, for each failure. */
+const FAILURE_TEXT: Record<
+  RoomReadinessFailure,
+  readonly [message: string, messageKey: string]
+> = {
+  'account-unavailable': [
+    'This account is no longer available.',
+    'rooms.shell.accountGone',
+  ],
+  'sync-stopped': [
+    "Trinity isn't syncing right now, so the room can't be opened yet. Check your connection and try again.",
+    'rooms.shell.roomSyncStopped',
+  ],
+  'timed-out': [
+    'The room is taking longer than usual to appear. It will show up in your list once it has synced.',
+    'rooms.shell.roomSyncTimedOut',
+  ],
+};
+
 /** Safe operational failure metadata for a finite Room readiness barrier. */
-export class RoomReadinessError extends Error {
+export class RoomReadinessError extends KeyedError {
   override readonly name = 'RoomReadinessError';
 
   constructor(readonly failure: RoomReadinessFailure) {
-    super(`Room readiness failed: ${failure}`);
+    super(...FAILURE_TEXT[failure]);
   }
 }
 

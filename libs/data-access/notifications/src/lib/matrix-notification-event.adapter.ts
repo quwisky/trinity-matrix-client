@@ -9,7 +9,16 @@ import {
   RING_EVENT_TYPES,
   validReplacement,
 } from '@trinity/util/matrix';
+import type { CommonTranslate } from '@trinity/runtime/i18n';
 import type { NotificationEvent } from './notification-intent';
+
+/** A ring event rings the user ('ring') or only says that a call began ('started'). */
+export function callNotice(event: MatrixEvent): 'ring' | 'started' | null {
+  if (!RING_EVENT_TYPES.includes(event.getType())) return null;
+  return displayContent(event)?.['notification_type'] === 'ring'
+    ? 'ring'
+    : 'started';
+}
 
 /**
  * Narrow one SDK event into the value-only record consumed by Notifications policy.
@@ -21,16 +30,18 @@ export function normalizeNotificationEvent(
   event: MatrixEvent,
   room: Room,
   roomEncrypted: boolean,
+  translate: CommonTranslate,
   direct = false,
 ): NotificationEvent {
   const senderId = event.getSender() ?? '';
-  const senderName = event.sender?.name ?? (senderId || 'Someone');
+  const senderName =
+    event.sender?.name ?? (senderId || translate('notification.someone'));
   const content = displayContent(event);
-  const ring = RING_EVENT_TYPES.includes(event.getType());
-  const rawBody = ring
-    ? content?.['notification_type'] === 'ring'
-      ? 'Incoming call'
-      : 'Call started'
+  const call = callNotice(event);
+  const rawBody = call
+    ? translate(
+        call === 'ring' ? 'call.ring.label' : 'notification.callStarted',
+      )
     : content?.['body'];
   // Text that arrived in the clear in an encrypted room is not previewed: the
   // notification falls back to the generic "New message". The text shown is the edit's
@@ -38,7 +49,7 @@ export function normalizeNotificationEvent(
   const shown = validReplacement(event) ?? event;
   const previewable =
     typeof rawBody === 'string' &&
-    (ring || shown.isEncrypted() || !roomEncrypted);
+    (call !== null || shown.isEncrypted() || !roomEncrypted);
   return Object.freeze({
     accountId,
     roomId: room.roomId,

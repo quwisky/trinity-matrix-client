@@ -126,33 +126,6 @@ function build(
 }
 
 describe('RoomSurfaceLifecycle thread reveal', () => {
-  it('carries the message to reveal on the thread surface', () => {
-    const { lifecycle } = build();
-
-    lifecycle.transition({
-      kind: 'open-thread',
-      rootEventId: '$root',
-      revealEventId: '$reply',
-    });
-
-    expect(lifecycle.renderedSurface()).toEqual({
-      kind: 'thread',
-      rootEventId: '$root',
-      revealEventId: '$reply',
-    });
-  });
-
-  it('leaves a thread opened by hand with nothing to reveal', () => {
-    const { lifecycle } = build();
-
-    lifecycle.transition({ kind: 'open-thread', rootEventId: '$root' });
-
-    expect(lifecycle.renderedSurface()).toEqual({
-      kind: 'thread',
-      rootEventId: '$root',
-    });
-  });
-
   it('dismisses a revealing thread from Workspace Back, as the same surface', async () => {
     const { lifecycle, back } = build();
     lifecycle.transition({
@@ -177,6 +150,7 @@ describe('RoomSurfaceLifecycle', () => {
       | 'renderedSurface'
       | 'jumpTarget'
       | 'jumpRevision'
+      | 'farTarget'
       | 'transition'
     >();
     expectTypeOf<RoomSurfaceLifecycle['renderedSurface']>().toEqualTypeOf<
@@ -369,6 +343,7 @@ describe('RoomSurfaceLifecycle', () => {
         { kind: 'thread', root: '$root' },
       ],
       [{ kind: 'open-pinned' }, { kind: 'pinned' }],
+      [{ kind: 'open-media' }, { kind: 'media' }],
       [{ kind: 'open-search' }, { kind: 'search' }],
     ];
 
@@ -383,7 +358,13 @@ describe('RoomSurfaceLifecycle', () => {
     stubMedia();
     const { lifecycle, openPanel, panel } = build();
 
-    for (const kind of ['members', 'threads', 'pinned', 'search'] as const) {
+    for (const kind of [
+      'members',
+      'threads',
+      'pinned',
+      'media',
+      'search',
+    ] as const) {
       panel.set({ kind });
       expect(lifecycle.renderedSurface()).toEqual({ kind });
     }

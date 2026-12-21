@@ -172,7 +172,13 @@ function parsePane(
   return { pane: 'list', canonical: false, valid: false };
 }
 
-const PANEL_KINDS = ['members', 'threads', 'pinned', 'search'] as const;
+const PANEL_KINDS = [
+  'members',
+  'threads',
+  'pinned',
+  'media',
+  'search',
+] as const;
 
 /** Event IDs start with `$`; anything else in the URL is not trusted as one. */
 const EVENT_ID = /^\$[\w+/=.:[\]-]{1,254}$/;

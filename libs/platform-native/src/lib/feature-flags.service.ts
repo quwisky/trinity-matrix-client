@@ -8,19 +8,19 @@ import {
   type PreferenceInitializationRead,
 } from './preference-initialization';
 
-const VIRTUAL_TIMELINE_KEY = 'trinity.flags.virtual-timeline';
 const DEFER_MEDIA_WHILE_SCROLLING_KEY =
   'trinity.flags.defer-media-while-scrolling';
 const FLING_PLACEHOLDERS_KEY = 'trinity.flags.fling-placeholders';
-
-/** The windowed timeline is on unless the user opts out. */
-export const DEFAULT_VIRTUAL_TIMELINE = true;
+const SLIDING_SYNC_KEY = 'trinity.flags.sliding-sync';
 
 /** Timeline images load as their rows mount unless the user opts in to waiting. */
 export const DEFAULT_DEFER_MEDIA_WHILE_SCROLLING = false;
 
 /** Every timeline row renders in full during a fast scroll unless the user opts in. */
 export const DEFAULT_FLING_PLACEHOLDERS = false;
+
+/** Accounts sync with classic `/sync` unless the user opts in to sliding sync. */
+export const DEFAULT_SLIDING_SYNC = false;
 
 /**
  * User-toggleable experimental feature flags, persisted across launches.
@@ -30,20 +30,11 @@ export const DEFAULT_FLING_PLACEHOLDERS = false;
  */
 @Injectable({ providedIn: 'root' })
 export class FeatureFlagsService {
-  private readonly _virtualTimeline = signal(DEFAULT_VIRTUAL_TIMELINE);
   private readonly _deferMediaWhileScrolling = signal(
     DEFAULT_DEFER_MEDIA_WHILE_SCROLLING,
   );
   private readonly _flingPlaceholders = signal(DEFAULT_FLING_PLACEHOLDERS);
-
-  /**
-   * Windowed message timeline: render only the on-screen rows plus spacers so the DOM
-   * stays bounded in long rooms.
-   *
-   * ON by default: the non-windowed list renders every loaded row and nothing caps
-   * retention. An explicit stored preference wins.
-   */
-  readonly virtualTimeline = this._virtualTimeline.asReadonly();
+  private readonly _slidingSync = signal(DEFAULT_SLIDING_SYNC);
 
   /**
    * Timeline images (and video posters) wait to load until their row is near the
@@ -59,23 +50,23 @@ export class FeatureFlagsService {
    */
   readonly flingPlaceholders = this._flingPlaceholders.asReadonly();
 
+  /**
+   * Accounts on a homeserver that supports sliding sync sync with it; read when an account
+   * starts, so a change applies at the next start. OFF by default (opt-in).
+   */
+  readonly slidingSync = this._slidingSync.asReadonly();
+
   /** Read the saved flags and apply them. Call once at app startup. */
   async init(): Promise<PreferenceInitializationOutcome> {
     const outcomes = await Promise.all([
-      this.restore(VIRTUAL_TIMELINE_KEY, this._virtualTimeline),
       this.restore(
         DEFER_MEDIA_WHILE_SCROLLING_KEY,
         this._deferMediaWhileScrolling,
       ),
       this.restore(FLING_PLACEHOLDERS_KEY, this._flingPlaceholders),
+      this.restore(SLIDING_SYNC_KEY, this._slidingSync),
     ]);
     return combinePreferenceInitialization(outcomes);
-  }
-
-  /** Toggle + persist the virtualized-timeline flag. */
-  setVirtualTimeline(on: boolean): void {
-    this._virtualTimeline.set(on);
-    this.persist(VIRTUAL_TIMELINE_KEY, on);
   }
 
   /** Toggle + persist whether timeline images wait for a fast scroll to slow down. */
@@ -88,6 +79,12 @@ export class FeatureFlagsService {
   setFlingPlaceholders(on: boolean): void {
     this._flingPlaceholders.set(on);
     this.persist(FLING_PLACEHOLDERS_KEY, on);
+  }
+
+  /** Toggle + persist whether accounts sync with sliding sync where the server supports it. */
+  setSlidingSync(on: boolean): void {
+    this._slidingSync.set(on);
+    this.persist(SLIDING_SYNC_KEY, on);
   }
 
   /** Apply one stored flag, keeping its default when nothing valid is stored. */

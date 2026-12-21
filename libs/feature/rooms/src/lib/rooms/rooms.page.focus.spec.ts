@@ -47,8 +47,8 @@ import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 import { ChannelSidebarComponent } from '../channel-sidebar/channel-sidebar.component';
 import { NotificationInboxComponent } from '../inbox/notification-inbox.component';
 import { SidebarUserPanelComponent } from '../channel-sidebar/sidebar-user-panel/sidebar-user-panel.component';
-import { ConnectivityBannerComponent } from '../connectivity-banner/connectivity-banner.component';
-import { EncryptionBannerComponent } from '../encryption-banner/encryption-banner.component';
+import { ShellStatusBarComponent } from '../shell-status-bar/shell-status-bar.component';
+import { EncryptionCardComponent } from '../attention/encryption-card.component';
 import { MessageListComponent } from '../message-list/message-list.component';
 import {
   NO_RAIL_UNREAD_CHATS,
@@ -63,7 +63,7 @@ import { AccountRoutingService } from './account-routing.service';
 import { InviteActionsService } from './invite-actions.service';
 import { MemberActionsService } from './member-actions.service';
 import { MessageActionsService } from './message-actions.service';
-import { PaneHandleComponent } from './pane-handle.component';
+import { PaneHandleComponent } from '@trinity/components/navigation-layout';
 import { ReadStateService } from './read-state.service';
 import { RoomActionsService } from './room-actions.service';
 import { RoomShellNavigationService } from './room-shell-navigation.service';
@@ -149,10 +149,10 @@ function buildPage({
     anyRoomUnread: signal(false),
     canConfigureSpace: signal(false),
     canCurateSpace: signal(false),
-    roomInvitePermission: signal({ available: false, reason: null }),
-    spaceCuratePermission: signal({ available: false, reason: null }),
-    spaceInvitePermission: signal({ available: false, reason: null }),
-    spaceMembershipPermission: signal({ available: false, reason: null }),
+    roomInvitePermission: signal({ available: false, reasonKey: null }),
+    spaceCuratePermission: signal({ available: false, reasonKey: null }),
+    spaceInvitePermission: signal({ available: false, reasonKey: null }),
+    spaceMembershipPermission: signal({ available: false, reasonKey: null }),
     spaceOrderOwnerName: signal(null),
     defaultSpaceSortMode: signal('recent'),
     filteredRooms: signal<RoomSummary[]>([]),
@@ -234,13 +234,13 @@ function buildPage({
       MockProvider(InvitesService),
       MockProvider(TimelineActionsService),
       MockProvider(FeatureFlagsService, {
-        virtualTimeline: signal(false),
         deferMediaWhileScrolling: signal(false),
         flingPlaceholders: signal(false),
       }),
       MockProvider(MatrixClientService, {
         activeUserId: signal<string | null>('@me:hs'),
         accountIds: signal<readonly string[]>(['@me:hs']),
+        restarting: signal<ReadonlySet<string>>(new Set()),
       }),
       MockProvider(TrustService),
       MockProvider(IdentityPresenceService, {
@@ -284,8 +284,8 @@ function buildPage({
         SidebarUserPanelComponent,
         PaneHandleComponent,
         MessageListComponent,
-        EncryptionBannerComponent,
-        ConnectivityBannerComponent,
+        EncryptionCardComponent,
+        ShellStatusBarComponent,
         TombstoneBannerComponent,
         IdentityChangeBannerComponent,
         JoinRequestsBannerComponent,
@@ -342,8 +342,8 @@ function buildPage({
         MockComponent(SidebarUserPanelComponent),
         MockComponent(PaneHandleComponent),
         MockComponent(MessageListComponent),
-        MockComponent(EncryptionBannerComponent),
-        MockComponent(ConnectivityBannerComponent),
+        MockComponent(EncryptionCardComponent),
+        MockComponent(ShellStatusBarComponent),
         MockComponent(TombstoneBannerComponent),
         MockComponent(IdentityChangeBannerComponent),
         MockComponent(JoinRequestsBannerComponent),

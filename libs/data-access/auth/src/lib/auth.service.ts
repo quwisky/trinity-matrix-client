@@ -31,6 +31,8 @@ import {
   runPasswordUia,
   type OidcSessionBinding,
   type PasswordPrompt,
+  notSignedInError,
+  KeyedError,
 } from '@trinity/util/matrix';
 import {
   OidcClientService,
@@ -455,7 +457,7 @@ export class AuthService implements QrSignInCompletion {
   ): Observable<void> {
     return defer(() => {
       if (!this.matrix.isInitialized) {
-        return throwError(() => new Error('Not signed in.'));
+        return throwError(() => notSignedInError());
       }
       const client = this.matrix.instance;
       let provided = false;
@@ -486,7 +488,10 @@ export class AuthService implements QrSignInCompletion {
         catchError((err) =>
           throwError(() =>
             err instanceof UiaCancelledError
-              ? new Error('Your current password is incorrect.')
+              ? new KeyedError(
+                  'Your current password is incorrect.',
+                  'settings.account.password.incorrect',
+                )
               : err,
           ),
         ),

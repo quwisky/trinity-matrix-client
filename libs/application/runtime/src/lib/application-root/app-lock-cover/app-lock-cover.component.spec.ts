@@ -40,6 +40,7 @@ import { appLockProviders } from '../../composition/app-lock.providers';
 import { AppLockDialogGate } from '../../composition/app-lock-dialog.gate';
 import { AppLockLifecycleBinding } from '../../composition/app-lock-lifecycle.binding';
 import { AppLockCoverComponent } from './app-lock-cover.component';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 
 const FACE: HostUserPresenceSupport = {
   system: { kind: 'available', biometry: 'face' },
@@ -206,6 +207,7 @@ async function setup(
     options.inRoot ? RootLikeHostComponent : AppLockCoverComponent,
     {
       providers: [
+        provideI18nTesting(),
         provideTrnIcons(),
         MockProvider(AppLockService, {
           appName: options.appName ?? 'Trinity',
@@ -1438,6 +1440,7 @@ describe('the cover on a desktop whose first host negotiation failed', () => {
       });
     await render(AppLockCoverComponent, {
       providers: [
+        provideI18nTesting(),
         provideTrnIcons(),
         appLockProviders(),
         provideHostCapabilities(),

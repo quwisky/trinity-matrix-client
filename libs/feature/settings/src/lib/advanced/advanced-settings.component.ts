@@ -10,6 +10,7 @@ import {
   type Type,
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnButton } from '@trinity/components/controls';
 import { TrnLabel } from '@trinity/components/controls';
 import { TrnTextarea } from '@trinity/components/controls';
@@ -19,6 +20,7 @@ import {
   CONFIG_EXCLUSION_NOTES,
   describeConfigChange,
   type ConfigApplyPlan,
+  type ConfigIssue,
   TrackFileChooserDirective,
 } from '@trinity/platform-native';
 import { HostFileExportService } from '@trinity/runtime/host';
@@ -28,15 +30,13 @@ import {
   type ConfigEditorHost,
 } from './config-editor-loader';
 import { ConfigEditorOutletDirective } from './config-editor-outlet.directive';
-import {
-  CLIPBOARD_UNREADABLE_MESSAGE,
-  readClipboardConfig$,
-  readPickedConfigFile$,
-} from './import-config';
+import { readClipboardConfig$, readPickedConfigFile$ } from './import-config';
 import { AdvancedSettingsResetService } from './advanced-settings-reset.service';
 import { ConfigApplyReviewComponent } from './config-apply-review.component';
+import { configIssueLine } from './config-issue-text';
 import { ConfigResetGroupComponent } from './config-reset-group.component';
 import { ReportBugGroupComponent } from './report-bug-group/report-bug-group.component';
+import { settingsTranslator } from '../shared/settings-translator';
 import { defer, filter, throwError } from 'rxjs';
 import {
   TrnSettingsGroupComponent,
@@ -85,8 +85,9 @@ function exportFileName(now: Date): string {
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './advanced-settings.component.html',
   host: { class: 'block' },
-  providers: [AdvancedSettingsResetService],
+  providers: [AdvancedSettingsResetService, provideTranslocoScope('settings')],
   imports: [
+    TranslocoDirective,
     TrackFileChooserDirective,
     TrnSettingsGroupComponent,
     ConfigEditorOutletDirective,
@@ -103,6 +104,7 @@ export class AdvancedSettingsComponent {
   private readonly toast = inject(TrnToastService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly files = inject(HostFileExportService);
+  private readonly translate = settingsTranslator();
 
   /** The rich editor where the platform offers one; without it the textarea still edits. */
   private readonly editorLoader = inject(CONFIG_EDITOR_LOADER, {
@@ -118,8 +120,21 @@ export class AdvancedSettingsComponent {
   /** The last plan {@link apply} produced, awaiting confirmation; any edit clears it. */
   private readonly reviewed = signal<ConfigApplyPlan | null>(null);
 
+  /**
+   * Settings that will be applied but do nothing here, and paths this build does not have.
+   * Held apart from {@link reviewed} so they survive the apply that clears the summary: a
+   * "desktop-only" warning is needed after pressing Apply. Warn and proceed; don't filter.
+   */
+  private readonly warningIssues = signal<readonly ConfigIssue[]>([]);
+
   /** What the export leaves out and why — the section's copy, not a hardcoded list. */
-  readonly exclusions = CONFIG_EXCLUSION_NOTES;
+  readonly exclusions = computed(() => {
+    const translate = this.translate();
+    return CONFIG_EXCLUSION_NOTES.map(({ whatKey, reasonKey }) => ({
+      what: translate(whatKey),
+      reason: translate(reasonKey),
+    }));
+  });
   /** Report a problem, only where the build names a repository to file in. */
   readonly canReportBug = inject(BUG_REPORT_CONFIG).issueRepositoryUrl !== null;
 
@@ -160,17 +175,14 @@ export class AdvancedSettingsComponent {
   readonly edited = computed(() => this.draft() !== null);
 
   /** Why the document was refused, each line naming the path that refused it. */
-  readonly problems = computed(() => {
-    const plan = this.reviewed();
-    return plan && !plan.ok ? plan.problems : [];
-  });
+  readonly problems = computed(() =>
+    this.issueLines(this.reviewed()?.issues ?? [], 'problem'),
+  );
 
-  /**
-   * Settings that will be applied but do nothing here, and paths this build does not have.
-   * Held apart from {@link reviewed} so they survive the apply that clears the summary: a
-   * "desktop-only" warning is needed after pressing Apply. Warn and proceed; don't filter.
-   */
-  readonly warnings = signal<readonly string[]>([]);
+  /** The warnings of the last check, each line naming the path it is about. */
+  readonly warnings = computed(() =>
+    this.issueLines(this.warningIssues(), 'warning'),
+  );
 
   /** The change summary: one line per setting that would move, and where to. */
   readonly changeLines = computed(() => {
@@ -208,9 +220,12 @@ export class AdvancedSettingsComponent {
     })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: () => this.toast.show('Settings copied.', { duration: 2000 }),
+        next: () =>
+          this.toast.show(this.translate()('settings.advanced.copied'), {
+            duration: 2000,
+          }),
         error: () =>
-          this.toast.show('Could not copy your settings.', {
+          this.toast.show(this.translate()('settings.advanced.copyFailed'), {
             duration: 3000,
             variant: 'danger',
           }),
@@ -230,14 +245,17 @@ export class AdvancedSettingsComponent {
       .subscribe({
         next: (outcome) => {
           if (outcome.kind !== 'completed' && outcome.kind !== 'cancelled') {
-            this.toast.show('Could not export your settings.', {
-              duration: 3000,
-              variant: 'danger',
-            });
+            this.toast.show(
+              this.translate()('settings.advanced.exportFailed'),
+              {
+                duration: 3000,
+                variant: 'danger',
+              },
+            );
           }
         },
         error: () =>
-          this.toast.show('Could not export your settings.', {
+          this.toast.show(this.translate()('settings.advanced.exportFailed'), {
             duration: 3000,
             variant: 'danger',
           }),
@@ -269,7 +287,7 @@ export class AdvancedSettingsComponent {
   review(): void {
     const plan = this.config.validateJson(this.editorValue());
     this.reviewed.set(plan);
-    this.warnings.set(plan.warnings);
+    this.warningIssues.set(plan.issues);
   }
 
   /** Write the reviewed plan through the owning services, so the app follows immediately. */
@@ -292,7 +310,7 @@ export class AdvancedSettingsComponent {
           // document is the only honest view.
           this.draft.set(null);
           this.toast.show(
-            count === 1 ? '1 setting applied.' : `${count} settings applied.`,
+            this.translate()('settings.advanced.applied', { count }),
             { duration: 3000, variant: 'success' },
           );
         },
@@ -301,7 +319,7 @@ export class AdvancedSettingsComponent {
           // Keep the edit: some writes may have landed, and Apply again re-checks against the
           // app as it now is, so the next summary names what still hasn't gone in.
           this.reviewed.set(null);
-          this.toast.show('Could not apply every setting.', {
+          this.toast.show(this.translate()('settings.advanced.applyFailed'), {
             duration: 4000,
             variant: 'danger',
           });
@@ -335,10 +353,10 @@ export class AdvancedSettingsComponent {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((text) => {
         if (text === null) {
-          this.toast.show(CLIPBOARD_UNREADABLE_MESSAGE, {
-            duration: 4000,
-            variant: 'danger',
-          });
+          this.toast.show(
+            this.translate()('settings.advanced.clipboardUnreadable'),
+            { duration: 4000, variant: 'danger' },
+          );
           return;
         }
         this.loadAndReview(text);
@@ -362,6 +380,16 @@ export class AdvancedSettingsComponent {
 
   private clearReview(): void {
     this.reviewed.set(null);
-    this.warnings.set([]);
+    this.warningIssues.set([]);
+  }
+
+  private issueLines(
+    issues: readonly ConfigIssue[],
+    severity: ConfigIssue['severity'],
+  ): readonly string[] {
+    const translate = this.translate();
+    return issues
+      .filter((issue) => issue.severity === severity)
+      .map((issue) => configIssueLine(issue, translate));
   }
 }

@@ -27,7 +27,8 @@ export interface ImagePackSource {
 
 export interface ManagedImagePack extends ImagePackSource {
   readonly id: string;
-  readonly name: string;
+  /** Null when neither the pack nor its room has a name. */
+  readonly name: string | null;
   readonly roomName: string | null;
   readonly attribution: string | null;
   readonly imageCount: number;
@@ -261,7 +262,7 @@ function inspectPack(
         : 'available';
   return {
     ...base,
-    name: boundedText(meta['display_name']) ?? roomName ?? 'Image pack',
+    name: boundedText(meta['display_name']) ?? roomName,
     attribution: boundedText(meta['attribution']),
     imageCount,
     usage,
@@ -302,9 +303,7 @@ function unavailableDetails(
 ): ManagedImagePack {
   return {
     ...base,
-    name:
-      roomName ??
-      (status === 'missing' ? 'Deleted image pack' : 'Unavailable image pack'),
+    name: roomName,
     attribution: null,
     imageCount: 0,
     usage: [],

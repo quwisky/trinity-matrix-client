@@ -1,9 +1,9 @@
 @use '../styles/mixins' as *;
 
 @layer components {
-  // The room shell holds the app-global banners above the rail + chat columns. Under a phone's
-  // status bar, the first banner (global.scss) or else the bar at the top of each column takes
-  // the top inset, so the status bar is that bar's colour, also mid-slide.
+  // The room shell holds its status bar above the rail + chat columns. Under a phone's status
+  // bar, that bar (global.scss) or else whatever heads each column takes the top inset, so the
+  // phone's status bar is that bar's colour, also mid-slide.
   .rooms-shell {
     background: var(--trinity-surface-app);
   }
@@ -21,64 +21,6 @@
   // and overridden inline for the length of a drag; `ShellLayoutService` owns the default and
   // the bounds. `text-scaling.spec.mts` asserts the rail and sidebar edges meet at every text
   // size, so keep this px-based and equal to them.
-
-  // The draggable dividers: 4px of visible line inside a 12px grab area, because a 4px hit
-  // target is a fair-weather one. The padding widens the target and `background-clip:
-  // content-box` keeps the highlight on the 4px content box. The negative margin cancels the
-  // whole 12px again, so the handle costs the layout nothing and `--shell-sidebar-w` is the
-  // width the pane actually gets. Lifted so it sits over the two panes it straddles, otherwise
-  // the padding that makes it forgiving is covered by whatever is beside it.
-  .pane-handle {
-    position: relative;
-    z-index: var(--trinity-z-sticky);
-    flex: 0 0 auto;
-    box-sizing: border-box;
-    width: 12px;
-    padding: 0 4px;
-    margin: 0 -6px;
-    cursor: col-resize;
-    background: transparent;
-    background-clip: content-box;
-    touch-action: none;
-
-    &:focus-visible,
-    &.pane-handle--dragging {
-      background: var(--trinity-focus-ring);
-      background-clip: content-box;
-    }
-
-    @media (hover: hover) {
-      &:hover {
-        background: var(--trinity-focus-ring);
-        background-clip: content-box;
-      }
-    }
-
-    &:focus-visible {
-      outline: var(--trinity-focus-ring-width) solid var(--trinity-focus-ring);
-      outline-offset: -3px;
-    }
-  }
-
-  // The panel's start edge: the same 12px grab area, drawn as a 2px accent line on hover and
-  // while dragging, centred on the panel's 1px border.
-  .pane-handle--panel {
-    --pane-handle-line: linear-gradient(
-        var(--trinity-accent),
-        var(--trinity-accent)
-      )
-      center / 2px 100% no-repeat border-box;
-
-    &.pane-handle--dragging {
-      background: var(--pane-handle-line);
-    }
-
-    @media (hover: hover) {
-      &:hover {
-        background: var(--pane-handle-line);
-      }
-    }
-  }
 
   .shell-side {
     position: relative;

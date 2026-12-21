@@ -13,6 +13,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { roomsTranslator } from '../shared/rooms-translator';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter, take } from 'rxjs';
 import {
@@ -106,12 +107,12 @@ const DEFAULT_ROW_CAPS: MessageRowCaps = {
 
 const NO_THREAD_SUMMARIES: Record<string, ThreadSummary> = {};
 
-const LOAD_ERROR_COPY: Readonly<
+const LOAD_ERROR_KEY: Readonly<
   Record<Extract<TimelineLoadState, { kind: 'error' }>['reason'], string>
 > = {
-  'room-unavailable': "This room isn't available on this account yet.",
-  'sync-stopped': "Can't reach your server.",
-  'backfill-failed': "Couldn't load messages.",
+  'room-unavailable': 'timeline.list.loadError.roomUnavailable',
+  'sync-stopped': 'timeline.list.loadError.syncStopped',
+  'backfill-failed': 'timeline.list.loadError.backfillFailed',
 };
 
 /**
@@ -138,7 +139,10 @@ export abstract class MessageListBase {
   readonly canPin = input(false);
   /** Whether the current user may redact OTHER people's messages here (a moderator). */
   readonly canRedactOthers = input(false);
-  /** Set while the user may not post here; the composer shows it in place of its controls. */
+  /**
+   * The translation key of why the user may not post here; the composer shows the message in
+   * place of its controls.
+   */
   readonly postUnavailableReason = input<string | null>(null);
   /** Currently-pinned event ids, for the per-row pinned state. */
   readonly pinnedIds = input<readonly string[]>([]);
@@ -156,6 +160,7 @@ export abstract class MessageListBase {
    * would make the content jump up by its height. This relies on `TimelineService.loadOlder`
    * prepending the rows and clearing `loadingOlder` in one synchronous block.
    */
+  private readonly translate = roomsTranslator('timeline');
   private readonly loadingOlderSettled = delayedBusy(
     this.loadingOlder,
     inject(Injector),
@@ -207,7 +212,9 @@ export abstract class MessageListBase {
   });
   protected readonly loadError = computed(() => {
     const state = this.loadState();
-    return state.kind === 'error' ? LOAD_ERROR_COPY[state.reason] : null;
+    return state.kind === 'error'
+      ? this.translate()(LOAD_ERROR_KEY[state.reason])
+      : null;
   });
   readonly canLoadOlder = input(false);
   /** Oldest RAW event in the loaded window (the backfill marker), not the oldest rendered row. */
@@ -296,7 +303,7 @@ export abstract class MessageListBase {
     if (id === null) return '';
     return (
       this.messages().find((m) => m.id === id)?.senderName ||
-      'an earlier message'
+      this.translate()('timeline.list.earlierMessage')
     );
   });
 
@@ -787,6 +794,7 @@ export abstract class MessageListBase {
         editHistory: this.editHistorySvc,
         // Resolved on use, like the computed above.
         addToEmoji: this.addToEmoji,
+        translate: this.translate(),
         undecryptableFix: {
           open: () => this.injector.get(UndecryptableFixService).open(),
         },
@@ -844,11 +852,12 @@ export abstract class MessageListBase {
   private onDiscard(row: MessageRow): void {
     this.alert
       .confirm$({
-        header: 'Delete unsent message',
+        cancelText: this.translate()('timeline.list.cancel'),
+        header: this.translate()('timeline.list.discard.header'),
         message: isComposerText(row)
-          ? 'This message was never sent, and its text will be lost. To change it instead, choose Edit.'
-          : 'This message was never sent and will be removed.',
-        confirmText: 'Delete',
+          ? this.translate()('timeline.list.discard.messageText')
+          : this.translate()('timeline.list.discard.message'),
+        confirmText: this.translate()('timeline.list.discard.confirm'),
         variant: 'danger',
       })
       .pipe(
@@ -860,7 +869,7 @@ export abstract class MessageListBase {
   }
 
   onDelete(row: MessageRow): void {
-    confirmMessageDeletion$(this.alert)
+    confirmMessageDeletion$(this.alert, this.translate())
       .pipe(takeUntilDestroyed(this.listDestroyRef))
       .subscribe(() => this.deleteMessage.emit(row.id));
   }

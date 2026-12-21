@@ -10,6 +10,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormField, form } from '@angular/forms/signals';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnButton } from '@trinity/components/controls';
 import { TrnSwitchComponent } from '@trinity/components/controls';
 import { TrnInput } from '@trinity/components/controls';
@@ -28,6 +29,8 @@ import {
 import { EmptyStateComponent } from '@trinity/components/generic-content';
 import { Subject, takeUntil } from 'rxjs';
 import { isImeKeydown } from '@trinity/util/ui';
+import { settingsTranslator } from '../shared/settings-translator';
+import { errorText } from '@trinity/util/matrix';
 
 /**
  * The keyword list in Settings → Notifications: words that notify wherever they are said.
@@ -41,7 +44,9 @@ import { isImeKeydown } from '@trinity/util/ui';
   selector: 'trn-keyword-rules',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './keyword-rules-block.component.html',
+  providers: [provideTranslocoScope('settings')],
   imports: [
+    TranslocoDirective,
     EmptyStateComponent,
     TrnSettingsRowComponent,
     TrnSettingsGroupComponent,
@@ -59,6 +64,7 @@ export class KeywordRulesBlockComponent {
   private accountId: string | null | undefined;
   private readonly toast = inject(TrnToastService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly translate = settingsTranslator();
 
   private readonly keywordList = signal<readonly KeywordRule[]>([]);
   readonly keywords = this.keywordList.asReadonly();
@@ -156,10 +162,10 @@ export class KeywordRulesBlockComponent {
     // (the only way to switch it on), and so must a different spelling, which the service
     // re-points rather than duplicates.
     if (existing?.enabled && existing.pattern === word) {
-      this.toast.show(`“${word}” is already in your keywords.`, {
-        duration: 3000,
-        variant: 'danger',
-      });
+      this.toast.show(
+        this.translate()('settings.notifications.keywords.duplicate', { word }),
+        { duration: 3000, variant: 'danger' },
+      );
       return;
     }
     this.adding.set(true);
@@ -180,10 +186,15 @@ export class KeywordRulesBlockComponent {
           // The write may have half-applied — the rule created, the enable or the re-read
           // failed — so re-read rather than assume the list is unchanged.
           this.reload();
-          this.toast.show(this.messageFor(error, `Could not add “${word}”.`), {
-            duration: 4000,
-            variant: 'danger',
-          });
+          this.toast.show(
+            this.messageFor(
+              error,
+              this.translate()('settings.notifications.keywords.addFailed', {
+                word,
+              }),
+            ),
+            { duration: 4000, variant: 'danger' },
+          );
         },
       });
   }
@@ -205,10 +216,12 @@ export class KeywordRulesBlockComponent {
         error: () => {
           this.setBusy(keyword.ruleId, false);
           this.reload();
-          this.toast.show(`Could not remove “${keyword.pattern}”.`, {
-            duration: 4000,
-            variant: 'danger',
-          });
+          this.toast.show(
+            this.translate()('settings.notifications.keywords.removeFailed', {
+              word: keyword.pattern,
+            }),
+            { duration: 4000, variant: 'danger' },
+          );
         },
       });
   }
@@ -235,10 +248,12 @@ export class KeywordRulesBlockComponent {
           // response lost.
           this.setOptimisticSound(keyword.ruleId, keyword.sound);
           this.reload();
-          this.toast.show(`Could not update “${keyword.pattern}”.`, {
-            duration: 4000,
-            variant: 'danger',
-          });
+          this.toast.show(
+            this.translate()('settings.notifications.keywords.updateFailed', {
+              word: keyword.pattern,
+            }),
+            { duration: 4000, variant: 'danger' },
+          );
         },
       });
   }
@@ -248,7 +263,9 @@ export class KeywordRulesBlockComponent {
    * glob explains itself; the raw text of a 429 does not.
    */
   private messageFor(error: unknown, fallback: string): string {
-    return error instanceof KeywordValidationError ? error.message : fallback;
+    return error instanceof KeywordValidationError
+      ? errorText(error, this.translate())
+      : fallback;
   }
 
   private reload(): void {

@@ -33,7 +33,9 @@
     #badgeState="trnAvatarAccountBadge"
     [trnAvatarAccountBadge]="badge"
     [avatarSize]="resolvedSize()"
-    [attr.aria-label]="'Account: ' + badge.name + ' (' + badge.id + ')'"
+    [attr.aria-label]="
+      t('components.accountBadge', { name: badge.name, id: badge.id })
+    "
     [title]="badge.name + ' (' + badge.id + ')'"
     [style.width.px]="badgeState.badgeSize()"
     [style.height.px]="badgeState.badgeSize()"

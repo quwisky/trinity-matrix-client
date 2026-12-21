@@ -12,7 +12,8 @@ import {
   HlmAvatarFallback,
   HlmAvatarImage,
 } from '@trinity/helm/avatar';
-import { type PresenceState, presenceLabel } from '@trinity/util/matrix';
+import { commonTranslator } from '@trinity/runtime/i18n';
+import type { PresenceState } from '@trinity/util/matrix';
 import {
   AvatarAccountBadgeDirective,
   type AccountBadge,
@@ -82,6 +83,7 @@ export class AvatarComponent {
   readonly accountBadge = input<AccountBadge | null>(null);
 
   private readonly resolver = inject(AVATAR_RESOLVER, { optional: true });
+  protected readonly t = commonTranslator();
 
   readonly resolvedSize = computed(() =>
     resolveTrnAvatarSize(this.size(), this.exactSize()),
@@ -101,7 +103,7 @@ export class AvatarComponent {
   /** Accessible label / tooltip for the presence dot (null when there's no dot). */
   readonly presenceTitle = computed(() => {
     const state = this.presence();
-    return state ? presenceLabel(state) : null;
+    return state ? this.t(`components.presence.${state}`) : null;
   });
 
   /** URL resolved from `mxc` via the resolver (null until resolved / no resolver). */

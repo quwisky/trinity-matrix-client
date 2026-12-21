@@ -17,7 +17,13 @@ import {
   MatrixClientService,
   projectFromClient,
 } from '@trinity/data-access/matrix-client';
-import { liveRoomState, roomVia } from '@trinity/util/matrix';
+import {
+  liveRoomState,
+  roomVia,
+  notSignedInError,
+  accountUnavailableError,
+  KeyedError,
+} from '@trinity/util/matrix';
 import {
   compareOrder,
   isValidOrder,
@@ -182,7 +188,7 @@ export class SpaceChildrenService {
     return defer(() => {
       const client = this.matrix.clientFor(accountId);
       if (!client) {
-        return throwError(() => new Error('Not signed in.'));
+        return throwError(() => notSignedInError());
       }
       assertRoomLibraryGovernance(
         this.governance.authorize(
@@ -226,7 +232,7 @@ export class SpaceChildrenService {
     return defer(() => {
       const client = this.matrix.clientFor(accountId);
       if (!client) {
-        return throwError(() => new Error('Account unavailable.'));
+        return throwError(() => accountUnavailableError());
       }
       assertRoomLibraryGovernance(
         this.governance.authorize(
@@ -275,19 +281,31 @@ export class SpaceChildrenService {
     return defer(() => {
       const client = this.matrix.clientFor(accountId);
       if (!client) {
-        return throwError(() => new Error('Account unavailable.'));
+        return throwError(() => accountUnavailableError());
       }
       const links = inShownOrder(readLinksFrom(client, spaceId), shownOrder);
       const moving = links.find((link) => link.childId === childId);
       if (!moving) {
-        return throwError(() => new Error('That room is not in this space.'));
+        return throwError(
+          () =>
+            new KeyedError(
+              'That room is not in this space.',
+              'rooms.shell.notInSpace',
+            ),
+        );
       }
       const remaining = links.filter((link) => link.childId !== childId);
       const target = beforeChildId
         ? remaining.findIndex((link) => link.childId === beforeChildId)
         : remaining.length;
       if (target === -1) {
-        return throwError(() => new Error('That room is not in this space.'));
+        return throwError(
+          () =>
+            new KeyedError(
+              'That room is not in this space.',
+              'rooms.shell.notInSpace',
+            ),
+        );
       }
       const prev = target > 0 ? remaining[target - 1].order : '';
       const next = target < remaining.length ? remaining[target].order : '';
@@ -324,14 +342,20 @@ export class SpaceChildrenService {
     return defer(() => {
       const client = this.matrix.clientFor(accountId);
       if (!client) {
-        return throwError(() => new Error('Account unavailable.'));
+        return throwError(() => accountUnavailableError());
       }
       const link =
         readLinksFrom(client, spaceId).find(
           (candidate) => candidate.childId === childId,
         ) ?? null;
       if (!link) {
-        return throwError(() => new Error('That room is not in this space.'));
+        return throwError(
+          () =>
+            new KeyedError(
+              'That room is not in this space.',
+              'rooms.shell.notInSpace',
+            ),
+        );
       }
       return this.writeLink(accountId, spaceId, change(link));
     });
@@ -350,7 +374,7 @@ export class SpaceChildrenService {
     return defer(() => {
       const client = this.matrix.clientFor(accountId);
       if (!client) {
-        return throwError(() => new Error('Account unavailable.'));
+        return throwError(() => accountUnavailableError());
       }
       assertRoomLibraryGovernance(
         this.governance.authorize(

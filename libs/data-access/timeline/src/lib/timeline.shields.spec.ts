@@ -82,6 +82,7 @@ describe('per-message authenticity shields', () => {
       baseUrl: 'https://hs',
       handlers,
       getRoom: () => room,
+      decryptEventIfNeeded: () => Promise.resolve(),
       getUserId: () => '@me:hs',
       on: (event: string, handler: (...a: unknown[]) => void) => {
         handlers.set(`client:${event}`, handler);
@@ -138,8 +139,8 @@ describe('per-message authenticity shields', () => {
     await vi.waitFor(() =>
       expect(svc.messages()[0].shield).toEqual({
         level: 'grey',
-        reason: expect.any(String),
-        explanation: expect.any(String),
+        reasonKey: expect.any(String),
+        explanationKey: expect.any(String),
       }),
     );
   });
@@ -186,8 +187,8 @@ describe('per-message authenticity shields', () => {
 
       expect(svc.messages().find((m) => m.id === '$plain')?.shield).toEqual({
         level: 'unencrypted',
-        reason: 'Not encrypted',
-        explanation: 'This message was sent without end-to-end encryption.',
+        reasonKey: 'timeline.shield.unencrypted.reason',
+        explanationKey: 'timeline.shield.unencrypted.explanation',
       });
       expect(getInfo).not.toHaveBeenCalled();
     });
@@ -267,9 +268,8 @@ describe('per-message authenticity shields', () => {
         svc.messages().find((m) => m.id === id)?.shield;
       expect(shieldOf('$old')).toEqual({
         level: 'unencrypted-history',
-        reason: 'Not encrypted',
-        explanation:
-          'This message is dated before the room turned on end-to-end encryption.',
+        reasonKey: 'timeline.shield.unencrypted.reason',
+        explanationKey: 'timeline.shield.unencryptedHistory.explanation',
       });
       expect(shieldOf('$new')).toMatchObject({ level: 'unencrypted' });
     });

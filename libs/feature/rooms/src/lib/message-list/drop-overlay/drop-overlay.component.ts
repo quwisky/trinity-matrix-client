@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnIconComponent } from '@trinity/components/foundations';
 
 /**
@@ -8,7 +9,8 @@ import { TrnIconComponent } from '@trinity/components/foundations';
 @Component({
   selector: 'trn-drop-overlay',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TrnIconComponent],
+  providers: [provideTranslocoScope('timeline')],
+  imports: [TranslocoDirective, TrnIconComponent],
   templateUrl: './drop-overlay.component.html',
   styleUrl: './drop-overlay.component.scss',
 })

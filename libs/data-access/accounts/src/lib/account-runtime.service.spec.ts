@@ -796,6 +796,157 @@ describe('AccountRuntimeService', () => {
     retry.unsubscribe();
   });
 
+  describe('restarting a live Account', () => {
+    async function restartSetup() {
+      const restart = new Subject<AdapterAccountRestoreOutcome>();
+      const started = new Set<string>();
+      const test = testAdapter(
+        {
+          kind: 'available',
+          activeAccountId: '@me:hs',
+          accountIds: ['@me:hs', '@other:hs'],
+        },
+        (accountId) => {
+          if (!started.has(accountId)) {
+            started.add(accountId);
+            return of({ kind: 'ready' });
+          }
+          return restart;
+        },
+      );
+      const runtime = setup(test);
+      await firstValueFrom(runtime.restoreSavedAccounts());
+      await vi.waitFor(() =>
+        expect(runtime.restoringAccountIds().size).toBe(0),
+      );
+      test.restoreAccount.mockClear();
+      return { test, restart, runtime };
+    }
+
+    it.each([
+      ['@me:hs', 'active'],
+      ['@other:hs', 'inactive'],
+    ] as const)(
+      'restartAccount starts the account again through the launch path (%s)',
+      async (accountId, role) => {
+        const { test, restart, runtime } = await restartSetup();
+
+        const outcome = firstValueFrom(runtime.restartAccount(accountId));
+
+        await vi.waitFor(() =>
+          expect(test.restoreAccount).toHaveBeenCalledExactlyOnceWith(
+            accountId,
+            role,
+          ),
+        );
+        expect(runtime.restoringAccountIds()).toEqual(new Set([accountId]));
+        restart.next({ kind: 'ready' });
+        restart.complete();
+        await expect(outcome).resolves.toEqual({
+          kind: 'ready',
+          accountId,
+          role,
+        });
+        expect(runtime.restoringAccountIds().size).toBe(0);
+      },
+    );
+
+    it('a second restart joins the first', async () => {
+      const { test, restart, runtime } = await restartSetup();
+
+      const first = firstValueFrom(runtime.restartAccount('@other:hs'));
+      const second = firstValueFrom(runtime.restartAccount('@other:hs'));
+      restart.next({ kind: 'ready' });
+      restart.complete();
+
+      await expect(Promise.all([first, second])).resolves.toEqual([
+        expect.objectContaining({ kind: 'ready', accountId: '@other:hs' }),
+        expect.objectContaining({ kind: 'ready', accountId: '@other:hs' }),
+      ]);
+      expect(test.restoreAccount).toHaveBeenCalledTimes(1);
+    });
+
+    it('starts nothing for an account no longer saved', async () => {
+      const { test, runtime } = await restartSetup();
+      test.readSavedAccounts.mockReturnValue(
+        of({
+          kind: 'available',
+          activeAccountId: '@me:hs',
+          accountIds: ['@me:hs'],
+        }),
+      );
+
+      await expect(
+        firstValueFrom(runtime.restartAccount('@other:hs')),
+      ).resolves.toEqual({ kind: 'unavailable' });
+      expect(test.restoreAccount).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['@me:hs', 'active'],
+      ['@other:hs', 'inactive'],
+    ] as const)(
+      'reports a restart of %s that failed, so its health shows Retry',
+      async (accountId, role) => {
+        const { restart, runtime } = await restartSetup();
+        const late = vi.fn();
+        runtime.inactiveRestoreOutcomes.subscribe(late);
+
+        const outcome = firstValueFrom(runtime.restartAccount(accountId));
+        await vi.waitFor(() => expect(restart.observed).toBe(true));
+        restart.next({ kind: 'failed', failure: 'crypto-failure' });
+        restart.complete();
+
+        const failed = {
+          kind: 'failed',
+          failure: 'crypto-failure',
+          accountId,
+          role,
+        } as const;
+        await expect(outcome).resolves.toEqual(failed);
+        expect(late).toHaveBeenCalledExactlyOnceWith(failed);
+      },
+    );
+
+    it('reports a restart that throws as an unexpected failure', async () => {
+      const handleError = vi.fn();
+      TestBed.configureTestingModule({
+        providers: [{ provide: ErrorHandler, useValue: { handleError } }],
+      });
+      const { restart, runtime } = await restartSetup();
+      const late = vi.fn();
+      runtime.inactiveRestoreOutcomes.subscribe(late);
+
+      const outcome = firstValueFrom(runtime.restartAccount('@other:hs'));
+      await vi.waitFor(() => expect(restart.observed).toBe(true));
+      restart.error(new Error('defect'));
+
+      const failed = {
+        kind: 'failed',
+        failure: 'unexpected',
+        accountId: '@other:hs',
+        role: 'inactive',
+      } as const;
+      await expect(outcome).resolves.toEqual(failed);
+      expect(late).toHaveBeenCalledExactlyOnceWith(failed);
+      expect(handleError).toHaveBeenCalledWith(new Error('defect'));
+    });
+
+    it('is refused while a sign-out runs', async () => {
+      const { test, runtime } = await restartSetup();
+      vi.mocked(test.adapter.signOutAccount).mockReturnValue(NEVER);
+      runtime.signOutAccount('@me:hs').subscribe();
+
+      await expect(
+        firstValueFrom(runtime.restartAccount('@other:hs')),
+      ).resolves.toEqual({
+        kind: 'transition-in-progress',
+        operation: 'signing-out-account',
+      });
+      expect(test.restoreAccount).not.toHaveBeenCalled();
+    });
+  });
+
   describe('retrying a failed inactive Account', () => {
     function retrySetup(slow?: Subject<AdapterAccountRestoreOutcome>) {
       const retry = new Subject<AdapterAccountRestoreOutcome>();

@@ -315,7 +315,8 @@ does not read (`PushDecryption.receiveToDevice`: one batch of `init`, `roomKeyRe
 still receives every one of those messages. One kind is lost to the app all the same: an
 Olm-encrypted to-device message that only the app's client reads, not the machine. The machine
 decrypts it during the catch-up, and the client's own copy is then a replay it cannot read. The
-known case is a call's media key (`io.element.call.encryption_keys`); room keys, forwarded keys,
+known case is a call's media key (`io.element.call.encryption_keys`, or `m.rtc.encryption_key`
+for a member who joined with `m.rtc.member`); room keys, forwarded keys,
 withheld codes and sent secrets are the machine's own and are stored by the first delivery. The
 loss costs nothing outside a call: keys are sent again when the app's device joins one. While a
 call's foreground service runs no push reaches the catch-up, because

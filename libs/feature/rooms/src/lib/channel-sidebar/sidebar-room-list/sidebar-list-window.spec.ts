@@ -163,7 +163,7 @@ describe('SidebarListWindow', () => {
 
   it('sizes the lines not rendered yet like the room rows it measured', () => {
     const { listWindow, render, keys } = setup([
-      { kind: 'category', key: 'category:favourites', label: 'Favourites' },
+      { kind: 'category', key: 'category:favourites', labelKey: 'favourites' },
       ...rooms(200),
     ]);
     const label = line('category:favourites', 'label');
@@ -261,7 +261,11 @@ describe('SidebarListWindow', () => {
   it('does not scroll when a label below the fold grows', () => {
     const { element, scrollTo, render } = setup([
       ...rooms(105),
-      { kind: 'category', key: 'category:low-priority', label: 'Low priority' },
+      {
+        kind: 'category',
+        key: 'category:low-priority',
+        labelKey: 'lowPriority',
+      },
     ]);
     scrollTo(100 * ROW_PX);
     const below = line('category:low-priority', 'label');

@@ -8,6 +8,7 @@ import {
   input,
   viewChild,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import {
   TrnDialogRef,
   TrnSettingsGroupComponent,
@@ -22,6 +23,7 @@ import {
 } from '../shared/settings-hub/settings-hub.component';
 import { PermissionsSettingsComponent } from '../shared/permissions-settings/permissions-settings.component';
 import { PlaceGeneralSettingsComponent } from '../shared/place-general-settings/place-general-settings.component';
+import { injectRoomsTranslate } from '../shared/rooms-translator';
 import { SettingsHubController } from '../shared/settings-hub/settings-hub.controller';
 import { RoomSettingsAccessComponent } from './room-settings-access.component';
 import { RoomSettingsAdvancedComponent } from './room-settings-advanced.component';
@@ -51,65 +53,65 @@ const SECTIONS: readonly (SettingsHubSection & {
   {
     value: 'general',
     icon: 'settings',
-    group: 'Overview',
-    label: 'General',
-    description: 'Photo, name, topic, and encryption',
+    groupKey: 'roomSettings.hub.groupOverview',
+    labelKey: 'roomSettings.room.sectionGeneral',
+    descriptionKey: 'roomSettings.room.sectionGeneralDescription',
   },
   {
     value: 'for-you',
     icon: 'user',
-    group: 'Personal',
-    label: 'For you',
-    description: 'Notifications and organisation',
+    groupKey: 'roomSettings.hub.groupPersonal',
+    labelKey: 'roomSettings.room.sectionForYou',
+    descriptionKey: 'roomSettings.room.sectionForYouDescription',
   },
   {
     value: 'access',
     icon: 'lock',
-    group: 'Manage',
-    label: 'Access',
-    description: 'Who can join and read history',
+    groupKey: 'roomSettings.hub.groupManage',
+    labelKey: 'roomSettings.room.sectionAccess',
+    descriptionKey: 'roomSettings.room.sectionAccessDescription',
   },
   {
     value: 'members',
     icon: 'users',
-    group: 'Manage',
-    label: 'Members',
-    description: 'People, roles, invitations, and bans',
+    groupKey: 'roomSettings.hub.groupManage',
+    labelKey: 'roomSettings.room.sectionMembers',
+    descriptionKey: 'roomSettings.room.sectionMembersDescription',
   },
   {
     value: 'permissions',
     icon: 'shield',
-    group: 'Manage',
-    label: 'Roles and permissions',
-    description: 'Who can do what',
+    groupKey: 'roomSettings.hub.groupManage',
+    labelKey: 'roomSettings.room.sectionPermissions',
+    descriptionKey: 'roomSettings.room.sectionPermissionsDescription',
   },
   {
     value: 'addresses',
     icon: 'link',
-    group: 'Manage',
-    label: 'Addresses',
-    description: 'Published room links',
+    groupKey: 'roomSettings.hub.groupManage',
+    labelKey: 'roomSettings.room.sectionAddresses',
+    descriptionKey: 'roomSettings.room.sectionAddressesDescription',
   },
   {
     value: 'widgets',
     icon: 'square-code',
-    group: 'Manage',
-    label: 'Widgets',
-    description: 'Connected room tools',
+    groupKey: 'roomSettings.hub.groupManage',
+    labelKey: 'roomSettings.room.sectionWidgets',
+    descriptionKey: 'roomSettings.room.sectionWidgetsDescription',
   },
   {
     value: 'emoji',
     icon: 'smile',
-    group: 'Manage',
-    label: 'Emoji',
-    description: 'Custom emoji and stickers',
+    groupKey: 'roomSettings.hub.groupManage',
+    labelKey: 'roomSettings.room.sectionEmoji',
+    descriptionKey: 'roomSettings.room.sectionEmojiDescription',
   },
   {
     value: 'advanced',
     icon: 'braces',
-    group: 'Developer',
-    label: 'Advanced',
-    description: 'Room ID, version, and room state',
+    groupKey: 'roomSettings.hub.groupDeveloper',
+    labelKey: 'roomSettings.room.sectionAdvanced',
+    descriptionKey: 'roomSettings.room.sectionAdvancedDescription',
   },
 ];
 
@@ -117,8 +119,13 @@ const SECTIONS: readonly (SettingsHubSection & {
 @Component({
   selector: 'trn-room-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  providers: [RoomSettingsDraftService, RoomSettingsForYouDraftService],
+  providers: [
+    provideTranslocoScope('roomSettings'),
+    RoomSettingsDraftService,
+    RoomSettingsForYouDraftService,
+  ],
   imports: [
+    TranslocoDirective,
     MembersSettingsComponent,
     PermissionsSettingsComponent,
     PlaceGeneralSettingsComponent,
@@ -138,6 +145,7 @@ const SECTIONS: readonly (SettingsHubSection & {
 })
 export class RoomSettingsComponent implements OnInit {
   private readonly identities = inject(AccountIdentitiesService);
+  private readonly translate = injectRoomsTranslate();
   private readonly membersSection = viewChild(MembersSettingsComponent);
   private readonly widgetsSection = viewChild(RoomWidgetsComponent);
   private readonly permissionsSection = viewChild(PermissionsSettingsComponent);
@@ -146,7 +154,9 @@ export class RoomSettingsComponent implements OnInit {
 
   readonly accountId = input.required<string>();
   readonly roomId = input.required<string>();
-  readonly roomDisplayName = input('Room');
+  readonly roomDisplayName = input(
+    this.translate('roomSettings.room.fallbackName'),
+  );
   readonly parentSpaces = input<readonly ParentSpace[]>([]);
   readonly direct = input(false);
   readonly initialSection = input<RoomSettingsSection>();
@@ -193,10 +203,11 @@ export class RoomSettingsComponent implements OnInit {
     accountId: this.accountId(),
     roomId: this.roomId(),
   }));
-  readonly sectionTitle = computed(
-    () =>
-      SECTIONS.find(({ value }) => value === this.selectedSection())?.label ??
-      'General',
+  readonly sectionTitle = computed(() =>
+    this.translate(
+      SECTIONS.find(({ value }) => value === this.selectedSection())
+        ?.labelKey ?? 'roomSettings.room.sectionGeneral',
+    ),
   );
   constructor() {
     effect(() => {

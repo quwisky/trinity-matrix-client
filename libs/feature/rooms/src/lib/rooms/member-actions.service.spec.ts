@@ -48,7 +48,7 @@ const BOB: MemberSummary = {
   isCreator: false,
 };
 
-const ALLOWED = { available: true, reason: null };
+const ALLOWED = { available: true, reasonKey: null };
 
 function build({ narrow = false } = {}) {
   vi.stubGlobal('matchMedia', (query: string) => ({

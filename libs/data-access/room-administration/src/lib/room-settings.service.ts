@@ -91,7 +91,6 @@ export type RoomSettingsAvailability =
 export interface RoomSettingsSnapshot {
   readonly target: RoomSettingsTarget;
   readonly availability: RoomSettingsAvailability;
-  readonly unavailableReason: string | null;
   readonly openingAccountActive: boolean;
   readonly identity: RoomIdentity;
   readonly access: RoomAccess;
@@ -436,12 +435,6 @@ export class RoomSettingsService {
     return {
       target,
       availability,
-      unavailableReason:
-        availability === 'account-unavailable'
-          ? 'This account is no longer available. Your unfinished edits are still here.'
-          : availability === 'room-unavailable'
-            ? 'This room is no longer joined for this account. Your unfinished edits are still here.'
-            : null,
       openingAccountActive: this.matrix.activeUserId() === target.accountId,
       identity: this.currentIdentity(target),
       access: this.currentAccess(target),

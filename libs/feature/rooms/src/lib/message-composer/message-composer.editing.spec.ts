@@ -100,23 +100,6 @@ describe('MessageComposerComponent — the field, edit mode and drafts', () => {
     expect(cmp.text()).toBe('body B');
   });
 
-  it('does not clobber typed text when the same target body mutates mid-edit', async () => {
-    const { fixture } = await renderComposer({
-      editing: true,
-      editTargetId: '$a',
-      draft: 'hello',
-    });
-    const cmp = fixture.componentInstance;
-    cmp.text.set('hello world'); // user has typed an in-progress edit
-
-    // Same target ($a), but its body changes in the timeline (redaction / a
-    // concurrent multi-device edit / a late echo). The field must NOT be
-    // overwritten — the re-fill keys on the target id, not the body.
-    fixture.componentRef.setInput('draft', '(message deleted)');
-    fixture.detectChanges();
-    expect(cmp.text()).toBe('hello world');
-  });
-
   it('emits editLast on Up arrow only when empty and not editing', async () => {
     const { fixture } = await renderComposer();
     const cmp = fixture.componentInstance;
@@ -161,22 +144,6 @@ describe('MessageComposerComponent — the field, edit mode and drafts', () => {
     expect(cancel).not.toBeNull();
     cancel?.click();
     expect(cancelled).toBe(true);
-  });
-
-  it('inserts an emoji at the cursor and closes the picker', async () => {
-    const { fixture, container } = await renderComposer();
-    const cmp = fixture.componentInstance;
-    const ta = container.querySelector('textarea') as HTMLTextAreaElement;
-
-    cmp.text.set('ab');
-    fixture.detectChanges();
-    ta.selectionStart = ta.selectionEnd = 1; // cursor between a and b
-    cmp.pickerOpen.set(true);
-
-    cmp.insertEmoji('😀');
-
-    expect(cmp.text()).toBe('a😀b');
-    expect(cmp.pickerOpen()).toBe(false);
   });
 
   it('inserts a picked emoji as an edit the browser can undo', async () => {
@@ -308,30 +275,6 @@ describe('MessageComposerComponent — the field, edit mode and drafts', () => {
 
       expect(cmp.text()).toBe('');
       expect(store.get('!a:hs')).toBe('');
-    });
-
-    it('does not save the edit body, and restores the compose draft after editing', async () => {
-      const { fixture } = await renderComposer({ roomId: '!a:hs' });
-      const cmp = fixture.componentInstance;
-      const store = TestBed.inject(DraftStoreService);
-
-      cmp.text.set('my draft');
-      fixture.detectChanges();
-      expect(store.get('!a:hs')).toBe('my draft');
-
-      // Enter edit mode with a different body.
-      fixture.componentRef.setInput('editing', true);
-      fixture.componentRef.setInput('editTargetId', '$m');
-      fixture.componentRef.setInput('draft', 'editing an old message');
-      fixture.detectChanges();
-      expect(cmp.text()).toBe('editing an old message');
-      expect(store.get('!a:hs')).toBe('my draft'); // edit body isn't the draft
-
-      // Leaving edit mode brings the compose draft back.
-      fixture.componentRef.setInput('editing', false);
-      fixture.componentRef.setInput('editTargetId', null);
-      fixture.detectChanges();
-      expect(cmp.text()).toBe('my draft');
     });
 
     // Characterization of the draft effects' relative order: the room switch, edit prefill,

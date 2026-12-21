@@ -6,6 +6,7 @@ import {
   type Signal,
 } from '@angular/core';
 import { AccountIdentitiesService } from '@trinity/data-access/identity';
+import type { SlotForecast } from '@trinity/data-access/trust';
 import {
   BUILD_INFO,
   isElectronRenderer,
@@ -15,15 +16,18 @@ import {
 import type { CapabilityRecoveryOutcome } from '@trinity/runtime/projection';
 import { take } from 'rxjs';
 import { ApplicationRuntimeService } from './application-runtime.service';
-import { BannerSlot } from './banner-slot';
+import { AttentionNotices } from './attention-notices';
 import {
   CapabilityHealthService,
   type ApplicationCapabilityHealth,
 } from './capability-health.service';
 import {
+  CAPABILITY_GROUPS,
   capabilityStatusCopy,
+  type CapabilityGroup,
   type CapabilityStatusCopy,
 } from './capability-status.catalog';
+import { commonTranslator } from '@trinity/runtime/i18n';
 import {
   secondaryRecoveryLabel,
   startupBlockerConsequence,
@@ -38,7 +42,9 @@ export { secondaryRecoveryLabel, type StartupStatusEntry };
 
 export interface CapabilityStatusEntry {
   readonly problem: ApplicationCapabilityHealth;
-  readonly copy: CapabilityStatusCopy;
+  readonly group: CapabilityGroup;
+  /** The catalog's text in the active language; `capability` is the group's name. */
+  readonly copy: Readonly<Record<keyof CapabilityStatusCopy, string>>;
   readonly account: {
     readonly id: string;
     readonly name: string;
@@ -49,25 +55,10 @@ export interface CapabilityStatusEntry {
 }
 
 export interface CapabilityStatusGroup {
+  readonly id: CapabilityGroup;
   readonly capability: string;
   readonly entries: readonly CapabilityStatusEntry[];
 }
-
-const CAPABILITY_ORDER = [
-  'Device integration',
-  'Local storage',
-  'Settings',
-  'Appearance',
-  'Accounts',
-  'Rooms',
-  'Encryption',
-  'People',
-  'Notifications',
-  'Room administration',
-  'App icon',
-  'Updates',
-  'Trinity',
-] as const;
 
 /** Application-owned presentation state; no names or Account ids enter diagnostics. */
 @Injectable({ providedIn: 'root' })
@@ -79,6 +70,7 @@ export class CapabilityStatusService {
   private readonly visibility = inject(SystemStatusVisibilityService);
   private readonly dismissed = signal<ReadonlyMap<string, string>>(new Map());
   private readonly copied = signal(false);
+  private readonly t = commonTranslator();
 
   readonly open = this.visibility.open;
   readonly copyConfirmed = this.copied.asReadonly();
@@ -97,29 +89,41 @@ export class CapabilityStatusService {
   readonly bannerMessage = computed(() => {
     const entries = this.visibleEntries();
     if (entries.length === 0) return '';
-    if (entries.length === 1) return `${entries[0]!.copy.heading}.`;
-    const names = [...new Set(entries.map(({ copy }) => copy.capability))].sort(
-      (a, b) => orderOf(a) - orderOf(b),
-    );
-    const rest = names.length - 2;
-    return rest > 0
-      ? `Limited: ${names[0]}, ${names[1]} and ${rest} more.`
-      : `Limited: ${names.join(' and ')}.`;
+    if (entries.length === 1) {
+      return this.t('status.banner.single', {
+        heading: entries[0]!.copy.heading,
+      });
+    }
+    const [first, second, ...more] = [
+      ...new Set(entries.map(({ group }) => group)),
+    ]
+      .sort((a, b) => orderOf(a) - orderOf(b))
+      .map((group) => this.t(`status.capability.${group}`));
+    if (second === undefined) {
+      return this.t('status.banner.limitedOne', { first });
+    }
+    return more.length > 0
+      ? this.t('status.banner.limitedMore', {
+          first,
+          second,
+          rest: more.length,
+        })
+      : this.t('status.banner.limitedTwo', { first, second });
   });
-  readonly groups = computed(() => {
-    const groups = new Map<string, CapabilityStatusEntry[]>();
+  readonly groups = computed<readonly CapabilityStatusGroup[]>(() => {
+    const groups = new Map<CapabilityGroup, CapabilityStatusEntry[]>();
     for (const entry of this.entries()) {
-      const list = groups.get(entry.copy.capability) ?? [];
+      const list = groups.get(entry.group) ?? [];
       list.push(entry);
-      groups.set(entry.copy.capability, list);
+      groups.set(entry.group, list);
     }
     return [...groups]
-      .map(([capability, entries]) => ({ capability, entries }))
-      .sort(
-        (a, b) =>
-          orderOf(a.capability) - orderOf(b.capability) ||
-          a.capability.localeCompare(b.capability),
-      );
+      .map(([id, entries]) => ({
+        id,
+        capability: this.t(`status.capability.${id}`),
+        entries,
+      }))
+      .sort((a, b) => orderOf(a.id) - orderOf(b.id));
   });
   readonly startupBlockers = computed<readonly StartupStatusEntry[]>(() => {
     const state = this.runtime.state();
@@ -127,28 +131,34 @@ export class CapabilityStatusService {
     const blocked = state.settlements
       .filter((settlement) => settlement.status === 'blocked')
       .sort(startupSettlementOrder);
-    return blocked.length > 0
-      ? blocked.map(startupStatusEntry)
-      : [
-          {
-            producer: 'runtime',
-            stage: state.failure.stage,
-            heading: 'Trinity could not finish starting',
-            consequence: startupBlockerConsequence(state.failure.recovery),
-          },
-        ];
+    const entries: readonly StartupStatusEntry[] =
+      blocked.length > 0
+        ? blocked.map(startupStatusEntry)
+        : [
+            {
+              producer: 'runtime',
+              stage: state.failure.stage,
+              heading: 'startup.blocked.title',
+              consequence: startupBlockerConsequence(state.failure.recovery),
+            },
+          ];
+    return entries.map((entry) => ({
+      ...entry,
+      heading: this.t(entry.heading),
+      consequence: this.t(entry.consequence),
+    }));
   });
   readonly startupRecovery = computed(() => {
     const state = this.runtime.state();
     return state.phase === 'blocked'
-      ? startupRecoveryLabel(state.failure.recovery)
+      ? this.t(startupRecoveryLabel(state.failure.recovery))
       : null;
   });
   /** The confirmed second way out of a blocked startup, when the failure offers one. */
   readonly startupSecondaryRecovery = computed(() => {
     const state = this.runtime.state();
     return state.phase === 'blocked' && state.failure.secondaryRecovery
-      ? secondaryRecoveryLabel(state.failure.secondaryRecovery)
+      ? this.t(secondaryRecoveryLabel(state.failure.secondaryRecovery))
       : null;
   });
   readonly actionableCount = computed(
@@ -161,18 +171,24 @@ export class CapabilityStatusService {
       ({ problem }) => problem.severity === 'blocking',
     ),
   );
-  private readonly banner = new BannerSlot(
+  /** The blocking problem's one-line text; `null` when nothing blocks. */
+  readonly blockingMessage = computed(() =>
+    this.hasBlocking() ? this.bannerMessage() : null,
+  );
+  private readonly banner = new AttentionNotices(
     this.hasBlocking,
     this.visibleEntries,
+    this.bannerMessage,
   );
-  readonly bannerSlot = this.banner.bannerSlot;
-  readonly bannerPrompt = this.banner.bannerPrompt;
-  readonly bannerSlotReserved = this.banner.bannerSlotReserved;
-  readonly announcedPrompt = this.banner.announcedPrompt;
+  readonly attention = this.banner.attention;
   readonly recoveryAnnouncement = computed(() => {
     const notice = this.health.recoveryNotice();
     return notice
-      ? `${capabilityStatusCopy(notice.fact).capability} recovered.`
+      ? this.t('status.recovered', {
+          capability: this.t(
+            `status.capability.${capabilityStatusCopy(notice.fact).capability}`,
+          ),
+        })
       : '';
   });
 
@@ -188,15 +204,12 @@ export class CapabilityStatusService {
     this.banner.releaseLateBanners();
   }
 
-  settleBanner(
-    want: Signal<boolean>,
-    urgent?: Signal<boolean>,
-  ): Signal<boolean> {
+  settleBanner<T>(want: Signal<T>, urgent?: Signal<boolean>): Signal<T> {
     return this.banner.settleBanner(want, urgent);
   }
 
-  dismissEncryption(): void {
-    this.banner.dismissEncryption();
+  dismissEncryption(prompt: SlotForecast): void {
+    this.banner.dismissEncryption(prompt);
   }
 
   show(): void {
@@ -220,8 +233,17 @@ export class CapabilityStatusService {
     });
   }
 
+  /** Dismiss every non-blocking problem shown now. */
+  dismissLimited(): void {
+    for (const entry of this.visibleEntries()) this.dismiss(entry);
+  }
+
   dismissSignInAgain(): void {
     this.banner.dismissSignInAgain();
+  }
+
+  dismissSlidingSyncLost(userId: string): void {
+    this.banner.dismissSlidingSyncLost(userId);
   }
 
   retry(entry: CapabilityStatusEntry): void {
@@ -263,9 +285,18 @@ export class CapabilityStatusService {
   private entry(problem: ApplicationCapabilityHealth): CapabilityStatusEntry {
     const scope = this.health.presentationScope(problem);
     const identity = scope ? this.identities.identityOf(scope.accountId) : null;
+    const copy = capabilityStatusCopy(problem);
     return {
       problem,
-      copy: capabilityStatusCopy(problem),
+      group: copy.capability,
+      copy: {
+        capability: this.t(`status.capability.${copy.capability}`),
+        heading: this.t(copy.heading),
+        condition: this.t(copy.condition),
+        consequence: this.t(copy.consequence),
+        fallback: this.t(copy.fallback),
+        recovery: this.t(copy.recovery),
+      },
       account: identity
         ? {
             id: identity.userId,
@@ -300,9 +331,6 @@ function platformKind(): 'web' | 'ios' | 'android' | 'desktop' {
   return 'web';
 }
 
-function orderOf(capability: string): number {
-  const index = CAPABILITY_ORDER.indexOf(
-    capability as (typeof CAPABILITY_ORDER)[number],
-  );
-  return index < 0 ? CAPABILITY_ORDER.length : index;
+function orderOf(group: CapabilityGroup): number {
+  return CAPABILITY_GROUPS.indexOf(group);
 }

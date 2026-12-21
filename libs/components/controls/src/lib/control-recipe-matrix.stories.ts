@@ -125,19 +125,27 @@ const SELECT_OPTIONS: readonly TrnSelectOption<string>[] = [
 ];
 
 const QR_STORY_SERVICE = {
+  cameraSupported: true,
   openCamera: () =>
     Promise.reject(
       new DOMException('No camera was found on this device.', 'NotFoundError'),
     ),
   closeCamera: () => undefined,
   decodeFrame: () => null,
-} satisfies Pick<QrCodeService, 'closeCamera' | 'decodeFrame' | 'openCamera'>;
+} satisfies Pick<
+  QrCodeService,
+  'cameraSupported' | 'closeCamera' | 'decodeFrame' | 'openCamera'
+>;
 
 const QR_STARTING_STORY_SERVICE = {
+  cameraSupported: true,
   openCamera: () => new Promise<MediaStream>(() => undefined),
   closeCamera: () => undefined,
   decodeFrame: () => null,
-} satisfies Pick<QrCodeService, 'closeCamera' | 'decodeFrame' | 'openCamera'>;
+} satisfies Pick<
+  QrCodeService,
+  'cameraSupported' | 'closeCamera' | 'decodeFrame' | 'openCamera'
+>;
 
 @Component({
   selector: 'trn-qr-starting-story',

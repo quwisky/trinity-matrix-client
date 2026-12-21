@@ -5,13 +5,19 @@ import { EditorState } from '@codemirror/state';
 import {
   configJsonSchema,
   planConfigApply,
+  rejectedConfigPlan,
   type ConfigApplyPlan,
   type ConfigEntry,
   type ConfigValue,
 } from '@trinity/platform-native';
 import { describe, expect, it } from 'vitest';
+import type { SettingsTranslate } from '../../shared/settings-translator';
 import { configDiagnostics } from './config-diagnostics';
-import { configCompletionSource, configHoverInfo } from './config-intellisense';
+import {
+  configCompletionSource,
+  configHoverInfo,
+  translateConfigSchema,
+} from './config-intellisense';
 
 /**
  * A registry the shape of the real one — a closed choice, a flag, and a setting whose value is
@@ -75,7 +81,15 @@ const ENTRIES: readonly ConfigEntry[] = [
 ];
 
 const SCHEMA = configJsonSchema(ENTRIES);
-const complete = configCompletionSource(SCHEMA);
+
+/**
+ * Stands in for Transloco: the key and its parameters, so a test reads which message was
+ * asked for. Like Transloco, a message nobody has comes back as its bare key.
+ */
+const translate: SettingsTranslate = (key, params) =>
+  params ? `${key} ${JSON.stringify(params)}` : key;
+
+const complete = configCompletionSource(SCHEMA, translate);
 
 function stateOf(doc: string): EditorState {
   const state = EditorState.create({ doc, extensions: [json()] });
@@ -107,11 +121,10 @@ function planFor(text: string): ConfigApplyPlan {
   try {
     return planConfigApply(JSON.parse(text) as unknown, ENTRIES);
   } catch {
-    return {
-      ok: false,
-      problems: ['This is not valid JSON: unexpected token'],
-      warnings: [],
-    };
+    return rejectedConfigPlan('This is not valid JSON: unexpected token', {
+      messageKey: 'settings.advanced.issue.invalidJson',
+      messageParams: { detail: 'unexpected token' },
+    });
   }
 }
 
@@ -183,6 +196,15 @@ describe('config completion', () => {
     expect(labelsAt('{"settings":{"push":{"gateway": |}}}')).toEqual(['null']);
   });
 
+  it('says how many settings a group holds, as one countable message', () => {
+    const state = stateOf('{"settings":{}}');
+    const result = complete(new CompletionContext(state, 13, true));
+
+    expect(
+      result?.options.find((option) => option.label === 'theme')?.detail,
+    ).toBe('settings.advanced.settingCount {"count":2}');
+  });
+
   it('offers a key after an opening brace or a comma', () => {
     expect(labelsAt('{"settings":{"theme":{|}}}')).toContain('palette');
     expect(labelsAt('{"settings":{"theme":{"mode":"dark",|}}}')).toContain(
@@ -198,12 +220,48 @@ describe('config completion', () => {
   });
 });
 
+describe('translateConfigSchema', () => {
+  const messages: Readonly<Record<string, string>> = {
+    'settings.config.settings.description': 'Alle Einstellungen.',
+    'settings.config.settings.theme.palette.description': 'Die Akzentfarbe.',
+  };
+  // Transloco answers with the key when no language has the message.
+  const translated = translateConfigSchema(
+    SCHEMA,
+    (key) => messages[key] ?? key,
+  );
+  const settings = translated.properties?.['settings'];
+
+  it("puts a description in the user's language", () => {
+    expect(settings?.description).toBe('Alle Einstellungen.');
+    expect(
+      settings?.properties?.['theme'].properties?.['palette'],
+    ).toMatchObject({ description: 'Die Akzentfarbe.', enum: PALETTES });
+  });
+
+  it('keeps the English of a description with no message', () => {
+    expect(
+      settings?.properties?.['theme'].properties?.['mode'].description,
+    ).toBe('Whether the app follows your system theme.');
+    expect(translated.description).toBe(SCHEMA.description);
+  });
+
+  it('keeps English until the messages have loaded', () => {
+    expect(translateConfigSchema(SCHEMA, () => '')).toEqual(SCHEMA);
+  });
+});
+
 describe('config hover', () => {
   const doc = documentOf({ theme: { palette: 'trinity' } });
 
   it('describes the setting under the key, with everything it accepts', () => {
     const state = stateOf(doc);
-    const info = configHoverInfo(SCHEMA, state, doc.indexOf('"palette"') + 2);
+    const info = configHoverInfo(
+      SCHEMA,
+      state,
+      doc.indexOf('"palette"') + 2,
+      translate,
+    );
 
     expect(info?.path).toBe('settings.theme.palette');
     expect(info?.description).toContain('accent colour');
@@ -213,7 +271,12 @@ describe('config hover', () => {
 
   it('describes it under the value too, which is where the question is asked', () => {
     const state = stateOf(doc);
-    const info = configHoverInfo(SCHEMA, state, doc.indexOf('"trinity"') + 2);
+    const info = configHoverInfo(
+      SCHEMA,
+      state,
+      doc.indexOf('"trinity"') + 2,
+      translate,
+    );
 
     expect(info?.path).toBe('settings.theme.palette');
     expect(state.sliceDoc(info?.from, info?.to)).toBe('"trinity"');
@@ -226,9 +289,12 @@ describe('config hover', () => {
       SCHEMA,
       state,
       gateway.indexOf('"gateway"') + 2,
+      translate,
     );
 
-    expect(info?.type).toBe('object or null');
+    expect(info?.type).toBe(
+      'settings.advanced.typeOr {"types":"object","last":"null"}',
+    );
   });
 
   it('says nothing about a path this build does not have', () => {
@@ -236,22 +302,35 @@ describe('config hover', () => {
     const state = stateOf(unknown);
 
     expect(
-      configHoverInfo(SCHEMA, state, unknown.indexOf('"fromTheFuture"') + 2),
+      configHoverInfo(
+        SCHEMA,
+        state,
+        unknown.indexOf('"fromTheFuture"') + 2,
+        translate,
+      ),
     ).toBeNull();
   });
 });
+
+const INVALID_JSON = "This isn't valid JSON here.";
 
 describe('config diagnostics', () => {
   it('underlines the refused value, with the reason the Apply gate gives', () => {
     const doc = documentOf({ theme: { palette: 'mauve' } });
     const state = stateOf(doc);
 
-    const [diagnostic] = configDiagnostics(state, planFor(doc));
+    const [diagnostic] = configDiagnostics(
+      state,
+      planFor(doc),
+      INVALID_JSON,
+      translate,
+    );
 
     expect(diagnostic.severity).toBe('error');
     // The offending *value*, not the whole line and not the key.
     expect(state.sliceDoc(diagnostic.from, diagnostic.to)).toBe('"mauve"');
-    // The path is already the range, so the message is only the reason.
+    // The path is already the range, so the message is only the reason. This validator
+    // names no message, so its English is what there is to show.
     expect(diagnostic.message).toBe(
       "'mauve' is not a known palette (expected trinity or amethyst)",
     );
@@ -261,12 +340,20 @@ describe('config diagnostics', () => {
     const doc = documentOf({ theme: { fromTheFuture: 'x' } });
     const state = stateOf(doc);
 
-    const diagnostics = configDiagnostics(state, planFor(doc));
+    const diagnostics = configDiagnostics(
+      state,
+      planFor(doc),
+      INVALID_JSON,
+      translate,
+    );
 
     expect(diagnostics).toHaveLength(1);
     expect(diagnostics[0].severity).toBe('warning');
     expect(state.sliceDoc(diagnostics[0].from, diagnostics[0].to)).toBe(
       '"fromTheFuture"',
+    );
+    expect(diagnostics[0].message).toBe(
+      'settings.advanced.issue.unknownSetting {"path":"theme.fromTheFuture"}',
     );
   });
 
@@ -274,7 +361,12 @@ describe('config diagnostics', () => {
     const doc = '{"version": 1, "settings": {"theme": {';
     const state = stateOf(doc);
 
-    const diagnostics = configDiagnostics(state, planFor(doc));
+    const diagnostics = configDiagnostics(
+      state,
+      planFor(doc),
+      INVALID_JSON,
+      translate,
+    );
 
     expect(diagnostics.length).toBeGreaterThan(0);
     expect(diagnostics.every((one) => one.severity === 'error')).toBe(true);
@@ -289,7 +381,12 @@ describe('config diagnostics', () => {
     const doc = JSON.stringify({ settings: {} }, null, 2);
     const state = stateOf(doc);
 
-    const [diagnostic] = configDiagnostics(state, planFor(doc));
+    const [diagnostic] = configDiagnostics(
+      state,
+      planFor(doc),
+      INVALID_JSON,
+      translate,
+    );
 
     expect(diagnostic.message).toContain('no version number');
     expect(diagnostic.from).toBe(0);
@@ -299,6 +396,8 @@ describe('config diagnostics', () => {
   it('finds nothing wrong with a document the Apply gate accepts', () => {
     const doc = documentOf({ theme: { palette: 'amethyst' } });
 
-    expect(configDiagnostics(stateOf(doc), planFor(doc))).toEqual([]);
+    expect(
+      configDiagnostics(stateOf(doc), planFor(doc), INVALID_JSON, translate),
+    ).toEqual([]);
   });
 });

@@ -402,9 +402,7 @@ test.describe('@production-renderer application surface', () => {
     }
     await openRoom(page, roomName);
     if (testInfo.project.name === 'small-light-large') {
-      // One global banner slot: the encryption prompt outranks the limited-capability
-      // summary, so System Status stays reachable from the room overflow menu instead.
-      await expect(page.getByTestId('app-capability-summary')).toHaveCount(0);
+      // A phone's room page has no account bar: System status is in the room overflow menu.
       await page.getByTestId('room-actions-overflow').click();
       const systemStatus = page.getByTestId('overflow-open-system-status');
       await expect(systemStatus).toBeVisible();
@@ -420,9 +418,6 @@ test.describe('@production-renderer application surface', () => {
         page.getByRole('heading', { name: roomName }),
         'mobile room heading',
       );
-      await expect(
-        page.locator('trn-encryption-banner trn-banner'),
-      ).toBeVisible();
     }
     await stabilize(page);
     const shell = page.locator('.rooms-shell');

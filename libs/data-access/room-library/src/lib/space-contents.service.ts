@@ -28,7 +28,12 @@ import {
 } from 'rxjs';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { injectNameCollator } from '@trinity/runtime/i18n';
-import { initialOf, retryTransient, roomAvatarMxc } from '@trinity/util/matrix';
+import {
+  initialOf,
+  retryTransient,
+  roomAvatarMxc,
+  KeyedError,
+} from '@trinity/util/matrix';
 import { directMapOf } from './room-projection';
 import { RoomLibraryService } from './room-library.service';
 import {
@@ -75,13 +80,12 @@ export type SpaceContentsAvailability =
 export interface SpaceContentsSnapshot {
   readonly target: SpaceContentsTarget;
   readonly availability: SpaceContentsAvailability;
-  readonly unavailableReason: string | null;
   readonly items: readonly SpaceContentsItem[];
   readonly curationLinks: readonly SpaceChildLink[];
   readonly candidates: readonly SpaceContentsCandidate[];
   readonly canManage: boolean;
-  readonly managementUnavailableReason: string | null;
-  readonly hierarchyError: string | null;
+  /** The failed hierarchy read; a screen words it with `errorText`. */
+  readonly hierarchyError: Error | null;
 }
 
 export interface CreatedSpaceContent {
@@ -95,7 +99,7 @@ export type CreateSpaceContentResult =
   | {
       readonly kind: 'created-unlinked';
       readonly item: CreatedSpaceContent;
-      readonly reason: string;
+      readonly reason: Error;
     };
 
 /** Exact Account-and-Space hierarchy reads and parent-owned child-link commands. */
@@ -196,7 +200,10 @@ export class SpaceContentsService {
       assertRoomLibraryGovernance(this.managementDecision(target));
       const trimmedName = name.trim();
       if (!trimmedName) {
-        return throwError(() => new Error('A name is required.'));
+        return throwError(
+          () =>
+            new KeyedError('A name is required.', 'rooms.shell.nameRequired'),
+        );
       }
       const create =
         kind === 'space'
@@ -211,7 +218,7 @@ export class SpaceContentsService {
               of({
                 kind: 'created-unlinked',
                 item,
-                reason: messageOf(error),
+                reason: errorOf(error),
               } as const),
             ),
           );
@@ -322,7 +329,7 @@ export class SpaceContentsService {
       catchError((error: unknown) =>
         of({
           ...this.localSnapshot(target, client),
-          hierarchyError: messageOf(error),
+          hierarchyError: errorOf(error),
         }),
       ),
     );
@@ -371,13 +378,10 @@ export class SpaceContentsService {
     return {
       target,
       availability: 'available',
-      unavailableReason: null,
       items: [],
       curationLinks,
       candidates,
       canManage: decision.kind === 'allowed',
-      managementUnavailableReason:
-        decision.kind === 'rejected' ? decision.reason : null,
       hierarchyError: null,
     };
   }
@@ -386,22 +390,15 @@ export class SpaceContentsService {
     target: SpaceContentsTarget,
     accountAvailable = false,
   ): SpaceContentsSnapshot {
-    const availability: SpaceContentsAvailability = accountAvailable
-      ? 'space-unavailable'
-      : 'account-unavailable';
     return {
       target,
-      availability,
-      unavailableReason:
-        availability === 'account-unavailable'
-          ? 'This account is no longer available.'
-          : 'This space is no longer joined for this account.',
+      availability: accountAvailable
+        ? 'space-unavailable'
+        : 'account-unavailable',
       items: [],
       curationLinks: [],
       candidates: [],
       canManage: false,
-      managementUnavailableReason:
-        'Space contents cannot be managed right now.',
       hierarchyError: null,
     };
   }
@@ -434,7 +431,10 @@ async function fetchHierarchyRooms(
     rooms.push(...response.rooms);
     if (!response.next_batch) break;
     if (seenTokens.has(response.next_batch)) {
-      throw new Error('The Space hierarchy returned a repeated page token.');
+      throw new KeyedError(
+        'The Space hierarchy returned a repeated page token.',
+        'roomSettings.contents.repeatedPageToken',
+      );
     }
     seenTokens.add(response.next_batch);
     fromToken = response.next_batch;
@@ -482,6 +482,6 @@ function projectHierarchy(
     .map(({ item }) => item);
 }
 
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+function errorOf(error: unknown): Error {
+  return error instanceof Error ? error : new Error(String(error));
 }

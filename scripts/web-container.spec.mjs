@@ -263,6 +263,11 @@ describe('container host configuration', () => {
         /^ {4}path: '([^'*:]+)'/gm,
       ),
     ].map((match) => `/${match[1]}`);
+    // Not a router path: the installed PWA is opened here, before the service worker may control it.
+    routes.push(
+      JSON.parse(read('apps/trinity/src/manifest.webmanifest')).share_target
+        .action,
+    );
     const config = read('container/sws.toml');
     const smoke = read('container/smoke.mjs');
     expect(routes).toContain('/login');

@@ -4,6 +4,7 @@ import {
   input,
   output,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoPipe } from '@jsverse/transloco';
 import { TrnButton } from '@trinity/components/controls';
 
 /**
@@ -19,7 +20,8 @@ import { TrnButton } from '@trinity/components/controls';
     role: 'alert',
     class: 'flex flex-wrap items-center gap-2 text-13 text-danger',
   },
-  imports: [TrnButton],
+  providers: [provideTranslocoScope('settings')],
+  imports: [TranslocoPipe, TrnButton],
   templateUrl: './save-failure.component.html',
 })
 export class SaveFailureComponent {

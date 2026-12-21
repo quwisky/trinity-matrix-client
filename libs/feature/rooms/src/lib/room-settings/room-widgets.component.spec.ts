@@ -154,6 +154,16 @@ describe('RoomWidgetsComponent', () => {
     );
   });
 
+  it('names a widget the room left unnamed', async () => {
+    const { container } = await build({
+      widgets: [{ ...BOARD_WIDGET, name: '' }],
+    });
+
+    expect(
+      container.querySelector('[data-testid="room-widget-board"] h3'),
+    ).toHaveTextContent('Unnamed widget');
+  });
+
   it('shows management controls only while live authorization allows them', async () => {
     const { container, fixture, canManage } = await build({
       widgets: [BOARD_WIDGET],
@@ -350,6 +360,18 @@ describe('RoomWidgetsComponent', () => {
       ?.click();
 
     expect(openExternal).toHaveBeenCalledWith(BOARD_LAUNCH.url);
+  });
+
+  it('names the website a widget opens, with the address set apart in bold', async () => {
+    const { container } = await build({ widgets: [BOARD_WIDGET] });
+
+    const warning = container.querySelector('.room-widgets__warning');
+    expect(warning?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'This opens a third-party website at https://widgets.example. It can see your network and browser information. The URL also shares: this room’s ID, your Matrix user ID.',
+    );
+    expect(warning?.querySelector('strong')?.textContent).toBe(
+      'https://widgets.example',
+    );
   });
 
   it('opens an eligible widget in Trinity only after an explicit click', async () => {

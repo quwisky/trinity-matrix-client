@@ -9,6 +9,7 @@ import {
   output,
   viewChild,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import {
   TrnActionAvailability,
   TrnButton,
@@ -26,10 +27,10 @@ import {
   TrnDropdownMenuSeparator,
   TrnDropdownMenuTrigger,
 } from '@trinity/components/overlay';
-import { type ActionAvailability } from '@trinity/data-access/room-administration';
 import { type RoomSummary } from '@trinity/data-access/room-library';
 import { type RenderedRoomSurface } from '../rooms/room-surface-lifecycle';
 import { RoomCallButtonComponent } from './room-call-button/room-call-button.component';
+import { roomsTranslator } from '../shared/rooms-translator';
 import { escapeHtml, linkifyMessageText } from '@trinity/util/matrix';
 import {
   MatrixLinkDirective,
@@ -42,6 +43,7 @@ export type RoomHeaderAction =
   | { type: 'call'; video: boolean; legacy?: true }
   | { type: 'threads' }
   | { type: 'pinned' }
+  | { type: 'media' }
   | { type: 'members' }
   /** Open the search panel: the icon button, or the inline field gaining text. */
   | { type: 'search' }
@@ -49,7 +51,9 @@ export type RoomHeaderAction =
   | { type: 'settings' }
   | { type: 'jump-to-date' }
   | { type: 'report' }
-  | { type: 'system-status' };
+  | { type: 'system-status' }
+  /** Open the Needs attention list, offered instead of System status while it has items. */
+  | { type: 'attention' };
 
 /** The identity the shell is acting as, shown only while accounts are mixed. */
 export interface RoomHeaderActingAs {
@@ -67,7 +71,9 @@ export interface RoomHeaderActingAs {
 @Component({
   selector: 'trn-room-header',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('rooms')],
   imports: [
+    TranslocoDirective,
     NgTemplateOutlet,
     TrnInput,
     MatrixLinkDirective,
@@ -87,6 +93,7 @@ export interface RoomHeaderActingAs {
   styleUrl: './room-header.component.scss',
 })
 export class RoomHeaderComponent {
+  private readonly translate = roomsTranslator();
   private readonly searchField =
     viewChild<ElementRef<HTMLInputElement>>('searchField');
 
@@ -95,16 +102,25 @@ export class RoomHeaderComponent {
   readonly loading = input(false);
   /** Below md: the topic is dropped and the back button is shown. */
   readonly compact = input(false);
-  readonly backLabel = input('Back to rooms');
+  /** Unset reads "Back to rooms". */
+  readonly backLabel = input<string>();
   readonly actingAs = input<RoomHeaderActingAs | null>(null);
   /** Kind of the surface open in the right-hand slot, for the pressed toggles. */
   readonly surfaceKind = input<RenderedRoomSurface['kind'] | null>(null);
   readonly pinnedCount = input(0);
-  readonly invitePermission = input<ActionAvailability>({
+  readonly invitePermission = input<{
+    readonly available: boolean;
+    readonly reason: string | null;
+  }>({
     available: false,
     reason: null,
   });
   readonly systemStatusProblems = input(false);
+  /** Notices waiting in Needs attention; above zero the System status item opens them. */
+  readonly attentionCount = input(0);
+  protected readonly attentionTitle = computed(() =>
+    this.translate()('rooms.attention.title'),
+  );
   /** People in the room's call right now; above zero the button offers to join. */
   readonly callParticipants = input(0);
   readonly callAvailable = input(true);
@@ -118,13 +134,6 @@ export class RoomHeaderComponent {
   readonly action = output<RoomHeaderAction>();
   /** A `matrix.to` link in the topic, to route as a message's permalink would be. */
   readonly matrixLink = output<MatrixLinkClick>();
-
-  /** Doubles as tooltip, accessible name and phone menu label, so the count has no badge. */
-  protected readonly pinnedLabel = computed(() =>
-    this.pinnedCount() > 0
-      ? `Pinned messages (${this.pinnedCount()})`
-      : 'Pinned messages',
-  );
 
   protected readonly legacyCallAvailable = computed(
     () => this.room()?.memberCount === 2,

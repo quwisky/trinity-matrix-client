@@ -2,8 +2,10 @@ import { syntaxTree } from '@codemirror/language';
 import type { Diagnostic } from '@codemirror/lint';
 import type { EditorState } from '@codemirror/state';
 import type { SyntaxNode } from '@lezer/common';
-import type { ConfigApplyPlan } from '@trinity/platform-native';
+import type { ConfigApplyPlan, ConfigIssue } from '@trinity/platform-native';
 
+import type { SettingsTranslate } from '../../shared/settings-translator';
+import { configIssueLine, configIssueText } from '../config-issue-text';
 import { NODE, propertyName, type TextRange } from './config-intellisense';
 
 /** Node names that stand for a whole JSON value, which is what a setting's value is. */
@@ -19,32 +21,23 @@ const VALUE_NODES = ['String', 'Number', 'True', 'False', 'Null', 'Object'];
 export function configDiagnostics(
   state: EditorState,
   plan: ConfigApplyPlan,
+  invalidJson: string,
+  translate: SettingsTranslate,
 ): readonly Diagnostic[] {
   const diagnostics: Diagnostic[] = [];
-  const syntaxErrors = syntaxDiagnostics(state);
+  const syntaxErrors = syntaxDiagnostics(state, invalidJson);
   for (const diagnostic of syntaxErrors) {
     diagnostics.push(diagnostic);
   }
 
   const ranges = settingRanges(state);
-  const problems = plan.ok ? [] : plan.problems;
-  for (const problem of problems) {
+  for (const issue of plan.issues) {
     place(
       diagnostics,
       state,
       ranges,
-      problem,
-      'error',
-      syntaxErrors.length > 0,
-    );
-  }
-  for (const warning of plan.warnings) {
-    place(
-      diagnostics,
-      state,
-      ranges,
-      warning,
-      'warning',
+      issue,
+      translate,
       syntaxErrors.length > 0,
     );
   }
@@ -130,7 +123,10 @@ function record(
 }
 
 /** Every place the parser gave up, so unreadable JSON is underlined where it broke. */
-function syntaxDiagnostics(state: EditorState): readonly Diagnostic[] {
+function syntaxDiagnostics(
+  state: EditorState,
+  invalidJson: string,
+): readonly Diagnostic[] {
   const diagnostics: Diagnostic[] = [];
   syntaxTree(state).iterate({
     enter: (node) => {
@@ -141,7 +137,7 @@ function syntaxDiagnostics(state: EditorState): readonly Diagnostic[] {
         from: node.from,
         to: Math.min(state.doc.length, Math.max(node.to, node.from + 1)),
         severity: 'error',
-        message: "This isn't valid JSON here.",
+        message: invalidJson,
       });
     },
   });
@@ -153,16 +149,19 @@ function syntaxDiagnostics(state: EditorState): readonly Diagnostic[] {
  *
  * A line starts with its path (`appearance.theme: 'mauve' is not …`), so the longest written
  * path it starts with owns it. A line with no path (missing version, unreadable JSON) lands
- * on the first line, unless the parser has already underlined the real spot.
+ * on the first line, unless the parser has already underlined the real spot. The English
+ * line finds the range; the message shown is the translated one where there is one.
  */
 function place(
   diagnostics: Diagnostic[],
   state: EditorState,
   ranges: ReadonlyMap<string, SettingRange>,
-  message: string,
-  severity: 'error' | 'warning',
+  issue: ConfigIssue,
+  translate: SettingsTranslate,
   hasSyntaxErrors: boolean,
 ): void {
+  const message = issue.message;
+  const severity = issue.severity === 'problem' ? 'error' : 'warning';
   let match: {
     path: string;
     range: SettingRange;
@@ -187,7 +186,9 @@ function place(
       from: target.from,
       to: target.to,
       severity,
-      message: message.slice(match.path.length).replace(/^:\s*/, ''),
+      message:
+        configIssueText(issue, translate) ??
+        message.slice(match.path.length).replace(/^:\s*/, ''),
     });
     return;
   }
@@ -198,6 +199,6 @@ function place(
     from: 0,
     to: Math.min(state.doc.length, state.doc.lineAt(0).to),
     severity,
-    message,
+    message: configIssueLine(issue, translate),
   });
 }

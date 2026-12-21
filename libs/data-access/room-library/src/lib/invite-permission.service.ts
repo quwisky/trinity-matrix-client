@@ -21,6 +21,7 @@ import {
   projectFromClient,
   serverAdvertises,
 } from '@trinity/data-access/matrix-client';
+import { notSignedInError } from '@trinity/util/matrix';
 
 /** MSC4380 invite blocking, stable since spec v1.18. */
 export const INVITE_PERMISSION_EVENT = 'm.invite_permission_config';
@@ -115,7 +116,7 @@ export class InvitePermissionService {
     const client = this.matrix.isInitialized ? this.matrix.instance : null;
     return defer(() => {
       if (!client) {
-        return throwError(() => new Error('Not signed in.'));
+        return throwError(() => notSignedInError());
       }
       const run = this.writes.then(() =>
         lastValueFrom(this.write(client, blocked), { defaultValue: undefined }),

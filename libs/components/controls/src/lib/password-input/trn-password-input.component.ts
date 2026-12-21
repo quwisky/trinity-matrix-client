@@ -10,6 +10,7 @@ import {
   signal,
 } from '@angular/core';
 import { TrnIconComponent } from '@trinity/components/foundations';
+import { commonTranslator } from '@trinity/runtime/i18n';
 import { TrnButton } from '../button/trn-button';
 import { TrnInput } from '../input/trn-input';
 
@@ -40,7 +41,12 @@ import { TrnInput } from '../input/trn-input';
         size="sm"
         type="button"
         class="absolute end-0.5 top-1/2 -translate-y-1/2 pointer-coarse:size-10"
-        [attr.aria-label]="(visible() ? 'Hide ' : 'Show ') + label()"
+        [attr.aria-label]="
+          t(
+            visible() ? 'components.password.hide' : 'components.password.show',
+            { label: label() ?? t('components.password.noun') }
+          )
+        "
         [attr.aria-pressed]="visible()"
         [disabled]="disabled()"
         (click)="visible.set(!visible())"
@@ -59,7 +65,8 @@ export class TrnPasswordInputComponent {
 
   readonly disabled = input(false, { transform: booleanAttribute });
   /** What the field holds, for the button's name: "Show PIN" rather than "Show password". */
-  readonly label = input('password');
+  readonly label = input<string>();
+  protected readonly t = commonTranslator();
   protected readonly visible = signal(false);
 
   constructor() {

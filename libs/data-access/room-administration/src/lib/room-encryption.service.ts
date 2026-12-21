@@ -66,6 +66,7 @@ export class RoomEncryptionService {
           roomAdministrationInvalidInput(
             OPERATION,
             'Encryption is already being turned on.',
+            'roomSettings.encryption.alreadyTurningOn',
           ),
         );
       }
@@ -99,6 +100,7 @@ function alreadyEncrypted(): RoomAdministrationError {
   return roomAdministrationInvalidInput(
     OPERATION,
     'This room is already encrypted.',
+    'roomSettings.encryption.alreadyEncrypted',
   );
 }
 

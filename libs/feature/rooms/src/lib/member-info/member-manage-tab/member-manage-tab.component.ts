@@ -8,6 +8,11 @@ import {
   output,
   signal,
 } from '@angular/core';
+import {
+  provideTranslocoScope,
+  TranslocoDirective,
+  TranslocoPipe,
+} from '@jsverse/transloco';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter, type Observable } from 'rxjs';
 import { TrnActionAvailability, TrnButton } from '@trinity/components/controls';
@@ -40,6 +45,7 @@ import {
   ReportService,
   UNBLOCKED_TOAST,
 } from '../../report/report.service';
+import { injectRoomsTranslate } from '../../shared/rooms-translator';
 import { MemberRolePickerComponent } from '../member-role-picker/member-role-picker.component';
 
 let nextId = 0;
@@ -48,7 +54,10 @@ let nextId = 0;
 @Component({
   selector: 'trn-member-manage-tab',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('roomSettings')],
   imports: [
+    TranslocoDirective,
+    TranslocoPipe,
     NgTemplateOutlet,
     TrnButton,
     TrnInsetDividerComponent,
@@ -62,6 +71,7 @@ let nextId = 0;
 })
 export class MemberManageTabComponent {
   private readonly toast = inject(TrnToastService);
+  private readonly translate = injectRoomsTranslate();
   private readonly identity = inject(IdentityService);
   private readonly moderation = inject(RoomModerationService);
   private readonly permissionsService = inject(RoomActionPermissionsService);
@@ -83,7 +93,9 @@ export class MemberManageTabComponent {
   readonly roomId = input.required<string>();
   readonly accountId = input<string | null>(null);
   readonly owningAccountId = input<string | null>(null);
-  readonly targetName = input('this room');
+  readonly targetName = input(
+    this.translate('roomSettings.memberInfo.thisRoom'),
+  );
   readonly noun = input<'Room' | 'Space'>('Room');
   /** Exact-target observers bump this when membership or power policy changes. */
   readonly authorityRevision = input(0);
@@ -131,7 +143,9 @@ export class MemberManageTabComponent {
    */
   readonly blockUnavailableReason = computed(() =>
     this.ownerInactive()
-      ? `Switch back to ${this.owningAccountId()} to block or unblock from this card.`
+      ? this.translate('roomSettings.memberInfo.switchBack', {
+          account: this.owningAccountId(),
+        })
       : null,
   );
 
@@ -224,13 +238,13 @@ export class MemberManageTabComponent {
     action.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () =>
         this.blockAnswer.set({
-          text: wasIgnored ? UNBLOCKED_TOAST : BLOCKED_TOAST,
+          text: this.translate(wasIgnored ? UNBLOCKED_TOAST : BLOCKED_TOAST),
           failed: false,
           ignored: !wasIgnored,
         }),
       error: () =>
         this.blockAnswer.set({
-          text: BLOCK_FAILED_TOAST,
+          text: this.translate(BLOCK_FAILED_TOAST),
           failed: true,
           ignored: wasIgnored,
         }),
@@ -265,11 +279,17 @@ export class MemberManageTabComponent {
     }
     this.alert
       .prompt$({
-        header: `Remove from ${this.noun().toLowerCase()}`,
-        message: `Remove ${this.member().roomDisplayName} from ${this.targetName()} using account ${this.commandAccountId() ?? 'currently active'}? They can rejoin if invited or if this ${this.noun().toLowerCase()} is public.`,
-        confirmText: 'Remove',
+        cancelText: this.translate('roomSettings.memberInfo.cancel'),
+        header: this.translate('roomSettings.memberInfo.removeFrom', {
+          kind: this.noun().toLowerCase(),
+        }),
+        message: this.confirmMessage(
+          'roomSettings.memberInfo.kickMessage',
+          'roomSettings.memberInfo.kickMessageActive',
+        ),
+        confirmText: this.translate('roomSettings.memberInfo.remove'),
         variant: 'danger',
-        placeholder: 'Reason (optional)',
+        placeholder: this.translate('roomSettings.memberInfo.reasonOptional'),
       })
       .pipe(
         filter((reason): reason is string => reason !== null),
@@ -282,7 +302,7 @@ export class MemberManageTabComponent {
             this.member().userId,
             reason || undefined,
           ),
-          'Could not remove them.',
+          this.translate('roomSettings.memberInfo.kickFailed'),
         ),
       );
   }
@@ -294,11 +314,17 @@ export class MemberManageTabComponent {
     }
     this.alert
       .prompt$({
-        header: `Ban from ${this.noun().toLowerCase()}`,
-        message: `Ban ${this.member().roomDisplayName} from ${this.targetName()} using account ${this.commandAccountId() ?? 'currently active'}? They won't be able to rejoin until they're unbanned.`,
-        confirmText: 'Ban',
+        cancelText: this.translate('roomSettings.memberInfo.cancel'),
+        header: this.translate('roomSettings.memberInfo.banFrom', {
+          kind: this.noun().toLowerCase(),
+        }),
+        message: this.confirmMessage(
+          'roomSettings.memberInfo.banMessage',
+          'roomSettings.memberInfo.banMessageActive',
+        ),
+        confirmText: this.translate('roomSettings.memberInfo.ban'),
         variant: 'danger',
-        placeholder: 'Reason (optional)',
+        placeholder: this.translate('roomSettings.memberInfo.reasonOptional'),
       })
       .pipe(
         filter((reason): reason is string => reason !== null),
@@ -311,7 +337,7 @@ export class MemberManageTabComponent {
             this.member().userId,
             reason || undefined,
           ),
-          'Could not ban them.',
+          this.translate('roomSettings.memberInfo.banFailed'),
         ),
       );
   }
@@ -323,9 +349,14 @@ export class MemberManageTabComponent {
     }
     this.alert
       .confirm$({
-        header: 'Change role',
-        message: `Change ${this.member().roomDisplayName}'s role in ${this.targetName()} to ${option.label} using account ${this.commandAccountId() ?? 'currently active'}?`,
-        confirmText: 'Change',
+        cancelText: this.translate('roomSettings.memberInfo.cancel'),
+        header: this.translate('roomSettings.memberInfo.changeRole'),
+        message: this.confirmMessage(
+          'roomSettings.memberInfo.roleMessage',
+          'roomSettings.memberInfo.roleMessageActive',
+          { role: option.label },
+        ),
+        confirmText: this.translate('roomSettings.memberInfo.change'),
         // A demotion is the weightier direction.
         variant:
           option.level < this.permissions().targetPower ? 'danger' : 'neutral',
@@ -338,9 +369,25 @@ export class MemberManageTabComponent {
             this.member().userId,
             option.level,
           ),
-          'Could not change their role.',
+          this.translate('roomSettings.memberInfo.roleFailed'),
         ),
       );
+  }
+
+  /** A confirmation naming the Account the command runs as; `activeKey` when none is known. */
+  private confirmMessage(
+    key: string,
+    activeKey: string,
+    params: Readonly<Record<string, unknown>> = {},
+  ): string {
+    const account = this.commandAccountId();
+    return this.translate(account ? key : activeKey, {
+      ...params,
+      kind: this.noun().toLowerCase(),
+      name: this.member().roomDisplayName,
+      target: this.targetName(),
+      account,
+    });
   }
 
   /** Run a moderation write: announce success (the shell closes), toast on failure. */

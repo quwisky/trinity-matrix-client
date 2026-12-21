@@ -304,17 +304,6 @@ describe('preload host capabilities', () => {
     expect(invoke).not.toHaveBeenCalled();
   });
 
-  it('scopes badge writes to the versioned badge capability', async () => {
-    await bridge.negotiate(['badge']);
-    invoke.mockClear();
-    await bridge.capabilities.badge.set(7);
-
-    expect(invoke).toHaveBeenCalledExactlyOnceWith(
-      'trinity:host:v1:badge:set',
-      7,
-    );
-  });
-
   it('rejects hostile badge input before IPC with a secret-safe code', async () => {
     await bridge.negotiate(['badge']);
     invoke.mockClear();

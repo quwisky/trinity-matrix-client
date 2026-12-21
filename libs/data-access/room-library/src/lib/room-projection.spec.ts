@@ -1,7 +1,6 @@
 import { type MatrixClient, type Room } from 'matrix-js-sdk';
 import { describe, expect, it } from 'vitest';
 import {
-  DEFAULT_ROOM_SORT,
   TRINITY_ROOM_SORTS,
   comparatorFor,
   compareRoomSummaries,
@@ -61,16 +60,12 @@ function sorted(
 }
 
 describe('room sort modes', () => {
-  it('defaults to recent activity', () => {
-    expect(DEFAULT_ROOM_SORT).toBe('recent');
-  });
-
   it('gives every ordering a label and a description', () => {
     // Both surfaces let you choose an ordering without seeing its effect, and "Space order"
     // says nothing about whose order it is — so a missing description is a real gap.
     for (const option of TRINITY_ROOM_SORTS) {
-      expect(option.label.length, option.id).toBeGreaterThan(0);
-      expect(option.description.length, option.id).toBeGreaterThan(0);
+      expect(option.labelKey.length, option.id).toBeGreaterThan(0);
+      expect(option.descriptionKey.length, option.id).toBeGreaterThan(0);
     }
   });
 

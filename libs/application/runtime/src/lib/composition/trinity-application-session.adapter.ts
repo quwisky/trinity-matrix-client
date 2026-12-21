@@ -1,4 +1,5 @@
 import { Injectable, inject } from '@angular/core';
+import { TranslocoService } from '@jsverse/transloco';
 import { SwUpdate, type VersionReadyEvent } from '@angular/service-worker';
 import type { ApplicationSessionEvent } from '../application-runtime.models';
 import { CapabilityHealthService } from '../capability-health.service';
@@ -59,6 +60,7 @@ import { UnprotectedStorageNotice } from './unprotected-storage.presenter';
 /** Owns every live host and Workspace subscription for one Application Runtime session. */
 @Injectable({ providedIn: 'root' })
 export class TrinityApplicationSessionAdapter {
+  private readonly transloco = inject(TranslocoService);
   private readonly badge = inject(BadgeCoordinator);
   private readonly swUpdate = inject(SwUpdate);
   private readonly toast = inject(TrnToastService);
@@ -228,7 +230,7 @@ export class TrinityApplicationSessionAdapter {
       this.badge.run().pipe(
         tap((outcome) => {
           if (this.hostHealth.badgeWrite(outcome))
-            this.toast.show('The app badge could not be updated.', {
+            this.toast.show(this.transloco.translate('notice.badgeFailed'), {
               duration: 4000,
               variant: 'danger',
             });
@@ -283,10 +285,10 @@ export class TrinityApplicationSessionAdapter {
                 event.type === 'VERSION_READY',
             ),
             tap(() => {
-              this.toast.show('A new version of Trinity is available.', {
+              this.toast.show(this.transloco.translate('notice.newVersion'), {
                 duration: 0,
                 action: {
-                  label: 'Reload',
+                  label: this.transloco.translate('notice.reload'),
                   onClick: () => this.activateUpdate(),
                 },
               });

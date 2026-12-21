@@ -22,6 +22,11 @@ import {
   type MediaViewerOutcome,
 } from '../media-attachment/media-viewer-launcher';
 import { AddToMyEmojiService } from '../shared/add-to-my-emoji.service';
+import {
+  injectRoomsTranslate,
+  roomsTranslator,
+  type RoomsTranslate,
+} from '../shared/rooms-translator';
 import { SpoilerRevealDirective } from '../spoiler/spoiler-reveal.directive';
 import {
   IMAGE_ONLY_SPOILER,
@@ -40,6 +45,8 @@ const MAX_INLINE_IMAGES = 10;
 const MXC_URI = /^mxc:\/\/[^/\s]+\/[\w-]+$/;
 const CONCEALED = '.mx-spoiler:not(.is-revealed)';
 const INLINE_IMAGES = 'img.mx-emoticon, img.mx-image';
+/** Where the sanitizer left an unshowable image its sender did not name. */
+const UNNAMED = 'span.mx-unnamed-image, span.mx-unnamed-emoji';
 
 type InlineKind = 'emote' | 'image';
 
@@ -47,7 +54,8 @@ type InlineKind = 'emote' | 'image';
 interface Declaration {
   readonly kind: InlineKind;
   readonly mxc: string;
-  readonly alt: string;
+  /** The sender's name for it; null reads as the kind's name in the user's language. */
+  readonly alt: string | null;
 }
 
 /**
@@ -60,8 +68,9 @@ interface Declaration {
  * media server the emoji was shown. Images (cap 10) wait until they come within one
  * viewport of view and, inside a concealed spoiler, until it is revealed. Click, Enter or
  * Space on an image opens the full image in the shared viewer; an image inside a link is
- * left to the link. A tap on a shown emoji not yet in the personal pack opens a menu offering
- * "Add to my emoji"; the message's own menu offers it to the keyboard.
+ * left to the link. An unshowable image the sender did not name reads "Image" or "custom
+ * emoji" in the user's language. A tap on a shown emoji not yet in the personal pack opens a
+ * menu offering "Add to my emoji"; the message's own menu offers it to the keyboard.
  */
 @Directive({
   selector: '[trnInlineMxcImages]',
@@ -79,6 +88,8 @@ export class InlineMxcImagesDirective implements OnDestroy {
   private readonly visibility = inject(InlineImageVisibility);
   // The viewer, MediaPipeline and toast are resolved on activation, not per rendered body.
   private readonly injector = inject(Injector);
+  private readonly translate = injectRoomsTranslate();
+  private readonly language = roomsTranslator('composer');
   private readonly spoilers = inject(SpoilerRevealDirective, {
     optional: true,
     self: true,
@@ -101,6 +112,8 @@ export class InlineMxcImagesDirective implements OnDestroy {
   private readonly concealed = new Map<HTMLImageElement, () => void>();
   /** Emoji inside a concealed spoiler, with their load to start once it is revealed. */
   private readonly concealedEmotes = new Map<HTMLImageElement, () => void>();
+  /** What wrote translated text into the current body, to write it again in a new language. */
+  private translated: (() => void)[] = [];
   private readonly reveal = latestGuard();
 
   readonly source = input('', { alias: 'trnInlineMxcImages' });
@@ -114,6 +127,10 @@ export class InlineMxcImagesDirective implements OnDestroy {
       untracked(() =>
         this.emotes.forEach((d, emote) => mark(emote, this.offers(emote, d))),
       );
+    });
+    effect(() => {
+      this.language();
+      untracked(() => this.translated.forEach((write) => write()));
     });
     effect(() => {
       const source = this.source();
@@ -160,7 +177,7 @@ export class InlineMxcImagesDirective implements OnDestroy {
     event.preventDefault();
     const reference = this.injector
       .get(MediaPipeline)
-      .present(payloadFor(declaration));
+      .present(this.payloadFor(declaration));
     this.viewerRequests.add(
       this.injector
         .get(MediaViewerLauncher)
@@ -175,13 +192,14 @@ export class InlineMxcImagesDirective implements OnDestroy {
       return;
     }
     event.preventDefault();
-    const name = declaration.alt.replace(/^:|:$/g, '');
+    const alt = this.altOf(declaration);
+    const name = alt.replace(/^:|:$/g, '');
     this.injector.get(TrnSurfaceService).openActions(
       {
-        header: declaration.alt,
+        header: alt,
         buttons: [
           {
-            text: 'Add to my emoji',
+            text: this.translate('composer.inlineImage.addToEmoji'),
             icon: 'smile',
             handler: () =>
               this.adder.add(
@@ -189,10 +207,13 @@ export class InlineMxcImagesDirective implements OnDestroy {
                 name,
               ),
           },
-          { text: 'Cancel', role: 'cancel' },
+          {
+            text: this.translate('composer.inlineImage.cancel'),
+            role: 'cancel',
+          },
         ],
       },
-      { anchor: emote, ariaLabel: declaration.alt },
+      { anchor: emote, ariaLabel: alt },
     );
   }
 
@@ -213,7 +234,9 @@ export class InlineMxcImagesDirective implements OnDestroy {
       case 'failed':
         this.injector
           .get(TrnToastService)
-          .show('Couldn’t open this image. Try again.', { variant: 'danger' });
+          .show(this.translate('composer.inlineImage.openFailed'), {
+            variant: 'danger',
+          });
         return;
       default: {
         const unhandled: never = outcome;
@@ -223,6 +246,14 @@ export class InlineMxcImagesDirective implements OnDestroy {
   }
 
   private resolve(sourceHtml: string): void {
+    if (sourceHtml.includes('mx-unnamed-')) {
+      for (const marker of this.host.nativeElement.querySelectorAll(UNNAMED)) {
+        const kind: InlineKind = marker.classList.contains('mx-unnamed-emoji')
+          ? 'emote'
+          : 'image';
+        marker.replaceWith(this.altText(kind, null));
+      }
+    }
     // Most bodies declare no inline image; parsing every one is real work.
     const source = sourceHtml.includes('data-mx-src')
       ? new DOMParser().parseFromString(sourceHtml, 'text/html')
@@ -252,7 +283,9 @@ export class InlineMxcImagesDirective implements OnDestroy {
         !MXC_URI.test(declaration.mxc) ||
         !withinCap
       ) {
-        fallBack(target, declaration?.alt ?? fallbackAlt(target, kind));
+        target.replaceWith(
+          this.altText(kind, declaration?.alt ?? (target.alt || null)),
+        );
         return;
       }
       target.removeAttribute('src');
@@ -266,6 +299,18 @@ export class InlineMxcImagesDirective implements OnDestroy {
         return;
       }
       this.images.set(target, declaration);
+      const name = target.getAttribute('alt');
+      this.keepTranslated(() => {
+        target.alt = this.altOf(declaration);
+        if (target.getAttribute('role') === 'button') {
+          target.setAttribute(
+            'aria-label',
+            name
+              ? this.translate('composer.inlineImage.viewNamed', { name })
+              : this.translate('composer.inlineImage.view'),
+          );
+        }
+      });
       reserveBox(target);
       target.classList.add('mx-image--loading');
       // Something decodable until the thumbnail arrives: an image with no source draws the
@@ -290,8 +335,9 @@ export class InlineMxcImagesDirective implements OnDestroy {
 
   /** Resolve, pin and show one image; on any failure it becomes its alt text. */
   private load(target: HTMLImageElement, declaration: Declaration): void {
+    const payload = this.payloadFor(declaration);
     this.subscriptions.add(
-      this.media.resolveMedia(payloadFor(declaration), 'thumbnail').subscribe({
+      this.media.resolveMedia(payload, 'thumbnail').subscribe({
         next: (url) => {
           this.media.pin(url);
           this.pinned.push(url);
@@ -307,7 +353,7 @@ export class InlineMxcImagesDirective implements OnDestroy {
                   this.media.unpin(url);
                 }
                 this.forget(target);
-                fallBack(target, declaration.alt);
+                this.fallBack(target, declaration);
               }),
           );
           this.subscriptions.add(
@@ -323,7 +369,7 @@ export class InlineMxcImagesDirective implements OnDestroy {
         },
         error: () => {
           this.forget(target);
-          fallBack(target, declaration.alt);
+          this.fallBack(target, declaration);
         },
       }),
     );
@@ -353,6 +399,46 @@ export class InlineMxcImagesDirective implements OnDestroy {
     }
   }
 
+  private altOf({ kind, alt }: Declaration): string {
+    return alt ?? defaultAlt(kind, this.translate);
+  }
+
+  /** The text an image is replaced with, as a failed emoji always has been. */
+  private altText(kind: InlineKind, alt: string | null): Text {
+    const text = this.host.nativeElement.ownerDocument.createTextNode(
+      alt ?? '',
+    );
+    if (alt === null) {
+      this.keepTranslated(() => {
+        text.data = defaultAlt(kind, this.translate);
+      });
+    }
+    return text;
+  }
+
+  private fallBack(image: HTMLImageElement, { kind, alt }: Declaration): void {
+    image.replaceWith(this.altText(kind, alt));
+  }
+
+  private keepTranslated(write: () => void): void {
+    write();
+    this.translated.push(write);
+  }
+
+  private payloadFor(declaration: Declaration): MediaPayload {
+    return {
+      kind: 'image',
+      mxc: declaration.mxc,
+      file: null,
+      filename: this.altOf(declaration),
+      // Unknown: an inline image declares no type; claiming PNG would flatten an animated GIF
+      // the full view downscales.
+      mimeType: 'application/octet-stream',
+      thumbnailMxc: null,
+      thumbnailFile: null,
+    };
+  }
+
   private forget(image: HTMLImageElement): void {
     this.emotes.delete(image);
     this.images.delete(image);
@@ -365,6 +451,7 @@ export class InlineMxcImagesDirective implements OnDestroy {
     this.subscriptions = new Subscription();
     for (const url of this.pinned) this.media.unpin(url);
     this.pinned = [];
+    this.translated = [];
     this.emotes.clear();
     this.images.clear();
     this.concealed.clear();
@@ -373,36 +460,19 @@ export class InlineMxcImagesDirective implements OnDestroy {
 }
 
 function declarationOf(image: Element): Declaration {
-  const kind: InlineKind = image.classList.contains('mx-image')
-    ? 'image'
-    : 'emote';
   return {
-    kind,
+    kind: image.classList.contains('mx-image') ? 'image' : 'emote',
     mxc: image.getAttribute('data-mx-src') ?? '',
-    alt: image.getAttribute('alt') ?? defaultAlt(kind),
+    alt: image.getAttribute('alt'),
   };
 }
 
-function defaultAlt(kind: InlineKind): string {
-  return kind === 'emote' ? 'custom emoji' : 'Image';
-}
-
-function fallbackAlt(image: HTMLImageElement, kind: InlineKind): string {
-  return image.alt || defaultAlt(kind);
-}
-
-function payloadFor({ mxc, alt }: Declaration): MediaPayload {
-  return {
-    kind: 'image',
-    mxc,
-    file: null,
-    filename: alt,
-    // Unknown: an inline image declares no type; claiming PNG would flatten an animated GIF
-    // the full view downscales.
-    mimeType: 'application/octet-stream',
-    thumbnailMxc: null,
-    thumbnailFile: null,
-  };
+function defaultAlt(kind: InlineKind, translate: RoomsTranslate): string {
+  return translate(
+    kind === 'emote'
+      ? 'composer.inlineImage.emojiAlt'
+      : 'composer.inlineImage.imageAlt',
+  );
 }
 
 /**
@@ -416,9 +486,4 @@ function mark(emote: HTMLImageElement, offered: boolean): void {
   } else {
     emote.removeAttribute('tabindex');
   }
-}
-
-/** Replace an image with its alt text, as a failed emoji always has been. */
-function fallBack(image: HTMLImageElement, alt: string): void {
-  image.replaceWith(image.ownerDocument.createTextNode(alt));
 }

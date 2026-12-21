@@ -5,6 +5,7 @@ import {
   type CreateSpaceContentResult,
   type SpaceContentsSnapshot,
 } from '@trinity/data-access/room-library';
+import { KeyedError } from '@trinity/util/matrix';
 import { MockProvider } from 'ng-mocks';
 import { BehaviorSubject, Subject, of, type Observable } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
@@ -18,7 +19,6 @@ function snapshot(
   return {
     target: TARGET,
     availability: 'available',
-    unavailableReason: null,
     items: [
       {
         id: '!room:hs',
@@ -59,7 +59,6 @@ function snapshot(
       },
     ],
     canManage: true,
-    managementUnavailableReason: null,
     hierarchyError: null,
     ...over,
   };
@@ -136,7 +135,7 @@ describe('SpaceSettingsContentsComponent', () => {
           name: 'Recovered Room',
           kind: 'room' as const,
         },
-        reason: 'link rejected',
+        reason: new Error('link rejected'),
       }),
     );
     cmp.create('room');
@@ -149,7 +148,6 @@ describe('SpaceSettingsContentsComponent', () => {
     states.next(
       snapshot({
         canManage: false,
-        managementUnavailableReason: 'You need permission.',
       }),
     );
     await fixture.whenStable();
@@ -166,6 +164,20 @@ describe('SpaceSettingsContentsComponent', () => {
       container.querySelector('[data-testid="space-contents-retry-link"]'),
     ).toBeNull();
     expect(container.textContent).toContain('your role cannot change them');
+  });
+
+  it.each([
+    ['account-unavailable', 'This account is no longer available.'],
+    ['space-unavailable', 'This space is no longer joined for this account.'],
+  ] as const)('explains a target that is %s', async (availability, text) => {
+    const { container, fixture, states } = await build();
+
+    states.next(snapshot({ availability, canManage: false }));
+    await fixture.whenStable();
+
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+      text,
+    );
   });
 
   it('retains readable contents but disables curation when the same Space becomes unavailable', async () => {
@@ -186,12 +198,10 @@ describe('SpaceSettingsContentsComponent', () => {
     states.next(
       snapshot({
         availability: 'space-unavailable',
-        unavailableReason: 'This Space is no longer available.',
         items: [],
         curationLinks: [],
         candidates: [],
         canManage: false,
-        managementUnavailableReason: 'This Space is no longer available.',
       }),
     );
     await fixture.whenStable();
@@ -248,7 +258,7 @@ describe('SpaceSettingsContentsComponent', () => {
           name: 'Recovered Space',
           kind: 'space' as const,
         },
-        reason: 'link rejected',
+        reason: new Error('link rejected'),
       }),
     );
 
@@ -280,13 +290,30 @@ describe('SpaceSettingsContentsComponent', () => {
     const { container, fixture, states } = await build(snapshot({ items: [] }));
     expect(container.textContent).toContain('This space is empty');
 
-    states.next(snapshot({ items: [], hierarchyError: 'server unavailable' }));
+    states.next(
+      snapshot({
+        items: [],
+        hierarchyError: new KeyedError(
+          'repeated token',
+          'roomSettings.contents.repeatedPageToken',
+        ),
+      }),
+    );
     await fixture.whenStable();
 
     expect(container.textContent).toContain(
-      'Space contents could not be loaded',
+      'Space contents could not be loaded: The Space hierarchy returned a repeated page token.',
     );
     expect(container.textContent).not.toContain('This space is empty');
+
+    states.next(
+      snapshot({ items: [], hierarchyError: new Error('server unavailable') }),
+    );
+    await fixture.whenStable();
+
+    expect(container.textContent).toContain(
+      'Space contents could not be loaded: server unavailable',
+    );
     expect(
       container.querySelector('trn-empty-state[role="alert"]'),
     ).not.toBeNull();

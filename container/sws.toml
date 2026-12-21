@@ -42,6 +42,10 @@ destination = "/index.html"
 [[advanced.rewrites]]
 source = "/rooms"
 destination = "/index.html"
+# The manifest's `share_target.action`, not a router path: the app reads it before the router starts.
+[[advanced.rewrites]]
+source = "/share"
+destination = "/index.html"
 [[advanced.rewrites]]
 source = "/rooms/*"
 destination = "/index.html"

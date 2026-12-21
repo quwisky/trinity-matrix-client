@@ -44,8 +44,8 @@ import { NEVER, of } from 'rxjs';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { ChannelSidebarComponent } from '../channel-sidebar/channel-sidebar.component';
 import { SidebarUserPanelComponent } from '../channel-sidebar/sidebar-user-panel/sidebar-user-panel.component';
-import { ConnectivityBannerComponent } from '../connectivity-banner/connectivity-banner.component';
-import { EncryptionBannerComponent } from '../encryption-banner/encryption-banner.component';
+import { ShellStatusBarComponent } from '../shell-status-bar/shell-status-bar.component';
+import { EncryptionCardComponent } from '../attention/encryption-card.component';
 import { MessageListComponent } from '../message-list/message-list.component';
 import { NO_RAIL_UNREAD_CHATS } from '../server-rail/rail-unread-chats';
 import { ServerRailComponent } from '../server-rail/server-rail.component';
@@ -57,7 +57,7 @@ import { AccountRoutingService } from './account-routing.service';
 import { InviteActionsService } from './invite-actions.service';
 import { MemberActionsService } from './member-actions.service';
 import { MessageActionsService } from './message-actions.service';
-import { PaneHandleComponent } from './pane-handle.component';
+import { PaneHandleComponent } from '@trinity/components/navigation-layout';
 import { ReadStateService } from './read-state.service';
 import { RoomActionsService } from './room-actions.service';
 import { RoomShellNavigationService } from './room-shell-navigation.service';
@@ -112,7 +112,6 @@ let lastRender: {
   activeAccountId: WritableSignal<string | null>;
 };
 let lastFixture: ComponentFixture<RoomsPage>;
-const windowingFlag = signal(false);
 const deferMediaFlag = signal(false);
 const flingPlaceholdersFlag = signal(false);
 
@@ -126,7 +125,6 @@ function renderHeader(
     calls?: Partial<CallService>;
   } = {},
 ) {
-  windowingFlag.set(false);
   deferMediaFlag.set(false);
   flingPlaceholdersFlag.set(false);
   const presenceByUser = opts.presenceByUser ?? {};
@@ -147,10 +145,10 @@ function renderHeader(
     anyRoomUnread: signal(false),
     canConfigureSpace: signal(false),
     canCurateSpace: signal(false),
-    roomInvitePermission: signal({ available: false, reason: null }),
-    spaceCuratePermission: signal({ available: false, reason: null }),
-    spaceInvitePermission: signal({ available: false, reason: null }),
-    spaceMembershipPermission: signal({ available: false, reason: null }),
+    roomInvitePermission: signal({ available: false, reasonKey: null }),
+    spaceCuratePermission: signal({ available: false, reasonKey: null }),
+    spaceInvitePermission: signal({ available: false, reasonKey: null }),
+    spaceMembershipPermission: signal({ available: false, reasonKey: null }),
     spaceOrderOwnerName: signal(null),
     defaultSpaceSortMode: signal('recent'),
     filteredRooms: signal<RoomSummary[]>([]),
@@ -238,13 +236,13 @@ function renderHeader(
       MockProvider(InvitesService),
       MockProvider(TimelineActionsService),
       MockProvider(FeatureFlagsService, {
-        virtualTimeline: windowingFlag,
         deferMediaWhileScrolling: deferMediaFlag,
         flingPlaceholders: flingPlaceholdersFlag,
       }),
       MockProvider(MatrixClientService, {
         activeUserId: signal<string | null>('@me:hs'),
         accountIds: signal(['@me:hs']),
+        restarting: signal<ReadonlySet<string>>(new Set()),
       }),
       MockProvider(TrustService),
       MockProvider(IdentityPresenceService, {
@@ -289,8 +287,8 @@ function renderHeader(
         SidebarUserPanelComponent,
         PaneHandleComponent,
         MessageListComponent,
-        EncryptionBannerComponent,
-        ConnectivityBannerComponent,
+        EncryptionCardComponent,
+        ShellStatusBarComponent,
         TombstoneBannerComponent,
         IdentityChangeBannerComponent,
         JoinRequestsBannerComponent,
@@ -374,8 +372,8 @@ function renderHeader(
         MockComponent(SidebarUserPanelComponent),
         MockComponent(PaneHandleComponent),
         MockComponent(MessageListComponent),
-        MockComponent(EncryptionBannerComponent),
-        MockComponent(ConnectivityBannerComponent),
+        MockComponent(EncryptionCardComponent),
+        MockComponent(ShellStatusBarComponent),
         MockComponent(TombstoneBannerComponent),
         MockComponent(IdentityChangeBannerComponent),
         MockComponent(JoinRequestsBannerComponent),
@@ -641,21 +639,6 @@ describe('RoomsPage header for a linked room the client does not hold yet', () =
 });
 
 describe('RoomsPage timeline', () => {
-  it('renders one list, binds the windowing flag to it, and keeps it when the flag flips', () => {
-    renderHeader(0);
-    const lists = () =>
-      ngMocks.findAll(lastFixture.debugElement, MessageListComponent);
-    expect(lists()).toHaveLength(1);
-    const list = lists()[0].componentInstance;
-    expect(list.windowed()).toBe(false);
-
-    windowingFlag.set(true);
-    lastFixture.detectChanges();
-    expect(lists()).toHaveLength(1);
-    expect(lists()[0].componentInstance).toBe(list);
-    expect(list.windowed()).toBe(true);
-  });
-
   it('binds "Load images after fast scrolling" to the list as it flips', () => {
     renderHeader(0);
     const list = ngMocks.find(

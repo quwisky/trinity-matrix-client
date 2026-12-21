@@ -2,12 +2,12 @@ import { provideHttpClient } from '@angular/common/http';
 import {
   HttpTestingController,
   provideHttpClientTesting,
+  type TestRequest,
 } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { TRANSLOCO_CONFIG, TranslocoService } from '@jsverse/transloco';
 
-import { provideTrinityI18n } from './i18n.providers';
-import { SUPPORTED_LANGUAGES } from './supported-languages';
+import { provideTrinityI18n, resolveI18nScopes } from './i18n.providers';
 
 const languages = [
   { tag: 'en', endonym: 'English' },
@@ -49,14 +49,6 @@ const quoted = 'probe.quoted';
 const kind = 'probe.kind';
 
 describe('provideTrinityI18n', () => {
-  it('provides the supported languages', () => {
-    TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideTrinityI18n({ languages })],
-    });
-
-    expect(TestBed.inject(SUPPORTED_LANGUAGES)).toBe(languages);
-  });
-
   it('formats plurals without evaluating code, as the CSP forbids it', () => {
     const transloco = activateGerman({
       probe: { items: '{count, plural, one {# Ding} other {# Dinge}}' },
@@ -155,5 +147,99 @@ describe('provideTrinityI18n', () => {
 
       expect(() => transloco.translate(onlyInGerman, { count: 2 })).toThrow();
     });
+  });
+});
+
+describe('resolveI18nScopes', () => {
+  function resolve(): { http: HttpTestingController; resolved: () => boolean } {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideTrinityI18n({ languages }),
+      ],
+    });
+    let resolved = false;
+    TestBed.runInInjectionContext(
+      resolveI18nScopes('rooms', 'timeline'),
+    ).subscribe(() => (resolved = true));
+    return {
+      http: TestBed.inject(HttpTestingController),
+      resolved: () => resolved,
+    };
+  }
+
+  // Transloco asks for an English scope twice, as the language and as its own fallback.
+  function answer(http: HttpTestingController, scope: string): void {
+    http
+      .match(`assets/i18n/${scope}/en.json`)
+      .forEach((request) => request.flush({}));
+  }
+
+  it('resolves once every scope has loaded', () => {
+    const { http, resolved } = resolve();
+
+    answer(http, 'rooms');
+    expect(resolved()).toBe(false);
+    answer(http, 'timeline');
+
+    expect(resolved()).toBe(true);
+  });
+
+  it('resolves when a scope cannot load, so the page still opens', () => {
+    const { http, resolved } = resolve();
+
+    answer(http, 'rooms');
+    // Transloco retries a failed file before it gives up, and logs the failure.
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    for (let attempt = 0; attempt < 10 && !resolved(); attempt++) {
+      http.match('assets/i18n/timeline/en.json').forEach((request) => {
+        // Failing one of the pair cancels the other.
+        if (!request.cancelled) request.error(new ProgressEvent('error'));
+      });
+    }
+
+    expect(resolved()).toBe(true);
+  });
+});
+
+describe('a language that lacks part of a scope', () => {
+  // Variables, as above: the key extractor would report these as missing from English.
+  const title = 'crypto.title';
+  const close = 'crypto.close';
+
+  function loadGermanScope(answerGerman: (request: TestRequest) => void): {
+    transloco: TranslocoService;
+    loaded: boolean;
+  } {
+    const transloco = activateGerman({});
+    const http = TestBed.inject(HttpTestingController);
+    let loaded = false;
+    transloco.load('crypto/de').subscribe(() => (loaded = true));
+    answerGerman(http.expectOne('assets/i18n/crypto/de.json'));
+    http
+      .expectOne('assets/i18n/crypto/en.json')
+      .flush({ title: 'Encryption', close: 'Close' });
+    http.verify();
+    return { transloco, loaded };
+  }
+
+  it('reads the scope in English when the language has no file for it', () => {
+    const { transloco, loaded } = loadGermanScope((request) =>
+      request.flush('', { status: 404, statusText: 'Not Found' }),
+    );
+
+    // The encryption dialogs refuse to open when this load ends without a value.
+    expect(loaded).toBe(true);
+    expect(transloco.translate(title)).toBe('Encryption');
+  });
+
+  it('reads a missing or empty message in English', () => {
+    const { transloco } = loadGermanScope((request) =>
+      request.flush({ title: '' }),
+    );
+
+    expect(transloco.translate(title)).toBe('Encryption');
+    expect(transloco.translate(close)).toBe('Close');
   });
 });

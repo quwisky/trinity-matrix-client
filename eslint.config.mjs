@@ -414,6 +414,37 @@ export default defineConfig([
     rules: {},
   },
   {
+    // Every shipped template keeps its copy in the translation files.
+    // `@angular-eslint/template/i18n` is not used: its fix adds Angular's own `i18n` attribute,
+    // which lint-staged would apply, and its attribute check reports every attribute outside
+    // an allow-list.
+    files: ['libs/**/*.html', 'apps/trinity/**/*.html'],
+    // A spec's inline fixture template and a Storybook story are not shipped text.
+    ignores: [
+      // The boot document paints before any script runs, so nothing can translate it.
+      'apps/trinity/src/index.html',
+      '**/*.spec.ts/*.html',
+      '**/*.stories.ts/*.html',
+      'libs/components/**/stories/**',
+    ],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'Text[value=/\\p{L}/u]',
+          message:
+            'Move this text to the translation file: see contributing/translations.',
+        },
+        {
+          selector:
+            'TextAttribute[name=/^(aria-label|aria-description|title|placeholder|alt)$/][value=/\\p{L}/u]',
+          message:
+            'Bind this attribute to a translation key: see contributing/translations.',
+        },
+      ],
+    },
+  },
+  {
     // Tailwind CSS linting for utility classes in templates (class="…") and in
     // class-string helpers in TS (hlm()/cva()/classes()). Class ORDER is owned by
     // prettier-plugin-tailwindcss, so `classnames-order` is off here; and this app

@@ -17,6 +17,7 @@ import {
   TrnIconComponent,
   type TrnIconName,
 } from '@trinity/components/foundations';
+import { commonTranslator } from '@trinity/runtime/i18n';
 import { TrnDialogRef } from '../dialog/trn-dialog-ref';
 import {
   TrnInsetDividerComponent,
@@ -82,6 +83,8 @@ export class TrnSettingsLayoutComponent {
   private readonly openedAs =
     inject(TrnDialogRef, { optional: true })?.presentation ?? null;
 
+  protected readonly t = commonTranslator();
+
   /**
    * A centred dialog or a sheet is framed by the shared dialog shell and sized to it; a
    * full-screen dialog and the routed page fill the viewport.
@@ -114,7 +117,7 @@ export class TrnSettingsLayoutComponent {
   /** Optional compatibility prefix for directory item test hooks. */
   readonly navItemTestIdPrefix = input<string | null>(null);
   /** Accessible name of the close action. */
-  readonly closeLabel = input('Close settings');
+  readonly closeLabel = input<string>();
   /** Optional compatibility hook for the close action. */
   readonly closeTestId = input<string | null>(null);
 
@@ -180,8 +183,8 @@ export class TrnSettingsLayoutComponent {
   protected readonly selectedLabel = computed(
     () => this.sections().find((s) => s.id === this.selectedSection())?.label,
   );
-  protected readonly directoryLabel = computed(
-    () => `${this.title()} sections`,
+  protected readonly directoryLabel = computed(() =>
+    this.t('components.settings.sections', { title: this.title() }),
   );
   protected readonly resolvedCloseTestId = computed(
     () => this.closeTestId() ?? `${this.testId()}-cancel`,

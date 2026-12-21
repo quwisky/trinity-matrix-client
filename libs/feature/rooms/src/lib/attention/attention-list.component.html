@@ -1,0 +1,135 @@
+<trn-dialog-shell
+  *transloco="let t"
+  [title]="t('rooms.attention.title')"
+  data-testid="attention-list"
+>
+  <div class="flex flex-col gap-3">
+    @for (entry of items(); track entry.key) {
+      @switch (entry.item.kind) {
+        @case ('encryption') {
+          @let prompt = entry.item.prompt;
+          <trn-attention-card
+            icon="lock"
+            [title]="t(encryptionTitleKey(prompt))"
+            [body]="t(encryptionBodyKey(prompt))"
+            (dismissed)="actions.dismiss(entry.item)"
+          >
+            @for (
+              action of actions.encryptionActions(prompt);
+              track action.kind
+            ) {
+              <button
+                trnBtn
+                trnAttentionActions
+                size="sm"
+                [presentation]="$first ? 'solid' : 'outline'"
+                type="button"
+                (click)="runEncryption(action.kind)"
+              >
+                {{ action.label }}
+              </button>
+            }
+          </trn-attention-card>
+        }
+        @case ('sign-in-again') {
+          <trn-attention-card
+            icon="lock"
+            [title]="t('rooms.attention.signInAgain')"
+            [body]="t('rooms.signInAgain.message')"
+            (dismissed)="actions.dismiss(entry.item)"
+          >
+            <button
+              trnBtn
+              trnAttentionActions
+              size="sm"
+              type="button"
+              (click)="signInAgain()"
+            >
+              {{ t('rooms.signInAgain.action') }}
+            </button>
+          </trn-attention-card>
+        }
+        @case ('sliding-sync-lost') {
+          @let account = entry.item.accountId;
+          @let switching = actions.switching(account);
+          <trn-attention-card
+            icon="rotate-ccw"
+            [title]="t('rooms.attention.slidingSyncLost')"
+            [body]="
+              named()
+                ? t('rooms.slidingSyncLost.messageNamed', { account })
+                : t('rooms.slidingSyncLost.message')
+            "
+            (dismissed)="actions.dismiss(entry.item)"
+          >
+            <button
+              trnBtn
+              trnAttentionActions
+              size="sm"
+              type="button"
+              [loading]="switching"
+              [attr.aria-disabled]="switching ? 'true' : null"
+              (click)="actions.switchToClassic(account)"
+            >
+              {{
+                switching
+                  ? t('rooms.slidingSyncLost.switching')
+                  : t('rooms.slidingSyncLost.switch')
+              }}
+            </button>
+            <button
+              trnBtn
+              trnAttentionActions
+              presentation="outline"
+              size="sm"
+              type="button"
+              [loading]="actions.restarting()"
+              [attr.aria-disabled]="actions.restarting() ? 'true' : null"
+              (click)="actions.restart()"
+            >
+              {{
+                actions.restarting()
+                  ? t('rooms.slidingSyncLost.restarting')
+                  : t('rooms.slidingSyncLost.restart')
+              }}
+            </button>
+          </trn-attention-card>
+        }
+        @case ('limited') {
+          <trn-attention-card
+            icon="shield-alert"
+            [title]="t('rooms.attention.limited')"
+            [body]="entry.item.message"
+            (dismissed)="actions.dismiss(entry.item)"
+          >
+            <button
+              trnBtn
+              trnAttentionActions
+              presentation="outline"
+              size="sm"
+              type="button"
+              (click)="showSystemStatus()"
+            >
+              {{ t('rooms.attention.systemStatus') }}
+            </button>
+          </trn-attention-card>
+        }
+      }
+    }
+  </div>
+  @if (!hasLimited()) {
+    <div trnDialogActions>
+      <button
+        trnBtn
+        variant="secondary"
+        presentation="ghost"
+        size="sm"
+        type="button"
+        data-testid="attention-system-status"
+        (click)="showSystemStatus()"
+      >
+        {{ t('rooms.attention.systemStatus') }}
+      </button>
+    </div>
+  }
+</trn-dialog-shell>

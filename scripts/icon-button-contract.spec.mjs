@@ -138,6 +138,8 @@ describe('icon-button contract', () => {
   it('keeps the common ghost treatment except for named contextual contrast', () => {
     const contextualVariants = new Set([
       'libs/feature/rooms/src/lib/media-attachment/lightbox/lightbox.component.html',
+      // Its "Show in chat" button sits over an image tile.
+      'libs/feature/rooms/src/lib/room-media/room-media-panel.component.html',
     ]);
     const inconsistent = publicIconButtons
       .filter(({ file }) => file.endsWith('.html'))

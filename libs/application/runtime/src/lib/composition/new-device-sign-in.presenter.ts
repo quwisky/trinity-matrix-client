@@ -1,4 +1,5 @@
 import { Injectable, inject } from '@angular/core';
+import { TranslocoService } from '@jsverse/transloco';
 import { filter, map, of, switchMap, type Observable } from 'rxjs';
 import { AppLockDialogGate } from './app-lock-dialog.gate';
 import {
@@ -6,13 +7,7 @@ import {
   WorkspaceNavigationService,
 } from '@trinity/application/workspace';
 import { TrnAlertService } from '@trinity/components/overlay';
-import {
-  ACCOUNT_LIFECYCLE_PORT,
-  MENTION_HISTORY_LOSS,
-  ROOM_KEYS_AT_RISK,
-  ROOM_KEYS_MAY_BE_LOST,
-  roomKeysAtRiskHeader,
-} from '@trinity/data-access/accounts';
+import { ACCOUNT_LIFECYCLE_PORT } from '@trinity/data-access/accounts';
 import type {
   NewDeviceSignIn,
   NewDeviceSignInPort,
@@ -27,6 +22,7 @@ import type {
  */
 @Injectable({ providedIn: 'root' })
 export class NewDeviceSignInPresenter implements NewDeviceSignInPort {
+  private readonly transloco = inject(TranslocoService);
   private readonly alert = inject(TrnAlertService);
   private readonly workspace = inject(WorkspaceNavigationService);
   private readonly surfaces = inject(WorkspaceApplicationSurfaceService);
@@ -43,7 +39,12 @@ export class NewDeviceSignInPresenter implements NewDeviceSignInPort {
           : this.lifecycle.hasMentionHistory(signIn.userId, true),
       ),
       switchMap((hasHistory) =>
-        this.ask(signIn, hasHistory ? `\n\n${MENTION_HISTORY_LOSS}` : ''),
+        this.ask(
+          signIn,
+          hasHistory
+            ? `\n\n${this.transloco.translate('accountCleanup.mentionHistoryLoss')}`
+            : '',
+        ),
       ),
     );
   }
@@ -52,30 +53,36 @@ export class NewDeviceSignInPresenter implements NewDeviceSignInPort {
     { userId, roomKeysBackedUp }: NewDeviceSignIn,
     historyLoss: string,
   ): Observable<boolean> {
-    const replaces = `Signing in again starts a new session for ${userId} and deletes its old session’s keys from this device.`;
+    const replaces = this.transloco.translate('newDeviceSignIn.replaces', {
+      userId,
+    });
     if (roomKeysBackedUp) {
       return this.alert.confirm$({
-        header: "Delete this device's mention history?",
-        message: `${replaces}\n\n${MENTION_HISTORY_LOSS}`,
-        confirmText: 'Sign in anyway',
+        header: this.transloco.translate('newDeviceSignIn.mentionHeader'),
+        message: `${replaces}\n\n${this.transloco.translate('accountCleanup.mentionHistoryLoss')}`,
+        confirmText: this.transloco.translate('newDeviceSignIn.confirm'),
         variant: 'danger',
       });
     }
-    const header = roomKeysAtRiskHeader(roomKeysBackedUp);
+    const header = this.transloco.translate(
+      roomKeysBackedUp === false
+        ? 'accountCleanup.roomKeysNotBackedUp'
+        : 'accountCleanup.roomKeysMayNotBeBackedUp',
+    );
     if (roomKeysBackedUp === null) {
       return this.alert.confirm$({
         header,
-        message: `${replaces}\n\n${ROOM_KEYS_MAY_BE_LOST}${historyLoss}`,
-        confirmText: 'Sign in anyway',
+        message: `${replaces}\n\n${this.transloco.translate('accountCleanup.roomKeysMayBeLost')}${historyLoss}`,
+        confirmText: this.transloco.translate('newDeviceSignIn.confirm'),
         variant: 'danger',
       });
     }
     return this.alert
       .choose$({
         header,
-        message: `${replaces}\n\n${ROOM_KEYS_AT_RISK}${historyLoss}`,
-        alternativeText: 'Export keys',
-        confirmText: 'Sign in anyway',
+        message: `${replaces}\n\n${this.transloco.translate('accountCleanup.roomKeysAtRisk')}${historyLoss}`,
+        alternativeText: this.transloco.translate('newDeviceSignIn.exportKeys'),
+        confirmText: this.transloco.translate('newDeviceSignIn.confirm'),
         variant: 'danger',
       })
       .pipe(

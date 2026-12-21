@@ -24,12 +24,17 @@ export interface RoomAdministrationRecoveryOutcome {
   readonly completedStep?: 'media-upload' | 'canonical-address-cleared';
 }
 
-/** Typed command error whose metadata never exposes Matrix event or secret content. */
+/**
+ * Typed command error whose metadata never exposes Matrix event or secret content.
+ * `message` is for logs; `messageKey` is what a screen shows.
+ */
 export class RoomAdministrationError extends Error {
   constructor(
     readonly outcome: RoomAdministrationRecoveryOutcome,
     message: string,
     cause?: unknown,
+    /** A `common` or `roomSettings` key for a refusal the service can explain. */
+    readonly messageKey?: `roomPermission.${string}` | `roomSettings.${string}`,
   ) {
     super(message, cause === undefined ? undefined : { cause });
     this.name = 'RoomAdministrationError';
@@ -53,6 +58,7 @@ export function roomAdministrationNotSignedIn(
 export function roomAdministrationInvalidInput(
   operation: string,
   message: string,
+  messageKey?: `roomSettings.${string}`,
 ): RoomAdministrationError {
   return new RoomAdministrationError(
     {
@@ -62,6 +68,8 @@ export function roomAdministrationInvalidInput(
       operation,
     },
     message,
+    undefined,
+    messageKey,
   );
 }
 

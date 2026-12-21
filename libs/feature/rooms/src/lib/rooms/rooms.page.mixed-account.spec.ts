@@ -199,6 +199,7 @@ describe('RoomsPage mixed-account view', () => {
           instance: { getUserId: () => '@me:hs', getUser: () => null } as never,
           activeUserId: activeUserId.asReadonly(),
           accountIds: signal<readonly string[]>(accountIds).asReadonly(),
+          restarting: signal<ReadonlySet<string>>(new Set()),
           clientFor: (id: string) =>
             clientStub({
               getUser: () => ({ avatarUrl: avatars[id] ?? null }),

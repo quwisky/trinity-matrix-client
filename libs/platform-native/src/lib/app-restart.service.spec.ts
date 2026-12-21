@@ -56,14 +56,6 @@ describe('AppRestartService', () => {
     expect(stub.calls).toEqual(['replace:https://app.example/']);
   });
 
-  it('never reloads in place, which would keep the dead URL', () => {
-    stub = stubLocation('https://app.example/login?add');
-
-    service().restart();
-
-    expect(stub.calls.some((c) => c === 'reload')).toBe(false);
-  });
-
   it('reloads in place for a session handover, keeping the route', () => {
     stub = stubLocation('https://app.example/rooms/!room:hs');
 

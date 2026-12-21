@@ -1,16 +1,11 @@
-import {
-  Component,
-  DestroyRef,
-  Injectable,
-  inject,
-  signal,
-  type Type,
-} from '@angular/core';
+import { Component, inject, type Type } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { RoomsPage } from './rooms.page';
+import { KeyedError } from '@trinity/util/matrix';
 import { runWithBusy } from '@trinity/util/ui';
 import { throwError } from 'rxjs';
 import { MockProvider } from 'ng-mocks';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { TrnToastService } from '@trinity/components/overlay';
 import { describe, expect, it } from 'vitest';
 import { RoomShellStore } from './room-shell-store';
@@ -42,61 +37,6 @@ import {
  * component so page-scoped lifetimes and presentation behaviour match the shipped app.
  */
 
-/** Registers its teardown through the DestroyRef it was injected with. */
-@Injectable()
-class PageScopedService {
-  readonly destroyed = signal(false);
-
-  constructor() {
-    inject(DestroyRef).onDestroy(() => this.destroyed.set(true));
-  }
-}
-
-@Injectable({ providedIn: 'root' })
-class RootScopedService {
-  readonly destroyed = signal(false);
-
-  constructor() {
-    inject(DestroyRef).onDestroy(() => this.destroyed.set(true));
-  }
-}
-
-@Component({ template: '', providers: [PageScopedService] })
-class ScopeHostComponent {
-  readonly pageScoped = inject(PageScopedService);
-  readonly rootScoped = inject(RootScopedService);
-}
-
-describe('page-scoped providers own the component lifetime', () => {
-  // Why this matters: `runWithBusy` pipes through `takeUntilDestroyed(state.destroyRef)`
-  // and RoomsPage passes its own DestroyRef at 29 call sites. Every existing service in
-  // this library is `providedIn: 'root'`. Moving those calls into a root-provided
-  // coordinator would leak every one of those subscriptions past page teardown, and no
-  // assertion in the existing suite would notice.
-  it('fires a provided service teardown when the host is destroyed', () => {
-    const fixture = TestBed.createComponent(ScopeHostComponent);
-    fixture.detectChanges();
-    const service = fixture.componentInstance.pageScoped;
-
-    expect(service.destroyed()).toBe(false);
-    fixture.destroy();
-
-    expect(service.destroyed()).toBe(true);
-  });
-
-  it('does not fire a root-provided service teardown when the host is destroyed', () => {
-    const fixture = TestBed.createComponent(ScopeHostComponent);
-    fixture.detectChanges();
-    const service = fixture.componentInstance.rootScoped;
-
-    fixture.destroy();
-
-    // The contrast is the point: a root-provided coordinator outlives the page, so
-    // anything tied to its DestroyRef is never torn down.
-    expect(service.destroyed()).toBe(false);
-  });
-});
-
 /**
  * The error channel as the page builds it today: one writable error signal fed by
  * `runWithBusy`, with presentation owned by the same page-scoped service.
@@ -109,9 +49,11 @@ describe('page-scoped providers own the component lifetime', () => {
 class ErrorChannelHostComponent {
   readonly status = inject(ShellStatusService);
 
-  fail(message: string): void {
+  fail(message: string | Error): void {
     runWithBusy(
-      throwError(() => new Error(message)),
+      throwError(() =>
+        typeof message === 'string' ? new Error(message) : message,
+      ),
       this.status,
     ).subscribe();
   }
@@ -125,6 +67,7 @@ function buildErrorChannel(): {
   const shown: string[] = [];
   TestBed.configureTestingModule({
     providers: [
+      provideI18nTesting(['common', 'rooms']),
       MockProvider(TrnToastService, {
         show: (m: string) => void shown.push(m),
       }),
@@ -161,6 +104,15 @@ describe('one error channel produces one toast per turn', () => {
     await Promise.resolve();
 
     expect(toasts()).toEqual(['first', 'second']);
+  });
+
+  it("toasts an error that carries a translation key in the user's language", async () => {
+    const { host, toasts } = buildErrorChannel();
+
+    host.fail(new KeyedError('for the log', 'rooms.shell.notInSpace'));
+    await Promise.resolve();
+
+    expect(toasts()).toEqual(['That room is not in this space.']);
   });
 
   it('clears the error before each run, so an identical failure toasts again', async () => {

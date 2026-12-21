@@ -1,3 +1,5 @@
+import { TestBed } from '@angular/core/testing';
+import { TranslocoService } from '@jsverse/transloco';
 import { describe, expect, it } from 'vitest';
 import { type UnreadRoom } from '@trinity/data-access/room-library';
 import {
@@ -30,6 +32,8 @@ const build = (over: Partial<RailUnreadChatsInput>) =>
       ['@me:hs', me],
       ['@ben:hs', ben],
     ]),
+    translate: (key, params) =>
+      TestBed.inject(TranslocoService).translate(key, params),
     ...over,
   });
 const keys = (r: ReturnType<typeof build>) => r.entries.map((e) => e.key);
@@ -167,13 +171,6 @@ describe('buildRailUnreadChats', () => {
     expect(r.overflowEntries.map((e) => e.key)).toEqual(['@me:hs\u0000!1:hs']);
   });
 
-  it("carries each chat's last activity", () => {
-    expect(
-      build({ rooms: [chat('!a:hs', { activityTs: 42 })] }).entries[0]
-        .activityTs,
-    ).toBe(42);
-  });
-
   it('lists every chat with All', () => {
     const rooms = Array.from({ length: 7 }, (_, i) => chat(`!${i}:hs`));
     expect(build({ mode: 'all', rooms })).toMatchObject({
@@ -235,12 +232,5 @@ describe('buildRailUnreadChats', () => {
       initial: 'Z',
       avatarMxc: null,
     });
-  });
-
-  it('carries the exact account and room into the click', () => {
-    expect(
-      build({ rooms: [chat('!a:hs', { accountId: '@ben:hs' })] }).entries[0]
-        .selection,
-    ).toEqual({ accountId: '@ben:hs', roomId: '!a:hs' });
   });
 });

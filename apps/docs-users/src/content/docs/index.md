@@ -114,6 +114,14 @@ The desktop app always runs in one window, so this doesn't apply to it.
 
 <!-- x-release-please-end -->
 
+## Change the language {#language}
+
+Trinity is available in English and Hungarian. Choose the language on the sign-in screen or
+in Settings › Appearance; **System default** follows your browser or device. Hungarian is
+new: it reaches Trinity Next first and Trinity with the next release. The desktop app's
+menus and the notifications shown while Trinity is closed follow your operating system's
+language instead.
+
 ## Catch up with the inbox {#inbox}
 
 The **Inbox** button in the side rail lists what asked for your attention, so you can catch up
@@ -387,6 +395,37 @@ still let people find you by it.
 If your server doesn't allow changes, the list is read-only and says so. If you sign in through a
 provider, you manage your addresses at the provider, and the group says so.
 
+## Find a room's media and files {#media-and-files}
+
+Open the ⋮ menu in a room's header and choose **Media and files**. The **Media** tab shows the
+room's images and videos by month, newest first; the **Files** tab lists its files and audio;
+the **Links** tab lists the web links in the room's messages, each with who sent it and when.
+A link opens in your browser as it does from the chat.
+Open, play or download each one as you would in the chat, or choose **Show in chat** to go to
+the message it came with. A message too far back for the chat to scroll to opens in the panel
+instead, with the messages around it; **Back to media and files** returns to the list. A photo
+opened from the **Media** tab has **Previous photo** and **Next photo** buttons (or use the
+arrow keys, or swipe) to go through the room's photos; **Next photo** goes to the older one.
+
+To find one attachment or link, type part of its filename, of its address or of its sender's
+name or user ID in the filter above the tabs; it narrows every tab, and upper case and accents
+make no difference.
+While you filter, the photo buttons go through the photos that match. The filter looks only
+at the history Trinity has read so far: if nothing matches, choose **Look further back** and
+it takes in the older attachments and links as they arrive.
+
+The view keeps up with the room while you have it open: a new attachment or link appears at
+the top, one that is deleted goes, and a message that is edited shows the links it has now.
+A message that had no link until it was edited is listed the next time the list is read.
+Links to rooms, people and messages on Matrix, links in a photo's caption and links hidden as
+spoilers are not listed.
+
+Trinity reads the room's history a part at a time. If what you are looking for is older,
+choose **Look further back**. In an encrypted room Trinity has to decrypt each message to see
+whether it carries an attachment, so a room with few attachments takes more of these steps,
+and messages this device cannot decrypt are counted but not shown. Voice messages are not
+listed.
+
 ## Voice and video calls {#calls}
 
 Open a room and choose **Start call** in its header, then
@@ -447,6 +486,28 @@ says "Your server isn't set up for calls"; other servers find out when a call st
 
 In rooms Trinity creates, every member can join calls. In other rooms, a member needs
 permission to send `org.matrix.msc3401.call.member` state, which a room admin can grant.
+
+## Share into Trinity from another app {#share-into-trinity}
+
+In the Android and iOS apps, Trinity appears in other apps' share sheets. Share a link, text,
+photos or files to it, pick the room or chat, and what you shared is put in that conversation's
+message box: text in the draft, files as attachments. Nothing is sent until you press **Send**,
+so you can add a caption or remove a file first. Cancelling the picker drops the share.
+
+On iPhone and iPad, the share sheet says "Saved for Trinity" and stays in the app you shared
+from: open Trinity yourself, and it asks for the room or chat then. Trinity takes up to 20
+photos, 10 videos or 10 files in one share; with more selected, it is missing from the share
+sheet. A share you have not put in a room or chat after seven days is
+deleted.
+
+A file larger than your server's upload limit is left out, and Trinity says so. If
+[App lock](#app-lock) is on, you unlock first.
+
+The web app receives links and text, not files, once you install it from Chrome, Edge or
+another Chromium-based browser, on Android or on a computer whose system has a share sheet.
+Safari and Firefox do not offer installed web apps as share targets, so this does not work on
+iPhone or iPad. If you are signed out, sign in and the picker opens afterwards. The desktop
+app does not receive shares yet.
 
 ## Get help {#get-help}
 

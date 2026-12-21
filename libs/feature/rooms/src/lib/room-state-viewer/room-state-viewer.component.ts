@@ -6,6 +6,7 @@ import {
   input,
   signal,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { FormField, form } from '@angular/forms/signals';
 import { TrnButton, TrnInput } from '@trinity/components/controls';
 import {
@@ -17,6 +18,7 @@ import {
 } from '@trinity/components/overlay';
 import type { RoomStateEntry } from '@trinity/data-access/room-administration';
 import { copyText } from '../shared/copy-text';
+import { injectRoomsTranslate } from '../shared/rooms-translator';
 import { EmptyStateComponent } from '@trinity/components/generic-content';
 
 /** One event type's current state events, in state-key order. */
@@ -33,7 +35,9 @@ export interface RoomStateGroup {
 @Component({
   selector: 'trn-room-state-viewer',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('roomSettings')],
   imports: [
+    TranslocoDirective,
     EmptyStateComponent,
     FormField,
     TrnButton,
@@ -47,6 +51,7 @@ export interface RoomStateGroup {
 export class RoomStateViewerComponent {
   private readonly dialogRef = inject<TrnDialogRef<void>>(TrnDialogRef);
   private readonly toast = inject(TrnToastService);
+  private readonly translate = injectRoomsTranslate();
   private readonly filterModel = signal({ query: '' });
   private readonly openGroups = signal<ReadonlySet<string>>(new Set());
   private readonly openEvents = signal<ReadonlySet<string>>(new Set());
@@ -94,11 +99,20 @@ export class RoomStateViewerComponent {
   }
 
   copyLabel({ type, stateKey }: RoomStateEntry): string {
-    return `Copy ${type}${stateKey ? ` ${stateKey}` : ''} event JSON`;
+    return stateKey
+      ? this.translate('roomSettings.state.copyEventKeyed', { type, stateKey })
+      : this.translate('roomSettings.state.copyEvent', { type });
   }
 
   copy(entry: RoomStateEntry): void {
-    copyText(this.json(entry), 'Event JSON', this.toast);
+    copyText(
+      this.json(entry),
+      {
+        copied: this.translate('roomSettings.state.copied'),
+        failed: this.translate('roomSettings.state.copyFailed'),
+      },
+      this.toast,
+    );
   }
 
   close(): void {

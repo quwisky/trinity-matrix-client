@@ -89,10 +89,7 @@ describe('LocalDataWipeService', () => {
       expect(report.failed).toEqual([]);
     });
 
-    it.each([
-      ['fails', async () => 'failed' as const],
-      ['cannot be reached', async () => 'failed' as const],
-    ])(
+    it.each([['fails', async () => 'failed' as const]])(
       'reports the native stores as failed when their deletion %s',
       async (_case, wipeAll) => {
         vi.stubGlobal('indexedDB', fakeIdb().factory);
@@ -128,6 +125,17 @@ describe('LocalDataWipeService', () => {
 
       expect(deleted).toContain('matrix-js-sdk:trinity-sync:@alice:hs');
       expect(deleted).not.toContain('trinity-sync:@alice:hs');
+    });
+
+    it("erase local data deletes each account's snapshot database", async () => {
+      const { factory, deleted } = fakeIdb();
+      vi.stubGlobal('indexedDB', factory);
+      const BOB = { ...ALICE, userId: '@bob:hs' } as AccountRecord;
+
+      await setup().beginIndexedDbWipe([ALICE, BOB]).observation;
+
+      expect(deleted).toContain('trinity-sliding-sync:@alice:hs');
+      expect(deleted).toContain('trinity-sliding-sync:@bob:hs');
     });
 
     it('deletes both crypto databases for the account and the SDK-default pair', async () => {

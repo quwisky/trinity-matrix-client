@@ -1,0 +1,8 @@
+/* Hungarian for en.lproj/InfoPlist.strings: the permission prompts under their Info.plist keys. */
+"NSCameraUsageDescription" = "A Trinitynek kamera-hozzáférésre van szüksége a videohívásokhoz, az üzeneteidhez készített fotókhoz és videókhoz, valamint az eszközellenőrzéshez és az új eszközök összekapcsolásához használt QR-kódok beolvasásához.";
+"NSFaceIDUsageDescription" = "A Trinity a Face ID-t használja a feloldáshoz, ha az alkalmazászár be van kapcsolva.";
+"NSPhotoLibraryUsageDescription" = "A Trinitynek hozzáférésre van szüksége a fotótáradhoz, hogy képeket csatolhass az üzeneteidhez.";
+"NSPhotoLibraryAddUsageDescription" = "A Trinitynek engedélyre van szüksége a kapott képek, valamint – ha ez a beállítás be van kapcsolva – az általad készített fotók és videók mentéséhez.";
+"NSMicrophoneUsageDescription" = "A Trinitynek mikrofon-hozzáférésre van szüksége a hívásokhoz, a hangüzenetek felvételéhez és az általad készített videók hangjához.";
+"NSLocationWhenInUseUsageDescription" = "A Trinitynek a tartózkodási helyedre van szüksége, hogy megoszthasd egy üzenetben, ha úgy döntesz.";
+"NSLocationAlwaysAndWhenInUseUsageDescription" = "A Trinitynek a tartózkodási helyedre van szüksége, hogy megoszthasd egy üzenetben, ha úgy döntesz.";

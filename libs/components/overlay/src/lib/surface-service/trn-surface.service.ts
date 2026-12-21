@@ -1,4 +1,4 @@
-import { Injectable, inject, type Type } from '@angular/core';
+import { Injectable, inject, type Injector, type Type } from '@angular/core';
 import type { Observable } from 'rxjs';
 import type { TrnActionSheetRef } from '../action-sheet/trn-action-sheet-ref';
 import type { ActionSheetData } from '../action-sheet/trn-action-list.component';
@@ -43,6 +43,8 @@ export interface TrnSurfaceOptions<C = object> extends DialogDetents {
    * follows the `'auto'` rule instead.
    */
   anchor?: HTMLElement;
+  /** Resolves the opened component's dependencies; defaults to the root injector. */
+  injector?: Injector;
 }
 
 export interface TrnActionsOptions {

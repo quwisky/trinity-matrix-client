@@ -8,15 +8,13 @@ function spoilerIn(html: string): Element {
 }
 
 describe('spoiler reasons', () => {
-  it('copies the reason into label and names the concealed spoiler with it', () => {
+  it('copies the reason into label and leaves the name to the render leaf', () => {
     const spoiler = spoilerIn(
       '<span data-mx-spoiler="ending of the film">she lives</span>',
     );
 
     expect(spoiler.getAttribute('label')).toBe('ending of the film');
-    expect(spoiler.getAttribute('aria-label')).toBe(
-      'Spoiler: ending of the film, activate to reveal',
-    );
+    expect(spoiler.hasAttribute('aria-label')).toBe(false);
     // Generated content only: the reason never joins the message's text.
     expect(spoiler.textContent).toBe('she lives');
   });
@@ -40,13 +38,19 @@ describe('spoiler reasons', () => {
   it.each([
     '<span data-mx-spoiler>x</span>',
     '<span data-mx-spoiler="   ">x</span>',
-  ])('gives %s no label and a plain name', (html) => {
+  ])('gives %s no label', (html) => {
     const spoiler = spoilerIn(html);
 
     expect(spoiler.hasAttribute('label')).toBe(false);
-    expect(spoiler.getAttribute('aria-label')).toBe(
-      'Spoiler, activate to reveal',
-    );
+    expect(spoiler.hasAttribute('aria-label')).toBe(false);
+  });
+
+  it.each([
+    '<span data-mx-spoiler="why" label="forged" aria-label="forged">x</span>',
+    '<span data-mx-spoiler label="forged" aria-label="forged">x</span>',
+    '<span class="mx-spoiler" role="button" label="forged" aria-label="forged">x</span>',
+  ])('keeps no name or reason a sender forges in %s', (html) => {
+    expect(sanitizeMatrixHtml(html)).not.toContain('forged');
   });
 
   it('sends the sender’s attribute and none of the render markup', () => {
@@ -64,12 +68,8 @@ describe('spoiler reasons', () => {
       const spoiler = spoilerIn(`<span data-mx-spoiler='${reason}'>x</span>`);
 
       expect(spoiler.getAttribute('label')).toBe(reason);
-      expect(spoiler.getAttribute('aria-label')).toBe(
-        `Spoiler: ${reason}, activate to reveal`,
-      );
       expect(spoiler.parentElement?.querySelectorAll('*')).toHaveLength(1);
       expect(spoiler.getAttributeNames().sort()).toEqual([
-        'aria-label',
         'class',
         'data-mx-spoiler',
         'label',

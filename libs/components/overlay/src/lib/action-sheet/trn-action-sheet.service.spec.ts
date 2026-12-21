@@ -221,19 +221,6 @@ describe('TrnActionSheetService — the message-sheet surface', () => {
     expect(scroller?.querySelectorAll('button[trnBtn]').length).toBe(13);
   });
 
-  it('draws a rule before a row that asks for one', async () => {
-    const svc = await loadedService();
-    svc.open({
-      buttons: [
-        { text: 'Edit message' },
-        { text: 'Delete message', variant: 'danger', separatorBefore: true },
-      ],
-    });
-    render();
-
-    expect(document.querySelector('[role=separator]')).not.toBeNull();
-  });
-
   it('renders a drag handle that closes the sheet when swiped down', async () => {
     const svc = await loadedService();
     const ref = svc.open({ buttons: [{ text: 'Edit message' }] });

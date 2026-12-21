@@ -1,4 +1,5 @@
 import { screen, waitFor } from '@testing-library/angular';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { desktopBridgeFixture, render } from '@trinity/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SystemTitleBarBlockComponent } from './system-title-bar-block.component';
@@ -41,7 +42,9 @@ describe('SystemTitleBarBlockComponent', () => {
         },
       });
     }
-    const view = await render(SystemTitleBarBlockComponent);
+    const view = await render(SystemTitleBarBlockComponent, {
+      providers: [provideI18nTesting(['common', 'settings'])],
+    });
     return { ...view, setSystemTitleBar, relaunch };
   }
 

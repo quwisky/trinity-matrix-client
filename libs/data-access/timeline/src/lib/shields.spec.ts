@@ -4,12 +4,13 @@ import {
   EventShieldReason,
 } from 'matrix-js-sdk/lib/crypto-api';
 import { type MessageShield } from './message-presentation';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import {
   resolveShieldsInto,
-  shieldExplanationText,
+  shieldCopy,
   shieldKey,
-  shieldReasonText,
   shieldSubject,
   toShield,
   TrustRechecks,
@@ -32,14 +33,20 @@ function event(
 const NOT_STALE = { force: false, isStale: () => false };
 
 /** A shield literal; `explanation` rides along with `reason` from the same code. */
-function shield(level: 'grey' | 'red', reason: string): MessageShield {
-  return { level, reason, explanation: 'because' };
+function shield(level: 'grey' | 'red', name: string): MessageShield {
+  return {
+    level,
+    reasonKey: `timeline.shield.${name}.reason`,
+    explanationKey: `timeline.shield.${name}.explanation`,
+  };
 }
 
 describe('shieldKey', () => {
   it('fingerprints a shield and distinguishes none from any', () => {
     expect(shieldKey(null)).toBe('');
-    expect(shieldKey(shield('red', 'why'))).toBe('red:why');
+    expect(shieldKey(shield('red', 'why'))).toBe(
+      'red:timeline.shield.why.reason',
+    );
     // Level and reason both participate, so a change in either re-projects.
     expect(shieldKey(shield('grey', 'why'))).not.toBe(
       shieldKey(shield('red', 'why')),
@@ -68,6 +75,23 @@ describe('shield wording', () => {
   // means. Both need to be specific for every reason — including the null/unknown case,
   // which is what the fail-closed path renders.
   const ALL: (EventShieldReason | null)[] = [...LIVE_REASONS, null];
+  const english = JSON.parse(
+    readFileSync(
+      join(
+        import.meta.dirname,
+        '../../../../../apps/trinity/src/assets/i18n/timeline/en.json',
+      ),
+      'utf8',
+    ),
+  ) as { shield: Record<string, Record<string, string>> };
+  const text = (key: string): string => {
+    const [, , name, part] = key.split('.');
+    return english.shield[name][part];
+  };
+  const reasonText = (reason: EventShieldReason | null) =>
+    text(shieldCopy(reason).reasonKey);
+  const explanationText = (reason: EventShieldReason | null) =>
+    text(shieldCopy(reason).explanationKey);
 
   it('covers every reason the SDK still emits', () => {
     // Guards an SDK upgrade: a new reason code lands on the generic fallback until
@@ -75,28 +99,26 @@ describe('shield wording', () => {
     expect(LIVE_REASONS).toHaveLength(6);
 
     for (const reason of LIVE_REASONS) {
-      expect(shieldReasonText(reason)).not.toBe(shieldReasonText(null));
-      expect(shieldExplanationText(reason)).not.toBe(
-        shieldExplanationText(null),
-      );
+      expect(reasonText(reason)).not.toBe(reasonText(null));
+      expect(explanationText(reason)).not.toBe(explanationText(null));
     }
   });
 
   it('explains every reason distinctly', () => {
-    const texts = ALL.map((reason) => shieldExplanationText(reason));
+    const texts = ALL.map((reason) => explanationText(reason));
 
     for (const text of texts) {
       expect(text.length).toBeGreaterThan(20);
     }
     expect(new Set(texts).size).toBe(ALL.length);
-    expect(new Set(ALL.map((r) => shieldReasonText(r))).size).toBe(ALL.length);
+    expect(new Set(ALL.map((r) => reasonText(r))).size).toBe(ALL.length);
   });
 
   // A shield means "we could not confirm who sent this", never "someone else read it" —
   // overstating that would frighten users away from a room that is working correctly.
   it('never claims the message was intercepted or exposed', () => {
     for (const reason of ALL) {
-      expect(shieldExplanationText(reason)).not.toMatch(
+      expect(explanationText(reason)).not.toMatch(
         /intercept|read by|eavesdrop|compromised|leaked/i,
       );
     }
@@ -105,10 +127,10 @@ describe('shield wording', () => {
   // The two most serious codes accuse someone of something, so they must say what to do
   // rather than leave the reader with a bare warning.
   it('tells the reader what to do about an identity change', () => {
-    expect(
-      shieldExplanationText(EventShieldReason.VERIFICATION_VIOLATION),
-    ).toMatch(/verify them again/i);
-    expect(shieldExplanationText(EventShieldReason.MISMATCHED_SENDER)).toMatch(
+    expect(explanationText(EventShieldReason.VERIFICATION_VIOLATION)).toMatch(
+      /verify them again/i,
+    );
+    expect(explanationText(EventShieldReason.MISMATCHED_SENDER)).toMatch(
       /face value|don’t trust|treat/i,
     );
   });
@@ -131,10 +153,7 @@ describe('toShield', () => {
       shieldReason: EventShieldReason.UNSIGNED_DEVICE,
     } as never);
 
-    expect(mapped?.explanation).toBe(
-      shieldExplanationText(EventShieldReason.UNSIGNED_DEVICE),
-    );
-    expect(mapped?.explanation).not.toBe(mapped?.reason);
+    expect(mapped).toMatchObject(shieldCopy(EventShieldReason.UNSIGNED_DEVICE));
   });
 
   it('maps RED to red and anything else to grey', () => {
@@ -461,14 +480,13 @@ function sent(
 /** The two looks of a "Not encrypted" mark; the wording is the same, the tone is not. */
 const RED = {
   level: 'unencrypted',
-  reason: 'Not encrypted',
-  explanation: 'This message was sent without end-to-end encryption.',
+  reasonKey: 'timeline.shield.unencrypted.reason',
+  explanationKey: 'timeline.shield.unencrypted.explanation',
 };
 const GREY = {
   level: 'unencrypted-history',
-  reason: 'Not encrypted',
-  explanation:
-    'This message is dated before the room turned on end-to-end encryption.',
+  reasonKey: 'timeline.shield.unencrypted.reason',
+  explanationKey: 'timeline.shield.unencryptedHistory.explanation',
 };
 
 /**

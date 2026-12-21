@@ -8,6 +8,8 @@ import {
 } from '@angular/core';
 import { toObservable } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
+import { cryptoText } from '../crypto-text';
 import {
   filter,
   firstValueFrom,
@@ -35,6 +37,7 @@ import {
   confirmLeaving,
   type LeaveRisk,
 } from '../recovery-key-save/leave-confirmation';
+import { errorText } from '@trinity/util/matrix';
 
 /**
  * First-device encryption setup. Triggers {@link TrustService.setUp}, answering its UIA
@@ -47,7 +50,9 @@ import {
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: 'encryption-setup.page.html',
   styleUrls: ['encryption-setup.page.scss'],
+  providers: [provideTranslocoScope('crypto')],
   imports: [
+    TranslocoDirective,
     TrnCardImports,
     PageHeaderComponent,
     TrnButton,
@@ -59,6 +64,7 @@ export class EncryptionSetupPage {
   private readonly crypto = inject(TrustService);
   private readonly router = inject(Router);
   private readonly alert = inject(TrnAlertService);
+  private readonly text = cryptoText();
   private readonly destroyRef = inject(DestroyRef);
   private readonly switchedAccount$ = toObservable(
     this.crypto.activeAccountId,
@@ -117,9 +123,7 @@ export class EncryptionSetupPage {
   setUp(): void {
     this.failureRecovery.set(null);
     if (this.accountId !== this.crypto.activeAccountId()) {
-      this.error.set(
-        'Nothing was set up: you switched account while this was open.',
-      );
+      this.error.set(this.text('crypto.setup.switchedAccount'));
       return;
     }
     const setUp = this.crypto.setUp(this.promptPassword).pipe(
@@ -182,7 +186,7 @@ export class EncryptionSetupPage {
    * the page silently. Fails towards staying, like the unlock page's guard.
    */
   confirmLeave(): Observable<boolean> {
-    return confirmLeaving(this.alert, this.leaveWouldDiscard());
+    return confirmLeaving(this.alert, this.text, this.leaveWouldDiscard());
   }
 
   /**
@@ -195,10 +199,12 @@ export class EncryptionSetupPage {
   private readonly promptPassword: AccountPasswordPrompt = (accountId) =>
     firstValueFrom(
       this.alert.prompt$({
-        header: 'Confirm your password',
-        message: `Enter the password for ${accountId} to set up encryption.`,
-        placeholder: 'Password',
-        confirmText: 'Confirm',
+        header: this.text('crypto.setup.password.header'),
+        message: this.text('crypto.setup.password.message', {
+          accountId,
+        }),
+        placeholder: this.text('crypto.setup.password.placeholder'),
+        confirmText: this.text('crypto.setup.password.confirm'),
         inputType: 'password',
         closeWhen: this.gone$,
       }),
@@ -209,6 +215,7 @@ export class EncryptionSetupPage {
       busy: this.busy,
       error: this.error,
       destroyRef: this.destroyRef,
+      formatError: (error) => errorText(error, this.text),
     });
   }
 }

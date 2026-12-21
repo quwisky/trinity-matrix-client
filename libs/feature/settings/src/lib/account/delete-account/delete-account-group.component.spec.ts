@@ -3,10 +3,7 @@ import { MockProvider } from 'ng-mocks';
 import { NEVER, of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { TrnSurfaceService } from '@trinity/components/overlay';
-import {
-  ACCOUNT_LIFECYCLE_PORT,
-  MENTION_HISTORY_LOSS,
-} from '@trinity/data-access/accounts';
+import { ACCOUNT_LIFECYCLE_PORT } from '@trinity/data-access/accounts';
 import {
   ACCOUNT_DELETION_LAUNCHER,
   type AccountDeletionLauncher,
@@ -14,8 +11,12 @@ import {
   type AccountDeletionPlan,
 } from '@trinity/platform-native';
 import { fireEvent, render, screen } from '@trinity/testing';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { DeleteAccountDialogComponent } from './delete-account-dialog.component';
 import { DeleteAccountGroupComponent } from './delete-account-group.component';
+
+const MENTION_HISTORY_LOSS =
+  "This also deletes this account's mention history on this device.";
 
 const ALICE = '@alice:example.org';
 
@@ -35,6 +36,7 @@ async function setup(
   const rendered = await render(DeleteAccountGroupComponent, {
     inputs: { accountId: ALICE },
     providers: [
+      provideI18nTesting(['common', 'settings']),
       { provide: ACCOUNT_DELETION_LAUNCHER, useValue: launcher },
       { provide: ACCOUNT_LIFECYCLE_PORT, useValue: { hasMentionHistory } },
       MockProvider(TrnSurfaceService, { open: vi.fn() }),

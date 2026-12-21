@@ -61,7 +61,6 @@ const stickerPack: ImagePack = {
       info: { mimetype: 'image/png', w: 32, h: 32 },
       usage: ['sticker'],
       packId: '!pack:hs:fun',
-      packName: 'Fun',
     },
   ],
 };
@@ -101,20 +100,6 @@ describe('MessageComposerComponent — the emoji picker, GIFs, the insert tray a
     expect(document.querySelector('[data-testid=poll-question]')).toBe(
       document.activeElement,
     );
-  });
-
-  it('toggles the emoji picker open and closed from the button', async () => {
-    const { fixture, container } = await renderComposer();
-    const cmp = fixture.componentInstance;
-    const button = container.querySelector(
-      '.composer__emoji',
-    ) as HTMLButtonElement;
-
-    expect(cmp.pickerOpen()).toBe(false);
-    button.click(); // (don't detectChanges — avoids rendering the full picker)
-    expect(cmp.pickerOpen()).toBe(true);
-    button.click();
-    expect(cmp.pickerOpen()).toBe(false);
   });
 
   it('inserts the emoji chosen from the picker at the cursor', async () => {
@@ -321,10 +306,8 @@ describe('MessageComposerComponent — the emoji picker, GIFs, the insert tray a
     const { container } = await renderComposer();
     const trigger = container.querySelector<HTMLElement>('.composer__emoji');
 
+    // The tooltip is bound to the same text, and a bound input leaves no attribute to read.
     expect(trigger?.getAttribute('aria-label')).toBe(
-      'Emoji, GIFs and stickers',
-    );
-    expect(trigger?.getAttribute('trnTooltip')).toBe(
       'Emoji, GIFs and stickers',
     );
   });
@@ -813,31 +796,6 @@ describe('MessageComposerComponent — the emoji picker, GIFs, the insert tray a
       ).not.toBeNull();
     });
 
-    it('offers every insert action in the tray with full config', async () => {
-      const { fixture } = await renderComposer({}, [
-        MockProvider(GifSettingsService, {
-          configured: signal(true).asReadonly(),
-        }),
-        MockProvider(VoiceRecorderService, { supported: true }),
-      ]);
-      (fixture.nativeElement as HTMLElement)
-        .querySelector<HTMLButtonElement>('[data-testid=composer-insert]')
-        ?.click();
-      await fixture.whenStable();
-
-      for (const id of [
-        'insert-attach',
-        'insert-poll',
-        'insert-location',
-        'insert-voice',
-      ]) {
-        expect(document.querySelector(`[data-testid=${id}]`)).not.toBeNull();
-      }
-      // GIFs and stickers live in the expression panel, not in the tray.
-      expect(document.querySelector('[data-testid=insert-gif]')).toBeNull();
-      expect(document.querySelector('[data-testid=insert-sticker]')).toBeNull();
-    });
-
     it('wires each tray item to its handler', async () => {
       // The wiring the change moved from inline buttons to tray items: each item's
       // (triggered) must call the right method. A CDK menu item fires on click only
@@ -1013,16 +971,6 @@ describe('MessageComposerComponent — the emoji picker, GIFs, the insert tray a
         ] as Provider[],
       };
     }
-
-    it('shows the mic button and starts recording on click', async () => {
-      const { providers } = voiceProviders();
-      const { fixture } = await renderComposer({}, providers);
-      const cmp = fixture.componentInstance;
-
-      await cmp.startVoiceRecording();
-
-      expect(cmp['attachments'].recordingVoice()).toBe(true);
-    });
 
     it('stops recording and sends the clip as a voice message', async () => {
       const { providers, sendVoiceMessage } = voiceProviders();

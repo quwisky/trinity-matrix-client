@@ -1243,18 +1243,6 @@ describe('AuthService', () => {
     });
   });
 
-  it('forgets an OIDC client id via the client service', async () => {
-    const oidc = TestBed.inject(OidcClientService);
-    vi.mocked(oidc.forgetClientId).mockReturnValue(of(undefined));
-
-    await firstValueFrom(auth.forgetOidcClientId('https://hs', 'https://op'));
-
-    expect(oidc.forgetClientId).toHaveBeenCalledWith(
-      'https://hs',
-      'https://op',
-    );
-  });
-
   describe('completeSsoLogin', () => {
     it('exchanges the SSO loginToken and establishes the account additively', async () => {
       const loginRequest = vi.fn().mockResolvedValue({

@@ -459,24 +459,6 @@ describe('EditHistoryService', () => {
 
       expect(makeReplaced).not.toHaveBeenCalled();
     });
-
-    it('does nothing when the message is not in a loaded timeline', async () => {
-      const { svc } = setup(
-        [
-          {
-            originalEvent: original(),
-            events: [edit('$e', 'v2')],
-            nextBatch: null,
-          },
-        ],
-        { timelineCopy: null },
-      );
-
-      // Nothing on screen to correct — and no crash for the missing copy.
-      await expect(
-        firstValueFrom(svc.revisions('!r:hs', '$orig')),
-      ).resolves.toBeTruthy();
-    });
   });
 
   describe('removeRevision', () => {

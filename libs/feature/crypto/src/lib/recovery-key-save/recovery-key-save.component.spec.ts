@@ -1,6 +1,8 @@
+import { TestBed } from '@angular/core/testing';
 import { render, screen } from '@trinity/testing';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { RecoveryKeySaveComponent } from './recovery-key-save.component';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 
 const KEY = 'EsTa bcde fghi jklm nopq rstu vwxy z012 3456 789a bcde fghi';
 
@@ -17,6 +19,12 @@ function checkbox(container: Element): HTMLElement | null {
     '[data-testid="recovery-key-saved"] input[role="checkbox"]',
   );
 }
+
+beforeEach(() => {
+  TestBed.configureTestingModule({
+    providers: [provideI18nTesting(['common', 'crypto'])],
+  });
+});
 
 describe('RecoveryKeySaveComponent', () => {
   it('shows the key and holds the way out shut until it is saved', async () => {

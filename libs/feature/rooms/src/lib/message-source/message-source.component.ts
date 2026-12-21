@@ -4,8 +4,10 @@ import {
   inject,
   input,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnButton } from '@trinity/components/controls';
 import { copyText } from '../shared/copy-text';
+import { injectRoomsTranslate } from '../shared/rooms-translator';
 import {
   TrnDialogRef,
   TrnDialogActions,
@@ -18,7 +20,9 @@ import {
 @Component({
   selector: 'trn-message-source',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('timeline')],
   imports: [
+    TranslocoDirective,
     TrnButton,
     TrnDialogActions,
     TrnDialogDismiss,
@@ -26,9 +30,11 @@ import {
   ],
   template: `
     <trn-dialog-shell
-      title="Message source"
+      *transloco="let t"
+      [title]="t('timeline.source.title')"
+      [closeLabel]="t('timeline.source.close')"
       size="xl"
-      cancelText="Close"
+      [cancelText]="t('timeline.source.close')"
       (closed)="close()"
       data-testid="message-source"
     >
@@ -45,7 +51,7 @@ import {
           (click)="copy()"
           data-testid="message-source-copy"
         >
-          Copy
+          {{ t('timeline.source.copy') }}
         </button>
         <button
           trnBtn
@@ -55,7 +61,7 @@ import {
           size="sm"
           (click)="close()"
         >
-          Close
+          {{ t('timeline.source.close') }}
         </button>
       </div>
     </trn-dialog-shell>
@@ -67,10 +73,18 @@ export class MessageSourceComponent {
 
   private readonly dialogRef = inject<TrnDialogRef<void>>(TrnDialogRef);
   private readonly toast = inject(TrnToastService);
+  private readonly translate = injectRoomsTranslate();
 
   /** Copy the source, toasting only once the write resolves — never on a rejection. */
   copy(): void {
-    copyText(this.source(), 'Source', this.toast);
+    copyText(
+      this.source(),
+      {
+        copied: this.translate('timeline.source.copied'),
+        failed: this.translate('timeline.source.copyFailed'),
+      },
+      this.toast,
+    );
   }
 
   close(): void {

@@ -42,7 +42,6 @@ export function renderList(
     jumpToId: string;
     jumpToNonce: number;
     canLoadOlder: boolean;
-    windowed: boolean;
     introShown: boolean;
   }> = {},
 ) {

@@ -46,6 +46,7 @@ import type {
 import { createConversationThreadChildren } from './conversation-thread-children';
 import {
   CONVERSATION_TIMELINE_FACTORY,
+  type ConversationAttachments,
   type ConversationSearch,
   type ConversationTimeline,
   type ConversationTimelineController,
@@ -57,6 +58,7 @@ import {
   focusedMedia,
   focusedMessages,
   focusedPins,
+  focusedAttachments,
   focusedSearch,
   focusedThreads,
   focusedTimeline,
@@ -77,6 +79,7 @@ export interface ConversationHandle {
   readonly state: Signal<ConversationState>;
   readonly timeline: ConversationTimeline;
   readonly search: ConversationSearch;
+  readonly attachments: ConversationAttachments;
   readonly compose: ConversationCompose;
   readonly messages: ConversationMessages;
   readonly media: ConversationMedia;
@@ -191,6 +194,7 @@ export class ConversationRuntime {
     this.listView = oldestShownId;
   });
   readonly search = focusedSearch(this.focused);
+  readonly attachments = focusedAttachments(this.focused);
   readonly compose = focusedCompose(this.focused);
   readonly messages = focusedMessages(this.focused);
   readonly media = focusedMedia(this.focused);
@@ -617,6 +621,7 @@ export class ConversationRuntime {
       state: state.asReadonly(),
       timeline: controller.timeline,
       search: controller.search,
+      attachments: controller.attachments,
       compose: composeController.compose,
       messages,
       media: Object.freeze({

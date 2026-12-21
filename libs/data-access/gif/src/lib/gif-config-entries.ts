@@ -46,7 +46,13 @@ function migrateRetired(
         ? {
             ok: true,
             value: replacement,
-            warning: `${String(value)} is no longer a GIF provider Trinity can talk to, so this was read as ${replacement}. Your old key will not work with it — paste a new one in Settings → GIFs.`,
+            warnings: [
+              {
+                message: `${String(value)} is no longer a GIF provider Trinity can talk to, so this was read as ${replacement}. Your old key will not work with it — paste a new one in Settings › GIFs.`,
+                messageKey: 'settings.advanced.issue.retiredGifProvider',
+                messageParams: { retired: String(value), replacement },
+              },
+            ],
           }
         : setting.validate(value);
     },

@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ImagePackEditorService } from '@trinity/data-access/media';
-import { firstValueFrom } from 'rxjs';
+import { NEVER, firstValueFrom, type Observable } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ConnectionError,
@@ -16,6 +16,18 @@ import { CONVERSATION_TEXT_SENDER } from './conversation-text-sender.service';
 import { conversationDraftKey } from './conversation-draft-key';
 import { resolvedShields } from './shields';
 import { fakeEdit, fakeEvent, fakeRoom } from './timeline.spec-harness';
+
+/** Set to stand in for a markdown engine that has not loaded; null uses the real one. */
+const markdown = vi.hoisted(() => ({
+  ready: null as (() => Observable<void>) | null,
+}));
+vi.mock('@trinity/util/matrix', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@trinity/util/matrix')>();
+  return {
+    ...actual,
+    whenMarkdownReady: () => markdown.ready?.() ?? actual.whenMarkdownReady(),
+  };
+});
 
 const KEY = {
   accountId: '@alice:example.org',
@@ -523,6 +535,27 @@ describe('MatrixConversationTextSender', () => {
 
     expect(client.sendMessage).not.toHaveBeenCalled();
     expect(outcomes).toEqual([]);
+  });
+
+  it('cancels a send while the markdown engine is still loading', () => {
+    markdown.ready = () => NEVER;
+    try {
+      const { sender, client, drafts } = setup();
+      const operation = sender.send({
+        key: KEY,
+        body: 'hello',
+        mentions: [],
+        intent: { kind: 'message' },
+      });
+      const subscription = operation.outcome.subscribe();
+
+      expect(operation.cancel()).toBe(true);
+      expect(drafts.releaseWaiting).toHaveBeenCalledOnce();
+      expect(client.sendMessage).not.toHaveBeenCalled();
+      subscription.unsubscribe();
+    } finally {
+      markdown.ready = null;
+    }
   });
 
   it('uses the error channel when an accepted event has no authoritative local echo', async () => {

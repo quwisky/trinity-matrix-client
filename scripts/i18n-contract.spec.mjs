@@ -7,6 +7,7 @@ import {
   checkConfig,
   checkSourceKeys,
   checkTranslation,
+  checkUnusedKeys,
 } from './i18n-contract.mjs';
 
 const en = {
@@ -205,6 +206,20 @@ describe('checkSourceKeys', () => {
     expect(check(root)).toEqual([]);
   });
 
+  it('ignores a name listed as not a key', () => {
+    const root = tree({
+      ...catalogs,
+      'libs/x.ts': "const projection = { id: 'settings.list' };",
+    });
+    expect(
+      checkSourceKeys(
+        join(root, 'i18n'),
+        [join(root, 'libs')],
+        new Set(['settings.list']),
+      ),
+    ).toEqual([]);
+  });
+
   it('ignores an injection token named like a key', () => {
     const root = tree({
       ...catalogs,
@@ -212,5 +227,55 @@ describe('checkSourceKeys', () => {
         "export const PORT = new InjectionToken<Port>(\n  'settings.port',\n);",
     });
     expect(check(root)).toEqual([]);
+  });
+});
+
+describe('checkUnusedKeys', () => {
+  const catalogs = {
+    'i18n/common/en.json': JSON.stringify({
+      call: { ended: { missed: 'Missed', declined: 'Declined' } },
+    }),
+    'i18n/settings/en.json': JSON.stringify({ a: { label: 'A', hint: 'H' } }),
+  };
+  const check = (root) =>
+    checkUnusedKeys(join(root, 'i18n'), [join(root, 'libs')]);
+  const used = {
+    'libs/call/call.ts': 'const key = `call.ended.${reason}`;',
+    'libs/a/a.html': `<p *transloco="let t; prefix: 'settings.a'">{{ t('label') }}</p>`,
+    'libs/a/a.ts': "const hintKey = 'hint';",
+  };
+
+  it('accepts whole keys, a prefix with its relative keys, and keys built in code', () => {
+    expect(check(tree({ ...catalogs, ...used }))).toEqual([]);
+  });
+
+  it('reports a key that no source writes', () => {
+    const root = tree({
+      ...catalogs,
+      ...used,
+      'libs/a/a.ts': '',
+      'libs/b/b.ts': "const other = 'hint';",
+      'libs/b/b.spec.ts': "const key = 'settings.a.hint';",
+    });
+    expect(check(root)).toEqual([expect.stringMatching(/^settings\.a\.hint:/)]);
+  });
+
+  it('does not take a built string without a dot for the start of every key', () => {
+    const root = tree({
+      ...catalogs,
+      'libs/x.ts': 'const version = `c${n}`; const size = `settings${n}`;',
+    });
+    expect(check(root)).toHaveLength(4);
+  });
+
+  it('checks the keys it is given in place of the scope catalogs', () => {
+    const root = tree({ 'shell/menu.ts': "const label = t('menu.file');" });
+    expect(
+      checkUnusedKeys(
+        undefined,
+        [join(root, 'shell')],
+        ['menu.file', 'menu.edit'],
+      ),
+    ).toEqual([expect.stringMatching(/^menu\.edit:/)]);
   });
 });

@@ -12,6 +12,7 @@ import { MockProvider } from 'ng-mocks';
 import { Observable, Subject, firstValueFrom, of, throwError } from 'rxjs';
 import { describe, expect, it, type Mock, vi } from 'vitest';
 import { EncryptionSetupPage } from './encryption-setup.page';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 
 const KEY = 'THE-RECOVERY-KEY';
 
@@ -34,6 +35,7 @@ async function setup(options: SetupOptions = {}): Promise<{
   const activeAccountId = signal<string | null>('@me:hs');
   const { fixture } = await render(EncryptionSetupPage, {
     providers: [
+      provideI18nTesting(['common', 'crypto']),
       MockProvider(TrustService, {
         activeAccountId: activeAccountId.asReadonly(),
       }),
@@ -369,6 +371,7 @@ describe('EncryptionSetupPage', () => {
         'partial-update',
         'retry',
         'Encryption setup didn’t finish. Save this recovery key now.',
+        undefined,
         true,
         KEY,
       );

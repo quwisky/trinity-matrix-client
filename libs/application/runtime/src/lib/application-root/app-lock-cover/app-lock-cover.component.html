@@ -72,7 +72,7 @@
               data-testid="app-lock-use-pin"
               (click)="state.usePin()"
             >
-              Use PIN instead
+              {{ t('appLock.usePinInstead') }}
             </button>
           }
         </div>
@@ -86,9 +86,9 @@
         >
           <trn-field [invalid]="!!pinError">
             <trn-field-label controlId="app-lock-pin" [invalid]="!!pinError">
-              {{ state.appName }} PIN
+              {{ t('appLock.pinLabel', { appName: state.appName }) }}
             </trn-field-label>
-            <trn-password-input label="PIN">
+            <trn-password-input [label]="t('appLock.pin')">
               <input
                 trnInput
                 size="lg"
@@ -118,7 +118,7 @@
             data-testid="app-lock-pin-submit"
             [disabled]="state.busy() || state.waiting()"
           >
-            Unlock
+            {{ t('appLock.unlock') }}
           </button>
         </form>
       }
@@ -127,8 +127,7 @@
           id="app-lock-unreadable-text"
           class="m-0 max-w-75 text-[length:var(--trinity-text-base)] leading-normal text-[var(--trinity-text-muted)]"
         >
-          {{ state.appName }} can’t read your PIN right now. Try again, or
-          unlock another way.
+          {{ t('appLock.unreadable', { appName: state.appName }) }}
         </p>
         <div class="grid w-full gap-2">
           <button
@@ -140,7 +139,7 @@
             [disabled]="state.busy()"
             (click)="state.retry()"
           >
-            Retry
+            {{ t('appLock.retry') }}
           </button>
           @if (state.backText(); as back) {
             <button
@@ -160,7 +159,7 @@
           id="app-lock-forgot-text"
           class="m-0 max-w-75 text-[length:var(--trinity-text-base)] leading-normal text-[var(--trinity-text-muted)]"
         >
-          {{ state.unlockText() }}, then change your PIN in Settings › Security.
+          {{ state.forgotText() }}
         </p>
         <div class="grid w-full gap-2">
           @if (state.backText(); as back) {
@@ -181,7 +180,7 @@
             type="button"
             (click)="state.cancelPanel()"
           >
-            Back to PIN
+            {{ t('appLock.backToPin') }}
           </button>
         </div>
       }
@@ -227,7 +226,7 @@
               aria-describedby="app-lock-recovery-text"
               (click)="state.confirmErase()"
             >
-              Erase all data on this device
+              {{ t('appLock.eraseAll') }}
             </button>
           }
         </div>
@@ -273,7 +272,7 @@
             data-testid="app-lock-forgot"
             (click)="state.showForgot()"
           >
-            Forgot PIN?
+            {{ t('appLock.forgotPin') }}
           </button>
         </div>
       }
@@ -289,7 +288,7 @@
             [disabled]="state.erasing()"
             (click)="state.cancelPanel()"
           >
-            Cancel
+            {{ t('appLock.cancel') }}
           </button>
           <button
             trnBtn
@@ -301,7 +300,7 @@
             [disabled]="state.erasing()"
             (click)="state.erase()"
           >
-            Erase all data on this device
+            {{ t('appLock.eraseAll') }}
           </button>
         </div>
       }
@@ -318,7 +317,7 @@
               data-testid="app-lock-reset"
               (click)="state.confirmErase()"
             >
-              Other options…
+              {{ t('appLock.otherOptions') }}
             </button>
           </div>
         }

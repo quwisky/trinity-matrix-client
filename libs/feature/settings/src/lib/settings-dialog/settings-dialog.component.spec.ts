@@ -127,7 +127,9 @@ describe('SettingsDialogComponent', () => {
     const fixture = TestBed.createComponent(SettingsDialogComponent);
     fixture.detectChanges();
     const dialog = fixture.componentInstance;
-    const [result] = matchingSettingsSections('code');
+    const [result] = matchingSettingsSections('code', (key) =>
+      TestBed.inject(TranslocoService).translate(key),
+    );
 
     dialog.openResult(result);
     expect(dialog.selectedPath()).toBe('appearance');
@@ -147,12 +149,12 @@ describe('SettingsDialogComponent', () => {
   it('titles the page with the open section, not with Settings', async () => {
     TestBed.overrideProvider(FeatureFlagsService, {
       useValue: {
-        virtualTimeline: signal(false),
-        setVirtualTimeline: vi.fn(),
         deferMediaWhileScrolling: signal(false),
         setDeferMediaWhileScrolling: vi.fn(),
         flingPlaceholders: signal(false),
         setFlingPlaceholders: vi.fn(),
+        slidingSync: signal(false),
+        setSlidingSync: vi.fn(),
       },
     });
     const fixture = TestBed.createComponent(SettingsDialogComponent);
@@ -171,12 +173,12 @@ describe('SettingsDialogComponent', () => {
   it('renders a section inside the layout, so its groups register as parts', async () => {
     TestBed.overrideProvider(FeatureFlagsService, {
       useValue: {
-        virtualTimeline: signal(false),
-        setVirtualTimeline: vi.fn(),
         deferMediaWhileScrolling: signal(false),
         setDeferMediaWhileScrolling: vi.fn(),
         flingPlaceholders: signal(false),
         setFlingPlaceholders: vi.fn(),
+        slidingSync: signal(false),
+        setSlidingSync: vi.fn(),
       },
     });
     const fixture = TestBed.createComponent(SettingsDialogComponent);
@@ -218,12 +220,12 @@ describe('SettingsDialogComponent', () => {
           {
             provide: FeatureFlagsService,
             useValue: {
-              virtualTimeline: signal(false),
-              setVirtualTimeline: vi.fn(),
               deferMediaWhileScrolling: signal(false),
               setDeferMediaWhileScrolling: vi.fn(),
               flingPlaceholders: signal(false),
               setFlingPlaceholders: vi.fn(),
+              slidingSync: signal(false),
+              setSlidingSync: vi.fn(),
             },
           },
         ],

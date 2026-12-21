@@ -80,6 +80,8 @@
       >
         {{ t('homeserver') }}
       </trn-field-label>
+      <!-- A server name, the same in every language. -->
+      <!-- eslint-disable no-restricted-syntax -->
       <input
         trnInput
         id="homeserver"
@@ -91,6 +93,7 @@
         [aria-describedby]="homeserverError() ? 'login-homeserver-error' : null"
         (keydown.enter)="submitsOnEnter($event) && discover()"
       />
+      <!-- eslint-enable no-restricted-syntax -->
       @if (homeserverError(); as message) {
         <p
           id="login-homeserver-error"

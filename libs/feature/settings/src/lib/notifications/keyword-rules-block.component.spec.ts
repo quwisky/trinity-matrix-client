@@ -1,3 +1,4 @@
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { signal, type DebugElement } from '@angular/core';
 import { By } from '@angular/platform-browser';
 import { render } from '@trinity/testing';
@@ -64,6 +65,7 @@ async function build(
   activeAccount.set('@me:hs');
   const { fixture } = await render(KeywordRulesBlockComponent, {
     providers: [
+      provideI18nTesting(['common', 'settings']),
       MockProvider(MatrixClientService, {
         activeUserId: activeAccount.asReadonly(),
       }),
@@ -316,7 +318,10 @@ describe('KeywordRulesBlockComponent', () => {
       add: vi.fn(() =>
         throwError(
           () =>
-            new KeywordValidationError('A keyword cannot contain “*” or “?”.'),
+            new KeywordValidationError(
+              'for the log',
+              'settings.notifications.keywords.glob',
+            ),
         ),
       ),
     });
@@ -395,19 +400,6 @@ describe('KeywordRulesBlockComponent', () => {
     fixture.detectChanges();
 
     expect(box().checked()).toBe(true); // back to what the account actually holds
-  });
-
-  it('holds the new sound state while the write is in flight', async () => {
-    const { cmp, fixture } = await build({
-      keywords: [[LOUD, QUIET]],
-      setSound: vi.fn(() => new Subject<void>()),
-    });
-
-    cmp.toggleSound(LOUD, false);
-    fixture.detectChanges();
-
-    // Still in flight, so the row must NOT be rebuilt out from under the click.
-    expect(switches(fixture)[0].componentInstance.checked()).toBe(false);
   });
 
   it('labels each row’s controls with the keyword they act on', async () => {

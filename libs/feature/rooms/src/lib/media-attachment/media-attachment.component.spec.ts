@@ -509,6 +509,22 @@ describe('MediaAttachmentComponent', () => {
     expect(mediaService.unpin).not.toHaveBeenCalledWith('blob:full');
   });
 
+  it('opens in the viewer its list supplies instead of its own', async () => {
+    const opener = vi.fn(() => of('failed' as const));
+    const media = imageMedia();
+    const { fixture } = await render(MediaAttachmentComponent, {
+      inputs: { media, opener },
+      providers: [MockProvider(MediaPipeline, mediaService)],
+    });
+
+    fixture.componentInstance.openLightbox();
+    TestBed.tick();
+
+    expect(opener).toHaveBeenCalledExactlyOnceWith(media);
+    expect(lightboxImage()).toBeNull();
+    expect(fixture.componentInstance.errorMsg()).toBe('Could not open image');
+  });
+
   it('opens the lightbox fullscreen below md, where a sheet pane would clip it', async () => {
     vi.stubGlobal(
       'matchMedia',

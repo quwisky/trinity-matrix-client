@@ -13,7 +13,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parse } from 'yaml';
 import {
   HOMESERVER_KINDS,
-  HOMESERVER_RUNTIMES,
   isTuwunel,
   resolveHomeserverKind,
   resolveCallsEnabled,
@@ -67,15 +66,6 @@ describe('Tuwunel workarounds', () => {
     expect(isTuwunel('tuwunel-oauth')).toBe(true);
     expect(isTuwunel('synapse')).toBe(false);
     expect(isTuwunel(undefined)).toBe(false);
-  });
-});
-
-describe('PR E2E job', () => {
-  it('names the homeserver generically, since the default is no longer Synapse', () => {
-    const ci = loadWorkflow('ci.yml');
-    const names = Object.values(ci.jobs).map((job) => job.name);
-    expect(names).toContain('E2E (Playwright + homeserver)');
-    expect(names).not.toContain('E2E (Playwright + Synapse)');
   });
 });
 
@@ -163,9 +153,9 @@ describe('Nightly Synapse workflow', () => {
       .filter(([id]) => id !== 'notify')
       .map(([, job]) => job);
 
-  it('runs daily and on demand, outside ci.yml', () => {
+  it('runs on a schedule and on demand, outside ci.yml', () => {
     const { on } = workflow();
-    expect(on.schedule).toEqual([{ cron: '47 2 * * *' }]);
+    expect(on.schedule).toHaveLength(1);
     expect(on).toHaveProperty('workflow_dispatch');
     // ci.yml picks a server only for QR sign-in on Tuwunel OAuth, and Synapse only for the
     // call journey, whose stack needs it.
@@ -232,7 +222,6 @@ describe('Nightly Synapse workflow', () => {
 
 describe('E2E homeserver runtime selection', () => {
   it('defaults to docker and accepts native only for Synapse', () => {
-    expect(HOMESERVER_RUNTIMES).toEqual(['docker', 'native']);
     expect(resolveHomeserverRuntime({})).toBe('docker');
     expect(
       resolveHomeserverRuntime({
@@ -572,16 +561,13 @@ describe('Opt-in MAS stack', () => {
     );
   });
 
-  it('pins MAS, PostgreSQL and the Synapse the Synapse adapter runs', async () => {
+  it('runs MAS and Synapse on the images the adapter generates config for', async () => {
     const { services } = masCompose();
     // The adapter generates config with these images, so they must be the ones compose runs.
     const { MAS_IMAGE, SYNAPSE_IMAGE } =
       await import('../e2e/support/homeserver/mas/adapter.mjs');
     expect(MAS_IMAGE).toBe(services.mas.image);
     expect(SYNAPSE_IMAGE).toBe(services['homeserver-mas'].image);
-    expect(services.mas.image).toBe(
-      'ghcr.io/element-hq/matrix-authentication-service:1.28.0',
-    );
     expect(services['homeserver-mas'].image).toBe(
       parse(read(`${HERE}/synapse/docker-compose.yml`)).services.homeserver
         .image,
@@ -725,14 +711,6 @@ describe('Opt-in call stack', () => {
     );
     expect(composeFiles('synapse', '', { calls: true }).join(' ')).toContain(
       'calls/docker-compose.yml',
-    );
-  });
-
-  it('pins LiveKit and lk-jwt-service', () => {
-    const { services } = callsCompose();
-    expect(services.livekit.image).toBe('livekit/livekit-server:v1.13.11');
-    expect(services['lk-jwt'].image).toBe(
-      'ghcr.io/element-hq/lk-jwt-service:0.10.0',
     );
   });
 

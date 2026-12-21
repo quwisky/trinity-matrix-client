@@ -11,25 +11,29 @@ import {
   TrnSettingsGroupComponent,
   TrnSettingsRowComponent,
 } from '@trinity/components/overlay';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import type { RoomNotifyMode } from '@trinity/data-access/notifications';
 import { RoomSettingsDraftService } from '../room-settings-draft.service';
 import { RoomSettingsForYouDraftService } from './room-settings-for-you-draft.service';
 import { SettingsLoadStateCardComponent } from '../../shared/settings-load-state-card/settings-load-state-card.component';
 
-const NOTIFICATION_OPTIONS: readonly TrnRadioOption<RoomNotifyMode>[] = [
+const NOTIFICATION_OPTIONS: readonly (Omit<
+  TrnRadioOption<RoomNotifyMode>,
+  'label'
+> & { readonly labelKey: string })[] = [
   {
     value: 'all',
-    label: 'All messages',
+    labelKey: 'notifyAll',
     testId: 'room-settings-notify-all',
   },
   {
     value: 'mentions',
-    label: 'Mentions and keywords',
+    labelKey: 'notifyMentions',
     testId: 'room-settings-notify-mentions',
   },
   {
     value: 'mute',
-    label: 'Mute, including mentions',
+    labelKey: 'notifyMute',
     testId: 'room-settings-notify-mute',
   },
 ];
@@ -38,7 +42,9 @@ const NOTIFICATION_OPTIONS: readonly TrnRadioOption<RoomNotifyMode>[] = [
 @Component({
   selector: 'trn-room-settings-for-you',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('roomSettings')],
   imports: [
+    TranslocoDirective,
     FormRoot,
     TrnButton,
     TrnCheckboxComponent,

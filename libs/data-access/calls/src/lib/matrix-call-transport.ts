@@ -9,6 +9,7 @@ import {
   Method,
   RoomEvent,
   RoomStateEvent,
+  RoomStickyEventsEvent,
   type IRoomTimelineData,
   type MatrixClient,
   type MatrixEvent,
@@ -338,6 +339,16 @@ export function matrixCallTransport(
           client.off(RoomStateEvent.Events, onState);
           client.off(MatrixEventEvent.Decrypted, emitPending);
         };
+      });
+    },
+
+    stickyUpdates() {
+      return new Observable<void>((subscriber) => {
+        // The client does not re-emit a room's sticky updates.
+        const stickyRoom = room();
+        const onUpdate = () => subscriber.next();
+        stickyRoom?.on(RoomStickyEventsEvent.Update, onUpdate);
+        return () => stickyRoom?.off(RoomStickyEventsEvent.Update, onUpdate);
       });
     },
 

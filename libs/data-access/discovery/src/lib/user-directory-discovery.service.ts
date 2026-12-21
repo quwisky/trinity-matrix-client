@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable, defer, from, map, of, throwError } from 'rxjs';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
+import { notSignedInError } from '@trinity/util/matrix';
 
 /** Stable presentation data from the homeserver user directory. */
 export interface DiscoveredUser {
@@ -27,7 +28,7 @@ export class UserDirectoryDiscoveryService {
     }
     return defer(() => {
       if (!this.matrix.isInitialized) {
-        return throwError(() => new Error('Not signed in.'));
+        return throwError(() => notSignedInError());
       }
       return from(
         this.matrix.instance.searchUserDirectory({ term: trimmed, limit }),

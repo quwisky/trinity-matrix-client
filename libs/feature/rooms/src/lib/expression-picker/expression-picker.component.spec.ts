@@ -78,7 +78,6 @@ const stickerPack: ImagePack = {
       info: { mimetype: 'image/png', w: 32, h: 32 },
       usage: ['sticker'],
       packId: '!pack:hs:fun',
-      packName: 'Fun',
     },
   ],
 };
@@ -93,7 +92,6 @@ const personalImage = (
   body: `${shortcode}.png`,
   usage,
   packId: PERSONAL_IMAGE_PACK_ID,
-  packName: 'Your emoji',
 });
 
 const personalPack: ImagePack = {
@@ -827,22 +825,6 @@ describe('ExpressionPickerComponent', () => {
 
       expect(content.style.paddingInline).toBe('var(--trinity-space-3)');
     }
-  });
-
-  it('lines the tab row up with the content in the card', async () => {
-    await renderPanel();
-
-    expect(view.getByRole('tablist').style.paddingInline).toBe(
-      'var(--trinity-space-3)',
-    );
-  });
-
-  it('lines the tab row up with the content in a sheet', async () => {
-    await renderPanel({ presentation: 'sheet' });
-
-    expect(view.getByRole('tablist').style.paddingInline).toBe(
-      'var(--trinity-space-4)',
-    );
   });
 
   it('scrolls its content inside the card rather than cutting it off on a short window', async () => {

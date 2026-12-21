@@ -10,6 +10,11 @@ import {
   untracked,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import {
+  provideTranslocoScope,
+  TranslocoDirective,
+  TranslocoPipe,
+} from '@jsverse/transloco';
 import { TrnSwitchComponent } from '@trinity/components/controls';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import {
@@ -26,6 +31,7 @@ import {
   TrnToastService,
 } from '@trinity/components/overlay';
 import { Subject, takeUntil } from 'rxjs';
+import { settingsTranslator } from '../shared/settings-translator';
 
 /** How long a written toggle waits for its sync echo before the synced value shows again. */
 const SYNC_ECHO_LIMIT_MS = 10_000;
@@ -40,7 +46,10 @@ const SYNC_ECHO_LIMIT_MS = 10_000;
   selector: 'trn-notifications-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './notifications-section.component.html',
+  providers: [provideTranslocoScope('settings')],
   imports: [
+    TranslocoDirective,
+    TranslocoPipe,
     TrnSettingsRowComponent,
     TrnSettingsGroupComponent,
     TrnSwitchComponent,
@@ -55,6 +64,7 @@ export class NotificationsSectionComponent implements OnInit, OnDestroy {
   private readonly matrix = inject(MatrixClientService);
   private readonly toast = inject(TrnToastService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly translate = settingsTranslator();
 
   readonly toggles = this.push.toggles;
 
@@ -155,9 +165,12 @@ export class NotificationsSectionComponent implements OnInit, OnDestroy {
           if (this.isCurrentAccount(accountId)) {
             this.setState(this.soundKey, !on);
             this.setPending(this.soundKey, false);
-            this.toast.show('Could not update your notification settings.', {
-              variant: 'danger',
-            });
+            this.toast.show(
+              this.translate()('settings.notifications.updateFailed'),
+              {
+                variant: 'danger',
+              },
+            );
           }
         },
       });
@@ -196,9 +209,12 @@ export class NotificationsSectionComponent implements OnInit, OnDestroy {
           if (this.isCurrentAccount(accountId)) {
             this.setState(this.reactionsKey, !on);
             this.setPending(this.reactionsKey, false);
-            this.toast.show('Could not update your notification settings.', {
-              variant: 'danger',
-            });
+            this.toast.show(
+              this.translate()('settings.notifications.updateFailed'),
+              {
+                variant: 'danger',
+              },
+            );
           }
         },
       });
@@ -248,10 +264,13 @@ export class NotificationsSectionComponent implements OnInit, OnDestroy {
           if (this.isCurrentAccount(accountId)) {
             this.setState(toggle.id, !on); // revert the optimistic flip
             this.setPending(toggle.id, false);
-            this.toast.show('Could not update your notification settings.', {
-              duration: 4000,
-              variant: 'danger',
-            });
+            this.toast.show(
+              this.translate()('settings.notifications.updateFailed'),
+              {
+                duration: 4000,
+                variant: 'danger',
+              },
+            );
           }
         },
       });

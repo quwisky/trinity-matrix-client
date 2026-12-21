@@ -2,7 +2,7 @@
   [class.text-danger]="red()"
   [class.text-muted-foreground]="!red()"
   [name]="icon()"
-  [label]="shield().reason"
-  [attr.title]="shield().explanation"
+  [label]="shield().reasonKey | transloco"
+  [attr.title]="shield().explanationKey | transloco"
   [attr.data-testid]="'unencrypted-mark-' + shield().level"
 />

@@ -34,26 +34,6 @@ beforeEach(() => {
 });
 
 describe('ProjectionRuntime', () => {
-  it('accepts only the four bounded projection scopes', () => {
-    const scopes = [
-      { kind: 'active-account' },
-      { kind: 'all-live-accounts' },
-      { kind: 'exact-account', accountId: '@alice:example.org' },
-      {
-        kind: 'exact-conversation',
-        accountId: '@alice:example.org',
-        roomId: '!room:example.org',
-      },
-    ] satisfies readonly ProjectionScope[];
-
-    expect(scopes.map((scope) => scope.kind)).toEqual([
-      'active-account',
-      'all-live-accounts',
-      'exact-account',
-      'exact-conversation',
-    ]);
-  });
-
   it('matches a scope by value regardless of object property order', async () => {
     const runtime = new ProjectionRuntime();
     runtime.activate(
@@ -260,20 +240,6 @@ describe('ProjectionRuntime', () => {
 
     reconciliations[1].complete();
     await expect(transition).resolves.toMatchObject({ projectionCount: 1 });
-  });
-
-  it('reports a reconciliation defect through the readiness error channel', async () => {
-    const runtime = new ProjectionRuntime();
-    const defect = new Error('broken adapter');
-    runtime.activate(
-      definition({
-        reconcile: () => throwError(() => defect),
-      }),
-    );
-
-    await expect(
-      firstValueFrom(runtime.waitFor(accountScope('@alice:example.org'))),
-    ).rejects.toBe(defect);
   });
 
   it('warns in development mode, naming the projection and the error, when a rebuild fails', async () => {

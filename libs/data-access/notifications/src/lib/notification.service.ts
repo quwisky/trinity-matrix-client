@@ -22,6 +22,7 @@ import {
   isServerSync,
 } from '@trinity/data-access/matrix-client';
 import { injectHostAppName } from '@trinity/runtime/host';
+import { commonTranslator } from '@trinity/runtime/i18n';
 import { RoomEncryptionFlags } from '@trinity/util/matrix';
 import {
   LEGACY_NOTIFICATION_SOUND_EVENT,
@@ -136,6 +137,7 @@ export class NotificationService {
   /** App lock's Notification text, composed by the application; absent means Show. */
   private readonly text = inject(NOTIFICATION_TEXT, { optional: true });
   private readonly appName = injectHostAppName();
+  private readonly translate = commonTranslator();
   private readonly push = inject(PushService);
   private readonly policy = inject(NotificationPolicy);
   private readonly presenter = inject(NotificationPresenterService);
@@ -578,6 +580,7 @@ export class NotificationService {
       event,
       room,
       encryption.isEncrypted(room),
+      this.translate,
       directRoomIds(client).has(room.roomId),
     );
     const key = this.key(userId, normalized.eventId);
@@ -595,6 +598,7 @@ export class NotificationService {
       duplicate: this.notified.has(key),
       textMode: this.text?.mode() ?? 'show',
       appName: this.appName,
+      translate: this.translate,
     });
     if (decision.kind === 'suppress') return;
     this.notified.add(key);
@@ -619,6 +623,7 @@ export class NotificationService {
       duplicate: false,
       textMode: this.text?.mode() ?? 'show',
       appName: this.appName,
+      translate: this.translate,
     });
     if (decision.kind === 'suppress') return;
     this.presentIntent(decision.intent);

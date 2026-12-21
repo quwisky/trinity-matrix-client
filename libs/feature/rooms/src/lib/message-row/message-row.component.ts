@@ -15,6 +15,12 @@ import {
   viewChild,
   type Signal,
 } from '@angular/core';
+import { roomsTranslator } from '../shared/rooms-translator';
+import {
+  provideTranslocoScope,
+  TranslocoDirective,
+  TranslocoPipe,
+} from '@jsverse/transloco';
 import { DateTimeFormatService, isMobileOs } from '@trinity/platform-native';
 import { AvatarComponent } from '@trinity/components/generic-content';
 import { MatrixHtmlDirective } from '../message-presentation/matrix-html.directive';
@@ -32,7 +38,7 @@ import {
 } from '../message-toolbar/message-toolbar.component';
 import { TrnTooltip } from '@trinity/components/generic-content';
 import { IdentityPresenceService } from '@trinity/data-access/identity';
-import { presenceLabel } from '@trinity/util/matrix';
+import { commonTranslator } from '@trinity/runtime/i18n';
 import {
   TimelineAvatarPresencePreference,
   TimelineMessageWidthPreference,
@@ -164,7 +170,10 @@ let nextBodyId = 0;
 @Component({
   selector: 'trn-message-row',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('timeline')],
   imports: [
+    TranslocoDirective,
+    TranslocoPipe,
     MatrixHtmlDirective,
     AvatarComponent,
     TrnIconComponent,
@@ -197,6 +206,7 @@ export class MessageRowComponent {
   /** Phones and tablets use the action sheet and do not render the desktop toolbar. */
   readonly mobileActions = isMobileOs();
   private readonly destroyRef = inject(DestroyRef);
+  private readonly translate = roomsTranslator('timeline');
 
   private readonly host = inject(ElementRef<HTMLElement>);
   private readonly injector = inject(Injector);
@@ -589,9 +599,10 @@ export class MessageRowComponent {
     // The SDK seeds everyone as offline, so offline is indistinguishable from presence being off.
     return state === 'offline' ? null : state;
   });
+  private readonly common = commonTranslator();
   protected readonly senderPresenceLabel = computed(() => {
     const state = this.senderPresence();
-    return state ? presenceLabel(state) : null;
+    return state ? this.common(`components.presence.${state}`) : null;
   });
   /** Thread summary for this row's event (main timeline only), else null. */
   readonly threadSummary = input<ThreadSummary | null>(null);
@@ -619,7 +630,7 @@ export class MessageRowComponent {
     return fix &&
       this.row().undecryptable?.deviceFixable &&
       !this.caps().readOnly
-      ? fix.label
+      ? this.translate()(fix.labelKey)
       : null;
   });
 
@@ -714,7 +725,12 @@ export class MessageRowComponent {
   /** The focusable row's accessible name: who, when, and the start of what was said. */
   readonly rowLabel = computed(() => {
     const r = this.row();
-    const text = (r.body ?? '').trim().replace(/\s+/g, ' ');
+    // A location without a body is named the way its card names it.
+    const body =
+      r.kind === 'location' && !r.body?.trim()
+        ? this.translate()('composer.location.shared')
+        : r.body;
+    const text = (body ?? '').trim().replace(/\s+/g, ' ');
     const excerpt = text.length > 80 ? `${text.slice(0, 80)}…` : text;
     const head = [r.senderName, this.fmt.dateTime(r.timestamp)]
       .filter(Boolean)

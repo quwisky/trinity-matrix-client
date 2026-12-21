@@ -1,3 +1,4 @@
+import { provideHttpClient } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -15,6 +16,7 @@ import {
 import { TrnSurfaceService } from '@trinity/components/overlay';
 import { AccountIdentitiesService } from '@trinity/data-access/identity';
 import { BUILD_INFO } from '@trinity/platform-native';
+import { provideTrinityI18n } from '@trinity/runtime/i18n';
 import { of } from 'rxjs';
 import { ApplicationRuntimeService } from '../../application-runtime.service';
 import { CapabilityHealthService } from '../../capability-health.service';
@@ -66,6 +68,8 @@ const meta: Meta<SystemStatusStoryComponent> = {
   decorators: [
     applicationConfig({
       providers: [
+        provideHttpClient(),
+        provideTrinityI18n({ languages: [{ tag: 'en', endonym: 'English' }] }),
         {
           provide: ApplicationRuntimeService,
           useValue: {

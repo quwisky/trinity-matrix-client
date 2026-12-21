@@ -7,6 +7,7 @@ import { ConversationActionContextService } from './conversation-action-context.
 import { TimelineActionsService } from './timeline-actions.service';
 import {
   emoteMessageContent,
+  loadMarkdownRenderer,
   locationMessageContent,
   mediaCaptionFields,
   renderMarkdown,
@@ -61,7 +62,6 @@ describe('TimelineActionsService', () => {
         },
         usage: ['sticker'],
         packId: '!pack:hs:fun',
-        packName: 'Fun',
       }),
     );
 
@@ -98,7 +98,6 @@ describe('TimelineActionsService', () => {
         info: { mimetype: 'image/png', w: 1, h: 1 },
         usage: ['sticker'],
         packId: '!pack:hs:unsafe',
-        packName: 'Unsafe',
       }),
     );
 
@@ -210,7 +209,9 @@ describe('TimelineActionsService', () => {
     );
   });
 
-  describe('forwarded content', () => {
+  describe('forwarded content', async () => {
+    // The table below renders markdown while the tests are collected.
+    await loadMarkdownRenderer();
     const encryptedFile = {
       url: 'mxc://hs/enc',
       key: {

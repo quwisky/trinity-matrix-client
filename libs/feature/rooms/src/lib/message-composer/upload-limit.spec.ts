@@ -1,21 +1,10 @@
+import { TestBed } from '@angular/core/testing';
+import { TranslocoService } from '@jsverse/transloco';
 import { describe, expect, it } from 'vitest';
-import {
-  effectiveUploadLimit,
-  fallbackUploadBytes,
-  tooLargeMessage,
-} from './upload-limit';
+import type { RoomsTranslate } from '../shared/rooms-translator';
+import { effectiveUploadLimit, tooLargeMessage } from './upload-limit';
 
 const MB = 1_048_576;
-
-describe('fallbackUploadBytes', () => {
-  it('caps a native mobile host at 256 MB', () => {
-    expect(fallbackUploadBytes(true)).toBe(256 * MB);
-  });
-
-  it('caps web and desktop at 512 MB', () => {
-    expect(fallbackUploadBytes(false)).toBe(512 * MB);
-  });
-});
 
 describe('effectiveUploadLimit', () => {
   it('falls back to the device cap when the homeserver states no limit', () => {
@@ -44,10 +33,17 @@ describe('effectiveUploadLimit', () => {
   });
 });
 
+const translate: RoomsTranslate = (key, params) =>
+  TestBed.inject(TranslocoService).translate(key, params);
+
 describe('tooLargeMessage', () => {
   it("names the homeserver's limit when the homeserver set it", () => {
     expect(
-      tooLargeMessage('video', { source: 'homeserver', bytes: 100 * MB }),
+      tooLargeMessage(
+        'video',
+        { source: 'homeserver', bytes: 100 * MB },
+        translate,
+      ),
     ).toBe(
       'That video is too large to send. Your homeserver accepts files up to 100 MB.',
     );
@@ -55,7 +51,11 @@ describe('tooLargeMessage', () => {
 
   it("names this device's cap, not the homeserver, when the fallback applied", () => {
     expect(
-      tooLargeMessage('photo', { source: 'device', bytes: 256 * MB }),
+      tooLargeMessage(
+        'photo',
+        { source: 'device', bytes: 256 * MB },
+        translate,
+      ),
     ).toBe(
       'That photo is too large to send. Trinity can send files up to 256 MB on this device.',
     );
@@ -63,14 +63,21 @@ describe('tooLargeMessage', () => {
 
   it('counts several refused files in one sentence', () => {
     expect(
-      tooLargeMessage('file', { source: 'device', bytes: 512 * MB }, 3),
+      tooLargeMessage(
+        'file',
+        { source: 'device', bytes: 512 * MB },
+        translate,
+        3,
+      ),
     ).toBe(
       '3 files are too large to send. Trinity can send files up to 512 MB on this device.',
     );
   });
 
   it('never rounds a limit down to 0 MB', () => {
-    expect(tooLargeMessage('file', { source: 'homeserver', bytes: 1000 })).toBe(
+    expect(
+      tooLargeMessage('file', { source: 'homeserver', bytes: 1000 }, translate),
+    ).toBe(
       'That file is too large to send. Your homeserver accepts files up to 1 MB.',
     );
   });

@@ -1,7 +1,7 @@
 {
   "name": "trinity-desktop",
   "productName": "Trinity",
-  "version": "0.9.0-next.0",
+  "version": "0.9.0-next.2",
   "license": "MIT",
   "private": true,
   "description": "End-to-end encrypted Matrix client",
@@ -32,9 +32,9 @@
   "devDependencies": {
     "@electron/fuses": "2.1.3",
     "@types/node": "^26.0.0",
-    "electron": "45.6.1",
+    "electron": "45.8.2",
     "electron-builder": "26.18.0",
-    "node-gyp": "13.1.0",
+    "node-gyp": "13.2.0",
     "typescript": "6.0.3",
     "vitest": "^5.0.0",
     "yaml": "^2.9.1"

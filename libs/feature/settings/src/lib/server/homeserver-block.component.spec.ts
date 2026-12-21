@@ -1,3 +1,4 @@
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { signal } from '@angular/core';
 import { render } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
@@ -54,6 +55,7 @@ function renderBlock(
   return render(HomeserverBlockComponent, {
     inputs: { userId: USER_ID },
     providers: [
+      provideI18nTesting(['common', 'settings']),
       MockProvider(HomeserverInfoService, {
         infos: infos.asReadonly(),
         load: () => load,
@@ -142,12 +144,6 @@ describe('HomeserverBlockComponent', () => {
 
     expect(container.querySelector('h2')).not.toBeNull();
     expect(skippedHeadingLevel(container as HTMLElement)).toBeNull();
-  });
-
-  it('shows the software name and version as the headline', async () => {
-    const { container } = await renderBlock(info());
-
-    expect(text(container, 'hs-software')).toBe('Synapse 1.158.0');
   });
 
   it('shows a build-suffixed version verbatim rather than tidying it up', async () => {
@@ -357,6 +353,7 @@ describe('HomeserverBlockComponent', () => {
     await render(HomeserverBlockComponent, {
       inputs: { userId: USER_ID },
       providers: [
+        provideI18nTesting(['common', 'settings']),
         MockProvider(HomeserverInfoService, {
           infos: infos.asReadonly(),
           load,

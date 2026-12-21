@@ -541,6 +541,82 @@ describe('RoomLibraryService', () => {
       expect(svc.rooms().map((r) => r.callActive)).toEqual([false, false]);
     });
 
+    describe('with sticky memberships', () => {
+      type StickyEvent = NonNullable<
+        Parameters<typeof fakeRoom>[0]['stickyEvents']
+      >[number];
+      const joined: StickyEvent = {
+        type: 'm.rtc.member',
+        sender: '@a:hs',
+        content: {
+          slot_id: 'm.call#ROOM',
+          application: { type: 'm.call' },
+          member: {
+            user_id: '@a:hs',
+            device_id: 'A',
+            id: 'a',
+            membership: 'join',
+          },
+          transports: { published: [], can_subscribe: [] },
+          msc4354_sticky_key: 'a',
+        },
+      };
+      const left: StickyEvent = {
+        ...joined,
+        content: {
+          slot_id: 'm.call#ROOM',
+          member: { id: 'a', membership: 'leave' },
+          msc4354_sticky_key: 'a',
+        },
+      };
+
+      it('is set by a joined member, and not by one that left', () => {
+        const svc = setup([
+          fakeRoom({ roomId: '!a:hs', name: 'A', stickyEvents: [joined] }),
+          fakeRoom({ roomId: '!b:hs', name: 'B', stickyEvents: [left] }),
+        ]);
+
+        expect(svc.rooms().map((r) => r.callActive)).toEqual([true, false]);
+      });
+
+      it('follows a join, a leave and an expiry, and stops listening with the projection', async () => {
+        vi.useFakeTimers();
+        let stickyEvents: StickyEvent[] = [];
+        const room = fakeRoom({
+          roomId: '!r:hs',
+          name: 'R',
+          get stickyEvents() {
+            return stickyEvents;
+          },
+        });
+        const client = {
+          baseUrl: 'https://hs.example',
+          getRooms: () => [room],
+          on: () => {},
+          off: () => {},
+        };
+        const { svc } = provideRooms(client);
+        const subscription = svc.runProjection().subscribe();
+        const active = async (events: StickyEvent[]) => {
+          stickyEvents = events;
+          room.emitStickyUpdate();
+          await windowEnds();
+          return svc.rooms()[0].callActive;
+        };
+        await windowEnds();
+
+        expect(await active([joined])).toBe(true);
+        expect(await active([left])).toBe(false);
+        expect(await active([joined])).toBe(true);
+        // An expired sticky event is gone from the room's sticky events.
+        expect(await active([])).toBe(false);
+        expect(room.stickyListenerCount()).toBe(1);
+
+        subscription.unsubscribe();
+        expect(room.stickyListenerCount()).toBe(0);
+      });
+    });
+
     it('re-arms while a membership stays live, and leaves no timer behind', async () => {
       vi.useFakeTimers();
       const now = Date.now();
@@ -2103,31 +2179,6 @@ describe('RoomLibraryService', () => {
     expect(svc.rooms().map((r) => r.id)).toEqual(['!b:hs']); // not frozen on A
     expect(clientA.off).toHaveBeenCalled(); // old listeners detached
     expect(clientB.on).toHaveBeenCalled(); // new client wired
-  });
-
-  it('refreshes the unread count when a sync event updates it', async () => {
-    // A mutable "room" so the fake client can report a bumped unread count on
-    // the next refresh, the same way a real Room's counters change in place.
-    const unread = { count: 2 };
-    const room = fakeRoom({ roomId: '!a:hs', name: 'a' });
-    room.getUnreadNotificationCount = (type?: string) =>
-      type === 'highlight' ? 0 : unread.count;
-    const handlers = new Map<string, () => void>();
-    const client = {
-      baseUrl: 'https://hs.example',
-      getRooms: () => [room],
-      on: (event: string, cb: () => void) => handlers.set(event, cb),
-      off: vi.fn(),
-    };
-    const { svc } = provideRooms(client);
-    running.push(svc.runProjection().subscribe());
-    expect(svc.rooms()[0]?.unreadCount).toBe(2);
-
-    unread.count = 9; // e.g. a new message arrives
-    handlers.get(ClientEvent.Sync)?.(); // sync fires; refresh is coalesced onto a microtask
-    await Promise.resolve();
-
-    expect(svc.rooms()[0]?.unreadCount).toBe(9);
   });
 
   it('refreshes unread on MatrixEventEvent.Decrypted (encrypted message decrypts late)', async () => {

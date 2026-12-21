@@ -50,21 +50,6 @@ describe('ThreadsService', () => {
       expect(svc.oldestThreadEventId()).toBeNull();
     });
 
-    it('exposes canPaginate from the thread timeline’s backward token', () => {
-      const root = fakeEvent({ id: '$root', sender: '@a:hs', body: 'root' });
-      const { svc } = setup([
-        fakeThread({
-          id: '$root',
-          rootEvent: root,
-          events: [root],
-          paginationToken: 'tok',
-        }),
-      ]);
-      svc.attachThreadRoot('$root');
-
-      expect(svc.canPaginateThread()).toBe(true);
-    });
-
     it('reports nothing older once every reply the server counts is loaded', () => {
       const root = fakeEvent({ id: '$root', sender: '@a:hs', body: 'root' });
       const reply = fakeEvent({

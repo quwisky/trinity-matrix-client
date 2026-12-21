@@ -22,6 +22,7 @@ import {
   editMessageContent,
   isWaitingToSend,
   renderMarkdown,
+  whenMarkdownReady,
   replyMessageContent,
   replyTextArt,
   slashCommandContent,
@@ -81,10 +82,21 @@ class MatrixConversationTextSender implements ConversationTextSender {
     if (held) this.drafts.holdWaiting(draftKey, txnId, kept);
     this.inFlight.add(txnId);
     let fetchingTarget = false;
+    let loadingMarkdown = false;
     let settled = false;
-    const outcome = this.replyTarget(client, room, request, (fetching) => {
-      fetchingTarget = fetching;
+    const outcome = defer(() => {
+      loadingMarkdown = true;
+      return whenMarkdownReady();
     }).pipe(
+      tap({
+        next: () => (loadingMarkdown = false),
+        error: () => (loadingMarkdown = false),
+      }),
+      switchMap(() =>
+        this.replyTarget(client, room, request, (fetching) => {
+          fetchingTarget = fetching;
+        }),
+      ),
       switchMap((target) => {
         const content = this.content(request, room, target);
         const send = () =>
@@ -135,8 +147,8 @@ class MatrixConversationTextSender implements ConversationTextSender {
       outcome,
       cancel: () => {
         if (settled) return false;
-        // Nothing has been sent while the reply target is still being fetched.
-        if (fetchingTarget) {
+        // Nothing has been sent while the markdown engine or the reply target is still loading.
+        if (loadingMarkdown || fetchingTarget) {
           settled = true;
           if (held) this.drafts.releaseWaiting(draftKey, txnId);
           return true;
@@ -163,6 +175,15 @@ class MatrixConversationTextSender implements ConversationTextSender {
    * shows as sent is let go.
    */
   restore(key: ConversationKey): void {
+    // Rebuilding a held message renders its markdown. A failed load leaves the messages held
+    // for the next restore.
+    whenMarkdownReady().subscribe({
+      next: () => this.restoreHeld(key),
+      error: () => undefined,
+    });
+  }
+
+  private restoreHeld(key: ConversationKey): void {
     const client = this.matrix.clientFor(key.accountId);
     const room = client?.getRoom(key.roomId);
     if (!client || !room || client.getUserId() !== key.accountId) return;

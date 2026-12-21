@@ -1,5 +1,13 @@
-import { Injectable, inject, signal } from '@angular/core';
-import { Observable, finalize, map, of, shareReplay } from 'rxjs';
+import { ErrorHandler, Injectable, inject, signal } from '@angular/core';
+import {
+  Observable,
+  catchError,
+  finalize,
+  map,
+  of,
+  shareReplay,
+  switchMap,
+} from 'rxjs';
 import {
   ACCOUNT_RESTORE_POLICY,
   ACCOUNT_RUNTIME_ADAPTER,
@@ -15,13 +23,14 @@ import { restoreAccountWithinPolicy } from './account-restore-attempt';
 export class InactiveAccountRestoreWorkflow {
   private readonly adapter = inject(ACCOUNT_RUNTIME_ADAPTER);
   private readonly policy = inject(ACCOUNT_RESTORE_POLICY);
+  private readonly errors = inject(ErrorHandler);
   private readonly attempts = new Map<
     string,
     Observable<InactiveAccountRestoreRetryOutcome>
   >();
   private readonly retryingIds = signal<ReadonlySet<string>>(new Set());
 
-  /** The Accounts a retry is restoring right now, kept beside the attempts. */
+  /** The Accounts a retry or a restart is restoring right now, kept beside the attempts. */
   readonly retrying = this.retryingIds.asReadonly();
 
   run(
@@ -32,21 +41,47 @@ export class InactiveAccountRestoreWorkflow {
     if (!previous || previous.kind === 'ready') {
       return of({ kind: 'unavailable' });
     }
-    const accountId = previous.accountId;
+    return this.attempt(previous.accountId, () =>
+      this.restore(previous.accountId, publish),
+    );
+  }
+
+  /** Starts a saved Account again; joins a retry or restart of it already running. */
+  restart(
+    accountId: string,
+    publish: (outcome: AccountRestoreOutcome) => void,
+  ): Observable<InactiveAccountRestoreRetryOutcome> {
+    return this.attempt(accountId, () =>
+      this.adapter.readSavedAccounts().pipe(
+        switchMap((saved): Observable<InactiveAccountRestoreRetryOutcome> =>
+          saved.kind === 'available' && saved.accountIds.includes(accountId)
+            ? this.restore(accountId, publish)
+            : of({ kind: 'unavailable' }),
+        ),
+        catchError((error: unknown) => {
+          this.errors.handleError(error);
+          // An outcome all the same, so health reports it and a retry can reach it.
+          const crashed: AccountRestoreOutcome = {
+            kind: 'failed',
+            failure: 'unexpected',
+            accountId,
+            role: this.roleOf(accountId),
+          };
+          publish(crashed);
+          return of(crashed);
+        }),
+      ),
+    );
+  }
+
+  private attempt(
+    accountId: string,
+    start: () => Observable<InactiveAccountRestoreRetryOutcome>,
+  ): Observable<InactiveAccountRestoreRetryOutcome> {
     const inFlight = this.attempts.get(accountId);
     if (inFlight) return inFlight;
 
-    const attempt = restoreAccountWithinPolicy(
-      this.adapter,
-      this.policy,
-      accountId,
-      // Restarted as the active one only while it still is: a switch since must stay.
-      this.adapter.activeAccountId() === accountId ? 'active' : 'inactive',
-    ).pipe(
-      map((outcome) => {
-        publish(outcome);
-        return outcome;
-      }),
+    const attempt = start().pipe(
       finalize(() => {
         if (this.attempts.get(accountId) === attempt) {
           this.attempts.delete(accountId);
@@ -58,5 +93,27 @@ export class InactiveAccountRestoreWorkflow {
     this.attempts.set(accountId, attempt);
     this.retryingIds.set(new Set(this.attempts.keys()));
     return attempt;
+  }
+
+  private restore(
+    accountId: string,
+    publish: (outcome: AccountRestoreOutcome) => void,
+  ): Observable<AccountRestoreOutcome> {
+    return restoreAccountWithinPolicy(
+      this.adapter,
+      this.policy,
+      accountId,
+      this.roleOf(accountId),
+    ).pipe(
+      map((outcome) => {
+        publish(outcome);
+        return outcome;
+      }),
+    );
+  }
+
+  /** Restarted as the active one only while it still is: a switch since must stay. */
+  private roleOf(accountId: string): AccountRestoreOutcome['role'] {
+    return this.adapter.activeAccountId() === accountId ? 'active' : 'inactive';
   }
 }

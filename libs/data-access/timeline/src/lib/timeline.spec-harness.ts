@@ -360,6 +360,8 @@ export function fakeClient(
       handlers.set(event, handler);
     },
     off: () => {},
+    // Fake events arrive decrypted.
+    decryptEventIfNeeded: () => Promise.resolve(),
     // The timeout is recorded, not dropped: it is the only argument that says how long the
     // server keeps us marked as typing, and while it went unrecorded no test could tell
     // TYPING_TIMEOUT_MS from any other number — or from nothing at all.

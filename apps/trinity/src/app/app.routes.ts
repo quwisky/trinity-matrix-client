@@ -4,6 +4,7 @@ import {
   deviceConfirmationGuard,
   workspaceBrowserBackGuard,
 } from '@trinity/application/runtime';
+import { resolveI18nScopes } from '@trinity/runtime/i18n';
 // Type-only: a value import here would pull the lazy crypto feature into the initial
 // bundle, which is the whole point of loadComponent below.
 import type {
@@ -66,6 +67,9 @@ export const routes: Routes = [
     ],
     canDeactivate: [workspaceBrowserBackGuard],
     runGuardsAndResolvers: 'always',
+    resolve: {
+      i18n: resolveI18nScopes('rooms', 'timeline', 'composer', 'roomSettings'),
+    },
     loadComponent: () =>
       import('@trinity/feature/rooms').then((m) => m.RoomsPage),
   },
@@ -76,6 +80,8 @@ export const routes: Routes = [
     // through, which stays reachable from the check.
     canActivateChild: [workspaceBrowserBackGuard, deviceConfirmationGuard],
     canDeactivate: [workspaceBrowserBackGuard],
+    // The page focuses its heading as it opens, so its text is loaded first.
+    resolve: { i18n: resolveI18nScopes('settings') },
     loadChildren: () =>
       import('@trinity/feature/settings').then((m) => m.settingsRoutes),
   },
@@ -87,6 +93,7 @@ export const routes: Routes = [
     // browser's back button would drop it without a word. These guards need the router's
     // canceledNavigationResolution: 'computed' (trinity-application.providers.ts).
     canDeactivate: [(page: EncryptionSetupPage) => page.confirmLeave()],
+    resolve: { i18n: resolveI18nScopes('crypto') },
     loadComponent: () =>
       import('@trinity/feature/crypto').then((m) => m.EncryptionSetupPage),
   },
@@ -98,6 +105,7 @@ export const routes: Routes = [
     // by the browser's back button without asking. The desktop modal's in-page Close can ask.
     // Does not cover a tab close or reload (beforeunload cannot show our copy).
     canDeactivate: [(page: EncryptionUnlockPage) => page.confirmLeave()],
+    resolve: { i18n: resolveI18nScopes('crypto') },
     loadComponent: () =>
       import('@trinity/feature/crypto').then((m) => m.EncryptionUnlockPage),
   },
@@ -105,6 +113,7 @@ export const routes: Routes = [
     path: 'encryption/verify',
     canActivate: [authGuard],
     canDeactivate: [workspaceBrowserBackGuard],
+    resolve: { i18n: resolveI18nScopes('crypto') },
     loadComponent: () =>
       import('@trinity/feature/crypto').then((m) => m.DeviceVerificationPage),
   },
@@ -114,6 +123,7 @@ export const routes: Routes = [
     path: 'encryption/confirm',
     canActivate: [authGuard],
     canDeactivate: [workspaceBrowserBackGuard],
+    resolve: { i18n: resolveI18nScopes('crypto') },
     loadComponent: () =>
       import('@trinity/feature/crypto').then((m) => m.DeviceConfirmationPage),
   },

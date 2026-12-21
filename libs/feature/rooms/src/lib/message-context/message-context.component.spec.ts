@@ -55,6 +55,7 @@ function window(): MessageView[] {
 async function build(
   opens: (eventId: string) => Observable<ContextOutcome> = () =>
     of({ kind: 'opened' }),
+  inputs: { canOpenInRoom?: boolean } = {},
 ) {
   const messages = signal<readonly MessageView[]>([]);
   const targetId = signal<string | null>(null);
@@ -90,7 +91,12 @@ async function build(
   controller = context;
 
   const rendered = await render(MessageContextComponent, {
-    inputs: { roomId: '!r:hs', eventId: '$target' },
+    inputs: {
+      roomId: '!r:hs',
+      eventId: '$target',
+      backLabel: 'Back to search',
+      ...inputs,
+    },
     providers: [
       {
         provide: ConversationRuntime,
@@ -193,6 +199,15 @@ describe('MessageContextComponent', () => {
     getByRole('button', { name: 'Open in room' }).click();
 
     expect(openInRoom).toHaveBeenCalledWith('$target');
+  });
+
+  it('offers no way into the room where the host rules it out', async () => {
+    const { getByText, queryByRole } = await build(undefined, {
+      canOpenInRoom: false,
+    });
+
+    expect(getByText('target')).toBeTruthy();
+    expect(queryByRole('button', { name: 'Open in room' })).toBeNull();
   });
 
   it('passes on a Matrix link followed in a message', async () => {

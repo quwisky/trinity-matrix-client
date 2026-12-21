@@ -12,6 +12,7 @@ import {
   type ConfigResetOutcome,
 } from '@trinity/platform-native';
 import { EMPTY, finalize, switchMap, type Observable } from 'rxjs';
+import { settingsTranslator } from '../shared/settings-translator';
 import {
   RESET_CONFIG_MISTYPED_MESSAGE,
   confirmResetConfigIntent$,
@@ -24,6 +25,7 @@ export class AdvancedSettingsResetService {
   private readonly alert = inject(TrnAlertService);
   private readonly toast = inject(TrnToastService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly translate = settingsTranslator();
 
   readonly resetting = signal(false);
   readonly result = signal<Extract<
@@ -37,7 +39,7 @@ export class AdvancedSettingsResetService {
   );
 
   start(onChanged: () => void): void {
-    confirmResetConfigIntent$(this.alert)
+    confirmResetConfigIntent$(this.alert, this.translate())
       .pipe(
         switchMap((intent) => {
           if (intent === 'cancelled') return EMPTY;
@@ -86,7 +88,7 @@ export class AdvancedSettingsResetService {
     if (outcome.kind === 'completed') {
       this.result.set(null);
       onChanged();
-      this.toast.show('Settings reset to defaults.', {
+      this.toast.show(this.translate()('settings.advanced.reset.done'), {
         duration: 3000,
         variant: 'success',
       });
@@ -95,20 +97,20 @@ export class AdvancedSettingsResetService {
     if (outcome.kind === 'partial') {
       this.result.set(outcome);
       onChanged();
-      this.toast.show('Some settings still need to be reset.', {
+      this.toast.show(this.translate()('settings.advanced.reset.partial'), {
         duration: 4000,
         variant: 'danger',
       });
       return;
     }
-    this.toast.show('That reset attempt is no longer available.', {
+    this.toast.show(this.translate()('settings.advanced.reset.expired'), {
       duration: 4000,
       variant: 'danger',
     });
   }
 
   private failure(): void {
-    this.toast.show('Could not reset every setting.', {
+    this.toast.show(this.translate()('settings.advanced.reset.failed'), {
       duration: 4000,
       variant: 'danger',
     });

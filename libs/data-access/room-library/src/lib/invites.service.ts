@@ -13,7 +13,11 @@ import {
   projectFromClient,
 } from '@trinity/data-access/matrix-client';
 import { injectNameCollator } from '@trinity/runtime/i18n';
-import { initialOf, roomAvatarMxc } from '@trinity/util/matrix';
+import {
+  initialOf,
+  roomAvatarMxc,
+  notSignedInError,
+} from '@trinity/util/matrix';
 
 /** A room we have been invited to but not yet joined (shown in the Invites group). */
 export interface PendingInvite {
@@ -89,7 +93,7 @@ export class InvitesService {
     return defer(() => {
       const client = this.clientOwning(accountId);
       if (!client) {
-        return throwError(() => new Error('Not signed in.'));
+        return throwError(() => notSignedInError());
       }
       return from(client.joinRoom(roomId)).pipe(map(() => void 0));
     });
@@ -100,7 +104,7 @@ export class InvitesService {
     return defer(() => {
       const client = this.clientOwning(accountId);
       if (!client) {
-        return throwError(() => new Error('Not signed in.'));
+        return throwError(() => notSignedInError());
       }
       return from(client.leave(roomId)).pipe(map(() => void 0));
     });
@@ -118,7 +122,7 @@ export class InvitesService {
     return defer(() => {
       const client = this.matrix.clientFor(accountId);
       if (!client) {
-        return throwError(() => new Error('Not signed in.'));
+        return throwError(() => notSignedInError());
       }
       const membership = client.getRoom(roomId)?.getMyMembership();
       if (membership === KnownMembership.Join) return of('joined' as const);

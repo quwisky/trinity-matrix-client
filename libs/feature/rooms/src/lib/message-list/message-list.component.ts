@@ -1,4 +1,5 @@
 import { EmptyStateComponent } from '@trinity/components/generic-content';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnButton } from '@trinity/components/controls';
 import { TimelineSkeletonComponent } from './timeline-skeleton/timeline-skeleton.component';
 import {
@@ -92,10 +93,9 @@ const SCROLL_IDLE_MS = 150;
 export { ENTER_CLEAR_MS } from './row-entrance';
 
 /**
- * The room timeline. With `windowed` on (the default) it renders only the rows in and near the
- * viewport plus top and bottom spacers, so the DOM stays bounded in long rooms; off (Settings →
- * Experimental) it renders every loaded row through the same anchoring, measurement and jump
- * code. Rooms of {@link SMALL_LIST_ROWS} rows or fewer render in full either way.
+ * The room timeline. It renders only the rows in and near the viewport plus top and bottom
+ * spacers, so the DOM stays bounded in long rooms. Rooms of {@link SMALL_LIST_ROWS} rows or
+ * fewer render in full.
  *
  * Windowing trade-off: native find (Ctrl-F), linear screen-reader order and cross-row text
  * selection only cover the rendered rows.
@@ -104,6 +104,7 @@ export { ENTER_CLEAR_MS } from './row-entrance';
   selector: 'trn-message-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    TranslocoDirective,
     EmptyStateComponent,
     TimelineSkeletonComponent,
     TrnButton,
@@ -129,7 +130,12 @@ export { ENTER_CLEAR_MS } from './row-entrance';
   ],
   // Rows read the scroll activity to hold hover work back while scrolling, use the media gate to
   // load images, and share one ResizeObserver for every row body (Show more).
-  providers: [TimelineScrollActivity, TimelineMediaGate, BodyOverflowObserver],
+  providers: [
+    provideTranslocoScope('timeline'),
+    TimelineScrollActivity,
+    TimelineMediaGate,
+    BodyOverflowObserver,
+  ],
   templateUrl: './message-list.component.html',
   styleUrl: './message-list.component.scss',
 })
@@ -230,7 +236,7 @@ export class MessageListComponent extends MessageListBase {
           overscanPx: OVERSCAN_PX,
           pinBottom: this.atBottomSig(),
           smallListThreshold: SMALL_LIST_ROWS,
-          enabled: this.windowed(),
+          enabled: true,
         },
         this.prefix(),
       ),
@@ -269,9 +275,6 @@ export class MessageListComponent extends MessageListBase {
     const row = rows[firstRowWithin(prefix, viewport + OVERSCAN_PX)];
     return row.systemRun?.events[0]?.id ?? row.id;
   });
-
-  /** Render only the rows near the viewport. Off (Settings → Experimental) renders every loaded row. */
-  readonly windowed = input(true);
 
   /**
    * Hold row images back until their row is near the viewport and the list is no longer
@@ -322,7 +325,7 @@ export class MessageListComponent extends MessageListBase {
 
   /** Rows of the window rendered as placeholders during a fling; see {@link FlingRows}. */
   private readonly fling = new FlingRows(
-    () => this.flingPlaceholders() && this.windowed(),
+    () => this.flingPlaceholders(),
     computed(() => this.windowedRows().map((row) => row.id)),
   );
 
@@ -387,6 +390,16 @@ export class MessageListComponent extends MessageListBase {
         this.backfilling &&
         el.scrollTop !== untracked(() => this.scrollTop()) &&
         el.scrollHeight - el.scrollTop - el.clientHeight >= 1;
+      // The browser clamped a pinned list while the viewport was taller for a moment (one banner
+      // giving way to another above the room). Still at the bottom, so the scroll event is the
+      // list's: it may come once a page has landed, and would read that as the reader leaving.
+      if (
+        untracked(() => this.atBottomSig()) &&
+        el.scrollTop !== untracked(() => this.scrollTop()) &&
+        el.scrollHeight - el.scrollTop - el.clientHeight < 1
+      ) {
+        this.markOwnPin(el.scrollTop);
+      }
       if (movedDuringFill) {
         this.pendingPrepend = true;
         this.backfilling = false;
@@ -476,8 +489,14 @@ export class MessageListComponent extends MessageListBase {
       const stickToBottom =
         (newestChanged &&
           (untracked(() => this.atBottomSig()) || !!latest?.isOwn)) ||
-        // Content appeared or vanished above the rows: a pinned reader stays pinned.
-        (chromeToggled && untracked(() => this.atBottomSig()));
+        // Content appeared or vanished above the rows: a pinned reader stays pinned. Older rows
+        // too: history paged in for a jump or a refill is no fill, and the window follows the
+        // newest row, so an unmoved reader would be left looking at the spacer above it.
+        ((chromeToggled ||
+          (firstBefore !== null &&
+            firstBefore !== ids[0] &&
+            ids.includes(firstBefore))) &&
+          untracked(() => this.atBottomSig()));
       const jumpsBefore = this.jumpsRequested;
 
       requestAnimationFrame(() => {

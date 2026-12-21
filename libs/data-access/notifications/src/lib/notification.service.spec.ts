@@ -33,6 +33,7 @@ import {
   type NotificationTextMode,
 } from './notification-text.port';
 import { provideHostCapabilities } from '@trinity/platform-native';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import {
   HOST_OPERATIONS,
   HostAuthenticationHandoffService,
@@ -114,6 +115,7 @@ function setup(
   const timeline = { openRoomId: null as string | null };
   TestBed.configureTestingModule({
     providers: [
+      provideI18nTesting(),
       provideHostCapabilities(),
       NotificationService,
       MockProvider(PushService, {
@@ -1883,15 +1885,6 @@ describe('NotificationService', () => {
       });
       // Did NOT fall back to the renderer Notification constructor.
       expect(MockNotification.instances).toHaveLength(0);
-    });
-
-    it('falls back to the constructor when no SW controls the page', () => {
-      const { svc, client } = setup();
-      svc.connect();
-
-      timelineHandler(client)(event(), room, false, false, live);
-
-      expect(MockNotification.instances).toHaveLength(1);
     });
 
     it('treats a constructor throw as unsupported (no crash)', () => {

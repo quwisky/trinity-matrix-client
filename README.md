@@ -103,8 +103,8 @@ or from the `Trinity-Web-X.Y.Z.zip` attached to each
 | Voice/video calls (Jitsi)         | ❌                              | ✅                  | ❌        | ❌         | ❌    |
 | Voice/video calls (MatrixRTC)     | 🟡 (iOS not device-tested)      | ✅                  | ✅        | ✅         | ✅    |
 | Invisible cryptography (MSC4153)  | ❌                              | 🟡                  | 🟡        | 🟡         | ❌    |
-| Simplified sliding sync (MSC4186) | ❌                              | 🟡                  | ✅        | ❌         | ❌    |
-| Multi-language interface          | ❌ (English only)               | ✅                  | ✅        | ✅         | ❌    |
+| Simplified sliding sync (MSC4186) | 🟡 (experimental switch)        | 🟡                  | ✅        | ❌         | ❌    |
+| Multi-language interface          | 🟡 (English and Hungarian)      | ✅                  | ✅        | ✅         | ❌    |
 
 ✅ supported · 🟡 partial · ❌ not supported · ❔ unknown · 🚧 in development ·
 — not offered by that app. Element X is Element's mobile app, so Element Web/Desktop
@@ -122,7 +122,8 @@ connecting when their access token expires but keep their local encryption keys;
 [Server requirements](https://trinity.trinityproject.dev/users/#server-requirements).
 
 Trinity also supports polls, voice messages, location sharing, stickers, custom emoji
-and GIFs, room widgets, jump to date, pinned messages, room key export and import,
+and GIFs, room widgets, jump to date, pinned messages, a media and files view for each
+room, room key export and import,
 desktop notifications, and
 [signing in on a new device with a QR code](https://trinity.trinityproject.dev/users/#qr-sign-in)
 on servers that support it.

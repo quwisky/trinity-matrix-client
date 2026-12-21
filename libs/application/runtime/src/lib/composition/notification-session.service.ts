@@ -1,4 +1,5 @@
 import { Injectable, Injector, effect, inject, untracked } from '@angular/core';
+import { TranslocoService } from '@jsverse/transloco';
 import { TrnToastService } from '@trinity/components/overlay';
 import { AppLockService } from '@trinity/data-access/app-lock';
 import {
@@ -49,6 +50,7 @@ const TEXT_PRIVACY: Readonly<Record<NotificationTextMode, number>> = {
 /** Owns notification delivery/activation health and contextual navigation incidents. */
 @Injectable({ providedIn: 'root' })
 export class NotificationSessionService {
+  private readonly transloco = inject(TranslocoService);
   private readonly notifications = inject(NotificationService);
   private readonly push = inject(NativePushLifetime);
   private readonly handoff = inject(PushHandoffService);
@@ -318,9 +320,11 @@ export class NotificationSessionService {
   private reportIncident(incident: NotificationIncident): void {
     this.health.incident(incident);
     this.toast.show(
-      incident.operation === 'presentation-command'
-        ? 'A notification could not be shown.'
-        : 'That notification destination could not be opened.',
+      this.transloco.translate(
+        incident.operation === 'presentation-command'
+          ? 'notice.notificationShowFailed'
+          : 'notice.notificationOpenFailed',
+      ),
       { duration: 4000, variant: 'danger' },
     );
   }

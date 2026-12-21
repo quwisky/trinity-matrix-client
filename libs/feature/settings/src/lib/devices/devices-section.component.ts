@@ -17,6 +17,7 @@ import {
   QrSignInService,
   type QrDeviceLinker,
 } from '@trinity/data-access/auth';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { WorkspaceApplicationSurfaceService } from '@trinity/application/workspace';
@@ -36,8 +37,10 @@ import {
   TrnSettingsGroupComponent,
   TrnSettingsRowComponent,
 } from '@trinity/components/overlay';
+import { settingsTranslator } from '../shared/settings-translator';
 import { LinkDeviceComponent } from './link-device/link-device.component';
 import { LinkDeviceKeysComponent } from './link-device-keys/link-device-keys.component';
+import { errorText } from '@trinity/util/matrix';
 
 /**
  * Device-management section of the Settings page: lists the user's sessions with
@@ -49,7 +52,9 @@ import { LinkDeviceKeysComponent } from './link-device-keys/link-device-keys.com
   selector: 'trn-devices-section',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './devices-section.component.html',
+  providers: [provideTranslocoScope('settings')],
   imports: [
+    TranslocoDirective,
     TrnSettingsRowComponent,
     TrnSettingsGroupComponent,
     TrnIconComponent,
@@ -76,6 +81,7 @@ export class DevicesSectionComponent {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly linkButton =
     viewChild<ElementRef<HTMLButtonElement>>('linkButton');
+  private readonly translate = settingsTranslator();
   private destroyed = false;
 
   /** True when this section is mounted inside the web/Electron settings modal. */
@@ -119,6 +125,7 @@ export class DevicesSectionComponent {
       busy: this.loading,
       error: this.error,
       destroyRef: this.destroyRef,
+      formatError: (error) => errorText(error, this.translate()),
     }).subscribe();
     // Keep the list live while the section is mounted (e.g. another session
     // signs a device out), and detach on destroy.
@@ -167,6 +174,7 @@ export class DevicesSectionComponent {
       busy: this.loading,
       error: this.error,
       destroyRef: this.destroyRef,
+      formatError: (error) => errorText(error, this.translate()),
     }).subscribe((canShare) => {
       if (account !== this.activeAccountId()) {
         return;
@@ -175,9 +183,7 @@ export class DevicesSectionComponent {
         this.linker.set(this.qrSignIn.linkerForActiveAccount());
         return;
       }
-      this.error.set(
-        'This device still doesn’t have all the keys a new device needs. Link the new device from the device where you set up encryption.',
-      );
+      this.error.set(this.translate()('settings.devices.missingKeys'));
       this.closeLink();
     });
   }
@@ -217,9 +223,10 @@ export class DevicesSectionComponent {
     }
     this.alert
       .prompt$({
-        header: 'Rename device',
-        placeholder: 'Device name',
-        confirmText: 'Save',
+        header: this.translate()('settings.devices.renameTitle'),
+        placeholder: this.translate()('settings.devices.deviceName'),
+        confirmText: this.translate()('settings.devices.save'),
+        cancelText: this.translate()('settings.devices.cancel'),
         value: device.displayName,
         maxLength: 100,
         closeWhen: this.switchedFrom(accountId),
@@ -240,9 +247,12 @@ export class DevicesSectionComponent {
     }
     this.alert
       .confirm$({
-        header: 'Sign out device',
-        message: `“${device.displayName}” will be signed out and lose access to your account.`,
-        confirmText: 'Sign out',
+        header: this.translate()('settings.devices.signOutTitle'),
+        message: this.translate()('settings.devices.signOutBody', {
+          name: device.displayName,
+        }),
+        confirmText: this.translate()('settings.devices.signOut'),
+        cancelText: this.translate()('settings.devices.cancel'),
         variant: 'danger',
         closeWhen: this.switchedFrom(accountId),
       })
@@ -282,6 +292,7 @@ export class DevicesSectionComponent {
       busy: this.busy,
       error: this.error,
       destroyRef: this.destroyRef,
+      formatError: (error) => errorText(error, this.translate()),
     }).subscribe();
   }
 
@@ -294,6 +305,7 @@ export class DevicesSectionComponent {
         busy: this.busy,
         error: this.error,
         destroyRef: this.destroyRef,
+        formatError: (error) => errorText(error, this.translate()),
       },
     ).subscribe();
   }
@@ -307,10 +319,13 @@ export class DevicesSectionComponent {
     // boundary while the Settings-facing command stays a cold finite Observable.
     return firstValueFrom(
       this.alert.prompt$({
-        header: 'Confirm your password',
-        message: `Enter the password for ${accountId} to sign out this device.`,
-        placeholder: 'Password',
-        confirmText: 'Confirm',
+        header: this.translate()('settings.devices.passwordTitle'),
+        message: this.translate()('settings.devices.passwordBody', {
+          accountId,
+        }),
+        placeholder: this.translate()('settings.devices.password'),
+        confirmText: this.translate()('settings.devices.confirm'),
+        cancelText: this.translate()('settings.devices.cancel'),
         inputType: 'password',
         closeWhen: this.switchedFrom(accountId),
       }),

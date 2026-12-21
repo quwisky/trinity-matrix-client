@@ -13,6 +13,7 @@ import { MockProvider } from 'ng-mocks';
 import { Observable, Subject, firstValueFrom, of, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { EncryptionUnlockPage } from './encryption-unlock.page';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 
 interface RenderOptions {
   /** Value `TrustService.recoverWithKey` returns when invoked. */
@@ -82,6 +83,7 @@ async function renderPage(options: RenderOptions = {}) {
       ...(requestedAccountId === undefined ? {} : { requestedAccountId }),
     },
     providers: [
+      provideI18nTesting(['common', 'crypto']),
       MockProvider(TrustService, {
         status: liveStatus.asReadonly(),
         recoverySetupElsewhere: liveSetupElsewhere.asReadonly(),
@@ -398,7 +400,7 @@ describe('EncryptionUnlockPage', () => {
     expect(
       within(screen.getByTestId('dialog-surface')).getByRole('heading', {
         level: 2,
-        name: fixture.componentInstance.title(),
+        name: 'Verify this device',
       }),
     ).toBeTruthy();
   });
@@ -650,6 +652,7 @@ describe('EncryptionUnlockPage', () => {
               'partial-update',
               'review-security-settings',
               'Your identity was reset, but recovery was not fully set up. Save this recovery key now.',
+              undefined,
               true,
               'EsTPartial',
             ),
@@ -909,15 +912,15 @@ describe('EncryptionUnlockPage', () => {
         typed: 'RESET',
         reset: new Observable<string>(() => undefined),
       });
-      expect(fixture.componentInstance.progressMessage()).toContain(
-        'Unlocking',
+      expect(fixture.componentInstance.progressKey()).toBe(
+        'crypto.unlock.unlocking',
       );
 
       void fixture.componentInstance.resetRecovery();
       await flush();
 
-      expect(fixture.componentInstance.progressMessage()).toContain(
-        'Resetting',
+      expect(fixture.componentInstance.progressKey()).toBe(
+        'crypto.unlock.resetting',
       );
     });
 
@@ -926,11 +929,15 @@ describe('EncryptionUnlockPage', () => {
         typed: 'RESET',
         reset: of('EsTBrandNew'),
       });
-      expect(fixture.componentInstance.title()).toBe('Verify this device');
+      expect(fixture.componentInstance.titleKey()).toBe(
+        'crypto.unlock.title.verifyDevice',
+      );
 
       await fixture.componentInstance.resetRecovery();
 
-      expect(fixture.componentInstance.title()).toBe('Identity reset');
+      expect(fixture.componentInstance.titleKey()).toBe(
+        'crypto.unlock.title.identityReset',
+      );
     });
   });
 
@@ -975,7 +982,9 @@ describe('EncryptionUnlockPage', () => {
         expect(
           screen.getByTestId('reset-identity-intro').textContent,
         ).toContain('set up on another device without a recovery key');
-        expect(fixture.componentInstance.title()).toBe('Reset your identity');
+        expect(fixture.componentInstance.titleKey()).toBe(
+          'crypto.unlock.title.resetIdentity',
+        );
         expect(crypto.resetRecovery).not.toHaveBeenCalled();
       },
     );
@@ -998,7 +1007,9 @@ describe('EncryptionUnlockPage', () => {
       fixture.detectChanges();
 
       expect(fixture.componentInstance.identityWithoutRecovery()).toBe(false);
-      expect(fixture.componentInstance.title()).toBe('Verify this device');
+      expect(fixture.componentInstance.titleKey()).toBe(
+        'crypto.unlock.title.verifyDevice',
+      );
 
       reset.error(resetCancelled());
       await flush();
@@ -1020,7 +1031,9 @@ describe('EncryptionUnlockPage', () => {
       fixture.detectChanges();
 
       expect(fixture.componentInstance.identityWithoutRecovery()).toBe(true);
-      expect(fixture.componentInstance.title()).toBe('Reset your identity');
+      expect(fixture.componentInstance.titleKey()).toBe(
+        'crypto.unlock.title.resetIdentity',
+      );
     });
 
     it('runs the same confirmed reset from its own button', async () => {
@@ -1115,7 +1128,9 @@ describe('EncryptionUnlockPage', () => {
       verified: true,
     });
 
-    expect(fixture.componentInstance.title()).toBe('Enter recovery key');
+    expect(fixture.componentInstance.titleKey()).toBe(
+      'crypto.unlock.title.enterKey',
+    );
     const text = (container.textContent ?? '').replace(/\s+/g, ' ');
     expect(text).toContain(
       'This device was verified by another device, so it doesn’t have all the keys. Enter your recovery key once to fetch them.',

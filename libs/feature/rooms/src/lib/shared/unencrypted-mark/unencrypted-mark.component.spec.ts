@@ -8,8 +8,8 @@ describe('UnencryptedMarkComponent', () => {
       inputs: {
         shield: {
           level: 'unencrypted',
-          reason: 'Not encrypted',
-          explanation: 'This message was sent without end-to-end encryption.',
+          reasonKey: 'timeline.shield.unencrypted.reason',
+          explanationKey: 'timeline.shield.unencrypted.explanation',
         },
       },
     });
@@ -27,9 +27,8 @@ describe('UnencryptedMarkComponent', () => {
       inputs: {
         shield: {
           level: 'unencrypted-history',
-          reason: 'Not encrypted',
-          explanation:
-            'This message is dated before the room turned on end-to-end encryption.',
+          reasonKey: 'timeline.shield.unencrypted.reason',
+          explanationKey: 'timeline.shield.unencryptedHistory.explanation',
         },
       },
     });
@@ -40,4 +39,25 @@ describe('UnencryptedMarkComponent', () => {
     );
     expect(icon?.classList).toContain('text-muted-foreground');
   });
+
+  it.each([
+    ['grey', 'shield-question', 'text-muted-foreground'],
+    ['red', 'shield-alert', 'text-danger'],
+  ] as const)(
+    'draws a %s authenticity shield as the timeline row does',
+    async (level, icon, tone) => {
+      const { container, fixture } = await render(UnencryptedMarkComponent, {
+        inputs: {
+          shield: {
+            level,
+            reasonKey: 'timeline.shield.unsignedDevice.reason',
+            explanationKey: 'timeline.shield.unsignedDevice.explanation',
+          },
+        },
+      });
+
+      expect(fixture.componentInstance.icon()).toBe(icon);
+      expect(container.querySelector('trn-icon')?.classList).toContain(tone);
+    },
+  );
 });

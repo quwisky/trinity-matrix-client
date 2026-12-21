@@ -32,9 +32,8 @@ async function build(inputs: Record<string, unknown> = {}) {
 const topicRoom = (topic: string): RoomSummary => ({ ...ROOM, topic });
 
 describe('RoomHeaderComponent pinned-messages state', () => {
-  it('renders no count badge, and leaves the overflow button plain', async () => {
-    const { root, byId } = await build({ pinnedCount: 3 });
-    expect(root.querySelector('.header-pin__badge')).toBeNull();
+  it('leaves the overflow button plain', async () => {
+    const { byId } = await build({ pinnedCount: 3 });
     expect(byId('room-actions-overflow')?.textContent?.trim()).toBe('');
     expect(
       byId('room-actions-overflow')
@@ -68,7 +67,7 @@ describe('RoomHeaderComponent pinned-messages state', () => {
 });
 
 describe('RoomHeaderComponent title', () => {
-  it('shows a 24px decorative avatar, no hash, and a divider with the topic', async () => {
+  it('shows a 24px decorative avatar and a divider with the topic', async () => {
     const { root, byId, fixture } = await build({
       room: topicRoom('Release planning'),
     });
@@ -79,7 +78,6 @@ describe('RoomHeaderComponent title', () => {
         .query((d) => d.nativeElement === avatar)
         .componentInstance.exactSize(),
     ).toBe(24);
-    expect(root.querySelector('.title-hash')).toBeNull();
     expect(byId('room-topic')?.textContent?.trim()).toBe('Release planning');
     expect(byId('room-topic-divider')).not.toBeNull();
   });
@@ -274,12 +272,6 @@ describe('RoomHeaderComponent actions and search field', () => {
     const { byId } = await build();
     expect(byId('invite-people')).toBeNull();
     expect(byId('open-room-settings')).toBeNull();
-    const source = readFileSync(
-      join(__dirname, 'room-header.component.html'),
-      'utf8',
-    );
-    expect(source).toContain('data-testid="overflow-invite-people"');
-    expect(source).toContain('data-testid="overflow-open-room-settings"');
   });
 
   it('marks only the open panel button as pressed', async () => {
@@ -305,12 +297,6 @@ describe('RoomHeaderComponent actions and search field', () => {
     expect(byId('open-threads')?.getAttribute('aria-pressed')).toBe('true');
   });
 
-  it('shows the inline field only beside static panels, else the icon', async () => {
-    const { byId } = await build();
-    expect(byId('header-search')?.classList).toContain('max-members:hidden');
-    expect(byId('search-messages')?.classList).toContain('members:hidden');
-  });
-
   it('names the field after the room', async () => {
     const { byId } = await build();
     expect(byId('header-search')?.getAttribute('placeholder')).toBe(
@@ -334,6 +320,7 @@ describe('RoomHeaderComponent actions and search field', () => {
     ['overflow-invite-people', 'invite'],
     ['overflow-open-room-settings', 'settings'],
     ['overflow-open-pinned', 'pinned'],
+    ['overflow-open-media', 'media'],
     ['overflow-jump-to-date', 'jump-to-date'],
     ['overflow-toggle-members', 'members'],
     ['overflow-open-system-status', 'system-status'],
@@ -375,6 +362,22 @@ describe('RoomHeaderComponent actions and search field', () => {
         '[data-testid="overflow-open-system-status"] [aria-label="Needs attention"]',
       ),
     ).not.toBeNull();
+  });
+
+  it('offers Needs attention in place of System status while items wait', async () => {
+    const { byId, actions } = await build({
+      attentionCount: 2,
+      systemStatusProblems: true,
+    });
+    byId('room-actions-overflow')?.click();
+    const item = document.querySelector<HTMLElement>(
+      '[data-testid="overflow-open-system-status"]',
+    )!;
+
+    expect(item.textContent?.trim()).toBe('Needs attention');
+    expect(item.querySelector('[aria-label]')).toBeNull();
+    item.click();
+    expect(actions).toEqual([{ type: 'attention' }]);
   });
 
   async function type(value: string, inputs: Record<string, unknown> = {}) {
@@ -502,15 +505,11 @@ describe('RoomHeaderComponent back arrow', () => {
 });
 
 describe('RoomHeaderComponent call menu', () => {
-  it('is one ghost icon button named "Start call"', async () => {
+  it('is one button named "Start call"', async () => {
     const { byId } = await build();
     const button = byId('start-call') as HTMLButtonElement;
     expect(button.tagName).toBe('BUTTON');
     expect(button.getAttribute('aria-label')).toBe('Start call');
-    expect(button.getAttribute('presentation')).toBe('ghost');
-    expect(button.querySelector('trn-icon')?.getAttribute('name')).toBe(
-      'phone',
-    );
   });
 
   it.each([

@@ -173,19 +173,6 @@ describe('MessageListComponent', () => {
     });
   });
 
-  it('renders rows and groups consecutive senders (shared base logic)', async () => {
-    const { container } = await renderList({
-      messages: [
-        msg('$1', '@a:hs', 'Alice', 1000),
-        msg('$2', '@a:hs', 'Alice', 2000), // same sender → continuation
-        msg('$3', '@b:hs', 'Bob', 3000),
-      ],
-    });
-
-    expect(container.querySelectorAll('.msg').length).toBe(3);
-    expect(container.querySelectorAll('.msg--cont').length).toBe(1);
-  });
-
   it('renders the whole list (no spacers) for a short room', async () => {
     const { fixture, container } = await renderList({ messages: many(10) });
     const cmp = fixture.componentInstance;
@@ -373,6 +360,106 @@ describe('MessageListComponent', () => {
     expect(hasSkeleton()).toBe(false);
     expect(atBottom()).toBe(true);
     vi.useRealTimers();
+  });
+
+  describe('history paged in above a reader that did not ask for it (a jump)', () => {
+    async function listWithOlderHistoryLanding(scrollTopBefore: number) {
+      const frames: FrameRequestCallback[] = [];
+      vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+        frames.push(cb);
+        return 0;
+      });
+      const flush = () => frames.splice(0).forEach((cb) => cb(0));
+      const newest = many(30);
+      const { fixture, container } = await renderList({ messages: newest });
+      const scroll = container.querySelector('.scroll') as HTMLElement;
+      const clientHeight = 600;
+      let rows = newest.length;
+      let top = 0;
+      setScrollGeometry(scroll, {
+        clientHeight,
+        scrollHeight: () => rows * EST,
+        scrollTop: {
+          get: () => top,
+          set: (v: number) => {
+            top = Math.max(0, Math.min(v, rows * EST - clientHeight));
+          },
+        },
+      });
+      flush(); // the opening pin to the newest message
+      top = scrollTopBefore;
+      scroll.dispatchEvent(new Event('scroll'));
+
+      const older = Array.from({ length: 600 }, (_, i) =>
+        msg(`$older${i}`, '@a:hs', 'A', i),
+      );
+      rows += older.length;
+      fixture.componentRef.setInput('loadingOlder', true);
+      fixture.componentRef.setInput('messages', [...older, ...newest]);
+      TestBed.tick();
+      flush();
+      return { bottom: rows * EST - clientHeight, scrollTop: () => top };
+    }
+
+    it('keeps a reader at the bottom on the newest message', async () => {
+      const atBottom = 30 * EST - 600;
+      const { bottom, scrollTop } = await listWithOlderHistoryLanding(atBottom);
+
+      expect(scrollTop()).toBe(bottom);
+    });
+
+    it('leaves a reader who has scrolled up where they are', async () => {
+      const { scrollTop } = await listWithOlderHistoryLanding(400);
+
+      expect(scrollTop()).toBe(400);
+    });
+
+    it('keeps a reader at the bottom when the viewport was taller as the history landed', async () => {
+      const frames: FrameRequestCallback[] = [];
+      vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+        frames.push(cb);
+        return 0;
+      });
+      const flush = () => frames.splice(0).forEach((cb) => cb(0));
+      const newest = many(30);
+      const { fixture, container } = await renderList({ messages: newest });
+      const scroll = container.querySelector('.scroll') as HTMLElement;
+      let clientHeight = 600;
+      let rows = newest.length;
+      let top = 0;
+      setScrollGeometry(scroll, {
+        clientHeight: () => clientHeight,
+        scrollHeight: () => rows * EST,
+        scrollTop: {
+          get: () => top,
+          set: (v: number) => {
+            top = Math.max(0, Math.min(v, rows * EST - clientHeight));
+          },
+        },
+      });
+      flush(); // the opening pin to the newest message
+      scroll.dispatchEvent(new Event('scroll'));
+
+      // A banner above the room is replaced: for one layout the viewport is its height taller,
+      // and the browser clamps the pinned list. The scroll event for that comes a frame later.
+      clientHeight = 644;
+      top = rows * EST - clientHeight;
+      const older = Array.from({ length: 30 }, (_, i) =>
+        msg(`$older${i}`, '@a:hs', 'A', i),
+      );
+      fixture.componentRef.setInput('messages', [...older, ...newest]);
+      TestBed.tick();
+      rows += older.length;
+      clientHeight = 600;
+      scroll.dispatchEvent(new Event('scroll'));
+      flush();
+      fixture.detectChanges();
+
+      expect(top).toBe(rows * EST - clientHeight);
+      expect(
+        container.querySelector('[data-testid=jump-to-latest]'),
+      ).toBeNull();
+    });
   });
 
   it('keeps a latest-message jump when an older-history correction is queued', async () => {
@@ -584,31 +671,6 @@ describe('MessageListComponent', () => {
     expect(st).toBe(3000);
   });
 
-  it('jumping to a system event hidden in a run expands the run and targets its row', async () => {
-    Element.prototype.scrollIntoView = vi.fn();
-    const event = (id: string, ts: number): MessageView => ({
-      ...msg(id, '@a:hs', 'A', ts),
-      kind: 'event',
-      summary: `line ${id}`,
-    });
-    const { fixture, container } = await renderList({
-      messages: [
-        msg('$m1', '@a:hs', 'A', 1000),
-        event('$e1', 2000),
-        event('$e2', 3000),
-        event('$e3', 4000),
-        msg('$m2', '@b:hs', 'B', 5000),
-      ],
-    });
-    const cmp = fixture.componentInstance;
-
-    cmp.jumpTo('$e2');
-    fixture.detectChanges();
-
-    expect(cmp.expandedRuns().has('group:$e3')).toBe(true);
-    expect(container.querySelector('[data-mid="group:$e3"]')).not.toBeNull();
-  });
-
   it('brings a windowed-out row into the DOM when jumped to', async () => {
     Element.prototype.scrollIntoView = vi.fn();
     const { fixture, container } = await renderList({ messages: many(200) });
@@ -670,32 +732,6 @@ describe('MessageListComponent', () => {
     expect(smooth).toHaveBeenCalled();
   });
 
-  it('does not re-jump when the timeline changes after a jump', async () => {
-    // jumpTo reads ids()/prefix(); the jump effect must run it untracked so a later
-    // messages() change does not re-invoke jumpTo and yank the viewport back.
-    const scrollIntoView = vi.fn();
-    Element.prototype.scrollIntoView = scrollIntoView;
-
-    const { fixture } = await renderList({
-      messages: [
-        msg('$1', '@a:hs', 'Alice', 1000),
-        msg('$2', '@b:hs', 'Bob', 2000),
-      ],
-    });
-
-    fixture.componentRef.setInput('jumpToId', '$2');
-    fixture.detectChanges();
-    expect(scrollIntoView).toHaveBeenCalledTimes(1);
-
-    fixture.componentRef.setInput('messages', [
-      msg('$1', '@a:hs', 'Alice', 1000),
-      msg('$2', '@b:hs', 'Bob', 2000),
-      msg('$3', '@a:hs', 'Alice', 3000),
-    ]);
-    fixture.detectChanges();
-    expect(scrollIntoView).toHaveBeenCalledTimes(1);
-  });
-
   it('handles an empty timeline', async () => {
     const { fixture, container } = await renderList({ messages: [] });
     const cmp = fixture.componentInstance;
@@ -748,32 +784,6 @@ describe('MessageListComponent', () => {
 
     fixture.componentInstance.jumpTo('$5');
     expect(scrollIntoView).toHaveBeenCalledTimes(1);
-  });
-
-  it('re-jumps to the same id when jumpToNonce is bumped', async () => {
-    const scrollIntoView = vi.fn();
-    Element.prototype.scrollIntoView = scrollIntoView;
-    const { fixture } = await renderList({
-      messages: many(10), // short → all rendered
-      jumpToId: '$5',
-      jumpToNonce: 1,
-    });
-    expect(scrollIntoView).toHaveBeenCalledTimes(1);
-
-    // Repeat request to the same id (next nonce) must re-fire the jump effect.
-    fixture.componentRef.setInput('jumpToNonce', 2);
-    fixture.detectChanges();
-    expect(scrollIntoView).toHaveBeenCalledTimes(2);
-  });
-
-  it('flashes an already-rendered row on jump (in-window path)', async () => {
-    Element.prototype.scrollIntoView = vi.fn();
-    const { fixture, container } = await renderList({ messages: many(10) }); // short → all rendered
-
-    fixture.componentInstance.jumpTo('$5');
-
-    const row = container.querySelector('[data-mid="$5"]');
-    expect(row?.classList.contains('msg--flash')).toBe(true);
   });
 
   it('is a no-op when jumping to an unloaded event', async () => {
@@ -1607,54 +1617,6 @@ describe('MessageListComponent', () => {
     });
   });
 
-  describe('windowed input', () => {
-    it('renders every row, with empty spacers, when windowing is off', async () => {
-      const { fixture, container } = await renderList({
-        messages: many(200),
-        windowed: false,
-      });
-      expect(container.querySelectorAll('.msg')).toHaveLength(200);
-      expect(
-        [...container.querySelectorAll<HTMLElement>('.vpad')].map(
-          (p) => p.style.height,
-        ),
-      ).toEqual(['0px', '0px']);
-      expect(fixture.componentInstance.windowedRows()).toHaveLength(200);
-    });
-
-    it('re-windows in place, keeping the reader, when windowing is switched off and on', async () => {
-      const { fixture, container } = await renderList({ messages: many(200) });
-      const cmp = fixture.componentInstance;
-      const scroll = container.querySelector('.scroll') as HTMLElement;
-      let st = 5000;
-      setScrollGeometry(scroll, {
-        scrollTop: {
-          get: () => st,
-          set: (v: number) => (st = v),
-        },
-        clientHeight: 600,
-        scrollHeight: 200 * EST,
-      });
-      cmp.onScroll();
-      fixture.detectChanges();
-      const reading = `$${Math.floor(5000 / EST)}`; // the row at the viewport top
-      expect(scroll.querySelector(`[data-mid="${reading}"]`)).not.toBeNull();
-      expect(scroll.querySelectorAll('.msg').length).toBeLessThan(200);
-
-      fixture.componentRef.setInput('windowed', false);
-      fixture.detectChanges();
-      expect(fixture.componentInstance).toBe(cmp);
-      expect(scroll.querySelectorAll('.msg')).toHaveLength(200);
-      expect(cmp.topPad()).toBe(0);
-      expect(st).toBe(5000);
-
-      fixture.componentRef.setInput('windowed', true);
-      fixture.detectChanges();
-      expect(scroll.querySelector(`[data-mid="${reading}"]`)).not.toBeNull();
-      expect(cmp.topPad()).toBeGreaterThan(0);
-      expect(st).toBe(5000);
-    });
-  });
   describe('hover while scrolling (#1288)', () => {
     afterEach(() => vi.useRealTimers());
 

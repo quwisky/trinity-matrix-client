@@ -3,8 +3,15 @@ import { firstValueFrom, of, throwError, type Observable } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NativePushRegistrationService } from './native-push-registration.service';
 import { PushHandoffBridge } from '@trinity/capacitor-push';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 
 const registrationAvailable = vi.fn((): Observable<boolean> => of(true));
+
+/** A fresh injector, so the service reads the platform again; it keeps the translations. */
+function resetInjector(): void {
+  TestBed.resetTestingModule();
+  TestBed.configureTestingModule({ providers: [provideI18nTesting()] });
+}
 
 function service(): NativePushRegistrationService {
   TestBed.configureTestingModule({
@@ -57,7 +64,7 @@ vi.mock('@capacitor/push-notifications', () => ({ PushNotifications: h.push }));
 
 describe('NativePushRegistrationService', () => {
   beforeEach(() => {
-    TestBed.resetTestingModule();
+    resetInjector();
     h.platform = 'ios';
     h.available = true;
     h.rejectRemoval = false;
@@ -76,12 +83,12 @@ describe('NativePushRegistrationService', () => {
     expect(h.push.createChannel).not.toHaveBeenCalled();
 
     h.platform = 'android';
-    TestBed.resetTestingModule();
+    resetInjector();
     await firstValueFrom(
       TestBed.inject(NativePushRegistrationService).prepareChannel(),
     );
     expect(h.push.createChannel).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'messages' }),
+      expect.objectContaining({ id: 'messages', name: 'Messages' }),
     );
   });
 

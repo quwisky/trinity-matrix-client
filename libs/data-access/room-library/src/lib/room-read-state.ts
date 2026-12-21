@@ -19,6 +19,7 @@ import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { PrivacySettingsService } from '@trinity/platform-native';
 import { isMarkedUnread } from './room-projection';
 import { PendingUnreadMarks } from './pending-unread-marks';
+import { notSignedInError } from '@trinity/util/matrix';
 
 /**
  * Read receipts and the marked-unread flag, for {@link RoomLibraryService}. The service owns
@@ -48,7 +49,7 @@ export class RoomReadState {
     return defer(() => {
       const client = this.clientOwning(accountId);
       if (!client) {
-        return throwError(() => new Error('Not signed in.'));
+        return throwError(() => notSignedInError());
       }
       const room = client.getRoom(roomId);
       const latest = newestConfirmed(room?.getLiveTimeline().getEvents() ?? []);
@@ -105,7 +106,7 @@ export class RoomReadState {
     return defer(() => {
       const client = this.clientOwning(accountId);
       if (!client) {
-        return throwError(() => new Error('Not signed in.'));
+        return throwError(() => notSignedInError());
       }
       // Shown before the server confirms: `setRoomAccountData` is a bare PUT with no local echo
       // and `Room.accountData` is only written from /sync, so a post-write refresh alone

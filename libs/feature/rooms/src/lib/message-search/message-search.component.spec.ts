@@ -268,9 +268,8 @@ describe('MessageSearchComponent', () => {
           hit({
             shield: {
               level: 'unencrypted' as const,
-              reason: 'Not encrypted',
-              explanation:
-                'This message was sent without end-to-end encryption.',
+              reasonKey: 'timeline.shield.unencrypted.reason',
+              explanationKey: 'timeline.shield.unencrypted.explanation',
             },
           }),
           hit({ eventId: '$2' }),
@@ -516,11 +515,6 @@ describe('MessageSearchComponent', () => {
         expect(rowEls()).toHaveLength(200);
       });
     });
-
-    it('has no "load older" button any more', async () => {
-      const { container } = await buildEncrypted();
-      expect(container.querySelector('[data-testid="load-older"]')).toBeNull();
-    });
   });
 
   it('offers the server search for an unencrypted room with a query', async () => {
@@ -588,6 +582,9 @@ describe('MessageSearchComponent', () => {
 
       expect(contextView(fixture).componentInstance.eventId()).toBe('$far');
       expect(contextView(fixture).componentInstance.roomId()).toBe('!r:hs');
+      expect(contextView(fixture).componentInstance.backLabel()).toBe(
+        'Back to search',
+      );
       expect(selected).toEqual([]);
     });
 

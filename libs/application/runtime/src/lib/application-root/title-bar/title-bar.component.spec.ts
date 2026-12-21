@@ -18,6 +18,7 @@ import { BUG_REPORT_LAUNCHER } from '@trinity/platform-native';
 import { Subject, firstValueFrom, of, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TitleBarComponent } from './title-bar.component';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 
 type BridgeHost = { trinityDesktop?: unknown };
 
@@ -62,15 +63,13 @@ describe('TitleBarComponent', () => {
     const resolved = signal<unknown>(undefined);
     const rendered = await render(TitleBarComponent, {
       providers: [
+        provideI18nTesting(),
         provideTrnIcons(),
         { provide: AppearanceEffects, useValue: { resolved } },
         {
           provide: WORKSPACE_SYSTEM_STATUS,
           useValue: {
             hasProblems: signal(opts.problems ?? false),
-            bannerSlot: signal(null),
-            bannerSlotReserved: signal(false),
-            bannerPrompt: signal(null),
             show,
           },
         },
@@ -110,14 +109,12 @@ describe('TitleBarComponent', () => {
     };
     const { fixture } = await render(TitleBarComponent, {
       providers: [
+        provideI18nTesting(),
         provideTrnIcons(),
         {
           provide: WORKSPACE_SYSTEM_STATUS,
           useValue: {
             hasProblems: signal(false),
-            bannerSlot: signal(null),
-            bannerSlotReserved: signal(false),
-            bannerPrompt: signal(null),
             show: vi.fn(),
           },
         },
@@ -174,6 +171,7 @@ describe('TitleBarComponent', () => {
     });
     const { fixture } = await render(TitleBarComponent, {
       providers: [
+        provideI18nTesting(),
         provideTrnIcons(),
         {
           provide: AppearanceEffects,
@@ -187,9 +185,6 @@ describe('TitleBarComponent', () => {
           provide: WORKSPACE_SYSTEM_STATUS,
           useValue: {
             hasProblems: signal(false),
-            bannerSlot: signal(null),
-            bannerSlotReserved: signal(false),
-            bannerPrompt: signal(null),
             show: vi.fn(),
           },
         },
@@ -217,6 +212,7 @@ describe('TitleBarComponent', () => {
     });
     const { fixture } = await render(TitleBarComponent, {
       providers: [
+        provideI18nTesting(),
         provideTrnIcons(),
         {
           provide: AppearanceEffects,
@@ -230,9 +226,6 @@ describe('TitleBarComponent', () => {
           provide: WORKSPACE_SYSTEM_STATUS,
           useValue: {
             hasProblems: signal(false),
-            bannerSlot: signal(null),
-            bannerSlotReserved: signal(false),
-            bannerPrompt: signal(null),
             show: vi.fn(),
           },
         },
@@ -257,6 +250,7 @@ describe('TitleBarComponent', () => {
       .mockReturnValueOnce(of(unavailableHostManifest('host-rejected')));
     const { fixture } = await render(TitleBarComponent, {
       providers: [
+        provideI18nTesting(),
         provideTrnIcons(),
         {
           provide: AppearanceEffects,
@@ -270,9 +264,6 @@ describe('TitleBarComponent', () => {
           provide: WORKSPACE_SYSTEM_STATUS,
           useValue: {
             hasProblems: signal(false),
-            bannerSlot: signal(null),
-            bannerSlotReserved: signal(false),
-            bannerPrompt: signal(null),
             show: vi.fn(),
           },
         },

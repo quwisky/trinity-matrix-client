@@ -26,7 +26,7 @@ import {
   indentUnit,
 } from '@codemirror/language';
 import { lintKeymap, linter, lintGutter } from '@codemirror/lint';
-import { EditorState, type Extension } from '@codemirror/state';
+import { Compartment, EditorState, type Extension } from '@codemirror/state';
 import {
   EditorView,
   hoverTooltip,
@@ -35,11 +35,13 @@ import {
   type Tooltip,
 } from '@codemirror/view';
 import { AppConfigService, configJsonSchema } from '@trinity/platform-native';
+import { settingsTranslator } from '../../shared/settings-translator';
 import type { ConfigEditorHost } from '../config-editor-loader';
 import { configDiagnostics } from './config-diagnostics';
 import {
   configCompletionSource,
   configHoverInfo,
+  translateConfigSchema,
   type ConfigHoverInfo,
 } from './config-intellisense';
 import { TRINITY_CONFIG_EDITOR_THEME_EXTENSIONS } from './config-editor-theme';
@@ -77,10 +79,36 @@ export class ConfigEditorComponent implements ConfigEditorHost {
   private readonly host =
     viewChild.required<ElementRef<HTMLElement>>('editorHost');
   private readonly view = signal<EditorView | null>(null);
+  private readonly translate = settingsTranslator();
+  private readonly phrases = new Compartment();
+
+  /** CodeMirror's own words (lint panel, completion list, announcements) in the UI language. */
+  private readonly phraseMap = computed(() => {
+    const translate = this.translate();
+    const phrases: Record<string, string> = {
+      Diagnostics: translate('settings.advanced.editor.diagnostics'),
+      'No diagnostics': translate('settings.advanced.editor.noDiagnostics'),
+      Completions: translate('settings.advanced.editor.completions'),
+      close: translate('settings.advanced.editor.close'),
+      'Selection deleted': translate(
+        'settings.advanced.editor.selectionDeleted',
+      ),
+      'Control character': translate(
+        'settings.advanced.editor.controlCharacter',
+      ),
+    };
+    // Before the scope loads every message is '': keep CodeMirror's English until then.
+    return Object.fromEntries(
+      Object.entries(phrases).filter(([, text]) => text),
+    );
+  });
 
   /** The settings the registry publishes, as the editor's model of the document. */
   private readonly schema = computed(() =>
-    configJsonSchema(this.config.entries),
+    translateConfigSchema(
+      configJsonSchema(this.config.entries),
+      this.translate(),
+    ),
   );
 
   /** The document to show. */
@@ -113,11 +141,19 @@ export class ConfigEditorComponent implements ConfigEditorHost {
       });
     });
 
+    effect(() => {
+      const phrases = this.phraseMap();
+      this.view()?.dispatch({
+        effects: this.phrases.reconfigure(EditorState.phrases.of(phrases)),
+      });
+    });
+
     inject(DestroyRef).onDestroy(() => this.view()?.destroy());
   }
 
   private extensions(): readonly Extension[] {
     return [
+      this.phrases.of(EditorState.phrases.of(this.phraseMap())),
       lineNumbers(),
       lintGutter(),
       history(),
@@ -127,13 +163,21 @@ export class ConfigEditorComponent implements ConfigEditorHost {
       bracketMatching(),
       closeBrackets(),
       ...TRINITY_CONFIG_EDITOR_THEME_EXTENSIONS,
-      autocompletion({ override: [configCompletionSource(this.schema())] }),
+      autocompletion({
+        // Read on each request, so the notes follow a language change.
+        override: [
+          (context) =>
+            configCompletionSource(this.schema(), this.translate())(context),
+        ],
+      }),
       hoverTooltip((view, pos) => this.tooltip(view.state, pos)),
       linter(
         (view) =>
           configDiagnostics(
             view.state,
             this.config.validateJson(view.state.doc.toString()),
+            this.translate()('settings.advanced.invalidJson'),
+            this.translate(),
           ),
         { delay: LINT_DELAY },
       ),
@@ -155,21 +199,28 @@ export class ConfigEditorComponent implements ConfigEditorHost {
           this.edited.emit(text);
         }
       }),
-      EditorView.contentAttributes.of({
+      EditorView.contentAttributes.of(() => ({
         'data-testid': 'advanced-config-editor',
-        'aria-label': 'Settings JSON',
-      }),
+        'aria-label': this.translate()('settings.advanced.json'),
+      })),
     ];
   }
 
   private tooltip(state: EditorState, pos: number): Tooltip | null {
-    const info = configHoverInfo(this.schema(), state, pos);
+    const info = configHoverInfo(this.schema(), state, pos, this.translate());
     return info
       ? {
           pos: info.from,
           end: info.to,
           above: true,
-          create: () => ({ dom: hoverCard(info) }),
+          create: () => ({
+            dom: hoverCard(
+              info,
+              this.translate()('settings.advanced.accepts', {
+                choices: info.choices.join(', '),
+              }),
+            ),
+          }),
         }
       : null;
   }
@@ -179,7 +230,7 @@ export class ConfigEditorComponent implements ConfigEditorHost {
  * The hover card: what this setting is and, for a closed choice, everything it accepts. Built
  * with `textContent` rather than markup, so a description can never be read as HTML.
  */
-function hoverCard(info: ConfigHoverInfo): HTMLElement {
+function hoverCard(info: ConfigHoverInfo, accepts: string): HTMLElement {
   const card = document.createElement('div');
   card.className = 'trn-cm-hover';
   card.setAttribute('data-testid', 'advanced-config-hover');
@@ -197,7 +248,7 @@ function hoverCard(info: ConfigHoverInfo): HTMLElement {
   if (info.choices.length > 0) {
     const choices = document.createElement('div');
     choices.className = 'trn-cm-hover__choices';
-    choices.textContent = `Accepts: ${info.choices.join(', ')}`;
+    choices.textContent = accepts;
     card.appendChild(choices);
   }
   return card;

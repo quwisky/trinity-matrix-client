@@ -6,6 +6,7 @@ import {
 import { appIconImage } from './icons';
 import { focusMainWindow, getMainWindow } from './window';
 import { appIdentity } from './app-identity';
+import { t } from './i18n';
 
 // Native notifications. SHOW_NOTIFICATION_CHANNEL (renderer -> main) asks for an OS
 // notification; the payload is untrusted, validated and clamped in coerceNotificationPayload
@@ -152,7 +153,7 @@ export function maybeSendStartupTestNotification(): void {
     const icon = resolveNotificationIcon();
     const notification = new Notification({
       title: appIdentity().productName,
-      body: 'Test notification — desktop notifications are working.',
+      body: t('notification.test'),
       ...(icon ? { icon } : {}),
     });
     notification.on('show', () =>

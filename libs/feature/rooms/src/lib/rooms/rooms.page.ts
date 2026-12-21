@@ -1,4 +1,4 @@
-import { POST_UNAVAILABLE_COPY } from '../message-composer/post-unavailable-copy';
+import { POST_UNAVAILABLE_KEY } from '../message-composer/post-unavailable-copy';
 import { ContentReportingService } from '@trinity/data-access/room-administration';
 import { IdentityPresenceService } from '@trinity/data-access/identity';
 import { AppLockService } from '@trinity/data-access/app-lock';
@@ -16,8 +16,10 @@ import {
   inject,
   viewChild,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { Router } from '@angular/router';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import { EMPTY, concatMap, switchMap, take } from 'rxjs';
 import {
   InboundRoomLinkService,
   roomTitle,
@@ -40,6 +42,7 @@ import {
   FeatureFlagsService,
   SessionLockService,
   ShellLayoutService,
+  ShareTargetService,
 } from '@trinity/platform-native';
 import {
   RoomHeaderComponent,
@@ -55,14 +58,15 @@ import { MemberListComponent } from '../member-list/member-list.component';
 import { ThreadsListComponent } from '../thread/threads-list.component';
 import { ThreadViewComponent } from '../thread/thread-view.component';
 import { PinnedMessagesPanelComponent } from '../pinned/pinned-messages-panel.component';
+import { ShareIntoRoomService } from '../share-target/share-into-room.service';
+import { RoomMediaPanelComponent } from '../room-media/room-media-panel.component';
 import { MessageSearchComponent } from '../message-search/message-search.component';
-import { PaneHandleComponent } from './pane-handle.component';
+import { PaneHandleComponent } from '@trinity/components/navigation-layout';
 import { DrawerSwipeDirective } from './drawer-swipe.directive';
 import { provideRoomMessageListCommands } from '../message-list/message-list-commands';
 import { MessageListComponent } from '../message-list/message-list.component';
-import { EncryptionBannerComponent } from '../encryption-banner/encryption-banner.component';
-import { SignInAgainBannerComponent } from '../sign-in-again-banner/sign-in-again-banner.component';
-import { ConnectivityBannerComponent } from '../connectivity-banner/connectivity-banner.component';
+import { EncryptionCardComponent } from '../attention/encryption-card.component';
+import { ShellStatusBarComponent } from '../shell-status-bar/shell-status-bar.component';
 import { TombstoneBannerComponent } from '../tombstone-banner/tombstone-banner.component';
 import { IdentityChangeBannerComponent } from '../identity-change/identity-change-banner.component';
 import { JoinRequestsBannerComponent } from '../join-requests-banner/join-requests-banner.component';
@@ -75,6 +79,10 @@ import { ShellSlides } from './shell-slides';
 import { ShellStatusService } from './shell-status.service';
 import { RoomShellViewModel } from './room-shell-view-model';
 import { RoomShellNavigationService } from './room-shell-navigation.service';
+import { AttentionActionsService } from '../attention/attention-actions.service';
+import { AttentionAnnouncer } from '../attention/attention-announcer';
+import { injectRoomsTranslate } from '../shared/rooms-translator';
+import { TrnSurfaceService } from '@trinity/components/overlay';
 import { MemberActionsService } from './member-actions.service';
 import { AccountRoutingService } from './account-routing.service';
 import { InviteActionsService } from './invite-actions.service';
@@ -105,12 +113,14 @@ const PANEL_DRAWER_PX = 360;
   // Page-scoped, not root: these share the page's lifetime and its DestroyRef, which is
   // what every runWithBusy subscription is tied to. See shell-invariants.spec.ts.
   providers: [
+    provideTranslocoScope('rooms'),
     RoomShellStore,
     RoomSurfaceLifecycle,
     ShellStatusService,
     RoomShellViewModel,
     RoomShellNavigationService,
     MemberActionsService,
+    AttentionActionsService,
     AccountRoutingService,
     InviteActionsService,
     SpaceActionsService,
@@ -125,6 +135,7 @@ const PANEL_DRAWER_PX = 360;
   templateUrl: 'rooms.page.html',
   styleUrls: ['rooms.page.scss'],
   imports: [
+    TranslocoDirective,
     EmptyStateComponent,
     TrnButton,
     RoomHeaderComponent,
@@ -139,13 +150,13 @@ const PANEL_DRAWER_PX = 360;
     ThreadsListComponent,
     ThreadViewComponent,
     PinnedMessagesPanelComponent,
+    RoomMediaPanelComponent,
     MessageSearchComponent,
     PaneHandleComponent,
     DrawerSwipeDirective,
     MessageListComponent,
-    EncryptionBannerComponent,
-    SignInAgainBannerComponent,
-    ConnectivityBannerComponent,
+    EncryptionCardComponent,
+    ShellStatusBarComponent,
     TombstoneBannerComponent,
     IdentityChangeBannerComponent,
     JoinRequestsBannerComponent,
@@ -162,7 +173,7 @@ const PANEL_DRAWER_PX = 360;
   },
 })
 export class RoomsPage {
-  protected readonly postUnavailableCopy = POST_UNAVAILABLE_COPY;
+  protected readonly postUnavailableKey = POST_UNAVAILABLE_KEY;
   /**
    * The viewport predicate the shell branches on, live for the page's lifetime.
    *
@@ -246,6 +257,7 @@ export class RoomsPage {
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
   private readonly inboundRoomLink = inject(InboundRoomLinkService);
+  private readonly shareTarget = inject(ShareTargetService);
   private readonly appLock = inject(AppLockService);
   readonly store = inject(RoomShellStore);
 
@@ -286,6 +298,19 @@ export class RoomsPage {
   readonly shortcutActions = inject(ShellShortcutsService);
   readonly session = inject(SessionActionsService);
   readonly systemStatus = inject(WORKSPACE_SYSTEM_STATUS);
+  private readonly surface = inject(TrnSurfaceService);
+  private readonly destroyRef = inject(DestroyRef);
+  private attentionOpen = false;
+  private readonly translate = injectRoomsTranslate();
+  protected readonly announcer = new AttentionAnnouncer();
+  /** A forecast prompt is not confirmed yet, so it is not counted. */
+  protected readonly attentionCount = computed(
+    () =>
+      this.systemStatus
+        .attention()
+        .filter((item) => !(item.kind === 'encryption' && item.forecast))
+        .length,
+  );
   protected readonly titleBar = inject(TitleBarState);
   private readonly presence = inject(IdentityPresenceService);
   private readonly reporting = inject(ContentReportingService);
@@ -367,6 +392,8 @@ export class RoomsPage {
         return this.messageActions.openThreadsList();
       case 'pinned':
         return this.messageActions.openPinnedPanel();
+      case 'media':
+        return this.messageActions.openMediaPanel();
       case 'members':
         return this.toggleMembers();
       case 'search':
@@ -381,6 +408,37 @@ export class RoomsPage {
         return this.roomActions.onReportActiveRoom();
       case 'system-status':
         return this.systemStatus.show();
+      case 'attention':
+        return void this.openAttention();
+    }
+  }
+
+  /**
+   * Opened with the page's injector so the card actions resolve its scoped service. A press
+   * while the list loads or is open opens nothing more; a list that fails to load falls back
+   * to System status, which shows the same problems.
+   */
+  protected async openAttention(): Promise<void> {
+    if (this.attentionOpen) return;
+    this.attentionOpen = true;
+    try {
+      const { AttentionListComponent } =
+        await import('../attention/attention-list.component');
+      if (this.destroyRef.destroyed) return;
+      const ref = this.surface.open(AttentionListComponent, {
+        ariaLabel: this.translate('rooms.attention.title'),
+        autoFocus: 'first-heading',
+        injector: this.injector,
+      });
+      // Dialogs stay open across navigation, so the list leaves with its page.
+      const leave = this.destroyRef.onDestroy(() => ref.close());
+      ref.closed.pipe(take(1)).subscribe(() => {
+        this.attentionOpen = false;
+        if (!this.destroyRef.destroyed) leave();
+      });
+    } catch {
+      this.attentionOpen = false;
+      this.systemStatus.show();
     }
   }
 
@@ -433,10 +491,12 @@ export class RoomsPage {
     // If every account is gone (e.g. a server-side soft-logout of the last one), the
     // shell has nothing to show — return to login instead of leaving it broken. Not while
     // handing the session to another tab: that stops every client and reloads this URL, and
-    // a redirect racing the reload could leave the tab on the sign-in page.
+    // a redirect racing the reload could leave the tab on the sign-in page. Nor while the
+    // only account restarts: it is active again once its new client is up.
     effect(() => {
       if (
         !this.matrix.activeUserId() &&
+        this.matrix.restarting().size === 0 &&
         this.sessionLock.state() !== 'releasing'
       ) {
         const target = untracked(this.matrix.reauthTargets)[0];
@@ -446,6 +506,17 @@ export class RoomsPage {
         );
       }
     });
+    // What another app shared waits in the host, behind App lock, until it is asked for here.
+    // The delivery workflow is resolved when a share arrives: most sessions never see one.
+    toObservable(this.appLock.locked)
+      .pipe(
+        switchMap((locked) => (locked ? EMPTY : this.shareTarget.received)),
+        concatMap((share) =>
+          this.injector.get(ShareIntoRoomService).deliver$(share),
+        ),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
     // A link handed over by the host (cold start or warm) opens like a tapped matrix.to link.
     // It waits behind App lock and opens once the person unlocks.
     effect(() => {

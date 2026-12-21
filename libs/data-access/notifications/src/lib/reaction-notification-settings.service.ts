@@ -6,6 +6,7 @@ import {
 } from '@trinity/data-access/matrix-client';
 import { Observable, defer, from, map, throwError } from 'rxjs';
 import { migratedAccountDataContent } from './legacy-account-data';
+import { notSignedInError } from '@trinity/util/matrix';
 
 export const REACTION_NOTIFICATION_EVENT =
   'dev.trinityproject.trinity.reaction_notifications';
@@ -54,7 +55,7 @@ export class ReactionNotificationSettingsService {
   setOn(on: boolean): Observable<void> {
     return defer(() => {
       if (!this.matrix.isInitialized) {
-        return throwError(() => new Error('Not signed in.'));
+        return throwError(() => notSignedInError());
       }
       // Capture the owning client when subscribed. The active account can change before
       // an asynchronous account-data write completes.

@@ -1,3 +1,4 @@
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { TestBed } from '@angular/core/testing';
 import { TrnDialogRef } from '@trinity/components/overlay';
 import {
@@ -17,6 +18,7 @@ const FACTS: BugReportFacts = {
   version: 'Trinity v0.4.0 · abc1234',
   platform: 'Web, Firefox 141 on Linux',
   homeservers: ['Synapse 1.140.0'],
+  syncStarts: [],
 };
 const REPOSITORY = 'https://github.com/quwisky/trinity-matrix-client';
 
@@ -30,6 +32,7 @@ async function setup(options: SetupOptions = {}) {
   const close = vi.fn();
   const rendered = await render(ReportBugDialogComponent, {
     providers: [
+      provideI18nTesting(['common', 'settings']),
       MockProvider(BugReportFactsService, {
         facts: () => options.facts ?? of(FACTS),
       }),
@@ -183,6 +186,7 @@ describe('ReportBugDialogComponent', () => {
     // empty registry) is supplied; the services are the root's.
     await render(ReportBugDialogComponent, {
       providers: [
+        provideI18nTesting(['common', 'settings']),
         {
           provide: BUG_REPORT_ACCOUNT_SOURCE,
           useValue: { accounts: () => of([]) },

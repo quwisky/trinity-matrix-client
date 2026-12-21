@@ -5,6 +5,7 @@ import type {
   RenderProcessGoneDetails,
 } from 'electron';
 import { appIdentity } from './app-identity';
+import { t } from './i18n';
 
 /** A crash this soon after an automatic reload asks instead of reloading in a loop. */
 export const CRASH_LOOP_MS = 60_000;
@@ -91,10 +92,9 @@ export function watchRendererRecovery(
     crashedAgain = false;
     const response = await ask('crash', {
       type: 'error',
-      message: `${productName} stopped working`,
-      detail:
-        'It stopped again soon after reloading. Reload to try again, or quit and open it later.',
-      buttons: ['Reload', 'Quit'],
+      message: t('recovery.crashed', { app: productName }),
+      detail: t('recovery.crashedDetail'),
+      buttons: [t('recovery.reload'), t('recovery.quit')],
       defaultId: 0,
       // Escape reloads; only an explicit Quit quits.
       cancelId: 0,
@@ -114,10 +114,9 @@ export function watchRendererRecovery(
     const askedAbout = renderer;
     const response = await ask('hang', {
       type: 'warning',
-      message: `${productName} isn’t responding`,
-      detail:
-        'Reload it, or keep waiting for it to respond. Anything not yet sent may be lost when it reloads.',
-      buttons: ['Reload', 'Keep Waiting'],
+      message: t('recovery.hung', { app: productName }),
+      detail: t('recovery.hungDetail'),
+      buttons: [t('recovery.reload'), t('recovery.keepWaiting')],
       defaultId: 1,
       cancelId: 1,
     });

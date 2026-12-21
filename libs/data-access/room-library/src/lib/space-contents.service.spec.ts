@@ -228,7 +228,6 @@ describe('SpaceContentsService', () => {
 
     expect(snapshot.items).toHaveLength(2);
     expect(snapshot.canManage).toBe(false);
-    expect(snapshot.managementUnavailableReason).toBe('You need permission.');
   });
 
   it('reports hierarchy failure without inventing an empty authoritative list', async () => {
@@ -239,7 +238,7 @@ describe('SpaceContentsService', () => {
     const snapshot = await firstValueFrom(service.observe(TARGET));
 
     expect(snapshot.availability).toBe('available');
-    expect(snapshot.hierarchyError).toBe('server unavailable');
+    expect(snapshot.hierarchyError?.message).toBe('server unavailable');
     expect(snapshot.items).toEqual([]);
   });
 
@@ -376,7 +375,7 @@ describe('SpaceContentsService', () => {
       throw new Error('expected recovery');
     await firstValueFrom(service.link(TARGET, result.item.id));
 
-    expect(result.reason).toBe('link rejected');
+    expect(result.reason.message).toBe('link rejected');
     expect(result.item.id).toBe('!created-space:hs');
     expect(createSpace).toHaveBeenCalledTimes(1);
     expect(addExistingRoom).toHaveBeenCalledTimes(2);

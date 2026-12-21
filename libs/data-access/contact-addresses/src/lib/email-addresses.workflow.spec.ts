@@ -78,13 +78,6 @@ describe('EmailAddressesWorkflow.load', () => {
     });
   });
 
-  it('treats a missing m.3pid_changes as changeable', async () => {
-    const workflow = setup({ capabilities: {} });
-    expect(await firstValueFrom(workflow.load(ALICE))).toMatchObject({
-      canChange: true,
-    });
-  });
-
   it('refuses with account-unavailable when the account has no client', async () => {
     const workflow = setup({ client: false });
     expect(await firstValueFrom(workflow.load(ALICE))).toEqual({

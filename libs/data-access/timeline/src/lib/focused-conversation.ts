@@ -19,6 +19,7 @@ import type {
 import type { ConversationThreads } from './conversation-threads';
 import { READY_LOAD_STATE } from './conversation-timeline-readiness';
 import type {
+  ConversationAttachments,
   ConversationSearch,
   ConversationTimeline,
 } from './conversation-timeline-factory';
@@ -108,6 +109,18 @@ export function focusedSearch(focused: Focused): ConversationSearch {
       focused()?.search.searchOlder(query, sender) ?? emptyOlder,
     startOlderSearch: () => focused()?.search.startOlderSearch(),
     stopOlderSearch: () => focused()?.search.stopOlderSearch(),
+  };
+}
+
+export function focusedAttachments(focused: Focused): ConversationAttachments {
+  return {
+    items: computed(() => focused()?.attachments.items() ?? []),
+    state: computed(() => focused()?.attachments.state() ?? 'idle'),
+    links: computed(() => focused()?.attachments.links() ?? []),
+    linksState: computed(() => focused()?.attachments.linksState() ?? 'idle'),
+    unreadable: computed(() => focused()?.attachments.unreadable() ?? 0),
+    open: () => focused()?.attachments.open(),
+    loadMore: (links) => focused()?.attachments.loadMore(links),
   };
 }
 

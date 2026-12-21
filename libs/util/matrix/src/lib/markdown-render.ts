@@ -1,6 +1,6 @@
-import { Marked, Renderer, type Tokens } from 'marked';
-import { sanitizeOutgoingHtml, taskGlyph } from './message-html';
-import { escapeHtml } from './message-linkify';
+import type { Marked } from 'marked';
+import { Observable, defer, from, of } from 'rxjs';
+import { sanitizeOutgoingHtml } from './message-html';
 import { trimTrailing } from './trim-trailing';
 import { SHORTCODE_CHARACTERS, SHORTCODE_JOINER } from './shortcode';
 
@@ -12,82 +12,32 @@ export interface RenderedMarkdown {
   html: string;
 }
 
+let engine: Marked | null = null;
+let loading: Promise<void> | null = null;
+
 /**
- * GFM task-list markers as text.
- *
- * marked renders `- [x] done` as an `<input type="checkbox">`, which neither the Matrix
- * allowlist nor Angular's carries, so the done state would be lost. A ballot-box glyph keeps it
- * through every client and plain-text fallback. Not an interactive `<input>`: that would mean
- * editing and re-sending the source event on each click.
+ * Loads the markdown engine, which is kept out of the initial bundle. Must resolve before
+ * {@link renderMarkdown} is called. A failed load is retried on the next call.
  */
-function checkbox({ checked }: Tokens.Checkbox): string {
-  return taskGlyph(checked);
+export function loadMarkdownRenderer(): Promise<void> {
+  return (loading ??= import('./markdown-engine').then(
+    (module) => {
+      engine = module.markdownEngine;
+    },
+    (error: unknown) => {
+      loading = null;
+      throw error;
+    },
+  ));
 }
 
 /**
- * A markdown image whose source the Matrix allowlist will not carry, rendered as a link.
- *
- * Matrix requires an `mxc:` source, so `![pic](https://x/y.png)` would sanitize to a src-less
- * `<img>`, an empty box, while clients prefer `formatted_body` over the `body` holding the URL.
- *
- * Only `mxc:` stays an `<img>`: `ALLOWED_URI_REGEXP` lists no other scheme, and Matrix accepts
- * none. `data:` only looks carried: DOMPurify's built-in `DATA_URI_TAGS` exception lets it
- * through `<img>` regardless of our regexp, yet it is unrenderable on arrival and puts the
- * whole base64 payload on the wire. The render path allows `blob:`/`data:` on an incoming
- * `<img>`; the send path does not, and this follows the send path.
+ * Completes once {@link renderMarkdown} can be called. Emits synchronously when the engine is
+ * already loaded, so a send path that waits on it keeps its ordering.
  */
-function image({ href, title, text }: Tokens.Image): string {
-  if (/^mxc:/i.test(href)) {
-    const titleAttr = title ? ` title="${escapeHtml(title)}"` : '';
-    return `<img src="${escapeHtml(href)}" alt="${escapeHtml(text)}"${titleAttr}>`;
-  }
-  // A data: URI is its own payload: neither showable nor linkable, and it must not become the
-  // link text either, or the blob goes out as the caption.
-  if (/^data:/i.test(href)) {
-    return escapeHtml(text || 'image');
-  }
-  return `<a href="${escapeHtml(href)}">${escapeHtml(text || href)}</a>`;
+export function whenMarkdownReady(): Observable<void> {
+  return defer(() => (engine ? of(undefined) : from(loadMarkdownRenderer())));
 }
-
-/**
- * A link, with any anchor {@link image} produced inside it unwrapped.
- *
- * `[![badge](https://img/b.svg)](https://target)` makes the image renderer emit an `<a>`
- * inside the link's `<a>`. Nested anchors are not representable in HTML: the parser splits
- * them, and the user's real target is lost. Everything else is marked's own renderer, so URL
- * cleaning stays as marked defines it.
- */
-function link(this: Renderer, token: Tokens.Link): string {
-  const rendered = Renderer.prototype.link.call(this, token);
-  const match = /^(<a\b[^>]*>)([\s\S]*)(<\/a>)$/.exec(rendered);
-  if (!match) {
-    return rendered;
-  }
-  const [, open, inner, close] = match;
-  return open + inner.replace(/<\/?a\b[^>]*>/g, '') + close;
-}
-
-/**
- * The composer's markdown engine.
- *
- * A module-local instance, not the global `marked` singleton: `marked.use()` and
- * `marked.setOptions()` mutate process-wide state, so a transitive dependency could change the
- * HTML we send. Every option is set explicitly because marked's defaults are not our contract.
- */
-const markdown = new Marked({
-  // Tables, strikethrough, task lists, autolinks; a prerequisite for `breaks`.
-  gfm: true,
-  // A single newline is a line break, so the plain branch (`white-space: pre-wrap`, with
-  // `linkifyText` emitting <br>) and the formatted branch render alike.
-  breaks: true,
-  pedantic: false,
-  // Surface a parse failure as a throw: `silent: true` returns "<p>An error occurred:</p>..."
-  // markup, which would then be sent as the message.
-  silent: false,
-  // parse() must return a string: the whole send path is synchronous.
-  async: false,
-  renderer: { checkbox, image, link },
-});
 
 /** A run of at least this many spaces between two other characters is shielded. */
 const SHIELDED_RUN = 32;
@@ -212,20 +162,24 @@ function inlineEmoticons(
  * Render composer markdown to sanitized HTML. `formatted` is false when the HTML
  * carries no formatting beyond the plain text, so the caller can send plain text.
  * `emoticons` maps a shortcode to its mxc url; each known `:shortcode:` becomes an inline image.
+ * Throws when the engine is not loaded: a plain-text fallback would silently drop formatting.
  */
 export function renderMarkdown(
   text: string,
   emoticons: ReadonlyMap<string, string> = new Map(),
 ): RenderedMarkdown {
+  if (!engine) {
+    throw new Error('renderMarkdown called before loadMarkdownRenderer');
+  }
   let rendered: string;
   try {
     const shielded = shieldSpaceRuns(text);
     rendered = shielded
       ? restoreSpaceRuns(
-          markdown.parse(shielded.text, { async: false }),
+          engine.parse(shielded.text, { async: false }),
           shielded.runs,
         )
-      : markdown.parse(text, { async: false });
+      : engine.parse(text, { async: false });
   } catch {
     return { formatted: false, html: '' };
   }

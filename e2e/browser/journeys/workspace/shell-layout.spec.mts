@@ -310,13 +310,15 @@ async function expectAccountMenuAboveDock(page: Page): Promise<void> {
   );
   await expectEllipsis(accountRow.locator('.account-row__name'));
   await expectEllipsis(accountRow.locator('.account-row__handle'));
-  const activeCheck = accountRow.locator('.account-row__check');
-  if (await activeCheck.count()) {
-    await expectInside(activeCheck, accountRow);
-  }
-  const unreadBadge = accountRow.locator('.account-row__badge');
-  if (await unreadBadge.count()) {
-    await expectInside(unreadBadge, accountRow);
+  // The check and the badge come and go with sync, so each is looked for and measured in
+  // one retried step: a mark that left between the two reads has no box to measure.
+  for (const mark of ['.account-row__check', '.account-row__badge']) {
+    const visibleMark = accountRow.locator(mark).filter({ visible: true });
+    await expect(async () => {
+      if (await visibleMark.count()) {
+        await expectInside(visibleMark, accountRow);
+      }
+    }).toPass();
   }
 
   // The floating panel is a padded surface around its controls, so the anchored overlay may
@@ -794,6 +796,13 @@ test.describe('Modern room shell layout', () => {
     await expect(page.getByTestId('composer-input')).toBeVisible({
       timeout: 15_000,
     });
+
+    // The header band below holds with the encryption card on screen.
+    await expect(
+      page
+        .getByTestId('encryption-card')
+        .getByRole('button', { name: 'Set up', exact: true }),
+    ).toBeVisible({ timeout: 30_000 });
 
     // Beside static panels the header carries the inline search field, not the icon.
     await expect(page.getByTestId('header-search')).toBeVisible();

@@ -76,7 +76,9 @@ test.describe('Offline resend', () => {
 
     await sendOffline(page, [first, second]);
     await expect(
-      page.locator('.banner__text', { hasText: '2 messages waiting to send' }),
+      page.getByTestId('shell-status-bar').filter({
+        hasText: '2 messages waiting to send',
+      }),
     ).toBeVisible();
 
     await page.context().setOffline(false);
@@ -85,7 +87,9 @@ test.describe('Offline resend', () => {
       timeout: 60_000,
     });
     await expect(
-      page.locator('.banner__text', { hasText: /waiting to send/ }),
+      page
+        .getByTestId('shell-status-bar')
+        .filter({ hasText: /waiting to send/ }),
     ).toHaveCount(0);
     await expect(page.locator('.msg', { hasText: first })).toHaveCount(1);
     await expect(page.locator('.msg', { hasText: second })).toHaveCount(1);
@@ -160,6 +164,43 @@ test.describe('Offline resend', () => {
     await expect(page.locator('.msg', { hasText: edited })).toHaveCount(0);
     await expect(page.getByText(/Failed to send/)).toHaveCount(0);
     expect(await room.bodies()).toEqual([refused]);
+  });
+
+  test.describe('on a coarse pointer', () => {
+    test.use({ hasTouch: true, viewport: { width: 320, height: 720 } });
+
+    test('the actions on a failed message stay thumb-sized targets', async ({
+      page,
+      request,
+    }) => {
+      const runId = `${testResourceId('run')}t`;
+      const room = await seed(request, session.hs as string, runId);
+      const refused = `refused ${runId}`;
+
+      await login(page, room.reader);
+      await openNamedRoom(page, room.roomName);
+      await page.route('**/_matrix/client/v3/rooms/*/send/**', (route) =>
+        route.fulfill({
+          status: 403,
+          json: { errcode: 'M_FORBIDDEN', error: 'refused for the test' },
+        }),
+      );
+      await sendComposerLines(page, [refused]);
+      const failed = page.locator('.msg', { hasText: refused });
+      await expect(failed.getByText(/Failed to send/)).toBeVisible({
+        timeout: 30_000,
+      });
+
+      for (const action of [
+        failed.getByRole('button', { name: /retry/i }),
+        failed.getByTestId('msg-edit-unsent'),
+        failed.getByTestId('msg-delete-unsent'),
+      ]) {
+        const box = await action.boundingBox();
+        expect(Math.round(box?.height ?? 0)).toBeGreaterThanOrEqual(44);
+        expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(320);
+      }
+    });
   });
 
   test('a cancelled offline message is never sent', async ({

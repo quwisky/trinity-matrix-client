@@ -76,6 +76,17 @@ describe('choiceSetting', () => {
     expect(outcome).toEqual({
       ok: false,
       problem: "'enormous' is not a text size (expected small or large)",
+      messageKey: 'settings.advanced.issue.notAChoice',
+      messageParams: { value: "'enormous'", options: 'small, large' },
+    });
+  });
+
+  it('names a refused list or object without English words, for the translated message', () => {
+    expect(build().setting.validate([1])).toMatchObject({
+      messageParams: { value: '[…]' },
+    });
+    expect(build().setting.validate({})).toMatchObject({
+      messageParams: { value: '{…}' },
     });
   });
 
@@ -109,6 +120,8 @@ describe('flagSetting', () => {
     expect(setting.validate('true')).toEqual({
       ok: false,
       problem: "'true' is not true or false",
+      messageKey: 'settings.advanced.issue.notAFlag',
+      messageParams: { value: "'true'" },
     });
     expect(setting.validate(1).ok).toBe(false);
   });
@@ -134,6 +147,8 @@ describe('textSetting', () => {
     expect(setting().validate(7)).toEqual({
       ok: false,
       problem: '7 is not text',
+      messageKey: 'settings.advanced.issue.notText',
+      messageParams: { value: '7' },
     });
   });
 

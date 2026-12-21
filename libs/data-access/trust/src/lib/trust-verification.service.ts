@@ -103,7 +103,8 @@ export interface VerificationView {
   qrShowAvailable: boolean;
   /** The other device can show a code for this one to scan. */
   qrScanAvailable: boolean;
-  cancelReason: string | null;
+  /** The `crypto` key of why a cancelled verification stopped. */
+  cancelReasonKey: `crypto.verify.stopped.${string}` | null;
 }
 
 const SAS_METHOD = 'm.sas.v1';
@@ -321,6 +322,7 @@ export class TrustVerificationService {
                   'not-ready',
                   'retry',
                   'Verification is not ready for this user yet. Try again.',
+                  'trust.verificationNotReady',
                 ),
             ),
         }),
@@ -348,6 +350,7 @@ export class TrustVerificationService {
                 'stale-state',
                 'retry',
                 'The verification request changed. Try again.',
+                'trust.verificationChanged',
               );
             }
           }
@@ -391,6 +394,7 @@ export class TrustVerificationService {
               'unsupported',
               'retry',
               'QR verification isn’t available for these sessions. Use emoji verification instead.',
+              'trust.qrUnavailable',
             );
           }
           if (
@@ -402,6 +406,7 @@ export class TrustVerificationService {
               'stale-state',
               'retry',
               'The verification request changed. Try again.',
+              'trust.verificationChanged',
             );
           }
           this.qrShown = true;
@@ -429,6 +434,7 @@ export class TrustVerificationService {
               'invalid-secret',
               'retry',
               'The scanned QR code was empty.',
+              'trust.qrEmpty',
             );
           }
           this.qrShown = false;
@@ -480,6 +486,7 @@ export class TrustVerificationService {
           'unsupported',
           'none',
           'The other app cannot compare emoji, so this verification cannot be completed here.',
+          'trust.emojiUnsupported',
         );
       }
       return from(
@@ -713,9 +720,9 @@ export class TrustVerificationService {
       newSession: this.newSession,
       qrShowAvailable: this.qrMethodAvailable(req, QR_SCAN_METHOD),
       qrScanAvailable: this.qrMethodAvailable(req, QR_SHOW_METHOD),
-      cancelReason:
+      cancelReasonKey:
         req.phase === VerificationPhase.Cancelled
-          ? this.cancelReason(req)
+          ? this.cancelReasonKey(req)
           : null,
     });
   }
@@ -744,14 +751,16 @@ export class TrustVerificationService {
     }
   }
 
-  private cancelReason(req: VerificationRequest): string {
+  private cancelReasonKey(
+    req: VerificationRequest,
+  ): NonNullable<VerificationView['cancelReasonKey']> {
     switch (req.cancellationCode) {
       case 'm.mismatched_sas':
-        return 'The emoji did not match — verification was stopped.';
+        return 'crypto.verify.stopped.mismatchedSas';
       case 'm.timeout':
-        return 'The verification timed out.';
+        return 'crypto.verify.stopped.timedOut';
       default:
-        return 'The verification was cancelled.';
+        return 'crypto.verify.stopped.cancelled';
     }
   }
 
@@ -786,6 +795,7 @@ export class TrustVerificationService {
       'stale-state',
       'retry',
       'The active account changed. Start verification again.',
+      'trust.accountChanged',
     );
   }
 
@@ -798,6 +808,7 @@ export class TrustVerificationService {
         'not-ready',
         'retry',
         'Trust is not ready for this account yet.',
+        'trust.notReady',
       );
     }
     return crypto;
@@ -819,6 +830,7 @@ export class TrustVerificationService {
         'not-ready',
         'review-security-settings',
         'This device can’t verify other people yet.',
+        'trust.cannotVerifyOthers',
       );
     }
   }
@@ -830,6 +842,7 @@ export class TrustVerificationService {
         'stale-state',
         'retry',
         'No verification is in progress.',
+        'trust.noVerification',
       );
     }
     return this.request;
@@ -843,6 +856,7 @@ export class TrustVerificationService {
         'unsupported',
         'none',
         'QR verification is only available between your devices.',
+        'trust.qrOwnDevicesOnly',
       );
     }
     return request;

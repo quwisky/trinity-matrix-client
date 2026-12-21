@@ -5,15 +5,20 @@ import {
   Subscription,
   catchError,
   defer,
-  from,
   map,
   retry,
   switchMap,
   tap,
+  throwError,
+  timer,
 } from 'rxjs';
 import { PreferenceStoreService } from '@trinity/runtime/preferences';
 import { ProjectionRuntime } from '@trinity/runtime/projection';
-import { type PresenceState, toPresenceState } from '@trinity/util/matrix';
+import {
+  describeMatrixRequestFailure,
+  type PresenceState,
+  toPresenceState,
+} from '@trinity/util/matrix';
 import {
   IDENTITY_MATRIX_EVENTS,
   IdentityMatrixPort,
@@ -71,6 +76,9 @@ function choiceEventJson(client: IdentityMatrixClient): string | undefined {
   );
 }
 
+/** Longest a rate-limited presence write waits for its turn before it fails. */
+const MAX_PRESENCE_WAIT_MS = 15_000;
+
 /** Projects authoritative Matrix presence; unavailable or unseen status remains unknown. */
 @Injectable({ providedIn: 'root' })
 export class IdentityPresenceService {
@@ -80,6 +88,9 @@ export class IdentityPresenceService {
   private readonly available = signal(false);
   /** Whether presence is known at all; false while it is loading or the server has it off. */
   readonly presenceAvailable = this.available.asReadonly();
+  private readonly failed = signal(false);
+  /** Presence is known not to work: its projection failed, as opposed to still loading. */
+  readonly presenceFailed = this.failed.asReadonly();
   private readonly views = new Map<string, Signal<PresenceState | null>>();
 
   /** One writable signal per tracked user id, updated in place as presence changes. */
@@ -133,6 +144,8 @@ export class IdentityPresenceService {
     PresenceState
   >();
   private readonly copyCheckedClients = new WeakSet<IdentityMatrixClient>();
+  /** Each client's newest user write; an older one waiting out a rate limit gives way to it. */
+  private readonly latestOwnWrite = new WeakMap<IdentityMatrixClient, object>();
   private savedCopy = Subscription.EMPTY;
   private readonly onSync = (): void => {
     const client = this.projection.client();
@@ -243,13 +256,15 @@ export class IdentityPresenceService {
       ownership.add(
         this.runtime
           .observe('identity.presence', { kind: 'active-account' })
-          .subscribe((state) =>
-            this.available.set(state.condition === 'available'),
-          ),
+          .subscribe((state) => {
+            this.available.set(state.condition === 'available');
+            this.failed.set(state.condition === 'failed');
+          }),
       );
       return () => {
         ownership.unsubscribe();
         this.available.set(false);
+        this.failed.set(false);
       };
     });
   }
@@ -274,13 +289,15 @@ export class IdentityPresenceService {
     return defer(() => {
       // The user's choice wins: a copy still in flight must not send the old status after it.
       this.savedCopy.unsubscribe();
-      return this.publishOwnPresence(presence, statusMsg);
+      return this.publishOwnPresence(presence, statusMsg, {});
     });
   }
 
+  /** `userWrite` identifies a write the user asked for; the saved-status copy has none. */
   private publishOwnPresence(
     presence: PresenceState,
     statusMsg: string,
+    userWrite?: object,
   ): Observable<void> {
     const trimmed = statusMsg.trim();
     return defer(() => {
@@ -288,12 +305,37 @@ export class IdentityPresenceService {
         throw identityNotReady('set-presence');
       }
       const { accountId, client } = this.matrix.active();
-      return from(
+      if (userWrite) {
+        this.latestOwnWrite.set(client, userWrite);
+      }
+      return defer(() =>
         client.setPresence({
           presence,
           status_msg: trimmed || undefined,
         }),
       ).pipe(
+        // Synapse takes one presence write per ten seconds by default, and an availability
+        // followed by a status message is two. The second waits the time the server names,
+        // unless the user wrote again meanwhile: sent then, it would undo the newer choice.
+        retry({
+          count: 1,
+          delay: (error: unknown) => {
+            const wait =
+              describeMatrixRequestFailure(error).diagnostic.retryAfterMs;
+            return wait !== undefined && wait <= MAX_PRESENCE_WAIT_MS
+              ? timer(wait).pipe(
+                  tap(() => {
+                    if (
+                      userWrite &&
+                      this.latestOwnWrite.get(client) !== userWrite
+                    ) {
+                      throw error;
+                    }
+                  }),
+                )
+              : throwError(() => error);
+          },
+        }),
         // Per the spec, a sync that omits set_presence marks the user online, undoing the choice.
         switchMap(() =>
           client.setSyncPresence(

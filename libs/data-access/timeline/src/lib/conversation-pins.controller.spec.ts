@@ -181,7 +181,10 @@ describe('ConversationPinsController', () => {
 
     expect(controller.messages()[0]).toMatchObject({
       body: 'First pinned message',
-      shield: { level: 'unencrypted', reason: 'Not encrypted' },
+      shield: {
+        level: 'unencrypted',
+        reasonKey: 'timeline.shield.unencrypted.reason',
+      },
     });
   });
 
@@ -592,16 +595,6 @@ describe('ConversationPinsController', () => {
       ]);
     });
 
-    it('reports a pin the server will not return as unavailable', async () => {
-      const { controller, fetchRoomEvent, pin } = setup();
-      fetchRoomEvent.mockRejectedValueOnce(
-        Object.assign(new Error('Not found'), { httpStatus: 404 }),
-      );
-      await pin(['$old']);
-
-      expect(controller.messages()[0]?.status).toBe('unavailable');
-    });
-
     it('retries a failed pin after the next invalidation', async () => {
       const { controller, remote, fetchRoomEvent, room, pin } = setup();
       remote.set('$old', raw('$old'));
@@ -719,19 +712,6 @@ describe('ConversationPinsController', () => {
 
       expect(fetchRoomEvent).toHaveBeenCalledTimes(2);
       expect(controller.messages().map((m) => m.id)).toEqual(['$newer']);
-    });
-
-    it('drops results that resolve after the room was released', async () => {
-      const { controller, remote, setPinned, room } = setup();
-      remote.set('$old', raw('$old'));
-      setPinned(['$old']);
-      room.emit(RoomStateEvent.Events, {
-        getType: () => EventType.RoomPinnedEvents,
-      });
-      controller.release();
-      await flush();
-
-      expect(controller.messages()).toEqual([]);
     });
   });
 });

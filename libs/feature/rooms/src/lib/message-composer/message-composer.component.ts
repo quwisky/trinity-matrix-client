@@ -15,7 +15,9 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { provideTranslocoScope } from '@jsverse/transloco';
+import { catchError, map, of } from 'rxjs';
 import { TrnButton, TrnIconButton } from '@trinity/components/controls';
 import {
   BannerComponent,
@@ -35,6 +37,7 @@ import {
   SHORTCODE_JOINER,
   type Mention,
   type SlashCommandContext,
+  whenMarkdownReady,
 } from '@trinity/util/matrix';
 import { ComposerFormatMenuComponent } from './composer-format-menu/composer-format-menu.component';
 import { ComposerAttachmentStripComponent } from './composer-attachment-strip/composer-attachment-strip.component';
@@ -44,6 +47,7 @@ import { ComposerBannerComponent } from './composer-banner/composer-banner.compo
 import { ComposerVoiceBarComponent } from './composer-voice-bar/composer-voice-bar.component';
 import { MatrixHtmlDirective } from '../message-presentation/matrix-html.directive';
 import { ComposerAttachmentsService } from './composer-attachments.service';
+import { SharedFilesInbox } from '../share-target/shared-files-inbox';
 import {
   type BatchItem,
   type BatchOutcome,
@@ -55,6 +59,7 @@ import { ComposerAutocompletes } from './composer-autocompletes';
 import { ComposerDrafts, conversationOf } from './composer-drafts';
 import { ComposerFormatting } from './composer-formatting';
 import { composerPreview } from './composer-preview';
+import { roomsTranslator } from '../shared/rooms-translator';
 import { TrnIconComponent } from '@trinity/components/foundations';
 import {
   TrnAnchoredOverlayDirective,
@@ -118,7 +123,7 @@ let nextPickerId = 0;
   ],
   // Per composer instance, not per app: the room and thread composers are alive at once and
   // each needs its own staged file, GIF grid and recording.
-  providers: [ComposerAttachmentsService],
+  providers: [ComposerAttachmentsService, provideTranslocoScope('composer')],
   // Escape is handled at the host, not on the textarea, because what it dismisses can be open
   // without the textarea holding focus (the expression panel's own trigger, for one). The panel
   // renders in the overlay container, outside this host, and asks to be dismissed through its
@@ -159,7 +164,10 @@ export class MessageComposerComponent {
   readonly textSending = input(false);
   /** The Conversation is not ready to send (loading or failed); typing and drafts stay live. */
   readonly sendBlocked = input(false);
-  /** Why the user may not post here; while set, a notice replaces every composing control. */
+  /**
+   * The translation key of why the user may not post here; while set, a notice replaces every
+   * composing control.
+   */
   readonly postUnavailableReason = input<string | null>(null);
   /**
    * Id of the message being edited (null when not editing). The prefill keys on this, not on
@@ -227,16 +235,53 @@ export class MessageComposerComponent {
 
   readonly text = signal('');
 
+  private readonly translate = roomsTranslator('composer');
+  /**
+   * The template's text. Read here rather than through a root `*transloco`, which would
+   * withhold the textarea, and with it focus and the measured height, until the scope loads.
+   */
+  protected readonly copy = computed(() => {
+    const t = this.translate();
+    const unavailable = this.postUnavailableReason();
+    return {
+      postUnavailable: unavailable ? t(unavailable) : '',
+      sendingGif: t('composer.editor.sendingGif'),
+      spinnerLabel: t('composer.editor.spinnerLabel'),
+      openSettings: t('composer.editor.openSettings'),
+      dismiss: t('composer.editor.dismiss'),
+      preview: t('composer.editor.preview'),
+      captionPlaceholder: t('composer.editor.captionPlaceholder'),
+      editPlaceholder: t('composer.editor.editPlaceholder'),
+      messagePlaceholder: t('composer.editor.messagePlaceholder', {
+        room: this.roomName(),
+      }),
+      expressions: t('composer.editor.expressions'),
+      send: t('composer.editor.send'),
+      sendMessage: t('composer.editor.sendMessage'),
+    };
+  });
+
+  /** Whether the markdown engine has loaded; a failed load leaves the preview empty. */
+  private readonly markdownReady = toSignal(
+    whenMarkdownReady().pipe(
+      map(() => true),
+      catchError(() => of(false)),
+    ),
+    { initialValue: false },
+  );
+
   /** Whether the preview is showing in place of the input. */
   readonly previewing = signal(false);
 
   /** The message as it will arrive; see {@link composerPreview}. */
   readonly preview = computed(() =>
-    composerPreview(
-      this.text(),
-      untracked(() => this.menus.activeMentions()),
-      this.commandContext(),
-    ),
+    this.markdownReady()
+      ? composerPreview(
+          this.text(),
+          untracked(() => this.menus.activeMentions()),
+          this.commandContext(),
+        )
+      : { html: '', rich: false },
   );
 
   /**
@@ -245,6 +290,7 @@ export class MessageComposerComponent {
    * `attachments.x`; its methods are wrapped below where they need composer state.
    */
   protected readonly attachments = inject(ComposerAttachmentsService);
+  private readonly shares = inject(SharedFilesInbox);
 
   /** Whether the expression panel (GIFs, stickers and emoji) is open. */
   readonly pickerOpen = signal(false);
@@ -555,6 +601,28 @@ export class MessageComposerComponent {
       },
     });
 
+    // Files another app shared into this conversation: staged here, where the room the
+    // attachments belong to is this composer's own. A thread's composer takes none. Declared
+    // after the drafts' room-change cleanup, which clears staged files and must run first.
+    effect(() => {
+      const accountId = this.accountId();
+      const roomId = this.roomId();
+      if (
+        !this.conversationDraft() ||
+        // An edit takes no attachments: the files wait until it ends.
+        this.editing() ||
+        !accountId ||
+        !roomId ||
+        this.shares.waiting().length === 0
+      ) {
+        return;
+      }
+      untracked(() => {
+        const files = this.shares.take(accountId, roomId);
+        if (files) this.stageFiles(files);
+      });
+    });
+
     this.formatting = new ComposerFormatting(
       {
         text: this.text,
@@ -840,7 +908,7 @@ export class MessageComposerComponent {
       dismiss: () => this.closePicker(),
     };
     const ref = this.surfaces.open(ExpressionSheetComponent, {
-      ariaLabel: 'Emoji, GIFs and stickers',
+      ariaLabel: this.copy().expressions,
       // The panel puts focus on its content itself and the pickers move it on into their search
       // fields; the dialog's own autofocus would run after them and take it back.
       autoFocus: false,

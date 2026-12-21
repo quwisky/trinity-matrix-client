@@ -9,6 +9,7 @@ import {
   input,
   signal,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subscription, finalize } from 'rxjs';
 import { FormField, FormRoot, form } from '@angular/forms/signals';
@@ -30,8 +31,10 @@ import {
   describeMatrixRequestFailure,
   initialOf,
   matrixRequestErrorHandling,
+  matrixRequestFailureText,
   reportMatrixRequestFailure,
 } from '@trinity/util/matrix';
+import { injectRoomsTranslate } from '../shared/rooms-translator';
 
 /** What the directory resolves when a room/space is joined from it. */
 export interface DirectoryJoin {
@@ -49,8 +52,10 @@ export interface DirectoryJoin {
 @Component({
   selector: 'trn-room-directory',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('rooms')],
   templateUrl: './room-directory.component.html',
   imports: [
+    TranslocoDirective,
     FormField,
     FormRoot,
     TrnButton,
@@ -68,6 +73,7 @@ export class RoomDirectoryComponent implements OnInit {
   private readonly directory = inject(PublicRoomsService);
   private readonly toast = inject(TrnToastService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly translate = injectRoomsTranslate();
   /** The in-flight directory request, so a reset can supersede it. */
   private searchSub?: Subscription;
   private readonly searchModel = signal({ query: '' });
@@ -134,7 +140,10 @@ export class RoomDirectoryComponent implements OnInit {
         error: (error: unknown) => {
           const handling = matrixRequestErrorHandling(
             'join room from directory',
-            `Could not join ${room.name}. Try again.`,
+            this.translate,
+            this.translate('rooms.directory.joinFailed', {
+              name: room.name,
+            }),
           );
           handling.reportError(error);
           this.toast.show(handling.formatError(error), {
@@ -180,14 +189,14 @@ export class RoomDirectoryComponent implements OnInit {
         },
         error: (error: unknown) => {
           reportMatrixRequestFailure('load room directory', error);
-          const failure = describeMatrixRequestFailure(
-            error,
-            'Could not load the room directory. Try again.',
-          );
           this.error.set(
-            failure.kind === 'unexpected'
-              ? 'Could not load the room directory.'
-              : failure.message,
+            describeMatrixRequestFailure(error).kind === 'unexpected'
+              ? this.translate('rooms.directory.loadFailed')
+              : matrixRequestFailureText(
+                  error,
+                  this.translate,
+                  this.translate('rooms.directory.loadFailedRetry'),
+                ),
           );
           // On a failed RESET (new term or rooms/spaces switch) drop the previous results and
           // token: stale room hits would render under "Explore spaces" and "Load more" would

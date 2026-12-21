@@ -4,6 +4,7 @@ import { lastInputTarget } from '@trinity/components/overlay';
 import { render } from '@trinity/testing';
 import {
   ConversationRuntime,
+  type MessageShield,
   type ThreadSummary,
 } from '@trinity/data-access/timeline';
 import { AvatarComponent } from '@trinity/components/generic-content';
@@ -68,10 +69,10 @@ describe('ThreadsListComponent', () => {
   });
 
   it('marks a root that arrived unencrypted', async () => {
-    const shield = {
-      level: 'unencrypted' as const,
-      reason: 'Not encrypted',
-      explanation: 'This message was sent without end-to-end encryption.',
+    const shield: MessageShield = {
+      level: 'unencrypted',
+      reasonKey: 'timeline.shield.unencrypted.reason',
+      explanationKey: 'timeline.shield.unencrypted.explanation',
     };
     const { container } = await build([summary({ rootShield: shield })]);
 
@@ -160,18 +161,6 @@ describe('ThreadsListComponent', () => {
     expect(
       row.querySelector('.thread-item__stack')?.getAttribute('aria-hidden'),
     ).toBe('true');
-  });
-
-  it('renders threads in the order the service provides (already sorted)', async () => {
-    const { container } = await build([
-      summary({ rootEventId: '$new', rootPreview: 'newer' }),
-      summary({ rootEventId: '$old', rootPreview: 'older' }),
-    ]);
-
-    const roots = [
-      ...container.querySelectorAll<HTMLElement>('.thread-item__root'),
-    ].map((el) => el.textContent?.trim());
-    expect(roots).toEqual(['newer', 'older']);
   });
 
   it('shows an unread badge when the thread is unread', async () => {

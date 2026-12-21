@@ -18,6 +18,11 @@ import {
 } from './row-actions';
 
 const row = { id: '$e', body: 'hello' } as MessageRow;
+const english: Record<string, string> = {
+  'timeline.list.addToEmoji': 'Add to my emoji',
+  'timeline.list.cancel': 'Cancel',
+  'composer.location.shared': 'Shared location',
+};
 
 function setup(overrides: Partial<SharedRowActionContext> = {}) {
   const ctx = {
@@ -43,6 +48,7 @@ function setup(overrides: Partial<SharedRowActionContext> = {}) {
     mediaSave: { save: vi.fn() },
     undecryptableFix: { open: vi.fn(() => of(undefined)) },
     addToEmoji: { add: vi.fn(), canAdd: vi.fn(() => true) },
+    translate: (key: string) => english[key],
     ...overrides,
   };
   return ctx as typeof ctx & SharedRowActionContext;
@@ -204,6 +210,16 @@ describe('dispatchSharedRowAction', () => {
       2,
       'https://matrix.to/#/!r%3Ahs/%24e?via=hs',
     );
+  });
+
+  it('copies a location without a body as its card names it', () => {
+    const writeText = vi.fn();
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    const location = { id: '$l', kind: 'location', body: '' } as MessageRow;
+
+    dispatchSharedRowAction({ type: 'copy' }, location, setup());
+
+    expect(writeText).toHaveBeenCalledWith('Shared location');
   });
 
   it('routes a copied room version 12 link through the servers of its members', () => {

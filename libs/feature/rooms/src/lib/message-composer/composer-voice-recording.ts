@@ -8,6 +8,7 @@ import {
   type Signal,
   type WritableSignal,
 } from '@angular/core';
+import { injectRoomsTranslate } from '../shared/rooms-translator';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TrnToastService } from '@trinity/components/overlay';
 import { AppLockService } from '@trinity/data-access/app-lock';
@@ -24,6 +25,7 @@ import { conversationOf } from './composer-drafts';
 export class ComposerVoiceRecording {
   private readonly voiceRecorder = inject(VoiceRecorderService);
   private readonly toast = inject(TrnToastService);
+  private readonly translate = injectRoomsTranslate();
   private readonly timelineActions = inject(TimelineActionsService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly appLock = inject(AppLockService);
@@ -78,7 +80,7 @@ export class ComposerVoiceRecording {
     }
     // The recorder is shared: another composer may be recording or opening the mic.
     if (this.voiceRecorder.busy) {
-      this.toast.show('A voice recording is already in progress.', {
+      this.toast.show(this.translate('composer.recording.busy'), {
         duration: 4000,
       });
       return;
@@ -89,7 +91,7 @@ export class ComposerVoiceRecording {
       await this.voiceRecorder.start();
     } catch {
       this.voiceStarting = false;
-      this.toast.show('Could not access the microphone.', {
+      this.toast.show(this.translate('composer.recording.micFailed'), {
         duration: 4000,
         variant: 'danger',
       });
@@ -128,7 +130,7 @@ export class ComposerVoiceRecording {
     // on screen is still this conversation's.
     this.host().endReply();
     const clip = this.voiceRecorder.stop().catch(() => {
-      this.toast.show('Could not finish that voice recording.', {
+      this.toast.show(this.translate('composer.recording.finishFailed'), {
         duration: 4000,
         variant: 'danger',
       });
@@ -140,7 +142,7 @@ export class ComposerVoiceRecording {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         error: () =>
-          this.toast.show('Could not send that voice message.', {
+          this.toast.show(this.translate('composer.recording.sendFailed'), {
             duration: 4000,
             variant: 'danger',
           }),

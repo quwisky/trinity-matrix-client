@@ -6,6 +6,8 @@ import {
   linkedSignal,
   output,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
+import { roomsTranslator } from '../../shared/rooms-translator';
 import {
   TrnButton,
   TrnRadioGroupComponent,
@@ -24,11 +26,14 @@ import {
 @Component({
   selector: 'trn-member-role-picker',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TrnButton, TrnRadioGroupComponent],
+  providers: [provideTranslocoScope('roomSettings')],
+  imports: [TranslocoDirective, TrnButton, TrnRadioGroupComponent],
   templateUrl: './member-role-picker.component.html',
   host: { class: 'flex flex-col gap-2' },
 })
 export class MemberRolePickerComponent {
+  private readonly translate = roomsTranslator('roomSettings');
+
   readonly options = input.required<readonly AssignableMemberRole[]>();
   readonly current = input.required<number>();
   readonly permissionFor =
@@ -45,7 +50,9 @@ export class MemberRolePickerComponent {
         label: option.label,
         description: permission.available
           ? undefined
-          : (permission.reason ?? undefined),
+          : permission.reasonKey
+            ? this.translate()(permission.reasonKey)
+            : undefined,
         disabled: !permission.available,
         testId: `member-info-role-${option.level}`,
       };

@@ -24,13 +24,14 @@ interface Waiting {
  * settles only the rows still near the viewport start.
  *
  * Off, it starts every load at once. One per message list, shared by its rows; a row outside a list
- * has no gate and loads at once too.
+ * has no gate and loads at once too. The media view's grid has one as well, always on and never
+ * told a speed, for the cancelling of a load whose tile scrolls away.
  */
 @Injectable()
 export class TimelineMediaGate {
   private readonly activity = inject(TimelineScrollActivity);
   private isEnabled = false;
-  private connected = false;
+  private root: HTMLElement | null = null;
   private observer: IntersectionObserver | null = null;
   private readonly waiting = new Map<Element, Waiting>();
 
@@ -57,10 +58,14 @@ export class TimelineMediaGate {
     }
   }
 
-  /** The list rendered: watch its rows against its own viewport, `root`. */
+  /**
+   * The list rendered: watch its rows against its own viewport, `root`. A list whose viewport
+   * element is replaced connects again, and the rows still waiting are watched against the new one.
+   */
   connect(root: HTMLElement): void {
-    if (this.connected) return;
-    this.connected = true;
+    if (this.root === root) return;
+    this.root = root;
+    this.observer?.disconnect();
     if (typeof IntersectionObserver === 'undefined') {
       // Nothing can tell how near a row is: every row counts as near, so only speed holds it.
       for (const waiting of this.waiting.values()) waiting.near = true;
@@ -86,7 +91,7 @@ export class TimelineMediaGate {
     }
     const waiting: Waiting = {
       start,
-      near: this.connected && typeof IntersectionObserver === 'undefined',
+      near: this.root !== null && typeof IntersectionObserver === 'undefined',
     };
     this.waiting.set(target, waiting);
     if (waiting.near && !this.fast()) {

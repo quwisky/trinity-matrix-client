@@ -1,18 +1,20 @@
 <trn-settings-group
-  title="Keywords"
-  description="Be notified whenever one of these whole words is said, in any room — “call” will not match “oncall”. A muted room stays muted: keywords do not override it."
+  *transloco="let t; prefix: 'settings.notifications.keywords'"
+  [title]="t('title')"
+  partId="keywords"
+  [description]="t('description')"
   data-testid="keyword-rules"
 >
   @if (isLoading()) {
     <trn-empty-state
       layout="line"
-      body="Loading your keywords…"
+      [body]="t('loading')"
       data-testid="keyword-loading"
     />
   } @else if (isEmpty()) {
     <trn-empty-state
       layout="line"
-      body="You have no keywords yet."
+      [body]="t('empty')"
       data-testid="keyword-empty"
     />
   } @else {
@@ -23,7 +25,7 @@
             <span
               class="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground"
               data-testid="keyword-off"
-              >Off</span
+              >{{ t('off') }}</span
             >
           }
           <label
@@ -33,10 +35,10 @@
               [checked]="soundOf(keyword)"
               [disabled]="isBusy(keyword.ruleId)"
               (checkedChange)="toggleSound(keyword, $event)"
-              [aria-label]="'Play a sound for ' + keyword.pattern"
+              [aria-label]="t('soundLabel', { keyword: keyword.pattern })"
               data-testid="keyword-sound"
             />
-            Sound
+            {{ t('sound') }}
           </label>
           <button
             trnBtn
@@ -45,10 +47,10 @@
             size="sm"
             [disabled]="isBusy(keyword.ruleId)"
             (click)="remove(keyword)"
-            [attr.aria-label]="'Remove keyword ' + keyword.pattern"
+            [attr.aria-label]="t('removeLabel', { keyword: keyword.pattern })"
             data-testid="keyword-remove"
           >
-            Remove
+            {{ t('remove') }}
           </button>
         </span>
       </trn-settings-row>
@@ -60,9 +62,9 @@
       trnInput
       class="min-w-0 flex-1"
       [formField]="keywordForm.word"
-      placeholder="Add a word…"
+      [placeholder]="t('placeholder')"
       autocomplete="off"
-      aria-label="Add a keyword"
+      [attr.aria-label]="t('inputLabel')"
       (keydown.enter)="onEnter($event)"
       data-testid="keyword-input"
     />
@@ -75,7 +77,7 @@
       (click)="add()"
       data-testid="keyword-add"
     >
-      {{ adding() ? 'Adding…' : 'Add' }}
+      {{ adding() ? t('adding') : t('add') }}
     </button>
   </div>
 </trn-settings-group>

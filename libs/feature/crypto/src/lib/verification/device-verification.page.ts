@@ -15,6 +15,12 @@ import {
 import { NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import {
+  provideTranslocoScope,
+  TranslocoDirective,
+  TranslocoPipe,
+} from '@jsverse/transloco';
+import { cryptoText } from '../crypto-text';
+import {
   TrnDialogRef,
   TrnDialogShellComponent,
 } from '@trinity/components/overlay';
@@ -37,6 +43,7 @@ import { TrnSpinnerComponent } from '@trinity/components/generic-content';
 import { QrScannerComponent } from '@trinity/components/controls';
 import { DateTimeFormatService, QrCodeService } from '@trinity/platform-native';
 import { SasCompareComponent } from './sas-compare.component';
+import { errorText } from '@trinity/util/matrix';
 
 /**
  * Drives an interactive device verification (emoji SAS) against
@@ -49,7 +56,10 @@ import { SasCompareComponent } from './sas-compare.component';
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './device-verification.page.html',
   styleUrl: './device-verification.page.scss',
+  providers: [provideTranslocoScope('crypto')],
   imports: [
+    TranslocoDirective,
+    TranslocoPipe,
     TrnCardImports,
     NgTemplateOutlet,
     PageHeaderComponent,
@@ -74,6 +84,13 @@ export class DeviceVerificationPage {
     { optional: true },
   );
   private readonly destroyRef = inject(DestroyRef);
+  private readonly text = cryptoText();
+
+  /**
+   * Stands in for the value a sentence names: the template splits the translated sentence
+   * on it and renders the value between the halves with its own markup.
+   */
+  protected readonly slot = '\uE000';
 
   readonly active = this.verification.active;
   readonly busy = signal(false);
@@ -192,6 +209,7 @@ export class DeviceVerificationPage {
       busy: this.busy,
       error: this.error,
       destroyRef: this.destroyRef,
+      formatError: (error) => errorText(error, this.text),
     }).subscribe((data) => {
       const request = ++this.qrRequest;
       this.qrCode
@@ -203,7 +221,7 @@ export class DeviceVerificationPage {
         })
         .catch(() => {
           if (request === this.qrRequest) {
-            this.error.set('Couldn’t render the QR code.');
+            this.error.set(this.text('crypto.verify.qr.renderFailed'));
           }
         });
     });
@@ -340,6 +358,7 @@ export class DeviceVerificationPage {
       busy: this.busy,
       error: this.error,
       destroyRef: this.destroyRef,
+      formatError: (error) => errorText(error, this.text),
     }).subscribe();
   }
 }

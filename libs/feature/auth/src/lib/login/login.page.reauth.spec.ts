@@ -1,9 +1,11 @@
 import { TestBed } from '@angular/core/testing';
 import { AuthService } from '@trinity/data-access/auth';
-import { MENTION_HISTORY_LOSS } from '@trinity/data-access/accounts';
 import { NEVER, of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { READY_OUTCOME, renderLogin } from './login-page.spec-harness';
+
+const MENTION_HISTORY_LOSS =
+  "This also deletes this account's mention history on this device.";
 
 const platform = vi.hoisted(() => ({ android: false }));
 const nativeKey = vi.hoisted(() => ({

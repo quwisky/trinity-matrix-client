@@ -13,7 +13,7 @@ import { provideTestMessageListCommands } from './message-list-commands.testing'
 /**
  * The "Loading older messages…" strip, and when it is allowed to appear.
  *
- * A new file rather than more tests in `message-list.component.unwindowed.spec.ts`: that one is
+ * A new file rather than more tests in `message-list.behaviour.spec.ts`: that one is
  * already at 48 TestBed tests, and a TestBed test retains enough that a single file has
  * previously died part-way through and reported the rest as never run.
  *
@@ -243,12 +243,15 @@ describe('message list — conversation load state', () => {
 
   it('passes the post-unavailable reason through to the composer', async () => {
     const { fixture, container } = await create(loading());
-    fixture.componentRef.setInput('postUnavailableReason', 'No posting.');
+    fixture.componentRef.setInput(
+      'postUnavailableReason',
+      'composer.editor.postUnavailable',
+    );
     TestBed.tick();
     expect(
       container.querySelector('[data-testid="composer-post-unavailable"]')
         ?.textContent,
-    ).toContain('No posting.');
+    ).toContain("You don't have permission to send messages in this room.");
   });
 
   it('blocks sending only while the room is missing or sync has stopped', async () => {

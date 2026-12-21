@@ -1,19 +1,20 @@
 <trn-side-panel
+  *transloco="let t; prefix: 'timeline.context'"
   data-testid="message-context"
-  heading="Message in context"
+  [heading]="t('heading')"
   [subtitle]="date()"
   icon="message-square"
-  closeLabel="Back to search"
+  [closeLabel]="backLabel()"
   [focusClose]="true"
   [scroll]="false"
   [loading]="opening()"
-  loadingLabel="Loading message"
+  [loadingLabel]="t('loading')"
   (closed)="goBack()"
 >
   @if (failure(); as failure) {
     <trn-side-panel-empty
       icon="message-square"
-      [heading]="failureCopy[failure]"
+      [heading]="t(failureKey[failure])"
       data-testid="message-context-failure"
     />
     @if (failure === 'failed') {
@@ -26,7 +27,7 @@
           size="sm"
           (click)="retry()"
         >
-          Try again
+          {{ t('retry') }}
         </button>
       </div>
     }
@@ -65,19 +66,21 @@
           [disabled]="loadingNewer()"
           (click)="loadNewer()"
         >
-          Load newer messages
+          {{ t('loadNewer') }}
         </button>
       }
-      <button
-        trnBtn
-        type="button"
-        variant="secondary"
-        presentation="outline"
-        size="sm"
-        (click)="openInRoom.emit(eventId())"
-      >
-        Open in room
-      </button>
+      @if (canOpenInRoom()) {
+        <button
+          trnBtn
+          type="button"
+          variant="secondary"
+          presentation="outline"
+          size="sm"
+          (click)="openInRoom.emit(eventId())"
+        >
+          {{ t('openInRoom') }}
+        </button>
+      }
     </div>
   }
 </trn-side-panel>

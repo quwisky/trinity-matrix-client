@@ -3,6 +3,7 @@ import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { AccountRuntimeService } from '@trinity/data-access/accounts';
 import {
   RoomActionPermissionsService,
+  type ActionAvailability,
   RoomMembersService,
 } from '@trinity/data-access/room-administration';
 import {
@@ -21,6 +22,7 @@ import {
 import { injectNameCollator } from '@trinity/runtime/i18n';
 import { initialOf } from '@trinity/util/matrix';
 import { type WorkspaceNavigationScope } from '@trinity/application/workspace';
+import { roomsTranslator } from '../shared/rooms-translator';
 import { type ExactRoomSelection } from '../shared/exact-selection';
 import { AccountBadgesService } from '../shared/account-badges.service';
 import { RoomShellStore } from './room-shell-store';
@@ -54,6 +56,7 @@ import { type AccountSummary } from '../channel-sidebar/sidebar-user-panel/sideb
 @Injectable()
 export class RoomShellViewModel {
   private readonly store = inject(RoomShellStore);
+  private readonly translate = roomsTranslator();
   private readonly nameCollator = injectNameCollator();
   private readonly rooms = inject(RoomLibraryService);
   private readonly selectedLibrary = inject(SelectedRoomLibraryService);
@@ -71,8 +74,10 @@ export class RoomShellViewModel {
 
   readonly inboxShown = this.inboxPreferences.showInbox;
   /** Follows where the arrow goes, so it also holds for a link followed from such a room. */
-  readonly backLabel = computed<'Back to inbox' | 'Back to rooms'>(() =>
-    this.store.inboxView() ? 'Back to inbox' : 'Back to rooms',
+  readonly backLabel = computed(() =>
+    this.store.inboxView()
+      ? this.translate()('rooms.shell.backToInbox')
+      : this.translate()('rooms.shell.backToRooms'),
   );
 
   /** Whether a row is filed under one of its selected owner's spaces. A shared Room uses
@@ -236,11 +241,11 @@ export class RoomShellViewModel {
   readonly activeSpaceName = computed(() => {
     const id = this.store.activeSpaceId();
     if (!id) {
-      return 'Direct messages';
+      return this.translate()('rooms.shell.directMessages');
     }
     return (
       this.selectedLibrary.view().spaces.find((space) => space.id === id)
-        ?.name ?? 'Direct messages'
+        ?.name ?? this.translate()('rooms.shell.directMessages')
     );
   });
 
@@ -277,16 +282,16 @@ export class RoomShellViewModel {
 
   readonly sidebarTitle = computed(() => {
     if (this.store.recentView()) {
-      return 'Recent activity';
+      return this.translate()('rooms.shell.recent');
     }
     if (this.store.roomsView()) {
-      return 'Rooms';
+      return this.translate()('rooms.shell.rooms');
     }
     if (!this.store.activeSpaceId()) {
-      return 'Direct messages';
+      return this.translate()('rooms.shell.directMessages');
     }
     return this.activeSpacePending()
-      ? 'Loading space…'
+      ? this.translate()('rooms.shell.loadingSpace')
       : this.activeSpaceName();
   });
 
@@ -424,6 +429,7 @@ export class RoomShellViewModel {
       activeAccountId: accountId,
       mixed: this.accountBadgesSvc.mixed(),
       badges: this.accountBadgesSvc.everyAccount(),
+      translate: this.translate(),
     });
   });
 
@@ -435,8 +441,11 @@ export class RoomShellViewModel {
   readonly roomInvitePermission = computed(() => {
     const roomId = this.store.activeRoomId();
     return roomId
-      ? this.permissions.room(roomId).invite
-      : { available: false, reason: 'Open a room before inviting people.' };
+      ? this.inWords(this.permissions.room(roomId).invite)
+      : {
+          available: false,
+          reason: this.translate()('rooms.shell.inviteNeedsRoom'),
+        };
   });
 
   readonly membersView = computed(() => {
@@ -528,10 +537,10 @@ export class RoomShellViewModel {
     if (!spaceId || !this.ownsActiveSpace()) {
       return {
         available: false,
-        reason: 'Switch to the account that owns this space.',
+        reason: this.translate()('rooms.shell.switchToSpaceOwner'),
       };
     }
-    return this.permissions.room(spaceId).curateSpace;
+    return this.inWords(this.permissions.room(spaceId).curateSpace);
   });
 
   readonly canCurateSpace = computed(
@@ -543,10 +552,10 @@ export class RoomShellViewModel {
     if (!spaceId || !this.ownsActiveSpace()) {
       return {
         available: false,
-        reason: 'Switch to the account that owns this space.',
+        reason: this.translate()('rooms.shell.switchToSpaceOwner'),
       };
     }
-    return this.permissions.room(spaceId).invite;
+    return this.inWords(this.permissions.room(spaceId).invite);
   });
 
   /**
@@ -559,9 +568,20 @@ export class RoomShellViewModel {
       ? { available: true, reason: null }
       : {
           available: false,
-          reason: 'Switch to the account that owns this space.',
+          reason: this.translate()('rooms.shell.switchToSpaceOwner'),
         },
   );
+
+  private inWords(availability: ActionAvailability): {
+    readonly available: boolean;
+    readonly reason: string | null;
+  } {
+    const { available, reasonKey } = availability;
+    return {
+      available,
+      reason: reasonKey ? this.translate()(reasonKey) : null,
+    };
+  }
 
   private readonly ownsActiveSpace = computed(() => {
     const spaceId = this.store.activeSpaceId();
@@ -593,12 +613,12 @@ export class RoomShellViewModel {
   readonly syncLabel = computed(() => {
     const state = String(this.matrix.syncState() ?? '');
     if (state === 'PREPARED' || state === 'SYNCING') {
-      return 'Welcome to Trinity';
+      return this.translate()('rooms.shell.welcome');
     }
     if (state === 'ERROR' || state === 'RECONNECTING') {
-      return 'Reconnecting…';
+      return this.translate()('rooms.shell.reconnecting');
     }
-    return 'Connecting…';
+    return this.translate()('rooms.shell.connecting');
   });
 }
 

@@ -19,7 +19,9 @@ import {
   TimelineActionsService,
 } from '@trinity/data-access/timeline';
 import { GeolocationService, type GeoPoint } from '@trinity/platform-native';
+import { injectRoomsTranslate } from '../shared/rooms-translator';
 import { ManualLocationDialogComponent } from './manual-location-dialog/manual-location-dialog.component';
+import { errorText } from '@trinity/util/matrix';
 
 const sameConversation = (
   a: ConversationKey | undefined,
@@ -40,6 +42,7 @@ export class LocationShareService {
   private readonly timelineActions = inject(TimelineActionsService);
   private readonly conversations = inject(ConversationRuntime);
   private readonly toast = inject(TrnToastService);
+  private readonly translate = injectRoomsTranslate();
   private readonly dialog = inject(TrnSurfaceService);
 
   private readonly focused$ = toObservable(this.conversations.focused);
@@ -65,7 +68,7 @@ export class LocationShareService {
           each: 30_000,
           with: () =>
             throwError(
-              () => new Error('Location request timed out. Try again.'),
+              () => new Error(this.translate('composer.location.timedOut')),
             ),
         }),
         takeUntil(
@@ -98,8 +101,7 @@ export class LocationShareService {
         switchMap(({ lat, lng }) => {
           if (!sameConversation(this.conversations.focused()?.key, atStart)) {
             return throwError(
-              () =>
-                new Error('Location not shared: you left the room it was for.'),
+              () => new Error(this.translate('composer.location.leftRoom')),
             );
           }
           return this.timelineActions.sendLocation(lat, lng);
@@ -110,8 +112,8 @@ export class LocationShareService {
         error: (err: unknown) =>
           this.toast.show(
             err instanceof Error
-              ? err.message
-              : 'Could not share your location.',
+              ? errorText(err, this.translate)
+              : this.translate('composer.location.failed'),
             { duration: 4000, variant: 'danger' },
           ),
       });

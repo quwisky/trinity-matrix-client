@@ -1,10 +1,14 @@
-<div class="rooms-shell flex min-h-0 flex-1 flex-col">
-  <!-- App-global status banners sit above the columns, so they show (and their
-       live regions announce) on both the mobile room-list page and the chat page —
-       not just inside .main, which the master-detail layout hides on the list page. -->
-  <trn-connectivity-banner />
-  <trn-encryption-banner />
-  <trn-sign-in-again-banner />
+<div
+  *transloco="let t; prefix: 'rooms.shell'"
+  class="rooms-shell flex min-h-0 flex-1 flex-col"
+>
+  <!-- The status bar sits above the columns, so it shows (and its live regions announce)
+       on both the mobile room-list page and the chat page — not just inside .main, which
+       the master-detail layout hides on the list page. -->
+  <span class="sr-only" role="status" data-testid="attention-announcer">{{
+    announcer.message()
+  }}</span>
+  <trn-shell-status-bar />
 
   <!-- `data-shell-root` is what a pane handle writes its custom property on during a drag.
        The two properties are seeded from the persisted widths and read by rooms.page.scss;
@@ -60,7 +64,9 @@
             [paneHidden]="store.placement() === 'conversation'"
             (openRow)="routing.openInboxRow($event)"
             (openSwitcher)="shortcutActions.openSwitcher()"
-          />
+          >
+            <trn-encryption-card />
+          </trn-notification-inbox>
         } @placeholder {
           <div
             class="shell-side__rooms"
@@ -69,7 +75,7 @@
           ></div>
         } @error {
           <p class="shell-side__rooms" role="alert" data-testid="inbox-error">
-            Could not load the inbox. Reload to try again.
+            {{ t('inboxLoadFailed') }}
           </p>
         }
       } @else {
@@ -123,7 +129,10 @@
           (priorityChange)="roomActions.onToggleLowPriority($event)"
           (markAllRead)="readState.onMarkAllRead()"
           (setSortMode)="spaceActions.onSetSpaceSort($event)"
-        />
+        >
+          <!-- Below the column's header, so it lines up with the conversation header. -->
+          <trn-encryption-card />
+        </trn-channel-sidebar>
       }
       @if (callCardShown()) {
         <trn-call-card (heightChange)="callCardHeight.set($event)" />
@@ -140,7 +149,9 @@
         (toggleAccountShown)="routing.onToggleAccountShown($event)"
         (openSettings)="session.goToSettings()"
         [hasSystemStatusProblems]="systemStatus.hasProblems()"
+        [attentionCount]="attentionCount()"
         (openSystemStatus)="systemStatus.show()"
+        (openAttention)="openAttention()"
         (switchAccount)="session.switchAccount($event)"
         (reauthAccount)="session.reauthAccount($event)"
         (addAccount)="session.addAccount()"
@@ -153,7 +164,7 @@
     <trn-pane-handle
       class="hidden md:block"
       cssVariable="--shell-sidebar-w"
-      label="Room list width"
+      [label]="t('roomListWidth')"
       paneSelector=".shell-side"
       [value]="layout.sidebarWidth()"
       [min]="layout.sidebarBounds.min"
@@ -184,6 +195,7 @@
         [inCall]="inActiveCall()"
         [invitePermission]="vm.roomInvitePermission()"
         [systemStatusProblems]="systemStatus.hasProblems()"
+        [attentionCount]="attentionCount()"
         [canReport]="canReportActiveRoom()"
         [(searchQuery)]="searchQuery"
         (action)="onHeaderAction($event)"
@@ -230,12 +242,11 @@
              shows the skeleton, or the unavailable error with Retry. Everything needing a real
              room stays behind activeRoom(): the composer (composerEnabled) and the panels.
 
-             The experimental flags only switch windowing, when row images load and whether
-             rows flying past render as placeholders. Flipping one changes this same list in
+             The experimental flags only switch when row images load and whether rows flying
+             past render as placeholders. Flipping one changes this same list in
              place, so the reader keeps their position. -->
           <trn-message-list
             [attr.inert]="panelPage() ? '' : null"
-            [windowed]="flags.virtualTimeline()"
             [deferMediaWhileScrolling]="flags.deferMediaWhileScrolling()"
             [flingPlaceholders]="flags.flingPlaceholders()"
             [introShown]="roomIntro()"
@@ -244,7 +255,7 @@
             [canPin]="pinned.canMutate()"
             [canRedactOthers]="timeline.canRedactOthers()"
             [postUnavailableReason]="
-              timeline.canSendMessages() ? null : postUnavailableCopy
+              timeline.canSendMessages() ? null : postUnavailableKey
             "
             [pinnedIds]="pinned.eventIds()"
             [loadingOlder]="timeline.loadingOlder()"
@@ -286,8 +297,8 @@
               <trn-empty-state
                 role="status"
                 icon="user-plus"
-                title="It’s just you here"
-                body="Invite people to start the conversation."
+                [title]="t('introTitle')"
+                [body]="t('introBody')"
                 trnMessageListIntro
                 data-testid="room-intro"
               >
@@ -299,7 +310,7 @@
                   data-testid="room-intro-invite"
                   (click)="roomActions.onInviteToRoom()"
                 >
-                  Invite people
+                  {{ t('introInvite') }}
                 </button>
               </trn-empty-state>
             }
@@ -310,10 +321,11 @@
                  `invert` because this handle grows the pane to its RIGHT. Every panel reads
                  the one stored width, so switching panels never changes it. -->
               <trn-pane-handle
-                class="pane-handle--panel hidden members:block"
+                panel
+                class="hidden members:block"
                 cssVariable="--shell-right-panel-w"
                 paneSelector="[data-right-panel-surface]"
-                label="Panel width"
+                [label]="t('panelWidth')"
                 [paneKey]="panel.kind"
                 [invert]="true"
                 [value]="layout.rightPanelWidth()"
@@ -353,7 +365,7 @@
                     [attr.inert]="panelLeaving() ? '' : null"
                     data-right-panel-surface
                     role="complementary"
-                    aria-label="Threads"
+                    [attr.aria-label]="t('threads')"
                     [roomId]="room.id"
                     (selected)="messageActions.onThreadPicked($event)"
                     (dismissed)="closeRightPanel()"
@@ -365,7 +377,7 @@
                     [attr.inert]="panelLeaving() ? '' : null"
                     data-right-panel-surface
                     role="complementary"
-                    aria-label="Thread"
+                    [attr.aria-label]="t('thread')"
                     [accountId]="store.activeAccountId()"
                     [roomId]="room.id"
                     [roomName]="room.name"
@@ -375,9 +387,7 @@
                     [loading]="'loading' in panel"
                     [announceTyping]="panelPage()"
                     (matrixLink)="messageActions.onMatrixLink($event)"
-                    (revealFailed)="
-                      status.showError('Could not load that message.')
-                    "
+                    (revealFailed)="status.showError(t('messageLoadFailed'))"
                     (dismissed)="closeRightPanel()"
                   />
                 }
@@ -387,8 +397,30 @@
                     [attr.inert]="panelLeaving() ? '' : null"
                     data-right-panel-surface
                     role="complementary"
-                    aria-label="Pinned messages"
+                    [attr.aria-label]="t('pinnedMessages')"
+                    [roomId]="room.id"
+                    [farTarget]="roomSurfaces.farTarget()"
                     (selected)="messageActions.onPanelJump($event)"
+                    (farTargetClosed)="messageActions.closeFarMessage()"
+                    (matrixLink)="messageActions.onMatrixLink($event)"
+                    (dismissed)="closeRightPanel()"
+                  />
+                }
+                @case ('media') {
+                  <trn-room-media-panel
+                    class="chat-panel"
+                    [attr.inert]="panelLeaving() ? '' : null"
+                    data-right-panel-surface
+                    role="complementary"
+                    [attr.aria-label]="t('media')"
+                    [roomId]="room.id"
+                    [farTarget]="roomSurfaces.farTarget()"
+                    (selected)="messageActions.onPanelJump($event)"
+                    (farTargetClosed)="messageActions.closeFarMessage()"
+                    (matrixLink)="messageActions.onMatrixLink($event)"
+                    (selectedThread)="
+                      messageActions.onSearchHitInThread($event)
+                    "
                     (dismissed)="closeRightPanel()"
                   />
                 }
@@ -398,7 +430,7 @@
                     [attr.inert]="panelLeaving() ? '' : null"
                     data-right-panel-surface
                     role="complementary"
-                    aria-label="Search messages"
+                    [attr.aria-label]="t('searchMessages')"
                     [roomId]="room.id"
                     [(query)]="searchQuery"
                     (selected)="messageActions.onPanelJump($event)"
@@ -426,7 +458,7 @@
               titleAs="h2"
               badge="#"
               [title]="vm.syncLabel()"
-              body="Select a room on the left to get started."
+              [body]="t('selectRoom')"
               data-testid="chat-empty"
             />
           </div>

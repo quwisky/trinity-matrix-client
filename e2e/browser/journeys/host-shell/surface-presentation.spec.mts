@@ -223,6 +223,12 @@ test.describe('Modal surfaces', () => {
       request,
     }) => {
       await signIn(page, request, 'short');
+      // The encryption card is on screen too: it must not push the header's button away.
+      await expect(
+        page
+          .getByTestId('encryption-card')
+          .getByRole('button', { name: 'Set up', exact: true }),
+      ).toBeVisible({ timeout: 30_000 });
       const plus = page.getByRole('button', {
         name: 'New room or direct message',
       });

@@ -49,6 +49,7 @@ describe('IdentityOperationError', () => {
       operation: 'load-own-profile',
       kind: 'not-ready',
       recovery: 'retry',
+      messageKey: 'identity.notReady',
     });
   });
 });

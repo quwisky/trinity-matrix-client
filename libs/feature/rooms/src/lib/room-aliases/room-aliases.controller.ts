@@ -17,6 +17,7 @@ import { disabled, form } from '@angular/forms/signals';
 import { TrnAlertService, TrnToastService } from '@trinity/components/overlay';
 import { type LatestToken, latestGuard } from '@trinity/util/ui';
 import { Subject, catchError, filter, map, of, switchMap } from 'rxjs';
+import { injectRoomsTranslate } from '../shared/rooms-translator';
 
 /** Reject alias localparts containing characters an `#alias:server` can't hold. */
 const INVALID_LOCALPART = /[\s:#]/;
@@ -41,6 +42,7 @@ export class RoomAliasesController {
   private readonly alert = inject(TrnAlertService);
   private readonly toast = inject(TrnToastService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly translate = injectRoomsTranslate();
   private readonly removing = signal<ReadonlySet<string>>(new Set());
   private readonly confirmingRemoval = signal<ReadonlySet<string>>(new Set());
   /** Set by {@link connect}, which must run before the controller is used. */
@@ -81,19 +83,21 @@ export class RoomAliasesController {
   readonly availability = computed(() =>
     this.source.available()
       ? this.permissions.settingsFor(this.target()).aliases
-      : { available: false, reason: null },
+      : { available: false, reasonKey: null },
   );
-  readonly restrictionReason = computed(() =>
-    this.source.noun() === 'Space'
-      ? "This account cannot currently manage this space's addresses."
-      : this.availability().reason,
-  );
+  readonly restrictionReason = computed(() => {
+    if (this.source.noun() === 'Space') {
+      return this.translate('roomSettings.aliases.spaceRestricted');
+    }
+    const { reasonKey } = this.availability();
+    return reasonKey ? this.translate(reasonKey) : null;
+  });
   readonly aliasForm = form(this.aliasModel, (path) => {
     disabled(path.localpart, {
       when: () =>
         (!this.availability().available &&
           (this.restrictionReason() ?? true)) ||
-        (this.adding() && 'Wait for the address to be added'),
+        (this.adding() && this.translate('roomSettings.aliases.waitForAdd')),
     });
   });
 
@@ -160,7 +164,7 @@ export class RoomAliasesController {
     const serverName = this.serverName();
     const localpart = this.aliasModel().localpart.trim().replace(/^#/, '');
     if (!serverName || !localpart || INVALID_LOCALPART.test(localpart)) {
-      this.toast.show('Enter a valid address (letters, digits, no spaces).', {
+      this.toast.show(this.translate('roomSettings.aliases.invalid'), {
         duration: 4000,
         variant: 'danger',
       });
@@ -168,7 +172,7 @@ export class RoomAliasesController {
     }
     const alias = `#${localpart}:${serverName}`;
     if (this.aliases().includes(alias)) {
-      this.toast.show('That address already exists.', {
+      this.toast.show(this.translate('roomSettings.aliases.exists'), {
         duration: 3000,
         variant: 'danger',
       });
@@ -188,18 +192,24 @@ export class RoomAliasesController {
             list.includes(alias) ? list : [...list, alias],
           );
           this.aliasForm().reset({ localpart: '' });
-          this.toast.show(`Added ${alias}.`, {
-            duration: 3000,
-            variant: 'success',
-          });
+          this.toast.show(
+            this.translate('roomSettings.aliases.added', { alias }),
+            {
+              duration: 3000,
+              variant: 'success',
+            },
+          );
         },
         error: () => {
           if (!this.isCurrent(target, token)) return;
           this.adding.set(false);
-          this.toast.show(`Could not add ${alias}.`, {
-            duration: 4000,
-            variant: 'danger',
-          });
+          this.toast.show(
+            this.translate('roomSettings.aliases.addFailed', { alias }),
+            {
+              duration: 4000,
+              variant: 'danger',
+            },
+          );
         },
       });
   }
@@ -218,10 +228,13 @@ export class RoomAliasesController {
     this.setConfirmingRemoval(alias, true);
     this.alert
       .confirm$({
-        header: `Remove ${alias}?`,
-        message: `People will no longer be able to join or link to this ${this.source.noun().toLowerCase()} with ${alias}. This does not delete the ${this.source.noun().toLowerCase()}.`,
-        confirmText: 'Remove address',
-        cancelText: 'Keep address',
+        header: this.translate('roomSettings.aliases.removeHeader', { alias }),
+        message: this.translate('roomSettings.aliases.removeMessage', {
+          kind: this.source.noun().toLowerCase(),
+          alias,
+        }),
+        confirmText: this.translate('roomSettings.aliases.removeAddress'),
+        cancelText: this.translate('roomSettings.aliases.keepAddress'),
         variant: 'danger',
         closeOnNavigation: false,
       })
@@ -259,18 +272,24 @@ export class RoomAliasesController {
           if (!this.isCurrent(target, token)) return;
           this.settingPrimary.set(null);
           this.canonical.set(alias);
-          this.toast.show(`${alias} is now the primary address.`, {
-            duration: 3000,
-            variant: 'success',
-          });
+          this.toast.show(
+            this.translate('roomSettings.aliases.nowPrimary', { alias }),
+            {
+              duration: 3000,
+              variant: 'success',
+            },
+          );
         },
         error: () => {
           if (!this.isCurrent(target, token)) return;
           this.settingPrimary.set(null);
-          this.toast.show(`Could not make ${alias} the primary address.`, {
-            duration: 4000,
-            variant: 'danger',
-          });
+          this.toast.show(
+            this.translate('roomSettings.aliases.makePrimaryFailed', { alias }),
+            {
+              duration: 4000,
+              variant: 'danger',
+            },
+          );
         },
       });
   }
@@ -299,10 +318,13 @@ export class RoomAliasesController {
           this.sinceLoad.added.delete(alias);
           this.aliases.update((list) => list.filter((item) => item !== alias));
           if (this.canonical() === alias) this.canonical.set(null);
-          this.toast.show(`Removed ${alias}.`, {
-            duration: 3000,
-            variant: 'success',
-          });
+          this.toast.show(
+            this.translate('roomSettings.aliases.removed', { alias }),
+            {
+              duration: 3000,
+              variant: 'success',
+            },
+          );
         },
         error: (error: unknown) => {
           if (!this.isCurrent(target, token)) return;
@@ -313,8 +335,10 @@ export class RoomAliasesController {
           if (primaryCleared) this.canonical.set(null);
           this.toast.show(
             primaryCleared
-              ? `The primary address was cleared, but ${alias} could not be removed.`
-              : `Could not remove ${alias}.`,
+              ? this.translate('roomSettings.aliases.clearedNotRemoved', {
+                  alias,
+                })
+              : this.translate('roomSettings.aliases.removeFailed', { alias }),
             { duration: 4000, variant: 'danger' },
           );
         },

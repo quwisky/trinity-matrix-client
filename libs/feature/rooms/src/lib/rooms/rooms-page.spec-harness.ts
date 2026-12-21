@@ -9,10 +9,12 @@ import {
   computed,
   inject,
   signal,
+  type EnvironmentProviders,
   type Provider,
   type Signal,
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import {
   ActivatedRoute,
   DefaultUrlSerializer,
@@ -58,12 +60,13 @@ import {
 import {
   WORKSPACE_SYSTEM_STATUS,
   WorkspaceApplicationSurfaceService,
+  type AttentionItem,
   type WorkspaceApplicationSurfaceRequest,
 } from '@trinity/application/workspace';
 
 import { MockProvider } from 'ng-mocks';
 import { ACCOUNT_REMOVAL_LAUNCHER } from '@trinity/platform-native';
-import { BehaviorSubject, Subject, of, switchMap } from 'rxjs';
+import { BehaviorSubject, EMPTY, Subject, of, switchMap } from 'rxjs';
 import { vi } from 'vitest';
 import { RoomsPage } from './rooms.page';
 import { RoomShellStore } from './room-shell-store';
@@ -189,18 +192,19 @@ export const SYSTEM_STATUS_PROVIDER: Provider = {
   useFactory: () => ({
     hasProblems: signal(false),
     show: vi.fn(),
-    bannerSlot: signal<'status' | 'encryption' | 'sign-in-again' | null>(
-      'encryption',
-    ),
+    attention: signal<readonly AttentionItem[]>([]),
     dismissSignInAgain: vi.fn(),
+    switchingToClassic: signal(new Set()),
+    switchToClassic: vi.fn(() => EMPTY),
+    restartApp: vi.fn(() => EMPTY),
+    dismissSlidingSyncLost: vi.fn(),
     dismissEncryption: vi.fn(),
     shellDisplayed: vi.fn(),
     shellLeft: vi.fn(),
     releaseLateBanners: vi.fn(),
     settleBanner: (want: Signal<boolean>) => want,
-    bannerSlotReserved: signal(false),
-    bannerPrompt: signal(null),
-    announcedPrompt: signal(null),
+    blockingMessage: signal<string | null>(null),
+    dismissLimited: vi.fn(),
   }),
 };
 
@@ -224,7 +228,8 @@ export const ACCOUNT_REMOVAL_LAUNCHER_STUB: Provider = {
  * a component's `providers:` array are invisible to `TestBed.inject(RoomsPage)`, so each
  * one has to be supplied to the TestBed by hand, in every block.
  */
-export const SHARED_MOCKS: Provider[] = [
+export const SHARED_MOCKS: (Provider | EnvironmentProviders)[] = [
+  provideI18nTesting(['common', 'rooms', 'timeline', 'composer']),
   ACCOUNT_REMOVAL_LAUNCHER_STUB,
   SYSTEM_STATUS_PROVIDER,
   // Page-scoped in the component; TestBed.inject(RoomsPage) does not apply component
@@ -298,6 +303,15 @@ export const SHARED_MOCKS: Provider[] = [
           of({ kind: 'applied' as const, operation: 'receipt' as const }),
         ),
       };
+      const attachments = {
+        items: signal([]).asReadonly(),
+        state: signal('idle' as const).asReadonly(),
+        links: signal([]).asReadonly(),
+        linksState: signal('idle' as const).asReadonly(),
+        unreadable: signal(0).asReadonly(),
+        open: vi.fn(),
+        loadMore: vi.fn(),
+      };
       const search = {
         searchLoaded: vi.fn(() => ({
           hits: [],
@@ -348,6 +362,7 @@ export const SHARED_MOCKS: Provider[] = [
         compose,
         messages,
         search,
+        attachments,
         media,
         threads,
         pins,
@@ -362,6 +377,7 @@ export const SHARED_MOCKS: Provider[] = [
             compose,
             messages,
             search,
+            attachments,
             media,
             threads,
             pins,
@@ -416,8 +432,8 @@ export const SHARED_MOCKS: Provider[] = [
   }),
   MockProvider(RoomActionPermissionsService, {
     room: () => ({
-      invite: { available: true, reason: null },
-      curateSpace: { available: true, reason: null },
+      invite: { available: true, reasonKey: null },
+      curateSpace: { available: true, reasonKey: null },
     }),
   }),
   MockProvider(RoomMembersService, {
@@ -534,6 +550,7 @@ export function invitesProvider(over: Partial<InvitesService> = {}) {
 export function matrixClientProvider(
   options: {
     readonly activeUserId?: Signal<string | null>;
+    readonly restarting?: Signal<ReadonlySet<string>>;
     readonly accountIds?: readonly string[];
     readonly reauthTargets?: readonly string[];
     readonly syncState?: SyncState;
@@ -549,6 +566,8 @@ export function matrixClientProvider(
     instance: { getUserId: () => '@me:hs', getUser: () => null } as never,
     activeUserId:
       options.activeUserId ?? signal<string | null>('@me:hs').asReadonly(),
+    restarting:
+      options.restarting ?? signal<ReadonlySet<string>>(new Set()).asReadonly(),
     accountIds: signal<readonly string[]>(
       options.accountIds ?? ['@me:hs'],
     ).asReadonly(),
@@ -772,6 +791,7 @@ export function showSurface(
   if (
     surface.kind === 'threads' ||
     surface.kind === 'pinned' ||
+    surface.kind === 'media' ||
     surface.kind === 'search'
   ) {
     shell.surfaces.transition({ kind: `open-${surface.kind}` });

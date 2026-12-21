@@ -4,13 +4,14 @@ import {
   Component,
   DestroyRef,
   computed,
+  effect,
   inject,
   input,
   output,
   signal,
 } from '@angular/core';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { TitleBarState } from '@trinity/application/workspace';
 import { AvatarComponent, TrnBadge } from '@trinity/components/generic-content';
 import { TrnActionAvailability, TrnButton } from '@trinity/components/controls';
 import { AppLockService } from '@trinity/data-access/app-lock';
@@ -35,6 +36,7 @@ import { isMobileOs } from '@trinity/platform-native';
 import { BELOW_MD_QUERY, mediaQuerySignal } from '@trinity/util/ui';
 import { type PresenceState, initialOf } from '@trinity/util/matrix';
 import { AccountPickLabelComponent } from '../../shared/account-pick-label/account-pick-label.component';
+import { roomsTranslator } from '../../shared/rooms-translator';
 import { unreadBadgeLabel } from '../../shared/unread-badge';
 import { TrnIconComponent } from '@trinity/components/foundations';
 import {
@@ -52,20 +54,19 @@ export interface AccountSummary extends IdentityProfile {
   restoring?: boolean;
 }
 
-/** Why an account row or account action waits while a background restore runs. */
-const RESTORING_REASON = 'Loading…';
-
 /** The navigation shell's bottom user panel: the signed-in user plus account switcher. */
 const PRESENCE_NAMES = {
-  online: 'online',
-  unavailable: 'away',
-  offline: 'offline',
+  online: 'rooms.accounts.presence.online',
+  unavailable: 'rooms.accounts.presence.away',
+  offline: 'rooms.accounts.presence.offline',
 } satisfies Record<PresenceState, string>;
 
 @Component({
   selector: 'trn-sidebar-user-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('rooms')],
   imports: [
+    TranslocoDirective,
     AccountPickLabelComponent,
     NgTemplateOutlet,
     TrnActionAvailability,
@@ -100,9 +101,8 @@ export class SidebarUserPanelComponent {
     () => isMobileOs() || this.belowMd(),
   );
   protected readonly menuSheetOpen = signal(false);
+  private readonly translate = roomsTranslator();
 
-  /** The desktop title row carries system status itself, so the panel then drops it. */
-  protected readonly titleBar = inject(TitleBarState);
   /** "Lock Trinity" is offered only while App lock is on. */
   protected readonly appLockOn = this.appLock.enabled;
   /** "Trinity", or "Trinity Next" in the desktop prerelease. */
@@ -126,7 +126,6 @@ export class SidebarUserPanelComponent {
   readonly reauthAccounts = input<readonly string[]>([]);
   /** While other accounts restore in the background, adding or removing one is refused. */
   readonly accountsRestoring = input(false);
-  readonly restoringReason = RESTORING_REASON;
   /** The accounts the room list currently draws from. Drives the picker's ticks; defaults to empty so the panel renders standalone. */
   readonly shownAccountIds = input<ReadonlySet<string>>(new Set());
 
@@ -138,18 +137,20 @@ export class SidebarUserPanelComponent {
   );
   /** The "+N" badge in words, read as part of the account menu's name. */
   readonly otherAccountsLabel = computed(() => {
-    const count = this.otherAccountCount();
-    return `${count} more account${count === 1 ? '' : 's'}`;
+    return this.translate()('rooms.accounts.more', {
+      count: this.otherAccountCount(),
+    });
   });
   /** Starts with the visible name (label in name), then presence, other accounts and the mixed state. */
   readonly accountSummaryLabel = computed(() => {
     const shown = this.shownAccountIds().size;
     const presence = this.presence();
+    const text = this.translate();
     return [
-      this.user().displayName || 'Account menu',
-      presence && PRESENCE_NAMES[presence],
+      this.user().displayName || text('rooms.accounts.menu'),
+      presence && text(PRESENCE_NAMES[presence]),
       this.otherAccountCount() > 0 && this.otherAccountsLabel(),
-      shown >= 2 && `showing ${shown} accounts`,
+      shown >= 2 && text('rooms.accounts.showing', { count: shown }),
     ]
       .filter(Boolean)
       .join(', ');
@@ -157,7 +158,18 @@ export class SidebarUserPanelComponent {
   /** Gear — open the settings page. */
   readonly openSettings = output<void>();
   readonly hasSystemStatusProblems = input(false);
+  /** Notices waiting in the Needs attention list; the shield counts them and opens it. */
+  readonly attentionCount = input(0);
+  protected readonly shieldLabel = computed(() => {
+    const text = this.translate();
+    return this.attentionCount() > 0
+      ? text('rooms.attention.shieldLabel', { count: this.attentionCount() })
+      : text('rooms.accounts.systemStatus');
+  });
+  /** The count badge pulses once when the count rises after the first render. */
+  protected readonly countPulse = signal(false);
   readonly openSystemStatus = output<void>();
+  readonly openAttention = output<void>();
 
   /** The user ticked/unticked an account in the "Accounts in view" picker. */
   readonly toggleAccountShown = output<string>();
@@ -174,6 +186,12 @@ export class SidebarUserPanelComponent {
 
   constructor() {
     this.destroyRef.onDestroy(() => this.menuSheet?.close());
+    let shownCount: number | null = null;
+    effect(() => {
+      const count = this.attentionCount();
+      if (shownCount !== null && count > shownCount) this.countPulse.set(true);
+      shownCount = count;
+    });
   }
 
   protected openMenuSheet(): void {

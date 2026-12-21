@@ -29,18 +29,16 @@ describe('inline images in formatted bodies', () => {
     expect(image?.getAttribute('height')).toBe('900');
     expect(image?.getAttribute('role')).toBe('button');
     expect(image?.getAttribute('tabindex')).toBe('0');
-    expect(image?.getAttribute('aria-label')).toBe(
-      'View image: A tall picture',
-    );
+    expect(image?.getAttribute('alt')).toBe('A tall picture');
   });
 
-  it('names an image without alt text "Image"', () => {
+  it('leaves an image without alt text for the render leaf to name', () => {
     const image = parse(
       sanitizeMatrixHtml('<img src="mxc://hs/pic">'),
     ).querySelector('img');
 
-    expect(image?.getAttribute('alt')).toBe('Image');
-    expect(image?.getAttribute('aria-label')).toBe('View image');
+    expect(image?.hasAttribute('alt')).toBe(false);
+    expect(image?.hasAttribute('aria-label')).toBe(false);
   });
 
   it('leaves an image inside a link to the link', () => {
@@ -83,20 +81,81 @@ describe('inline images in formatted bodies', () => {
     ['a data: image', '<img src="data:image/png;base64,iVBORw0KGgo=">'],
     ['a blob: image', '<img src="blob:https://example.org/1" alt="  ">'],
     ['an image with no source', '<img alt="">'],
-  ])('shows %s without alt text as "Image"', (_, html) => {
+  ])('leaves %s without alt text for the render leaf to name', (_, html) => {
     const clean = parse(sanitizeMatrixHtml(`<p>before ${html} after</p>`));
 
     expect(clean.querySelector('img')).toBeNull();
-    expect(clean.textContent).toBe('before Image after');
+    expect(clean.querySelectorAll('span.mx-unnamed-image:empty')).toHaveLength(
+      1,
+    );
+    expect(clean.textContent).toBe('before  after');
   });
 
-  it('shows an image over the cap without alt text as "Image"', () => {
+  it('leaves an image over the cap without alt text for the render leaf to name', () => {
     const clean = parse(
       sanitizeMatrixHtml(images(10) + '<img src="mxc://hs/over">'),
     );
 
     expect(clean.querySelectorAll('img.mx-image')).toHaveLength(10);
-    expect(clean.textContent).toBe('Image');
+    expect(clean.querySelectorAll('span.mx-unnamed-image')).toHaveLength(1);
+  });
+
+  it('marks an unshowable custom emoji without alt text apart from an image', () => {
+    const clean = parse(
+      sanitizeMatrixHtml('<img data-mx-emoticon src="https://x.example/e">'),
+    );
+
+    expect(clean.innerHTML).toBe('<span class="mx-unnamed-emoji"></span>');
+  });
+
+  it('keeps an unshowable custom emoji with empty alt text empty', () => {
+    expect(
+      sanitizeMatrixHtml('<img data-mx-emoticon alt="" src="https://x/e">'),
+    ).toBe('');
+  });
+
+  it.each([
+    ['a blocked source', '', '<img src="https://x/y.png">'],
+    ['an image over the cap', images(10), '<img src="mxc://hs/over">'],
+    ['a custom emoji', '', '<img data-mx-emoticon src="https://x/e">'],
+  ])(
+    'drops an unnamed image from %s inside a code block, which stays numbered',
+    (_, before, image) => {
+      const block = (inCode: string): Element =>
+        parse(
+          sanitizeMatrixHtml(
+            `${before}<pre><code class="language-js">a\nb\nc\nd\ne\nf\ng${inCode}</code></pre>`,
+          ),
+        ).querySelector('pre code') as Element;
+      const code = block(image);
+
+      expect(code.querySelector('[class^="mx-unnamed-"]')).toBeNull();
+      expect(code.querySelectorAll('.code-line')).toHaveLength(7);
+      expect(code.getAttribute('rows')).toBe('7');
+      expect(code.textContent).toBe('a\nb\nc\nd\ne\nf\ng');
+    },
+  );
+
+  it('drops an unnamed image in a maths fallback inside code', () => {
+    expect(
+      sanitizeMatrixHtml(
+        '<code><span data-mx-maths="x"><img src="mxc://hs/a"></span></code>',
+      ),
+    ).not.toContain('mx-unnamed-');
+  });
+
+  it('drops an unnamed unshowable image inside inline code', () => {
+    expect(
+      sanitizeMatrixHtml('<code>a<img src="https://x/y.png">b</code>'),
+    ).toBe('<code>ab</code>');
+  });
+
+  it.each([
+    '<span class="mx-unnamed-image">x</span>',
+    '<span class="mx-unnamed-emoji"></span>',
+    '<code class="language-js mx-unnamed-image">x</code>',
+  ])('keeps no unnamed-image marker a sender forges in %s', (html) => {
+    expect(sanitizeMatrixHtml(html)).not.toContain('mx-unnamed-');
   });
 
   it('keeps none of the render markup a sender forges', () => {
@@ -108,7 +167,7 @@ describe('inline images in formatted bodies', () => {
     ).querySelector('img');
 
     expect(alone?.getAttribute('data-mx-src')).toBe('mxc://hs/a');
-    expect(alone?.getAttribute('aria-label')).toBe('View image');
+    expect(alone?.hasAttribute('aria-label')).toBe(false);
     expect(linked?.getAttribute('data-mx-src')).toBe('mxc://hs/a');
     expect(linked?.hasAttribute('role')).toBe(false);
     expect(linked?.hasAttribute('aria-label')).toBe(false);
@@ -137,13 +196,12 @@ describe('inline images in formatted bodies', () => {
     },
   );
 
-  it('names an image with whitespace-only alt text "Image"', () => {
+  it('treats whitespace-only alt text as none', () => {
     const image = parse(
       sanitizeMatrixHtml('<img src="mxc://hs/pic" alt="   ">'),
     ).querySelector('img');
 
-    expect(image?.getAttribute('alt')).toBe('Image');
-    expect(image?.getAttribute('aria-label')).toBe('View image');
+    expect(image?.hasAttribute('alt')).toBe(false);
   });
 
   it('shows at most 10 inline images and the rest as their alt text', () => {

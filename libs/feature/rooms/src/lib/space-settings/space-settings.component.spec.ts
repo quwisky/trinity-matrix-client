@@ -45,11 +45,12 @@ import { afterEach, describe, expect, it, type Mock, vi } from 'vitest';
 import { SpaceSettingsComponent } from './space-settings.component';
 
 const TARGET = { accountId: '@opening:hs', roomId: '!space:hs' } as const;
-const ALLOWED: ActionAvailability = { available: true, reason: null };
+const ALLOWED: ActionAvailability = { available: true, reasonKey: null };
 const DENIED: ActionAvailability = {
   available: false,
-  reason: 'Your role cannot change this Space detail.',
+  reasonKey: 'roomPermission.name',
 };
+const DENIED_TEXT = "Your role cannot change this room's name.";
 const ALL_ALLOWED: RoomSettingsPermissions = {
   name: ALLOWED,
   topic: ALLOWED,
@@ -77,7 +78,6 @@ function spaceSnapshot(
   return {
     target: TARGET,
     availability: 'available',
-    unavailableReason: null,
     openingAccountActive: true,
     identity: {
       name: 'Original space',
@@ -114,15 +114,20 @@ function spaceSnapshot(
 const PERMISSION_VIEW: RoomPermissionsView = {
   rows: [
     {
-      row: { id: 'invite', label: 'Invite', group: 'Members', writes: [] },
+      row: {
+        id: 'invite',
+        labelKey: 'roomSettings.permissions.row.invite',
+        group: 'members',
+        writes: [],
+      },
       level: 0,
       editable: true,
-      reason: null,
+      reasonKey: null,
     } satisfies PermissionRowView,
   ],
   myPower: 100,
   editable: true,
-  reason: null,
+  reasonKey: null,
   powerFromDefault: false,
   permissionsLevel: 50,
 };
@@ -203,12 +208,10 @@ async function build(options: BuildOptions = {}) {
           of({
             target: { accountId: TARGET.accountId, spaceId: TARGET.roomId },
             availability: 'available',
-            unavailableReason: null,
             items: [],
             curationLinks: [],
             candidates: [],
             canManage: false,
-            managementUnavailableReason: 'Read only.',
             hierarchyError: null,
           }),
       }),
@@ -263,13 +266,7 @@ async function build(options: BuildOptions = {}) {
 }
 
 describe('SpaceSettingsComponent', () => {
-  it('lists Roles and permissions after Members', async () => {
-    const { cmp } = await build();
-    const values = cmp.sections.map(({ value }) => value);
-    expect(values[values.indexOf('members') + 1]).toBe('permissions');
-  });
-
-  it('selecting it renders the permissions section for this account and room', async () => {
+  it('selecting Permissions renders its section for this account and room', async () => {
     const { cmp, fixture, container, viewOf } = await build();
     cmp.selectSection('permissions');
     await fixture.whenStable();
@@ -436,7 +433,7 @@ describe('SpaceSettingsComponent', () => {
       container.querySelector('[data-testid="space-settings-name"]')
         ?.textContent,
     ).toContain('Original space');
-    expect(container.textContent).toContain(DENIED.reason);
+    expect(container.textContent).toContain(DENIED_TEXT);
     expect(
       container.querySelector('[data-testid="space-settings-topic"]')?.tagName,
     ).toBe('TEXTAREA');
@@ -685,7 +682,7 @@ describe('SpaceSettingsComponent', () => {
     expect(
       container.querySelector('[data-testid="space-settings-join-rule"]'),
     ).toHaveTextContent('Anyone can find and join');
-    expect(container.textContent).toContain(DENIED.reason);
+    expect(container.textContent).toContain(DENIED_TEXT);
     expect(container.textContent).toContain(
       'Rooms inside it keep their own access settings',
     );
@@ -721,7 +718,7 @@ describe('SpaceSettingsComponent', () => {
 
     expect(cmp.draft.model().joinRule).toBe(JoinRule.Public);
     expect(cmp.draft.form.joinRule().disabled()).toBe(true);
-    expect(container.textContent).toContain(DENIED.reason);
+    expect(container.textContent).toContain(DENIED_TEXT);
     expect(
       container
         .querySelector('[data-testid="space-settings-save"]')

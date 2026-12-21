@@ -138,6 +138,15 @@ export function setup(
       } as unknown as ConversationPinsController;
       const controller: TestConversationTimelineController = {
         timeline: timeline(key.roomId, messages),
+        attachments: {
+          items: signal([]).asReadonly(),
+          state: signal('idle' as const).asReadonly(),
+          links: signal([]).asReadonly(),
+          linksState: signal('idle' as const).asReadonly(),
+          unreadable: signal(0).asReadonly(),
+          open: () => undefined,
+          loadMore: () => undefined,
+        },
         search: {
           searchLoaded: () => ({
             hits: [],

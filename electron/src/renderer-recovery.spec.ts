@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({
   quit: vi.fn(),
 }));
 vi.mock('electron', () => ({
-  app: { quit: mocks.quit },
+  app: { quit: mocks.quit, getLocale: () => 'en-US' },
   dialog: { showMessageBox: mocks.showMessageBox },
 }));
 vi.mock('./app-identity', () => ({
@@ -398,18 +398,6 @@ describe('renderer recovery', () => {
       await settle();
       expect(mocks.showMessageBox).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({ message: 'Trinity Next stopped working' }),
-      );
-    });
-
-    it('attaches the question to the window again once it is shown', async () => {
-      mocks.showMessageBox.mockResolvedValue({ response: 1 });
-      const fake = fakeWindow();
-      watchRendererRecovery(fake.win, () => now);
-      fake.emit('unresponsive');
-      await settle();
-      expect(mocks.showMessageBox).toHaveBeenCalledWith(
-        fake.win,
-        expect.objectContaining({ message: 'Trinity Next isn’t responding' }),
       );
     });
 

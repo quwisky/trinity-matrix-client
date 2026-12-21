@@ -84,6 +84,8 @@ export interface CallTransport {
   delegateLivekitDelayedLeave(body: Record<string, unknown>): Promise<void>;
   /** Decrypted timeline and state events of `roomId`. */
   roomEvents(): Observable<RawCallEvent>;
+  /** Emits when the room's sticky events are added, replaced or expire. */
+  stickyUpdates(): Observable<void>;
   /** Decrypted, all types; the runtime filters. */
   toDevice(): Observable<CallToDevice>;
 }

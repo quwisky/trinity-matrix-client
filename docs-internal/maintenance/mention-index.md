@@ -60,7 +60,8 @@ Two gaps are accepted:
   it on return to `Syncing`. A restart before the next periodic save could then replay what came
   while the record was off, or what was deleted.
 
-**Where a person is told first.** `MENTION_HISTORY_LOSS` is said only when there's history, and
+**Where a person is told first.** The mention-history sentence (`accountCleanup.mentionHistoryLoss` in `common`, and its
+copies in the `auth` and `settings` scopes) is said only when there's history, and
 `hasMentionHistory(accountId, true)` also says it when the count can't be read, on paths that delete
 whatever is there:
 
@@ -71,7 +72,7 @@ whatever is there:
 | Delete account in the app                             | `DeleteAccountDialogComponent`'s first step                   | Said               |
 | Delete account at an OAuth provider                   | `DeleteAccountGroupComponent`, once the page has been opened  | Said               |
 | Re-auth that moves device                             | The login page's subtitle                                     | Said               |
-| Sign in again banner                                  | Its question, ahead of that page                              | Not said           |
+| Sign in again (Needs attention card)                  | Its question, ahead of that page                              | Not said           |
 | Sign-in to a stored account, keys not fully backed up | `NewDeviceSignInPresenter`'s question                         | Said               |
 | Sign-in to a stored account, every key backed up      | The same question, which appears only for this                | Asks anyway        |
 

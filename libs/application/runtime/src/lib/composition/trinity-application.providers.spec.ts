@@ -35,7 +35,8 @@ import loglevel from 'loglevel';
 import { MockProvider } from 'ng-mocks';
 import { configureMatrixSdkLogging } from '@trinity/data-access/matrix-client';
 import { PREFERENCE_STORAGE_ADAPTER } from '@trinity/runtime/preferences';
-import { NEVER, of } from 'rxjs';
+import { TranslocoService } from '@jsverse/transloco';
+import { EMPTY, NEVER, lastValueFrom, of, Subject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import {
   DEVICE_CONFIRMATION_POLICY,
@@ -50,8 +51,17 @@ import {
 import { AccountRemovalLauncherAdapter } from './account-removal-launcher.adapter';
 import { AccountSwitchLauncherAdapter } from './account-switch-launcher.adapter';
 import { applicationCapabilityProviders } from './application-capability.providers';
+import { ENCRYPTION_DIALOG_COMPONENTS } from '../application-dialog-loaders';
 import { ReportBugLauncherAdapter } from './report-bug-launcher.adapter';
 import { provideTrinityApplication } from './trinity-application.providers';
+import { CapabilityHealthService } from '../capability-health.service';
+import { CapabilityStatusService } from '../capability-status.service';
+import { SlidingSyncFallback } from '../sliding-sync-fallback';
+import { SystemStatusVisibilityService } from '../system-status-visibility.service';
+import {
+  WORKSPACE_SYSTEM_STATUS,
+  type AttentionItem,
+} from '@trinity/application/workspace';
 
 /**
  * Stands in for Report a bug (feature-settings, which Application Runtime may not import):
@@ -356,6 +366,100 @@ describe('Trinity application provider composition', () => {
     }
   });
 
+  it('loads the switch to classic sync on first use and shows the accounts it moves', async () => {
+    const switchToClassic = vi.fn(() => of(undefined));
+    TestBed.configureTestingModule({
+      providers: [
+        provideTrinityApplication({
+          routes: [],
+          pushConfig: null,
+          languages: [{ tag: 'en', endonym: 'English' }],
+          matrixSdkLogLevel: 'warn',
+          issueRepositoryUrl: null,
+          buildInfo: {} as BuildInfo,
+          releaseNotes: [],
+          dialogLoaders: {
+            settings: () => NEVER,
+            encryption: { unlock: () => NEVER, verify: () => NEVER },
+            reportBug: () => NEVER,
+            whatsNew: () => NEVER,
+            addToImagePack: () => NEVER,
+            imagePackEditor: () => NEVER,
+          },
+        }),
+        MockProvider(CapabilityHealthService),
+        MockProvider(CapabilityStatusService),
+        MockProvider(SystemStatusVisibilityService),
+        MockProvider(SlidingSyncFallback, {
+          switching: signal(new Set(['@me:hs'])),
+          switchToClassic,
+        }),
+      ],
+    });
+
+    try {
+      const status = TestBed.inject(WORKSPACE_SYSTEM_STATUS);
+      expect(status.switchingToClassic()).toEqual(new Set());
+
+      await lastValueFrom(status.switchToClassic('@me:hs'));
+
+      expect(switchToClassic).toHaveBeenCalledWith('@me:hs');
+      expect(status.switchingToClassic()).toEqual(new Set(['@me:hs']));
+    } finally {
+      TestBed.resetTestingModule();
+      configureMatrixSdkLogging('debug');
+    }
+  });
+
+  it('loads the switch to classic sync as soon as the notice appears', async () => {
+    const attention = signal<readonly AttentionItem[]>([]);
+    TestBed.configureTestingModule({
+      providers: [
+        provideTrinityApplication({
+          routes: [],
+          pushConfig: null,
+          languages: [{ tag: 'en', endonym: 'English' }],
+          matrixSdkLogLevel: 'warn',
+          issueRepositoryUrl: null,
+          buildInfo: {} as BuildInfo,
+          releaseNotes: [],
+          dialogLoaders: {
+            settings: () => NEVER,
+            encryption: { unlock: () => NEVER, verify: () => NEVER },
+            reportBug: () => NEVER,
+            whatsNew: () => NEVER,
+            addToImagePack: () => NEVER,
+            imagePackEditor: () => NEVER,
+          },
+        }),
+        MockProvider(CapabilityHealthService),
+        MockProvider(CapabilityStatusService, {
+          attention,
+        }),
+        MockProvider(SystemStatusVisibilityService),
+        MockProvider(SlidingSyncFallback, {
+          switching: signal(new Set(['@me:hs'])),
+        }),
+      ],
+    });
+
+    try {
+      const status = TestBed.inject(WORKSPACE_SYSTEM_STATUS);
+      TestBed.tick();
+      await vi.dynamicImportSettled();
+      expect(status.switchingToClassic()).toEqual(new Set());
+
+      attention.set([{ kind: 'sliding-sync-lost', accountId: '@me:hs' }]);
+      TestBed.tick();
+      await vi.dynamicImportSettled();
+
+      expect(status.switchingToClassic()).toEqual(new Set(['@me:hs']));
+    } finally {
+      TestBed.resetTestingModule();
+      configureMatrixSdkLogging('debug');
+    }
+  });
+
   it('finishes a QR sign-in through the shared sign-in path', () => {
     TestBed.configureTestingModule({
       providers: [
@@ -426,6 +530,60 @@ describe('Trinity application provider composition', () => {
         TestBed.resetTestingModule();
         configureMatrixSdkLogging('debug');
       }
+    }
+  });
+
+  it('hands over an encryption dialog only once the crypto texts have loaded', () => {
+    class UnlockDialog {}
+    TestBed.configureTestingModule({
+      providers: [
+        provideTrinityApplication({
+          routes: [],
+          pushConfig: null,
+          languages: [{ tag: 'en', endonym: 'English' }],
+          matrixSdkLogLevel: 'warn',
+          issueRepositoryUrl: null,
+          buildInfo: {} as BuildInfo,
+          releaseNotes: [],
+          dialogLoaders: {
+            settings: () => NEVER,
+            encryption: { unlock: () => of(UnlockDialog), verify: () => NEVER },
+            reportBug: () => NEVER,
+            whatsNew: () => NEVER,
+            addToImagePack: () => NEVER,
+            imagePackEditor: () => NEVER,
+          },
+        }),
+      ],
+    });
+    try {
+      const texts = new Subject<Record<string, string>>();
+      const load = vi
+        .spyOn(TestBed.inject(TranslocoService), 'load')
+        .mockReturnValue(texts);
+      const loaded = vi.fn();
+
+      TestBed.inject(ENCRYPTION_DIALOG_COMPONENTS).unlock().subscribe(loaded);
+
+      expect(load).toHaveBeenCalledWith('crypto/en');
+      expect(loaded).not.toHaveBeenCalled();
+
+      texts.next({});
+
+      expect(loaded).toHaveBeenCalledWith(UnlockDialog);
+
+      // Transloco ends a failed load without a value; the open must fail, not go ahead.
+      load.mockReturnValue(EMPTY);
+      const failed = vi.fn();
+      TestBed.inject(ENCRYPTION_DIALOG_COMPONENTS)
+        .unlock()
+        .subscribe({ next: loaded, error: failed });
+
+      expect(loaded).toHaveBeenCalledTimes(1);
+      expect(failed).toHaveBeenCalled();
+    } finally {
+      TestBed.resetTestingModule();
+      configureMatrixSdkLogging('debug');
     }
   });
 

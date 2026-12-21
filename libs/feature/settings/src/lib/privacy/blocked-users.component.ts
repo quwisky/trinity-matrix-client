@@ -14,6 +14,7 @@ import {
   submit,
   validate,
 } from '@angular/forms/signals';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnButton, TrnInput, TrnLabel } from '@trinity/components/controls';
 import {
   AvatarComponent,
@@ -31,6 +32,7 @@ import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { initialOf, isValidUserId } from '@trinity/util/matrix';
 import { shownError } from '@trinity/util/ui';
 import { catchError, finalize, firstValueFrom, map, of } from 'rxjs';
+import { settingsTranslator } from '../shared/settings-translator';
 
 interface BlockFormModel {
   userId: string;
@@ -41,7 +43,9 @@ interface BlockFormModel {
   selector: 'trn-blocked-users',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './blocked-users.component.html',
+  providers: [provideTranslocoScope('settings')],
   imports: [
+    TranslocoDirective,
     AvatarComponent,
     EmptyStateComponent,
     FormField,
@@ -57,6 +61,7 @@ export class BlockedUsersComponent {
   private readonly matrix = inject(MatrixClientService);
   private readonly toast = inject(TrnToastService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly translate = settingsTranslator();
   private readonly model = signal<BlockFormModel>({ userId: '' });
 
   protected readonly shownError = shownError;
@@ -66,8 +71,10 @@ export class BlockedUsersComponent {
   protected readonly description = computed(() => {
     const account = this.matrix.activeUserId();
     return this.matrix.accountIds().length > 1 && account
-      ? `Blocks on ${account}: you won't see messages or invites from these people.`
-      : "You won't see messages or invites from people you block.";
+      ? this.translate()('settings.privacy.blocked.accountDescription', {
+          account,
+        })
+      : this.translate()('settings.privacy.blocked.description');
   });
 
   protected readonly blockForm = form(this.model, (path) => {
@@ -76,16 +83,21 @@ export class BlockedUsersComponent {
       if (!isValidUserId(userId)) {
         return {
           kind: 'user-id-shape',
-          message: 'Enter a full user ID, such as @name:example.org.',
+          message: this.translate()('settings.privacy.blocked.invalidId'),
         };
       }
       if (userId === this.matrix.activeUserId()) {
-        return { kind: 'self', message: "You can't block yourself." };
+        return {
+          kind: 'self',
+          message: this.translate()('settings.privacy.blocked.self'),
+        };
       }
       if (this.users().some((user) => user.userId === userId)) {
         return {
           kind: 'already-blocked',
-          message: `You've already blocked ${userId}.`,
+          message: this.translate()('settings.privacy.blocked.alreadyBlocked', {
+            userId,
+          }),
         };
       }
       return undefined;
@@ -118,14 +130,21 @@ export class BlockedUsersComponent {
           this.ignoredUsers.ignore(userId).pipe(
             map(() => {
               this.blockForm().reset({ userId: '' });
-              this.toast.show(`Blocked ${userId}.`, { duration: 2500 });
+              this.toast.show(
+                this.translate()('settings.privacy.blocked.blocked', {
+                  userId,
+                }),
+                { duration: 2500 },
+              );
               return undefined;
             }),
             catchError(() => {
-              this.toast.show(`Couldn't block ${userId}. Try again.`, {
-                duration: 4000,
-                variant: 'danger',
-              });
+              this.toast.show(
+                this.translate()('settings.privacy.blocked.blockFailed', {
+                  userId,
+                }),
+                { duration: 4000, variant: 'danger' },
+              );
               return of(undefined);
             }),
             finalize(() => this.blocking.set(false)),
@@ -148,12 +167,18 @@ export class BlockedUsersComponent {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
-        next: () => this.toast.show(`Unblocked ${name}.`, { duration: 5000 }),
+        next: () =>
+          this.toast.show(
+            this.translate()('settings.privacy.blocked.unblocked', { name }),
+            { duration: 5000 },
+          ),
         error: () =>
-          this.toast.show(`Couldn't unblock ${name}. Try again.`, {
-            duration: 4000,
-            variant: 'danger',
-          }),
+          this.toast.show(
+            this.translate()('settings.privacy.blocked.unblockFailed', {
+              name,
+            }),
+            { duration: 4000, variant: 'danger' },
+          ),
       });
   }
 

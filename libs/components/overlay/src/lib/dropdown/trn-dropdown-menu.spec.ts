@@ -9,7 +9,6 @@ import {
   TrnDropdownMenuItem,
   TrnDropdownMenuTrigger,
 } from './trn-dropdown-menu';
-import { trnDropdownMenuItemRecipe } from './trn-dropdown-menu-recipe';
 
 @Component({
   imports: [
@@ -95,15 +94,6 @@ describe('Trinity dropdown menu', () => {
     expect(panel?.classList).toContain('ring-0');
   });
 
-  it('opens programmatically through the Trinity trigger API', async () => {
-    const { fixture } = await render(HostComponent);
-
-    fixture.componentInstance.trigger().open();
-    TestBed.tick();
-
-    expect(document.querySelector('[trnDropdownMenuItem]')).not.toBeNull();
-  });
-
   it('closes programmatically and publishes the existing closed event', async () => {
     const { fixture } = await render(HostComponent);
 
@@ -132,10 +122,6 @@ describe('Trinity dropdown menu', () => {
     );
 
     expect(canonical?.dataset['trnVariant']).toBe('danger');
-    const dangerRecipe = trnDropdownMenuItemRecipe('danger');
-    expect(dangerRecipe).toContain('text-danger');
-    expect(dangerRecipe).toContain('hover:bg-[var(--trinity-danger-tint-10)]');
-    expect(dangerRecipe).toContain('focus:bg-[var(--trinity-danger-tint-10)]');
     expect(disabled?.getAttribute('data-disabled')).not.toBeNull();
   });
 

@@ -173,16 +173,19 @@ test.describe('Settings', () => {
   test('sets your presence state and status message', async ({ page }) => {
     await openSection(page, 'presence');
 
-    // Each presence state is offered; pick "Away" and add a status message.
+    // Each presence state is offered; "Away" applies as soon as it is chosen.
     await expect(page.getByTestId('presence-online')).toBeVisible();
     await page.getByTestId('presence-unavailable').click();
-    await page.getByTestId('presence-status').fill('at lunch');
+    const preview = page.getByTestId('presence-preview-text');
+    await expect(preview).toHaveText('Away', { timeout: 20_000 });
 
-    // Save round-trips setPresence to the homeserver; the section confirms.
+    // The status message has its own Save, which keeps the availability.
+    await page.getByTestId('presence-status').fill('at lunch');
     await page.getByTestId('presence-save').click();
     await expect(page.getByTestId('presence-saved')).toBeVisible({
       timeout: 20_000,
     });
+    await expect(preview).toHaveText('Away · at lunch');
   });
 
   test('changes the profile picture from the avatar corner badge', async ({
@@ -226,40 +229,6 @@ test.describe('Settings', () => {
     await expect(devices.getByText('This device')).toBeVisible({
       timeout: 30_000,
     });
-  });
-
-  test('toggles and persists the virtualized-timeline flag', async ({
-    page,
-  }) => {
-    await openSection(page, 'experimental');
-    const KEY = 'trinity.flags.virtual-timeline';
-    const read = () => readPreference(page, KEY);
-
-    const checkbox = page
-      .getByTestId('flag-virtual-timeline')
-      .locator('trn-switch');
-    await expect(checkbox).toBeVisible();
-    // The virtualized timeline is on by default (163fcc4) and nothing is persisted
-    // until the flag is toggled, so the first click turns it OFF and writes 'false'.
-    expect(await read()).toBeNull();
-
-    await checkbox.click();
-    await expect.poll(read).toBe('false'); // persisted to Preferences
-
-    // Survives a reload through the deliberate routed deep-link fallback.
-    await page.goto('/settings/experimental');
-    await page.reload();
-    await expect(
-      page.getByTestId('flag-virtual-timeline').locator('trn-switch'),
-    ).toBeVisible({ timeout: 20_000 });
-    expect(await read()).toBe('false');
-
-    // Toggling back on persists too.
-    await page
-      .getByTestId('flag-virtual-timeline')
-      .locator('trn-switch')
-      .click();
-    await expect.poll(read).toBe('true');
   });
 
   test('turns on loading images after fast scrolling and keeps the choice', async ({

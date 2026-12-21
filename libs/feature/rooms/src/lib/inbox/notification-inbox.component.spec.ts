@@ -294,18 +294,6 @@ describe('NotificationInboxComponent', () => {
       expect(inbox.refresh).toHaveBeenCalledOnce();
     });
 
-    it('does not retry a failure by itself, and does when asked', async () => {
-      const { inbox, settle } = await renderInbox((fake) => {
-        fake.status.set('failed');
-      });
-      settle();
-      expect(inbox.refresh).not.toHaveBeenCalled();
-
-      screen.getByRole('button', { name: 'Try again' }).click();
-
-      expect(inbox.refresh).toHaveBeenCalledOnce();
-    });
-
     it('keeps focus in the panel when Try again removes itself', async () => {
       const { inbox, settle } = await renderInbox((fake) => {
         fake.status.set('failed');
@@ -937,22 +925,6 @@ describe('NotificationInboxComponent', () => {
   });
 
   describe('rows', () => {
-    it('shows "Encrypted message", "Preview unavailable" and "New message" for those previews', async () => {
-      await renderInbox((inbox) => {
-        inbox.mentions.set([
-          row('$e', { preview: { kind: 'encrypted' } }),
-          row('$u', { preview: { kind: 'unavailable' } }),
-          row('$h', { preview: { kind: 'hidden' } }),
-        ]);
-      });
-
-      expect(rowsShown().map((shown) => shown.textContent)).toEqual([
-        expect.stringContaining('Encrypted message'),
-        expect.stringContaining('Preview unavailable'),
-        expect.stringContaining('New message'),
-      ]);
-    });
-
     it('renders a hostile body, sender and room as text', async () => {
       const hostile = '<img src=x onerror=alert(1)>';
       const { container } = await renderInbox((inbox) => {

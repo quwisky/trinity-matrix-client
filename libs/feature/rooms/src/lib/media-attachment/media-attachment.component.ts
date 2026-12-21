@@ -10,6 +10,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { injectRoomsTranslate } from '../shared/rooms-translator';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { EMPTY, Observable, Subscription, catchError } from 'rxjs';
 import { runWithBusy } from '@trinity/util/ui';
@@ -61,19 +62,28 @@ interface OpenRendition {
 })
 export class MediaAttachmentComponent {
   readonly media = input.required<PresentedMediaReference>();
+  /** See {@link MediaBubbleComponent.tile}. */
+  readonly tile = input(false);
+  /**
+   * Opens this image in a viewer the surrounding list owns, in place of this row's own: one
+   * that steps through the list has to outlive the row it was opened from.
+   */
+  readonly opener =
+    input<(media: PresentedMediaReference) => Observable<MediaViewerOutcome>>();
 
   private readonly mediaPipeline = inject(MediaPipeline);
   private readonly viewer = inject(MediaViewerLauncher);
   private readonly mediaSave = inject(MediaSaveService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  /** The timeline's gate for image loads; absent outside a message list. */
+  /** The gate for image loads; absent outside a message list and the media view. */
   private readonly gate = inject(TimelineMediaGate, { optional: true });
 
   readonly src = signal<string | null>(null);
   /** A video's bundled thumbnail, shown behind its play button until the clip is played. */
   readonly poster = signal<string | null>(null);
   readonly loading = signal(false);
+  private readonly translate = injectRoomsTranslate();
   readonly errorMsg = signal<string | null>(null);
   readonly hasError = computed(() => this.errorMsg() !== null);
 
@@ -207,8 +217,8 @@ export class MediaAttachmentComponent {
     if (this.media().kind !== 'image') {
       return;
     }
-    this.viewer
-      .open(this.media())
+    const open = this.opener() ?? ((media) => this.viewer.open(media));
+    open(this.media())
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((outcome) => this.onViewerOutcome(outcome));
   }
@@ -229,7 +239,7 @@ export class MediaAttachmentComponent {
       case 'busy':
         return;
       case 'failed':
-        this.errorMsg.set('Could not open image');
+        this.errorMsg.set(this.translate('timeline.media.openFailed'));
         return;
       default: {
         const unhandled: never = outcome;

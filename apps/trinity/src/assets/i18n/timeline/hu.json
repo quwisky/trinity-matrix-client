@@ -1,0 +1,459 @@
+{
+  "row": {
+    "edited": "(szerkesztve)",
+    "editedLabel": "(szerkesztve) — szerkesztési előzmények megjelenítése",
+    "showLess": "Kevesebb",
+    "showMore": "Több",
+    "waiting": "Küldésre vár",
+    "cancel": "Mégse",
+    "cancelLabel": "Küldés megszakítása, {message}",
+    "retry": "Nem sikerült elküldeni — újra",
+    "edit": "Szerkesztés",
+    "editLabel": "El nem küldött üzenet szerkesztése az üzenetszerkesztőben, {message}",
+    "delete": "Törlés",
+    "deleteLabel": "El nem küldött üzenet és szövegének törlése, {message}",
+    "fix": {
+      "verify": "Eszköz ellenőrzése",
+      "recovery": "Helyreállítási kulcs használata",
+      "security": "Biztonsági beállítások"
+    }
+  },
+  "toolbar": {
+    "reactWith": "Reagálás ezzel:",
+    "moreEmoji": "További emodzsik",
+    "label": "Üzenetműveletek",
+    "addReaction": "Reakció hozzáadása",
+    "reply": "Válasz",
+    "replyInThread": "Válasz szálban",
+    "more": "További műveletek",
+    "unpin": "Kitűzés megszüntetése",
+    "pin": "Üzenet kitűzése",
+    "quote": "Idézés",
+    "copyText": "Szöveg másolása",
+    "copyLink": "Hivatkozás másolása",
+    "saveImage": "Kép mentése",
+    "saveVideo": "Videó mentése",
+    "addToEmoji": "Hozzáadás a saját emodzsikhoz",
+    "forward": "Továbbítás",
+    "viewSource": "Forrás megtekintése",
+    "report": "Bejelentés",
+    "edit": "Szerkesztés",
+    "delete": "Törlés"
+  },
+  "context": {
+    "heading": "Üzenet a környezetében",
+    "loading": "Üzenet betöltése",
+    "retry": "Próbáld újra",
+    "loadNewer": "Újabb üzenetek betöltése",
+    "openInRoom": "Megnyitás a szobában",
+    "failure": {
+      "notFound": "Ez az üzenet már nem érhető el.",
+      "forbidden": "A szoba ezen részét nem olvashatod.",
+      "unreadable": "Ez az üzenet nem jeleníthető meg ezen az eszközön.",
+      "failed": "Nem sikerült betölteni ezt az üzenetet."
+    }
+  },
+  "reactions": {
+    "who": "Kik reagáltak?",
+    "hintOne": "{key} {count}, reagált: {name}",
+    "hintNamed": "{key} {count}, reagált: {names} és {last}",
+    "hintOthers": "{key} {count}, reagált: {names} és {others, plural, one {# másik személy} other {# másik személy}}",
+    "hintOnlyOthers": "{key} {count}, reagált: {others, plural, one {# másik személy} other {# másik személy}}",
+    "dialog": {
+      "title": "Reakciók",
+      "total": "Összesen {count}",
+      "close": "Bezárás",
+      "empty": "Erre az üzenetre még senki sem reagált.",
+      "types": "Reakciótípusok",
+      "typeLabel": "{key}, {count} reakció",
+      "people": "Akik reagáltak"
+    }
+  },
+  "receipts": {
+    "seenBy": "Látta: {names}"
+  },
+  "replyPreview": {
+    "label": "Válasz neki: {name}",
+    "labelShield": "Válasz neki: {name}, üzenet: {reason}"
+  },
+  "threadSummary": {
+    "replies": "{count, plural, one {# válasz} other {# válasz}}",
+    "unread": "{count} olvasatlan",
+    "label": "Szál megtekintése, {count, plural, one {# válasz} other {# válasz}}{unread, select, mentions {, {unreadCount} olvasatlan, megemlítésekkel} yes {, {unreadCount} olvasatlan} other {}}{hasPreview, select, yes {, {preview}} other {}}{hasTime, select, yes {, {time}} other {}}"
+  },
+  "thread": {
+    "close": "Szál bezárása",
+    "loading": "Szál betöltése",
+    "noReplies": "Még nincsenek válaszok",
+    "noRepliesBody": "Írd meg lent az első választ. A szobában mindenki követheti ezt a szálat.",
+    "placeholder": "Válasz…",
+    "fallbackTitle": "Szál",
+    "replies": "{count, plural, one {# válasz} other {# válasz}}",
+    "list": {
+      "heading": "Szálak",
+      "close": "Szálak bezárása",
+      "fallback": "Szál",
+      "groupUnread": "Olvasatlan",
+      "groupOther": "Többi szál",
+      "groupAll": "Összes szál",
+      "unread": "{count} olvasatlan",
+      "unreadMentions": "{count, plural, one {# olvasatlan megemlítés} other {# olvasatlan megemlítés}}",
+      "empty": "Még nincsenek szálak",
+      "emptyBody": "Szál indításához válaszolj egy üzenetre szálban. A szoba minden szála itt jelenik meg."
+    },
+    "error": {
+      "caption": "Nem sikerült elküldeni a képaláírást.",
+      "edit": "Nem sikerült szerkeszteni az üzenetet.",
+      "reply": "Nem sikerült elküldeni a választ.",
+      "send": "Nem sikerült elküldeni az üzenetet.",
+      "reaction": "Nem sikerült módosítani a reakciót.",
+      "vote": "Nem sikerült leadni a szavazatod.",
+      "endPoll": "Nem sikerült lezárni a szavazást.",
+      "retry": "Nem sikerült újraküldeni az üzenetet.",
+      "cancel": "Nem sikerült visszavonni az üzenetet.",
+      "delete": "Nem sikerült törölni az üzenetet."
+    }
+  },
+  "pinned": {
+    "heading": "Kitűzött üzenetek",
+    "close": "Kitűzött üzenetek bezárása",
+    "loading": "Kitűzött üzenetek betöltése",
+    "jump": "Ugrás a kitűzött üzenetre, küldte: {name}",
+    "jumpShield": "Ugrás a kitűzött üzenetre, küldte: {name}, {reason}",
+    "unpin": "Kitűzés megszüntetése",
+    "unpinFrom": "Kitűzés megszüntetése, küldte: {name}",
+    "loadingItem": "Kitűzött üzenet betöltése…",
+    "unavailable": "Nem elérhető üzenet",
+    "failed": "Ezt a kitűzött üzenetet nem sikerült betölteni.",
+    "cantLoad": "Ez a kitűzött üzenet nem tölthető be.",
+    "retry": "Próbáld újra",
+    "unpinUnavailable": "Nem elérhető üzenet kitűzésének megszüntetése",
+    "empty": "Még nincsenek kitűzött üzenetek",
+    "emptyBody": "Tűzz ki egy üzenetet a menüjéből, hogy a szobában mindenki számára itt maradjon.",
+    "back": "Vissza a kitűzött üzenetekhez",
+    "unpinFailed": "Nem sikerült megszüntetni az üzenet kitűzését."
+  },
+  "editHistory": {
+    "title": "Szerkesztési előzmények",
+    "close": "Bezárás",
+    "highlight": "Változások kiemelése",
+    "loading": "Korábbi verziók betöltése…",
+    "truncated": "Ezt az üzenetet többször szerkesztették, mint amennyi megjeleníthető — a legkorábbi verziók hiányoznak.",
+    "deleteLabel": "A verzió törlése, elküldve: {time}",
+    "deleting": "Törlés…",
+    "delete": "Törlés",
+    "original": "Eredeti",
+    "current": "Jelenlegi verzió",
+    "edited": "Szerkesztve",
+    "confirm": {
+      "header": "Verzió törlése",
+      "message": "Törlöd az üzeneted ezen verzióját? Ez nem vonható vissza.",
+      "confirm": "Törlés"
+    },
+    "deleteFailed": "Nem sikerült törölni ezt a verziót.",
+    "cancel": "Mégse",
+    "spinnerLabel": "Betöltés",
+    "notConnected": "Nincs kapcsolat — próbáld újra egy pillanat múlva.",
+    "loadFailed": "Ezt az üzenetet nem sikerült betölteni.",
+    "messageDeleted": "Ezt az üzenetet törölték."
+  },
+  "source": {
+    "title": "Üzenet forrása",
+    "close": "Bezárás",
+    "copy": "Másolás",
+    "copied": "Forrás másolva.",
+    "copyFailed": "Nem sikerült másolni a forrást."
+  },
+  "poll": {
+    "total": "{count, plural, one {# szavazat} other {# szavazat}}",
+    "totalFinal": "{count, plural, one {# szavazat} other {# szavazat}} · Végeredmény",
+    "totalChoose": "{count, plural, one {# szavazat} other {# szavazat}} · Legfeljebb {max} választható",
+    "end": "Szavazás lezárása",
+    "create": {
+      "title": "Szavazás létrehozása",
+      "question": "Kérdés",
+      "questionPlaceholder": "Kérdezz valamit…",
+      "option": "{number}. lehetőség",
+      "removeOption": "Lehetőség eltávolítása",
+      "addOption": "Lehetőség hozzáadása",
+      "maxSelections": "Legtöbb választható",
+      "cancel": "Mégse",
+      "create": "Létrehozás",
+      "failed": "Nem sikerült létrehozni a szavazást.",
+      "close": "Bezárás"
+    }
+  },
+  "media": {
+    "errorSub": "Nem sikerült betölteni — letöltés",
+    "openImage": "Kép megnyitása: {name}",
+    "video": "Videó: {name}",
+    "loadingVideo": "Videó betöltése: {name}",
+    "playVideo": "Videó lejátszása: {name}",
+    "loading": "Betöltés…",
+    "audio": "Hang: {name}",
+    "loadingAudio": "Hang betöltése: {name}",
+    "playAudio": "Hang lejátszása: {name}",
+    "download": "Letöltés: {name}",
+    "openFailed": "Nem sikerült megnyitni a képet",
+    "saveFailed": "Nem sikerült menteni {kind, select, image {a képet} video {a videót} audio {a hangfájlt} other {a fájlt}}",
+    "photos": "Fényképek"
+  },
+  "lightbox": {
+    "zoomOut": "Kicsinyítés",
+    "zoomIn": "Nagyítás",
+    "share": "{kind, select, image {Kép} video {Videó} audio {Hangfájl} other {Fájl}} megosztása",
+    "download": "{kind, select, image {Kép} video {Videó} audio {Hangfájl} other {Fájl}} letöltése",
+    "close": "Képnézegető bezárása",
+    "previous": "Előző fénykép",
+    "next": "Következő fénykép",
+    "failed": "Nem sikerült megnyitni a képet",
+    "loading": "Fénykép betöltése…"
+  },
+  "roomLink": {
+    "title": "Szoba adatai",
+    "close": "Bezárás",
+    "loadingLabel": "Szoba adatainak betöltése",
+    "loading": "Szoba adatainak betöltése…",
+    "retry": "Próbáld újra",
+    "members": "Tagok",
+    "notProvided": "Nincs megadva",
+    "encryption": "Titkosítás",
+    "encrypted": "Titkosított",
+    "notEncrypted": "Nem titkosított",
+    "access": "Hozzáférés",
+    "open": "Szoba megnyitása",
+    "accepting": "Elfogadás…",
+    "accept": "Meghívó elfogadása",
+    "joining": "Csatlakozás…",
+    "join": "Csatlakozás a szobához",
+    "sending": "Küldés…",
+    "knock": "Csatlakozás kérése",
+    "joinRule": {
+      "public": "Bárki csatlakozhat",
+      "knock": "Csatlakozás kérése",
+      "restrictedJoin": "Korlátozott — csatlakozhatsz",
+      "restricted": "Korlátozott",
+      "invite": "Csak meghívóval",
+      "unknown": "Nincs megadva"
+    },
+    "unavailable": {
+      "pending": "A csatlakozási kérelmed függőben van.",
+      "banned": "A jelenlegi fiókkal nem csatlakozhatsz ehhez a szobához.",
+      "restricted": "A tagság korlátozott. Csatlakozz egy engedélyezett téren keresztül, vagy kérj hozzáférést egy tagtól.",
+      "invite": "Ebbe a szobába csak meghívóval lehet belépni. Kérj meghívót egy tagtól.",
+      "none": "Ez a szoba nem kínál csatlakozási módot a jelenlegi fiók számára."
+    },
+    "success": {
+      "knock": "Kérelem elküldve. A szoba egyik moderátora most már jóváhagyhatja.",
+      "accept": "Meghívó elfogadva. A szoba megnyitható.",
+      "join": "Csatlakoztál a szobához. Megnyitható."
+    },
+    "error": {
+      "knock": "Nem sikerült elküldeni a kérelmet. Próbáld újra.",
+      "join": "Nem sikerült csatlakozni a szobához. Próbáld újra.",
+      "preview": "Nem sikerült megjeleníteni a szoba előnézetét. Próbáld újra.",
+      "notFoundTitle": "A szoba nem található",
+      "notFound": "Ez a szobacím ismeretlen, vagy már nem létezik.",
+      "unavailableTitle": "A szoba nem érhető el",
+      "unavailable": "Ez a szoba nem engedélyezi az adatai előnézetét.",
+      "connectionTitle": "Nem sikerült kapcsolódni",
+      "homeserverTitle": "A Matrix-kiszolgáló nem érhető el",
+      "previewTitle": "Nem sikerült megjeleníteni a szoba előnézetét"
+    },
+    "spinnerLabel": "Betöltés"
+  },
+  "callCard": {
+    "label": "Hívás",
+    "failed": "A hívást nem sikerült elindítani",
+    "close": "Bezárás",
+    "hideVideo": "Videó elrejtése",
+    "showVideo": "Videó megjelenítése",
+    "return": "Vissza a híváshoz",
+    "hangUp": "Hívás bontása"
+  },
+  "roomMedia": {
+    "heading": "Média és fájlok",
+    "close": "Média és fájlok bezárása",
+    "loading": "Média és fájlok betöltése",
+    "filter": "Média és fájlok szűrése",
+    "filterLinks": "Szűrés hivatkozás vagy feladó szerint",
+    "filterFiles": "Szűrés fájlnév vagy feladó szerint",
+    "kinds": "Melléklet típusa",
+    "media": "Média",
+    "files": "Fájlok",
+    "links": "Hivatkozások",
+    "showInChat": "Megjelenítés a csevegésben",
+    "show": "Megjelenítés a csevegésben: {name}",
+    "showShield": "Megjelenítés a csevegésben: {name}, {reason}",
+    "showLink": "A hivatkozást tartalmazó üzenet megjelenítése a csevegésben: {url}",
+    "showLinkShield": "A hivatkozást tartalmazó üzenet megjelenítése a csevegésben: {url}, {reason}",
+    "noMediaMatch": "Nincs egyező kép vagy videó",
+    "noMedia": "Még nincsenek képek vagy videók",
+    "noMediaLatest": "A legutóbbi üzenetekben nincsenek képek vagy videók",
+    "noMediaBody": "Itt jelennek meg a szobában megosztott képek és videók.",
+    "noFilesMatch": "Nincs egyező fájl",
+    "noFiles": "Még nincsenek fájlok",
+    "noFilesLatest": "A legutóbbi üzenetekben nincsenek fájlok",
+    "noFilesBody": "Itt jelennek meg a szobában megosztott fájlok és hanganyagok.",
+    "noLinksMatch": "Nincs egyező hivatkozás",
+    "noLinks": "Még nincsenek hivatkozások",
+    "noLinksLatest": "A legutóbbi üzenetekben nincsenek hivatkozások",
+    "noLinksBody": "Itt jelennek meg a szobában megosztott hivatkozások.",
+    "unreadableLinks": "{count, plural, one {# üzenetet nem sikerült visszafejteni, ezért a hivatkozásai nem láthatók.} other {# üzenetet nem sikerült visszafejteni, ezért a hivatkozásaik nem láthatók.}}",
+    "unreadableAttachments": "{count, plural, one {# üzenetet nem sikerült visszafejteni, ezért a mellékletei nem láthatók.} other {# üzenetet nem sikerült visszafejteni, ezért a mellékleteik nem láthatók.}}",
+    "more": "Keresés régebbiek között",
+    "looking": "Keresés régebbiek között…",
+    "failed": "Nem sikerült beolvasni a szoba előzményeit.",
+    "retry": "Próbáld újra",
+    "back": "Vissza a médiához és fájlokhoz",
+    "noMatchSoFar": "Az eddig beolvasottak között nincs találat erre: „{query}”. A régebbi üzenetekben még nem történt keresés.",
+    "noMatchReadable": "A szoba olvasható tartalmai között nincs találat erre: „{query}”.",
+    "noMatchShared": "A szobában megosztottak között nincs találat erre: „{query}”."
+  },
+  "jumpToDate": {
+    "title": "Ugrás dátumra",
+    "date": "Dátum",
+    "cancel": "Mégse",
+    "jump": "Ugrás",
+    "close": "Bezárás"
+  },
+  "search": {
+    "heading": "Keresés",
+    "close": "Keresés bezárása",
+    "loading": "Üzenetek keresése",
+    "filters": "Keresési szűrők",
+    "thisRoom": "Ez a szoba",
+    "allRooms": "Minden szoba",
+    "from": "Feladó: {name}",
+    "fromAnyone": "Feladó: bárki",
+    "summary": "{count, plural, one {# találat} other {# találat}} látható a teljes előzményből.",
+    "summaryMore": "{count}+ találat látható a teljes előzményből.",
+    "results": "{count, plural, one {# találat} other {# találat}}",
+    "resultsMore": "{count}+ találat",
+    "searchAll": "Keresés az összes üzenetben",
+    "retry": "Próbáld újra",
+    "allRoomsNote": "A titkosított szobák nincsenek benne: a Matrix-kiszolgálód nem tudja olvasni őket.",
+    "showMore": "Több",
+    "loadMore": "További találatok betöltése",
+    "back": "Vissza a kereséshez",
+    "placeholderRoom": "Keresés ebben a beszélgetésben",
+    "placeholderAll": "Keresés minden szobában",
+    "serverFailed": "Nem sikerült keresni a Matrix-kiszolgálón. Próbáld újra.",
+    "empty": {
+      "startTitle": "Keresés ebben a szobában",
+      "startBody": "Írj be egy szót vagy kifejezést, hogy megtaláld az azt tartalmazó üzeneteket.",
+      "noMatchesYet": "Még nincs találat",
+      "soFar": "Az eddig átnézett üzenetek között nincs találat.",
+      "soFarLoadMore": "Az eddig átnézett üzenetek között nincs találat. A régebbiek átnézéséhez tölts be többet.",
+      "noResults": "Nincs találat",
+      "room": "Ebben a szobában nincs találat erre: „{term}”. Próbálkozz más szavakkal.",
+      "allRooms": "Azokban a szobákban, amelyekben a Matrix-kiszolgálód keresni tud, nincs találat erre: „{term}”. A titkosított szobákban csak a saját paneljükön lehet keresni."
+    },
+    "day": {
+      "today": "Ma",
+      "yesterday": "Tegnap",
+      "lastWeek": "Múlt hét"
+    },
+    "sender": {
+      "find": "Személy keresése",
+      "from": "Feladó",
+      "anyone": "Bárki",
+      "more": "Még {count}. A lista szűkítéséhez írj be egy nevet."
+    },
+    "older": {
+      "action": {
+        "idle": "Keresés a régebbi üzenetekben",
+        "scanning": "Leállítás",
+        "stopped": "Folytatás",
+        "failed": "Próbáld újra"
+      },
+      "idle": "{count, plural, one {Titkosított szoba — a keresés csak a betöltött {number} üzenetben történik.} other {Titkosított szoba — a keresés csak a betöltött {number} üzenetben történik.}}",
+      "failed": "Nem sikerült beolvasni a régebbi üzeneteket.",
+      "done": "{count, plural, one {A teljes szoba átnézve · {number} üzenet.} other {A teljes szoba átnézve · {number} üzenet.}}",
+      "searching": "Keresés a régebbi üzenetekben…",
+      "reached": "{count, plural, one {Átnézve eddig: {date} · {number} üzenet} other {Átnézve eddig: {date} · {number} üzenet}}",
+      "unreadable": "{count, plural, one {{number} üzenetet nem sikerült visszafejteni ezen az eszközön.} other {{number} üzenetet nem sikerült visszafejteni ezen az eszközön.}}"
+    },
+    "spinnerLabel": "Betöltés"
+  },
+  "list": {
+    "newMessages": "Új üzenetek",
+    "loadingOlder": "Régebbi üzenetek betöltése…",
+    "retry": "Újra",
+    "empty": "Még nincsenek üzenetek.",
+    "jumpLatest": "Ugrás a legújabb üzenetekhez",
+    "loading": "Üzenetek betöltése…",
+    "dropToAttach": "Csatoláshoz ejtsd ide",
+    "today": "Ma",
+    "yesterday": "Tegnap",
+    "earlierMessage": "egy korábbi üzenet",
+    "loadError": {
+      "roomUnavailable": "Ez a szoba még nem érhető el ezzel a fiókkal.",
+      "syncStopped": "A kiszolgálód nem érhető el.",
+      "backfillFailed": "Nem sikerült betölteni az üzeneteket."
+    },
+    "discard": {
+      "header": "El nem küldött üzenet törlése",
+      "messageText": "Ez az üzenet sosem lett elküldve, és a szövege elvész. Ha inkább módosítanád, válaszd a Szerkesztés lehetőséget.",
+      "message": "Ez az üzenet sosem lett elküldve, és el lesz távolítva.",
+      "confirm": "Törlés"
+    },
+    "addToEmoji": "Hozzáadás a saját emodzsikhoz",
+    "cancel": "Mégse",
+    "runs": {
+      "actorsTwo": "{first} és {second}",
+      "actorsMany": "{first} és {count, plural, one {# másik személy} other {# másik személy}}",
+      "membership": "{count, plural, one {# tagságváltozás} other {# tagságváltozás}}",
+      "profile": "{count, plural, one {# profilváltozás} other {# profilváltozás}}",
+      "room": "{count, plural, one {# szobaváltozás} other {# szobaváltozás}}",
+      "other": "{count, plural, one {# változás} other {# változás}}",
+      "summary": "{actors} · {changes}"
+    },
+    "delete": {
+      "header": "Üzenet törlése",
+      "message": "Törlöd ezt az üzenetet? Ez nem vonható vissza.",
+      "confirm": "Törlés"
+    }
+  },
+  "sheet": {
+    "moreReactions": "További reakciók…",
+    "cancel": "Mégse"
+  },
+  "shield": {
+    "unencrypted": {
+      "reason": "Nem titkosított",
+      "explanation": "Ezt az üzenetet végpontok közötti titkosítás nélkül küldték."
+    },
+    "unencryptedHistory": {
+      "explanation": "Ez az üzenet korábbi, mint amikor a szobában bekapcsolták a végpontok közötti titkosítást."
+    },
+    "unverifiedIdentity": {
+      "reason": "Olyan felhasználó küldte, akit nem ellenőriztél.",
+      "explanation": "A Trinity nem tudja megerősíteni, hogy valóban tőle származik. A bizonyossághoz ellenőrizd ezt a személyt."
+    },
+    "unsignedDevice": {
+      "reason": "Olyan eszközről küldték, amelyet a tulajdonosa nem ellenőrzött.",
+      "explanation": "Csak a tulajdonosa erősítheti meg, hogy az eszköz az övé, úgy, hogy egy másik munkamenetéből ellenőrzi."
+    },
+    "unknownDevice": {
+      "reason": "Ismeretlen vagy törölt eszközről küldték.",
+      "explanation": "Az eszközről nincs adat, ezért nincs mivel összevetni az üzenetet."
+    },
+    "authenticityNotGuaranteed": {
+      "reason": "Az üzenet hitelessége nem garantálható.",
+      "explanation": "A visszafejtéséhez használt kulcs nem közvetlenül a feladótól érkezett — hanem például kulcsmentésből."
+    },
+    "verificationViolation": {
+      "reason": "Olyan felhasználó küldte, akinek megváltozott az ellenőrzött személyazonossága.",
+      "explanation": "Korábban ellenőrizted ezt a személyt, de a személyazonossága azóta megváltozott. Egyeztess vele más úton, majd ellenőrizd újra, vagy vond vissza az ellenőrzésed a szoba sávján vagy a profilján."
+    },
+    "mismatchedSender": {
+      "reason": "A feladó nem egyezik az üzenetet titkosító eszközzel.",
+      "explanation": "Azt állítja, hogy mástól származik, mint attól a fióktól, amely a titkosítását beállította, ezért ne vedd készpénznek a rajta szereplő nevet."
+    },
+    "unknown": {
+      "reason": "Az üzenet hitelességét nem sikerült ellenőrizni.",
+      "explanation": "A Trinity nem tudta megállapítani, melyik eszköz küldte."
+    }
+  }
+}

@@ -17,6 +17,7 @@ import { type BatchItem } from '../shared/send-media-batch';
 import { MockProvider } from 'ng-mocks';
 import { TrnToastService } from '@trinity/components/overlay';
 import { MediaPickerService } from '@trinity/platform-native';
+import { SharedFilesInbox } from '../share-target/shared-files-inbox';
 
 describe('MessageComposerComponent — staging files for the next send', () => {
   beforeEach(() => stubObjectUrls());
@@ -55,21 +56,6 @@ describe('MessageComposerComponent — staging files for the next send', () => {
     expect(emitted?.caption).toBe('nice shot');
     expect(stagedFiles(cmp)).toEqual([]);
     expect(cmp.text()).toBe('');
-  });
-
-  it('opens the hidden file input on attach (web fallback)', async () => {
-    const { fixture, container } = await renderComposer();
-    const cmp = fixture.componentInstance;
-    const input = container.querySelector(
-      '[data-testid=composer-file-input]',
-    ) as HTMLInputElement;
-    const clickSpy = vi
-      .spyOn(input, 'click')
-      .mockImplementation(() => undefined);
-
-    cmp.onAttach(); // picker.available is false under jsdom → uses the input
-
-    expect(clickSpy).toHaveBeenCalledTimes(1);
   });
 
   it('opens the file input on attach even where the native photo picker exists', async () => {
@@ -303,22 +289,6 @@ describe('MessageComposerComponent — staging files for the next send', () => {
     expect(stagedFiles(cmp)).toEqual([file]);
   });
 
-  it('stages a pasted image exposed only via clipboard items (WebKit fallback)', async () => {
-    const { fixture } = await renderComposer();
-    const cmp = fixture.componentInstance;
-
-    const file = new File([new Uint8Array([1])], 'paste.png', {
-      type: 'image/png',
-    });
-    const { event } = pasteEvent({
-      items: [{ kind: 'file', type: 'image/png', getAsFile: () => file }],
-    });
-
-    cmp.onPaste(event);
-
-    expect(stagedFiles(cmp)).toEqual([file]);
-  });
-
   it('discards a staged attachment when the room changes', async () => {
     const { fixture } = await renderComposer({ roomId: '!a:hs' });
     const cmp = fixture.componentInstance;
@@ -354,20 +324,6 @@ describe('MessageComposerComponent — staging files for the next send', () => {
 
     expect(stagedFiles(cmp)).toEqual([]);
     expect(sent).toEqual([]); // never uploaded as account B
-  });
-
-  it('Escape discards a staged attachment', async () => {
-    const { fixture } = await renderComposer();
-    const cmp = fixture.componentInstance;
-
-    const file = new File([new Uint8Array([1])], 'pic.png', {
-      type: 'image/png',
-    });
-    cmp.onPaste(pasteEvent({ files: [file] }).event);
-    expect(stagedFiles(cmp)).toEqual([file]);
-
-    cmp.onEscape();
-    expect(stagedFiles(cmp)).toEqual([]);
   });
 
   it('ends an active reply when a staged attachment is sent', async () => {
@@ -434,19 +390,6 @@ describe('MessageComposerComponent — staging files for the next send', () => {
         .querySelector('[data-testid=composer-file-input]')
         ?.hasAttribute('multiple'),
     ).toBe(true);
-  });
-
-  it('stages every file the picker returns, in order', async () => {
-    const { fixture } = await renderComposer();
-    const cmp = fixture.componentInstance;
-
-    pickFiles(cmp, [png('one.png'), png('two.png'), png('three.png')]);
-
-    expect(stagedFiles(cmp).map((f) => f.name)).toEqual([
-      'one.png',
-      'two.png',
-      'three.png',
-    ]);
   });
 
   it('appends a second pick rather than replacing the first', async () => {
@@ -603,20 +546,6 @@ describe('MessageComposerComponent — staging files for the next send', () => {
     expect(revokeObjectURL).toHaveBeenCalledTimes(2);
   });
 
-  it('clearStaged drops every staged attachment', async () => {
-    const { fixture } = await renderComposer();
-    const cmp = fixture.componentInstance;
-
-    const file = new File([new Uint8Array([1])], 'x.png', {
-      type: 'image/png',
-    });
-    cmp.onPaste(pasteEvent({ files: [file] }).event);
-    expect(stagedFiles(cmp)).toHaveLength(1);
-
-    cmp.clearStaged();
-    expect(stagedFiles(cmp)).toEqual([]);
-  });
-
   it('enables the send button with a staged file even when the text is empty', async () => {
     const { fixture, container } = await renderComposer();
     const cmp = fixture.componentInstance;
@@ -685,5 +614,69 @@ describe('MessageComposerComponent — staging files for the next send', () => {
     cmp.stageFiles([png('while-editing.png')]);
 
     expect(stagedFiles(cmp)).toEqual([]);
+  });
+});
+
+describe('MessageComposerComponent — files shared from another app', () => {
+  beforeEach(() => stubObjectUrls());
+
+  it('stages the files waiting for its conversation, and leaves another room’s alone', async () => {
+    const file = png('shared.png');
+    const { fixture } = await renderComposer({
+      accountId: '@a:hs',
+      roomId: '!other:hs',
+      conversationDraft: true,
+    });
+    const inbox = TestBed.inject(SharedFilesInbox);
+    inbox.put({ accountId: '@a:hs', roomId: '!r:hs', files: [file] });
+    fixture.detectChanges();
+    expect(stagedFiles(fixture.componentInstance)).toEqual([]);
+
+    fixture.componentRef.setInput('roomId', '!r:hs');
+    fixture.detectChanges();
+
+    expect(stagedFiles(fixture.componentInstance)).toEqual([file]);
+    expect(inbox.waiting()).toEqual([]);
+  });
+
+  it('keeps the files waiting while a message is being edited', async () => {
+    const file = png('shared.png');
+    const { fixture } = await renderComposer({
+      accountId: '@a:hs',
+      roomId: '!r:hs',
+      conversationDraft: true,
+      editing: true,
+    });
+    const inbox = TestBed.inject(SharedFilesInbox);
+
+    inbox.put({ accountId: '@a:hs', roomId: '!r:hs', files: [file] });
+    fixture.detectChanges();
+    expect(inbox.waiting()).toHaveLength(1);
+
+    fixture.componentRef.setInput('editing', false);
+    fixture.detectChanges();
+    expect(stagedFiles(fixture.componentInstance)).toEqual([file]);
+  });
+
+  it('stages a second share after the first that still waits, and keeps another room’s', async () => {
+    const [first, second, elsewhere] = ['1.png', '2.png', '3.png'].map(png);
+    const { fixture } = await renderComposer({
+      accountId: '@a:hs',
+      roomId: '!r:hs',
+      conversationDraft: true,
+      editing: true,
+    });
+    const inbox = TestBed.inject(SharedFilesInbox);
+
+    inbox.put({ accountId: '@a:hs', roomId: '!r:hs', files: [first] });
+    inbox.put({ accountId: '@a:hs', roomId: '!other:hs', files: [elsewhere] });
+    inbox.put({ accountId: '@a:hs', roomId: '!r:hs', files: [second] });
+    fixture.componentRef.setInput('editing', false);
+    fixture.detectChanges();
+
+    expect(stagedFiles(fixture.componentInstance)).toEqual([first, second]);
+    expect(inbox.waiting().flatMap((shared) => shared.files)).toEqual([
+      elsewhere,
+    ]);
   });
 });

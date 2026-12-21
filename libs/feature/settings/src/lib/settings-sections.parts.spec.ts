@@ -15,6 +15,7 @@ import { provideTrnIcons } from '@trinity/components/foundations';
 import {
   TrnAlertService,
   TrnSurfaceService,
+  TrnSettingsGroupComponent,
   TrnSettingsParts,
   TrnToastService,
 } from '@trinity/components/overlay';
@@ -65,6 +66,9 @@ import { HostFileExportService } from '@trinity/runtime/host';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { desktopBridgeFixture, render } from '@trinity/testing';
 import { MockComponent, MockProvider } from 'ng-mocks';
+import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
+import { TranslocoService } from '@jsverse/transloco';
 import { NEVER, of } from 'rxjs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { SETTINGS_SECTIONS } from './settings-sections';
@@ -110,7 +114,18 @@ const SETUPS: Record<string, () => Setup> = {
       MockProvider(IdentityPresenceService, {
         myPresence: signal('online' as const).asReadonly(),
         myStatusMessage: signal('').asReadonly(),
+        presenceFailed: signal(false).asReadonly(),
         loadOwnPresence: () => undefined,
+      }),
+      MockProvider(IdentityService, {
+        activeUserId: signal('@me:hs').asReadonly(),
+      }),
+      MockProvider(AccountIdentitiesService, {
+        identityOf: (userId: string) => ({
+          userId,
+          displayName: 'Me',
+          avatarMxc: null,
+        }),
       }),
     ],
   }),
@@ -323,9 +338,9 @@ const SETUPS: Record<string, () => Setup> = {
   experimental: () => ({
     providers: [
       MockProvider(FeatureFlagsService, {
-        virtualTimeline: signal(false),
         deferMediaWhileScrolling: signal(false),
         flingPlaceholders: signal(false),
+        slidingSync: signal(false),
       }),
     ],
   }),
@@ -343,17 +358,6 @@ const SETUPS: Record<string, () => Setup> = {
   }),
 };
 
-/** Sections whose whole page is one untitled group: no parts to list. */
-const SINGLE_GROUP = [
-  'profile',
-  'presence',
-  'devices',
-  'server',
-  'gifs',
-  'shortcuts',
-  'experimental',
-];
-
 describe('SETTINGS_SECTIONS parts', () => {
   afterEach(() => {
     delete (globalThis as { trinityDesktop?: unknown }).trinityDesktop;
@@ -363,14 +367,6 @@ describe('SETTINGS_SECTIONS parts', () => {
     expect(Object.keys(SETUPS).sort()).toEqual(
       SETTINGS_SECTIONS.map((section) => section.path).sort(),
     );
-  });
-
-  it('pins which sections declare no parts', () => {
-    expect(
-      SETTINGS_SECTIONS.filter((section) => section.parts.length === 0)
-        .map((section) => section.path)
-        .sort(),
-    ).toEqual([...SINGLE_GROUP].sort());
   });
 
   it.each(SETTINGS_SECTIONS.map((section) => [section.path, section] as const))(
@@ -393,10 +389,20 @@ describe('SETTINGS_SECTIONS parts', () => {
 
       const rendered = parts.parts().map((part) => part.id);
       expect(rendered).toEqual(section.parts.map((part) => part.id));
+      // A translated title has another slug: the id must be given, never derived from it.
+      expect(
+        fixture.debugElement
+          .queryAll(By.directive(TrnSettingsGroupComponent))
+          .map((group) => group.componentInstance as TrnSettingsGroupComponent)
+          .filter((group) => group.title())
+          .map((group) => group.partId()),
+      ).toEqual(rendered);
       // Labels shown in search are the headings people see in the page.
       if (section.parts.length) {
         expect(parts.parts().map((part) => part.label)).toEqual(
-          section.parts.map((part) => part.label),
+          section.parts.map((part) =>
+            TestBed.inject(TranslocoService).translate(part.labelKey),
+          ),
         );
       }
     },

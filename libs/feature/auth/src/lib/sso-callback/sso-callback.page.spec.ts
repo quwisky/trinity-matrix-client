@@ -13,6 +13,7 @@ import {
 } from '@trinity/data-access/auth';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
+import { KeyedError } from '@trinity/util/matrix';
 import { MockProvider } from 'ng-mocks';
 import { from, of, throwError } from 'rxjs';
 import { describe, expect, it, type Mock, vi } from 'vitest';
@@ -676,6 +677,25 @@ describe('SsoCallbackPage', () => {
 
       expect(completeOidcLogin).toHaveBeenCalledOnce();
       expect(navigateByUrl).toHaveBeenCalled();
+    });
+
+    it('words a keyed error of the auth library through its key', async () => {
+      const { cmp } = await renderPage({
+        auth: {
+          completeOidcLogin: vi.fn(() =>
+            throwError(
+              () =>
+                new KeyedError('log text', 'auth.ssoCallback.error.noDevice'),
+            ),
+          ),
+        } as unknown as Partial<AuthService>,
+        params: { code: 'CODE1', state: 'STATE1' },
+        oidcStash: OIDC_STASH,
+      });
+
+      expect(cmp.error()).toBe(
+        'The provider returned no device for this session.',
+      );
     });
 
     it('surfaces a genuine provider error (matching state)', async () => {

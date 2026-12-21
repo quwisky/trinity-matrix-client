@@ -446,12 +446,6 @@ describe('RoomsPage space filtering', () => {
     expect(perSpace['!s:hs']).toEqual({ unread: 8, mentions: 6 });
   });
 
-  it('sums unread notifications per space for the space-pill badges', () => {
-    const shell = build();
-    // space !s:hs children [a, b] → a(5) + b(3) = 8.
-    expect(shell.vm.spaceUnread()['!s:hs']).toBe(8);
-  });
-
   it('re-derives homeUnread/roomsUnread when a room unreadCount changes underneath', () => {
     const shell = build();
     expect(shell.vm.homeUnread()).toBe(5); // a(5)
@@ -711,19 +705,6 @@ describe('RoomsPage space filtering', () => {
 
     shell.nav.onSelectSpace({ spaceId: null, accountId: '@me:hs' });
     await settleWorkspace();
-    expect(shell.store.roomFilter()).toBe('');
-  });
-
-  it('keeps text typed in Home out of Home, Inbox, Home', async () => {
-    const shell = build();
-    shell.nav.onSelectSpace({ spaceId: null, accountId: '@me:hs' });
-    await settleWorkspace();
-    shell.store.roomFilter.set('alpha');
-    shell.nav.onShowInbox();
-    await settleWorkspace();
-    shell.nav.onSelectSpace({ spaceId: null, accountId: '@me:hs' });
-    await settleWorkspace();
-
     expect(shell.store.roomFilter()).toBe('');
   });
 

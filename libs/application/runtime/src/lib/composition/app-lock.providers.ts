@@ -10,6 +10,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AppearanceEffects } from '@trinity/application/appearance';
 import { QR_SCANNER_SUSPENDED } from '@trinity/components/controls';
 import {
+  APP_LOCK_PROMPT_REASON,
   AppLockService,
   type AppLockStatus,
 } from '@trinity/data-access/app-lock';
@@ -24,6 +25,7 @@ import {
   type ConversationAttention,
 } from '@trinity/data-access/timeline';
 import { HostCapabilitiesService } from '@trinity/runtime/host';
+import { commonTranslator } from '@trinity/runtime/i18n';
 import {
   EMPTY,
   catchError,
@@ -62,6 +64,15 @@ export function visibilityWhileLocked(
  */
 export function appLockProviders(): EnvironmentProviders {
   return makeEnvironmentProviders([
+    {
+      provide: APP_LOCK_PROMPT_REASON,
+      useFactory: () => {
+        const translate = commonTranslator();
+        // Words `appLock.prompt.unlock`, `.enable` and `.change`; the app name stays as is.
+        return (kind: string, appName: string) =>
+          translate(`appLock.prompt.${kind}`, { appName });
+      },
+    },
     provideAppInitializer(() => {
       const appLock = inject(AppLockService);
       const appearance = inject(AppearanceEffects);

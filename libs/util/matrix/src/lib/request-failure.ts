@@ -25,12 +25,24 @@ export interface MatrixRequestFailureMetadata {
   errorName?: string;
 }
 
-/** A user-facing request failure paired with privacy-safe diagnostic metadata. */
+/** A `common` key for a failure every screen words the same way. */
+export type MatrixRequestFailureKey =
+  `requestFailure.${'timeout' | 'sessionExpired' | 'sessionRefresh' | 'network' | 'permission' | 'rateLimited' | 'rateLimitedSeconds' | 'server'}`;
+
+/** A request failure paired with privacy-safe diagnostic metadata. */
 export interface MatrixRequestFailure {
   kind: MatrixRequestFailureKind;
-  message: string;
+  /** Null when only the caller can word it: an `http` or `unexpected` failure. */
+  messageKey: MatrixRequestFailureKey | null;
+  messageParams?: { readonly seconds: number };
   diagnostic: MatrixRequestFailureMetadata;
 }
+
+/** Translates a `common` key, or a key of the feature that passes its translator in. */
+export type MatrixRequestFailureTranslate = (
+  key: string,
+  params?: Readonly<Record<string, unknown>>,
+) => string;
 
 /** Diagnostic context plus allowlisted failure metadata. */
 export interface MatrixRequestFailureDiagnostic extends MatrixRequestFailureMetadata {
@@ -49,7 +61,6 @@ export interface MatrixRequestErrorHandling {
   reportError: (error: unknown) => void;
 }
 
-const DEFAULT_MESSAGE = 'Something went wrong. Try again.';
 const TOKEN_ERRORS = new Set(['M_UNKNOWN_TOKEN', 'M_MISSING_TOKEN']);
 const MAX_RETRY_AFTER_MS = 24 * 60 * 60 * 1000;
 const MATRIX_ERRCODE = /^[A-Z][A-Z0-9_.-]{0,127}$/;
@@ -103,49 +114,45 @@ function isTimeout(error: unknown): boolean {
 
 function failure(
   kind: MatrixRequestFailureKind,
-  message: string,
+  messageKey: MatrixRequestFailureKey | null,
   error: unknown,
   extra: Partial<MatrixRequestFailureMetadata> = {},
+  messageParams?: { readonly seconds: number },
 ): MatrixRequestFailure {
   const diagnostic: MatrixRequestFailureMetadata = { kind, ...extra };
   if (kind === 'unexpected' && error instanceof Error) {
     diagnostic.errorName = ERROR_NAME.test(error.name) ? error.name : 'Error';
   }
-  return { kind, message, diagnostic };
+  return {
+    kind,
+    messageKey,
+    ...(messageParams ? { messageParams } : {}),
+    diagnostic,
+  };
 }
 
 /**
- * Convert Matrix SDK and browser request errors into consistent, actionable text.
+ * Group Matrix SDK and browser request errors and name the shared message for each.
  * Raw HTTP/Matrix messages are deliberately not returned because they can contain
- * request URLs, server response bodies, or other sensitive details. Plain domain
- * errors retain their existing message so non-network validation remains specific.
+ * request URLs, server response bodies, or other sensitive details.
  */
 export function describeMatrixRequestFailure(
   error: unknown,
-  fallbackMessage = DEFAULT_MESSAGE,
 ): MatrixRequestFailure {
   if (isTimeout(error)) {
-    return failure('timeout', 'The request timed out. Try again.', error);
+    return failure('timeout', 'requestFailure.timeout', error);
   }
 
   if (hasErrorName(error, 'TokenRefreshLogoutError')) {
-    return failure(
-      'authentication',
-      'Your session has expired. Sign in again.',
-      error,
-    );
+    return failure('authentication', 'requestFailure.sessionExpired', error);
   }
 
   if (hasErrorName(error, 'TokenRefreshError')) {
-    return failure(
-      'network',
-      'Your session could not be refreshed. Check your connection and try again.',
-      error,
-    );
+    return failure('network', 'requestFailure.sessionRefresh', error);
   }
 
   if (error instanceof ConnectionError) {
-    return failure('network', 'Check your connection and try again.', error);
+    return failure('network', 'requestFailure.network', error);
   }
 
   if (error instanceof HTTPError) {
@@ -162,7 +169,7 @@ export function describeMatrixRequestFailure(
     if (errcode && TOKEN_ERRORS.has(errcode)) {
       return failure(
         'authentication',
-        'Your session has expired. Sign in again.',
+        'requestFailure.sessionExpired',
         error,
         metadata,
       );
@@ -170,7 +177,7 @@ export function describeMatrixRequestFailure(
     if (httpStatus === 403 || errcode === 'M_FORBIDDEN') {
       return failure(
         'permission',
-        'You do not have permission to do that.',
+        'requestFailure.permission',
         error,
         metadata,
       );
@@ -181,36 +188,42 @@ export function describeMatrixRequestFailure(
       return failure(
         'rate-limit',
         seconds === undefined
-          ? 'Too many requests. Try again shortly.'
-          : `Too many requests. Try again in ${seconds} ${seconds === 1 ? 'second' : 'seconds'}.`,
+          ? 'requestFailure.rateLimited'
+          : 'requestFailure.rateLimitedSeconds',
         error,
         {
           ...metadata,
           ...(delay !== undefined ? { retryAfterMs: delay } : {}),
         },
+        seconds === undefined ? undefined : { seconds },
       );
     }
     if ((httpStatus ?? 0) >= 500) {
-      return failure(
-        'server',
-        'The homeserver is unavailable. Try again.',
-        error,
-        metadata,
-      );
+      return failure('server', 'requestFailure.server', error, metadata);
     }
-    return failure('http', fallbackMessage, error, metadata);
+    return failure('http', null, error, metadata);
   }
+  return failure('unexpected', null, error);
+}
 
-  // Operation-specific request boundaries deliberately replace unmatched errors:
-  // SDK wrapper messages can retain a response body or request URL. Callers that use
-  // the default are domain/UI helpers and retain their existing specific validation.
-  const message =
-    fallbackMessage === DEFAULT_MESSAGE &&
-    error instanceof Error &&
-    error.message.trim()
-      ? error.message
-      : fallbackMessage;
-  return failure('unexpected', message, error);
+/**
+ * A failure in the user's language. `fallback` words an `http` or `unexpected` failure.
+ * An operation-specific fallback deliberately replaces unmatched errors: SDK wrapper
+ * messages can retain a response body or request URL. Without one, a plain domain error
+ * keeps its own message so non-network validation remains specific.
+ */
+export function matrixRequestFailureText(
+  error: unknown,
+  translate: MatrixRequestFailureTranslate,
+  fallback?: string,
+): string {
+  const { kind, messageKey, messageParams } =
+    describeMatrixRequestFailure(error);
+  if (messageKey) return translate(messageKey, messageParams);
+  if (fallback !== undefined) return fallback;
+  return kind === 'unexpected' && error instanceof Error && error.message.trim()
+    ? error.message
+    : translate('requestFailure.unexpected');
 }
 
 /** Build an exact, allowlisted log payload without retaining the raw error object. */
@@ -239,12 +252,13 @@ export function reportMatrixRequestFailure(
 /** Build consistent UI and logging hooks for one named Matrix operation. */
 export function matrixRequestErrorHandling(
   operation: string,
-  fallbackMessage = DEFAULT_MESSAGE,
+  translate: MatrixRequestFailureTranslate,
+  fallbackMessage?: string,
   logger: MatrixRequestFailureLogger = console.warn,
 ): MatrixRequestErrorHandling {
   return {
     formatError: (error) =>
-      describeMatrixRequestFailure(error, fallbackMessage).message,
+      matrixRequestFailureText(error, translate, fallbackMessage),
     reportError: (error) =>
       reportMatrixRequestFailure(operation, error, logger),
   };

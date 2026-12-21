@@ -16,8 +16,10 @@ const TEXT_ART: Readonly<Record<string, string>> = {
 export interface SlashCommand {
   /** The word after the slash, lower case. */
   readonly name: string;
-  /** What it does, in the words a menu would use. */
-  readonly description: string;
+  /** Translation key of what it does, in the words a menu would use. */
+  readonly descriptionKey: string;
+  /** What that message names, such as the art a command appends. */
+  readonly descriptionParams?: Readonly<Record<string, string>>;
   /** What follows it, if anything — shown after the name so the shape is visible. */
   readonly argument?: string;
   /** Read in a reply too: it only appends text, so the reply's rich body can carry it. */
@@ -39,23 +41,24 @@ export type SlashCommandContext = 'message' | 'reply' | 'none';
 export const SLASH_COMMANDS: readonly SlashCommand[] = [
   {
     name: 'me',
-    description: 'Send as an action, in the third person',
+    descriptionKey: 'composer.slash.me',
     argument: '<message>',
   },
   ...Object.entries(TEXT_ART).map(([name, art]) => ({
     name,
-    description: `Append ${art}`,
+    descriptionKey: 'composer.slash.append',
+    descriptionParams: { art },
     argument: '[message]',
     inReplies: true,
   })),
   {
     name: 'plain',
-    description: 'Send without formatting, markdown and all',
+    descriptionKey: 'composer.slash.plain',
     argument: '<message>',
   },
   {
     name: 'spoiler',
-    description: 'Hide the message until it is clicked',
+    descriptionKey: 'composer.slash.spoiler',
     argument: '<message>',
   },
 ];

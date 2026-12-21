@@ -445,41 +445,114 @@ describe('SidebarUserPanelComponent', () => {
     ).toBe('Alice, 1 more account');
   });
 
-  it('keeps settings and system status without the title row', async () => {
+  it('the shield stays visible with the title bar active', async () => {
     const { container } = await render(SidebarUserPanelComponent, {
-      inputs: { user: USER },
+      inputs: { user: USER, hasSystemStatusProblems: true },
     });
+    TestBed.inject(TitleBarState).setActive(true);
+    TestBed.tick();
 
     expect(
       container.querySelector('[data-testid="open-system-status"]'),
     ).not.toBeNull();
-    expect(
-      container.querySelector('[data-testid="open-settings"]'),
-    ).not.toBeNull();
   });
 
-  it.each([
-    { titleRow: false, problems: false, shown: true },
-    { titleRow: false, problems: true, shown: true },
-    { titleRow: true, problems: false, shown: true },
-    { titleRow: true, problems: true, shown: false },
-  ])(
-    'System status shown=$shown with title row $titleRow and problems $problems',
-    async ({ titleRow, problems, shown }) => {
-      const { container } = await render(SidebarUserPanelComponent, {
-        inputs: { user: USER, hasSystemStatusProblems: problems },
-      });
-      TestBed.inject(TitleBarState).setActive(titleRow);
-      TestBed.tick();
+  it('shows the count on the shield', async () => {
+    const { container } = await render(SidebarUserPanelComponent, {
+      inputs: { user: USER, attentionCount: 3 },
+    });
 
-      expect(
-        container.querySelector('[data-testid="open-system-status"]') !== null,
-      ).toBe(shown);
-      expect(
-        container.querySelector('[data-testid="open-settings"]'),
-      ).not.toBeNull();
-    },
-  );
+    const shield = container.querySelector<HTMLElement>(
+      '[data-testid="open-system-status"]',
+    );
+    expect(shield?.querySelector('[trnBadge]')?.textContent?.trim()).toBe('3');
+    expect(shield?.getAttribute('aria-label')).toBe('3 items need attention');
+  });
+
+  it('names a single item in the singular', async () => {
+    const { container } = await render(SidebarUserPanelComponent, {
+      inputs: { user: USER, attentionCount: 1 },
+    });
+
+    expect(
+      container
+        .querySelector('[data-testid="open-system-status"]')
+        ?.getAttribute('aria-label'),
+    ).toBe('1 item needs attention');
+  });
+
+  it('names the shield the same way in its tooltip as for assistive technology', async () => {
+    const { container } = await render(SidebarUserPanelComponent, {
+      inputs: { user: USER, attentionCount: 2 },
+    });
+    const shield = container.querySelector<HTMLElement>(
+      '[data-testid="open-system-status"]',
+    )!;
+
+    vi.useFakeTimers();
+    try {
+      fireEvent.pointerEnter(shield, { pointerType: 'mouse' });
+      await vi.advanceTimersByTimeAsync(300);
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect(screen.getByRole('tooltip').textContent?.trim()).toBe(
+      '2 items need attention',
+    );
+  });
+
+  it('pulses the count once when it rises, not when it falls', async () => {
+    const { fixture, container } = await render(SidebarUserPanelComponent, {
+      inputs: { user: USER, attentionCount: 1 },
+    });
+    const badge = () =>
+      container.querySelector<HTMLElement>('[data-testid="attention-count"]')!;
+    const setCount = (count: number) => {
+      fixture.componentRef.setInput('attentionCount', count);
+      fixture.detectChanges();
+    };
+    expect(badge()).not.toHaveClass('userbar__count--pulse');
+
+    setCount(2);
+    expect(badge()).toHaveClass('userbar__count--pulse');
+
+    badge().dispatchEvent(new Event('animationend'));
+    fixture.detectChanges();
+    expect(badge()).not.toHaveClass('userbar__count--pulse');
+
+    setCount(1);
+    expect(badge()).not.toHaveClass('userbar__count--pulse');
+  });
+
+  it('opens the list from the shield when items exist, System status otherwise', async () => {
+    const { fixture, container } = await render(SidebarUserPanelComponent, {
+      inputs: { user: USER, attentionCount: 2 },
+    });
+    const attention = vi.fn();
+    const systemStatus = vi.fn();
+    fixture.componentInstance.openAttention.subscribe(attention);
+    fixture.componentInstance.openSystemStatus.subscribe(systemStatus);
+    const shield = () =>
+      container.querySelector<HTMLElement>(
+        '[data-testid="open-system-status"]',
+      )!;
+
+    shield().click();
+    expect([
+      attention.mock.calls.length,
+      systemStatus.mock.calls.length,
+    ]).toEqual([1, 0]);
+
+    fixture.componentRef.setInput('attentionCount', 0);
+    fixture.detectChanges();
+    shield().click();
+    expect([
+      attention.mock.calls.length,
+      systemStatus.mock.calls.length,
+    ]).toEqual([1, 1]);
+    expect(shield().querySelector('[trnBadge]')).toBeNull();
+  });
 
   it.each([
     ['online', 'Alice, online'],
@@ -721,26 +794,5 @@ describe('SidebarUserPanelComponent', () => {
         document.querySelector('[data-testid="account-menu-sheet"]'),
       ).toBeNull();
     });
-  });
-
-  it('opens the Accounts in view submenu from the desktop menu', async () => {
-    const rendered = await render(SidebarUserPanelComponent, {
-      inputs: {
-        user: USER,
-        accounts: ACCOUNTS,
-        activeUserId: '@alice:hs',
-        shownAccountIds: new Set(['@alice:hs']),
-      },
-    });
-    rendered.container.querySelector<HTMLElement>('.userbar__trigger')!.click();
-    rendered.fixture.detectChanges();
-    document
-      .querySelector<HTMLElement>('[data-testid="show-accounts"]')!
-      .click();
-    rendered.fixture.detectChanges();
-
-    expect(
-      document.querySelector('[data-testid="show-account-@bob:hs"]'),
-    ).not.toBeNull();
   });
 });

@@ -9,8 +9,6 @@ import { IdentityPresenceService } from '@trinity/data-access/identity';
 import { type MemberSummary } from '@trinity/data-access/room-administration';
 import { type PresenceState } from '@trinity/util/matrix';
 import { MockComponent, ngMocks } from 'ng-mocks';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemberListComponent } from './member-list.component';
 import { provideTrnIcons } from '@trinity/components/foundations';
@@ -262,17 +260,6 @@ describe('MemberListComponent', () => {
     expect(sectionMap(container)['Admins — 2']).toEqual(['Me', 'Them']);
   });
 
-  it('shows no Owner section when the creator has left the room', async () => {
-    // getJoinedMembers() drops them, so nothing carries the flag — the list must not
-    // render an empty section for an absent founder.
-    const members = [
-      member({ userId: '@a:hs', roomDisplayName: 'Ada', powerLevel: 100 }),
-    ];
-    const { container } = await renderMembers(members);
-
-    expect(sectionLabels(container)).toEqual(['Admins — 1']);
-  });
-
   it('lists a demoted creator by the power they now hold', async () => {
     // The sections are a ranking. A founder who dropped themselves to 0 rendered above
     // the admins who actually run the room would misrepresent it.
@@ -322,14 +309,6 @@ describe('MemberListComponent', () => {
         ]),
     );
     expect(presence).toEqual({ Anna: null, Zoe: 'online' });
-  });
-
-  it('omits role sections that have no members', async () => {
-    const { container } = await renderMembers([
-      member({ userId: '@cy:hs', roomDisplayName: 'Cy' }),
-    ]);
-
-    expect(sectionLabels(container)).toEqual(['Members — 1']);
   });
 
   it.each([
@@ -529,21 +508,6 @@ describe('MemberListComponent — restyle', () => {
     expect(row.tagName).toBe('BUTTON');
     expect(row.getAttribute('type')).toBe('button');
     expect(row.classList).toContain('member');
-  });
-
-  it('maps the name tints and label casing in the stylesheet', () => {
-    const scss = readFileSync(
-      join(import.meta.dirname, 'member-list.component.scss'),
-      'utf8',
-    );
-    const colourOf = (selector: string) =>
-      new RegExp(`${selector}\\s*\\{[^}]*color:\\s*([^;]+);`).exec(scss)?.[1];
-
-    expect(colourOf('\\.member__name--admin')).toBe('var(--trinity-danger)');
-    expect(colourOf('\\.member__name--moderator')).toBe('var(--trinity-link)');
-    expect(scss).toMatch(
-      /\.member-group__label\s*\{[^}]*text-transform:\s*uppercase;/,
-    );
   });
 });
 

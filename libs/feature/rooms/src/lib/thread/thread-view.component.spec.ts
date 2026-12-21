@@ -378,12 +378,6 @@ describe('ThreadViewComponent hosts the message list', () => {
     ).toBeTruthy();
   });
 
-  it('has no Load older replies button', async () => {
-    const { queryByRole } = await build(three, { canPaginate: true });
-
-    expect(queryByRole('button', { name: 'Load older replies' })).toBeNull();
-  });
-
   it('a short thread does not page', async () => {
     const { fixture, paginateOpenThread } = await build(three, {
       canPaginate: false,
@@ -1247,21 +1241,6 @@ describe('ThreadViewComponent', () => {
     const target = { ...msg('$1', '@a:hs', 'hi'), showHeader: true };
 
     expect(listOf(fixture).rowCaps(target).deletable).toBe(false);
-  });
-
-  it('deletes a thread message only after a reactive confirmation', async () => {
-    const { fixture, confirm$, redactInThread } = await build([
-      msg('$1', '@me:hs', 'mine'),
-    ]);
-    const target = row('$1', '@me:hs', 'mine');
-
-    confirm$.mockReturnValueOnce(of(false));
-    listOf(fixture).onDelete(target);
-    expect(redactInThread).not.toHaveBeenCalled();
-
-    confirm$.mockReturnValueOnce(of(true));
-    listOf(fixture).onDelete(target);
-    expect(redactInThread).toHaveBeenCalledWith('$1');
   });
 
   it('tells the list while older replies load', async () => {

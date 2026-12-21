@@ -1,3 +1,4 @@
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
@@ -55,6 +56,7 @@ describe('ImagePacksSectionComponent', () => {
     TestBed.configureTestingModule({
       imports: [ImagePacksSectionComponent],
       providers: [
+        provideI18nTesting(['common', 'settings']),
         {
           provide: ImagePackManagementService,
           useValue: {
@@ -94,6 +96,27 @@ describe('ImagePacksSectionComponent', () => {
     expect(headings.slice(0, 2)).toEqual([
       'Your emoji',
       'Installed for all rooms',
+    ]);
+  });
+
+  it('names a pack that has no name of its own by its state', () => {
+    installed.set([
+      { ...available, id: 'a', name: null },
+      { ...available, id: 'b', name: null, status: 'missing' },
+      { ...available, id: 'c', name: null, status: 'unavailable' },
+    ]);
+    const fixture = TestBed.createComponent(ImagePacksSectionComponent);
+    fixture.detectChanges();
+
+    const names = [
+      ...(fixture.nativeElement as HTMLElement).querySelectorAll(
+        '[data-testid=installed-image-pack] h3',
+      ),
+    ].map((heading) => heading.textContent?.trim());
+    expect(names).toEqual([
+      'Image pack',
+      'Deleted image pack',
+      'Unavailable image pack',
     ]);
   });
 

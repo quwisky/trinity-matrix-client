@@ -22,6 +22,7 @@ import { of, Subject, type Observable } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { CallRingComponent } from './call-ring.component';
 import { RingToneService } from './ring-tone.service';
+import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
 
 const RING: IncomingRing = {
   kind: 'rtc',
@@ -60,6 +61,7 @@ async function build(
   start.mockImplementation(() => order.push('start'));
   const result = await render(CallRingComponent, {
     providers: [
+      provideI18nTesting(),
       provideTrnIcons(),
       MockProvider(CallRingService, { incomingRing, decline, dismiss }),
       MockProvider(CallService, {
@@ -376,8 +378,8 @@ describe('CallRingComponent', () => {
       <trn-title-bar></trn-title-bar>
       <trn-call-host><div class="call-host__strip"></div></trn-call-host>
       <div class="rooms-shell">
-        <trn-connectivity-banner></trn-connectivity-banner>
-        <trn-encryption-banner></trn-encryption-banner>
+        <span class="sr-only" role="status"></span>
+        <trn-shell-status-bar></trn-shell-status-bar>
         <div class="rooms-workspace"></div>
       </div>`;
     document.body.append(frame);
@@ -387,9 +389,9 @@ describe('CallRingComponent', () => {
       return element;
     };
     place('.call-host__strip', 40, 40);
-    const banner = place('trn-encryption-banner', 100, 60);
-    // Empty banner wrappers and the page below the bars do not count.
-    place('trn-connectivity-banner', 0, 0);
+    const banner = place('trn-shell-status-bar', 100, 60);
+    // Empty elements and the page below the bars do not count.
+    place('.sr-only', 0, 0);
     place('.rooms-workspace', 800, 700);
     const { update } = await build();
     const top = () =>
