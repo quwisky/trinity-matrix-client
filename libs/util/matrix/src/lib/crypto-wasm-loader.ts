@@ -1,4 +1,3 @@
-import { initAsync } from '@matrix-org/matrix-sdk-crypto-wasm';
 import { Observable, defer, from, map, shareReplay } from 'rxjs';
 
 /**
@@ -11,6 +10,8 @@ import { Observable, defer, from, map, shareReplay } from 'rxjs';
  *
  * Must run before `MatrixClient.initRustCrypto()`. Safe to call repeatedly: `shareReplay(1)`
  * runs `initAsync` once.
+ *
+ * The bindings are imported on demand: a static import would put them in the initial bundle.
  */
 let preloaded$: Observable<void> | null = null;
 
@@ -20,7 +21,11 @@ export function preloadCryptoWasm(): Observable<void> {
       'assets/crypto/matrix_sdk_crypto_wasm_bg.wasm',
       document.baseURI,
     );
-    return from(initAsync(url));
+    return from(
+      import('@matrix-org/matrix-sdk-crypto-wasm').then(({ initAsync }) =>
+        initAsync(url),
+      ),
+    );
   }).pipe(
     map(() => void 0),
     shareReplay(1),
