@@ -200,8 +200,9 @@ export const nativeDevice = async (cli, userId, deviceId, init = {}) => {
       respond('withdrawVerification', { userId: user }),
     pinCurrentMasterKey: (user) =>
       respond('pinCurrentMasterKey', { userId: user }),
-    bootstrapCrossSigning: (reset) =>
-      respond('bootstrapCrossSigning', { reset }),
+    resetCrossSigning: () => respond('resetCrossSigning'),
+    commitCrossSigningReset: (resetId) =>
+      respond('commitCrossSigningReset', { resetId }),
     crossSigningStatus: () => respond('crossSigningStatus'),
     exportCrossSigningKeys: () => respond('exportCrossSigningKeys'),
     importCrossSigningKeys: (keys) => respond('importCrossSigningKeys', keys),

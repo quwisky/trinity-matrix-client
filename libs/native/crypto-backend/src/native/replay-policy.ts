@@ -14,8 +14,8 @@ export const DROPPED = new Set(['Panic', 'UnknownMachine']);
  * `markRequestAsSent` (the sent request belonged to the dropped machine; the reloaded one builds
  * it again), `shareRoomKey`, `encryptRoomEvent`, `encryptStateEvent` and `invalidateGroupSession`
  * (session state; matrix-js-sdk retries the send), `encryptToDeviceEvent` (the same, for an
- * Olm session), `bootstrapCrossSigning` (each run makes new keys; matrix-js-sdk's bootstrap
- * fails and is run again) — and `close`.
+ * Olm session), `commitCrossSigningReset` (the reload dropped the reset it stores;
+ * matrix-js-sdk's reset fails and is run again) — and `close`.
  */
 export const REPLAYABLE = new Set([
   'receiveSyncChanges',
@@ -93,6 +93,8 @@ export const REPLAYABLE = new Set([
   'saveDehydratedDeviceKey',
   'rehydrateDevice',
   'dropRehydratedDevice',
+  // New keys held in memory only, and the ones the dropped machine made were never uploaded.
+  'resetCrossSigning',
 ]);
 
 /**

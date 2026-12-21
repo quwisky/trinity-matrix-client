@@ -188,7 +188,7 @@ patchedDependencies:
   '@capacitor/privacy-screen@3.0.0': af2042b41945ed091a61e6d3a030bbd04b2f26acae2a4a22a7319a3b2a7d7081
   '@ctrl/ngx-emoji-mart@9.3.0': 4d506eef6b9b44e36ca18f16eba0a7f341de02c0100116ea377a328e5f890b0e
   '@spartan-ng/brain@1.11.3': cf019b55eb708d91dff9d3f82606597d463231cd4d88c11d60ab6687fd7fd606
-  matrix-js-sdk@45.2.0: 6768334ba42247540de3534ca5d23b43c97831d1d6cd9a74612074e0eff3e1ef
+  matrix-js-sdk@45.4.0: 973413c01f3dd9b98a5319efdab1481d68018f4cfa72696e6db6b3233b1158b1
   matrix-widget-api@1.20.0: 91cea261f6205a2447b8841d35ae12e99d438546e56e4aeffe6bf8d7acd1a79c
 
 importers:
@@ -364,8 +364,8 @@ importers:
         specifier: ^18.0.6
         version: 18.4.2
       matrix-js-sdk:
-        specifier: 45.2.0
-        version: 45.2.0(patch_hash=6768334ba42247540de3534ca5d23b43c97831d1d6cd9a74612074e0eff3e1ef)
+        specifier: 45.4.0
+        version: 45.4.0(patch_hash=973413c01f3dd9b98a5319efdab1481d68018f4cfa72696e6db6b3233b1158b1)
       matrix-widget-api:
         specifier: 1.20.0
         version: 1.20.0(patch_hash=91cea261f6205a2447b8841d35ae12e99d438546e56e4aeffe6bf8d7acd1a79c)
@@ -598,8 +598,8 @@ importers:
   libs/native/crypto-backend:
     dependencies:
       '@matrix-org/matrix-sdk-crypto-wasm-real':
-        specifier: npm:@matrix-org/matrix-sdk-crypto-wasm@18.9.2
-        version: '@matrix-org/matrix-sdk-crypto-wasm@18.9.2'
+        specifier: npm:@matrix-org/matrix-sdk-crypto-wasm@19.3.1
+        version: '@matrix-org/matrix-sdk-crypto-wasm@19.3.1'
 
 packages:
 
@@ -2892,8 +2892,8 @@ packages:
   '@marijn/find-cluster-break@1.0.4':
     resolution: {integrity: sha512-Wy0V7+SGUjnF9/TkiM1hKVDPj7jKXduPNboMVtHTA8dySMURWqfg/JZ9E2Sq8JgSJmkl7k7Qe9FLeMSrSraWmQ==}
 
-  '@matrix-org/matrix-sdk-crypto-wasm@18.9.2':
-    resolution: {integrity: sha512-GHeuSeb5Fj6Wg2+NE/WoLJJs9U3nOzttO+2sj7lOaS5gNBpGIksc48N/Q/kK/Z+Lxh7YMhopB7M8b6HyASXnGQ==}
+  '@matrix-org/matrix-sdk-crypto-wasm@19.3.1':
+    resolution: {integrity: sha512-642AbUqe8QNccsorXyrylCKIRKQaN70KTEO8Gtgs787Y4ESu40bYNwld6JwTy/yHXEO/b1ErFbziz7naoJ5d3g==}
     engines: {node: '>= 18'}
 
   '@mdx-js/mdx@3.1.1':
@@ -7892,8 +7892,8 @@ packages:
   matrix-events-sdk@0.0.1:
     resolution: {integrity: sha512-1QEOsXO+bhyCroIe2/A5OwaxHvBm7EsSQ46DEDn8RBIfQwN5HWBpFvyWWR4QY0KHPPnnJdI99wgRiAl7Ad5qaA==}
 
-  matrix-js-sdk@45.2.0:
-    resolution: {integrity: sha512-R/nYtdNsjMH/4Je3NkBg/3vU7XALMyqp6SNBZ5MzRtVhTkq4f8iYk0FZSZUxk0fXyX+xOkBBUYSKtveMWGyGmg==}
+  matrix-js-sdk@45.4.0:
+    resolution: {integrity: sha512-gwOHtDC8jMfxj/aHxYXwMhEO8mY7gDsOYrQwf+z7872W6/rMwgHgvsNygA+oFqTkhrKe/8aJWJ49hshScht59w==}
     engines: {node: '>=22.0.0'}
 
   matrix-widget-api@1.20.0:
@@ -13384,7 +13384,7 @@ snapshots:
 
   '@marijn/find-cluster-break@1.0.4': {}
 
-  '@matrix-org/matrix-sdk-crypto-wasm@18.9.2': {}
+  '@matrix-org/matrix-sdk-crypto-wasm@19.3.1': {}
 
   '@mdx-js/mdx@3.1.1(supports-color@8.1.1)':
     dependencies:
@@ -18342,7 +18342,7 @@ snapshots:
 
   matrix-events-sdk@0.0.1: {}
 
-  matrix-js-sdk@45.2.0(patch_hash=6768334ba42247540de3534ca5d23b43c97831d1d6cd9a74612074e0eff3e1ef):
+  matrix-js-sdk@45.4.0(patch_hash=973413c01f3dd9b98a5319efdab1481d68018f4cfa72696e6db6b3233b1158b1):
     dependencies:
       '@babel/runtime': 8.1.5
       '@matrix-org/matrix-sdk-crypto-wasm': link:libs/native/crypto-backend

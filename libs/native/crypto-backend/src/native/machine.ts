@@ -2,7 +2,6 @@ import {
   BackupDecryptionKey,
   type BackupKeys,
   type CollectStrategy,
-  type CrossSigningBootstrapRequests,
   type CrossSigningKeyExport,
   type CrossSigningStatus,
   type DecryptedRoomEvent,
@@ -38,6 +37,7 @@ import {
   StoreHandle,
   type StoredRoomKeyBundleData,
   type ToDeviceRequest,
+  type UncommittedCrossSigningReset,
   type UserDevices,
   UserId,
   type VerificationRequest,
@@ -53,7 +53,6 @@ import {
   encryptionSettingsJson,
   type EncryptionInfoJson,
   type ImportResultJson,
-  isBootstrapRequests,
   isBundleData,
   isCrossSigningKeyExport,
   isCrossSigningStatus,
@@ -65,7 +64,6 @@ import {
   roomSettingsJson,
   strategyName,
   type RoomSettingsJson,
-  toBootstrapRequests,
   toBundleData,
   toCrossSigningKeyExport,
   toCrossSigningStatus,
@@ -96,11 +94,14 @@ import {
   STORE_FAILURES,
 } from './replay-policy';
 import {
+  type CrossSigningResetJson,
   type DeviceJson,
+  isCrossSigningReset,
   isDevice,
   type MachineCall,
   NativeBackupKeys,
   NativeDevice,
+  NativeUncommittedCrossSigningReset,
   NativeUserDevices,
 } from './trust';
 import {
@@ -1166,16 +1167,15 @@ export class NativeOlmMachine {
     );
   }
 
-  public async bootstrapCrossSigning(
-    reset: boolean,
-  ): Promise<CrossSigningBootstrapRequests> {
-    return toBootstrapRequests(
-      checked<Parameters<typeof toBootstrapRequests>[0]>(
-        'bootstrapCrossSigning',
-        await this.#call('bootstrapCrossSigning', { reset }),
-        isBootstrapRequests,
+  public async resetCrossSigning(): Promise<UncommittedCrossSigningReset> {
+    return new NativeUncommittedCrossSigningReset(
+      this.#objectCall,
+      checked<CrossSigningResetJson>(
+        'resetCrossSigning',
+        await this.#call('resetCrossSigning'),
+        isCrossSigningReset,
       ),
-    );
+    ) as unknown as UncommittedCrossSigningReset;
   }
 
   /** The private keys, as WASM returns them; the shim keeps no copy. */

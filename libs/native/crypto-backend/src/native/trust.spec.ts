@@ -612,7 +612,7 @@ describe('backup and room keys on the native shim', () => {
 });
 
 describe('cross-signing on the native shim', () => {
-  it('answers status, export, import and bootstrap as the WASM classes', async () => {
+  it('answers status, export, import and reset as the WASM classes', async () => {
     const status = {
       hasMaster: true,
       hasSelfSigning: true,
@@ -628,12 +628,13 @@ describe('cross-signing on the native shim', () => {
             ? null
             : { masterKey: 'm', self_signing_key: 's', userSigningKey: 'u' },
       }),
-      bootstrapCrossSigning: {
+      resetCrossSigning: {
+        resetId: 7,
         uploadSigningKeysRequest: { body: '{"master_key":{}}' },
-        uploadSignaturesRequest: {
-          type: real.RequestType.SignatureUpload,
-          body: '{}',
-        },
+      },
+      commitCrossSigningReset: {
+        type: real.RequestType.SignatureUpload,
+        body: '{}',
       },
     });
     const answered = await olm.crossSigningStatus();
@@ -658,19 +659,21 @@ describe('cross-signing on the native shim', () => {
       masterKey: 'm',
       selfSigningKey: 's',
     });
-    const requests = await olm.bootstrapCrossSigning(true);
-    expect(sent(crate, 'bootstrapCrossSigning')[0]?.params).toEqual({
-      reset: true,
-    });
-    expect(requests).toBeInstanceOf(real.CrossSigningBootstrapRequests);
-    expect(requests.uploadKeysRequest).toBeUndefined();
-    expect(requests.uploadSigningKeysRequest).toBeInstanceOf(
+    const reset = await olm.resetCrossSigning();
+    expect(reset).toBeInstanceOf(real.UncommittedCrossSigningReset);
+    expect(reset.uploadSigningKeysRequest).toBeInstanceOf(
       real.UploadSigningKeysRequest,
     );
-    expect(requests.uploadSigningKeysRequest.body).toBe('{"master_key":{}}');
-    expect(requests.uploadSignaturesRequest).toBeInstanceOf(
-      real.SignatureUploadRequest,
+    expect(reset.uploadSigningKeysRequest.body).toBe('{"master_key":{}}');
+    expect(sent(crate, 'commitCrossSigningReset')).toHaveLength(0);
+    expect(await reset.commit()).toBeInstanceOf(real.SignatureUploadRequest);
+    expect(sent(crate, 'commitCrossSigningReset')[0]?.params).toEqual({
+      resetId: 7,
+    });
+    await expect(reset.commit()).rejects.toThrow(
+      'The cross-signing reset has already been committed',
     );
+    expect(sent(crate, 'commitCrossSigningReset')).toHaveLength(1);
   });
 });
 
@@ -701,8 +704,8 @@ describe('reloading a dropped machine for the trust calls', () => {
         found.encryptToDeviceEvent('m.test', {}),
     ],
     [
-      'bootstrapCrossSigning',
-      (olm: real.OlmMachine) => olm.bootstrapCrossSigning(true),
+      'commitCrossSigningReset',
+      async (olm: real.OlmMachine) => (await olm.resetCrossSigning()).commit(),
     ],
   ] as const)(
     'does not replay %s: it fails, after the reload',
@@ -710,7 +713,11 @@ describe('reloading a dropped machine for the trust calls', () => {
       const { olm, crate } = await machine({
         getDevice: device(),
         encryptToDeviceEvent: '{}',
-        bootstrapCrossSigning: {},
+        resetCrossSigning: {
+          resetId: 1,
+          uploadSigningKeysRequest: { body: '{}' },
+        },
+        commitCrossSigningReset: {},
         pushSecretToVerifiedDevices: null,
       });
       const found = (await olm.getDevice(bob(), bobDevice()))!;
@@ -1035,36 +1042,29 @@ describe('shapes that fail closed', () => {
   it.each([
     [
       'a signing keys body that is not a string',
-      {
-        uploadSigningKeysRequest: { body: {} },
-        uploadSignaturesRequest: signatures,
-      },
+      { resetId: 1, uploadSigningKeysRequest: { body: {} } },
     ],
-    [
-      'a keys upload of another type',
-      {
-        uploadKeysRequest: {
-          id: '1',
-          type: real.RequestType.KeysQuery,
-          body: '{}',
-        },
+    ['no reset ID', { uploadSigningKeysRequest: { body: '{}' } }],
+  ])('resetCrossSigning refuses %s', async (_case, answer) => {
+    const { olm } = await machine({ resetCrossSigning: answer });
+    await expect(olm.resetCrossSigning()).rejects.toMatchObject({
+      code: 'UnexpectedAnswer',
+    });
+  });
+
+  it('a commit refuses a signature upload of another type', async () => {
+    const { olm } = await machine({
+      resetCrossSigning: {
+        resetId: 1,
         uploadSigningKeysRequest: { body: '{}' },
-        uploadSignaturesRequest: signatures,
       },
-    ],
-    [
-      'a signature upload of another type',
-      {
-        uploadSigningKeysRequest: { body: '{}' },
-        uploadSignaturesRequest: {
-          ...signatures,
-          type: real.RequestType.KeysQuery,
-        },
+      commitCrossSigningReset: {
+        ...signatures,
+        type: real.RequestType.KeysQuery,
       },
-    ],
-  ])('bootstrapCrossSigning refuses %s', async (_case, answer) => {
-    const { olm } = await machine({ bootstrapCrossSigning: answer });
-    await expect(olm.bootstrapCrossSigning(true)).rejects.toMatchObject({
+    });
+    const reset = await olm.resetCrossSigning();
+    await expect(reset.commit()).rejects.toMatchObject({
       code: 'UnexpectedAnswer',
     });
   });

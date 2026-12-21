@@ -6,12 +6,14 @@
 //! WASM object is a call that takes the object's keys (user ID, device ID) and resolves it
 //! from the machine again. Enums are the WASM enum numbers.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use matrix_sdk_common::ruma::{OwnedDeviceId, OwnedUserId};
 use matrix_sdk_crypto::store::types::CrossSigningKeyExport;
 use matrix_sdk_crypto::{
-    CrossSigningStatus, Device, LocalTrust, OlmMachine, SecretImportError, UserIdentity,
+    CrossSigningStatus, Device, LocalTrust, OlmMachine, SecretImportError,
+    UncommittedCrossSigningReset, UserIdentity,
 };
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -425,35 +427,52 @@ pub async fn get_cross_signing_status(machine: &OlmMachine) -> CallResult {
     Ok(cross_signing_status(machine.cross_signing_status().await))
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct BootstrapParams {
-    reset: bool,
-}
+/// The new cross-signing identity `resetCrossSigning` made, until it is committed. One at a
+/// time, in the open machine: it holds the new private keys and the machine that made them.
+pub type CrossSigningReset = Option<(u64, UncommittedCrossSigningReset)>;
 
-/// WASM `CrossSigningBootstrapRequests`: `uploadKeysRequest` (absent when the device keys are
-/// already uploaded), `uploadSigningKeysRequest` (`{ body }`, for `/keys/device_signing/upload`)
-/// and `uploadSignaturesRequest` (without an ID).
-pub async fn bootstrap_cross_signing(machine: &OlmMachine, params: BootstrapParams) -> CallResult {
-    let requests = machine
-        .bootstrap_cross_signing(params.reset)
+static NEXT_RESET_ID: AtomicU64 = AtomicU64::new(0);
+
+/// `OlmMachine.resetCrossSigning`: makes new keys without storing them and holds them for
+/// `commitCrossSigningReset`, replacing a reset held before. Returns WASM's
+/// `uploadSigningKeysRequest` (`{ body }`, for `/keys/device_signing/upload`) and the `resetId`
+/// the commit names.
+pub async fn reset_cross_signing(machine: &OlmMachine, held: &mut CrossSigningReset) -> CallResult {
+    let reset = machine
+        .reset_cross_signing()
         .await
         .map_err(CallError::crypto)?;
-    let signing = &requests.upload_signing_keys_req;
-    let signing_body = serde_json::to_string(&json!({
+    let signing = reset.upload_signing_keys_req();
+    let body = serde_json::to_string(&json!({
         "master_key": signing.master_key,
         "self_signing_key": signing.self_signing_key,
         "user_signing_key": signing.user_signing_key,
     }))?;
-    let mut result = json!({
-        "uploadSigningKeysRequest": { "body": signing_body },
-        "uploadSignaturesRequest":
-            requests::signature_upload_without_id(&requests.upload_signatures_req)?,
-    });
-    if let Some(upload) = &requests.upload_keys_req {
-        result["uploadKeysRequest"] = requests::outgoing(upload)?;
-    }
-    Ok(result)
+    let id = NEXT_RESET_ID.fetch_add(1, Ordering::Relaxed);
+    *held = Some((id, reset));
+    Ok(json!({ "resetId": id, "uploadSigningKeysRequest": { "body": body } }))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CommitResetParams {
+    reset_id: u64,
+}
+
+/// `UncommittedCrossSigningReset.commit`: stores the held identity over the old one and returns
+/// the `uploadSignaturesRequest` (without an ID). A reset that was replaced, committed, or lost
+/// with its machine is refused, so the keys stored are always the ones the caller uploaded.
+pub async fn commit_cross_signing_reset(
+    held: &mut CrossSigningReset,
+    params: CommitResetParams,
+) -> CallResult {
+    let Some((_, reset)) = held.take_if(|(id, _)| *id == params.reset_id) else {
+        return Err(CallError::new(
+            "UnknownCrossSigningReset",
+            "no cross-signing reset with this ID; call resetCrossSigning first",
+        ));
+    };
+    requests::signature_upload_without_id(&reset.commit().await?)
 }
 
 /// WASM `CrossSigningKeyExport`, or `null` without private keys. The private keys leave the

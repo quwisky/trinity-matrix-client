@@ -73,7 +73,8 @@
             "algorithm": "m.megolm.v1.aes-sha2",
             "room_id": "string",
             "session_id": "string",
-            "session_key": "string"
+            "session_key": "string",
+            "shared_history": "boolean"
           },
           "sender": "string",
           "type": "m.room_key"

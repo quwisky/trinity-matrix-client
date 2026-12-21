@@ -2,7 +2,6 @@
 // JavaScript can construct stay real WASM objects; the others are guarded value objects.
 import {
   CollectStrategy,
-  CrossSigningBootstrapRequests,
   CrossSigningKeyExport,
   CrossSigningStatus,
   Curve25519PublicKey,
@@ -40,7 +39,6 @@ import {
   ToDeviceEncryptionInfo,
   ToDeviceRequest,
   ToDeviceUnableToDecryptInfo,
-  UploadSigningKeysRequest,
   UserId,
   UTDToDeviceEvent,
 } from '@matrix-org/matrix-sdk-crypto-wasm-real';
@@ -421,34 +419,6 @@ export const toCrossSigningKeyExport = (
       userSigningKey: json.userSigningKey,
     },
   );
-
-export const isBootstrapRequests = (value: unknown): boolean =>
-  isObject(value) &&
-  (value['uploadKeysRequest'] === undefined ||
-    (isObject(value['uploadKeysRequest']) &&
-      value['uploadKeysRequest']['type'] === RequestType.KeysUpload &&
-      typeof value['uploadKeysRequest']['id'] === 'string' &&
-      typeof value['uploadKeysRequest']['body'] === 'string')) &&
-  isObject(value['uploadSigningKeysRequest']) &&
-  typeof value['uploadSigningKeysRequest']['body'] === 'string' &&
-  isObject(value['uploadSignaturesRequest']) &&
-  value['uploadSignaturesRequest']['type'] === RequestType.SignatureUpload &&
-  typeof value['uploadSignaturesRequest']['body'] === 'string';
-
-export const toBootstrapRequests = (json: {
-  readonly uploadKeysRequest?: RequestJson;
-  readonly uploadSigningKeysRequest: { readonly body: string };
-  readonly uploadSignaturesRequest: RequestJson;
-}): CrossSigningBootstrapRequests =>
-  wasmValue(CrossSigningBootstrapRequests, {
-    uploadKeysRequest: json.uploadKeysRequest
-      ? toRequest(json.uploadKeysRequest)
-      : undefined,
-    uploadSigningKeysRequest: new UploadSigningKeysRequest(
-      json.uploadSigningKeysRequest.body,
-    ),
-    uploadSignaturesRequest: toRequest(json.uploadSignaturesRequest),
-  });
 
 export const toRoomKeyCounts = (json: {
   readonly total: number;

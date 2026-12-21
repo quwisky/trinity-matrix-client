@@ -4,7 +4,7 @@
 // that carries the key the snapshot was read with, so the crate refuses (`StaleObject`) to act
 // on a device or identity that changed since.
 //
-// What is live, as in matrix-sdk-crypto 0.19.1 under WASM: an object's own change is. WASM's
+// What is live, as in matrix-sdk-crypto 0.21.0 under WASM: an object's own change is. WASM's
 // `Device.setLocalTrust`, `OwnUserIdentity.verify` and `withdrawVerification`, and
 // `OtherUserIdentity.pinCurrentMasterKey` and `withdrawVerification` update the trust state the
 // same object holds (shared `Arc`s), so a read after them answers the new state; each of these
@@ -33,6 +33,8 @@ import {
   Signatures,
   type SignatureUploadRequest,
   type ToDeviceRequest,
+  UncommittedCrossSigningReset,
+  UploadSigningKeysRequest,
   UserDevices,
   UserId,
   type VerificationMethod,
@@ -407,3 +409,58 @@ export class NativeBackupKeys {
   }
 }
 standIn(NativeBackupKeys, BackupKeys);
+
+export interface CrossSigningResetJson {
+  readonly resetId: number;
+  readonly uploadSigningKeysRequest: { readonly body: string };
+}
+
+export const isCrossSigningReset = (value: unknown): boolean =>
+  isObject(value) &&
+  typeof value['resetId'] === 'number' &&
+  isObject(value['uploadSigningKeysRequest']) &&
+  typeof value['uploadSigningKeysRequest']['body'] === 'string';
+
+/**
+ * WASM `UncommittedCrossSigningReset`: the new identity the crate holds under `resetId` until
+ * `commit` stores it. The crate refuses a reset that a later one replaced or that was lost
+ * with its machine, so the keys stored are the ones this object's request uploaded.
+ */
+export class NativeUncommittedCrossSigningReset {
+  readonly #call: MachineCall;
+  readonly #json: CrossSigningResetJson;
+  #committed = false;
+
+  public constructor(call: MachineCall, json: CrossSigningResetJson) {
+    this.#call = call;
+    this.#json = json;
+  }
+
+  public get uploadSigningKeysRequest(): UploadSigningKeysRequest {
+    return new UploadSigningKeysRequest(
+      this.#json.uploadSigningKeysRequest.body,
+    );
+  }
+
+  public async commit(): Promise<SignatureUploadRequest> {
+    if (this.#committed) {
+      throw new Error('The cross-signing reset has already been committed');
+    }
+    this.#committed = true;
+    return toRequest(
+      checked<RequestJson>(
+        'commitCrossSigningReset',
+        await this.#call('commitCrossSigningReset', {
+          resetId: this.#json.resetId,
+        }),
+        isSignatureUpload,
+      ),
+    ) as SignatureUploadRequest;
+  }
+
+  /** Owns no wasm memory; the crate drops an uncommitted reset with the next one or the machine. */
+  public free(): void {
+    return undefined;
+  }
+}
+standIn(NativeUncommittedCrossSigningReset, UncommittedCrossSigningReset);
