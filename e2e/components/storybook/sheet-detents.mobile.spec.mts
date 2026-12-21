@@ -52,6 +52,7 @@ async function scrollToTopAndSettle(scroller: Locator): Promise<void> {
             // A fling still coasting when the top was set carries the list off it again.
             if (element.scrollTop !== 0) {
               element.scrollTop = 0;
+              scrolled();
               return;
             }
             element.removeEventListener('scroll', scrolled);
