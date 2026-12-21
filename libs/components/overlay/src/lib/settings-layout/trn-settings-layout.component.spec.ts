@@ -683,8 +683,6 @@ describe('TrnSettingsLayoutComponent', () => {
   });
 });
 
-const headingCompact = { compact: false };
-
 @Component({
   imports: [TrnSettingsLayoutComponent],
   template: `
@@ -700,12 +698,11 @@ const headingCompact = { compact: false };
 })
 class HeadingHostComponent {
   readonly sections = sections;
-  readonly compact = headingCompact.compact;
+  readonly compact = true;
 }
 
 describe('TrnSettingsLayoutComponent heading', () => {
   it('keeps the title as the h1 of the compact list', async () => {
-    headingCompact.compact = true;
     const list = await render(HeadingHostComponent, {
       providers: [provideTrnIcons()],
     });

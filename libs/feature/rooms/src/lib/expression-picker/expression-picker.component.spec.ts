@@ -826,4 +826,12 @@ describe('ExpressionPickerComponent', () => {
       expect(content.style.paddingInline).toBe('var(--trinity-space-3)');
     }
   });
+
+  it('scrolls its content inside the card rather than cutting it off on a short window', async () => {
+    await renderPanel();
+    const content = expressionContent();
+
+    expect(content).toHaveClass('min-h-0');
+    expect(content).toHaveClass('overflow-y-auto');
+  });
 });

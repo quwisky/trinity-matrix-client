@@ -293,6 +293,7 @@ describe('QR sign-in journeys on Tuwunel OAuth', () => {
     expect(browser.run).toContain(
       '-- pnpm exec nx run trinity-e2e-browser:e2e\n',
     );
+    expect(browser.run).toMatch(/--timeout-ms \d+ --/);
     expect(job['timeout-minutes']).toBeGreaterThan(0);
     expect(
       job.steps.some((candidate) => candidate.id === 'prerequisites'),
@@ -331,6 +332,8 @@ describe('MAS sign-in journeys', () => {
     expect(browser.run).toContain(
       '-- pnpm exec nx run trinity-e2e-browser:e2e\n',
     );
+    // The command budget covers setup of the stack and the build, not only the specs.
+    expect(browser.run).toMatch(/--timeout-ms \d+ --/);
     expect(job['timeout-minutes']).toBeGreaterThan(0);
     expect(
       job.steps.some((candidate) => candidate.id === 'prerequisites'),
@@ -344,6 +347,7 @@ describe('MAS sign-in journeys', () => {
       TRINITY_E2E_SPEC: 'accounts/qr-sign-in.spec.mts',
     });
     expect(qr.run).toContain('-- pnpm exec nx run trinity-e2e-browser:e2e\n');
+    expect(qr.run).toMatch(/--timeout-ms \d+ --/);
     // A failed MAS session journey must not hide the QR results.
     expect(qr.if).toContain("steps.prerequisites.outcome == 'success'");
     const uploads = job.steps.filter(
@@ -634,6 +638,7 @@ describe('Call journey', () => {
     expect(browser.run).toContain(
       '-- pnpm exec nx run trinity-e2e-browser:e2e\n',
     );
+    expect(browser.run).toMatch(/--timeout-ms \d+ --/);
     expect(job['timeout-minutes']).toBeGreaterThan(0);
     expect(
       job.steps.some((candidate) => candidate.id === 'prerequisites'),
@@ -1217,7 +1222,7 @@ describe('Native crypto on Android', () => {
     );
   });
 
-  it('builds the iOS framework on macOS with the same toolchain, inputs-keyed, and links a caller', () => {
+  it('builds the iOS framework with the same toolchain, inputs-keyed, and links a caller', () => {
     const framework = workflow.jobs['native-crypto-ios'];
     expect(framework.if).toBe(libraries.if);
     expect(framework.env.RUSTUP_TOOLCHAIN).toBe(libraries.env.RUSTUP_TOOLCHAIN);

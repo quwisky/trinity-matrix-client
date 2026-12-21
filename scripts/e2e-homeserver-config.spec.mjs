@@ -154,7 +154,7 @@ describe('Nightly Synapse workflow', () => {
       .filter(([id]) => id !== 'notify')
       .map(([, job]) => job);
 
-  it('runs daily and on demand, outside ci.yml', () => {
+  it('runs on a schedule and on demand, outside ci.yml', () => {
     const { on } = workflow();
     expect(on.schedule).toHaveLength(1);
     expect(on).toHaveProperty('workflow_dispatch');

@@ -441,8 +441,7 @@ describe('AppearanceSettingsComponent', () => {
     });
   });
 
-  // Same jsdom caveat as the Theme dropdown: the option list lives in a CDK overlay that
-  // only renders once opened, so the open→select round-trip is covered in e2e.
+  // The option list lives in a CDK overlay that only renders once opened, so the open→select round-trip is covered in e2e.
   describe('room order in spaces', () => {
     it('shows the label on the collapsed trigger, not the stored id', async () => {
       // The select renders the trigger from the bound VALUE rather than the chosen option's
