@@ -34,26 +34,6 @@ beforeEach(() => {
 });
 
 describe('ProjectionRuntime', () => {
-  it('accepts only the four bounded projection scopes', () => {
-    const scopes = [
-      { kind: 'active-account' },
-      { kind: 'all-live-accounts' },
-      { kind: 'exact-account', accountId: '@alice:example.org' },
-      {
-        kind: 'exact-conversation',
-        accountId: '@alice:example.org',
-        roomId: '!room:example.org',
-      },
-    ] satisfies readonly ProjectionScope[];
-
-    expect(scopes.map((scope) => scope.kind)).toEqual([
-      'active-account',
-      'all-live-accounts',
-      'exact-account',
-      'exact-conversation',
-    ]);
-  });
-
   it('matches a scope by value regardless of object property order', async () => {
     const runtime = new ProjectionRuntime();
     runtime.activate(

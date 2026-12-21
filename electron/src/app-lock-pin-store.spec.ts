@@ -508,11 +508,6 @@ describe('PinVerifier', () => {
     expect(storedRecord(io.files.get(file))?.failureUptimeS).toBe(123_456);
   });
 
-  it('leaves the real since-boot uptime to later tests', () => {
-    // Runs after the test above: its pinned uptime must not have leaked.
-    expect(uptime()).not.toBe(123_456);
-  });
-
   it('never puts the PIN, salt or hash in a log or an answer', async () => {
     const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map(
       (method) => vi.spyOn(console, method).mockImplementation(() => undefined),

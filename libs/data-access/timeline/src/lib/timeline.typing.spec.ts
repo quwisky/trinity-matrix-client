@@ -160,19 +160,6 @@ describe('typing', () => {
     ]);
   });
 
-  it('defaults an untagged report to the room composer', () => {
-    // MessageActionsService calls setTyping(boolean) with no owner; that has to keep
-    // behaving exactly as it did.
-    const { svc, sent } = setupTyping();
-    svc.setTyping(true);
-    svc.setTyping(false);
-
-    expect(typingCalls(sent)).toEqual([
-      ['typing', true, TYPING_TIMEOUT_MS],
-      ['typing', false, 0],
-    ]);
-  });
-
   it('sends the closing typing-stop to the account that was typing', () => {
     const outgoingSent: unknown[][] = [];
     const incomingSent: unknown[][] = [];

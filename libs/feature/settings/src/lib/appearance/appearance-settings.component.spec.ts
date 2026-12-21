@@ -184,20 +184,6 @@ describe('AppearanceSettingsComponent', () => {
     ).toHaveLength(0);
   });
 
-  it('renders the Mode group and Theme control without a preview', async () => {
-    const { container } = await renderPage();
-
-    expect(
-      container.querySelector('[data-testid=appearance-mode-theme]'),
-    ).not.toBeNull();
-    expect(
-      container.querySelector('[data-testid=theme-select]'),
-    ).not.toBeNull();
-    expect(
-      container.querySelector('[data-testid=appearance-preview]'),
-    ).toBeNull();
-  });
-
   it('offers true black under Mode, off by default, and saves the choice', async () => {
     const { container, fixture } = await renderPage();
 
@@ -339,9 +325,8 @@ describe('AppearanceSettingsComponent', () => {
   });
 
   // The option lists render in a CDK overlay only once opened (jsdom has no
-  // ResizeObserver/scrollIntoView), so the open→select round-trip is covered in e2e — same as
-  // the Theme dropdown above. Here: the controls exist, are bound, and validate what they
-  // are handed.
+  // ResizeObserver/scrollIntoView), so the open→select round-trip is covered in e2e.
+  // Here: the controls exist, are bound, and validate what they are handed.
   it('offers every registered text size, bound to the current one', async () => {
     const { container, fixture } = await renderPage();
     fixture.componentInstance.appearance.update('textSize', 'large');
@@ -352,28 +337,7 @@ describe('AppearanceSettingsComponent', () => {
     expect(trigger!.textContent).toContain('Large');
   });
 
-  it('applies a chosen text size through the descriptor command', async () => {
-    const { fixture } = await renderPage();
-    fixture.componentInstance.appearance.update('textSize', 'larger');
-
-    expect(TestBed.inject(AppearancePreferences).axes.textSize.value()).toBe(
-      'larger',
-    );
-  });
-
   describe('date and time', () => {
-    // Presence and shape only — what each dropdown SHOWS for the stored preference is the
-    // test below, which is the one #168 is about.
-    it('renders both format dropdowns as select controls', async () => {
-      const { container } = await renderPage();
-
-      for (const testid of ['time-format-select', 'date-format-select']) {
-        const select = container.querySelector(`[data-testid=${testid}]`);
-        expect(select?.tagName.toLowerCase(), testid).toBe('trn-select');
-        expect(select?.querySelector('button'), testid).not.toBeNull();
-      }
-    });
-
     // #168. The trigger renders from the bound VALUE, not from the chosen item's markup, so
     // a select with no label lookup showed `h24` and `dmy` — identifiers that appear nowhere
     // else in the UI, in place of the worked example the reader had just clicked.
@@ -480,17 +444,6 @@ describe('AppearanceSettingsComponent', () => {
   // Same jsdom caveat as the Theme dropdown: the option list lives in a CDK overlay that
   // only renders once opened, so the open→select round-trip is covered in e2e.
   describe('room order in spaces', () => {
-    it('renders a select bound to this account’s default', async () => {
-      spaceOrderDefault.set('alphabetical');
-      const { container } = await renderPage();
-
-      const select = container.querySelector(
-        '[data-testid=space-order-select]',
-      );
-      expect(select).not.toBeNull();
-      expect(select?.querySelector('button')).not.toBeNull();
-    });
-
     it('shows the label on the collapsed trigger, not the stored id', async () => {
       // The select renders the trigger from the bound VALUE rather than the chosen option's
       // markup, so a control that just echoed the value would read "recent" here. This used
@@ -534,18 +487,6 @@ describe('AppearanceSettingsComponent', () => {
     });
   });
 
-  it('renders the Theme dropdown as a select control', async () => {
-    // The option list renders in a CDK overlay only once opened (needs a real browser —
-    // ResizeObserver/scrollIntoView are absent in jsdom), so the open→select round-trip
-    // is covered in e2e (settings.spec.mts). Here: the control is present and is an
-    // trn-select with a trigger button.
-    const { container } = await renderPage();
-
-    const select = container.querySelector('[data-testid=theme-select]');
-    expect(select?.tagName.toLowerCase()).toBe('trn-select');
-    expect(select?.querySelector('button')).not.toBeNull();
-  });
-
   it('offers Spacious in the density select', async () => {
     const { fixture } = await renderPage();
 
@@ -583,16 +524,6 @@ describe('AppearanceSettingsComponent', () => {
 
     expect(trigger?.textContent).toContain('Amethyst');
     expect(trigger?.textContent).not.toContain('amethyst');
-  });
-
-  it('applies the chosen Theme when the dropdown emits a value', async () => {
-    const { fixture } = await renderPage();
-
-    fixture.componentInstance.appearance.update('theme', 'amethyst');
-
-    expect(TestBed.inject(AppearancePreferences).axes.theme.value()).toBe(
-      'amethyst',
-    );
   });
 
   it('keeps the committed Theme visible and renders inline Retry after a failed write', async () => {

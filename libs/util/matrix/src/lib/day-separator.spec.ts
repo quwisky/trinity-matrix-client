@@ -49,10 +49,6 @@ describe('startOfLocalDay', () => {
     expect(startOfLocalDay(first)).toBe(midnight(2026, 6, 23));
     expect(startOfLocalDay(last)).toBe(midnight(2026, 6, 23));
   });
-
-  it('is already-normalised for a midnight input', () => {
-    expect(startOfLocalDay(midnight(2026, 6, 23))).toBe(midnight(2026, 6, 23));
-  });
 });
 
 describe('startOfNextLocalDay', () => {

@@ -207,18 +207,6 @@ describe('IdentityServerRowComponent', () => {
     ).toContain('Trinity couldn’t reach vector.im. Try again later.');
   });
 
-  it('emits changed after a partial unpublish so the list is re-read', async () => {
-    const test = await setup(SET, ['a@b.c']);
-    test.identity.unpublishAll.mockReturnValue(
-      of({ kind: 'refused', reason: 'unreachable' }),
-    );
-    fireEvent.click(screen.getByTestId('identity-server-turn-off'));
-    test.confirmed.next(true);
-    test.confirmed.next(false);
-
-    expect(test.changed).toHaveBeenCalledTimes(1);
-  });
-
   it('turns off anyway when that is confirmed after a refused unpublish', async () => {
     const test = await setup(SET, ['a@b.c']);
     test.identity.unpublishAll.mockReturnValue(

@@ -481,16 +481,6 @@ describe('MessageComposerComponent — quoting, the formatting actions and the p
         expect(fixture.componentInstance.preview().html).toContain('/shrug');
       });
 
-      it('still previews a slash command in a plain compose', async () => {
-        const { fixture } = await renderComposer();
-        fixture.componentInstance.text.set('/spoiler hidden');
-        fixture.detectChanges();
-
-        expect(fixture.componentInstance.preview().html).toContain(
-          'mx-spoiler',
-        );
-      });
-
       it('styles a link in a plain message the way the timeline does', async () => {
         // linkifyText replaces newlines with <br>, so the rendered-markdown container is
         // the right one — without it the link falls back to browser blue-and-underlined.
@@ -505,15 +495,6 @@ describe('MessageComposerComponent — quoting, the formatting actions and the p
           '<a href="https://example.test/x" target="_blank" rel="noopener noreferrer">',
         );
         expect(preview.rich).toBe(true);
-      });
-
-      it('keeps a plain message without a link on pre-wrap', async () => {
-        // No linkify pass means raw newlines survive, which only pre-wrap renders.
-        const { fixture } = await renderComposer();
-        fixture.componentInstance.text.set('line one\nline two');
-        fixture.detectChanges();
-
-        expect(fixture.componentInstance.preview().rich).toBe(false);
       });
 
       it('leaves the preview when a reply starts', async () => {

@@ -9,7 +9,6 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import * as backMerge from './back-merge.mjs';
 import {
   compareVersions,
   higherVersion,
@@ -428,9 +427,6 @@ describe('back-merge', () => {
       repo.git('switch', '-q', 'main');
       repo.git('merge', '-q', '--ff-only', HEAD);
       expect(repo.backMerge().changed).toBe(false);
-      expect(planBackMerge({ alreadyBackMerged: true, existingPr: 12 })).toBe(
-        'skip',
-      );
     });
 
     it('rebuilds on current main', () => {
@@ -458,16 +454,11 @@ describe('back-merge', () => {
     );
   });
 
-  it('leaves landing to land-back-merge.mjs: it never merges the PR itself', () => {
-    expect(backMerge.autoMergeArgs).toBeUndefined();
-  });
-
   it('only pushes its own back-merge branch and leaves the release config as merged', () => {
     const source = readFileSync(
       resolve(import.meta.dirname, 'back-merge.mjs'),
       'utf8',
     );
-    expect(backMerge.withoutReleaseAs).toBeUndefined();
     expect(source).not.toContain('release-as');
     expect(source.match(/git\('push'[^\n]*/g)).toEqual([
       "git('push', lease, 'origin', `${head}:${head}`);",

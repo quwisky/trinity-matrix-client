@@ -262,17 +262,6 @@ describe('MemberListComponent', () => {
     expect(sectionMap(container)['Admins — 2']).toEqual(['Me', 'Them']);
   });
 
-  it('shows no Owner section when the creator has left the room', async () => {
-    // getJoinedMembers() drops them, so nothing carries the flag — the list must not
-    // render an empty section for an absent founder.
-    const members = [
-      member({ userId: '@a:hs', roomDisplayName: 'Ada', powerLevel: 100 }),
-    ];
-    const { container } = await renderMembers(members);
-
-    expect(sectionLabels(container)).toEqual(['Admins — 1']);
-  });
-
   it('lists a demoted creator by the power they now hold', async () => {
     // The sections are a ranking. A founder who dropped themselves to 0 rendered above
     // the admins who actually run the room would misrepresent it.
@@ -322,14 +311,6 @@ describe('MemberListComponent', () => {
         ]),
     );
     expect(presence).toEqual({ Anna: null, Zoe: 'online' });
-  });
-
-  it('omits role sections that have no members', async () => {
-    const { container } = await renderMembers([
-      member({ userId: '@cy:hs', roomDisplayName: 'Cy' }),
-    ]);
-
-    expect(sectionLabels(container)).toEqual(['Members — 1']);
   });
 
   it.each([

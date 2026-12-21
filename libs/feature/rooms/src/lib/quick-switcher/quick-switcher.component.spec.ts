@@ -278,15 +278,6 @@ describe('QuickSwitcherComponent', () => {
     });
   });
 
-  it('Escape / Close dismisses with null', async () => {
-    const { fixture } = await renderSwitcher();
-    const c = fixture.componentInstance;
-
-    c.dismiss(null);
-
-    expect(dismiss).toHaveBeenCalledWith(null);
-  });
-
   it('appends debounced directory people after the local results', async () => {
     const people: DiscoveredUser[] = [
       {

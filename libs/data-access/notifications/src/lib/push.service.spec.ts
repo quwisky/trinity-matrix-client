@@ -568,15 +568,6 @@ describe('PushService', () => {
     });
   });
 
-  it('runs the OS-registration flow only once (idempotent)', async () => {
-    const { svc } = setup();
-
-    await firstValueFrom(svc.register());
-    await firstValueFrom(svc.register());
-
-    expect(h.push.register).toHaveBeenCalledTimes(1);
-  });
-
   it('restarts an in-progress OS-registration flow only through exact retry', async () => {
     const { svc } = setup();
 

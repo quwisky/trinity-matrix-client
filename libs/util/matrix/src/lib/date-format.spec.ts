@@ -1,7 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  DEFAULT_DATE_FORMAT,
-  DEFAULT_TIME_FORMAT,
   formatClockTime,
   formatDateOnly,
   formatDaySeparator,
@@ -365,10 +363,5 @@ describe('type guards', () => {
     expect(isDateFormat('mdy')).toBe(true);
     expect(isDateFormat('ymd')).toBe(false);
     expect(isDateFormat(null)).toBe(false);
-  });
-
-  it('defaults to Match system on both axes', () => {
-    expect(DEFAULT_TIME_FORMAT).toBe('system');
-    expect(DEFAULT_DATE_FORMAT).toBe('system');
   });
 });

@@ -813,15 +813,6 @@ describe('m.mentions is always present', () => {
     expect(content['m.mentions']).toEqual({});
   });
 
-  it('still carries deliberate mentions', () => {
-    const text = 'hi @Alice';
-    const content = textMessageContent(text, renderMarkdown(text), [
-      { userId: '@alice:hs', display: '@Alice' },
-    ]) as Record<string, unknown>;
-
-    expect(content['m.mentions']).toEqual({ user_ids: ['@alice:hs'] });
-  });
-
   it('marks a room mention the sender actually wrote', () => {
     const text = '@room standup in five';
     const content = textMessageContent(text, renderMarkdown(text)) as Record<

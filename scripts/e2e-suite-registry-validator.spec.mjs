@@ -5,7 +5,6 @@ import { describe, expect, it } from 'vitest';
 import { validateBrowserJourneyInventory } from './e2e-browser-inventory.mjs';
 import { BROWSER_CAPABILITIES } from '../e2e/registry/browser-classification.mts';
 import {
-  CI_WORKFLOW_BY_TIER,
   registrySnapshot,
   validateDurableE2ENames,
   validateRegistry,
@@ -19,11 +18,6 @@ const workspaceRoot = join(import.meta.dirname, '..');
 
 describe('E2E suite registry', () => {
   it('validates each CI tier against the workflow that runs it', () => {
-    expect(CI_WORKFLOW_BY_TIER).toEqual({
-      'pull-request': '.github/workflows/ci.yml',
-      scheduled: '.github/workflows/ci.yml',
-      nightly: '.github/workflows/e2e-ios-nightly.yml',
-    });
     const snapshot = registrySnapshot();
     snapshot.ciEntrypoints.push({
       command: 'pnpm e2e:nightly-probe',

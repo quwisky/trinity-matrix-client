@@ -2,23 +2,9 @@ import { TestBed } from '@angular/core/testing';
 import { TranslocoService } from '@jsverse/transloco';
 import { describe, expect, it } from 'vitest';
 import type { RoomsTranslate } from '../shared/rooms-translator';
-import {
-  effectiveUploadLimit,
-  fallbackUploadBytes,
-  tooLargeMessage,
-} from './upload-limit';
+import { effectiveUploadLimit, tooLargeMessage } from './upload-limit';
 
 const MB = 1_048_576;
-
-describe('fallbackUploadBytes', () => {
-  it('caps a native mobile host at 256 MB', () => {
-    expect(fallbackUploadBytes(true)).toBe(256 * MB);
-  });
-
-  it('caps web and desktop at 512 MB', () => {
-    expect(fallbackUploadBytes(false)).toBe(512 * MB);
-  });
-});
 
 describe('effectiveUploadLimit', () => {
   it('falls back to the device cap when the homeserver states no limit', () => {

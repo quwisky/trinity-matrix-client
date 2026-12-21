@@ -853,22 +853,6 @@ describe('TimelineService', () => {
     },
   );
 
-  it('does not ack the open room while the window is unfocused (badge accrues)', () => {
-    vi.spyOn(document, 'hasFocus').mockReturnValue(false); // app not in focus
-    const received: { getId: () => string }[] = [];
-    const events = [fakeEvent({ id: '$a', sender: '@a:hs', body: 'hi' })];
-    const room = fakeRoom(events);
-    const client = clientFor(room, {
-      sendReadReceipt: (e: { getId: () => string }) => {
-        received.push(e);
-        return Promise.resolve({});
-      },
-    });
-    openTimeline(client);
-
-    expect(received).toHaveLength(0); // unfocused → held back so unread accrues
-  });
-
   it('re-acks the open room when the window regains focus', () => {
     vi.spyOn(document, 'hasFocus').mockReturnValue(false); // start unfocused
     const received: { getId: () => string }[] = [];

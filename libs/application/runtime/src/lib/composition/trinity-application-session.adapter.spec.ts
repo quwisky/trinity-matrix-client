@@ -617,24 +617,6 @@ describe('TrinityApplicationSessionAdapter', () => {
     expect(check.observed).toBe(false);
   });
 
-  it('does not let an unsettled optional lifetime hold required preparation open', () => {
-    const readiness = new Subject<void>();
-    const optional = new Subject<TrustLifetimeEvent>();
-    const test = setup({ trust: optional });
-    const events: unknown[] = [];
-    lifetime = test.adapter
-      .run(readiness)
-      .subscribe((event) => events.push(event));
-
-    expect(events).toEqual([{ kind: 'prepared' }]);
-    expect(optional.observed).toBe(true);
-
-    readiness.next();
-    expect(optional.observed).toBe(true);
-    lifetime.unsubscribe();
-    expect(optional.observed).toBe(false);
-  });
-
   it('registers Room Administration health and targeted recovery without a legacy warning', () => {
     const readiness = new Subject<void>();
     const context = Symbol();

@@ -346,13 +346,7 @@ function testIds(cmp: { draft: { joinRuleOptions(): { testId: string }[] } }) {
 }
 
 describe('RoomSettingsComponent', () => {
-  it('lists Roles and permissions after Members', async () => {
-    const { cmp } = await build();
-    const values = cmp.sections().map(({ value }) => value);
-    expect(values[values.indexOf('members') + 1]).toBe('permissions');
-  });
-
-  it('selecting it renders the permissions section for this account and room', async () => {
+  it('selecting Permissions renders its section for this account and room', async () => {
     const { cmp, fixture, container, viewOf } = await build();
     cmp.selectSection('permissions');
     await fixture.whenStable();

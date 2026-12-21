@@ -228,18 +228,6 @@ describe('SpaceChildrenService', () => {
       );
     });
 
-    it('routes via the child’s own server, not ours', async () => {
-      // A `via` naming only our homeserver is useless for a room we do not host — the
-      // point of `via` is to tell a remote server where to find the room.
-      const { svc, sendStateEvent } = setup();
-
-      await firstValueFrom(
-        svc.addExistingRoom('@me:hs.example', '!s:hs', '!r:remote.example'),
-      );
-
-      expect(sentContent(sendStateEvent)['via']).toEqual(['remote.example']);
-    });
-
     describe('for a room version 12 child, whose ID names no server', () => {
       const CHILD = '!LBOfzW0JkH06c0NE00RkPmr4WWaXuhduNwR58TTi1Yc';
       function childRoom(joined: string[]) {

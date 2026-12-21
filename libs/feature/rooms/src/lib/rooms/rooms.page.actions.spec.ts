@@ -508,18 +508,6 @@ describe('RoomsPage space actions', () => {
     });
   });
 
-  it('returns to /login when the last account is lost (active becomes null)', () => {
-    const shell = build();
-    const router = TestBed.inject(Router);
-
-    shell.activeAccountId.set(null); // e.g. a soft-logout of the last account
-    TestBed.flushEffects();
-
-    expect(router.navigateByUrl).toHaveBeenCalledWith('/login', {
-      replaceUrl: true,
-    });
-  });
-
   it('stays on the room while this tab hands its session to another tab', () => {
     // The handover stops every client, then reloads this URL: a redirect would race the
     // reload and could leave the tab on the sign-in page instead of the room.

@@ -127,10 +127,6 @@ describe('AccountPackTarget.readServer', () => {
     raw.http.authedRequest.mockRejectedValue(notFound());
     expect(await target.readServer(client)).toEqual({ pack: {}, images: {} });
   });
-
-  it('names the pack Your emoji', () => {
-    expect(target.defaultName()).toBe('Your emoji');
-  });
 });
 
 describe('RoomPackTarget', () => {

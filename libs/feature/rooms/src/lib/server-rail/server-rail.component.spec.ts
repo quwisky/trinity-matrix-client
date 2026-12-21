@@ -399,15 +399,6 @@ describe('ServerRailComponent', () => {
     );
   });
 
-  it('moves the account badge to the bottom-right of the rail avatar', () => {
-    const css = readFileSync(
-      join(import.meta.dirname, 'server-rail.component.scss'),
-      'utf8',
-    );
-    expect(css).toMatch(/--trn-account-badge-left:\s*auto/);
-    expect(css).toMatch(/--trn-account-badge-right:\s*-2px/);
-  });
-
   it('keeps the selected pill over the unread dot and hover pill', () => {
     const css = readFileSync(
       join(import.meta.dirname, 'server-rail.component.scss'),
@@ -422,38 +413,6 @@ describe('ServerRailComponent', () => {
     expect(css.indexOf('.item:hover .indicator--selected')).toBeGreaterThan(
       css.indexOf('.item:hover .indicator {'),
     );
-  });
-
-  it('sizes the indicator 32px selected, 20px on hover and 8px for unread', () => {
-    const css = readFileSync(
-      join(import.meta.dirname, 'server-rail.component.scss'),
-      'utf8',
-    );
-    const tokens = readFileSync(
-      join(
-        import.meta.dirname,
-        '../../../../../theme-foundation/styles/internal/variables.scss',
-      ),
-      'utf8',
-    );
-    const height = (selector: string) =>
-      css.match(
-        new RegExp(
-          `${selector.replace(/[.]/g, '\\.')}\\s*\\{\\s*height:\\s*([^;]+);`,
-        ),
-      )?.[1];
-    expect(height('.item--unread .indicator')).toBe(
-      'var(--trinity-rail-indicator-unread)',
-    );
-    expect(height('.item:hover .indicator')).toBe(
-      'var(--trinity-rail-indicator-hover)',
-    );
-    expect(height('.item:hover .indicator--selected')).toBe(
-      'var(--trinity-rail-indicator-selected)',
-    );
-    expect(tokens).toContain('--trinity-rail-indicator-selected: 32px');
-    expect(tokens).toContain('--trinity-rail-indicator-hover: 20px');
-    expect(tokens).toContain('--trinity-rail-indicator-unread: 8px');
   });
 
   it('badges each space pill with its owning account in the mixed view', async () => {

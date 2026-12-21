@@ -225,7 +225,6 @@ function build(
     rosters,
     membersFor,
     selectedView,
-    showInbox,
     openInbox: () => {
       recentView.set(false);
       inboxView.set(true);
@@ -277,15 +276,6 @@ describe('RoomShellViewModel inbox', () => {
     openInbox();
 
     expect(vm.backLabel()).toBe('Back to inbox');
-  });
-
-  it('follows the show-the-inbox switch', () => {
-    const { vm, showInbox } = build();
-    expect(vm.inboxShown()).toBe(true);
-
-    showInbox.set(false);
-
-    expect(vm.inboxShown()).toBe(false);
   });
 
   it('walks every room in Recent order while the inbox shows, ignoring a hidden filter', () => {

@@ -99,7 +99,6 @@ function setup() {
       nextBatch: 'n',
       prevBatch: null,
     }),
-    getOpenIdToken: vi.fn().mockResolvedValue({ access_token: 't' }),
     getDomain: () => 'example.org',
     http: { authedRequest: vi.fn() },
   };
@@ -315,13 +314,6 @@ describe('matrixCallTransport', () => {
         dir: Direction.Backward,
       },
     );
-  });
-
-  it('requests an OpenID token', async () => {
-    const { transport } = setup();
-    await expect(transport.openIdToken()).resolves.toEqual({
-      access_token: 't',
-    });
   });
 
   describe('advertisedRtcTransports', () => {

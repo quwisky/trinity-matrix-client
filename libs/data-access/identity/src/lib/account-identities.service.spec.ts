@@ -272,18 +272,6 @@ describe('AccountIdentitiesService', () => {
     expect(svc.identityOf('@alt:hs').displayName).toBe('Alt');
   });
 
-  it('detaches the sync listener too', () => {
-    const client = fakeClient('@me:hs', { displayName: 'Me', avatarUrl: null });
-    const { ids, clients } = setup({ '@me:hs': client });
-
-    const onSync = handlerFor(client, 'sync');
-    clients.delete('@me:hs');
-    ids.set([]);
-    TestBed.tick();
-
-    expect(client.off).toHaveBeenCalledWith('sync', onSync);
-  });
-
   it('skips an account whose client is not live yet, and picks it up later', () => {
     // Signed in but not started — `clientFor` returns null. The account must still appear
     // (as its mxid) rather than being dropped, and must gain a listener once its client

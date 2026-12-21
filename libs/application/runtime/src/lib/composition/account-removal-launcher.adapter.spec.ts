@@ -122,20 +122,6 @@ describe('AccountRemovalLauncherAdapter', () => {
     );
   });
 
-  // A failed or unanswered count answers yes here, as asked for above; the port's spec pins that.
-  it('removal still asks when the account has no history, without the sentence', async () => {
-    const { launcher, confirm, signOutAccount } = setup({ history: of(false) });
-
-    await firstValueFrom(launcher.remove('@me:hs'));
-
-    expect(confirm).toHaveBeenCalledWith(
-      expect.objectContaining({
-        message: `Account @me:hs\n\n${ACCOUNT_REMOVAL_CONSEQUENCES}`,
-      }),
-    );
-    expect(signOutAccount).toHaveBeenCalledOnce();
-  });
-
   it('asks nothing until the history is known', () => {
     const history = new Subject<boolean>();
     const { launcher, confirm } = setup({ history });

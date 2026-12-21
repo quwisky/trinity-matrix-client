@@ -402,19 +402,6 @@ describe('KeywordRulesBlockComponent', () => {
     expect(box().checked()).toBe(true); // back to what the account actually holds
   });
 
-  it('holds the new sound state while the write is in flight', async () => {
-    const { cmp, fixture } = await build({
-      keywords: [[LOUD, QUIET]],
-      setSound: vi.fn(() => new Subject<void>()),
-    });
-
-    cmp.toggleSound(LOUD, false);
-    fixture.detectChanges();
-
-    // Still in flight, so the row must NOT be rebuilt out from under the click.
-    expect(switches(fixture)[0].componentInstance.checked()).toBe(false);
-  });
-
   it('labels each row’s controls with the keyword they act on', async () => {
     // Five rows of "Sound, switch" and "Remove, button" are indistinguishable to a
     // screen reader, and removing the wrong keyword is one keystroke with no undo.

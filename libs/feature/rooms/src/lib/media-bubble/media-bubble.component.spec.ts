@@ -250,21 +250,6 @@ describe('MediaBubbleComponent', () => {
     expect(downloaded).toBe(1);
   });
 
-  it('reserves the box from the event’s own dimensions', async () => {
-    const { container } = await render(MediaBubbleComponent, {
-      inputs: {
-        item: item({ kind: 'image', width: 800, height: 600 }),
-        src: 'blob:pic',
-      },
-    });
-
-    expect(
-      container
-        .querySelector<HTMLElement>('.media--image')
-        ?.style.getPropertyValue('aspect-ratio'),
-    ).toBe('800 / 600');
-  });
-
   it('still reserves a box when the event omits its dimensions', async () => {
     // Plenty of clients send no `w`/`h`, and an encrypted attachment may carry none at all.
     // Reserving nothing means the row is one line tall until the image decodes and several

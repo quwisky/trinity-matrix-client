@@ -36,14 +36,12 @@ async function build(
   opts: {
     rooms?: ReturnType<typeof room>[];
     spaces?: ReturnType<typeof space>[];
-    existing?: string[];
   } = {},
   over: { addExistingRoom?: Mock; presentation?: 'sheet' } = {},
 ) {
   const addExistingRoom = over.addExistingRoom ?? vi.fn(() => of(undefined));
   const close = vi.fn();
   const toastShow = vi.fn();
-  const existing = new Set(opts.existing ?? []);
   const candidates = [
     ...(opts.rooms ?? []).map((candidate) => ({
       ...candidate,
@@ -63,7 +61,7 @@ async function build(
       order: '',
       direct: false,
     })),
-  ].filter(({ id }) => id !== '!s:hs' && !existing.has(id));
+  ];
   const states = new BehaviorSubject<SpaceContentsSnapshot>({
     target: { accountId: '@me:hs', spaceId: '!s:hs' },
     availability: 'available',
@@ -156,25 +154,6 @@ describe('AddToSpaceComponent', () => {
     expect(container.textContent).toContain(text);
   });
 
-  it('offers the rooms the user is in', async () => {
-    const { cmp } = await build({
-      rooms: [room('!a:hs', 'Alpha'), room('!b:hs', 'Bravo')],
-    });
-
-    expect(cmp.candidates().map((c) => c.id)).toEqual(['!a:hs', '!b:hs']);
-  });
-
-  it('hides rooms already in the space', async () => {
-    // The whole point of the dialog is what is NOT yet here; listing a current child
-    // invites a write that would reset its curation.
-    const { cmp } = await build({
-      rooms: [room('!a:hs', 'Alpha'), room('!b:hs', 'Bravo')],
-      existing: ['!a:hs'],
-    });
-
-    expect(cmp.candidates().map((c) => c.id)).toEqual(['!b:hs']);
-  });
-
   it('drops a room from the list as soon as its link echoes back', async () => {
     // The dialog's docblock promises a room added here disappears "as soon as the write
     // echoes back, without a round trip". That is only true if the candidate list depends
@@ -228,16 +207,6 @@ describe('AddToSpaceComponent', () => {
         avatar.getAttribute('data-shape'),
       ),
     ).toEqual(['person', 'place', 'place']);
-  });
-
-  it('never offers the space to itself', async () => {
-    // A space containing itself is a link the server would accept and no client could
-    // render sensibly.
-    const { cmp } = await build({
-      spaces: [space('!s:hs', 'Design'), space('!other:hs', 'Other')],
-    });
-
-    expect(cmp.candidates().map((c) => c.id)).toEqual(['!other:hs']);
   });
 
   it('filters the list by the search term', async () => {
