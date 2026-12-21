@@ -159,8 +159,8 @@ export class MobileBadgeService implements HostBadgeOperation {
     ) {
       return 'unsupported';
     }
-    const { isSupported } = await withinTimeout(Badge.isSupported());
-    if (!isSupported) return 'unsupported';
+    const { isAvailable } = await withinTimeout(Badge.isAvailable());
+    if (!isAvailable) return 'unsupported';
     const { display } = await withinTimeout(Badge.checkPermissions());
     return display === 'granted'
       ? 'granted'
