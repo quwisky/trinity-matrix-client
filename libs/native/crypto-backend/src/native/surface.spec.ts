@@ -10,7 +10,12 @@ import {
 import { NativeOtherUserIdentity, NativeOwnUserIdentity } from './identity';
 import { SHIM_STATICS } from './install';
 import { NativeOlmMachine, NativeStoreHandle } from './machine';
-import { NativeBackupKeys, NativeDevice, NativeUserDevices } from './trust';
+import {
+  NativeBackupKeys,
+  NativeDevice,
+  NativeUncommittedCrossSigningReset,
+  NativeUserDevices,
+} from './trust';
 import { NativeQr, NativeSas, NativeVerificationRequest } from './verification';
 
 interface Entry {
@@ -39,6 +44,7 @@ const SHIM_CLASSES: Record<string, object> = {
   DehydratedDevices: NativeDehydratedDevices.prototype,
   DehydratedDevice: NativeDehydratedDevice.prototype,
   RehydratedDevice: NativeRehydratedDevice.prototype,
+  UncommittedCrossSigningReset: NativeUncommittedCrossSigningReset.prototype,
 };
 
 const claimed = Object.entries(surface.stateful).flatMap(([owner, members]) =>
@@ -71,11 +77,11 @@ describe('the shim against native/crypto/surface.json', () => {
         })),
     );
     // A member added to or removed from the manifest changes this on purpose.
-    expect(entries).toHaveLength(162);
+    expect(entries).toHaveLength(164);
     expect(
       entries.filter(({ status }) => !['done', 'shim'].includes(status)),
     ).toEqual([]);
-    expect(claimed).toHaveLength(162);
+    expect(claimed).toHaveLength(164);
   });
 
   it.each(claimed)('implements %s.%s', (owner, member) => {

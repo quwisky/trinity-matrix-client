@@ -9,19 +9,16 @@ version = "0.0.0"
 # The WASM release this crate follows and the matrix-sdk-crypto in its Cargo.lock;
 # scripts/native-crypto-pin.mjs checks package.json and the pins below against it.
 [package.metadata.trinity.wasm-pin]
-matrix-sdk-crypto-wasm = "18.9.2"
-matrix-sdk-crypto = "0.19.1"
+matrix-sdk-crypto-wasm = "19.3.1"
+matrix-sdk-crypto = "0.21.0"
 # Crates Cargo.lock holds ahead of that release's lock, each for a security advisory the WASM
 # version still has. The pin check fails when an entry is no longer ahead: drop it then.
 ahead = [
-  "ctutils@0.4.9", # RUSTSEC-2026-0385
-  "curve25519-dalek@5.1.0", # RUSTSEC-2026-0620
-  "form_urlencoded@1.2.3", # moves with url
-  "rustls@0.23.48", # RUSTSEC-2026-0346 to 0349
-  "rustls-webpki@0.103.17", # RUSTSEC-2026-0382
-  "serde_json@1.0.157", # RUSTSEC-2026-0649, 0650, 0659
-  "tokio@1.54.1", # RUSTSEC-2026-0386
-  "url@2.5.9", # RUSTSEC-2026-0592
+  # Not an advisory: fs4, which matrix-sdk-sqlite 0.21 adds and WASM does not build, needs these
+  # beside the versions the WASM lock has. Windows only, so no shipped library contains them.
+  "windows-link@0.100.0",
+  "windows-link@0.101.0",
+  "windows-sys@0.101.0",
 ]
 
 [lib]
@@ -83,16 +80,17 @@ path = "src/bin/trinity-crypto-cli.rs"
 base64 = "0.23.1"
 futures-util = { version = "0.3.34", default-features = false }
 jni = { version = "0.22.4", optional = true }
-matrix-sdk-common = { version = "=0.19.1", features = ["experimental-encrypted-state-events"] }
-matrix-sdk-crypto = { version = "=0.19.1", default-features = false, features = [
+matrix-sdk-common = { version = "=0.21.0", features = ["experimental-encrypted-state-events"] }
+matrix-sdk-crypto = { version = "=0.21.0", default-features = false, features = [
   "automatic-room-key-forwarding",
   "experimental-encrypted-state-events",
   "experimental-push-secrets",
   "experimental-x509-identity-verification",
   "qrcode",
   "rust-x509-verifier-impl",
+  "unstable-msc3814",
 ] }
-matrix-sdk-sqlite = { version = "=0.19.1", default-features = false, features = [
+matrix-sdk-sqlite = { version = "=0.21.0", default-features = false, features = [
   "bundled",
   "crypto-store",
   "experimental-encrypted-state-events",

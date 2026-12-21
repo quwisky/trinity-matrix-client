@@ -1373,23 +1373,6 @@ describe.skipIf(!hasCargo)(
       await ctx.events(label);
     };
 
-    /** Where `confirmSas` with the decimals of a replaced SAS goes: the crate refuses it. */
-    const confirmReplaced = async (ctx, name, flowId, decimals) => {
-      const other = name === 'A' ? ctx.B : ctx.A;
-      const answer = await ctx.step(
-        name,
-        'confirm the replaced SAS',
-        (it) => it.confirmSas(other.userId, flowId, decimals),
-        // Neither sends anything; WASM's new SAS (no keys yet) confirms nothing.
-        (it) => (it.error ? [] : it.result),
-      );
-      if (ctx[name].kind === 'native') {
-        expect(answer.error.code).toBe('StaleObject');
-      } else {
-        expect(result(answer)).toEqual([]);
-      }
-    };
-
     covered(
       [
         'VerificationRequest.startSas',
@@ -1448,7 +1431,7 @@ describe.skipIf(!hasCargo)(
 
     covered(
       ['Sas.confirm', 'Sas.decimals', 'Sas.registerChangesCallback'],
-      'replaces a SAS whose emoji were shown when a late start of the lower device arrives, and refuses its decimals',
+      'keeps a SAS whose emoji were shown when a late start of the lower device arrives, and completes it',
       async () => {
         await runAll(device, TWO, oneUser, async (ctx) => {
           const { A, B } = ctx;
@@ -1456,7 +1439,7 @@ describe.skipIf(!hasCargo)(
           await accept(ctx, flowId);
           const shown = await sasUntilEmoji(ctx, flowId);
           // A start from A that arrives late (here: delivered again by the server). A's device
-          // sorts lower, so B replaces the SAS it showed, as matrix-sdk-crypto does.
+          // sorts lower, but B keeps the SAS it showed, as matrix-sdk-crypto does.
           ctx.server.deliver(B, [
             {
               type: 'm.key.verification.start',
@@ -1474,23 +1457,17 @@ describe.skipIf(!hasCargo)(
           ]);
           await ctx.settle('late start');
           await ctx.events('late start');
-          const replaced = result(
-            await ctx.step('B', 'replaced SAS', (it) =>
+          const kept = result(
+            await ctx.step('B', 'SAS after the late start', (it) =>
               it.getVerification(A.userId, flowId),
             ),
           );
-          expect(replaced.decimals).toBeUndefined();
-          // The decimals the user saw belong to the replaced SAS.
-          await confirmReplaced(ctx, 'B', flowId, shown);
-          await ctx.settle('after');
-          await fetchKeys(ctx.server, B, [A.userId]);
-          expect(
-            result(
-              await ctx.step('B', 'still unverified', (it) =>
-                it.getDevice(A.userId, A.deviceId),
-              ),
-            ).isVerified,
-          ).toBe(false);
+          expect(kept.decimals).toEqual(shown);
+          await confirmSas(ctx, flowId, shown);
+          expect(await trustAfter(ctx)).toEqual({
+            A: { device: true, identity: true },
+            B: { device: true, identity: true },
+          });
         });
       },
     );
