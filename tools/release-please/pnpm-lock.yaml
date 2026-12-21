@@ -9,8 +9,8 @@ importers:
   .:
     devDependencies:
       release-please:
-        specifier: 17.13.0
-        version: 17.13.0(supports-color@7.2.0)
+        specifier: 17.13.1
+        version: 17.13.1(supports-color@7.2.0)
 
 packages:
 
@@ -488,8 +488,8 @@ packages:
     resolution: {integrity: sha512-6tDA8g98We0zd0GvVeMT9arEOnTw9qM03L9cJXaCjrip1OO764RDBLBfrB4cwzNGDj5OA5ioymC9GkizgWJDUg==}
     engines: {node: '>=8'}
 
-  release-please@17.13.0:
-    resolution: {integrity: sha512-BNTgilAUIeajHTwNSekW5gyw0G1ECjevrl2HcDsvASwg6wqV6e5JLAVKgcwHYhsxr8PaEyny3v/3bvKoubPVdg==}
+  release-please@17.13.1:
+    resolution: {integrity: sha512-D3vsibUdYFpEQb5ya931YTRcVkNURtnB684lr1bjPh2wAXqfDvWY19UDUYZZmfZ29MtjLwBt+gNXh6WjOV+WYQ==}
     engines: {node: '>=22.0.0'}
     hasBin: true
 
@@ -1098,7 +1098,7 @@ snapshots:
       indent-string: 4.0.0
       strip-indent: 3.0.0
 
-  release-please@17.13.0(supports-color@7.2.0):
+  release-please@17.13.1(supports-color@7.2.0):
     dependencies:
       '@conventional-commits/parser': 0.4.1
       '@google-automations/git-file-utils': 3.2.3
