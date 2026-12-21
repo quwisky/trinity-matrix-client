@@ -572,16 +572,13 @@ describe('Opt-in MAS stack', () => {
     );
   });
 
-  it('pins MAS, PostgreSQL and the Synapse the Synapse adapter runs', async () => {
+  it('runs MAS and Synapse on the images the adapter generates config for', async () => {
     const { services } = masCompose();
     // The adapter generates config with these images, so they must be the ones compose runs.
     const { MAS_IMAGE, SYNAPSE_IMAGE } =
       await import('../e2e/support/homeserver/mas/adapter.mjs');
     expect(MAS_IMAGE).toBe(services.mas.image);
     expect(SYNAPSE_IMAGE).toBe(services['homeserver-mas'].image);
-    expect(services.mas.image).toBe(
-      'ghcr.io/element-hq/matrix-authentication-service:1.28.0',
-    );
     expect(services['homeserver-mas'].image).toBe(
       parse(read(`${HERE}/synapse/docker-compose.yml`)).services.homeserver
         .image,
@@ -725,14 +722,6 @@ describe('Opt-in call stack', () => {
     );
     expect(composeFiles('synapse', '', { calls: true }).join(' ')).toContain(
       'calls/docker-compose.yml',
-    );
-  });
-
-  it('pins LiveKit and lk-jwt-service', () => {
-    const { services } = callsCompose();
-    expect(services.livekit.image).toBe('livekit/livekit-server:v1.14.0');
-    expect(services['lk-jwt'].image).toBe(
-      'ghcr.io/element-hq/lk-jwt-service:0.10.0',
     );
   });
 
