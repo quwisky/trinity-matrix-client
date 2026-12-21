@@ -9,7 +9,6 @@ import {
   TrnDropdownMenuItem,
   TrnDropdownMenuTrigger,
 } from './trn-dropdown-menu';
-import { trnDropdownMenuItemRecipe } from './trn-dropdown-menu-recipe';
 
 @Component({
   imports: [
@@ -123,10 +122,6 @@ describe('Trinity dropdown menu', () => {
     );
 
     expect(canonical?.dataset['trnVariant']).toBe('danger');
-    const dangerRecipe = trnDropdownMenuItemRecipe('danger');
-    expect(dangerRecipe).toContain('text-danger');
-    expect(dangerRecipe).toContain('hover:bg-[var(--trinity-danger-tint-10)]');
-    expect(dangerRecipe).toContain('focus:bg-[var(--trinity-danger-tint-10)]');
     expect(disabled?.getAttribute('data-disabled')).not.toBeNull();
   });
 

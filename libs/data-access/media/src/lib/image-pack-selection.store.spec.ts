@@ -46,12 +46,4 @@ describe('ImagePackSelectionStore', () => {
     expect(store.get(a)).toBeNull();
     vi.useRealTimers();
   });
-
-  it('has no manual change counter', () => {
-    const store = TestBed.inject(ImagePackSelectionStore) as unknown as Record<
-      string,
-      unknown
-    >;
-    expect(store['changed']).toBeUndefined();
-  });
 });

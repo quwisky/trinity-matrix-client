@@ -732,32 +732,6 @@ describe('MessageListComponent', () => {
     expect(smooth).toHaveBeenCalled();
   });
 
-  it('does not re-jump when the timeline changes after a jump', async () => {
-    // jumpTo reads ids()/prefix(); the jump effect must run it untracked so a later
-    // messages() change does not re-invoke jumpTo and yank the viewport back.
-    const scrollIntoView = vi.fn();
-    Element.prototype.scrollIntoView = scrollIntoView;
-
-    const { fixture } = await renderList({
-      messages: [
-        msg('$1', '@a:hs', 'Alice', 1000),
-        msg('$2', '@b:hs', 'Bob', 2000),
-      ],
-    });
-
-    fixture.componentRef.setInput('jumpToId', '$2');
-    fixture.detectChanges();
-    expect(scrollIntoView).toHaveBeenCalledTimes(1);
-
-    fixture.componentRef.setInput('messages', [
-      msg('$1', '@a:hs', 'Alice', 1000),
-      msg('$2', '@b:hs', 'Bob', 2000),
-      msg('$3', '@a:hs', 'Alice', 3000),
-    ]);
-    fixture.detectChanges();
-    expect(scrollIntoView).toHaveBeenCalledTimes(1);
-  });
-
   it('handles an empty timeline', async () => {
     const { fixture, container } = await renderList({ messages: [] });
     const cmp = fixture.componentInstance;

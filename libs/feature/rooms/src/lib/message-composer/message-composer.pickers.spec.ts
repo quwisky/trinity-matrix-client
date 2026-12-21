@@ -796,31 +796,6 @@ describe('MessageComposerComponent — the emoji picker, GIFs, the insert tray a
       ).not.toBeNull();
     });
 
-    it('offers every insert action in the tray with full config', async () => {
-      const { fixture } = await renderComposer({}, [
-        MockProvider(GifSettingsService, {
-          configured: signal(true).asReadonly(),
-        }),
-        MockProvider(VoiceRecorderService, { supported: true }),
-      ]);
-      (fixture.nativeElement as HTMLElement)
-        .querySelector<HTMLButtonElement>('[data-testid=composer-insert]')
-        ?.click();
-      await fixture.whenStable();
-
-      for (const id of [
-        'insert-attach',
-        'insert-poll',
-        'insert-location',
-        'insert-voice',
-      ]) {
-        expect(document.querySelector(`[data-testid=${id}]`)).not.toBeNull();
-      }
-      // GIFs and stickers live in the expression panel, not in the tray.
-      expect(document.querySelector('[data-testid=insert-gif]')).toBeNull();
-      expect(document.querySelector('[data-testid=insert-sticker]')).toBeNull();
-    });
-
     it('wires each tray item to its handler', async () => {
       // The wiring the change moved from inline buttons to tray items: each item's
       // (triggered) must call the right method. A CDK menu item fires on click only

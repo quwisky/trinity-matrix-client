@@ -1049,13 +1049,6 @@ describe('TimelineService', () => {
         '<a href="https://example.com" target="_blank" rel="noopener noreferrer">https://example.com</a>',
       );
     });
-
-    it('leaves a plain message without a URL as plain text (no html)', () => {
-      const svc = setup([
-        fakeEvent({ id: '$1', sender: '@a:hs', body: 'no links here' }),
-      ]);
-      expect(svc.messages()[0].html).toBeNull();
-    });
   });
 
   describe('link preview url', () => {

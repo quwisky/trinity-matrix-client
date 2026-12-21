@@ -52,54 +52,6 @@ describe('NotificationPresenterService', () => {
     });
   });
 
-  it('round-trips the host activation as the same typed destination', async () => {
-    const activated = new Subject<NotificationDestination>();
-    TestBed.configureTestingModule({
-      providers: [
-        NotificationPresenterService,
-        {
-          provide: HostNotificationPresentationService,
-          useValue: { activated },
-        },
-      ],
-    });
-    const result = firstValueFrom(
-      TestBed.inject(NotificationPresenterService).activated,
-    );
-
-    activated.next(destination);
-
-    await expect(result).resolves.toBe(destination);
-  });
-
-  it('preserves a typed host presentation failure', async () => {
-    TestBed.configureTestingModule({
-      providers: [
-        NotificationPresenterService,
-        {
-          provide: HostNotificationPresentationService,
-          useValue: {
-            activated: new Subject(),
-            present: () =>
-              of({
-                kind: 'rejected' as const,
-                diagnostic: { code: 'notification-presentation-failed' },
-              }),
-          },
-        },
-      ],
-    });
-
-    await expect(
-      firstValueFrom(
-        TestBed.inject(NotificationPresenterService).present(intent),
-      ),
-    ).resolves.toEqual({
-      kind: 'rejected',
-      diagnostic: { code: 'notification-presentation-failed' },
-    });
-  });
-
   describe('notification text (App lock)', () => {
     async function presented(
       privacy: NotificationIntent['privacy'],

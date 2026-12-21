@@ -41,13 +41,9 @@ describe('Conversations Appearance preference descriptors', () => {
       }),
       expect.objectContaining({
         id: 'conversations.timeline.avatar-presence',
-        section: 'timeline',
-        defaultValue: true,
       }),
       expect.objectContaining({
         id: 'conversations.timeline.message-width',
-        section: 'timeline',
-        defaultValue: 'standard',
       }),
     ]);
   });

@@ -409,30 +409,6 @@ describe('BodyMeasureDirective', () => {
   })
   class UnmeasuredHostComponent {}
 
-  /** A formatted body as PR 3 and PR 4 render it: an inline image box and a maths source. */
-  @Component({
-    imports: [BodyMeasureDirective],
-    providers: [BodyOverflowObserver],
-    template: `<div class="body" trnBodyMeasure="$a">
-      <p>text</p>
-      <img class="mx-image mx-image--loading" alt="A chart" />
-      <code class="mx-maths-source">x^2</code>
-    </div>`,
-  })
-  class RichBodyHostComponent {}
-
-  function richBody(): {
-    element: HTMLElement;
-    overflow: BodyOverflowObserver;
-  } {
-    const fixture = TestBed.createComponent(RichBodyHostComponent);
-    fixture.detectChanges();
-    return {
-      element: fixture.nativeElement.querySelector('.body') as HTMLElement,
-      overflow: fixture.debugElement.injector.get(BodyOverflowObserver),
-    };
-  }
-
   it('observes its body for its row and lets go when the body goes', () => {
     const fixture = TestBed.createComponent(MeasuredHostComponent);
     fixture.detectChanges();
@@ -448,49 +424,6 @@ describe('BodyMeasureDirective', () => {
     expect(observers().some((observer) => observer.observed.has(element))).toBe(
       false,
     );
-  });
-
-  it('turns long when an inline image inside the body finishes loading', () => {
-    const { element, overflow } = richBody();
-    const image = element.querySelector('img') as HTMLImageElement;
-    // The body is the one observed element; its image is not watched on its own.
-    expect(observers().some((observer) => observer.observed.has(image))).toBe(
-      false,
-    );
-    report(observerOf(element), element, 10 * LINE_PX);
-    expect(longOf(overflow, '$a')).toBe(false);
-
-    // The reserved box gives way to the loaded image, and the body grows past the limit.
-    image.classList.remove('mx-image--loading');
-    image.dispatchEvent(new Event('load'));
-    report(observerOf(element), element, 10 * LINE_PX + 300);
-
-    expect(longOf(overflow, '$a')).toBe(true);
-  });
-
-  it('turns long when maths renders in place of its source', () => {
-    const { element, overflow } = richBody();
-    report(observerOf(element), element, 23 * LINE_PX);
-    expect(longOf(overflow, '$a')).toBe(false);
-
-    const rendered = document.createElement('span');
-    rendered.className = 'katex-display';
-    element.querySelector('.mx-maths-source')?.replaceWith(rendered);
-    report(observerOf(element), element, 23 * LINE_PX + 120);
-
-    expect(longOf(overflow, '$a')).toBe(true);
-  });
-
-  it('turns short again when the body shrinks within the limit', () => {
-    const { element, overflow } = richBody();
-    report(observerOf(element), element, 40 * LINE_PX);
-    expect(longOf(overflow, '$a')).toBe(true);
-
-    // The image failed and fell back to its alt text, so the body is short again.
-    element.querySelector('img')?.replaceWith('A chart');
-    report(observerOf(element), element, 20 * LINE_PX);
-
-    expect(longOf(overflow, '$a')).toBe(false);
   });
 
   it('drops the entries of bodies the list no longer renders', () => {

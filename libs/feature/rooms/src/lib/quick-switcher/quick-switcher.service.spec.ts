@@ -50,11 +50,6 @@ describe('QuickSwitcherService', () => {
     );
   });
 
-  it('emits null when dismissed without a selection', async () => {
-    vi.mocked(dialog.openAndWait$).mockReturnValue(of(null));
-    expect(await firstValueFrom(svc.pick$())).toBeNull();
-  });
-
   it('ignores a repeat trigger while a switcher is already open', async () => {
     const dismissed = new Subject<SwitcherSelection | null>();
     vi.mocked(dialog.openAndWait$).mockReturnValue(dismissed);

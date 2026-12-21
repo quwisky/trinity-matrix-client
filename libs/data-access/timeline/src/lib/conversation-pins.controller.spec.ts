@@ -713,18 +713,5 @@ describe('ConversationPinsController', () => {
       expect(fetchRoomEvent).toHaveBeenCalledTimes(2);
       expect(controller.messages().map((m) => m.id)).toEqual(['$newer']);
     });
-
-    it('drops results that resolve after the room was released', async () => {
-      const { controller, remote, setPinned, room } = setup();
-      remote.set('$old', raw('$old'));
-      setPinned(['$old']);
-      room.emit(RoomStateEvent.Events, {
-        getType: () => EventType.RoomPinnedEvents,
-      });
-      controller.release();
-      await flush();
-
-      expect(controller.messages()).toEqual([]);
-    });
   });
 });

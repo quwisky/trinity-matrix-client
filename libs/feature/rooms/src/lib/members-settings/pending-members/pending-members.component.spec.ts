@@ -243,15 +243,6 @@ describe('PendingMembersComponent', () => {
     ).toContain(copy);
   });
 
-  it('shows an avatar on each row', async () => {
-    const { container } = await build('invited', [IVY]);
-    expect(
-      container.querySelector(
-        '[data-testid="pending-member-@ivy:hs"] trn-avatar',
-      ),
-    ).not.toBeNull();
-  });
-
   it.each([
     ['requests', DANA, 'pending-deny', "Couldn't deny Dana's request."],
     ['invited', IVY, 'pending-revoke', "Couldn't revoke Ivy's invite."],

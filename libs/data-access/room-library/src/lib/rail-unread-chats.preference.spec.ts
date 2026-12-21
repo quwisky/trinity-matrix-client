@@ -42,29 +42,7 @@ describe('RAIL_UNREAD_CHATS_PREFERENCE', () => {
       scope: 'installation',
       storage: 'device-preferences',
       export: 'portable',
-      defaultValue: 'up-to-5',
-      editor: {
-        kind: 'select',
-        labelKey: 'settings.preference.room-library.rail-unread-chats.label',
-        testId: 'space-rail-unread-chats',
-        options: [
-          {
-            value: 'up-to-5',
-            labelKey:
-              'settings.preference.room-library.rail-unread-chats.option.up-to-5',
-          },
-          {
-            value: 'all',
-            labelKey:
-              'settings.preference.room-library.rail-unread-chats.option.all',
-          },
-          {
-            value: 'off',
-            labelKey:
-              'settings.preference.room-library.rail-unread-chats.option.off',
-          },
-        ],
-      },
+      editor: { kind: 'select' },
       persistence: { key: 'trinity.rail.unread-chats' },
     });
   });

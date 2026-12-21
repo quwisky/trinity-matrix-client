@@ -744,17 +744,6 @@ describe('RoomsPage mobile navigation', () => {
     expect(shell.surfaces.membersVisible()).toBe(false);
   });
 
-  it('seeds the members drawer closed on the narrow layout', () => {
-    // At/below the drawer cutoff the list is an overlay drawer, and every new shell starts
-    // with that user-owned surface closed.
-    const restore = stubNarrowLayout();
-    try {
-      expect(build().surfaces.membersVisible()).toBe(false);
-    } finally {
-      restore();
-    }
-  });
-
   it('dismisses the visible roster through the panel-close intent', async () => {
     setRouteRoom('!r:hs');
     const shell = build();

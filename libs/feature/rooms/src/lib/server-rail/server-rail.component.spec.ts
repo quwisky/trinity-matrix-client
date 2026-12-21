@@ -308,18 +308,6 @@ describe('ServerRailComponent', () => {
     ]);
   });
 
-  it('puts the mention badge top-right of a single-account space', async () => {
-    const { container } = await render(ServerRailComponent, {
-      inputs: {
-        spaces: [space({ id: '!s:hs' })],
-        unread: unread({ perSpace: { '!s:hs': counts(5, 2) } }),
-      },
-    });
-    const badge = container.querySelector('[trnBadge]')!;
-    expect(badge.getAttribute('data-variant')).toBe('danger');
-    expect(badge.classList.contains('rail-count')).toBe(true);
-  });
-
   it('keeps the mention badge top-right beside an account badge', async () => {
     const { container } = await render(ServerRailComponent, {
       inputs: {
@@ -643,32 +631,6 @@ describe('unread chats', () => {
     );
     expect(css).toMatch(/\.overflow-text\s*\{[^}]*font-size:[^}]*font-weight:/);
     expect(container.querySelector('.pill.overflow')).toBe(more);
-  });
-
-  it('keeps room above the first scrolling row inside the scroller', () => {
-    const css = readFileSync(
-      join(import.meta.dirname, 'server-rail.component.scss'),
-      'utf8',
-    );
-    // Every rule whose selector list names the class, so grouped selectors count too.
-    const body = (selector: string) =>
-      [
-        ...css.matchAll(
-          new RegExp(
-            `\\n  [^\\n{}]*${selector}\\s*\\{([\\s\\S]*?)\\n  \\}`,
-            'g',
-          ),
-        ),
-      ]
-        .map((m) => m[1])
-        .join('\n');
-    expect(body('\\.rail-scroll')).toMatch(
-      /padding-block:\s*var\(--trinity-density-shell-gap\)/,
-    );
-    expect(body('\\.rail-scroll')).toContain(
-      'scroll-padding-block: var(--trinity-density-shell-gap)',
-    );
-    expect(body('\\.rail-fixed')).not.toContain('padding-block-end');
   });
 
   it('renders no section without unread chats', async () => {

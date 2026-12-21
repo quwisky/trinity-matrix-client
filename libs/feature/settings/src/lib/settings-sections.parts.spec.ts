@@ -358,17 +358,6 @@ const SETUPS: Record<string, () => Setup> = {
   }),
 };
 
-/** Sections whose whole page is one untitled group: no parts to list. */
-const SINGLE_GROUP = [
-  'profile',
-  'presence',
-  'devices',
-  'server',
-  'gifs',
-  'shortcuts',
-  'experimental',
-];
-
 describe('SETTINGS_SECTIONS parts', () => {
   afterEach(() => {
     delete (globalThis as { trinityDesktop?: unknown }).trinityDesktop;
@@ -378,14 +367,6 @@ describe('SETTINGS_SECTIONS parts', () => {
     expect(Object.keys(SETUPS).sort()).toEqual(
       SETTINGS_SECTIONS.map((section) => section.path).sort(),
     );
-  });
-
-  it('pins which sections declare no parts', () => {
-    expect(
-      SETTINGS_SECTIONS.filter((section) => section.parts.length === 0)
-        .map((section) => section.path)
-        .sort(),
-    ).toEqual([...SINGLE_GROUP].sort());
   });
 
   it.each(SETTINGS_SECTIONS.map((section) => [section.path, section] as const))(

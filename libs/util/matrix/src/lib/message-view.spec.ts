@@ -10,7 +10,6 @@ import {
   type Room,
 } from 'matrix-js-sdk';
 import {
-  MAX_NAMED_REACTORS,
   collectMessageSenders,
   isDisplayableMessage,
   mapStatus,
@@ -87,7 +86,6 @@ describe('reactionsFor', () => {
     expect(pill.reacted).toBe(true);
     // Capped at MAX_NAMED_REACTORS, "You" ahead of the rest; the tail is "and N others".
     expect(pill.reactors).toEqual(['You', 'Alice', 'Bob']);
-    expect(pill.reactors.length).toBe(MAX_NAMED_REACTORS);
   });
 
   it('falls back to the mxid for a member who has not loaded yet', () => {

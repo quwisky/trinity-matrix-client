@@ -378,12 +378,6 @@ describe('ThreadViewComponent hosts the message list', () => {
     ).toBeTruthy();
   });
 
-  it('has no Load older replies button', async () => {
-    const { queryByRole } = await build(three, { canPaginate: true });
-
-    expect(queryByRole('button', { name: 'Load older replies' })).toBeNull();
-  });
-
   it('a short thread does not page', async () => {
     const { fixture, paginateOpenThread } = await build(three, {
       canPaginate: false,

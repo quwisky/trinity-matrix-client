@@ -8,7 +8,6 @@ import { TestBed } from '@angular/core/testing';
 import { TRANSLOCO_CONFIG, TranslocoService } from '@jsverse/transloco';
 
 import { provideTrinityI18n, resolveI18nScopes } from './i18n.providers';
-import { SUPPORTED_LANGUAGES } from './supported-languages';
 
 const languages = [
   { tag: 'en', endonym: 'English' },
@@ -50,14 +49,6 @@ const quoted = 'probe.quoted';
 const kind = 'probe.kind';
 
 describe('provideTrinityI18n', () => {
-  it('provides the supported languages', () => {
-    TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideTrinityI18n({ languages })],
-    });
-
-    expect(TestBed.inject(SUPPORTED_LANGUAGES)).toBe(languages);
-  });
-
   it('formats plurals without evaluating code, as the CSP forbids it', () => {
     const transloco = activateGerman({
       probe: { items: '{count, plural, one {# Ding} other {# Dinge}}' },

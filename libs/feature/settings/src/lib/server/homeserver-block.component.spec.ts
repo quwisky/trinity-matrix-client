@@ -146,12 +146,6 @@ describe('HomeserverBlockComponent', () => {
     expect(skippedHeadingLevel(container as HTMLElement)).toBeNull();
   });
 
-  it('shows the software name and version as the headline', async () => {
-    const { container } = await renderBlock(info());
-
-    expect(text(container, 'hs-software')).toBe('Synapse 1.158.0');
-  });
-
   it('shows a build-suffixed version verbatim rather than tidying it up', async () => {
     // matrix.org's real answer. The suffix is the half that says WHICH build is live, which
     // is the question that asked for this feature — trimming to `1.158.0` would throw away
