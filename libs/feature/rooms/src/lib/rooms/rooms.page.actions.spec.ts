@@ -762,6 +762,7 @@ describe('RoomsPage room / DM / invite actions', () => {
     shell.messages.onMatrixLink({
       target: { kind: 'user', userId: '@bob:hs' },
       anchor: mention,
+      mention: () => undefined, // a click on a message's sender carries one
     });
     await Promise.resolve();
     await Promise.resolve();
@@ -770,7 +771,12 @@ describe('RoomsPage room / DM / invite actions', () => {
     // instead of centring it over the sentence the mention is part of.
     expect(dialogOpen).toHaveBeenCalledWith(UserCardComponent, {
       ariaLabel: 'User',
-      inputs: { userId: '@bob:hs' },
+      inputs: {
+        userId: '@bob:hs',
+        roomId: null,
+        direct: false,
+        canMention: true,
+      },
       kind: 'popover',
       anchor: mention,
     });
@@ -791,7 +797,12 @@ describe('RoomsPage room / DM / invite actions', () => {
 
     expect(dialogOpen).toHaveBeenCalledWith(UserCardComponent, {
       ariaLabel: 'User',
-      inputs: { userId: '@bob:hs' },
+      inputs: {
+        userId: '@bob:hs',
+        roomId: null,
+        direct: false,
+        canMention: false,
+      },
       kind: 'popover',
       anchor: undefined,
     });
