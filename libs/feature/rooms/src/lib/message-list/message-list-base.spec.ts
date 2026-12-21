@@ -7,6 +7,7 @@ import {
   type ThreadSummary,
 } from '@trinity/data-access/timeline';
 import { MessageListBase } from './message-list-base';
+import { type MatrixLinkClick } from '../matrix-link/matrix-link.directive';
 import { newestMessageReaders } from './message-row-model';
 import { TrnFileDropDirective } from '../shared/file-drop.directive';
 import {
@@ -368,7 +369,11 @@ describe('MessageListBase system runs', () => {
 describe('MessageListBase host hooks', () => {
   /** A host composer standing in for the list's own (the thread panel's). */
   function hostComposer() {
-    return { insertQuote: vi.fn(), stageFiles: vi.fn() };
+    return {
+      insertQuote: vi.fn(),
+      stageFiles: vi.fn(),
+      insertMention: vi.fn(),
+    };
   }
 
   /** A real file drag on the list's host element; jsdom has no DragEvent or DataTransfer. */
@@ -394,6 +399,60 @@ describe('MessageListBase host hooks', () => {
 
     expect(host.insertQuote).toHaveBeenCalledExactlyOnceWith('> body $a\n\n');
     expect(cmp.editingId()).toBeNull();
+  });
+
+  /** A list showing `$a`, and the click its `matrixLink` output carries for a sender click on it. */
+  function senderClick(
+    options: { host?: ReturnType<typeof hostComposer>; isOwn?: boolean } = {},
+  ) {
+    const fixture = TestBed.createComponent(TestMessageListComponent);
+    if (options.host)
+      fixture.componentRef.setInput('composerHost', options.host);
+    fixture.componentRef.setInput('messages', [msg('$a')]);
+    fixture.detectChanges();
+    const cmp = fixture.componentInstance;
+    const emitted: MatrixLinkClick[] = [];
+    cmp.matrixLink.subscribe((click) => emitted.push(click));
+    const anchor = document.createElement('button');
+    const row = {
+      ...msg('$a'),
+      showHeader: true,
+      isOwn: options.isOwn ?? false,
+    };
+
+    cmp.onSenderClick(row, anchor);
+
+    return { click: emitted[0], anchor, row };
+  }
+
+  it('routes a sender click as a user link anchored to the clicked element', () => {
+    const { click, anchor, row } = senderClick();
+
+    expect(click.target).toEqual({ kind: 'user', userId: row.senderId });
+    expect(click.anchor).toBe(anchor);
+  });
+
+  it('lets the card mention the sender in the composer the list writes to', () => {
+    const host = hostComposer();
+    const { click, row } = senderClick({ host });
+
+    click.mention?.();
+
+    expect(host.insertMention).toHaveBeenCalledExactlyOnceWith({
+      userId: row.senderId,
+      roomDisplayName: row.senderName,
+      roomAvatarMxc: row.senderAvatarMxc,
+      roomInitial: row.senderInitial,
+    });
+  });
+
+  it('offers no mention without a composer to write it into', () => {
+    expect(senderClick().click.mention).toBeUndefined();
+  });
+
+  it('offers no mention of yourself', () => {
+    const { click } = senderClick({ host: hostComposer(), isOwn: true });
+    expect(click.mention).toBeUndefined();
   });
 
   it('stages files dropped on the list into the host composer', () => {

@@ -78,6 +78,17 @@ describe('MentionAutocomplete active mentions', () => {
     return typed.slice(0, splice.start) + splice.insert;
   };
 
+  it('records a member chosen from outside the menu and answers with the text to insert', () => {
+    const mentions = new MentionAutocomplete(signal([]));
+
+    const insert = mentions.choose(member('Bob', '@bob:x'));
+
+    expect(insert).toBe('@Bob ');
+    expect(mentions.active(`hi ${insert}`)).toEqual([
+      { userId: '@bob:x', display: '@Bob' },
+    ]);
+  });
+
   it('targets the member picked last when two share a display name', () => {
     const mentions = new MentionAutocomplete(
       signal([member('Alice', '@a1:x'), member('Alice', '@a2:x')]),

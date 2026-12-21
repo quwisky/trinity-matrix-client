@@ -79,7 +79,7 @@ import {
 /** A composer the host renders outside the list, which takes the list's quotes and dropped files. */
 export type ComposerHost = Pick<
   MessageComposerComponent,
-  'insertQuote' | 'stageFiles' | 'focus'
+  'insertQuote' | 'stageFiles' | 'focus' | 'insertMention'
 >;
 
 /** How {@link MessageListBase.jumpTo} reaches a row already in the DOM. */
@@ -558,6 +558,28 @@ export abstract class MessageListBase {
 
   cancelReply(): void {
     this.commands.cancelReply();
+  }
+
+  /**
+   * A click on a message's sender: routed like a click on a mention of them, so every host
+   * shows the same user card. Only this list knows its composer, hence the `mention` callback.
+   */
+  onSenderClick(row: MessageRow, anchor: HTMLElement): void {
+    const composer = this.composerTarget();
+    this.matrixLink.emit({
+      target: { kind: 'user', userId: row.senderId },
+      anchor,
+      mention:
+        composer && !row.isOwn
+          ? () =>
+              composer.insertMention({
+                userId: row.senderId,
+                roomDisplayName: row.senderName,
+                roomAvatarMxc: row.senderAvatarMxc,
+                roomInitial: row.senderInitial,
+              })
+          : undefined,
+    });
   }
 
   /**

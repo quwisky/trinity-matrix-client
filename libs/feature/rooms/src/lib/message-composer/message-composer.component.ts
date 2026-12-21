@@ -719,6 +719,11 @@ export class MessageComposerComponent {
     this.formatting.insertQuote(block);
   }
 
+  /** Mention `member` at the caret, as if picked from the `@` menu. */
+  insertMention(member: MentionMember): void {
+    this.menus.insertMention(member);
+  }
+
   /** Put focus in the text field. */
   focus(): void {
     queueMicrotask(() => this.field.focus());
