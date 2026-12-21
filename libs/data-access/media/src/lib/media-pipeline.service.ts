@@ -3,8 +3,10 @@ import {
   EMPTY,
   Observable,
   Subscription,
+  catchError,
   defer,
   from,
+  map,
   of,
   switchMap,
   throwError,
@@ -18,6 +20,7 @@ import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import {
   isRoomEncrypted,
   mediaCaptionFields,
+  whenMarkdownReady,
   resendAtEnd,
   type EncryptedFileInfo,
   type MediaPayload,
@@ -116,6 +119,25 @@ export class MediaPipeline {
   }
 
   transfer(request: MediaTransferRequest): Observable<MediaTransferEvent> {
+    // A caption's markdown is rendered synchronously as the event is built.
+    return whenMarkdownReady().pipe(
+      map(() => true),
+      catchError(() => of(false)),
+      switchMap((ready) =>
+        ready
+          ? this.transferReady(request)
+          : of({
+              kind: 'rejected' as const,
+              failure: 'send-rejected' as const,
+              retryable: true,
+            }),
+      ),
+    );
+  }
+
+  private transferReady(
+    request: MediaTransferRequest,
+  ): Observable<MediaTransferEvent> {
     return defer(() => {
       const entry = this.staged.get(request.media);
       if (!entry) {

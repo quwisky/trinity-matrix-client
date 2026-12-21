@@ -64,6 +64,7 @@ import { ThreadSummariesProjection } from './thread-summaries-projection';
 import {
   editMessageContent,
   renderMarkdown,
+  whenMarkdownReady,
   replyMessageContent,
   replyTextArt,
   slashCommandContent,
@@ -568,26 +569,29 @@ export class ThreadsService {
 
   sendToThread(body: string, mentions: Mention[] = []): Observable<void> {
     const text = body.trim();
-    return defer(() => {
-      const ctx = this.threadContext();
-      if (!ctx || !text) {
-        return of(void 0);
-      }
-      const { client, room, threadId } = ctx;
-      // A leading slash command (see SLASH_COMMANDS) rewrites the content as in
-      // the main composer; otherwise build normal text content so mentions carry
-      // `m.mentions` + matrix.to pills.
-      const render = (value: string) =>
-        renderMarkdown(value, this.packs.emoticons());
-      const content =
-        slashCommandContent(text, render, mentions) ??
-        textMessageContent(text, render(text), mentions);
-      // Ensure a local Thread exists (fetching the root if needed) *before*
-      // sending, so the threaded echo has a home; a fetch failure aborts the send.
-      return this.ensureThread(client, room, threadId).pipe(
-        switchMap(() => this.sendText(client, room, threadId, content, text)),
-      );
-    }).pipe(map(() => void 0));
+    return whenMarkdownReady().pipe(
+      switchMap(() => {
+        const ctx = this.threadContext();
+        if (!ctx || !text) {
+          return of(void 0);
+        }
+        const { client, room, threadId } = ctx;
+        // A leading slash command (see SLASH_COMMANDS) rewrites the content as in
+        // the main composer; otherwise build normal text content so mentions carry
+        // `m.mentions` + matrix.to pills.
+        const render = (value: string) =>
+          renderMarkdown(value, this.packs.emoticons());
+        const content =
+          slashCommandContent(text, render, mentions) ??
+          textMessageContent(text, render(text), mentions);
+        // Ensure a local Thread exists (fetching the root if needed) *before*
+        // sending, so the threaded echo has a home; a fetch failure aborts the send.
+        return this.ensureThread(client, room, threadId).pipe(
+          switchMap(() => this.sendText(client, room, threadId, content, text)),
+        );
+      }),
+      map(() => void 0),
+    );
   }
 
   /** Edit an own message in the thread via an `m.replace` (stays in the thread). */
@@ -597,27 +601,30 @@ export class ThreadsService {
     mentions: Mention[] = [],
   ): Observable<void> {
     const text = newBody.trim();
-    return defer(() => {
-      const ctx = this.threadContext();
-      if (!ctx || !text) {
-        return of(void 0);
-      }
-      const { client, room, roomId, threadId } = ctx;
-      const edited = room.findEventById(messageId);
-      const content = editMessageContent(
-        messageId,
-        text,
-        renderMarkdown(text, this.packs.emoticons()),
-        mentions,
-        edited && shownContent(edited)['msgtype'],
-      );
-      const txnId = client.makeTxnId();
-      return from(
-        sendEdit(client, room, messageId, txnId, () =>
-          client.sendMessage(roomId, threadId, content as never, txnId),
-        ),
-      );
-    }).pipe(map(() => void 0));
+    return whenMarkdownReady().pipe(
+      switchMap(() => {
+        const ctx = this.threadContext();
+        if (!ctx || !text) {
+          return of(void 0);
+        }
+        const { client, room, roomId, threadId } = ctx;
+        const edited = room.findEventById(messageId);
+        const content = editMessageContent(
+          messageId,
+          text,
+          renderMarkdown(text, this.packs.emoticons()),
+          mentions,
+          edited && shownContent(edited)['msgtype'],
+        );
+        const txnId = client.makeTxnId();
+        return from(
+          sendEdit(client, room, messageId, txnId, () =>
+            client.sendMessage(roomId, threadId, content as never, txnId),
+          ),
+        );
+      }),
+      map(() => void 0),
+    );
   }
 
   /**
@@ -631,26 +638,29 @@ export class ThreadsService {
     mentions: Mention[] = [],
   ): Observable<void> {
     const text = body.trim();
-    return defer(() => {
-      const ctx = this.threadContext();
-      if (!ctx || !text) {
-        return of(void 0);
-      }
-      const { client, room, threadId } = ctx;
-      const render = (value: string) =>
-        renderMarkdown(value, this.packs.emoticons());
-      const art = replyTextArt(text, render);
-      const content = replyMessageContent(
-        room,
-        messageId,
-        art?.text ?? text,
-        art?.md ?? render(text),
-        mentions,
-        undefined,
-        shownContent,
-      );
-      return this.sendText(client, room, threadId, content, text);
-    }).pipe(map(() => void 0));
+    return whenMarkdownReady().pipe(
+      switchMap(() => {
+        const ctx = this.threadContext();
+        if (!ctx || !text) {
+          return of(void 0);
+        }
+        const { client, room, threadId } = ctx;
+        const render = (value: string) =>
+          renderMarkdown(value, this.packs.emoticons());
+        const art = replyTextArt(text, render);
+        const content = replyMessageContent(
+          room,
+          messageId,
+          art?.text ?? text,
+          art?.md ?? render(text),
+          mentions,
+          undefined,
+          shownContent,
+        );
+        return this.sendText(client, room, threadId, content, text);
+      }),
+      map(() => void 0),
+    );
   }
 
   /** A send that failed offline waits in the thread, its text kept aside for a reload. */

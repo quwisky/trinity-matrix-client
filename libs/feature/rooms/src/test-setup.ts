@@ -1,6 +1,7 @@
 import '../../../../test-setup.base';
 import { TestBed } from '@angular/core/testing';
-import { beforeEach } from 'vitest';
+import { beforeAll, beforeEach } from 'vitest';
+import { loadMarkdownRenderer } from '@trinity/util/matrix';
 import { featureRoomsTestProviders } from './lib/testing/test-providers';
 
 beforeEach(() => {
@@ -34,3 +35,6 @@ class TestResizeObserver {
 }
 globalThis.ResizeObserver =
   TestResizeObserver as unknown as typeof ResizeObserver;
+
+// The markdown engine is a lazy chunk; specs call the synchronous renderer directly.
+beforeAll(() => loadMarkdownRenderer());
