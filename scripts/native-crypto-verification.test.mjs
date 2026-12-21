@@ -1373,7 +1373,6 @@ describe.skipIf(!hasCargo)(
       await ctx.events(label);
     };
 
-    /** Where `confirmSas` with the decimals of a replaced SAS goes: the crate refuses it. */
     covered(
       [
         'VerificationRequest.startSas',
@@ -1440,7 +1439,7 @@ describe.skipIf(!hasCargo)(
           await accept(ctx, flowId);
           const shown = await sasUntilEmoji(ctx, flowId);
           // A start from A that arrives late (here: delivered again by the server). A's device
-          // sorts lower, but B keeps the SAS it showed, as matrix-sdk-crypto does from 0.21.
+          // sorts lower, but B keeps the SAS it showed, as matrix-sdk-crypto does.
           ctx.server.deliver(B, [
             {
               type: 'm.key.verification.start',

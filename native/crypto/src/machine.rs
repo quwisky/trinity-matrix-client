@@ -50,7 +50,8 @@ struct OpenMachine {
     store: StoreIdentity,
     /// Goes with the machine; `init` drops it too.
     rehydration: Rehydration,
-    /// Goes with the machine, as the rehydration does.
+    /// Goes with the machine. `init` on the open machine keeps it: a push sends one while the
+    /// person still approves the upload of the keys.
     cross_signing_reset: devices::CrossSigningReset,
     shared: Option<Shared>,
     /// Carried over a rebuild; unset until the caller enables or disables a backup.
@@ -97,6 +98,10 @@ impl OpenMachine {
             }
             self.machine = machine;
             self.rehydration = None;
+            // shortcut: the held reset writes through the machine that made it, so its commit
+            // fails here after the keys were uploaded (a push for a shared store during the
+            // upload's approval), and the person resets again; commit through the held handle
+            // and rebuild once more before the iOS app ships.
             self.cross_signing_reset = None;
         }
         Ok(Some(state.into_guard()))
@@ -589,7 +594,6 @@ async fn init(key: MachineKey, mut raw: Value) -> CallResult {
                 ));
             }
             open.rehydration = None;
-            open.cross_signing_reset = None;
             return Ok(describe(&open.machine));
         }
         // A close or a failed init removed this slot while we waited for it.

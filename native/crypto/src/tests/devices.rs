@@ -411,8 +411,13 @@ fn a_cross_signing_reset_is_stored_only_by_its_own_commit() {
     );
     assert_eq!(error_code(&commit(&current)), "UnknownCrossSigningReset");
 
-    // `init` on an open machine drops a held reset, as it drops a rehydration.
-    let dropped = ok(&user, "RESET", "resetCrossSigning", json!({}));
+    // `init` on the open machine keeps a held reset: a push sends one during the upload.
+    let kept = ok(&user, "RESET", "resetCrossSigning", json!({}));
     ok(&user, "RESET", "init", json!({}));
-    assert_eq!(error_code(&commit(&dropped)), "UnknownCrossSigningReset");
+    assert!(commit(&kept).get("error").is_none());
+    let stored = ok(&user, "RESET", "getIdentity", json!({ "userId": user }));
+    assert_eq!(
+        master(&kept)["keys"].as_object().unwrap().values().next(),
+        Some(&json!(master_key(&stored)))
+    );
 }

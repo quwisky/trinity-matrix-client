@@ -165,9 +165,12 @@ Methods, parameter names and result shapes follow the
 - `resetCrossSigning` makes a new cross-signing identity without storing it and answers its
   `uploadSigningKeysRequest` and a `resetId`; `commitCrossSigningReset` (`resetId`) stores it
   and answers the signature upload. The crate holds one reset at a time: a new reset, `close`,
-  `init`, a panic or a rebuild after another process wrote the store drops it, and the commit
-  then fails with `UnknownCrossSigningReset`. WASM's object can still be committed after a
-  later reset; here the stored keys are always those of the last upload request handed out.
+  a panic or a rebuild after another process wrote the store drops it, and the commit then
+  fails with `UnknownCrossSigningReset`. WASM's object can still be committed after a later
+  reset; here the stored keys are always those of the last upload request handed out. A drop
+  between the upload and the commit leaves the homeserver with keys no device holds, until the
+  person resets again: on iOS a push decrypted by the notification extension during the
+  upload's approval causes that rebuild.
 
 ### Verification
 

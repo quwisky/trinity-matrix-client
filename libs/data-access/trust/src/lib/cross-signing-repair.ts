@@ -45,9 +45,9 @@ export async function hasStrandedCrossSigning(
  * Evict cross-signing private keys the olm machine rotated for a reset that never
  * completed, and put the account's real ones back.
  *
- * Before matrix-js-sdk 45.3, `resetCrossSigning` rotated the privates locally *before* it
- * uploaded anything, so a reset abandoned between the two left the device holding keys nobody
- * published. That state is self-sustaining: `bootstrapCrossSigning({})` sees privates already in the olm
+ * A store written by matrix-js-sdk 45.2 or older can hold them: its `resetCrossSigning`
+ * rotated the privates locally *before* it uploaded anything, so a reset abandoned between the
+ * two left the device holding keys nobody published. That state is self-sustaining: `bootstrapCrossSigning({})` sees privates already in the olm
  * machine and logs "doing nothing", so unlocking 4S later never replaces them and the
  * device stays untrusted forever. `importSecretsBundle` is the only public way to
  * overwrite them.

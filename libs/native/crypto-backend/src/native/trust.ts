@@ -4,7 +4,7 @@
 // that carries the key the snapshot was read with, so the crate refuses (`StaleObject`) to act
 // on a device or identity that changed since.
 //
-// What is live, as in matrix-sdk-crypto 0.19.1 under WASM: an object's own change is. WASM's
+// What is live, as in matrix-sdk-crypto 0.21.0 under WASM: an object's own change is. WASM's
 // `Device.setLocalTrust`, `OwnUserIdentity.verify` and `withdrawVerification`, and
 // `OtherUserIdentity.pinCurrentMasterKey` and `withdrawVerification` update the trust state the
 // same object holds (shared `Arc`s), so a read after them answers the new state; each of these

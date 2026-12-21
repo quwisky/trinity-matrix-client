@@ -560,7 +560,7 @@
         "status": "done",
         "area": "cross-signing",
         "native": "resetCrossSigning",
-        "note": "{} → { resetId, uploadSigningKeysRequest { body } }; the crate holds the new identity under resetId, one at a time (a new reset replaces it), until commitCrossSigningReset, close, init or a panic",
+        "note": "{} → { resetId, uploadSigningKeysRequest { body } }; the crate holds the new identity under resetId, one at a time (a new reset replaces it), until commitCrossSigningReset, close, a panic or a rebuild for a shared store",
         "shimImpl": true
       },
       "roomKeyCounts": {

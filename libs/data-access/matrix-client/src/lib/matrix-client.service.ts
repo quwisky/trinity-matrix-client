@@ -107,9 +107,9 @@ export type { AccessTokenRotation } from './oauth-token-owner';
 export const MATRIX_REQUEST_TIMEOUT_MS = 30_000;
 
 /**
- * The send queue of an account client. A dropped connection fails a send at once, as before
- * matrix-js-sdk 45.3 began retrying it for half a minute: Trinity shows the message as waiting
- * and sends it again itself when the connection returns.
+ * The send queue of an account client. A dropped connection fails a send at once instead of
+ * the SDK's default half a minute of retries: Trinity shows a text message as waiting and
+ * sends it again itself when the connection returns, and reports any other send as failed.
  */
 export function sendScheduler(): MatrixScheduler {
   return new MatrixScheduler(MatrixScheduler.RETRY_BACKOFF_RATELIMIT);
