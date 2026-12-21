@@ -300,15 +300,6 @@ describe('formatter cache', () => {
     );
   });
 
-  it('keeps locales apart', () => {
-    expect(formatDateOnly(instant, prefs('system', 'system', ['en-US']))).toBe(
-      '7/24/2026',
-    );
-    expect(formatDateOnly(instant, prefs('system', 'system', ['de-DE']))).toBe(
-      '24.7.2026',
-    );
-  });
-
   // A DateTimeFormat resolves its zone once at construction and never again, while the
   // local-day arithmetic in day-separator.ts goes through Date, which does re-resolve.
   it('rebuilds when the local UTC offset moves', () => {

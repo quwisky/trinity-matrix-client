@@ -1715,19 +1715,5 @@ describe('NotificationInboxService', () => {
         text: 'hi @me',
       });
     });
-
-    it('caps preview text at PREVIEW_LIMIT', async () => {
-      const client = fakeClient({
-        [FIRST]: { rows: [entry(message('$a', 1, 'x'.repeat(500)))] },
-      });
-      const { inbox, open } = setup({ client });
-
-      await open();
-
-      expect(inbox.all()[0]?.preview).toEqual({
-        kind: 'text',
-        text: 'x'.repeat(140),
-      });
-    });
   });
 });

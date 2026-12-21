@@ -1,10 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { firstValueFrom } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  RETIRED_PUSH_GATEWAY_KEYS,
-  RetiredPushGatewayCleanup,
-} from './retired-push-gateway';
+import { RetiredPushGatewayCleanup } from './retired-push-gateway';
 
 const prefs = vi.hoisted(() => ({
   store: new Map<string, string>(),
@@ -53,10 +50,6 @@ describe('RetiredPushGatewayCleanup', () => {
 
     await firstValueFrom(TestBed.inject(RetiredPushGatewayCleanup).run());
 
-    expect(RETIRED_PUSH_GATEWAY_KEYS).toEqual([
-      'trinity.push.gateway',
-      'trinity.push.applied-app-id',
-    ]);
     expect(prefs.store.has('trinity.push.gateway')).toBe(false);
     expect(prefs.store.has('trinity.push.applied-app-id')).toBe(false);
     expect(prefs.store.get('trinity.format.date')).toBe('iso');

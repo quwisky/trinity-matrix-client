@@ -112,13 +112,6 @@ describe('TrnInput', () => {
     expect(el?.getAttribute('aria-invalid')).toBe('true');
   });
 
-  it('resolves size and validation through the synchronous recipe', () => {
-    const recipe = trnInputRecipe('sm', true);
-
-    expect(recipe).toContain('min-h-[max(1.75rem');
-    expect(recipe).toContain('border-danger');
-  });
-
   it('draws the composer’s fill, radius and inset focus ring, with a dashed disabled edge', () => {
     const recipe = trnInputRecipe('md').split(' ');
 

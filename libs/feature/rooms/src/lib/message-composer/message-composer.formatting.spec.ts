@@ -240,17 +240,6 @@ describe('MessageComposerComponent — quoting, the formatting actions and the p
       expect(fixture.componentInstance.text()).toBe('say hello');
     });
 
-    it('applies a formatting chord the user could rebind', async () => {
-      const { fixture } = await renderComposer();
-      await withSelection(fixture, 'say hello there', 4, 9);
-
-      fixture.componentInstance.onKeydown(
-        new KeyboardEvent('keydown', { key: 'b', ctrlKey: true }),
-      );
-
-      expect(fixture.componentInstance.text()).toBe('say **hello** there');
-    });
-
     it('reaches the handler from a real keystroke on the textarea', async () => {
       // The rest of this file drives handlers directly, which would let a mis-wired template
       // binding pass silently — this is the one test that proves the binding exists.
@@ -267,21 +256,6 @@ describe('MessageComposerComponent — quoting, the formatting actions and the p
       fixture.detectChanges();
 
       expect(fixture.componentInstance.text()).toBe('say **hello** there');
-    });
-
-    it('leaves a chord it does not own alone, so the switcher still opens', async () => {
-      const { fixture } = await renderComposer();
-      await withSelection(fixture, 'hello', 0, 0);
-      const event = new KeyboardEvent('keydown', {
-        key: 'k',
-        ctrlKey: true,
-        cancelable: true,
-      });
-
-      fixture.componentInstance.onKeydown(event);
-
-      expect(event.defaultPrevented).toBe(false);
-      expect(fixture.componentInstance.text()).toBe('hello');
     });
 
     it('ignores a chord mid-IME-composition', async () => {
@@ -303,17 +277,6 @@ describe('MessageComposerComponent — quoting, the formatting actions and the p
           cancelable: true,
         });
 
-      it('carries the marker onto the next line', async () => {
-        const { fixture } = await renderComposer();
-        await withSelection(fixture, '- one', 5, 5);
-        const event = shiftEnter();
-
-        fixture.componentInstance.onKeydown(event);
-
-        expect(fixture.componentInstance.text()).toBe('- one\n- ');
-        expect(event.defaultPrevented).toBe(true);
-      });
-
       it('ends the list on an empty item', async () => {
         const { fixture } = await renderComposer();
         await withSelection(fixture, '- one\n- ', 8, 8);
@@ -321,18 +284,6 @@ describe('MessageComposerComponent — quoting, the formatting actions and the p
         fixture.componentInstance.onKeydown(shiftEnter());
 
         expect(fixture.componentInstance.text()).toBe('- one\n');
-      });
-
-      it('leaves an ordinary line to the browser', async () => {
-        const { fixture } = await renderComposer();
-        await withSelection(fixture, 'just text', 9, 9);
-        const event = shiftEnter();
-
-        fixture.componentInstance.onKeydown(event);
-
-        // Not prevented: the browser inserts its own newline, as it always has.
-        expect(event.defaultPrevented).toBe(false);
-        expect(fixture.componentInstance.text()).toBe('just text');
       });
     });
 

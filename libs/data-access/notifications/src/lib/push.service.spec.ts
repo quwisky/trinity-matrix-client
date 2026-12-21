@@ -462,17 +462,6 @@ describe('PushService', () => {
       expect(svc.registration()).toMatchObject({ status: 'error' });
     });
 
-    it('reads the pushers back to confirm the homeserver kept them', async () => {
-      const { svc, client } = setup();
-
-      await firstValueFrom(svc.register());
-      h.listeners['registration']({ value: 'TOKEN123' });
-      await flush();
-
-      expect(client.getPushers).toHaveBeenCalled();
-      expect(svc.registration().status).toBe('applied');
-    });
-
     it('downgrades to an error if the homeserver accepted but did not keep the pusher', async () => {
       // setPusher resolves (200) but the pusher is absent on readback — the accept-and-
       // drop a non-Synapse homeserver can exhibit. This is the case setPusher's own

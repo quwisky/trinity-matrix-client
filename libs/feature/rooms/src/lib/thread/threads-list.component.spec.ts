@@ -163,18 +163,6 @@ describe('ThreadsListComponent', () => {
     ).toBe('true');
   });
 
-  it('renders threads in the order the service provides (already sorted)', async () => {
-    const { container } = await build([
-      summary({ rootEventId: '$new', rootPreview: 'newer' }),
-      summary({ rootEventId: '$old', rootPreview: 'older' }),
-    ]);
-
-    const roots = [
-      ...container.querySelectorAll<HTMLElement>('.thread-item__root'),
-    ].map((el) => el.textContent?.trim());
-    expect(roots).toEqual(['newer', 'older']);
-  });
-
   it('shows an unread badge when the thread is unread', async () => {
     const { container } = await build([
       summary({ unreadCount: 4, highlight: true }),

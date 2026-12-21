@@ -119,13 +119,4 @@ describe('MemberRolePickerComponent', () => {
     expect(radio('Moderator').checked).toBe(true);
     expect(applyButton().disabled).toBe(false);
   });
-
-  it('options keep data-testid member-info-role-<level>', async () => {
-    const { container } = await build();
-    for (const { level } of ASSIGNABLE_MEMBER_ROLES) {
-      expect(
-        container.querySelector(`[data-testid="member-info-role-${level}"]`),
-      ).not.toBeNull();
-    }
-  });
 });

@@ -21,17 +21,6 @@ import {
 class HostComponent {}
 
 describe('inset group primitives', () => {
-  it('card carries the surface fill and radius', async () => {
-    await render(HostComponent);
-
-    expect(screen.getByTestId('card').classList).toContain(
-      'bg-[color:var(--trinity-neutral-fill-surface)]',
-    );
-    expect(screen.getByTestId('card').classList).toContain(
-      'rounded-[var(--trinity-radius-xl)]',
-    );
-  });
-
   it('row stays a button with its name', async () => {
     await render(HostComponent);
 

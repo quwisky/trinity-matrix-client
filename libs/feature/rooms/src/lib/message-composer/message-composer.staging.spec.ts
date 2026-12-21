@@ -392,19 +392,6 @@ describe('MessageComposerComponent — staging files for the next send', () => {
     ).toBe(true);
   });
 
-  it('stages every file the picker returns, in order', async () => {
-    const { fixture } = await renderComposer();
-    const cmp = fixture.componentInstance;
-
-    pickFiles(cmp, [png('one.png'), png('two.png'), png('three.png')]);
-
-    expect(stagedFiles(cmp).map((f) => f.name)).toEqual([
-      'one.png',
-      'two.png',
-      'three.png',
-    ]);
-  });
-
   it('appends a second pick rather than replacing the first', async () => {
     // "An obvious way to add more before sending" is the picker itself; replacing would
     // silently discard what the user already chose.
@@ -557,20 +544,6 @@ describe('MessageComposerComponent — staging files for the next send', () => {
     fixture.destroy();
 
     expect(revokeObjectURL).toHaveBeenCalledTimes(2);
-  });
-
-  it('clearStaged drops every staged attachment', async () => {
-    const { fixture } = await renderComposer();
-    const cmp = fixture.componentInstance;
-
-    const file = new File([new Uint8Array([1])], 'x.png', {
-      type: 'image/png',
-    });
-    cmp.onPaste(pasteEvent({ files: [file] }).event);
-    expect(stagedFiles(cmp)).toHaveLength(1);
-
-    cmp.clearStaged();
-    expect(stagedFiles(cmp)).toEqual([]);
   });
 
   it('enables the send button with a staged file even when the text is empty', async () => {

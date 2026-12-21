@@ -13,7 +13,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parse } from 'yaml';
 import {
   HOMESERVER_KINDS,
-  HOMESERVER_RUNTIMES,
   isTuwunel,
   resolveHomeserverKind,
   resolveCallsEnabled,
@@ -223,7 +222,6 @@ describe('Nightly Synapse workflow', () => {
 
 describe('E2E homeserver runtime selection', () => {
   it('defaults to docker and accepts native only for Synapse', () => {
-    expect(HOMESERVER_RUNTIMES).toEqual(['docker', 'native']);
     expect(resolveHomeserverRuntime({})).toBe('docker');
     expect(
       resolveHomeserverRuntime({

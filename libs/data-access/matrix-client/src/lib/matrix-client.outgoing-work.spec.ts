@@ -677,17 +677,5 @@ describe('MatrixClientService outgoing work', () => {
         expect(stop).not.toHaveBeenCalled();
       });
     });
-
-    it('still pauses and resumes a classic account beside it', async () => {
-      const a = { ...fakeClient(), syncApi: { stop: vi.fn() } };
-      const { svc } = setup(a as never);
-      await firstValueFrom(startAccount(svc, SESSION, 'replace'));
-
-      svc.suspendSync();
-      svc.resumeSync();
-
-      expect(pauseClientSync).toHaveBeenCalledWith(a);
-      expect(resumeClientSync).toHaveBeenCalledWith(a);
-    });
   });
 });

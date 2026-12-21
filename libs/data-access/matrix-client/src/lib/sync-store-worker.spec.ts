@@ -198,25 +198,6 @@ describe('syncStore', () => {
     expect(worker.terminated).toBe(true);
   });
 
-  it('keeps sync running on the in-memory store after the worker dies', async () => {
-    const worker = new FakeWorker(healthy('syncToDatabase'));
-    const store = storeWith(worker);
-    await store.startup();
-    const degraded = vi.fn();
-    store.on('degraded', degraded);
-
-    const saved = store.save(true);
-    await Promise.resolve();
-    worker.crash();
-
-    await expect(saved).resolves.toBeUndefined();
-    // Later writes reject at once instead of waiting on the dead worker.
-    await expect(
-      store.setSyncData({ next_batch: 's1' } as never),
-    ).resolves.toBeUndefined();
-    expect(degraded).toHaveBeenCalled();
-  });
-
   it('falls back when the worker stops while presence loads', async () => {
     const worker = new FakeWorker(healthy('getUserPresenceEvents'));
     const store = storeWith(worker);

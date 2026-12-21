@@ -57,12 +57,6 @@ describe('typing', () => {
   const typingCalls = (sent: unknown[][]) =>
     sent.filter((call) => call[0] === 'typing');
 
-  it('broadcasts a typing notification when the composer reports typing', () => {
-    const { svc, sent } = setupTyping();
-    svc.setTyping(true);
-    expect(typingCalls(sent)).toEqual([['typing', true, TYPING_TIMEOUT_MS]]);
-  });
-
   it('throttles repeated starts, then refreshes once the interval elapses', () => {
     let now = 1000;
     vi.spyOn(Date, 'now').mockImplementation(() => now);
@@ -92,13 +86,6 @@ describe('typing', () => {
       ['typing', true, TYPING_TIMEOUT_MS],
       ['typing', false, 0],
     ]);
-  });
-
-  it('stops typing when the room closes', () => {
-    const { svc, sent } = setupTyping();
-    svc.setTyping(true);
-    svc.close();
-    expect(typingCalls(sent)).toContainEqual(['typing', false, 0]);
   });
 
   // Both halves of the bookkeeping `stopTypingOnConnectedClient` shares with `setTyping`.

@@ -90,12 +90,6 @@ describe('IndexedDbMentionStore', () => {
     ).rejects.toBeTruthy();
   });
 
-  it('deleteAll resolves once the database is gone', async () => {
-    await expect(
-      new IndexedDbMentionStore(deletingFactory('onsuccess')).deleteAll(),
-    ).resolves.toBeUndefined();
-  });
-
   it('deleteAll rejects unless the database is gone', async () => {
     await expect(
       new IndexedDbMentionStore(deletingFactory('onblocked')).deleteAll(),

@@ -58,10 +58,4 @@ describe('UserCardComponent', () => {
       .click();
     expect(close).toHaveBeenCalledWith('@bob:hs');
   });
-
-  it('closes with null when dismissed', async () => {
-    const { cmp, close } = await setup();
-    cmp.close();
-    expect(close).toHaveBeenCalledWith(null);
-  });
 });

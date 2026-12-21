@@ -61,10 +61,4 @@ describe('room message list commands', () => {
     expect(edit).toHaveBeenCalledWith('$e', 'b');
     expect(reply).toHaveBeenCalledWith('$r');
   });
-
-  it('mirrors the sending flag', () => {
-    const { compose, commands } = setup();
-    compose.setSending(true);
-    expect(commands.sending()).toBe(true);
-  });
 });

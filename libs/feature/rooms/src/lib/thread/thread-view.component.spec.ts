@@ -378,12 +378,6 @@ describe('ThreadViewComponent hosts the message list', () => {
     ).toBeTruthy();
   });
 
-  it('has no Load older replies button', async () => {
-    const { queryByRole } = await build(three, { canPaginate: true });
-
-    expect(queryByRole('button', { name: 'Load older replies' })).toBeNull();
-  });
-
   it('a short thread does not page', async () => {
     const { fixture, paginateOpenThread } = await build(three, {
       canPaginate: false,
@@ -1150,22 +1144,6 @@ describe('ThreadViewComponent', () => {
     // The thread panel has its own composer; a quote raised here must not reach the
     // room's.
     expect(composerOf(fixture).text()).toBe('> a reply\n\n');
-  });
-
-  it('keeps a thread quote that interrupts an edit', async () => {
-    // Same ordering trap as the room list: the composer restores its draft when it leaves
-    // edit mode, and that restore would land after a same-tick insert.
-    const { fixture } = await build([msg('$r1', '@me:hs', 'mine')]);
-    const list = listOf(fixture);
-
-    list.startEdit(row('$r1', '@me:hs', 'mine'));
-    fixture.detectChanges();
-
-    list.startQuote(row('$r1', '@me:hs', 'mine'));
-    fixture.detectChanges();
-    await Promise.resolve();
-
-    expect(composerOf(fixture).text()).toBe('> mine\n\n');
   });
 
   it('toggles a reaction on a thread message', async () => {

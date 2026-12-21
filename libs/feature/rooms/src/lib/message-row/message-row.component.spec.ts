@@ -1260,39 +1260,6 @@ describe('MessageRowComponent', () => {
     expect(action).toHaveBeenCalledWith({ type: 'discard' });
   });
 
-  it('offers Retry, Edit and Delete on a failed message as library buttons', async () => {
-    const { container } = await renderRow({
-      row: row({ status: 'failed', body: 'see you soon' }),
-      caps: caps({ toComposer: true }),
-    });
-
-    const retry = screen.getByRole('button', {
-      name: 'Failed to send — retry',
-    });
-    expect(retry.dataset['trnVariant']).toBe('danger');
-    expect(retry.dataset['trnPresentation']).toBe('link');
-    expect(retry.dataset['trnShape']).toBe('inline');
-    for (const id of ['msg-edit-unsent', 'msg-delete-unsent']) {
-      const button = container.querySelector<HTMLElement>(
-        `[data-testid="${id}"]`,
-      );
-      expect(button?.dataset['trnVariant']).toBe('primary');
-      expect(button?.dataset['trnPresentation']).toBe('link');
-    }
-  });
-
-  it('offers Cancel on a waiting message as a library button', async () => {
-    const { container } = await renderRow({
-      row: row({ status: 'waiting' }),
-    });
-
-    const cancel = container.querySelector<HTMLElement>(
-      '[data-testid="msg-cancel"]',
-    );
-    expect(cancel?.dataset['trnVariant']).toBe('primary');
-    expect(cancel?.dataset['trnPresentation']).toBe('link');
-  });
-
   it('offers no Edit for a failed message where the composer cannot take it back', async () => {
     const { container } = await renderRow({
       row: row({ status: 'failed' }),

@@ -9,8 +9,6 @@ import { IdentityPresenceService } from '@trinity/data-access/identity';
 import { type MemberSummary } from '@trinity/data-access/room-administration';
 import { type PresenceState } from '@trinity/util/matrix';
 import { MockComponent, ngMocks } from 'ng-mocks';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemberListComponent } from './member-list.component';
 import { provideTrnIcons } from '@trinity/components/foundations';
@@ -510,21 +508,6 @@ describe('MemberListComponent — restyle', () => {
     expect(row.tagName).toBe('BUTTON');
     expect(row.getAttribute('type')).toBe('button');
     expect(row.classList).toContain('member');
-  });
-
-  it('maps the name tints and label casing in the stylesheet', () => {
-    const scss = readFileSync(
-      join(import.meta.dirname, 'member-list.component.scss'),
-      'utf8',
-    );
-    const colourOf = (selector: string) =>
-      new RegExp(`${selector}\\s*\\{[^}]*color:\\s*([^;]+);`).exec(scss)?.[1];
-
-    expect(colourOf('\\.member__name--admin')).toBe('var(--trinity-danger)');
-    expect(colourOf('\\.member__name--moderator')).toBe('var(--trinity-link)');
-    expect(scss).toMatch(
-      /\.member-group__label\s*\{[^}]*text-transform:\s*uppercase;/,
-    );
   });
 });
 

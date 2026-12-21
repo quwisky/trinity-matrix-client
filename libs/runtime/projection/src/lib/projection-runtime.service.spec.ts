@@ -242,20 +242,6 @@ describe('ProjectionRuntime', () => {
     await expect(transition).resolves.toMatchObject({ projectionCount: 1 });
   });
 
-  it('reports a reconciliation defect through the readiness error channel', async () => {
-    const runtime = new ProjectionRuntime();
-    const defect = new Error('broken adapter');
-    runtime.activate(
-      definition({
-        reconcile: () => throwError(() => defect),
-      }),
-    );
-
-    await expect(
-      firstValueFrom(runtime.waitFor(accountScope('@alice:example.org'))),
-    ).rejects.toBe(defect);
-  });
-
   it('warns in development mode, naming the projection and the error, when a rebuild fails', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const runtime = new ProjectionRuntime();

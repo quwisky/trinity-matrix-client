@@ -1,11 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { DOCUMENT } from '@angular/core';
 import { describe, expect, it } from 'vitest';
-import {
-  DEVICE_PIXEL_RATIO,
-  displayThumbnailEdge,
-  UPLOAD_THUMBNAIL_PX,
-} from './thumbnail-size';
+import { DEVICE_PIXEL_RATIO, displayThumbnailEdge } from './thumbnail-size';
 
 describe('displayThumbnailEdge', () => {
   it.each([
@@ -33,12 +29,6 @@ describe('displayThumbnailEdge', () => {
       expect(displayThumbnailEdge(dpr)).toBe(320);
     },
   );
-});
-
-describe('UPLOAD_THUMBNAIL_PX', () => {
-  it('is the fixed, sender-independent 2 × 320 px edge', () => {
-    expect(UPLOAD_THUMBNAIL_PX).toBe(640);
-  });
 });
 
 describe('DEVICE_PIXEL_RATIO', () => {

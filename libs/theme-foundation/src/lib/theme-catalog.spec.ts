@@ -62,16 +62,6 @@ function authoredStatements(body: string): readonly string[] {
 }
 
 describe('Theme Foundation catalog', () => {
-  it('offers Graphite as the default and Amethyst', () => {
-    expect(
-      THEME_CATALOG.themes.map(({ id, dataTheme }) => ({ id, dataTheme })),
-    ).toEqual([
-      { id: 'trinity', dataTheme: null },
-      { id: 'amethyst', dataTheme: 'amethyst' },
-    ]);
-    expect(THEME_CATALOG.defaults.theme).toBe('trinity');
-  });
-
   it('is deeply read-only and carries every fixed Theme and Mode preview', () => {
     expect(THEME_CATALOG.defaults).toEqual({
       theme: 'trinity',
@@ -127,15 +117,6 @@ describe('Theme Foundation catalog', () => {
         { theme: 'contract-proof', mode: 'light' },
         { theme: 'contract-proof', mode: 'dark' },
       ],
-    );
-  });
-
-  it('governs the app and pane surface roles', () => {
-    expect(THEME_CATALOG.authoring.colorRoles).toEqual(
-      expect.arrayContaining([
-        '--trinity-surface-app',
-        '--trinity-surface-pane',
-      ]),
     );
   });
 

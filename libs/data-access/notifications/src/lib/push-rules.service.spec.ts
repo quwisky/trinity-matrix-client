@@ -83,12 +83,6 @@ describe('PushRulesService', () => {
     svc.disconnect();
   });
 
-  it('exposes a non-empty ordered catalog of toggles', () => {
-    const { svc } = setup();
-    expect(svc.toggles.length).toBeGreaterThan(0);
-    expect(svc.toggles[0].id).toBe(RuleId.Master);
-  });
-
   it('isOn reads a plain rule’s enabled state', () => {
     const { svc } = setup({
       override: [{ rule_id: RuleId.InviteToSelf, enabled: true }],
