@@ -10,7 +10,7 @@ import { CapacitorNotificationPresentationAdapter } from './host-capabilities/ho
 // Mock the native plugin: every method is a spy the tests drive per case.
 vi.mock('@capawesome/capacitor-badge', () => ({
   Badge: {
-    isSupported: vi.fn(),
+    isAvailable: vi.fn(),
     checkPermissions: vi.fn(),
     requestPermissions: vi.fn(),
     set: vi.fn(),
@@ -30,7 +30,7 @@ describe('MobileBadgeService', () => {
     // Default happy path: native, plugin present, supported, permission granted.
     vi.spyOn(Capacitor, 'isNativePlatform').mockReturnValue(true);
     vi.spyOn(Capacitor, 'isPluginAvailable').mockReturnValue(true);
-    badge.isSupported.mockResolvedValue({ isSupported: true });
+    badge.isAvailable.mockResolvedValue({ isAvailable: true });
     badge.checkPermissions.mockResolvedValue({ display: 'prompt' });
     badge.requestPermissions.mockResolvedValue({ display: 'granted' });
     badge.set.mockResolvedValue();
@@ -83,7 +83,7 @@ describe('MobileBadgeService', () => {
   });
 
   it('does not badge when the plugin reports it is unsupported', async () => {
-    badge.isSupported.mockResolvedValue({ isSupported: false });
+    badge.isAvailable.mockResolvedValue({ isAvailable: false });
 
     await firstValueFrom(makeService().set(3));
 
@@ -117,9 +117,9 @@ describe('MobileBadgeService', () => {
 
   it('bounds a stalled support probe and retries readiness afterward', async () => {
     vi.useFakeTimers();
-    badge.isSupported
+    badge.isAvailable
       .mockImplementationOnce(() => new Promise<never>(() => undefined))
-      .mockResolvedValueOnce({ isSupported: true });
+      .mockResolvedValueOnce({ isAvailable: true });
     const service = makeService();
     const first = firstValueFrom(service.support());
 
@@ -135,7 +135,7 @@ describe('MobileBadgeService', () => {
     await expect(firstValueFrom(service.support())).resolves.toEqual({
       kind: 'supported',
     });
-    expect(badge.isSupported).toHaveBeenCalledTimes(2);
+    expect(badge.isAvailable).toHaveBeenCalledTimes(2);
   });
 
   it('bounds a stalled permission check', async () => {
