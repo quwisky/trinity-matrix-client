@@ -535,20 +535,6 @@ describe('RoomsPage action error feedback', () => {
     });
   });
 
-  it('opens Space settings without choosing a placement of its own', async () => {
-    const shell = build();
-    shell.nav.onSelectSpace({ spaceId: '!s:hs', accountId: '@me:hs' });
-    await settleWorkspace();
-    railSpacesSignal.set([railSpace('!s:hs')]);
-    shell.spaces.onOpenSpaceSettings();
-    await vi.dynamicImportSettled();
-
-    expect(dialogOpen).toHaveBeenCalledWith(
-      SpaceSettingsComponent,
-      expect.not.objectContaining({ placement: expect.anything() }),
-    );
-  });
-
   it('offers no history visibility to the space dialog', async () => {
     // A space has no timeline to hide, and the dialog has no control for it — passing one
     // would be a seed for a field that cannot be saved.

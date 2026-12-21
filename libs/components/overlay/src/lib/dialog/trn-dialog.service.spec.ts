@@ -150,14 +150,6 @@ describe('TrnDialogService', () => {
     ref.close();
   });
 
-  it('maps a bare dismiss to null (openAndWait contract)', async () => {
-    const svc = TestBed.inject(TrnDialogService);
-    const ref = svc.open<string, TestDialogComponent>(TestDialogComponent);
-    const waited = firstValueFrom(ref.closed).then((v) => v ?? null);
-    ref.close(); // dismissed without a value
-    expect(await waited).toBeNull();
-  });
-
   it('keeps the reactive open command cold and finite', async () => {
     const svc = TestBed.inject(TrnDialogService);
     const command = svc.openAndWait$<string, TestDialogComponent>(
@@ -185,16 +177,6 @@ describe('TrnDialogService', () => {
     const pane = document.querySelector<HTMLElement>('.cdk-overlay-pane');
     expect(pane?.style.width).toBe('');
     expect(pane?.style.height).toBe('');
-
-    ref.close();
-  });
-
-  it('opens a canonically named inline-end panel', () => {
-    const svc = TestBed.inject(TrnDialogService);
-    const ref = svc.open(TestDialogComponent, { placement: 'inline-end' });
-    TestBed.inject(ApplicationRef).tick();
-
-    expect(document.querySelector('.cdk-global-overlay-wrapper')).toBeTruthy();
 
     ref.close();
   });

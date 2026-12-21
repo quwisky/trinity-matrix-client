@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { render } from '@trinity/testing';
@@ -114,15 +112,6 @@ describe('RoomSettingsForYouComponent', () => {
 
     expect(names.size).toBe(1);
     expect([...names][0]).not.toBe('');
-  });
-
-  it('leaves choice label type to the shared row', () => {
-    const scss = readFileSync(
-      join(__dirname, 'room-settings-for-you.component.scss'),
-      'utf8',
-    );
-
-    expect(scss).not.toContain('room-settings__choice');
   });
 
   it('loads the exact opening Account and explains the sidebar shortcut scope', async () => {

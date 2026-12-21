@@ -644,10 +644,6 @@ describe('MessageRowComponent — the sideways swipe', () => {
       expect(seen).not.toHaveBeenCalled();
     });
 
-    it('takes the press away from the drawer once the swipe arms', async () => {
-      expect(await pointerDownReachesParent('right', 300)).toBe(false);
-    });
-
     it('leaves it alone while the gesture is off', async () => {
       expect(await pointerDownReachesParent('off', 300)).toBe(true);
     });

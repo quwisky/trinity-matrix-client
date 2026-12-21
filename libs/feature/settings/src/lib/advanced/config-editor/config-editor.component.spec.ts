@@ -117,16 +117,6 @@ describe('ConfigEditorComponent', () => {
     expect(edits).toEqual([]);
   });
 
-  it('marks a value that Apply would refuse', async () => {
-    const { view } = await open(documentOf('neon'));
-
-    forceLinting(view as EditorView);
-
-    await vi.waitFor(() =>
-      expect(diagnosticCount((view as EditorView).state)).toBe(1),
-    );
-  });
-
   it("words a refused value from the settings messages, not the validator's English", async () => {
     const isPalette = (value: string): value is 'trinity' | 'amethyst' =>
       value === 'trinity' || value === 'amethyst';

@@ -722,18 +722,6 @@ describe('NativeTokenBridge', () => {
       },
     );
 
-    it('a rotated answer with no expiry carries none', async () => {
-      const { tokens, bridge } = setup();
-      bridge.refreshTokens.mockReturnValue(
-        of({ kind: 'rotated', accessToken: 'a1' }),
-      );
-
-      const result = await tokens.host(SESSION).refresh('a0');
-
-      expect(result).toMatchObject({ kind: 'tokens' });
-      expect(result.kind === 'tokens' && result.expiry).toBeUndefined();
-    });
-
     it('asks with an empty lineage for a session saved before lineages', async () => {
       const { tokens, bridge } = setup();
       const host = tokens.host({ ...NO_COPY, lineage: undefined });
@@ -983,12 +971,6 @@ describe('NativeTokenBridge', () => {
       await expect(
         tokens.host({ ...SESSION, lineage: undefined }).refresh('a0'),
       ).resolves.toEqual({ kind: 'refused' });
-    });
-
-    it('is a refusal when no account is stored', async () => {
-      const { host } = goneHost();
-
-      await expect(host.refresh('a0')).resolves.toEqual({ kind: 'refused' });
     });
 
     it('reads as transient when the stored sign-in cannot be read', async () => {

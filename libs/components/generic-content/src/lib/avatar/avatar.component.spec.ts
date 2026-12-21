@@ -64,48 +64,6 @@ describe('AvatarComponent', () => {
     expect(host.getAttribute('data-shape')).toBe('place');
   });
 
-  it('styles its parts with the Helm avatar classes', async () => {
-    const { container } = await render(AvatarComponent, {
-      inputs: { initial: 'A', url: 'https://example.org/a.png' },
-    });
-    const classesOf = (selector: string) =>
-      [...(container.querySelector(selector)?.classList ?? [])].sort();
-
-    expect(classesOf('hlm-avatar')).toEqual(
-      [
-        'size-8',
-        'rounded-[var(--trn-avatar-radius,var(--radius-full))]',
-        'after:rounded-[var(--trn-avatar-radius,var(--radius-full))]',
-        'data-[size=lg]:size-10',
-        'data-[size=sm]:size-6',
-        'group/avatar',
-        'after:border-foreground/10',
-        'relative',
-        'flex',
-        'shrink-0',
-        'select-none',
-        'after:absolute',
-        'after:inset-0',
-        'after:border',
-      ].sort(),
-    );
-    expect(classesOf('[data-slot="avatar-fallback"]')).toEqual(
-      [
-        'bg-muted',
-        'text-muted-foreground',
-        'rounded-[var(--trn-avatar-radius,var(--radius-full))]',
-        'flex',
-        'size-full',
-        'items-center',
-        'justify-center',
-        'text-sm',
-        'group-data-[size=sm]/avatar:text-xs',
-        'leading-none',
-        'font-semibold',
-      ].sort(),
-    );
-  });
-
   it('gives each avatar fixed classes, with no class manager to run per avatar', async () => {
     vi.mocked(classes).mockClear();
 

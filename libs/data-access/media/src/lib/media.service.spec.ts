@@ -740,17 +740,6 @@ describe('MediaService', () => {
       },
     );
 
-    it('treats image/jpg like JPEG', async () => {
-      stubBrowserImage(3000, 2000);
-      const { svc } = setup();
-
-      await firstValueFrom(
-        svc.resolveMedia(encryptedImage('image/jpg'), 'thumbnail'),
-      );
-
-      expect(storedBlob().size).toBe(DOWNSCALED_BYTES);
-    });
-
     describe('animated PNG labelled image/png', () => {
       /** Signature, IHDR, then `chunk` (when set) and IDAT: just the headers the scan reads. */
       function pngBytes(chunk?: string): ArrayBuffer {

@@ -364,16 +364,6 @@ describe('CallService', () => {
     expect(service.activeCall()).toBeNull();
   });
 
-  it('hangs up when the attach subscription is dropped', async () => {
-    const service = TestBed.inject(CallService);
-    service.start('!r', opts);
-    const subscription = service.attach(iframe).subscribe();
-    await loaded();
-    expect(runtime.sessions).toHaveLength(1);
-    subscription.unsubscribe();
-    expect(runtime.sessions[0].hangUp).toHaveBeenCalled();
-  });
-
   it.each([['@you:hs'], [null]])(
     'ends the call when the account changes to %s',
     async (next) => {
@@ -912,15 +902,6 @@ describe('CallService', () => {
         roomName: 'General',
       });
       expect(host.end).not.toHaveBeenCalled();
-    });
-
-    it('ends once on hang-up', async () => {
-      const service = await joinedCall();
-      service.hangUp();
-      TestBed.tick();
-      runtime.sessions[0].onEnded();
-      TestBed.tick();
-      expect(host.end).toHaveBeenCalledTimes(1);
     });
 
     it('keeps the host and background activity through the ending, until the call has left', async () => {

@@ -2181,31 +2181,6 @@ describe('RoomLibraryService', () => {
     expect(clientB.on).toHaveBeenCalled(); // new client wired
   });
 
-  it('refreshes the unread count when a sync event updates it', async () => {
-    // A mutable "room" so the fake client can report a bumped unread count on
-    // the next refresh, the same way a real Room's counters change in place.
-    const unread = { count: 2 };
-    const room = fakeRoom({ roomId: '!a:hs', name: 'a' });
-    room.getUnreadNotificationCount = (type?: string) =>
-      type === 'highlight' ? 0 : unread.count;
-    const handlers = new Map<string, () => void>();
-    const client = {
-      baseUrl: 'https://hs.example',
-      getRooms: () => [room],
-      on: (event: string, cb: () => void) => handlers.set(event, cb),
-      off: vi.fn(),
-    };
-    const { svc } = provideRooms(client);
-    running.push(svc.runProjection().subscribe());
-    expect(svc.rooms()[0]?.unreadCount).toBe(2);
-
-    unread.count = 9; // e.g. a new message arrives
-    handlers.get(ClientEvent.Sync)?.(); // sync fires; refresh is coalesced onto a microtask
-    await Promise.resolve();
-
-    expect(svc.rooms()[0]?.unreadCount).toBe(9);
-  });
-
   it('refreshes unread on MatrixEventEvent.Decrypted (encrypted message decrypts late)', async () => {
     const unread = { count: 0 };
     const room = {

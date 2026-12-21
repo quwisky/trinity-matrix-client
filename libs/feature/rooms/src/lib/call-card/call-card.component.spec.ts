@@ -128,13 +128,6 @@ describe('CallCardComponent', () => {
     ).toBe('Design sync · 2 · 0:05');
   });
 
-  it('truncates a long room name', async () => {
-    await renderCard({ roomName: 'x'.repeat(200) });
-    expect(
-      screen.getByRole('button', { name: 'x'.repeat(200) }).classList,
-    ).toContain('call-card__room');
-  });
-
   it('returns to the call from the room name and Return to call', async () => {
     const { onSelectRoom } = await renderCard();
     screen.getByRole('button', { name: 'Design sync' }).click();

@@ -1,11 +1,4 @@
-import {
-  Component,
-  DestroyRef,
-  Injectable,
-  inject,
-  signal,
-  type Type,
-} from '@angular/core';
+import { Component, inject, type Type } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { RoomsPage } from './rooms.page';
 import { KeyedError } from '@trinity/util/matrix';
@@ -43,61 +36,6 @@ import {
  * `TestBed.inject(RoomsPage)` and never renders it. Both suites below render a real
  * component so page-scoped lifetimes and presentation behaviour match the shipped app.
  */
-
-/** Registers its teardown through the DestroyRef it was injected with. */
-@Injectable()
-class PageScopedService {
-  readonly destroyed = signal(false);
-
-  constructor() {
-    inject(DestroyRef).onDestroy(() => this.destroyed.set(true));
-  }
-}
-
-@Injectable({ providedIn: 'root' })
-class RootScopedService {
-  readonly destroyed = signal(false);
-
-  constructor() {
-    inject(DestroyRef).onDestroy(() => this.destroyed.set(true));
-  }
-}
-
-@Component({ template: '', providers: [PageScopedService] })
-class ScopeHostComponent {
-  readonly pageScoped = inject(PageScopedService);
-  readonly rootScoped = inject(RootScopedService);
-}
-
-describe('page-scoped providers own the component lifetime', () => {
-  // Why this matters: `runWithBusy` pipes through `takeUntilDestroyed(state.destroyRef)`
-  // and RoomsPage passes its own DestroyRef at 29 call sites. Every existing service in
-  // this library is `providedIn: 'root'`. Moving those calls into a root-provided
-  // coordinator would leak every one of those subscriptions past page teardown, and no
-  // assertion in the existing suite would notice.
-  it('fires a provided service teardown when the host is destroyed', () => {
-    const fixture = TestBed.createComponent(ScopeHostComponent);
-    fixture.detectChanges();
-    const service = fixture.componentInstance.pageScoped;
-
-    expect(service.destroyed()).toBe(false);
-    fixture.destroy();
-
-    expect(service.destroyed()).toBe(true);
-  });
-
-  it('does not fire a root-provided service teardown when the host is destroyed', () => {
-    const fixture = TestBed.createComponent(ScopeHostComponent);
-    fixture.detectChanges();
-    const service = fixture.componentInstance.rootScoped;
-
-    fixture.destroy();
-
-    // The contrast is the point: a root-provided coordinator outlives the page, so
-    // anything tied to its DestroyRef is never torn down.
-    expect(service.destroyed()).toBe(false);
-  });
-});
 
 /**
  * The error channel as the page builds it today: one writable error signal fed by

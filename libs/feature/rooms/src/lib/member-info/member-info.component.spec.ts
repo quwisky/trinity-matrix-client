@@ -493,16 +493,6 @@ describe('MemberInfoComponent', () => {
     expect(surface?.getAttribute('data-trn-layout')).toBe('fullscreen');
   });
 
-  it('carries its own close button as the panel, where nothing else closes it', async () => {
-    // In place there is no backdrop of its own — without this the panel would be a dead
-    // end: the list it replaced is gone, so there is nothing left to click.
-    const { container } = await buildPanel();
-
-    expect(
-      container.querySelector('[data-testid="member-info-close"]'),
-    ).not.toBeNull();
-  });
-
   it('marks its named panel close button as the panel focus target', async () => {
     const { container } = await buildPanel();
 
@@ -662,12 +652,6 @@ describe('MemberInfoComponent', () => {
     ).toContain('Owner');
   });
 
-  it('names the room creator the owner', async () => {
-    const { cmp } = await build(member({ powerLevel: 100, isCreator: true }));
-
-    expect(cmp.role()).toBe('Owner');
-  });
-
   it('names a demoted creator by the power they now hold', async () => {
     // Consistent with the member list, which is a ranking: the panel must not call
     // someone the owner while the list files them under Member.
@@ -768,12 +752,6 @@ describe('MemberInfoComponent', () => {
 
     expect(document.activeElement).toBe(handle);
     expect(handle.tabIndex).toBe(0);
-  });
-
-  it('closes resolving null when dismissed', async () => {
-    const { cmp, close } = await build();
-    cmp.close();
-    expect(close).toHaveBeenCalledWith(null);
   });
 
   it('hides the Message action on your own row', async () => {

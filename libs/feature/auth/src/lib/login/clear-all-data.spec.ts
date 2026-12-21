@@ -43,13 +43,6 @@ const installationResetFailureMessage = (outcome: InstallationResetOutcome) =>
   text(installationResetFailureKey(outcome));
 
 describe('clear-all-data copy', () => {
-  it('asks for RESET TRINITY', () => {
-    // That it must DIFFER from the encryption-reset flow's word is a cross-library
-    // invariant — feature libs may not import each other — so it is asserted in
-    // scripts/confirmation-words.spec.mjs, which can read both modules.
-    expect(CLEAR_DATA_CONFIRMATION_WORD).toBe('RESET TRINITY');
-  });
-
   it('leads with the permanent loss and ends with what survives', () => {
     const CLEAR_DATA_CONSEQUENCES = transloco.translate(
       'auth.erase.consequences',

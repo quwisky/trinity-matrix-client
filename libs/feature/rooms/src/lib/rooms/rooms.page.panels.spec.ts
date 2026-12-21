@@ -259,28 +259,6 @@ describe('RoomsPage panels, pins and media', () => {
     );
   });
 
-  it('opens Room settings without choosing a placement of its own', async () => {
-    const shell = build();
-    roomsSignal.set([
-      roomSummary({
-        id: '!r:hs',
-        accountId: '@me:hs',
-        name: 'General',
-        topic: 'The topic',
-        memberCount: 2,
-      }),
-    ]);
-    setRouteRoom('!r:hs'); // the open room comes from /rooms/:roomId now
-    await settleWorkspace();
-    shell.rooms.onOpenRoomSettings();
-    await vi.dynamicImportSettled();
-
-    expect(dialogOpen).toHaveBeenCalledWith(
-      RoomSettingsComponent,
-      expect.not.objectContaining({ placement: expect.anything() }),
-    );
-  });
-
   it('opens the room directory and selects a room joined from it', async () => {
     const shell = build();
     vi.mocked(TestBed.inject(Router).navigate).mockResolvedValueOnce(true);

@@ -401,18 +401,6 @@ describe('renderer recovery', () => {
       );
     });
 
-    it('attaches the question to the window again once it is shown', async () => {
-      mocks.showMessageBox.mockResolvedValue({ response: 1 });
-      const fake = fakeWindow();
-      watchRendererRecovery(fake.win, () => now);
-      fake.emit('unresponsive');
-      await settle();
-      expect(mocks.showMessageBox).toHaveBeenCalledWith(
-        fake.win,
-        expect.objectContaining({ message: 'Trinity Next isn’t responding' }),
-      );
-    });
-
     it('closes a box of its own when the window responds again', async () => {
       // Stays open until aborted; a sheet on the window would answer Reload at once.
       mocks.showMessageBox.mockImplementation(

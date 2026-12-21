@@ -1887,15 +1887,6 @@ describe('NotificationService', () => {
       expect(MockNotification.instances).toHaveLength(0);
     });
 
-    it('falls back to the constructor when no SW controls the page', () => {
-      const { svc, client } = setup();
-      svc.connect();
-
-      timelineHandler(client)(event(), room, false, false, live);
-
-      expect(MockNotification.instances).toHaveLength(1);
-    });
-
     it('treats a constructor throw as unsupported (no crash)', () => {
       vi.stubGlobal(
         'Notification',

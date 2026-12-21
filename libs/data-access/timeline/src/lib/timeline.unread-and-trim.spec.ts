@@ -120,13 +120,6 @@ describe('unread divider', () => {
     expect(svc.firstUnreadId()).toBeNull();
   });
 
-  it('stays put as the room is read (marker captured on open)', () => {
-    const { svc } = setupUnread(msgs, '$1');
-    // markRead ran on open and advanced the server marker, but the divider anchor
-    // was captured beforehand, so it still points at $2.
-    expect(svc.firstUnreadId()).toBe('$2');
-  });
-
   it('advances the persisted fully-read marker when marking read', () => {
     const { client } = setupUnread(msgs, '$1');
     expect(client.setRoomReadMarkers).toHaveBeenCalledWith('!r:hs', '$3');

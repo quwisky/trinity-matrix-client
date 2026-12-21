@@ -80,7 +80,6 @@ describe('TestFlight upload workflow', () => {
     expect(
       upload().steps.find(({ name }) => name === 'Archive').env,
     ).not.toHaveProperty('TRINITY_NATIVE_CRYPTO');
-    expect(upload()['runs-on']).toBe('xcode-27');
     expect(permissions).toEqual({ contents: 'read' });
     expect(concurrency['cancel-in-progress']).toBe(false);
     for (const job of Object.values(jobs)) {

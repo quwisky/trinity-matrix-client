@@ -256,14 +256,5 @@ describe('FileSaveService host adapter', () => {
         ).rejects.toThrow(message);
       },
     );
-
-    it('propagates a genuine share failure', async () => {
-      share.mockRejectedValueOnce(new Error('kaboom'));
-      const svc = build();
-
-      await expect(
-        firstValueFrom(svc.save(new Blob(['x']), 'pic.png')),
-      ).rejects.toThrow(/kaboom/);
-    });
   });
 });

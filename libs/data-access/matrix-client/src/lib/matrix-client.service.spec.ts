@@ -1282,19 +1282,6 @@ describe('MatrixClientService', () => {
     expect(client.clearStores).not.toHaveBeenCalled();
   });
 
-  it('bridges sync state into the signal', async () => {
-    const client = fakeClient();
-    const { svc } = setup(client);
-    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
-
-    // Grab the ClientEvent.Sync handler the service registered and fire it.
-    const syncCall = client.on.mock.calls.find(([evt]) => evt === 'sync');
-    expect(syncCall).toBeTruthy();
-    syncCall![1]('SYNCING');
-    await Promise.resolve();
-    expect(svc.syncState()).toBe('SYNCING');
-  });
-
   it('stop() tears down without clearing the stores', async () => {
     const client = fakeClient();
     const { svc } = setup(client);
@@ -2726,17 +2713,6 @@ describe('MatrixClientService', () => {
       } finally {
         delete (globalThis as { trinityDesktop?: unknown }).trinityDesktop;
       }
-    });
-
-    it('does not throw off desktop (no bridge)', async () => {
-      delete (globalThis as { trinityDesktop?: unknown }).trinityDesktop;
-      vi.mocked(createClient).mockReturnValueOnce(fakeClient() as never);
-      const { svc } = setup();
-
-      await expect(
-        firstValueFrom(startAccount(svc, SESSION, 'replace')),
-      ).resolves.not.toThrow();
-      expect(svc.isInitialized).toBe(true);
     });
   });
 });

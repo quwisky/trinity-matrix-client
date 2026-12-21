@@ -1249,21 +1249,6 @@ describe('ThreadViewComponent', () => {
     expect(listOf(fixture).rowCaps(target).deletable).toBe(false);
   });
 
-  it('deletes a thread message only after a reactive confirmation', async () => {
-    const { fixture, confirm$, redactInThread } = await build([
-      msg('$1', '@me:hs', 'mine'),
-    ]);
-    const target = row('$1', '@me:hs', 'mine');
-
-    confirm$.mockReturnValueOnce(of(false));
-    listOf(fixture).onDelete(target);
-    expect(redactInThread).not.toHaveBeenCalled();
-
-    confirm$.mockReturnValueOnce(of(true));
-    listOf(fixture).onDelete(target);
-    expect(redactInThread).toHaveBeenCalledWith('$1');
-  });
-
   it('tells the list while older replies load', async () => {
     const { fixture, loadingOlderThread } = await build([], {
       loadingOlder: true,

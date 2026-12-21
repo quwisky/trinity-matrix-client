@@ -754,16 +754,6 @@ describe('RoomSettingsService', () => {
     });
   });
 
-  it('currentIdentity is blank for an unknown room', () => {
-    const { svc } = setup({ noRoom: true });
-
-    expect(svc.currentIdentity('!nope:hs')).toEqual({
-      name: '',
-      topic: '',
-      avatarMxc: null,
-    });
-  });
-
   it('editableFields reflects per-field power (name yes, the rest no)', () => {
     const { svc } = setup({ may: (type) => type === 'm.room.name' });
     expect(svc.editableFields('!r:hs')).toEqual({

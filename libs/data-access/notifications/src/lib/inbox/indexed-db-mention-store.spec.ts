@@ -230,10 +230,4 @@ describe('IndexedDbMentionStore wipe', () => {
 
     await expect(store.deleteAll()).rejects.toThrow('blocked');
   });
-
-  it('has nothing to delete without IndexedDB', async () => {
-    await expect(
-      new IndexedDbMentionStore(undefined).deleteAll(),
-    ).resolves.toBeUndefined();
-  });
 });

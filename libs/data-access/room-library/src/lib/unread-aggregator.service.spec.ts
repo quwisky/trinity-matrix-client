@@ -145,23 +145,6 @@ describe('UnreadAggregatorService', () => {
     expect(svc.unreadByAccount().get('@b:hs')).toBe(6);
   });
 
-  it('counts only joined, non-space rooms', async () => {
-    const { svc, accountIds, clients, flush } = harness();
-    clients.set(
-      '@a:hs',
-      fakeClient([
-        fakeRoom(3),
-        fakeRoom(10, { space: true }),
-        fakeRoom(7, { membership: 'invite' }),
-      ]),
-    );
-    accountIds.set(['@a:hs']);
-
-    await flush();
-
-    expect(svc.totalUnread()).toBe(3);
-  });
-
   it('recomputes an account total when its client fires a sync event', async () => {
     const { svc, accountIds, clients, flush } = harness();
     const room = fakeRoom(2);

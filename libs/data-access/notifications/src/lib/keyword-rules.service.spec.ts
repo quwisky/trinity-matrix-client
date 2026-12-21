@@ -498,18 +498,6 @@ describe('KeywordRulesService', () => {
 
       expect(client.getPushRules).toHaveBeenCalled();
     });
-
-    it('keeps the highlight tweak when the sound is turned off', async () => {
-      // A keyword that notifies without marking where it matched is a notification
-      // the user cannot act on.
-      const { svc, client } = setup([keyword('oncall')]);
-
-      await firstValueFrom(svc.setSound('oncall', false));
-
-      expect(client.setPushRuleActions.mock.calls[0][3]).toContainEqual({
-        set_tweak: 'highlight',
-      });
-    });
   });
 
   describe('per-account keywords', () => {

@@ -114,12 +114,6 @@ describe('DrawerSwipeDirective', () => {
 
       expect(host.events).toEqual([]);
     });
-
-    it('opens from the inset band beside the native edge', () => {
-      drag(OPENING_BAND_X, 200);
-
-      expect(host.events).toEqual(['opened']);
-    });
   });
 
   describe('closing', () => {

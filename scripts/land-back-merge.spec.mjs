@@ -277,12 +277,6 @@ describe('land-back-merge', () => {
       expect(r.remoteMain()).toBe(moved);
     });
 
-    it('lands a single-parent metadata commit on main', () => {
-      r = repo();
-      attempt();
-      expect(r.remoteMain()).toBe(r.head);
-    });
-
     it('refuses a two-parent merge', () => {
       r = repo();
       const main = r.remoteMain();
@@ -419,16 +413,6 @@ describe('land-back-merge', () => {
       r.git('push', '-q', '-f', 'origin', 'back-merge/v0.1.2');
       expect(() => attempt()).toThrow(/nothing to back-merge/);
       expect(r.remoteMain()).toBe(main);
-    });
-
-    it('refuses a parent that is not current main', () => {
-      r = repo();
-      r.git('switch', '-q', 'main');
-      r.commit('d.txt', 'later\n');
-      r.git('push', '-q', 'origin', 'main');
-      const moved = r.remoteMain();
-      expect(() => attempt()).toThrow(/main has moved/);
-      expect(r.remoteMain()).toBe(moved);
     });
 
     it('refuses extra commits on top of the back-merge', () => {

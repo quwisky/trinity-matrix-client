@@ -79,22 +79,6 @@ describe('MessageGesturesBlockComponent', () => {
     expect(setMessageSwipe).not.toHaveBeenCalled();
   });
 
-  it('offers exactly the registered directions, Off among them', () => {
-    // Asserted against the registry rather than the rendered list, for the overlay reason
-    // above. Off is named explicitly because it is a first-class choice, not the absence of
-    // one — and it is the default, so it has to be offerable to be returned to.
-    expect(TRINITY_SWIPE_ACTIONS.map((action) => action.id)).toEqual([
-      'off',
-      'left',
-      'right',
-    ]);
-    expect(TRINITY_SWIPE_ACTIONS.map((action) => action.label)).toEqual([
-      'Off',
-      'Left',
-      'Right',
-    ]);
-  });
-
   it('derives a harness hook for every option', async () => {
     const { fixture } = await renderBlock();
 

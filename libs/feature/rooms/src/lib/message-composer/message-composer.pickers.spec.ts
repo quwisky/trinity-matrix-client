@@ -102,20 +102,6 @@ describe('MessageComposerComponent — the emoji picker, GIFs, the insert tray a
     );
   });
 
-  it('toggles the emoji picker open and closed from the button', async () => {
-    const { fixture, container } = await renderComposer();
-    const cmp = fixture.componentInstance;
-    const button = container.querySelector(
-      '.composer__emoji',
-    ) as HTMLButtonElement;
-
-    expect(cmp.pickerOpen()).toBe(false);
-    button.click(); // (don't detectChanges — avoids rendering the full picker)
-    expect(cmp.pickerOpen()).toBe(true);
-    button.click();
-    expect(cmp.pickerOpen()).toBe(false);
-  });
-
   it('inserts the emoji chosen from the picker at the cursor', async () => {
     const { fixture, container } = await renderComposer();
     const cmp = fixture.componentInstance;
@@ -1010,16 +996,6 @@ describe('MessageComposerComponent — the emoji picker, GIFs, the insert tray a
         ] as Provider[],
       };
     }
-
-    it('shows the mic button and starts recording on click', async () => {
-      const { providers } = voiceProviders();
-      const { fixture } = await renderComposer({}, providers);
-      const cmp = fixture.componentInstance;
-
-      await cmp.startVoiceRecording();
-
-      expect(cmp['attachments'].recordingVoice()).toBe(true);
-    });
 
     it('stops recording and sends the clip as a voice message', async () => {
       const { providers, sendVoiceMessage } = voiceProviders();

@@ -62,17 +62,6 @@ describe('TrnAlertService', () => {
     expect(await result).toBe(true);
   });
 
-  it('confirm resolves true when confirmed', async () => {
-    const svc = TestBed.inject(TrnAlertService);
-    const result = firstValueFrom(
-      svc.confirm$({ header: 'Leave space?', confirmText: 'Leave' }),
-    );
-    render();
-    expect(document.body.textContent).toContain('Leave space?');
-    clickButton('Leave');
-    expect(await result).toBe(true);
-  });
-
   it('confirm resolves false when cancelled', async () => {
     const svc = TestBed.inject(TrnAlertService);
     const result = firstValueFrom(

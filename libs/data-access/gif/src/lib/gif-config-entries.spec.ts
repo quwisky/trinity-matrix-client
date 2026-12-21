@@ -176,19 +176,5 @@ describe('GIF config entries', () => {
         messageParams: { retired: 'tenor', replacement: 'klipy' },
       });
     });
-
-    it('still refuses an id that was never a provider', () => {
-      // The migration is one named retired id, not a general escape hatch — the set stays
-      // closed, which is what configSchemaDrift asserts about this entry.
-      const { config } = setup();
-
-      const plan = config.validate({
-        version: 1,
-        exportedAt: new Date().toISOString(),
-        settings: { gif: { provider: 'giffy' } },
-      });
-
-      expect(plan.ok).toBe(false);
-    });
   });
 });

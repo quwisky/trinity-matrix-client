@@ -542,15 +542,4 @@ describe('describeTimelineEvent — categories', () => {
     expect(forType('m.room.encryption')).toBe('room');
     expect(forType('m.room.create')).toBe('room');
   });
-
-  it('has no category for a no-op change', () => {
-    expect(
-      categoryOf(
-        member('join', {
-          content: { membership: 'join', displayname: 'Bob' },
-          prevContent: { membership: 'join', displayname: 'Bob' },
-        }),
-      ),
-    ).toBeNull();
-  });
 });

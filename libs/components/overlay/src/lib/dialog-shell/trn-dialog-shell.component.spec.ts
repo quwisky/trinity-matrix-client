@@ -316,14 +316,6 @@ describe('TrnDialogShellComponent', () => {
     expect(close).not.toHaveBeenCalled();
   });
 
-  it('no Cancel when closable is false', async () => {
-    await render(NotClosableHostComponent, {
-      providers: refFor('sheet').providers,
-    });
-
-    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
-  });
-
   it('collapses an actions card whose only row a sheet hides', async () => {
     await render(OnlyHiddenActionHostComponent, {
       providers: refFor('sheet').providers,

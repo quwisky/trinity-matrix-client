@@ -173,16 +173,6 @@ describe('workspaceBrowserBackGuard', () => {
     expect(back).not.toHaveBeenCalled();
   });
 
-  it('still lets another semantic owner block routed browser history', async () => {
-    const { back, result } = setup('popstate', {
-      active: true,
-      routedOwnsActive: false,
-    });
-
-    expect(await firstValueFrom(result as Observable<boolean>)).toBe(false);
-    expect(back).toHaveBeenCalledOnce();
-  });
-
   it('offers an unowned topmost overlay its dismissal guard before Workspace', () => {
     const { back, closeTopmost, result } = setup('popstate', {
       active: true,

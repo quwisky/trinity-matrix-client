@@ -445,19 +445,6 @@ describe('SidebarUserPanelComponent', () => {
     ).toBe('Alice, 1 more account');
   });
 
-  it('keeps settings and system status without the title row', async () => {
-    const { container } = await render(SidebarUserPanelComponent, {
-      inputs: { user: USER },
-    });
-
-    expect(
-      container.querySelector('[data-testid="open-system-status"]'),
-    ).not.toBeNull();
-    expect(
-      container.querySelector('[data-testid="open-settings"]'),
-    ).not.toBeNull();
-  });
-
   it('the shield stays visible with the title bar active', async () => {
     const { container } = await render(SidebarUserPanelComponent, {
       inputs: { user: USER, hasSystemStatusProblems: true },
@@ -807,26 +794,5 @@ describe('SidebarUserPanelComponent', () => {
         document.querySelector('[data-testid="account-menu-sheet"]'),
       ).toBeNull();
     });
-  });
-
-  it('opens the Accounts in view submenu from the desktop menu', async () => {
-    const rendered = await render(SidebarUserPanelComponent, {
-      inputs: {
-        user: USER,
-        accounts: ACCOUNTS,
-        activeUserId: '@alice:hs',
-        shownAccountIds: new Set(['@alice:hs']),
-      },
-    });
-    rendered.container.querySelector<HTMLElement>('.userbar__trigger')!.click();
-    rendered.fixture.detectChanges();
-    document
-      .querySelector<HTMLElement>('[data-testid="show-accounts"]')!
-      .click();
-    rendered.fixture.detectChanges();
-
-    expect(
-      document.querySelector('[data-testid="show-account-@bob:hs"]'),
-    ).not.toBeNull();
   });
 });

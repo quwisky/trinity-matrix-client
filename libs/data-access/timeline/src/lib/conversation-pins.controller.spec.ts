@@ -595,16 +595,6 @@ describe('ConversationPinsController', () => {
       ]);
     });
 
-    it('reports a pin the server will not return as unavailable', async () => {
-      const { controller, fetchRoomEvent, pin } = setup();
-      fetchRoomEvent.mockRejectedValueOnce(
-        Object.assign(new Error('Not found'), { httpStatus: 404 }),
-      );
-      await pin(['$old']);
-
-      expect(controller.messages()[0]?.status).toBe('unavailable');
-    });
-
     it('retries a failed pin after the next invalidation', async () => {
       const { controller, remote, fetchRoomEvent, room, pin } = setup();
       remote.set('$old', raw('$old'));

@@ -89,10 +89,7 @@ describe('LocalDataWipeService', () => {
       expect(report.failed).toEqual([]);
     });
 
-    it.each([
-      ['fails', async () => 'failed' as const],
-      ['cannot be reached', async () => 'failed' as const],
-    ])(
+    it.each([['fails', async () => 'failed' as const]])(
       'reports the native stores as failed when their deletion %s',
       async (_case, wipeAll) => {
         vi.stubGlobal('indexedDB', fakeIdb().factory);

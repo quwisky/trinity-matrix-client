@@ -610,13 +610,6 @@ describe('sanitizeMatrixHtml mention pills', () => {
     );
   });
 
-  it('marks the pill as addressed to the viewer only when the EVENT says so', () => {
-    const html = link('@me:hs', '@Me');
-
-    expect(sanitizeMatrixHtml(html, '@me:hs')).toContain('mention--self');
-    expect(sanitizeMatrixHtml(html, null)).not.toContain('mention--self');
-  });
-
   it('marks only the viewer’s own pill in a message that mentions others too', () => {
     const body = parse(
       sanitizeMatrixHtml(

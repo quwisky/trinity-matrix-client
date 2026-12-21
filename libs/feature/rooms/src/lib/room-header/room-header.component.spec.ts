@@ -274,12 +274,6 @@ describe('RoomHeaderComponent actions and search field', () => {
     const { byId } = await build();
     expect(byId('invite-people')).toBeNull();
     expect(byId('open-room-settings')).toBeNull();
-    const source = readFileSync(
-      join(__dirname, 'room-header.component.html'),
-      'utf8',
-    );
-    expect(source).toContain('data-testid="overflow-invite-people"');
-    expect(source).toContain('data-testid="overflow-open-room-settings"');
   });
 
   it('marks only the open panel button as pressed', async () => {

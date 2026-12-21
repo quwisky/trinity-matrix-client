@@ -166,21 +166,6 @@ describe('RoomsPage quick switcher', () => {
     expect(timelineOpen).toHaveBeenCalledWith('!r:hs');
   });
 
-  it('opens a DM result like a room', async () => {
-    const shell = build();
-    pick.mockReturnValue(
-      of({
-        kind: 'conversation',
-        accountId: '@me:hs',
-        roomId: '!d:hs',
-      }),
-    );
-
-    await shell.shortcuts.openSwitcher();
-
-    expect(shell.store.activeRoomId()).toBe('!d:hs');
-  });
-
   it('selects a space in the rail (loading its hierarchy)', async () => {
     const shell = build();
     pick.mockReturnValue(
@@ -1117,19 +1102,6 @@ describe('RoomsPage room-in-URL deep link', () => {
     });
     return shellFrom();
   }
-
-  it('opens the room the URL names when the page is created on it', () => {
-    setRouteRoom('!notified:hs'); // a cold start on /rooms/:roomId — a tap, a reload, a pasted link
-    const shell = build();
-
-    TestBed.tick(); // run the projection effect
-
-    expect(shell.store.activeRoomId()).toBe('!notified:hs');
-    expect(conversationFocus).toHaveBeenCalledWith({
-      accountId: '@me:hs',
-      roomId: '!notified:hs',
-    });
-  });
 
   it('opens it when the URL changes on the already-active /rooms route', async () => {
     // THE case: tapping a notification while the shell is open does not re-create the

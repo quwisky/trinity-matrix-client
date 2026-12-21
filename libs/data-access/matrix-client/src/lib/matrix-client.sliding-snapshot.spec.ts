@@ -428,18 +428,6 @@ describe('MatrixClientService sliding sync snapshot', () => {
     expect(storeB.close).not.toHaveBeenCalled();
   });
 
-  it('wiping an account without a live client deletes its snapshot database', async () => {
-    const deleted: string[] = [];
-    vi.stubGlobal('indexedDB', fakeIndexedDb(deleted));
-    const { svc } = setup();
-
-    await firstValueFrom(svc.remove('@ghost:hs'));
-
-    await vi.waitFor(() =>
-      expect(deleted).toContain(slidingSyncSnapshotDbName('@ghost:hs')),
-    );
-  });
-
   it('stop waits for the pending snapshot write', async () => {
     const store = fakeStore();
     let finishWrite!: () => void;

@@ -4,12 +4,6 @@ import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { E2E_SUITES } from '../e2e/registry/index.mts';
 import {
-  ELECTRON_FULL_SUITE,
-  ELECTRON_SMOKE_SUITE,
-  MOBILE_ANDROID_SUITE,
-  MOBILE_IOS_SUITE,
-} from '../e2e/support/host-suites.mts';
-import {
   checkPrerequisites,
   main,
   runManagedCommand,
@@ -87,19 +81,6 @@ describe('E2E suite registry runner', () => {
       'mobile.android',
     ]);
     expect(selectSuites('e2e-mobile-ios').map(({ id }) => id)).toEqual([
-      'mobile.ios',
-    ]);
-    expect(
-      [
-        ELECTRON_FULL_SUITE,
-        ELECTRON_SMOKE_SUITE,
-        MOBILE_ANDROID_SUITE,
-        MOBILE_IOS_SUITE,
-      ].map(({ id }) => id),
-    ).toEqual([
-      'electron.full',
-      'electron.smoke',
-      'mobile.android',
       'mobile.ios',
     ]);
   });

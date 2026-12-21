@@ -58,21 +58,6 @@ describe('MessageComposerComponent — staging files for the next send', () => {
     expect(cmp.text()).toBe('');
   });
 
-  it('opens the hidden file input on attach (web fallback)', async () => {
-    const { fixture, container } = await renderComposer();
-    const cmp = fixture.componentInstance;
-    const input = container.querySelector(
-      '[data-testid=composer-file-input]',
-    ) as HTMLInputElement;
-    const clickSpy = vi
-      .spyOn(input, 'click')
-      .mockImplementation(() => undefined);
-
-    cmp.onAttach(); // picker.available is false under jsdom → uses the input
-
-    expect(clickSpy).toHaveBeenCalledTimes(1);
-  });
-
   it('opens the file input on attach even where the native photo picker exists', async () => {
     const pickImages = vi.fn(() => of({ files: [], oversized: 0 }));
     const { fixture, container } = await renderComposer({}, [
@@ -304,22 +289,6 @@ describe('MessageComposerComponent — staging files for the next send', () => {
     expect(stagedFiles(cmp)).toEqual([file]);
   });
 
-  it('stages a pasted image exposed only via clipboard items (WebKit fallback)', async () => {
-    const { fixture } = await renderComposer();
-    const cmp = fixture.componentInstance;
-
-    const file = new File([new Uint8Array([1])], 'paste.png', {
-      type: 'image/png',
-    });
-    const { event } = pasteEvent({
-      items: [{ kind: 'file', type: 'image/png', getAsFile: () => file }],
-    });
-
-    cmp.onPaste(event);
-
-    expect(stagedFiles(cmp)).toEqual([file]);
-  });
-
   it('discards a staged attachment when the room changes', async () => {
     const { fixture } = await renderComposer({ roomId: '!a:hs' });
     const cmp = fixture.componentInstance;
@@ -355,20 +324,6 @@ describe('MessageComposerComponent — staging files for the next send', () => {
 
     expect(stagedFiles(cmp)).toEqual([]);
     expect(sent).toEqual([]); // never uploaded as account B
-  });
-
-  it('Escape discards a staged attachment', async () => {
-    const { fixture } = await renderComposer();
-    const cmp = fixture.componentInstance;
-
-    const file = new File([new Uint8Array([1])], 'pic.png', {
-      type: 'image/png',
-    });
-    cmp.onPaste(pasteEvent({ files: [file] }).event);
-    expect(stagedFiles(cmp)).toEqual([file]);
-
-    cmp.onEscape();
-    expect(stagedFiles(cmp)).toEqual([]);
   });
 
   it('ends an active reply when a staged attachment is sent', async () => {

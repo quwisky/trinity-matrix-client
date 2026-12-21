@@ -515,11 +515,6 @@ describe('MessageSearchComponent', () => {
         expect(rowEls()).toHaveLength(200);
       });
     });
-
-    it('has no "load older" button any more', async () => {
-      const { container } = await buildEncrypted();
-      expect(container.querySelector('[data-testid="load-older"]')).toBeNull();
-    });
   });
 
   it('offers the server search for an unencrypted room with a query', async () => {

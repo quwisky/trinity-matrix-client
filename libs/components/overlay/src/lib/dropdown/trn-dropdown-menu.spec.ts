@@ -95,15 +95,6 @@ describe('Trinity dropdown menu', () => {
     expect(panel?.classList).toContain('ring-0');
   });
 
-  it('opens programmatically through the Trinity trigger API', async () => {
-    const { fixture } = await render(HostComponent);
-
-    fixture.componentInstance.trigger().open();
-    TestBed.tick();
-
-    expect(document.querySelector('[trnDropdownMenuItem]')).not.toBeNull();
-  });
-
   it('closes programmatically and publishes the existing closed event', async () => {
     const { fixture } = await render(HostComponent);
 

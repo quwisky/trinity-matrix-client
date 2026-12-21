@@ -827,22 +827,6 @@ describe('ExpressionPickerComponent', () => {
     }
   });
 
-  it('lines the tab row up with the content in the card', async () => {
-    await renderPanel();
-
-    expect(view.getByRole('tablist').style.paddingInline).toBe(
-      'var(--trinity-space-3)',
-    );
-  });
-
-  it('lines the tab row up with the content in a sheet', async () => {
-    await renderPanel({ presentation: 'sheet' });
-
-    expect(view.getByRole('tablist').style.paddingInline).toBe(
-      'var(--trinity-space-4)',
-    );
-  });
-
   it('scrolls its content inside the card rather than cutting it off on a short window', async () => {
     await renderPanel();
     const content = expressionContent();

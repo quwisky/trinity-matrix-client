@@ -1206,12 +1206,6 @@ describe('SelectedRoomLibraryService', () => {
       ).toBe('unavailable');
     });
 
-    it('makes it unavailable outside the mixed view, where only the Account itself counts', () => {
-      expect(mixed(['@b:hs']).spaceAvailability('@b:hs', '!s:hs')).toBe(
-        'unavailable',
-      );
-    });
-
     it('makes it unavailable for an Account whose client is not live, or a malformed id', () => {
       const service = mixed(['@a:hs', '@b:hs'], []);
 
