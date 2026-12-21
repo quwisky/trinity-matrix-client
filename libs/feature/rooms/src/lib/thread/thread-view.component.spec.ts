@@ -1146,6 +1146,22 @@ describe('ThreadViewComponent', () => {
     expect(composerOf(fixture).text()).toBe('> a reply\n\n');
   });
 
+  it('keeps a thread quote that interrupts an edit', async () => {
+    // Same ordering trap as the room list: the composer restores its draft when it leaves
+    // edit mode, and that restore would land after a same-tick insert.
+    const { fixture } = await build([msg('$r1', '@me:hs', 'mine')]);
+    const list = listOf(fixture);
+
+    list.startEdit(row('$r1', '@me:hs', 'mine'));
+    fixture.detectChanges();
+
+    list.startQuote(row('$r1', '@me:hs', 'mine'));
+    fixture.detectChanges();
+    await Promise.resolve();
+
+    expect(composerOf(fixture).text()).toBe('> mine\n\n');
+  });
+
   it('toggles a reaction on a thread message', async () => {
     const { fixture, toggleReactionInThread } = await build([
       msg('$r1', '@b:hs', 'a reply'),
