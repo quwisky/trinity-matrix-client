@@ -239,7 +239,7 @@ importers:
         version: 9.0.0(@capacitor/core@9.2.0)
       '@capacitor/geolocation':
         specifier: ^9.0.0
-        version: 9.0.0(@capacitor/core@9.2.0)
+        version: 9.0.1(@capacitor/core@9.2.0)
       '@capacitor/haptics':
         specifier: 9.0.0
         version: 9.0.0(@capacitor/core@9.2.0)
@@ -250,8 +250,8 @@ importers:
         specifier: 9.0.0
         version: 9.0.0(@capacitor/core@9.2.0)
       '@capacitor/local-notifications':
-        specifier: 9.0.0
-        version: 9.0.0(@capacitor/core@9.2.0)
+        specifier: 9.0.1
+        version: 9.0.1(@capacitor/core@9.2.0)
       '@capacitor/preferences':
         specifier: ^9.0.0
         version: 9.0.2(@capacitor/core@9.2.0)
@@ -1818,8 +1818,8 @@ packages:
     peerDependencies:
       '@capacitor/core': '>=9.0.0'
 
-  '@capacitor/geolocation@9.0.0':
-    resolution: {integrity: sha512-ii1GpUdW6FwmBjyHWhHmOm/lrt4F0k697WC0bcC1yAwM2V7uvvWhAHQfxHSDYxcs1xG7oreb2A8eGlJhtmbRHg==}
+  '@capacitor/geolocation@9.0.1':
+    resolution: {integrity: sha512-x9fbPSl3VxjW0iyRcJydcpJPMzRYItnm9Cgwfd4a0v/NCm81uc7RRWGBes/qkJE/OKG0FNe39eRc5Bi/SUg/EA==}
     peerDependencies:
       '@capacitor/core': '>=9.0.0'
 
@@ -1838,8 +1838,8 @@ packages:
     peerDependencies:
       '@capacitor/core': '>=9.0.0'
 
-  '@capacitor/local-notifications@9.0.0':
-    resolution: {integrity: sha512-yWewzHPjC/RK6Uw/plFL94p5mUCS9is3SdEhBXnqBnq7VPyzzTq+IhUR28iFeEWNpQFMuvuN0rQF4WKBuMTeNw==}
+  '@capacitor/local-notifications@9.0.1':
+    resolution: {integrity: sha512-21n+SrtB7Oh19QYFgmQg3fIYhBlCqYyav2HnCNxqdpovIv4JYxAeEQK+OrXOXLLbcXuo8g2bFeZvxsAqFaY+5A==}
     peerDependencies:
       '@capacitor/core': '>=9.0.0'
 
@@ -12316,7 +12316,7 @@ snapshots:
       '@capacitor/core': 9.2.0
       '@capacitor/synapse': 1.0.4
 
-  '@capacitor/geolocation@9.0.0(@capacitor/core@9.2.0)':
+  '@capacitor/geolocation@9.0.1(@capacitor/core@9.2.0)':
     dependencies:
       '@capacitor/core': 9.2.0
       '@capacitor/synapse': 1.0.4
@@ -12333,7 +12333,7 @@ snapshots:
     dependencies:
       '@capacitor/core': 9.2.0
 
-  '@capacitor/local-notifications@9.0.0(@capacitor/core@9.2.0)':
+  '@capacitor/local-notifications@9.0.1(@capacitor/core@9.2.0)':
     dependencies:
       '@capacitor/core': 9.2.0
 
