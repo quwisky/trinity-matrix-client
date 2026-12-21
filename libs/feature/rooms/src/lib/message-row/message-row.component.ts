@@ -694,6 +694,9 @@ export class MessageRowComponent {
     this.swipeAction() === 'edit' ? 'pencil' : 'reply',
   );
 
+  /** The sender's name or avatar was clicked; carries that element so the host can anchor a card to it. */
+  readonly senderClick = output<HTMLElement>();
+
   /** A `matrix.to` permalink clicked in the message body, for the host to route in-app. */
   readonly matrixLink = output<MatrixLinkClick>();
 

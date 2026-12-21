@@ -115,6 +115,7 @@ describe('MessageRowComponent', () => {
     on: {
       toggleRun?: () => void;
       action?: (action: MessageRowAction) => void;
+      senderClick?: (anchor: HTMLElement) => void;
     } = {},
     extraProviders: Provider[] = [],
   ) {
@@ -1086,8 +1087,12 @@ describe('MessageRowComponent', () => {
       expect(el.getAttribute('role')).toBe('article');
       expect(el.getAttribute('aria-label')).toContain('Alice');
       expect(el.getAttribute('aria-label')).toContain('lunch at noon?');
-      // No hidden toolbar buttons to tab through before the row is focused.
-      expect(container.querySelectorAll('button').length).toBe(0);
+      // No hidden toolbar buttons to tab through before the row is focused: the sender's
+      // name is the header's one control (its avatar twin is out of the tab order).
+      expect(
+        container.querySelectorAll('button:not(.msg__author, .msg__avatar)')
+          .length,
+      ).toBe(0);
     });
 
     it.each([
@@ -1636,6 +1641,39 @@ describe('MessageRowComponent', () => {
       measure.set(null);
       fixture.detectChanges();
       expect(applied()).toBe('');
+    });
+  });
+
+  describe('sender click', () => {
+    it('makes the sender name a button that emits senderClick with itself as anchor', async () => {
+      const senderClick = vi.fn();
+      const { getByRole } = await renderRow(
+        { row: row({ showHeader: true, senderName: 'Bob' }) },
+        { senderClick },
+      );
+      const name = getByRole('button', { name: 'Bob' });
+      name.click();
+      expect(senderClick).toHaveBeenCalledWith(name);
+    });
+
+    it('emits senderClick from the avatar, which stays out of the tab order', async () => {
+      const senderClick = vi.fn();
+      const { container } = await renderRow(
+        { row: row({ showHeader: true }) },
+        { senderClick },
+      );
+      const avatar =
+        container.querySelector<HTMLElement>('button.msg__avatar')!;
+      expect(avatar.tabIndex).toBe(-1);
+      avatar.click();
+      expect(senderClick).toHaveBeenCalledWith(avatar);
+    });
+
+    it('has no sender button on a continuation row', async () => {
+      const { container } = await renderRow({
+        row: row({ showHeader: false }),
+      });
+      expect(container.querySelector('.msg__author, .msg__avatar')).toBeNull();
     });
   });
 
