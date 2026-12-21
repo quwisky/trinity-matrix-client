@@ -35,6 +35,7 @@ export const STATEFUL = {
   DehydratedDevices: 'dehydrated-devices',
   DehydratedDevice: 'dehydrated-devices',
   RehydratedDevice: 'dehydrated-devices',
+  UncommittedCrossSigningReset: 'cross-signing',
   Migration: 'libolm-migration',
 };
 
@@ -59,7 +60,6 @@ export const PURE_JS = new Set([
   'BaseMigrationData',
   'CancelInfo',
   'CollectStrategy',
-  'CrossSigningBootstrapRequests',
   'CrossSigningKeyExport',
   'CrossSigningStatus',
   'Curve25519PublicKey',

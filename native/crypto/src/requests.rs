@@ -116,7 +116,7 @@ fn signature_upload(id: String, request: &SignatureUploadRequest) -> CallResult 
     Ok(json!({ "id": id, "type": RequestType::SignatureUpload as u8, "body": body }))
 }
 
-/// A signature upload a call returns directly (`Device.verify`, `bootstrapCrossSigning`):
+/// A signature upload a call returns directly (`Device.verify`, `commitCrossSigningReset`):
 /// WASM gives it no ID, as it is not marked as sent.
 pub fn signature_upload_without_id(request: &SignatureUploadRequest) -> CallResult {
     let body = serde_json::to_string(&request.signed_keys)?;

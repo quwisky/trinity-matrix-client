@@ -1,5 +1,5 @@
 diff --git a/lib/client.d.ts b/lib/client.d.ts
-index 23a753abdcca9aa2e44a7889afa6dd077cfb14f1..5ced5cc6ee0914ded20a9c756a82308686786af9 100644
+index 21f5e578c42010a93564c00f2e1d7fc72794c400..e2209dc82876e3112db0bd9ae4251f38c0a7a40f 100644
 --- a/lib/client.d.ts
 +++ b/lib/client.d.ts
 @@ -46,7 +46,7 @@ import { TypedEventEmitter } from "./models/typed-event-emitter.ts";
@@ -11,7 +11,7 @@ index 23a753abdcca9aa2e44a7889afa6dd077cfb14f1..5ced5cc6ee0914ded20a9c756a823086
  import { type MBeaconInfoEventContent } from "./@types/beacon.ts";
  import { NamespacedValue } from "./NamespacedValue.ts";
  import { StickyEventSendQueue } from "./StickyEventSendQueue.ts";
-@@ -941,6 +941,8 @@ export declare class MatrixClient extends TypedEventEmitter<EmittedEvents, Clien
+@@ -942,6 +942,8 @@ export declare class MatrixClient extends TypedEventEmitter<EmittedEvents, Clien
      canSupport: Map<Feature, ServerSupport>;
      readonly pushProcessor: PushProcessor;
      protected serverVersionsPromise?: Promise<IServerVersions>;
@@ -20,7 +20,7 @@ index 23a753abdcca9aa2e44a7889afa6dd077cfb14f1..5ced5cc6ee0914ded20a9c756a823086
      protected turnServers: ITurnServer[];
      protected turnServersExpiry: number;
      protected checkTurnServersIntervalID?: ReturnType<typeof setInterval>;
-@@ -2538,6 +2540,8 @@ export declare class MatrixClient extends TypedEventEmitter<EmittedEvents, Clien
+@@ -2554,6 +2556,8 @@ export declare class MatrixClient extends TypedEventEmitter<EmittedEvents, Clien
       * for the preset.
       */
      doesServerForceEncryptionForPreset(presetName: Preset): Promise<boolean>;
@@ -30,7 +30,7 @@ index 23a753abdcca9aa2e44a7889afa6dd077cfb14f1..5ced5cc6ee0914ded20a9c756a823086
          threads: FeatureSupport;
          list: FeatureSupport;
 diff --git a/lib/client.js b/lib/client.js
-index d1cbfe6476b4dafe0805ee23a9a424b88606f52a..bd939d4fbd41189f0531e44c02a69ef216309239 100644
+index b99360d249babe517e361c0ca50cb189b1eb4831..ef7808a368d4e35c85d1f5fab97b3aeb36d21ee5 100644
 --- a/lib/client.js
 +++ b/lib/client.js
 @@ -26,10 +26,7 @@ limitations under the License.
@@ -93,7 +93,7 @@ index d1cbfe6476b4dafe0805ee23a9a424b88606f52a..bd939d4fbd41189f0531e44c02a69ef2
      _defineProperty(this, "sessionId", void 0);
      /** IDs of events which are currently being encrypted.
       *
-@@ -445,21 +442,6 @@ export class MatrixClient extends TypedEventEmitter {
+@@ -450,21 +447,6 @@ export class MatrixClient extends TypedEventEmitter {
      _defineProperty(this, "_unstable_shouldApplyMessageRetention", void 0);
      _defineProperty(this, "cachedRtcTransports", void 0);
      _defineProperty(this, "cachedWellKnown", void 0);
@@ -115,7 +115,7 @@ index d1cbfe6476b4dafe0805ee23a9a424b88606f52a..bd939d4fbd41189f0531e44c02a69ef2
      /**
       * Once the client has been initialised, we want to clear notifications we
       * know for a fact should be here.
-@@ -544,19 +526,6 @@ export class MatrixClient extends TypedEventEmitter {
+@@ -548,19 +530,6 @@ export class MatrixClient extends TypedEventEmitter {
        });
      }
      this.disableVoip = opts.disableVoip ?? false;
@@ -135,7 +135,7 @@ index d1cbfe6476b4dafe0805ee23a9a424b88606f52a..bd939d4fbd41189f0531e44c02a69ef2
      this.serverCapabilitiesService = new ServerCapabilities(this.logger, this.http);
      this.retentionPolicyService = new RetentionPolicyService(this.logger, this.http);
      this._unstable_shouldApplyMessageRetention = opts.unstableMSC1763Retention ?? false;
-@@ -612,7 +581,6 @@ export class MatrixClient extends TypedEventEmitter {
+@@ -616,7 +585,6 @@ export class MatrixClient extends TypedEventEmitter {
        return;
      }
      this.clientRunning = true;
@@ -143,7 +143,7 @@ index d1cbfe6476b4dafe0805ee23a9a424b88606f52a..bd939d4fbd41189f0531e44c02a69ef2
  
      // Create our own user object artificially (instead of waiting for sync)
      // so it's always available, even if the user is not in any rooms etc.
-@@ -633,21 +601,25 @@ export class MatrixClient extends TypedEventEmitter {
+@@ -637,21 +605,25 @@ export class MatrixClient extends TypedEventEmitter {
        this.logger.error("Still have sync object whilst not running: stopping old one");
        this.syncApi.stop();
      }
@@ -183,7 +183,7 @@ index d1cbfe6476b4dafe0805ee23a9a424b88606f52a..bd939d4fbd41189f0531e44c02a69ef2
      }
      this.clientOpts = opts ?? {};
      if (this.clientOpts.slidingSync) {
-@@ -693,7 +665,6 @@ export class MatrixClient extends TypedEventEmitter {
+@@ -697,7 +669,6 @@ export class MatrixClient extends TypedEventEmitter {
    stopClient() {
      this.cryptoBackend?.stop(); // crypto might have been initialised even if the client wasn't fully started
  
@@ -191,7 +191,7 @@ index d1cbfe6476b4dafe0805ee23a9a424b88606f52a..bd939d4fbd41189f0531e44c02a69ef2
      if (!this.clientRunning) return; // already stopped
  
      this.logger.debug("stopping MatrixClient");
-@@ -708,7 +679,6 @@ export class MatrixClient extends TypedEventEmitter {
+@@ -712,7 +683,6 @@ export class MatrixClient extends TypedEventEmitter {
      globalThis.clearInterval(this.checkTurnServersIntervalID);
      this.checkTurnServersIntervalID = undefined;
      this.toDeviceMessageQueue.stop();
@@ -199,7 +199,7 @@ index d1cbfe6476b4dafe0805ee23a9a424b88606f52a..bd939d4fbd41189f0531e44c02a69ef2
      this.serverCapabilitiesService.stop();
      this.retentionPolicyService?.stop();
      this.cachedRtcTransports.stop();
-@@ -839,7 +809,8 @@ export class MatrixClient extends TypedEventEmitter {
+@@ -843,7 +813,8 @@ export class MatrixClient extends TypedEventEmitter {
     * @returns
     */
    getMediaHandler() {
@@ -209,7 +209,7 @@ index d1cbfe6476b4dafe0805ee23a9a424b88606f52a..bd939d4fbd41189f0531e44c02a69ef2
    }
  
    /**
-@@ -877,7 +848,7 @@ export class MatrixClient extends TypedEventEmitter {
+@@ -881,7 +852,7 @@ export class MatrixClient extends TypedEventEmitter {
     * @returns the call or null if the browser doesn't support calling.
     */
    createCall(roomId) {
@@ -218,7 +218,7 @@ index d1cbfe6476b4dafe0805ee23a9a424b88606f52a..bd939d4fbd41189f0531e44c02a69ef2
    }
  
    /**
-@@ -887,17 +858,7 @@ export class MatrixClient extends TypedEventEmitter {
+@@ -891,17 +862,7 @@ export class MatrixClient extends TypedEventEmitter {
     * @param roomId - The room the call is to be placed in.
     */
    async createGroupCall(roomId, type, isPtt, intent, dataChannelsEnabled, dataChannelOptions) {
@@ -237,7 +237,7 @@ index d1cbfe6476b4dafe0805ee23a9a424b88606f52a..bd939d4fbd41189f0531e44c02a69ef2
    }
    getLivekitServiceURL() {
      return this.livekitServiceURL;
-@@ -2795,7 +2756,7 @@ export class MatrixClient extends TypedEventEmitter {
+@@ -2839,7 +2800,7 @@ export class MatrixClient extends TypedEventEmitter {
     * @throws May throw a `MatrixSafetyError` if content is deemed unsafe.
     * @see MatrixSafetyError
     */
@@ -246,7 +246,7 @@ index d1cbfe6476b4dafe0805ee23a9a424b88606f52a..bd939d4fbd41189f0531e44c02a69ef2
      const content = {
        "m.relates_to": {
          event_id: notificationEventId,
-@@ -3511,8 +3472,9 @@ export class MatrixClient extends TypedEventEmitter {
+@@ -3555,8 +3516,9 @@ export class MatrixClient extends TypedEventEmitter {
        return undefined;
      }
      const recurse = this.canSupport.get(Feature.RelationsRecursion) !== ServerSupport.Unsupported;
@@ -258,7 +258,7 @@ index d1cbfe6476b4dafe0805ee23a9a424b88606f52a..bd939d4fbd41189f0531e44c02a69ef2
          if (!timelineSet.thread) {
            throw new Error("could not get thread timeline: not a thread timeline");
          }
-@@ -3627,7 +3589,7 @@ export class MatrixClient extends TypedEventEmitter {
+@@ -3671,7 +3633,7 @@ export class MatrixClient extends TypedEventEmitter {
      if (timelineSet.threadListType !== null) {
        const res = await this.createThreadListMessagesRequest(timelineSet.room.roomId, null, 1, Direction.Backward, timelineSet.threadListType, timelineSet.getFilter());
        event = res.chunk?.[0];
@@ -267,7 +267,7 @@ index d1cbfe6476b4dafe0805ee23a9a424b88606f52a..bd939d4fbd41189f0531e44c02a69ef2
        const recurse = this.canSupport.get(Feature.RelationsRecursion) !== ServerSupport.Unsupported;
        const res = await this.fetchRelations(timelineSet.room.roomId, timelineSet.thread.id, THREAD_RELATION_TYPE.name, null, {
          dir: Direction.Backward,
-@@ -3730,7 +3692,7 @@ export class MatrixClient extends TypedEventEmitter {
+@@ -3774,7 +3736,7 @@ export class MatrixClient extends TypedEventEmitter {
        params.filter = JSON.stringify(filter);
      }
      const opts = {
@@ -276,7 +276,7 @@ index d1cbfe6476b4dafe0805ee23a9a424b88606f52a..bd939d4fbd41189f0531e44c02a69ef2
      };
      return this.http.authedRequest(Method.Get, path, params, undefined, opts).then(res => _objectSpread(_objectSpread({}, res), {}, {
        chunk: res.chunk?.reverse(),
-@@ -3817,7 +3779,7 @@ export class MatrixClient extends TypedEventEmitter {
+@@ -3861,7 +3823,7 @@ export class MatrixClient extends TypedEventEmitter {
        if (!room) {
          throw new Error("Unknown room " + eventTimeline.getRoomId());
        }
@@ -285,7 +285,7 @@ index d1cbfe6476b4dafe0805ee23a9a424b88606f52a..bd939d4fbd41189f0531e44c02a69ef2
          throw new Error("Cannot paginate threads forwards without server-side support for MSC 3715");
        }
        promise = this.createThreadListMessagesRequest(eventTimeline.getRoomId(), token, opts.limit, dir, threadListType, eventTimeline.getFilter()).then(res => {
-@@ -4957,6 +4919,11 @@ export class MatrixClient extends TypedEventEmitter {
+@@ -4993,6 +4955,11 @@ export class MatrixClient extends TypedEventEmitter {
      const versionsPresetName = presetName.includes("_chat") ? presetName.substring(0, presetName.indexOf("_chat")) : presetName;
      return unstableFeatures && !!unstableFeatures[`io.element.e2ee_forced.${versionsPresetName}`];
    }
@@ -297,7 +297,7 @@ index d1cbfe6476b4dafe0805ee23a9a424b88606f52a..bd939d4fbd41189f0531e44c02a69ef2
    async doesServerSupportThread() {
      if (await this.isVersionSupported("v1.4")) {
        return {
-@@ -5503,7 +5470,7 @@ export class MatrixClient extends TypedEventEmitter {
+@@ -5539,7 +5506,7 @@ export class MatrixClient extends TypedEventEmitter {
      dir: Direction.Backward
    }) {
      let params = opts;
@@ -306,7 +306,7 @@ index d1cbfe6476b4dafe0805ee23a9a424b88606f52a..bd939d4fbd41189f0531e44c02a69ef2
        params = replaceParam("dir", "org.matrix.msc3715.dir", params);
      }
      if (this.canSupport.get(Feature.RelationsRecursion) === ServerSupport.Unstable) {
-@@ -7134,7 +7101,7 @@ export class MatrixClient extends TypedEventEmitter {
+@@ -7170,7 +7137,7 @@ export class MatrixClient extends TypedEventEmitter {
        qps.pos = req.pos;
        delete req.pos;
      }
@@ -316,7 +316,7 @@ index d1cbfe6476b4dafe0805ee23a9a424b88606f52a..bd939d4fbd41189f0531e44c02a69ef2
        delete req.timeout;
      }
 diff --git a/lib/http-api/fetch.d.ts b/lib/http-api/fetch.d.ts
-index 19e3a3a664c26599c863c0b3ac41ad1ccf6a6197..bfc8bdfbe0352be250914f2b673860922eb9b587 100644
+index 43b9e1be53e6366b53e64fb17ed6946b5281190d..a1ebd9ac7bf9af60d7f3ff3fc702c83fbba8c628 100644
 --- a/lib/http-api/fetch.d.ts
 +++ b/lib/http-api/fetch.d.ts
 @@ -15,6 +15,24 @@ export declare class FetchHttpApi<O extends IHttpOpts> {
@@ -345,7 +345,7 @@ index 19e3a3a664c26599c863c0b3ac41ad1ccf6a6197..bfc8bdfbe0352be250914f2b67386092
      /**
       * Sets the base URL for the identity server
 diff --git a/lib/http-api/fetch.js b/lib/http-api/fetch.js
-index bf301030a888060aa65745c936ef717fbc7e9061..9709b5e7cb58ad2dc3edaa675a53db4f25b21d38 100644
+index fd768a4c42e7b294fcd04709ef8a0d51ab9f45b2..c67c8cd85aaffe27652b379a98a8f8d24e7635fb 100644
 --- a/lib/http-api/fetch.js
 +++ b/lib/http-api/fetch.js
 @@ -56,6 +56,24 @@ export class FetchHttpApi {
@@ -714,7 +714,7 @@ index 77f13bbe7e256f427972166772753f05adbbbfa2..45a3dd6810d0dbc967d2af93bfaa01ee
  //# sourceMappingURL=matrix.js.map
 \ No newline at end of file
 diff --git a/lib/models/room.js b/lib/models/room.js
-index 4dd18d146162a06328967147fceff4388bb6a308..e7e0b6e7446ec3710b949a7f53b5c8a7513b7cf3 100644
+index 0a4c4437aa4c9a07176340f4ab33f64a31214b77..e4fe9e38e048ef39362b9f739fe7b19cd025c205 100644
 --- a/lib/models/room.js
 +++ b/lib/models/room.js
 @@ -33,7 +33,7 @@ import { PendingEventOrdering } from "../client.js";
@@ -726,7 +726,7 @@ index 4dd18d146162a06328967147fceff4388bb6a308..e7e0b6e7446ec3710b949a7f53b5c8a7
  import { MAIN_ROOM_TIMELINE, ReceiptType } from "../@types/read_receipts.js";
  import { RelationsContainer } from "./relations-container.js";
  import { ReadReceipt, synthesizeReceipt } from "./read-receipt.js";
-@@ -275,7 +275,7 @@ export class Room extends ReadReceipt {
+@@ -277,7 +277,7 @@ export class Room extends ReadReceipt {
          if (recreateEvent) {
            timelineSet.removeEvent(thread.id);
          }
@@ -735,7 +735,7 @@ index 4dd18d146162a06328967147fceff4388bb6a308..e7e0b6e7446ec3710b949a7f53b5c8a7
            timelineSet.addLiveEvent(thread.rootEvent, {
              duplicateStrategy: DuplicateStrategy.Replace,
              fromCache: false,
-@@ -1774,12 +1774,12 @@ export class Room extends ReadReceipt {
+@@ -1788,12 +1788,12 @@ export class Room extends ReadReceipt {
    }
    async createThreadTimelineSet(filterType) {
      let timelineSet;
@@ -750,7 +750,7 @@ index 4dd18d146162a06328967147fceff4388bb6a308..e7e0b6e7446ec3710b949a7f53b5c8a7
        const filter = await this.getThreadListFilter(filterType);
        timelineSet = this.getOrCreateFilteredTimelineSet(filter, {
          prepopulateTimeline: false,
-@@ -1827,7 +1827,7 @@ export class Room extends ReadReceipt {
+@@ -1841,7 +1841,7 @@ export class Room extends ReadReceipt {
      if (this.threadsReady || !this.client.supportsThreads()) {
        return;
      }
@@ -1063,10 +1063,10 @@ index 8c57f5087f89ee08ea14ae774a86eca2b3637675..d9359496b2e5e7ac2c1f45e7a676d7bd
        // Like the dehydrated devices handle, this keeps the crypto store open until freed
        rehydratedDevice.free();
 diff --git a/lib/rust-crypto/backup.js b/lib/rust-crypto/backup.js
-index 97a01598f3c0328fd6b8684e2879719e9461f7e0..ab8b12b181a58e3d5fba221a9b2d29b322026daf 100644
+index cd12a80a9d6962fa154b871d476236f23993d09e..5ce5bd4ae79a508d40547361475f01d9f7b6a4a8 100644
 --- a/lib/rust-crypto/backup.js
 +++ b/lib/rust-crypto/backup.js
-@@ -628,7 +628,11 @@ export class RustBackupManager extends TypedEventEmitter {
+@@ -660,7 +660,11 @@ export class RustBackupManager extends TypedEventEmitter {
        this.logger.warn(`downloadLatestRoomKeyBackup: Could not download backup (backupVersion=${backupVersion}, hasDecryptionKey=${!!decryptionKey})`);
        return;
      }
@@ -1080,10 +1080,10 @@ index 97a01598f3c0328fd6b8684e2879719e9461f7e0..ab8b12b181a58e3d5fba221a9b2d29b3
      this.importKeyBackup({
        rooms: {
 diff --git a/lib/rust-crypto/rust-crypto.js b/lib/rust-crypto/rust-crypto.js
-index 53fc9177870f797c5e0e99758595cb5ccd20135b..1dcf26b809577581c58da449834ce8082e2e02b3 100644
+index 3fe72f050886e6ecb3cae09e3698ea91fadb48e9..91c941e27f005f8c49db145e9f39fe103bca5f28 100644
 --- a/lib/rust-crypto/rust-crypto.js
 +++ b/lib/rust-crypto/rust-crypto.js
-@@ -229,7 +229,8 @@ export class RustCrypto extends TypedEventEmitter {
+@@ -235,7 +235,8 @@ export class RustCrypto extends TypedEventEmitter {
      //   but we don't have an easy way to check that. Possibly the rust side could trigger a key request and then
      //   block until it happens.
      logger.info(`Checking inviter cross-signing keys`);
@@ -1093,7 +1093,7 @@ index 53fc9177870f797c5e0e99758595cb5ccd20135b..1dcf26b809577581c58da449834ce808
      await this.outgoingRequestProcessor.makeOutgoingRequest(request);
      const bundleData = await this.olmMachine.getReceivedRoomKeyBundleData(new RustSdkCryptoJs.RoomId(roomId), new RustSdkCryptoJs.UserId(inviter));
      if (!bundleData) {
-@@ -353,7 +354,8 @@ export class RustCrypto extends TypedEventEmitter {
+@@ -359,7 +360,8 @@ export class RustCrypto extends TypedEventEmitter {
          /* make sure we have an *up-to-date* idea of the user's cross-signing keys. This is important, because if we
           * return "false" here, we will end up generating new cross-signing keys and replacing the existing ones.
           */
@@ -1103,7 +1103,7 @@ index 53fc9177870f797c5e0e99758595cb5ccd20135b..1dcf26b809577581c58da449834ce808
          // clone as rust layer will take ownership and it's reused later
          [rustTrackedUser.clone()]);
          await this.outgoingRequestProcessor.makeOutgoingRequest(request);
-@@ -926,7 +928,8 @@ export class RustCrypto extends TypedEventEmitter {
+@@ -932,7 +934,8 @@ export class RustCrypto extends TypedEventEmitter {
        // Transform the verification methods into rust objects
        const methods = this._supportedVerificationMethods.map(method => verificationMethodIdentifierToMethod(method));
        // Get the request content to send to the DM room
@@ -1113,7 +1113,7 @@ index 53fc9177870f797c5e0e99758595cb5ccd20135b..1dcf26b809577581c58da449834ce808
  
        // TODO: due to https://github.com/matrix-org/matrix-rust-sdk/issues/5643, we need to fix up the verification request content to include `msgtype`.
        const verContObj = JSON.parse(verCont);
-@@ -937,7 +940,8 @@ export class RustCrypto extends TypedEventEmitter {
+@@ -943,7 +946,8 @@ export class RustCrypto extends TypedEventEmitter {
        const eventId = await this.sendVerificationRequestContent(roomId, verificationEventContent);
  
        // Get a verification request
@@ -1123,7 +1123,7 @@ index 53fc9177870f797c5e0e99758595cb5ccd20135b..1dcf26b809577581c58da449834ce808
        return this.makeVerificationRequest(request);
      } finally {
        userIdentity.free();
-@@ -1016,7 +1020,8 @@ export class RustCrypto extends TypedEventEmitter {
+@@ -1022,7 +1026,8 @@ export class RustCrypto extends TypedEventEmitter {
        throw new Error("Not a known device");
      }
      try {
@@ -1133,7 +1133,7 @@ index 53fc9177870f797c5e0e99758595cb5ccd20135b..1dcf26b809577581c58da449834ce808
        await this.outgoingRequestProcessor.makeOutgoingRequest(outgoingRequest);
        return this.makeVerificationRequest(request);
      } finally {
-@@ -1355,7 +1360,8 @@ export class RustCrypto extends TypedEventEmitter {
+@@ -1362,7 +1367,8 @@ export class RustCrypto extends TypedEventEmitter {
      logger.info(`Uploaded encrypted key blob: ${JSON.stringify(uploadResponse)}`);
  
      // 4. We may not share a room with the user, so get a fresh list of devices for the invited user.
@@ -1143,7 +1143,7 @@ index 53fc9177870f797c5e0e99758595cb5ccd20135b..1dcf26b809577581c58da449834ce808
      await this.outgoingRequestProcessor.makeOutgoingRequest(req);
  
      // 5. Establish Olm sessions with all of the recipient's devices.
-@@ -1810,7 +1816,8 @@ export class RustCrypto extends TypedEventEmitter {
+@@ -1817,7 +1823,8 @@ export class RustCrypto extends TypedEventEmitter {
        // will immediately abort verification. So we explicitly fetch it
        // from /keys/query and wait for that request to complete before we
        // call receiveVerificationEvent.
@@ -1307,7 +1307,7 @@ index 289a18cdae7faf0f86539399cf276a8a1c81bcfb..012dcf4e4a651ffae79352cd1b499a91
       * Stops the sync object from syncing.
       */
 diff --git a/lib/sliding-sync-sdk.js b/lib/sliding-sync-sdk.js
-index cc9e8e5240ffc069adc7e3d83ebc468947cb7c15..0ba13e4fe721c06c6f83c040707edcf1df101156 100644
+index ceabbf3ce2dbc3f75f9b25e540fe608017a8acc5..f2194f5df58d0d7e97d6041f7c0e14da6ed58ffb 100644
 --- a/lib/sliding-sync-sdk.js
 +++ b/lib/sliding-sync-sdk.js
 @@ -17,7 +17,7 @@ limitations under the License.
@@ -1896,7 +1896,7 @@ index 9ea0f6f4065230b568628b0f78e7341b86e79fd8..b19d9588126f5a5e050318a96669a36d
    }
  }
 diff --git a/src/client.ts b/src/client.ts
-index 994f4cad277a8a08deff71486dc9ad53485ad631..a5f85c211552bef1d7e7068ecc438c7ffa4ac391 100644
+index 693c2916eb75aa994f8cae85540c128ea255cda8..c0b101e5a0b984abf0ff99805c335d715803de80 100644
 --- a/src/client.ts
 +++ b/src/client.ts
 @@ -207,10 +207,13 @@ import { SlidingSyncSdk } from "./sliding-sync-sdk.ts";
@@ -1913,7 +1913,7 @@ index 994f4cad277a8a08deff71486dc9ad53485ad631..a5f85c211552bef1d7e7068ecc438c7f
  } from "./models/thread.ts";
  import { M_BEACON_INFO, type MBeaconInfoEventContent } from "./@types/beacon.ts";
  import { NamespacedValue, UnstableValue } from "./NamespacedValue.ts";
-@@ -1344,6 +1347,9 @@ export class MatrixClient extends TypedEventEmitter<EmittedEvents, ClientEventHa
+@@ -1346,6 +1349,9 @@ export class MatrixClient extends TypedEventEmitter<EmittedEvents, ClientEventHa
      // TODO: This should expire: https://github.com/matrix-org/matrix-js-sdk/issues/1020
      protected serverVersionsPromise?: Promise<IServerVersions>;
  
@@ -1923,7 +1923,7 @@ index 994f4cad277a8a08deff71486dc9ad53485ad631..a5f85c211552bef1d7e7068ecc438c7f
      protected turnServers: ITurnServer[] = [];
      protected turnServersExpiry = 0;
      protected checkTurnServersIntervalID?: ReturnType<typeof setInterval>;
-@@ -1550,20 +1556,28 @@ export class MatrixClient extends TypedEventEmitter<EmittedEvents, ClientEventHa
+@@ -1558,20 +1564,28 @@ export class MatrixClient extends TypedEventEmitter<EmittedEvents, ClientEventHa
              this.syncApi.stop();
          }
  
@@ -1966,7 +1966,7 @@ index 994f4cad277a8a08deff71486dc9ad53485ad631..a5f85c211552bef1d7e7068ecc438c7f
          }
  
          this.clientOpts = opts ?? {};
-@@ -4983,8 +4997,9 @@ export class MatrixClient extends TypedEventEmitter<EmittedEvents, ClientEventHa
+@@ -5035,8 +5049,9 @@ export class MatrixClient extends TypedEventEmitter<EmittedEvents, ClientEventHa
          }
  
          const recurse = this.canSupport.get(Feature.RelationsRecursion) !== ServerSupport.Unsupported;
@@ -1978,7 +1978,7 @@ index 994f4cad277a8a08deff71486dc9ad53485ad631..a5f85c211552bef1d7e7068ecc438c7f
                  if (!timelineSet.thread) {
                      throw new Error("could not get thread timeline: not a thread timeline");
                  }
-@@ -5131,7 +5146,7 @@ export class MatrixClient extends TypedEventEmitter<EmittedEvents, ClientEventHa
+@@ -5183,7 +5198,7 @@ export class MatrixClient extends TypedEventEmitter<EmittedEvents, ClientEventHa
                  timelineSet.getFilter(),
              );
              event = res.chunk?.[0];
@@ -1987,7 +1987,7 @@ index 994f4cad277a8a08deff71486dc9ad53485ad631..a5f85c211552bef1d7e7068ecc438c7f
              const recurse = this.canSupport.get(Feature.RelationsRecursion) !== ServerSupport.Unsupported;
              const res = await this.fetchRelations(
                  timelineSet.room.roomId,
-@@ -5261,7 +5276,7 @@ export class MatrixClient extends TypedEventEmitter<EmittedEvents, ClientEventHa
+@@ -5313,7 +5328,7 @@ export class MatrixClient extends TypedEventEmitter<EmittedEvents, ClientEventHa
  
          const opts = {
              prefix:
@@ -1996,7 +1996,7 @@ index 994f4cad277a8a08deff71486dc9ad53485ad631..a5f85c211552bef1d7e7068ecc438c7f
                      ? ClientPrefix.V1
                      : "/_matrix/client/unstable/org.matrix.msc3856",
          };
-@@ -5369,7 +5384,7 @@ export class MatrixClient extends TypedEventEmitter<EmittedEvents, ClientEventHa
+@@ -5421,7 +5436,7 @@ export class MatrixClient extends TypedEventEmitter<EmittedEvents, ClientEventHa
                  throw new Error("Unknown room " + eventTimeline.getRoomId());
              }
  
@@ -2005,7 +2005,7 @@ index 994f4cad277a8a08deff71486dc9ad53485ad631..a5f85c211552bef1d7e7068ecc438c7f
                  throw new Error("Cannot paginate threads forwards without server-side support for MSC 3715");
              }
  
-@@ -6720,6 +6735,12 @@ export class MatrixClient extends TypedEventEmitter<EmittedEvents, ClientEventHa
+@@ -6766,6 +6781,12 @@ export class MatrixClient extends TypedEventEmitter<EmittedEvents, ClientEventHa
          return unstableFeatures && !!unstableFeatures[`io.element.e2ee_forced.${versionsPresetName}`];
      }
  
@@ -2018,7 +2018,7 @@ index 994f4cad277a8a08deff71486dc9ad53485ad631..a5f85c211552bef1d7e7068ecc438c7f
      public async doesServerSupportThread(): Promise<{
          threads: FeatureSupport;
          list: FeatureSupport;
-@@ -7328,7 +7349,7 @@ export class MatrixClient extends TypedEventEmitter<EmittedEvents, ClientEventHa
+@@ -7374,7 +7395,7 @@ export class MatrixClient extends TypedEventEmitter<EmittedEvents, ClientEventHa
          opts: IRelationsRequestOpts = { dir: Direction.Backward },
      ): Promise<IRelationsResponse> {
          let params = opts as QueryDict;
@@ -2027,7 +2027,7 @@ index 994f4cad277a8a08deff71486dc9ad53485ad631..a5f85c211552bef1d7e7068ecc438c7f
              params = replaceParam("dir", "org.matrix.msc3715.dir", params);
          }
          if (this.canSupport.get(Feature.RelationsRecursion) === ServerSupport.Unstable) {
-@@ -9187,7 +9208,7 @@ export class MatrixClient extends TypedEventEmitter<EmittedEvents, ClientEventHa
+@@ -9233,7 +9254,7 @@ export class MatrixClient extends TypedEventEmitter<EmittedEvents, ClientEventHa
              qps.pos = req.pos;
              delete req.pos;
          }
@@ -2037,7 +2037,7 @@ index 994f4cad277a8a08deff71486dc9ad53485ad631..a5f85c211552bef1d7e7068ecc438c7f
              delete req.timeout;
          }
 diff --git a/src/http-api/fetch.ts b/src/http-api/fetch.ts
-index 0e3baa59beaea7daa74080e15a2a961cd182415e..81a160cee24ee0bc367700d1fc3328ec025df2f8 100644
+index ef684bc1bc5640f4ad5d09d9478bc08bfa99b715..d142f96b234c948b2c90f4b9e92619888718a1a3 100644
 --- a/src/http-api/fetch.ts
 +++ b/src/http-api/fetch.ts
 @@ -68,6 +68,25 @@ export class FetchHttpApi<O extends IHttpOpts> {
@@ -2332,7 +2332,7 @@ index 67182e07ce84a552d8affff6055282d58f4098c6..b3a2d61fe01b6f90db2495e2ff56ddd5
 -}
 +// Trinity patch: createRoomWidgetClient removed with the embedded.js re-export.
 diff --git a/src/models/room.ts b/src/models/room.ts
-index f01b44c236ac7014e3fcf05c1165043e8be8c23a..dea99bbe1a708d27f402ebab64f78f794d897d15 100644
+index 1e288a5d82217801a76375f727d721daed72f0ab..29152f7e797fe0a384fe92f209cd732a021ff367 100644
 --- a/src/models/room.ts
 +++ b/src/models/room.ts
 @@ -60,6 +60,7 @@ import {
@@ -2343,7 +2343,7 @@ index f01b44c236ac7014e3fcf05c1165043e8be8c23a..dea99bbe1a708d27f402ebab64f78f79
  } from "./thread.ts";
  import {
      type CachedReceiptStructure,
-@@ -2099,7 +2100,7 @@ export class Room extends ReadReceipt<RoomEmittedEvents, RoomEventHandlerMap> {
+@@ -2134,7 +2135,7 @@ export class Room extends ReadReceipt<RoomEmittedEvents, RoomEventHandlerMap> {
  
      private async createThreadTimelineSet(filterType?: ThreadFilterType): Promise<EventTimelineSet> {
          let timelineSet: EventTimelineSet;
@@ -2352,7 +2352,7 @@ index f01b44c236ac7014e3fcf05c1165043e8be8c23a..dea99bbe1a708d27f402ebab64f78f79
              timelineSet = new EventTimelineSet(
                  this,
                  {
-@@ -2111,7 +2112,7 @@ export class Room extends ReadReceipt<RoomEmittedEvents, RoomEventHandlerMap> {
+@@ -2146,7 +2147,7 @@ export class Room extends ReadReceipt<RoomEmittedEvents, RoomEventHandlerMap> {
                  filterType ?? ThreadFilterType.All,
              );
              this.reEmitter.reEmit(timelineSet, [RoomEvent.Timeline, RoomEvent.TimelineReset]);
@@ -2361,7 +2361,7 @@ index f01b44c236ac7014e3fcf05c1165043e8be8c23a..dea99bbe1a708d27f402ebab64f78f79
              const filter = await this.getThreadListFilter(filterType);
  
              timelineSet = this.getOrCreateFilteredTimelineSet(filter, {
-@@ -2166,7 +2167,7 @@ export class Room extends ReadReceipt<RoomEmittedEvents, RoomEventHandlerMap> {
+@@ -2201,7 +2202,7 @@ export class Room extends ReadReceipt<RoomEmittedEvents, RoomEventHandlerMap> {
              return;
          }
  
@@ -2370,7 +2370,7 @@ index f01b44c236ac7014e3fcf05c1165043e8be8c23a..dea99bbe1a708d27f402ebab64f78f79
              await Promise.all([
                  this.fetchRoomThreadList(ThreadFilterType.All),
                  this.fetchRoomThreadList(ThreadFilterType.My),
-@@ -2525,7 +2526,7 @@ export class Room extends ReadReceipt<RoomEmittedEvents, RoomEventHandlerMap> {
+@@ -2560,7 +2561,7 @@ export class Room extends ReadReceipt<RoomEmittedEvents, RoomEventHandlerMap> {
              if (recreateEvent) {
                  timelineSet.removeEvent(thread.id);
              }
@@ -2678,10 +2678,10 @@ index 5e052e343d42e7947b1bede5c9eca6c00a1ab1f4..0c16e531c8ebf85ab7badb137d25b382
              // Like the dehydrated devices handle, this keeps the crypto store open until freed
              rehydratedDevice.free();
 diff --git a/src/rust-crypto/backup.ts b/src/rust-crypto/backup.ts
-index 684c083daad4500dacf17678217f2827a5d0e25c..7be0333ee5163cf605525751fd204a5b7bfe331d 100644
+index fafda0324ba5b5fd24ef0ba33a1767422579a6e3..cc27021baf277fe3d2b559fe131927f2a0344f10 100644
 --- a/src/rust-crypto/backup.ts
 +++ b/src/rust-crypto/backup.ts
-@@ -725,7 +725,9 @@ export class RustBackupManager extends TypedEventEmitter<RustBackupCryptoEvents,
+@@ -757,7 +757,9 @@ export class RustBackupManager extends TypedEventEmitter<RustBackupCryptoEvents,
              );
              return;
          }
@@ -2692,7 +2692,7 @@ index 684c083daad4500dacf17678217f2827a5d0e25c..7be0333ee5163cf605525751fd204a5b
          const backupDecryptor = this.createBackupDecryptor(decryptionKey);
          this.importKeyBackup({ rooms: { [roomId]: { sessions } } }, backupVersion, backupDecryptor);
      }
-@@ -755,11 +757,14 @@ export class RustBackupManager extends TypedEventEmitter<RustBackupCryptoEvents,
+@@ -787,11 +789,14 @@ export class RustBackupManager extends TypedEventEmitter<RustBackupCryptoEvents,
       * @param roomId - The ID of the room.
       * @returns The key backup response.
       */
@@ -2710,10 +2710,10 @@ index 684c083daad4500dacf17678217f2827a5d0e25c..7be0333ee5163cf605525751fd204a5b
          });
      }
 diff --git a/src/rust-crypto/rust-crypto.ts b/src/rust-crypto/rust-crypto.ts
-index 3904a9d55cbed0c2cbadab2a30bfa1ed186694b7..8ab20265917f869de26e8c6d293a4433d1733f10 100644
+index 4371ce72b5d6eadad17806e8e145b22fbda1233f..90055f0ea01adc858132e77feb34e1442e5bb803 100644
 --- a/src/rust-crypto/rust-crypto.ts
 +++ b/src/rust-crypto/rust-crypto.ts
-@@ -350,7 +350,8 @@ export class RustCrypto extends TypedEventEmitter<RustCryptoEvents, CryptoEventH
+@@ -357,7 +357,8 @@ export class RustCrypto extends TypedEventEmitter<RustCryptoEvents, CryptoEventH
          //   but we don't have an easy way to check that. Possibly the rust side could trigger a key request and then
          //   block until it happens.
          logger.info(`Checking inviter cross-signing keys`);
@@ -2723,7 +2723,7 @@ index 3904a9d55cbed0c2cbadab2a30bfa1ed186694b7..8ab20265917f869de26e8c6d293a4433
          await this.outgoingRequestProcessor.makeOutgoingRequest(request);
  
          const bundleData = await this.olmMachine.getReceivedRoomKeyBundleData(
-@@ -518,7 +519,8 @@ export class RustCrypto extends TypedEventEmitter<RustCryptoEvents, CryptoEventH
+@@ -525,7 +526,8 @@ export class RustCrypto extends TypedEventEmitter<RustCryptoEvents, CryptoEventH
                  /* make sure we have an *up-to-date* idea of the user's cross-signing keys. This is important, because if we
                   * return "false" here, we will end up generating new cross-signing keys and replacing the existing ones.
                   */
@@ -2733,7 +2733,7 @@ index 3904a9d55cbed0c2cbadab2a30bfa1ed186694b7..8ab20265917f869de26e8c6d293a4433
                      // clone as rust layer will take ownership and it's reused later
                      [rustTrackedUser.clone()],
                  );
-@@ -1198,7 +1200,8 @@ export class RustCrypto extends TypedEventEmitter<RustCryptoEvents, CryptoEventH
+@@ -1205,7 +1207,8 @@ export class RustCrypto extends TypedEventEmitter<RustCryptoEvents, CryptoEventH
                  verificationMethodIdentifierToMethod(method),
              );
              // Get the request content to send to the DM room
@@ -2743,7 +2743,7 @@ index 3904a9d55cbed0c2cbadab2a30bfa1ed186694b7..8ab20265917f869de26e8c6d293a4433
  
              // TODO: due to https://github.com/matrix-org/matrix-rust-sdk/issues/5643, we need to fix up the verification request content to include `msgtype`.
              const verContObj = JSON.parse(verCont);
-@@ -1209,7 +1212,8 @@ export class RustCrypto extends TypedEventEmitter<RustCryptoEvents, CryptoEventH
+@@ -1216,7 +1219,8 @@ export class RustCrypto extends TypedEventEmitter<RustCryptoEvents, CryptoEventH
              const eventId = await this.sendVerificationRequestContent(roomId, verificationEventContent);
  
              // Get a verification request
@@ -2753,7 +2753,7 @@ index 3904a9d55cbed0c2cbadab2a30bfa1ed186694b7..8ab20265917f869de26e8c6d293a4433
                  new RustSdkCryptoJs.RoomId(roomId),
                  new RustSdkCryptoJs.EventId(eventId),
                  methods,
-@@ -1312,7 +1316,8 @@ export class RustCrypto extends TypedEventEmitter<RustCryptoEvents, CryptoEventH
+@@ -1318,7 +1322,8 @@ export class RustCrypto extends TypedEventEmitter<RustCryptoEvents, CryptoEventH
          }
  
          try {
@@ -2763,7 +2763,7 @@ index 3904a9d55cbed0c2cbadab2a30bfa1ed186694b7..8ab20265917f869de26e8c6d293a4433
                  this._supportedVerificationMethods.map(verificationMethodIdentifierToMethod),
              );
              await this.outgoingRequestProcessor.makeOutgoingRequest(outgoingRequest);
-@@ -1694,7 +1699,8 @@ export class RustCrypto extends TypedEventEmitter<RustCryptoEvents, CryptoEventH
+@@ -1701,7 +1706,8 @@ export class RustCrypto extends TypedEventEmitter<RustCryptoEvents, CryptoEventH
          logger.info(`Uploaded encrypted key blob: ${JSON.stringify(uploadResponse)}`);
  
          // 4. We may not share a room with the user, so get a fresh list of devices for the invited user.
@@ -2773,7 +2773,7 @@ index 3904a9d55cbed0c2cbadab2a30bfa1ed186694b7..8ab20265917f869de26e8c6d293a4433
          await this.outgoingRequestProcessor.makeOutgoingRequest(req);
  
          // 5. Establish Olm sessions with all of the recipient's devices.
-@@ -2225,7 +2231,8 @@ export class RustCrypto extends TypedEventEmitter<RustCryptoEvents, CryptoEventH
+@@ -2232,7 +2238,8 @@ export class RustCrypto extends TypedEventEmitter<RustCryptoEvents, CryptoEventH
              // will immediately abort verification. So we explicitly fetch it
              // from /keys/query and wait for that request to complete before we
              // call receiveVerificationEvent.
@@ -2918,7 +2918,7 @@ index 3d05ad6a07d0181666ded1180fbb3022004f13b3..4210d564c992494967f3188833c0740f
              };
              this.emit(VerifierEvent.ShowSas, this.callbacks);
 diff --git a/src/sliding-sync-sdk.ts b/src/sliding-sync-sdk.ts
-index c5ecde35899407eeb0148e77bdfc9bef29dc6e82..ae97c16acbcb807619c1d86ebc1d3bac80fd2fcc 100644
+index 86098a3e846b233c63a94eddf0bbb5510f648249..65f1ba5c4f2202d888c86a4b4cbaa8ea7b48eaa7 100644
 --- a/src/sliding-sync-sdk.ts
 +++ b/src/sliding-sync-sdk.ts
 @@ -17,7 +17,7 @@ limitations under the License.
@@ -2962,7 +2962,7 @@ index c5ecde35899407eeb0148e77bdfc9bef29dc6e82..ae97c16acbcb807619c1d86ebc1d3bac
              new ExtensionAccountData(this.client),
              new ExtensionTyping(this.client),
              new ExtensionReceipts(this.client),
-@@ -708,6 +711,12 @@ export class SlidingSyncSdk {
+@@ -709,6 +712,12 @@ export class SlidingSyncSdk {
                  // old events are scrollback, insert them now
                  room.addEventsToTimeline(oldEvents, true, false, room.getLiveTimeline(), roomData.prev_batch);
              }
@@ -2975,7 +2975,7 @@ index c5ecde35899407eeb0148e77bdfc9bef29dc6e82..ae97c16acbcb807619c1d86ebc1d3bac
          }
  
          const encrypted = room.hasEncryptionStateEvent();
-@@ -756,59 +765,6 @@ export class SlidingSyncSdk {
+@@ -757,59 +766,6 @@ export class SlidingSyncSdk {
              room.getLiveTimeline().setPaginationToken(roomData.prev_batch ?? null, EventTimeline.BACKWARDS);
          }
  
@@ -3035,7 +3035,7 @@ index c5ecde35899407eeb0148e77bdfc9bef29dc6e82..ae97c16acbcb807619c1d86ebc1d3bac
          await this.injectRoomEvents(room, stateEvents, timelineEvents, roomData.num_live);
  
          // we deliberately don't add ephemeral events to the timeline
-@@ -990,9 +946,42 @@ export class SlidingSyncSdk {
+@@ -991,9 +947,42 @@ export class SlidingSyncSdk {
       */
      public async sync(): Promise<void> {
          this.syncOpts.logger.debug("Sliding sync init loop");
@@ -3078,7 +3078,7 @@ index c5ecde35899407eeb0148e77bdfc9bef29dc6e82..ae97c16acbcb807619c1d86ebc1d3bac
          while (!this.client.isGuest()) {
              try {
                  this.syncOpts.logger.debug("Getting push rules...");
-@@ -1003,13 +992,15 @@ export class SlidingSyncSdk {
+@@ -1004,13 +993,15 @@ export class SlidingSyncSdk {
              } catch (err) {
                  this.syncOpts.logger.error("Getting push rules failed", err);
                  if (this.shouldAbortSync(<MatrixError>err)) {
@@ -3098,7 +3098,7 @@ index c5ecde35899407eeb0148e77bdfc9bef29dc6e82..ae97c16acbcb807619c1d86ebc1d3bac
      }
  
      /**
-@@ -1017,6 +1008,7 @@ export class SlidingSyncSdk {
+@@ -1018,6 +1009,7 @@ export class SlidingSyncSdk {
       */
      public stop(): void {
          this.syncOpts.logger.debug("SyncApi.stop");

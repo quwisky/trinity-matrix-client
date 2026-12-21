@@ -324,6 +324,8 @@ export const wasmDevice = async (userId, deviceId) => {
   // callbacks follow the native crate's watches: one live callback per object key, replaced
   // when the object is handed out again or its request changes while it holds one, and ended
   // with the object. (A replaced object gets no more events, so nothing else needs ending.)
+  /** The `UncommittedCrossSigningReset` objects handed out, by the `resetId` given for each. */
+  const resets = [];
   const held = new Map();
   const live = new Map();
   const heldKey = (user, flowId, kind) => `${user}|${flowId}|${kind}`;
@@ -772,18 +774,21 @@ export const wasmDevice = async (userId, deviceId) => {
       respond(async () => (await onIdentity(user)).withdrawVerification()),
     pinCurrentMasterKey: (user) =>
       respond(async () => (await onIdentity(user)).pinCurrentMasterKey()),
-    bootstrapCrossSigning: (reset) =>
+    resetCrossSigning: () =>
       respond(
-        () => machine.bootstrapCrossSigning(reset),
-        (requests) => ({
-          uploadKeysRequest:
-            requests.uploadKeysRequest && plain(requests.uploadKeysRequest),
-          uploadSigningKeysRequest: {
-            body: requests.uploadSigningKeysRequest.body,
-          },
-          uploadSignaturesRequest: plain(requests.uploadSignaturesRequest),
-        }),
+        () => machine.resetCrossSigning(),
+        (reset) => {
+          resets.push(reset);
+          return {
+            resetId: resets.length - 1,
+            uploadSigningKeysRequest: {
+              body: reset.uploadSigningKeysRequest.body,
+            },
+          };
+        },
       ),
+    commitCrossSigningReset: (resetId) =>
+      respond(async () => plain(await resets[resetId].commit())),
     crossSigningStatus: () =>
       respond(() => machine.crossSigningStatus(), fromWasm.crossSigningStatus),
     exportCrossSigningKeys: () =>

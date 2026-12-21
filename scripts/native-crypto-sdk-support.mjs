@@ -336,6 +336,13 @@ export const startClient = async (
   );
   await client.startClient({ initialSyncLimit: 50, pollTimeout: 1000 });
   await prepared;
+  // The SDK's cross-signing reset does not upload the device keys before the device's signature,
+  // and a reset that wins that race left the device unsigned on the homeserver.
+  await until(
+    async () =>
+      account.deviceId in (await deviceKeysOnServer({ account }, account)),
+    `${who}'s device keys on the homeserver`,
+  );
   return {
     kind,
     account,

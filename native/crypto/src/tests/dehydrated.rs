@@ -1,17 +1,12 @@
 use matrix_sdk_crypto::store::types::DehydratedDeviceKey;
 use serde_json::{Value, json};
 
-use super::{body, invoke, ok, unique_user};
+use super::{body, invoke, ok, reset_cross_signing, unique_user};
 
 /// A dehydrated device made by `user`'s `CREATOR` (cross-signed locally), and its key.
 fn dehydrated_device(user: &str) -> (String, Value, String) {
     ok(user, "CREATOR", "init", json!({}));
-    ok(
-        user,
-        "CREATOR",
-        "bootstrapCrossSigning",
-        json!({ "reset": true }),
-    );
+    reset_cross_signing(user, "CREATOR");
     let key = DehydratedDeviceKey::new().to_base64();
     let request = ok(
         user,

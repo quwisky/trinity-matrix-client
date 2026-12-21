@@ -37,6 +37,22 @@ pub(super) fn ok(user: &str, device: &str, method: &str, params: Value) -> Value
     response["result"].clone()
 }
 
+/// A new cross-signing identity, committed: the request for its keys and the one for its
+/// signatures.
+pub(super) fn reset_cross_signing(user: &str, device: &str) -> Value {
+    let reset = ok(user, device, "resetCrossSigning", json!({}));
+    let signatures = ok(
+        user,
+        device,
+        "commitCrossSigningReset",
+        json!({ "resetId": reset["resetId"] }),
+    );
+    json!({
+        "uploadSigningKeysRequest": reset["uploadSigningKeysRequest"],
+        "uploadSignaturesRequest": signatures,
+    })
+}
+
 pub(super) fn body(request: &Value) -> Value {
     serde_json::from_str(request["body"].as_str().unwrap()).unwrap()
 }

@@ -577,13 +577,12 @@ export const result = (answer) => {
 
 /** Creates and uploads `device`'s cross-signing keys and signs its device with them. */
 export const bootstrap = async (server, device) => {
-  const requests = result(await device.bootstrapCrossSigning(true));
-  if (requests.uploadKeysRequest) {
-    await server.send(device, requests.uploadKeysRequest);
-  }
-  server.uploadSigningKeys(device, requests.uploadSigningKeysRequest);
-  await server.send(device, requests.uploadSignaturesRequest);
-  return requests;
+  const reset = result(await device.resetCrossSigning());
+  server.uploadSigningKeys(device, reset.uploadSigningKeysRequest);
+  await server.send(
+    device,
+    result(await device.commitCrossSigningReset(reset.resetId)),
+  );
 };
 
 /** `/keys/query` for `users` now, as matrix-js-sdk does with `queryKeysForUsers` (setup). */
