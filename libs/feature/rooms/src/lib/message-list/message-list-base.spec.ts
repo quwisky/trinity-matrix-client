@@ -403,9 +403,17 @@ describe('MessageListBase host hooks', () => {
 
   /** A list showing `$a`, and the click its `matrixLink` output carries for a sender click on it. */
   function senderClick(
-    options: { host?: ReturnType<typeof hostComposer>; isOwn?: boolean } = {},
+    options: {
+      host?: ReturnType<typeof hostComposer>;
+      isOwn?: boolean;
+      postUnavailableReason?: string;
+    } = {},
   ) {
     const fixture = TestBed.createComponent(TestMessageListComponent);
+    fixture.componentRef.setInput(
+      'postUnavailableReason',
+      options.postUnavailableReason ?? null,
+    );
     if (options.host)
       fixture.componentRef.setInput('composerHost', options.host);
     fixture.componentRef.setInput('messages', [msg('$a')]);
@@ -448,6 +456,14 @@ describe('MessageListBase host hooks', () => {
 
   it('offers no mention without a composer to write it into', () => {
     expect(senderClick().click.mention).toBeUndefined();
+  });
+
+  it('offers no mention where the viewer cannot post, though the composer is mounted', () => {
+    const { click } = senderClick({
+      host: hostComposer(),
+      postUnavailableReason: 'Only admins can post here.',
+    });
+    expect(click.mention).toBeUndefined();
   });
 
   it('offers no mention of yourself', () => {

@@ -94,13 +94,13 @@
          the hover-revealed timestamp on a continuation. -->
       @if (r.showHeader) {
         <!-- The name button is the accessible control for the sender's card, so the avatar is a
-             pointer-only shortcut to it: hidden from screen readers and out of the tab order. -->
+             pointer-only shortcut that hands over to it: hidden from screen readers, out of the tab order. -->
         <button
           type="button"
           class="msg__avatar"
           tabindex="-1"
           aria-hidden="true"
-          (click)="senderClick.emit($any($event.currentTarget))"
+          (click)="onAvatarClick()"
         >
           <trn-avatar
             [mxc]="r.senderAvatarMxc"
@@ -126,6 +126,7 @@
           @if (r.showHeader) {
             <div class="msg__head">
               <button
+                #author
                 type="button"
                 class="msg__author"
                 (click)="senderClick.emit($any($event.currentTarget))"

@@ -1656,17 +1656,23 @@ describe('MessageRowComponent', () => {
       expect(senderClick).toHaveBeenCalledWith(name);
     });
 
-    it('emits senderClick from the avatar, which stays out of the tab order', async () => {
+    // The avatar is hidden from assistive tech, so focus must not come back to it when the
+    // card closes: the click hands over to the name button, which is also the card's anchor.
+    it('emits senderClick from the avatar, anchored to and focusing the name button', async () => {
       const senderClick = vi.fn();
-      const { container } = await renderRow(
-        { row: row({ showHeader: true }) },
+      const { container, getByRole } = await renderRow(
+        { row: row({ showHeader: true, senderName: 'Bob' }) },
         { senderClick },
       );
       const avatar =
         container.querySelector<HTMLElement>('button.msg__avatar')!;
+      const name = getByRole('button', { name: 'Bob' });
       expect(avatar.tabIndex).toBe(-1);
+
       avatar.click();
-      expect(senderClick).toHaveBeenCalledWith(avatar);
+
+      expect(senderClick).toHaveBeenCalledWith(name);
+      expect(document.activeElement).toBe(name);
     });
 
     it('has no sender button on a continuation row', async () => {

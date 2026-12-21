@@ -235,6 +235,7 @@ export class MessageRowComponent {
   private deferredPointerType: string | undefined;
 
   private readonly toolbar = viewChild(MessageToolbarComponent);
+  private readonly author = viewChild<ElementRef<HTMLElement>>('author');
   private readonly swipeGesture = viewChild(MessageSwipeDirective);
   private longPressTimer: ReturnType<typeof setTimeout> | null = null;
   private longPressOrigin: {
@@ -694,8 +695,19 @@ export class MessageRowComponent {
     this.swipeAction() === 'edit' ? 'pencil' : 'reply',
   );
 
-  /** The sender's name or avatar was clicked; carries that element so the host can anchor a card to it. */
+  /** The sender was clicked; carries the name button so the host can anchor a card to it. */
   readonly senderClick = output<HTMLElement>();
+
+  /**
+   * The avatar acts as the name button. Focus moves there first: a closing card returns focus
+   * to where it was, and the avatar is hidden from assistive tech.
+   */
+  onAvatarClick(): void {
+    const name = this.author()?.nativeElement;
+    if (!name) return;
+    name.focus();
+    this.senderClick.emit(name);
+  }
 
   /** A `matrix.to` permalink clicked in the message body, for the host to route in-app. */
   readonly matrixLink = output<MatrixLinkClick>();

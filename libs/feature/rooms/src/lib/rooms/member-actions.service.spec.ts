@@ -406,6 +406,16 @@ describe('MemberActionsService member info', () => {
     expect(built.createDirectMessage).not.toHaveBeenCalled();
   });
 
+  it('writes no mention into the composer of a room opened while the card was up', () => {
+    const mention = vi.fn();
+    const { picked, built } = openCard(mention);
+
+    built.activeRoomId.set('!elsewhere:hs');
+    picked.next('mention');
+
+    expect(mention).not.toHaveBeenCalled();
+  });
+
   it('opens member info for that member when the viewer picks the full profile', async () => {
     const { picked, built } = openCard();
     vi.mocked(built.surfaces.openAndWait$).mockRestore();

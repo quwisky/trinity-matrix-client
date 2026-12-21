@@ -178,8 +178,14 @@ export class MemberActionsService {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((result) => {
         if (result === 'message') this.startDirectMessage(userId, accountId);
-        else if (result === 'mention') mention?.();
-        else if (result === 'profile' && roomId) {
+        // The composer `mention` writes to is reused by the next Room, so not after a switch.
+        else if (result === 'mention') {
+          if (
+            this.store.activeAccountId() === accountId &&
+            this.store.activeRoomId() === roomId
+          )
+            mention?.();
+        } else if (result === 'profile' && roomId) {
           const member = this.roomMembers
             .membersOf(roomId)
             .find((candidate) => candidate.userId === userId);

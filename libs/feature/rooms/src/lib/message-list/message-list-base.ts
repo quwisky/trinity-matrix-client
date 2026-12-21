@@ -565,7 +565,11 @@ export abstract class MessageListBase {
    * shows the same user card. Only this list knows its composer, hence the `mention` callback.
    */
   onSenderClick(row: MessageRow, anchor: HTMLElement): void {
-    const composer = this.composerTarget();
+    // A room the viewer cannot post in still mounts its composer, showing the reason instead
+    // of the text field; a mention written there would land in text nobody can see.
+    const composer = this.postUnavailableReason()
+      ? null
+      : this.composerTarget();
     this.matrixLink.emit({
       target: { kind: 'user', userId: row.senderId },
       anchor,
