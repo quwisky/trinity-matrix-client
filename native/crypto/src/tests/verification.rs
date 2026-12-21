@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 
-use super::{Homeserver, invoke, ok, unique_user};
+use super::{Homeserver, invoke, ok, reset_cross_signing, unique_user};
 
 fn error_code(response: &Value) -> &str {
     response["error"]["code"].as_str().unwrap_or("none")
@@ -16,12 +16,7 @@ fn two_users(server: &mut Homeserver, name: &str) -> (String, String) {
     ok(&bob, "BOB", "init", json!({}));
     server.send_outgoing(&alice, "ALICE");
     server.send_outgoing(&bob, "BOB");
-    let requests = ok(
-        &bob,
-        "BOB",
-        "bootstrapCrossSigning",
-        json!({ "reset": true }),
-    );
+    let requests = reset_cross_signing(&bob, "BOB");
     server.upload_signing_keys(&bob, &requests["uploadSigningKeysRequest"]);
     for (user, device, other) in [(&alice, "ALICE", &bob), (&bob, "BOB", &alice)] {
         let query = ok(
@@ -342,12 +337,7 @@ fn verification_from_a_changed_device_or_identity_is_refused() {
     ok(&bob, "BOB", "close", json!({}));
     ok(&bob, "BOB", "init", json!({}));
     server.send_outgoing(&bob, "BOB");
-    let requests = ok(
-        &bob,
-        "BOB",
-        "bootstrapCrossSigning",
-        json!({ "reset": true }),
-    );
+    let requests = reset_cross_signing(&bob, "BOB");
     server.upload_signing_keys(&bob, &requests["uploadSigningKeysRequest"]);
     query_bob(&mut server);
     let device = ok(
@@ -481,12 +471,7 @@ fn the_qr_secret_leaves_only_through_qr_code_bytes() {
     let mut server = Homeserver::default();
     let (alice, bob) = two_users(&mut server, "qr");
     // A QR code between two users needs both identities.
-    let requests = ok(
-        &alice,
-        "ALICE",
-        "bootstrapCrossSigning",
-        json!({ "reset": true }),
-    );
+    let requests = reset_cross_signing(&alice, "ALICE");
     server.upload_signing_keys(&alice, &requests["uploadSigningKeysRequest"]);
     let query = ok(
         &bob,
@@ -547,12 +532,7 @@ fn the_qr_secret_leaves_only_through_qr_code_bytes() {
 /// Alice asks to verify Bob's device and Bob accepts; both know each other's identity.
 fn ready_with_identities(server: &mut Homeserver, name: &str) -> (String, String, String) {
     let (alice, bob) = two_users(server, name);
-    let requests = ok(
-        &alice,
-        "ALICE",
-        "bootstrapCrossSigning",
-        json!({ "reset": true }),
-    );
+    let requests = reset_cross_signing(&alice, "ALICE");
     server.upload_signing_keys(&alice, &requests["uploadSigningKeysRequest"]);
     let query = ok(
         &bob,

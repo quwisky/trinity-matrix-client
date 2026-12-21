@@ -1,18 +1,13 @@
 use serde_json::{Value, json};
 
-use super::{Homeserver, invoke, ok, unique_user};
+use super::{Homeserver, invoke, ok, reset_cross_signing, unique_user};
 
 /// The secrets bundle of a device with cross-signing keys and a backup key.
 fn bundle(user: &str) -> Value {
     ok(user, "EXPORTER", "init", json!({}));
     let missing = invoke(user, "EXPORTER", "exportSecretsBundle", json!({}));
     assert_eq!(missing["error"]["code"], "CryptoError", "{missing}");
-    ok(
-        user,
-        "EXPORTER",
-        "bootstrapCrossSigning",
-        json!({ "reset": true }),
-    );
+    reset_cross_signing(user, "EXPORTER");
     let without_backup = ok(user, "EXPORTER", "exportSecretsBundle", json!({}));
     assert!(without_backup.get("backup").is_none(), "{without_backup}");
     let key = matrix_sdk_crypto::store::types::BackupDecryptionKey::new().to_base64();
@@ -164,12 +159,7 @@ fn a_bundle_with_one_malformed_seed_imports_nothing() {
     // master key before failing on the second.
     bundle["cross_signing"]["user_signing_key"] = json!("AAAA");
     ok(&user, "IMPORTER", "init", json!({}));
-    ok(
-        &user,
-        "IMPORTER",
-        "bootstrapCrossSigning",
-        json!({ "reset": true }),
-    );
+    reset_cross_signing(&user, "IMPORTER");
     let status = ok(&user, "IMPORTER", "crossSigningStatus", json!({}));
     let keys = ok(&user, "IMPORTER", "exportCrossSigningKeys", json!({}));
     let refused = invoke(

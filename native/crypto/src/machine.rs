@@ -50,6 +50,8 @@ struct OpenMachine {
     store: StoreIdentity,
     /// Goes with the machine; `init` drops it too.
     rehydration: Rehydration,
+    /// Goes with the machine, as the rehydration does.
+    cross_signing_reset: devices::CrossSigningReset,
     shared: Option<Shared>,
     /// Carried over a rebuild; unset until the caller enables or disables a backup.
     backup: Option<Backup>,
@@ -70,7 +72,8 @@ impl OpenMachine {
         if matches!(state, CrossProcessLockState::Dirty(_)) {
             let machine = build(key, Some(shared.store.clone())).await?;
             // The state the caller set that upstream keeps in memory only. Lost: verifications
-            // in flight, a rehydration, and the ids of outgoing requests not marked as sent.
+            // in flight, a rehydration, an uncommitted cross-signing reset, and the ids of
+            // outgoing requests not marked as sent.
             machine.set_room_key_requests_enabled(self.machine.are_room_key_requests_enabled());
             match &self.backup {
                 Some(Some(enabled)) => {
@@ -94,6 +97,7 @@ impl OpenMachine {
             }
             self.machine = machine;
             self.rehydration = None;
+            self.cross_signing_reset = None;
         }
         Ok(Some(state.into_guard()))
     }
@@ -159,7 +163,8 @@ const MACHINE_METHODS: &[&str] = &[
     "trackedUsers",
     "markAllTrackedUsersAsDirty",
     "crossSigningStatus",
-    "bootstrapCrossSigning",
+    "resetCrossSigning",
+    "commitCrossSigningReset",
     "exportCrossSigningKeys",
     "importCrossSigningKeys",
     "getVerificationRequest",
@@ -289,6 +294,7 @@ pub async fn dispatch(request: Request) -> CallResult {
     let result = run(
         &open.machine,
         &mut open.rehydration,
+        &mut open.cross_signing_reset,
         method,
         request.params,
         &mut found,
@@ -310,6 +316,7 @@ pub async fn dispatch(request: Request) -> CallResult {
 async fn run(
     machine: &OlmMachine,
     rehydration: &mut Rehydration,
+    cross_signing_reset: &mut devices::CrossSigningReset,
     method: &str,
     args: Value,
     found: &mut verification::Found,
@@ -357,7 +364,10 @@ async fn run(
         "trackedUsers" => devices::tracked_users(machine).await,
         "markAllTrackedUsersAsDirty" => devices::mark_all_tracked_users_as_dirty(machine).await,
         "crossSigningStatus" => devices::get_cross_signing_status(machine).await,
-        "bootstrapCrossSigning" => devices::bootstrap_cross_signing(machine, params(args)?).await,
+        "resetCrossSigning" => devices::reset_cross_signing(machine, cross_signing_reset).await,
+        "commitCrossSigningReset" => {
+            devices::commit_cross_signing_reset(cross_signing_reset, params(args)?).await
+        }
         "exportCrossSigningKeys" => devices::export_cross_signing_keys(machine).await,
         "importCrossSigningKeys" => {
             devices::import_cross_signing_keys(machine, params(args)?).await
@@ -579,6 +589,7 @@ async fn init(key: MachineKey, mut raw: Value) -> CallResult {
                 ));
             }
             open.rehydration = None;
+            open.cross_signing_reset = None;
             return Ok(describe(&open.machine));
         }
         // A close or a failed init removed this slot while we waited for it.
@@ -599,6 +610,7 @@ async fn init(key: MachineKey, mut raw: Value) -> CallResult {
                     machine,
                     store: identity,
                     rehydration: None,
+                    cross_signing_reset: None,
                     shared,
                     backup: None,
                 });

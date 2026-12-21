@@ -38,7 +38,7 @@ a native and a WASM observer see the same cross-signed users through the in-test
 (which also takes signing-key and signature uploads) and must give the same trust answers:
 another user's unverified device, verification and a later key change (violation, pinning,
 withdrawal), pinning a changed identity, local trust and blacklisting, own devices signed by
-cross-signing, signatures tampered with, cross-signing bootstrap and key import (also with wrong
+cross-signing, signatures tampered with, a cross-signing reset and key import (also with wrong
 keys), tracked users marked dirty and backup info signed by own devices. They also check what
 must stay untrusted: a reset of the own identity until it is verified again, a self-signing key
 its master key did not sign, a forged user-signing signature, a device signed by another user's
@@ -57,7 +57,7 @@ method ignored), `m.timeout` after a minute without events (this case waits 61 s
 second request for the same user (both are cancelled, on both sides); unknown flows; and a
 cancelled flow that is confirmed again before and after a sync collects it. Replacements: two
 SAS started at once (the lower device's survives and the flow completes), a late start from
-the lower device replacing a SAS whose emoji were shown (its decimals are refused), and a shown
+the lower device that leaves a SAS whose emoji were shown in place (the flow completes), and a shown
 QR code replaced by a SAS (the flow completes by SAS); a scanned QR code cancelled; a request
 offering an unknown method; a SAS start offering only decimals (no emoji); a passive own
 device; a SAS read as timed out before the sync that cancels it.
@@ -160,8 +160,14 @@ Methods, parameter names and result shapes follow the
   `OwnUserIdentity` / `OtherUserIdentity` instances by `kind`: matrix-js-sdk uses
   `instanceof`.
 - Signature uploads that a call returns (`verifyDevice`, `verifyIdentity`,
-  `bootstrapCrossSigning`, `confirmSas`) have no `id`, as in WASM: send them, do not mark them
+  `commitCrossSigningReset`, `confirmSas`) have no `id`, as in WASM: send them, do not mark them
   as sent.
+- `resetCrossSigning` makes a new cross-signing identity without storing it and answers its
+  `uploadSigningKeysRequest` and a `resetId`; `commitCrossSigningReset` (`resetId`) stores it
+  and answers the signature upload. The crate holds one reset at a time: a new reset, `close`,
+  `init`, a panic or a rebuild after another process wrote the store drops it, and the commit
+  then fails with `UnknownCrossSigningReset`. WASM's object can still be committed after a
+  later reset; here the stored keys are always those of the last upload request handed out.
 
 ### Verification
 
@@ -363,7 +369,7 @@ upstream holds in memory only: `roomKeyRequestsEnabled`, and the backup of the l
 decryption key and version, so a backup enabled with its public key alone would stop
 uploading, and a disabled one would come back). Room key forwarding has no call here and stays
 the default on both. It then queues a `machineRebuilt` event. Lost on a rebuild: a dehydrated
-device being rehydrated, the verification objects of the old machine (verifications in flight) and the ids of the
+device being rehydrated, an uncommitted cross-signing reset, the verification objects of the old machine (verifications in flight) and the ids of the
 requests it handed out (`markRequestAsSent` for one does nothing). `init` again with another holder name fails
 with `AlreadyOpen`. Without `sharedAs` nothing takes a lease, and a second process on that store
 would corrupt it.

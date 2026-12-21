@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 
-use super::{Homeserver, KEYS_QUERY, body, invoke, ok, unique_user};
+use super::{Homeserver, KEYS_QUERY, body, invoke, ok, reset_cross_signing, unique_user};
 
 fn error_code(response: &Value) -> &str {
     response["error"]["code"].as_str().unwrap()
@@ -16,12 +16,7 @@ fn own_cross_signing_keys_leave_only_through_the_export() {
     );
     ok(&user, "CS", "pollEvents", json!({}));
 
-    let requests = ok(
-        &user,
-        "CS",
-        "bootstrapCrossSigning",
-        json!({ "reset": true }),
-    );
+    let requests = reset_cross_signing(&user, "CS");
     assert_eq!(requests["uploadSignaturesRequest"]["type"], json!(4));
     assert!(requests["uploadSignaturesRequest"].get("id").is_none());
     let signing: Value = serde_json::from_str(
@@ -76,12 +71,7 @@ fn own_cross_signing_keys_leave_only_through_the_export() {
 fn a_malformed_private_key_is_not_echoed_in_the_error() {
     let user = unique_user("bad");
     ok(&user, "BAD", "init", json!({}));
-    ok(
-        &user,
-        "BAD",
-        "bootstrapCrossSigning",
-        json!({ "reset": true }),
-    );
+    reset_cross_signing(&user, "BAD");
     let secret = "s3cr3t-!!-not-base64";
     let response = invoke(
         &user,
@@ -129,12 +119,7 @@ fn object_methods_refuse_what_wasm_could_not_call() {
         "UnknownIdentity"
     );
 
-    ok(
-        &user,
-        "OBJ",
-        "bootstrapCrossSigning",
-        json!({ "reset": true }),
-    );
+    reset_cross_signing(&user, "OBJ");
     // WASM's OwnUserIdentity has no pinCurrentMasterKey.
     assert_eq!(
         error_code(&invoke(
@@ -269,12 +254,7 @@ fn an_identity_the_host_did_not_see_is_refused_and_left_unchanged() {
     server.send_outgoing(&alice, "ALICE");
     server.send_outgoing(&bob, "BOB");
     let reset = |server: &mut Homeserver| {
-        let requests = ok(
-            &bob,
-            "BOB",
-            "bootstrapCrossSigning",
-            json!({ "reset": true }),
-        );
+        let requests = reset_cross_signing(&bob, "BOB");
         server.upload_signing_keys(&bob, &requests["uploadSigningKeysRequest"]);
     };
     reset(&mut server);
@@ -388,4 +368,51 @@ fn users_without_devices_are_those_a_session_claim_would_wait_for() {
         ),
         json!([carol, alice])
     );
+}
+
+#[test]
+fn a_cross_signing_reset_is_stored_only_by_its_own_commit() {
+    let user = unique_user("reset");
+    ok(&user, "RESET", "init", json!({}));
+    let commit = |reset: &Value| {
+        invoke(
+            &user,
+            "RESET",
+            "commitCrossSigningReset",
+            json!({ "resetId": reset["resetId"] }),
+        )
+    };
+    let master = |reset: &Value| body(&reset["uploadSigningKeysRequest"])["master_key"].clone();
+
+    let replaced = ok(&user, "RESET", "resetCrossSigning", json!({}));
+    assert_eq!(
+        ok(&user, "RESET", "crossSigningStatus", json!({}))["hasMaster"],
+        json!(false)
+    );
+    let current = ok(&user, "RESET", "resetCrossSigning", json!({}));
+    assert_ne!(master(&replaced), master(&current));
+    assert_eq!(error_code(&commit(&replaced)), "UnknownCrossSigningReset");
+
+    let signatures = commit(&current)["result"].clone();
+    assert_eq!(signatures["type"], json!(4));
+    assert!(signatures.get("id").is_none());
+    assert_eq!(
+        ok(&user, "RESET", "crossSigningStatus", json!({}))["hasMaster"],
+        json!(true)
+    );
+    let stored = ok(&user, "RESET", "getIdentity", json!({ "userId": user }));
+    assert_eq!(
+        master(&current)["keys"]
+            .as_object()
+            .unwrap()
+            .values()
+            .next(),
+        Some(&json!(master_key(&stored)))
+    );
+    assert_eq!(error_code(&commit(&current)), "UnknownCrossSigningReset");
+
+    // `init` on an open machine drops a held reset, as it drops a rehydration.
+    let dropped = ok(&user, "RESET", "resetCrossSigning", json!({}));
+    ok(&user, "RESET", "init", json!({}));
+    assert_eq!(error_code(&commit(&dropped)), "UnknownCrossSigningReset");
 }

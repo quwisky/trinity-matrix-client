@@ -207,12 +207,6 @@
         "native": "backupRoomKeys",
         "shimImpl": true
       },
-      "bootstrapCrossSigning": {
-        "status": "done",
-        "area": "cross-signing",
-        "native": "bootstrapCrossSigning",
-        "shimImpl": true
-      },
       "buildRoomKeyBundle": {
         "status": "done",
         "area": "key-bundles",
@@ -560,6 +554,13 @@
         "area": "events",
         "event": "userIdentityUpdated",
         "native": "pollEvents",
+        "shimImpl": true
+      },
+      "resetCrossSigning": {
+        "status": "done",
+        "area": "cross-signing",
+        "native": "resetCrossSigning",
+        "note": "{} → { resetId, uploadSigningKeysRequest { body } }; the crate holds the new identity under resetId, one at a time (a new reset replaces it), until commitCrossSigningReset, close, init or a panic",
         "shimImpl": true
       },
       "roomKeyCounts": {
@@ -982,6 +983,22 @@
         "shimImpl": true
       }
     },
+    "UncommittedCrossSigningReset": {
+      "commit": {
+        "status": "done",
+        "area": "cross-signing",
+        "native": "commitCrossSigningReset",
+        "note": "{ resetId } → SignatureUploadRequest without an ID; UnknownCrossSigningReset when that reset is not held",
+        "shimImpl": true
+      },
+      "uploadSigningKeysRequest": {
+        "status": "done",
+        "area": "cross-signing",
+        "native": "resetCrossSigning",
+        "note": "snapshot field: read from the resetCrossSigning answer",
+        "shimImpl": true
+      }
+    },
     "UserDevices": {
       "devices": {
         "status": "done",
@@ -1175,11 +1192,6 @@
     ],
     "CancelInfo": ["cancelCode", "cancelledbyUs", "reason"],
     "CollectStrategy": ["deviceBasedStrategy", "identityBasedStrategy"],
-    "CrossSigningBootstrapRequests": [
-      "uploadKeysRequest",
-      "uploadSignaturesRequest",
-      "uploadSigningKeysRequest"
-    ],
     "CrossSigningKeyExport": [
       "masterKey",
       "self_signing_key",

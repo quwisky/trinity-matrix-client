@@ -1,3 +1,4 @@
+import type { SecretsBundleJson } from 'matrix-js-sdk/lib/@types/secrets-bundle';
 import type { ServerSideSecretStorage } from 'matrix-js-sdk/lib/secret-storage';
 import type { TrustCryptoApi } from '@trinity/data-access/matrix-client';
 
@@ -44,9 +45,9 @@ export async function hasStrandedCrossSigning(
  * Evict cross-signing private keys the olm machine rotated for a reset that never
  * completed, and put the account's real ones back.
  *
- * `resetCrossSigning` rotates the privates locally *before* it uploads anything, so a
- * reset abandoned between the two leaves this device holding keys nobody published. That
- * state is self-sustaining: `bootstrapCrossSigning({})` sees privates already in the olm
+ * Before matrix-js-sdk 45.3, `resetCrossSigning` rotated the privates locally *before* it
+ * uploaded anything, so a reset abandoned between the two left the device holding keys nobody
+ * published. That state is self-sustaining: `bootstrapCrossSigning({})` sees privates already in the olm
  * machine and logs "doing nothing", so unlocking 4S later never replaces them and the
  * device stays untrusted forever. `importSecretsBundle` is the only public way to
  * overwrite them.
@@ -55,7 +56,7 @@ export async function hasStrandedCrossSigning(
  * {@link hasStrandedCrossSigning} says this is that state.
  *
  * Loud on purpose. The bundle's field names come from the WASM crate's serde
- * representation, which no TypeScript type pins down (`to_json()` is `unknown`), so the
+ * representation, which `SecretsBundleJson` describes but nothing checks, so the
  * shape is probed at runtime — and a probe that fails means the repair silently would not
  * have worked. The user is waiting on this recovery; a legible failure beats a device
  * that reports success and stays broken.
@@ -113,9 +114,9 @@ async function readSeedsFromSecretStorage(
  * bundle from a guess at the field names.
  */
 function patchedBundle(
-  bundle: unknown,
+  bundle: SecretsBundleJson,
   seeds: Record<SeedField, string>,
-): Record<string, unknown> {
+): SecretsBundleJson {
   const crossSigning = isRecord(bundle) ? bundle['cross_signing'] : undefined;
   const fields = Object.keys(CROSS_SIGNING_SEEDS) as SeedField[];
   if (

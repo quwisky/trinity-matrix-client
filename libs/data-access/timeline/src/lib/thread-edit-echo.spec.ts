@@ -14,7 +14,10 @@ import {
 import { MockProvider } from 'ng-mocks';
 import { firstValueFrom, of } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { MatrixClientService } from '@trinity/data-access/matrix-client';
+import {
+  MatrixClientService,
+  sendScheduler,
+} from '@trinity/data-access/matrix-client';
 import {
   ImagePackEditorService,
   MediaService,
@@ -116,6 +119,7 @@ async function openThread(reply: IRoomEvent = replyRaw()) {
   const client: MatrixClient = createClient({
     baseUrl: 'https://hs',
     userId: ME,
+    scheduler: sendScheduler(),
     fetchFn: (input) => {
       const send = /\/send\/m\.room\.message\/([^/?]+)/.exec(String(input));
       if (!send) {

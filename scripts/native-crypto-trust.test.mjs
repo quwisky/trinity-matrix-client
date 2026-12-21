@@ -415,7 +415,9 @@ describe.skipIf(!hasCargo)(`native crypto trust with WASM${skipped}`, () => {
 
   covered(
     [
-      'OlmMachine.bootstrapCrossSigning',
+      'OlmMachine.resetCrossSigning',
+      'UncommittedCrossSigningReset.commit',
+      'UncommittedCrossSigningReset.uploadSigningKeysRequest',
       'OlmMachine.crossSigningStatus',
       'OwnUserIdentity.verify',
       'OwnUserIdentity.wasPreviouslyVerified',
@@ -437,28 +439,32 @@ describe.skipIf(!hasCargo)(`native crypto trust with WASM${skipped}`, () => {
         'crossSigningStatus before',
       );
       // Fresh keys: the requests compared by shape.
-      const bootstrapped = await each(observers, (it) =>
-        it.bootstrapCrossSigning(true),
+      const resets = await each(observers, (it) => it.resetCrossSigning());
+      expectSame(resets, 'resetCrossSigning', ({ result: reset }, index) =>
+        requestShape(reset.uploadSigningKeysRequest, observers[index]),
       );
       expectSame(
-        bootstrapped,
-        'bootstrapCrossSigning',
-        ({ result: requests }, index) => ({
-          keys: requestShape(
-            requests.uploadSigningKeysRequest,
-            observers[index],
-          ),
-          signatures: requestShape(
-            requests.uploadSignaturesRequest,
-            observers[index],
-          ),
-        }),
+        await both(observers, (it) => it.crossSigningStatus()),
+        'crossSigningStatus before the commit',
       );
       for (const [index, observer] of observers.entries()) {
-        const requests = bootstrapped[index].result;
-        expect(requests.uploadKeysRequest).toBeUndefined();
-        server.uploadSigningKeys(observer, requests.uploadSigningKeysRequest);
-        await server.send(observer, requests.uploadSignaturesRequest);
+        server.uploadSigningKeys(
+          observer,
+          resets[index].result.uploadSigningKeysRequest,
+        );
+      }
+      const committed = await each(observers, (it) =>
+        it.commitCrossSigningReset(
+          resets[observers.indexOf(it)].result.resetId,
+        ),
+      );
+      expectSame(
+        committed,
+        'commitCrossSigningReset',
+        ({ result: request }, index) => requestShape(request, observers[index]),
+      );
+      for (const [index, observer] of observers.entries()) {
+        await server.send(observer, committed[index].result);
       }
       const status = await both(observers, (it) => it.crossSigningStatus());
       expectSame(status, 'crossSigningStatus after');
@@ -933,48 +939,47 @@ describe.skipIf(!hasCargo)(`native crypto trust with WASM${skipped}`, () => {
   );
 
   covered(
-    ['OlmMachine.bootstrapCrossSigning', 'OlmMachine.crossSigningStatus'],
-    'bootstraps cross-signing before the device keys are uploaded, as WASM does',
+    ['OlmMachine.resetCrossSigning', 'UncommittedCrossSigningReset.commit'],
+    'commits a cross-signing reset once',
     async () => {
       const server = new Homeserver();
       const fresh = [await device('native'), await device('wasm')];
-      const bootstrapped = await each(fresh, (it) =>
-        it.bootstrapCrossSigning(false),
-      );
-      // Fresh keys and request IDs: the three requests by shape.
-      expectSame(
-        bootstrapped,
-        'bootstrapCrossSigning before the keys upload',
-        ({ result: requests }, index) =>
-          Object.fromEntries(
-            Object.entries(requests).map(([name, request]) => [
-              name,
-              requestShape(request, fresh[index]),
-            ]),
-          ),
-      );
-      expect(bootstrapped[0].result.uploadKeysRequest.type).toBe(
-        RequestType.KeysUpload,
+      const resets = await each(fresh, (it) => it.resetCrossSigning());
+      expectSame(resets, 'resetCrossSigning', ({ result: reset }, index) =>
+        requestShape(reset.uploadSigningKeysRequest, fresh[index]),
       );
       for (const [index, it] of fresh.entries()) {
-        const requests = bootstrapped[index].result;
-        await server.send(it, requests.uploadKeysRequest);
-        server.uploadSigningKeys(it, requests.uploadSigningKeysRequest);
-        await server.send(it, requests.uploadSignaturesRequest);
+        const reset = resets[index].result;
+        // The signatures name the device keys, which the reset no longer uploads itself.
+        await server.flush(it);
+        server.uploadSigningKeys(it, reset.uploadSigningKeysRequest);
+        await server.send(
+          it,
+          result(await it.commitCrossSigningReset(reset.resetId)),
+        );
         await join(server, it, [it.userId]);
+        await fetchKeys(server, it, [it.userId]);
       }
       expectSame(
         await both(fresh, (it) => it.crossSigningStatus()),
-        'crossSigningStatus after the bootstrap',
+        'crossSigningStatus after the commit',
       );
       const self = await both(fresh, (it) =>
         it.getDevice(it.userId, it.deviceId),
       );
-      expectSame(self, 'getDevice of the bootstrapped device', trustOf);
+      expectSame(self, 'getDevice of the device that reset', trustOf);
       expect(trust(self[0].result)).toMatchObject({
         isCrossSigningTrusted: true,
         isCrossSignedByOwner: true,
       });
+      // The codes differ: WASM's object is spent, the crate no longer holds the reset.
+      expectSame(
+        await each(fresh, (it) =>
+          it.commitCrossSigningReset(resets[fresh.indexOf(it)].result.resetId),
+        ),
+        'a second commit',
+        ({ error }) => Boolean(error),
+      );
     },
   );
 

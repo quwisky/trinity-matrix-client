@@ -10,6 +10,7 @@ import {
   createClient,
   IndexedDBStore,
   MatrixClient,
+  MatrixScheduler,
   ClientEvent,
   EventStatus,
   HttpApiEvent,
@@ -100,10 +101,19 @@ export type { AccessTokenRotation } from './oauth-token-owner';
 /**
  * Default deadline for ordinary Matrix HTTP requests made by an account client. The
  * matrix-js-sdk patch's refresh-token grant abort (`REFRESH_TOKEN_GRANT_TIMEOUT_MS` in
- * `patches/matrix-js-sdk@45.2.0.patch`) mirrors this value and must change with it; the
+ * `patches/matrix-js-sdk@45.4.0.patch`) mirrors this value and must change with it; the
  * spec pins the two together.
  */
 export const MATRIX_REQUEST_TIMEOUT_MS = 30_000;
+
+/**
+ * The send queue of an account client. A dropped connection fails a send at once, as before
+ * matrix-js-sdk 45.3 began retrying it for half a minute: Trinity shows the message as waiting
+ * and sends it again itself when the connection returns.
+ */
+export function sendScheduler(): MatrixScheduler {
+  return new MatrixScheduler(MatrixScheduler.RETRY_BACKOFF_RATELIMIT);
+}
 
 /** Sync states that mean the homeserver could not be reached. */
 const DISCONNECTED: ReadonlySet<SyncState> = new Set([
@@ -1118,6 +1128,7 @@ export class MatrixClientService {
               client: () => created,
             }),
             ...(store ? { store } : {}),
+            scheduler: sendScheduler(),
             // Lets the crypto stack read/write 4S with the recovery key unlocked during
             // setup/recovery (held only in memory).
             cryptoCallbacks: {
