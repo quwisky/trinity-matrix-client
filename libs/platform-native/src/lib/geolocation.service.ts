@@ -76,7 +76,7 @@ export class GeolocationService {
             timeout: 10_000,
             maximumAge: 60_000,
           };
-      // Loaded on demand: the plugin's entry registers a location-button element (about 300 kB).
+      // Loaded on demand: sharing a location is rare, so the plugin stays out of the initial bundle.
       return from(
         import('@capacitor/geolocation').then(({ Geolocation }) =>
           Geolocation.getCurrentPosition(options),
