@@ -16,7 +16,10 @@ import { runWithBusy } from '@trinity/util/ui';
 import { injectRoomsTranslate } from '../shared/rooms-translator';
 import type { MemberInfoComponent } from '../member-info/member-info.component';
 import { type ExactRoomSelection } from '../shared/exact-selection';
-import { UserCardComponent } from '../user-card/user-card.component';
+import {
+  UserCardComponent,
+  type UserCardResult,
+} from '../user-card/user-card.component';
 import { LazyPanelOpener } from './lazy-panel-opener';
 import { RoomShellStore } from './room-shell-store';
 import { RoomShellNavigationService } from './room-shell-navigation.service';
@@ -150,15 +153,15 @@ export class MemberActionsService {
     const accountId = this.store.activeAccountId();
     if (!accountId) return;
     this.dialog
-      .openAndWait$<string, UserCardComponent>(UserCardComponent, {
+      .openAndWait$<UserCardResult, UserCardComponent>(UserCardComponent, {
         ariaLabel: this.translate('rooms.shell.user'),
         inputs: { userId },
         kind: 'popover',
         anchor,
       })
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((messageUserId) => {
-        if (messageUserId) this.startDirectMessage(messageUserId, accountId);
+      .subscribe((result) => {
+        if (result === 'message') this.startDirectMessage(userId, accountId);
       });
   }
 }

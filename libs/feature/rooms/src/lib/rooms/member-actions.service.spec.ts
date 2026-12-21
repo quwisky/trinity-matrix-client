@@ -364,7 +364,7 @@ describe('MemberActionsService member info', () => {
 
     built.members.openUserCard('@bob:hs');
     built.activeAccountId.set('@other:hs');
-    picked.next('@bob:hs');
+    picked.next('message');
 
     expect(built.createDirectMessage).not.toHaveBeenCalled();
     expect(built.onSelectRoom).not.toHaveBeenCalled();

@@ -756,7 +756,7 @@ describe('RoomsPage room / DM / invite actions', () => {
 
   it('shows a user card for a mention link, starting a DM only if messaged', async () => {
     const shell = build();
-    dialogOpen.mockReturnValue(of('@bob:hs')); // the viewer chose "Message"
+    dialogOpen.mockReturnValue(of('message')); // the viewer chose "Message"
     const mention = document.createElement('a');
 
     shell.messages.onMatrixLink({

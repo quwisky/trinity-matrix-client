@@ -30,7 +30,15 @@
     overflow-wrap: anywhere;
   }
 
+  .user-card__status {
+    font-size: var(--trinity-type-metadata-size);
+    color: var(--trinity-text-muted);
+    overflow-wrap: anywhere;
+  }
+
   .user-card__actions {
+    display: flex;
+    gap: var(--trinity-space-2);
     width: 100%;
     margin-top: 4px;
   }

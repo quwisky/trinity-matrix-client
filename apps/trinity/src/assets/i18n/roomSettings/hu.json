@@ -583,7 +583,9 @@
     "close": "Bezárás"
   },
   "userCard": {
-    "message": "Üzenet"
+    "message": "Üzenet",
+    "mention": "Említés",
+    "viewProfile": "Teljes profil megtekintése"
   },
   "identity": {
     "statusChanged": "A személyazonosság megváltozott",
