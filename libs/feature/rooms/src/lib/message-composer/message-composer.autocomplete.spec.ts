@@ -53,6 +53,28 @@ describe('MessageComposerComponent — the @mention and /command autocompletes',
       expect(cmp.menus.mentionOpen()).toBe(false);
     });
 
+    it.each([
+      ['', '@Bob '],
+      ['hey ', 'hey @Bob '],
+      ['hey', 'hey @Bob '],
+    ])(
+      'writes a mention picked outside the menu after %j as %j',
+      async (before, expected) => {
+        const { fixture, container } = await renderComposer({
+          members: MEMBERS,
+        });
+        const cmp = fixture.componentInstance;
+        const ta = container.querySelector('textarea') as HTMLTextAreaElement;
+        ta.value = before;
+        ta.selectionStart = ta.selectionEnd = before.length;
+        cmp.onInput({ target: ta } as unknown as Event);
+
+        cmp.insertMention(MEMBERS[1]);
+
+        expect(cmp.text()).toBe(expected);
+      },
+    );
+
     it('emits the @-mentioned users on submit', async () => {
       const { fixture, container } = await renderComposer({ members: MEMBERS });
       const cmp = fixture.componentInstance;

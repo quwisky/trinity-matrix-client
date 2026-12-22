@@ -374,7 +374,13 @@ export class MessageRowComponent {
     // once the image has LOADED, else a `<span>` with the initial. So a loaded avatar gets the
     // browser's image menu and no sheet. Deliberate: "whatever the OS offers on this element wins",
     // since a per-element exception list rots.
-    if ((event.target as HTMLElement | null)?.closest('a, img, video, audio')) {
+    // The sender name and avatar are buttons of their own: the tap that ends the press opens the
+    // user card, so the press must not open the actions as well.
+    if (
+      (event.target as HTMLElement | null)?.closest(
+        'a, img, video, audio, .msg__author, .msg__avatar',
+      )
+    ) {
       return;
     }
     // `currentTarget` is the concrete `.msg` during dispatch and reset to null afterward, so

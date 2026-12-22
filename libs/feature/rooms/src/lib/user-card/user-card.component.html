@@ -19,7 +19,9 @@
     <span class="user-card__name" data-testid="user-card-name">
       {{ displayName() }}
       @if (role(); as role) {
-        <span trnBadge data-testid="user-card-role">{{ role }}</span>
+        <span trnBadge data-testid="user-card-role">{{
+          t('role.' + role)
+        }}</span>
       }
     </span>
     <span class="user-card__handle">{{ userId() }}</span>
@@ -40,7 +42,7 @@
       >
         {{ t('message') }}
       </button>
-      @if (canMention()) {
+      @if (canMention() && member()) {
         <button
           trnBtn
           variant="secondary"

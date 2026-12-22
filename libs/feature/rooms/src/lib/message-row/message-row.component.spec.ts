@@ -1488,6 +1488,25 @@ describe('MessageRowComponent', () => {
       vi.useRealTimers();
     });
 
+    // The tap that ends the press is a click on the name, which opens the user card: revealing
+    // the bar as well would answer one gesture twice.
+    it('leaves a long press on the sender name to the name button', async () => {
+      vi.useFakeTimers();
+      const { container } = await renderRow({
+        row: row({ showHeader: true, senderName: 'Bob' }),
+        caps: caps(),
+      });
+
+      container
+        .querySelector('.msg__author')!
+        .dispatchEvent(pointer('pointerdown'));
+      vi.advanceTimersByTime(600);
+      await Promise.resolve();
+
+      expect(barRevealed(container)).toBe(false);
+      vi.useRealTimers();
+    });
+
     it('does not let a second primary pointer leak the first press', async () => {
       // A pen and a finger are BOTH primary (`isPrimary` is per pointer type), so the
       // non-primary guard does not cover this: the second `pointerdown` used to overwrite the

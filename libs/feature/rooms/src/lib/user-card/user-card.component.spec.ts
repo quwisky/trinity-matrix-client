@@ -99,6 +99,17 @@ describe('UserCardComponent', () => {
     expect(find('role')?.textContent?.trim()).toBe('Admin');
   });
 
+  it('names the role by a translation key, not by fixed English', async () => {
+    const { cmp } = await setup({ members: [{ ...BOB, powerLevel: 50 }] });
+    expect(cmp.role()).toBe('moderator');
+  });
+
+  it('hides Mention for someone who is no longer a member of the room', async () => {
+    const { find } = await setup({ members: [], canMention: true });
+    expect(find('message')).not.toBeNull();
+    expect(find('mention')).toBeNull();
+  });
+
   it('shows no badge for a plain member', async () => {
     const { find } = await setup({ members: [BOB] });
     expect(find('role')).toBeNull();
