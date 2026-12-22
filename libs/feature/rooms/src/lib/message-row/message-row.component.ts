@@ -325,6 +325,13 @@ export class MessageRowComponent {
       return; // read-only rows and system events have no actions to offer
     }
     event.preventDefault();
+    // Chrome ends a touch long press with this event: the same press as in `onPointerDown`.
+    if (
+      this.onSender(event) &&
+      ((event as PointerEvent).pointerType ?? 'mouse') !== 'mouse'
+    ) {
+      return;
+    }
     // Shift+F10 or the context-menu key: focus goes into the menu so arrows and Escape work.
     const options = { focusFirstItem: event instanceof KeyboardEvent };
     const bar = this.toolbar();
@@ -377,6 +384,11 @@ export class MessageRowComponent {
     if ((event.target as HTMLElement | null)?.closest('a, img, video, audio')) {
       return;
     }
+    // On a touch desktop nothing swallows the click that ends the press, so a press on the sender
+    // would reveal the bar and open the user card. A phone's sheet guards that click itself.
+    if (!this.mobileActions && this.onSender(event)) {
+      return;
+    }
     // `currentTarget` is the concrete `.msg` during dispatch and reset to null afterward, so
     // capture it now rather than in the 500ms timer.
     const anchor =
@@ -410,6 +422,13 @@ export class MessageRowComponent {
       }
       this.revealToolbar();
     }, LONG_PRESS_MS);
+  }
+
+  /** Whether the event landed on the sender name or avatar, which are buttons of their own. */
+  private onSender(event: Event): boolean {
+    return !!(event.target as HTMLElement | null)?.closest(
+      '.msg__author, .msg__avatar',
+    );
   }
 
   /** Whether this row has the actions represented by the desktop bar or mobile sheet. */

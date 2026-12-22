@@ -18,7 +18,6 @@ import {
   IdentityService,
 } from '@trinity/data-access/identity';
 import {
-  MEMBER_ROLE_LABEL,
   memberRole,
   RoomMembersService,
 } from '@trinity/data-access/room-administration';
@@ -88,7 +87,7 @@ export class UserCardComponent {
   readonly role = computed(() => {
     const member = this.member();
     const role = member && memberRole(member, { direct: this.direct() });
-    return role && role !== 'member' ? MEMBER_ROLE_LABEL[role] : null;
+    return role && role !== 'member' ? role : null;
   });
   readonly status = computed(
     () =>
