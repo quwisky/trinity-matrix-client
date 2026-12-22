@@ -602,6 +602,38 @@ describe('AppLockLifecycleBinding', () => {
     expect(setLocked).toHaveBeenLastCalledWith(true);
   });
 
+  describe('the keyboard under the app-switcher cover', () => {
+    const focusedField = (): HTMLInputElement => {
+      const field = document.body.appendChild(document.createElement('input'));
+      field.focus();
+      return field;
+    };
+    afterEach(() => document.querySelector('body > input')?.remove());
+
+    // The iOS keyboard is its own window, above the cover: it shows over the launch screen
+    // on the way back unless the field it belongs to has let go.
+    it('takes focus off a text field when a phone leaves the app with App lock on', () => {
+      const { lifecycle } = setup();
+      const field = focusedField();
+      lifecycle.next({ kind: 'background' });
+      expect(document.activeElement).not.toBe(field);
+    });
+
+    it('leaves the field focused while App lock is off', () => {
+      const { lifecycle } = setup({ enabled: false });
+      const field = focusedField();
+      lifecycle.next({ kind: 'background' });
+      expect(document.activeElement).toBe(field);
+    });
+
+    it('leaves the field focused in a desktop window, which has no keyboard to close', () => {
+      const { lifecycle } = setup({ desktop: true });
+      const field = focusedField();
+      lifecycle.next({ kind: 'background' });
+      expect(document.activeElement).toBe(field);
+    });
+  });
+
   describe('the app-switcher cover', () => {
     it('covers the app switcher whenever App lock is on, and takes down native UI on lock', () => {
       const { enabled, locked, privacySet, dismissPresented } = setup();
