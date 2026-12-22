@@ -271,8 +271,8 @@ importers:
         specifier: 9.0.0
         version: 9.0.0(@capacitor/core@9.2.0)
       '@capgo/capacitor-native-biometric':
-        specifier: 9.0.1
-        version: 9.0.1(@capacitor/core@9.2.0)
+        specifier: 9.0.2
+        version: 9.0.2(@capacitor/core@9.2.0)
       '@codemirror/autocomplete':
         specifier: ^6.20.3
         version: 6.20.4
@@ -1869,8 +1869,8 @@ packages:
     peerDependencies:
       '@capacitor/core': '>=9.0.0'
 
-  '@capgo/capacitor-native-biometric@9.0.1':
-    resolution: {integrity: sha512-n0u+uX+tn1Fb/KUMCqjryutaejRQkIIRCOPwNdsHOfEY0J1ZBf/PwT0T8F0O7yvQtHqKQO7hSvMLHH4M85At9A==}
+  '@capgo/capacitor-native-biometric@9.0.2':
+    resolution: {integrity: sha512-nDIpdTvoKVmgjHRHMwAG6FMWYV71VlyVuGqKz9NuN6WOEos48TgjOVfi50e1n0tqKLnGpaSr6ZzN1ufjHxHQZQ==}
     peerDependencies:
       '@capacitor/core': ^9.0.0
 
@@ -12216,7 +12216,7 @@ snapshots:
     dependencies:
       '@capacitor/core': 9.2.0
 
-  '@capgo/capacitor-native-biometric@9.0.1(@capacitor/core@9.2.0)':
+  '@capgo/capacitor-native-biometric@9.0.2(@capacitor/core@9.2.0)':
     dependencies:
       '@capacitor/core': 9.2.0
 
