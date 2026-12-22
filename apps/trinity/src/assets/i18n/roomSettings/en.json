@@ -583,7 +583,9 @@
     "close": "Close"
   },
   "userCard": {
-    "message": "Message"
+    "message": "Message",
+    "mention": "Mention",
+    "viewProfile": "View full profile"
   },
   "identity": {
     "statusChanged": "Identity changed",

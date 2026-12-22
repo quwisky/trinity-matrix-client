@@ -56,13 +56,13 @@ export class MessageActionsService {
   readonly uploadProgress = this.sending.uploadProgress;
 
   /**
-   * Route a `matrix.to` permalink clicked in a message, in-app. A user shows a profile
+   * Route a `matrix.to` permalink clicked in a message (or a click on its sender), in-app. A user shows a profile
    * card (from which the viewer can start a DM); a room resolves its id/alias and — if
    * we're joined — opens it, then jumps to a linked event. A room we haven't joined
    * surfaces a toast rather than navigating.
    */
   onMatrixLink(
-    { target, anchor }: MatrixLinkClick,
+    { target, anchor, mention }: MatrixLinkClick,
     origin: WorkspaceRoomNavigationOrigin = 'room-action',
   ): void {
     if (target.kind === 'invalid') {
@@ -70,9 +70,9 @@ export class MessageActionsService {
       return;
     }
     if (target.kind === 'user') {
-      // The anchor travels through so the card is pinned to the mention that was clicked
-      // rather than centred over the conversation it is about.
-      this.memberActions.openUserCard(target.userId, anchor);
+      // The anchor travels through so the card is pinned to the mention or sender that was
+      // clicked rather than centred over the conversation it is about.
+      this.memberActions.openUserCard(target.userId, anchor, mention);
       return;
     }
     if (!target.eventId) {

@@ -8,30 +8,74 @@ import {
   IdentityPresenceService,
   IdentityService,
   type IdentitySummary,
+  type PresenceDetails,
 } from '@trinity/data-access/identity';
+import {
+  RoomMembersService,
+  type MemberSummary,
+} from '@trinity/data-access/room-administration';
 import { AvatarComponent } from '@trinity/components/generic-content';
 import { UserCardComponent } from './user-card.component';
 
+const BOB: MemberSummary = {
+  userId: '@bob:hs',
+  roomDisplayName: 'Bobby',
+  roomInitial: 'B',
+  roomAvatarMxc: null,
+  powerLevel: 0,
+  isCreator: false,
+};
+
 async function setup(
-  profile: IdentitySummary = {
-    userId: '@bob:hs',
-    displayName: 'Bob',
-    avatarMxc: 'mxc://hs/b',
-  },
+  options: {
+    profile?: IdentitySummary;
+    members?: readonly MemberSummary[];
+    canMention?: boolean;
+    selfId?: string;
+    statusMessage?: string;
+  } = {},
 ) {
   const close = vi.fn();
+  const details: PresenceDetails | null = options.statusMessage
+    ? {
+        state: 'online',
+        statusMessage: options.statusMessage,
+        lastActiveAt: null,
+        currentlyActive: true,
+      }
+    : null;
   const { fixture, container } = await render(UserCardComponent, {
-    inputs: { userId: '@bob:hs' },
+    inputs: {
+      userId: '@bob:hs',
+      roomId: '!room:hs',
+      canMention: options.canMention ?? false,
+    },
     providers: [
       { provide: TrnDialogRef, useValue: { close } },
-      MockProvider(IdentityService, { lookup: () => of(profile) }),
+      MockProvider(IdentityService, {
+        lookup: () =>
+          of(
+            options.profile ?? {
+              userId: '@bob:hs',
+              displayName: 'Bob',
+              avatarMxc: 'mxc://hs/b',
+            },
+          ),
+        activeUserId: signal(options.selfId ?? '@me:hs').asReadonly(),
+      }),
       MockProvider(IdentityPresenceService, {
         presenceFor: () => signal('online' as const).asReadonly(),
+        presenceDetailsFor: () => signal(details).asReadonly(),
+      }),
+      MockProvider(RoomMembersService, {
+        membersFor: () => signal(options.members ?? []).asReadonly(),
       }),
     ],
     componentImports: [MockComponent(AvatarComponent)],
   });
-  return { cmp: fixture.componentInstance, container, close };
+  const find = (id: string) =>
+    container.querySelector<HTMLElement>(`[data-testid=user-card-${id}]`);
+  return { cmp: fixture.componentInstance, container, close, find };
 }
 
 describe('UserCardComponent', () => {
@@ -44,18 +88,53 @@ describe('UserCardComponent', () => {
 
   it('falls back to the user id when there is no display name', async () => {
     const { cmp } = await setup({
-      userId: '@bob:hs',
-      displayName: '',
-      avatarMxc: null,
+      profile: { userId: '@bob:hs', displayName: '', avatarMxc: null },
     });
     expect(cmp.displayName()).toBe('@bob:hs');
   });
 
-  it('closes with the user id when "Message" is chosen', async () => {
-    const { container, close } = await setup();
-    container
-      .querySelector<HTMLButtonElement>('[data-testid=user-card-message]')!
-      .click();
-    expect(close).toHaveBeenCalledWith('@bob:hs');
+  it('shows the room display name and an Admin badge for a member with power 100', async () => {
+    const { find } = await setup({ members: [{ ...BOB, powerLevel: 100 }] });
+    expect(find('name')?.textContent).toContain('Bobby');
+    expect(find('role')?.textContent?.trim()).toBe('Admin');
   });
+
+  it('shows no badge for a plain member', async () => {
+    const { find } = await setup({ members: [BOB] });
+    expect(find('role')).toBeNull();
+    expect(find('profile')).not.toBeNull();
+  });
+
+  it('shows the status message', async () => {
+    const { find } = await setup({ statusMessage: 'on holiday' });
+    expect(find('status')?.textContent?.trim()).toBe('on holiday');
+  });
+
+  it('hides the badge and the profile link when the user is not a member of the room', async () => {
+    const { find } = await setup({ members: [] });
+    expect(find('role')).toBeNull();
+    expect(find('profile')).toBeNull();
+  });
+
+  it('hides Message and Mention on your own card', async () => {
+    const { find } = await setup({ selfId: '@bob:hs', canMention: true });
+    expect(find('message')).toBeNull();
+    expect(find('mention')).toBeNull();
+  });
+
+  it('hides Mention unless canMention is set', async () => {
+    expect((await setup()).find('mention')).toBeNull();
+  });
+
+  it.each(['message', 'mention', 'profile'] as const)(
+    'closes with %s from its button',
+    async (action) => {
+      const { find, close } = await setup({
+        members: [BOB],
+        canMention: true,
+      });
+      find(action)!.click();
+      expect(close).toHaveBeenCalledWith(action);
+    },
+  );
 });

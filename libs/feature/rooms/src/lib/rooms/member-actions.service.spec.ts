@@ -12,6 +12,7 @@ import {
 } from '@trinity/data-access/identity';
 import {
   RoomActionPermissionsService,
+  RoomMembersService,
   RoomModerationService,
   type MemberSummary,
 } from '@trinity/data-access/room-administration';
@@ -26,6 +27,7 @@ import { WorkspaceNavigationService } from '@trinity/application/workspace';
 import { NEVER, Subject, of } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemberActionsService } from './member-actions.service';
+import { type UserCardResult } from '../user-card/user-card.component';
 import { RoomShellNavigationService } from './room-shell-navigation.service';
 import { RoomShellStore } from './room-shell-store';
 import { RoomSurfaceLifecycle } from './room-surface-lifecycle';
@@ -101,6 +103,7 @@ function build({ narrow = false } = {}) {
         lookup: () => NEVER,
       }),
       MockProvider(RoomModerationService, { kick }),
+      MockProvider(RoomMembersService, { membersOf: () => [BOB] }),
       MockProvider(RoomActionPermissionsService, {
         member: () => ({
           kick: ALLOWED,
@@ -364,9 +367,77 @@ describe('MemberActionsService member info', () => {
 
     built.members.openUserCard('@bob:hs');
     built.activeAccountId.set('@other:hs');
-    picked.next('@bob:hs');
+    picked.next('message');
 
     expect(built.createDirectMessage).not.toHaveBeenCalled();
     expect(built.onSelectRoom).not.toHaveBeenCalled();
+  });
+
+  /** Open the card with the surface stubbed, so a test decides what the viewer picks. */
+  function openCard(mention?: () => void) {
+    const built = build();
+    surfaces = built.surfaces;
+    const picked = new Subject<UserCardResult>();
+    const open = vi
+      .spyOn(built.surfaces, 'openAndWait$')
+      .mockReturnValue(picked);
+    built.members.openUserCard('@bob:hs', undefined, mention);
+    return { built, picked, open };
+  }
+
+  it('opens the user card for the active room, offering a mention only when it can write one', () => {
+    const { open } = openCard(() => undefined);
+
+    expect(open.mock.calls[0][1]?.inputs).toEqual({
+      userId: '@bob:hs',
+      roomId: '!r:hs',
+      direct: false,
+      canMention: true,
+    });
+  });
+
+  it('writes the mention when the viewer picks Mention', () => {
+    const mention = vi.fn();
+    const { picked, built } = openCard(mention);
+
+    picked.next('mention');
+
+    expect(mention).toHaveBeenCalledOnce();
+    expect(built.createDirectMessage).not.toHaveBeenCalled();
+  });
+
+  it('writes no mention into the composer of a room opened while the card was up', () => {
+    const mention = vi.fn();
+    const { picked, built } = openCard(mention);
+
+    built.activeRoomId.set('!elsewhere:hs');
+    picked.next('mention');
+
+    expect(mention).not.toHaveBeenCalled();
+  });
+
+  it('opens member info for that member when the viewer picks the full profile', async () => {
+    const { picked, built } = openCard();
+    vi.mocked(built.surfaces.openAndWait$).mockRestore();
+
+    picked.next('profile');
+    await vi.dynamicImportSettled();
+    built.tick();
+
+    expect(shell()).not.toBeNull();
+    expect(document.querySelector('trn-member-info')?.textContent).toContain(
+      'Bob',
+    );
+  });
+
+  it('opens no member info for a room left while the card was open', async () => {
+    const { picked, built } = openCard();
+
+    built.activeRoomId.set('!elsewhere:hs');
+    picked.next('profile');
+    await vi.dynamicImportSettled();
+    built.tick();
+
+    expect(document.querySelector('trn-member-info')).toBeNull();
   });
 });

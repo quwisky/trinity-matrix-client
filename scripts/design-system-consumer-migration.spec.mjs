@@ -126,7 +126,7 @@ const RAW_ROOM_BUTTONS = {
   // Timeline metadata targets.
   'message-reactions/message-reactions.component.html': 1,
   'message-receipts/message-receipts.component.html': 1,
-  'message-row/message-row.component.html': 3,
+  'message-row/message-row.component.html': 5, // adds the sender name and its avatar twin
   'message-thread-summary/message-thread-summary.component.html': 1,
   'message-toolbar/message-toolbar.component.html': 1,
   // Toggle chips.
