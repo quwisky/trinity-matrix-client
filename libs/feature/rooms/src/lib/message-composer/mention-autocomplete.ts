@@ -87,14 +87,22 @@ export class MentionAutocomplete {
       return null;
     }
     const trigger = MENTION_TRIGGER.exec(text.slice(0, caret));
-    const display = `@${member.roomDisplayName}`;
     const start = trigger ? caret - trigger[1].length - 1 : caret; // drop "@query"
+    return { start, end: caret, insert: this.choose(member) };
+  }
+
+  /**
+   * Record `member` as mentioned and answer with the text that stands for them (`@Name `).
+   * Also the way in for a mention picked outside the menu, such as from a user card.
+   */
+  choose(member: MentionMember): string {
+    const display = `@${member.roomDisplayName}`;
     // The newest pick owns its text: an earlier, deleted pick with the same name must not ride along.
     this.chosen.update((list) => [
       ...list.filter((mention) => mention.display !== display),
       { userId: member.userId, display },
     ]);
-    return { start, end: caret, insert: `${display} ` };
+    return `${display} `;
   }
 
   /** Move the highlight by `delta`, wrapping. Returns the new index, or null when empty. */

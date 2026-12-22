@@ -583,7 +583,14 @@
     "close": "Close"
   },
   "userCard": {
-    "message": "Message"
+    "message": "Message",
+    "mention": "Mention",
+    "viewProfile": "View full profile",
+    "role": {
+      "owner": "Owner",
+      "admin": "Admin",
+      "moderator": "Moderator"
+    }
   },
   "identity": {
     "statusChanged": "Identity changed",

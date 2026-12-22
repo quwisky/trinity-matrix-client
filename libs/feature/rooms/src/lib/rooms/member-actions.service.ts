@@ -10,20 +10,26 @@ import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { filter, take, takeUntil } from 'rxjs';
 import { TrnSurfaceService } from '@trinity/components/overlay';
 import { IdentityService } from '@trinity/data-access/identity';
-import { type MemberSummary } from '@trinity/data-access/room-administration';
+import {
+  RoomMembersService,
+  type MemberSummary,
+} from '@trinity/data-access/room-administration';
 import { RoomLibraryService } from '@trinity/data-access/room-library';
 import { runWithBusy } from '@trinity/util/ui';
 import { injectRoomsTranslate } from '../shared/rooms-translator';
 import type { MemberInfoComponent } from '../member-info/member-info.component';
 import { type ExactRoomSelection } from '../shared/exact-selection';
-import { UserCardComponent } from '../user-card/user-card.component';
+import {
+  UserCardComponent,
+  type UserCardResult,
+} from '../user-card/user-card.component';
 import { LazyPanelOpener } from './lazy-panel-opener';
 import { RoomShellStore } from './room-shell-store';
 import { RoomShellNavigationService } from './room-shell-navigation.service';
 import { ShellStatusService } from './shell-status.service';
 
 /**
- * Everything that starts from a person: the member list, a member's info, the hover card,
+ * Everything that starts from a person: the member list, a member's info, the user card,
  * and opening a DM with them. One lifecycle owner for those flows.
  */
 @Injectable()
@@ -33,6 +39,7 @@ export class MemberActionsService {
   private readonly nav = inject(RoomShellNavigationService);
   private readonly status = inject(ShellStatusService);
   private readonly rooms = inject(RoomLibraryService);
+  private readonly roomMembers = inject(RoomMembersService);
   private readonly identity = inject(IdentityService);
   private readonly dialog = inject(TrnSurfaceService);
   private readonly destroyRef = inject(DestroyRef);
@@ -139,26 +146,52 @@ export class MemberActionsService {
   }
 
   /**
-   * Show the user card; if they pick "Message", open (or reuse) a DM with the user.
+   * Show the user card for a clicked mention or message sender, then carry out what the
+   * viewer picks on it: open (or reuse) a DM, write a mention through `mention` (the card
+   * offers it only when one is given), or open their full member info.
    *
    * With an `anchor` the card is a popover beside the clicked element, so the sentence a
    * mention sits in stays visible. Without one (an edit-history permalink, whose dialog has
    * already closed) it stays centred, and so does every touch pointer: see
    * `TrnSurfaceOptions.anchor`.
    */
-  openUserCard(userId: string, anchor?: HTMLElement): void {
+  openUserCard(
+    userId: string,
+    anchor?: HTMLElement,
+    mention?: () => void,
+  ): void {
     const accountId = this.store.activeAccountId();
     if (!accountId) return;
+    const roomId = this.store.activeRoomId();
     this.dialog
-      .openAndWait$<string, UserCardComponent>(UserCardComponent, {
+      .openAndWait$<UserCardResult, UserCardComponent>(UserCardComponent, {
         ariaLabel: this.translate('rooms.shell.user'),
-        inputs: { userId },
+        inputs: {
+          userId,
+          roomId,
+          direct: !!roomId && this.rooms.directRoomIds().has(roomId),
+          canMention: !!mention,
+        },
         kind: 'popover',
         anchor,
       })
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((messageUserId) => {
-        if (messageUserId) this.startDirectMessage(messageUserId, accountId);
+      .subscribe((result) => {
+        if (result === 'message') this.startDirectMessage(userId, accountId);
+        // The composer `mention` writes to is reused by the next Room, so not after a switch.
+        else if (result === 'mention') {
+          if (
+            this.store.activeAccountId() === accountId &&
+            this.store.activeRoomId() === roomId
+          )
+            mention?.();
+        } else if (result === 'profile' && roomId) {
+          const member = this.roomMembers
+            .membersOf(roomId)
+            .find((candidate) => candidate.userId === userId);
+          // Refuses by itself once another Room or Account is active.
+          if (member) this.openMemberInfo(member, { accountId, roomId });
+        }
       });
   }
 }

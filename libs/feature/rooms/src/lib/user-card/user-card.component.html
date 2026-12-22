@@ -16,20 +16,55 @@
     [presence]="presenceState()"
   />
   <div class="user-card__id">
-    <span class="user-card__name" data-testid="user-card-name">{{
-      displayName()
-    }}</span>
+    <span class="user-card__name" data-testid="user-card-name">
+      {{ displayName() }}
+      @if (role(); as role) {
+        <span trnBadge data-testid="user-card-role">{{
+          t('role.' + role)
+        }}</span>
+      }
+    </span>
     <span class="user-card__handle">{{ userId() }}</span>
+    @if (status(); as status) {
+      <span class="user-card__status" data-testid="user-card-status">{{
+        status
+      }}</span>
+    }
   </div>
 
-  <div class="user-card__actions">
+  @if (!isSelf()) {
+    <div class="user-card__actions">
+      <button
+        trnBtn
+        class="flex-1"
+        (click)="finish('message')"
+        data-testid="user-card-message"
+      >
+        {{ t('message') }}
+      </button>
+      @if (canMention() && member()) {
+        <button
+          trnBtn
+          variant="secondary"
+          class="flex-1"
+          (click)="finish('mention')"
+          data-testid="user-card-mention"
+        >
+          {{ t('mention') }}
+        </button>
+      }
+    </div>
+  }
+  @if (member()) {
     <button
       trnBtn
+      variant="secondary"
+      presentation="ghost"
       class="w-full"
-      (click)="message()"
-      data-testid="user-card-message"
+      (click)="finish('profile')"
+      data-testid="user-card-profile"
     >
-      {{ t('message') }}
+      {{ t('viewProfile') }}
     </button>
-  </div>
+  }
 </div>

@@ -17,13 +17,20 @@ import {
   IdentityPresenceService,
   IdentityService,
 } from '@trinity/data-access/identity';
-import { AvatarComponent } from '@trinity/components/generic-content';
+import {
+  memberRole,
+  RoomMembersService,
+} from '@trinity/data-access/room-administration';
+import { AvatarComponent, TrnBadge } from '@trinity/components/generic-content';
 import { initialOf } from '@trinity/util/matrix';
 
+/** What the viewer chose on the card; the host that opened it carries the action out. */
+export type UserCardResult = 'message' | 'mention' | 'profile' | null;
+
 /**
- * A small profile card for a user (avatar, name, id, online status), shown when a
- * mention is clicked. It doesn't open a conversation itself: the "Message" button
- * closes the dialog resolving the user id so the host opens (or reuses) a DM.
+ * A small profile card for a user (avatar, name, role, id, status), shown when a mention or
+ * a message's sender is clicked. It acts on nothing itself: each button closes the dialog
+ * with the choice, and the host opens the DM, writes the mention or shows member info.
  */
 @Component({
   selector: 'trn-user-card',
@@ -32,6 +39,7 @@ import { initialOf } from '@trinity/util/matrix';
   imports: [
     TranslocoDirective,
     AvatarComponent,
+    TrnBadge,
     TrnButton,
     TrnOverlaySurfaceDirective,
   ],
@@ -39,12 +47,19 @@ import { initialOf } from '@trinity/util/matrix';
   styleUrl: './user-card.component.scss',
 })
 export class UserCardComponent {
-  readonly userId = input.required<string>();
-
   private readonly dialogRef =
-    inject<TrnDialogRef<string | null>>(TrnDialogRef);
+    inject<TrnDialogRef<UserCardResult>>(TrnDialogRef);
   private readonly profileSvc = inject(IdentityService);
   private readonly presence = inject(IdentityPresenceService);
+  private readonly members = inject(RoomMembersService);
+
+  readonly userId = input.required<string>();
+  /** The room the card was opened in: the role and room display name come from it. */
+  readonly roomId = input<string | null>(null);
+  /** A direct message has no owner, see `memberRole`. */
+  readonly direct = input(false);
+  /** Whether the host can write a mention of this user into a composer. */
+  readonly canMention = input(false);
 
   readonly profile = toSignal(
     toObservable(this.userId).pipe(
@@ -55,19 +70,38 @@ export class UserCardComponent {
     { initialValue: null },
   );
 
+  /** Null for someone who is not (or no longer) a joined member of the room. */
+  readonly member = computed(
+    () =>
+      this.members
+        .membersFor(this.roomId())()
+        .find((member) => member.userId === this.userId()) ?? null,
+  );
   readonly displayName = computed(
-    () => this.profile()?.displayName || this.userId(),
+    () =>
+      this.member()?.roomDisplayName ||
+      this.profile()?.displayName ||
+      this.userId(),
+  );
+  /** The role worth a badge; a plain member gets none. */
+  readonly role = computed(() => {
+    const member = this.member();
+    const role = member && memberRole(member, { direct: this.direct() });
+    return role && role !== 'member' ? role : null;
+  });
+  readonly status = computed(
+    () =>
+      this.presence.presenceDetailsFor(this.userId())()?.statusMessage || null,
+  );
+  readonly isSelf = computed(
+    () => this.userId() === this.profileSvc.activeUserId(),
   );
   readonly initial = computed(() => initialOf(this.displayName()));
   readonly presenceState = computed(() =>
     this.presence.presenceFor(this.userId())(),
   );
 
-  message(): void {
-    this.dialogRef.close(this.userId());
-  }
-
-  close(): void {
-    this.dialogRef.close(null);
+  finish(result: UserCardResult): void {
+    this.dialogRef.close(result);
   }
 }

@@ -115,6 +115,7 @@ describe('MessageRowComponent', () => {
     on: {
       toggleRun?: () => void;
       action?: (action: MessageRowAction) => void;
+      senderClick?: (anchor: HTMLElement) => void;
     } = {},
     extraProviders: Provider[] = [],
   ) {
@@ -1086,8 +1087,12 @@ describe('MessageRowComponent', () => {
       expect(el.getAttribute('role')).toBe('article');
       expect(el.getAttribute('aria-label')).toContain('Alice');
       expect(el.getAttribute('aria-label')).toContain('lunch at noon?');
-      // No hidden toolbar buttons to tab through before the row is focused.
-      expect(container.querySelectorAll('button').length).toBe(0);
+      // No hidden toolbar buttons to tab through before the row is focused: the sender's
+      // name is the header's one control (its avatar twin is out of the tab order).
+      expect(
+        container.querySelectorAll('button:not(.msg__author, .msg__avatar)')
+          .length,
+      ).toBe(0);
     });
 
     it.each([
@@ -1483,6 +1488,42 @@ describe('MessageRowComponent', () => {
       vi.useRealTimers();
     });
 
+    // The tap that ends the press is a click on the name, which opens the user card: revealing
+    // the bar as well would answer one gesture twice.
+    it('leaves a long press on the sender name to the name button', async () => {
+      vi.useFakeTimers();
+      const { container } = await renderRow({
+        row: row({ showHeader: true, senderName: 'Bob' }),
+        caps: caps(),
+      });
+
+      container
+        .querySelector('.msg__author')!
+        .dispatchEvent(pointer('pointerdown'));
+      vi.advanceTimersByTime(600);
+      await Promise.resolve();
+
+      expect(barRevealed(container)).toBe(false);
+      vi.useRealTimers();
+    });
+
+    // Chrome ends a touch long press with `contextmenu`, which would open the More menu instead.
+    it('opens no menu for the contextmenu that ends a touch press on the sender name', async () => {
+      const { container } = await renderRow({
+        row: row({ showHeader: true, senderName: 'Bob' }),
+        caps: caps(),
+      });
+      const event = pointer('contextmenu');
+
+      container.querySelector('.msg__author')!.dispatchEvent(event);
+
+      expect(event.defaultPrevented).toBe(true);
+      // The menu opens a render later when it opens at all, so give it the time to.
+      await expect(
+        waitFor(() => expect(menuOpen()).toBe(true), { timeout: 300 }),
+      ).rejects.toThrow();
+    });
+
     it('does not let a second primary pointer leak the first press', async () => {
       // A pen and a finger are BOTH primary (`isPrimary` is per pointer type), so the
       // non-primary guard does not cover this: the second `pointerdown` used to overwrite the
@@ -1636,6 +1677,45 @@ describe('MessageRowComponent', () => {
       measure.set(null);
       fixture.detectChanges();
       expect(applied()).toBe('');
+    });
+  });
+
+  describe('sender click', () => {
+    it('makes the sender name a button that emits senderClick with itself as anchor', async () => {
+      const senderClick = vi.fn();
+      const { getByRole } = await renderRow(
+        { row: row({ showHeader: true, senderName: 'Bob' }) },
+        { senderClick },
+      );
+      const name = getByRole('button', { name: 'Bob' });
+      name.click();
+      expect(senderClick).toHaveBeenCalledWith(name);
+    });
+
+    // The avatar is hidden from assistive tech, so focus must not come back to it when the
+    // card closes: the click hands over to the name button, which is also the card's anchor.
+    it('emits senderClick from the avatar, anchored to and focusing the name button', async () => {
+      const senderClick = vi.fn();
+      const { container, getByRole } = await renderRow(
+        { row: row({ showHeader: true, senderName: 'Bob' }) },
+        { senderClick },
+      );
+      const avatar =
+        container.querySelector<HTMLElement>('button.msg__avatar')!;
+      const name = getByRole('button', { name: 'Bob' });
+      expect(avatar.tabIndex).toBe(-1);
+
+      avatar.click();
+
+      expect(senderClick).toHaveBeenCalledWith(name);
+      expect(document.activeElement).toBe(name);
+    });
+
+    it('has no sender button on a continuation row', async () => {
+      const { container } = await renderRow({
+        row: row({ showHeader: false }),
+      });
+      expect(container.querySelector('.msg__author, .msg__avatar')).toBeNull();
     });
   });
 

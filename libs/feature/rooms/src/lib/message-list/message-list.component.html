@@ -96,6 +96,7 @@
           [swipeDirection]="swipeDirection()"
           (swipe)="onRowSwipe(row, $event)"
           (matrixLink)="matrixLink.emit($event)"
+          (senderClick)="onSenderClick(row, $event)"
           (pollVote)="pollVote.emit($event)"
           (pollEnd)="pollEnd.emit($event)"
         />

@@ -19,6 +19,11 @@ export type MatrixLinkClickTarget = MatrixLinkTarget | { kind: 'invalid' };
 export interface MatrixLinkClick {
   readonly target: MatrixLinkClickTarget;
   readonly anchor?: HTMLElement;
+  /**
+   * Writes a mention of the linked user into a composer. Present only when the click came
+   * from a message's sender and its list has a composer to write into.
+   */
+  readonly mention?: () => void;
 }
 
 /**

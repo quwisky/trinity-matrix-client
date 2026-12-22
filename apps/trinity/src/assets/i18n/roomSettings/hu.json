@@ -583,7 +583,14 @@
     "close": "Bezárás"
   },
   "userCard": {
-    "message": "Üzenet"
+    "message": "Üzenet",
+    "mention": "Említés",
+    "viewProfile": "Teljes profil megtekintése",
+    "role": {
+      "owner": "Tulajdonos",
+      "admin": "Adminisztrátor",
+      "moderator": "Moderátor"
+    }
   },
   "identity": {
     "statusChanged": "A személyazonosság megváltozott",

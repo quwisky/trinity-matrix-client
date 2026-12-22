@@ -235,6 +235,7 @@ export class MessageRowComponent {
   private deferredPointerType: string | undefined;
 
   private readonly toolbar = viewChild(MessageToolbarComponent);
+  private readonly author = viewChild<ElementRef<HTMLElement>>('author');
   private readonly swipeGesture = viewChild(MessageSwipeDirective);
   private longPressTimer: ReturnType<typeof setTimeout> | null = null;
   private longPressOrigin: {
@@ -324,6 +325,13 @@ export class MessageRowComponent {
       return; // read-only rows and system events have no actions to offer
     }
     event.preventDefault();
+    // Chrome ends a touch long press with this event: the same press as in `onPointerDown`.
+    if (
+      this.onSender(event) &&
+      ((event as PointerEvent).pointerType ?? 'mouse') !== 'mouse'
+    ) {
+      return;
+    }
     // Shift+F10 or the context-menu key: focus goes into the menu so arrows and Escape work.
     const options = { focusFirstItem: event instanceof KeyboardEvent };
     const bar = this.toolbar();
@@ -376,6 +384,11 @@ export class MessageRowComponent {
     if ((event.target as HTMLElement | null)?.closest('a, img, video, audio')) {
       return;
     }
+    // On a touch desktop nothing swallows the click that ends the press, so a press on the sender
+    // would reveal the bar and open the user card. A phone's sheet guards that click itself.
+    if (!this.mobileActions && this.onSender(event)) {
+      return;
+    }
     // `currentTarget` is the concrete `.msg` during dispatch and reset to null afterward, so
     // capture it now rather than in the 500ms timer.
     const anchor =
@@ -409,6 +422,13 @@ export class MessageRowComponent {
       }
       this.revealToolbar();
     }, LONG_PRESS_MS);
+  }
+
+  /** Whether the event landed on the sender name or avatar, which are buttons of their own. */
+  private onSender(event: Event): boolean {
+    return !!(event.target as HTMLElement | null)?.closest(
+      '.msg__author, .msg__avatar',
+    );
   }
 
   /** Whether this row has the actions represented by the desktop bar or mobile sheet. */
@@ -693,6 +713,20 @@ export class MessageRowComponent {
   readonly swipeIcon = computed<TrnIconName>(() =>
     this.swipeAction() === 'edit' ? 'pencil' : 'reply',
   );
+
+  /** The sender was clicked; carries the name button so the host can anchor a card to it. */
+  readonly senderClick = output<HTMLElement>();
+
+  /**
+   * The avatar acts as the name button. Focus moves there first: a closing card returns focus
+   * to where it was, and the avatar is hidden from assistive tech.
+   */
+  onAvatarClick(): void {
+    const name = this.author()?.nativeElement;
+    if (!name) return;
+    name.focus();
+    this.senderClick.emit(name);
+  }
 
   /** A `matrix.to` permalink clicked in the message body, for the host to route in-app. */
   readonly matrixLink = output<MatrixLinkClick>();

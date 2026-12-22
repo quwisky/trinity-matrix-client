@@ -231,6 +231,13 @@ export class ComposerAutocompletes {
     this.mentionQuery.set(null);
   }
 
+  /** Mention a member picked outside the menu: record them and write `@Name ` at the caret. */
+  insertMention(member: MentionMember): void {
+    const before = this.ports.text()[this.ports.caret() - 1];
+    const gap = before && !/\s/.test(before) ? ' ' : '';
+    this.ports.insertAtCursor(gap + this.mention.choose(member));
+  }
+
   /** Accept a command: swap the `/fragment` for `/name ` and close the menu. */
   acceptSlash(index = this.slashActiveIndex()): void {
     const replacement = this.slash.accept(
