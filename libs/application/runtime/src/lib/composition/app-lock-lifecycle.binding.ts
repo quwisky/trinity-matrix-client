@@ -298,6 +298,7 @@ export class AppLockLifecycleBinding {
             case 'hidden':
               hidden = true;
               away = true;
+              this.closeKeyboard();
               begin(0);
               this.visitEvents.next('away');
               return;
@@ -336,6 +337,22 @@ export class AppLockLifecycleBinding {
         }),
       );
     });
+  }
+
+  /**
+   * The iOS keyboard is a window of its own, above the app-switcher cover, so one left open
+   * shows over the launch screen on the way back. A field that lets go closes it; the person
+   * taps the field again on return. Desktop has no keyboard to close and keeps its focus.
+   */
+  private closeKeyboard(): void {
+    const focused = this.window?.document.activeElement;
+    if (
+      this.surface === 'mobile' &&
+      this.appLock.enabled() &&
+      focused instanceof HTMLElement
+    ) {
+      focused.blur();
+    }
   }
 
   /** Fails closed like `awayVerdict`: a clock that went backwards or is not finite locks. */
