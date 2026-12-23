@@ -14,6 +14,7 @@ import {
   TrnToastService,
 } from '@trinity/components/overlay';
 import {
+  GuestAccess,
   HistoryVisibility,
   JoinRule,
   KNOCK_RESTRICTED,
@@ -57,6 +58,7 @@ const ALL_ALLOWED: RoomSettingsPermissions = {
   avatar: ALLOWED,
   joinRule: ALLOWED,
   history: DENIED,
+  guestAccess: DENIED,
   aliases: ALLOWED,
   upgrade: ALLOWED,
   encryption: ALLOWED,
@@ -88,6 +90,7 @@ function spaceSnapshot(
     access: {
       joinRule: JoinRule.Invite,
       historyVisibility: HistoryVisibility.Shared,
+      guestAccess: GuestAccess.Forbidden,
       allowedSpaceIds: [],
       ...access,
     },

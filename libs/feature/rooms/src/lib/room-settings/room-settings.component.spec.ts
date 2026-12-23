@@ -15,6 +15,7 @@ import {
   TrnToastService,
 } from '@trinity/components/overlay';
 import {
+  GuestAccess,
   HistoryVisibility,
   JoinRule,
   RoomActionPermissionsService,
@@ -73,6 +74,7 @@ const ALL_ALLOWED: RoomSettingsPermissions = {
   avatar: ALLOWED,
   joinRule: ALLOWED,
   history: ALLOWED,
+  guestAccess: ALLOWED,
   aliases: ALLOWED,
   upgrade: ALLOWED,
   encryption: ALLOWED,
@@ -139,6 +141,7 @@ function roomSnapshot(
     access: {
       joinRule: JoinRule.Invite,
       historyVisibility: HistoryVisibility.Shared,
+      guestAccess: GuestAccess.Forbidden,
       allowedSpaceIds: [],
       ...access,
     },
@@ -187,6 +190,7 @@ interface BuildOptions {
   readonly setAvatar?: Mock;
   readonly setJoinRule?: Mock;
   readonly setHistoryVisibility?: Mock;
+  readonly setGuestAccess?: Mock;
   readonly parentSpaces?: readonly {
     readonly id: string;
     readonly name: string;
@@ -216,6 +220,7 @@ async function build(options: BuildOptions = {}) {
   const setJoinRule = options.setJoinRule ?? vi.fn(() => of(undefined));
   const setHistoryVisibility =
     options.setHistoryVisibility ?? vi.fn(() => of(undefined));
+  const setGuestAccess = options.setGuestAccess ?? vi.fn(() => of(undefined));
   const close = vi.fn();
   const confirmResult = new Subject<boolean>();
   const confirm = vi.fn(() => confirmResult.asObservable());
@@ -245,6 +250,7 @@ async function build(options: BuildOptions = {}) {
         setAvatar,
         setJoinRule,
         setHistoryVisibility,
+        setGuestAccess,
       }),
       MockProvider(AccountIdentitiesService, {
         identityOf: () => ({
@@ -347,6 +353,7 @@ async function build(options: BuildOptions = {}) {
     setAvatar,
     setJoinRule,
     setHistoryVisibility,
+    setGuestAccess,
     close,
     confirm,
     confirmResult,
@@ -938,7 +945,11 @@ describe('RoomSettingsComponent', () => {
 
     emit(
       roomSnapshot({
-        permissions: { joinRule: DENIED, history: DENIED },
+        permissions: {
+          joinRule: DENIED,
+          history: DENIED,
+          guestAccess: DENIED,
+        },
       }),
     );
     await fixture.whenStable();
@@ -1030,6 +1041,149 @@ describe('RoomSettingsComponent', () => {
 
     expect(container.querySelector('trn-room-settings-bridges')).toBeNull();
     expect(container.querySelector('h1')?.textContent?.trim()).toBe('General');
+  });
+
+  it('offers Let guests join only while anyone can join', async () => {
+    const { cmp, fixture } = await build();
+    cmp.selectSection('access');
+    await fixture.whenStable();
+
+    expect(
+      screen.queryByRole('checkbox', { name: 'Let guests join' }),
+    ).toBeNull();
+
+    cmp.draft.form.joinRule().value.set(JoinRule.Public);
+    await fixture.whenStable();
+
+    expect(
+      screen.getByRole('checkbox', { name: 'Let guests join' }),
+    ).not.toBeChecked();
+  });
+
+  it('saves a guest access change to the opening Account and Room', async () => {
+    const { cmp, fixture, setGuestAccess, setJoinRule } = await build({
+      initial: roomSnapshot({ access: { joinRule: JoinRule.Public } }),
+    });
+    cmp.selectSection('access');
+    await fixture.whenStable();
+
+    screen.getByRole('checkbox', { name: 'Let guests join' }).click();
+    await fixture.whenStable();
+
+    expect(cmp.draft.accessDirty()).toBe(true);
+    cmp.draft.saveAccess();
+
+    expect(setGuestAccess).toHaveBeenCalledWith(TARGET, GuestAccess.CanJoin);
+    expect(setJoinRule).not.toHaveBeenCalled();
+    expect(cmp.draft.accessDirty()).toBe(false);
+    expect(cmp.draft.accessFeedback()?.message).toBe('Guest access saved.');
+  });
+
+  it('shows Let guests join as on and read-only without the permission', async () => {
+    const { cmp, fixture, container, setGuestAccess } = await build({
+      initial: roomSnapshot({
+        access: {
+          joinRule: JoinRule.Public,
+          guestAccess: GuestAccess.CanJoin,
+        },
+        permissions: { guestAccess: DENIED },
+      }),
+    });
+    cmp.selectSection('access');
+    await fixture.whenStable();
+
+    const guests = screen.getByRole('checkbox', { name: 'Let guests join' });
+    expect(guests).toBeChecked();
+    expect(guests).toBeDisabled();
+    expect(guests).toHaveAccessibleDescription(DENIED_TEXT);
+    expect(container.textContent).toContain(DENIED_TEXT);
+    expect(setGuestAccess).not.toHaveBeenCalled();
+  });
+
+  it('discards a guest access draft', async () => {
+    const { cmp } = await build({
+      initial: roomSnapshot({ access: { joinRule: JoinRule.Public } }),
+    });
+
+    cmp.draft.setGuestsCanJoin(true);
+    expect(cmp.draft.accessDirty()).toBe(true);
+    cmp.draft.discardAccess();
+
+    expect(cmp.draft.guestsCanJoin()).toBe(false);
+    expect(cmp.draft.accessDirty()).toBe(false);
+  });
+
+  it('writes no guest access change once the room stops being open to anyone', async () => {
+    const { cmp, setGuestAccess, setJoinRule } = await build({
+      initial: roomSnapshot({ access: { joinRule: JoinRule.Public } }),
+    });
+
+    cmp.draft.setGuestsCanJoin(true);
+    cmp.draft.form.joinRule().value.set(JoinRule.Invite);
+    cmp.draft.saveAccess();
+
+    expect(setJoinRule).toHaveBeenCalledWith(TARGET, JoinRule.Invite, []);
+    expect(setGuestAccess).not.toHaveBeenCalled();
+  });
+
+  it('forgets a guest access draft that was hidden when the section was saved', async () => {
+    const { cmp, emit, setGuestAccess } = await build({
+      initial: roomSnapshot({ access: { joinRule: JoinRule.Public } }),
+    });
+    cmp.draft.setGuestsCanJoin(true);
+    cmp.draft.form.joinRule().value.set(JoinRule.Invite);
+    cmp.draft.saveAccess();
+
+    emit(roomSnapshot({ access: { joinRule: JoinRule.Public } }));
+
+    expect(cmp.draft.guestsCanJoin()).toBe(false);
+    expect(cmp.draft.accessDirty()).toBe(false);
+    cmp.draft.saveAccess();
+    expect(setGuestAccess).not.toHaveBeenCalled();
+  });
+
+  it('keeps a guest access draft unsaved when the permission is lost', async () => {
+    const { cmp, fixture, emit, setGuestAccess } = await build({
+      initial: roomSnapshot({ access: { joinRule: JoinRule.Public } }),
+    });
+    cmp.selectSection('access');
+    cmp.draft.setGuestsCanJoin(true);
+
+    emit(
+      roomSnapshot({
+        access: { joinRule: JoinRule.Public },
+        permissions: { guestAccess: DENIED },
+      }),
+    );
+    await fixture.whenStable();
+
+    const guests = screen.getByRole('checkbox', { name: 'Let guests join' });
+    expect(guests).toBeChecked();
+    expect(guests).toBeDisabled();
+    cmp.draft.saveAccess();
+    expect(setGuestAccess).not.toHaveBeenCalled();
+    expect(cmp.draft.accessFeedback()?.message).toBe(
+      'Guest access could not be saved with your current permissions. Your edits are still here.',
+    );
+  });
+
+  it('keeps a guest access draft while an untouched policy reconciles', async () => {
+    const { cmp, emit } = await build({
+      initial: roomSnapshot({ access: { joinRule: JoinRule.Public } }),
+    });
+    cmp.draft.setGuestsCanJoin(true);
+
+    emit(
+      roomSnapshot({
+        access: {
+          joinRule: JoinRule.Public,
+          historyVisibility: HistoryVisibility.Joined,
+        },
+      }),
+    );
+
+    expect(cmp.draft.guestsCanJoin()).toBe(true);
+    expect(cmp.draft.model().historyVisibility).toBe(HistoryVisibility.Joined);
   });
 
   it("lists Emoji after Widgets for members who may change the room's emoji", async () => {

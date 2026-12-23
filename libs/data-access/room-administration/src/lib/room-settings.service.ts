@@ -3,6 +3,7 @@ import { toObservable } from '@angular/core/rxjs-interop';
 import {
   EventType,
   ClientEvent,
+  GuestAccess,
   HistoryVisibility,
   JoinRule,
   KnownMembership,
@@ -16,6 +17,7 @@ import {
 // Re-exported because they appear in the public surface; components must never import
 // matrix-js-sdk themselves, and need the enum values to build choice lists.
 export {
+  GuestAccess,
   HistoryVisibility,
   JoinRule,
   RestrictedAllowType,
@@ -58,6 +60,7 @@ export interface EditableRoomFields {
   avatar: boolean;
   joinRule: boolean;
   history: boolean;
+  guestAccess: boolean;
 }
 
 /** A room's identity fields, for seeding a settings dialog. */
@@ -71,6 +74,8 @@ export interface RoomIdentity {
 export interface RoomAccess {
   joinRule: JoinRule;
   historyVisibility: HistoryVisibility;
+  /** Whether guest accounts may join; only meaningful where anyone can join. */
+  guestAccess: GuestAccess;
   /**
    * The spaces whose members may join, from the `allow` list of a `restricted` join rule
    * (MSC3083). Empty for every other rule. An empty list under `restricted` is a room nobody
@@ -350,6 +355,39 @@ export class RoomSettingsService {
   }
 
   /**
+   * Set whether guest accounts may join (`m.room.guest_access`). Cold — runs on subscribe.
+   *
+   * Sends the state event itself: the SDK's `setGuestAccess` can also write
+   * `m.room.history_visibility` in the same call.
+   */
+  setGuestAccess(
+    target: RoomSettingsTargetInput,
+    guestAccess: GuestAccess,
+  ): Observable<void> {
+    return defer(() => {
+      const context = this.commandContext(target);
+      if (!context) {
+        return throwError(() =>
+          roomAdministrationNotSignedIn('set-guest-access'),
+        );
+      }
+      this.permissions.assert(context.permissions.guestAccess);
+      const { client, roomId } = context;
+      return from(
+        client.sendStateEvent(
+          roomId,
+          EventType.RoomGuestAccess,
+          { guest_access: guestAccess },
+          '',
+        ),
+      ).pipe(
+        map(() => void 0),
+        recoverRoomAdministrationRequest('set-guest-access'),
+      );
+    });
+  }
+
+  /**
    * The room's current name, topic and avatar, straight from state, for seeding a settings
    * dialog.
    *
@@ -374,11 +412,12 @@ export class RoomSettingsService {
     };
   }
 
-  /** The room's current join rule + history visibility, falling back to the spec defaults. */
+  /** The room's current join rule, history visibility and guest access, falling back to the spec defaults. */
   currentAccess(target: RoomSettingsTargetInput): RoomAccess {
     const fallback: RoomAccess = {
       joinRule: DEFAULT_JOIN_RULE,
       historyVisibility: DEFAULT_HISTORY_VISIBILITY,
+      guestAccess: GuestAccess.Forbidden,
       allowedSpaceIds: [],
     };
     const room = this.roomFor(target);
@@ -390,6 +429,9 @@ export class RoomSettingsService {
     const historyVisibility = state
       ?.getStateEvents(EventType.RoomHistoryVisibility, '')
       ?.getContent()?.['history_visibility'];
+    const guestAccess = state
+      ?.getStateEvents(EventType.RoomGuestAccess, '')
+      ?.getContent()?.['guest_access'];
     const rule = (joinRule as JoinRule) ?? DEFAULT_JOIN_RULE;
     // Only `restricted` and `knock_restricted` have an allow list; a leftover `allow` under another rule is
     // inert and would make a dialog see (and write) an access change that isn't there.
@@ -402,6 +444,11 @@ export class RoomSettingsService {
       joinRule: rule,
       historyVisibility:
         (historyVisibility as HistoryVisibility) ?? DEFAULT_HISTORY_VISIBILITY,
+      // Guests are kept out unless the room says `can_join`, per the Matrix spec.
+      guestAccess:
+        guestAccess === GuestAccess.CanJoin
+          ? GuestAccess.CanJoin
+          : GuestAccess.Forbidden,
       allowedSpaceIds: allowedSpaceIdsOf(allow),
     };
   }
@@ -415,6 +462,7 @@ export class RoomSettingsService {
       avatar: permissions.avatar.available,
       joinRule: permissions.joinRule.available,
       history: permissions.history.available,
+      guestAccess: permissions.guestAccess.available,
     };
   }
 

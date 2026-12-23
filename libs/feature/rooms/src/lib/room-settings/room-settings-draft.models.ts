@@ -1,4 +1,5 @@
 import {
+  type GuestAccess,
   HistoryVisibility,
   JoinRule,
   KNOCK_RESTRICTED,
@@ -11,6 +12,7 @@ export interface RoomSettingsModel {
   topic: string;
   joinRule: JoinRule;
   historyVisibility: HistoryVisibility;
+  guestAccess: GuestAccess;
 }
 
 export interface GeneralBaseline {
@@ -21,6 +23,7 @@ export interface GeneralBaseline {
 export interface AccessBaseline {
   readonly joinRule: JoinRule;
   readonly historyVisibility: HistoryVisibility;
+  readonly guestAccess: GuestAccess;
   readonly allowedSpaceIds: readonly string[];
 }
 
@@ -34,6 +37,7 @@ export function deniedRoomSettings(
     avatar: denied,
     joinRule: denied,
     history: denied,
+    guestAccess: denied,
     aliases: denied,
     upgrade: denied,
     encryption: denied,

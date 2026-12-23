@@ -9,6 +9,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { disabled, form } from '@angular/forms/signals';
 import { TrnToastService } from '@trinity/components/overlay';
 import {
+  GuestAccess,
   HistoryVisibility,
   JoinRule,
   KNOCK_RESTRICTED,
@@ -56,6 +57,7 @@ export class RoomSettingsDraftService {
   private readonly accessBaseline = signal<AccessBaseline>({
     joinRule: JoinRule.Invite,
     historyVisibility: HistoryVisibility.Shared,
+    guestAccess: GuestAccess.Forbidden,
     allowedSpaceIds: [],
   });
   private readonly checkedSpaces = signal<ReadonlySet<string>>(new Set());
@@ -67,6 +69,7 @@ export class RoomSettingsDraftService {
     topic: '',
     joinRule: JoinRule.Invite,
     historyVisibility: HistoryVisibility.Shared,
+    guestAccess: GuestAccess.Forbidden,
   });
   private readonly savingState = signal<'general' | 'access' | null>(null);
   private readonly generalFeedbackState = signal<SettingsFeedback | null>(null);
@@ -126,6 +129,22 @@ export class RoomSettingsDraftService {
   readonly mayEditHistory = computed(
     () => this.targetAvailable() && this.permissions().history.available,
   );
+  readonly mayEditGuestAccess = computed(
+    () => this.targetAvailable() && this.permissions().guestAccess.available,
+  );
+  readonly mayEditAccess = computed(
+    () =>
+      this.mayEditJoinRule() ||
+      this.mayEditHistory() ||
+      this.mayEditGuestAccess(),
+  );
+  /** Guest access only matters where anyone can join, so it is offered only there. */
+  readonly showGuestAccess = computed(
+    () => this.model().joinRule === JoinRule.Public,
+  );
+  readonly guestsCanJoin = computed(
+    () => this.model().guestAccess === GuestAccess.CanJoin,
+  );
 
   readonly form = form(this.modelState, (path) => {
     applyRoomBasicsGates(path, {
@@ -158,7 +177,8 @@ export class RoomSettingsDraftService {
     const baseline = this.accessBaseline();
     return (
       this.joinRuleChanged() ||
-      model.historyVisibility !== baseline.historyVisibility
+      model.historyVisibility !== baseline.historyVisibility ||
+      this.guestAccessChanged()
     );
   });
   readonly dirty = computed(() => this.generalDirty() || this.accessDirty());
@@ -176,7 +196,8 @@ export class RoomSettingsDraftService {
     return (
       (this.mayEditJoinRule() && this.joinRuleChanged()) ||
       (this.mayEditHistory() &&
-        model.historyVisibility !== baseline.historyVisibility)
+        model.historyVisibility !== baseline.historyVisibility) ||
+      (this.mayEditGuestAccess() && this.guestAccessChanged())
     );
   });
 
@@ -189,7 +210,7 @@ export class RoomSettingsDraftService {
   });
   readonly accessSaveUnavailableReason = computed(() => {
     if (this.targetUnavailableReason()) return this.targetUnavailableReason();
-    if (!this.mayEditJoinRule() && !this.mayEditHistory()) {
+    if (!this.mayEditAccess()) {
       return this.translate()('roomSettings.room.roleCannotChangeAccess');
     }
     return null;
@@ -255,6 +276,14 @@ export class RoomSettingsDraftService {
     ).length;
   });
 
+  /** False while the checkbox is hidden, so a change nobody can see is never written. */
+  private guestAccessChanged(): boolean {
+    return (
+      this.showGuestAccess() &&
+      this.model().guestAccess !== this.accessBaseline().guestAccess
+    );
+  }
+
   private joinRuleChanged(): boolean {
     const model = this.model();
     const baseline = this.accessBaseline();
@@ -294,6 +323,14 @@ export class RoomSettingsDraftService {
     this.accessFeedbackState.set(null);
   }
 
+  setGuestsCanJoin(canJoin: boolean): void {
+    this.modelState.update((current) => ({
+      ...current,
+      guestAccess: canJoin ? GuestAccess.CanJoin : GuestAccess.Forbidden,
+    }));
+    this.accessFeedbackState.set(null);
+  }
+
   discardGeneral(): void {
     const baseline = this.generalBaseline();
     this.modelState.update((current) => ({ ...current, ...baseline }));
@@ -307,6 +344,7 @@ export class RoomSettingsDraftService {
       ...current,
       joinRule: baseline.joinRule,
       historyVisibility: baseline.historyVisibility,
+      guestAccess: baseline.guestAccess,
     }));
     this.seedCheckedSpaces(baseline);
     this.accessFeedbackState.set(null);
@@ -381,6 +419,16 @@ export class RoomSettingsDraftService {
         blocked.push('history visibility');
       }
     }
+    if (this.guestAccessChanged()) {
+      if (this.mayEditGuestAccess()) {
+        writes.push({
+          field: 'guest access',
+          op: this.settings.setGuestAccess(target, model.guestAccess),
+        });
+      } else {
+        blocked.push('guest access');
+      }
+    }
     this.saveSection('access', writes, blocked, (saved) => {
       this.commitAccess(saved, model, allow);
     });
@@ -410,7 +458,10 @@ export class RoomSettingsDraftService {
 
   private commitAccess(
     saved: ReadonlySet<string>,
-    candidate: Pick<RoomSettingsModel, 'joinRule' | 'historyVisibility'>,
+    candidate: Pick<
+      RoomSettingsModel,
+      'joinRule' | 'historyVisibility' | 'guestAccess'
+    >,
     allow: readonly string[],
   ): void {
     const previous = this.accessBaseline();
@@ -419,6 +470,9 @@ export class RoomSettingsDraftService {
       historyVisibility: saved.has('history visibility')
         ? candidate.historyVisibility
         : previous.historyVisibility,
+      guestAccess: saved.has('guest access')
+        ? candidate.guestAccess
+        : previous.guestAccess,
       allowedSpaceIds: saved.has('join rule')
         ? [...allow]
         : previous.allowedSpaceIds,
@@ -440,6 +494,7 @@ export class RoomSettingsDraftService {
       );
     const historyWasDirty =
       current.historyVisibility !== previousAccess.historyVisibility;
+    const guestAccessWasDirty = this.guestAccessChanged();
     const previousSnapshot = this.snapshot();
     this.snapshotState.set(
       snapshot.availability !== 'available' && previousSnapshot
@@ -459,6 +514,7 @@ export class RoomSettingsDraftService {
     const nextAccess: AccessBaseline = {
       joinRule: snapshot.access.joinRule,
       historyVisibility: snapshot.access.historyVisibility,
+      guestAccess: snapshot.access.guestAccess,
       allowedSpaceIds: snapshot.access.allowedSpaceIds,
     };
     this.modelState.set({
@@ -472,6 +528,10 @@ export class RoomSettingsDraftService {
         hadSnapshot && historyWasDirty
           ? current.historyVisibility
           : nextAccess.historyVisibility,
+      guestAccess:
+        hadSnapshot && guestAccessWasDirty
+          ? current.guestAccess
+          : nextAccess.guestAccess,
     });
     this.generalBaseline.set(nextGeneral);
     this.accessBaseline.set(nextAccess);

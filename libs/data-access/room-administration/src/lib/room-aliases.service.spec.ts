@@ -66,6 +66,7 @@ function setup(
       avatar: permission,
       joinRule: permission,
       history: permission,
+      guestAccess: permission,
       aliases: permission,
       upgrade: permission,
       encryption: permission,
