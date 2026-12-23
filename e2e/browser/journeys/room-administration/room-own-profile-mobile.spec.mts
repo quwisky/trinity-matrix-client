@@ -2,6 +2,7 @@ import { devices, expect, test, testResourceId } from '../../../fixtures.mts';
 import { login, type HomeserverSession } from '../../../support/app.mts';
 import { apiLogin, registerUser } from '../../../support/account.mts';
 import {
+  attachDarkScreenshot,
   configureRoomSettingsSuite,
   openRoom,
   session,
@@ -27,13 +28,6 @@ test.describe('Room settings · your profile in this room on a phone', () => {
     await registerUser(request, user, pass);
     const account = await apiLogin(request, hs, user, pass);
     await createRoom(request, hs, account, roomName);
-    const attachDarkScreenshot = async (name: string): Promise<void> => {
-      await page.evaluate(() => document.documentElement.classList.add('dark'));
-      await test.info().attach(name, {
-        body: await page.screenshot({ animations: 'disabled' }),
-        contentType: 'image/png',
-      });
-    };
 
     await login(page, { available: true, hs, user, pass } as HomeserverSession);
     await openRoom(page, roomName);
@@ -53,7 +47,7 @@ test.describe('Room settings · your profile in this room on a phone', () => {
     const reset = page.getByTestId('room-own-profile-reset');
     await expect(name).toBeVisible({ timeout: 15_000 });
     await expect(reset).toBeHidden();
-    await attachDarkScreenshot('own-profile-phone-1-account-profile');
+    await attachDarkScreenshot(page, 'own-profile-phone-1-account-profile');
 
     await name.fill('Countess');
     // The Save button stays beside the field instead of leaving the 390px column.
@@ -64,10 +58,10 @@ test.describe('Room settings · your profile in this room on a phone', () => {
     );
     await touchPlatform.tap(page, save);
     await expect(reset).toBeVisible({ timeout: 30_000 });
-    await attachDarkScreenshot('own-profile-phone-2-custom-name');
+    await attachDarkScreenshot(page, 'own-profile-phone-2-custom-name');
 
     await touchPlatform.tap(page, reset);
     await expect(reset).toBeHidden({ timeout: 30_000 });
-    await attachDarkScreenshot('own-profile-phone-3-after-reset');
+    await attachDarkScreenshot(page, 'own-profile-phone-3-after-reset');
   });
 });

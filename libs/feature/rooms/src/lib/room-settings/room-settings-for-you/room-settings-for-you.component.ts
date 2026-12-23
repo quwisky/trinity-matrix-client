@@ -1,4 +1,10 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  viewChild,
+} from '@angular/core';
 import { FormRoot } from '@angular/forms/signals';
 import {
   TrnButton,
@@ -60,7 +66,17 @@ const NOTIFICATION_OPTIONS: readonly (Omit<
   styleUrl: './room-settings-for-you.component.scss',
 })
 export class RoomSettingsForYouComponent {
+  private readonly ownProfile = viewChild(RoomOwnProfileComponent);
+
   readonly room = inject(RoomSettingsDraftService);
   readonly draft = inject(RoomSettingsForYouDraftService);
   readonly notificationOptions = NOTIFICATION_OPTIONS;
+  /** A typed name for this room that "Save preferences" does not cover. */
+  readonly ownProfileDirty = computed(
+    () => this.ownProfile()?.nameDirty() ?? false,
+  );
+
+  discardOwnProfile(): void {
+    this.ownProfile()?.discardName();
+  }
 }

@@ -3,7 +3,6 @@ import {
   test,
   testResourceId,
   type APIRequestContext,
-  type Page,
 } from '../../../fixtures.mts';
 import { login, type HomeserverSession } from '../../../support/app.mts';
 import {
@@ -13,6 +12,7 @@ import {
 } from '../../../support/account.mts';
 import { solidPng } from '../../support/png.mts';
 import {
+  attachDarkScreenshot,
   configureRoomSettingsSuite,
   openRoom,
   session,
@@ -32,14 +32,6 @@ async function ownMemberEvent(
     { headers: account.headers },
   );
   return (await response.json()) as Record<string, unknown>;
-}
-
-async function attachDarkScreenshot(page: Page, name: string): Promise<void> {
-  await page.evaluate(() => document.documentElement.classList.add('dark'));
-  await test.info().attach(name, {
-    body: await page.screenshot({ animations: 'disabled' }),
-    contentType: 'image/png',
-  });
 }
 
 test.describe('Room settings · your profile in this room', () => {

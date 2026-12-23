@@ -16,6 +16,7 @@
         shape="person"
         [editable]="room.targetAvailable()"
         noun="profile"
+        [busy]="saving()"
         [upload]="uploadPicture"
         testid="room-own-profile-picture"
       />

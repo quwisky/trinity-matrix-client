@@ -14,7 +14,7 @@ import { TrnButton, TrnInput } from '@trinity/components/controls';
 import { TrnSettingsGroupComponent } from '@trinity/components/overlay';
 import { RoomSettingsService } from '@trinity/data-access/room-administration';
 import { initialOf } from '@trinity/util/matrix';
-import type { Observable } from 'rxjs';
+import { type Observable, defer, finalize } from 'rxjs';
 import { AvatarFieldComponent } from '../../shared/avatar-field/avatar-field.component';
 import { roomsTranslator } from '../../shared/rooms-translator';
 import type { PreferenceFeedback } from '../../shared/save-fields';
@@ -67,7 +67,7 @@ export class RoomOwnProfileComponent {
   });
   protected readonly canSaveName = computed(
     () =>
-      this.nameModel().name.trim() !== this.savedName() &&
+      this.nameDirty() &&
       this.nameForm.name().valid() &&
       !this.nameForm.name().disabled(),
   );
@@ -76,11 +76,25 @@ export class RoomOwnProfileComponent {
   );
   protected readonly initial = computed(() => initialOf(this.avatarName()));
 
-  protected readonly uploadPicture = (file: File): Observable<void> => {
-    const target = this.room.snapshot()?.target;
-    if (!target) throw new Error('Room settings have no target yet.');
-    return this.settings.setOwnRoomProfile(target, { avatar: file });
-  };
+  // Sets `saving` like the name and reset writes: two member-event writes must not overlap.
+  protected readonly uploadPicture = (file: File): Observable<void> =>
+    defer(() => {
+      const target = this.room.snapshot()?.target;
+      if (!target) throw new Error('Room settings have no target yet.');
+      this.saving.set(true);
+      return this.settings
+        .setOwnRoomProfile(target, { avatar: file })
+        .pipe(finalize(() => this.saving.set(false)));
+    });
+
+  /** Whether a typed name has not been saved, for the dialog's unsaved-changes guard. */
+  readonly nameDirty = computed(
+    () => this.nameModel().name.trim() !== this.savedName(),
+  );
+
+  discardName(): void {
+    this.nameModel.set({ name: this.savedName() });
+  }
 
   protected saveName(): void {
     if (!this.canSaveName()) return;

@@ -20,7 +20,7 @@
   "avatar": {
     "change": "Change photo",
     "uploading": "Uploading…",
-    "roleCannotChange": "{kind, select, space {Your role cannot change this space’s photo.} other {Your role cannot change this room’s photo.}}",
+    "roleCannotChange": "{kind, select, space {Your role cannot change this space’s photo.} profile {Your picture in this room cannot be changed right now.} other {Your role cannot change this room’s photo.}}",
     "notImage": "Please choose an image file.",
     "tooLarge": "That image is too large (max 8 MB).",
     "uploadingPhoto": "{kind, select, space {Uploading space photo…} profile {Uploading your picture for this room…} other {Uploading room photo…}}",

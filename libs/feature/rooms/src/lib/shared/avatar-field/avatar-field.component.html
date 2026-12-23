@@ -17,7 +17,7 @@
       [trnActionAllowed]="editable()"
       [trnActionDisabledReason]="unavailableReason()"
       [trnTooltip]="editable() ? t('change') : unavailableReason()"
-      [disabled]="savingAvatar()"
+      [disabled]="savingAvatar() || busy()"
       [attr.data-testid]="testid()"
     >
       {{ savingAvatar() ? t('uploading') : t('change') }}

@@ -404,6 +404,101 @@ describe('RoomSettingsService', () => {
       );
     });
 
+    it('leaves out the authorising server of a restricted join', async () => {
+      const { svc, sendStateEvent } = setup({
+        ownMember: {
+          ...ownMember,
+          join_authorised_via_users_server: '@admin:other.hs',
+        },
+      });
+
+      await firstValueFrom(
+        svc.setOwnRoomProfile(target, { displayName: 'Countess' }),
+      );
+
+      expect(sendStateEvent.mock.calls[0][2]).toEqual({
+        ...ownMember,
+        displayname: 'Countess',
+      });
+    });
+
+    it('builds a second write on the first while the room has not echoed it yet', async () => {
+      const { svc, sendStateEvent } = setup({ ownMember });
+      const file = new File(['x'], 'me.png', { type: 'image/png' });
+
+      await firstValueFrom(
+        svc.setOwnRoomProfile(target, { displayName: 'Countess' }),
+      );
+      await firstValueFrom(svc.setOwnRoomProfile(target, { avatar: file }));
+
+      expect(sendStateEvent.mock.calls[1][2]).toEqual({
+        ...ownMember,
+        displayname: 'Countess',
+        avatar_url: 'mxc://a/b',
+      });
+    });
+
+    it('builds on the room again once its member event has changed', async () => {
+      const opts = { ownMember: { ...ownMember } };
+      const { svc, sendStateEvent } = setup(opts);
+      const file = new File(['x'], 'me.png', { type: 'image/png' });
+
+      await firstValueFrom(
+        svc.setOwnRoomProfile(target, { displayName: 'Countess' }),
+      );
+      opts.ownMember = { ...ownMember, displayname: 'Renamed elsewhere' };
+      await firstValueFrom(svc.setOwnRoomProfile(target, { avatar: file }));
+
+      expect(sendStateEvent.mock.calls[1][2]).toMatchObject({
+        displayname: 'Renamed elsewhere',
+      });
+    });
+
+    it('names the reset when a member who is not joined resets', async () => {
+      const { svc } = setup({ ownMember: { membership: 'leave' } });
+
+      await expect(
+        firstValueFrom(svc.resetOwnRoomProfile(target)),
+      ).rejects.toMatchObject({
+        outcome: { operation: 'reset-own-room-profile' },
+      });
+    });
+
+    it('stops reporting a difference after a reset that had nothing to write', async () => {
+      const opts: Parameters<typeof setup>[0] = {
+        ownMember,
+        accountProfile: { displayname: 'Old name' },
+      };
+      const { svc } = setup(opts);
+      const differs: (boolean | null)[] = [];
+      const subscription = svc
+        .observe(target, { withAccountProfile: true })
+        .subscribe((snapshot) =>
+          differs.push(snapshot.ownProfile.differsFromAccount),
+        );
+      await vi.waitFor(() => expect(differs.at(-1)).toBe(true));
+
+      // The account was renamed elsewhere and the homeserver already rewrote this room.
+      opts.accountProfile = { displayname: 'Ada', avatar_url: 'mxc://hs/ada' };
+      await firstValueFrom(svc.resetOwnRoomProfile(target));
+
+      expect(differs.at(-1)).toBe(false);
+      subscription.unsubscribe();
+    });
+
+    it('reads the account profile only for an observer that asks for it', () => {
+      const { svc, getProfileInfo } = setup({ ownMember });
+
+      svc.observe(target).subscribe().unsubscribe();
+      expect(getProfileInfo).not.toHaveBeenCalled();
+
+      svc
+        .observe(target, { withAccountProfile: true })
+        .subscribe()
+        .unsubscribe();
+      expect(getProfileInfo).toHaveBeenCalledTimes(1);
+    });
+
     it('reports the values in this room and whether they differ from the account', async () => {
       const { svc } = setup({
         ownMember,
@@ -411,7 +506,7 @@ describe('RoomSettingsService', () => {
       });
       const profiles: unknown[] = [];
       const subscription = svc
-        .observe(target)
+        .observe(target, { withAccountProfile: true })
         .subscribe((snapshot) => profiles.push(snapshot.ownProfile));
 
       expect(profiles.at(-1)).toEqual({
@@ -432,7 +527,7 @@ describe('RoomSettingsService', () => {
       });
       const differs: (boolean | null)[] = [];
       const subscription = svc
-        .observe(target)
+        .observe(target, { withAccountProfile: true })
         .subscribe((snapshot) =>
           differs.push(snapshot.ownProfile.differsFromAccount),
         );

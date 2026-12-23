@@ -74,6 +74,8 @@ export class AvatarFieldComponent {
   readonly noun = input('room');
   /** The opening dialog's own testid for the button, so each stays independently drivable. */
   readonly testid = input('avatar-field');
+  /** True while the caller runs a write this upload must not overlap. */
+  readonly busy = input(false);
   /** Replaces the room-avatar write, for a picture that is not the room's own. */
   readonly upload = input<((file: File) => Observable<unknown>) | null>(null);
 

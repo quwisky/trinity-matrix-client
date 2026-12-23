@@ -20,7 +20,7 @@
   "avatar": {
     "change": "Kép módosítása",
     "uploading": "Feltöltés…",
-    "roleCannotChange": "{kind, select, space {A szereped nem módosíthatja a tér képét.} other {A szereped nem módosíthatja a szoba képét.}}",
+    "roleCannotChange": "{kind, select, space {A szereped nem módosíthatja a tér képét.} profile {A szobában használt képed most nem módosítható.} other {A szereped nem módosíthatja a szoba képét.}}",
     "notImage": "Válassz egy képfájlt.",
     "tooLarge": "Ez a kép túl nagy (legfeljebb 8 MB).",
     "uploadingPhoto": "{kind, select, space {A tér képének feltöltése…} profile {A szobában használt képed feltöltése…} other {A szoba képének feltöltése…}}",
