@@ -759,8 +759,6 @@ describe('Opt-in call stack', () => {
       msc4512_enabled: true,
     });
     expect(yaml.app_service_config_files).toEqual(['/calls/app-service.yaml']);
-    // MSC4140 delayed events are on only with a non-zero maximum delay.
-    expect(yaml.max_event_delay_duration).toBe('24h');
     expect(yaml.enable_registration).toBe(true);
     expect(withCalls(on, false)).toBe(generated);
     expect(withCalls(generated, false)).toBe(generated);

@@ -3,7 +3,7 @@ import { ScheduledMessages } from '@trinity/data-access/timeline';
 import { render, screen } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
 import { of } from 'rxjs';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ScheduleMessageComponent,
   localDateTimeOf,
@@ -45,6 +45,23 @@ async function open({
 }
 
 describe('ScheduleMessageComponent', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('refuses a time that passed while the dialog was open', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { confirm, type, error, schedule, close, fixture } = await open();
+    type(localDateTimeOf(Date.now() + 2 * 60_000));
+    expect(confirm.disabled).toBe(false);
+
+    vi.setSystemTime(Date.now() + 5 * 60_000);
+    confirm.click();
+    fixture.detectChanges();
+
+    expect(schedule).not.toHaveBeenCalled();
+    expect(close).not.toHaveBeenCalled();
+    expect(error()).toBe('Choose a time in the future.');
+  });
+
   it('opens an hour ahead and schedules the chosen local time', async () => {
     const { input, confirm, type, schedule, close } = await open();
     expect(new Date(input.value).getTime()).toBeGreaterThan(Date.now());

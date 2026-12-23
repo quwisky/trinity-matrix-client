@@ -310,9 +310,10 @@ export async function ensureConfig(ctx) {
       '    burst_count: 100',
     );
   }
-  // MSC4140 delayed events, which scheduled messages are, are on only with a maximum delay,
-  // and managing them is limited to five requests in a burst. The calls region repeats both
-  // keys and comes and goes with TRINITY_E2E_CALLS, so the guard reads the config without it.
+  // MSC4140 delayed events, which scheduled messages are and MatrixRTC leaves with, are on
+  // only with a maximum delay, and managing them is limited to five requests in a burst. The
+  // calls region of an older stack held both keys and is rewritten on every start, so the
+  // guard reads the config without it.
   if (!/^max_event_delay_duration:/m.test(withCalls(yaml, false))) {
     additions.push(
       'max_event_delay_duration: 24h',

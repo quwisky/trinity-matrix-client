@@ -274,6 +274,7 @@
     "list": "Ütemezett üzenetek",
     "sendNow": "Küldés most",
     "cancel": "Visszavonás",
-    "actionFailed": "Nem sikerült. Lehet, hogy az üzenetet már elküldték vagy visszavonták."
+    "actionFailed": "Nem sikerült. Lehet, hogy az üzenetet már elküldték vagy visszavonták.",
+    "unencrypted": "Titkosítatlanul lesz elküldve: a szoba még nem volt titkosított, amikor ezt ütemezted. Vond vissza, és ütemezd újra."
   }
 }

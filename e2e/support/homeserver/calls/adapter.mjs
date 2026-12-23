@@ -21,11 +21,6 @@ export function withCalls(yaml, enabled) {
     START,
     'app_service_config_files:',
     '  - /calls/app-service.yaml',
-    // MSC4140 delayed events, which MatrixRTC leaves with, are on only with a maximum delay.
-    'max_event_delay_duration: 24h',
-    'rc_delayed_event_mgmt:',
-    '  per_second: 100',
-    '  burst_count: 100',
     'matrix_rtc:',
     '  transports:',
     '    - type: livekit',

@@ -100,7 +100,13 @@ export class ScheduleMessageComponent {
 
   schedule(): void {
     const at = this.model().at;
-    if (this.sending() || this.failureOf(at)) return;
+    if (this.sending()) return;
+    // The form checked the time when it was typed, and it may have passed since.
+    const failure = this.failureOf(at);
+    if (failure) {
+      this.refused.set({ at, text: this.failureText(failure) });
+      return;
+    }
     this.sending.set(true);
     this.scheduled
       .schedule(

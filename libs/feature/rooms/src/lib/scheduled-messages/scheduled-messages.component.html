@@ -10,7 +10,7 @@
           size="sm"
           type="button"
           [attr.aria-expanded]="listOpen()"
-          aria-controls="scheduled-messages-list"
+          [attr.aria-controls]="listOpen() ? 'scheduled-messages-list' : null"
           data-testid="scheduled-messages-toggle"
           (click)="listOpen.set(!listOpen())"
         >
@@ -39,6 +39,13 @@
               <span class="text-xs text-muted-foreground">{{
                 fmt.dateTime(message.sendAt)
               }}</span>
+              @if (message.unencrypted) {
+                <span
+                  class="text-xs text-danger"
+                  data-testid="scheduled-message-unencrypted"
+                  >{{ t('unencrypted') }}</span
+                >
+              }
             </span>
             <span class="flex shrink-0 gap-2">
               <button

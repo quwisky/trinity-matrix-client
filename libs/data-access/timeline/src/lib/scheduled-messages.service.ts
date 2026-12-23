@@ -1,4 +1,4 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, effect, inject, signal } from '@angular/core';
 import {
   EventType,
   MatrixError,
@@ -28,6 +28,8 @@ export interface ScheduledMessage {
   readonly body: string;
   /** Epoch ms. */
   readonly sendAt: number;
+  /** Held as plain text although the room is encrypted now: it was scheduled before that. */
+  readonly unencrypted: boolean;
 }
 
 export type ScheduleOutcome =
@@ -50,12 +52,28 @@ export class ScheduledMessages {
   private readonly matrix = inject(MatrixClientService);
   private readonly packs = inject(ImagePackEditorService);
   private readonly byRoom = signal<
-    ReadonlyMap<string, readonly ScheduledMessage[]>
+    ReadonlyMap<
+      string,
+      { accountId: string; messages: readonly ScheduledMessage[] }
+    >
   >(new Map());
+
+  constructor() {
+    // An account that signed out leaves no list behind for whoever signs in next.
+    effect(() => {
+      const signedIn = this.matrix.accountIds();
+      this.byRoom.update(
+        (rooms) =>
+          new Map(
+            [...rooms].filter(([, room]) => signedIn.includes(room.accountId)),
+          ),
+      );
+    });
+  }
 
   /** The room's scheduled messages as {@link refresh} last read them, soonest first. */
   scheduledIn(key: ConversationKey): readonly ScheduledMessage[] {
-    return this.byRoom().get(conversationDraftKey(key)) ?? NONE;
+    return this.byRoom().get(conversationDraftKey(key))?.messages ?? NONE;
   }
 
   /** Whether a message scheduled in the room is encrypted when it is scheduled. */
@@ -90,11 +108,14 @@ export class ScheduledMessages {
     }).pipe(catchError(() => of(0)));
   }
 
-  /** Read the room's scheduled messages again. A failed read keeps the last list. */
-  refresh(key: ConversationKey): Observable<void> {
+  /**
+   * Read the room's scheduled messages again. Emits whether they were read: a failed read
+   * keeps the last list.
+   */
+  refresh(key: ConversationKey): Observable<boolean> {
     return defer(async () => {
-      const client = this.matrix.clientFor(key.accountId);
-      if (!client) return;
+      const client = this.client(key);
+      if (!client) return false;
       const read = await Promise.all(
         (await delayedEvents(client))
           .filter(
@@ -106,9 +127,13 @@ export class ScheduledMessages {
         .filter((message) => message !== null)
         .sort((a, b) => a.sendAt - b.sendAt);
       this.byRoom.update((rooms) =>
-        new Map(rooms).set(conversationDraftKey(key), messages),
+        new Map(rooms).set(conversationDraftKey(key), {
+          accountId: key.accountId,
+          messages,
+        }),
       );
-    }).pipe(catchError(() => of(undefined)));
+      return true;
+    }).pipe(catchError(() => of(false)));
   }
 
   /** Hand `body` to the homeserver to send at `sendAt` (epoch ms), built as a normal send. */
@@ -120,7 +145,7 @@ export class ScheduledMessages {
   ): Observable<ScheduleOutcome> {
     return whenMarkdownReady().pipe(
       switchMap(async (): Promise<ScheduleOutcome> => {
-        const client = this.matrix.clientFor(key.accountId);
+        const client = this.client(key);
         // The SDK encrypts for a room it knows; for one it does not, it would send plain text.
         if (!client?.getRoom(key.roomId)) {
           return { kind: 'rejected', reason: 'failed' };
@@ -165,12 +190,18 @@ export class ScheduledMessages {
     );
   }
 
+  /** The account's client, or null when it is not that account's any more. */
+  private client(key: ConversationKey): MatrixClient | null {
+    const client = this.matrix.clientFor(key.accountId);
+    return client?.getUserId() === key.accountId ? client : null;
+  }
+
   private manage(
     key: ConversationKey,
     action: (client: MatrixClient) => Promise<unknown>,
   ): Observable<boolean> {
     return defer(() => {
-      const client = this.matrix.clientFor(key.accountId);
+      const client = this.client(key);
       return client ? from(action(client)).pipe(map(() => true)) : of(false);
     }).pipe(
       catchError(() => of(false)),
@@ -213,8 +244,9 @@ async function scheduledMessage(
   const delayId = item['delay_id'];
   const sendAt = Number(item['running_since']) + Number(item['delay']);
   if (typeof delayId !== 'string' || !Number.isFinite(sendAt)) return null;
+  const held = item['type'];
   const event = new MatrixEvent({
-    type: String(item['type']),
+    type: String(held),
     content: (item['content'] ?? {}) as Record<string, unknown>,
     room_id: String(item['room_id']),
     sender: client.getSafeUserId(),
@@ -226,6 +258,13 @@ async function scheduledMessage(
   return !event.isDecryptionFailure() &&
     event.getType() === EventType.RoomMessage &&
     typeof body === 'string'
-    ? { delayId, body, sendAt }
+    ? {
+        delayId,
+        body,
+        sendAt,
+        unencrypted:
+          held === EventType.RoomMessage &&
+          !!client.getRoom(event.getRoomId())?.hasEncryptionStateEvent(),
+      }
     : null;
 }

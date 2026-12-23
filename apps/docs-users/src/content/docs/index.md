@@ -441,7 +441,10 @@ can be scheduled, and Trinity tells you when a time is too far away.
 
 In an encrypted room the message is encrypted when you schedule it, with the keys the room
 has at that moment. People who join the room and devices that are added before it is sent
-cannot read it.
+cannot read it, and people who leave before it is sent may still hold its key.
+
+A message scheduled before a room was encrypted is still sent as plain text after encryption
+is turned on. The list marks it **Will be sent unencrypted**: cancel it and schedule it again.
 
 ## Voice and video calls {#calls}
 

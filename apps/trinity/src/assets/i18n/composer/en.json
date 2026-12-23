@@ -274,6 +274,7 @@
     "list": "Scheduled messages",
     "sendNow": "Send now",
     "cancel": "Cancel",
-    "actionFailed": "That did not work. The message may already have been sent or cancelled."
+    "actionFailed": "That did not work. The message may already have been sent or cancelled.",
+    "unencrypted": "Will be sent unencrypted: the room was not encrypted when this was scheduled. Cancel it and schedule it again."
   }
 }

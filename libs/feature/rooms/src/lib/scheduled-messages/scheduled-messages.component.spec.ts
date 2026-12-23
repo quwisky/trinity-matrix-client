@@ -17,7 +17,7 @@ async function bar(initial: readonly ScheduledMessage[], done = true) {
   const messages = signal(initial);
   const service = {
     scheduledIn: () => messages(),
-    refresh: vi.fn(() => of(undefined)),
+    refresh: vi.fn(() => of(true)),
     sendNow: vi.fn(() => of(done)),
     cancel: vi.fn(() => of(done)),
   };
@@ -47,8 +47,13 @@ describe('scheduled messages bar', () => {
 
   it('counts the scheduled messages and lists them on request', async () => {
     const { openList } = await bar([
-      { delayId: 'a', body: 'first', sendAt: IN_AN_HOUR },
-      { delayId: 'b', body: 'second', sendAt: IN_AN_HOUR + 1 },
+      { delayId: 'a', body: 'first', sendAt: IN_AN_HOUR, unencrypted: false },
+      {
+        delayId: 'b',
+        body: 'second',
+        sendAt: IN_AN_HOUR + 1,
+        unencrypted: true,
+      },
     ]);
     expect(screen.getByTestId('scheduled-messages').textContent).toContain(
       '2 scheduled messages',
@@ -62,11 +67,18 @@ describe('scheduled messages bar', () => {
       expect.stringContaining('first'),
       expect.stringContaining('second'),
     ]);
+    // Only the one scheduled before the room was encrypted carries the warning.
+    const warnings = screen.getAllByTestId('scheduled-message-unencrypted');
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]?.textContent).toContain('Will be sent unencrypted');
+    expect(
+      screen.getAllByTestId('scheduled-message')[1]?.contains(warnings[0]!),
+    ).toBe(true);
   });
 
   it('sends one now and cancels one', async () => {
     const { service, openList, fixture } = await bar([
-      { delayId: 'a', body: 'first', sendAt: IN_AN_HOUR },
+      { delayId: 'a', body: 'first', sendAt: IN_AN_HOUR, unencrypted: false },
     ]);
     openList();
 
@@ -79,7 +91,7 @@ describe('scheduled messages bar', () => {
 
   it('says so when the homeserver refuses', async () => {
     const { show, openList } = await bar(
-      [{ delayId: 'a', body: 'first', sendAt: IN_AN_HOUR }],
+      [{ delayId: 'a', body: 'first', sendAt: IN_AN_HOUR, unencrypted: false }],
       false,
     );
     openList();
@@ -93,7 +105,12 @@ describe('scheduled messages bar', () => {
   it('reads the list again when the next message is due', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     const { service, fixture } = await bar([
-      { delayId: 'a', body: 'first', sendAt: Date.now() + 5000 },
+      {
+        delayId: 'a',
+        body: 'first',
+        sendAt: Date.now() + 5000,
+        unencrypted: false,
+      },
     ]);
     fixture.detectChanges();
     service.refresh.mockClear();
@@ -102,5 +119,36 @@ describe('scheduled messages bar', () => {
     expect(service.refresh).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1000);
     expect(service.refresh).toHaveBeenCalledWith(KEY);
+  });
+
+  it('reads the list once more after a failed read', async () => {
+    // RxJS `timer` waits on setInterval.
+    vi.useFakeTimers({
+      toFake: [
+        'setTimeout',
+        'clearTimeout',
+        'setInterval',
+        'clearInterval',
+        'Date',
+      ],
+    });
+    const { service, fixture } = await bar([
+      {
+        delayId: 'a',
+        body: 'first',
+        sendAt: Date.now() + 5000,
+        unencrypted: false,
+      },
+    ]);
+    fixture.detectChanges();
+    service.refresh.mockClear();
+    service.refresh.mockReturnValue(of(false));
+
+    vi.advanceTimersByTime(6000);
+    expect(service.refresh).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(5000);
+    expect(service.refresh).toHaveBeenCalledTimes(2);
+    vi.advanceTimersByTime(60_000);
+    expect(service.refresh).toHaveBeenCalledTimes(2);
   });
 });

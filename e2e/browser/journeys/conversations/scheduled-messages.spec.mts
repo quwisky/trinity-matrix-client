@@ -74,6 +74,7 @@ test.describe('Scheduled messages', () => {
       await page.getByTestId('schedule-message-confirm').click();
       await expect(bar).toContainText('1 scheduled message');
       await expect(composer).toHaveValue('');
+      await expect(composer).toBeFocused();
     };
 
     await schedule(sentNow);

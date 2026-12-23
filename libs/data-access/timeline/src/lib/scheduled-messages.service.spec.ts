@@ -28,13 +28,18 @@ function setup({
     'org.matrix.msc4140.delayed_events': { max_delay_ms: 86_400_000 },
   } as Record<string, unknown>,
   room = true,
+  roomEncrypted = false,
+  /** Who the client is signed in as. */
+  userId = KEY.accountId as string,
   listed = { delayed_events: [delayed()] } as Record<string, unknown>,
   /** Stands in for the crypto backend: what an encrypted event turns out to be. */
   decrypted = null as { type: string; body: string } | null,
 } = {}) {
   const client = {
-    getSafeUserId: () => KEY.accountId,
-    getRoom: () => (room ? {} : null),
+    getSafeUserId: () => userId,
+    getUserId: () => userId,
+    getRoom: () =>
+      room ? { hasEncryptionStateEvent: () => roomEncrypted } : null,
     doesServerSupportUnstableFeature: vi.fn(() => Promise.resolve(supported)),
     getCapabilities: () => Promise.resolve(capabilities),
     decryptEventIfNeeded: (event: MatrixEvent) => {
@@ -54,11 +59,13 @@ function setup({
     _unstable_sendScheduledDelayedEvent: vi.fn(() => Promise.resolve({})),
     _unstable_cancelScheduledDelayedEvent: vi.fn(() => Promise.resolve({})),
   };
+  const accountIds = signal<string[]>([KEY.accountId]);
   TestBed.configureTestingModule({
     providers: [
       {
         provide: MatrixClientService,
         useValue: {
+          accountIds,
           clientFor: (id: string) => (id === KEY.accountId ? client : null),
         },
       },
@@ -68,7 +75,7 @@ function setup({
       },
     ],
   });
-  return { client, service: TestBed.inject(ScheduledMessages) };
+  return { client, accountIds, service: TestBed.inject(ScheduledMessages) };
 }
 
 describe('ScheduledMessages', () => {
@@ -112,7 +119,12 @@ describe('ScheduledMessages', () => {
       }),
     );
     expect(service.scheduledIn(KEY)).toEqual([
-      { delayId: 'd1', body: 'later', sendAt: NOW + 60_000 },
+      {
+        delayId: 'd1',
+        body: 'later',
+        sendAt: NOW + 60_000,
+        unencrypted: false,
+      },
     ]);
   });
 
@@ -122,6 +134,42 @@ describe('ScheduledMessages', () => {
       await firstValueFrom(service.schedule(KEY, 'later', [], NOW + 1)),
     ).toEqual({ kind: 'rejected', reason: 'failed' });
     expect(client._unstable_sendDelayedEvent).not.toHaveBeenCalled();
+  });
+
+  it('refuses to act for an account the client is no longer signed in as', async () => {
+    const { service, client } = setup({ userId: '@mallory:example.org' });
+    expect(
+      await firstValueFrom(service.schedule(KEY, 'later', [], NOW + 1)),
+    ).toEqual({ kind: 'rejected', reason: 'failed' });
+    expect(await firstValueFrom(service.cancel(KEY, 'd1'))).toBe(false);
+    expect(await firstValueFrom(service.sendNow(KEY, 'd1'))).toBe(false);
+    expect(client._unstable_sendDelayedEvent).not.toHaveBeenCalled();
+    expect(client._unstable_cancelScheduledDelayedEvent).not.toHaveBeenCalled();
+    expect(client._unstable_sendScheduledDelayedEvent).not.toHaveBeenCalled();
+  });
+
+  it('marks a message held as plain text in a room that is encrypted now', async () => {
+    const { service } = setup({ roomEncrypted: true });
+    expect(await firstValueFrom(service.refresh(KEY))).toBe(true);
+    expect(service.scheduledIn(KEY)).toEqual([
+      { delayId: 'd1', body: 'later', sendAt: NOW + 60_000, unencrypted: true },
+    ]);
+  });
+
+  it('reports a failed read and keeps the last list', async () => {
+    const { service, client } = setup();
+    await firstValueFrom(service.refresh(KEY));
+    client._unstable_getDelayedEvents.mockRejectedValue(new Error('offline'));
+    expect(await firstValueFrom(service.refresh(KEY))).toBe(false);
+    expect(service.scheduledIn(KEY)).toHaveLength(1);
+  });
+
+  it('forgets the lists of an account that signed out', async () => {
+    const { service, accountIds } = setup();
+    await firstValueFrom(service.refresh(KEY));
+    accountIds.set([]);
+    TestBed.tick();
+    expect(service.scheduledIn(KEY)).toEqual([]);
   });
 
   it('says so when the homeserver finds the time too far away', async () => {
@@ -160,7 +208,12 @@ describe('ScheduledMessages', () => {
     });
     await firstValueFrom(service.refresh(KEY));
     expect(service.scheduledIn(KEY)).toEqual([
-      { delayId: 'd1', body: 'secret', sendAt: NOW + 60_000 },
+      {
+        delayId: 'd1',
+        body: 'secret',
+        sendAt: NOW + 60_000,
+        unencrypted: false,
+      },
     ]);
   });
 

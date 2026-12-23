@@ -20,9 +20,11 @@ import {
   type ScheduledMessage,
 } from '@trinity/data-access/timeline';
 import { DateTimeFormatService } from '@trinity/platform-native';
-import { type Observable } from 'rxjs';
+import { type Observable, of, switchMap, timer } from 'rxjs';
 import { injectRoomsTranslate } from '../shared/rooms-translator';
 
+/** How long after a failed read of the list it is read once more. */
+const RETRY_MS = 5000;
 /** The longest `setTimeout` takes before it fires at once. */
 const MAX_TIMEOUT_MS = 2 ** 31 - 1;
 
@@ -106,7 +108,17 @@ export class ScheduledMessagesComponent {
   private refresh(key: ConversationKey): void {
     this.scheduled
       .refresh(key)
-      .pipe(takeUntilDestroyed(this.destroyRef))
+      .pipe(
+        // A list left stale by a failed read would never show that its message was sent.
+        switchMap((read) =>
+          read
+            ? of(read)
+            : timer(RETRY_MS).pipe(
+                switchMap(() => this.scheduled.refresh(key)),
+              ),
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
       .subscribe();
   }
 }
