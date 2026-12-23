@@ -8,7 +8,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
-import { filter, switchMap } from 'rxjs';
+import { EMPTY, switchMap } from 'rxjs';
 import {
   TrnButton,
   TrnRadioGroupComponent,
@@ -17,7 +17,10 @@ import {
   type TrnSelectOption,
 } from '@trinity/components/controls';
 import { TrnSettingsRowComponent } from '@trinity/components/overlay';
-import { IdentityService } from '@trinity/data-access/identity';
+import {
+  IdentityService,
+  type OwnTimeZone,
+} from '@trinity/data-access/identity';
 import { errorText } from '@trinity/util/matrix';
 import { runWithBusy } from '@trinity/util/ui';
 import { settingsTranslator } from '../shared/settings-translator';
@@ -28,7 +31,7 @@ type TimeZoneChoice = 'none' | 'device' | 'specific';
  * Chooses the time zone published on the signed-in user's profile. Nothing is shared until
  * Save, and the device's zone is stored as it is at that moment: it is never rewritten in the
  * background, so a later move shows a hint instead. Renders nothing on a homeserver without
- * profile fields, or when the current value could not be read.
+ * profile fields.
  */
 @Component({
   selector: 'trn-profile-time-zone',
@@ -53,7 +56,12 @@ export class ProfileTimeZoneComponent {
   private readonly shared = signal<string | null>(null);
 
   readonly deviceTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  readonly isAvailable = signal(false);
+  /** Hidden until the homeserver is known to store profile fields. */
+  readonly isSupported = signal(false);
+  /** The current value is unknown, so no choice is offered as if it were the saved one. */
+  readonly hasLoadFailed = signal(false);
+  /** The profile holds a time zone value this runtime cannot read; it is still public. */
+  readonly hasUnreadableValue = signal(false);
   readonly choice = signal<TimeZoneChoice>('none');
   readonly specificTimeZone = signal<string | null>(null);
   readonly saving = signal(false);
@@ -106,33 +114,40 @@ export class ProfileTimeZoneComponent {
 
   readonly canSave = computed(() => {
     const isIncomplete = this.choice() === 'specific' && !this.draft();
-    return !isIncomplete && this.draft() !== this.shared() && !this.saving();
+    const removesUnreadable =
+      this.hasUnreadableValue() && this.choice() === 'none';
+    const isChanged = this.draft() !== this.shared() || removesUnreadable;
+    return !isIncomplete && isChanged && !this.saving();
   });
 
   /** The shared zone, while it differs from the device's; an offer to update, never automatic. */
   readonly outdatedZone = computed(() => {
     const shared = this.shared();
-    return shared && shared !== this.deviceTimeZone ? zoneLabel(shared) : null;
+    if (!shared || keepSameClock(shared, this.deviceTimeZone, Date.now())) {
+      return null;
+    }
+    return zoneLabel(shared);
   });
   readonly deviceZoneLabel = zoneLabel(this.deviceTimeZone);
 
   constructor() {
+    this.load();
+  }
+
+  load(): void {
+    this.hasLoadFailed.set(false);
     this.identity
       .supportsTimeZone()
       .pipe(
-        filter((isSupported) => isSupported),
-        switchMap(() =>
-          this.identity.lookupTimeZone(this.identity.activeUserId() ?? ''),
-        ),
-        takeUntilDestroyed(),
+        switchMap((isSupported) => {
+          this.isSupported.set(isSupported);
+          return isSupported ? this.identity.lookupOwnTimeZone() : EMPTY;
+        }),
+        takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
-        next: (timeZone) => {
-          this.showShared(timeZone);
-          this.isAvailable.set(true);
-        },
-        // Unknown current value: offering "Don't share" as if it were true would mislead.
-        error: () => this.isAvailable.set(false),
+        next: (own) => this.showShared(own),
+        error: () => this.hasLoadFailed.set(true),
       });
   }
 
@@ -155,11 +170,14 @@ export class ProfileTimeZoneComponent {
       error: this.error,
       destroyRef: this.destroyRef,
       formatError: (error) => errorText(error, this.translate()),
-    }).subscribe(() => this.showShared(timeZone));
+    }).subscribe(() =>
+      this.showShared({ timeZone, hasUnreadableValue: false }),
+    );
   }
 
-  private showShared(timeZone: string | null): void {
+  private showShared({ timeZone, hasUnreadableValue }: OwnTimeZone): void {
     this.shared.set(timeZone);
+    this.hasUnreadableValue.set(hasUnreadableValue);
     if (timeZone === null) {
       this.choice.set('none');
     } else if (timeZone === this.deviceTimeZone) {
@@ -174,4 +192,23 @@ export class ProfileTimeZoneComponent {
 /** `America/New_York` reads as "America/New York". */
 function zoneLabel(timeZone: string): string {
   return timeZone.replaceAll('_', ' ');
+}
+
+const HALF_YEAR_MS = 182 * 24 * 60 * 60 * 1000;
+
+/**
+ * Whether two zones show the same time now and in the other half of the year. The IANA
+ * database renames zones (`Asia/Calcutta` became `Asia/Kolkata`), and which spelling a
+ * runtime reports depends on its version, so names alone cannot tell two zones apart.
+ */
+function keepSameClock(first: string, second: string, now: number): boolean {
+  return [now, now + HALF_YEAR_MS].every(
+    (at) => utcOffset(first, at) === utcOffset(second, at),
+  );
+}
+
+function utcOffset(timeZone: string, at: number): string | undefined {
+  return new Intl.DateTimeFormat('en', { timeZone, timeZoneName: 'longOffset' })
+    .formatToParts(at)
+    .find((part) => part.type === 'timeZoneName')?.value;
 }

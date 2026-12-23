@@ -1,11 +1,14 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { of, throwError, type Observable } from 'rxjs';
+import { Observable, Subject, of, throwError } from 'rxjs';
 import { provideI18nTesting } from '@trinity/runtime/i18n-testing';
-import { render } from '@trinity/testing';
+import { render, TIMERS_AND_DATE } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
-import { describe, expect, it, vi } from 'vitest';
-import { IdentityService } from '@trinity/data-access/identity';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  IdentityService,
+  type OwnTimeZone,
+} from '@trinity/data-access/identity';
 import { ProfileTimeZoneComponent } from './profile-time-zone.component';
 
 const DEVICE_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -13,10 +16,13 @@ const DEVICE_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const OTHER_ZONE =
   DEVICE_ZONE === 'Pacific/Auckland' ? 'Asia/Tokyo' : 'Pacific/Auckland';
 
+const sharing = (timeZone: string | null): Observable<OwnTimeZone> =>
+  of({ timeZone, hasUnreadableValue: false });
+
 async function renderSetting(
   options: {
     isSupported?: boolean;
-    shared?: Observable<string | null>;
+    shared?: Observable<OwnTimeZone>;
   } = {},
 ) {
   const result = await render(ProfileTimeZoneComponent, {
@@ -25,7 +31,7 @@ async function renderSetting(
       MockProvider(IdentityService, {
         activeUserId: signal('@me:hs').asReadonly(),
         supportsTimeZone: () => of(options.isSupported ?? true),
-        lookupTimeZone: vi.fn(() => options.shared ?? of(null)),
+        lookupOwnTimeZone: vi.fn(() => options.shared ?? sharing(null)),
         shareTimeZone: vi.fn(() => of(undefined)),
         stopSharingTimeZone: vi.fn(() => of(undefined)),
       }),
@@ -51,15 +57,49 @@ describe('ProfileTimeZoneComponent', () => {
     const { find, identity } = await renderSetting({ isSupported: false });
 
     expect(find('profile-time-zone')).toBeNull();
-    expect(identity.lookupTimeZone).not.toHaveBeenCalled();
+    expect(identity.lookupOwnTimeZone).not.toHaveBeenCalled();
   });
 
-  it('is hidden when the current value cannot be read', async () => {
-    const { find } = await renderSetting({
-      shared: throwError(() => new Error('offline')),
+  it('explains a failed read and reads again on Try again', async () => {
+    let attempt = 0;
+    const { find, fixture, isChosen } = await renderSetting({
+      shared: new Observable<OwnTimeZone>((subscriber) => {
+        attempt += 1;
+        if (attempt === 1) {
+          subscriber.error(new Error('offline'));
+        } else {
+          subscriber.next({ timeZone: DEVICE_ZONE, hasUnreadableValue: false });
+          subscriber.complete();
+        }
+      }),
     });
 
-    expect(find('profile-time-zone')).toBeNull();
+    expect(find('profile-time-zone')).not.toBeNull();
+    expect(find('time-zone-load-failed')).not.toBeNull();
+    expect(find('time-zone-save')).toBeNull(); // no choice is offered as if it were known
+
+    find('time-zone-retry')?.click();
+    fixture.detectChanges();
+
+    expect(find('time-zone-load-failed')).toBeNull();
+    expect(isChosen('time-zone-device')).toBe(true);
+  });
+
+  it('lets a value this app cannot read be removed', async () => {
+    const { find, save, isChosen, container, identity } = await renderSetting({
+      shared: of({ timeZone: null, hasUnreadableValue: true }),
+    });
+
+    expect(isChosen('time-zone-none')).toBe(true);
+    expect(find('time-zone-unreadable')).not.toBeNull();
+    expect(container.textContent).toContain("can't read");
+    expect(find('time-zone-save')).toBeEnabled();
+
+    save();
+
+    expect(identity.stopSharingTimeZone).toHaveBeenCalledTimes(1);
+    expect(find('time-zone-unreadable')).toBeNull();
+    expect(find('time-zone-save')).toBeDisabled();
   });
 
   it('shares nothing by default and says the value is public', async () => {
@@ -97,7 +137,7 @@ describe('ProfileTimeZoneComponent', () => {
 
   it('deletes the shared zone when "Don\'t share" is saved', async () => {
     const { choose, save, isChosen, identity } = await renderSetting({
-      shared: of(DEVICE_ZONE),
+      shared: sharing(DEVICE_ZONE),
     });
     expect(isChosen('time-zone-device')).toBe(true);
 
@@ -110,7 +150,7 @@ describe('ProfileTimeZoneComponent', () => {
 
   it('offers to update, without writing, when the device has moved zones', async () => {
     const { find, isChosen, identity } = await renderSetting({
-      shared: of(OTHER_ZONE),
+      shared: sharing(OTHER_ZONE),
     });
 
     expect(isChosen('time-zone-specific')).toBe(true);
@@ -134,5 +174,61 @@ describe('ProfileTimeZoneComponent', () => {
     expect(find('time-zone-error')).not.toBeNull();
     expect(find('time-zone-save')).toBeEnabled();
     expect(find('time-zone-outdated')).toBeNull();
+  });
+
+  describe('when the shared zone is spelled differently from the device zone', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    });
+
+    const renderOnDevice = (deviceZone: string, sharedZone: string) => {
+      vi.useFakeTimers(TIMERS_AND_DATE);
+      vi.setSystemTime(new Date('2026-01-15T12:00:00Z'));
+      const real = Intl.DateTimeFormat.prototype.resolvedOptions;
+      vi.spyOn(
+        Intl.DateTimeFormat.prototype,
+        'resolvedOptions',
+      ).mockImplementation(function (this: Intl.DateTimeFormat) {
+        return { ...real.call(this), timeZone: deviceZone };
+      });
+      return renderSetting({ shared: sharing(sharedZone) });
+    };
+
+    it('shows no hint for an alias of the same zone', async () => {
+      const { find } = await renderOnDevice('Asia/Kolkata', 'Asia/Calcutta');
+
+      expect(find('time-zone-outdated')).toBeNull();
+    });
+
+    it('shows the hint for a zone that only matches until the clocks change', async () => {
+      // Budapest and Lagos are both UTC+1 in January; Budapest is UTC+2 in July.
+      const { find } = await renderOnDevice('Europe/Budapest', 'Africa/Lagos');
+
+      expect(find('time-zone-outdated')).not.toBeNull();
+    });
+  });
+
+  it('ends a pending read when the setting is torn down', async () => {
+    const read = new Subject<OwnTimeZone>();
+    const { fixture } = await renderSetting({ shared: read });
+    expect(read.observed).toBe(true);
+
+    fixture.destroy();
+
+    expect(read.observed).toBe(false);
+  });
+
+  it('ends a pending save when the setting is torn down', async () => {
+    const write = new Subject<void>();
+    const { fixture, choose, save, identity } = await renderSetting();
+    vi.mocked(identity.shareTimeZone).mockReturnValue(write);
+    choose('time-zone-device');
+    save();
+    expect(write.observed).toBe(true);
+
+    fixture.destroy();
+
+    expect(write.observed).toBe(false);
   });
 });

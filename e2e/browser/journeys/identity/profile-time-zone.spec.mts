@@ -68,12 +68,14 @@ test.describe('Profile time zone', () => {
     );
     await page.keyboard.press('Escape');
 
-    const ownTimeZone = async () => {
+    const UNSTABLE_FIELD = 'us.cloke.msc4175.tz';
+    /** Both field names, so a value left under either one is seen. */
+    const ownTimeZones = async () => {
       const response = await request.get(profileOf(viewer.userId), {
         headers: viewer.headers,
       });
       const profile = (await response.json()) as Record<string, unknown>;
-      return profile['m.tz'] ?? null;
+      return [profile['m.tz'] ?? null, profile[UNSTABLE_FIELD] ?? null];
     };
 
     await openSettingsSection(page, 'profile');
@@ -83,13 +85,26 @@ test.describe('Profile time zone', () => {
       'selected',
     );
 
+    // Choosing alone publishes nothing: the choice has settled (Save is offered) and the
+    // profile stays empty for as long as a write would need to land.
     await page.getByTestId('time-zone-device').click();
-    expect(await ownTimeZone()).toBeNull(); // choosing alone publishes nothing
-    await page.getByTestId('time-zone-save').click();
-    await expect.poll(ownTimeZone).toBe('Europe/Budapest');
+    await expect(page.getByTestId('time-zone-save')).toBeEnabled();
+    for (let check = 0; check < 5; check += 1) {
+      expect(await ownTimeZones()).toEqual([null, null]);
+      await page.waitForTimeout(300);
+    }
 
+    await page.getByTestId('time-zone-save').click();
+    await expect.poll(ownTimeZones).toEqual(['Europe/Budapest', null]);
+
+    // A value another client left under the unstable name goes too.
+    const stale = await request.put(
+      `${profileOf(viewer.userId)}/${UNSTABLE_FIELD}`,
+      { headers: viewer.headers, data: { [UNSTABLE_FIELD]: 'Asia/Tokyo' } },
+    );
+    expect(stale.ok()).toBe(true);
     await page.getByTestId('time-zone-none').click();
     await page.getByTestId('time-zone-save').click();
-    await expect.poll(ownTimeZone).toBeNull();
+    await expect.poll(ownTimeZones).toEqual([null, null]);
   });
 });

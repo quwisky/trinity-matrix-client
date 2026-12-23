@@ -355,7 +355,10 @@
       "zonePlaceholder": "Válassz időzónát",
       "save": "Mentés",
       "outdated": "A megosztott időzónád {shared}, de ez az eszköz erre van állítva: {device}.",
-      "useDevice": "Az eszköz időzónájának megosztása"
+      "useDevice": "Az eszköz időzónájának megosztása",
+      "unreadable": "A profilodban olyan időzóna szerepel, amelyet ez az alkalmazás nem tud értelmezni, mások viszont továbbra is látják. Az eltávolításához mentsd a „Ne legyen megosztva” beállítást.",
+      "loadFailed": "Az időzóna-beállítást nem sikerült betölteni. Próbáld újra.",
+      "tryAgain": "Próbáld újra"
     }
   },
   "presence": {

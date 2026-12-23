@@ -1,4 +1,4 @@
-@if (isAvailable()) {
+@if (isSupported()) {
   <ng-container *transloco="let t; prefix: 'settings.profile.timeZone'">
     <trn-settings-row
       [label]="t('label')"
@@ -7,39 +7,24 @@
       [divider]="false"
       data-testid="profile-time-zone"
     >
-      <trn-radio-group
-        aria-labelledby="profile-time-zone-heading"
-        [options]="choiceOptions()"
-        [value]="choice()"
-        [disabled]="saving()"
-        (valueChange)="choice.set($event)"
-      />
-    </trn-settings-row>
-    @if (choice() === 'specific') {
-      <trn-settings-row
-        [label]="t('zone')"
-        labelId="profile-time-zone-zone-heading"
-        [divider]="false"
-      >
-        <trn-select
-          class="w-56 max-sm:w-full"
-          data-testid="time-zone-select"
-          aria-labelledby="profile-time-zone-zone-heading"
-          [placeholder]="t('zonePlaceholder')"
-          [options]="zoneOptions()"
-          [value]="specificTimeZone()"
+      @if (!hasLoadFailed()) {
+        <trn-radio-group
+          aria-labelledby="profile-time-zone-heading"
+          [options]="choiceOptions()"
+          [value]="choice()"
           [disabled]="saving()"
-          (valueChange)="onSpecificChange($event)"
+          (valueChange)="choice.set($event)"
         />
-      </trn-settings-row>
-    }
-    <div class="flex flex-wrap items-center justify-end gap-2 pb-3">
-      @if (outdatedZone(); as shared) {
+      }
+    </trn-settings-row>
+    @if (hasLoadFailed()) {
+      <div class="flex flex-wrap items-center justify-end gap-2 pb-3">
         <p
-          class="m-0 min-w-0 flex-[1_1_12rem] text-sm text-muted-foreground"
-          data-testid="time-zone-outdated"
+          class="m-0 min-w-0 flex-[1_1_12rem] text-13 text-danger"
+          role="alert"
+          data-testid="time-zone-load-failed"
         >
-          {{ t('outdated', { shared, device: deviceZoneLabel }) }}
+          {{ t('loadFailed') }}
         </p>
         <button
           trnBtn
@@ -47,33 +32,81 @@
           variant="secondary"
           size="sm"
           class="shrink-0"
-          [disabled]="saving()"
-          (click)="useDeviceTimeZone()"
-          data-testid="time-zone-use-device"
+          (click)="load()"
+          data-testid="time-zone-retry"
         >
-          {{ t('useDevice') }}
+          {{ t('tryAgain') }}
         </button>
+      </div>
+    } @else {
+      @if (choice() === 'specific') {
+        <trn-settings-row
+          [label]="t('zone')"
+          labelId="profile-time-zone-zone-heading"
+          [divider]="false"
+        >
+          <trn-select
+            class="w-56 max-sm:w-full"
+            data-testid="time-zone-select"
+            aria-labelledby="profile-time-zone-zone-heading"
+            [placeholder]="t('zonePlaceholder')"
+            [options]="zoneOptions()"
+            [value]="specificTimeZone()"
+            [disabled]="saving()"
+            (valueChange)="onSpecificChange($event)"
+          />
+        </trn-settings-row>
       }
-      <button
-        trnBtn
-        type="button"
-        size="sm"
-        class="shrink-0"
-        [disabled]="!canSave()"
-        (click)="save()"
-        data-testid="time-zone-save"
-      >
-        {{ t('save') }}
-      </button>
-    </div>
-    @if (error(); as message) {
-      <p
-        class="m-0 pb-3 text-13 text-danger"
-        role="alert"
-        data-testid="time-zone-error"
-      >
-        {{ message }}
-      </p>
+      @if (hasUnreadableValue()) {
+        <p
+          class="m-0 pb-3 text-sm text-muted-foreground"
+          data-testid="time-zone-unreadable"
+        >
+          {{ t('unreadable') }}
+        </p>
+      }
+      <div class="flex flex-wrap items-center justify-end gap-2 pb-3">
+        @if (outdatedZone(); as shared) {
+          <p
+            class="m-0 min-w-0 flex-[1_1_12rem] text-sm text-muted-foreground"
+            data-testid="time-zone-outdated"
+          >
+            {{ t('outdated', { shared, device: deviceZoneLabel }) }}
+          </p>
+          <button
+            trnBtn
+            type="button"
+            variant="secondary"
+            size="sm"
+            class="shrink-0"
+            [disabled]="saving()"
+            (click)="useDeviceTimeZone()"
+            data-testid="time-zone-use-device"
+          >
+            {{ t('useDevice') }}
+          </button>
+        }
+        <button
+          trnBtn
+          type="button"
+          size="sm"
+          class="shrink-0"
+          [disabled]="!canSave()"
+          (click)="save()"
+          data-testid="time-zone-save"
+        >
+          {{ t('save') }}
+        </button>
+      </div>
+      @if (error(); as message) {
+        <p
+          class="m-0 pb-3 text-13 text-danger"
+          role="alert"
+          data-testid="time-zone-error"
+        >
+          {{ message }}
+        </p>
+      }
     }
   </ng-container>
 }

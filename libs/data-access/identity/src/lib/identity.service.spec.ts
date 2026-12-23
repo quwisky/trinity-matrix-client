@@ -275,6 +275,92 @@ describe('IdentityService', () => {
       ).rejects.toMatchObject({ operation: 'lookup-time-zone' });
     });
 
+    describe('own profile', () => {
+      const lookupOwnWith = (profile: Record<string, unknown>) => {
+        const { svc, client } = setup({
+          getExtendedProfile: vi.fn().mockResolvedValue(profile),
+        });
+        return { client, own: firstValueFrom(svc.lookupOwnTimeZone()) };
+      };
+
+      it('reads the signed-in user and reports a shared zone', async () => {
+        const { client, own } = lookupOwnWith({ 'm.tz': 'Europe/Budapest' });
+
+        expect(await own).toEqual({
+          timeZone: 'Europe/Budapest',
+          hasUnreadableValue: false,
+        });
+        expect(client.getExtendedProfile).toHaveBeenCalledWith('@me:hs');
+      });
+
+      it('reports nothing shared when neither field exists', async () => {
+        expect(await lookupOwnWith({ displayname: 'Alice' }).own).toEqual({
+          timeZone: null,
+          hasUnreadableValue: false,
+        });
+      });
+
+      it.each([
+        ['the stable field', { 'm.tz': 'Mars/Olympus_Mons' }],
+        ['the unstable field', { 'us.cloke.msc4175.tz': 42 }],
+        ['a null value', { 'm.tz': null }],
+      ])(
+        'reports an unreadable value in %s as still public',
+        async (_name, profile) => {
+          expect(await lookupOwnWith(profile).own).toEqual({
+            timeZone: null,
+            hasUnreadableValue: true,
+          });
+        },
+      );
+    });
+
+    it('removes the unstable field after writing the stable one', async () => {
+      const { svc, client } = setup();
+
+      await firstValueFrom(svc.shareTimeZone('Europe/Budapest'));
+
+      expect(client.deleteExtendedProfileProperty).toHaveBeenCalledTimes(1);
+      expect(client.deleteExtendedProfileProperty).toHaveBeenCalledWith(
+        'us.cloke.msc4175.tz',
+      );
+    });
+
+    it('removes the stable field after writing the unstable one', async () => {
+      const { svc, client } = setup({
+        isVersionSupported: vi.fn().mockResolvedValue(false),
+      });
+
+      await firstValueFrom(svc.shareTimeZone('Europe/Budapest'));
+
+      expect(client.deleteExtendedProfileProperty).toHaveBeenCalledWith('m.tz');
+    });
+
+    it('shares when the other field name was never set', async () => {
+      const { svc } = setup({
+        deleteExtendedProfileProperty: vi
+          .fn()
+          .mockRejectedValue({ httpStatus: 404, errcode: 'M_NOT_FOUND' }),
+      });
+
+      await expect(
+        firstValueFrom(svc.shareTimeZone('Europe/Budapest')),
+      ).resolves.toBeUndefined();
+    });
+
+    it('leaves the other field alone when the write fails', async () => {
+      const { svc, client } = setup({
+        setExtendedProfileProperty: vi
+          .fn()
+          .mockRejectedValue({ httpStatus: 500 }),
+      });
+
+      await expect(
+        firstValueFrom(svc.shareTimeZone('Europe/Budapest')),
+      ).rejects.toMatchObject({ operation: 'set-time-zone' });
+      expect(client.deleteExtendedProfileProperty).not.toHaveBeenCalled();
+    });
+
     it('writes the stable field when the server speaks Matrix 1.16', async () => {
       const { svc, client } = setup();
 

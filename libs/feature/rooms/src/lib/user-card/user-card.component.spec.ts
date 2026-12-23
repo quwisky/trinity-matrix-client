@@ -172,6 +172,15 @@ describe('UserCardComponent', () => {
       expect(find('local-time')).toBeNull();
     });
 
+    it('shows no time on your own card', async () => {
+      const { find } = await setup({
+        timeZone: of('Asia/Tokyo'),
+        selfId: '@bob:hs',
+      });
+
+      expect(find('local-time')).toBeNull();
+    });
+
     it('shows no time, and no error, when the read fails', async () => {
       const { find, container } = await setup({
         timeZone: throwError(() => new Error('offline')),

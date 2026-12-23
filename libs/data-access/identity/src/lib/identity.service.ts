@@ -30,6 +30,14 @@ export interface IdentityProfile {
   readonly avatarMxc: string | null;
 }
 
+/** What the signed-in user's profile says about their time zone. */
+export interface OwnTimeZone {
+  /** The shared IANA zone, or null when none is readable. */
+  readonly timeZone: string | null;
+  /** A time zone field exists but holds no zone this runtime knows; it is still public. */
+  readonly hasUnreadableValue: boolean;
+}
+
 /** Safe presentation data for any user; displayName always has an MXID fallback. */
 export interface IdentitySummary {
   readonly userId: string;
@@ -114,25 +122,18 @@ export class IdentityService {
    * value is not a time zone, or the homeserver has no profile fields (no request is sent).
    */
   lookupTimeZone(userId: string): Observable<string | null> {
-    return defer(() => {
-      const { client } = this.active('lookup-time-zone');
-      return from(client.doesServerSupportExtendedProfiles()).pipe(
-        switchMap((isSupported) =>
-          isSupported ? from(client.getExtendedProfile(userId)) : of({}),
-        ),
-        map(
-          (fields: Record<string, unknown>) =>
-            validTimeZone(fields[STABLE_TIME_ZONE_FIELD]) ??
-            validTimeZone(fields[UNSTABLE_TIME_ZONE_FIELD]),
-        ),
-        catchError((err) =>
-          isNotFound(err) ? of(null) : throwError(() => err),
-        ),
-      );
-    }).pipe(recoverIdentityOperation('lookup-time-zone'));
+    return this.readTimeZone(() => userId).pipe(map((own) => own.timeZone));
   }
 
-  /** Publish `timeZone` on the signed-in user's profile, where anyone can read it. */
+  /** The signed-in user's shared time zone, telling "none" apart from "one we cannot read". */
+  lookupOwnTimeZone(): Observable<OwnTimeZone> {
+    return this.readTimeZone((accountId) => accountId);
+  }
+
+  /**
+   * Publish `timeZone` on the signed-in user's profile, where anyone can read it. The other
+   * field name is then removed, so an older value under it does not stay public.
+   */
   shareTimeZone(timeZone: string): Observable<void> {
     return defer(() => {
       const { client } = this.active('set-time-zone');
@@ -142,12 +143,14 @@ export class IdentityService {
       }
       // `m.tz` entered the spec in Matrix 1.16; an older server only knows MSC4175's name.
       return from(client.isVersionSupported('v1.16')).pipe(
-        switchMap((isStable) =>
-          client.setExtendedProfileProperty(
-            isStable ? STABLE_TIME_ZONE_FIELD : UNSTABLE_TIME_ZONE_FIELD,
-            zone,
-          ),
-        ),
+        switchMap((isStable) => {
+          const [written, other] = isStable
+            ? [STABLE_TIME_ZONE_FIELD, UNSTABLE_TIME_ZONE_FIELD]
+            : [UNSTABLE_TIME_ZONE_FIELD, STABLE_TIME_ZONE_FIELD];
+          return from(client.setExtendedProfileProperty(written, zone)).pipe(
+            switchMap(() => deleteProfileField(client, other)),
+          );
+        }),
       );
     }).pipe(recoverIdentityOperation('set-time-zone'));
   }
@@ -159,15 +162,9 @@ export class IdentityService {
   stopSharingTimeZone(): Observable<void> {
     return defer(() => {
       const { client } = this.active('set-time-zone');
-      const deleteField = (field: string) =>
-        from(client.deleteExtendedProfileProperty(field)).pipe(
-          catchError((err) =>
-            isNotFound(err) ? of(undefined) : throwError(() => err),
-          ),
-        );
       return forkJoin([
-        deleteField(STABLE_TIME_ZONE_FIELD),
-        deleteField(UNSTABLE_TIME_ZONE_FIELD),
+        deleteProfileField(client, STABLE_TIME_ZONE_FIELD),
+        deleteProfileField(client, UNSTABLE_TIME_ZONE_FIELD),
       ]).pipe(map(() => void 0));
     }).pipe(recoverIdentityOperation('set-time-zone'));
   }
@@ -196,6 +193,23 @@ export class IdentityService {
         map(() => void 0),
       );
     }).pipe(recoverIdentityOperation('set-avatar'));
+  }
+
+  private readTimeZone(
+    userIdFor: (accountId: string) => string,
+  ): Observable<OwnTimeZone> {
+    return defer(() => {
+      const { accountId, client } = this.active('lookup-time-zone');
+      return from(client.doesServerSupportExtendedProfiles()).pipe(
+        switchMap((isSupported) =>
+          isSupported
+            ? from(client.getExtendedProfile(userIdFor(accountId)))
+            : of({}),
+        ),
+        catchError((err) => (isNotFound(err) ? of({}) : throwError(() => err))),
+        map(sharedTimeZone),
+      );
+    }).pipe(recoverIdentityOperation('lookup-time-zone'));
   }
 
   private buildProfile(
@@ -250,6 +264,27 @@ export class IdentityService {
 function isNotFound(err: unknown): boolean {
   const e = err as { httpStatus?: number; errcode?: string };
   return e?.httpStatus === 404 || e?.errcode === 'M_NOT_FOUND';
+}
+
+function sharedTimeZone(fields: Record<string, unknown>): OwnTimeZone {
+  const timeZone =
+    validTimeZone(fields[STABLE_TIME_ZONE_FIELD]) ??
+    validTimeZone(fields[UNSTABLE_TIME_ZONE_FIELD]);
+  const hasField =
+    STABLE_TIME_ZONE_FIELD in fields || UNSTABLE_TIME_ZONE_FIELD in fields;
+  return { timeZone, hasUnreadableValue: hasField && timeZone === null };
+}
+
+/** Deleting a field that was never set is not a failure. */
+function deleteProfileField(
+  client: ActiveIdentityMatrix['client'],
+  field: string,
+): Observable<void> {
+  return from(client.deleteExtendedProfileProperty(field)).pipe(
+    catchError((err) =>
+      isNotFound(err) ? of(undefined) : throwError(() => err),
+    ),
+  );
 }
 
 const STABLE_TIME_ZONE_FIELD = 'm.tz';

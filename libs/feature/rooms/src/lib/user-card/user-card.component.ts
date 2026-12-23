@@ -87,10 +87,13 @@ export class UserCardComponent {
     ),
     { initialValue: null },
   );
-  /** Their wall-clock time with its UTC offset, as "14:05 GMT+1". */
+  /** Their wall-clock time with its UTC offset, as "14:05 GMT+1"; never for your own card. */
   readonly localTime = computed(() => {
     const timeZone = this.timeZone();
-    return timeZone ? this.format.timeInZone(this.now(), timeZone) : null;
+    if (!timeZone || this.isSelf()) {
+      return null;
+    }
+    return this.format.timeInZone(this.now(), timeZone);
   });
 
   /** Null for someone who is not (or no longer) a joined member of the room. */
