@@ -1,0 +1,151 @@
+import { signal } from '@angular/core';
+import { render } from '@trinity/testing';
+import {
+  RoomSettingsService,
+  type OwnRoomProfile,
+} from '@trinity/data-access/room-administration';
+import { MockProvider } from 'ng-mocks';
+import { of, throwError } from 'rxjs';
+import { describe, expect, it, vi } from 'vitest';
+import { RoomSettingsDraftService } from '../room-settings-draft.service';
+import { RoomOwnProfileComponent } from './room-own-profile.component';
+
+const TARGET = { accountId: '@opening:hs', roomId: '!room:hs' } as const;
+
+async function build(
+  ownProfile: OwnRoomProfile = {
+    displayName: 'Ada',
+    avatarMxc: null,
+    differsFromAccount: false,
+  },
+) {
+  const snapshot = signal({ target: TARGET, ownProfile });
+  const setOwnRoomProfile = vi.fn(() => of(undefined));
+  const resetOwnRoomProfile = vi.fn(() => of(undefined));
+  const { fixture, container } = await render(RoomOwnProfileComponent, {
+    providers: [
+      MockProvider(RoomSettingsDraftService, {
+        snapshot: snapshot.asReadonly() as never,
+        targetAvailable: signal(true).asReadonly(),
+      }),
+      MockProvider(RoomSettingsService, {
+        setOwnRoomProfile,
+        resetOwnRoomProfile,
+      }),
+    ],
+  });
+  const find = <T extends HTMLElement>(testId: string) =>
+    container.querySelector<T>(`[data-testid="${testId}"]`);
+  const typeName = (name: string) => {
+    const input = find<HTMLInputElement>('room-own-profile-name');
+    if (!input) throw new Error('The name field is missing.');
+    input.value = name;
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+  };
+  return {
+    fixture,
+    find,
+    typeName,
+    snapshot,
+    setOwnRoomProfile,
+    resetOwnRoomProfile,
+  };
+}
+
+describe('RoomOwnProfileComponent', () => {
+  it('shows the name this account has in the room and nothing to save or reset', async () => {
+    const { find } = await build();
+
+    expect(find<HTMLInputElement>('room-own-profile-name')?.value).toBe('Ada');
+    expect(
+      find<HTMLButtonElement>('room-own-profile-save-name')?.disabled,
+    ).toBe(true);
+    expect(find('room-own-profile-reset')).toBeNull();
+  });
+
+  it('saves a changed name for this room only', async () => {
+    const { find, typeName, setOwnRoomProfile } = await build();
+
+    typeName('  Countess ');
+    find('room-own-profile-save-name')?.click();
+
+    expect(setOwnRoomProfile).toHaveBeenCalledWith(TARGET, {
+      displayName: 'Countess',
+    });
+  });
+
+  it('does not offer to save a name that only differs by spaces', async () => {
+    const { find, typeName } = await build();
+
+    typeName(' Ada ');
+
+    expect(
+      find<HTMLButtonElement>('room-own-profile-save-name')?.disabled,
+    ).toBe(true);
+  });
+
+  it('caps the name at 256 characters', async () => {
+    const { find, typeName } = await build();
+
+    typeName('a'.repeat(257));
+
+    expect(
+      find<HTMLButtonElement>('room-own-profile-save-name')?.disabled,
+    ).toBe(true);
+  });
+
+  it('uploads a picked picture for this room only', async () => {
+    const { fixture, setOwnRoomProfile } = await build();
+    const file = new File(['x'], 'me.png', { type: 'image/png' });
+    const input = (
+      fixture.nativeElement as HTMLElement
+    ).querySelector<HTMLInputElement>('input[type=file]');
+    if (!input) throw new Error('The file input is missing.');
+    Object.defineProperty(input, 'files', { value: [file] });
+
+    input.dispatchEvent(new Event('change'));
+
+    expect(setOwnRoomProfile).toHaveBeenCalledWith(TARGET, { avatar: file });
+  });
+
+  it('offers "Use my profile" when the room differs and resets on click', async () => {
+    const { fixture, find, snapshot, resetOwnRoomProfile } = await build({
+      displayName: 'Countess',
+      avatarMxc: 'mxc://hs/room',
+      differsFromAccount: true,
+    });
+
+    find('room-own-profile-reset')?.click();
+    expect(resetOwnRoomProfile).toHaveBeenCalledWith(TARGET);
+
+    snapshot.set({
+      target: TARGET,
+      ownProfile: {
+        displayName: 'Ada',
+        avatarMxc: null,
+        differsFromAccount: false,
+      },
+    });
+    fixture.detectChanges();
+
+    expect(find<HTMLInputElement>('room-own-profile-name')?.value).toBe('Ada');
+    expect(find('room-own-profile-reset')).toBeNull();
+  });
+
+  it('says so when the name could not be saved and keeps the edit', async () => {
+    const { fixture, find, typeName, setOwnRoomProfile } = await build();
+    setOwnRoomProfile.mockReturnValue(throwError(() => new Error('nope')));
+
+    typeName('Countess');
+    find('room-own-profile-save-name')?.click();
+    fixture.detectChanges();
+
+    expect(find('room-own-profile-feedback')?.textContent).toContain(
+      'Could not',
+    );
+    expect(find<HTMLInputElement>('room-own-profile-name')?.value).toBe(
+      'Countess',
+    );
+  });
+});

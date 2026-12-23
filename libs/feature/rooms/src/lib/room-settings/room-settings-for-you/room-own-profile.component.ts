@@ -1,0 +1,135 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  computed,
+  inject,
+  linkedSignal,
+  signal,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormField, disabled, form, maxLength } from '@angular/forms/signals';
+import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
+import { TrnButton, TrnInput } from '@trinity/components/controls';
+import { TrnSettingsGroupComponent } from '@trinity/components/overlay';
+import { RoomSettingsService } from '@trinity/data-access/room-administration';
+import { initialOf } from '@trinity/util/matrix';
+import type { Observable } from 'rxjs';
+import { AvatarFieldComponent } from '../../shared/avatar-field/avatar-field.component';
+import { roomsTranslator } from '../../shared/rooms-translator';
+import type { PreferenceFeedback } from '../../shared/save-fields';
+import { RoomSettingsDraftService } from '../room-settings-draft.service';
+
+/** Synapse refuses a longer display name; other homeservers accept at least this much. */
+const MAX_DISPLAY_NAME_LENGTH = 256;
+
+/**
+ * The name and picture the opening Account shows in this Room only. Each change is written at
+ * once, like the Room photo, so nothing here joins the For you section's staged preferences.
+ */
+@Component({
+  selector: 'trn-room-own-profile',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideTranslocoScope('roomSettings')],
+  imports: [
+    TranslocoDirective,
+    FormField,
+    TrnButton,
+    TrnInput,
+    TrnSettingsGroupComponent,
+    AvatarFieldComponent,
+  ],
+  templateUrl: './room-own-profile.component.html',
+  styleUrl: './room-settings-for-you.component.scss',
+})
+export class RoomOwnProfileComponent {
+  private readonly settings = inject(RoomSettingsService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly translate = roomsTranslator('roomSettings');
+  private readonly savedName = computed(
+    () => this.room.snapshot()?.ownProfile.displayName ?? '',
+  );
+  // Follows the Room: a saved or reset name replaces the edit once the homeserver reports it.
+  private readonly nameModel = linkedSignal(() => ({ name: this.savedName() }));
+
+  protected readonly room = inject(RoomSettingsDraftService);
+  protected readonly profile = computed(
+    () => this.room.snapshot()?.ownProfile ?? null,
+  );
+  protected readonly maxNameLength = MAX_DISPLAY_NAME_LENGTH;
+  protected readonly saving = signal(false);
+  protected readonly feedback = signal<PreferenceFeedback | null>(null);
+  protected readonly nameForm = form(this.nameModel, (path) => {
+    maxLength(path.name, MAX_DISPLAY_NAME_LENGTH);
+    disabled(path.name, {
+      when: () => this.saving() || !this.room.targetAvailable(),
+    });
+  });
+  protected readonly canSaveName = computed(
+    () =>
+      this.nameModel().name.trim() !== this.savedName() &&
+      this.nameForm.name().valid() &&
+      !this.nameForm.name().disabled(),
+  );
+  protected readonly avatarName = computed(
+    () => this.savedName() || (this.room.snapshot()?.target.accountId ?? ''),
+  );
+  protected readonly initial = computed(() => initialOf(this.avatarName()));
+
+  protected readonly uploadPicture = (file: File): Observable<void> => {
+    const target = this.room.snapshot()?.target;
+    if (!target) throw new Error('Room settings have no target yet.');
+    return this.settings.setOwnRoomProfile(target, { avatar: file });
+  };
+
+  protected saveName(): void {
+    if (!this.canSaveName()) return;
+    this.write(
+      (target) =>
+        this.settings.setOwnRoomProfile(target, {
+          displayName: this.nameModel().name.trim(),
+        }),
+      { saved: 'nameSaved', failed: 'nameNotSaved' },
+    );
+  }
+
+  protected useAccountProfile(): void {
+    this.write((target) => this.settings.resetOwnRoomProfile(target), {
+      saved: 'resetDone',
+      failed: 'resetFailed',
+    });
+  }
+
+  private write(
+    command: (target: {
+      readonly accountId: string;
+      readonly roomId: string;
+    }) => Observable<void>,
+    outcome: { readonly saved: string; readonly failed: string },
+  ): void {
+    const target = this.room.snapshot()?.target;
+    if (!target || this.saving()) return;
+    const message = (key: string): string =>
+      this.translate()(`roomSettings.ownProfile.${key}`);
+    this.saving.set(true);
+    this.feedback.set(null);
+    command(target)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.saving.set(false);
+          this.feedback.set({
+            tone: 'success',
+            message: message(outcome.saved),
+          });
+        },
+        error: () => {
+          this.saving.set(false);
+          this.feedback.set({
+            tone: 'danger',
+            message: message(outcome.failed),
+          });
+        },
+      });
+  }
+}

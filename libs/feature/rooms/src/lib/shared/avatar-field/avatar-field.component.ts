@@ -20,6 +20,7 @@ import {
   type AvatarShape,
 } from '@trinity/components/generic-content';
 import { TrackFileChooserDirective } from '@trinity/platform-native';
+import type { Observable } from 'rxjs';
 import { roomsTranslator } from '../rooms-translator';
 
 /**
@@ -69,10 +70,12 @@ export class AvatarFieldComponent {
   readonly shape = input<AvatarShape>('place');
   /** False hides the button entirely — the image still shows. */
   readonly editable = input(false);
-  /** How the surface names itself in a toast: "room" or "space". */
+  /** How the surface names itself in a toast: "room", "space" or "profile". */
   readonly noun = input('room');
   /** The opening dialog's own testid for the button, so each stays independently drivable. */
   readonly testid = input('avatar-field');
+  /** Replaces the room-avatar write, for a picture that is not the room's own. */
+  readonly upload = input<((file: File) => Observable<unknown>) | null>(null);
 
   protected readonly savingAvatar = signal(false);
   protected readonly avatarFeedback = signal<{
@@ -120,11 +123,14 @@ export class AvatarFieldComponent {
       }),
     });
     const accountId = this.accountId();
-    this.settings
-      .setAvatar(
-        accountId ? { accountId, roomId: this.roomId() } : this.roomId(),
-        file,
-      )
+    const upload =
+      this.upload() ??
+      ((picked: File) =>
+        this.settings.setAvatar(
+          accountId ? { accountId, roomId: this.roomId() } : this.roomId(),
+          picked,
+        ));
+    upload(file)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {

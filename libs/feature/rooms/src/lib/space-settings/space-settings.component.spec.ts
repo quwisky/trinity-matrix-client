@@ -79,6 +79,7 @@ function spaceSnapshot(
     target: TARGET,
     availability: 'available',
     openingAccountActive: true,
+    ownProfile: { displayName: '', avatarMxc: null, differsFromAccount: null },
     identity: {
       name: 'Original space',
       topic: 'Original topic',

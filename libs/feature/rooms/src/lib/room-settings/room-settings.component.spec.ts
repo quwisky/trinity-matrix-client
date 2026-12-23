@@ -116,6 +116,7 @@ function roomSnapshot(
     target: TARGET,
     availability: 'available',
     openingAccountActive: true,
+    ownProfile: { displayName: '', avatarMxc: null, differsFromAccount: null },
     identity: {
       name: 'Original room',
       topic: 'Original topic',

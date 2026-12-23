@@ -23,9 +23,9 @@
     "roleCannotChange": "{kind, select, space {Your role cannot change this space’s photo.} other {Your role cannot change this room’s photo.}}",
     "notImage": "Please choose an image file.",
     "tooLarge": "That image is too large (max 8 MB).",
-    "uploadingPhoto": "{kind, select, space {Uploading space photo…} other {Uploading room photo…}}",
-    "updated": "{kind, select, space {Space photo updated.} other {Room photo updated.}}",
-    "updateFailed": "{kind, select, space {Could not update the space photo.} other {Could not update the room photo.}}"
+    "uploadingPhoto": "{kind, select, space {Uploading space photo…} profile {Uploading your picture for this room…} other {Uploading room photo…}}",
+    "updated": "{kind, select, space {Space photo updated.} profile {Your picture in this room is updated.} other {Room photo updated.}}",
+    "updateFailed": "{kind, select, space {Could not update the space photo.} profile {Could not update your picture in this room.} other {Could not update the room photo.}}"
   },
   "general": {
     "photo": "{kind, select, space {Space photo} other {Room photo}}",
@@ -135,7 +135,7 @@
     "sectionGeneral": "General",
     "sectionGeneralDescription": "Photo, name, topic, and encryption",
     "sectionForYou": "For you",
-    "sectionForYouDescription": "Notifications and organisation",
+    "sectionForYouDescription": "Your profile, notifications and organisation",
     "sectionAccess": "Access",
     "sectionAccessDescription": "Who can join and read history",
     "sectionMembers": "Members",
@@ -279,6 +279,22 @@
     "savingForAccount": "Saving preferences for this account…",
     "savedForAccount": "{fields} saved for this account.",
     "notSaved": "{fields} could not be saved. Your changes are still here."
+  },
+  "ownProfile": {
+    "title": "Your profile in this room",
+    "description": "Show a different name or picture in this room only. Changing your account’s name or picture replaces what you set here, in every room.",
+    "picture": "Your picture in this room",
+    "name": "Your name in this room",
+    "nameHint": "Leave it empty to show your user ID.",
+    "nameTooLong": "Use {max} characters or fewer.",
+    "saveName": "Save name",
+    "saving": "Saving…",
+    "nameSaved": "Your name in this room is saved.",
+    "nameNotSaved": "Could not save your name in this room. Try again.",
+    "useMyProfile": "Use my profile",
+    "useMyProfileHint": "Show your account’s name and picture in this room again.",
+    "resetDone": "This room shows your account’s name and picture again.",
+    "resetFailed": "Could not restore your account’s name and picture. Try again."
   },
   "widgets": {
     "close": "Close",
