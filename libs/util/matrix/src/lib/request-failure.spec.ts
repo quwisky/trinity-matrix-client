@@ -41,6 +41,19 @@ describe('describeMatrixRequestFailure', () => {
       messageKey: 'requestFailure.permission',
     },
     {
+      error: new MatrixError(
+        { errcode: 'M_USER_LOCKED', soft_logout: true },
+        401,
+      ),
+      kind: 'permission',
+      messageKey: 'requestFailure.accountLocked',
+    },
+    {
+      error: new MatrixError({ errcode: 'M_USER_SUSPENDED' }, 403),
+      kind: 'permission',
+      messageKey: 'requestFailure.accountSuspended',
+    },
+    {
       error: new HTTPError('unavailable', 503),
       kind: 'server',
       messageKey: 'requestFailure.server',

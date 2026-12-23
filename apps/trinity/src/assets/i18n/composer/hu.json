@@ -11,6 +11,8 @@
     "send": "Küldés",
     "sendMessage": "Üzenet küldése",
     "postUnavailable": "Nincs jogosultságod üzenetet küldeni ebben a szobában.",
+    "accountLocked": "Ezt a fiókot zárolták. Fordulj a kiszolgálód rendszergazdájához.",
+    "accountSuspended": "A fiókodat felfüggesztették. Az üzeneteket olvashatod, de nem küldhetsz újat.",
     "spinnerLabel": "Betöltés"
   },
   "banner": {

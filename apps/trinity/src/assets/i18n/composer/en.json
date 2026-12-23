@@ -11,6 +11,8 @@
     "send": "Send",
     "sendMessage": "Send message",
     "postUnavailable": "You don't have permission to send messages in this room.",
+    "accountLocked": "This account is locked. Contact your server's administrator.",
+    "accountSuspended": "Your account is suspended. You can read messages, but you can't send any.",
     "spinnerLabel": "Loading"
   },
   "banner": {

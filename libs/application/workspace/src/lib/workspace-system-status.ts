@@ -18,6 +18,7 @@ export type AttentionItem =
     }
   | { readonly kind: 'sign-in-again'; readonly accountId: string }
   | { readonly kind: 'sliding-sync-lost'; readonly accountId: string }
+  | { readonly kind: 'account-suspended'; readonly accountId: string }
   | { readonly kind: 'limited'; readonly message: string };
 
 /** Navigation access to application-owned health and its startup-safe status surface. */

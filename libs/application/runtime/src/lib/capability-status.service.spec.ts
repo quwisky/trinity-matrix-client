@@ -71,6 +71,7 @@ describe('CapabilityStatusService', () => {
             activeUserId,
             accountIds,
             slidingSyncLost,
+            suspended: signal<readonly string[]>([]),
             restarting,
             cryptoStoreEncrypted: storeEncrypted,
           },

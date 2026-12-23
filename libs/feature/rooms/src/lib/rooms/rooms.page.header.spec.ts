@@ -139,6 +139,7 @@ function renderHeader(
     accountBadges: signal(new Map()),
     accounts: signal([]),
     activeAccountId: signal<string | null>('@me:hs'),
+    lockedHomeserver: signal<string | null>(null),
     activeRoom: signal<RoomSummary | null>(
       opts.room === undefined ? ROOM : opts.room,
     ),
@@ -248,6 +249,8 @@ function renderHeader(
         activeUserId: signal<string | null>('@me:hs'),
         accountIds: signal(['@me:hs']),
         restarting: signal<ReadonlySet<string>>(new Set()),
+        suspended: signal<readonly string[]>([]),
+        locked: signal<readonly string[]>([]),
       }),
       MockProvider(TrustService),
       MockProvider(IdentityPresenceService, {

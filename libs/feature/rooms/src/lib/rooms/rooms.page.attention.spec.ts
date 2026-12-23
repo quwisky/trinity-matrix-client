@@ -104,6 +104,7 @@ const ROOM: RoomSummary = roomSummary({
 
 beforeEach(() => setRouteRoom(null));
 
+const logout = vi.fn();
 const listRef = () => ({ close: vi.fn(), closed: new Subject<unknown>() });
 const open = vi.fn().mockImplementation(listRef);
 const items = signal<readonly AttentionItem[]>([]);
@@ -122,6 +123,7 @@ function buildPage() {
     accountBadges: signal(new Map()),
     accounts: signal([]),
     activeAccountId: signal<string | null>('@me:hs'),
+    lockedHomeserver: signal<string | null>(null),
     activeRoom: signal<RoomSummary | null>(ROOM),
     activeRoomIsDirect: signal(false),
     activeSpaceListed: signal(false),
@@ -230,6 +232,8 @@ function buildPage() {
         activeUserId,
         accountIds,
         restarting,
+        suspended: signal<readonly string[]>([]),
+        locked: signal<readonly string[]>([]),
       }),
       MockProvider(AccountRuntimeService, {
         restoringInBackground: () => restoring(),
@@ -324,7 +328,7 @@ function buildPage() {
           provide: ShellShortcutsService,
           useValue: { bindSearchFocus: vi.fn() },
         },
-        { provide: SessionActionsService, useValue: {} },
+        { provide: SessionActionsService, useValue: { logout } },
       ],
       imports: [
         MockComponent(ServerRailComponent),
@@ -414,6 +418,38 @@ describe('RoomsPage attention', () => {
     await fixture.whenStable();
     fixture.detectChanges();
   }
+
+  it('shows a locked account its notice in place of the rooms, and the rooms again once unlocked', async () => {
+    const { fixture, vm } = buildPage();
+    await settle(fixture);
+    const page = fixture.nativeElement as HTMLElement;
+    expect(page.querySelector('.rooms-workspace')).not.toBeNull();
+
+    vm.lockedHomeserver.set('hs');
+    await settle(fixture);
+
+    const notice = page.querySelector('[data-testid="account-locked"]');
+    expect(notice?.textContent).toContain('Your account is locked');
+    expect(notice?.textContent).toContain('hs has locked this account.');
+    // It takes the focus the removed rooms held, which also has it read out.
+    expect(document.activeElement).toBe(notice);
+    expect(page.querySelector('.rooms-workspace')).toBeNull();
+    // The account menu stays, to switch to another account.
+    expect(
+      ngMocks.find(fixture.debugElement, SidebarUserPanelComponent),
+    ).toBeTruthy();
+
+    page
+      .querySelector<HTMLElement>('[data-testid="account-locked-sign-out"]')!
+      .click();
+    expect(logout).toHaveBeenCalledWith('@me:hs');
+
+    vm.lockedHomeserver.set(null);
+    await settle(fixture);
+
+    expect(page.querySelector('[data-testid="account-locked"]')).toBeNull();
+    expect(page.querySelector('.rooms-workspace')).not.toBeNull();
+  });
 
   it('opens the list with the page injector so its actions resolve', async () => {
     items.set([SIGN_IN]);

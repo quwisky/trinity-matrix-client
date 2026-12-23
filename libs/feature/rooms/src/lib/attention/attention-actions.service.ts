@@ -168,6 +168,11 @@ export class AttentionActionsService {
       case 'sliding-sync-lost':
         this.systemStatus.dismissSlidingSyncLost(item.accountId);
         return;
+      case 'account-suspended':
+        // Nothing asks a homeserver whether an account is suspended, so dismissing the
+        // notice also lets the account try again; a refusal brings the notice back.
+        this.matrix.recheckSuspension(item.accountId);
+        return;
       case 'limited':
         this.systemStatus.dismissLimited();
         return;

@@ -1,4 +1,5 @@
-import { POST_UNAVAILABLE_KEY } from '../message-composer/post-unavailable-copy';
+import { NgTemplateOutlet } from '@angular/common';
+import { postUnavailableKey } from '../message-composer/post-unavailable-copy';
 import { ContentReportingService } from '@trinity/data-access/room-administration';
 import { IdentityPresenceService } from '@trinity/data-access/identity';
 import { AppLockService } from '@trinity/data-access/app-lock';
@@ -135,6 +136,7 @@ const PANEL_DRAWER_PX = 360;
   templateUrl: 'rooms.page.html',
   styleUrls: ['rooms.page.scss'],
   imports: [
+    NgTemplateOutlet,
     TranslocoDirective,
     EmptyStateComponent,
     TrnButton,
@@ -173,7 +175,6 @@ const PANEL_DRAWER_PX = 360;
   },
 })
 export class RoomsPage {
-  protected readonly postUnavailableKey = POST_UNAVAILABLE_KEY;
   /**
    * The viewport predicate the shell branches on, live for the page's lifetime.
    *
@@ -275,6 +276,16 @@ export class RoomsPage {
   protected readonly panelLeaving = this.slides.panelLeaving;
   readonly status = inject(ShellStatusService);
   readonly vm = inject(RoomShellViewModel);
+  protected readonly postUnavailableReason = computed(() =>
+    postUnavailableKey(
+      {
+        locked: this.matrix.locked(),
+        suspended: this.matrix.suspended(),
+      },
+      this.store.activeAccountId(),
+      this.timeline.canSendMessages(),
+    ),
+  );
   readonly nav = inject(RoomShellNavigationService);
   readonly memberActions = inject(MemberActionsService);
   readonly routing = inject(AccountRoutingService);
@@ -346,6 +357,8 @@ export class RoomsPage {
   // so keyboard/screen-reader focus follows to the newly-shown page (see focusActiveView).
   private readonly listView = viewChild<ElementRef<HTMLElement>>('listView');
   private readonly mainView = viewChild<ElementRef<HTMLElement>>('mainView');
+  private readonly lockedNotice =
+    viewChild<ElementRef<HTMLElement>>('lockedNotice');
 
   private readonly header = viewChild(RoomHeaderComponent);
   private readonly messageSearch = viewChild(MessageSearchComponent);
@@ -446,6 +459,13 @@ export class RoomsPage {
   }
 
   constructor() {
+    // The notice replaces the shell that held focus; focusing it also has it read out.
+    effect(() => {
+      if (!this.vm.lockedHomeserver()) return;
+      afterNextRender(() => this.lockedNotice()?.nativeElement.focus(), {
+        injector: this.injector,
+      });
+    });
     afterNextRender(
       () => this.systemStatus.shellDisplayed(this.mobileMasterDetail),
       { injector: this.injector },
