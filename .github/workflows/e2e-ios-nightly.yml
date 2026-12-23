@@ -37,8 +37,9 @@ jobs:
     runs-on: xcode-27
     # First session builds WebDriverAgent (~7 min); hang containment, not an expected duration.
     # The suite's own limit is 85 minutes plus a grace; the rest covers the setup and, when the
-    # cache has none, building the native crypto framework (about 13 minutes).
-    timeout-minutes: 115
+    # cache has none, building the native crypto framework (about 13 minutes) and a Swift
+    # package resolution that hangs once before it succeeds (11 minutes).
+    timeout-minutes: 130
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -71,15 +72,18 @@ jobs:
           path: dist/ios-wda
           key: wda-${{ steps.toolchain.outputs.xcode }}-${{ hashFiles('scripts/setup-appium.mjs') }}
       # The Swift packages the app build fetches from GitHub (Firebase, Ionic's native
-      # libraries), with the versions xcodebuild resolved for this lockfile. The repo pins
-      # none (ios/.gitignore), so without this every run resolves and clones them again.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # libraries), with the versions xcodebuild resolved for these pins. The repo commits no
+      # Package.resolved (ios/.gitignore), so without this every run resolves and clones them
+      # again. Restored here and saved right after the resolve step below, not at the end of
+      # the job: a red suite must not keep the cache empty.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: swiftpm
         with:
           path: |
             dist/ios-native/DerivedData/SourcePackages
             ~/Library/Caches/org.swift.swiftpm
             ios/App/App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
-          key: swiftpm-${{ steps.toolchain.outputs.xcode }}-${{ hashFiles('pnpm-lock.yaml', 'ios/App/CapApp-SPM/Package.swift') }}
+          key: swiftpm-${{ steps.toolchain.outputs.xcode }}-${{ hashFiles('pnpm-lock.yaml', 'ios/App/CapApp-SPM/Package.swift', 'ios/App/App.xcodeproj/project.pbxproj') }}
           restore-keys: swiftpm-${{ steps.toolchain.outputs.xcode }}-
       - name: Install pinned Caddy
         shell: bash
@@ -119,6 +123,14 @@ jobs:
             echo "::warning::Swift package resolution failed or timed out (attempt $attempt of 2)"
           done
           exit 1
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: ${{ steps.swiftpm.outputs.cache-hit != 'true' }}
+        with:
+          path: |
+            dist/ios-native/DerivedData/SourcePackages
+            ~/Library/Caches/org.swift.swiftpm
+            ios/App/App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+          key: ${{ steps.swiftpm.outputs.cache-primary-key }}
       # No renderer job in this workflow: build the production renderer here and record it.
       - run: pnpm nx build trinity --configuration=production --skipNxCache
       - run: node scripts/web-bundle-manifest.mjs write www

@@ -12,7 +12,7 @@ describe('iOS nightly E2E workflow', () => {
       TRINITY_E2E_HOMESERVER_RUNTIME: 'native',
     });
     expect(ios.jobs.ios['runs-on']).toBe('xcode-27');
-    expect(ios.jobs.ios['timeout-minutes']).toBe(115);
+    expect(ios.jobs.ios['timeout-minutes']).toBe(130);
     const mobile = steps.find((step) => step.id === 'mobile');
     expect(mobile.run).toContain('pnpm e2e:mobile:ios');
     // Above the suite's own 80-minute limit, so that fires first and names the suite.
@@ -52,7 +52,7 @@ describe('iOS nightly E2E workflow', () => {
     );
   });
 
-  it('caches WebDriverAgent per Xcode and driver pin, apart from pip, Appium, Caddy and Swift packages', () => {
+  it('caches WebDriverAgent per Xcode and driver pin, apart from pip, Appium and Caddy', () => {
     const caches = steps.filter((step) =>
       step.uses?.startsWith('actions/cache@'),
     );
@@ -66,16 +66,19 @@ describe('iOS nightly E2E workflow', () => {
     );
     expect(byPath('.appium')).toHaveLength(1);
     expect(byPath('trinity-caddy')[0].with.key).toContain('env.CADDY_VERSION');
-    expect(caches).toHaveLength(5);
+    expect(caches).toHaveLength(4);
   });
 
   it('caches the Swift packages and resolves them, bounded, before the suite', () => {
     const cache = steps.find((step) =>
-      step.with?.path?.includes('DerivedData/SourcePackages'),
+      step.uses?.startsWith('actions/cache/restore@'),
     );
+    expect(cache.with.path).toContain('DerivedData/SourcePackages');
     expect(cache.with.path).toContain('swiftpm/Package.resolved');
     expect(cache.with.key).toContain('steps.toolchain.outputs.xcode');
+    // Capacitor's plugins pin their packages through the lockfile, Firebase in the project.
     expect(cache.with.key).toContain("hashFiles('pnpm-lock.yaml'");
+    expect(cache.with.key).toContain('project.pbxproj');
 
     const resolve = steps.find(
       (step) => step.name === 'Resolve Swift packages',
@@ -91,7 +94,16 @@ describe('iOS nightly E2E workflow', () => {
     expect(steps.indexOf(resolve)).toBeGreaterThan(
       index((step) => step.uses === './.github/actions/native-crypto-ios'),
     );
-    expect(steps.indexOf(resolve)).toBeLessThan(
+    // Saved before the suite, so a red suite still leaves the next night a cache.
+    const save = steps.find((step) =>
+      step.uses?.startsWith('actions/cache/save@'),
+    );
+    expect(save.with.path).toBe(cache.with.path);
+    expect(save.with.key).toBe(
+      '${{ steps.swiftpm.outputs.cache-primary-key }}',
+    );
+    expect(steps.indexOf(save)).toBe(steps.indexOf(resolve) + 1);
+    expect(steps.indexOf(save)).toBeLessThan(
       index((step) => step.id === 'mobile'),
     );
   });
