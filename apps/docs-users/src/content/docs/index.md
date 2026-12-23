@@ -440,9 +440,13 @@ it.
 - **JSON** has each message's content with its sender, time and event ID, for other tools to
   read.
 
-Messages this device cannot decrypt are exported marked as undecryptable. Reactions,
-attachments and notices such as someone joining are not exported; a photo or file appears
-by its name only. One export holds up to 50,000 messages, counted back from the newest.
+Messages this device cannot decrypt are exported marked as undecryptable; Trinity first waits
+a few seconds for their keys, as those from your key backup arrive after the messages. A
+deleted event in an encrypted room is marked as a deleted event, because nothing left of it
+says whether it was a message, a reaction or an edit; it does not count toward a number of
+newest messages. Reactions, attachments and notices such as someone joining are not
+exported; a photo or file appears by its name only, without its address or key. One export
+holds up to 50,000 messages, counted back from the newest.
 
 The exported file is not encrypted, even when the room is. Anyone who gets the file can read
 the messages in it, so keep it somewhere you trust.

@@ -319,8 +319,10 @@
     "plaintextWarning": "This room is encrypted, but the exported file is not. Anyone who gets the file can read these messages.",
     "progress": "Reading messages",
     "read": "{count, plural, one {# message} other {# messages}} read",
-    "failed": "The export failed. Check your connection and try again.",
+    "decrypting": "Waiting for the keys of {count, plural, one {# message} other {# messages}}",
+    "failed": "The export failed. Try again.",
     "labelRedacted": "(message deleted)",
+    "labelDeletedEvent": "(deleted event)",
     "labelUndecryptable": "(unable to decrypt)",
     "labelEdited": "(edited)"
   },

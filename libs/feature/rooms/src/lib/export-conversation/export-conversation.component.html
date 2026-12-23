@@ -88,7 +88,9 @@
             data-testid="export-progress"
           />
           <span class="text-13 text-muted-foreground">{{
-            t('read', { count: read() })
+            decrypting() === null
+              ? t('read', { count: read() })
+              : t('decrypting', { count: decrypting() })
           }}</span>
         }
       </div>

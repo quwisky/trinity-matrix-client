@@ -8,6 +8,7 @@ import {
 
 const LABELS = {
   redacted: '(message deleted)',
+  deletedEvent: '(deleted event)',
   undecryptable: '(unable to decrypt)',
   edited: '(edited)',
 };
@@ -45,12 +46,14 @@ describe('exportAsText', () => {
         message({ state: 'edited' }),
         message({ state: 'redacted', content: null }),
         message({ state: 'undecryptable', content: null }),
+        message({ state: 'deleted-event', content: null }),
       ],
       LABELS,
     ).split('\n');
     expect(lines[0]).toMatch(/: hello \(edited\)$/);
     expect(lines[1]).toMatch(/: \(message deleted\)$/);
     expect(lines[2]).toMatch(/: \(unable to decrypt\)$/);
+    expect(lines[3]).toMatch(/: \(deleted event\)$/);
   });
 
   it('indents the further lines of a body, so none can pass for a message', () => {
@@ -73,6 +76,12 @@ describe('exportAsText', () => {
         `[2026-12-23T12:00:05Z] @alice:hs (Alice): hi\n    ${forged}\n`,
       );
     }
+  });
+
+  it('removes marks that reorder a body', () => {
+    expect(
+      exportAsText([message({ content: { body: 'a\u202eb\u2066c' } })], LABELS),
+    ).toBe('[2026-12-23T12:00:05Z] @alice:hs (Alice): abc\n');
   });
 
   it('keeps a display name on its line and in reading order', () => {
@@ -141,6 +150,10 @@ describe('exportFileName', () => {
   it('lets no room name become a path, a hidden file or another extension', () => {
     expect(exportFileName('../../etc/passwd\u0000.exe', 'json', NOON)).toBe(
       'trinity-export-etc-passwd-exe-2026-12-23.json',
+    );
+    // Combining marks stay with their letters.
+    expect(exportFileName('हिन्दी कक्ष', 'text', NOON)).toBe(
+      'trinity-export-हिन्दी-कक्ष-2026-12-23.txt',
     );
     expect(exportFileName('///', 'text', NOON)).toBe(
       'trinity-export-room-2026-12-23.txt',

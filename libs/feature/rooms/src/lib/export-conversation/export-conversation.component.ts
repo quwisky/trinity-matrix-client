@@ -17,6 +17,7 @@ import {
   max,
   min,
   required,
+  validate,
 } from '@angular/forms/signals';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import {
@@ -111,6 +112,8 @@ export class ExportConversationComponent {
 
   /** Messages read so far; null while no export runs. */
   protected readonly read = signal<number | null>(null);
+  /** Messages still waiting for a key once every page is read; null before that. */
+  protected readonly decrypting = signal<number | null>(null);
   protected readonly failed = signal(false);
   protected readonly limit = EXPORT_MESSAGE_LIMIT;
   protected readonly today = isoDateOf(Date.now());
@@ -127,6 +130,9 @@ export class ExportConversationComponent {
     required(path.count);
     min(path.count, 1);
     max(path.count, EXPORT_MESSAGE_LIMIT);
+    validate(path.count, ({ value }) =>
+      Number.isInteger(value()) ? null : { kind: 'integer' },
+    );
   });
 
   protected readonly rangeOptions = computed(() => {
@@ -168,7 +174,7 @@ export class ExportConversationComponent {
   protected readonly percent = computed(() => {
     const range = this.range();
     const read = this.read();
-    return range?.kind === 'last' && read !== null
+    return range?.kind === 'last' && read !== null && this.decrypting() === null
       ? Math.min(100, Math.round((read / range.count) * 100))
       : null;
   });
@@ -189,6 +195,7 @@ export class ExportConversationComponent {
       .pipe(
         tap((step) => {
           if (step.kind === 'progress') this.read.set(step.messages);
+          if (step.kind === 'decrypting') this.decrypting.set(step.pending);
         }),
         filter((step): step is ExportDone => step.kind === 'done'),
         switchMap((done) =>
@@ -199,7 +206,10 @@ export class ExportConversationComponent {
             })
             .pipe(map((outcome) => ({ outcome, done }))),
         ),
-        finalize(() => this.read.set(null)),
+        finalize(() => {
+          this.read.set(null);
+          this.decrypting.set(null);
+        }),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
@@ -235,6 +245,7 @@ export class ExportConversationComponent {
     const t = this.translate();
     const text = exportAsText(done.messages, {
       redacted: t('rooms.exportConversation.labelRedacted'),
+      deletedEvent: t('rooms.exportConversation.labelDeletedEvent'),
       undecryptable: t('rooms.exportConversation.labelUndecryptable'),
       edited: t('rooms.exportConversation.labelEdited'),
     });

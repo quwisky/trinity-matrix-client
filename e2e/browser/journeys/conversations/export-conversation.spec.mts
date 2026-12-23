@@ -10,7 +10,7 @@ import { passwordLogin, registerUser } from '../../../support/account.mts';
 
 // Covers "Export conversation" (room ⋮ → overflow-export-conversation) in an encrypted room:
 // the dialog warns that the file is not encrypted, and the downloaded plain-text file holds
-// the decrypted messages oldest first, one per line, with a deleted message marked. The
+// the decrypted messages oldest first, one per line, with a deleted one marked. The
 // export reads `/messages` itself, so the file is the proof that it decrypted what it read.
 // Needs a Synapse homeserver; self-skips.
 const session = homeserverSession();
@@ -94,7 +94,8 @@ test.describe('Exporting a conversation', () => {
       expect(line).toContain(userId);
     }
     expect(lines[0].endsWith(`: ${first}`)).toBe(true);
-    expect(lines[1].endsWith(': (message deleted)')).toBe(true);
+    // Deleted on the server, an encrypted event no longer says it was a message.
+    expect(lines[1].endsWith(': (deleted event)')).toBe(true);
     expect(lines[2].endsWith(`: ${last}`)).toBe(true);
     await expect(page.getByTestId('export-confirm')).toHaveCount(0);
   });

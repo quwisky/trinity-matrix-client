@@ -319,8 +319,10 @@
     "plaintextWarning": "Ez a szoba titkosított, de az exportált fájl nem az. Bárki elolvashatja ezeket az üzeneteket, akihez a fájl eljut.",
     "progress": "Üzenetek beolvasása",
     "read": "{count, plural, one {# üzenet} other {# üzenet}} beolvasva",
-    "failed": "Az exportálás nem sikerült. Ellenőrizd a kapcsolatot, és próbáld újra.",
+    "decrypting": "Várakozás {count, plural, one {# üzenet} other {# üzenet}} kulcsára",
+    "failed": "Az exportálás nem sikerült. Próbáld újra.",
     "labelRedacted": "(törölt üzenet)",
+    "labelDeletedEvent": "(törölt esemény)",
     "labelUndecryptable": "(nem fejthető vissza)",
     "labelEdited": "(szerkesztve)"
   },

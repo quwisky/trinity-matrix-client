@@ -91,6 +91,11 @@ describe('ExportConversationComponent', () => {
       (screen.getByTestId('export-confirm') as HTMLButtonElement).disabled,
     ).toBe(true);
 
+    emit({ kind: 'decrypting', pending: 2 });
+    expect(screen.getByRole('status').textContent).toContain(
+      'Waiting for the keys of 2 messages',
+    );
+
     emit({ kind: 'done', messages: [MESSAGE], truncated: false });
     const request = save.mock.calls[0][0];
     expect(request.filename).toMatch(
@@ -135,7 +140,7 @@ describe('ExportConversationComponent', () => {
   it('will not start on a count outside what one export holds', async () => {
     const { click, exportRoom, fixture } = await open();
     click('export-range-last');
-    for (const count of ['0', '50001', '']) {
+    for (const count of ['0', '50001', '2.5', '']) {
       type(screen.getByTestId('export-count'), count);
       fixture.detectChanges();
       expect(
