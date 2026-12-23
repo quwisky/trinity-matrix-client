@@ -2,11 +2,20 @@ import { ApplicationRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ClientEvent, RoomEvent, RoomStateEvent } from 'matrix-js-sdk';
 import { firstValueFrom } from 'rxjs';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
-import { POLICY_RULES_MAX_PER_LIST } from '@trinity/util/matrix';
-import { WATCHED_POLICY_LISTS_EVENT } from './policy-lists';
-import { PolicyListsService } from './policy-lists.service';
+import {
+  POLICY_GLOB_RULES_MAX_PER_LIST,
+  POLICY_RULES_MAX_PER_LIST,
+} from '@trinity/util/matrix';
+import {
+  WATCHED_POLICY_LISTS_EVENT,
+  WATCHED_POLICY_LISTS_MAX,
+} from './policy-lists';
+import {
+  PolicyListsService,
+  WATCHED_LISTS_WRITE_TIMEOUT_MS,
+} from './policy-lists.service';
 import { RoomAdministrationError } from './room-administration-error';
 
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve));
@@ -465,6 +474,184 @@ describe('PolicyListsService', () => {
 
     expect(client.stored(WATCHED_POLICY_LISTS_EVENT)).toEqual({
       references: [LIST_REFERENCE, 'https://matrix.to/#/!two:b.c?via=b.c'],
+    });
+  });
+
+  it('leaves out patterns past the pattern cap, keeps literal rules, and says so', async () => {
+    const { client, room } = watchingClient();
+    for (
+      let index = 0;
+      index < POLICY_GLOB_RULES_MAX_PER_LIST + 3;
+      index += 1
+    ) {
+      room.put(userBan(`@spam${index}*:b.c`));
+    }
+    room.put(userBan('@after:b.c'));
+    const { service } = setup(client);
+    service.runProjection().subscribe();
+    await flush();
+
+    expect(service.lists()[0]).toMatchObject({
+      // The patterns up to the cap, the fixture's rule and the literal one after them.
+      ruleCount: POLICY_GLOB_RULES_MAX_PER_LIST + 2,
+      truncated: true,
+    });
+    expect(service.matchUser('@after:b.c')).not.toBeNull();
+  });
+
+  it('follows a watched list being renamed', async () => {
+    const { client, room } = watchingClient();
+    const { service } = setup(client);
+    service.runProjection().subscribe();
+    await flush();
+
+    room.name = 'Renamed bans';
+    client.emit(RoomEvent.Name, room);
+    await flush();
+
+    expect(service.lists()[0].name).toBe('Renamed bans');
+    expect(service.matchUser('@bad:evil.example')?.listName).toBe(
+      'Renamed bans',
+    );
+  });
+
+  it('never marks the account itself, whatever a list says', async () => {
+    const { client, room } = watchingClient();
+    room.put({
+      type: 'm.policy.rule.server',
+      stateKey: 'rule:home',
+      content: { entity: 'home.example', recommendation: 'm.ban' },
+    });
+    const { service } = setup(client);
+    service.runProjection().subscribe();
+    await flush();
+
+    expect(service.matchUser('@me:home.example')).toBeNull();
+    expect(service.matchUser('@other:home.example')).not.toBeNull();
+  });
+
+  it('counts the references that name a list by alias, which it does not watch', async () => {
+    const client = fakeClient('@me:home.example', {
+      [WATCHED_POLICY_LISTS_EVENT]: {
+        references: [
+          'https://matrix.to/#/#bans:lists.example',
+          LIST_REFERENCE,
+          'nonsense',
+        ],
+      },
+    });
+    const { service } = setup(client);
+    service.runProjection().subscribe();
+    await flush();
+
+    expect(service.aliasReferences()).toBe(1);
+    expect(service.lists().map((list) => list.roomId)).toEqual([LIST]);
+  });
+
+  describe('at the cap of watched lists', () => {
+    const fullClient = () =>
+      fakeClient('@me:home.example', {
+        [WATCHED_POLICY_LISTS_EVENT]: {
+          references: Array.from(
+            { length: WATCHED_POLICY_LISTS_MAX },
+            (_, index) => `https://matrix.to/#/!full${index}:b.c`,
+          ),
+        },
+      });
+
+    it('refuses to look up one more list, before anyone is asked to join', async () => {
+      const { service } = setup(fullClient());
+
+      await expect(
+        firstValueFrom(service.lookUp('#bans:lists.example')),
+      ).rejects.toMatchObject({ reason: 'too-many-lists' });
+    });
+
+    it('refuses to watch one more list without joining its room', async () => {
+      const client = fullClient();
+      const { service } = setup(client);
+
+      await expect(
+        firstValueFrom(service.watch({ roomId: LIST, via: [] })),
+      ).rejects.toMatchObject({ reason: 'too-many-lists' });
+      expect(client.joinRoom).not.toHaveBeenCalled();
+      expect(client.setAccountData).not.toHaveBeenCalled();
+    });
+
+    it('still looks up a list that is already one of them', async () => {
+      const { service } = setup(fullClient());
+
+      expect(await firstValueFrom(service.lookUp('!full3:b.c'))).toMatchObject({
+        watched: true,
+      });
+    });
+  });
+
+  it('says the room was joined when the list then cannot be saved', async () => {
+    const client = fakeClient('@me:home.example');
+    client.setAccountData.mockRejectedValueOnce(new Error('M_UNKNOWN'));
+    const { service } = setup(client);
+
+    await expect(
+      firstValueFrom(service.watch({ roomId: LIST, via: [] })),
+    ).rejects.toMatchObject({
+      reason: 'joined-not-saved',
+      outcome: { failure: 'partial-update' },
+    });
+    expect(client.joinRoom).toHaveBeenCalled();
+  });
+
+  it('does not claim a join when the room was already joined and saving fails', async () => {
+    const client = fakeClient('@me:home.example');
+    client.addRoom(fakeRoom(LIST, 'Community bans'));
+    client.setAccountData.mockRejectedValueOnce(new Error('M_UNKNOWN'));
+    const { service } = setup(client);
+
+    const failure = await firstValueFrom(
+      service.watch({ roomId: LIST, via: [] }),
+    ).catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(RoomAdministrationError);
+    expect(failure).not.toHaveProperty('reason');
+  });
+
+  it('refuses, before joining, to write over stored lists it cannot read', async () => {
+    const stored = { references: { [LIST]: true } };
+    const client = fakeClient('@me:home.example', {
+      [WATCHED_POLICY_LISTS_EVENT]: stored,
+    });
+    const { service } = setup(client);
+
+    await expect(
+      firstValueFrom(service.watch({ roomId: LIST, via: [] })),
+    ).rejects.toMatchObject({ reason: 'unreadable-account-data' });
+    expect(client.joinRoom).not.toHaveBeenCalled();
+    expect(client.stored(WATCHED_POLICY_LISTS_EVENT)).toBe(stored);
+  });
+
+  describe('while sync is stalled', () => {
+    afterEach(() => vi.useRealTimers());
+
+    it('fails a write that never comes back, and lets the next one run', async () => {
+      const client = fakeClient('@me:home.example');
+      client.addRoom(fakeRoom(LIST, 'Community bans'));
+      const { service } = setup(client);
+      vi.useFakeTimers();
+      client.setAccountData.mockReturnValueOnce(new Promise(() => undefined));
+
+      const stalled = firstValueFrom(
+        service.watch({ roomId: LIST, via: [] }),
+      ).catch((error: unknown) => error);
+      const next = firstValueFrom(service.watch({ roomId: LIST, via: [] }), {
+        defaultValue: undefined,
+      });
+      await vi.advanceTimersByTimeAsync(WATCHED_LISTS_WRITE_TIMEOUT_MS);
+
+      expect(await stalled).toBeInstanceOf(RoomAdministrationError);
+      await next;
+      expect(client.stored(WATCHED_POLICY_LISTS_EVENT)).toEqual({
+        references: [LIST_REFERENCE],
+      });
     });
   });
 

@@ -420,6 +420,14 @@ export class MemberListComponent {
     return this.policyLists.matchUser(userId, this.accountId()) !== null;
   }
 
+  /** The user ID, and for a marked row what its shield means. */
+  protected rowTooltip(row: MemberRow): string {
+    const userId = row.member.userId;
+    return this.isOnBanList(userId)
+      ? this.translate()('roomSettings.memberList.onBanListTooltip', { userId })
+      : userId;
+  }
+
   protected rowLabel(row: MemberRow): string {
     const text = this.translate();
     const name = row.member.roomDisplayName;

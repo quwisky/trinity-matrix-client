@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  PolicyListWriteError,
   policyListAddress,
   referenceForRoom,
   roomIdOfReference,
@@ -61,6 +62,9 @@ describe('watched references', () => {
     expect(referenceForRoom('!l:b.c', [])).toBe(
       'https://matrix.to/#/!l:b.c?via=b.c',
     );
+    expect(referenceForRoom('!l:b.c', ['x.example:8448', 'a&via=b'])).toBe(
+      'https://matrix.to/#/!l:b.c?via=x.example%3A8448&via=a%26via%3Db',
+    );
     expect(referenceForRoom('!opaqueV12id', [])).toBe(
       'https://matrix.to/#/!opaqueV12id',
     );
@@ -103,6 +107,14 @@ describe('withRoomWatched', () => {
         null,
       ),
     ).toEqual({ references: [other] });
+  });
+
+  it('refuses to write over references that are not a list', () => {
+    for (const watched of [{ via: [] }, null]) {
+      expect(() =>
+        withRoomWatched({ references: { '!l:b.c': true } }, '!l:b.c', watched),
+      ).toThrow(PolicyListWriteError);
+    }
   });
 
   it('keeps keys and entries it does not understand', () => {

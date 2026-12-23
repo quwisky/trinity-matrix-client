@@ -468,7 +468,8 @@ The lists belong to the account that watches them and follow it to your other de
 are kept where Mjolnir and Draupnir keep theirs, so a bot signed in as the same account watches
 the same lists. The reason and name are written by whoever runs the list, and Trinity has not
 checked them. Trinity reads ban recommendations only, up to 20 lists and 5,000 rules in each,
-and skips rules that name someone only by a hash.
+of which 500 may be patterns with `*` or `?`. It skips rules that name someone only by a hash
+and patterns with more than four `*`, and it never marks your own account.
 
 ## Voice and video calls {#calls}
 

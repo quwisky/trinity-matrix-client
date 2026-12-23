@@ -683,6 +683,7 @@
     "viewWithStatus": "View {name}, {status}",
     "view": "View {name}",
     "viewOnBanList": "{label}, on a ban list you watch",
+    "onBanListTooltip": "{userId} · On a ban list you watch",
     "noMatch": "No members match",
     "noMatchBody": "No one in this room matches “{query}”.",
     "alone": "No one else is here yet",

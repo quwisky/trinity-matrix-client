@@ -21,6 +21,8 @@
         >
           @if (!list.joined) {
             {{ t('notJoined') }}
+          } @else if (list.ruleCount === 0) {
+            {{ t('noRules') }}
           } @else if (list.truncated) {
             {{ t('rulesTruncated', { count: list.ruleCount }) }}
           } @else {
@@ -51,6 +53,14 @@
       [body]="t('empty')"
       data-testid="ban-lists-empty"
     />
+  }
+  @if (aliasReferences() > 0) {
+    <p
+      class="m-0 py-3 text-sm text-[var(--trinity-text-muted)]"
+      data-testid="ban-lists-alias-note"
+    >
+      {{ t('aliasNote', { count: aliasReferences() }) }}
+    </p>
   }
 
   <form [formRoot]="addForm" class="flex flex-col gap-2 py-3" (submit)="add()">

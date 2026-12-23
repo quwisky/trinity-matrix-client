@@ -1,4 +1,5 @@
 import { parseMatrixLink, roomVia } from '@trinity/util/matrix';
+import { RoomAdministrationError } from './room-administration-error';
 
 /**
  * The account data Mjolnir and Draupnir keep their watched lists in, so this client and a
@@ -9,6 +10,43 @@ export const WATCHED_POLICY_LISTS_EVENT = 'org.matrix.mjolnir.watched_lists';
 
 /** Lists read from the account data; further entries are kept but not watched. */
 export const WATCHED_POLICY_LISTS_MAX = 20;
+
+/** Why a watched-lists write did not do what was asked. */
+export type PolicyListWriteRefusal =
+  /** The account already watches {@link WATCHED_POLICY_LISTS_MAX} lists. */
+  | 'too-many-lists'
+  /** The stored `references` is not a list, so it is left alone, not replaced. */
+  | 'unreadable-account-data'
+  /** The room was joined for this, and then the list could not be saved. */
+  | 'joined-not-saved';
+
+/** A watched-lists refusal a screen can explain; other failures stay generic. */
+export class PolicyListWriteError extends RoomAdministrationError {
+  constructor(
+    readonly reason: PolicyListWriteRefusal,
+    operation: string,
+    cause?: unknown,
+  ) {
+    super(
+      reason === 'joined-not-saved'
+        ? {
+            kind: 'rejected',
+            failure: 'partial-update',
+            recovery: 'retry-operation',
+            operation,
+          }
+        : {
+            kind: 'rejected',
+            failure: 'invalid-input',
+            recovery: 'correct-input',
+            operation,
+          },
+      `The watched lists were not changed: ${reason}.`,
+      cause,
+    );
+    this.name = 'PolicyListWriteError';
+  }
+}
 
 /** A room named by something the user typed or by a stored reference. */
 export interface PolicyListAddress {
@@ -57,8 +95,26 @@ export function referenceForRoom(
   via: readonly string[],
 ): string {
   const servers = via.length > 0 ? via : roomVia(roomId);
-  const query = servers.map((server) => `via=${server}`).join('&');
+  const query = servers
+    .map((server) => `via=${encodeURIComponent(server)}`)
+    .join('&');
   return `https://matrix.to/#/${roomId}${query ? `?${query}` : ''}`;
+}
+
+/**
+ * The entries of `references` as stored. Throws when the key holds something that is not a
+ * list: another client wrote it, and writing a list over it would lose what it meant.
+ */
+function storedReferences(
+  content: Record<string, unknown>,
+  operation: string,
+): unknown[] {
+  const references = content['references'];
+  if (references === undefined) return [];
+  if (!Array.isArray(references)) {
+    throw new PolicyListWriteError('unreadable-account-data', operation);
+  }
+  return references;
 }
 
 /**
@@ -72,9 +128,10 @@ export function withRoomWatched(
 ): Record<string, unknown> {
   const known: Record<string, unknown> =
     typeof content === 'object' && content !== null ? { ...content } : {};
-  const entries: unknown[] = Array.isArray(known['references'])
-    ? known['references']
-    : [];
+  const entries = storedReferences(
+    known,
+    watched ? 'watch-policy-list' : 'unwatch-policy-list',
+  );
   const namesRoom = (entry: unknown): boolean =>
     typeof entry === 'string' && roomIdOfReference(entry) === roomId;
   if (watched === null) {

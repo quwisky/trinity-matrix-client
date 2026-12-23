@@ -683,6 +683,7 @@
     "viewWithStatus": "{name} megtekintése, {status}",
     "view": "{name} megtekintése",
     "viewOnBanList": "{label}, szerepel egy általad figyelt kitiltási listán",
+    "onBanListTooltip": "{userId} · Szerepel egy általad figyelt kitiltási listán",
     "noMatch": "Nincs egyező tag",
     "noMatchBody": "Ebben a szobában senki sem felel meg ennek: „{query}”.",
     "alone": "Még nincs itt senki más",

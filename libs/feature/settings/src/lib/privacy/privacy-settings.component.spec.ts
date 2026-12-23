@@ -61,6 +61,7 @@ describe('PrivacySettingsComponent', () => {
         }),
         MockProvider(PolicyListsService, {
           lists: signal([]).asReadonly(),
+          aliasReferences: signal(0).asReadonly(),
           runProjection: () => NEVER,
         }),
         MockProvider(MatrixClientService, {

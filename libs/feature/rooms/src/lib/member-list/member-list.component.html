@@ -91,7 +91,7 @@
                 class="member"
                 [style.height.px]="row.status ? statusRowPx : rowPx"
                 [class.member--offline]="row.presence === 'offline'"
-                [trnTooltip]="row.member.userId"
+                [trnTooltip]="rowTooltip(row)"
                 position="left"
                 [attr.aria-label]="rowLabel(row)"
                 (click)="selectMember.emit(row.member)"

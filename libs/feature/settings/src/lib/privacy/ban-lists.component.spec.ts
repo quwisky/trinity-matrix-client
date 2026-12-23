@@ -2,6 +2,7 @@ import { signal } from '@angular/core';
 import { TrnAlertService, TrnToastService } from '@trinity/components/overlay';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import {
+  PolicyListWriteError,
   PolicyListsService,
   type PolicyListTarget,
   type WatchedPolicyList,
@@ -36,6 +37,7 @@ function type(field: HTMLElement, value: string): void {
 async function setup(
   opts: {
     lists?: readonly WatchedPolicyList[];
+    aliasReferences?: number;
     accounts?: readonly string[];
     target?: PolicyListTarget;
     lookUp?: Mock<(address: string) => Observable<PolicyListTarget>>;
@@ -56,6 +58,7 @@ async function setup(
       provideI18nTesting(['common', 'settings']),
       MockProvider(PolicyListsService, {
         lists: lists.asReadonly(),
+        aliasReferences: signal(opts.aliasReferences ?? 0).asReadonly(),
         runProjection: () => projection,
         lookUp,
         watch,
@@ -142,9 +145,80 @@ describe('BanListsComponent', () => {
     expect(rows[0]).toContain('12 rules · !list:lists.example');
     expect(rows[1]).toContain('!one:b.c');
     expect(rows[1]).toContain('1 rule');
-    expect(rows[2]).toContain('Only the first 5000 rules are used');
+    expect(rows[2]).toContain(
+      '5000 rules are used; this list has more than Trinity reads',
+    );
     expect(rows[3]).toContain(
       "You're not in this list's room, so its rules can't be read.",
+    );
+  });
+
+  it('says when a watched room has no ban rules', async () => {
+    await setup({ lists: [{ ...LIST, ruleCount: 0 }] });
+
+    expect(screen.getByText(/This room has no ban rules\./)).toBeVisible();
+  });
+
+  it('says when saved lists are named by an alias and so are not watched', async () => {
+    await setup({ aliasReferences: 2 });
+
+    expect(screen.getByTestId('ban-lists-alias-note')).toHaveTextContent(
+      '2 saved lists are named by an alias, so they are not watched here. Add them by address to watch them.',
+    );
+  });
+
+  it('shows no alias note when every saved list is watched', async () => {
+    await setup({ lists: [LIST] });
+
+    expect(screen.queryByTestId('ban-lists-alias-note')).toBeNull();
+  });
+
+  it.each([
+    [
+      'too-many-lists',
+      'You already watch 20 lists, the most Trinity reads. Remove one first.',
+    ],
+    [
+      'joined-not-saved',
+      'You joined the room, but it could not be saved as a watched list. Try again.',
+    ],
+    [
+      'unreadable-account-data',
+      "Your saved ban lists can't be read, so nothing was changed.",
+    ],
+  ] as const)(
+    'explains a %s refusal in its own words',
+    async (reason, message) => {
+      const { add } = await setup({
+        watch: vi.fn(() =>
+          throwError(
+            () => new PolicyListWriteError(reason, 'watch-policy-list'),
+          ),
+        ),
+      });
+
+      await add('#bans:lists.example');
+
+      expect(screen.getByRole('alert')).toHaveTextContent(message);
+    },
+  );
+
+  it('asks nobody to join once the cap of lists is reached', async () => {
+    const { add, confirm, watch } = await setup({
+      lookUp: vi.fn(() =>
+        throwError(
+          () =>
+            new PolicyListWriteError('too-many-lists', 'look-up-policy-list'),
+        ),
+      ),
+    });
+
+    await add('#bans:lists.example');
+
+    expect(confirm).not.toHaveBeenCalled();
+    expect(watch).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'You already watch 20 lists, the most Trinity reads. Remove one first.',
     );
   });
 
@@ -199,7 +273,7 @@ describe('BanListsComponent', () => {
       expect.objectContaining({
         header: "Join this list's room?",
         message:
-          'To read #bans:lists.example, @me:hs joins its room. Everyone in that room can see your user ID and that you watch the list. Nobody is banned for you.',
+          'To read #bans:lists.example, @me:hs joins the room !new:lists.example. Everyone in that room can see your user ID and that you watch the list. Nobody is banned for you.',
         confirmText: 'Join and watch',
       }),
     );

@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   POLICY_ENTITY_MAX_LENGTH,
+  POLICY_ENTITY_MAX_STARS,
+  POLICY_GLOB_RULES_MAX_PER_LIST,
   POLICY_REASON_MAX_LENGTH,
   POLICY_RULE_EVENT_TYPES,
   createPolicyMatcher,
+  isPolicyGlob,
   policyDisplayText,
   policyRuleFromContent,
   policyRuleKindOfType,
@@ -105,6 +108,28 @@ describe('policyRuleFromContent', () => {
     expect(
       policyRuleFromContent('user', { entity, recommendation: 'm.ban' }),
     ).toBeNull();
+  });
+
+  it('skips an entity with more stars than the cap, and keeps one at the cap', () => {
+    const stars = (count: number) => `@${'a*'.repeat(count)}:b.c`;
+    expect(
+      policyRuleFromContent('user', {
+        entity: stars(POLICY_ENTITY_MAX_STARS),
+        recommendation: 'm.ban',
+      }),
+    ).not.toBeNull();
+    expect(
+      policyRuleFromContent('user', {
+        entity: stars(POLICY_ENTITY_MAX_STARS + 1),
+        recommendation: 'm.ban',
+      }),
+    ).toBeNull();
+  });
+
+  it('tells a pattern from a literal entity', () => {
+    expect(isPolicyGlob('@a*:b.c')).toBe(true);
+    expect(isPolicyGlob('@a?:b.c')).toBe(true);
+    expect(isPolicyGlob('@a:b.c')).toBe(false);
   });
 
   it('cuts a long reason and drops one that is not text', () => {
@@ -238,15 +263,19 @@ describe('createPolicyMatcher', () => {
     expect(matcher.matchUser('@spam1:b.c')).toBe(first);
   });
 
-  it('answers for thousands of members against thousands of rules', () => {
+  it('answers for thousands of members against a full list of star-heavy patterns', () => {
+    // The worst list the caps let through: every pattern has the most stars allowed and
+    // fails only at its end, and the literal rules fill the list up.
     const rules = Array.from({ length: 5000 }, (_, index) =>
-      ban('user', index % 10 === 0 ? `@spam${index}*:b.c` : `@u${index}:b.c`),
+      index < POLICY_GLOB_RULES_MAX_PER_LIST
+        ? ban('user', `@*u*u*u*x${index}:b.c`)
+        : ban('user', `@uuuu${index}:b.c`),
     );
     const matcher = createPolicyMatcher([{ listId: '!list:x', rules }]);
     let matches = 0;
     for (let index = 0; index < 5000; index += 1) {
-      if (matcher.matchUser(`@u${index}:b.c`)) matches += 1;
+      if (matcher.matchUser(`@uuuu${index}:b.c`)) matches += 1;
     }
-    expect(matches).toBe(4500);
+    expect(matches).toBe(5000 - POLICY_GLOB_RULES_MAX_PER_LIST);
   });
 });

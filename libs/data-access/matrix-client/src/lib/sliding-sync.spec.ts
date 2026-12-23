@@ -76,7 +76,14 @@ describe('createSlidingSync', () => {
         ['m.room.power_levels', ''],
         ['m.room.member', '$ME'],
         ['m.policy.rule.user', '*'],
+        ['m.room.rule.user', '*'],
+        ['org.matrix.mjolnir.rule.user', '*'],
+        ['m.policy.rule.server', '*'],
         ['m.room.rule.server', '*'],
+        ['org.matrix.mjolnir.rule.server', '*'],
+        ['m.policy.rule.room', '*'],
+        ['m.room.rule.room', '*'],
+        ['org.matrix.mjolnir.rule.room', '*'],
       ]),
     );
   });

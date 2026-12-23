@@ -56,8 +56,15 @@ const BAN_RECOMMENDATIONS: ReadonlySet<string> = new Set([
 
 /** Rules read from one list; the rest of a longer list is not looked at. */
 export const POLICY_RULES_MAX_PER_LIST = 5000;
+/**
+ * Rules with `*` or `?` read from one list. A literal rule costs one map lookup per member;
+ * each of these is scanned for every member, so a list gets far fewer of them.
+ */
+export const POLICY_GLOB_RULES_MAX_PER_LIST = 500;
 /** A Matrix ID is at most 255 bytes, so a longer entity can name nothing. */
 export const POLICY_ENTITY_MAX_LENGTH = 255;
+/** An entity with more `*` than this is skipped: each one multiplies the work of a mismatch. */
+export const POLICY_ENTITY_MAX_STARS = 4;
 export const POLICY_REASON_MAX_LENGTH = 200;
 export const POLICY_LIST_NAME_MAX_LENGTH = 80;
 
@@ -72,6 +79,11 @@ export function policyRuleKindOfType(type: string): PolicyRuleKind | null {
     }
   }
   return null;
+}
+
+/** Whether an entity is a pattern, not a literal ID or server name. */
+export function isPolicyGlob(entity: string): boolean {
+  return /[*?]/.test(entity);
 }
 
 /**
@@ -90,6 +102,7 @@ export function policyRuleFromContent(
     typeof entity !== 'string' ||
     entity.length === 0 ||
     entity.length > POLICY_ENTITY_MAX_LENGTH ||
+    entity.split('*').length - 1 > POLICY_ENTITY_MAX_STARS ||
     typeof recommendation !== 'string' ||
     !BAN_RECOMMENDATIONS.has(recommendation)
   ) {
@@ -161,7 +174,7 @@ export function createPolicyMatcher(
         entity: rule.entity,
         reason: rule.reason,
       };
-      if (/[*?]/.test(rule.entity)) {
+      if (isPolicyGlob(rule.entity)) {
         globs[rule.kind].push({ pattern: rule.entity, match });
       } else if (!literals[rule.kind].has(rule.entity)) {
         literals[rule.kind].set(rule.entity, match);

@@ -24,9 +24,12 @@ import {
 } from '@trinity/components/overlay';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import {
+  PolicyListWriteError,
   PolicyListsService,
+  WATCHED_POLICY_LISTS_MAX,
   policyListAddress,
   type PolicyListTarget,
+  type PolicyListWriteRefusal,
   type WatchedPolicyList,
 } from '@trinity/data-access/room-administration';
 import { shownError } from '@trinity/util/ui';
@@ -45,7 +48,17 @@ interface AddFormModel {
   address: string;
 }
 
-type AddOutcome = 'added' | 'already-watched' | 'cancelled' | 'failed';
+type AddOutcome =
+  'added' | 'already-watched' | 'cancelled' | 'failed' | PolicyListWriteRefusal;
+
+/** What is said next to the field for each add that did not add. */
+const NOTICE_KEYS = {
+  'already-watched': 'settings.privacy.banLists.alreadyWatched',
+  failed: 'settings.privacy.banLists.addFailed',
+  'too-many-lists': 'settings.privacy.banLists.tooManyLists',
+  'unreadable-account-data': 'settings.privacy.banLists.unreadable',
+  'joined-not-saved': 'settings.privacy.banLists.joinedNotSaved',
+} as const satisfies Record<Exclude<AddOutcome, 'added' | 'cancelled'>, string>;
 
 /**
  * Settings › Privacy › Ban lists: the policy lists the active account watches. Watching a
@@ -78,6 +91,7 @@ export class BanListsComponent {
 
   protected readonly shownError = shownError;
   protected readonly lists = this.policyLists.lists;
+  protected readonly aliasReferences = this.policyLists.aliasReferences;
   protected readonly adding = signal(false);
   protected readonly removing = signal<ReadonlySet<string>>(new Set());
   /** Why the last add did nothing, said next to the field. */
@@ -174,7 +188,11 @@ export class BanListsComponent {
           ),
         );
       }),
-      catchError(() => of<AddOutcome>('failed')),
+      catchError((error: unknown) =>
+        of<AddOutcome>(
+          error instanceof PolicyListWriteError ? error.reason : 'failed',
+        ),
+      ),
     );
   }
 
@@ -189,6 +207,7 @@ export class BanListsComponent {
       header: text('settings.privacy.banLists.joinTitle'),
       message: text('settings.privacy.banLists.joinMessage', {
         address,
+        roomId: target.roomId,
         account: this.matrix.activeUserId(),
       }),
       confirmText: text('settings.privacy.banLists.join'),
@@ -203,10 +222,10 @@ export class BanListsComponent {
       this.toast.show(text('settings.privacy.banLists.added', { address }), {
         duration: 2500,
       });
-    } else if (outcome === 'already-watched') {
-      this.notice.set(text('settings.privacy.banLists.alreadyWatched'));
-    } else if (outcome === 'failed') {
-      this.notice.set(text('settings.privacy.banLists.addFailed'));
+    } else if (outcome !== 'cancelled') {
+      this.notice.set(
+        text(NOTICE_KEYS[outcome], { max: WATCHED_POLICY_LISTS_MAX }),
+      );
     }
   }
 
