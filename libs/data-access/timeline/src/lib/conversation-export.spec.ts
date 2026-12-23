@@ -323,6 +323,8 @@ describe('exportHistory', () => {
           thumbnail_file: file,
           thumbnail_url: 'mxc://hs/thumb',
         },
+        'org.matrix.msc1767.file': { url: 'mxc://hs/voice', file, name: 'v' },
+        nested: [{ deeper: { thumbnail_file: file, kept: 1 } }],
       },
     });
     s.pages.set('b:null', page([encrypted('$img', 10)]));
@@ -331,6 +333,8 @@ describe('exportHistory', () => {
       msgtype: 'm.image',
       body: 'photo.jpg',
       info: { w: 10 },
+      'org.matrix.msc1767.file': { name: 'v' },
+      nested: [{ deeper: { kept: 1 } }],
     });
     expect(JSON.stringify(done)).not.toMatch(/KEY|mxc:/);
   });
@@ -346,6 +350,26 @@ describe('exportHistory', () => {
     const { ids } = await run(s, { kind: 'all' });
     expect(ids).toEqual(['$m1']);
     expect(s.backwardFroms()).toEqual([null, null, null]);
+  });
+
+  it('fails at once when a 429 asks for a longer wait than the export gives', async () => {
+    const s = historyServer();
+    s.pages.set('b:null', () =>
+      json({ errcode: 'M_LIMIT_EXCEEDED', retry_after_ms: 3_600_000 }, 429),
+    );
+    await expect(run(s, { kind: 'all' })).rejects.toBeTruthy();
+    expect(s.backwardFroms()).toEqual([null]);
+  });
+
+  it('retries on its own schedule when a 429 names no usable wait', async () => {
+    const s = historyServer();
+    const answers = [
+      () => json({ errcode: 'M_LIMIT_EXCEEDED', retry_after_ms: 'soon' }, 429),
+      page([encrypted('$m1', 10)]),
+    ];
+    s.pages.set('b:null', () => (answers.shift() as () => Promise<Response>)());
+    const { ids } = await run(s, { kind: 'all' });
+    expect(ids).toEqual(['$m1']);
   });
 
   it('fails at once when the server refuses, and after the retries when it keeps failing', async () => {

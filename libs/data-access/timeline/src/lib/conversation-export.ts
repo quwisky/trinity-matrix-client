@@ -5,6 +5,7 @@ import {
   HTTPError,
   MatrixEvent,
   MatrixEventEvent,
+  safeGetRetryAfterMs,
   type MatrixClient,
   type Room,
 } from 'matrix-js-sdk';
@@ -44,6 +45,7 @@ export interface ExportTiming {
 
 const DEFAULT_TIMING: ExportTiming = { decryptQuietMs: 5000, retryMs: 1000 };
 const PAGE_RETRIES = 3;
+const MAX_RETRY_WAIT_MS = 30_000;
 
 export interface ExportedMessage {
   readonly eventId: string;
@@ -78,20 +80,30 @@ export type ExportStep =
       readonly truncated: boolean;
     };
 
-/** An encrypted attachment's `file` holds its key: whoever has it can fetch and read the file. */
-function withoutMediaSources(
-  content: Record<string, unknown>,
-): Record<string, unknown> {
-  const { file: _file, url: _url, info, ...kept } = content;
-  if (typeof info !== 'object' || info === null) {
-    return info === undefined ? kept : { ...kept, info };
+const MEDIA_SOURCE_KEYS = new Set([
+  'file',
+  'url',
+  'thumbnail_file',
+  'thumbnail_url',
+]);
+const CONTENT_DEPTH = 8;
+
+/**
+ * `value` without an attachment's address or its `file`, which holds the key: whoever has
+ * both can fetch and read the attachment. At any depth, as clients nest copies of them.
+ * What lies deeper than {@link CONTENT_DEPTH} is dropped unread.
+ */
+function withoutMediaSources(value: unknown, depth = 0): unknown {
+  if (typeof value !== 'object' || value === null) return value;
+  if (depth === CONTENT_DEPTH) return null;
+  if (Array.isArray(value)) {
+    return value.map((item) => withoutMediaSources(item, depth + 1));
   }
-  const {
-    thumbnail_file: _thumbnailFile,
-    thumbnail_url: _thumbnailUrl,
-    ...keptInfo
-  } = info as Record<string, unknown>;
-  return { ...kept, info: keptInfo };
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([key]) => !MEDIA_SOURCE_KEYS.has(key))
+      .map(([key, nested]) => [key, withoutMediaSources(nested, depth + 1)]),
+  );
 }
 
 function exportedMessage(
@@ -129,12 +141,9 @@ function exportedMessage(
     state: replacement ? 'edited' : 'sent',
     content: withoutMediaSources(
       replacement
-        ? (replacement.getOriginalContent()['m.new_content'] as Record<
-            string,
-            unknown
-          >)
+        ? replacement.getOriginalContent()['m.new_content']
         : event.getOriginalContent(),
-    ),
+    ) as Record<string, unknown>,
   };
 }
 
@@ -161,8 +170,10 @@ async function fetchPage(
       const status = error instanceof HTTPError ? error.httpStatus : undefined;
       const mayPass = status === undefined || status === 429 || status >= 500;
       if (!mayPass || attempt === PAGE_RETRIES || cancelled()) throw error;
-      const asked = error instanceof HTTPError ? error.getRetryAfterMs() : null;
-      await sleep(asked ?? retryMs * 2 ** attempt);
+      const wait = safeGetRetryAfterMs(error, retryMs * 2 ** attempt);
+      // Longer than anyone watches a progress bar: better to say it failed.
+      if (wait > MAX_RETRY_WAIT_MS) throw error;
+      await sleep(wait);
       if (cancelled()) throw error;
     }
   }
@@ -274,6 +285,8 @@ export function exportHistory(
           if (bundled?.isDecryptionFailure()) undecryptedEdits.push(bundled);
           if (failed || bundled?.isDecryptionFailure() || editAwaited.has(id)) {
             slots.push(event);
+            // Counted before its kind is known: one that decrypts into something other than
+            // a message is dropped later, so the newest N can come up short.
             counted++;
             continue;
           }
