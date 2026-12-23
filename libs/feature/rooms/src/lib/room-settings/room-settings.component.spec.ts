@@ -118,6 +118,7 @@ function roomSnapshot(
     target: TARGET,
     availability: 'available',
     openingAccountActive: true,
+    ownProfile: { displayName: '', avatarMxc: null, differsFromAccount: null },
     identity: {
       name: 'Original room',
       topic: 'Original topic',
@@ -166,7 +167,7 @@ interface BuildOptions {
   readonly capabilities?: HomeserverCapabilities;
   readonly upgradeResult?: RoomUpgradeResult;
   readonly compact?: boolean;
-  readonly initialSection?: 'general';
+  readonly initialSection?: 'general' | 'for-you';
   readonly canManageWidgets?: boolean;
   readonly initial?: RoomSettingsSnapshot;
   readonly direct?: boolean;
@@ -469,6 +470,28 @@ describe('RoomSettingsComponent', () => {
     confirmResult.next(false);
     expect(close).not.toHaveBeenCalled();
     expect(cmp.forYouDraft.model().favourite).toBe(true);
+
+    cmp.close();
+    confirmResult.next(true);
+    expect(close).toHaveBeenCalledWith(false);
+  });
+
+  it('protects Close when the name for this room is typed but not saved', async () => {
+    const { cmp, close, confirmResult, container, fixture } = await build({
+      initialSection: 'for-you',
+    });
+    const name = container.querySelector<HTMLInputElement>(
+      '[data-testid="room-own-profile-name"]',
+    );
+    if (!name) throw new Error('The name field is missing.');
+    name.value = 'Countess';
+    name.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    cmp.close();
+    confirmResult.next(false);
+    expect(close).not.toHaveBeenCalled();
+    expect(name.value).toBe('Countess');
 
     cmp.close();
     confirmResult.next(true);

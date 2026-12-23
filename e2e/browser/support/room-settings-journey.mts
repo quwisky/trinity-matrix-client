@@ -126,3 +126,16 @@ export async function expectSettingsSheet(
   expect(box!.width).toBeGreaterThanOrEqual(viewport.width - 1);
   expect(box!.y + box!.height).toBeGreaterThanOrEqual(viewport.height - 1);
 }
+
+/** Attach a full-page screenshot in the dark theme, for pull-request evidence. */
+export async function attachDarkScreenshot(
+  page: Page,
+  name: string,
+): Promise<void> {
+  await page.evaluate(() => document.documentElement.classList.add('dark'));
+  await test.info().attach(name, {
+    // Otherwise the shot can land in the middle of the colour transition to dark.
+    body: await page.screenshot({ animations: 'disabled' }),
+    contentType: 'image/png',
+  });
+}

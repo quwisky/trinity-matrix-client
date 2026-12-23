@@ -6,6 +6,7 @@ import {
   type RoomNotifyMode,
 } from '@trinity/data-access/notifications';
 import { RoomLibraryService } from '@trinity/data-access/room-library';
+import { RoomSettingsService } from '@trinity/data-access/room-administration';
 import { MockProvider } from 'ng-mocks';
 import { Observable, Subject, of, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, type Mock, vi } from 'vitest';
@@ -41,7 +42,9 @@ async function build(options: BuildOptions = {}) {
       MockProvider(RoomSettingsDraftService, {
         targetAvailable: targetAvailable.asReadonly(),
         targetUnavailableReason: signal<string | null>(null).asReadonly(),
+        snapshot: signal(null).asReadonly(),
       }),
+      MockProvider(RoomSettingsService),
       MockProvider(RoomNotificationsService, {
         readMode,
         setMode: setNotificationMode,

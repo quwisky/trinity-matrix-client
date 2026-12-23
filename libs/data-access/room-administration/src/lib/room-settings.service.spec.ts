@@ -32,6 +32,8 @@ function setup(
     events?: Map<string, Map<string, MatrixEvent>>;
     stateEncrypted?: boolean;
     storeEncrypted?: boolean;
+    ownMember?: Record<string, unknown>;
+    accountProfile?: { displayname?: string; avatar_url?: string };
     store?: () => Promise<boolean>;
   } = {},
 ) {
@@ -39,6 +41,9 @@ function setup(
   const setRoomTopic = vi.fn().mockResolvedValue({});
   const uploadContent = vi.fn().mockResolvedValue({ content_uri: 'mxc://a/b' });
   const sendStateEvent = vi.fn().mockResolvedValue({});
+  const getProfileInfo = vi.fn(() =>
+    Promise.resolve(opts.accountProfile ?? {}),
+  );
   const stateListeners = new Set<
     (event?: { getRoomId(): string | null }, state?: { roomId: string }) => void
   >();
@@ -49,7 +54,12 @@ function setup(
     opts.signedOut ? [] : ['@me:hs'],
   );
   const activeUserId = signal<string | null>(opts.signedOut ? null : '@me:hs');
-  const stateFor = (type: string) => {
+  const stateFor = (type: string, stateKey: string) => {
+    if (type === 'm.room.member') {
+      return stateKey === '@me:hs' && opts.ownMember
+        ? { getContent: () => opts.ownMember }
+        : null;
+    }
     if (type === 'm.room.join_rules' && opts.joinRule !== undefined) {
       return {
         getContent: () => ({ join_rule: opts.joinRule, allow: opts.allow }),
@@ -93,7 +103,8 @@ function setup(
           getState: () => ({
             maySendStateEvent: (type: string) =>
               opts.may ? opts.may(type) : true,
-            getStateEvents: (type: string, _stateKey: string) => stateFor(type),
+            getStateEvents: (type: string, stateKey: string) =>
+              stateFor(type, stateKey),
             events: opts.events ?? new Map(),
           }),
         }),
@@ -103,8 +114,10 @@ function setup(
     setRoomTopic,
     uploadContent,
     sendStateEvent,
+    getProfileInfo,
     getRoom: () => room,
     getUserId: () => '@me:hs',
+    getSafeUserId: () => '@me:hs',
     getCrypto: () => ({
       isEncryptionEnabledInRoom:
         opts.store ?? (() => Promise.resolve(opts.storeEncrypted ?? false)),
@@ -196,6 +209,7 @@ function setup(
     setRoomTopic,
     uploadContent,
     sendStateEvent,
+    getProfileInfo,
     accountIds,
     activeUserId,
     clientFor,
@@ -310,6 +324,224 @@ describe('RoomSettingsService', () => {
       0xff, 0xd8, 0xff, 0xda, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3f, 0x00,
       0x12, 0x34, 0xff, 0xd9,
     ]);
+  });
+
+  describe('own profile in one room', () => {
+    const target = { accountId: '@me:hs', roomId: '!r:hs' };
+    const ownMember = {
+      membership: 'join',
+      displayname: 'Ada',
+      avatar_url: 'mxc://hs/ada',
+      is_direct: true,
+      'org.example.custom': { kept: true },
+    };
+
+    it('changes only the name and keeps every other member-event key', async () => {
+      const { svc, sendStateEvent, uploadContent } = setup({ ownMember });
+
+      const action = svc.setOwnRoomProfile(target, {
+        displayName: '  Countess  ',
+      });
+      expect(sendStateEvent).not.toHaveBeenCalled(); // cold
+
+      await firstValueFrom(action);
+      expect(uploadContent).not.toHaveBeenCalled();
+      expect(sendStateEvent).toHaveBeenCalledWith(
+        '!r:hs',
+        'm.room.member',
+        { ...ownMember, displayname: 'Countess' },
+        '@me:hs',
+      );
+    });
+
+    it('uploads a new picture and changes only the avatar', async () => {
+      const { svc, sendStateEvent, uploadContent } = setup({ ownMember });
+      const file = new File(['x'], 'me.png', { type: 'image/png' });
+
+      await firstValueFrom(svc.setOwnRoomProfile(target, { avatar: file }));
+
+      expect(uploadContent).toHaveBeenCalledWith(file, expect.any(Object));
+      expect(sendStateEvent).toHaveBeenCalledWith(
+        '!r:hs',
+        'm.room.member',
+        { ...ownMember, avatar_url: 'mxc://a/b' },
+        '@me:hs',
+      );
+    });
+
+    it('removes the name key for an empty name', async () => {
+      const { svc, sendStateEvent } = setup({ ownMember });
+
+      await firstValueFrom(svc.setOwnRoomProfile(target, { displayName: ' ' }));
+
+      const content = sendStateEvent.mock.calls[0][2] as object;
+      expect(content).not.toHaveProperty('displayname');
+      expect(content).toMatchObject({ membership: 'join', is_direct: true });
+    });
+
+    it('refuses to write for a member who is not joined', async () => {
+      const { svc, sendStateEvent } = setup({
+        ownMember: { membership: 'invite' },
+      });
+
+      await expect(
+        firstValueFrom(svc.setOwnRoomProfile(target, { displayName: 'Ada' })),
+      ).rejects.toMatchObject({ outcome: { failure: 'invalid-input' } });
+      expect(sendStateEvent).not.toHaveBeenCalled();
+    });
+
+    it('resets to the account profile, dropping a picture the account lacks', async () => {
+      const { svc, sendStateEvent } = setup({
+        ownMember,
+        accountProfile: { displayname: 'Ada Lovelace' },
+      });
+
+      await firstValueFrom(svc.resetOwnRoomProfile(target));
+
+      expect(sendStateEvent).toHaveBeenCalledWith(
+        '!r:hs',
+        'm.room.member',
+        {
+          membership: 'join',
+          displayname: 'Ada Lovelace',
+          is_direct: true,
+          'org.example.custom': { kept: true },
+        },
+        '@me:hs',
+      );
+    });
+
+    it('leaves out the authorising server of a restricted join', async () => {
+      const { svc, sendStateEvent } = setup({
+        ownMember: {
+          ...ownMember,
+          join_authorised_via_users_server: '@admin:other.hs',
+        },
+      });
+
+      await firstValueFrom(
+        svc.setOwnRoomProfile(target, { displayName: 'Countess' }),
+      );
+
+      expect(sendStateEvent.mock.calls[0][2]).toEqual({
+        ...ownMember,
+        displayname: 'Countess',
+      });
+    });
+
+    it('builds a second write on the first while the room has not echoed it yet', async () => {
+      const { svc, sendStateEvent } = setup({ ownMember });
+      const file = new File(['x'], 'me.png', { type: 'image/png' });
+
+      await firstValueFrom(
+        svc.setOwnRoomProfile(target, { displayName: 'Countess' }),
+      );
+      await firstValueFrom(svc.setOwnRoomProfile(target, { avatar: file }));
+
+      expect(sendStateEvent.mock.calls[1][2]).toEqual({
+        ...ownMember,
+        displayname: 'Countess',
+        avatar_url: 'mxc://a/b',
+      });
+    });
+
+    it('builds on the room again once its member event has changed', async () => {
+      const opts = { ownMember: { ...ownMember } };
+      const { svc, sendStateEvent } = setup(opts);
+      const file = new File(['x'], 'me.png', { type: 'image/png' });
+
+      await firstValueFrom(
+        svc.setOwnRoomProfile(target, { displayName: 'Countess' }),
+      );
+      opts.ownMember = { ...ownMember, displayname: 'Renamed elsewhere' };
+      await firstValueFrom(svc.setOwnRoomProfile(target, { avatar: file }));
+
+      expect(sendStateEvent.mock.calls[1][2]).toMatchObject({
+        displayname: 'Renamed elsewhere',
+      });
+    });
+
+    it('names the reset when a member who is not joined resets', async () => {
+      const { svc } = setup({ ownMember: { membership: 'leave' } });
+
+      await expect(
+        firstValueFrom(svc.resetOwnRoomProfile(target)),
+      ).rejects.toMatchObject({
+        outcome: { operation: 'reset-own-room-profile' },
+      });
+    });
+
+    it('stops reporting a difference after a reset that had nothing to write', async () => {
+      const opts: Parameters<typeof setup>[0] = {
+        ownMember,
+        accountProfile: { displayname: 'Old name' },
+      };
+      const { svc } = setup(opts);
+      const differs: (boolean | null)[] = [];
+      const subscription = svc
+        .observe(target, { withAccountProfile: true })
+        .subscribe((snapshot) =>
+          differs.push(snapshot.ownProfile.differsFromAccount),
+        );
+      await vi.waitFor(() => expect(differs.at(-1)).toBe(true));
+
+      // The account was renamed elsewhere and the homeserver already rewrote this room.
+      opts.accountProfile = { displayname: 'Ada', avatar_url: 'mxc://hs/ada' };
+      await firstValueFrom(svc.resetOwnRoomProfile(target));
+
+      expect(differs.at(-1)).toBe(false);
+      subscription.unsubscribe();
+    });
+
+    it('reads the account profile only for an observer that asks for it', () => {
+      const { svc, getProfileInfo } = setup({ ownMember });
+
+      svc.observe(target).subscribe().unsubscribe();
+      expect(getProfileInfo).not.toHaveBeenCalled();
+
+      svc
+        .observe(target, { withAccountProfile: true })
+        .subscribe()
+        .unsubscribe();
+      expect(getProfileInfo).toHaveBeenCalledTimes(1);
+    });
+
+    it('reports the values in this room and whether they differ from the account', async () => {
+      const { svc } = setup({
+        ownMember,
+        accountProfile: { displayname: 'Ada', avatar_url: 'mxc://hs/other' },
+      });
+      const profiles: unknown[] = [];
+      const subscription = svc
+        .observe(target, { withAccountProfile: true })
+        .subscribe((snapshot) => profiles.push(snapshot.ownProfile));
+
+      expect(profiles.at(-1)).toEqual({
+        displayName: 'Ada',
+        avatarMxc: 'mxc://hs/ada',
+        differsFromAccount: null,
+      });
+      await vi.waitFor(() =>
+        expect(profiles.at(-1)).toMatchObject({ differsFromAccount: true }),
+      );
+      subscription.unsubscribe();
+    });
+
+    it('reports no difference when the room carries the account profile', async () => {
+      const { svc } = setup({
+        ownMember,
+        accountProfile: { displayname: 'Ada', avatar_url: 'mxc://hs/ada' },
+      });
+      const differs: (boolean | null)[] = [];
+      const subscription = svc
+        .observe(target, { withAccountProfile: true })
+        .subscribe((snapshot) =>
+          differs.push(snapshot.ownProfile.differsFromAccount),
+        );
+
+      await vi.waitFor(() => expect(differs.at(-1)).toBe(false));
+      subscription.unsubscribe();
+    });
   });
 
   it('setJoinRule is cold and writes m.room.join_rules on subscribe', async () => {

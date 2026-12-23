@@ -304,7 +304,7 @@ export class RoomSettingsDraftService {
     this.parentSpaces.set(parentSpaces);
     this.reconcile(this.settings.snapshot(target));
     this.settings
-      .observe(target)
+      .observe(target, { withAccountProfile: true })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((snapshot) => this.reconcile(snapshot));
   }
