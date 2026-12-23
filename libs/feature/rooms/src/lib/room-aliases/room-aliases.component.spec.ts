@@ -62,6 +62,7 @@ async function build(
           joinRule: availability(),
           history: availability(),
           guestAccess: availability(),
+          serverAcl: availability(),
           aliases: availability(),
           upgrade: availability(),
           encryption: availability(),

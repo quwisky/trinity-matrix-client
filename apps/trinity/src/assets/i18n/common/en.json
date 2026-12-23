@@ -723,6 +723,7 @@
     "joinRule": "Your role cannot change this room's join rule.",
     "history": "Your role cannot change this room's history visibility.",
     "guestAccess": "Your role cannot change this room's guest access.",
+    "serverAcl": "Your role cannot change which servers can take part in this room.",
     "aliases": "Your role cannot change this room's addresses.",
     "upgrade": "Your role cannot change this room's version.",
     "directory": "Your role cannot change this room's directory listing.",

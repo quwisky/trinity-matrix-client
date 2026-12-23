@@ -25,6 +25,7 @@ import {
   TrnTooltip,
 } from '@trinity/components/generic-content';
 import { RoomSettingsDraftService } from './room-settings-draft.service';
+import { RoomSettingsServerAclComponent } from './room-settings-server-acl.component';
 import type { ParentSpace } from './room-settings.models';
 
 /** Access editor backed by the hub's exact-target draft lifetime. */
@@ -36,6 +37,7 @@ import type { ParentSpace } from './room-settings.models';
     TranslocoDirective,
     TranslocoPipe,
     TrnFieldLockComponent,
+    RoomSettingsServerAclComponent,
     FormField,
     FormRoot,
     TrnActionAvailability,

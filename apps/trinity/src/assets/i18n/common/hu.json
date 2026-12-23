@@ -723,6 +723,7 @@
     "joinRule": "A szereped nem módosíthatja a szoba csatlakozási szabályát.",
     "history": "A szereped nem módosíthatja a szoba előzményeinek láthatóságát.",
     "guestAccess": "A szereped nem módosíthatja a szoba vendéghozzáférését.",
+    "serverAcl": "A szereped nem módosíthatja, mely kiszolgálók vehetnek részt a szobában.",
     "aliases": "A szereped nem módosíthatja a szoba címeit.",
     "upgrade": "A szereped nem módosíthatja a szoba verzióját.",
     "directory": "A szereped nem módosíthatja a szoba megjelenését a szobajegyzékben.",
