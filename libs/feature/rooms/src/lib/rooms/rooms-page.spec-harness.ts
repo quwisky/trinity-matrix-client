@@ -553,6 +553,8 @@ export function matrixClientProvider(
     readonly restarting?: Signal<ReadonlySet<string>>;
     readonly accountIds?: readonly string[];
     readonly reauthTargets?: readonly string[];
+    readonly locked?: Signal<readonly string[]>;
+    readonly suspended?: Signal<readonly string[]>;
     readonly syncState?: SyncState;
   } = {},
 ): Provider {
@@ -574,6 +576,8 @@ export function matrixClientProvider(
     reauthTargets: signal<readonly string[]>(
       options.reauthTargets ?? [],
     ).asReadonly(),
+    locked: options.locked ?? signal<readonly string[]>([]).asReadonly(),
+    suspended: options.suspended ?? signal<readonly string[]>([]).asReadonly(),
     clientFor: () => clientStub(),
   });
 }

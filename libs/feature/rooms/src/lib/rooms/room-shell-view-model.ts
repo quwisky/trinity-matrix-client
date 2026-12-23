@@ -494,6 +494,7 @@ export class RoomShellViewModel {
     const profiles = this.identities.identities();
     const trust = this.accountTrust.summaries();
     const restoring = this.accountRuntime.restoringAccountIds();
+    const locked = this.matrix.locked();
     const live = this.matrix.accountIds();
     // An account still restoring in the background is listed before its client is live.
     const pending = [...restoring].filter((userId) => !live.includes(userId));
@@ -506,11 +507,19 @@ export class RoomShellViewModel {
         unread: unread.get(userId) ?? 0,
         trust: trust.get(userId) ?? 'unknown',
         restoring: restoring.has(userId),
+        serverLocked: locked.includes(userId),
       };
     });
   });
 
   readonly activeAccountId = this.matrix.activeUserId;
+  /** The homeserver that has locked the active account, or null while it is not locked. */
+  readonly lockedHomeserver = computed(() => {
+    const userId = this.matrix.activeUserId();
+    return userId && this.matrix.locked().includes(userId)
+      ? userId.slice(userId.indexOf(':') + 1)
+      : null;
+  });
   /**
    * Adding or removing an account waits while inactive accounts restore: the start's background
    * run, or a retry of a failed one.

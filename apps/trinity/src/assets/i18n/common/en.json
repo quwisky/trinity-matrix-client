@@ -710,6 +710,8 @@
     "rateLimited": "Too many requests. Try again shortly.",
     "rateLimitedSeconds": "{seconds, plural, one {Too many requests. Try again in # second.} other {Too many requests. Try again in # seconds.}}",
     "server": "The homeserver is unavailable. Try again.",
+    "accountLocked": "Your account is locked. Contact your server's administrator.",
+    "accountSuspended": "Your account is suspended, so you can't do that. Contact your server's administrator.",
     "unexpected": "Something went wrong. Try again.",
     "notSignedIn": "Not signed in.",
     "accountUnavailable": "Account unavailable."

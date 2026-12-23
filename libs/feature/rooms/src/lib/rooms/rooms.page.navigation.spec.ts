@@ -986,6 +986,8 @@ describe('RoomsPage account switcher summary', () => {
             '@me:hs',
             '@alt:hs',
           ]).asReadonly(),
+          locked: signal<readonly string[]>([]).asReadonly(),
+          suspended: signal<readonly string[]>([]).asReadonly(),
           // Profiles come from the projection below, not from reading clients here.
           clientFor: () => null,
         }),
@@ -1034,6 +1036,7 @@ describe('RoomsPage account switcher summary', () => {
         unread: 4,
         trust: 'unknown',
         restoring: false,
+        serverLocked: false,
       },
       {
         userId: '@alt:hs',
@@ -1042,6 +1045,7 @@ describe('RoomsPage account switcher summary', () => {
         unread: 0,
         trust: 'unknown',
         restoring: false,
+        serverLocked: false,
       },
     ]);
   });

@@ -5,6 +5,7 @@
     "alwaysIncluded": "Mindig megjelenik",
     "unverified": "Nincs ellenőrizve",
     "signedOut": "Kijelentkezve",
+    "locked": "Zárolva",
     "title": "Fiókok",
     "inViewDescription": "Válaszd ki, mely fiókok jelenjenek meg a szobalistában, a sávon és a terekben.",
     "back": "Vissza a fiókokhoz",
@@ -68,6 +69,10 @@
     "restart": "A Trinity újraindítása",
     "restarting": "Újraindítás…"
   },
+  "accountSuspended": {
+    "message": "A kiszolgáló felfüggesztette a(z) {account} fiókot. Az üzeneteket továbbra is olvashatod, de nem küldhetsz újat, és nem csatlakozhatsz szobákhoz. Fordulj a kiszolgálód rendszergazdájához.",
+    "retry": "Próbáld újra"
+  },
   "attention": {
     "title": "Beavatkozást igényel",
     "systemStatus": "Rendszerállapot",
@@ -78,6 +83,7 @@
     },
     "signInAgain": "Újbóli bejelentkezés",
     "slidingSyncLost": "Leállt a gyorsabb szinkronizálás",
+    "accountSuspended": "A fiókodat felfüggesztették",
     "limited": "Néhány funkció korlátozott",
     "announce": "Beavatkozást igényel: {title}",
     "shieldLabel": "{count, plural, one {# elem beavatkozást igényel} other {# elem beavatkozást igényel}}"
@@ -293,6 +299,11 @@
     "loadFailed": "Nem sikerült betölteni a szobajegyzéket."
   },
   "shell": {
+    "accountLocked": {
+      "title": "A fiókodat zárolták",
+      "message": "A(z) {server} zárolta ezt a fiókot. Az üzeneteid és a titkosítási kulcsaid megmaradnak ezen az eszközön, és a fiók magától visszatér, amint feloldják. Fordulj a kiszolgálód rendszergazdájához.",
+      "signOut": "Kijelentkezés…"
+    },
     "memberInfoLoadFailed": "Nem sikerült megnyitni a tag adatait. Az újrapróbáláshoz töltsd újra az oldalt.",
     "memberInfo": "Tag adatai",
     "thisRoom": "ez a szoba",

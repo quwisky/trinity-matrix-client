@@ -141,6 +141,7 @@ function buildPage({
     accountBadges: signal(new Map()),
     accounts: signal([]),
     activeAccountId: signal<string | null>('@me:hs'),
+    lockedHomeserver: signal<string | null>(null),
     activeRoom: signal<RoomSummary | null>(ROOM),
     activeRoomIsDirect: signal(false),
     activeSpaceListed: signal(false),
@@ -241,6 +242,7 @@ function buildPage({
         activeUserId: signal<string | null>('@me:hs'),
         accountIds: signal<readonly string[]>(['@me:hs']),
         restarting: signal<ReadonlySet<string>>(new Set()),
+        suspended: signal<readonly string[]>([]),
       }),
       MockProvider(TrustService),
       MockProvider(IdentityPresenceService, {

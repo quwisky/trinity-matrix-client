@@ -134,6 +134,7 @@ function itemKey(item: AttentionItem): string {
       return item.kind;
     case 'sign-in-again':
     case 'sliding-sync-lost':
+    case 'account-suspended':
       return `${item.kind}:${item.accountId}`;
   }
 }

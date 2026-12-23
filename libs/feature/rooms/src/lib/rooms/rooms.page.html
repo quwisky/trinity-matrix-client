@@ -10,460 +10,497 @@
   }}</span>
   <trn-shell-status-bar />
 
-  <!-- `data-shell-root` is what a pane handle writes its custom property on during a drag.
+  @if (vm.lockedHomeserver(); as server) {
+    <!-- In place of the rooms: a locked account keeps its session, and only the account menu
+         stays, to switch to another account or remove this one. -->
+    <div class="flex min-h-0 flex-1 flex-col" data-testid="account-locked">
+      <div class="flex flex-1 items-center justify-center p-6">
+        <trn-empty-state
+          layout="hero"
+          titleAs="h2"
+          icon="lock"
+          [title]="t('accountLocked.title')"
+          [body]="t('accountLocked.message', { server })"
+        >
+          <button
+            trnEmptyStateActions
+            trnBtn
+            presentation="outline"
+            size="sm"
+            type="button"
+            data-testid="account-locked-sign-out"
+            (click)="session.logout(vm.activeAccountId() ?? '')"
+          >
+            {{ t('accountLocked.signOut') }}
+          </button>
+        </trn-empty-state>
+      </div>
+      <!-- The panel docks itself to the bottom of its nearest positioned ancestor. -->
+      <div class="relative mx-auto h-20 w-full max-w-sm shrink-0">
+        <ng-container [ngTemplateOutlet]="userPanel" />
+      </div>
+    </div>
+  } @else {
+    <!-- `data-shell-root` is what a pane handle writes its custom property on during a drag.
        The two properties are seeded from the persisted widths and read by rooms.page.scss;
        a drag overrides one inline, and its commit then arrives through these bindings with
        the value already in place. -->
-  <div
-    class="rooms-workspace flex min-h-0 flex-1"
-    data-shell-root
-    [style.--shell-sidebar-w.px]="layout.sidebarWidth()"
-    [style.--shell-right-panel-w.px]="layout.rightPanelWidth()"
-    [attr.data-mobile-view]="store.pane() === 'conversation' ? 'chat' : 'list'"
-    [attr.data-pane-slide]="paneSlide()"
-    [attr.data-panel-slide]="panelSlide()"
-  >
-    <!-- Below md the rail + sidebar (room list) and the chat are separate full-screen
+    <div
+      class="rooms-workspace flex min-h-0 flex-1"
+      data-shell-root
+      [style.--shell-sidebar-w.px]="layout.sidebarWidth()"
+      [style.--shell-right-panel-w.px]="layout.rightPanelWidth()"
+      [attr.data-mobile-view]="
+        store.pane() === 'conversation' ? 'chat' : 'list'
+      "
+      [attr.data-pane-slide]="paneSlide()"
+      [attr.data-panel-slide]="panelSlide()"
+    >
+      <!-- Below md the rail + sidebar (room list) and the chat are separate full-screen
          pages, shown one at a time from the Workspace pane coordinate (rooms.page.scss).
          At md+ both are static columns side by side. -->
-    <!-- Width: --shell-sidebar-w, px not rem; see ShellLayoutService and text-scaling.spec.mts. -->
-    <aside
-      #listView
-      tabindex="-1"
-      class="shell-side"
-      [attr.inert]="paneSlide() === 'open' ? '' : null"
-      [style.--trinity-call-card-height.px]="
-        callCardShown() ? callCardHeight() : 0
-      "
-    >
-      <trn-server-rail
-        class="shell-side__rail"
-        [spaces]="vm.railSpaces()"
-        [activeAccountId]="vm.activeAccountId()"
-        [activeSpaceId]="store.activeSpaceId()"
-        [recentActive]="store.recentView()"
-        [inboxShown]="vm.inboxShown()"
-        [inboxActive]="store.inboxView()"
-        [roomsActive]="store.roomsView()"
-        [unread]="vm.railUnread()"
-        [accountBadges]="vm.accountBadges()"
-        [unreadChats]="vm.railUnreadChats()"
-        (selectSpace)="routing.onSelectSpaceRow($event)"
-        (createSpace)="spaceActions.onCreateSpace()"
-        (showRecent)="nav.onShowRecent()"
-        (showInbox)="nav.onShowInbox()"
-        (showRooms)="nav.onShowRooms()"
-        (openUnreadChat)="openRailUnreadChat($event)"
-      />
-      @if (store.inboxView()) {
-        @defer (on immediate) {
-          <trn-notification-inbox
+      <!-- Width: --shell-sidebar-w, px not rem; see ShellLayoutService and text-scaling.spec.mts. -->
+      <aside
+        #listView
+        tabindex="-1"
+        class="shell-side"
+        [attr.inert]="paneSlide() === 'open' ? '' : null"
+        [style.--trinity-call-card-height.px]="
+          callCardShown() ? callCardHeight() : 0
+        "
+      >
+        <trn-server-rail
+          class="shell-side__rail"
+          [spaces]="vm.railSpaces()"
+          [activeAccountId]="vm.activeAccountId()"
+          [activeSpaceId]="store.activeSpaceId()"
+          [recentActive]="store.recentView()"
+          [inboxShown]="vm.inboxShown()"
+          [inboxActive]="store.inboxView()"
+          [roomsActive]="store.roomsView()"
+          [unread]="vm.railUnread()"
+          [accountBadges]="vm.accountBadges()"
+          [unreadChats]="vm.railUnreadChats()"
+          (selectSpace)="routing.onSelectSpaceRow($event)"
+          (createSpace)="spaceActions.onCreateSpace()"
+          (showRecent)="nav.onShowRecent()"
+          (showInbox)="nav.onShowInbox()"
+          (showRooms)="nav.onShowRooms()"
+          (openUnreadChat)="openRailUnreadChat($event)"
+        />
+        @if (store.inboxView()) {
+          @defer (on immediate) {
+            <trn-notification-inbox
+              class="shell-side__rooms"
+              [showSwitcher]="!titleBar.active()"
+              [activeRoomId]="store.activeRoomId()"
+              [paneHidden]="store.placement() === 'conversation'"
+              (openRow)="routing.openInboxRow($event)"
+              (openSwitcher)="shortcutActions.openSwitcher()"
+            >
+              <trn-encryption-card />
+            </trn-notification-inbox>
+          } @placeholder {
+            <div
+              class="shell-side__rooms"
+              data-testid="inbox-placeholder"
+              aria-hidden="true"
+            ></div>
+          } @error {
+            <p class="shell-side__rooms" role="alert" data-testid="inbox-error">
+              {{ t('inboxLoadFailed') }}
+            </p>
+          }
+        } @else {
+          <trn-channel-sidebar
             class="shell-side__rooms"
             [showSwitcher]="!titleBar.active()"
+            [spaceName]="vm.sidebarTitle()"
+            [spaceActive]="vm.activeSpaceListed()"
+            [spaceLoading]="vm.roomListLoading()"
+            [canConfigureSpace]="vm.canConfigureSpace()"
+            [canCurateSpace]="vm.canCurateSpace()"
+            [curateSpaceReason]="vm.spaceCuratePermission().reason"
+            [canInviteToSpace]="vm.spaceInvitePermission().available"
+            [inviteToSpaceReason]="vm.spaceInvitePermission().reason"
+            [canUseSpaceMembership]="vm.spaceMembershipPermission().available"
+            [spaceMembershipReason]="vm.spaceMembershipPermission().reason"
+            [rooms]="vm.filteredRooms()"
+            [hasAnyUnread]="vm.anyRoomUnread()"
+            [(filterQuery)]="store.roomFilter"
             [activeRoomId]="store.activeRoomId()"
-            [paneHidden]="store.placement() === 'conversation'"
-            (openRow)="routing.openInboxRow($event)"
+            [activeUserId]="vm.activeAccountId()"
+            [accountBadges]="vm.accountBadges()"
+            [sortMode]="vm.spaceSortMode()"
+            [sortOverridden]="vm.spaceSortOverridden()"
+            [defaultSortMode]="vm.defaultSpaceSortMode()"
+            [defaultSortOwner]="vm.spaceOrderOwnerName()"
+            (selectRoom)="routing.onSelectRoomSelection($event, 'room-list')"
             (openSwitcher)="shortcutActions.openSwitcher()"
+            (newChat)="roomActions.onNewChat($event)"
+            (createRoom)="spaceActions.onCreateChannel()"
+            (inviteToSpace)="roomActions.onInviteToSpace()"
+            (addToSpace)="spaceActions.onAddToSpace()"
+            (manageSpaceRooms)="spaceActions.onManageSpaceRooms()"
+            (createSubspace)="spaceActions.onCreateSubspace()"
+            (openSpaceMembers)="spaceActions.onOpenSpaceMembers()"
+            (openSpaceSettings)="spaceActions.onOpenSpaceSettings()"
+            (leaveSpace)="spaceActions.onLeaveSpace()"
+            (joinRoom)="spaceActions.onJoinChild($event)"
+            (removeRoom)="spaceActions.onRemoveFromSpace($event)"
+            (leaveRoom)="roomActions.onLeaveRoom($event)"
+            (reportRoom)="roomActions.onReportRoom($event)"
+            (openChildSpace)="routing.onSelectSpaceRow($event)"
+            (previewInvite)="inviteActions.onPreviewInvite($event)"
+            (acceptInvite)="inviteActions.onAcceptInvite($event)"
+            (declineInvite)="inviteActions.onDeclineInvite($event)"
+            (declineAndReport)="inviteActions.onDeclineAndReport($event)"
+            (setNotifyMode)="readState.onSetNotifyMode($event)"
+            (markRead)="readState.onMarkRead($event)"
+            (markUnread)="readState.onMarkUnread($event)"
+            (favouriteChange)="roomActions.onToggleFavourite($event)"
+            (priorityChange)="roomActions.onToggleLowPriority($event)"
+            (markAllRead)="readState.onMarkAllRead()"
+            (setSortMode)="spaceActions.onSetSpaceSort($event)"
           >
+            <!-- Below the column's header, so it lines up with the conversation header. -->
             <trn-encryption-card />
-          </trn-notification-inbox>
-        } @placeholder {
-          <div
-            class="shell-side__rooms"
-            data-testid="inbox-placeholder"
-            aria-hidden="true"
-          ></div>
-        } @error {
-          <p class="shell-side__rooms" role="alert" data-testid="inbox-error">
-            {{ t('inboxLoadFailed') }}
-          </p>
+          </trn-channel-sidebar>
         }
-      } @else {
-        <trn-channel-sidebar
-          class="shell-side__rooms"
-          [showSwitcher]="!titleBar.active()"
-          [spaceName]="vm.sidebarTitle()"
-          [spaceActive]="vm.activeSpaceListed()"
-          [spaceLoading]="vm.roomListLoading()"
-          [canConfigureSpace]="vm.canConfigureSpace()"
-          [canCurateSpace]="vm.canCurateSpace()"
-          [curateSpaceReason]="vm.spaceCuratePermission().reason"
-          [canInviteToSpace]="vm.spaceInvitePermission().available"
-          [inviteToSpaceReason]="vm.spaceInvitePermission().reason"
-          [canUseSpaceMembership]="vm.spaceMembershipPermission().available"
-          [spaceMembershipReason]="vm.spaceMembershipPermission().reason"
-          [rooms]="vm.filteredRooms()"
-          [hasAnyUnread]="vm.anyRoomUnread()"
-          [(filterQuery)]="store.roomFilter"
-          [activeRoomId]="store.activeRoomId()"
-          [activeUserId]="vm.activeAccountId()"
-          [accountBadges]="vm.accountBadges()"
-          [sortMode]="vm.spaceSortMode()"
-          [sortOverridden]="vm.spaceSortOverridden()"
-          [defaultSortMode]="vm.defaultSpaceSortMode()"
-          [defaultSortOwner]="vm.spaceOrderOwnerName()"
-          (selectRoom)="routing.onSelectRoomSelection($event, 'room-list')"
-          (openSwitcher)="shortcutActions.openSwitcher()"
-          (newChat)="roomActions.onNewChat($event)"
-          (createRoom)="spaceActions.onCreateChannel()"
-          (inviteToSpace)="roomActions.onInviteToSpace()"
-          (addToSpace)="spaceActions.onAddToSpace()"
-          (manageSpaceRooms)="spaceActions.onManageSpaceRooms()"
-          (createSubspace)="spaceActions.onCreateSubspace()"
-          (openSpaceMembers)="spaceActions.onOpenSpaceMembers()"
-          (openSpaceSettings)="spaceActions.onOpenSpaceSettings()"
-          (leaveSpace)="spaceActions.onLeaveSpace()"
-          (joinRoom)="spaceActions.onJoinChild($event)"
-          (removeRoom)="spaceActions.onRemoveFromSpace($event)"
-          (leaveRoom)="roomActions.onLeaveRoom($event)"
-          (reportRoom)="roomActions.onReportRoom($event)"
-          (openChildSpace)="routing.onSelectSpaceRow($event)"
-          (previewInvite)="inviteActions.onPreviewInvite($event)"
-          (acceptInvite)="inviteActions.onAcceptInvite($event)"
-          (declineInvite)="inviteActions.onDeclineInvite($event)"
-          (declineAndReport)="inviteActions.onDeclineAndReport($event)"
-          (setNotifyMode)="readState.onSetNotifyMode($event)"
-          (markRead)="readState.onMarkRead($event)"
-          (markUnread)="readState.onMarkUnread($event)"
-          (favouriteChange)="roomActions.onToggleFavourite($event)"
-          (priorityChange)="roomActions.onToggleLowPriority($event)"
-          (markAllRead)="readState.onMarkAllRead()"
-          (setSortMode)="spaceActions.onSetSpaceSort($event)"
-        >
-          <!-- Below the column's header, so it lines up with the conversation header. -->
-          <trn-encryption-card />
-        </trn-channel-sidebar>
-      }
-      @if (callCardShown()) {
-        <trn-call-card (heightChange)="callCardHeight.set($event)" />
-      }
-      <trn-sidebar-user-panel
-        class="shell-side__dock"
-        [user]="vm.userProfile()"
-        [presence]="ownPresence()"
-        [accounts]="vm.accounts()"
-        [activeUserId]="vm.activeAccountId()"
-        [reauthAccounts]="vm.reauthAccounts()"
-        [accountsRestoring]="vm.accountsRestoring()"
-        [shownAccountIds]="shownAccountIds()"
-        (toggleAccountShown)="routing.onToggleAccountShown($event)"
-        (openSettings)="session.goToSettings()"
-        [hasSystemStatusProblems]="systemStatus.hasProblems()"
-        [attentionCount]="attentionCount()"
-        (openSystemStatus)="systemStatus.show()"
-        (openAttention)="openAttention()"
-        (switchAccount)="session.switchAccount($event)"
-        (reauthAccount)="session.reauthAccount($event)"
-        (addAccount)="session.addAccount()"
-        (logout)="session.logout($event)"
-      />
-    </aside>
+        @if (callCardShown()) {
+          <trn-call-card (heightChange)="callCardHeight.set($event)" />
+        }
+        <ng-container [ngTemplateOutlet]="userPanel" />
+      </aside>
 
-    <!-- Only at md+: below it the sidebar and the chat are separate full-screen pages, so
+      <!-- Only at md+: below it the sidebar and the chat are separate full-screen pages, so
          there is no divider between them to drag. -->
-    <trn-pane-handle
-      class="hidden md:block"
-      cssVariable="--shell-sidebar-w"
-      [label]="t('roomListWidth')"
-      paneSelector=".shell-side"
-      [value]="layout.sidebarWidth()"
-      [min]="layout.sidebarBounds.min"
-      [max]="layout.sidebarBounds.max"
-      (committed)="layout.setSidebarWidth($event)"
-    />
-
-    <main
-      #mainView
-      tabindex="-1"
-      class="main"
-      [attr.inert]="paneSlide() === 'close' ? '' : null"
-      (animationend)="onMainAnimationEnd($event)"
-    >
-      <trn-room-header
-        [attr.inert]="panelPage() ? '' : null"
-        [room]="vm.activeRoom()"
-        [loading]="
-          !!store.activeRoomId() && timeline.loadState().kind === 'loading'
-        "
-        [compact]="mobileMasterDetail()"
-        [backLabel]="vm.backLabel()"
-        [actingAs]="actingAs()"
-        [surfaceKind]="surfaceKind()"
-        [pinnedCount]="pinned.messages().length"
-        [callParticipants]="callParticipants()"
-        [callAvailable]="callAvailable()"
-        [inCall]="inActiveCall()"
-        [invitePermission]="vm.roomInvitePermission()"
-        [systemStatusProblems]="systemStatus.hasProblems()"
-        [attentionCount]="attentionCount()"
-        [canReport]="canReportActiveRoom()"
-        [(searchQuery)]="searchQuery"
-        (action)="onHeaderAction($event)"
-        (matrixLink)="messageActions.onMatrixLink($event)"
+      <trn-pane-handle
+        class="hidden md:block"
+        cssVariable="--shell-sidebar-w"
+        [label]="t('roomListWidth')"
+        paneSelector=".shell-side"
+        [value]="layout.sidebarWidth()"
+        [min]="layout.sidebarBounds.min"
+        [max]="layout.sidebarBounds.max"
+        (committed)="layout.setSidebarWidth($event)"
       />
 
-      <!-- A room-level notice belongs in this COLUMN, above the row, not inside `.chat-body`:
+      <main
+        #mainView
+        tabindex="-1"
+        class="main"
+        [attr.inert]="paneSlide() === 'close' ? '' : null"
+        (animationend)="onMainAnimationEnd($event)"
+      >
+        <trn-room-header
+          [attr.inert]="panelPage() ? '' : null"
+          [room]="vm.activeRoom()"
+          [loading]="
+            !!store.activeRoomId() && timeline.loadState().kind === 'loading'
+          "
+          [compact]="mobileMasterDetail()"
+          [backLabel]="vm.backLabel()"
+          [actingAs]="actingAs()"
+          [surfaceKind]="surfaceKind()"
+          [pinnedCount]="pinned.messages().length"
+          [callParticipants]="callParticipants()"
+          [callAvailable]="callAvailable()"
+          [inCall]="inActiveCall()"
+          [invitePermission]="vm.roomInvitePermission()"
+          [systemStatusProblems]="systemStatus.hasProblems()"
+          [attentionCount]="attentionCount()"
+          [canReport]="canReportActiveRoom()"
+          [(searchQuery)]="searchQuery"
+          (action)="onHeaderAction($event)"
+          (matrixLink)="messageActions.onMatrixLink($event)"
+        />
+
+        <!-- A room-level notice belongs in this COLUMN, above the row, not inside `.chat-body`:
            that is a flex row of [timeline, panel], and a third item there competes for
            horizontal space and squeezes the timeline and the composer's text column. -->
-      @if (vm.activeRoom()) {
-        <trn-tombstone-banner
-          [attr.inert]="panelPage() ? '' : null"
-          (goToRoom)="roomActions.onGoToUpgradedRoom($event)"
-        />
-        <trn-identity-change-banner [attr.inert]="panelPage() ? '' : null" />
-        <trn-join-requests-banner
-          [attr.inert]="panelPage() ? '' : null"
-          (review)="roomActions.onOpenRoomSettings('members')"
-        />
-      }
+        @if (vm.activeRoom()) {
+          <trn-tombstone-banner
+            [attr.inert]="panelPage() ? '' : null"
+            (goToRoom)="roomActions.onGoToUpgradedRoom($event)"
+          />
+          <trn-identity-change-banner [attr.inert]="panelPage() ? '' : null" />
+          <trn-join-requests-banner
+            [attr.inert]="panelPage() ? '' : null"
+            (review)="roomActions.onOpenRoomSettings('members')"
+          />
+        }
 
-      <!-- The app-level call host draws the call over this stage; without one it docks. -->
-      @if (callExpanded()) {
+        <!-- The app-level call host draws the call over this stage; without one it docks. -->
+        @if (callExpanded()) {
+          <div
+            trnCallStage
+            class="room-call-stage"
+            data-testid="call-stage"
+          ></div>
+        }
+
         <div
-          trnCallStage
-          class="room-call-stage"
-          data-testid="call-stage"
-        ></div>
-      }
-
-      <div
-        class="chat-body"
-        [class.hidden]="callExpanded()"
-        data-right-panel-slot
-        trnDrawerSwipe
-        [drawerEnabled]="roomSurfaces.membersAreDrawer() && !panelPage()"
-        [drawerOpen]="!!roomSurfaces.renderedSurface()"
-        [drawerWidth]="drawerWidth()"
-        (opened)="onDrawerSwipedOpen()"
-        (closed)="onDrawerSwipedClosed()"
-      >
-        @if (showTimeline()) {
-          <!-- The list renders for a linked room the client does not hold yet too: its loadState
+          class="chat-body"
+          [class.hidden]="callExpanded()"
+          data-right-panel-slot
+          trnDrawerSwipe
+          [drawerEnabled]="roomSurfaces.membersAreDrawer() && !panelPage()"
+          [drawerOpen]="!!roomSurfaces.renderedSurface()"
+          [drawerWidth]="drawerWidth()"
+          (opened)="onDrawerSwipedOpen()"
+          (closed)="onDrawerSwipedClosed()"
+        >
+          @if (showTimeline()) {
+            <!-- The list renders for a linked room the client does not hold yet too: its loadState
              shows the skeleton, or the unavailable error with Retry. Everything needing a real
              room stays behind activeRoom(): the composer (composerEnabled) and the panels.
 
              The experimental flags only switch when row images load and whether rows flying
              past render as placeholders. Flipping one changes this same list in
              place, so the reader keeps their position. -->
-          <trn-message-list
-            [attr.inert]="panelPage() ? '' : null"
-            [deferMediaWhileScrolling]="flags.deferMediaWhileScrolling()"
-            [flingPlaceholders]="flags.flingPlaceholders()"
-            [introShown]="roomIntro()"
-            [messages]="timeline.messages()"
-            [threadSummaries]="threads.summaries()"
-            [canPin]="pinned.canMutate()"
-            [canRedactOthers]="timeline.canRedactOthers()"
-            [postUnavailableReason]="
-              timeline.canSendMessages() ? null : postUnavailableKey
-            "
-            [pinnedIds]="pinned.eventIds()"
-            [loadingOlder]="timeline.loadingOlder()"
-            [loadState]="timeline.loadState()"
-            (retryLoad)="timeline.retryLoad()"
-            [swipeDirection]="messageSwipeDirection()"
-            [canLoadOlder]="timeline.canLoadOlder()"
-            [oldestEventId]="timeline.oldestEventId()"
-            [roomId]="store.activeRoomId()"
-            [accountId]="store.activeAccountId()"
-            [members]="vm.members()"
-            [typingNames]="timeline.typingNames()"
-            [firstUnreadId]="timeline.firstUnreadId()"
-            [roomName]="vm.activeRoom()?.name ?? ''"
-            [composerEnabled]="!!vm.activeRoom()"
-            [uploadProgress]="messageActions.uploadProgress()"
-            [stickerPacks]="imagePacks()"
-            [jumpToId]="roomSurfaces.jumpTarget()"
-            [jumpToNonce]="roomSurfaces.jumpRevision()"
-            (loadOlder)="messageActions.loadOlder()"
-            (liveView)="timeline.setLiveView($event)"
-            (openThread)="messageActions.onOpenThread($event)"
-            (togglePin)="messageActions.onTogglePin($event)"
-            (send)="messageActions.onSend($event)"
-            (sendCaption)="messageActions.onSendCaption($event)"
-            (sendMedia)="messageActions.onSendMedia($event)"
-            (sendSticker)="messageActions.onSendSticker($event)"
-            (retry)="messageActions.onRetry($event)"
-            (cancelSend)="messageActions.onCancel($event)"
-            [canEditUnsent]="true"
-            (editUnsent)="messageActions.onEditUnsent($event)"
-            (deleteMessage)="messageActions.onDelete($event)"
-            (react)="messageActions.onReact($event)"
-            (matrixLink)="messageActions.onMatrixLink($event)"
-            (pollVote)="messageActions.onPollVote($event)"
-            (pollEnd)="messageActions.onPollEnd($event)"
-          >
-            @if (roomIntro()) {
-              <trn-empty-state
-                role="status"
-                icon="user-plus"
-                [title]="t('introTitle')"
-                [body]="t('introBody')"
-                trnMessageListIntro
-                data-testid="room-intro"
-              >
-                <button
-                  trnEmptyStateActions
-                  trnBtn
-                  type="button"
-                  size="sm"
-                  data-testid="room-intro-invite"
-                  (click)="roomActions.onInviteToRoom()"
+            <trn-message-list
+              [attr.inert]="panelPage() ? '' : null"
+              [deferMediaWhileScrolling]="flags.deferMediaWhileScrolling()"
+              [flingPlaceholders]="flags.flingPlaceholders()"
+              [introShown]="roomIntro()"
+              [messages]="timeline.messages()"
+              [threadSummaries]="threads.summaries()"
+              [canPin]="pinned.canMutate()"
+              [canRedactOthers]="timeline.canRedactOthers()"
+              [postUnavailableReason]="postUnavailableReason()"
+              [pinnedIds]="pinned.eventIds()"
+              [loadingOlder]="timeline.loadingOlder()"
+              [loadState]="timeline.loadState()"
+              (retryLoad)="timeline.retryLoad()"
+              [swipeDirection]="messageSwipeDirection()"
+              [canLoadOlder]="timeline.canLoadOlder()"
+              [oldestEventId]="timeline.oldestEventId()"
+              [roomId]="store.activeRoomId()"
+              [accountId]="store.activeAccountId()"
+              [members]="vm.members()"
+              [typingNames]="timeline.typingNames()"
+              [firstUnreadId]="timeline.firstUnreadId()"
+              [roomName]="vm.activeRoom()?.name ?? ''"
+              [composerEnabled]="!!vm.activeRoom()"
+              [uploadProgress]="messageActions.uploadProgress()"
+              [stickerPacks]="imagePacks()"
+              [jumpToId]="roomSurfaces.jumpTarget()"
+              [jumpToNonce]="roomSurfaces.jumpRevision()"
+              (loadOlder)="messageActions.loadOlder()"
+              (liveView)="timeline.setLiveView($event)"
+              (openThread)="messageActions.onOpenThread($event)"
+              (togglePin)="messageActions.onTogglePin($event)"
+              (send)="messageActions.onSend($event)"
+              (sendCaption)="messageActions.onSendCaption($event)"
+              (sendMedia)="messageActions.onSendMedia($event)"
+              (sendSticker)="messageActions.onSendSticker($event)"
+              (retry)="messageActions.onRetry($event)"
+              (cancelSend)="messageActions.onCancel($event)"
+              [canEditUnsent]="true"
+              (editUnsent)="messageActions.onEditUnsent($event)"
+              (deleteMessage)="messageActions.onDelete($event)"
+              (react)="messageActions.onReact($event)"
+              (matrixLink)="messageActions.onMatrixLink($event)"
+              (pollVote)="messageActions.onPollVote($event)"
+              (pollEnd)="messageActions.onPollEnd($event)"
+            >
+              @if (roomIntro()) {
+                <trn-empty-state
+                  role="status"
+                  icon="user-plus"
+                  [title]="t('introTitle')"
+                  [body]="t('introBody')"
+                  trnMessageListIntro
+                  data-testid="room-intro"
                 >
-                  {{ t('introInvite') }}
-                </button>
-              </trn-empty-state>
-            }
-          </trn-message-list>
-          @if (vm.activeRoom(); as room) {
-            @if (shownSurface(); as panel) {
-              <!-- Hidden below the `members` breakpoint, where the slot is an overlay drawer.
+                  <button
+                    trnEmptyStateActions
+                    trnBtn
+                    type="button"
+                    size="sm"
+                    data-testid="room-intro-invite"
+                    (click)="roomActions.onInviteToRoom()"
+                  >
+                    {{ t('introInvite') }}
+                  </button>
+                </trn-empty-state>
+              }
+            </trn-message-list>
+            @if (vm.activeRoom(); as room) {
+              @if (shownSurface(); as panel) {
+                <!-- Hidden below the `members` breakpoint, where the slot is an overlay drawer.
                  `invert` because this handle grows the pane to its RIGHT. Every panel reads
                  the one stored width, so switching panels never changes it. -->
-              <trn-pane-handle
-                panel
-                class="hidden members:block"
-                cssVariable="--shell-right-panel-w"
-                paneSelector="[data-right-panel-surface]"
-                [label]="t('panelWidth')"
-                [paneKey]="panel.kind"
-                [invert]="true"
-                [value]="layout.rightPanelWidth()"
-                [min]="layout.rightPanelBounds.min"
-                [max]="layout.rightPanelBounds.max"
-                (committed)="layout.setRightPanelWidth($event)"
-              />
-              <!-- Between md and the `members` breakpoint the slot is an overlay drawer, and
+                <trn-pane-handle
+                  panel
+                  class="hidden members:block"
+                  cssVariable="--shell-right-panel-w"
+                  paneSelector="[data-right-panel-surface]"
+                  [label]="t('panelWidth')"
+                  [paneKey]="panel.kind"
+                  [invert]="true"
+                  [value]="layout.rightPanelWidth()"
+                  [min]="layout.rightPanelBounds.min"
+                  [max]="layout.rightPanelBounds.max"
+                  (committed)="layout.setRightPanelWidth($event)"
+                />
+                <!-- Between md and the `members` breakpoint the slot is an overlay drawer, and
                this backdrop dismisses it. One backdrop for every surface: there is one slot.
 
                Each surface names itself with role/aria-label. `complementary` rather than
                `dialog`: nothing here traps focus, and claiming modality a screen reader then
                cannot rely on is worse than not claiming it. Below md the room the page covers
                is inert (`panelPage`). -->
-              <div
-                class="fixed inset-0 top-[var(--trinity-title-row-inset,0px)] z-[var(--trinity-z-scrim)] hidden bg-overlay-scrim md:max-members:block"
-                (click)="clearRightPanel()"
-                aria-hidden="true"
-                data-testid="members-backdrop"
-              ></div>
-              @switch (panel.kind) {
-                @case ('members') {
-                  <trn-member-list
-                    class="chat-members"
-                    [attr.inert]="panelLeaving() ? '' : null"
-                    data-right-panel-surface
-                    [members]="vm.members()"
-                    [availability]="vm.membersView().availability"
-                    [direct]="vm.activeRoomIsDirect()"
-                    (selectMember)="memberActions.onSelectMember($event)"
-                    (dismissed)="closeRightPanel()"
-                  />
-                }
-                @case ('threads') {
-                  <trn-threads-list
-                    class="chat-panel"
-                    [attr.inert]="panelLeaving() ? '' : null"
-                    data-right-panel-surface
-                    role="complementary"
-                    [attr.aria-label]="t('threads')"
-                    [roomId]="room.id"
-                    (selected)="messageActions.onThreadPicked($event)"
-                    (dismissed)="closeRightPanel()"
-                  />
-                }
-                @case ('thread') {
-                  <trn-thread-view
-                    class="chat-panel"
-                    [attr.inert]="panelLeaving() ? '' : null"
-                    data-right-panel-surface
-                    role="complementary"
-                    [attr.aria-label]="t('thread')"
-                    [accountId]="store.activeAccountId()"
-                    [roomId]="room.id"
-                    [roomName]="room.name"
-                    [rootEventId]="panel.rootEventId"
-                    [revealEventId]="panel.revealEventId ?? null"
-                    [revealRequest]="panel"
-                    [loading]="'loading' in panel"
-                    [announceTyping]="panelPage()"
-                    (matrixLink)="messageActions.onMatrixLink($event)"
-                    (revealFailed)="status.showError(t('messageLoadFailed'))"
-                    (dismissed)="closeRightPanel()"
-                  />
-                }
-                @case ('pinned') {
-                  <trn-pinned-messages-panel
-                    class="chat-panel"
-                    [attr.inert]="panelLeaving() ? '' : null"
-                    data-right-panel-surface
-                    role="complementary"
-                    [attr.aria-label]="t('pinnedMessages')"
-                    [roomId]="room.id"
-                    [farTarget]="roomSurfaces.farTarget()"
-                    (selected)="messageActions.onPanelJump($event)"
-                    (farTargetClosed)="messageActions.closeFarMessage()"
-                    (matrixLink)="messageActions.onMatrixLink($event)"
-                    (dismissed)="closeRightPanel()"
-                  />
-                }
-                @case ('media') {
-                  <trn-room-media-panel
-                    class="chat-panel"
-                    [attr.inert]="panelLeaving() ? '' : null"
-                    data-right-panel-surface
-                    role="complementary"
-                    [attr.aria-label]="t('media')"
-                    [roomId]="room.id"
-                    [farTarget]="roomSurfaces.farTarget()"
-                    (selected)="messageActions.onPanelJump($event)"
-                    (farTargetClosed)="messageActions.closeFarMessage()"
-                    (matrixLink)="messageActions.onMatrixLink($event)"
-                    (selectedThread)="
-                      messageActions.onSearchHitInThread($event)
-                    "
-                    (dismissed)="closeRightPanel()"
-                  />
-                }
-                @case ('search') {
-                  <trn-message-search
-                    class="chat-panel"
-                    [attr.inert]="panelLeaving() ? '' : null"
-                    data-right-panel-surface
-                    role="complementary"
-                    [attr.aria-label]="t('searchMessages')"
-                    [roomId]="room.id"
-                    [(query)]="searchQuery"
-                    (selected)="messageActions.onPanelJump($event)"
-                    (selectedThread)="
-                      messageActions.onSearchHitInThread($event)
-                    "
-                    (selectedElsewhere)="
-                      messageActions.onSearchHitElsewhere($event)
-                    "
-                    (matrixLink)="messageActions.onMatrixLink($event)"
-                    (dismissed)="closeRightPanel()"
-                  />
+                <div
+                  class="fixed inset-0 top-[var(--trinity-title-row-inset,0px)] z-[var(--trinity-z-scrim)] hidden bg-overlay-scrim md:max-members:block"
+                  (click)="clearRightPanel()"
+                  aria-hidden="true"
+                  data-testid="members-backdrop"
+                ></div>
+                @switch (panel.kind) {
+                  @case ('members') {
+                    <trn-member-list
+                      class="chat-members"
+                      [attr.inert]="panelLeaving() ? '' : null"
+                      data-right-panel-surface
+                      [members]="vm.members()"
+                      [availability]="vm.membersView().availability"
+                      [direct]="vm.activeRoomIsDirect()"
+                      (selectMember)="memberActions.onSelectMember($event)"
+                      (dismissed)="closeRightPanel()"
+                    />
+                  }
+                  @case ('threads') {
+                    <trn-threads-list
+                      class="chat-panel"
+                      [attr.inert]="panelLeaving() ? '' : null"
+                      data-right-panel-surface
+                      role="complementary"
+                      [attr.aria-label]="t('threads')"
+                      [roomId]="room.id"
+                      (selected)="messageActions.onThreadPicked($event)"
+                      (dismissed)="closeRightPanel()"
+                    />
+                  }
+                  @case ('thread') {
+                    <trn-thread-view
+                      class="chat-panel"
+                      [attr.inert]="panelLeaving() ? '' : null"
+                      data-right-panel-surface
+                      role="complementary"
+                      [attr.aria-label]="t('thread')"
+                      [accountId]="store.activeAccountId()"
+                      [roomId]="room.id"
+                      [roomName]="room.name"
+                      [rootEventId]="panel.rootEventId"
+                      [revealEventId]="panel.revealEventId ?? null"
+                      [revealRequest]="panel"
+                      [loading]="'loading' in panel"
+                      [announceTyping]="panelPage()"
+                      (matrixLink)="messageActions.onMatrixLink($event)"
+                      (revealFailed)="status.showError(t('messageLoadFailed'))"
+                      (dismissed)="closeRightPanel()"
+                    />
+                  }
+                  @case ('pinned') {
+                    <trn-pinned-messages-panel
+                      class="chat-panel"
+                      [attr.inert]="panelLeaving() ? '' : null"
+                      data-right-panel-surface
+                      role="complementary"
+                      [attr.aria-label]="t('pinnedMessages')"
+                      [roomId]="room.id"
+                      [farTarget]="roomSurfaces.farTarget()"
+                      (selected)="messageActions.onPanelJump($event)"
+                      (farTargetClosed)="messageActions.closeFarMessage()"
+                      (matrixLink)="messageActions.onMatrixLink($event)"
+                      (dismissed)="closeRightPanel()"
+                    />
+                  }
+                  @case ('media') {
+                    <trn-room-media-panel
+                      class="chat-panel"
+                      [attr.inert]="panelLeaving() ? '' : null"
+                      data-right-panel-surface
+                      role="complementary"
+                      [attr.aria-label]="t('media')"
+                      [roomId]="room.id"
+                      [farTarget]="roomSurfaces.farTarget()"
+                      (selected)="messageActions.onPanelJump($event)"
+                      (farTargetClosed)="messageActions.closeFarMessage()"
+                      (matrixLink)="messageActions.onMatrixLink($event)"
+                      (selectedThread)="
+                        messageActions.onSearchHitInThread($event)
+                      "
+                      (dismissed)="closeRightPanel()"
+                    />
+                  }
+                  @case ('search') {
+                    <trn-message-search
+                      class="chat-panel"
+                      [attr.inert]="panelLeaving() ? '' : null"
+                      data-right-panel-surface
+                      role="complementary"
+                      [attr.aria-label]="t('searchMessages')"
+                      [roomId]="room.id"
+                      [(query)]="searchQuery"
+                      (selected)="messageActions.onPanelJump($event)"
+                      (selectedThread)="
+                        messageActions.onSearchHitInThread($event)
+                      "
+                      (selectedElsewhere)="
+                        messageActions.onSearchHitElsewhere($event)
+                      "
+                      (matrixLink)="messageActions.onMatrixLink($event)"
+                      (dismissed)="closeRightPanel()"
+                    />
+                  }
                 }
               }
             }
-          }
-        } @else {
-          <!-- The centring wrapper stays at the call site: filling the pane and centring in
+          } @else {
+            <!-- The centring wrapper stays at the call site: filling the pane and centring in
                it is this container's job, not the panel's. `titleAs="h2"` because the toolbar
                (trn-page-header) already owns the page's single <h1> ("Trinity" here when no
                room is active). -->
-          <div class="flex flex-1 items-center justify-center p-6">
-            <trn-empty-state
-              layout="hero"
-              titleAs="h2"
-              badge="#"
-              [title]="vm.syncLabel()"
-              [body]="t('selectRoom')"
-              data-testid="chat-empty"
-            />
-          </div>
-        }
-      </div>
-    </main>
-  </div>
+            <div class="flex flex-1 items-center justify-center p-6">
+              <trn-empty-state
+                layout="hero"
+                titleAs="h2"
+                badge="#"
+                [title]="vm.syncLabel()"
+                [body]="t('selectRoom')"
+                data-testid="chat-empty"
+              />
+            </div>
+          }
+        </div>
+      </main>
+    </div>
+  }
+
+  <!-- The account menu, shared by the sidebar and the locked notice. -->
+  <ng-template #userPanel>
+    <trn-sidebar-user-panel
+      class="shell-side__dock"
+      [user]="vm.userProfile()"
+      [presence]="ownPresence()"
+      [accounts]="vm.accounts()"
+      [activeUserId]="vm.activeAccountId()"
+      [reauthAccounts]="vm.reauthAccounts()"
+      [accountsRestoring]="vm.accountsRestoring()"
+      [shownAccountIds]="shownAccountIds()"
+      (toggleAccountShown)="routing.onToggleAccountShown($event)"
+      (openSettings)="session.goToSettings()"
+      [hasSystemStatusProblems]="systemStatus.hasProblems()"
+      [attentionCount]="attentionCount()"
+      (openSystemStatus)="systemStatus.show()"
+      (openAttention)="openAttention()"
+      (switchAccount)="session.switchAccount($event)"
+      (reauthAccount)="session.reauthAccount($event)"
+      (addAccount)="session.addAccount()"
+      (logout)="session.logout($event)"
+    />
+  </ng-template>
 </div>

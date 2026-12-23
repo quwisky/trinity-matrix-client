@@ -12,7 +12,8 @@ import {
   untracked,
 } from '@angular/core';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
-import { POST_UNAVAILABLE_KEY } from '../message-composer/post-unavailable-copy';
+import { MatrixClientService } from '@trinity/data-access/matrix-client';
+import { postUnavailableKey } from '../message-composer/post-unavailable-copy';
 import { ThreadCommands } from './thread-commands';
 import { SidePanelComponent } from '../side-panel/side-panel.component';
 import { SidePanelEmptyComponent } from '../side-panel/side-panel-empty.component';
@@ -70,8 +71,13 @@ export class ThreadViewComponent implements OnDestroy {
   private readonly openedThread = this.commands.thread;
   private readonly roomMembers = inject(RoomMembersService);
   private readonly timeline = this.conversations.timeline;
+  private readonly matrix = inject(MatrixClientService);
   protected readonly postUnavailableReason = computed(() =>
-    this.timeline.canSendMessages() ? null : POST_UNAVAILABLE_KEY,
+    postUnavailableKey(
+      this.matrix.suspended(),
+      this.accountId(),
+      this.timeline.canSendMessages(),
+    ),
   );
   protected readonly canRedactOthers = this.timeline.canRedactOthers;
   private readonly destroyRef = inject(DestroyRef);

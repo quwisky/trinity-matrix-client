@@ -40,17 +40,20 @@ export async function registerUser(
   request: APIRequestContext,
   username: string,
   password: string,
+  admin = false,
 ): Promise<void> {
   const { nonce } = await request
     .get(`${HOMESERVER_HTTP}/_synapse/admin/v1/register`)
     .then((r) => r.json());
   const mac = createHmac('sha1', REGISTRATION_SHARED_SECRET)
-    .update(`${nonce}\0${username}\0${password}\0notadmin`)
+    .update(
+      `${nonce}\0${username}\0${password}\0${admin ? 'admin' : 'notadmin'}`,
+    )
     .digest('hex');
   const res = await request.post(
     `${HOMESERVER_HTTP}/_synapse/admin/v1/register`,
     {
-      data: { nonce, username, password, admin: false, mac },
+      data: { nonce, username, password, admin, mac },
     },
   );
   if (!res.ok()) {
@@ -62,6 +65,38 @@ export async function registerUser(
         formatFailure(`register ${username}`, res.status(), text),
       );
     }
+  }
+}
+
+/** Lock or unlock `userId` through Synapse's admin API, as the server admin `admin`. */
+export async function setAccountLocked(
+  request: APIRequestContext,
+  admin: AccountSession,
+  userId: string,
+  locked: boolean,
+): Promise<void> {
+  const res = await request.put(
+    `${HOMESERVER_HTTP}/_synapse/admin/v2/users/${encodeURIComponent(userId)}`,
+    { headers: bearer(admin), data: { locked } },
+  );
+  if (!res.ok()) {
+    throw new Error(await describeFailure(`set locked=${locked}`, res));
+  }
+}
+
+/** Suspend or unsuspend `userId` through Synapse's admin API, as the server admin `admin`. */
+export async function setAccountSuspended(
+  request: APIRequestContext,
+  admin: AccountSession,
+  userId: string,
+  suspend: boolean,
+): Promise<void> {
+  const res = await request.put(
+    `${HOMESERVER_HTTP}/_synapse/admin/v1/suspend/${encodeURIComponent(userId)}`,
+    { headers: bearer(admin), data: { suspend } },
+  );
+  if (!res.ok()) {
+    throw new Error(await describeFailure(`set suspend=${suspend}`, res));
   }
 }
 

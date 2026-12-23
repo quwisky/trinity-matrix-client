@@ -24,6 +24,8 @@ export function attentionTitleKey(item: AttentionItem): string {
       return 'rooms.attention.signInAgain';
     case 'sliding-sync-lost':
       return 'rooms.attention.slidingSyncLost';
+    case 'account-suspended':
+      return 'rooms.attention.accountSuspended';
     case 'limited':
       return 'rooms.attention.limited';
   }

@@ -138,6 +138,7 @@ function about(item: AttentionItem, active: string | null): string | null {
       return null;
     case 'sign-in-again':
     case 'sliding-sync-lost':
+    case 'account-suspended':
       return item.accountId;
   }
 }
@@ -150,6 +151,7 @@ function identity(item: AttentionItem, active: string | null): string {
       return 'limited';
     case 'sign-in-again':
     case 'sliding-sync-lost':
+    case 'account-suspended':
       return `${item.kind}:${item.accountId}`;
   }
 }

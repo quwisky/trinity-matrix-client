@@ -29,6 +29,7 @@ describe('AttentionNotices', () => {
   let accountIds: WritableSignal<readonly string[]>;
   let slidingSyncLost: WritableSignal<readonly string[]>;
   let restarting: WritableSignal<ReadonlySet<string>>;
+  let suspended: WritableSignal<readonly string[]>;
 
   beforeEach(() => {
     trust = signal<TrustStatus>('ready');
@@ -39,6 +40,7 @@ describe('AttentionNotices', () => {
     accountIds = signal<readonly string[]>(['@a:hs']);
     slidingSyncLost = signal<readonly string[]>([]);
     restarting = signal<ReadonlySet<string>>(new Set());
+    suspended = signal<readonly string[]>([]);
     TestBed.configureTestingModule({
       providers: [
         provideI18nTesting(),
@@ -58,6 +60,7 @@ describe('AttentionNotices', () => {
             activeUserId,
             accountIds,
             slidingSyncLost,
+            suspended,
             restarting,
             cryptoStoreEncrypted: storeEncrypted,
           },
@@ -111,6 +114,18 @@ describe('AttentionNotices', () => {
       { kind: 'sliding-sync-lost', accountId: '@b:hs' },
       { kind: 'limited', message: status.bannerMessage() },
     ]);
+  });
+
+  it('lists a suspended account for as long as the client says it is', () => {
+    suspended.set(['@a:hs']);
+
+    expect(status.attention()).toEqual([
+      { kind: 'account-suspended', accountId: '@a:hs' },
+    ]);
+
+    suspended.set([]);
+
+    expect(status.attention()).toEqual([]);
   });
 
   it('lists every undismissed lost account, not just one', () => {

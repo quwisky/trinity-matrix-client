@@ -1,4 +1,5 @@
-import { POST_UNAVAILABLE_KEY } from '../message-composer/post-unavailable-copy';
+import { NgTemplateOutlet } from '@angular/common';
+import { postUnavailableKey } from '../message-composer/post-unavailable-copy';
 import { ContentReportingService } from '@trinity/data-access/room-administration';
 import { IdentityPresenceService } from '@trinity/data-access/identity';
 import { AppLockService } from '@trinity/data-access/app-lock';
@@ -135,6 +136,7 @@ const PANEL_DRAWER_PX = 360;
   templateUrl: 'rooms.page.html',
   styleUrls: ['rooms.page.scss'],
   imports: [
+    NgTemplateOutlet,
     TranslocoDirective,
     EmptyStateComponent,
     TrnButton,
@@ -173,7 +175,6 @@ const PANEL_DRAWER_PX = 360;
   },
 })
 export class RoomsPage {
-  protected readonly postUnavailableKey = POST_UNAVAILABLE_KEY;
   /**
    * The viewport predicate the shell branches on, live for the page's lifetime.
    *
@@ -275,6 +276,13 @@ export class RoomsPage {
   protected readonly panelLeaving = this.slides.panelLeaving;
   readonly status = inject(ShellStatusService);
   readonly vm = inject(RoomShellViewModel);
+  protected readonly postUnavailableReason = computed(() =>
+    postUnavailableKey(
+      this.matrix.suspended(),
+      this.store.activeAccountId(),
+      this.timeline.canSendMessages(),
+    ),
+  );
   readonly nav = inject(RoomShellNavigationService);
   readonly memberActions = inject(MemberActionsService);
   readonly routing = inject(AccountRoutingService);

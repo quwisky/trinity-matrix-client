@@ -52,6 +52,8 @@ export interface AccountSummary extends IdentityProfile {
   trust?: AccountTrustSummary;
   /** Still restoring in the background after the start, so it cannot be switched to yet. */
   restoring?: boolean;
+  /** Its homeserver has locked it: it stays signed in but cannot be used until unlocked. */
+  serverLocked?: boolean;
 }
 
 /** The navigation shell's bottom user panel: the signed-in user plus account switcher. */

@@ -24,6 +24,16 @@
         >{{ t('loading') }}</span
       >
     }
+    @if (serverLocked()) {
+      <span
+        trnBadge
+        class="account-pick__trust"
+        variant="danger"
+        size="xs"
+        data-testid="account-pick-locked"
+        >{{ t('locked') }}</span
+      >
+    }
     @if (unverified()) {
       <span
         trnBadge
