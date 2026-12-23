@@ -197,6 +197,11 @@ describe('MatrixClientService account standing', () => {
       'https://identity.example/_matrix/client/v3/rooms/!r:hs/send/m.room.message/1',
       { method: 'PUT' },
     );
+    // A host that only starts with the homeserver's name is another server.
+    await accountFetch()(
+      'https://hs.example.evil.example/_matrix/client/v3/rooms/!r:hs/send/m.room.message/1',
+      { method: 'PUT' },
+    );
 
     expect(svc.suspended()).toEqual([]);
   });

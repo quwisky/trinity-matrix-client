@@ -23,7 +23,7 @@ export function watchSuspension(
   return async (input, init) => {
     const response = await (fetch ?? globalThis.fetch)(input, init);
     const url = input instanceof Request ? input.url : String(input);
-    if (!url.startsWith(homeserver)) return response;
+    if (originOf(url) !== originOf(homeserver)) return response;
     if (response.status === 403) {
       const body = (await response
         .clone()
@@ -35,4 +35,9 @@ export function watchSuspension(
     }
     return response;
   };
+}
+
+/** A URL's origin, or null for one that does not parse (never the homeserver's). */
+function originOf(url: string): string | null {
+  return URL.canParse(url) ? new URL(url).origin : null;
 }
