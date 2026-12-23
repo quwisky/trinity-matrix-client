@@ -1,4 +1,5 @@
 import { firstValueFrom } from 'rxjs';
+import { encode, isBlurhashValid } from 'blurhash';
 import type { MatrixClient } from 'matrix-js-sdk';
 import {
   afterEach,
@@ -54,6 +55,12 @@ vi.mock('./image-metadata/strip-file-metadata', async (importOriginal) => {
     withoutMediaMetadata: vi.fn(real.withoutMediaMetadata),
     bytesWithoutMediaMetadata: vi.fn(real.bytesWithoutMediaMetadata),
   };
+});
+
+// The real codec, wrapped so a test can make an encode fail.
+vi.mock('blurhash', async (importOriginal) => {
+  const real = await importOriginal<typeof import('blurhash')>();
+  return { ...real, encode: vi.fn(real.encode) };
 });
 
 /** The screen's devicePixelRatio as the service reads it; tests set it before resolving. */
@@ -160,7 +167,14 @@ describe('uploadMedia', () => {
       width: 0,
       height: 0,
       getContext: vi.fn(() =>
-        canvasContext === 'null' ? null : { drawImage: vi.fn() },
+        canvasContext === 'null'
+          ? null
+          : {
+              drawImage: vi.fn(),
+              getImageData: (_x: number, _y: number, w: number, h: number) => ({
+                data: new Uint8ClampedArray(w * h * 4).fill(128),
+              }),
+            },
       ),
       toBlob: (cb: (b: Blob) => void, type: string) => {
         const bytes = new Uint8Array([5, 5, 5]);
@@ -511,6 +525,55 @@ describe('uploadMedia', () => {
     },
   );
 
+  it("sends a BlurHash of the thumbnail in the image's info", async () => {
+    const { svc } = setup();
+    stubBitmap(1000, 500);
+
+    const res = await firstValueFrom(svc.uploadMedia(imageFile(), false));
+
+    const hash = res.info['xyz.amorgan.blurhash'];
+    expect(isBlurhashValid(hash ?? '').result).toBe(true);
+  });
+
+  it("sends a BlurHash of the poster in a video's info", async () => {
+    const { svc } = setup();
+    videoMeta = { duration: 4, videoWidth: 1280, videoHeight: 720 };
+    stubBitmap(640, 360);
+
+    const res = await firstValueFrom(
+      svc.uploadMedia(mediaFile('clip.mp4', 'video/mp4'), true),
+    );
+
+    // Only in `info`, which is encrypted with the rest of the event content.
+    expect(isBlurhashValid(res.info['xyz.amorgan.blurhash'] ?? '').result).toBe(
+      true,
+    );
+    expect(JSON.stringify(res.file)).not.toContain('blurhash');
+  });
+
+  it('sends the image without a BlurHash when encoding one fails', async () => {
+    const { svc } = setup();
+    stubBitmap(1000, 500);
+    vi.mocked(encode).mockImplementationOnce(() => {
+      throw new Error('encode failed');
+    });
+
+    const res = await firstValueFrom(svc.uploadMedia(imageFile(), false));
+
+    expect(res.mxc).toBe('mxc://hs/up');
+    expect(res.info.thumbnail_url).toBe('mxc://hs/up');
+    expect('xyz.amorgan.blurhash' in res.info).toBe(false);
+  });
+
+  it('sends no BlurHash for an image that has no thumbnail', async () => {
+    const { svc } = setup();
+    stubBitmap(320, 200);
+
+    const res = await firstValueFrom(svc.uploadMedia(imageFile(), false));
+
+    expect('xyz.amorgan.blurhash' in res.info).toBe(false);
+  });
+
   it('encrypts the thumbnail for an E2EE image and sets thumbnail_file (not _url)', async () => {
     const { svc, client } = setup();
     encryptMock
@@ -860,16 +923,20 @@ describe('uploadMedia', () => {
         .mockResolvedValueOnce({ content_uri: 'mxc://hs/thumb' })
         .mockResolvedValueOnce({ content_uri: 'mxc://hs/full' });
       stubBitmap(4000, 3000);
+      const thumbnail = hintedThumbnail(480, 360);
 
       const res = await firstValueFrom(
         svc.uploadMedia(imageFile(), false, undefined, undefined, undefined, {
           width: 4032,
           height: 3024,
-          thumbnail: hintedThumbnail(480, 360),
+          thumbnail,
         }),
       );
 
-      expect(createImageBitmap).not.toHaveBeenCalled();
+      // Only the small thumbnail is decoded, for its BlurHash; never the photo.
+      expect(vi.mocked(createImageBitmap).mock.calls).toEqual([
+        [thumbnail.blob],
+      ]);
       expect(res.info).toMatchObject({ w: 4032, h: 3024 });
       expect(res.info.thumbnail_url).toBe('mxc://hs/thumb');
     });

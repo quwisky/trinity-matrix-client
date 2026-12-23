@@ -9,7 +9,12 @@ import {
   type MatrixEvent,
   type Room,
 } from 'matrix-js-sdk';
-import type { EncryptedFileInfo, MediaKind, MediaPayload } from './media.model';
+import {
+  MSC2448_BLURHASH,
+  type EncryptedFileInfo,
+  type MediaKind,
+  type MediaPayload,
+} from './media.model';
 import { displaySafeMime, mimeEssence } from './display-mime';
 import { isPollStart, pollEndSenders } from './poll';
 import {
@@ -91,6 +96,9 @@ const MAX_RECEIPTS = 5;
  * above any sender's real bar count (send uses 60).
  */
 const MAX_WAVEFORM_BARS = 512;
+
+/** A BlurHash is 4 characters plus 2 per component, and has at most 9 × 9 components. */
+const MAX_BLURHASH_LENGTH = 166;
 
 /**
  * User ids whose read receipt sits on this event, capped. Excludes the local user and
@@ -620,6 +628,7 @@ export function normalizeMediaPayload(
         .slice(0, MAX_WAVEFORM_BARS)
         .filter((n): n is number => typeof n === 'number')
     : [];
+  const blurhash = info[MSC2448_BLURHASH];
   return {
     kind,
     mxc,
@@ -646,6 +655,9 @@ export function normalizeMediaPayload(
         ? displaySafeMime(thumbInfo['mimetype'])
         : undefined,
     ...(isVoice ? { isVoice: true, waveform } : {}),
+    ...(typeof blurhash === 'string' && blurhash.length <= MAX_BLURHASH_LENGTH
+      ? { blurhash }
+      : {}),
   };
 }
 

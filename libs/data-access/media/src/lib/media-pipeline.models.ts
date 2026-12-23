@@ -16,6 +16,8 @@ export interface PresentedMediaReference {
   readonly durationMs?: number;
   /** Whether the event bundles its own thumbnail, which `'thumbnail'` then resolves. */
   readonly hasThumbnail?: boolean;
+  /** An unverified BlurHash of the media; `decodeBlurhash` yields nothing for an invalid one. */
+  readonly blurhash?: string;
   readonly isVoice?: boolean;
   readonly waveform?: readonly number[];
 }

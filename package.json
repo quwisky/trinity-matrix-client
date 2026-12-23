@@ -135,6 +135,7 @@
     "@trinity/capacitor-auth-session": "workspace:*",
     "@trinity/capacitor-crypto": "workspace:*",
     "@trinity/capacitor-push": "workspace:*",
+    "blurhash": "^2.0.5",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "dompurify": "^3.4.12",

@@ -367,6 +367,39 @@ describe('TimelineActionsService', () => {
         { thumbnail_url: 'mxc://hs/thumb' },
       ],
     ];
+    it("forwards an image's BlurHash, from its info only", async () => {
+      const base = { msgtype: 'm.image', body: 'cat.png', url: 'mxc://hs/cat' };
+      const blurhash = {
+        'xyz.amorgan.blurhash': 'LEHV6nWB2yk8pyo0adR*.7kCMdnj',
+      };
+
+      expect(
+        await forwardOf({
+          ...base,
+          info: {
+            mimetype: 'image/png',
+            ...blurhash,
+            thumbnail_url: 'mxc://hs/thumb',
+            thumbnail_info: { mimetype: 'image/png', ...blurhash },
+          },
+        }),
+      ).toEqual([
+        [
+          'message',
+          {
+            ...base,
+            info: {
+              mimetype: 'image/png',
+              ...blurhash,
+              thumbnail_url: 'mxc://hs/thumb',
+              thumbnail_info: { mimetype: 'image/png' },
+            },
+            'm.mentions': {},
+          },
+        ],
+      ]);
+    });
+
     for (const [name, thumbnail, shown] of shownThumbnails) {
       it(`forwards only ${name}, and only the info it shows`, async () => {
         const base = {

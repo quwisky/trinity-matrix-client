@@ -17,6 +17,7 @@ import {
 } from 'rxjs';
 import { MsgType, type MatrixClient } from 'matrix-js-sdk';
 import {
+  MSC2448_BLURHASH,
   decryptAttachment,
   displaySafeMime,
   encryptAttachment,
@@ -28,6 +29,7 @@ import {
 } from '@trinity/data-access/matrix-client';
 import { fetchMediaBytes } from '@trinity/util/matrix';
 import type { EncryptedFileInfo, MediaPayload } from '@trinity/util/matrix';
+import { encodeBlurhash } from './blurhash';
 import { heicToJpeg } from './heic-to-jpeg';
 import type { ImageMetadataPolicy, MediaHints } from './media-pipeline.models';
 import {
@@ -66,6 +68,8 @@ export interface UploadedMedia {
     h?: number;
     /** Duration in milliseconds (audio/video). */
     duration?: number;
+    /** BlurHash of an image or a video's poster, shown by receivers while the media loads. */
+    [MSC2448_BLURHASH]?: string;
     /** Plaintext thumbnail (`mxc://`), set for unencrypted rooms. */
     thumbnail_url?: string;
     /** Encrypted thumbnail descriptor, set for E2EE rooms. */
@@ -333,6 +337,7 @@ export class MediaService {
     // original.
     const { dims, thumbnail } = await describeMedia(file, hints);
     abortController?.signal.throwIfAborted();
+    const blurhash = thumbnail ? await encodeBlurhash(thumbnail.blob) : null;
     const thumb = await this.uploadThumbnail(
       client,
       thumbnail,
@@ -367,7 +372,7 @@ export class MediaService {
         body: file.name || 'attachment',
         mxc: null,
         file: info,
-        info: mediaInfo(file, data.byteLength, dims, thumb),
+        info: mediaInfo(file, data.byteLength, dims, thumb, blurhash),
       };
     }
 
@@ -384,7 +389,7 @@ export class MediaService {
       body: file.name || 'attachment',
       mxc: res.content_uri,
       file: null,
-      info: mediaInfo(file, upload.size, dims, thumb),
+      info: mediaInfo(file, upload.size, dims, thumb, blurhash),
     };
   }
 
@@ -758,6 +763,7 @@ function mediaInfo(
   size: number,
   dims: { w?: number; h?: number; durationMs?: number },
   thumbnail: ThumbnailInfo | null,
+  blurhash: string | null,
 ): UploadedMedia['info'] {
   return {
     mimetype: file.type || 'application/octet-stream',
@@ -766,5 +772,6 @@ function mediaInfo(
     ...(dims.h != null ? { h: dims.h } : {}),
     ...(dims.durationMs != null ? { duration: dims.durationMs } : {}),
     ...(thumbnail ?? {}),
+    ...(blurhash ? { [MSC2448_BLURHASH]: blurhash } : {}),
   };
 }

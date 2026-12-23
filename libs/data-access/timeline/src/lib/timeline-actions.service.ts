@@ -11,6 +11,7 @@ import { MediaService, type ImagePackImage } from '@trinity/data-access/media';
 import { type VoiceRecording } from '@trinity/platform-native';
 import {
   MSC1767_AUDIO,
+  MSC2448_BLURHASH,
   MSC3245_VOICE,
   asEncryptedFile,
   isRoomEncrypted,
@@ -68,7 +69,8 @@ function pick(
  */
 function shownMedia(content: Record<string, unknown>): Record<string, unknown> {
   const rawInfo = content['info'];
-  const info = pick(rawInfo, INFO_KEYS);
+  // MSC2448 puts the BlurHash in the event's `info` only, so `thumbnail_info` does not keep one.
+  const info = pick(rawInfo, [...INFO_KEYS, MSC2448_BLURHASH]);
   const raw = pick(rawInfo, [
     'thumbnail_file',
     'thumbnail_url',

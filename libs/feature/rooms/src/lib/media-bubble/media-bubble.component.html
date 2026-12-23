@@ -14,7 +14,7 @@
   } @else if (kind() === 'image') {
     <button
       type="button"
-      class="media media--image"
+      class="media media--image relative"
       [style.aspect-ratio]="aspectRatio()"
       [attr.aria-label]="t('openImage', { name: filename() })"
       (click)="openLightbox.emit()"
@@ -33,11 +33,23 @@
             onNaturalSize(
               $any($event.target).naturalWidth,
               $any($event.target).naturalHeight
-            )
+            );
+            previewLoaded.set(true)
           "
         />
       } @else {
         <span class="media__skeleton" aria-hidden="true"></span>
+      }
+      @if (showBlur()) {
+        <!-- Positioned, so it paints over the skeleton or the still-empty image. -->
+        <canvas
+          #blurCanvas
+          class="absolute inset-0 size-full"
+          aria-hidden="true"
+          data-testid="media-blurhash"
+          [width]="blurEdge"
+          [height]="blurEdge"
+        ></canvas>
       }
     </button>
   } @else if (kind() === 'video') {
@@ -72,9 +84,26 @@
         (click)="requestPlay()"
       >
         @if (poster()) {
-          <img class="media__img" decoding="async" alt="" [src]="poster()" />
+          <img
+            class="media__img"
+            decoding="async"
+            alt=""
+            [src]="poster()"
+            (load)="previewLoaded.set(true)"
+          />
         } @else {
           <span class="media__placeholder" aria-hidden="true"></span>
+        }
+        @if (showBlur()) {
+          <!-- After the poster and placeholder it covers: all are positioned, so the later paints on top. -->
+          <canvas
+            #blurCanvas
+            class="absolute inset-0 size-full"
+            aria-hidden="true"
+            data-testid="media-blurhash"
+            [width]="blurEdge"
+            [height]="blurEdge"
+          ></canvas>
         }
         <span class="media__play" aria-hidden="true">
           <trn-icon [name]="loading() ? 'loader-circle' : 'play'" size="xl" />

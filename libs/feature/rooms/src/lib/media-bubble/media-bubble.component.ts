@@ -14,6 +14,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { BLURHASH_EDGE_PX, decodeBlurhash } from '@trinity/data-access/media';
 import { formatMediaDuration } from '../shared/format-media-duration';
 
 /** Renderable media category (mirrors `MediaKind` in `@trinity/util/matrix`). */
@@ -33,6 +34,8 @@ export interface MediaBubbleItem {
   height?: number;
   /** Declared length of a video or audio clip, shown before its bytes are loaded. */
   durationMs?: number;
+  /** An unverified BlurHash of the media, drawn until the image or poster has loaded. */
+  blurhash?: string;
 }
 
 /**
@@ -43,9 +46,10 @@ const DEFAULT_MEDIA_RATIO = '16 / 9';
 
 /**
  * Presentational media attachment: renders an image/video/audio inline or a
- * download file-card, driven entirely by inputs (a resolved `src` object URL plus
- * metadata) — it performs no fetching/decryption and has no `@trinity/core`
- * dependency. A smart wrapper resolves the URL and feeds `loading`/`error`/`src`.
+ * download file-card from its inputs (a resolved `src` object URL plus metadata) — it
+ * performs no fetching/decryption and has no `@trinity/core` dependency. A smart wrapper
+ * resolves the URL and feeds `loading`/`error`/`src`. The one thing it works out itself is
+ * the blurred preview, decoded from the item's BlurHash.
  *
  * A video or audio clip has no `src` until the reader asks for it: it shows a play control
  * (a poster for video) and emits {@link playRequested}, because fetching and decrypting the whole file
@@ -89,9 +93,15 @@ export class MediaBubbleComponent {
   private readonly playButton =
     viewChild<ElementRef<HTMLButtonElement>>('playButton');
 
+  private readonly blurCanvas =
+    viewChild<ElementRef<HTMLCanvasElement>>('blurCanvas');
+  protected readonly blurEdge = BLURHASH_EDGE_PX;
+
   /** Terse accessors so the template needn't unwrap `item()` repeatedly. */
   readonly kind = computed(() => this.item().kind);
   readonly filename = computed(() => this.item().filename);
+  /** On its own, so a message re-projected with the same hash does not decode it again. */
+  readonly blurhash = computed(() => this.item().blurhash);
 
   /** A local <img>-decode failure, combined with the input `error`. */
   readonly imgFailed = signal(false);
@@ -109,6 +119,14 @@ export class MediaBubbleComponent {
       this.loadedRatio.set(`${width} / ${height}`);
     }
   }
+
+  /** Whether the image or video poster on screen has finished loading. */
+  readonly previewLoaded = signal(false);
+
+  /** The blurred preview stands in until the real pixels are there, then goes. */
+  readonly showBlur = computed(
+    () => !!this.blurhash() && !this.previewLoaded(),
+  );
 
   readonly showError = computed(() => this.error() || this.imgFailed());
 
@@ -211,10 +229,35 @@ export class MediaBubbleComponent {
     // Reset the failure flag when the source changes (instances are reused across @for rows).
     effect(() => {
       this.src();
+      this.poster();
       this.imgFailed.set(false);
+      this.previewLoaded.set(false);
       // The measured shape belongs to the previous file; rows are reused, so keeping it would
       // size one attachment to another's proportions.
       this.loadedRatio.set(null);
+    });
+
+    effect(() => {
+      const canvas = this.blurCanvas()?.nativeElement;
+      const hash = this.blurhash();
+      if (!canvas || !hash) {
+        return;
+      }
+      void decodeBlurhash(hash).then((pixels) => {
+        const context = canvas.getContext('2d');
+        // Rows are reused: a decode that finishes after the row moved on is not drawn.
+        if (!context || this.blurhash() !== hash) {
+          return;
+        }
+        if (!pixels) {
+          // The canvas may still hold the preview of the message this row showed before.
+          context.clearRect(0, 0, canvas.width, canvas.height);
+          return;
+        }
+        const image = context.createImageData(canvas.width, canvas.height);
+        image.data.set(pixels);
+        context.putImageData(image, 0, 0);
+      });
     });
   }
 }
