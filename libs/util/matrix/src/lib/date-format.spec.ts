@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   formatClockTime,
+  formatClockTimeInZone,
   formatDateOnly,
   formatDaySeparator,
   formatDateTime,
@@ -354,5 +355,25 @@ describe('type guards', () => {
     expect(isDateFormat('mdy')).toBe(true);
     expect(isDateFormat('ymd')).toBe(false);
     expect(isDateFormat(null)).toBe(false);
+  });
+});
+
+describe('formatClockTimeInZone', () => {
+  const instant = Date.UTC(2026, 0, 15, 13, 5);
+
+  it('renders the clock of the named zone with its UTC offset', () => {
+    expect(
+      formatClockTimeInZone(instant, prefs('h24', 'system'), 'Asia/Tokyo'),
+    ).toBe('22:05 GMT+9');
+  });
+
+  it('follows the 12-hour preference', () => {
+    expect(
+      formatClockTimeInZone(
+        instant,
+        prefs('h12', 'system'),
+        'America/New_York',
+      ),
+    ).toMatch(/^8:05\sAM GMT-5$/);
   });
 });

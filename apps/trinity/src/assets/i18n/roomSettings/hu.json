@@ -586,6 +586,7 @@
     "close": "Bezárás"
   },
   "userCard": {
+    "localTime": "Nála most {time}",
     "message": "Üzenet",
     "mention": "Említés",
     "viewProfile": "Teljes profil megtekintése",

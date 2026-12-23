@@ -344,7 +344,19 @@
     "save": "Save",
     "loading": "Loading profile…",
     "notImage": "Please choose an image file.",
-    "tooLarge": "That image is too large (max 8 MB)."
+    "tooLarge": "That image is too large (max 8 MB).",
+    "timeZone": {
+      "label": "Time zone",
+      "public": "Lets people see your local time. Anyone on Matrix can read it, including people you have never talked to.",
+      "none": "Don't share",
+      "device": "Use this device's time zone",
+      "specific": "Choose a time zone",
+      "zone": "Time zone to share",
+      "zonePlaceholder": "Select a time zone",
+      "save": "Save",
+      "outdated": "You share {shared}, but this device is set to {device}.",
+      "useDevice": "Share this device's time zone"
+    }
   },
   "presence": {
     "description": "Choose the availability and status message other people see.",

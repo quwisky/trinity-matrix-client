@@ -40,6 +40,7 @@ describe('ProfileSettingsComponent', () => {
           profile,
           // load() reflects the current signal so a test can preset an empty profile.
           load: () => of(profile()!),
+          supportsTimeZone: () => of(false),
         }),
       ],
     });

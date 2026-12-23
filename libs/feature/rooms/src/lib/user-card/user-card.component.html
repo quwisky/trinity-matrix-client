@@ -25,6 +25,11 @@
       }
     </span>
     <span class="user-card__handle">{{ userId() }}</span>
+    @if (localTime(); as time) {
+      <span class="user-card__handle" data-testid="user-card-local-time">{{
+        t('localTime', { time })
+      }}</span>
+    }
     @if (status(); as status) {
       <span class="user-card__status" data-testid="user-card-status">{{
         status

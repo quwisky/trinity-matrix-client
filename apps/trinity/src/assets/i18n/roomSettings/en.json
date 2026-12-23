@@ -586,6 +586,7 @@
     "close": "Close"
   },
   "userCard": {
+    "localTime": "{time} for them",
     "message": "Message",
     "mention": "Mention",
     "viewProfile": "View full profile",
