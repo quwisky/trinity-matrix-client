@@ -1,0 +1,31 @@
+@if (availability !== 'unavailable') {
+  <trn-settings-group
+    *transloco="let t; prefix: 'settings.notifications.webPush'"
+    [title]="t('title')"
+    partId="web-push"
+  >
+    @if (availability === 'available') {
+      <trn-settings-row
+        [label]="t('label')"
+        [description]="denied() ? t('denied') : t('description')"
+        for="notif-web-push-switch"
+        data-testid="notif-web-push"
+      >
+        <trn-switch
+          inputId="notif-web-push-switch"
+          aria-describedby="notif-web-push-switch-description"
+          [checked]="checked()"
+          [aria-disabled]="busy()"
+          (checkedChange)="toggle($event)"
+        />
+      </trn-settings-row>
+    } @else {
+      <p
+        class="m-0 py-3 text-13 text-muted-foreground"
+        data-testid="notif-web-push-install"
+      >
+        {{ t('needsInstall') }}
+      </p>
+    }
+  </trn-settings-group>
+}

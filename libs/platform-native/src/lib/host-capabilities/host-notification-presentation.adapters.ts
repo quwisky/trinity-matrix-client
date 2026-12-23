@@ -21,8 +21,10 @@ import {
   merge,
   of,
   switchMap,
+  tap,
 } from 'rxjs';
 import { getTrinityDesktopBridge } from '../trinity-desktop-bridge';
+import { closeWebPushNotification } from '../web-push-subscription.service';
 
 const SILENT_NOTIFICATION_CHANNEL = 'trinity-notifications-silent';
 /**
@@ -110,6 +112,8 @@ export class WebNotificationPresentationAdapter implements HostNotificationPrese
               ),
             ),
           ),
+          // A push for this message may have arrived first and shown the generic one.
+          tap(() => void closeWebPushNotification().catch(() => undefined)),
           map(() => completed()),
           catchError(() => this.presentViaConstructor(request, options)),
         );

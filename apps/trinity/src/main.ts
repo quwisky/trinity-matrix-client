@@ -46,9 +46,13 @@ void bootstrapApplication(ApplicationRootComponent, {
       // Element X parity: only debug builds may skip the new-device check.
       deviceConfirmation: { allowSkip: !environment.production },
     }),
-    provideServiceWorker('ngsw-worker.js', {
-      enabled: serviceWorkerEnabled,
-      registrationStrategy: 'registerWhenStable:30000',
-    }),
+    // Web Push needs the wrapper worker; a build without a VAPID key keeps Angular's own.
+    provideServiceWorker(
+      environment.push?.vapidPublicKey ? 'push-worker.js' : 'ngsw-worker.js',
+      {
+        enabled: serviceWorkerEnabled,
+        registrationStrategy: 'registerWhenStable:30000',
+      },
+    ),
   ],
 }).then(startApplicationRuntime);

@@ -84,6 +84,11 @@
             "output": ""
           },
           {
+            "glob": "push-worker.js",
+            "input": "apps/trinity/src",
+            "output": ""
+          },
+          {
             "glob": "matrix_sdk_crypto_wasm_bg.wasm",
             "input": "libs/native/crypto-backend/node_modules/@matrix-org/matrix-sdk-crypto-wasm-real/pkg",
             "output": "assets/crypto"

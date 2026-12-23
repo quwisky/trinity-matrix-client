@@ -11,6 +11,7 @@
           "/manifest.webmanifest",
           "/*.css",
           "/*.js",
+          "!/push-worker.js",
           "!/katex.css",
           "!/maths-render-*.js",
           "!/config-editor.component-*.js"

@@ -566,6 +566,7 @@
   },
   "notification": {
     "newMessage": "Új üzenet",
+    "unreadCount": "{count} olvasatlan",
     "someone": "Valaki",
     "callStarted": "Hívás indult",
     "reacted": "{others, plural, =0 {{name}} one {{name} és # másik személy} other {{name} és # másik személy}} reagált: {keys}",

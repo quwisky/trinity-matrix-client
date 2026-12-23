@@ -15,6 +15,12 @@ export interface PushConfig {
    * it only for a gateway that registered this app under another key.
    */
   appId?: string;
+  /**
+   * The gateway's VAPID public key (base64url), which switches on Web Push for the
+   * installed web app. Without it the feature is hidden and does nothing. Public by
+   * design; the private key stays on the gateway.
+   */
+  vapidPublicKey?: string;
 }
 
 /**

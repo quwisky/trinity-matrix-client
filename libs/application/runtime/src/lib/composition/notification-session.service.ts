@@ -6,6 +6,7 @@ import {
   NativePushLifetime,
   NotificationService,
   PushHandoffService,
+  WebPushService,
   type NativePushActivation,
   type NativePushLifetimeEvent,
   type NotificationDestination,
@@ -54,6 +55,7 @@ export class NotificationSessionService {
   private readonly notifications = inject(NotificationService);
   private readonly push = inject(NativePushLifetime);
   private readonly handoff = inject(PushHandoffService);
+  private readonly webPush = inject(WebPushService);
   private readonly conversations = inject(ConversationRuntime);
   private readonly lifecycle = inject(HostLifecycleService);
   private readonly navigation = inject(WorkspaceNavigationService);
@@ -73,6 +75,7 @@ export class NotificationSessionService {
         .pipe(concatMap((event) => this.handleNotification(event))),
       this.push.run().pipe(concatMap((event) => this.handlePush(event))),
       this.handoff.run(),
+      this.webPush.run(),
       this.refreshTokensOnBackground(),
       this.adoptTokensOnResume(),
       this.clearOpenedRooms(),

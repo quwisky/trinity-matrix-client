@@ -288,6 +288,14 @@ export const CONFIG_KEY_LEDGER: readonly ConfigKeyRecord[] = [
       'Retired: the ledger of the push app id the retired gateway setting registered. ' +
       'RetiredPushGatewayCleanup deletes it at startup; nothing reads it.',
   },
+  {
+    disposition: 'excluded',
+    key: 'trinity.web-push.pushkey',
+    owner: 'data-access/notifications',
+    reason:
+      "The key of this browser's Web Push subscription, present while Web Push is on. " +
+      'It belongs to one browser profile and means nothing on another device.',
+  },
 
   // — platform-native, excluded and internal —
   {

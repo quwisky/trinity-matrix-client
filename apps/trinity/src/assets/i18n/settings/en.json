@@ -835,6 +835,13 @@
       "description": "Covers every notification Trinity shows you here, and is stored with your account. It does not change the sound your phone makes for a pushed notification, and it is Trinity's own setting — other Matrix apps keep theirs."
     },
     "updateFailed": "Could not update your notification settings.",
+    "webPush": {
+      "title": "When Trinity is closed",
+      "label": "Notify me when Trinity is closed",
+      "description": "This browser shows “New message” without the sender or the text, because Trinity can’t read your messages while it’s closed. Applies to this browser only.",
+      "denied": "Notifications are blocked for Trinity in this browser. Allow them in the browser’s site settings, then switch this on.",
+      "needsInstall": "To get notifications when Trinity is closed, add it to your Home Screen: in Safari, tap Share, then Add to Home Screen. Open Trinity from there and come back to this page."
+    },
     "keywords": {
       "title": "Keywords",
       "description": "Be notified whenever one of these whole words is said, in any room — “call” will not match “oncall”. A muted room stays muted: keywords do not override it.",
