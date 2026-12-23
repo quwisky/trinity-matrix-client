@@ -67,6 +67,7 @@ import { RoomsPage } from './rooms.page';
 import { ConversationTimelineStub } from '../testing/conversation-timeline.stub';
 import {
   ROUTE_PROVIDER,
+  ROOM_WIDGETS_STUB,
   SYSTEM_STATUS_PROVIDER,
   setRouteRoom,
   stubLiveLayout,
@@ -80,6 +81,8 @@ import { SpaceActionsService } from './space-actions.service';
 import { WorkspaceNavigationService } from '@trinity/application/workspace';
 import { roomSummary } from '../testing/room-summary.fixture';
 import { CallService, type ActiveCall } from '@trinity/data-access/calls';
+import { WidgetsService, type RoomWidget } from '@trinity/data-access/widgets';
+import { ExternalBrowserService } from '@trinity/platform-native';
 import { compileBeforeTests } from '../testing/test-bed';
 
 const BOB: MemberSummary = {
@@ -123,6 +126,7 @@ function renderHeader(
     loadState?: TimelineLoadState;
     presenceByUser?: Record<string, WritableSignal<PresenceState | null>>;
     calls?: Partial<CallService>;
+    widgets?: Partial<WidgetsService>;
   } = {},
 ) {
   deferMediaFlag.set(false);
@@ -195,6 +199,7 @@ function renderHeader(
   TestBed.configureTestingModule({
     providers: [
       ROUTE_PROVIDER,
+      ROOM_WIDGETS_STUB,
       SYSTEM_STATUS_PROVIDER,
       MockProvider(Router),
       MockProvider(MessageGestureSettingsService, {
@@ -266,6 +271,7 @@ function renderHeader(
       MockProvider(TrnAlertService),
       MockProvider(TrnToastService),
       ...(opts.calls ? [MockProvider(CallService, opts.calls)] : []),
+      ...(opts.widgets ? [MockProvider(WidgetsService, opts.widgets)] : []),
     ],
   });
   TestBed.overrideComponent(RoomsPage, {
@@ -998,5 +1004,149 @@ describe('RoomsPage calls', () => {
     (vm.activeRoom as WritableSignal<RoomSummary | null>).set({ ...ROOM });
     lastFixture.detectChanges();
     expect(participants).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('RoomsPage Jitsi call', () => {
+  const JITSI_WIDGET: RoomWidget = {
+    id: 'jitsi',
+    name: 'Jitsi',
+    type: 'jitsi',
+    rawUrl: 'https://app.example.org/jitsi.html?confId=StandUp#ignored',
+    data: { domain: 'meet.example.org', conferenceId: 'StandUp' },
+    creatorUserId: '@alice:hs',
+    waitForIframeLoad: true,
+    sourceEventId: '$jitsi',
+  };
+
+  const SIGN_IN_WIDGET: RoomWidget = {
+    ...JITSI_WIDGET,
+    id: 'jitsi-sign-in',
+    data: { ...JITSI_WIDGET.data, auth: 'openidtoken-jwt' },
+  };
+
+  function renderWithWidgets(initial: readonly RoomWidget[]) {
+    const connect = vi.fn();
+    const disconnect = vi.fn();
+    const widgets = signal(initial);
+    const root = renderHeader(0, {
+      widgets: {
+        widgetsFor: () => widgets.asReadonly(),
+        connect,
+        disconnect,
+      },
+    });
+    const open = vi
+      .spyOn(TestBed.inject(ExternalBrowserService), 'open')
+      .mockReturnValue(of(true));
+    const openCallMenu = () =>
+      root.querySelector<HTMLElement>('[data-testid="start-call"]')?.click();
+    const joinItem = () =>
+      document.querySelector<HTMLElement>('[data-testid="join-jitsi-call"]');
+    return { open, connect, disconnect, openCallMenu, joinItem, widgets };
+  }
+
+  it('watches the open room’s widgets and stops when the page goes', () => {
+    const { connect, disconnect } = renderWithWidgets([JITSI_WIDGET]);
+    const openRoom = { accountId: '@me:hs', roomId: '!r:hs' };
+
+    expect(connect).toHaveBeenCalledWith(openRoom);
+    lastFixture.destroy();
+
+    expect(disconnect).toHaveBeenCalledWith(openRoom);
+  });
+
+  it('moves its watch to the room that is opened next', () => {
+    const { connect, disconnect } = renderWithWidgets([JITSI_WIDGET]);
+    const vm = lastFixture.debugElement.injector.get(RoomShellViewModel);
+
+    (vm.activeRoom as WritableSignal<RoomSummary | null>).set(CALL_ROOM);
+    lastFixture.detectChanges();
+
+    expect(disconnect.mock.calls).toEqual([
+      [{ accountId: '@me:hs', roomId: '!r:hs' }],
+    ]);
+    expect(connect).toHaveBeenLastCalledWith({
+      accountId: CALL_ROOM.accountId,
+      roomId: CALL_ROOM.id,
+    });
+  });
+
+  it('prefers a call it can open over one that needs a sign-in', () => {
+    const { open, openCallMenu, joinItem } = renderWithWidgets([
+      SIGN_IN_WIDGET,
+      JITSI_WIDGET,
+    ]);
+
+    openCallMenu();
+    joinItem()?.click();
+
+    expect(open.mock.calls).toEqual([['https://meet.example.org/StandUp']]);
+  });
+
+  it('offers the first of two calls it can open', () => {
+    const { open, openCallMenu, joinItem } = renderWithWidgets([
+      JITSI_WIDGET,
+      {
+        ...JITSI_WIDGET,
+        id: 'second',
+        data: { domain: 'other.example.org', conferenceId: 'Retro' },
+      },
+    ]);
+
+    openCallMenu();
+    joinItem()?.click();
+
+    expect(open.mock.calls).toEqual([['https://meet.example.org/StandUp']]);
+  });
+
+  it('opens the address the menu showed when the widget changes before the click', () => {
+    const { open, openCallMenu, joinItem, widgets } = renderWithWidgets([
+      JITSI_WIDGET,
+    ]);
+    openCallMenu();
+
+    widgets.set([
+      {
+        ...JITSI_WIDGET,
+        data: { domain: 'other.example.org', conferenceId: 'Elsewhere' },
+      },
+    ]);
+    joinItem()?.click();
+
+    expect(open.mock.calls).toEqual([['https://meet.example.org/StandUp']]);
+  });
+
+  it('opens the address built from the widget, never the widget URL', () => {
+    const { open, openCallMenu, joinItem } = renderWithWidgets([JITSI_WIDGET]);
+
+    openCallMenu();
+    joinItem()?.click();
+
+    expect(open.mock.calls).toEqual([['https://meet.example.org/StandUp']]);
+  });
+
+  it('offers no Jitsi call in a room without a Jitsi widget', () => {
+    const { openCallMenu, joinItem } = renderWithWidgets([
+      { ...JITSI_WIDGET, type: 'm.custom' },
+    ]);
+
+    openCallMenu();
+
+    expect(joinItem()).toBeNull();
+  });
+
+  it('says so when the browser could not be opened', () => {
+    const { open, openCallMenu, joinItem } = renderWithWidgets([JITSI_WIDGET]);
+    open.mockReturnValue(of(false));
+    const toast = vi.spyOn(TestBed.inject(TrnToastService), 'show');
+
+    openCallMenu();
+    joinItem()?.click();
+
+    expect(toast).toHaveBeenCalledWith(
+      'Could not open the Jitsi call in your browser.',
+      expect.objectContaining({ variant: 'danger' }),
+    );
   });
 });

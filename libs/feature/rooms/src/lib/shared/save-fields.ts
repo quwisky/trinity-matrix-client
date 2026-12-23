@@ -61,6 +61,7 @@ const FIELD_KEYS: Readonly<Record<string, string>> = {
   'join rule': 'roomSettings.fields.joinRule',
   'history visibility': 'roomSettings.fields.historyVisibility',
   'guest access': 'roomSettings.fields.guestAccess',
+  'server acl': 'roomSettings.fields.serverAcl',
   notifications: 'roomSettings.fields.notifications',
   favourite: 'roomSettings.fields.favourite',
   'low priority': 'roomSettings.fields.lowPriority',

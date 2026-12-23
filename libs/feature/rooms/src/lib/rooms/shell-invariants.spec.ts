@@ -25,6 +25,7 @@ import { SessionActionsService } from './session-actions.service';
 import {
   ACCOUNT_REMOVAL_LAUNCHER_STUB,
   ROUTE_PROVIDER,
+  ROOM_WIDGETS_STUB,
   SYSTEM_STATUS_PROVIDER,
 } from './rooms-page.spec-harness';
 
@@ -188,6 +189,7 @@ describe('the shell coordinators are page-scoped, not root-provided', () => {
       providers: [
         { provide: RoomShellStore, useValue: {} },
         ROUTE_PROVIDER,
+        ROOM_WIDGETS_STUB,
         SYSTEM_STATUS_PROVIDER,
         ACCOUNT_REMOVAL_LAUNCHER_STUB,
       ],

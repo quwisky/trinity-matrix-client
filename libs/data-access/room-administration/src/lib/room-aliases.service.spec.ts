@@ -67,6 +67,7 @@ function setup(
       joinRule: permission,
       history: permission,
       guestAccess: permission,
+      serverAcl: permission,
       aliases: permission,
       upgrade: permission,
       encryption: permission,

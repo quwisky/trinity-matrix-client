@@ -223,7 +223,12 @@
       "video": "Videóhívás",
       "compatibleLabel": "Kompatibilis hívás azoknak, akiknek az alkalmazása nem támogatja a csoportos hívásokat",
       "compatible": "Kompatibilis hívás",
-      "compatibleNote": "Azoknak, akiknek az alkalmazása nem támogatja a csoportos hívásokat"
+      "compatibleNote": "Azoknak, akiknek az alkalmazása nem támogatja a csoportos hívásokat",
+      "jitsi": "Jitsi-hívás",
+      "jitsiOpens": "Megnyitás a böngésződben: {host}",
+      "jitsiJoin": "Csatlakozás a Jitsi-híváshoz",
+      "jitsiJoinAt": "Csatlakozás a Jitsi-híváshoz, megnyitás a böngésződben: {host}",
+      "jitsiSignInRequired": "Ehhez a Jitsi-híváshoz olyan bejelentkezés kell, amelyet a Trinity nem tud biztosítani. Csatlakozz olyan alkalmazásból, amely támogatja."
     }
   },
   "sidePanel": {
@@ -313,6 +318,7 @@
     "declineFailed": "Nem sikerült elutasítani a meghívót. Próbáld újra.",
     "anotherRoom": "egy másik szoba",
     "leaveCall": "Kilépsz a hívásból? Szoba: {room}",
+    "jitsiFailed": "Nem sikerült megnyitni a Jitsi-hívást a böngésződben.",
     "leave": "Kilépés",
     "cancel": "Mégse",
     "notifyFailedRoom": "Nem sikerült módosítani a szoba értesítéseit.",

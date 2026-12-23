@@ -225,7 +225,7 @@ describe('RoomActionPermissionsService', () => {
     const fixture = clientFixture('@me:hs', { myPower: 49 });
     const { service } = setup(fixture);
 
-    expect(Object.values(service.settings('!room:hs'))).toHaveLength(12);
+    expect(Object.values(service.settings('!room:hs'))).toHaveLength(13);
     expect(service.settings('!room:hs').permissions.reasonKey).toBe(
       'roomPermission.permissions',
     );
@@ -271,6 +271,19 @@ describe('RoomActionPermissionsService', () => {
     expect(settings.guestAccess).toEqual({
       available: false,
       reasonKey: 'roomPermission.guestAccess',
+    });
+  });
+
+  it('denies the server ACL alone when only m.room.server_acl is out of reach', () => {
+    const fixture = clientFixture('@me:hs', { myPower: 50 });
+    fixture.rules.stateByType[EventType.RoomServerAcl] = 100;
+    const { service } = setup(fixture);
+
+    const settings = service.settings('!room:hs');
+    expect(settings.joinRule.available).toBe(true);
+    expect(settings.serverAcl).toEqual({
+      available: false,
+      reasonKey: 'roomPermission.serverAcl',
     });
   });
 

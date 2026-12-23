@@ -72,6 +72,7 @@ import { RoomShellViewModel } from './room-shell-view-model';
 import { RoomsPage } from './rooms.page';
 import {
   ROUTE_PROVIDER,
+  ROOM_WIDGETS_STUB,
   SHARED_MOCKS,
   panelCommitted,
   SYSTEM_STATUS_PROVIDER,
@@ -193,6 +194,7 @@ function buildPage({
   TestBed.configureTestingModule({
     providers: [
       ROUTE_PROVIDER,
+      ROOM_WIDGETS_STUB,
       SYSTEM_STATUS_PROVIDER,
       MockProvider(Router),
       MockProvider(MessageGestureSettingsService, {
