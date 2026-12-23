@@ -273,6 +273,14 @@
             <trn-icon name="calendar-search" />
             {{ t('jumpToDate') }}
           </button>
+          <button
+            trnDropdownMenuItem
+            (triggered)="action.emit({ type: 'export' })"
+            data-testid="overflow-export-conversation"
+          >
+            <trn-icon name="download" />
+            {{ t('exportConversation') }}
+          </button>
           @if (canReport()) {
             <button
               trnDropdownMenuItem

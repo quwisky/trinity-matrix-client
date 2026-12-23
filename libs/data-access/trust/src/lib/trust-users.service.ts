@@ -21,7 +21,8 @@ import {
   type TrustOperation,
 } from './trust-operation-error';
 import { injectNameCollator } from '@trinity/runtime/i18n';
-import { displayText, visibleId } from './trust-display-text';
+import { displayText } from '@trinity/util/matrix';
+import { visibleId } from './trust-display-text';
 
 /**
  * Another person's cross-signing identity as this Account sees it. A changed identity is

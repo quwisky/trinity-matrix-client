@@ -30,6 +30,7 @@ import {
   KNOCK_RESTRICTED,
   type ActionAvailability,
   type RoomAdvancedInfo,
+  type RoomBridge,
   type RoomSettingsPermissions,
   type RoomSettingsSnapshot,
   type RoomUpgradePlan,
@@ -96,6 +97,19 @@ const ADVANCED: RoomAdvancedInfo = {
   successor: null,
 };
 
+const BRIDGE: RoomBridge = {
+  stateKey: 'irc',
+  protocol: 'IRC',
+  network: 'Libera Chat',
+  channel: '#trinity',
+  channelUrl: null,
+  channelHost: null,
+  bot: '@ircbot:hs',
+  botJoined: true,
+  creator: null,
+  sender: '@admin:hs',
+};
+
 const UPGRADE_PLAN: RoomUpgradePlan = {
   currentVersion: '10',
   targets: [{ version: '11', isDefault: true }],
@@ -146,6 +160,7 @@ function roomSnapshot(
     supportsKnock: false,
     supportsKnockRestricted: false,
     advanced: ADVANCED,
+    bridges: { listed: [], unlistedCount: 0 },
     ...snapshot,
   };
 }
@@ -1025,6 +1040,43 @@ describe('RoomSettingsComponent', () => {
     expect(setJoinRule).toHaveBeenCalledTimes(1);
     expect(setHistoryVisibility).toHaveBeenCalledTimes(2);
     expect(cmp.draft.accessDirty()).toBe(false);
+  });
+
+  it('offers Bridges only for a room that has a bridge', async () => {
+    const { cmp, fixture, container, emit } = await build();
+    const tab = () =>
+      container.querySelector('[data-testid="room-settings-tab-bridges"]');
+    expect(tab()).toBeNull();
+
+    emit(roomSnapshot({ bridges: { listed: [BRIDGE], unlistedCount: 0 } }));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(tab()).not.toBeNull();
+
+    cmp.selectSection('bridges');
+    await fixture.whenStable();
+    expect(container.querySelector('h1')?.textContent?.trim()).toBe('Bridges');
+    expect(
+      container.querySelector('[data-testid="room-settings-panel-bridges"]')
+        ?.textContent,
+    ).toContain('Libera Chat');
+  });
+
+  it('returns to General when the last bridge is removed', async () => {
+    const { cmp, fixture, container, emit } = await build({
+      initial: roomSnapshot({
+        bridges: { listed: [BRIDGE], unlistedCount: 0 },
+      }),
+    });
+    cmp.selectSection('bridges');
+    await fixture.whenStable();
+
+    emit(roomSnapshot());
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(container.querySelector('trn-room-settings-bridges')).toBeNull();
+    expect(container.querySelector('h1')?.textContent?.trim()).toBe('General');
   });
 
   it('offers Let guests join only while anyone can join', async () => {

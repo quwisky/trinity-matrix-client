@@ -12,6 +12,7 @@ export * from './lib/replacement';
 export * from './lib/edit-history-diff';
 export * from './lib/media.model';
 export * from './lib/display-mime';
+export * from './lib/display-text';
 export * from './lib/session.model';
 export * from './lib/rust-crypto-store';
 export * from './lib/presence';

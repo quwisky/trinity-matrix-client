@@ -1,0 +1,81 @@
+<section
+  *transloco="let t; prefix: 'roomSettings.bridges'"
+  data-testid="room-settings-panel-bridges"
+>
+  <p class="m-0 max-w-[65ch] text-sm text-[var(--trinity-text-muted)]">
+    {{ t('note') }}
+  </p>
+  @for (bridge of bridges().listed; track bridge.stateKey; let index = $index) {
+    <trn-settings-group
+      [title]="networkOf(bridge) ?? t('unknownNetwork')"
+      [partId]="'bridge-' + index"
+      data-testid="room-bridge"
+    >
+      <dl class="m-0 min-w-0">
+        <div [class]="rowClass">
+          <dt [class]="termClass">{{ t('channel') }}</dt>
+          <dd [class]="detailsClass">
+            <span [class]="valueClass">{{
+              bridge.channel ?? t('unknown')
+            }}</span>
+            @if (bridge.channelUrl; as url) {
+              <a
+                class="[overflow-wrap:anywhere] text-link underline"
+                [href]="url"
+                target="_blank"
+                rel="noopener noreferrer"
+                (click)="openChannel($event, url)"
+                data-testid="room-bridge-channel-link"
+                >{{ bridge.channelHost }}</a
+              >
+            }
+          </dd>
+        </div>
+        <div [class]="rowClass">
+          <dt [class]="termClass">{{ t('bot') }}</dt>
+          <dd [class]="detailsClass">
+            <span [class]="valueClass">{{ bridge.bot ?? t('unknown') }}</span>
+            @if (bridge.bot && !bridge.botJoined) {
+              <span
+                [class]="warningClass"
+                data-testid="room-bridge-bot-absent"
+                >{{ t('botNotInRoom') }}</span
+              >
+            }
+          </dd>
+        </div>
+        <div [class]="rowClass">
+          <dt [class]="termClass">{{ t('setUpBy') }}</dt>
+          <dd [class]="detailsClass">
+            <span [class]="valueClass">{{
+              bridge.sender ?? t('unknown')
+            }}</span>
+            @if (bridge.bot && bridge.sender !== bridge.bot) {
+              <span
+                [class]="warningClass"
+                data-testid="room-bridge-sender-not-bot"
+                >{{ t('senderNotBot') }}</span
+              >
+            }
+          </dd>
+        </div>
+        @if (bridge.creator; as creator) {
+          <div [class]="rowClass">
+            <dt [class]="termClass">{{ t('requestedBy') }}</dt>
+            <dd [class]="detailsClass">
+              <span [class]="valueClass">{{ creator }}</span>
+            </dd>
+          </div>
+        }
+      </dl>
+    </trn-settings-group>
+  }
+  @if (bridges().unlistedCount; as count) {
+    <p
+      class="m-0 mt-8 text-sm text-[var(--trinity-text-muted)]"
+      data-testid="room-bridges-more"
+    >
+      {{ t('more', { count }) }}
+    </p>
+  }
+</section>
