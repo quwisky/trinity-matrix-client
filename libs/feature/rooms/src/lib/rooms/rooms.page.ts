@@ -381,6 +381,7 @@ export class RoomsPage {
   protected readonly callCardHeight = this.callView.callCardHeight;
   protected readonly callParticipants = this.callView.callParticipants;
   protected readonly callAvailable = this.callView.callAvailable;
+  protected readonly jitsiJoin = this.callView.jitsiJoin;
 
   protected onHeaderAction(action: RoomHeaderAction): void {
     switch (action.type) {
@@ -388,6 +389,8 @@ export class RoomsPage {
         return this.backToList();
       case 'call':
         return this.callView.startCall(action.video, action.legacy);
+      case 'jitsi':
+        return this.callView.joinJitsi();
       case 'threads':
         return this.messageActions.openThreadsList();
       case 'pinned':

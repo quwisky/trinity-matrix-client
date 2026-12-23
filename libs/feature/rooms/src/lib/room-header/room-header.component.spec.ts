@@ -629,3 +629,73 @@ describe('RoomHeaderComponent call menu', () => {
     expect(byId('start-call')).toBeNull();
   });
 });
+
+describe('RoomHeaderComponent Jitsi call', () => {
+  const JITSI = {
+    kind: 'open',
+    url: 'https://meet.example.org/StandUp',
+    host: 'meet.example.org',
+    audioOnly: false,
+  } as const;
+  const joinItem = () =>
+    document.querySelector<HTMLElement>('[data-testid="join-jitsi-call"]');
+
+  it('offers to join the Jitsi call and names where it opens', async () => {
+    const { byId, actions } = await build({ jitsi: JITSI });
+
+    byId('start-call')?.click();
+
+    expect(joinItem()?.textContent?.trim()).toBe('Join Jitsi call');
+    expect(joinItem()?.getAttribute('aria-label')).toBe(
+      'Join Jitsi call, opens meet.example.org in your browser',
+    );
+    expect(
+      document.querySelector('[data-testid="jitsi-call-host"]')?.textContent,
+    ).toContain('Opens meet.example.org in your browser');
+    joinItem()?.click();
+    expect(actions).toEqual([{ type: 'jitsi' }]);
+  });
+
+  it('keeps the room’s own call items beside the Jitsi call', async () => {
+    const { byId } = await build({ jitsi: JITSI });
+
+    byId('start-call')?.click();
+
+    for (const id of ['start-voice-call', 'start-video-call']) {
+      expect(document.querySelector(`[data-testid="${id}"]`)).not.toBeNull();
+    }
+  });
+
+  it('has no Jitsi item in a room without a Jitsi call', async () => {
+    const { byId } = await build();
+
+    byId('start-call')?.click();
+
+    expect(joinItem()).toBeNull();
+  });
+
+  it('still opens the menu when the server has no calls of its own', async () => {
+    const { byId, actions } = await build({
+      jitsi: JITSI,
+      callAvailable: false,
+      room: { ...ROOM, memberCount: 3 },
+    });
+
+    byId('start-call')?.click();
+    joinItem()?.click();
+
+    expect(actions).toEqual([{ type: 'jitsi' }]);
+  });
+
+  it('explains a Jitsi call that needs a sign-in instead of offering it', async () => {
+    const { byId } = await build({ jitsi: { kind: 'sign-in-required' } });
+
+    byId('start-call')?.click();
+
+    expect(
+      document.querySelector('[data-testid="jitsi-call-sign-in-required"]')
+        ?.textContent,
+    ).toContain('needs a sign-in that Trinity cannot provide');
+    expect(joinItem()).toBeNull();
+  });
+});

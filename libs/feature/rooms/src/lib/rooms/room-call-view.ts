@@ -1,6 +1,7 @@
 import {
   computed,
   DestroyRef,
+  effect,
   inject,
   signal,
   type Signal,
@@ -10,8 +11,14 @@ import {
   toObservable,
   toSignal,
 } from '@angular/core/rxjs-interop';
-import { TrnAlertService } from '@trinity/components/overlay';
+import { TrnAlertService, TrnToastService } from '@trinity/components/overlay';
 import { CallService } from '@trinity/data-access/calls';
+import {
+  resolveJitsiJoin,
+  WidgetsService,
+  type JitsiJoin,
+} from '@trinity/data-access/widgets';
+import { ExternalBrowserService } from '@trinity/platform-native';
 import { filter, of, switchMap, type Observable } from 'rxjs';
 import { injectRoomsTranslate } from '../shared/rooms-translator';
 import { RootThemeObserver } from '../message-presentation/root-theme';
@@ -30,11 +37,21 @@ export class RoomCallView {
   private readonly rootTheme = inject(RootThemeObserver);
   private readonly destroyRef = inject(DestroyRef);
   private readonly calls = inject(CallService);
+  private readonly widgets = inject(WidgetsService);
+  private readonly externalBrowser = inject(ExternalBrowserService);
+  private readonly toast = inject(TrnToastService);
 
   constructor(
     private readonly mobileMasterDetail: Signal<boolean>,
     private readonly shownSurface: Signal<RenderedRoomSurface | null>,
-  ) {}
+  ) {
+    effect((onCleanup) => {
+      const room = this.openRoomCall();
+      if (!room) return;
+      this.widgets.connect(room);
+      onCleanup(() => this.widgets.disconnect(room));
+    });
+  }
 
   /**
    * This room's call is running here, or a compatible call is saying how it ended; an ending or
@@ -107,6 +124,18 @@ export class RoomCallView {
     true,
   );
 
+  /** The open room's Jitsi conference, preferring a widget Trinity can open over one it cannot. */
+  readonly jitsiJoin = computed((): JitsiJoin | null => {
+    const room = this.openRoomCall();
+    if (!room) return null;
+    const joins = this.widgets.widgetsFor(room)().map(resolveJitsiJoin);
+    return (
+      joins.find((join) => join?.kind === 'open') ??
+      joins.find((join) => join !== null) ??
+      null
+    );
+  });
+
   /** One call at a time: a call elsewhere is left only once the user agrees. */
   startCall(video: boolean, legacy?: true): void {
     const room = this.vm.activeRoom();
@@ -145,5 +174,22 @@ export class RoomCallView {
       })
       .pipe(filter(Boolean), takeUntilDestroyed(this.destroyRef))
       .subscribe(start);
+  }
+
+  /** Jitsi runs in the browser, outside Trinity, so it does not count as the one call here. */
+  joinJitsi(): void {
+    const join = this.jitsiJoin();
+    if (join?.kind !== 'open') return;
+    this.externalBrowser
+      .open(join.url)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((opened) => {
+        if (!opened) {
+          this.toast.show(this.translate('rooms.shell.jitsiFailed'), {
+            duration: 4000,
+            variant: 'danger',
+          });
+        }
+      });
   }
 }

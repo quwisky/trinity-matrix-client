@@ -78,7 +78,7 @@
                 {{ t('openInBrowser') }}
               </a>
             </div>
-            @let warning = widgetWarning(entry.embed);
+            @let warning = widgetWarning(entry);
             @if (warning) {
               <p class="room-widgets__warning">
                 {{ warning }}
@@ -92,6 +92,33 @@
                 {{ t('invalidUrlCannotOpen') }}
               }
             </p>
+          }
+          @if (entry.jitsi; as jitsi) {
+            @if (jitsi.kind === 'open') {
+              <p class="room-widgets__warning">
+                {{ t('jitsiOpens', { host: jitsi.host }) }}
+              </p>
+              <a
+                trnBtn
+                [href]="jitsi.url"
+                target="_blank"
+                rel="noopener noreferrer"
+                (click)="openWidget($event, jitsi.url)"
+                [attr.aria-label]="t('jitsiJoinAt', { host: jitsi.host })"
+                [attr.data-testid]="'room-widget-jitsi-' + entry.widget.id"
+              >
+                {{ t('jitsiJoin') }}
+              </a>
+            } @else {
+              <p
+                class="room-widgets__warning"
+                [attr.data-testid]="
+                  'room-widget-jitsi-sign-in-' + entry.widget.id
+                "
+              >
+                {{ t('jitsiSignInRequired') }}
+              </p>
+            }
           }
           @if (canRemove(entry.widget)) {
             <button

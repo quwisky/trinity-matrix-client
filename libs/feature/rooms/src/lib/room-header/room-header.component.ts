@@ -28,6 +28,7 @@ import {
   TrnDropdownMenuTrigger,
 } from '@trinity/components/overlay';
 import { type RoomSummary } from '@trinity/data-access/room-library';
+import { type JitsiJoin } from '@trinity/data-access/widgets';
 import { type RenderedRoomSurface } from '../rooms/room-surface-lifecycle';
 import { RoomCallButtonComponent } from './room-call-button/room-call-button.component';
 import { roomsTranslator } from '../shared/rooms-translator';
@@ -41,6 +42,8 @@ import {
 export type RoomHeaderAction =
   | { type: 'back' }
   | { type: 'call'; video: boolean; legacy?: true }
+  /** Open the room's Jitsi conference in the browser. */
+  | { type: 'jitsi' }
   | { type: 'threads' }
   | { type: 'pinned' }
   | { type: 'media' }
@@ -124,6 +127,8 @@ export class RoomHeaderComponent {
   /** People in the room's call right now; above zero the button offers to join. */
   readonly callParticipants = input(0);
   readonly callAvailable = input(true);
+  /** The conference of the room's Jitsi widget, offered beside the room's own call. */
+  readonly jitsi = input<JitsiJoin | null>(null);
   /** This room's call is running here, where Element Call has its own controls. */
   readonly inCall = input(false);
   /** Whether this account's server may still take room reports. */

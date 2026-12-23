@@ -65,6 +65,7 @@ import {
 } from '@trinity/application/workspace';
 
 import { MockProvider } from 'ng-mocks';
+import { WidgetsService } from '@trinity/data-access/widgets';
 import { ACCOUNT_REMOVAL_LAUNCHER } from '@trinity/platform-native';
 import { BehaviorSubject, EMPTY, Subject, of, switchMap } from 'rxjs';
 import { vi } from 'vitest';
@@ -187,6 +188,11 @@ export const ROUTE_PROVIDER: Provider = {
   useValue: { queryParamMap, paramMap } as unknown as ActivatedRoute,
 };
 
+/** A room that declares no widgets; a spec about a room's widgets provides its own. */
+export const ROOM_WIDGETS_STUB = MockProvider(WidgetsService, {
+  widgetsFor: () => signal([]).asReadonly(),
+});
+
 export const SYSTEM_STATUS_PROVIDER: Provider = {
   provide: WORKSPACE_SYSTEM_STATUS,
   useFactory: () => ({
@@ -232,6 +238,7 @@ export const SHARED_MOCKS: (Provider | EnvironmentProviders)[] = [
   provideI18nTesting(['common', 'rooms', 'timeline', 'composer']),
   ACCOUNT_REMOVAL_LAUNCHER_STUB,
   SYSTEM_STATUS_PROVIDER,
+  ROOM_WIDGETS_STUB,
   // Page-scoped in the component; TestBed.inject(RoomsPage) does not apply component
   // providers, so it is supplied here as the real class.
   RoomShellStore,

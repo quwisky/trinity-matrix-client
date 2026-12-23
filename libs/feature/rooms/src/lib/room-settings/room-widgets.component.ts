@@ -27,7 +27,9 @@ import {
   WidgetManagementService,
   WidgetsService,
   isCallWidgetType,
+  resolveJitsiJoin,
   resolveWidgetEmbed,
+  type JitsiJoin,
   type RoomWidget,
   type RoomWidgetTarget,
   type WidgetEmbed,
@@ -51,6 +53,8 @@ interface WidgetEntry {
   readonly widget: RoomWidget;
   readonly launch: WidgetLaunch;
   readonly embed: WidgetEmbed;
+  /** Set for a Jitsi widget whose conference Trinity can name; such a widget is never embedded. */
+  readonly jitsi: JitsiJoin | null;
 }
 
 /** Room-widget discovery, safe launch surfaces, and power-gated management. */
@@ -120,6 +124,7 @@ export class RoomWidgetsComponent implements OnInit {
           widget,
           launch,
           embed: resolveWidgetEmbed(widget, launch, currentOrigin()),
+          jitsi: resolveJitsiJoin(widget),
         };
       });
     },
@@ -277,7 +282,11 @@ export class RoomWidgetsComponent implements OnInit {
   }
 
   /** The card's note. On the installed apps nothing opens inside Trinity, so only the creator warning applies. */
-  widgetWarning(embed: WidgetEmbed): string | null {
+  widgetWarning({ embed, jitsi }: WidgetEntry): string | null {
+    // The Jitsi note under the card says what this widget offers instead.
+    if (jitsi && embed.failure === 'call-widget') {
+      return null;
+    }
     if (this.embedAvailable) {
       return embed.url ? null : this.embedFailureText(embed);
     }
