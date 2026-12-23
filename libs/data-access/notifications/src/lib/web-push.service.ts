@@ -11,7 +11,7 @@ import {
   WebPushSubscriptionService,
   type WebPushSubscription,
 } from '@trinity/platform-native';
-import { Observable, defer, firstValueFrom, fromEvent } from 'rxjs';
+import { Observable, defer, firstValueFrom } from 'rxjs';
 import { DEFAULT_APP_ID, PUSH_CONFIG } from './push-config';
 
 /**
@@ -31,7 +31,8 @@ export type WebPushState = 'off' | 'on' | 'denied';
  *
  * The pusher follows Sygnal's `webpush` convention, which a gateway can implement as it
  * stands: `pushkey` is the subscription's `p256dh` key, `data` carries `endpoint` and
- * `auth`, and `data.default_payload` is copied into every push.
+ * `auth`, `data.events_only` drops count-only updates, and `data.default_payload` is
+ * copied into every push.
  */
 @Injectable({ providedIn: 'root' })
 export class WebPushService {
@@ -59,11 +60,14 @@ export class WebPushService {
   /**
    * While subscribed: keep every account's pusher on this browser's current subscription
    * (at startup, when an account is added, and after the browser replaced an expired
-   * subscription), and close the worker's notification when the app comes to the front.
+   * subscription), and close the worker's notification while the app is in front. When a
+   * later deployment dropped the VAPID key, remove what the earlier one registered.
    */
   run(): Observable<never> {
     return new Observable<never>(() => {
-      if (this.availability !== 'available') return undefined;
+      const available = this.availability === 'available';
+      // A stored pushkey without the feature: an earlier deployment had a VAPID key.
+      if (!available && this.browser.storedPushkey() === null) return undefined;
       const accounts = effect(
         () => {
           this.matrix.accountIds();
@@ -71,14 +75,12 @@ export class WebPushService {
         },
         { injector: this.injector },
       );
-      const shown = fromEvent(document, 'visibilitychange').subscribe(() => {
-        if (document.visibilityState !== 'visible') return;
-        if (this.browser.storedPushkey() === null) return;
-        this.browser.clearShown().subscribe({ error: () => undefined });
-      });
+      const shown = available
+        ? this.browser.clearShownWhileVisible().subscribe()
+        : undefined;
       return () => {
         accounts.destroy();
-        shown.unsubscribe();
+        shown?.unsubscribe();
       };
     });
   }
@@ -97,7 +99,7 @@ export class WebPushService {
           this.browser.subscribe(vapidPublicKey),
         );
         if (!subscription) {
-          this._state.set('denied');
+          this._state.set(this.refusedState());
           return;
         }
         try {
@@ -154,6 +156,11 @@ export class WebPushService {
         : 'unavailable';
   }
 
+  /** A prompt that was dismissed is not a block: only `denied` says so. */
+  private refusedState(): WebPushState {
+    return this.browser.permission() === 'denied' ? 'denied' : 'off';
+  }
+
   private vapidPublicKey(): string | null {
     return this.availability === 'available'
       ? (this.config?.vapidPublicKey ?? null)
@@ -184,11 +191,14 @@ export class WebPushService {
   private async refresh(): Promise<void> {
     const vapidPublicKey = this.vapidPublicKey();
     const previous = this.browser.storedPushkey();
-    if (!vapidPublicKey || previous === null) return;
-    if (this.stayingAccounts().length === 0) return;
+    if (previous === null || this.stayingAccounts().length === 0) return;
+    if (!vapidPublicKey) {
+      await this.tearDown();
+      return;
+    }
     if (this.browser.permission() !== 'granted') {
       await this.tearDown();
-      this._state.set('denied');
+      this._state.set(this.refusedState());
       return;
     }
     try {
@@ -233,6 +243,8 @@ export class WebPushService {
         format: 'event_id_only',
         endpoint: subscription.endpoint,
         auth: subscription.auth,
+        // No push for a notify without an event (an unread count that only went down).
+        events_only: true,
         default_payload: { trinity_user_id: account.userId },
       };
       await client

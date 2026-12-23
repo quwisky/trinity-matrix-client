@@ -10,11 +10,12 @@ const PUSH_TAG = 'trinity-web-push';
 /** Written by the page (WebPushSubscriptionService), which can translate and this cannot. */
 const SETTINGS_CACHE = 'trinity-web-push';
 const SETTINGS_URL = '/trinity-web-push-settings';
-const DEFAULT_SETTINGS = {
-  title: 'New message',
-  unread: '{count} unread',
-  alwaysShow: false,
-};
+const DEFAULT_SETTINGS = { title: 'New message', unread: '{count} unread' };
+// WebKit ends a subscription after a few pushes that showed nothing, and documents no
+// exception for a visible window. Chromium also says AppleWebKit, but with Chrome/.
+const ALWAYS_SHOW =
+  self.navigator.userAgent.includes('AppleWebKit') &&
+  !self.navigator.userAgent.includes('Chrome/');
 
 function text(value) {
   return typeof value === 'string' && value ? value : null;
@@ -27,7 +28,6 @@ async function readSettings() {
     return {
       title: text(stored?.title) ?? DEFAULT_SETTINGS.title,
       unread: text(stored?.unread) ?? DEFAULT_SETTINGS.unread,
-      alwaysShow: stored?.alwaysShow === true,
     };
   } catch {
     return DEFAULT_SETTINGS;
@@ -46,6 +46,17 @@ function roomSegment(roomId) {
     .replace(/=+$/, '');
 }
 
+/** The notification the page itself showed for `eventId`, when it can be replaced in place. */
+function pageNotificationFor(notifications, eventId) {
+  if (!eventId) return null;
+  return (
+    notifications.find(
+      (shown) =>
+        shown.tag && shown.tag !== PUSH_TAG && shown.data?.eventId === eventId,
+    ) ?? null
+  );
+}
+
 async function showPush(event) {
   let payload = null;
   try {
@@ -60,10 +71,9 @@ async function showPush(event) {
     type: 'window',
     includeUncontrolled: true,
   });
-  // A visible window shows this message itself. WebKit counts every push without a
-  // notification against the subscription, so there the page sets `alwaysShow`.
+  // A visible window shows this message itself.
   if (
-    !settings.alwaysShow &&
+    !ALWAYS_SHOW &&
     windows.some((client) => client.visibilityState === 'visible')
   ) {
     return;
@@ -71,6 +81,24 @@ async function showPush(event) {
 
   const roomId = text(payload.room_id);
   const eventId = text(payload.event_id);
+  const shown = pageNotificationFor(
+    await self.registration.getNotifications(),
+    eventId,
+  );
+  if (shown) {
+    // A running, hidden window already notified for this event. Whether that satisfies a
+    // browser's rule that every push shows a notification is not documented alike, so the
+    // same notification is shown again in its place, silently: no second one appears.
+    await self.registration.showNotification(shown.title, {
+      body: shown.body,
+      icon: shown.icon,
+      tag: shown.tag,
+      data: shown.data,
+      renotify: false,
+      silent: true,
+    });
+    return;
+  }
   const accountId = text(payload.trinity_user_id);
   const unread =
     Number.isInteger(payload.unread) && payload.unread > 0

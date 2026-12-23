@@ -374,6 +374,30 @@ describe('WebNotificationPresentationAdapter', () => {
     });
   });
 
+  it('closes the generic Web Push notification a push left for the message', async () => {
+    const generic = { close: vi.fn() };
+    const getNotifications = vi.fn(async (_filter: { tag: string }) => [
+      generic,
+    ]);
+    const registration = { showNotification: vi.fn(), getNotifications };
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: {
+        controller: {},
+        ready: Promise.resolve(registration),
+        getRegistration: async () => registration,
+      },
+    });
+
+    await firstValueFrom(
+      TestBed.inject(WebNotificationPresentationAdapter).present(request),
+    );
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(getNotifications).toHaveBeenCalledWith({ tag: 'trinity-web-push' });
+    expect(generic.close).toHaveBeenCalledTimes(1);
+  });
+
   it('returns a typed rejection when the permission prompt is denied', async () => {
     Object.defineProperty(Notification, 'permission', { value: 'default' });
     requestPermission.mockResolvedValueOnce('denied');

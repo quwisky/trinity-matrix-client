@@ -260,7 +260,9 @@ push has been delivered end to end.
   Trinity is closed" is switched on, removes it on sign-out, and removes all of them and
   unsubscribes when switched off or on a full sign-out. At each start and account change
   it subscribes again without prompting; if the browser replaced an expired subscription,
-  the old pusher is removed and a new one set. A withdrawn permission switches it off.
+  the old pusher is removed and a new one set. A withdrawn permission switches it off. A
+  deployment that drops the VAPID key removes the pushers and the subscription an earlier
+  one left, at the next start.
   The worker's `pushsubscriptionchange` is not used: the worker has no token to move a
   pusher with.
 
@@ -274,11 +276,17 @@ The two strings are translated by the page, which writes them to the Cache API
 English. The notification's `data` holds only the room, event and account ids, for the tap.
 
 - **Duplicates:** the worker shows nothing while any window of the app is visible, since
-  that window notifies by itself. A hidden but running tab still notifies by itself as
-  well, so then both appear; the generic one is closed when the app is shown again.
-  Browsers require a notification for a push with no visible window. On WebKit the page
-  sets `alwaysShow`, because Safari ends a subscription whose pushes show nothing; whether
-  it exempts a visible window is not documented and was not tested.
+  that window notifies by itself. A hidden but running tab also notifies by itself. When
+  its notification for the same event is already showing, the worker shows that same
+  notification again in its place, silently, so no second one appears and every push
+  still shows a notification (browsers do not document alike whether an existing one
+  counts). When the push arrives first, the page closes the generic notification as it
+  shows its own. The generic one is also closed whenever the app is in front. On WebKit
+  the worker notifies even beside a visible window, because Safari ends a subscription
+  whose pushes show nothing; whether it exempts a visible window is not documented and
+  was not tested.
+- **Known limit:** all generic notifications share one tag, and `unread` is the count of
+  the account the push was for, so with several accounts the latest push's count shows.
 - **Taps:** left to Angular's `notificationclick` handler through `data.onActionClick`
   (`focusLastFocusedOrOpen`). A running window is focused and receives the ids through
   `SwPush.notificationClicks`, the same path as the app's own notifications. Otherwise
@@ -300,13 +308,17 @@ The shape is Sygnal's `webpush` pushkin, so it can be mirrored:
 | `data.format`          | `event_id_only`                                                          |
 | `data.endpoint`        | the subscription's endpoint URL                                          |
 | `data.auth`            | the subscription's `auth` secret, base64url without padding              |
+| `data.events_only`     | `true`: send nothing for a notify without an `event_id`                  |
 | `data.default_payload` | `{ "trinity_user_id": "<the account's user id>" }`, copied into the push |
 
 For each `POST /_matrix/push/v1/notify` device with that `app_id`, the gateway sends one
 Web Push message (RFC 8291 `aes128gcm`, VAPID-signed with the private key matching
 `vapidPublicKey`) to `data.endpoint`, encrypted for `pushkey` and `data.auth`. Its JSON
 payload is `data.default_payload` plus, when present, `room_id`, `event_id` and `unread`
-(`notification.counts.unread`). The worker reads only `room_id`, `event_id`,
+(`notification.counts.unread`); a notification field overwrites a `default_payload` key
+of the same name. With `data.events_only`, the gateway must send nothing for a notify
+without an `event_id`: the homeserver sends those when an unread count only changes, and
+the worker would have to show "New message" for one. The worker reads only `room_id`, `event_id`,
 `trinity_user_id` and `unread`, and ignores everything else. The gateway should reject
 the pushkey (`rejected` in its response) when the push service answers 404 or 410, and
 should allow only known push-service hosts as endpoints, since `data.endpoint` is a URL

@@ -5,6 +5,11 @@ import { describe, expect, it, vi } from 'vitest';
 
 const SOURCE = readFileSync(join(__dirname, 'push-worker.js'), 'utf8');
 
+const CHROME =
+  'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
+const SAFARI =
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+
 interface PushEventStub {
   readonly data: { json(): unknown } | null;
   readonly stopImmediatePropagation: ReturnType<typeof vi.fn>;
@@ -16,6 +21,9 @@ function load(
   options: {
     readonly visible?: boolean;
     readonly settings?: Record<string, unknown>;
+    readonly userAgent?: string;
+    /** Notifications already showing for this registration. */
+    readonly showing?: readonly Record<string, unknown>[];
   } = {},
 ) {
   const listeners = new Map<string, (event: PushEventStub) => void>();
@@ -36,7 +44,11 @@ function load(
           : [{ visibilityState: options.visible ? 'visible' : 'hidden' }],
       ),
     },
-    registration: { showNotification },
+    registration: {
+      showNotification,
+      getNotifications: vi.fn(async () => options.showing ?? []),
+    },
+    navigator: { userAgent: options.userAgent ?? CHROME },
     fetch: vi.fn(),
   };
   const caches = {
@@ -161,12 +173,75 @@ describe('push-worker', () => {
     expect(showNotification).not.toHaveBeenCalled();
   });
 
-  it('notifies beside a visible window where the page asked for it (WebKit)', async () => {
+  it('notifies beside a visible window on WebKit, which allows no silent push', async () => {
     const { push, json, showNotification } = load({
       visible: true,
-      settings: { alwaysShow: true },
+      userAgent: SAFARI,
     });
     await push(json({ unread: 1 }));
-    expect(showNotification).toHaveBeenCalledTimes(1);
+    expect(showNotification).toHaveBeenCalledWith(
+      'New message',
+      expect.objectContaining({ tag: 'trinity-web-push' }),
+    );
+  });
+
+  describe('when a hidden window already notified for the event', () => {
+    const own = {
+      title: 'Bob',
+      body: 'hello',
+      icon: '',
+      tag: 'room-1',
+      data: { accountId: '@a:hs', roomId: '!room:hs', eventId: '$event' },
+    };
+
+    it('shows that notification again in place, silently, and no generic one', async () => {
+      const { push, json, showNotification } = load({
+        visible: false,
+        showing: [own],
+      });
+      await push(json({ room_id: '!room:hs', event_id: '$event', unread: 2 }));
+      expect(showNotification).toHaveBeenCalledTimes(1);
+      expect(showNotification).toHaveBeenCalledWith('Bob', {
+        body: 'hello',
+        icon: '',
+        tag: 'room-1',
+        data: own.data,
+        renotify: false,
+        silent: true,
+      });
+    });
+
+    it.each([
+      ['another event', [own], '$other'],
+      [
+        'its own earlier notification',
+        [{ ...own, tag: 'trinity-web-push' }],
+        '$event',
+      ],
+      [
+        'a notification without a tag, which cannot be replaced',
+        [{ ...own, tag: '' }],
+        '$event',
+      ],
+    ])('shows the generic one beside %s', async (_name, showing, eventId) => {
+      const { push, json, showNotification } = load({
+        visible: false,
+        showing,
+      });
+      await push(json({ room_id: '!room:hs', event_id: eventId }));
+      expect(showNotification).toHaveBeenCalledWith(
+        'New message',
+        expect.objectContaining({ tag: 'trinity-web-push' }),
+      );
+    });
+
+    it('shows the generic one for a push without an event id', async () => {
+      const { push, json, showNotification } = load({ showing: [own] });
+      await push(json({ unread: 4 }));
+      expect(showNotification).toHaveBeenCalledWith(
+        'New message',
+        expect.objectContaining({ body: '4 unread' }),
+      );
+    });
   });
 });

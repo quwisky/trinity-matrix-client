@@ -130,4 +130,49 @@ describe('WebPushSubscriptionService', () => {
       expect(result?.p256dh).toBe('p256dh');
     });
   });
+
+  describe('clearShownWhileVisible', () => {
+    function showing() {
+      const generic = { close: vi.fn() };
+      const getNotifications = vi.fn(async (_filter: { tag: string }) => [
+        generic,
+      ]);
+      Object.defineProperty(navigator, 'serviceWorker', {
+        configurable: true,
+        value: { getRegistration: async () => ({ getNotifications }) },
+      });
+      return { generic, getNotifications };
+    }
+    const settle = () => new Promise((resolve) => setTimeout(resolve));
+
+    it('closes the generic notification at once and whenever the app is shown', async () => {
+      const { generic, getNotifications } = showing();
+      const lifetime = service().clearShownWhileVisible().subscribe();
+      await settle();
+
+      expect(getNotifications).toHaveBeenCalledWith({
+        tag: 'trinity-web-push',
+      });
+      expect(generic.close).toHaveBeenCalledTimes(1);
+
+      document.dispatchEvent(new Event('visibilitychange'));
+      await settle();
+      expect(generic.close).toHaveBeenCalledTimes(2);
+
+      lifetime.unsubscribe();
+      document.dispatchEvent(new Event('visibilitychange'));
+      await settle();
+      expect(generic.close).toHaveBeenCalledTimes(2);
+    });
+
+    it('leaves it while the app is hidden', async () => {
+      const { generic } = showing();
+      vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+      const lifetime = service().clearShownWhileVisible().subscribe();
+      await settle();
+
+      expect(generic.close).not.toHaveBeenCalled();
+      lifetime.unsubscribe();
+    });
+  });
 });

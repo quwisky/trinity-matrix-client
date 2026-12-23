@@ -6,7 +6,7 @@ import {
   type WebPushSubscription,
   type WebPushSupport,
 } from '@trinity/platform-native';
-import { firstValueFrom, of } from 'rxjs';
+import { NEVER, firstValueFrom, of } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PUSH_CONFIG, type PushConfig } from './push-config';
 import { WebPushService } from './web-push.service';
@@ -62,7 +62,7 @@ function setup(
       stored = pushkey;
     }),
     writeWorkerSettings: vi.fn(() => of(undefined)),
-    clearShown: vi.fn(() => of(undefined)),
+    clearShownWhileVisible: vi.fn(() => NEVER),
   };
   TestBed.configureTestingModule({
     providers: [
@@ -114,7 +114,6 @@ describe('WebPushService', () => {
     it('is unavailable and does nothing', async () => {
       const { svc, browser, client, start } = setup({
         config: { gatewayUrl: CONFIG.gatewayUrl },
-        stored: 'key-1',
       });
 
       expect(svc.availability).toBe('unavailable');
@@ -164,6 +163,7 @@ describe('WebPushService', () => {
             format: 'event_id_only',
             endpoint: FIRST.endpoint,
             auth: 'auth-1',
+            events_only: true,
             default_payload: { trinity_user_id: userId },
           },
         });
@@ -173,8 +173,23 @@ describe('WebPushService', () => {
       expect(browser.writeWorkerSettings).toHaveBeenCalled();
     });
 
+    it('stays off, without calling it blocked, when the prompt is dismissed', async () => {
+      const { svc, client } = setup({
+        subscription: null,
+        permission: 'default',
+      });
+
+      await firstValueFrom(svc.enable());
+
+      expect(svc.state()).toBe('off');
+      expect(client.setPusher).not.toHaveBeenCalled();
+    });
+
     it('reports a refused permission and registers nothing', async () => {
-      const { svc, client, stored } = setup({ subscription: null });
+      const { svc, client, stored } = setup({
+        subscription: null,
+        permission: 'denied',
+      });
 
       await firstValueFrom(svc.enable());
 
@@ -330,13 +345,45 @@ describe('WebPushService', () => {
     });
   });
 
-  it('closes the notification the worker left when the app is shown', async () => {
-    const { browser, start } = setup({ stored: 'key-1' });
+  it('keeps the worker notification cleared for the session lifetime', async () => {
+    const { browser, start } = setup();
     const lifetime = await start();
 
-    document.dispatchEvent(new Event('visibilitychange'));
-
-    expect(browser.clearShown).toHaveBeenCalledTimes(1);
+    expect(browser.clearShownWhileVisible).toHaveBeenCalledTimes(1);
     lifetime.unsubscribe();
+  });
+
+  describe('when a later deployment has no VAPID key', () => {
+    it('removes the pushers and the subscription an earlier one left', async () => {
+      const { svc, browser, clients, stored, start } = setup({
+        config: { gatewayUrl: CONFIG.gatewayUrl },
+        stored: 'key-1',
+        accounts: ['@me:hs', '@other:hs'],
+      });
+
+      await start();
+
+      for (const client of clients.values()) {
+        expect(client.removePusher).toHaveBeenCalledWith('key-1', APP_ID);
+        expect(client.setPusher).not.toHaveBeenCalled();
+      }
+      expect(browser.subscribe).not.toHaveBeenCalled();
+      expect(browser.unsubscribe).toHaveBeenCalled();
+      expect(stored()).toBeNull();
+      expect(svc.state()).toBe('off');
+      expect(browser.clearShownWhileVisible).not.toHaveBeenCalled();
+    });
+
+    it('does nothing when nothing was left', async () => {
+      const { browser, client, start } = setup({
+        config: { gatewayUrl: CONFIG.gatewayUrl },
+      });
+
+      await start();
+
+      expect(browser.storedPushkey).toHaveBeenCalled();
+      expect(client.removePusher).not.toHaveBeenCalled();
+      expect(browser.unsubscribe).not.toHaveBeenCalled();
+    });
   });
 });

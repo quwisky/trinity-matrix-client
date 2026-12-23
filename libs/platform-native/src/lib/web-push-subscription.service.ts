@@ -1,7 +1,17 @@
 import { Injectable } from '@angular/core';
 import { commonTranslator } from '@trinity/runtime/i18n';
-import { Observable, defer, from, timeout } from 'rxjs';
-import { isInstalledNativePlatform, isIosWebKit, isWebKit } from './mobile-os';
+import {
+  Observable,
+  defer,
+  filter,
+  from,
+  fromEvent,
+  ignoreElements,
+  mergeMap,
+  startWith,
+  timeout,
+} from 'rxjs';
+import { isInstalledNativePlatform, isIosWebKit } from './mobile-os';
 import { isElectronRenderer } from './trinity-desktop-bridge';
 
 /** The parts of a browser push subscription a Matrix pusher carries. */
@@ -125,21 +135,23 @@ export class WebPushSubscriptionService {
         unread: this.translate('notification.unreadCount', {
           count: '{count}',
         }),
-        // WebKit ends a subscription after a few pushes that showed nothing.
-        alwaysShow: isWebKit(),
       };
       const cache = await caches.open(SETTINGS_CACHE);
       await cache.put(SETTINGS_URL, new Response(JSON.stringify(settings)));
     });
   }
 
-  /** Close the worker's notification: the app is in front and shows what it stood for. */
-  clearShown(): Observable<void> {
-    return defer(async () => {
-      const registration = await navigator.serviceWorker.getRegistration();
-      const shown = await registration?.getNotifications({ tag: PUSH_TAG });
-      for (const notification of shown ?? []) notification.close();
-    });
+  /**
+   * Close the worker's generic notification now and each time the app comes to the front:
+   * the app then shows what it stood for. Never completes.
+   */
+  clearShownWhileVisible(): Observable<never> {
+    return fromEvent(document, 'visibilitychange').pipe(
+      startWith(null),
+      filter(() => document.visibilityState === 'visible'),
+      mergeMap(() => closeWebPushNotification().catch(() => undefined)),
+      ignoreElements(),
+    );
   }
 
   private registration(): Promise<ServiceWorkerRegistration> {
@@ -150,6 +162,16 @@ export class WebPushSubscriptionService {
         .subscribe({ next: resolve, error: reject });
     });
   }
+}
+
+/**
+ * Close the worker's generic notification. Also called when the page shows its own
+ * notification for a message, so a push that arrived first leaves no duplicate.
+ */
+export async function closeWebPushNotification(): Promise<void> {
+  const registration = await navigator.serviceWorker?.getRegistration();
+  const shown = await registration?.getNotifications({ tag: PUSH_TAG });
+  for (const notification of shown ?? []) notification.close();
 }
 
 function isStandalone(): boolean {
