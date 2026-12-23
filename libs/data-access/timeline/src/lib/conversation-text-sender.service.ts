@@ -27,6 +27,7 @@ import {
   replyTextArt,
   slashCommandContent,
   textMessageContent,
+  type Mention,
 } from '@trinity/util/matrix';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { ImagePackEditorService } from '@trinity/data-access/media';
@@ -270,10 +271,7 @@ class MatrixConversationTextSender implements ConversationTextSender {
     const render = (text: string) => renderMarkdown(text, emoticons);
     switch (request.intent.kind) {
       case 'message':
-        return (
-          slashCommandContent(request.body, render, mentions) ??
-          textMessageContent(request.body, render(request.body), mentions)
-        );
+        return newMessageContent(request.body, mentions, emoticons);
       case 'reply': {
         const art = replyTextArt(request.body, render);
         return replyMessageContent(
@@ -298,6 +296,19 @@ class MatrixConversationTextSender implements ConversationTextSender {
       }
     }
   }
+}
+
+/** The content of a new message, as the composer sends it: slash commands, then markdown. */
+export function newMessageContent(
+  body: string,
+  mentions: Mention[],
+  emoticons: ReadonlyMap<string, string>,
+): object {
+  const render = (text: string) => renderMarkdown(text, emoticons);
+  return (
+    slashCommandContent(body, render, mentions) ??
+    textMessageContent(body, render(body), mentions)
+  );
 }
 
 /** `eventId` from the server, decrypted; undefined when it cannot be had. */

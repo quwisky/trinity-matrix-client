@@ -141,6 +141,7 @@
 }
 
 @if (composerEnabled()) {
+  <trn-scheduled-messages [accountId]="accountId()" [roomId]="roomId()" />
   <trn-message-composer
     [accountId]="accountId()"
     [roomId]="roomId()"
@@ -156,7 +157,9 @@
     [stickerPacks]="stickerPacks()"
     [sendBlocked]="sendBlocked()"
     [postUnavailableReason]="postUnavailableReason()"
+    [canSchedule]="maxScheduleDelayMs() > 0"
     (submitText)="onSubmit($event)"
+    (scheduleText)="onSchedule($event)"
     (submitBatchCaption)="onBatchCaption($event)"
     (submitMedia)="sendMedia.emit($event)"
     (stickerSelect)="sendSticker.emit($event)"

@@ -83,3 +83,8 @@ export * from './lib/timeline-avatar-presence.preference';
 export * from './lib/timeline-message-width.preference';
 export * from './lib/composer-expression-tab.preference';
 export * from './lib/conversation-attention.port';
+export { ScheduledMessages } from './lib/scheduled-messages.service';
+export type {
+  ScheduleOutcome,
+  ScheduledMessage,
+} from './lib/scheduled-messages.service';
