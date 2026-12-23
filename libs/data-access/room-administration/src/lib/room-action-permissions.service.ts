@@ -43,6 +43,8 @@ export interface RoomSettingsPermissions {
   readonly joinRule: ActionAvailability;
   readonly history: ActionAvailability;
   readonly guestAccess: ActionAvailability;
+  /** Choosing which servers may take part, which sends `m.room.server_acl`. */
+  readonly serverAcl: ActionAvailability;
   readonly aliases: ActionAvailability;
   /** Upgrading the room, which sends `m.room.tombstone` into it. */
   readonly upgrade: ActionAvailability;
@@ -169,6 +171,7 @@ export class RoomActionPermissionsService {
         joinRule: freshness,
         history: freshness,
         guestAccess: freshness,
+        serverAcl: freshness,
         aliases: freshness,
         upgrade: freshness,
         encryption: freshness,
@@ -200,6 +203,7 @@ export class RoomActionPermissionsService {
         joinRule: unavailable,
         history: unavailable,
         guestAccess: unavailable,
+        serverAcl: unavailable,
         aliases: unavailable,
         upgrade: unavailable,
         encryption: unavailable,
@@ -227,6 +231,7 @@ export class RoomActionPermissionsService {
         EventType.RoomGuestAccess,
         'roomPermission.guestAccess',
       ),
+      serverAcl: maySend(EventType.RoomServerAcl, 'roomPermission.serverAcl'),
       aliases: maySend(EventType.RoomCanonicalAlias, 'roomPermission.aliases'),
       upgrade: maySend(EventType.RoomTombstone, 'roomPermission.upgrade'),
       encryption: may(EventType.RoomEncryption)

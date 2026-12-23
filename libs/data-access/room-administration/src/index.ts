@@ -10,6 +10,8 @@ export * from './lib/room-member-role';
 export * from './lib/room-settings.service';
 export * from './lib/room-moderation.service';
 export * from './lib/room-aliases.service';
+export * from './lib/room-server-acl';
+export * from './lib/room-server-acl.service';
 export * from './lib/room-message-governance.service';
 export * from './lib/room-pin-governance.service';
 export * from './lib/room-advanced-info';

@@ -181,6 +181,7 @@ function setup(
           joinRule: permissionFor('m.room.join_rules'),
           history: permissionFor('m.room.history_visibility'),
           guestAccess: permissionFor('m.room.guest_access'),
+          serverAcl: permissionFor('m.room.server_acl'),
           aliases: permissionFor('m.room.canonical_alias'),
           upgrade: permissionFor('m.room.tombstone'),
           encryption: permissionFor('m.room.encryption'),
@@ -195,6 +196,7 @@ function setup(
           joinRule: permissionFor('m.room.join_rules'),
           history: permissionFor('m.room.history_visibility'),
           guestAccess: permissionFor('m.room.guest_access'),
+          serverAcl: permissionFor('m.room.server_acl'),
           aliases: permissionFor('m.room.canonical_alias'),
           upgrade: permissionFor('m.room.tombstone'),
           encryption: permissionFor('m.room.encryption'),
@@ -872,6 +874,7 @@ describe('RoomSettingsService', () => {
       joinRule: false,
       history: false,
       guestAccess: false,
+      serverAcl: false,
     });
   });
 
@@ -1041,6 +1044,7 @@ describe('RoomSettingsService', () => {
       joinRule: false,
       history: false,
       guestAccess: false,
+      serverAcl: false,
     });
   });
 
@@ -1053,6 +1057,7 @@ describe('RoomSettingsService', () => {
       joinRule: false,
       history: false,
       guestAccess: false,
+      serverAcl: false,
     });
   });
 

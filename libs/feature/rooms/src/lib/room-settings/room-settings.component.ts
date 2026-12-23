@@ -30,6 +30,7 @@ import { RoomSettingsAdvancedComponent } from './room-settings-advanced.componen
 import { RoomSettingsBridgesComponent } from './room-settings-bridges.component';
 import { RoomSettingsDirectoryComponent } from './room-settings-directory/room-settings-directory.component';
 import { RoomSettingsDraftService } from './room-settings-draft.service';
+import { RoomSettingsServerAclDraftService } from './room-settings-server-acl-draft.service';
 import { RoomSettingsEmojiComponent } from './room-settings-emoji/room-settings-emoji.component';
 import { RoomSettingsEncryptionComponent } from './room-settings-encryption/room-settings-encryption.component';
 import { RoomSettingsForYouComponent } from './room-settings-for-you/room-settings-for-you.component';
@@ -130,6 +131,7 @@ const SECTIONS: readonly (SettingsHubSection & {
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [
     provideTranslocoScope('roomSettings'),
+    RoomSettingsServerAclDraftService,
     RoomSettingsDraftService,
     RoomSettingsForYouDraftService,
   ],

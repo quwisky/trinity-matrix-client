@@ -326,6 +326,12 @@ export type NormalizedSystemChange =
       readonly previousAccess: string | null;
       readonly access: string | null;
     }
+  | {
+      readonly kind: 'server-acl';
+      readonly actorName: string;
+      /** The event carries the same allow, deny and allow_ip_literals as the one before it. */
+      readonly repeatsPrevious: boolean;
+    }
   | { readonly kind: 'encryption'; readonly actorName: string }
   | { readonly kind: 'create'; readonly actorName: string }
   | {
@@ -469,6 +475,12 @@ function systemLine(change: NormalizedSystemChange): SystemLine | null {
             : 'changed guest access';
       return { text: `${change.actorName} ${suffix}`, category: 'room' };
     }
+    case 'server-acl':
+      if (change.repeatsPrevious) return null;
+      return {
+        text: `${change.actorName} changed which servers can take part in this room`,
+        category: 'room',
+      };
     case 'encryption':
       return {
         text: `${change.actorName} turned on end-to-end encryption`,

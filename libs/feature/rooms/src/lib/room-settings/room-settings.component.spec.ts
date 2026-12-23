@@ -24,6 +24,7 @@ import {
   RoomEncryptionService,
   RoomMembersService,
   RoomModerationService,
+  RoomServerAclService,
   RoomSettingsService,
   RoomUpgradeService,
   KNOCK_RESTRICTED,
@@ -75,6 +76,7 @@ const ALL_ALLOWED: RoomSettingsPermissions = {
   joinRule: ALLOWED,
   history: ALLOWED,
   guestAccess: ALLOWED,
+  serverAcl: ALLOWED,
   aliases: ALLOWED,
   upgrade: ALLOWED,
   encryption: ALLOWED,
@@ -147,6 +149,12 @@ function roomSnapshot(
       ...access,
     },
     permissions: { ...ALL_ALLOWED, ...permissions },
+    serverAcl: {
+      allow: ['*'],
+      deny: [],
+      allowIpLiterals: true,
+      truncated: false,
+    },
     encrypted: true,
     supportsRestricted: true,
     supportsKnock: false,
@@ -252,6 +260,10 @@ async function build(options: BuildOptions = {}) {
         setJoinRule,
         setHistoryVisibility,
         setGuestAccess,
+      }),
+      MockProvider(RoomServerAclService, {
+        refusal: () => null,
+        memberServersNewlyDenied: () => [],
       }),
       MockProvider(AccountIdentitiesService, {
         identityOf: () => ({
@@ -413,12 +425,12 @@ describe('RoomSettingsComponent', () => {
     expect(h1?.getAttribute('data-testid')).toBe(
       'room-settings-section-heading',
     );
-    expect(container.querySelectorAll('h2')).toHaveLength(2);
+    expect(container.querySelectorAll('h2')).toHaveLength(3);
     expect(
       [...container.querySelectorAll('[data-testid^="settings-part-"]')].map(
         (part) => part.textContent?.trim(),
       ),
-    ).toEqual(['Joining', 'History']);
+    ).toEqual(['Joining', 'History', 'Servers']);
   });
 
   it('opens General with the exact Account identity and readable Room details', async () => {
@@ -972,6 +984,7 @@ describe('RoomSettingsComponent', () => {
           joinRule: DENIED,
           history: DENIED,
           guestAccess: DENIED,
+          serverAcl: DENIED,
         },
       }),
     );

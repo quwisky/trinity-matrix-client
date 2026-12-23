@@ -58,6 +58,8 @@ import {
 } from './room-access-policy';
 import { roomAdvancedInfo, type RoomAdvancedInfo } from './room-advanced-info';
 import { roomBridges, type RoomBridges } from './room-bridges';
+import type { CurrentRoomServerAcl } from './room-server-acl';
+import { roomServerAcl } from './room-server-acl.service';
 
 /** Which room-settings fields the current user may edit (from the room's power levels). */
 export interface EditableRoomFields {
@@ -67,6 +69,7 @@ export interface EditableRoomFields {
   joinRule: boolean;
   history: boolean;
   guestAccess: boolean;
+  serverAcl: boolean;
 }
 
 /** A room's identity fields, for seeding a settings dialog. */
@@ -135,6 +138,7 @@ export interface RoomSettingsSnapshot {
   readonly identity: RoomIdentity;
   readonly access: RoomAccess;
   readonly ownProfile: OwnRoomProfile;
+  readonly serverAcl: CurrentRoomServerAcl;
   readonly permissions: RoomSettingsPermissions;
   readonly encrypted: boolean | null;
   readonly supportsRestricted: boolean;
@@ -662,6 +666,7 @@ export class RoomSettingsService {
       joinRule: permissions.joinRule.available,
       history: permissions.history.available,
       guestAccess: permissions.guestAccess.available,
+      serverAcl: permissions.serverAcl.available,
     };
   }
 
@@ -689,6 +694,7 @@ export class RoomSettingsService {
       identity: this.currentIdentity(target),
       access: this.currentAccess(target),
       ownProfile: this.ownProfileFor(client ?? null, room),
+      serverAcl: roomServerAcl(room),
       permissions: this.permissions.settingsFor(target),
       encrypted,
       supportsRestricted: this.supportsRestricted(target),

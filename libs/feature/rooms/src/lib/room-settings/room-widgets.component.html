@@ -37,7 +37,31 @@
             <code class="room-widgets__url">{{ entry.widget.rawUrl }}</code>
           </div>
 
-          @if (entry.launch.url) {
+          <!-- The only destination offered is the one Trinity built: the widget's own URL is
+               the room's to choose, and the checked host beside it would vouch for it. -->
+          @if (entry.jitsi?.kind === 'open') {
+            @let jitsi = entry.jitsi;
+            <p class="room-widgets__warning">
+              {{ t('jitsiOpens', { host: jitsi.host }) }}
+            </p>
+            <a
+              trnBtn
+              [href]="jitsi.url"
+              target="_blank"
+              rel="noopener noreferrer"
+              (click)="openWidget($event, jitsi.url)"
+              [attr.aria-label]="t('jitsiJoinAt', { host: jitsi.host })"
+              [attr.data-testid]="'room-widget-jitsi-' + entry.widget.id"
+            >
+              {{ t('jitsiJoin') }}
+            </a>
+            @let creatorWarning = widgetWarning(entry);
+            @if (creatorWarning) {
+              <p class="room-widgets__warning">
+                {{ creatorWarning }}
+              </p>
+            }
+          } @else if (entry.launch.url) {
             <p class="room-widgets__warning">
               @let opens = opensAround(entry.launch);
               {{ opens[0] }}<strong>{{ entry.launch.origin }}</strong
@@ -78,7 +102,7 @@
                 {{ t('openInBrowser') }}
               </a>
             </div>
-            @let warning = widgetWarning(entry.embed);
+            @let warning = widgetWarning(entry);
             @if (warning) {
               <p class="room-widgets__warning">
                 {{ warning }}
@@ -91,6 +115,16 @@
               } @else {
                 {{ t('invalidUrlCannotOpen') }}
               }
+            </p>
+          }
+          @if (entry.jitsi?.kind === 'sign-in-required') {
+            <p
+              class="room-widgets__warning"
+              [attr.data-testid]="
+                'room-widget-jitsi-sign-in-' + entry.widget.id
+              "
+            >
+              {{ t('jitsiSignInRequired') }}
             </p>
           }
           @if (canRemove(entry.widget)) {
