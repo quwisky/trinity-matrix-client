@@ -1,4 +1,10 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  viewChild,
+} from '@angular/core';
 import { FormRoot } from '@angular/forms/signals';
 import {
   TrnButton,
@@ -14,6 +20,7 @@ import {
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import type { RoomNotifyMode } from '@trinity/data-access/notifications';
 import { RoomSettingsDraftService } from '../room-settings-draft.service';
+import { RoomOwnProfileComponent } from './room-own-profile.component';
 import { RoomSettingsForYouDraftService } from './room-settings-for-you-draft.service';
 import { SettingsLoadStateCardComponent } from '../../shared/settings-load-state-card/settings-load-state-card.component';
 
@@ -53,12 +60,23 @@ const NOTIFICATION_OPTIONS: readonly (Omit<
     TrnSettingsGroupComponent,
     TrnSettingsRowComponent,
     SettingsLoadStateCardComponent,
+    RoomOwnProfileComponent,
   ],
   templateUrl: './room-settings-for-you.component.html',
   styleUrl: './room-settings-for-you.component.scss',
 })
 export class RoomSettingsForYouComponent {
+  private readonly ownProfile = viewChild(RoomOwnProfileComponent);
+
   readonly room = inject(RoomSettingsDraftService);
   readonly draft = inject(RoomSettingsForYouDraftService);
   readonly notificationOptions = NOTIFICATION_OPTIONS;
+  /** A typed name for this room that "Save preferences" does not cover. */
+  readonly ownProfileDirty = computed(
+    () => this.ownProfile()?.nameDirty() ?? false,
+  );
+
+  discardOwnProfile(): void {
+    this.ownProfile()?.discardName();
+  }
 }

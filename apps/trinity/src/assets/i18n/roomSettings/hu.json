@@ -20,12 +20,12 @@
   "avatar": {
     "change": "Kép módosítása",
     "uploading": "Feltöltés…",
-    "roleCannotChange": "{kind, select, space {A szereped nem módosíthatja a tér képét.} other {A szereped nem módosíthatja a szoba képét.}}",
+    "roleCannotChange": "{kind, select, space {A szereped nem módosíthatja a tér képét.} profile {A szobában használt képed most nem módosítható.} other {A szereped nem módosíthatja a szoba képét.}}",
     "notImage": "Válassz egy képfájlt.",
     "tooLarge": "Ez a kép túl nagy (legfeljebb 8 MB).",
-    "uploadingPhoto": "{kind, select, space {A tér képének feltöltése…} other {A szoba képének feltöltése…}}",
-    "updated": "{kind, select, space {A tér képe frissítve.} other {A szoba képe frissítve.}}",
-    "updateFailed": "{kind, select, space {Nem sikerült frissíteni a tér képét.} other {Nem sikerült frissíteni a szoba képét.}}"
+    "uploadingPhoto": "{kind, select, space {A tér képének feltöltése…} profile {A szobában használt képed feltöltése…} other {A szoba képének feltöltése…}}",
+    "updated": "{kind, select, space {A tér képe frissítve.} profile {A szobában használt képed frissítve.} other {A szoba képe frissítve.}}",
+    "updateFailed": "{kind, select, space {Nem sikerült frissíteni a tér képét.} profile {Nem sikerült frissíteni a szobában használt képedet.} other {Nem sikerült frissíteni a szoba képét.}}"
   },
   "general": {
     "photo": "{kind, select, space {A tér képe} other {A szoba képe}}",
@@ -138,7 +138,7 @@
     "sectionGeneral": "Általános",
     "sectionGeneralDescription": "Kép, név, téma és titkosítás",
     "sectionForYou": "Neked",
-    "sectionForYouDescription": "Értesítések és rendszerezés",
+    "sectionForYouDescription": "A profilod, értesítések és rendszerezés",
     "sectionAccess": "Hozzáférés",
     "sectionAccessDescription": "Ki csatlakozhat, és ki olvashatja az előzményeket",
     "sectionMembers": "Tagok",
@@ -284,6 +284,22 @@
     "savingForAccount": "Beállítások mentése ennél a fióknál…",
     "savedForAccount": "{fields} mentve ennél a fióknál.",
     "notSaved": "{fields} mentése nem sikerült. A módosításaid megmaradtak."
+  },
+  "ownProfile": {
+    "title": "A profilod ebben a szobában",
+    "description": "Csak ebben a szobában jeleníts meg más nevet vagy képet. Ha módosítod a fiókod nevét vagy képét, az minden szobában felülírja az itt megadottakat.",
+    "picture": "A képed ebben a szobában",
+    "name": "A neved ebben a szobában",
+    "nameHint": "Hagyd üresen, hogy a felhasználói azonosítód jelenjen meg.",
+    "nameTooLong": "Legfeljebb {max} karaktert használj.",
+    "saveName": "Név mentése",
+    "saving": "Mentés…",
+    "nameSaved": "A szobában használt neved mentve.",
+    "nameNotSaved": "Nem sikerült menteni a szobában használt nevedet. Próbáld újra.",
+    "useMyProfile": "A profilom használata",
+    "useMyProfileHint": "Ebben a szobában újra a fiókod neve és képe jelenik meg.",
+    "resetDone": "Ebben a szobában újra a fiókod neve és képe látszik.",
+    "resetFailed": "Nem sikerült visszaállítani a fiókod nevét és képét. Próbáld újra."
   },
   "widgets": {
     "close": "Bezárás",

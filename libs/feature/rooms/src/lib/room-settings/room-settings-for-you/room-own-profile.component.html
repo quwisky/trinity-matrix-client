@@ -1,0 +1,92 @@
+@if (profile(); as own) {
+  <trn-settings-group
+    *transloco="let t; prefix: 'roomSettings.ownProfile'"
+    [title]="t('title')"
+    [description]="t('description')"
+    data-testid="room-own-profile"
+  >
+    <div class="room-settings__field">
+      <span class="room-settings__label">{{ t('picture') }}</span>
+      <trn-avatar-field
+        [accountId]="room.snapshot()?.target?.accountId ?? null"
+        [roomId]="room.snapshot()?.target?.roomId ?? ''"
+        [name]="avatarName()"
+        [avatarMxc]="own.avatarMxc"
+        [initial]="initial()"
+        shape="person"
+        [editable]="room.targetAvailable()"
+        noun="profile"
+        [busy]="saving()"
+        [upload]="uploadPicture"
+        testid="room-own-profile-picture"
+      />
+    </div>
+
+    <div class="room-settings__field">
+      <span id="room-own-profile-name-label" class="room-settings__label">{{
+        t('name')
+      }}</span>
+      <div class="flex items-center gap-2">
+        <input
+          trnInput
+          class="min-w-0 flex-1"
+          [formField]="nameForm.name"
+          autocomplete="off"
+          data-testid="room-own-profile-name"
+          aria-labelledby="room-own-profile-name-label"
+          aria-describedby="room-own-profile-name-help"
+          (keydown.enter)="saveName()"
+        />
+        <button
+          trnBtn
+          type="button"
+          size="sm"
+          class="shrink-0"
+          [disabled]="!canSaveName()"
+          data-testid="room-own-profile-save-name"
+          (click)="saveName()"
+        >
+          {{ saving() ? t('saving') : t('saveName') }}
+        </button>
+      </div>
+      <span id="room-own-profile-name-help" class="room-settings__hint">
+        {{
+          nameForm.name().invalid()
+            ? t('nameTooLong', { max: maxNameLength })
+            : t('nameHint')
+        }}
+      </span>
+    </div>
+
+    @if (own.differsFromAccount) {
+      <div class="room-settings__field">
+        <button
+          trnBtn
+          type="button"
+          variant="secondary"
+          presentation="outline"
+          size="sm"
+          class="self-start"
+          [disabled]="saving() || !room.targetAvailable()"
+          data-testid="room-own-profile-reset"
+          (click)="useAccountProfile()"
+        >
+          {{ t('useMyProfile') }}
+        </button>
+        <span class="room-settings__hint">{{ t('useMyProfileHint') }}</span>
+      </div>
+    }
+
+    @if (feedback(); as feedback) {
+      <p
+        class="room-settings__feedback"
+        [class.room-settings__feedback--danger]="feedback.tone === 'danger'"
+        role="status"
+        aria-live="polite"
+        data-testid="room-own-profile-feedback"
+      >
+        {{ feedback.message }}
+      </p>
+    }
+  </trn-settings-group>
+}

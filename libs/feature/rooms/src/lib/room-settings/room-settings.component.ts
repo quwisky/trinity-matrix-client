@@ -159,6 +159,7 @@ export class RoomSettingsComponent implements OnInit {
   private readonly membersSection = viewChild(MembersSettingsComponent);
   private readonly widgetsSection = viewChild(RoomWidgetsComponent);
   private readonly permissionsSection = viewChild(PermissionsSettingsComponent);
+  private readonly forYouSection = viewChild(RoomSettingsForYouComponent);
   private readonly dialogRef =
     inject<TrnDialogRef<RoomSettingsResult>>(TrnDialogRef);
   private readonly hasBridges = computed(
@@ -185,12 +186,14 @@ export class RoomSettingsComponent implements OnInit {
     dirty: () =>
       this.draft.dirty() ||
       this.forYouDraft.dirty() ||
+      (this.forYouSection()?.ownProfileDirty() ?? false) ||
       (this.widgetsSection()?.hasCreationDraft() ?? false) ||
       (this.permissionsSection()?.dirty() ?? false),
     discard: () => {
       this.draft.discardGeneral();
       this.draft.discardAccess();
       this.forYouDraft.discard();
+      this.forYouSection()?.discardOwnProfile();
       this.widgetsSection()?.discardCreationDraft();
       this.permissionsSection()?.discard();
     },
