@@ -137,6 +137,62 @@ test.describe('Room settings', () => {
     });
   });
 
+  test('an admin stops guests joining a room anyone can join', async ({
+    page,
+    request,
+  }) => {
+    const hs = session.hs as string;
+    const runId = `${testResourceId('run')}ga`;
+    const user = `guest-access-${runId}`;
+    const pass = `${user}-pass`;
+    const roomName = `Guests ${runId}`;
+
+    await registerUser(request, user, pass);
+    const token = await tokenFor(request, hs, user, pass);
+    const roomId = await createRoom(
+      request,
+      hs,
+      { accessToken: token },
+      roomName,
+    );
+    const stateUrl = (type: string): string =>
+      `${hs}/_matrix/client/v3/rooms/${encodeURIComponent(roomId)}/state/${type}/`;
+    const headers = { Authorization: `Bearer ${token}` };
+
+    await login(page, { available: true, hs, user, pass } as HomeserverSession);
+    await openRoom(page, roomName);
+    await page.getByTestId('room-actions-overflow').click();
+    await page.getByTestId('overflow-open-room-settings').click();
+    await openSettingsTab(page, 'room-settings', 'access');
+
+    // Guests cannot be invited in practice, so the switch belongs to public rooms only.
+    const guests = page.getByRole('switch', { name: 'Let guests join' });
+    await expect(guests).toHaveCount(0);
+    await page.getByTestId('room-settings-join-rule').click();
+    await page.getByTestId('join-rule-public').click();
+    // A room made with the `private_chat` preset starts with guests allowed.
+    await expect(guests).toBeChecked();
+    await guests.uncheck();
+    await page.getByTestId('room-settings-save').click();
+
+    await expect
+      .poll(
+        async () => {
+          const res = await request.get(stateUrl('m.room.guest_access'), {
+            headers,
+          });
+          return res.ok() ? (await res.json())['guest_access'] : undefined;
+        },
+        { timeout: 20_000 },
+      )
+      .toBe('forbidden');
+    // The write is the guest access event alone: history visibility keeps its value.
+    const history = await request.get(stateUrl('m.room.history_visibility'), {
+      headers,
+    });
+    expect((await history.json())['history_visibility']).toBe('shared');
+  });
+
   // A dropdown's overlay stays attached while its close animation runs, and an Escape
   // pressed in that window went to it instead of the dialog, so the dialog stayed open.
   test('Escape closes Room settings straight after a dropdown choice', async ({

@@ -15,6 +15,7 @@ import {
   TrnButton,
   TrnCheckboxComponent,
   TrnSelectComponent,
+  TrnSwitchComponent,
 } from '@trinity/components/controls';
 import {
   TrnSettingsGroupComponent,
@@ -42,6 +43,7 @@ import type { ParentSpace } from './room-settings.models';
     TrnButton,
     TrnCheckboxComponent,
     TrnSelectComponent,
+    TrnSwitchComponent,
     TrnSettingsGroupComponent,
     TrnSettingsRowComponent,
     TrnTooltip,

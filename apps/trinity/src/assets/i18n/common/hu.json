@@ -722,6 +722,7 @@
     "avatar": "A szereped nem módosíthatja a szoba képét.",
     "joinRule": "A szereped nem módosíthatja a szoba csatlakozási szabályát.",
     "history": "A szereped nem módosíthatja a szoba előzményeinek láthatóságát.",
+    "guestAccess": "A szereped nem módosíthatja a szoba vendéghozzáférését.",
     "aliases": "A szereped nem módosíthatja a szoba címeit.",
     "upgrade": "A szereped nem módosíthatja a szoba verzióját.",
     "directory": "A szereped nem módosíthatja a szoba megjelenését a szobajegyzékben.",

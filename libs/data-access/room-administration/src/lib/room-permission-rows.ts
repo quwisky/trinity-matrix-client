@@ -97,6 +97,7 @@ const ROOM_ROWS: readonly PermissionRow[] = [
   profile,
   joinRule,
   row('history', 'settings', state('m.room.history_visibility')),
+  row('guest-access', 'settings', state('m.room.guest_access')),
   row('addresses', 'settings', state('m.room.canonical_alias')),
   row('encryption', 'settings', state('m.room.encryption')),
   row('widgets', 'settings', state('im.vector.modular.widgets')),
