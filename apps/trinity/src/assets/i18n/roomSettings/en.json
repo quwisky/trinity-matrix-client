@@ -146,6 +146,8 @@
     "sectionAddressesDescription": "Published room links",
     "sectionWidgets": "Widgets",
     "sectionWidgetsDescription": "Connected room tools",
+    "sectionBridges": "Bridges",
+    "sectionBridgesDescription": "Other networks this room is connected to",
     "sectionEmoji": "Emoji",
     "sectionEmojiDescription": "Custom emoji and stickers",
     "sectionAdvanced": "Advanced",
@@ -345,6 +347,18 @@
     "removeCallWidget": "Call widgets cannot be removed here.",
     "removeFailed": "Could not remove the widget. Try again.",
     "cancel": "Cancel"
+  },
+  "bridges": {
+    "note": "A bridge copies messages between this room and another network. Anyone who may change this room's settings can add these details, so check who set a bridge up before you trust it.",
+    "unknownNetwork": "Unknown network",
+    "channel": "Remote room",
+    "bot": "Bridge bot",
+    "botNotInRoom": "This bot is not in the room.",
+    "setUpBy": "Set up by",
+    "setUpByDescription": "The account that added these details",
+    "requestedBy": "Requested by",
+    "unknown": "Unknown",
+    "browserFailed": "Could not open this link in a browser."
   },
   "spaceForYou": {
     "loading": "Loading your space preference…",

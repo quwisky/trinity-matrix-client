@@ -27,6 +27,7 @@ import { injectRoomsTranslate } from '../shared/rooms-translator';
 import { SettingsHubController } from '../shared/settings-hub/settings-hub.controller';
 import { RoomSettingsAccessComponent } from './room-settings-access.component';
 import { RoomSettingsAdvancedComponent } from './room-settings-advanced.component';
+import { RoomSettingsBridgesComponent } from './room-settings-bridges.component';
 import { RoomSettingsDirectoryComponent } from './room-settings-directory/room-settings-directory.component';
 import { RoomSettingsDraftService } from './room-settings-draft.service';
 import { RoomSettingsEmojiComponent } from './room-settings-emoji/room-settings-emoji.component';
@@ -45,6 +46,7 @@ export type RoomSettingsSection =
   | 'addresses'
   | 'widgets'
   | 'emoji'
+  | 'bridges'
   | 'advanced';
 
 const SECTIONS: readonly (SettingsHubSection & {
@@ -107,6 +109,13 @@ const SECTIONS: readonly (SettingsHubSection & {
     descriptionKey: 'roomSettings.room.sectionEmojiDescription',
   },
   {
+    value: 'bridges',
+    icon: 'messages-square',
+    groupKey: 'roomSettings.hub.groupManage',
+    labelKey: 'roomSettings.room.sectionBridges',
+    descriptionKey: 'roomSettings.room.sectionBridgesDescription',
+  },
+  {
     value: 'advanced',
     icon: 'braces',
     groupKey: 'roomSettings.hub.groupDeveloper',
@@ -132,6 +141,7 @@ const SECTIONS: readonly (SettingsHubSection & {
     RoomAliasesComponent,
     RoomSettingsAccessComponent,
     RoomSettingsAdvancedComponent,
+    RoomSettingsBridgesComponent,
     RoomSettingsDirectoryComponent,
     RoomSettingsEmojiComponent,
     RoomSettingsEncryptionComponent,
@@ -151,6 +161,9 @@ export class RoomSettingsComponent implements OnInit {
   private readonly permissionsSection = viewChild(PermissionsSettingsComponent);
   private readonly dialogRef =
     inject<TrnDialogRef<RoomSettingsResult>>(TrnDialogRef);
+  private readonly hasBridges = computed(
+    () => (this.draft.snapshot()?.bridges.length ?? 0) > 0,
+  );
 
   readonly accountId = input.required<string>();
   readonly roomId = input.required<string>();
@@ -182,12 +195,16 @@ export class RoomSettingsComponent implements OnInit {
       this.permissionsSection()?.discard();
     },
   });
-  /** Emoji only for members who may change the room's pack. */
-  readonly sections = computed(() =>
-    this.draft.permissions().imagePack.available
-      ? SECTIONS
-      : SECTIONS.filter(({ value }) => value !== 'emoji'),
-  );
+  /** Emoji only for members who may change the room's pack; Bridges only for a bridged room. */
+  readonly sections = computed(() => {
+    const canChangeEmoji = this.draft.permissions().imagePack.available;
+    const hasBridges = this.hasBridges();
+    return SECTIONS.filter(
+      ({ value }) =>
+        (value !== 'emoji' || canChangeEmoji) &&
+        (value !== 'bridges' || hasBridges),
+    );
+  });
   readonly selectedSection = this.hub.selectedSection;
   readonly directoryVisible = this.hub.directoryVisible;
   readonly compactNavigation = this.hub.compactNavigation;
@@ -215,6 +232,11 @@ export class RoomSettingsComponent implements OnInit {
         this.selectedSection() === 'emoji' &&
         !this.draft.permissions().imagePack.available
       ) {
+        this.hub.fallBackTo('general');
+      }
+    });
+    effect(() => {
+      if (this.selectedSection() === 'bridges' && !this.hasBridges()) {
         this.hub.fallBackTo('general');
       }
     });

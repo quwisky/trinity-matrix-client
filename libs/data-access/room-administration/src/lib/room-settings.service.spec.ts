@@ -27,6 +27,7 @@ function setup(
     topic?: string;
     avatarUrl?: string;
     tombstone?: string;
+    bridgeEvents?: readonly MatrixEvent[];
     events?: Map<string, Map<string, MatrixEvent>>;
     stateEncrypted?: boolean;
     storeEncrypted?: boolean;
@@ -88,7 +89,12 @@ function setup(
           getState: () => ({
             maySendStateEvent: (type: string) =>
               opts.may ? opts.may(type) : true,
-            getStateEvents: (type: string, _stateKey: string) => stateFor(type),
+            getStateEvents: (type: string, stateKey?: string) =>
+              stateKey === undefined
+                ? (opts.bridgeEvents ?? []).filter(
+                    (event) => event.getType() === type,
+                  )
+                : stateFor(type),
             events: opts.events ?? new Map(),
           }),
         }),
@@ -900,6 +906,31 @@ describe('RoomSettingsService', () => {
 
     expect(successors.at(-1)).toBe('!next:hs');
     subscription.unsubscribe();
+  });
+
+  it('lists no bridges for an unbridged Room', () => {
+    const { svc } = setup();
+    expect(
+      svc.snapshot({ accountId: '@me:hs', roomId: '!r:hs' }).bridges,
+    ).toEqual([]);
+  });
+
+  it('lists the bridges the Room state names', () => {
+    const { svc } = setup({
+      bridgeEvents: [
+        new MatrixEvent({
+          type: 'm.bridge',
+          state_key: 'irc',
+          sender: '@admin:hs',
+          content: { protocol: { id: 'irc' } },
+        }),
+      ],
+    });
+    expect(
+      svc.snapshot({ accountId: '@me:hs', roomId: '!r:hs' }).bridges,
+    ).toMatchObject([
+      { stateKey: 'irc', protocol: 'irc', sender: '@admin:hs' },
+    ]);
   });
 
   it('lists every current state event as a plain copy of its JSON', () => {

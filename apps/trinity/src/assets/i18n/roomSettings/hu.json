@@ -146,6 +146,8 @@
     "sectionAddressesDescription": "A szoba közzétett hivatkozásai",
     "sectionWidgets": "Kisalkalmazások",
     "sectionWidgetsDescription": "A szobához kapcsolt eszközök",
+    "sectionBridges": "Hidak",
+    "sectionBridgesDescription": "Más hálózatok, amelyekhez a szoba kapcsolódik",
     "sectionEmoji": "Emodzsik",
     "sectionEmojiDescription": "Egyéni emodzsik és matricák",
     "sectionAdvanced": "Speciális",
@@ -345,6 +347,18 @@
     "removeCallWidget": "A híváskisalkalmazások itt nem távolíthatók el.",
     "removeFailed": "Nem sikerült eltávolítani a kisalkalmazást. Próbáld újra.",
     "cancel": "Mégse"
+  },
+  "bridges": {
+    "note": "A híd üzeneteket másol a szoba és egy másik hálózat között. Ezeket az adatokat bárki megadhatja, aki módosíthatja a szoba beállításait, ezért mielőtt megbízol egy hídban, nézd meg, ki állította be.",
+    "unknownNetwork": "Ismeretlen hálózat",
+    "channel": "Távoli szoba",
+    "bot": "Hídbot",
+    "botNotInRoom": "Ez a bot nincs a szobában.",
+    "setUpBy": "Beállította",
+    "setUpByDescription": "A fiók, amely ezeket az adatokat megadta",
+    "requestedBy": "Kérte",
+    "unknown": "Ismeretlen",
+    "browserFailed": "Nem sikerült megnyitni a hivatkozást böngészőben."
   },
   "spaceForYou": {
     "loading": "A térbeállításod betöltése…",

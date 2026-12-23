@@ -107,6 +107,7 @@ function spaceSnapshot(
       predecessor: null,
       successor: null,
     },
+    bridges: [],
     ...snapshot,
   };
 }
