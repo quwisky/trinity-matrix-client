@@ -322,6 +322,17 @@ describe('RoomServerAclService', () => {
     ).toEqual(['evil.example', 'chat.evil.example:8448']);
   });
 
+  it('counts a member server as allowed today when an allow entry matches it in another case', () => {
+    const { svc } = setup({
+      content: { allow: ['hs.example', '*.Example.org'] },
+      members: ['@me:hs.example', '@a:a.example.org'],
+    });
+
+    expect(
+      svc.memberServersNewlyDenied(TARGET, change({ allow: ['hs.example'] })),
+    ).toEqual(['a.example.org']);
+  });
+
   it('lists no member servers when the change blocks none of them', () => {
     const { svc } = setup({ members: ['@me:hs.example', '@d:good.example'] });
 

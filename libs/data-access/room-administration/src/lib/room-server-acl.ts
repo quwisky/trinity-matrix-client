@@ -69,11 +69,17 @@ export function serverAclFromContent(content: unknown): CurrentRoomServerAcl {
   };
 }
 
-/** An entry that is not a string can never match a server name, so it is left out. */
+/**
+ * An entry that is not a string can never match a server name, so it is left out. A repeated
+ * entry is read once: it changes nothing about who is denied, and a list holding one twice
+ * would never compare equal to itself as a set of entries.
+ */
 function patternsOf(value: unknown): string[] {
-  return Array.isArray(value)
-    ? value.filter((entry): entry is string => typeof entry === 'string')
-    : [];
+  if (!Array.isArray(value)) return [];
+  const patterns = value.filter(
+    (entry): entry is string => typeof entry === 'string',
+  );
+  return [...new Set(patterns)];
 }
 
 /** The server name of a Matrix user ID (everything after the first colon), or null. */
@@ -90,11 +96,13 @@ export function serverNameOfUserId(userId: string): string | null {
  * not part of the comparison.
  *
  * The spec does not say whether patterns match case-sensitively and homeservers differ, so
- * this errs towards "denied": `deny` ignores case and `allow` does not.
+ * this errs towards "denied": `deny` ignores case and `allow` does not. `allowIgnoresCase`
+ * turns that around for `allow`, for asking who a lenient homeserver lets in today.
  */
 export function isServerDenied(
   acl: RoomServerAcl,
   serverName: string,
+  options: { readonly allowIgnoresCase?: boolean } = {},
 ): boolean {
   const host = withoutPort(serverName);
   if (!acl.allowIpLiterals && isIpLiteral(host)) return true;
@@ -103,7 +111,9 @@ export function isServerDenied(
   ) {
     return true;
   }
-  return !acl.allow.some((entry) => matchesGlob(entry, host));
+  return !acl.allow.some((entry) =>
+    matchesGlob(entry, host, { ignoreCase: options.allowIgnoresCase }),
+  );
 }
 
 function withoutPort(serverName: string): string {

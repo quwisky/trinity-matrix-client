@@ -78,6 +78,20 @@ describe('serverAclFromContent', () => {
     });
   });
 
+  it('reads a repeated entry once, and does not count repeats towards the cap', () => {
+    const deny = Array.from(
+      { length: SERVER_ACL_MAX_ENTRIES + 1 },
+      () => 'evil.example',
+    );
+
+    expect(serverAclFromContent({ allow: ['*', '*'], deny })).toEqual({
+      allow: ['*'],
+      deny: ['evil.example'],
+      allowIpLiterals: true,
+      truncated: false,
+    });
+  });
+
   it('cuts an over-long list short and says so', () => {
     const deny = Array.from(
       { length: SERVER_ACL_MAX_ENTRIES + 1 },

@@ -90,7 +90,9 @@ export class RoomServerAclService {
     return [...memberServers].filter(
       (server) =>
         server !== ownServer &&
-        !isServerDenied(current, server) &&
+        // Lenient about who takes part today and strict about the draft, so a server that
+        // any homeserver lets in now and any would shut out next is named.
+        !isServerDenied(current, server, { allowIgnoresCase: true }) &&
         isServerDenied(acl, server),
     );
   }
