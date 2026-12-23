@@ -632,6 +632,29 @@ describe('LoginPage', () => {
     );
   });
 
+  it('says a locked account is locked rather than calling the password wrong', async () => {
+    const { cmp, fixture } = await renderLogin({
+      loginWithPassword: vi.fn(() =>
+        throwError(
+          () =>
+            new MatrixError(
+              { errcode: 'M_USER_LOCKED', soft_logout: true },
+              401,
+            ),
+        ),
+      ),
+    } as unknown as Partial<AuthService>);
+    cmp.baseUrl.set('https://hs.example');
+    cmp.passwordSupported.set(true);
+
+    cmp.loginPassword();
+    fixture.detectChanges();
+
+    expect(cmp.credentialsError()).toBe(
+      "Your account is locked. Contact your server's administrator.",
+    );
+  });
+
   it('says a deleted account has been deleted rather than calling the password wrong', async () => {
     const { cmp, fixture } = await renderLogin({
       loginWithPassword: vi.fn(() =>

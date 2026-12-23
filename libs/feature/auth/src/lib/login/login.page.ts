@@ -111,15 +111,18 @@ function describeSignInError(error: unknown, fallbackKey: string): AuthMessage {
   if (error instanceof MatrixError && error.errcode === 'M_USER_DEACTIVATED') {
     return { key: 'auth.login.error.accountDeleted' };
   }
+  const failure = describeMatrixRequestFailure(error);
   if (
     error instanceof HTTPError &&
+    // A locked or suspended account is refused with the same statuses as a wrong password.
+    failure.messageKey !== 'requestFailure.accountLocked' &&
+    failure.messageKey !== 'requestFailure.accountSuspended' &&
     (error.httpStatus === 401 ||
       error.httpStatus === 403 ||
       (error instanceof MatrixError && error.errcode === 'M_FORBIDDEN'))
   ) {
     return { key: 'auth.login.error.incorrectCredentials' };
   }
-  const failure = describeMatrixRequestFailure(error);
   return failure.messageKey
     ? { key: failure.messageKey, params: failure.messageParams }
     : { key: fallbackKey };

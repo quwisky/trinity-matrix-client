@@ -19,6 +19,7 @@ import {
 } from '@angular/core';
 import { outputFromObservable, toObservable } from '@angular/core/rxjs-interop';
 import { MessageComposerComponent } from '../message-composer/message-composer.component';
+import { ScheduledMessagesComponent } from '../scheduled-messages/scheduled-messages.component';
 import { MessageReceiptsComponent } from '../message-receipts/message-receipts.component';
 import {
   MessageRowComponent,
@@ -109,6 +110,7 @@ export { ENTER_CLEAR_MS } from './row-entrance';
     TimelineSkeletonComponent,
     TrnButton,
     MessageComposerComponent,
+    ScheduledMessagesComponent,
     MessageReceiptsComponent,
     MessageRowComponent,
     DropOverlayComponent,

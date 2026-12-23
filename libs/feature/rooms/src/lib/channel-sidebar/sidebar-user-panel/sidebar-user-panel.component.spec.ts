@@ -301,6 +301,28 @@ describe('SidebarUserPanelComponent', () => {
     expect(reauthRow?.querySelector('trn-avatar')?.textContent).toContain('D');
   });
 
+  it('marks an account its homeserver has locked, and only that one', async () => {
+    const { fixture, container } = await render(SidebarUserPanelComponent, {
+      inputs: {
+        user: USER,
+        accounts: [ACCOUNTS[0], { ...ACCOUNTS[1], serverLocked: true }],
+        activeUserId: '@alice:hs',
+      },
+    });
+
+    container.querySelector<HTMLElement>('.userbar__trigger')!.click();
+    fixture.detectChanges();
+
+    const marks = document.querySelectorAll<HTMLElement>(
+      '[data-testid="account-row-locked"]',
+    );
+    expect(marks).toHaveLength(1);
+    expect(marks[0].textContent?.trim()).toBe('Locked');
+    expect(
+      marks[0].closest('[data-testid="account-row"]')?.textContent,
+    ).toContain('@bob:hs');
+  });
+
   it('marks an account whose device here is unverified, and only that one', async () => {
     const { fixture, container } = await render(SidebarUserPanelComponent, {
       inputs: {

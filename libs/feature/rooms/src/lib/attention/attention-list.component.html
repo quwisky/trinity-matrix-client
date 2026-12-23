@@ -95,6 +95,26 @@
             </button>
           </trn-attention-card>
         }
+        @case ('account-suspended') {
+          @let account = entry.item.accountId;
+          <trn-attention-card
+            icon="shield-alert"
+            [title]="t('rooms.attention.accountSuspended')"
+            [body]="t('rooms.accountSuspended.message', { account })"
+            (dismissed)="actions.dismiss(entry.item)"
+          >
+            <button
+              trnBtn
+              trnAttentionActions
+              presentation="outline"
+              size="sm"
+              type="button"
+              (click)="actions.dismiss(entry.item)"
+            >
+              {{ t('rooms.accountSuspended.retry') }}
+            </button>
+          </trn-attention-card>
+        }
         @case ('limited') {
           <trn-attention-card
             icon="shield-alert"

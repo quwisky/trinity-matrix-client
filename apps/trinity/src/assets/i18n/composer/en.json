@@ -11,6 +11,8 @@
     "send": "Send",
     "sendMessage": "Send message",
     "postUnavailable": "You don't have permission to send messages in this room.",
+    "accountLocked": "This account is locked. Contact your server's administrator.",
+    "accountSuspended": "Your account is suspended. You can read messages, but you can't send any.",
     "spinnerLabel": "Loading"
   },
   "banner": {
@@ -53,6 +55,7 @@
     "poll": "Poll",
     "location": "Location",
     "voice": "Voice message",
+    "sendLater": "Send later",
     "format": "Format message",
     "cancel": "Cancel",
     "spinnerLabel": "Loading"
@@ -254,5 +257,26 @@
       "failed": "Couldn't send the report. Try again."
     },
     "cancel": "Cancel"
+  },
+  "scheduled": {
+    "title": "Send later",
+    "close": "Close",
+    "dismiss": "Cancel",
+    "at": "Send at",
+    "schedule": "Schedule",
+    "note": "Your homeserver holds the message and sends it at this time, even if Trinity is closed.",
+    "encryptedNote": "Your homeserver holds the message and sends it at this time, even if Trinity is closed. It is encrypted now: people who join and devices added before it is sent cannot read it.",
+    "invalid": "Choose a date and time.",
+    "past": "Choose a time in the future.",
+    "tooFar": "Your homeserver does not hold messages that long. Choose an earlier time.",
+    "failed": "The message could not be scheduled. Try again.",
+    "count": "{count, plural, one {# scheduled message} other {# scheduled messages}}",
+    "show": "Show",
+    "hide": "Hide",
+    "list": "Scheduled messages",
+    "sendNow": "Send now",
+    "cancel": "Cancel",
+    "actionFailed": "That did not work. The message may already have been sent or cancelled.",
+    "unencrypted": "Will be sent unencrypted: the room was not encrypted when this was scheduled. Cancel it and schedule it again."
   }
 }

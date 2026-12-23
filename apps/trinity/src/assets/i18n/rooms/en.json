@@ -5,6 +5,7 @@
     "alwaysIncluded": "Always included",
     "unverified": "Unverified",
     "signedOut": "Signed out",
+    "locked": "Locked",
     "title": "Accounts",
     "inViewDescription": "Choose which accounts appear in the room list, rail and spaces.",
     "back": "Back to accounts",
@@ -68,6 +69,10 @@
     "restart": "Restart Trinity",
     "restarting": "Restarting…"
   },
+  "accountSuspended": {
+    "message": "The server has suspended {account}. You can still read messages, but you can't send any or join rooms. Contact your server's administrator.",
+    "retry": "Try again"
+  },
   "attention": {
     "title": "Needs attention",
     "systemStatus": "System status",
@@ -78,6 +83,7 @@
     },
     "signInAgain": "Sign in again",
     "slidingSyncLost": "Faster sync stopped",
+    "accountSuspended": "Your account is suspended",
     "limited": "Some features are limited",
     "announce": "Needs attention: {title}",
     "shieldLabel": "{count, plural, one {# item needs attention} other {# items need attention}}"
@@ -298,6 +304,11 @@
     "loadFailed": "Could not load the room directory."
   },
   "shell": {
+    "accountLocked": {
+      "title": "Your account is locked",
+      "message": "{server} has locked this account. Your messages and encryption keys stay on this device, and the account comes back by itself once it is unlocked. Contact your server's administrator.",
+      "signOut": "Sign out…"
+    },
     "memberInfoLoadFailed": "Could not open member info. Reload to try again.",
     "memberInfo": "Member info",
     "thisRoom": "this room",

@@ -82,6 +82,7 @@ function build(
   const profiles = signal<ReadonlyMap<string, AccountIdentity>>(new Map());
   const activeUserId = signal<string | null>('@me:hs');
   const accountIds = signal<readonly string[]>(['@me:hs']);
+  const locked = signal<readonly string[]>([]);
   const restoringAccountIds = signal<ReadonlySet<string>>(new Set());
   const prepared = signal(true);
   const syncState = signal<SyncState | null>(null);
@@ -175,6 +176,7 @@ function build(
       MockProvider(MatrixClientService, {
         activeUserId: activeUserId.asReadonly(),
         accountIds: accountIds.asReadonly(),
+        locked: locked.asReadonly(),
         roomsPrepared: () => prepared(),
         syncState: syncState.asReadonly(),
       }),
@@ -218,6 +220,7 @@ function build(
     profiles,
     activeUserId,
     accountIds,
+    locked,
     restoringAccountIds,
     prepared,
     syncState,
@@ -504,6 +507,25 @@ describe('RoomShellViewModel account profile', () => {
       'unverified',
     ]);
   });
+});
+
+it('marks a locked account in the switcher and names the homeserver that locked the active one', () => {
+  const { vm, accountIds, locked } = build();
+  accountIds.set(['@me:hs', '@alt:other.example']);
+  expect(vm.lockedHomeserver()).toBeNull();
+
+  locked.set(['@alt:other.example']);
+
+  expect(vm.accounts().map((account) => account.serverLocked)).toEqual([
+    false,
+    true,
+  ]);
+  // Only the account in view is replaced by the locked notice.
+  expect(vm.lockedHomeserver()).toBeNull();
+
+  locked.set(['@me:hs']);
+
+  expect(vm.lockedHomeserver()).toBe('hs');
 });
 
 it('lists an account still restoring in the background as restoring until it settles', () => {

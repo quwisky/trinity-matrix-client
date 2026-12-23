@@ -5,6 +5,14 @@ import {
   MatrixError,
 } from './transient-errors';
 
+/**
+ * The error codes of a locked and of a suspended account. matrix-js-sdk names neither.
+ * A locked account gets `401` with `soft_logout: true` from every endpoint but logout, and
+ * keeps its session. A suspended one gets `403` on the actions it may not take.
+ */
+export const M_USER_LOCKED = 'M_USER_LOCKED';
+export const M_USER_SUSPENDED = 'M_USER_SUSPENDED';
+
 /** Stable failure groups used for user messages and privacy-safe diagnostics. */
 export type MatrixRequestFailureKind =
   | 'network'
@@ -27,7 +35,7 @@ export interface MatrixRequestFailureMetadata {
 
 /** A `common` key for a failure every screen words the same way. */
 export type MatrixRequestFailureKey =
-  `requestFailure.${'timeout' | 'sessionExpired' | 'sessionRefresh' | 'network' | 'permission' | 'rateLimited' | 'rateLimitedSeconds' | 'server'}`;
+  `requestFailure.${'timeout' | 'sessionExpired' | 'sessionRefresh' | 'network' | 'permission' | 'rateLimited' | 'rateLimitedSeconds' | 'server' | 'accountLocked' | 'accountSuspended'}`;
 
 /** A request failure paired with privacy-safe diagnostic metadata. */
 export interface MatrixRequestFailure {
@@ -170,6 +178,23 @@ export function describeMatrixRequestFailure(
       return failure(
         'authentication',
         'requestFailure.sessionExpired',
+        error,
+        metadata,
+      );
+    }
+    // Not `authentication`: a locked account's session is still valid.
+    if (errcode === M_USER_LOCKED) {
+      return failure(
+        'permission',
+        'requestFailure.accountLocked',
+        error,
+        metadata,
+      );
+    }
+    if (errcode === M_USER_SUSPENDED) {
+      return failure(
+        'permission',
+        'requestFailure.accountSuspended',
         error,
         metadata,
       );
