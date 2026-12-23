@@ -57,6 +57,7 @@ import {
   restrictedAllowEntriesForWrite,
 } from './room-access-policy';
 import { roomAdvancedInfo, type RoomAdvancedInfo } from './room-advanced-info';
+import { roomBridges, type RoomBridges } from './room-bridges';
 import type { CurrentRoomServerAcl } from './room-server-acl';
 import { roomServerAcl } from './room-server-acl.service';
 
@@ -145,6 +146,8 @@ export interface RoomSettingsSnapshot {
   readonly supportsKnockRestricted: boolean;
   /** Technical details for Room settings › Advanced; never throws on partial state. */
   readonly advanced: RoomAdvancedInfo;
+  /** The bridges the room's state names; none listed for a room that is not bridged. */
+  readonly bridges: RoomBridges;
 }
 
 /** One current state event, for the read-only room state viewer. */
@@ -704,6 +707,7 @@ export class RoomSettingsService {
         ),
         encrypted: encrypted === true,
       },
+      bridges: roomBridges(room ? liveRoomState(room) : undefined),
     };
   }
 

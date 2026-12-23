@@ -92,6 +92,11 @@
         />
       </section>
     }
+    @case ('bridges') {
+      @if (draft.snapshot()?.bridges; as bridges) {
+        <trn-room-settings-bridges [bridges]="bridges" />
+      }
+    }
     @case ('advanced') {
       @if (draft.snapshot()?.advanced; as advanced) {
         <trn-room-settings-advanced

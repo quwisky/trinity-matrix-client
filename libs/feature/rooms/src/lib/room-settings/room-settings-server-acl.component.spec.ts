@@ -78,6 +78,7 @@ function snapshotWith(
       predecessor: null,
       successor: null,
     },
+    bridges: { listed: [], unlistedCount: 0 },
   };
 }
 
