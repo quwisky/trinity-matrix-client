@@ -132,6 +132,12 @@ export class RoomSettingsDraftService {
   readonly mayEditGuestAccess = computed(
     () => this.targetAvailable() && this.permissions().guestAccess.available,
   );
+  readonly mayEditAccess = computed(
+    () =>
+      this.mayEditJoinRule() ||
+      this.mayEditHistory() ||
+      this.mayEditGuestAccess(),
+  );
   /** Guest access only matters where anyone can join, so it is offered only there. */
   readonly showGuestAccess = computed(
     () => this.model().joinRule === JoinRule.Public,
@@ -270,14 +276,7 @@ export class RoomSettingsDraftService {
     ).length;
   });
 
-  readonly mayEditAccess = computed(
-    () =>
-      this.mayEditJoinRule() ||
-      this.mayEditHistory() ||
-      this.mayEditGuestAccess(),
-  );
-
-  /** False while the switch is hidden, so a change nobody can see is never written. */
+  /** False while the checkbox is hidden, so a change nobody can see is never written. */
   private guestAccessChanged(): boolean {
     return (
       this.showGuestAccess() &&
@@ -495,8 +494,7 @@ export class RoomSettingsDraftService {
       );
     const historyWasDirty =
       current.historyVisibility !== previousAccess.historyVisibility;
-    const guestAccessWasDirty =
-      current.guestAccess !== previousAccess.guestAccess;
+    const guestAccessWasDirty = this.guestAccessChanged();
     const previousSnapshot = this.snapshot();
     this.snapshotState.set(
       snapshot.availability !== 'available' && previousSnapshot

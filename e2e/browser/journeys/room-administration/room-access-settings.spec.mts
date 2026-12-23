@@ -165,12 +165,12 @@ test.describe('Room settings', () => {
     await page.getByTestId('overflow-open-room-settings').click();
     await openSettingsTab(page, 'room-settings', 'access');
 
-    // Guests cannot be invited in practice, so the switch belongs to public rooms only.
-    const guests = page.getByRole('switch', { name: 'Let guests join' });
+    // Guests cannot be invited in practice, so the checkbox belongs to public rooms only.
+    const guests = page.getByRole('checkbox', { name: 'Let guests join' });
     await expect(guests).toHaveCount(0);
     await page.getByTestId('room-settings-join-rule').click();
     await page.getByTestId('join-rule-public').click();
-    // A room made with the `private_chat` preset starts with guests allowed.
+    // The Matrix spec's `private_chat` preset creates the room with `guest_access: can_join`.
     await expect(guests).toBeChecked();
     await guests.uncheck();
     await page.getByTestId('room-settings-save').click();

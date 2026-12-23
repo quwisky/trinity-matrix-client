@@ -260,6 +260,20 @@ describe('RoomActionPermissionsService', () => {
     ).toEqual({ available: true, reasonKey: null });
   });
 
+  it('denies guest access alone when only m.room.guest_access is out of reach', () => {
+    const fixture = clientFixture('@me:hs', { myPower: 50 });
+    fixture.rules.stateByType[EventType.RoomGuestAccess] = 100;
+    const { service } = setup(fixture);
+
+    const settings = service.settings('!room:hs');
+    expect(settings.joinRule.available).toBe(true);
+    expect(settings.history.available).toBe(true);
+    expect(settings.guestAccess).toEqual({
+      available: false,
+      reasonKey: 'roomPermission.guestAccess',
+    });
+  });
+
   it('allows turning on encryption only to members who may send m.room.encryption', () => {
     const fixture = clientFixture('@me:hs', { myPower: 50 });
     fixture.rules.stateByType[EventType.RoomEncryption] = 100;

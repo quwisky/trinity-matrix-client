@@ -33,10 +33,10 @@
       @if (draft.showGuestAccess()) {
         <trn-settings-row
           [label]="t('letGuestsJoin')"
-          for="room-settings-guest-access-switch"
+          for="room-settings-guest-access-input"
         >
-          <trn-switch
-            inputId="room-settings-guest-access-switch"
+          <trn-checkbox
+            inputId="room-settings-guest-access-input"
             [checked]="draft.guestsCanJoin()"
             [disabled]="!draft.mayEditGuestAccess()"
             [aria-describedby]="

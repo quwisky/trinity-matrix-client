@@ -997,14 +997,14 @@ describe('RoomSettingsComponent', () => {
     await fixture.whenStable();
 
     expect(
-      screen.queryByRole('switch', { name: 'Let guests join' }),
+      screen.queryByRole('checkbox', { name: 'Let guests join' }),
     ).toBeNull();
 
     cmp.draft.form.joinRule().value.set(JoinRule.Public);
     await fixture.whenStable();
 
     expect(
-      screen.getByRole('switch', { name: 'Let guests join' }),
+      screen.getByRole('checkbox', { name: 'Let guests join' }),
     ).not.toBeChecked();
   });
 
@@ -1015,7 +1015,7 @@ describe('RoomSettingsComponent', () => {
     cmp.selectSection('access');
     await fixture.whenStable();
 
-    screen.getByRole('switch', { name: 'Let guests join' }).click();
+    screen.getByRole('checkbox', { name: 'Let guests join' }).click();
     await fixture.whenStable();
 
     expect(cmp.draft.accessDirty()).toBe(true);
@@ -1040,7 +1040,7 @@ describe('RoomSettingsComponent', () => {
     cmp.selectSection('access');
     await fixture.whenStable();
 
-    const guests = screen.getByRole('switch', { name: 'Let guests join' });
+    const guests = screen.getByRole('checkbox', { name: 'Let guests join' });
     expect(guests).toBeChecked();
     expect(guests).toBeDisabled();
     expect(guests).toHaveAccessibleDescription(DENIED_TEXT);
@@ -1072,6 +1072,47 @@ describe('RoomSettingsComponent', () => {
 
     expect(setJoinRule).toHaveBeenCalledWith(TARGET, JoinRule.Invite, []);
     expect(setGuestAccess).not.toHaveBeenCalled();
+  });
+
+  it('forgets a guest access draft that was hidden when the section was saved', async () => {
+    const { cmp, emit, setGuestAccess } = await build({
+      initial: roomSnapshot({ access: { joinRule: JoinRule.Public } }),
+    });
+    cmp.draft.setGuestsCanJoin(true);
+    cmp.draft.form.joinRule().value.set(JoinRule.Invite);
+    cmp.draft.saveAccess();
+
+    emit(roomSnapshot({ access: { joinRule: JoinRule.Public } }));
+
+    expect(cmp.draft.guestsCanJoin()).toBe(false);
+    expect(cmp.draft.accessDirty()).toBe(false);
+    cmp.draft.saveAccess();
+    expect(setGuestAccess).not.toHaveBeenCalled();
+  });
+
+  it('keeps a guest access draft unsaved when the permission is lost', async () => {
+    const { cmp, fixture, emit, setGuestAccess } = await build({
+      initial: roomSnapshot({ access: { joinRule: JoinRule.Public } }),
+    });
+    cmp.selectSection('access');
+    cmp.draft.setGuestsCanJoin(true);
+
+    emit(
+      roomSnapshot({
+        access: { joinRule: JoinRule.Public },
+        permissions: { guestAccess: DENIED },
+      }),
+    );
+    await fixture.whenStable();
+
+    const guests = screen.getByRole('checkbox', { name: 'Let guests join' });
+    expect(guests).toBeChecked();
+    expect(guests).toBeDisabled();
+    cmp.draft.saveAccess();
+    expect(setGuestAccess).not.toHaveBeenCalled();
+    expect(cmp.draft.accessFeedback()?.message).toBe(
+      'Guest access could not be saved with your current permissions. Your edits are still here.',
+    );
   });
 
   it('keeps a guest access draft while an untouched policy reconciles', async () => {
