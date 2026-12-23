@@ -1,5 +1,7 @@
 <ng-container *transloco="let t; prefix: 'rooms.header.call'">
   @let callUnavailableReason = t('unavailable');
+  @let menuAvailable =
+    callAvailable() || legacyCallAvailable() || jitsi() !== null;
   @let callLabel =
     callParticipants() > 0
       ? t('join', { count: callParticipants() })
@@ -11,13 +13,9 @@
     shape="icon"
     [trnDropdownMenuTrigger]="callMenu"
     align="end"
-    [trnTooltip]="
-      callAvailable() || legacyCallAvailable()
-        ? callLabel
-        : callUnavailableReason
-    "
+    [trnTooltip]="menuAvailable ? callLabel : callUnavailableReason"
     [attr.aria-label]="callLabel"
-    [trnActionAllowed]="callAvailable() || legacyCallAvailable()"
+    [trnActionAllowed]="menuAvailable"
     [trnActionDisabledReason]="callUnavailableReason"
     class="min-w-0 shrink"
     data-testid="start-call"
@@ -82,6 +80,49 @@
             <trn-icon name="video" />
             {{ t('video') }}
           </button>
+        </div>
+      }
+      @if (jitsi(); as jitsi) {
+        <div trnDropdownMenuSeparator role="separator"></div>
+        <div role="group" [attr.aria-label]="t('jitsi')">
+          <div trnDropdownMenuLabel aria-hidden="true">{{ t('jitsi') }}</div>
+          @let signInRequired = t('jitsiSignInRequired');
+          @if (jitsi.kind === 'open') {
+            <!-- A host breaks only at hyphens: unwrapped, a long one shows just its start. -->
+            <p
+              class="max-w-64 px-2 pb-1 text-xs [overflow-wrap:anywhere] text-muted-foreground"
+              aria-hidden="true"
+              data-testid="jitsi-call-host"
+            >
+              {{ t('jitsiOpens', { host: jitsi.host }) }}
+            </p>
+            <button
+              trnDropdownMenuItem
+              [attr.aria-label]="t('jitsiJoinAt', { host: jitsi.host })"
+              (triggered)="action.emit({ type: 'jitsi', url: jitsi.url })"
+              data-testid="join-jitsi-call"
+            >
+              <trn-icon [name]="jitsi.audioOnly ? 'phone' : 'video'" />
+              {{ t('jitsiJoin') }}
+            </button>
+          } @else {
+            <p
+              class="max-w-64 px-2 pb-1 text-xs text-muted-foreground"
+              aria-hidden="true"
+            >
+              {{ signInRequired }}
+            </p>
+            <button
+              trnDropdownMenuItem
+              [trnActionAllowed]="false"
+              [trnActionDisabledReason]="signInRequired"
+              [trnTooltip]="signInRequired"
+              data-testid="jitsi-call-sign-in-required"
+            >
+              <trn-icon name="video" />
+              {{ t('jitsiJoin') }}
+            </button>
+          }
         </div>
       }
     </div>

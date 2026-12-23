@@ -301,6 +301,101 @@ describe('RoomWidgetsComponent', () => {
     ).toBeNull();
   });
 
+  describe('for a Jitsi widget', () => {
+    const JITSI_WIDGET: RoomWidget = {
+      ...BOARD_WIDGET,
+      id: 'jitsi',
+      type: 'jitsi',
+      data: { domain: 'meet.example.org', conferenceId: 'StandUp' },
+    };
+    const NOT_SUPPORTED = 'Call widgets are not supported in this release.';
+    const card = (container: Element) =>
+      container.querySelector('[data-testid="room-widget-jitsi"]');
+    const joinLink = (container: Element) =>
+      container.querySelector<HTMLAnchorElement>(
+        '[data-testid="room-widget-jitsi-jitsi"]',
+      );
+
+    it('offers to join the call and names the server it opens', async () => {
+      const { container } = await build({ widgets: [JITSI_WIDGET] });
+
+      expect(joinLink(container)).toHaveTextContent('Join Jitsi call');
+      expect(joinLink(container)?.getAttribute('href')).toBe(
+        'https://meet.example.org/StandUp',
+      );
+      expect(card(container)).toHaveTextContent(
+        'Opens meet.example.org in your browser',
+      );
+      expect(card(container)).not.toHaveTextContent(NOT_SUPPORTED);
+    });
+
+    it('does not offer the widget’s own URL beside the checked address', async () => {
+      const { container } = await build({
+        widgets: [
+          { ...JITSI_WIDGET, rawUrl: 'https://evil.example/phish?confId=x' },
+        ],
+      });
+
+      expect(
+        container.querySelector('[data-testid="room-widget-open-jitsi"]'),
+      ).toBeNull();
+      expect(card(container)).not.toHaveTextContent('https://widgets.example');
+      expect(card(container)).not.toHaveTextContent('third-party website');
+    });
+
+    it('opens the built address through the external browser', async () => {
+      const { container, openExternal } = await build({
+        widgets: [JITSI_WIDGET],
+      });
+
+      joinLink(container)?.click();
+
+      expect(openExternal.mock.calls).toEqual([
+        ['https://meet.example.org/StandUp'],
+      ]);
+    });
+
+    it('offers the call on the installed apps too', async () => {
+      platform.native = true;
+      const { container } = await build({ widgets: [JITSI_WIDGET] });
+
+      expect(joinLink(container)).not.toBeNull();
+    });
+
+    it('explains a call that needs a sign-in Trinity cannot provide', async () => {
+      const { container } = await build({
+        widgets: [
+          {
+            ...JITSI_WIDGET,
+            data: { ...JITSI_WIDGET.data, auth: 'openidtoken-jwt' },
+          },
+        ],
+      });
+
+      expect(
+        container.querySelector(
+          '[data-testid="room-widget-jitsi-sign-in-jitsi"]',
+        ),
+      ).toHaveTextContent('needs a sign-in that Trinity cannot provide');
+      expect(joinLink(container)).toBeNull();
+      expect(card(container)).not.toHaveTextContent(NOT_SUPPORTED);
+    });
+
+    it.each([
+      ['a Jitsi widget with a hostile domain', 'jitsi', 'evil.example/x'],
+      ['an Element Call widget', 'm.call', 'meet.example.org'],
+    ])('keeps the unsupported note for %s', async (_label, type, domain) => {
+      const { container } = await build({
+        widgets: [
+          { ...JITSI_WIDGET, type, data: { ...JITSI_WIDGET.data, domain } },
+        ],
+      });
+
+      expect(card(container)).toHaveTextContent(NOT_SUPPORTED);
+      expect(joinLink(container)).toBeNull();
+    });
+  });
+
   it('reports a revision conflict and restores the remove action', async () => {
     const { container, fixture, toastShow } = await build({
       widgets: [BOARD_WIDGET],

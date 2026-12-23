@@ -444,6 +444,14 @@ call someone whose app has no group calls. Calls from those apps ring in Trinity
 can answer or decline them like any other call. These calls show in the conversation as
 **Missed call**, **Call declined** or **Call ended**.
 
+In a room with a Jitsi widget, the call menu also has a **Jitsi call** section. **Join Jitsi
+call** opens the conference in your browser, and the menu names the server it opens. Trinity
+does not show Jitsi calls inside the app or start new ones. Whoever added the widget chose
+that server, so check its name before you join. A Jitsi call that needs a sign-in
+from your homeserver cannot be joined from Trinity; the menu says so. Room settings ›
+**Widgets** has the same **Join Jitsi call** action on the widget. A Jitsi widget that does
+not name its server and conference is shown as not supported.
+
 The call keeps going when you leave the room, and with Settings open. It moves to a card in
 the sidebar above your account. The card shows the call's video, the room name with the number
 of people and how long you have been in the call, **Return to call** and **Hang up**. Choose

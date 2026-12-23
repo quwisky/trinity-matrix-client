@@ -15,6 +15,7 @@ import {
   TrnDropdownMenuSeparator,
   TrnDropdownMenuTrigger,
 } from '@trinity/components/overlay';
+import type { JitsiJoin } from '@trinity/data-access/widgets';
 import type { RoomHeaderAction } from '../room-header.component';
 
 /** The room header's call button and its menu of ways to start or join the call. */
@@ -43,6 +44,9 @@ export class RoomCallButtonComponent {
   readonly callParticipants = input(0);
   readonly callAvailable = input(true);
   readonly legacyCallAvailable = input(false);
+  /** The room's Jitsi conference; it opens in the browser, so no call setup here gates it. */
+  readonly jitsi = input<JitsiJoin | null>(null);
 
-  readonly action = output<Extract<RoomHeaderAction, { type: 'call' }>>();
+  readonly action =
+    output<Extract<RoomHeaderAction, { type: 'call' | 'jitsi' }>>();
 }

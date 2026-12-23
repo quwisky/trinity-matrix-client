@@ -217,7 +217,12 @@
       "video": "Video call",
       "compatibleLabel": "Compatible call, for people on apps without group calls",
       "compatible": "Compatible call",
-      "compatibleNote": "For people on apps without group calls"
+      "compatibleNote": "For people on apps without group calls",
+      "jitsi": "Jitsi call",
+      "jitsiOpens": "Opens {host} in your browser",
+      "jitsiJoin": "Join Jitsi call",
+      "jitsiJoinAt": "Join Jitsi call, opens {host} in your browser",
+      "jitsiSignInRequired": "This Jitsi call needs a sign-in that Trinity cannot provide. Join it from an app that supports it."
     }
   },
   "sidePanel": {
@@ -302,6 +307,7 @@
     "declineFailed": "Could not decline the invitation. Try again.",
     "anotherRoom": "another room",
     "leaveCall": "Leave the call in {room}?",
+    "jitsiFailed": "Could not open the Jitsi call in your browser.",
     "leave": "Leave",
     "cancel": "Cancel",
     "notifyFailedRoom": "Couldn’t update notifications for that room.",

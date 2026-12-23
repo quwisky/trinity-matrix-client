@@ -74,6 +74,7 @@ import { RoomHeaderComponent } from '../room-header/room-header.component';
 import { AttentionActionsService } from '../attention/attention-actions.service';
 import {
   ROUTE_PROVIDER,
+  ROOM_WIDGETS_STUB,
   SYSTEM_STATUS_PROVIDER,
   setRouteRoom,
   workspacePanelStub,
@@ -172,6 +173,7 @@ function buildPage() {
   TestBed.configureTestingModule({
     providers: [
       ROUTE_PROVIDER,
+      ROOM_WIDGETS_STUB,
       {
         provide: WORKSPACE_SYSTEM_STATUS,
         useFactory: () => ({
