@@ -939,9 +939,10 @@ export abstract class MessageListBase {
       .pipe(takeUntilDestroyed(this.listDestroyRef))
       .subscribe((scheduled) => {
         // The homeserver holds the message now. A draft changed meanwhile is someone's new text.
-        if (!scheduled) return;
-        if (this.compose.draft().trim() === text) this.compose.setDraft('');
-        // The dialog gives focus back to the clock button, which goes with the text.
+        if (scheduled && this.compose.draft().trim() === text) {
+          this.compose.setDraft('');
+        }
+        // The menu entry that opened the dialog is gone, so focus has nowhere to go back to.
         this.composerTarget()?.focus();
       });
   }

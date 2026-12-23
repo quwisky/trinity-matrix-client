@@ -11,8 +11,7 @@
     "send": "Send",
     "sendMessage": "Send message",
     "postUnavailable": "You don't have permission to send messages in this room.",
-    "spinnerLabel": "Loading",
-    "sendLater": "Send later"
+    "spinnerLabel": "Loading"
   },
   "banner": {
     "editing": "Editing message — Esc to cancel",
@@ -54,6 +53,7 @@
     "poll": "Poll",
     "location": "Location",
     "voice": "Voice message",
+    "sendLater": "Send later",
     "format": "Format message",
     "cancel": "Cancel",
     "spinnerLabel": "Loading"

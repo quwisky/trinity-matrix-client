@@ -11,8 +11,7 @@
     "send": "Küldés",
     "sendMessage": "Üzenet küldése",
     "postUnavailable": "Nincs jogosultságod üzenetet küldeni ebben a szobában.",
-    "spinnerLabel": "Betöltés",
-    "sendLater": "Küldés később"
+    "spinnerLabel": "Betöltés"
   },
   "banner": {
     "editing": "Üzenet szerkesztése — megszakítás: Esc",
@@ -54,6 +53,7 @@
     "poll": "Szavazás",
     "location": "Tartózkodási hely",
     "voice": "Hangüzenet",
+    "sendLater": "Küldés később",
     "format": "Üzenet formázása",
     "cancel": "Mégse",
     "spinnerLabel": "Betöltés"

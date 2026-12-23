@@ -262,7 +262,6 @@ export class MessageComposerComponent {
       expressions: t('composer.editor.expressions'),
       send: t('composer.editor.send'),
       sendMessage: t('composer.editor.sendMessage'),
-      sendLater: t('composer.editor.sendLater'),
     };
   });
 
@@ -376,7 +375,6 @@ export class MessageComposerComponent {
   /** Send later takes a new text message only: no edit, reply or attachment. */
   protected readonly canSendLater = computed(
     () =>
-      this.canSchedule() &&
       this.canSubmit() &&
       !this.editing() &&
       !this.replyingTo() &&
@@ -849,7 +847,7 @@ export class MessageComposerComponent {
   }
 
   sendLater(): void {
-    if (!this.canSendLater()) return;
+    if (!this.canSchedule() || !this.canSendLater()) return;
     this.scheduleText.emit({
       text: this.text().trim(),
       mentions: this.menus.activeMentions(),

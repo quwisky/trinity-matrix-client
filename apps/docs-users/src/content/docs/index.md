@@ -428,14 +428,15 @@ listed.
 
 ## Send a message later {#send-later}
 
-Write a message, choose the clock button beside **Send**, pick a date and time and choose
-**Schedule**. Your homeserver holds the message and sends it at that time, also when Trinity
+Write a message, open the **+** menu beside the message box, choose **Send later**, pick a
+date and time and choose **Schedule**. Your homeserver holds the message and sends it at that time, also when Trinity
 is closed. A bar above the message box counts the messages you have scheduled in the room:
 choose **Show** to list them, **Send now** to send one at once, or **Cancel** to drop it.
 
 Only text messages can be scheduled, not replies, edits or attachments, and a scheduled
-message cannot be changed: cancel it and write it again. The clock button appears only when
-your homeserver supports delayed events; see
+message cannot be changed: cancel it and write it again. **Send later** is in the menu only
+when your homeserver supports delayed events, and stays greyed out until you have written
+something; see
 [Server requirements](#server-requirements). The server also sets how far ahead a message
 can be scheduled, and Trinity tells you when a time is too far away.
 

@@ -7,7 +7,7 @@ import {
 import { passwordLogin, registerUser } from '../../../support/account.mts';
 import { isTuwunel } from '../../../support/homeserver/kind.mts';
 
-// Covers send later in an encrypted room: the homeserver holds the message as an MSC4140
+// Covers Send later, in the composer's + menu, in an encrypted room: the homeserver holds the message as an MSC4140
 // delayed event, encrypted when it is scheduled, and the room lists it with Send now and
 // Cancel. Needs a homeserver with delayed events, which the E2E Synapse config turns on.
 const session = homeserverSession();
@@ -64,10 +64,21 @@ test.describe('Scheduled messages', () => {
     await page.locator('.channel', { hasText: roomName }).first().click();
     const composer = page.locator('textarea.composer__input').first();
     const bar = page.getByTestId('scheduled-messages');
-    const schedule = async (text: string) => {
+    const sendLater = page.getByTestId('insert-send-later');
+    const openSendLater = async (text: string) => {
       await composer.click();
       await page.keyboard.type(text);
-      await page.getByTestId('composer-send-later').click();
+      await page.getByTestId('composer-insert').click();
+      await sendLater.click();
+    };
+
+    // Nothing to schedule yet: the entry is there, but cannot open an empty dialog.
+    await page.getByTestId('composer-insert').click();
+    await expect(sendLater).toBeDisabled();
+    await page.keyboard.press('Escape');
+
+    const schedule = async (text: string) => {
+      await openSendLater(text);
       await expect(page.getByTestId('schedule-message-note')).toContainText(
         'It is encrypted now',
       );
@@ -101,9 +112,7 @@ test.describe('Scheduled messages', () => {
     ).toHaveCount(0);
 
     // The E2E homeserver holds a message for a day at most.
-    await composer.click();
-    await page.keyboard.type(cancelled);
-    await page.getByTestId('composer-send-later').click();
+    await openSendLater(cancelled);
     const inThreeDays = new Date(Date.now() + 3 * 86_400_000);
     await page
       .getByTestId('schedule-message-at')
@@ -112,5 +121,11 @@ test.describe('Scheduled messages', () => {
       'does not hold messages that long',
     );
     await expect(page.getByTestId('schedule-message-confirm')).toBeDisabled();
+
+    // Closing the dialog without scheduling keeps the text and gives the box focus back.
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('schedule-message-confirm')).toHaveCount(0);
+    await expect(composer).toHaveValue(cancelled);
+    await expect(composer).toBeFocused();
   });
 });

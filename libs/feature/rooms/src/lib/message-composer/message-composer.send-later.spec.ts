@@ -8,10 +8,25 @@ import { type ComposerSubmit } from './message-composer.component';
 describe('MessageComposerComponent — send later', () => {
   beforeEach(() => stubObjectUrls());
 
-  const later = (root: HTMLElement) =>
-    root.querySelector<HTMLButtonElement>(
-      '[data-testid="composer-send-later"]',
+  /** The Send later entry of the opened `+` menu, which renders in an overlay. */
+  async function entry(fixture: {
+    nativeElement: HTMLElement;
+    detectChanges: () => void;
+    whenStable: () => Promise<unknown>;
+  }): Promise<HTMLButtonElement | null> {
+    fixture.detectChanges();
+    fixture.nativeElement
+      .querySelector<HTMLElement>('[data-testid="composer-insert"]')!
+      .click();
+    await fixture.whenStable();
+    const found = document.querySelector<HTMLButtonElement>(
+      '[data-testid="insert-send-later"]',
     );
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
+    return found;
+  }
 
   function type(root: HTMLElement, value: string): void {
     const input = root.querySelector<HTMLTextAreaElement>(
@@ -21,36 +36,45 @@ describe('MessageComposerComponent — send later', () => {
     input.dispatchEvent(new Event('input'));
   }
 
-  it('offers send later for typed text and keeps the draft', async () => {
+  it('offers send later in the + menu for typed text and keeps the draft', async () => {
     const { fixture } = await renderComposer({ canSchedule: true });
     const root = fixture.nativeElement as HTMLElement;
     const asked: ComposerSubmit[] = [];
     fixture.componentInstance.scheduleText.subscribe((submit) =>
       asked.push(submit),
     );
-    expect(later(root)).toBeNull();
-
     type(root, ' see you tomorrow ');
-    fixture.detectChanges();
-    later(root)!.click();
+
+    (await entry(fixture))!.click();
 
     expect(asked).toEqual([{ text: 'see you tomorrow', mentions: [] }]);
     expect(fixture.componentInstance.text()).toBe(' see you tomorrow ');
   });
 
-  it('is not offered where the homeserver cannot schedule, or for an edit', async () => {
+  it('is disabled until there is text, so no empty dialog opens', async () => {
+    const { fixture } = await renderComposer({ canSchedule: true });
+    const asked: ComposerSubmit[] = [];
+    fixture.componentInstance.scheduleText.subscribe((submit) =>
+      asked.push(submit),
+    );
+
+    expect((await entry(fixture))?.disabled).toBe(true);
+    fixture.componentInstance.sendLater();
+    expect(asked).toEqual([]);
+  });
+
+  it('is disabled for a reply, which cannot be scheduled', async () => {
+    const { fixture } = await renderComposer({
+      canSchedule: true,
+      replyingTo: 'Dana',
+    });
+    type(fixture.nativeElement as HTMLElement, 'hello');
+    expect((await entry(fixture))?.disabled).toBe(true);
+  });
+
+  it('is not in the menu where the homeserver cannot schedule', async () => {
     const { fixture } = await renderComposer({});
-    const root = fixture.nativeElement as HTMLElement;
-    type(root, 'hello');
-    fixture.detectChanges();
-    expect(later(root)).toBeNull();
-
-    fixture.componentRef.setInput('canSchedule', true);
-    fixture.detectChanges();
-    expect(later(root)).not.toBeNull();
-
-    fixture.componentRef.setInput('editing', true);
-    fixture.detectChanges();
-    expect(later(root)).toBeNull();
+    type(fixture.nativeElement as HTMLElement, 'hello');
+    expect(await entry(fixture)).toBeNull();
   });
 });

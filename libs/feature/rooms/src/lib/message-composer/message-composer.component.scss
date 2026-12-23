@@ -108,15 +108,6 @@
       grid-template-columns: auto 1fr auto;
     }
 
-    // Send later stands beside a send button that is showing, so it only ever adds a track.
-    &:has(.composer__later) {
-      grid-template-columns: auto 1fr auto auto auto auto;
-    }
-
-    &.composer__field--format-in-sheet:has(.composer__later) {
-      grid-template-columns: auto 1fr auto auto auto;
-    }
-
     @media (pointer: coarse) {
       &:not(:has(.composer__send:not(.composer__send--idle))) {
         grid-template-columns: auto 1fr auto auto;
@@ -197,7 +188,6 @@
   // the textarea grows. Their columns come from auto-placement around the input's explicit
   // `grid-column: 2`. They carry no background, so the box is just the hit target.
   .composer__emoji,
-  .composer__later,
   .composer__send {
     display: flex;
     align-items: center;
@@ -310,7 +300,6 @@
     }
 
     .composer__emoji,
-    .composer__later,
     .composer__send {
       min-width: var(--trinity-interaction-target-min-size);
       min-height: var(--trinity-interaction-target-min-size);
