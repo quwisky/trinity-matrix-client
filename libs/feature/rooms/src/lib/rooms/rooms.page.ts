@@ -407,6 +407,8 @@ export class RoomsPage {
         return this.roomActions.onOpenRoomSettings();
       case 'jump-to-date':
         return this.messageActions.jumpToDate();
+      case 'export':
+        return this.roomActions.onExportConversation();
       case 'report':
         return this.roomActions.onReportActiveRoom();
       case 'system-status':

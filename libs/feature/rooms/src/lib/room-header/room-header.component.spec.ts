@@ -322,6 +322,7 @@ describe('RoomHeaderComponent actions and search field', () => {
     ['overflow-open-pinned', 'pinned'],
     ['overflow-open-media', 'media'],
     ['overflow-jump-to-date', 'jump-to-date'],
+    ['overflow-export-conversation', 'export'],
     ['overflow-toggle-members', 'members'],
     ['overflow-open-system-status', 'system-status'],
     ['overflow-report-room', 'report'],

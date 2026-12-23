@@ -36,6 +36,10 @@ import type {
   RoomSettingsSection,
 } from '../room-settings/room-settings.component';
 import type { RoomSettingsResult } from '../room-settings/room-settings.models';
+import type {
+  ExportConversationComponent,
+  ExportConversationResult,
+} from '../export-conversation/export-conversation.component';
 import { LazyPanelOpener } from './lazy-panel-opener';
 import { RoomShellStore } from './room-shell-store';
 import { RoomShellViewModel } from './room-shell-view-model';
@@ -507,6 +511,48 @@ export class RoomActionsService {
           .subscribe((result) => {
             if (result)
               this.onGoToUpgradedRoom(result.roomId, result.accountId);
+          }),
+    );
+  }
+
+  /** Header "Export conversation": write the open room's messages to a file. */
+  onExportConversation(): void {
+    const room = this.vm.activeRoom();
+    const accountId = this.store.activeAccountId();
+    if (!room || !accountId) {
+      return;
+    }
+    void this.panels.open(
+      () => import('../export-conversation/export-conversation.component'),
+      this.translate('rooms.shell.exportLoadFailed'),
+      () =>
+        this.store.activeAccountId() === accountId &&
+        this.vm.activeRoom()?.id === room.id,
+      ({ ExportConversationComponent }) =>
+        this.dialog
+          .openAndWait$<ExportConversationResult, ExportConversationComponent>(
+            ExportConversationComponent,
+            {
+              autoFocus: '[data-autofocus]',
+              inputs: {
+                accountId,
+                roomId: room.id,
+                roomName: room.name,
+                encrypted: room.encrypted,
+              },
+            },
+          )
+          .pipe(takeUntilDestroyed(this.destroyRef))
+          .subscribe((result) => {
+            if (!result) return;
+            this.status.showSuccess(
+              this.translate(
+                result.truncated
+                  ? 'rooms.shell.exportedNewest'
+                  : 'rooms.shell.exported',
+                { count: result.messages },
+              ),
+            );
           }),
     );
   }

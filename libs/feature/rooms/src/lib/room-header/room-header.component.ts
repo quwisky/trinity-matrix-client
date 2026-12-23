@@ -53,6 +53,7 @@ export type RoomHeaderAction =
   | { type: 'invite' }
   | { type: 'settings' }
   | { type: 'jump-to-date' }
+  | { type: 'export' }
   | { type: 'report' }
   | { type: 'system-status' }
   /** Open the Needs attention list, offered instead of System status while it has items. */
