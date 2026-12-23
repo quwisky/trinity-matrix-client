@@ -147,6 +147,9 @@ headers.Cache-Control = "no-cache"
 source = "/ngsw-worker.js"
 headers.Cache-Control = "no-cache"
 [[advanced.headers]]
+source = "/push-worker.js"
+headers.Cache-Control = "no-cache"
+[[advanced.headers]]
 source = "/manifest.webmanifest"
 headers.Cache-Control = "no-cache"
 [[advanced.headers]]

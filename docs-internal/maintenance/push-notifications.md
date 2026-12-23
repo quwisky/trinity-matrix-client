@@ -238,6 +238,83 @@ account when forwarded for activation. `event_id_only` excludes message text,
 but it does not make room/event identifiers, unread counts, priority, or account
 metadata private from the gateway operator.
 
+## Web Push for the installed web app
+
+Not available yet: the client side exists ([#2582](https://github.com/quwisky/trinity-matrix-client/issues/2582)),
+but the gateway does not send Web Push and no build carries a VAPID key. Until
+`PushConfig.vapidPublicKey` is set, the web app registers Angular's plain
+`ngsw-worker.js`, Settings shows nothing, and `WebPushService` does nothing. No real
+push has been delivered end to end.
+
+### What the client does
+
+- `main.ts` registers [`push-worker.js`](../../apps/trinity/src/push-worker.js) instead
+  of `ngsw-worker.js` when the build has a VAPID key. It adds a `push` listener, then
+  `importScripts('./ngsw-worker.js')`, so Angular's caching and updates are unchanged.
+  Native and Electron hosts register no service worker at all.
+- [`WebPushSubscriptionService`](../../libs/platform-native/src/lib/web-push-subscription.service.ts)
+  is the browser boundary: `PushManager.subscribe({ userVisibleOnly: true, applicationServerKey })`,
+  permission, and the stored pushkey (`localStorage`, `trinity.web-push.pushkey`).
+- [`WebPushService`](../../libs/data-access/notifications/src/lib/web-push.service.ts)
+  registers one pusher per account when Settings → Notifications → "Notify me when
+  Trinity is closed" is switched on, removes it on sign-out, and removes all of them and
+  unsubscribes when switched off or on a full sign-out. At each start and account change
+  it subscribes again without prompting; if the browser replaced an expired subscription,
+  the old pusher is removed and a new one set. A withdrawn permission switches it off.
+  The worker's `pushsubscriptionchange` is not used: the worker has no token to move a
+  pusher with.
+
+### What the worker shows
+
+Option A of the plan: the worker has no access token, no keys and makes no request. Every
+push shows one notification titled "New message" (tag `trinity-web-push`, so a later push
+replaces it), with "N unread" as its body when the payload has a positive integer `unread`.
+The two strings are translated by the page, which writes them to the Cache API
+(`trinity-web-push` / `/trinity-web-push-settings`) at each start; the worker falls back to
+English. The notification's `data` holds only the room, event and account ids, for the tap.
+
+- **Duplicates:** the worker shows nothing while any window of the app is visible, since
+  that window notifies by itself. A hidden but running tab still notifies by itself as
+  well, so then both appear; the generic one is closed when the app is shown again.
+  Browsers require a notification for a push with no visible window. On WebKit the page
+  sets `alwaysShow`, because Safari ends a subscription whose pushes show nothing; whether
+  it exempts a visible window is not documented and was not tested.
+- **Taps:** left to Angular's `notificationclick` handler through `data.onActionClick`
+  (`focusLastFocusedOrOpen`). A running window is focused and receives the ids through
+  `SwPush.notificationClicks`, the same path as the app's own notifications. Otherwise
+  the app opens at `rooms/<base64url room id>`, or at its start page when the payload has
+  no `room_id`; a new window opens in the active account.
+- Angular's own `push` handler is stopped (`stopImmediatePropagation`), because it would
+  show a payload's `notification` object as sent.
+
+### What the gateway must implement
+
+The shape is Sygnal's `webpush` pushkin, so it can be mirrored:
+
+| Pusher field           | Value                                                                    |
+| ---------------------- | ------------------------------------------------------------------------ |
+| `kind`                 | `http`                                                                   |
+| `app_id`               | `<appId>.web`, by default `dev.trinityproject.trinity.web`               |
+| `pushkey`              | the subscription's `p256dh` key, base64url without padding               |
+| `data.url`             | the gateway's notify URL (`PushConfig.gatewayUrl`)                       |
+| `data.format`          | `event_id_only`                                                          |
+| `data.endpoint`        | the subscription's endpoint URL                                          |
+| `data.auth`            | the subscription's `auth` secret, base64url without padding              |
+| `data.default_payload` | `{ "trinity_user_id": "<the account's user id>" }`, copied into the push |
+
+For each `POST /_matrix/push/v1/notify` device with that `app_id`, the gateway sends one
+Web Push message (RFC 8291 `aes128gcm`, VAPID-signed with the private key matching
+`vapidPublicKey`) to `data.endpoint`, encrypted for `pushkey` and `data.auth`. Its JSON
+payload is `data.default_payload` plus, when present, `room_id`, `event_id` and `unread`
+(`notification.counts.unread`). The worker reads only `room_id`, `event_id`,
+`trinity_user_id` and `unread`, and ignores everything else. The gateway should reject
+the pushkey (`rejected` in its response) when the push service answers 404 or 410, and
+should allow only known push-service hosts as endpoints, since `data.endpoint` is a URL
+the client chose.
+
+A fork needs its own VAPID key pair: the public key in `environment.push.vapidPublicKey`,
+the private key only on its gateway.
+
 ## Render pushes on the device
 
 The device turns `event_id_only` pushes into readable notifications; #1152 tracks the

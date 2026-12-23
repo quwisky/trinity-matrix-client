@@ -10,6 +10,7 @@ import {
   MentionIndexService,
   PushHandoffService,
   PushService,
+  WebPushService,
 } from '@trinity/data-access/notifications';
 import {
   DraftStoreService,
@@ -53,6 +54,7 @@ function lifecyclePort(
       MockProvider(AvatarService),
       MockProvider(MediaService),
       MockProvider(PushService),
+      MockProvider(WebPushService),
       MockProvider(PushHandoffService),
       MockProvider(DraftStoreService),
       MockProvider(OidcClientService, { revokeTokens }),

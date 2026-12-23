@@ -35,6 +35,7 @@ import {
   PUSH_CONFIG,
   PushHandoffService,
   PushService,
+  WebPushService,
   type NotificationVisibilityPort,
   type PushConfig,
   MentionIndexService,
@@ -227,6 +228,7 @@ export function applicationCapabilityProviders(
         const avatars = inject(AvatarService);
         const media = inject(MediaService);
         const push = inject(PushService);
+        const webPush = inject(WebPushService);
         const handoff = inject(PushHandoffService);
         const drafts = inject(DraftStoreService);
         const oidc = inject(OidcClientService);
@@ -238,7 +240,10 @@ export function applicationCapabilityProviders(
           forgetOtherPushHandoffs: (keepAccountId) =>
             handoff.forgetAllBut(keepAccountId),
           registerNotifications: () => push.register(),
-          unregisterNotifications: (accountId) => push.unregister(accountId),
+          unregisterNotifications: (accountId) =>
+            push
+              .unregister(accountId)
+              .pipe(switchMap(() => webPush.unregister(accountId))),
           revokeProviderSession: (session) => {
             const { oidc: binding } = session;
             return binding

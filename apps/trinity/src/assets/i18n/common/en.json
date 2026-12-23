@@ -566,6 +566,7 @@
   },
   "notification": {
     "newMessage": "New message",
+    "unreadCount": "{count} unread",
     "someone": "Someone",
     "callStarted": "Call started",
     "reacted": "{others, plural, =0 {{name}} one {{name} and # other} other {{name} and # others}} reacted {keys}",

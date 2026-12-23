@@ -835,6 +835,13 @@
       "description": "Minden olyan értesítésre vonatkozik, amelyet a Trinity itt megjelenít, és a fiókoddal együtt tárolódik. Nem változtat azon a hangon, amelyet a telefonod a push-értesítéseknél ad, és a Trinity saját beállítása – más Matrix-alkalmazások megtartják a sajátjukat."
     },
     "updateFailed": "Nem sikerült frissíteni az értesítési beállításaidat.",
+    "webPush": {
+      "title": "Amikor a Trinity be van zárva",
+      "label": "Értesítés, amikor a Trinity be van zárva",
+      "description": "Ez a böngésző a feladó és a szöveg nélkül, „Új üzenet” felirattal értesít, mert a Trinity bezárva nem tudja elolvasni az üzeneteidet. Csak erre a böngészőre érvényes.",
+      "denied": "Ebben a böngészőben a Trinity értesítései le vannak tiltva. Engedélyezd őket a böngésző webhelybeállításaiban, majd kapcsold be ezt.",
+      "needsInstall": "Ha akkor is szeretnél értesítést kapni, amikor a Trinity be van zárva, add hozzá a Főképernyőhöz: a Safariban koppints a Megosztás gombra, majd a Főképernyőhöz adás lehetőségre. Ezután onnan nyisd meg a Trinityt, és térj vissza erre az oldalra."
+    },
     "keywords": {
       "title": "Kulcsszavak",
       "description": "Értesítést kapsz, valahányszor ezen egész szavak valamelyike elhangzik bármelyik szobában – a „call” nem egyezik az „oncall” szóval. A némított szoba némítva marad: a kulcsszavak ezt nem írják felül.",

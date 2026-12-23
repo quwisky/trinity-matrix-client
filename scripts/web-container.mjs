@@ -86,6 +86,7 @@ export function verifyContainerInputs(
     'index.html',
     'ngsw.json',
     'ngsw-worker.js',
+    'push-worker.js',
     'manifest.webmanifest',
     '3rdpartylicenses.txt',
     'assets/crypto/matrix_sdk_crypto_wasm_bg.wasm',

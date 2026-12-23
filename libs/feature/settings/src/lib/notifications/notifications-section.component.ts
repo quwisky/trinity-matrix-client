@@ -25,6 +25,7 @@ import {
 } from '@trinity/data-access/notifications';
 import { InboxSettingsGroupComponent } from './inbox-settings-group.component';
 import { KeywordRulesBlockComponent } from './keyword-rules-block.component';
+import { WebPushSettingsGroupComponent } from './web-push-settings-group.component';
 import {
   TrnSettingsGroupComponent,
   TrnSettingsRowComponent,
@@ -55,6 +56,7 @@ const SYNC_ECHO_LIMIT_MS = 10_000;
     TrnSwitchComponent,
     KeywordRulesBlockComponent,
     InboxSettingsGroupComponent,
+    WebPushSettingsGroupComponent,
   ],
 })
 export class NotificationsSectionComponent implements OnInit, OnDestroy {
