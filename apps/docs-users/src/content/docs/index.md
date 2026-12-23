@@ -426,6 +426,23 @@ whether it carries an attachment, so a room with few attachments takes more of t
 and messages this device cannot decrypt are counted but not shown. Voice messages are not
 listed.
 
+## Send a message later {#send-later}
+
+Write a message, choose the clock button beside **Send**, pick a date and time and choose
+**Schedule**. Your homeserver holds the message and sends it at that time, also when Trinity
+is closed. A bar above the message box counts the messages you have scheduled in the room:
+choose **Show** to list them, **Send now** to send one at once, or **Cancel** to drop it.
+
+Only text messages can be scheduled, not replies, edits or attachments, and a scheduled
+message cannot be changed: cancel it and write it again. The clock button appears only when
+your homeserver supports delayed events; see
+[Server requirements](#server-requirements). The server also sets how far ahead a message
+can be scheduled, and Trinity tells you when a time is too far away.
+
+In an encrypted room the message is encrypted when you schedule it, with the keys the room
+has at that moment. People who join the room and devices that are added before it is sent
+cannot read it.
+
 ## Voice and video calls {#calls}
 
 Open a room and choose **Start call** in its header, then
@@ -531,6 +548,10 @@ token service, advertised as `org.matrix.msc4143.rtc_foci` in the server's
 `/.well-known/matrix/client`. Element's
 [Element Call self-hosting guide](https://github.com/element-hq/element-call/blob/main/docs/self_hosting.md)
 describes the setup.
+
+Sending a message later needs delayed events (MSC4140) on your server. On Synapse an admin
+turns them on by setting `max_event_delay_duration`, which is also the furthest ahead a
+message can be scheduled.
 
 ## If your server ends a session {#session-ended}
 

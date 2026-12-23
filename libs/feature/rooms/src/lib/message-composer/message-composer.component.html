@@ -287,6 +287,20 @@
        Withheld while recording, where the recording bar owns the send plane. On touch it is
        also hidden while idle (nothing to send, nothing in the way); blocked and sending keep it
        visible, disabled. -->
+      @if (canSendLater()) {
+        <button
+          type="button"
+          trnIconButton
+          class="composer__later"
+          [trnTooltip]="copy().sendLater"
+          [attr.aria-label]="copy().sendLater"
+          aria-haspopup="dialog"
+          data-testid="composer-send-later"
+          (click)="sendLater()"
+        >
+          <trn-icon name="clock" motion="pop" />
+        </button>
+      }
       @if (!attachments.recordingVoice()) {
         <button
           type="button"

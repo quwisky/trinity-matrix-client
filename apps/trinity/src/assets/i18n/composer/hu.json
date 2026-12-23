@@ -11,7 +11,8 @@
     "send": "Küldés",
     "sendMessage": "Üzenet küldése",
     "postUnavailable": "Nincs jogosultságod üzenetet küldeni ebben a szobában.",
-    "spinnerLabel": "Betöltés"
+    "spinnerLabel": "Betöltés",
+    "sendLater": "Küldés később"
   },
   "banner": {
     "editing": "Üzenet szerkesztése — megszakítás: Esc",
@@ -254,5 +255,25 @@
       "failed": "Nem sikerült elküldeni a bejelentést. Próbáld újra."
     },
     "cancel": "Mégse"
+  },
+  "scheduled": {
+    "title": "Küldés később",
+    "close": "Bezárás",
+    "dismiss": "Mégse",
+    "at": "Küldés időpontja",
+    "schedule": "Ütemezés",
+    "note": "A Matrix-kiszolgálód tárolja az üzenetet, és ebben az időpontban küldi el, akkor is, ha a Trinity be van zárva.",
+    "encryptedNote": "A Matrix-kiszolgálód tárolja az üzenetet, és ebben az időpontban küldi el, akkor is, ha a Trinity be van zárva. Az üzenet most kerül titkosításra: aki a küldés előtt csatlakozik, vagy az addig hozzáadott eszközök nem tudják elolvasni.",
+    "invalid": "Válassz dátumot és időpontot.",
+    "past": "Válassz jövőbeli időpontot.",
+    "tooFar": "A Matrix-kiszolgálód nem tárol üzenetet ilyen sokáig. Válassz korábbi időpontot.",
+    "failed": "Az üzenetet nem sikerült ütemezni. Próbáld újra.",
+    "count": "{count, plural, one {# ütemezett üzenet} other {# ütemezett üzenet}}",
+    "show": "Megjelenítés",
+    "hide": "Elrejtés",
+    "list": "Ütemezett üzenetek",
+    "sendNow": "Küldés most",
+    "cancel": "Visszavonás",
+    "actionFailed": "Nem sikerült. Lehet, hogy az üzenetet már elküldték vagy visszavonták."
   }
 }

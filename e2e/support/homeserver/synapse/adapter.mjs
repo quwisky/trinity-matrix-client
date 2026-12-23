@@ -310,6 +310,17 @@ export async function ensureConfig(ctx) {
       '    burst_count: 100',
     );
   }
+  // MSC4140 delayed events, which scheduled messages are, are on only with a maximum delay,
+  // and managing them is limited to five requests in a burst. The calls region repeats both
+  // keys and comes and goes with TRINITY_E2E_CALLS, so the guard reads the config without it.
+  if (!/^max_event_delay_duration:/m.test(withCalls(yaml, false))) {
+    additions.push(
+      'max_event_delay_duration: 24h',
+      'rc_delayed_event_mgmt:',
+      '  per_second: 100',
+      '  burst_count: 100',
+    );
+  }
   // Synapse answers a repeated, identical /sync from a response cache for two minutes
   // (caches.sync_response_cache_duration), so a journey that polls the same sync URL
   // while it waits for a receipt or a count can keep reading the first answer. Zero keeps

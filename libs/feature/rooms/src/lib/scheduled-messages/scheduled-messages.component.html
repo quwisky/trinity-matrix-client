@@ -1,0 +1,76 @@
+<ng-container *transloco="let t; prefix: 'composer.scheduled'">
+  @if (messages().length; as count) {
+    <trn-banner variant="neutral" data-testid="scheduled-messages">
+      <trn-icon trnBannerIcon name="clock" />
+      {{ t('count', { count }) }}
+      <span trnBannerActions>
+        <button
+          trnBtn
+          presentation="ghost"
+          size="sm"
+          type="button"
+          [attr.aria-expanded]="listOpen()"
+          aria-controls="scheduled-messages-list"
+          data-testid="scheduled-messages-toggle"
+          (click)="listOpen.set(!listOpen())"
+        >
+          {{ listOpen() ? t('hide') : t('show') }}
+        </button>
+      </span>
+    </trn-banner>
+    @if (listOpen()) {
+      <ul
+        id="scheduled-messages-list"
+        class="flex max-h-48 flex-col gap-2 overflow-y-auto px-4 py-2"
+        [attr.aria-label]="t('list')"
+        data-testid="scheduled-messages-list"
+      >
+        @for (message of messages(); track message.delayId) {
+          <li
+            class="flex items-center justify-between gap-3"
+            data-testid="scheduled-message"
+          >
+            <span class="flex min-w-0 flex-col">
+              <span
+                class="truncate text-sm"
+                [id]="'scheduled-' + message.delayId"
+                >{{ message.body }}</span
+              >
+              <span class="text-xs text-muted-foreground">{{
+                fmt.dateTime(message.sendAt)
+              }}</span>
+            </span>
+            <span class="flex shrink-0 gap-2">
+              <button
+                trnBtn
+                variant="secondary"
+                presentation="outline"
+                size="sm"
+                type="button"
+                [disabled]="busy() !== null"
+                [attr.aria-describedby]="'scheduled-' + message.delayId"
+                data-testid="scheduled-message-send-now"
+                (click)="sendNow(message)"
+              >
+                {{ t('sendNow') }}
+              </button>
+              <button
+                trnBtn
+                variant="danger"
+                presentation="ghost"
+                size="sm"
+                type="button"
+                [disabled]="busy() !== null"
+                [attr.aria-describedby]="'scheduled-' + message.delayId"
+                data-testid="scheduled-message-cancel"
+                (click)="cancel(message)"
+              >
+                {{ t('cancel') }}
+              </button>
+            </span>
+          </li>
+        }
+      </ul>
+    }
+  }
+</ng-container>
