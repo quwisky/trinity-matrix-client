@@ -1153,12 +1153,16 @@ export class MatrixClientService {
             userId: session.userId,
             deviceId: session.deviceId,
             ...tokenOptions,
-            fetchFn: watchSuspension(tokenOptions.fetchFn, (suspended) => {
-              // A response can outlive its account's removal.
-              if (this.clients.get(session.userId)?.client === created) {
-                setListed(this._suspended, session.userId, suspended);
-              }
-            }),
+            fetchFn: watchSuspension(
+              tokenOptions.fetchFn,
+              session.baseUrl,
+              (suspended) => {
+                // A response can outlive its account's removal.
+                if (this.clients.get(session.userId)?.client === created) {
+                  setListed(this._suspended, session.userId, suspended);
+                }
+              },
+            ),
             ...(store ? { store } : {}),
             scheduler: sendScheduler(),
             // Lets the crypto stack read/write 4S with the recovery key unlocked during
@@ -1522,8 +1526,11 @@ export class MatrixClientService {
   ): ReturnType<typeof deleteNativeCryptoStore> {
     this.clearSoftLoggedOut(userId);
     setListed(this._locked, userId, false);
-    setListed(this._suspended, userId, false);
-    if (!replacing) this.setSlidingSyncLost(userId, false);
+    if (!replacing) {
+      // A restart does not lift a suspension, and nothing would report it again by itself.
+      setListed(this._suspended, userId, false);
+      this.setSlidingSyncLost(userId, false);
+    }
     if (wipe) {
       this.logoutHolds.delete(userId);
     }
@@ -1658,6 +1665,8 @@ export class MatrixClientService {
       (err.data as { soft_logout?: boolean } | undefined)?.soft_logout === true;
     // Read before removeInternal forgets the account's tracked tokens.
     const oauth = this.oauth.isOAuth(userId);
+    // A token that dies during a lock is no proof the device is gone: keep the stores.
+    const locked = this._locked().includes(userId);
     const held = reportedSoft ? undefined : this.logoutHolds.get(userId);
     if (held) {
       this.clients.get(userId)?.client.stopClient();
@@ -1667,7 +1676,7 @@ export class MatrixClientService {
       }
       return;
     }
-    if (reportedSoft || oauth) {
+    if (reportedSoft || oauth || locked) {
       // Keep the stores and registry entry for re-auth, but drop the dead token so a
       // restart's restore skips it instead of resurrecting a failing ghost account.
       this.removeInternal(userId, false);
@@ -1694,7 +1703,10 @@ export class MatrixClientService {
     others.delete(userId);
     this._restarting.set(others);
     // A replacement that failed leaves the account not live.
-    if (!this.clients.has(userId)) this.setSlidingSyncLost(userId, false);
+    if (!this.clients.has(userId)) {
+      this.setSlidingSyncLost(userId, false);
+      setListed(this._suspended, userId, false);
+    }
   }
 
   private setSlidingSyncLost(userId: string, lost: boolean): void {

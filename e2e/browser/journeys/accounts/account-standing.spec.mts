@@ -88,6 +88,12 @@ test.describe('an account its homeserver locks or suspends', () => {
     expect(new URL(page.url()).pathname).toMatch(/^\/rooms/);
     expect(await storedDevice(page, api.userId)).toBe(device);
 
+    // An app started while the account is locked finds it locked again, still signed in.
+    await page.reload();
+    await expect(notice).toBeVisible({ timeout: 90_000 });
+    expect(new URL(page.url()).pathname).toMatch(/^\/rooms/);
+    expect(await storedDevice(page, api.userId)).toBe(device);
+
     await setAccountLocked(request, admin, api.userId, false);
 
     await expect(notice).toBeHidden({ timeout: 60_000 });

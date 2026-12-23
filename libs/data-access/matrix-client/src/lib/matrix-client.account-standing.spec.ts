@@ -7,6 +7,7 @@ import {
 import { firstValueFrom, of } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { M_USER_LOCKED, M_USER_SUSPENDED } from '@trinity/util/matrix';
+import { expectedClientStartFailure } from './account-start-failure';
 import {
   SESSION,
   SESSION_B,
@@ -155,10 +156,10 @@ describe('MatrixClientService account standing', () => {
     expect(storage.remove).toHaveBeenCalledWith('@me:hs');
   });
 
-  it('forgets a lock with the account', async () => {
+  it('keeps the stores when a locked account’s token dies, and asks it to sign in again', async () => {
     const client = fakeClient();
     const { svc, storage } = setup(client);
-    vi.mocked(storage.remove).mockReturnValue(of(undefined));
+    vi.mocked(storage.invalidateToken).mockReturnValue(of(undefined));
     await firstValueFrom(startAccount(svc, SESSION, 'replace'));
     syncFails(client, lockedError);
 
@@ -167,7 +168,37 @@ describe('MatrixClientService account standing', () => {
       HttpApiEvent.SessionLoggedOut,
     )({ errcode: 'M_UNKNOWN_TOKEN', data: { soft_logout: false } });
 
+    expect(client.clearStores).not.toHaveBeenCalled();
+    expect(storage.remove).not.toHaveBeenCalled();
+    expect(svc.softLoggedOut()).toEqual(['@me:hs']);
     expect(svc.locked()).toEqual([]);
+  });
+
+  it('does not take a lock at the start for a session to sign in again', () => {
+    expect(expectedClientStartFailure(lockedError)).toBeNull();
+  });
+
+  it('sends a password account’s requests through the global fetch', async () => {
+    const { svc } = setup(fakeClient());
+    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    answer(200);
+
+    await accountFetch()(SEND, { method: 'PUT' });
+
+    expect(globalThis.fetch).toHaveBeenCalledWith(SEND, { method: 'PUT' });
+  });
+
+  it('ignores a suspension another server reports', async () => {
+    const { svc } = setup(fakeClient());
+    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    answer(403, { errcode: M_USER_SUSPENDED });
+
+    await accountFetch()(
+      'https://identity.example/_matrix/client/v3/rooms/!r:hs/send/m.room.message/1',
+      { method: 'PUT' },
+    );
+
+    expect(svc.suspended()).toEqual([]);
   });
 
   it('lists an account as suspended when a request is refused for it, and passes the answer on', async () => {
@@ -199,6 +230,17 @@ describe('MatrixClientService account standing', () => {
     await accountFetch()(SEND, { method: 'PUT' });
 
     expect(svc.suspended()).toEqual([]);
+  });
+
+  it('stays suspended when the account’s client is restarted', async () => {
+    const { svc } = setup(fakeClient());
+    await firstValueFrom(startAccount(svc, SESSION, 'replace'));
+    answer(403, { errcode: M_USER_SUSPENDED });
+    await accountFetch()(SEND, { method: 'PUT' });
+
+    await firstValueFrom(svc.restorePersisted(SESSION, 'activate'));
+
+    expect(svc.suspended()).toEqual(['@me:hs']);
   });
 
   it('does not take another refusal for a suspension', async () => {

@@ -74,7 +74,10 @@ export class ThreadViewComponent implements OnDestroy {
   private readonly matrix = inject(MatrixClientService);
   protected readonly postUnavailableReason = computed(() =>
     postUnavailableKey(
-      this.matrix.suspended(),
+      {
+        locked: this.matrix.locked(),
+        suspended: this.matrix.suspended(),
+      },
       this.accountId(),
       this.timeline.canSendMessages(),
     ),

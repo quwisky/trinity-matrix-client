@@ -243,6 +243,7 @@ function buildPage({
         accountIds: signal<readonly string[]>(['@me:hs']),
         restarting: signal<ReadonlySet<string>>(new Set()),
         suspended: signal<readonly string[]>([]),
+        locked: signal<readonly string[]>([]),
       }),
       MockProvider(TrustService),
       MockProvider(IdentityPresenceService, {

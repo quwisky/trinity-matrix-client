@@ -231,6 +231,7 @@ function buildPage() {
         accountIds,
         restarting,
         suspended: signal<readonly string[]>([]),
+        locked: signal<readonly string[]>([]),
       }),
       MockProvider(AccountRuntimeService, {
         restoringInBackground: () => restoring(),
@@ -428,6 +429,8 @@ describe('RoomsPage attention', () => {
     const notice = page.querySelector('[data-testid="account-locked"]');
     expect(notice?.textContent).toContain('Your account is locked');
     expect(notice?.textContent).toContain('hs has locked this account.');
+    // It takes the focus the removed rooms held, which also has it read out.
+    expect(document.activeElement).toBe(notice);
     expect(page.querySelector('.rooms-workspace')).toBeNull();
     // The account menu stays, to switch to another account.
     expect(

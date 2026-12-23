@@ -3,6 +3,7 @@ import {
   stubObjectUrls,
 } from './message-composer.spec-harness';
 import {
+  ACCOUNT_LOCKED_KEY,
   ACCOUNT_SUSPENDED_KEY,
   POST_UNAVAILABLE_KEY,
   postUnavailableKey,
@@ -45,11 +46,18 @@ describe('MessageComposerComponent — postUnavailableReason', () => {
   });
 
   it('puts the suspension of the room’s own account before its permissions', () => {
-    expect(postUnavailableKey(['@a:hs'], '@a:hs', true)).toBe(
+    const standing = { locked: ['@l:hs'], suspended: ['@a:hs'] };
+    expect(postUnavailableKey(standing, '@a:hs', true)).toBe(
       ACCOUNT_SUSPENDED_KEY,
     );
-    expect(postUnavailableKey(['@a:hs'], '@b:hs', true)).toBeNull();
-    expect(postUnavailableKey([], '@a:hs', false)).toBe(POST_UNAVAILABLE_KEY);
+    // A locked account's room can be open while another account is in view.
+    expect(postUnavailableKey(standing, '@l:hs', true)).toBe(
+      ACCOUNT_LOCKED_KEY,
+    );
+    expect(postUnavailableKey(standing, '@b:hs', true)).toBeNull();
+    expect(postUnavailableKey(standing, '@b:hs', false)).toBe(
+      POST_UNAVAILABLE_KEY,
+    );
   });
 
   it('announces the reason through a live region that is already present', async () => {

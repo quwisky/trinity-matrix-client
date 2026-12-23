@@ -13,7 +13,12 @@
   @if (vm.lockedHomeserver(); as server) {
     <!-- In place of the rooms: a locked account keeps its session, and only the account menu
          stays, to switch to another account or remove this one. -->
-    <div class="flex min-h-0 flex-1 flex-col" data-testid="account-locked">
+    <div
+      #lockedNotice
+      tabindex="-1"
+      class="flex min-h-0 flex-1 flex-col outline-none"
+      data-testid="account-locked"
+    >
       <div class="flex flex-1 items-center justify-center p-6">
         <trn-empty-state
           layout="hero"

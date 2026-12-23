@@ -278,7 +278,10 @@ export class RoomsPage {
   readonly vm = inject(RoomShellViewModel);
   protected readonly postUnavailableReason = computed(() =>
     postUnavailableKey(
-      this.matrix.suspended(),
+      {
+        locked: this.matrix.locked(),
+        suspended: this.matrix.suspended(),
+      },
       this.store.activeAccountId(),
       this.timeline.canSendMessages(),
     ),
@@ -354,6 +357,8 @@ export class RoomsPage {
   // so keyboard/screen-reader focus follows to the newly-shown page (see focusActiveView).
   private readonly listView = viewChild<ElementRef<HTMLElement>>('listView');
   private readonly mainView = viewChild<ElementRef<HTMLElement>>('mainView');
+  private readonly lockedNotice =
+    viewChild<ElementRef<HTMLElement>>('lockedNotice');
 
   private readonly header = viewChild(RoomHeaderComponent);
   private readonly messageSearch = viewChild(MessageSearchComponent);
@@ -451,6 +456,13 @@ export class RoomsPage {
   }
 
   constructor() {
+    // The notice replaces the shell that held focus; focusing it also has it read out.
+    effect(() => {
+      if (!this.vm.lockedHomeserver()) return;
+      afterNextRender(() => this.lockedNotice()?.nativeElement.focus(), {
+        injector: this.injector,
+      });
+    });
     afterNextRender(
       () => this.systemStatus.shellDisplayed(this.mobileMasterDetail),
       { injector: this.injector },
