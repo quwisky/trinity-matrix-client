@@ -120,6 +120,11 @@ export class ComposerInsertMenuComponent {
   /** Whether the host has a native photo library picker, offered as its own entry. */
   readonly photoLibrary = input(false);
 
+  /** Whether the homeserver can hold a message and send it later; withholds the entry if not. */
+  readonly canSchedule = input(false);
+  /** Nothing to schedule right now: no text yet, or a reply or attachment in progress. */
+  readonly scheduleDisabled = input(false);
+
   readonly attachFile = output<void>();
   readonly attachPhotos = output<void>();
   readonly createPoll = output<void>();
@@ -128,6 +133,7 @@ export class ComposerInsertMenuComponent {
   readonly takePhoto = output<void>();
   readonly recordVideo = output<void>();
   readonly format = output<void>();
+  readonly sendLater = output<void>();
 
   private readonly translate = roomsTranslator('composer');
   /** Read here, not through `*transloco`, which would withhold the `+` from the field's grid. */
@@ -219,6 +225,17 @@ export class ComposerInsertMenuComponent {
           });
         }
       }
+      if (this.canSchedule()) {
+        actions.push({
+          text: t('composer.insert.sendLater'),
+          icon: 'clock',
+          testId: 'insert-send-later',
+          cardBefore: true,
+          disabled: this.sendBlocked() || this.scheduleDisabled(),
+          transfersFocus: true,
+          run: () => this.sendLater.emit(),
+        });
+      }
       if (this.formatInSheet()) {
         actions.push({
           text: t('composer.insert.format'),
@@ -249,6 +266,7 @@ export class ComposerInsertMenuComponent {
       this.locationSharing();
       this.captureMode();
       this.photoLibrary();
+      this.canSchedule();
       // A capability/context update can remove the focused row. Give focus back to the
       // replacement trigger instead of letting CDK drop it on the document body. The
       // destroy path remains non-restoring because its composer is leaving too.

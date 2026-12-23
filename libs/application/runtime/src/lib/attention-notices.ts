@@ -123,6 +123,8 @@ export class AttentionNotices {
       items.push({ kind: 'sign-in-again', accountId: userId });
     for (const accountId of this.liveSlidingSyncLostAccounts())
       items.push({ kind: 'sliding-sync-lost', accountId });
+    for (const accountId of this.matrix.suspended())
+      items.push({ kind: 'account-suspended', accountId });
     if (!this.hasBlocking() && this.visibleEntries().length > 0)
       items.push({ kind: 'limited', message: this.bannerMessage() });
     return items;

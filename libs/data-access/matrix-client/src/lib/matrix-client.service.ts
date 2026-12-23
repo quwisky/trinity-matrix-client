@@ -61,6 +61,7 @@ import {
   syncStoreIndexedDbName,
   trackEncryptedNonMessages,
 } from '@trinity/util/matrix';
+import { isAccountLocked, watchSuspension } from './account-standing';
 import { SecretStorageKeyHolder } from './secret-storage-key-holder';
 import { focusRoom as focusSlidingSyncRoom } from './sliding-sync';
 import type {
@@ -320,6 +321,23 @@ export class MatrixClientService {
    */
   readonly slidingSyncLost = this._slidingSyncLost.asReadonly();
 
+  private readonly _locked = signal<readonly string[]>([]);
+  /**
+   * Accounts whose homeserver has locked them (`M_USER_LOCKED`). A locked account stays
+   * signed in with its token and stores, and its client keeps retrying sync, so it leaves
+   * this list by itself when the lock is lifted.
+   */
+  readonly locked = this._locked.asReadonly();
+
+  private readonly _suspended = signal<readonly string[]>([]);
+  /**
+   * Accounts whose homeserver refused a request because they are suspended
+   * (`M_USER_SUSPENDED`). They still sync. Nothing asks a homeserver for this state, so an
+   * account is listed from its first refused request until an event it sends is accepted,
+   * {@link recheckSuspension}, or the next app start.
+   */
+  readonly suspended = this._suspended.asReadonly();
+
   private readonly _restarting = signal<ReadonlySet<string>>(new Set());
   /**
    * Accounts whose live client a new start is replacing. Meanwhile the account is not live,
@@ -398,6 +416,8 @@ export class MatrixClientService {
    */
   readonly connectivity = computed<'online' | 'offline'>(() => {
     const state = this.syncState();
+    // A locked account's sync fails against a homeserver that answers.
+    if (this._locked().includes(this._activeUserId() ?? '')) return 'online';
     return state === SyncState.Error || state === SyncState.Reconnecting
       ? 'offline'
       : 'online';
@@ -901,6 +921,11 @@ export class MatrixClientService {
     };
   }
 
+  /** Forget that `userId` is suspended; its homeserver says so again on the next refusal. */
+  recheckSuspension(userId: string): void {
+    setListed(this._suspended, userId, false);
+  }
+
   /** Ask the homeserver whether `userId`'s token still works, with that account's own client. */
   accountStatus(userId: string): Observable<AccountServerStatus> {
     return defer(async (): Promise<AccountServerStatus> => {
@@ -1114,6 +1139,10 @@ export class MatrixClientService {
           store = this.createSyncStore(session.userId);
           // Before the client is built: startClient() resolves only after its first requests.
           this.allowCorsOrigin(session.baseUrl);
+          const tokenOptions = this.oauth.tokenOptions(session, {
+            kind: 'started',
+            client: () => created,
+          });
           created = createClient({
             baseUrl: session.baseUrl,
             // Without a client-level deadline, a socket that accepts a request and never
@@ -1123,10 +1152,17 @@ export class MatrixClientService {
             accessToken: session.accessToken,
             userId: session.userId,
             deviceId: session.deviceId,
-            ...this.oauth.tokenOptions(session, {
-              kind: 'started',
-              client: () => created,
-            }),
+            ...tokenOptions,
+            fetchFn: watchSuspension(
+              tokenOptions.fetchFn,
+              session.baseUrl,
+              (suspended) => {
+                // A response can outlive its account's removal.
+                if (this.clients.get(session.userId)?.client === created) {
+                  setListed(this._suspended, session.userId, suspended);
+                }
+              },
+            ),
             ...(store ? { store } : {}),
             scheduler: sendScheduler(),
             // Lets the crypto stack read/write 4S with the recovery key unlocked during
@@ -1209,6 +1245,14 @@ export class MatrixClientService {
                         error,
                       );
                     });
+                }
+                // The SDK keeps retrying a failed sync, which is how a lifted lock is noticed.
+                if (this.clients.get(session.userId)?.client !== client) {
+                  // Not registered yet: the next retry reports the lock again.
+                } else if (isAccountLocked(data?.error)) {
+                  setListed(this._locked, session.userId, true);
+                } else if (isServerSync(state, data)) {
+                  setListed(this._locked, session.userId, false);
                 }
                 latestSyncState = state;
                 latestServerSynced ||=
@@ -1481,7 +1525,12 @@ export class MatrixClientService {
     replacing = false,
   ): ReturnType<typeof deleteNativeCryptoStore> {
     this.clearSoftLoggedOut(userId);
-    if (!replacing) this.setSlidingSyncLost(userId, false);
+    setListed(this._locked, userId, false);
+    if (!replacing) {
+      // A restart does not lift a suspension, and nothing would report it again by itself.
+      setListed(this._suspended, userId, false);
+      this.setSlidingSyncLost(userId, false);
+    }
     if (wipe) {
       this.logoutHolds.delete(userId);
     }
@@ -1607,10 +1656,17 @@ export class MatrixClientService {
     if (!this.clients.has(userId)) {
       return; // already torn down
     }
+    // A lock reports `soft_logout` too, but the session is still valid: keep everything.
+    if (isAccountLocked(err)) {
+      setListed(this._locked, userId, true);
+      return;
+    }
     const reportedSoft =
       (err.data as { soft_logout?: boolean } | undefined)?.soft_logout === true;
     // Read before removeInternal forgets the account's tracked tokens.
     const oauth = this.oauth.isOAuth(userId);
+    // A token that dies during a lock is no proof the device is gone: keep the stores.
+    const locked = this._locked().includes(userId);
     const held = reportedSoft ? undefined : this.logoutHolds.get(userId);
     if (held) {
       this.clients.get(userId)?.client.stopClient();
@@ -1620,7 +1676,7 @@ export class MatrixClientService {
       }
       return;
     }
-    if (reportedSoft || oauth) {
+    if (reportedSoft || oauth || locked) {
       // Keep the stores and registry entry for re-auth, but drop the dead token so a
       // restart's restore skips it instead of resurrecting a failing ghost account.
       this.removeInternal(userId, false);
@@ -1647,7 +1703,10 @@ export class MatrixClientService {
     others.delete(userId);
     this._restarting.set(others);
     // A replacement that failed leaves the account not live.
-    if (!this.clients.has(userId)) this.setSlidingSyncLost(userId, false);
+    if (!this.clients.has(userId)) {
+      this.setSlidingSyncLost(userId, false);
+      setListed(this._suspended, userId, false);
+    }
   }
 
   private setSlidingSyncLost(userId: string, lost: boolean): void {
@@ -1718,6 +1777,17 @@ function retainedSyncProjectionBytes(
 }
 
 /** Deterministic payload bytes; runtime/engine object overhead remains profiler evidence. */
+function setListed(
+  list: WritableSignal<readonly string[]>,
+  userId: string,
+  listed: boolean,
+): void {
+  if (list().includes(userId) === listed) return;
+  list.update((ids) =>
+    listed ? [...ids, userId] : ids.filter((id) => id !== userId),
+  );
+}
+
 function retainedSyncStateBytes(state: SyncState | null): number {
   return state === null ? 0 : state.length * 2;
 }

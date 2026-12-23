@@ -27,6 +27,8 @@ export class AccountPickLabelComponent {
   readonly locked = input(false);
   /** This account's device here is unverified, so the option says so. */
   readonly unverified = input(false);
+  /** Its homeserver has locked the account, so the option says so. */
+  readonly serverLocked = input(false);
   /** Still restoring in the background; the row's own description announces it. */
   readonly restoring = input(false);
   /** The server signed this account out: it reads "Signed out" and its avatar draws from the Matrix ID. */

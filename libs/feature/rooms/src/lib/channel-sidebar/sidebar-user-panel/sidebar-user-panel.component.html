@@ -147,6 +147,16 @@
                 >{{ t('loading') }}</span
               >
             }
+            @if (account.serverLocked) {
+              <span
+                trnBadge
+                class="account-row__trust"
+                variant="danger"
+                size="xs"
+                data-testid="account-row-locked"
+                >{{ t('locked') }}</span
+              >
+            }
             @if (account.trust === 'unverified') {
               <span
                 trnBadge

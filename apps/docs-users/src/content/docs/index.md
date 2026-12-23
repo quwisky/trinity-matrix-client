@@ -426,6 +426,27 @@ whether it carries an attachment, so a room with few attachments takes more of t
 and messages this device cannot decrypt are counted but not shown. Voice messages are not
 listed.
 
+## Send a message later {#send-later}
+
+Write a message, open the **+** menu beside the message box, choose **Send later**, pick a
+date and time and choose **Schedule**. Your homeserver holds the message and sends it at that time, also when Trinity
+is closed. A bar above the message box counts the messages you have scheduled in the room:
+choose **Show** to list them, **Send now** to send one at once, or **Cancel** to drop it.
+
+Only text messages can be scheduled, not replies, edits or attachments, and a scheduled
+message cannot be changed: cancel it and write it again. **Send later** is in the menu only
+when your homeserver supports delayed events, and stays greyed out until you have written
+something; see
+[Server requirements](#server-requirements). The server also sets how far ahead a message
+can be scheduled, and Trinity tells you when a time is too far away.
+
+In an encrypted room the message is encrypted when you schedule it, with the keys the room
+has at that moment. People who join the room and devices that are added before it is sent
+cannot read it, and people who leave before it is sent may still hold its key.
+
+A message scheduled before a room was encrypted is still sent as plain text after encryption
+is turned on. The list marks it **Will be sent unencrypted**: cancel it and schedule it again.
+
 ## Export a conversation to a file {#export-conversation}
 
 Open the ⋮ menu in a room's header and choose **Export conversation**. Choose which messages
@@ -564,6 +585,10 @@ token service, advertised as `org.matrix.msc4143.rtc_foci` in the server's
 `/.well-known/matrix/client`. Element's
 [Element Call self-hosting guide](https://github.com/element-hq/element-call/blob/main/docs/self_hosting.md)
 describes the setup.
+
+Sending a message later needs delayed events (MSC4140) on your server. On Synapse an admin
+turns them on by setting `max_event_delay_duration`, which is also the furthest ahead a
+message can be scheduled.
 
 ## If your server ends a session {#session-ended}
 

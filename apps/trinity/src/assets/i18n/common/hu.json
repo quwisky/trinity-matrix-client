@@ -710,6 +710,8 @@
     "rateLimited": "Túl sok kérés. Próbáld újra hamarosan.",
     "rateLimitedSeconds": "{seconds, plural, one {Túl sok kérés. Próbáld újra # másodperc múlva.} other {Túl sok kérés. Próbáld újra # másodperc múlva.}}",
     "server": "A Matrix-kiszolgáló nem érhető el. Próbáld újra.",
+    "accountLocked": "A fiókodat zárolták. Fordulj a kiszolgálód rendszergazdájához.",
+    "accountSuspended": "A fiókodat felfüggesztették, ezért ez most nem lehetséges. Fordulj a kiszolgálód rendszergazdájához.",
     "unexpected": "Valami hiba történt. Próbáld újra.",
     "notSignedIn": "Nem vagy bejelentkezve.",
     "accountUnavailable": "A fiók nem érhető el."

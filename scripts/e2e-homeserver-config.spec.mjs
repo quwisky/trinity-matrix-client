@@ -356,6 +356,10 @@ describe('Synapse adapter config generation', () => {
       /^rc_presence:\n {2}per_user:\n {4}per_second: 100\n {4}burst_count: 100$/m;
 
     await ensureConfig(ctx);
+    // Scheduled messages are MSC4140 delayed events, which are on only with a maximum delay.
+    expect(readFileSync(config, 'utf8')).toMatch(
+      /^max_event_delay_duration: 24h$/m,
+    );
     expect(readFileSync(config, 'utf8')).toMatch(presence);
     expect(readFileSync(config, 'utf8')).toMatch(roomCreation);
     expect(readFileSync(config, 'utf8')).toMatch(validation);
@@ -377,6 +381,7 @@ describe('Synapse adapter config generation', () => {
     expect(yaml.match(/^rc_3pid_validation:/gm)).toHaveLength(1);
     expect(yaml).toMatch(presence);
     expect(yaml.match(/^rc_presence:/gm)).toHaveLength(1);
+    expect(yaml.match(/^max_event_delay_duration:/gm)).toHaveLength(1);
   });
 
   it('turns dehydrated devices on, also on an existing config, once', async () => {
@@ -754,8 +759,6 @@ describe('Opt-in call stack', () => {
       msc4512_enabled: true,
     });
     expect(yaml.app_service_config_files).toEqual(['/calls/app-service.yaml']);
-    // MSC4140 delayed events are on only with a non-zero maximum delay.
-    expect(yaml.max_event_delay_duration).toBe('24h');
     expect(yaml.enable_registration).toBe(true);
     expect(withCalls(on, false)).toBe(generated);
     expect(withCalls(generated, false)).toBe(generated);

@@ -24,6 +24,7 @@ import { AttentionListComponent } from './attention-list.component';
 const attention = signal<readonly AttentionItem[]>([]);
 const accountIds = signal<readonly string[]>(['@me:hs']);
 const switching = signal<ReadonlySet<string>>(new Set());
+const recheckSuspension = vi.fn();
 const switchToClassic = vi.fn((userId: string) => {
   switching.set(new Set([userId]));
   return NEVER as Observable<void>;
@@ -43,6 +44,7 @@ const listProviders = () => [
   { provide: ACCOUNT_LIFECYCLE_PORT, useValue: {} },
   MockProvider(MatrixClientService, {
     accountIds,
+    recheckSuspension,
     restarting: signal<ReadonlySet<string>>(new Set()).asReadonly(),
   }),
   {
@@ -117,6 +119,20 @@ describe('AttentionListComponent', () => {
       screen.getByRole('button', { name: 'Verify with another device' }),
     ).toBeTruthy();
     expect(screen.getByText('Protected storage is unavailable.')).toBeTruthy();
+  });
+
+  it('explains a suspended account and lets it try again', async () => {
+    attention.set([{ kind: 'account-suspended', accountId: '@me:hs' }]);
+    await renderList();
+
+    expect(cardTitles()).toEqual(['Your account is suspended']);
+    expect(
+      screen.getByText(/The server has suspended @me:hs\. You can still read/),
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(recheckSuspension).toHaveBeenCalledWith('@me:hs');
   });
 
   it('names each lost account when more than one is signed in', async () => {

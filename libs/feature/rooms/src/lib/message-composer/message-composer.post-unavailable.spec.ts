@@ -2,7 +2,12 @@ import {
   renderComposer,
   stubObjectUrls,
 } from './message-composer.spec-harness';
-import { POST_UNAVAILABLE_KEY } from './post-unavailable-copy';
+import {
+  ACCOUNT_LOCKED_KEY,
+  ACCOUNT_SUSPENDED_KEY,
+  POST_UNAVAILABLE_KEY,
+  postUnavailableKey,
+} from './post-unavailable-copy';
 import { MockProvider } from 'ng-mocks';
 import { VoiceRecorderService } from '@trinity/platform-native';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -25,6 +30,34 @@ describe('MessageComposerComponent — postUnavailableReason', () => {
     );
     expect(query(el, 'composer-input')).toBeNull();
     expect(query(el, 'composer-send')).toBeNull();
+  });
+
+  it('says a suspended account can read but not send, in place of the send controls', async () => {
+    const { fixture } = await renderComposer({
+      postUnavailableReason: ACCOUNT_SUSPENDED_KEY,
+    });
+    const el = fixture.nativeElement as HTMLElement;
+
+    expect(query(el, 'composer-post-unavailable')?.textContent).toContain(
+      "Your account is suspended. You can read messages, but you can't send any.",
+    );
+    expect(query(el, 'composer-input')).toBeNull();
+    expect(query(el, 'composer-send')).toBeNull();
+  });
+
+  it('puts the suspension of the room’s own account before its permissions', () => {
+    const standing = { locked: ['@l:hs'], suspended: ['@a:hs'] };
+    expect(postUnavailableKey(standing, '@a:hs', true)).toBe(
+      ACCOUNT_SUSPENDED_KEY,
+    );
+    // A locked account's room can be open while another account is in view.
+    expect(postUnavailableKey(standing, '@l:hs', true)).toBe(
+      ACCOUNT_LOCKED_KEY,
+    );
+    expect(postUnavailableKey(standing, '@b:hs', true)).toBeNull();
+    expect(postUnavailableKey(standing, '@b:hs', false)).toBe(
+      POST_UNAVAILABLE_KEY,
+    );
   });
 
   it('announces the reason through a live region that is already present', async () => {

@@ -95,6 +95,38 @@ describe('ComposerInsertMenuComponent', () => {
     ]);
   });
 
+  it('offers Send later after the composed kinds where the homeserver can schedule', async () => {
+    const sendLater = vi.fn();
+    const { fixture, container } = await render(ComposerInsertMenuComponent, {
+      inputs: { hasMenu: true, richActions: true, canSchedule: true },
+      on: { sendLater },
+    });
+    const open = async () => {
+      container
+        .querySelector<HTMLElement>('[data-testid=composer-insert]')
+        ?.click();
+      await fixture.whenStable();
+    };
+
+    await open();
+    const ids = trayItems().map((el) => el.getAttribute('data-testid'));
+    expect(ids).toEqual([
+      'insert-attach',
+      'insert-poll',
+      'insert-location',
+      'insert-send-later',
+    ]);
+    const entry = trayItems()[3]!;
+    expect(entry.textContent).toContain('Send later');
+    entry.click();
+    expect(sendLater).toHaveBeenCalledTimes(1);
+
+    // Nothing to schedule yet: shown, but not actionable.
+    fixture.componentRef.setInput('scheduleDisabled', true);
+    await open();
+    expect(trayItems()[3]?.disabled).toBe(true);
+  });
+
   it('withholds the actions their configuration does not support', async () => {
     const { fixture, container } = await render(ComposerInsertMenuComponent, {
       inputs: {

@@ -1,0 +1,69 @@
+<!-- `[formRoot]` sets novalidate and preventDefaults the submit, as in the jump-to-date dialog. -->
+<form
+  *transloco="let t; prefix: 'composer.scheduled'"
+  [formRoot]="timeForm"
+  (submit)="schedule()"
+>
+  <trn-dialog-shell
+    [title]="t('title')"
+    [closeLabel]="t('close')"
+    [cancelText]="t('dismiss')"
+    size="sm"
+    (closed)="cancel()"
+  >
+    <div class="flex flex-col gap-2">
+      <label class="text-sm text-muted-foreground" for="schedule-at">{{
+        t('at')
+      }}</label>
+      <input
+        id="schedule-at"
+        trnInput
+        class="w-full"
+        type="datetime-local"
+        [min]="earliest"
+        [max]="latest()"
+        [formField]="timeForm.at"
+        aria-describedby="schedule-error schedule-note"
+        data-autofocus
+        data-testid="schedule-message-at"
+      />
+      <!-- Persistent, so the message is announced when it appears. -->
+      <p
+        id="schedule-error"
+        class="text-sm text-danger"
+        role="alert"
+        data-testid="schedule-message-error"
+      >
+        {{ error() }}
+      </p>
+      <p
+        id="schedule-note"
+        class="text-sm text-muted-foreground"
+        data-testid="schedule-message-note"
+      >
+        {{ encrypted() ? t('encryptedNote') : t('note') }}
+      </p>
+    </div>
+
+    <div trnDialogActions>
+      <button
+        trnBtn
+        trnDialogDismiss
+        type="button"
+        variant="secondary"
+        presentation="link"
+        (click)="cancel()"
+      >
+        {{ t('dismiss') }}
+      </button>
+      <button
+        trnBtn
+        type="submit"
+        [disabled]="timeForm.at().invalid() || sending()"
+        data-testid="schedule-message-confirm"
+      >
+        {{ t('schedule') }}
+      </button>
+    </div>
+  </trn-dialog-shell>
+</form>

@@ -198,6 +198,10 @@ export class MessageComposerComponent {
   /** Upload fraction in [0, 1] while an attachment uploads, else null (idle). */
   readonly uploadProgress = input<BatchProgress | null>(null);
   readonly submitText = output<ComposerSubmit>();
+  /** Whether the homeserver can hold a message and send it later. */
+  readonly canSchedule = input(false);
+  /** Send-later was chosen for this text. The draft stays until its host says it is scheduled. */
+  readonly scheduleText = output<ComposerSubmit>();
   readonly composeDraftChange = output<string>();
   /**
    * A batch caption, to be posted as its own message.
@@ -367,6 +371,14 @@ export class MessageComposerComponent {
       !this.textSending() &&
       (!!this.text().trim() || this.attachments.hasStaged()) &&
       (this.editing() || !this.attachments.hasStaged() || this.canSendMedia()),
+  );
+  /** Send later takes a new text message only: no edit, reply or attachment. */
+  protected readonly canSendLater = computed(
+    () =>
+      this.canSubmit() &&
+      !this.editing() &&
+      !this.replyingTo() &&
+      !this.attachments.hasStaged(),
   );
   /**
    * Which leading slash commands are READ on the way out.
@@ -832,6 +844,14 @@ export class MessageComposerComponent {
       this.text.set('');
       this.field.regrowAfterRender();
     }
+  }
+
+  sendLater(): void {
+    if (!this.canSchedule() || !this.canSendLater()) return;
+    this.scheduleText.emit({
+      text: this.text().trim(),
+      mentions: this.menus.activeMentions(),
+    });
   }
 
   /** Close both autocomplete menus and forget the tracked mentions. */

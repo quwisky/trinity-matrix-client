@@ -62,6 +62,7 @@
                 [account]="account"
                 [unverified]="account.trust === 'unverified'"
                 [restoring]="!!account.restoring"
+                [serverLocked]="!!account.serverLocked"
               />
               <span class="ms-auto flex items-center gap-2">
                 @if (account.unread > 0) {
