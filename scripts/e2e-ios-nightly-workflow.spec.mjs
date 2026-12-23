@@ -84,6 +84,16 @@ describe('iOS nightly E2E workflow', () => {
       (step) => step.name === 'Resolve Swift packages',
     );
     expect(resolve.run).toContain('--timeout-ms 600000 --');
+    // Resolution fails on a duplicate Capacitor until `cap sync` has run, which needs www.
+    expect(resolve.run.indexOf('trinity-ios:sync-prebuilt')).toBeLessThan(
+      resolve.run.indexOf('xcodebuild'),
+    );
+    expect(resolve.run).toContain('trinity-ios:sync-prebuilt');
+    expect(steps.indexOf(resolve)).toBeGreaterThan(
+      steps.findIndex((step) =>
+        step.run?.includes('web-bundle-manifest.mjs write'),
+      ),
+    );
     expect(resolve.run).toContain('xcodebuild -resolvePackageDependencies');
     // The same DerivedData as trinity-ios:build-e2e, or the suite's build resolves again.
     expect(resolve.run).toContain(

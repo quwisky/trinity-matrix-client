@@ -111,11 +111,17 @@ jobs:
           dex version | tee -a "$GITHUB_STEP_SUMMARY"
       # The app runs its encryption on the native crate, which the suite's app build links.
       - uses: ./.github/actions/native-crypto-ios
+      # No renderer job in this workflow: build the production renderer here and record it.
+      - run: pnpm nx build trinity --configuration=production --skipNxCache
+      - run: node scripts/web-bundle-manifest.mjs write www
       # Resolution has hung on the runner until the suite's 80-minute limit, before any spec
       # ran. Here a hang costs ten minutes and gets one more try; the suite's build then finds
       # the packages in the same DerivedData.
+      # After the sync, as in the suite's build: until `cap sync` has run, the plugins pull a
+      # second Capacitor from GitHub and resolution fails on the duplicate targets.
       - name: Resolve Swift packages
         run: |
+          pnpm exec nx run trinity-ios:sync-prebuilt
           for attempt in 1 2; do
             if node scripts/ci-run-command.mjs --timeout-ms 600000 -- xcodebuild -resolvePackageDependencies -project ios/App/App.xcodeproj -scheme App -derivedDataPath dist/ios-native/DerivedData; then
               exit 0
@@ -131,9 +137,6 @@ jobs:
             ~/Library/Caches/org.swift.swiftpm
             ios/App/App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
           key: ${{ steps.swiftpm.outputs.cache-primary-key }}
-      # No renderer job in this workflow: build the production renderer here and record it.
-      - run: pnpm nx build trinity --configuration=production --skipNxCache
-      - run: node scripts/web-bundle-manifest.mjs write www
       - id: mobile
         env:
           TRINITY_E2E_PREBUILT_WWW: '1'
