@@ -30,6 +30,7 @@ import {
   type UserTrust,
 } from '@trinity/data-access/trust';
 import { MockProvider } from 'ng-mocks';
+import { PolicyListsService } from '@trinity/data-access/room-administration';
 import { WorkspaceNavigationService } from '@trinity/application/workspace';
 import { NEVER, Subject, of, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, type Mock, vi } from 'vitest';
@@ -61,6 +62,8 @@ async function build(
     ban?: Mock;
     setPowerLevel?: Mock;
     alertPrompt?: Mock;
+    /** The reason a watched ban list gives for this member; absent when none names them. */
+    banListReason?: string;
     alertConfirm?: Mock;
     isIgnored?: boolean;
     ignore?: Mock;
@@ -143,6 +146,19 @@ async function build(
         lookup: opts.lookup ?? vi.fn(() => NEVER),
       }),
       MockProvider(RoomModerationService, { kick, ban, setPowerLevel }),
+      MockProvider(PolicyListsService, {
+        runProjection: () => NEVER,
+        matchUser: (userId: string) =>
+          opts.banListReason === undefined
+            ? null
+            : {
+                listId: '!list:hs',
+                listName: 'Community bans',
+                kind: 'user' as const,
+                entity: userId,
+                reason: opts.banListReason,
+              },
+      }),
       MockProvider(RoomActionPermissionsService, {
         member: () => ({
           kick: {
@@ -262,6 +278,10 @@ async function buildPanel(m: MemberSummary = member()) {
         lookup: () => NEVER,
       }),
       MockProvider(RoomModerationService),
+      MockProvider(PolicyListsService, {
+        runProjection: () => NEVER,
+        matchUser: () => null,
+      }),
       MockProvider(RoomLibraryService, {
         createDirectMessage: vi.fn(() => of('!dm:hs')),
       }),
@@ -363,6 +383,49 @@ describe('MemberInfoComponent', () => {
       screen.getByRole('tab', { selected: true }).textContent?.trim(),
     ).toBe('Profile');
     expect(screen.getByRole('tabpanel').textContent).toContain('Copy ID');
+  });
+
+  it('marks a member who is on a watched ban list, on every tab', async () => {
+    await build(member(), { banListReason: 'spam' });
+
+    expect(screen.getByTestId('ban-list-marker-text').textContent).toBe(
+      'On ban list: Community bans — spam',
+    );
+    expect(screen.queryByTestId('ban-list-marker-ban')).toBeNull();
+  });
+
+  it('shows no ban-list mark for a member no list names, or for yourself', async () => {
+    await build(member());
+    expect(screen.queryByTestId('ban-list-marker')).toBeNull();
+  });
+
+  it('bans from the mark only after the usual confirmation, with the reason filled in', async () => {
+    const alertPrompt = vi.fn(() => of('spam'));
+    const { ban } = await build(member(), {
+      banListReason: 'spam',
+      canBan: true,
+      alertPrompt,
+    });
+    expect(ban).not.toHaveBeenCalled();
+
+    screen.getByTestId('ban-list-marker-ban').click();
+
+    expect(alertPrompt).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ value: 'spam', confirmText: 'Ban' }),
+    );
+    expect(ban).toHaveBeenCalledWith('!r:hs', '@bob:hs', 'spam');
+  });
+
+  it('bans nobody when the confirmation from the mark is cancelled', async () => {
+    const { ban } = await build(member(), {
+      banListReason: 'spam',
+      canBan: true,
+      alertPrompt: vi.fn(() => of(null)),
+    });
+
+    screen.getByTestId('ban-list-marker-ban').click();
+
+    expect(ban).not.toHaveBeenCalled();
   });
 
   it('closes the card once a moderation write from Manage lands', async () => {

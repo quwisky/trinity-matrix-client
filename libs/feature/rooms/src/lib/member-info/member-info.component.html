@@ -80,6 +80,15 @@
         </div>
       </div>
 
+      @if (!isSelf()) {
+        <trn-ban-list-marker
+          [userId]="member().userId"
+          [accountId]="accountId() ?? owningAccountId()"
+          [canBan]="permissions().ban.available"
+          (ban)="manageTab()?.ban($event)"
+        />
+      }
+
       <div
         trnTabs
         appearance="underline"

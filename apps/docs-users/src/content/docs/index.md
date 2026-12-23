@@ -426,6 +426,29 @@ whether it carries an attachment, so a room with few attachments takes more of t
 and messages this device cannot decrypt are counted but not shown. Voice messages are not
 listed.
 
+## Watch a ban list {#ban-lists}
+
+Some communities keep a ban list: a room that names people and servers they recommend
+banning, each with a reason (a Matrix "policy list", the kind moderation bots such as Mjolnir
+and Draupnir use). Trinity can watch such lists and mark who is on them. That is all it does:
+it never bans, removes or hides anyone for you, and a listed person's messages stay visible.
+
+Open **Settings › Privacy › Ban lists**, enter the list's room address (`#list:example.org`,
+a room ID or a `matrix.to` link) and choose **Watch**. If you are not in the list's room yet,
+Trinity asks before joining it: everyone in that room can then see your user ID. **Remove**
+stops watching a list; you stay in its room until you leave it yourself.
+
+Someone on a watched list has a shield mark in the member list, and their card says **On ban
+list**, with the list's name and its reason. When it is their whole server that is listed, the
+card says so. In a room where you may ban people, the mark offers **Ban…**, which opens the
+usual ban confirmation with the list's reason filled in for you to keep or change.
+
+The lists belong to the account that watches them and follow it to your other devices. They
+are kept where Mjolnir and Draupnir keep theirs, so a bot signed in as the same account watches
+the same lists. The reason and name are written by whoever runs the list, and Trinity has not
+checked them. Trinity reads ban recommendations only, up to 20 lists and 5,000 rules in each,
+and skips rules that name someone only by a hash.
+
 ## Voice and video calls {#calls}
 
 Open a room and choose **Start call** in its header, then

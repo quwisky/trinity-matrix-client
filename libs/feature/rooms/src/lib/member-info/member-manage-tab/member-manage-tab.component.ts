@@ -307,8 +307,11 @@ export class MemberManageTabComponent {
       );
   }
 
-  /** Ban the member from the room (with an optional reason), on confirmation. */
-  ban(): void {
+  /**
+   * Ban the member from the room (with an optional reason), on confirmation. `suggestedReason`
+   * starts the reason field, for the viewer to keep, change or clear.
+   */
+  ban(suggestedReason = ''): void {
     if (!this.permissions().ban.available) {
       return;
     }
@@ -325,6 +328,7 @@ export class MemberManageTabComponent {
         confirmText: this.translate('roomSettings.memberInfo.ban'),
         variant: 'danger',
         placeholder: this.translate('roomSettings.memberInfo.reasonOptional'),
+        value: suggestedReason,
       })
       .pipe(
         filter((reason): reason is string => reason !== null),

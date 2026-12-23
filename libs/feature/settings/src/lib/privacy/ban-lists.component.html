@@ -1,0 +1,101 @@
+<trn-settings-group
+  *transloco="let t; prefix: 'settings.privacy.banLists'"
+  [title]="t('title')"
+  partId="ban-lists"
+  [description]="description()"
+  data-testid="privacy-ban-lists"
+>
+  @for (list of lists(); track list.roomId) {
+    @let name = list.name ?? list.roomId;
+    <div
+      class="flex items-center gap-3 border-b border-[var(--trinity-border-subtle)] py-3"
+      data-testid="ban-list-row"
+    >
+      <div class="flex min-w-0 flex-1 flex-col">
+        <span
+          class="truncate font-semibold text-[var(--trinity-text-bright)]"
+          >{{ name }}</span
+        >
+        <span
+          class="text-sm [overflow-wrap:anywhere] text-[var(--trinity-text-muted)]"
+        >
+          @if (!list.joined) {
+            {{ t('notJoined') }}
+          } @else if (list.truncated) {
+            {{ t('rulesTruncated', { count: list.ruleCount }) }}
+          } @else {
+            {{ t('rules', { count: list.ruleCount }) }}
+          }
+          @if (list.name) {
+            · {{ list.roomId }}
+          }
+        </span>
+      </div>
+      <button
+        trnBtn
+        type="button"
+        presentation="outline"
+        size="sm"
+        class="shrink-0"
+        [disabled]="removing().has(list.roomId)"
+        [attr.aria-label]="t('removeLabel', { name })"
+        (click)="remove(list)"
+        data-testid="ban-list-remove"
+      >
+        {{ t('remove') }}
+      </button>
+    </div>
+  } @empty {
+    <trn-empty-state
+      layout="line"
+      [body]="t('empty')"
+      data-testid="ban-lists-empty"
+    />
+  }
+
+  <form [formRoot]="addForm" class="flex flex-col gap-2 py-3" (submit)="add()">
+    @let fieldError = shownError(addForm.address);
+    @let message = fieldError?.message ?? notice();
+    <label trnLabel for="privacy-ban-list-address">{{ t('fieldLabel') }}</label>
+    <div class="flex items-center gap-2">
+      <!-- A room address has the same shape in every language. -->
+      <!-- eslint-disable no-restricted-syntax -->
+      <input
+        trnInput
+        id="privacy-ban-list-address"
+        class="min-w-0 flex-1"
+        autocomplete="off"
+        autocapitalize="off"
+        spellcheck="false"
+        placeholder="#list:example.org"
+        [formField]="addForm.address"
+        [attr.aria-invalid]="message ? 'true' : null"
+        [attr.aria-describedby]="
+          message ? 'privacy-ban-list-address-error' : null
+        "
+        data-testid="ban-lists-input"
+      />
+      <!-- eslint-enable no-restricted-syntax -->
+      <button
+        trnBtn
+        type="submit"
+        size="sm"
+        class="shrink-0"
+        [disabled]="adding()"
+        data-testid="ban-lists-add"
+      >
+        {{ t('add') }}
+      </button>
+    </div>
+    @if (message) {
+      <p
+        id="privacy-ban-list-address-error"
+        class="m-0 text-sm text-danger"
+        role="alert"
+        data-testid="ban-lists-error"
+      >
+        {{ message }}
+      </p>
+    }
+  </form>
+</trn-settings-group>

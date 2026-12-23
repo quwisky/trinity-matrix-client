@@ -75,6 +75,8 @@ describe('createSlidingSync', () => {
         ['m.room.topic', ''],
         ['m.room.power_levels', ''],
         ['m.room.member', '$ME'],
+        ['m.policy.rule.user', '*'],
+        ['m.room.rule.server', '*'],
       ]),
     );
   });

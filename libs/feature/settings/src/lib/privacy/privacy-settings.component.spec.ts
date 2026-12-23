@@ -16,6 +16,7 @@ import { render, screen } from '@trinity/testing';
 import { TrnToastService } from '@trinity/components/overlay';
 import { IgnoredUsersService } from '@trinity/data-access/identity';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
+import { PolicyListsService } from '@trinity/data-access/room-administration';
 import { InvitePermissionService } from '@trinity/data-access/room-library';
 import { MockProvider } from 'ng-mocks';
 import { NEVER, firstValueFrom, of } from 'rxjs';
@@ -58,6 +59,10 @@ describe('PrivacySettingsComponent', () => {
           ignoredUsers: signal([]).asReadonly(),
           runProjection: () => NEVER,
         }),
+        MockProvider(PolicyListsService, {
+          lists: signal([]).asReadonly(),
+          runProjection: () => NEVER,
+        }),
         MockProvider(MatrixClientService, {
           activeUserId: signal<string | null>('@me:hs').asReadonly(),
           accountIds: signal<readonly string[]>(['@me:hs']).asReadonly(),
@@ -67,14 +72,14 @@ describe('PrivacySettingsComponent', () => {
     });
   }
 
-  it('groups the page as General, Invites and Blocked users', async () => {
+  it('groups the page as General, Invites, Blocked users and Ban lists', async () => {
     await renderPage();
 
     expect(
       screen
         .getAllByRole('heading', { level: 2 })
         .map((h) => h.textContent?.trim()),
-    ).toEqual(['General', 'Invites', 'Blocked users']);
+    ).toEqual(['General', 'Invites', 'Blocked users', 'Ban lists']);
   });
 
   it('leaves out only the Invites group where the server cannot block invites', async () => {
@@ -85,7 +90,7 @@ describe('PrivacySettingsComponent', () => {
       screen
         .getAllByRole('heading', { level: 2 })
         .map((h) => h.textContent?.trim()),
-    ).toEqual(['General', 'Blocked users']);
+    ).toEqual(['General', 'Blocked users', 'Ban lists']);
   });
 
   it('renders the complete privacy catalog journey', async () => {

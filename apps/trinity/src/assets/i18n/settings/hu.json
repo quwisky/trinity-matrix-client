@@ -639,6 +639,29 @@
       "blockFailed": "Nem sikerült letiltani: {userId}. Próbáld újra.",
       "unblocked": "{name} letiltása feloldva.",
       "unblockFailed": "{name} letiltásának feloldása nem sikerült. Próbáld újra."
+    },
+    "banLists": {
+      "title": "Kitiltási listák",
+      "description": "A Trinity megjelöli azokat, akik szerepelnek egy általad figyelt kitiltási listán, így te döntheted el, mit teszel. Helyetted soha nem tilt ki, távolít el vagy rejt el senkit.",
+      "accountDescription": "A(z) {account} által figyelt kitiltási listák. A Trinity megjelöli azokat, akik szerepelnek valamelyiken, így te döntheted el, mit teszel. Helyetted soha nem tilt ki, távolít el vagy rejt el senkit.",
+      "empty": "Nem figyelsz egyetlen kitiltási listát sem.",
+      "rules": "{count, plural, one {# szabály} other {# szabály}}",
+      "rulesTruncated": "Csak az első {count} szabály számít",
+      "notJoined": "Nem vagy tagja a lista szobájának, ezért a szabályai nem olvashatók.",
+      "remove": "Eltávolítás",
+      "removeLabel": "{name} eltávolítása",
+      "fieldLabel": "Kitiltási lista figyelése szobacím alapján",
+      "add": "Figyelés",
+      "invalidAddress": "Adj meg egy szobacímet, például: #list:example.org.",
+      "alreadyWatched": "Ezt a listát már figyeled.",
+      "joinTitle": "Csatlakozol a lista szobájához?",
+      "joinMessage": "A(z) {address} olvasásához {account} csatlakozik a szobájához. A szobában mindenki látja a felhasználóazonosítódat és azt, hogy figyeled a listát. Helyetted senki sem lesz kitiltva.",
+      "join": "Csatlakozás és figyelés",
+      "cancel": "Mégse",
+      "added": "Figyelve: {address}.",
+      "addFailed": "Nem sikerült figyelni ezt a listát. Ellenőrizd a címet, és próbáld újra.",
+      "removed": "{name} figyelése leállt. A szobájának továbbra is tagja vagy.",
+      "removeFailed": "{name} eltávolítása nem sikerült. Próbáld újra."
     }
   },
   "shell": {

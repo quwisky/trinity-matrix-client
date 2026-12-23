@@ -1,0 +1,33 @@
+@if (match(); as found) {
+  <div
+    *transloco="let t; prefix: 'roomSettings.memberInfo'"
+    class="mt-3 flex w-full flex-col items-start gap-2 rounded-md border border-[var(--trinity-border-subtle)] bg-muted px-3 py-2 text-start text-13 text-foreground"
+    role="note"
+    data-testid="ban-list-marker"
+  >
+    <p class="m-0 flex items-start gap-2 [overflow-wrap:anywhere]">
+      <trn-icon
+        name="shield-alert"
+        size="sm"
+        variant="danger"
+        class="mt-0.5 shrink-0"
+      />
+      <span data-testid="ban-list-marker-text">{{
+        t(messageKey(), found)
+      }}</span>
+    </p>
+    <p class="m-0 text-xs text-muted-foreground">{{ t('banListNote') }}</p>
+    @if (canBan()) {
+      <button
+        trnBtn
+        type="button"
+        size="sm"
+        presentation="outline"
+        (click)="ban.emit(found.reason)"
+        data-testid="ban-list-marker-ban"
+      >
+        {{ t('banListBan') }}
+      </button>
+    }
+  </div>
+}

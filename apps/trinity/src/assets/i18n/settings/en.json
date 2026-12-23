@@ -639,6 +639,29 @@
       "blockFailed": "Couldn't block {userId}. Try again.",
       "unblocked": "Unblocked {name}.",
       "unblockFailed": "Couldn't unblock {name}. Try again."
+    },
+    "banLists": {
+      "title": "Ban lists",
+      "description": "Trinity marks people who are on a ban list you watch, so you can decide what to do. It never bans, removes or hides anyone for you.",
+      "accountDescription": "Ban lists {account} watches. Trinity marks people who are on one, so you can decide what to do. It never bans, removes or hides anyone for you.",
+      "empty": "You aren't watching any ban lists.",
+      "rules": "{count, plural, one {# rule} other {# rules}}",
+      "rulesTruncated": "Only the first {count} rules are used",
+      "notJoined": "You're not in this list's room, so its rules can't be read.",
+      "remove": "Remove",
+      "removeLabel": "Remove {name}",
+      "fieldLabel": "Watch a ban list by room address",
+      "add": "Watch",
+      "invalidAddress": "Enter a room address, such as #list:example.org.",
+      "alreadyWatched": "You already watch this list.",
+      "joinTitle": "Join this list's room?",
+      "joinMessage": "To read {address}, {account} joins its room. Everyone in that room can see your user ID and that you watch the list. Nobody is banned for you.",
+      "join": "Join and watch",
+      "cancel": "Cancel",
+      "added": "Watching {address}.",
+      "addFailed": "Couldn't watch this list. Check the address and try again.",
+      "removed": "Stopped watching {name}. You're still in its room.",
+      "removeFailed": "Couldn't remove {name}. Try again."
     }
   },
   "shell": {

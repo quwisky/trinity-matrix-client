@@ -61,6 +61,7 @@ import { AvatarComponent } from '@trinity/components/generic-content';
 import { IdentityChangeActionsService } from '../identity-change/identity-change-actions.service';
 import { MemberProfileTabComponent } from './member-profile-tab/member-profile-tab.component';
 import { MemberManageTabComponent } from './member-manage-tab/member-manage-tab.component';
+import { BanListMarkerComponent } from './ban-list-marker/ban-list-marker.component';
 import { injectRoomsTranslate } from '../shared/rooms-translator';
 import { errorText } from '@trinity/util/matrix';
 
@@ -89,6 +90,7 @@ import { errorText } from '@trinity/util/matrix';
     MemberProfileTabComponent,
     MemberRoomsTabComponent,
     MemberManageTabComponent,
+    BanListMarkerComponent,
   ],
   templateUrl: './member-info.component.html',
   styleUrl: './member-info.component.scss',

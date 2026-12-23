@@ -144,6 +144,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDefinition[] = [
       { id: 'general', labelKey: 'settings.privacy.general' },
       { id: 'invites', labelKey: 'settings.privacy.invites.title' },
       { id: 'blocked-users', labelKey: 'settings.privacy.blocked.title' },
+      { id: 'ban-lists', labelKey: 'settings.privacy.banLists.title' },
     ],
   },
   {

@@ -7,10 +7,11 @@ import {
 import { UrlPreviewService } from '@trinity/data-access/timeline';
 import { PreferenceCatalogSectionComponent } from '../shared/preference-catalog-section/preference-catalog-section.component';
 import { TrnSettingsGroupComponent } from '@trinity/components/overlay';
+import { BanListsComponent } from './ban-lists.component';
 import { BlockedUsersComponent } from './blocked-users.component';
 import { InvitePermissionSettingComponent } from './invite-permission-setting.component';
 
-/** Privacy settings: device-scoped toggles, then the active account's invite and block settings. */
+/** Privacy settings: device-scoped toggles, then the active account's invite, block and ban-list settings. */
 @Component({
   selector: 'trn-privacy-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -22,6 +23,7 @@ import { InvitePermissionSettingComponent } from './invite-permission-setting.co
     PreferenceCatalogSectionComponent,
     InvitePermissionSettingComponent,
     BlockedUsersComponent,
+    BanListsComponent,
   ],
 })
 export class PrivacySettingsComponent {
