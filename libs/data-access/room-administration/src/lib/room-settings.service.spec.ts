@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { MockProvider } from 'ng-mocks';
 import { firstValueFrom } from 'rxjs';
 import {
+  GuestAccess,
   HistoryVisibility,
   JoinRule,
   KnownMembership,
@@ -23,6 +24,7 @@ function setup(
     allow?: unknown;
     version?: string;
     historyVisibility?: string;
+    guestAccess?: string;
     name?: string;
     topic?: string;
     avatarUrl?: string;
@@ -69,6 +71,9 @@ function setup(
       return {
         getContent: () => ({ history_visibility: opts.historyVisibility }),
       };
+    }
+    if (type === 'm.room.guest_access' && opts.guestAccess !== undefined) {
+      return { getContent: () => ({ guest_access: opts.guestAccess }) };
     }
     if (type === 'm.room.tombstone' && opts.tombstone !== undefined) {
       return { getContent: () => ({ replacement_room: opts.tombstone }) };
@@ -157,6 +162,7 @@ function setup(
           avatar: permissionFor('m.room.avatar'),
           joinRule: permissionFor('m.room.join_rules'),
           history: permissionFor('m.room.history_visibility'),
+          guestAccess: permissionFor('m.room.guest_access'),
           aliases: permissionFor('m.room.canonical_alias'),
           upgrade: permissionFor('m.room.tombstone'),
           encryption: permissionFor('m.room.encryption'),
@@ -170,6 +176,7 @@ function setup(
           avatar: permissionFor('m.room.avatar'),
           joinRule: permissionFor('m.room.join_rules'),
           history: permissionFor('m.room.history_visibility'),
+          guestAccess: permissionFor('m.room.guest_access'),
           aliases: permissionFor('m.room.canonical_alias'),
           upgrade: permissionFor('m.room.tombstone'),
           encryption: permissionFor('m.room.encryption'),
@@ -605,6 +612,7 @@ describe('RoomSettingsService', () => {
     expect(svc.currentAccess('!r:hs')).toEqual({
       joinRule: JoinRule.Invite,
       historyVisibility: HistoryVisibility.Shared,
+      guestAccess: GuestAccess.Forbidden,
       allowedSpaceIds: [],
     });
   });
@@ -626,6 +634,7 @@ describe('RoomSettingsService', () => {
       avatar: false,
       joinRule: false,
       history: false,
+      guestAccess: false,
     });
   });
 
@@ -706,14 +715,45 @@ describe('RoomSettingsService', () => {
     );
   });
 
+  it('setGuestAccess is cold and writes only m.room.guest_access', async () => {
+    const { svc, sendStateEvent } = setup();
+
+    const write = svc.setGuestAccess('!r:hs', GuestAccess.CanJoin);
+    expect(sendStateEvent).not.toHaveBeenCalled();
+    await firstValueFrom(write);
+
+    expect(sendStateEvent.mock.calls).toEqual([
+      ['!r:hs', 'm.room.guest_access', { guest_access: 'can_join' }, ''],
+    ]);
+  });
+
+  it('setGuestAccess refuses a role that may not send m.room.guest_access', async () => {
+    const { svc, sendStateEvent } = setup({
+      may: (type) => type !== 'm.room.guest_access',
+    });
+
+    await expect(
+      firstValueFrom(svc.setGuestAccess('!r:hs', GuestAccess.Forbidden)),
+    ).rejects.toThrow();
+    expect(sendStateEvent).not.toHaveBeenCalled();
+  });
+
+  it('currentAccess reads an unfamiliar guest access value as forbidden', () => {
+    const { svc } = setup({ guestAccess: 'org.example.maybe' });
+
+    expect(svc.currentAccess('!r:hs').guestAccess).toBe(GuestAccess.Forbidden);
+  });
+
   it('currentAccess reads the room state', () => {
     const { svc } = setup({
       joinRule: 'public',
       historyVisibility: 'world_readable',
+      guestAccess: 'can_join',
     });
     expect(svc.currentAccess('!r:hs')).toEqual({
       joinRule: JoinRule.Public,
       historyVisibility: HistoryVisibility.WorldReadable,
+      guestAccess: GuestAccess.CanJoin,
       allowedSpaceIds: [],
     });
   });
@@ -723,6 +763,7 @@ describe('RoomSettingsService', () => {
     expect(svc.currentAccess('!r:hs')).toEqual({
       joinRule: JoinRule.Invite,
       historyVisibility: HistoryVisibility.Shared,
+      guestAccess: GuestAccess.Forbidden,
       allowedSpaceIds: [],
     });
   });
@@ -762,6 +803,7 @@ describe('RoomSettingsService', () => {
       avatar: false,
       joinRule: false,
       history: false,
+      guestAccess: false,
     });
   });
 
@@ -773,6 +815,7 @@ describe('RoomSettingsService', () => {
       avatar: false,
       joinRule: false,
       history: false,
+      guestAccess: false,
     });
   });
 

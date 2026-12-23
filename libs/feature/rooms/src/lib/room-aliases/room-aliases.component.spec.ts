@@ -61,6 +61,7 @@ async function build(
           avatar: availability(),
           joinRule: availability(),
           history: availability(),
+          guestAccess: availability(),
           aliases: availability(),
           upgrade: availability(),
           encryption: availability(),

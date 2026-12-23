@@ -42,6 +42,7 @@ export interface RoomSettingsPermissions {
   readonly avatar: ActionAvailability;
   readonly joinRule: ActionAvailability;
   readonly history: ActionAvailability;
+  readonly guestAccess: ActionAvailability;
   readonly aliases: ActionAvailability;
   /** Upgrading the room, which sends `m.room.tombstone` into it. */
   readonly upgrade: ActionAvailability;
@@ -167,6 +168,7 @@ export class RoomActionPermissionsService {
         avatar: freshness,
         joinRule: freshness,
         history: freshness,
+        guestAccess: freshness,
         aliases: freshness,
         upgrade: freshness,
         encryption: freshness,
@@ -197,6 +199,7 @@ export class RoomActionPermissionsService {
         avatar: unavailable,
         joinRule: unavailable,
         history: unavailable,
+        guestAccess: unavailable,
         aliases: unavailable,
         upgrade: unavailable,
         encryption: unavailable,
@@ -219,6 +222,10 @@ export class RoomActionPermissionsService {
       history: maySend(
         EventType.RoomHistoryVisibility,
         'roomPermission.history',
+      ),
+      guestAccess: maySend(
+        EventType.RoomGuestAccess,
+        'roomPermission.guestAccess',
       ),
       aliases: maySend(EventType.RoomCanonicalAlias, 'roomPermission.aliases'),
       upgrade: maySend(EventType.RoomTombstone, 'roomPermission.upgrade'),

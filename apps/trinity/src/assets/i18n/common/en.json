@@ -722,6 +722,7 @@
     "avatar": "Your role cannot change this room's photo.",
     "joinRule": "Your role cannot change this room's join rule.",
     "history": "Your role cannot change this room's history visibility.",
+    "guestAccess": "Your role cannot change this room's guest access.",
     "aliases": "Your role cannot change this room's addresses.",
     "upgrade": "Your role cannot change this room's version.",
     "directory": "Your role cannot change this room's directory listing.",
