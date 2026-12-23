@@ -340,6 +340,9 @@ describe('describeTimelineEvent — room state', () => {
     expect(d('m.room.guest_access', { guest_access: 'forbidden' })).toBe(
       'Mod stopped guests from joining',
     );
+    expect(
+      d('m.room.server_acl', { allow: ['*'], deny: ['evil.example'] }),
+    ).toBe('Mod changed which servers can take part in this room');
     expect(d('m.room.encryption')).toBe('Mod turned on end-to-end encryption');
     expect(d('m.room.create')).toBe('Mod created the room');
   });
@@ -539,6 +542,7 @@ describe('describeTimelineEvent — categories', () => {
     expect(forType('m.room.guest_access', { guest_access: 'can_join' })).toBe(
       'room',
     );
+    expect(forType('m.room.server_acl', { allow: ['*'] })).toBe('room');
     expect(forType('m.room.encryption')).toBe('room');
     expect(forType('m.room.create')).toBe('room');
   });

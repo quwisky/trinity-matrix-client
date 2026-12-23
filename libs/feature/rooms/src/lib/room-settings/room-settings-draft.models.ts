@@ -38,6 +38,7 @@ export function deniedRoomSettings(
     joinRule: denied,
     history: denied,
     guestAccess: denied,
+    serverAcl: denied,
     aliases: denied,
     upgrade: denied,
     encryption: denied,

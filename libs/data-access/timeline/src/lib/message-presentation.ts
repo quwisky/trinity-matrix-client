@@ -326,6 +326,7 @@ export type NormalizedSystemChange =
       readonly previousAccess: string | null;
       readonly access: string | null;
     }
+  | { readonly kind: 'server-acl'; readonly actorName: string }
   | { readonly kind: 'encryption'; readonly actorName: string }
   | { readonly kind: 'create'; readonly actorName: string }
   | {
@@ -469,6 +470,11 @@ function systemLine(change: NormalizedSystemChange): SystemLine | null {
             : 'changed guest access';
       return { text: `${change.actorName} ${suffix}`, category: 'room' };
     }
+    case 'server-acl':
+      return {
+        text: `${change.actorName} changed which servers can take part in this room`,
+        category: 'room',
+      };
     case 'encryption':
       return {
         text: `${change.actorName} turned on end-to-end encryption`,

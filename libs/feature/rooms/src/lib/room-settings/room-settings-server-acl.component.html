@@ -1,0 +1,128 @@
+<trn-settings-group
+  *transloco="let t; prefix: 'roomSettings.serverAcl'"
+  [title]="t('title')"
+  data-testid="room-server-acl"
+>
+  @let mayEdit = acl.mayEdit();
+  <p class="max-w-[65ch] py-2 text-13 text-muted-foreground">
+    {{ t('intro') }}
+  </p>
+
+  <trn-room-settings-server-acl-list
+    list="deny"
+    [title]="t('blocked')"
+    [emptyText]="t('noneBlocked')"
+    [inputLabel]="t('newBlocked')"
+  />
+
+  @if (acl.refusal(); as refusal) {
+    <p
+      class="py-2 text-13 text-danger"
+      role="alert"
+      data-testid="room-server-acl-refusal"
+    >
+      @switch (refusal.reason) {
+        @case ('own-server-denied') {
+          {{ t('ownServerBlocked') }}
+        }
+        @case ('invalid-entry') {
+          {{ t('invalidEntry') }}
+        }
+        @case ('too-many-entries') {
+          {{ t('tooManyEntries') }}
+        }
+      }
+    </p>
+  }
+
+  @if (acl.affectedServers(); as affected) {
+    @if (affected.length > 0) {
+      <div
+        class="my-2 min-w-0 rounded-md border border-border bg-muted/30 p-3"
+        data-testid="room-server-acl-affected"
+      >
+        <p
+          id="room-server-acl-affected-warning"
+          class="text-sm text-foreground"
+        >
+          {{ t('affected', { count: affected.length }) }}
+        </p>
+        <!-- role="list": Safari drops list semantics from a bullet-less list without it. -->
+        <ul role="list" class="m-0 list-none p-0 py-1">
+          @for (
+            server of affected.slice(0, affectedServersShown);
+            track server
+          ) {
+            <li>
+              <code class="text-sm break-all">{{ server }}</code>
+            </li>
+          }
+          @if (affected.length > affectedServersShown) {
+            <li class="text-13 text-muted-foreground">
+              {{
+                t('affectedMore', {
+                  count: affected.length - affectedServersShown,
+                })
+              }}
+            </li>
+          }
+        </ul>
+        <trn-settings-row
+          [label]="t('confirmAffected')"
+          for="room-server-acl-confirm-input"
+          [divider]="false"
+        >
+          <trn-checkbox
+            inputId="room-server-acl-confirm-input"
+            [checked]="acl.confirmed()"
+            aria-describedby="room-server-acl-affected-warning"
+            (checkedChange)="acl.setConfirmed($event)"
+            data-testid="room-server-acl-confirm"
+          />
+        </trn-settings-row>
+      </div>
+    }
+  }
+
+  <details class="py-2" data-testid="room-server-acl-advanced">
+    <summary class="cursor-pointer text-sm text-foreground">
+      {{ t('advanced') }}
+    </summary>
+    <trn-room-settings-server-acl-list
+      list="allow"
+      [title]="t('allowed')"
+      [emptyText]="t('noneAllowed')"
+      [inputLabel]="t('newAllowed')"
+    />
+    <p class="max-w-[65ch] pb-2 text-13 text-muted-foreground">
+      {{ t('allowedHint') }}
+    </p>
+    <trn-settings-row
+      [label]="t('allowIpLiterals')"
+      for="room-server-acl-ip-literals-input"
+    >
+      <trn-checkbox
+        inputId="room-server-acl-ip-literals-input"
+        [checked]="acl.draft().allowIpLiterals"
+        [disabled]="!mayEdit"
+        [aria-describedby]="mayEdit ? null : 'room-server-acl-read-only'"
+        (checkedChange)="acl.setAllowIpLiterals($event)"
+        data-testid="room-server-acl-ip-literals"
+      />
+    </trn-settings-row>
+  </details>
+
+  @if (!mayEdit) {
+    <p
+      id="room-server-acl-read-only"
+      class="py-2 text-13 text-danger"
+      data-testid="room-server-acl-read-only"
+    >
+      @if (acl.restrictionReasonKey(); as reasonKey) {
+        {{ reasonKey | transloco }}
+      } @else {
+        {{ t('tooManyEntries') }}
+      }
+    </p>
+  }
+</trn-settings-group>

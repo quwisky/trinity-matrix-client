@@ -38,6 +38,7 @@ import {
   withCurrentHistory,
   withCurrentRule,
 } from './room-settings-draft.models';
+import { RoomSettingsServerAclDraftService } from './room-settings-server-acl-draft.service';
 import type { ParentSpace } from './room-settings.models';
 
 /** Owns Room-settings drafts independently of Workspace and authoritative sync updates. */
@@ -87,6 +88,7 @@ export class RoomSettingsDraftService {
     },
   });
 
+  readonly serverAcl = inject(RoomSettingsServerAclDraftService);
   readonly snapshot = this.snapshotState.asReadonly();
   readonly model = this.modelState.asReadonly();
   readonly saving = this.savingState.asReadonly();
@@ -136,7 +138,8 @@ export class RoomSettingsDraftService {
     () =>
       this.mayEditJoinRule() ||
       this.mayEditHistory() ||
-      this.mayEditGuestAccess(),
+      this.mayEditGuestAccess() ||
+      this.serverAcl.mayEdit(),
   );
   /** Guest access only matters where anyone can join, so it is offered only there. */
   readonly showGuestAccess = computed(
@@ -178,7 +181,8 @@ export class RoomSettingsDraftService {
     return (
       this.joinRuleChanged() ||
       model.historyVisibility !== baseline.historyVisibility ||
-      this.guestAccessChanged()
+      this.guestAccessChanged() ||
+      this.serverAcl.dirty()
     );
   });
   readonly dirty = computed(() => this.generalDirty() || this.accessDirty());
@@ -197,7 +201,8 @@ export class RoomSettingsDraftService {
       (this.mayEditJoinRule() && this.joinRuleChanged()) ||
       (this.mayEditHistory() &&
         model.historyVisibility !== baseline.historyVisibility) ||
-      (this.mayEditGuestAccess() && this.guestAccessChanged())
+      (this.mayEditGuestAccess() && this.guestAccessChanged()) ||
+      (this.serverAcl.mayEdit() && this.serverAcl.dirty())
     );
   });
 
@@ -347,6 +352,7 @@ export class RoomSettingsDraftService {
       guestAccess: baseline.guestAccess,
     }));
     this.seedCheckedSpaces(baseline);
+    this.serverAcl.discard();
     this.accessFeedbackState.set(null);
   }
 
@@ -388,6 +394,7 @@ export class RoomSettingsDraftService {
   saveAccess(): void {
     const target = this.target();
     if (!target || !this.accessDirty() || this.noSpaceChosen()) return;
+    if (this.serverAcl.saveBlocked()) return;
     const model = this.model();
     const baseline = this.accessBaseline();
     const allow = takesAllowList(model.joinRule) ? this.allowToWrite() : [];
@@ -429,8 +436,13 @@ export class RoomSettingsDraftService {
         blocked.push('guest access');
       }
     }
+    const serverAcl = this.serverAcl.draft();
+    const serverAclWrite = this.serverAcl.write(target);
+    if (serverAclWrite) writes.push(serverAclWrite);
+    else if (this.serverAcl.dirty()) blocked.push('server acl');
     this.saveSection('access', writes, blocked, (saved) => {
       this.commitAccess(saved, model, allow);
+      if (saved.has('server acl')) this.serverAcl.commit(serverAcl);
     });
   }
 
@@ -505,6 +517,7 @@ export class RoomSettingsDraftService {
           }
         : snapshot,
     );
+    this.serverAcl.reconcile(snapshot);
     if (snapshot.availability !== 'available') return;
 
     const nextGeneral: GeneralBaseline = {

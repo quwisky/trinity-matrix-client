@@ -49,6 +49,7 @@ const SYSTEM_EVENT_TYPES = new Set<string>([
   EventType.RoomJoinRules,
   EventType.RoomHistoryVisibility,
   EventType.RoomGuestAccess,
+  EventType.RoomServerAcl,
   EventType.RoomEncryption,
   EventType.RoomCreate,
 ]);
@@ -434,6 +435,8 @@ function normalizeSystemChange(
         previousAccess: string(previous['guest_access']),
         access: string(content['guest_access']),
       };
+    case EventType.RoomServerAcl:
+      return { kind: 'server-acl', actorName: actor };
     case EventType.RoomEncryption:
       return { kind: 'encryption', actorName: actor };
     case EventType.RoomCreate:

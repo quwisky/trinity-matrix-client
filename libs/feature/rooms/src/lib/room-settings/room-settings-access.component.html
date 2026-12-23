@@ -113,6 +113,8 @@
       }
     </trn-settings-group>
 
+    <trn-room-settings-server-acl />
+
     @if (draft.accessFeedback(); as feedback) {
       <p
         class="room-settings__feedback"
@@ -153,6 +155,7 @@
           [disabled]="
             !draft.accessHasWritableChanges() ||
             draft.noSpaceChosen() ||
+            draft.serverAcl.saveBlocked() ||
             draft.saving() === 'access'
           "
           data-testid="room-settings-save"
