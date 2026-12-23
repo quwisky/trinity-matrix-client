@@ -70,13 +70,15 @@ describe('MediaBubbleComponent', () => {
     /** jsdom has no canvas: record what would be painted. */
     const stubCanvas = () => {
       const putImageData = vi.fn();
+      const clearRect = vi.fn();
       vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
         createImageData: (width: number, height: number) => ({
           data: new Uint8ClampedArray(width * height * 4),
         }),
         putImageData,
+        clearRect,
       } as unknown as CanvasRenderingContext2D);
-      return putImageData;
+      return Object.assign(putImageData, { clearRect });
     };
 
     afterEach(() => vi.restoreAllMocks());
@@ -116,6 +118,42 @@ describe('MediaBubbleComponent', () => {
         .dispatchEvent(new Event('load'));
       fixture.detectChanges();
       expect(blur(container)).toBeNull();
+    });
+
+    it('wipes the previous preview when a reused row gets an invalid BlurHash', async () => {
+      const putImageData = stubCanvas();
+      const { fixture } = await render(MediaBubbleComponent, {
+        inputs: { item: item({ kind: 'image', blurhash: HASH }), src: null },
+      });
+      await vi.waitFor(() => expect(putImageData).toHaveBeenCalledOnce());
+
+      fixture.componentRef.setInput(
+        'item',
+        item({ kind: 'image', blurhash: 'not a blurhash' }),
+      );
+      fixture.detectChanges();
+
+      await vi.waitFor(() =>
+        expect(putImageData.clearRect).toHaveBeenCalledWith(0, 0, 32, 32),
+      );
+      expect(putImageData).toHaveBeenCalledOnce();
+    });
+
+    it('does not decode again when the message is re-projected with the same BlurHash', async () => {
+      const putImageData = stubCanvas();
+      const { fixture } = await render(MediaBubbleComponent, {
+        inputs: { item: item({ kind: 'image', blurhash: HASH }), src: null },
+      });
+      await vi.waitFor(() => expect(putImageData).toHaveBeenCalledOnce());
+
+      fixture.componentRef.setInput(
+        'item',
+        item({ kind: 'image', blurhash: HASH }),
+      );
+      fixture.detectChanges();
+      await new Promise((resolve) => setTimeout(resolve));
+
+      expect(putImageData).toHaveBeenCalledOnce();
     });
 
     it('paints nothing for a string that is not a BlurHash', async () => {

@@ -34,7 +34,7 @@
               $any($event.target).naturalWidth,
               $any($event.target).naturalHeight
             );
-            stillLoaded.set(true)
+            previewLoaded.set(true)
           "
         />
       } @else {
@@ -89,7 +89,7 @@
             decoding="async"
             alt=""
             [src]="poster()"
-            (load)="stillLoaded.set(true)"
+            (load)="previewLoaded.set(true)"
           />
         } @else {
           <span class="media__placeholder" aria-hidden="true"></span>

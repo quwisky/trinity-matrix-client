@@ -14,7 +14,8 @@ import {
 import { createRoom } from '../../support/space-journey.mts';
 
 // A photo sent from the composer carries a BlurHash of itself in the event's `info`
-// (MSC2448, `xyz.amorgan.blurhash`), which other clients draw while the image loads.
+// (MSC2448, `xyz.amorgan.blurhash`), and an image or video poster that is still loading
+// shows the hash it carries as a blurred preview, which goes once the media has loaded.
 // Requires the Synapse homeserver.
 const session = homeserverSession();
 
@@ -74,10 +75,26 @@ async function latestImageInfo(
   return image?.content?.info ?? null;
 }
 
+/**
+ * Whether a preview canvas has pixels and is what shows in its box: opaque at its centre,
+ * and the topmost element a quarter of the way in (the centre of a video has its play button).
+ */
+function paintedAndOnTop(canvas: HTMLCanvasElement): boolean {
+  const centre = canvas
+    .getContext('2d')
+    ?.getImageData(canvas.width / 2, canvas.height / 2, 1, 1);
+  const box = canvas.getBoundingClientRect();
+  const top = document.elementFromPoint(
+    box.left + box.width / 4,
+    box.top + box.height / 4,
+  );
+  return (centre?.data[3] ?? 0) > 0 && top === canvas;
+}
+
 test.describe('Media BlurHash', () => {
   test.skip(!session.available, 'needs a Synapse homeserver');
 
-  test('sends a photo with a BlurHash in its info', async ({
+  test('sends a photo with a BlurHash and previews media that is still loading', async ({
     page,
     request,
   }) => {
@@ -116,10 +133,53 @@ test.describe('Media BlurHash', () => {
       })
       .not.toBeNull();
     const info = await latestImageInfo(request, hs, api, roomId);
+    const blurhash = info?.[BLURHASH_KEY];
     // 4 × 3 components: 4 characters plus 2 for each of the 12.
-    expect(info?.[BLURHASH_KEY]).toMatch(
-      /^[0-9A-Za-z#$%*+,\-.:;=?@[\]^_{|}~]{28}$/,
-    );
+    expect(blurhash).toMatch(/^[0-9A-Za-z#$%*+,\-.:;=?@[\]^_{|}~]{28}$/);
     expect(info?.['thumbnail_url']).toMatch(/^mxc:\/\//);
+
+    // A video with the same hash, its poster being the photo's thumbnail: the poster box
+    // stacks more layers over the preview than the image box does.
+    const video = await request.put(
+      `${hs}/_matrix/client/v3/rooms/${encodeURIComponent(roomId)}/send/m.room.message/${runId}-video`,
+      {
+        headers: api.headers,
+        data: {
+          msgtype: 'm.video',
+          body: 'clip.webm',
+          url: 'mxc://localhost/never-played',
+          info: {
+            mimetype: 'video/webm',
+            w: 800,
+            h: 400,
+            thumbnail_url: info?.['thumbnail_url'],
+            thumbnail_info: info?.['thumbnail_info'],
+            [BLURHASH_KEY]: blurhash,
+          },
+        },
+      },
+    );
+    expect(video.ok()).toBe(true);
+
+    // Reload with the media held back, so both rows are still loading when they render.
+    let releaseMedia: () => void = () => undefined;
+    const mediaHeld = new Promise<void>((resolve) => (releaseMedia = resolve));
+    await page.route(/_matrix\/.*\/(download|thumbnail)\//, async (route) => {
+      await mediaHeld;
+      await route.continue();
+    });
+    await page.reload();
+
+    const previews = page.getByTestId('media-blurhash');
+    await expect(previews).toHaveCount(2, { timeout: 30_000 });
+    for (const preview of await previews.all()) {
+      await expect(preview).toBeVisible();
+      await expect
+        .poll(() => preview.evaluate(paintedAndOnTop), { timeout: 15_000 })
+        .toBe(true);
+    }
+
+    releaseMedia();
+    await expect(previews).toHaveCount(0, { timeout: 30_000 });
   });
 });
