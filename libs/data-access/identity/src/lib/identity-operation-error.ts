@@ -9,6 +9,8 @@ export type IdentityFailureKind =
 export type IdentityOperation =
   | 'load-own-profile'
   | 'lookup-user'
+  | 'lookup-time-zone'
+  | 'set-time-zone'
   | 'set-display-name'
   | 'set-avatar'
   | 'set-presence'

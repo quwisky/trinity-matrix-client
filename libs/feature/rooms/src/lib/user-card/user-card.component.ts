@@ -4,10 +4,15 @@ import {
   computed,
   inject,
   input,
+  signal,
 } from '@angular/core';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
-import { toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { catchError, of, switchMap } from 'rxjs';
+import {
+  takeUntilDestroyed,
+  toObservable,
+  toSignal,
+} from '@angular/core/rxjs-interop';
+import { catchError, of, switchMap, timer } from 'rxjs';
 import { TrnButton } from '@trinity/components/controls';
 import {
   TrnDialogRef,
@@ -22,6 +27,7 @@ import {
   RoomMembersService,
 } from '@trinity/data-access/room-administration';
 import { AvatarComponent, TrnBadge } from '@trinity/components/generic-content';
+import { DateTimeFormatService } from '@trinity/platform-native';
 import { initialOf } from '@trinity/util/matrix';
 
 /** What the viewer chose on the card; the host that opened it carries the action out. */
@@ -52,6 +58,8 @@ export class UserCardComponent {
   private readonly profileSvc = inject(IdentityService);
   private readonly presence = inject(IdentityPresenceService);
   private readonly members = inject(RoomMembersService);
+  private readonly format = inject(DateTimeFormatService);
+  private readonly now = signal(Date.now());
 
   readonly userId = input.required<string>();
   /** The room the card was opened in: the role and room display name come from it. */
@@ -69,6 +77,24 @@ export class UserCardComponent {
     ),
     { initialValue: null },
   );
+
+  /** Null when they share no time zone, the server has no profile fields, or the read fails. */
+  private readonly timeZone = toSignal(
+    toObservable(this.userId).pipe(
+      switchMap((id) =>
+        this.profileSvc.lookupTimeZone(id).pipe(catchError(() => of(null))),
+      ),
+    ),
+    { initialValue: null },
+  );
+  /** Their wall-clock time with its UTC offset, as "14:05 GMT+1"; never for your own card. */
+  readonly localTime = computed(() => {
+    const timeZone = this.timeZone();
+    if (!timeZone || this.isSelf()) {
+      return null;
+    }
+    return this.format.timeInZone(this.now(), timeZone);
+  });
 
   /** Null for someone who is not (or no longer) a joined member of the room. */
   readonly member = computed(
@@ -101,7 +127,16 @@ export class UserCardComponent {
     this.presence.presenceFor(this.userId())(),
   );
 
+  constructor() {
+    const untilNextMinute = MINUTE_MS - (Date.now() % MINUTE_MS);
+    timer(untilNextMinute, MINUTE_MS)
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this.now.set(Date.now()));
+  }
+
   finish(result: UserCardResult): void {
     this.dialogRef.close(result);
   }
 }
+
+const MINUTE_MS = 60_000;

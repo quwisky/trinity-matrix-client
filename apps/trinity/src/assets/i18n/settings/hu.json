@@ -344,7 +344,22 @@
     "save": "Mentés",
     "loading": "Profil betöltése…",
     "notImage": "Válassz egy képfájlt.",
-    "tooLarge": "Ez a kép túl nagy (legfeljebb 8 MB)."
+    "tooLarge": "Ez a kép túl nagy (legfeljebb 8 MB).",
+    "timeZone": {
+      "label": "Időzóna",
+      "public": "Így mások láthatják a helyi idődet. A Matrixon bárki elolvashatja, olyanok is, akikkel még soha nem beszéltél.",
+      "none": "Ne legyen megosztva",
+      "device": "Az eszköz időzónájának használata",
+      "specific": "Időzóna kiválasztása",
+      "zone": "Megosztandó időzóna",
+      "zonePlaceholder": "Válassz időzónát",
+      "save": "Mentés",
+      "outdated": "A megosztott időzónád {shared}, de ez az eszköz erre van állítva: {device}.",
+      "useDevice": "Az eszköz időzónájának megosztása",
+      "unreadable": "A profilodban olyan időzóna szerepel, amelyet ez az alkalmazás nem tud értelmezni, mások viszont továbbra is látják. Az eltávolításához mentsd a „Ne legyen megosztva” beállítást.",
+      "loadFailed": "Az időzóna-beállítást nem sikerült betölteni. Próbáld újra.",
+      "tryAgain": "Próbáld újra"
+    }
   },
   "presence": {
     "description": "Válaszd ki a mások által látott elérhetőségedet és állapotüzenetedet.",

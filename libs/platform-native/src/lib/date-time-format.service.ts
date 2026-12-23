@@ -14,6 +14,7 @@ import {
   TRINITY_DATE_FORMATS,
   TRINITY_TIME_FORMATS,
   formatClockTime,
+  formatClockTimeInZone,
   formatDateOnly,
   formatDateTime,
   isDateFormat,
@@ -135,6 +136,11 @@ export class DateTimeFormatService {
   /** Clock time alone — the hover gutter on a grouped message. */
   time(ts: number): string {
     return formatClockTime(ts, this.prefs());
+  }
+
+  /** Clock time in another person's IANA time zone, with its UTC offset. */
+  timeInZone(ts: number, timeZone: string): string {
+    return formatClockTimeInZone(ts, this.prefs(), timeZone);
   }
 
   /** Date and time together — the shape most of the app shows. */

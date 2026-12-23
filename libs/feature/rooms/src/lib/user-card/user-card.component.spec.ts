@@ -1,9 +1,9 @@
 import { signal } from '@angular/core';
 import { TrnDialogRef } from '@trinity/components/overlay';
-import { render } from '@trinity/testing';
+import { render, TIMERS_AND_DATE } from '@trinity/testing';
 import { MockComponent, MockProvider } from 'ng-mocks';
-import { of } from 'rxjs';
-import { describe, expect, it, vi } from 'vitest';
+import { of, throwError, type Observable } from 'rxjs';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   IdentityPresenceService,
   IdentityService,
@@ -33,6 +33,7 @@ async function setup(
     canMention?: boolean;
     selfId?: string;
     statusMessage?: string;
+    timeZone?: Observable<string | null>;
   } = {},
 ) {
   const close = vi.fn();
@@ -61,6 +62,7 @@ async function setup(
               avatarMxc: 'mxc://hs/b',
             },
           ),
+        lookupTimeZone: () => options.timeZone ?? of(null),
         activeUserId: signal(options.selfId ?? '@me:hs').asReadonly(),
       }),
       MockProvider(IdentityPresenceService, {
@@ -75,7 +77,7 @@ async function setup(
   });
   const find = (id: string) =>
     container.querySelector<HTMLElement>(`[data-testid=user-card-${id}]`);
-  return { cmp: fixture.componentInstance, container, close, find };
+  return { cmp: fixture.componentInstance, fixture, container, close, find };
 }
 
 describe('UserCardComponent', () => {
@@ -148,4 +150,65 @@ describe('UserCardComponent', () => {
       expect(close).toHaveBeenCalledWith(action);
     },
   );
+
+  describe('local time', () => {
+    afterEach(() => vi.useRealTimers());
+
+    it('shows their local time with the zone offset', async () => {
+      vi.useFakeTimers(TIMERS_AND_DATE);
+      vi.setSystemTime(new Date('2026-01-15T01:05:20Z'));
+
+      const { find } = await setup({ timeZone: of('Asia/Tokyo') });
+
+      const text = find('local-time')?.textContent ?? '';
+      expect(text).toMatch(/10:05/);
+      expect(text).toContain('GMT+9');
+      expect(text).toContain('for them');
+    });
+
+    it('shows no time for someone who shares no time zone', async () => {
+      const { find } = await setup({ timeZone: of(null) });
+
+      expect(find('local-time')).toBeNull();
+    });
+
+    it('shows no time on your own card', async () => {
+      const { find } = await setup({
+        timeZone: of('Asia/Tokyo'),
+        selfId: '@bob:hs',
+      });
+
+      expect(find('local-time')).toBeNull();
+    });
+
+    it('shows no time, and no error, when the read fails', async () => {
+      const { find, container } = await setup({
+        timeZone: throwError(() => new Error('offline')),
+      });
+
+      expect(find('local-time')).toBeNull();
+      expect(container.textContent).toContain('Bob');
+    });
+
+    it('moves on when the minute turns, and stops once the card closes', async () => {
+      vi.useFakeTimers(TIMERS_AND_DATE);
+      vi.setSystemTime(new Date('2026-01-15T01:05:20Z'));
+      const { find, fixture } = await setup({ timeZone: of('Asia/Tokyo') });
+
+      vi.advanceTimersByTime(39_999);
+      fixture.detectChanges();
+      expect(find('local-time')?.textContent).toMatch(/10:05/);
+
+      vi.advanceTimersByTime(1);
+      fixture.detectChanges();
+      expect(find('local-time')?.textContent).toMatch(/10:06/);
+
+      vi.advanceTimersByTime(60_000);
+      fixture.detectChanges();
+      expect(find('local-time')?.textContent).toMatch(/10:07/);
+
+      fixture.destroy();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+  });
 });

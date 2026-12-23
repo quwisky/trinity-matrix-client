@@ -40,6 +40,7 @@ describe('ProfileSettingsComponent', () => {
           profile,
           // load() reflects the current signal so a test can preset an empty profile.
           load: () => of(profile()!),
+          supportsTimeZone: () => of(false),
         }),
       ],
     });
@@ -184,5 +185,15 @@ describe('ProfileSettingsComponent', () => {
     expect(container.textContent).toContain('@me:hs');
     // The editable field is empty (not prefilled with the user id).
     expect(fixture.componentInstance.nameDraft()).toBe('');
+  });
+
+  it('tears the time zone setting down when the active account changes', async () => {
+    const { fixture, container } = await renderPage();
+    expect(container.querySelector('trn-profile-time-zone')).not.toBeNull();
+
+    profile.set(null); // IdentityService.profile is null for any other account
+    fixture.detectChanges();
+
+    expect(container.querySelector('trn-profile-time-zone')).toBeNull();
   });
 });

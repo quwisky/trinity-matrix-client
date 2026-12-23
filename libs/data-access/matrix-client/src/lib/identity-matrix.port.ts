@@ -37,17 +37,22 @@ export interface IdentitySdkUser {
 /** Protocol operations owned by Identity; Account and sync lifecycle methods are absent. */
 export type IdentityMatrixClient = Pick<
   MatrixClient,
+  | 'deleteExtendedProfileProperty'
+  | 'doesServerSupportExtendedProfiles'
   | 'getAccountData'
+  | 'getExtendedProfile'
   | 'getIgnoredUsers'
   | 'getProfileInfo'
   | 'getSyncState'
   | 'getUserId'
   | 'isUserIgnored'
+  | 'isVersionSupported'
   | 'off'
   | 'on'
   | 'setAccountDataRaw'
   | 'setAvatarUrl'
   | 'setDisplayName'
+  | 'setExtendedProfileProperty'
   | 'setIgnoredUsers'
   | 'setPresence'
   | 'setSyncPresence'

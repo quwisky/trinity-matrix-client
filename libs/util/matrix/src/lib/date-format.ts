@@ -195,6 +195,22 @@ export function formatClockTime(
   return formatWith(withSeconds ? 'clock-seconds' : 'clock', prefs, ts);
 }
 
+/**
+ * Clock time in another IANA time zone, with that zone's UTC offset: "15:45 GMT+1".
+ * `timeZone` must be one the runtime knows; `Intl` throws a RangeError for any other.
+ */
+export function formatClockTimeInZone(
+  ts: number,
+  prefs: DateTimePrefs,
+  timeZone: string,
+): string {
+  return new Intl.DateTimeFormat(prefs.locales as string[] | undefined, {
+    ...clockOptions(prefs.time, false),
+    timeZone,
+    timeZoneName: 'shortOffset',
+  }).format(ts);
+}
+
 /** A numeric date alone — "7/24/2026" / "24/07/2026" / "2026-07-24". */
 export function formatDateOnly(ts: number, prefs: DateTimePrefs): string {
   return prefs.date === 'system'

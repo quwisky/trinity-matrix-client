@@ -23,6 +23,7 @@ import {
 import { TrackFileChooserDirective } from '@trinity/platform-native';
 import { settingsTranslator } from '../shared/settings-translator';
 import { errorText } from '@trinity/util/matrix';
+import { ProfileTimeZoneComponent } from './profile-time-zone.component';
 
 /** Profile settings sub-page: avatar (with a corner change badge) + display name. */
 @Component({
@@ -41,6 +42,7 @@ import { errorText } from '@trinity/util/matrix';
     TrnButton,
     TrnTooltip,
     TrnInput,
+    ProfileTimeZoneComponent,
   ],
 })
 export class ProfileSettingsComponent {
