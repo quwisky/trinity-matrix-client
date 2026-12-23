@@ -6,6 +6,7 @@ import {
   JoinRule,
   RoomServerAclService,
   RoomSettingsService,
+  serverAclRefusal,
   type ActionAvailability,
   type CurrentRoomServerAcl,
   type RoomServerAcl,
@@ -99,7 +100,8 @@ async function build(
       }),
       MockProvider(RoomServerAclService, {
         setServerAcl,
-        refusal: (_target, acl) => options.refusal?.(acl) ?? null,
+        refusal: (_target, acl) =>
+          options.refusal?.(acl) ?? serverAclRefusal(acl, 'hs.example'),
         memberServersNewlyDenied: (_target, acl) =>
           options.affected?.(acl) ?? [],
       }),
@@ -197,10 +199,18 @@ describe('RoomSettingsServerAclComponent', () => {
     expect(draft.accessDirty()).toBe(true);
   });
 
-  it('rejects an entry with a space instead of repairing it', async () => {
+  it('trims a pasted entry before adding it', async () => {
+    const { block, entries } = await build();
+
+    await block(' evil.example ');
+
+    expect(entries('deny')).toEqual(['evil.example']);
+  });
+
+  it('rejects an entry with a space inside instead of repairing it', async () => {
     const { block, entries, draft } = await build();
 
-    await block('evil.example ');
+    await block('evil example');
 
     expect(entries('deny')).toEqual([]);
     expect(screen.getByTestId('room-server-acl-deny-error')).toHaveTextContent(
@@ -230,6 +240,7 @@ describe('RoomSettingsServerAclComponent', () => {
 
     await type('Server to allow', 'good.example');
     screen.getByTestId('room-server-acl-allow-add').click();
+    await fixture.whenStable();
     screen
       .getByRole('checkbox', { name: 'Allow servers named by an IP address' })
       .click();
@@ -239,20 +250,89 @@ describe('RoomSettingsServerAclComponent', () => {
     expect(draft.serverAcl.draft().allowIpLiterals).toBe(false);
   });
 
-  it('shows the saved * after an emptied allow list is saved', async () => {
-    const { draft, entries, setServerAcl, block, fixture } = await build({
-      initial: snapshotWith({ allow: ['hs.example'] }),
+  it('does not open a room that denies every server when something else is saved', async () => {
+    const { draft, block, type, entries, setServerAcl, fixture } = await build({
+      initial: snapshotWith({ allow: [] }),
     });
-    screen.getByRole('button', { name: 'Remove hs.example' }).click();
-    await block('evil.example');
-    expect(entries('allow')).toEqual([]);
+    expect(screen.getByTestId('room-server-acl-allow-empty')).toHaveTextContent(
+      'No server can take part.',
+    );
 
+    await block('evil.example');
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Add at least one allowed server, or *.',
+    );
+    expect(screen.getByTestId('room-settings-save')).toBeDisabled();
     draft.saveAccess();
+    expect(setServerAcl).not.toHaveBeenCalled();
+
+    await type('Server to allow', 'hs.example');
+    screen.getByRole('button', { name: 'Add allowed server' }).click();
+    await fixture.whenStable();
+    screen.getByTestId('room-settings-save').click();
     await fixture.whenStable();
 
-    expect(setServerAcl).toHaveBeenCalledOnce();
-    expect(entries('allow')).toEqual(['*']);
-    expect(draft.accessDirty()).toBe(false);
+    expect(entries('allow')).toEqual(['hs.example']);
+    expect(setServerAcl).toHaveBeenCalledWith(
+      TARGET,
+      expect.objectContaining({
+        allow: ['hs.example'],
+        deny: ['evil.example'],
+      }),
+    );
+  });
+
+  it('refuses to save an emptied allow list and never writes * for it', async () => {
+    const { draft, entries, setServerAcl, fixture } = await build();
+
+    screen.getByRole('button', { name: 'Remove *' }).click();
+    await fixture.whenStable();
+
+    expect(entries('allow')).toEqual([]);
+    expect(draft.accessDirty()).toBe(true);
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Add at least one allowed server, or *.',
+    );
+    draft.saveAccess();
+    expect(setServerAcl).not.toHaveBeenCalled();
+  });
+
+  it('names the two lists and their Add buttons', async () => {
+    await build({ initial: snapshotWith({ deny: ['evil.example'] }) });
+
+    expect(
+      screen.getByRole('list', { name: 'Blocked servers' }),
+    ).toHaveTextContent('evil.example');
+    expect(
+      screen.getByRole('list', { name: 'Allowed servers' }),
+    ).toHaveTextContent('*');
+    expect(
+      screen.getByRole('button', { name: 'Add blocked server' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Add allowed server' }),
+    ).toBeInTheDocument();
+  });
+
+  it('names an invalid entry that is already in the room so it can be removed', async () => {
+    const { block } = await build({
+      initial: snapshotWith({ deny: ['old.example:8448'] }),
+    });
+
+    await block('evil.example');
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      '“old.example:8448” is not a valid server name. Remove it before saving.',
+    );
+  });
+
+  it('spells out invisible characters in an entry from the room', async () => {
+    const { entries } = await build({
+      initial: snapshotWith({ deny: ['evil\u200B.example'] }),
+    });
+
+    expect(entries('deny')).toEqual(['evil\\u{200B}.example']);
   });
 
   it('is read-only with the reason when the role may not change it', async () => {
@@ -354,14 +434,73 @@ describe('RoomSettingsServerAclComponent', () => {
     expect(draft.accessDirty()).toBe(false);
   });
 
-  it('keeps a changed draft when the room state arrives again', async () => {
-    const { draft, block, entries, emit } = await build();
+  it('keeps an entry someone else blocked while the draft was open', async () => {
+    const { draft, block, entries, emit, setServerAcl } = await build();
+    await block('a.example');
+
+    await emit(snapshotWith({ deny: ['evil.example'] }));
+
+    expect(entries('deny')).toEqual(['evil.example', 'a.example']);
+    draft.saveAccess();
+    expect(setServerAcl).toHaveBeenCalledWith(
+      TARGET,
+      expect.objectContaining({ deny: ['evil.example', 'a.example'] }),
+    );
+  });
+
+  it('keeps a removal while taking entries someone else added', async () => {
+    const { entries, emit, fixture } = await build({
+      initial: snapshotWith({ deny: ['old.example', 'kept.example'] }),
+    });
+    screen.getByRole('button', { name: 'Remove old.example' }).click();
+    await fixture.whenStable();
+
+    await emit(
+      snapshotWith({ deny: ['old.example', 'kept.example', 'evil.example'] }),
+    );
+
+    expect(entries('deny')).toEqual(['kept.example', 'evil.example']);
+  });
+
+  it('asks for the confirmation again when the room state changes under the draft', async () => {
+    const { draft, block, emit, fixture } = await build({
+      affected: (acl) => acl.deny.filter((entry) => entry === 'evil.example'),
+    });
     await block('evil.example');
+    screen
+      .getByRole('checkbox', { name: 'Block these servers anyway' })
+      .click();
+    await fixture.whenStable();
 
     await emit(snapshotWith({ deny: ['other.example'] }));
 
-    expect(entries('deny')).toEqual(['evil.example']);
-    expect(draft.accessDirty()).toBe(true);
+    expect(draft.serverAcl.saveBlocked()).toBe(true);
+  });
+
+  it('asks again at Save when a member from another blocked server has joined since the confirmation', async () => {
+    let memberServers = ['evil.example'];
+    const { block, setServerAcl, fixture } = await build({
+      affected: (acl) =>
+        memberServers.filter((server) => acl.deny.includes(server)),
+    });
+    await block('evil.example');
+    await block('worse.example');
+    screen
+      .getByRole('checkbox', { name: 'Block these servers anyway' })
+      .click();
+    await fixture.whenStable();
+
+    memberServers = ['evil.example', 'worse.example'];
+    screen.getByTestId('room-settings-save').click();
+    await fixture.whenStable();
+
+    expect(setServerAcl).not.toHaveBeenCalled();
+    expect(screen.getByTestId('room-server-acl-affected')).toHaveTextContent(
+      'worse.example',
+    );
+    expect(
+      screen.getByRole('checkbox', { name: 'Block these servers anyway' }),
+    ).not.toBeChecked();
   });
 
   it('follows the room state while the draft is untouched', async () => {

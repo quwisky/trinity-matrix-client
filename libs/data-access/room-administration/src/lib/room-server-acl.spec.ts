@@ -3,10 +3,10 @@ import {
   SERVER_ACL_MAX_ENTRIES,
   SERVER_ACL_MAX_ENTRY_LENGTH,
   isServerDenied,
-  serverAclForWrite,
   serverAclFromContent,
   serverAclRefusal,
   serverNameOfUserId,
+  visibleServerName,
   type RoomServerAcl,
 } from './room-server-acl';
 
@@ -192,6 +192,45 @@ describe('serverAclRefusal', () => {
     ).toBeNull();
   });
 
+  it.each([
+    ['a zero-width space', 'evil\u200B.example'],
+    ['a right-to-left override', 'evil\u202Eelpmaxe.'],
+  ])('refuses %s, which would hide what the entry matches', (_name, entry) => {
+    expect(serverAclRefusal(acl({ deny: [entry] }), 'hs.example')).toEqual({
+      reason: 'invalid-entry',
+      entry,
+    });
+  });
+
+  it('refuses an empty allow list instead of writing * for it', () => {
+    expect(
+      serverAclRefusal(
+        acl({ allow: [], deny: ['evil.example'] }),
+        'hs.example',
+      ),
+    ).toEqual({ reason: 'empty-allow' });
+  });
+
+  it('refuses when the own server is not known, after the other checks', () => {
+    expect(serverAclRefusal(acl(), null)).toEqual({
+      reason: 'own-server-unknown',
+    });
+    expect(serverAclRefusal(acl({ deny: ['a b'] }), null)).toEqual({
+      reason: 'invalid-entry',
+      entry: 'a b',
+    });
+  });
+
+  it.each([
+    ['a deny entry in another case', acl({ deny: ['HS.Example'] })],
+    ['a deny entry of *', acl({ deny: ['*'] })],
+    ['a deny entry with ?', acl({ deny: ['hs.exampl?'] })],
+  ])('refuses %s that matches the own server', (_name, rules) => {
+    expect(serverAclRefusal(rules, 'hs.example')?.reason).toBe(
+      'own-server-denied',
+    );
+  });
+
   it('refuses a list with too many entries', () => {
     const deny = Array.from(
       { length: SERVER_ACL_MAX_ENTRIES + 1 },
@@ -204,25 +243,26 @@ describe('serverAclRefusal', () => {
   });
 });
 
-describe('serverAclForWrite', () => {
-  it('writes * for an empty allow list, which would otherwise deny every server', () => {
-    expect(
-      serverAclForWrite(acl({ allow: [], deny: ['evil.example'] })),
-    ).toEqual({ allow: ['*'], deny: ['evil.example'], allowIpLiterals: true });
-  });
-
-  it('keeps a non-empty allow list as it is', () => {
-    expect(serverAclForWrite(acl({ allow: ['good.example'] })).allow).toEqual([
-      'good.example',
-    ]);
-  });
-});
-
 describe('serverNameOfUserId', () => {
   it('is everything after the first colon, port included', () => {
     expect(serverNameOfUserId('@a:hs.example')).toBe('hs.example');
     expect(serverNameOfUserId('@a:hs.example:8448')).toBe('hs.example:8448');
     expect(serverNameOfUserId('nonsense')).toBeNull();
     expect(serverNameOfUserId('@a:')).toBeNull();
+  });
+});
+
+describe('visibleServerName', () => {
+  it('leaves an ordinary server name or glob as it is', () => {
+    expect(visibleServerName('*.evil.example')).toBe('*.evil.example');
+    expect(visibleServerName('[2001:db8::1]')).toBe('[2001:db8::1]');
+  });
+
+  it('spells out whitespace, zero-width and bidi characters', () => {
+    expect(visibleServerName('evil\u200B.example')).toBe(
+      'evil\\u{200B}.example',
+    );
+    expect(visibleServerName('a b')).toBe('a\\u{20}b');
+    expect(visibleServerName('\u202Eelpmaxe')).toBe('\\u{202E}elpmaxe');
   });
 });

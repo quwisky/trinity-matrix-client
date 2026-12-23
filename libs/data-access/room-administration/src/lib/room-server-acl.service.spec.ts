@@ -122,12 +122,96 @@ describe('RoomServerAclService', () => {
     ]);
   });
 
-  it('writes * instead of an empty allow list', async () => {
+  it('refuses an empty allow list, which would deny every server', async () => {
     const { svc, sendStateEvent } = setup();
 
-    await firstValueFrom(svc.setServerAcl(TARGET, change({ allow: [] })));
+    expect(
+      await refusalOf(
+        firstValueFrom(svc.setServerAcl(TARGET, change({ allow: [] }))),
+      ),
+    ).toBe('roomSettings.serverAcl.emptyAllow');
+    expect(sendStateEvent).not.toHaveBeenCalled();
+  });
 
-    expect(sendStateEvent.mock.calls[0][2]).toMatchObject({ allow: ['*'] });
+  it.each([{ deny: ['old.example'] }, { allow: '*' }, { allow: [] }])(
+    'does not open a room whose ACL %j denies every server',
+    async (content) => {
+      const { svc, sendStateEvent } = setup({ content });
+      const current = svc.current(TARGET);
+
+      const write = svc.setServerAcl(TARGET, {
+        ...current,
+        deny: [...current.deny, 'evil.example'],
+      });
+
+      expect(await refusalOf(firstValueFrom(write))).toBe(
+        'roomSettings.serverAcl.emptyAllow',
+      );
+      expect(sendStateEvent).not.toHaveBeenCalled();
+    },
+  );
+
+  it('refuses to write when the own server cannot be determined', async () => {
+    const { svc, sendStateEvent } = setup({ me: 'nonsense' });
+    const acl = change({ deny: ['evil.example'] });
+
+    expect(await refusalOf(firstValueFrom(svc.setServerAcl(TARGET, acl)))).toBe(
+      'roomSettings.serverAcl.ownServerUnknown',
+    );
+    expect(svc.refusal(TARGET, acl)).toEqual({ reason: 'own-server-unknown' });
+    expect(sendStateEvent).not.toHaveBeenCalled();
+  });
+
+  it('still checks the entries when the own server cannot be determined', () => {
+    const { svc } = setup({ me: 'nonsense' });
+
+    expect(svc.refusal(TARGET, change({ deny: ['a b'] }))?.reason).toBe(
+      'invalid-entry',
+    );
+  });
+
+  it('keeps the keys of the current event that it does not know', async () => {
+    const { svc, sendStateEvent } = setup({
+      content: { allow: ['*'], deny: [], 'org.example.note': 'kept' },
+    });
+
+    await firstValueFrom(
+      svc.setServerAcl(TARGET, change({ deny: ['evil.example'] })),
+    );
+
+    expect(sendStateEvent.mock.calls[0][2]).toEqual({
+      allow: ['*'],
+      deny: ['evil.example'],
+      allow_ip_literals: true,
+      'org.example.note': 'kept',
+    });
+  });
+
+  it.each([
+    [
+      'a mixed-case deny entry',
+      change({ deny: ['Hs.EXAMPLE'] }),
+      '@me:hs.example',
+    ],
+    ['a deny entry of *', change({ deny: ['*'] }), '@me:hs.example'],
+    ['a deny entry with ?', change({ deny: ['hs.exa?ple'] }), '@me:hs.example'],
+    [
+      'IP literals turned off for a bracketed IPv6 server',
+      change({ allowIpLiterals: false }),
+      '@me:[2001:db8::1]:8448',
+    ],
+    [
+      'a deny entry for a bracketed IPv6 server',
+      change({ deny: ['[2001:db8::1]'] }),
+      '@me:[2001:db8::1]:8448',
+    ],
+  ])('refuses %s that shuts out the own server', async (_name, acl, me) => {
+    const { svc, sendStateEvent } = setup({ me });
+
+    expect(await refusalOf(firstValueFrom(svc.setServerAcl(TARGET, acl)))).toBe(
+      'roomSettings.serverAcl.ownServerBlocked',
+    );
+    expect(sendStateEvent).not.toHaveBeenCalled();
   });
 
   it('refuses a role that may not send m.room.server_acl', async () => {

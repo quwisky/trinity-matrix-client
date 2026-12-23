@@ -140,9 +140,9 @@
     "newBlocked": "Server to block",
     "advanced": "Advanced",
     "allowed": "Allowed servers",
-    "noneAllowed": "No entries: every server that is not blocked will be allowed.",
+    "noneAllowed": "No server can take part.",
     "newAllowed": "Server to allow",
-    "allowedHint": "Only servers that match an entry here can take part. * matches every server; if you remove every entry, * is saved.",
+    "allowedHint": "Only servers that match an entry here can take part. * matches every server. With no entries, no server can take part.",
     "allowIpLiterals": "Allow servers named by an IP address",
     "placeholder": "example.org or *.example.org",
     "add": "Add",
@@ -154,7 +154,12 @@
     "ownServerBlocked": "This would block your own server, and you could not undo it. Change the lists so that your server can still take part.",
     "affected": "{count, plural, one {People from # server are in this room and would be shut out:} other {People from # servers are in this room and would be shut out:}}",
     "affectedMore": "{count, plural, one {and # more} other {and # more}}",
-    "confirmAffected": "Block these servers anyway"
+    "confirmAffected": "Block these servers anyway",
+    "addBlocked": "Add blocked server",
+    "addAllowed": "Add allowed server",
+    "invalidExistingEntry": "“{entry}” is not a valid server name. Remove it before saving.",
+    "emptyAllow": "Add at least one allowed server, or *.",
+    "ownServerUnknown": "Could not tell which server your account is on, so this cannot be saved safely. Try again."
   },
   "room": {
     "accountUnavailable": "This account is no longer available. Your unfinished edits are still here.",

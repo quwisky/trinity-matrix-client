@@ -11,7 +11,6 @@ import {
 } from './room-administration-error';
 import {
   isServerDenied,
-  serverAclForWrite,
   serverAclFromContent,
   serverAclRefusal,
   serverNameOfUserId,
@@ -24,6 +23,8 @@ import type { RoomSettingsTarget } from './room-settings.service';
 const REFUSAL_MESSAGE_KEYS = {
   'invalid-entry': 'roomSettings.serverAcl.invalidEntry',
   'too-many-entries': 'roomSettings.serverAcl.tooManyEntries',
+  'empty-allow': 'roomSettings.serverAcl.emptyAllow',
+  'own-server-unknown': 'roomSettings.serverAcl.ownServerUnknown',
   'own-server-denied': 'roomSettings.serverAcl.ownServerBlocked',
 } as const satisfies Record<ServerAclRefusal['reason'], string>;
 
@@ -58,13 +59,12 @@ export class RoomServerAclService {
     acl: RoomServerAcl,
   ): ServerAclRefusal | null {
     const client = this.clientFor(target);
-    const ownServer = serverNameOfUserId(client?.getUserId() ?? '');
-    if (!client || !ownServer) return null;
+    if (!client) return null;
     // The lists a screen holds were cut short, so writing them would drop the rest.
     if (roomServerAcl(this.roomFor(client, target)).truncated) {
       return { reason: 'too-many-entries' };
     }
-    return serverAclRefusal(serverAclForWrite(acl), ownServer);
+    return serverAclRefusal(acl, serverNameOfUserId(client.getUserId() ?? ''));
   }
 
   /**
@@ -81,7 +81,6 @@ export class RoomServerAclService {
     if (!client || !room) return [];
     const ownServer = serverNameOfUserId(client.getUserId() ?? '');
     const current = roomServerAcl(room);
-    const next = serverAclForWrite(acl);
     const memberServers = new Set(
       room
         .getJoinedMembers()
@@ -92,13 +91,13 @@ export class RoomServerAclService {
       (server) =>
         server !== ownServer &&
         !isServerDenied(current, server) &&
-        isServerDenied(next, server),
+        isServerDenied(acl, server),
     );
   }
 
   /**
-   * Set which servers may take part in the room. An empty `allow` is written as `*`.
-   * Cold — runs on subscribe.
+   * Set which servers may take part in the room. Keys of the current event that this
+   * client does not know are written back unchanged. Cold — runs on subscribe.
    */
   setServerAcl(
     target: RoomSettingsTarget,
@@ -122,15 +121,15 @@ export class RoomServerAclService {
           ),
         );
       }
-      const { allow, deny, allowIpLiterals } = serverAclForWrite(acl);
       return from(
         client.sendStateEvent(
           target.roomId,
           EventType.RoomServerAcl,
           {
-            allow: [...allow],
-            deny: [...deny],
-            allow_ip_literals: allowIpLiterals,
+            ...this.currentContent(client, target),
+            allow: [...acl.allow],
+            deny: [...acl.deny],
+            allow_ip_literals: acl.allowIpLiterals,
           },
           '',
         ),
@@ -139,6 +138,17 @@ export class RoomServerAclService {
         recoverRoomAdministrationRequest('set-server-acl'),
       );
     });
+  }
+
+  private currentContent(
+    client: MatrixClient,
+    target: RoomSettingsTarget,
+  ): Record<string, unknown> {
+    const room = this.roomFor(client, target);
+    const content = (room ? liveRoomState(room) : undefined)
+      ?.getStateEvents(EventType.RoomServerAcl, '')
+      ?.getContent();
+    return content && typeof content === 'object' ? { ...content } : {};
   }
 
   private clientFor(target: RoomSettingsTarget): MatrixClient | null {

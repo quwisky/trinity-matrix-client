@@ -5,6 +5,7 @@ import {
   TranslocoPipe,
 } from '@jsverse/transloco';
 import { TrnCheckboxComponent } from '@trinity/components/controls';
+import { visibleServerName } from '@trinity/data-access/room-administration';
 import {
   TrnSettingsGroupComponent,
   TrnSettingsRowComponent,
@@ -32,5 +33,7 @@ const AFFECTED_SERVERS_SHOWN = 5;
 })
 export class RoomSettingsServerAclComponent {
   protected readonly affectedServersShown = AFFECTED_SERVERS_SHOWN;
+  /** Entries and member servers come from other people, so invisible characters are spelled out. */
+  protected readonly visibleServerName = visibleServerName;
   readonly acl = inject(RoomSettingsServerAclDraftService);
 }

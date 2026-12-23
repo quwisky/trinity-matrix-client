@@ -54,6 +54,8 @@ const SYSTEM_EVENT_TYPES = new Set<string>([
   EventType.RoomCreate,
 ]);
 
+const SERVER_ACL_KEYS = ['allow', 'deny', 'allow_ip_literals'] as const;
+
 const LEGACY_CALL_TYPES = ['m.call.invite', 'm.call.hangup', 'm.call.reject'];
 
 /** Whether a raw event is a supported, non-redacted Matrix system event. */
@@ -436,7 +438,14 @@ function normalizeSystemChange(
         access: string(content['guest_access']),
       };
     case EventType.RoomServerAcl:
-      return { kind: 'server-acl', actorName: actor };
+      return {
+        kind: 'server-acl',
+        actorName: actor,
+        repeatsPrevious: SERVER_ACL_KEYS.every(
+          (key) =>
+            JSON.stringify(content[key]) === JSON.stringify(previous[key]),
+        ),
+      };
     case EventType.RoomEncryption:
       return { kind: 'encryption', actorName: actor };
     case EventType.RoomCreate:

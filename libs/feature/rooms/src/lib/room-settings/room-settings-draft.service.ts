@@ -394,6 +394,7 @@ export class RoomSettingsDraftService {
   saveAccess(): void {
     const target = this.target();
     if (!target || !this.accessDirty() || this.noSpaceChosen()) return;
+    this.serverAcl.refreshAffectedServers();
     if (this.serverAcl.saveBlocked()) return;
     const model = this.model();
     const baseline = this.accessBaseline();

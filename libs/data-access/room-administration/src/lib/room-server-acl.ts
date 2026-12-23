@@ -23,6 +23,8 @@ export interface CurrentRoomServerAcl extends RoomServerAcl {
 export type ServerAclRefusal =
   | { readonly reason: 'invalid-entry'; readonly entry: string }
   | { readonly reason: 'too-many-entries' }
+  | { readonly reason: 'empty-allow' }
+  | { readonly reason: 'own-server-unknown' }
   | { readonly reason: 'own-server-denied'; readonly server: string };
 
 /** Most entries one list may hold: what is read for display and what may be written. */
@@ -31,7 +33,8 @@ export const SERVER_ACL_MAX_ENTRIES = 100;
 export const SERVER_ACL_MAX_ENTRY_LENGTH = 255;
 
 const ALLOW_EVERY_SERVER: readonly string[] = ['*'];
-const WHITESPACE_OR_CONTROL = /[\s\p{Cc}]/u;
+// Format characters (Cf) include zero-width and bidi overrides, which hide what an entry matches.
+const WHITESPACE_OR_INVISIBLE = /[\s\p{Cc}\p{Cf}]/u;
 const PORT_SUFFIX = /:\d*$/;
 const IPV4_LITERAL = /^\d{1,3}(\.\d{1,3}){3}$/;
 
@@ -71,15 +74,6 @@ function patternsOf(value: unknown): string[] {
   return Array.isArray(value)
     ? value.filter((entry): entry is string => typeof entry === 'string')
     : [];
-}
-
-/** The ACL as it is written: an empty `allow` would deny every server, so it becomes `*`. */
-export function serverAclForWrite(acl: RoomServerAcl): RoomServerAcl {
-  return {
-    allow: acl.allow.length > 0 ? [...acl.allow] : ALLOW_EVERY_SERVER,
-    deny: [...acl.deny],
-    allowIpLiterals: acl.allowIpLiterals,
-  };
 }
 
 /** The server name of a Matrix user ID (everything after the first colon), or null. */
@@ -124,12 +118,13 @@ function isIpLiteral(host: string): boolean {
 }
 
 /**
- * Why `acl` must not be written by someone on `ownServer`, or null when it may be.
- * `acl` is the ACL as it would be written (see {@link serverAclForWrite}).
+ * Why `acl` must not be written by someone on `ownServer`, or null when it may be. A null
+ * `ownServer` means it could not be determined; the lock-out check cannot run then, so the
+ * change is refused.
  */
 export function serverAclRefusal(
   acl: RoomServerAcl,
-  ownServer: string,
+  ownServer: string | null,
 ): ServerAclRefusal | null {
   if (
     acl.allow.length > SERVER_ACL_MAX_ENTRIES ||
@@ -141,6 +136,10 @@ export function serverAclRefusal(
     (entry) => !isValidServerAclEntry(entry),
   );
   if (invalid !== undefined) return { reason: 'invalid-entry', entry: invalid };
+  // An empty allow list denies every server. It is never turned into `*` here: a room that
+  // was closed to other servers on purpose would be opened by an unrelated edit.
+  if (acl.allow.length === 0) return { reason: 'empty-allow' };
+  if (ownServer === null) return { reason: 'own-server-unknown' };
   // A denied server cannot send the event that would let it back in, so this mistake could
   // not be undone from the same account.
   if (isServerDenied(acl, ownServer)) {
@@ -154,7 +153,20 @@ export function isValidServerAclEntry(entry: string): boolean {
   return (
     entry.length > 0 &&
     entry.length <= SERVER_ACL_MAX_ENTRY_LENGTH &&
-    !WHITESPACE_OR_CONTROL.test(entry) &&
+    !WHITESPACE_OR_INVISIBLE.test(entry) &&
     (entry.endsWith(']') || !PORT_SUFFIX.test(entry))
+  );
+}
+
+/**
+ * A server name or ACL entry as shown on screen. Entries come from other admins and member
+ * servers from other homeservers, so whitespace, control and format characters (zero-width,
+ * bidi overrides) are spelled out as `\u{...}`: an entry cannot pass for another one, and an
+ * invalid one shows why it is invalid.
+ */
+export function visibleServerName(value: string): string {
+  return value.replace(
+    new RegExp(WHITESPACE_OR_INVISIBLE, 'gu'),
+    (char) => `\\u{${(char.codePointAt(0) ?? 0).toString(16).toUpperCase()}}`,
   );
 }

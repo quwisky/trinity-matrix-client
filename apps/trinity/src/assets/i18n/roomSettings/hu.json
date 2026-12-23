@@ -140,9 +140,9 @@
     "newBlocked": "Letiltandó kiszolgáló",
     "advanced": "Speciális",
     "allowed": "Engedélyezett kiszolgálók",
-    "noneAllowed": "Nincs bejegyzés: minden nem letiltott kiszolgáló engedélyezett lesz.",
+    "noneAllowed": "Egyetlen kiszolgáló sem vehet részt.",
     "newAllowed": "Engedélyezendő kiszolgáló",
-    "allowedHint": "Csak azok a kiszolgálók vehetnek részt, amelyekre illik egy itteni bejegyzés. A * minden kiszolgálóra illik; ha minden bejegyzést eltávolítasz, a * lesz mentve.",
+    "allowedHint": "Csak azok a kiszolgálók vehetnek részt, amelyekre illik egy itteni bejegyzés. A * minden kiszolgálóra illik. Bejegyzés nélkül egyetlen kiszolgáló sem vehet részt.",
     "allowIpLiterals": "IP-címmel megnevezett kiszolgálók engedélyezése",
     "placeholder": "example.org vagy *.example.org",
     "add": "Hozzáadás",
@@ -154,7 +154,12 @@
     "ownServerBlocked": "Ez a saját kiszolgálódat is letiltaná, és nem tudnád visszavonni. Módosítsd a listákat úgy, hogy a kiszolgálód továbbra is részt vehessen.",
     "affected": "{count, plural, one {# kiszolgáló felhasználói vannak a szobában, és ki lennének zárva:} other {# kiszolgáló felhasználói vannak a szobában, és ki lennének zárva:}}",
     "affectedMore": "{count, plural, one {és még #} other {és még #}}",
-    "confirmAffected": "Letiltom ezeket a kiszolgálókat"
+    "confirmAffected": "Letiltom ezeket a kiszolgálókat",
+    "addBlocked": "Letiltott kiszolgáló hozzáadása",
+    "addAllowed": "Engedélyezett kiszolgáló hozzáadása",
+    "invalidExistingEntry": "A(z) „{entry}” nem érvényes kiszolgálónév. Mentés előtt távolítsd el.",
+    "emptyAllow": "Adj hozzá legalább egy engedélyezett kiszolgálót vagy a * jelet.",
+    "ownServerUnknown": "Nem sikerült megállapítani, melyik kiszolgálón van a fiókod, ezért ezt nem lehet biztonságosan menteni. Próbáld újra."
   },
   "room": {
     "accountUnavailable": "Ez a fiók már nem érhető el. A befejezetlen szerkesztéseid megmaradtak.",

@@ -3,7 +3,6 @@ import { form } from '@angular/forms/signals';
 import {
   RoomServerAclService,
   isValidServerAclEntry,
-  serverAclForWrite,
   type ActionAvailability,
   type CurrentRoomServerAcl,
   type RoomServerAcl,
@@ -41,13 +40,14 @@ export class RoomSettingsServerAclDraftService {
   });
   private readonly baseline = signal<CurrentRoomServerAcl>(UNREAD);
   private readonly draftState = signal<RoomServerAcl>(UNREAD);
-  private readonly confirmedState = signal(false);
+  /** The affected servers the person agreed to shut out. */
+  private readonly confirmedServers = signal<readonly string[]>([]);
+  /** Bumped to read room membership again: it is not a signal. */
+  private readonly membershipRead = signal(0);
   private readonly entryErrorState = signal(NO_ENTRY_ERRORS);
   private readonly newEntries = signal({ deny: '', allow: '' });
 
   readonly draft = this.draftState.asReadonly();
-  /** Whether the person agreed to shut out the servers in {@link affectedServers}. */
-  readonly confirmed = this.confirmedState.asReadonly();
   readonly entryError = this.entryErrorState.asReadonly();
   /** Why the role may not change the ACL, when it may not. */
   readonly restrictionReasonKey = computed(() => this.permission().reasonKey);
@@ -67,21 +67,30 @@ export class RoomSettingsServerAclDraftService {
   });
   /** Servers with joined members that the draft would shut out. */
   readonly affectedServers = computed(() => {
+    this.membershipRead();
     const target = this.target();
     return target && this.dirty() && !this.refusal()
       ? this.acl.memberServersNewlyDenied(target, this.draftState())
       : [];
+  });
+  /** Whether the person agreed to shut out every server in {@link affectedServers}. */
+  readonly confirmed = computed(() => {
+    const agreed = this.confirmedServers();
+    const affected = this.affectedServers();
+    return (
+      affected.length > 0 && affected.every((server) => agreed.includes(server))
+    );
   });
   readonly saveBlocked = computed(
     () =>
       this.mayEdit() &&
       this.dirty() &&
       (this.refusal() !== null ||
-        (this.affectedServers().length > 0 && !this.confirmedState())),
+        (this.affectedServers().length > 0 && !this.confirmed())),
   );
 
   addEntry(list: ServerAclList): void {
-    const entry = this.newEntries()[list];
+    const entry = this.newEntries()[list].trim();
     if (!this.mayEdit() || entry === '') return;
     const error = this.entryErrorFor(list, entry);
     this.entryErrorState.update((errors) => ({ ...errors, [list]: error }));
@@ -102,23 +111,50 @@ export class RoomSettingsServerAclDraftService {
   }
 
   setConfirmed(confirmed: boolean): void {
-    this.confirmedState.set(confirmed);
+    this.confirmedServers.set(confirmed ? this.affectedServers() : []);
   }
 
-  /** Take a fresh snapshot; a draft the person has changed stays as they left it. */
+  /**
+   * Read who the draft shuts out again, just before saving: a member from another blocked
+   * server may have joined since the confirmation, and it only covers the servers it named.
+   */
+  refreshAffectedServers(): void {
+    this.membershipRead.update((count) => count + 1);
+  }
+
+  /**
+   * Take a fresh snapshot. The person's own additions and removals are replayed on the new
+   * state, so saving does not undo an entry someone else added or removed in the meantime.
+   */
   reconcile(snapshot: RoomSettingsSnapshot): void {
     this.permission.set(snapshot.permissions.serverAcl);
     // An unavailable room reads as having no ACL, which must not replace what was shown.
     if (snapshot.availability !== 'available') return;
-    const keepDraft = this.target() !== null && this.dirty();
+    const previous = this.baseline();
+    const next = snapshot.serverAcl;
+    const draft = this.draftState();
+    const hadSnapshot = this.target() !== null;
     this.target.set(snapshot.target);
-    this.baseline.set(snapshot.serverAcl);
-    if (!keepDraft) this.draftState.set(snapshot.serverAcl);
+    this.baseline.set(next);
+    if (!hadSnapshot) {
+      this.draftState.set(next);
+      return;
+    }
+    if (!differs(previous, next)) return;
+    this.draftState.set({
+      allow: replayed(previous.allow, draft.allow, next.allow),
+      deny: replayed(previous.deny, draft.deny, next.deny),
+      allowIpLiterals:
+        draft.allowIpLiterals === previous.allowIpLiterals
+          ? next.allowIpLiterals
+          : draft.allowIpLiterals,
+    });
+    this.confirmedServers.set([]);
   }
 
   discard(): void {
     this.draftState.set(this.baseline());
-    this.confirmedState.set(false);
+    this.confirmedServers.set([]);
     this.entryErrorState.set(NO_ENTRY_ERRORS);
     this.newEntryForm().reset({ deny: '', allow: '' });
   }
@@ -132,12 +168,9 @@ export class RoomSettingsServerAclDraftService {
     };
   }
 
-  /** Adopt what was written, so an emptied allow list shows the `*` that was saved for it. */
   commit(written: RoomServerAcl): void {
-    const saved = { ...serverAclForWrite(written), truncated: false };
-    if (!differs(this.draftState(), written)) this.draftState.set(saved);
-    this.baseline.set(saved);
-    this.confirmedState.set(false);
+    this.baseline.set({ ...written, truncated: false });
+    this.confirmedServers.set([]);
   }
 
   private entryErrorFor(
@@ -151,17 +184,27 @@ export class RoomSettingsServerAclDraftService {
   /** Any change to the draft changes who it shuts out, so it has to be confirmed again. */
   private changeDraft(change: Partial<RoomServerAcl>): void {
     this.draftState.update((draft) => ({ ...draft, ...change }));
-    this.confirmedState.set(false);
+    this.confirmedServers.set([]);
   }
 }
 
-/** Compared as they would be written: an empty allow list and `*` are the same ACL. */
 function differs(a: RoomServerAcl, b: RoomServerAcl): boolean {
-  const left = serverAclForWrite(a);
-  const right = serverAclForWrite(b);
   return (
-    left.allowIpLiterals !== right.allowIpLiterals ||
-    !sameMembers(left.deny, right.deny) ||
-    !sameMembers(left.allow, right.allow)
+    a.allowIpLiterals !== b.allowIpLiterals ||
+    !sameMembers(a.deny, b.deny) ||
+    !sameMembers(a.allow, b.allow)
   );
+}
+
+/** `next` with the edits that turned `previous` into `draft`: its removals, then its additions. */
+function replayed(
+  previous: readonly string[],
+  draft: readonly string[],
+  next: readonly string[],
+): string[] {
+  const removed = previous.filter((entry) => !draft.includes(entry));
+  const added = draft.filter(
+    (entry) => !previous.includes(entry) && !next.includes(entry),
+  );
+  return [...next.filter((entry) => !removed.includes(entry)), ...added];
 }

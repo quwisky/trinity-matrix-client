@@ -13,6 +13,7 @@
     [title]="t('blocked')"
     [emptyText]="t('noneBlocked')"
     [inputLabel]="t('newBlocked')"
+    [addLabel]="t('addBlocked')"
   />
 
   @if (acl.refusal(); as refusal) {
@@ -26,7 +27,17 @@
           {{ t('ownServerBlocked') }}
         }
         @case ('invalid-entry') {
-          {{ t('invalidEntry') }}
+          {{
+            t('invalidExistingEntry', {
+              entry: visibleServerName(refusal.entry),
+            })
+          }}
+        }
+        @case ('empty-allow') {
+          {{ t('emptyAllow') }}
+        }
+        @case ('own-server-unknown') {
+          {{ t('ownServerUnknown') }}
         }
         @case ('too-many-entries') {
           {{ t('tooManyEntries') }}
@@ -54,7 +65,9 @@
             track server
           ) {
             <li>
-              <code class="text-sm break-all">{{ server }}</code>
+              <code class="text-sm break-all">{{
+                visibleServerName(server)
+              }}</code>
             </li>
           }
           @if (affected.length > affectedServersShown) {
@@ -93,6 +106,7 @@
       [title]="t('allowed')"
       [emptyText]="t('noneAllowed')"
       [inputLabel]="t('newAllowed')"
+      [addLabel]="t('addAllowed')"
     />
     <p class="max-w-[65ch] pb-2 text-13 text-muted-foreground">
       {{ t('allowedHint') }}

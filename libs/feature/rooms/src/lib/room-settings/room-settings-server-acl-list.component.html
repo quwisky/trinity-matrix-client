@@ -2,7 +2,11 @@
   *transloco="let t; prefix: 'roomSettings.serverAcl'"
   class="flex min-w-0 flex-col gap-2 py-2"
 >
-  <span class="text-sm font-semibold text-foreground">{{ title() }}</span>
+  <span
+    [id]="'room-server-acl-' + list() + '-title'"
+    class="text-sm font-semibold text-foreground"
+    >{{ title() }}</span
+  >
   @if (entries().length === 0) {
     <p
       class="text-13 text-muted-foreground"
@@ -12,14 +16,18 @@
     </p>
   } @else {
     <!-- role="list": Safari drops list semantics from a bullet-less list without it. -->
-    <ul role="list" class="m-0 flex list-none flex-col gap-1 p-0">
+    <ul
+      role="list"
+      [attr.aria-labelledby]="'room-server-acl-' + list() + '-title'"
+      class="m-0 flex list-none flex-col gap-1 p-0"
+    >
       @for (entry of entries(); track entry) {
         <li
           class="flex min-w-0 items-center gap-2 rounded-md border border-border px-3 py-1"
           [attr.data-testid]="'room-server-acl-' + list() + '-entry'"
         >
           <code class="min-w-0 flex-1 text-sm break-all text-foreground">{{
-            entry
+            visibleServerName(entry)
           }}</code>
           @if (acl.mayEdit()) {
             <button
@@ -28,7 +36,9 @@
               variant="secondary"
               presentation="ghost"
               size="sm"
-              [attr.aria-label]="t('removeEntry', { entry })"
+              [attr.aria-label]="
+                t('removeEntry', { entry: visibleServerName(entry) })
+              "
               (click)="acl.removeEntry(list(), entry)"
               [attr.data-testid]="'room-server-acl-' + list() + '-remove'"
             >
@@ -67,6 +77,7 @@
         presentation="outline"
         size="sm"
         class="self-start sm:self-auto"
+        [attr.aria-label]="addLabel()"
         (click)="acl.addEntry(list())"
         [attr.data-testid]="'room-server-acl-' + list() + '-add'"
       >
