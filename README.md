@@ -125,7 +125,7 @@ Trinity also supports polls, voice messages, location sharing, stickers, custom 
 and GIFs, room widgets, jump to date,
 [sending a text message later](https://trinity.trinityproject.dev/users/#send-later)
 on servers with delayed events, pinned messages, a media and files view for each
-room, room key export and import,
+room, exporting a conversation to a text or JSON file, room key export and import,
 desktop notifications, and
 [signing in on a new device with a QR code](https://trinity.trinityproject.dev/users/#qr-sign-in)
 on servers that support it.

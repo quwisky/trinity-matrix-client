@@ -1,0 +1,127 @@
+<!-- `[formRoot]` sets novalidate and preventDefaults the submit. -->
+<form
+  *transloco="let t; prefix: 'rooms.exportConversation'"
+  [formRoot]="exportForm"
+  (submit)="start()"
+>
+  <trn-dialog-shell
+    [title]="t('title')"
+    [description]="roomName()"
+    [closeLabel]="t('close')"
+    [cancelText]="t('cancel')"
+    size="sm"
+    (closed)="cancel()"
+  >
+    <div class="flex flex-col gap-4">
+      <div class="flex flex-col gap-2">
+        <span trnLabel id="export-range-label">{{ t('range') }}</span>
+        <trn-radio-group
+          aria-labelledby="export-range-label"
+          [options]="rangeOptions()"
+          [value]="exportForm.range().value()"
+          [disabled]="exportForm.range().disabled()"
+          (valueChange)="exportForm.range().value.set($event)"
+        />
+        @if (!exportForm.since().hidden()) {
+          <div class="flex flex-col gap-1">
+            <label trnLabel for="export-since">{{ t('since') }}</label>
+            <input
+              id="export-since"
+              trnInput
+              class="w-full"
+              type="date"
+              [max]="today"
+              [formField]="exportForm.since"
+              data-testid="export-since"
+            />
+          </div>
+        }
+        @if (!exportForm.count().hidden()) {
+          <div class="flex flex-col gap-1">
+            <label trnLabel for="export-count">{{ t('count') }}</label>
+            <input
+              id="export-count"
+              trnInput
+              class="w-32"
+              type="number"
+              inputmode="numeric"
+              [formField]="exportForm.count"
+              data-testid="export-count"
+            />
+          </div>
+        }
+        <p class="text-13 text-muted-foreground">{{ t('limit', { limit }) }}</p>
+      </div>
+
+      <div class="flex flex-col gap-2">
+        <span trnLabel id="export-format-label">{{ t('format') }}</span>
+        <trn-radio-group
+          aria-labelledby="export-format-label"
+          [options]="formatOptions()"
+          [value]="exportForm.format().value()"
+          [disabled]="exportForm.format().disabled()"
+          (valueChange)="exportForm.format().value.set($event)"
+        />
+      </div>
+
+      <trn-banner variant="neutral" data-testid="export-undecryptable-note">
+        <trn-icon trnBannerIcon name="info" />
+        {{ t('undecryptableNote') }}
+      </trn-banner>
+      @if (encrypted()) {
+        <trn-banner
+          variant="accent"
+          role="note"
+          data-testid="export-plaintext-warning"
+        >
+          <trn-icon trnBannerIcon name="triangle-alert" />
+          {{ t('plaintextWarning') }}
+        </trn-banner>
+      }
+
+      <!-- Always present, so a screen reader hears the count change. -->
+      <div class="flex flex-col gap-1" role="status">
+        @if (read() !== null) {
+          <trn-progress
+            [value]="percent()"
+            [aria-label]="t('progress')"
+            data-testid="export-progress"
+          />
+          <span class="text-13 text-muted-foreground">{{
+            decrypting() === null
+              ? t('read', { count: read() })
+              : t('decrypting', { count: decrypting() })
+          }}</span>
+        }
+      </div>
+      @if (failed()) {
+        <p class="text-13 text-danger" role="alert" data-testid="export-failed">
+          {{ t('failed') }}
+        </p>
+      }
+    </div>
+
+    <div trnDialogActions>
+      <button
+        trnBtn
+        trnDialogDismiss
+        type="button"
+        variant="secondary"
+        presentation="link"
+        (click)="cancel()"
+        data-testid="export-cancel"
+      >
+        {{ t('cancel') }}
+      </button>
+      <button
+        trnBtn
+        type="submit"
+        [disabled]="!canExport() || read() !== null"
+        data-autofocus
+        data-testid="export-confirm"
+      >
+        {{ t('export') }}
+      </button>
+    </div>
+  </trn-dialog-shell>
+</form>
