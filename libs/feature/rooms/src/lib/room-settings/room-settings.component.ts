@@ -110,7 +110,7 @@ const SECTIONS: readonly (SettingsHubSection & {
   },
   {
     value: 'bridges',
-    icon: 'messages-square',
+    icon: 'server',
     groupKey: 'roomSettings.hub.groupManage',
     labelKey: 'roomSettings.room.sectionBridges',
     descriptionKey: 'roomSettings.room.sectionBridgesDescription',
@@ -162,7 +162,7 @@ export class RoomSettingsComponent implements OnInit {
   private readonly dialogRef =
     inject<TrnDialogRef<RoomSettingsResult>>(TrnDialogRef);
   private readonly hasBridges = computed(
-    () => (this.draft.snapshot()?.bridges.length ?? 0) > 0,
+    () => (this.draft.snapshot()?.bridges.listed.length ?? 0) > 0,
   );
 
   readonly accountId = input.required<string>();

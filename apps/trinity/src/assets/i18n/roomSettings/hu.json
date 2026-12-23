@@ -355,10 +355,11 @@
     "bot": "Hídbot",
     "botNotInRoom": "Ez a bot nincs a szobában.",
     "setUpBy": "Beállította",
-    "setUpByDescription": "A fiók, amely ezeket az adatokat megadta",
+    "senderNotBot": "Ezeket az adatokat nem a hídbot adta meg.",
     "requestedBy": "Kérte",
     "unknown": "Ismeretlen",
-    "browserFailed": "Nem sikerült megnyitni a hivatkozást böngészőben."
+    "browserFailed": "Nem sikerült megnyitni a hivatkozást böngészőben.",
+    "more": "{count, plural, one {És még # híd, amely itt nem látszik.} other {És még # híd, amely itt nem látszik.}}"
   },
   "spaceForYou": {
     "loading": "A térbeállításod betöltése…",

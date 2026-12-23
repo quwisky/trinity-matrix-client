@@ -99,6 +99,7 @@ const BRIDGE: RoomBridge = {
   network: 'Libera Chat',
   channel: '#trinity',
   channelUrl: null,
+  channelHost: null,
   bot: '@ircbot:hs',
   botJoined: true,
   creator: null,
@@ -147,7 +148,7 @@ function roomSnapshot(
     supportsKnock: false,
     supportsKnockRestricted: false,
     advanced: ADVANCED,
-    bridges: [],
+    bridges: { listed: [], unlistedCount: 0 },
     ...snapshot,
   };
 }
@@ -1000,7 +1001,7 @@ describe('RoomSettingsComponent', () => {
       container.querySelector('[data-testid="room-settings-tab-bridges"]');
     expect(tab()).toBeNull();
 
-    emit(roomSnapshot({ bridges: [BRIDGE] }));
+    emit(roomSnapshot({ bridges: { listed: [BRIDGE], unlistedCount: 0 } }));
     await fixture.whenStable();
     fixture.detectChanges();
     expect(tab()).not.toBeNull();
@@ -1016,7 +1017,9 @@ describe('RoomSettingsComponent', () => {
 
   it('returns to General when the last bridge is removed', async () => {
     const { cmp, fixture, container, emit } = await build({
-      initial: roomSnapshot({ bridges: [BRIDGE] }),
+      initial: roomSnapshot({
+        bridges: { listed: [BRIDGE], unlistedCount: 0 },
+      }),
     });
     cmp.selectSection('bridges');
     await fixture.whenStable();

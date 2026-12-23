@@ -31,13 +31,13 @@ import {
   type TrustCryptoApi,
   type TrustMatrixClient,
 } from '@trinity/data-access/matrix-client';
+import { displayText } from '@trinity/util/matrix';
 import { TrustDevicesService } from './trust-devices.service';
 import { TrustHealthService } from './trust-health.service';
 import {
   TrustOperationError,
   recoverTrustOperation,
 } from './trust-operation-error';
-import { displayText } from './trust-display-text';
 
 /** UI-facing stage of the active verification (maps the SDK's numeric phase). */
 export type VerificationStage =

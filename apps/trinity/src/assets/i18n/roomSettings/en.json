@@ -355,10 +355,11 @@
     "bot": "Bridge bot",
     "botNotInRoom": "This bot is not in the room.",
     "setUpBy": "Set up by",
-    "setUpByDescription": "The account that added these details",
+    "senderNotBot": "The bridge bot did not add these details.",
     "requestedBy": "Requested by",
     "unknown": "Unknown",
-    "browserFailed": "Could not open this link in a browser."
+    "browserFailed": "Could not open this link in a browser.",
+    "more": "{count, plural, one {And # more bridge, not shown.} other {And # more bridges, not shown.}}"
   },
   "spaceForYou": {
     "loading": "Loading your space preference…",

@@ -912,7 +912,7 @@ describe('RoomSettingsService', () => {
     const { svc } = setup();
     expect(
       svc.snapshot({ accountId: '@me:hs', roomId: '!r:hs' }).bridges,
-    ).toEqual([]);
+    ).toEqual({ listed: [], unlistedCount: 0 });
   });
 
   it('lists the bridges the Room state names', () => {
@@ -927,7 +927,7 @@ describe('RoomSettingsService', () => {
       ],
     });
     expect(
-      svc.snapshot({ accountId: '@me:hs', roomId: '!r:hs' }).bridges,
+      svc.snapshot({ accountId: '@me:hs', roomId: '!r:hs' }).bridges.listed,
     ).toMatchObject([
       { stateKey: 'irc', protocol: 'irc', sender: '@admin:hs' },
     ]);
