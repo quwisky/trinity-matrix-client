@@ -42,8 +42,8 @@ import {
 export type RoomHeaderAction =
   | { type: 'back' }
   | { type: 'call'; video: boolean; legacy?: true }
-  /** Open the room's Jitsi conference in the browser. */
-  | { type: 'jitsi' }
+  /** Open the room's Jitsi conference in the browser, at the address the menu showed. */
+  | { type: 'jitsi'; url: string }
   | { type: 'threads' }
   | { type: 'pinned' }
   | { type: 'media' }

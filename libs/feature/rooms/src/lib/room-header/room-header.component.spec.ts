@@ -653,7 +653,7 @@ describe('RoomHeaderComponent Jitsi call', () => {
       document.querySelector('[data-testid="jitsi-call-host"]')?.textContent,
     ).toContain('Opens meet.example.org in your browser');
     joinItem()?.click();
-    expect(actions).toEqual([{ type: 'jitsi' }]);
+    expect(actions).toEqual([{ type: 'jitsi', url: JITSI.url }]);
   });
 
   it('keeps the room’s own call items beside the Jitsi call', async () => {
@@ -684,18 +684,36 @@ describe('RoomHeaderComponent Jitsi call', () => {
     byId('start-call')?.click();
     joinItem()?.click();
 
-    expect(actions).toEqual([{ type: 'jitsi' }]);
+    expect(actions).toEqual([{ type: 'jitsi', url: JITSI.url }]);
   });
 
-  it('explains a Jitsi call that needs a sign-in instead of offering it', async () => {
-    const { byId } = await build({ jitsi: { kind: 'sign-in-required' } });
+  it('wraps a long host inside the menu instead of clipping it', async () => {
+    const { byId } = await build({ jitsi: JITSI });
 
     byId('start-call')?.click();
 
-    expect(
-      document.querySelector('[data-testid="jitsi-call-sign-in-required"]')
-        ?.textContent,
-    ).toContain('needs a sign-in that Trinity cannot provide');
+    const hostLine = document.querySelector('[data-testid="jitsi-call-host"]');
+    expect(hostLine?.classList).toContain('[overflow-wrap:anywhere]');
+    expect(hostLine?.classList).toContain('max-w-64');
+  });
+
+  it('keeps a Jitsi call that needs a sign-in as a disabled item with the reason', async () => {
+    const { byId, actions } = await build({
+      jitsi: { kind: 'sign-in-required' },
+    });
+
+    byId('start-call')?.click();
+    const item = document.querySelector<HTMLElement>(
+      '[data-testid="jitsi-call-sign-in-required"]',
+    );
+    item?.click();
+
+    expect(item?.textContent?.trim()).toBe('Join Jitsi call');
+    expect(item?.getAttribute('aria-disabled')).toBe('true');
+    expect(document.body.textContent).toContain(
+      'needs a sign-in that Trinity cannot provide',
+    );
     expect(joinItem()).toBeNull();
+    expect(actions).toEqual([]);
   });
 });

@@ -1016,12 +1016,19 @@ describe('RoomsPage Jitsi call', () => {
     sourceEventId: '$jitsi',
   };
 
-  function renderWithWidgets(widgets: readonly RoomWidget[]) {
+  const SIGN_IN_WIDGET: RoomWidget = {
+    ...JITSI_WIDGET,
+    id: 'jitsi-sign-in',
+    data: { ...JITSI_WIDGET.data, auth: 'openidtoken-jwt' },
+  };
+
+  function renderWithWidgets(initial: readonly RoomWidget[]) {
     const connect = vi.fn();
     const disconnect = vi.fn();
+    const widgets = signal(initial);
     const root = renderHeader(0, {
       widgets: {
-        widgetsFor: () => signal(widgets).asReadonly(),
+        widgetsFor: () => widgets.asReadonly(),
         connect,
         disconnect,
       },
@@ -1033,7 +1040,7 @@ describe('RoomsPage Jitsi call', () => {
       root.querySelector<HTMLElement>('[data-testid="start-call"]')?.click();
     const joinItem = () =>
       document.querySelector<HTMLElement>('[data-testid="join-jitsi-call"]');
-    return { open, connect, disconnect, openCallMenu, joinItem };
+    return { open, connect, disconnect, openCallMenu, joinItem, widgets };
   }
 
   it('watches the open room’s widgets and stops when the page goes', () => {
@@ -1044,6 +1051,67 @@ describe('RoomsPage Jitsi call', () => {
     lastFixture.destroy();
 
     expect(disconnect).toHaveBeenCalledWith(openRoom);
+  });
+
+  it('moves its watch to the room that is opened next', () => {
+    const { connect, disconnect } = renderWithWidgets([JITSI_WIDGET]);
+    const vm = lastFixture.debugElement.injector.get(RoomShellViewModel);
+
+    (vm.activeRoom as WritableSignal<RoomSummary | null>).set(CALL_ROOM);
+    lastFixture.detectChanges();
+
+    expect(disconnect.mock.calls).toEqual([
+      [{ accountId: '@me:hs', roomId: '!r:hs' }],
+    ]);
+    expect(connect).toHaveBeenLastCalledWith({
+      accountId: CALL_ROOM.accountId,
+      roomId: CALL_ROOM.id,
+    });
+  });
+
+  it('prefers a call it can open over one that needs a sign-in', () => {
+    const { open, openCallMenu, joinItem } = renderWithWidgets([
+      SIGN_IN_WIDGET,
+      JITSI_WIDGET,
+    ]);
+
+    openCallMenu();
+    joinItem()?.click();
+
+    expect(open.mock.calls).toEqual([['https://meet.example.org/StandUp']]);
+  });
+
+  it('offers the first of two calls it can open', () => {
+    const { open, openCallMenu, joinItem } = renderWithWidgets([
+      JITSI_WIDGET,
+      {
+        ...JITSI_WIDGET,
+        id: 'second',
+        data: { domain: 'other.example.org', conferenceId: 'Retro' },
+      },
+    ]);
+
+    openCallMenu();
+    joinItem()?.click();
+
+    expect(open.mock.calls).toEqual([['https://meet.example.org/StandUp']]);
+  });
+
+  it('opens the address the menu showed when the widget changes before the click', () => {
+    const { open, openCallMenu, joinItem, widgets } = renderWithWidgets([
+      JITSI_WIDGET,
+    ]);
+    openCallMenu();
+
+    widgets.set([
+      {
+        ...JITSI_WIDGET,
+        data: { domain: 'other.example.org', conferenceId: 'Elsewhere' },
+      },
+    ]);
+    joinItem()?.click();
+
+    expect(open.mock.calls).toEqual([['https://meet.example.org/StandUp']]);
   });
 
   it('opens the address built from the widget, never the widget URL', () => {

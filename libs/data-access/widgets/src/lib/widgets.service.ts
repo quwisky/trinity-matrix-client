@@ -43,9 +43,10 @@ interface WidgetSnapshot {
 }
 
 /**
- * Demand-driven projection of the widgets declared in rooms whose settings dialog has
- * asked for them. Tier 1 deliberately stops at discovery and an external browser link —
- * no iframe, postMessage bridge, decrypted events, or widget writes live here.
+ * Demand-driven projection of the widgets declared in the rooms a consumer has connected:
+ * the open room, for its Jitsi call, and a room whose settings are open. It stops at
+ * discovery and an external browser link — no iframe, postMessage bridge, decrypted events,
+ * or widget writes live here.
  */
 @Injectable({ providedIn: 'root' })
 export class WidgetsService {
@@ -100,7 +101,7 @@ export class WidgetsService {
     watched.subscription = lifetime;
   }
 
-  /** Release one consumer without disrupting another settings view of this target. */
+  /** Release one consumer without disrupting another one watching this target. */
   disconnect(target: RoomWidgetTarget): void {
     const key = targetKey(target);
     const watched = this.watched.get(key);

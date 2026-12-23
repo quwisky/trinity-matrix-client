@@ -176,12 +176,13 @@ export class RoomCallView {
       .subscribe(start);
   }
 
-  /** Jitsi runs in the browser, outside Trinity, so it does not count as the one call here. */
-  joinJitsi(): void {
-    const join = this.jitsiJoin();
-    if (join?.kind !== 'open') return;
+  /**
+   * Opens the address the menu showed, not the widget as it is now: the room can change it
+   * between the two. Jitsi runs outside Trinity, so it does not count as the one call here.
+   */
+  joinJitsi(url: string): void {
     this.externalBrowser
-      .open(join.url)
+      .open(url)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((opened) => {
         if (!opened) {

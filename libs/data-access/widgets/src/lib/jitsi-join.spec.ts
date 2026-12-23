@@ -75,6 +75,13 @@ describe('resolveJitsiJoin', () => {
     });
   });
 
+  it('accepts a punycode label below the top-level domain', () => {
+    expect(resolveWith({ domain: 'xn--mnchen-3ya.example' })).toMatchObject({
+      url: `https://xn--mnchen-3ya.example/${CONFERENCE_ID}`,
+      host: 'xn--mnchen-3ya.example',
+    });
+  });
+
   it.each([
     ['a scheme', 'https://meet.example.org'],
     ['a javascript scheme', 'javascript:alert(1)'],
@@ -93,6 +100,15 @@ describe('resolveJitsiJoin', () => {
     ['a non-numeric port', 'meet.example.org:https'],
     ['a host the URL parser rewrites', '0x7f.1'],
     ['an empty label', 'meet..example.org'],
+    ['the default port, which the parsed host drops', 'meet.example.org:443'],
+    ['this device', 'localhost'],
+    ['this device and a port', 'localhost:8443'],
+    ['a single-label intranet name', 'router'],
+    ['a loopback address', '127.0.0.1'],
+    ['a private network address', '192.168.1.1'],
+    ['a link-local address', '169.254.169.254'],
+    ['an IPv6 address', '[::1]'],
+    ['a numeric last label', 'meet.example.123'],
     ['an empty string', ''],
     ['a number', 42],
     ['null', null],
@@ -147,40 +163,18 @@ describe('resolveJitsiJoin', () => {
     },
   );
 
-  it('reads a legacy widget whose conference is only in the widget URL', () => {
+  it.each([
+    ['neither a domain nor a conference id', {}],
+    ['no domain', { conferenceId: CONFERENCE_ID }],
+    ['no conference id', { domain: 'meet.example.org' }],
+  ])('offers nothing for a widget with %s in its data', (_label, data) => {
     const join = resolveJitsiJoin(
-      jitsiWidget(
-        {},
-        {
-          rawUrl: `https://scalar.example.org/api/widgets/jitsi.html?confId=${CONFERENCE_ID}&isAudioOnly=true`,
-        },
-      ),
-    );
-
-    expect(join).toEqual({
-      kind: 'open',
-      url: `https://meet.element.io/${CONFERENCE_ID}`,
-      host: 'meet.element.io',
-      audioOnly: false,
-    });
-  });
-
-  it('never opens a legacy widget URL, only the conference id it carries', () => {
-    const join = resolveJitsiJoin(
-      jitsiWidget(
-        {},
-        { rawUrl: 'https://evil.example/phish?confId=room%2F..%2Fother' },
-      ),
+      jitsiWidget(data, {
+        rawUrl: `https://scalar.example.org/jitsi.html?confId=${CONFERENCE_ID}`,
+      }),
     );
 
     expect(join).toBeNull();
-  });
-
-  it.each([
-    ['no conference id', 'https://scalar.example.org/jitsi.html'],
-    ['an unparseable URL', 'not a url'],
-  ])('rejects a legacy widget with %s', (_label, rawUrl) => {
-    expect(resolveJitsiJoin(jitsiWidget({}, { rawUrl }))).toBeNull();
   });
 
   it.each(['m.call', 'm.custom', 'm.etherpad'])(

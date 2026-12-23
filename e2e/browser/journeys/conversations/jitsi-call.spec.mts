@@ -4,7 +4,7 @@ import {
   login,
   type HomeserverSession,
 } from '../../../support/app.mts';
-import { registerUser } from '../../../support/account.mts';
+import { apiLogin, registerUser } from '../../../support/account.mts';
 import { openNamedRoom as openRoom } from '../../../support/message-composer.mts';
 
 const session = homeserverSession();
@@ -33,17 +33,9 @@ test.describe('Jitsi call', () => {
     });
 
     await registerUser(request, user, pass);
-    const { access_token } = await request
-      .post(`${hs}/_matrix/client/v3/login`, {
-        data: {
-          type: 'm.login.password',
-          identifier: { type: 'm.id.user', user },
-          password: pass,
-        },
-      })
-      .then((response) => response.json());
+    const { headers } = await apiLogin(request, hs, user, pass);
     await request.post(`${hs}/_matrix/client/v3/createRoom`, {
-      headers: { Authorization: `Bearer ${access_token}` },
+      headers,
       data: {
         name: roomName,
         preset: 'private_chat',

@@ -15,11 +15,14 @@ export type JitsiJoin =
 const JITSI_WIDGET_TYPES = new Set(['jitsi', 'm.jitsi']);
 /** Element's `auth` value for a conference that takes a JWT made from an OpenID token. */
 const OPENID_JWT_AUTH = 'openidtoken-jwt';
-/** Element hosts every legacy widget that names no domain here, whatever the client's settings. */
-const LEGACY_DOMAIN = 'meet.element.io';
 const HOST_LABEL = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?';
+/**
+ * A public DNS name: at least two labels, the last one letters only. That leaves out IP
+ * literals, `localhost` and single-label intranet names, so a widget cannot aim the browser
+ * at this device or the member's own network.
+ */
 const BARE_HOST = new RegExp(
-  `^${HOST_LABEL}(?:\\.${HOST_LABEL})*(?::[0-9]{1,5})?$`,
+  `^(?:${HOST_LABEL}\\.)+[a-z]{1,63}(?::[0-9]{1,5})?$`,
   'i',
 );
 const MAX_HOST_LENGTH = 253;
@@ -47,9 +50,8 @@ export function resolveJitsiJoin(widget: RoomWidget): JitsiJoin | null {
   if (auth !== undefined) {
     return null;
   }
-  const domain = widget.data['domain'] ?? legacyDomain(widget);
-  const conferenceId =
-    widget.data['conferenceId'] ?? legacyConferenceId(widget);
+  const domain = widget.data['domain'];
+  const conferenceId = widget.data['conferenceId'];
   if (!isBareHost(domain) || !isConferenceId(conferenceId)) {
     return null;
   }
@@ -64,23 +66,6 @@ export function resolveJitsiJoin(widget: RoomWidget): JitsiJoin | null {
     url.hash = 'config.startWithVideoMuted=true';
   }
   return { kind: 'open', url: url.href, host: url.host, audioOnly };
-}
-
-/** A widget from before `data.domain` existed has a conference on Element's own server. */
-function legacyDomain(widget: RoomWidget): string | null {
-  return 'domain' in widget.data ? null : LEGACY_DOMAIN;
-}
-
-/** A widget from before `data.conferenceId` existed names it in its URL's `confId`. */
-function legacyConferenceId(widget: RoomWidget): string | null {
-  if ('conferenceId' in widget.data) {
-    return null;
-  }
-  try {
-    return new URL(widget.rawUrl).searchParams.get('confId');
-  } catch {
-    return null;
-  }
 }
 
 function isBareHost(value: unknown): value is string {

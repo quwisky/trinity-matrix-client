@@ -390,7 +390,7 @@ export class RoomsPage {
       case 'call':
         return this.callView.startCall(action.video, action.legacy);
       case 'jitsi':
-        return this.callView.joinJitsi();
+        return this.callView.joinJitsi(action.url);
       case 'threads':
         return this.messageActions.openThreadsList();
       case 'pinned':

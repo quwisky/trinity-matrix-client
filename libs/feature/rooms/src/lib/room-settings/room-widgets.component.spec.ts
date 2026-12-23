@@ -329,6 +329,20 @@ describe('RoomWidgetsComponent', () => {
       expect(card(container)).not.toHaveTextContent(NOT_SUPPORTED);
     });
 
+    it('does not offer the widget’s own URL beside the checked address', async () => {
+      const { container } = await build({
+        widgets: [
+          { ...JITSI_WIDGET, rawUrl: 'https://evil.example/phish?confId=x' },
+        ],
+      });
+
+      expect(
+        container.querySelector('[data-testid="room-widget-open-jitsi"]'),
+      ).toBeNull();
+      expect(card(container)).not.toHaveTextContent('https://widgets.example');
+      expect(card(container)).not.toHaveTextContent('third-party website');
+    });
+
     it('opens the built address through the external browser', async () => {
       const { container, openExternal } = await build({
         widgets: [JITSI_WIDGET],
