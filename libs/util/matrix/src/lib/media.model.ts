@@ -3,6 +3,9 @@
 /** The renderable category of a media message. */
 export type MediaKind = 'image' | 'file' | 'video' | 'audio';
 
+/** MSC2448's unstable key for a BlurHash of the media, in an image or video event's `info`. */
+export const MSC2448_BLURHASH = 'xyz.amorgan.blurhash';
+
 /**
  * Encrypted-attachment descriptor: the `content.file` / `info.thumbnail_file` object on an
  * E2EE media event. Modelled locally because matrix-js-sdk does not export `EncryptedFile`.
@@ -48,6 +51,11 @@ export interface MediaPayload {
   thumbnailFile: EncryptedFileInfo | null;
   /** `info.thumbnail_info.mimetype`, if a thumbnail is present. */
   thumbnailMimeType?: string;
+  /**
+   * `info['xyz.amorgan.blurhash']` when it is a string of a possible length. Still untrusted:
+   * only `decodeBlurhash` tells whether it is a BlurHash.
+   */
+  blurhash?: string;
   /** True for an MSC3245 voice message (an `m.audio` marked as voice). */
   isVoice?: boolean;
   /** MSC1767 waveform amplitudes (`[0, 1024]`) for a voice message, else absent. */

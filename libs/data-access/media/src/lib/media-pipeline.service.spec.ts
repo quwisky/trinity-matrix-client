@@ -317,6 +317,22 @@ describe('MediaPipeline', () => {
     );
   });
 
+  it('presents the BlurHash an event carries', () => {
+    const { pipeline } = setup();
+    const reference = pipeline.present({
+      kind: 'image',
+      mxc: 'mxc://example.org/photo',
+      file: null,
+      filename: 'photo.jpg',
+      mimeType: 'image/jpeg',
+      thumbnailMxc: null,
+      thumbnailFile: null,
+      blurhash: 'LEHV6nWB2yk8pyo0adR*.7kCMdnj',
+    });
+
+    expect(reference.blurhash).toBe('LEHV6nWB2yk8pyo0adR*.7kCMdnj');
+  });
+
   it.each([
     ['a plaintext thumbnail', { thumbnailMxc: 'mxc://example.org/t' }, true],
     ['an encrypted thumbnail', { thumbnailFile: uploaded().file }, true],

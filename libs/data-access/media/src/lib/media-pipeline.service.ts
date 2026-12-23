@@ -419,6 +419,7 @@ export class MediaPipeline {
       ...(media.thumbnailMxc || media.thumbnailFile
         ? { hasThumbnail: true }
         : {}),
+      ...(media.blurhash ? { blurhash: media.blurhash } : {}),
       ...(media.isVoice ? { isVoice: true } : {}),
       ...(media.waveform
         ? { waveform: Object.freeze([...media.waveform]) }

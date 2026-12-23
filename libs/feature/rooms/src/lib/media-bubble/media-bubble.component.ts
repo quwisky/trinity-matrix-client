@@ -14,6 +14,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { BLURHASH_EDGE_PX, decodeBlurhash } from '@trinity/data-access/media';
 import { formatMediaDuration } from '../shared/format-media-duration';
 
 /** Renderable media category (mirrors `MediaKind` in `@trinity/util/matrix`). */
@@ -33,6 +34,8 @@ export interface MediaBubbleItem {
   height?: number;
   /** Declared length of a video or audio clip, shown before its bytes are loaded. */
   durationMs?: number;
+  /** An unverified BlurHash of the media, drawn until the image or poster has loaded. */
+  blurhash?: string;
 }
 
 /**
@@ -89,6 +92,10 @@ export class MediaBubbleComponent {
   private readonly playButton =
     viewChild<ElementRef<HTMLButtonElement>>('playButton');
 
+  private readonly blurCanvas =
+    viewChild<ElementRef<HTMLCanvasElement>>('blurCanvas');
+  protected readonly blurEdge = BLURHASH_EDGE_PX;
+
   /** Terse accessors so the template needn't unwrap `item()` repeatedly. */
   readonly kind = computed(() => this.item().kind);
   readonly filename = computed(() => this.item().filename);
@@ -109,6 +116,14 @@ export class MediaBubbleComponent {
       this.loadedRatio.set(`${width} / ${height}`);
     }
   }
+
+  /** Whether the image or video poster on screen has finished loading. */
+  readonly stillLoaded = signal(false);
+
+  /** The blurred preview stands in until the real pixels are there, then goes. */
+  readonly showBlur = computed(
+    () => !!this.item().blurhash && !this.stillLoaded(),
+  );
 
   readonly showError = computed(() => this.error() || this.imgFailed());
 
@@ -211,10 +226,30 @@ export class MediaBubbleComponent {
     // Reset the failure flag when the source changes (instances are reused across @for rows).
     effect(() => {
       this.src();
+      this.poster();
       this.imgFailed.set(false);
+      this.stillLoaded.set(false);
       // The measured shape belongs to the previous file; rows are reused, so keeping it would
       // size one attachment to another's proportions.
       this.loadedRatio.set(null);
+    });
+
+    effect(() => {
+      const canvas = this.blurCanvas()?.nativeElement;
+      const hash = this.item().blurhash;
+      if (!canvas || !hash) {
+        return;
+      }
+      void decodeBlurhash(hash).then((pixels) => {
+        const context = canvas.getContext('2d');
+        // Rows are reused: a decode that finishes after the row moved on is not drawn.
+        if (!pixels || !context || this.item().blurhash !== hash) {
+          return;
+        }
+        const image = context.createImageData(canvas.width, canvas.height);
+        image.data.set(pixels);
+        context.putImageData(image, 0, 0);
+      });
     });
   }
 }

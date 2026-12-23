@@ -62,6 +62,93 @@ describe('MediaBubbleComponent', () => {
     });
   });
 
+  describe('blurred preview', () => {
+    const HASH = 'LEHV6nWB2yk8pyo0adR*.7kCMdnj';
+    const blur = (container: Element) =>
+      container.querySelector('[data-testid="media-blurhash"]');
+
+    /** jsdom has no canvas: record what would be painted. */
+    const stubCanvas = () => {
+      const putImageData = vi.fn();
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+        createImageData: (width: number, height: number) => ({
+          data: new Uint8ClampedArray(width * height * 4),
+        }),
+        putImageData,
+      } as unknown as CanvasRenderingContext2D);
+      return putImageData;
+    };
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it('paints the BlurHash while an image loads and removes it once it has', async () => {
+      const putImageData = stubCanvas();
+      const { container, fixture } = await render(MediaBubbleComponent, {
+        inputs: { item: item({ kind: 'image', blurhash: HASH }), src: null },
+      });
+
+      expect(blur(container)?.getAttribute('aria-hidden')).toBe('true');
+      await vi.waitFor(() => expect(putImageData).toHaveBeenCalledOnce());
+
+      fixture.componentRef.setInput('src', 'blob:thumb');
+      fixture.detectChanges();
+      expect(blur(container)).toBeTruthy();
+
+      container
+        .querySelector('img.media__img')!
+        .dispatchEvent(new Event('load'));
+      fixture.detectChanges();
+      expect(blur(container)).toBeNull();
+    });
+
+    it('paints the BlurHash behind a video poster until the poster has loaded', async () => {
+      stubCanvas();
+      const { container, fixture } = await render(MediaBubbleComponent, {
+        inputs: {
+          item: item({ kind: 'video', mimeType: 'video/mp4', blurhash: HASH }),
+          poster: 'blob:poster',
+        },
+      });
+      expect(blur(container)).toBeTruthy();
+
+      container
+        .querySelector('img.media__img')!
+        .dispatchEvent(new Event('load'));
+      fixture.detectChanges();
+      expect(blur(container)).toBeNull();
+    });
+
+    it('paints nothing for a string that is not a BlurHash', async () => {
+      const putImageData = stubCanvas();
+      const { container } = await render(MediaBubbleComponent, {
+        inputs: {
+          item: item({ kind: 'image', blurhash: 'not a blurhash' }),
+          src: null,
+        },
+      });
+      await new Promise((resolve) => setTimeout(resolve));
+
+      expect(putImageData).not.toHaveBeenCalled();
+      expect(container.querySelector('.media__skeleton')).toBeTruthy();
+    });
+
+    it('shows no preview when the event carries no BlurHash', async () => {
+      const { container } = await render(MediaBubbleComponent, {
+        inputs: { item: item({ kind: 'image' }), src: null },
+      });
+
+      expect(blur(container)).toBeNull();
+    });
+
+    it('shows no preview on a file card, which previews nothing', async () => {
+      const { container } = await render(MediaBubbleComponent, {
+        inputs: { item: item({ kind: 'file', blurhash: HASH }) },
+      });
+
+      expect(blur(container)).toBeNull();
+    });
+  });
+
   it('renders a download file-card for a file kind', async () => {
     const { container } = await render(MediaBubbleComponent, {
       inputs: { item: item({ kind: 'file', filename: 'report.pdf' }) },

@@ -420,6 +420,24 @@ describe('normalizeMediaPayload — display types', () => {
     },
   );
 
+  it('carries the BlurHash an image states', () => {
+    const payload = media('m.image', {
+      'xyz.amorgan.blurhash': 'LEHV6nWB2yk8pyo0adR*.7kCMdnj',
+    });
+
+    expect(payload?.blurhash).toBe('LEHV6nWB2yk8pyo0adR*.7kCMdnj');
+  });
+
+  it.each([
+    ['a number', 42],
+    ['an object', { hash: 'LEHV6nWB2yk8pyo0adR*.7kCMdnj' }],
+    ['longer than any BlurHash', 'L'.repeat(167)],
+  ])('treats a BlurHash that is %s as absent', (_name, blurhash) => {
+    const payload = media('m.image', { 'xyz.amorgan.blurhash': blurhash });
+
+    expect(payload && 'blurhash' in payload).toBe(false);
+  });
+
   it('keeps a voice message declaring audio/ogg; codecs=opus as inline audio', () => {
     const voice = media(
       'm.audio',
