@@ -63,6 +63,19 @@
               </button>
               <button
                 trnBtn
+                variant="secondary"
+                presentation="ghost"
+                size="sm"
+                type="button"
+                [disabled]="busy() !== null"
+                [attr.aria-describedby]="'scheduled-' + message.delayId"
+                data-testid="scheduled-message-edit"
+                (click)="edit(message)"
+              >
+                {{ t('edit') }}
+              </button>
+              <button
+                trnBtn
                 variant="danger"
                 presentation="ghost"
                 size="sm"

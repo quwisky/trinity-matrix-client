@@ -1,5 +1,8 @@
 import { TrnDialogRef } from '@trinity/components/overlay';
-import { ScheduledMessages } from '@trinity/data-access/timeline';
+import {
+  ScheduledMessages,
+  type ScheduledMessage,
+} from '@trinity/data-access/timeline';
 import { render, screen } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
 import { of } from 'rxjs';
@@ -7,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ScheduleMessageComponent,
   localDateTimeOf,
+  presetTimes,
 } from './schedule-message.component';
 
 const KEY = { accountId: '@me:hs', roomId: '!r:hs' };
@@ -16,12 +20,16 @@ async function open({
   maxDelayMs = 24 * HOUR,
   encrypted = false,
   outcome = { kind: 'scheduled' } as
-    { kind: 'scheduled' } | { kind: 'rejected'; reason: 'too-far' | 'failed' },
+    | { kind: 'scheduled' }
+    | { kind: 'rejected'; reason: 'too-far' | 'failed' | 'not-replaced' },
+  editing = null as ScheduledMessage | null,
+  text = 'later',
+  mentions = [] as { userId: string; display: string }[],
 } = {}) {
   const close = vi.fn();
   const schedule = vi.fn(() => of(outcome));
   const rendered = await render(ScheduleMessageComponent, {
-    inputs: { conversation: KEY, text: 'later', mentions: [], maxDelayMs },
+    inputs: { conversation: KEY, text, mentions, maxDelayMs, editing },
     providers: [
       { provide: TrnDialogRef, useValue: { close } },
       MockProvider(ScheduledMessages, {
@@ -75,6 +83,7 @@ describe('ScheduleMessageComponent', () => {
       'later',
       [],
       new Date(at).getTime(),
+      undefined,
     );
     expect(close).toHaveBeenCalledWith(true);
   });
@@ -112,5 +121,120 @@ describe('ScheduleMessageComponent', () => {
     expect(screen.getByTestId('schedule-message-note').textContent).toContain(
       'people who join and devices added before it is sent cannot read it',
     );
+  });
+
+  it('offers times a click away', async () => {
+    const { input, fixture } = await open({ maxDelayMs: 8 * 24 * HOUR });
+    const monday = screen.queryByTestId(
+      'schedule-message-preset-mondayMorning',
+    );
+    // On a Sunday, Monday morning is tomorrow morning.
+    expect(monday === null).toBe(new Date().getDay() === 0);
+    screen.getByTestId('schedule-message-preset-tomorrowMorning').click();
+    fixture.detectChanges();
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    expect(input.value).toBe(localDateTimeOf(tomorrow.setHours(9, 0, 0, 0)));
+  });
+
+  it('leaves out the times the homeserver will not hold', async () => {
+    await open({ maxDelayMs: 2 * HOUR });
+    expect(
+      screen
+        .getAllByTestId(/^schedule-message-preset-/)
+        .map((preset) => preset.textContent.trim()),
+    ).toEqual(['In an hour']);
+  });
+
+  it('names the mornings of tomorrow and of the next Monday', () => {
+    const friday = new Date(2026, 11, 25, 15, 30).getTime();
+    expect(presetTimes(friday)).toEqual([
+      { preset: 'inAnHour', at: new Date(2026, 11, 25, 16, 30).getTime() },
+      { preset: 'tomorrowMorning', at: new Date(2026, 11, 26, 9).getTime() },
+      { preset: 'mondayMorning', at: new Date(2026, 11, 28, 9).getTime() },
+    ]);
+    const sunday = new Date(2026, 11, 27, 15, 30).getTime();
+    expect(presetTimes(sunday).map(({ preset }) => preset)).toEqual([
+      'inAnHour',
+      'tomorrowMorning',
+    ]);
+    const monday = new Date(2026, 11, 28, 8).getTime();
+    expect(presetTimes(monday)[2]?.at).toBe(new Date(2027, 0, 4, 9).getTime());
+  });
+
+  describe('editing a scheduled message', () => {
+    const bob = { userId: '@bob:hs', display: '@Bob' };
+    const eve = { userId: '@eve:hs', display: '@Eve' };
+    const editing: ScheduledMessage = {
+      delayId: 'old',
+      body: 'hi @Bob and @Eve',
+      source: 'hi @Bob and @Eve',
+      mentions: [bob, eve],
+      sendAt: Date.now() + 3 * HOUR,
+      unencrypted: false,
+    };
+    const openEdit = async (outcome?: Parameters<typeof open>[0]) => {
+      const opened = await open({
+        editing,
+        text: editing.source,
+        mentions: [bob, eve],
+        ...outcome,
+      });
+      const text = screen.getByTestId<HTMLTextAreaElement>(
+        'schedule-message-text',
+      );
+      const retype = (value: string) => {
+        text.value = value;
+        text.dispatchEvent(new Event('input'));
+        opened.fixture.detectChanges();
+      };
+      return { ...opened, text, retype };
+    };
+
+    it('opens on its text and time and replaces it with what was changed', async () => {
+      const { input, text, retype, confirm, schedule, close } =
+        await openEdit();
+      expect(text.value).toBe('hi @Bob and @Eve');
+      expect(input.value).toBe(localDateTimeOf(editing.sendAt));
+      expect(confirm.textContent.trim()).toBe('Save');
+
+      retype('hi @Bob');
+      confirm.click();
+
+      // Eve was edited out, so she is not notified.
+      expect(schedule).toHaveBeenCalledWith(
+        KEY,
+        'hi @Bob',
+        [bob],
+        new Date(input.value).getTime(),
+        'old',
+      );
+      expect(close).toHaveBeenCalledWith(true);
+    });
+
+    it('keeps the changed text in front of the person when it cannot be replaced', async () => {
+      const { text, retype, confirm, close, error, fixture } = await openEdit({
+        outcome: { kind: 'rejected', reason: 'not-replaced' },
+      });
+      retype('rewritten');
+      confirm.click();
+      fixture.detectChanges();
+
+      expect(close).not.toHaveBeenCalled();
+      expect(text.value).toBe('rewritten');
+      expect(error()).toBe(
+        'The message could not be changed. It may already have been sent or cancelled.',
+      );
+      expect(confirm.disabled).toBe(false);
+    });
+
+    it('refuses an emptied message', async () => {
+      const { retype, confirm, error, schedule } = await openEdit();
+      retype('  ');
+      expect(confirm.disabled).toBe(true);
+      expect(error()).toBe('Write a message.');
+      confirm.click();
+      expect(schedule).not.toHaveBeenCalled();
+    });
   });
 });

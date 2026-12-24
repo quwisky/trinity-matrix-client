@@ -2,6 +2,7 @@ import { Injectable, effect, inject, signal } from '@angular/core';
 import {
   EventType,
   MatrixError,
+  MsgType,
   MatrixEvent,
   UNSTABLE_MSC4140_DELAYED_EVENTS,
   type MatrixClient,
@@ -26,6 +27,10 @@ import { newMessageContent } from './conversation-text-sender.service';
 export interface ScheduledMessage {
   readonly delayId: string;
   readonly body: string;
+  /** The composer text that gives this message: an emote carries its `/me`. */
+  readonly source: string;
+  /** The people it mentions, read back from its pills. */
+  readonly mentions: readonly Mention[];
   /** Epoch ms. */
   readonly sendAt: number;
   /** Held as plain text although the room is encrypted now: it was scheduled before that. */
@@ -34,7 +39,11 @@ export interface ScheduledMessage {
 
 export type ScheduleOutcome =
   | { readonly kind: 'scheduled' }
-  | { readonly kind: 'rejected'; readonly reason: 'too-far' | 'failed' };
+  | {
+      readonly kind: 'rejected';
+      /** `not-replaced`: the message to replace was sent or cancelled meanwhile. */
+      readonly reason: 'too-far' | 'failed' | 'not-replaced';
+    };
 
 /** What Synapse answers when the delay is longer than it allows. */
 const DELAY_TOO_LARGE = 'ORG.MATRIX.MSC4140_DELAY_TOO_LARGE';
@@ -136,12 +145,19 @@ export class ScheduledMessages {
     }).pipe(catchError(() => of(false)));
   }
 
-  /** Hand `body` to the homeserver to send at `sendAt` (epoch ms), built as a normal send. */
+  /**
+   * Hand `body` to the homeserver to send at `sendAt` (epoch ms), built as a normal send.
+   *
+   * `replacing` is the scheduled message this one is an edit of. The homeserver cannot change
+   * a held message, so the new one is scheduled first and the old one cancelled after: a
+   * failure on the way leaves the old message scheduled and never loses the text.
+   */
   schedule(
     key: ConversationKey,
     body: string,
     mentions: readonly Mention[],
     sendAt: number,
+    replacing?: string,
   ): Observable<ScheduleOutcome> {
     return whenMarkdownReady().pipe(
       switchMap(async (): Promise<ScheduleOutcome> => {
@@ -150,7 +166,7 @@ export class ScheduledMessages {
         if (!client?.getRoom(key.roomId)) {
           return { kind: 'rejected', reason: 'failed' };
         }
-        await client._unstable_sendDelayedEvent(
+        const { delay_id: delayId } = await client._unstable_sendDelayedEvent(
           key.roomId,
           sendAt - Date.now(),
           null,
@@ -161,7 +177,18 @@ export class ScheduledMessages {
             this.packs.emoticons(),
           ) as never,
         );
-        return { kind: 'scheduled' };
+        if (replacing === undefined) return { kind: 'scheduled' };
+        try {
+          await client._unstable_cancelScheduledDelayedEvent(replacing);
+          return { kind: 'scheduled' };
+        } catch {
+          // The old message was sent meanwhile or is still held: either way a second copy
+          // must not go out. If this fails too, the list shows both.
+          await client
+            ._unstable_cancelScheduledDelayedEvent(delayId)
+            .catch(() => undefined);
+          return { kind: 'rejected', reason: 'not-replaced' };
+        }
       }),
       catchError((error: unknown) =>
         of<ScheduleOutcome>({
@@ -254,17 +281,40 @@ async function scheduledMessage(
     origin_server_ts: Number(item['running_since']),
   });
   if (event.isEncrypted()) await client.decryptEventIfNeeded(event);
-  const body: unknown = event.getContent()['body'];
+  const content = event.getContent();
+  const body: unknown = content['body'];
   return !event.isDecryptionFailure() &&
     event.getType() === EventType.RoomMessage &&
     typeof body === 'string'
     ? {
         delayId,
         body,
+        source: content['msgtype'] === MsgType.Emote ? `/me ${body}` : body,
+        mentions: pillMentions(content),
         sendAt,
         unencrypted:
           held === EventType.RoomMessage &&
           !!client.getRoom(event.getRoomId())?.hasEncryptionStateEvent(),
       }
     : null;
+}
+
+/** The mentions of a held message: each pill in its HTML whose user `m.mentions` names. */
+function pillMentions(content: Record<string, unknown>): Mention[] {
+  const html: unknown = content['formatted_body'];
+  const notified: unknown = (
+    content['m.mentions'] as { user_ids?: unknown } | undefined
+  )?.user_ids;
+  if (typeof html !== 'string' || !Array.isArray(notified)) return [];
+  const pills = new DOMParser()
+    .parseFromString(html, 'text/html')
+    .querySelectorAll('a[href^="https://matrix.to/#/"]');
+  return [...pills]
+    .map((pill) => ({
+      userId: (pill.getAttribute('href') ?? '').slice(
+        'https://matrix.to/#/'.length,
+      ),
+      display: pill.textContent ?? '',
+    }))
+    .filter((mention) => mention.display && notified.includes(mention.userId));
 }

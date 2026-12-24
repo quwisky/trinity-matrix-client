@@ -20,11 +20,13 @@ import {
   type ScheduledMessage,
 } from '@trinity/data-access/timeline';
 import { DateTimeFormatService } from '@trinity/platform-native';
-import { type Observable, of, switchMap, timer } from 'rxjs';
+import { type Observable, defer, map, retry, switchMap, timer } from 'rxjs';
 import { injectRoomsTranslate } from '../shared/rooms-translator';
+import { ScheduleMessageService } from './schedule-message.service';
 
-/** How long after a failed read of the list it is read once more. */
+/** How long after a failed read of the list it is read again; doubles with each retry. */
 const RETRY_MS = 5000;
+const RETRIES = 3;
 /** The longest `setTimeout` takes before it fires at once. */
 const MAX_TIMEOUT_MS = 2 ** 31 - 1;
 
@@ -35,9 +37,12 @@ const MAX_TIMEOUT_MS = 2 ** 31 - 1;
   providers: [provideTranslocoScope('composer')],
   imports: [TranslocoDirective, BannerComponent, TrnButton, TrnIconComponent],
   templateUrl: './scheduled-messages.component.html',
+  // A message sent or cancelled on another device leaves the list silently.
+  host: { '(window:focus)': 'refreshOpenRoom()' },
 })
 export class ScheduledMessagesComponent {
   private readonly scheduled = inject(ScheduledMessages);
+  private readonly scheduleDialog = inject(ScheduleMessageService);
   private readonly toast = inject(TrnToastService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly translate = injectRoomsTranslate();
@@ -86,6 +91,32 @@ export class ScheduledMessagesComponent {
     this.manage(message, (key) => this.scheduled.cancel(key, message.delayId));
   }
 
+  protected edit(message: ScheduledMessage): void {
+    const key = this.key();
+    if (!key) return;
+    this.scheduled
+      .maxDelayMs(key.accountId)
+      .pipe(
+        switchMap((maxDelayMs) =>
+          this.scheduleDialog.schedule$(
+            key,
+            message.source,
+            message.mentions,
+            // An unread limit is left to the homeserver, which refuses what it will not hold.
+            maxDelayMs || Number.POSITIVE_INFINITY,
+            message,
+          ),
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe();
+  }
+
+  protected refreshOpenRoom(): void {
+    const key = this.key();
+    if (key) this.refresh(key);
+  }
+
   private manage(
     message: ScheduledMessage,
     action: (key: ConversationKey) => Observable<boolean>,
@@ -106,19 +137,18 @@ export class ScheduledMessagesComponent {
   }
 
   private refresh(key: ConversationKey): void {
-    this.scheduled
-      .refresh(key)
+    defer(() => this.scheduled.refresh(key))
       .pipe(
         // A list left stale by a failed read would never show that its message was sent.
-        switchMap((read) =>
-          read
-            ? of(read)
-            : timer(RETRY_MS).pipe(
-                switchMap(() => this.scheduled.refresh(key)),
-              ),
-        ),
+        map((read) => {
+          if (!read) throw new Error('scheduled messages not read');
+        }),
+        retry({
+          count: RETRIES,
+          delay: (_, attempt) => timer(RETRY_MS * 2 ** (attempt - 1)),
+        }),
         takeUntilDestroyed(this.destroyRef),
       )
-      .subscribe();
+      .subscribe({ error: () => undefined });
   }
 }

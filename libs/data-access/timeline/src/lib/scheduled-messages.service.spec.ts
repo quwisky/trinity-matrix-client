@@ -122,6 +122,8 @@ describe('ScheduledMessages', () => {
       {
         delayId: 'd1',
         body: 'later',
+        source: 'later',
+        mentions: [],
         sendAt: NOW + 60_000,
         unencrypted: false,
       },
@@ -152,7 +154,7 @@ describe('ScheduledMessages', () => {
     const { service } = setup({ roomEncrypted: true });
     expect(await firstValueFrom(service.refresh(KEY))).toBe(true);
     expect(service.scheduledIn(KEY)).toEqual([
-      { delayId: 'd1', body: 'later', sendAt: NOW + 60_000, unencrypted: true },
+      expect.objectContaining({ delayId: 'd1', unencrypted: true }),
     ]);
   });
 
@@ -211,6 +213,8 @@ describe('ScheduledMessages', () => {
       {
         delayId: 'd1',
         body: 'secret',
+        source: 'secret',
+        mentions: [],
         sendAt: NOW + 60_000,
         unencrypted: false,
       },
@@ -252,5 +256,78 @@ describe('ScheduledMessages', () => {
       new Error('gone'),
     );
     expect(await firstValueFrom(service.cancel(KEY, 'd1'))).toBe(false);
+  });
+
+  it('reads back what an edit needs: the composer text and the mentions', async () => {
+    const { service } = setup({
+      listed: {
+        delayed_events: [
+          delayed({
+            delay_id: 'emote',
+            content: { msgtype: 'm.emote', body: 'waves' },
+          }),
+          delayed({
+            delay_id: 'pill',
+            delay: 120_000,
+            content: {
+              msgtype: 'm.text',
+              body: 'hi @Bob and @Eve',
+              formatted_body:
+                'hi <a href="https://matrix.to/#/@bob:hs">@Bob</a> and <a href="https://matrix.to/#/@eve:hs">@Eve</a>',
+              'm.mentions': { user_ids: ['@bob:hs'] },
+            },
+          }),
+        ],
+      },
+    });
+    await firstValueFrom(service.refresh(KEY));
+    const [emote, pill] = service.scheduledIn(KEY);
+    expect(emote).toMatchObject({ body: 'waves', source: '/me waves' });
+    // A link to someone the message does not notify is no mention.
+    expect(pill?.mentions).toEqual([{ userId: '@bob:hs', display: '@Bob' }]);
+  });
+
+  it('replaces a scheduled message: the new one is held before the old one is cancelled', async () => {
+    const { service, client } = setup();
+    client._unstable_sendDelayedEvent.mockResolvedValue({ delay_id: 'new' });
+    const outcome = await firstValueFrom(
+      service.schedule(KEY, 'changed', [], Date.now() + 60_000, 'old'),
+    );
+    expect(outcome).toEqual({ kind: 'scheduled' });
+    expect(client._unstable_cancelScheduledDelayedEvent.mock.calls).toEqual([
+      ['old'],
+    ]);
+    expect(
+      client._unstable_sendDelayedEvent.mock.invocationCallOrder[0],
+    ).toBeLessThan(
+      client._unstable_cancelScheduledDelayedEvent.mock
+        .invocationCallOrder[0] as number,
+    );
+  });
+
+  it('keeps the old message when its replacement cannot be scheduled', async () => {
+    const { service, client } = setup();
+    client._unstable_sendDelayedEvent.mockRejectedValue(new Error('offline'));
+    const outcome = await firstValueFrom(
+      service.schedule(KEY, 'changed', [], Date.now() + 60_000, 'old'),
+    );
+    expect(outcome).toEqual({ kind: 'rejected', reason: 'failed' });
+    expect(client._unstable_cancelScheduledDelayedEvent).not.toHaveBeenCalled();
+  });
+
+  it('takes the replacement back when the old message cannot be cancelled', async () => {
+    const { service, client } = setup();
+    client._unstable_sendDelayedEvent.mockResolvedValue({ delay_id: 'new' });
+    client._unstable_cancelScheduledDelayedEvent.mockRejectedValueOnce(
+      new Error('already sent'),
+    );
+    const outcome = await firstValueFrom(
+      service.schedule(KEY, 'changed', [], Date.now() + 60_000, 'old'),
+    );
+    expect(outcome).toEqual({ kind: 'rejected', reason: 'not-replaced' });
+    expect(client._unstable_cancelScheduledDelayedEvent.mock.calls).toEqual([
+      ['old'],
+      ['new'],
+    ]);
   });
 });

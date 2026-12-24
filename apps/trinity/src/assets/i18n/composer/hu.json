@@ -277,7 +277,17 @@
     "sendNow": "Küldés most",
     "cancel": "Visszavonás",
     "actionFailed": "Nem sikerült. Lehet, hogy az üzenetet már elküldték vagy visszavonták.",
-    "unencrypted": "Titkosítatlanul lesz elküldve: a szoba még nem volt titkosított, amikor ezt ütemezted. Vond vissza, és ütemezd újra."
+    "unencrypted": "Titkosítatlanul lesz elküldve: a szoba még nem volt titkosított, amikor ezt ütemezted. Vond vissza, és ütemezd újra.",
+    "editTitle": "Ütemezett üzenet szerkesztése",
+    "text": "Üzenet",
+    "save": "Mentés",
+    "edit": "Szerkesztés",
+    "presets": "Javasolt időpontok",
+    "inAnHour": "Egy óra múlva",
+    "tomorrowMorning": "Holnap reggel",
+    "mondayMorning": "Hétfő reggel",
+    "empty": "Írj üzenetet.",
+    "notReplaced": "Az üzenetet nem sikerült módosítani. Lehet, hogy már elküldték vagy visszavonták."
   },
   "rich": {
     "link": {

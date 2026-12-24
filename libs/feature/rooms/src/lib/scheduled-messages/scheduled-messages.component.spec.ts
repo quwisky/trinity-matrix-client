@@ -8,6 +8,7 @@ import { fireEvent, render, screen } from '@trinity/testing';
 import { MockProvider } from 'ng-mocks';
 import { of } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ScheduleMessageService } from './schedule-message.service';
 import { ScheduledMessagesComponent } from './scheduled-messages.component';
 
 const KEY = { accountId: '@me:hs', roomId: '!r:hs' };
@@ -20,20 +21,23 @@ async function bar(initial: readonly ScheduledMessage[], done = true) {
     refresh: vi.fn(() => of(true)),
     sendNow: vi.fn(() => of(done)),
     cancel: vi.fn(() => of(done)),
+    maxDelayMs: vi.fn(() => of(86_400_000)),
   };
   const show = vi.fn();
+  const schedule$ = vi.fn(() => of(true));
   const rendered = await render(ScheduledMessagesComponent, {
     inputs: KEY,
     providers: [
       MockProvider(ScheduledMessages, service),
       MockProvider(TrnToastService, { show }),
+      MockProvider(ScheduleMessageService, { schedule$ }),
     ],
   });
   const openList = () => {
     fireEvent.click(screen.getByTestId('scheduled-messages-toggle'));
     rendered.fixture.detectChanges();
   };
-  return { ...rendered, messages, service, show, openList };
+  return { ...rendered, messages, service, show, schedule$, openList };
 }
 
 describe('scheduled messages bar', () => {
@@ -47,12 +51,21 @@ describe('scheduled messages bar', () => {
 
   it('counts the scheduled messages and lists them on request', async () => {
     const { openList } = await bar([
-      { delayId: 'a', body: 'first', sendAt: IN_AN_HOUR, unencrypted: false },
+      {
+        delayId: 'a',
+        body: 'first',
+        sendAt: IN_AN_HOUR,
+        unencrypted: false,
+        source: 'first',
+        mentions: [],
+      },
       {
         delayId: 'b',
         body: 'second',
         sendAt: IN_AN_HOUR + 1,
         unencrypted: true,
+        source: 'second',
+        mentions: [],
       },
     ]);
     expect(screen.getByTestId('scheduled-messages').textContent).toContain(
@@ -78,7 +91,14 @@ describe('scheduled messages bar', () => {
 
   it('sends one now and cancels one', async () => {
     const { service, openList, fixture } = await bar([
-      { delayId: 'a', body: 'first', sendAt: IN_AN_HOUR, unencrypted: false },
+      {
+        delayId: 'a',
+        body: 'first',
+        sendAt: IN_AN_HOUR,
+        unencrypted: false,
+        source: 'first',
+        mentions: [],
+      },
     ]);
     openList();
 
@@ -91,7 +111,16 @@ describe('scheduled messages bar', () => {
 
   it('says so when the homeserver refuses', async () => {
     const { show, openList } = await bar(
-      [{ delayId: 'a', body: 'first', sendAt: IN_AN_HOUR, unencrypted: false }],
+      [
+        {
+          delayId: 'a',
+          body: 'first',
+          sendAt: IN_AN_HOUR,
+          unencrypted: false,
+          source: 'first',
+          mentions: [],
+        },
+      ],
       false,
     );
     openList();
@@ -110,6 +139,8 @@ describe('scheduled messages bar', () => {
         body: 'first',
         sendAt: Date.now() + 5000,
         unencrypted: false,
+        source: 'first',
+        mentions: [],
       },
     ]);
     fixture.detectChanges();
@@ -121,7 +152,35 @@ describe('scheduled messages bar', () => {
     expect(service.refresh).toHaveBeenCalledWith(KEY);
   });
 
-  it('reads the list once more after a failed read', async () => {
+  it('opens the schedule dialog on the message to edit it', async () => {
+    const message = {
+      delayId: 'a',
+      body: 'waves',
+      source: '/me waves',
+      mentions: [{ userId: '@bob:hs', display: '@Bob' }],
+      sendAt: IN_AN_HOUR,
+      unencrypted: false,
+    };
+    const { schedule$, openList } = await bar([message]);
+    openList();
+    fireEvent.click(screen.getByTestId('scheduled-message-edit'));
+    expect(schedule$).toHaveBeenCalledWith(
+      KEY,
+      '/me waves',
+      message.mentions,
+      86_400_000,
+      message,
+    );
+  });
+
+  it('reads the list again when the window gets focus back', async () => {
+    const { service } = await bar([]);
+    service.refresh.mockClear();
+    window.dispatchEvent(new Event('focus'));
+    expect(service.refresh).toHaveBeenCalledWith(KEY);
+  });
+
+  it('reads the list again a few times after a failed read, ever later', async () => {
     // RxJS `timer` waits on setInterval.
     vi.useFakeTimers({
       toFake: [
@@ -138,6 +197,8 @@ describe('scheduled messages bar', () => {
         body: 'first',
         sendAt: Date.now() + 5000,
         unencrypted: false,
+        source: 'first',
+        mentions: [],
       },
     ]);
     fixture.detectChanges();
@@ -148,7 +209,11 @@ describe('scheduled messages bar', () => {
     expect(service.refresh).toHaveBeenCalledTimes(1);
     vi.advanceTimersByTime(5000);
     expect(service.refresh).toHaveBeenCalledTimes(2);
-    vi.advanceTimersByTime(60_000);
-    expect(service.refresh).toHaveBeenCalledTimes(2);
+    vi.advanceTimersByTime(10_000);
+    expect(service.refresh).toHaveBeenCalledTimes(3);
+    vi.advanceTimersByTime(20_000);
+    expect(service.refresh).toHaveBeenCalledTimes(4);
+    vi.advanceTimersByTime(600_000);
+    expect(service.refresh).toHaveBeenCalledTimes(4);
   });
 });

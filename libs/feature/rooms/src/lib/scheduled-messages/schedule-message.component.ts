@@ -6,11 +6,12 @@ import {
   inject,
   input,
   signal,
+  type OnInit,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormField, FormRoot, form, validate } from '@angular/forms/signals';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
-import { TrnButton, TrnInput } from '@trinity/components/controls';
+import { TrnButton, TrnInput, TrnTextarea } from '@trinity/components/controls';
 import {
   TrnDialogActions,
   TrnDialogDismiss,
@@ -20,11 +21,21 @@ import {
 import {
   ScheduledMessages,
   type ConversationKey,
+  type ScheduledMessage,
 } from '@trinity/data-access/timeline';
 import { type Mention } from '@trinity/util/matrix';
 import { injectRoomsTranslate } from '../shared/rooms-translator';
 
 type TimeFailure = 'invalid' | 'past' | 'tooFar';
+type Preset = 'inAnHour' | 'tomorrowMorning' | 'mondayMorning';
+/** The string that says why the homeserver refused. */
+const REFUSALS = {
+  'too-far': 'tooFar',
+  failed: 'failed',
+  'not-replaced': 'notReplaced',
+} as const;
+/** The hour "morning" means in a preset. */
+const MORNING_HOUR = 9;
 
 /** `ts` as a `datetime-local` value: local time, to the minute. */
 export function localDateTimeOf(ts: number): string {
@@ -33,10 +44,32 @@ export function localDateTimeOf(ts: number): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
+/** The times the dialog offers at `now`, soonest first. On a Sunday, Monday is tomorrow. */
+export function presetTimes(
+  now: number,
+): readonly { preset: Preset; at: number }[] {
+  const morningIn = (days: number) => {
+    const date = new Date(now);
+    date.setDate(date.getDate() + days);
+    return date.setHours(MORNING_HOUR, 0, 0, 0);
+  };
+  const daysToMonday = (8 - new Date(now).getDay()) % 7 || 7;
+  return [
+    { preset: 'inAnHour', at: now + 60 * 60_000 },
+    { preset: 'tomorrowMorning', at: morningIn(1) },
+    ...(daysToMonday > 1
+      ? [{ preset: 'mondayMorning' as const, at: morningIn(daysToMonday) }]
+      : []),
+  ];
+}
+
 /**
  * Pick when a message is sent, then hand it to the homeserver. Closes with `true` once the
  * homeserver holds it. A native `datetime-local` input, as the jump-to-date dialog uses a
  * native date input.
+ *
+ * With `editing` it changes a scheduled message instead: its text can be rewritten too, and
+ * the dialog stays open with that text until the homeserver holds the new version.
  */
 @Component({
   selector: 'trn-schedule-message',
@@ -48,13 +81,14 @@ export function localDateTimeOf(ts: number): string {
     FormRoot,
     TrnButton,
     TrnInput,
+    TrnTextarea,
     TrnDialogActions,
     TrnDialogDismiss,
     TrnDialogShellComponent,
   ],
   templateUrl: './schedule-message.component.html',
 })
-export class ScheduleMessageComponent {
+export class ScheduleMessageComponent implements OnInit {
   private readonly dialogRef = inject<TrnDialogRef<boolean>>(TrnDialogRef);
   private readonly scheduled = inject(ScheduledMessages);
   private readonly destroyRef = inject(DestroyRef);
@@ -65,11 +99,22 @@ export class ScheduleMessageComponent {
   readonly mentions = input<readonly Mention[]>([]);
   /** The homeserver's longest delay in ms; Infinity when it names none. */
   readonly maxDelayMs = input.required<number>();
+  /** The scheduled message this dialog changes; `text` and `mentions` are its own then. */
+  readonly editing = input<ScheduledMessage | null>(null);
 
   private readonly model = signal({
+    text: '',
     at: localDateTimeOf(Date.now() + 60 * 60_000),
   });
   readonly timeForm = form(this.model, (path) => {
+    validate(path.text, ({ value }) =>
+      value().trim()
+        ? undefined
+        : {
+            kind: 'required',
+            message: this.translate('composer.scheduled.empty'),
+          },
+    );
     validate(path.at, ({ value }) => {
       const failure = this.failureOf(value());
       return failure
@@ -84,6 +129,11 @@ export class ScheduleMessageComponent {
       ? localDateTimeOf(Date.now() + this.maxDelayMs())
       : null,
   );
+  protected readonly presets = computed(() =>
+    presetTimes(Date.now()).filter(
+      ({ at }) => at - Date.now() <= this.maxDelayMs(),
+    ),
+  );
   protected readonly encrypted = computed(() =>
     this.scheduled.isEncrypted(this.conversation()),
   );
@@ -93,14 +143,27 @@ export class ScheduleMessageComponent {
   protected readonly error = computed(() => {
     const refused = this.refused();
     return (
+      this.timeForm.text().errors()[0]?.message ??
       this.timeForm.at().errors()[0]?.message ??
       (refused?.at === this.model().at ? refused.text : null)
     );
   });
 
+  ngOnInit(): void {
+    const editing = this.editing();
+    this.model.set({
+      text: this.text(),
+      at: editing ? localDateTimeOf(editing.sendAt) : this.model().at,
+    });
+  }
+
+  protected pick(at: number): void {
+    this.model.update((model) => ({ ...model, at: localDateTimeOf(at) }));
+  }
+
   schedule(): void {
-    const at = this.model().at;
-    if (this.sending()) return;
+    const { at, text } = this.model();
+    if (this.sending() || this.timeForm().invalid()) return;
     // The form checked the time when it was typed, and it may have passed since.
     const failure = this.failureOf(at);
     if (failure) {
@@ -111,9 +174,11 @@ export class ScheduleMessageComponent {
     this.scheduled
       .schedule(
         this.conversation(),
-        this.text(),
-        this.mentions(),
+        text.trim(),
+        // A mention edited out of the text notifies nobody.
+        this.mentions().filter((mention) => text.includes(mention.display)),
         new Date(at).getTime(),
+        this.editing()?.delayId,
       )
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((outcome) => {
@@ -124,9 +189,7 @@ export class ScheduleMessageComponent {
         }
         this.refused.set({
           at,
-          text: this.failureText(
-            outcome.reason === 'too-far' ? 'tooFar' : 'failed',
-          ),
+          text: this.failureText(REFUSALS[outcome.reason]),
         });
       });
   }
@@ -142,7 +205,9 @@ export class ScheduleMessageComponent {
     return delay > this.maxDelayMs() ? 'tooFar' : null;
   }
 
-  private failureText(failure: TimeFailure | 'failed'): string {
+  private failureText(
+    failure: TimeFailure | (typeof REFUSALS)[keyof typeof REFUSALS],
+  ): string {
     return this.translate(`composer.scheduled.${failure}`);
   }
 }
