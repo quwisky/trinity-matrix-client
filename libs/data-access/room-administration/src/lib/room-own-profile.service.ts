@@ -54,6 +54,9 @@ interface AccountProfile {
   readonly avatarMxc: string | null;
 }
 
+/** Synapse refuses a longer display name; other homeservers accept at least this much. */
+export const MAX_OWN_ROOM_DISPLAY_NAME_LENGTH = 256;
+
 /** The Account and Room whose own profile a command changes. */
 export interface OwnRoomProfileTarget {
   readonly accountId: string;
@@ -119,8 +122,11 @@ export class RoomOwnProfileService {
     });
   }
 
-  /** Put the account's own name and picture back in one room. Cold. */
-  resetOwnRoomProfile(target: OwnRoomProfileTarget): Observable<void> {
+  /** Put the account's own name and picture back in one room, or only its name. Cold. */
+  resetOwnRoomProfile(
+    target: OwnRoomProfileTarget,
+    part: 'name-and-picture' | 'name' = 'name-and-picture',
+  ): Observable<void> {
     return defer(() => {
       const client = this.matrix.clientFor(target.accountId);
       if (!client) {
@@ -136,7 +142,8 @@ export class RoomOwnProfileService {
             target.roomId,
             {
               displayName: account.displayName,
-              avatarUrl: account.avatarMxc ?? '',
+              avatarUrl:
+                part === 'name' ? undefined : (account.avatarMxc ?? ''),
             },
           ),
         ),

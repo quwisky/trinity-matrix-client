@@ -430,6 +430,20 @@ describe('RoomSettingsService', () => {
       );
     });
 
+    it('resets only the name when asked, keeping the picture set for the room', async () => {
+      const { ownProfile, sendStateEvent } = setup({
+        ownMember,
+        accountProfile: { displayname: 'Ada Lovelace' },
+      });
+
+      await firstValueFrom(ownProfile.resetOwnRoomProfile(target, 'name'));
+
+      expect(sendStateEvent.mock.calls[0][2]).toEqual({
+        ...ownMember,
+        displayname: 'Ada Lovelace',
+      });
+    });
+
     it('leaves out the authorising server of a restricted join', async () => {
       const { ownProfile, sendStateEvent } = setup({
         ownMember: {

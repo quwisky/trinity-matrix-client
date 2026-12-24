@@ -69,7 +69,11 @@
     "me": "Küldés cselekvésként, harmadik személyben",
     "append": "Hozzáfűzés: {art}",
     "plain": "Küldés formázás nélkül, a markdown jelekkel együtt",
-    "spoiler": "Az üzenet elrejtése, amíg rá nem kattintanak"
+    "spoiler": "Az üzenet elrejtése, amíg rá nem kattintanak",
+    "myroomnick": "Neved módosítása ebben a szobában",
+    "myroomavatar": "Képed kiválasztása ebben a szobában",
+    "nameTooLong": "A szobában használt neved legfeljebb {max} karakter lehet.",
+    "nameNotChanged": "Nem sikerült megváltoztatni a nevedet ebben a szobában. Próbáld újra."
   },
   "voiceBar": {
     "started": "A hangfelvétel elindult",

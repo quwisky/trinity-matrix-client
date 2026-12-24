@@ -269,6 +269,8 @@ export abstract class MessageListBase {
   /** A batch caption: a new message whatever the composer is editing or replying to by now. */
   readonly sendCaption = output<{ body: string; mentions: Mention[] }>();
   readonly sendSticker = output<ImagePackImage>();
+  /** The composer's `/myroomavatar`: show where the person picks their room picture. */
+  readonly openOwnRoomProfile = output<void>();
   /**
    * Send a batch of staged attachments. The sender MUST call `onOutcomes`: it lets the composer
    * keep failed items staged and also releases the one-at-a-time send latch.

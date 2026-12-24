@@ -58,9 +58,31 @@ test.describe('Room settings · your profile in this room', () => {
 
     await login(page, { available: true, hs, user, pass } as HomeserverSession);
     await openRoom(page, roomName);
-    await page.getByTestId('room-actions-overflow').click();
-    await page.getByTestId('overflow-open-room-settings').click();
-    await page.getByTestId('room-settings-tab-for-you').click();
+
+    const composer = page.getByTestId('composer-input');
+    await composer.fill('/myroom');
+    await expect(page.getByTestId('slash-autocomplete')).toContainText(
+      '/myroomnick',
+    );
+    await attachDarkScreenshot(page, 'own-profile-desktop-0-slash-menu');
+    await composer.fill('/myroomnick Duchess');
+    await composer.press('Enter');
+    await expect
+      .poll(memberEvent, { timeout: 30_000 })
+      .toMatchObject({ membership: 'join', displayname: 'Duchess' });
+    await expect(composer).toHaveValue('');
+    // A bare command still has its menu open: the first Enter completes it, the second runs it.
+    await composer.fill('/myroomnick');
+    await composer.press('Enter');
+    await composer.press('Enter');
+    await expect
+      .poll(memberEvent, { timeout: 30_000 })
+      .toMatchObject({ membership: 'join', displayname: accountName });
+
+    // `/myroomavatar` opens Room settings on the section that holds the picture.
+    await composer.fill('/myroomavatar');
+    await composer.press('Enter');
+    await composer.press('Enter');
 
     const name = page.getByTestId('room-own-profile-name');
     const reset = page.getByTestId('room-own-profile-reset');

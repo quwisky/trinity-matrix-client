@@ -76,6 +76,7 @@
       [accountId]="accountId()"
       [placeholder]="t('placeholder')"
       [roomId]="draftKey()"
+      [commandRoomId]="roomId()"
       [members]="members()"
       [richActions]="false"
       [postUnavailableReason]="postUnavailableReason()"
@@ -93,6 +94,7 @@
       (cancelReply)="onCancelReply()"
       (editLast)="editLastOwn()"
       (typing)="onTyping($event)"
+      (openOwnRoomProfile)="openOwnRoomProfile.emit()"
     />
   </div>
 </trn-side-panel>

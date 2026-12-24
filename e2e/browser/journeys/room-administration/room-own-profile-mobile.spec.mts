@@ -31,6 +31,14 @@ test.describe('Room settings · your profile in this room on a phone', () => {
 
     await login(page, { available: true, hs, user, pass } as HomeserverSession);
     await openRoom(page, roomName);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const composer = page.getByTestId('composer-input');
+    await composer.fill('/myroom');
+    await expect(page.getByTestId('slash-autocomplete')).toContainText(
+      '/myroomnick',
+    );
+    await attachDarkScreenshot(page, 'own-profile-phone-0-slash-menu');
+    await composer.fill('');
     await touchPlatform.tap(page, page.getByTestId('room-actions-overflow'));
     await touchPlatform.tap(
       page,

@@ -24,6 +24,8 @@ export interface SlashCommand {
   readonly argument?: string;
   /** Read in a reply too: it only appends text, so the reply's rich body can carry it. */
   readonly inReplies?: boolean;
+  /** Does something in the room instead of sending a message; the composer runs it. */
+  readonly action?: boolean;
 }
 
 /**
@@ -61,6 +63,17 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     descriptionKey: 'composer.slash.spoiler',
     argument: '<message>',
   },
+  {
+    name: 'myroomnick',
+    descriptionKey: 'composer.slash.myroomnick',
+    argument: '[name]',
+    action: true,
+  },
+  {
+    name: 'myroomavatar',
+    descriptionKey: 'composer.slash.myroomavatar',
+    action: true,
+  },
 ];
 
 /** The commands read in `context`, in menu order. */
@@ -93,6 +106,21 @@ export function parseSlashCommand(
   return match
     ? { command: match[1].toLowerCase(), arg: (match[2] ?? '').trim() }
     : null;
+}
+
+/**
+ * Parse a leading command that acts on the room instead of sending a message, or null when
+ * the text isn't one. {@link slashCommandContent} builds nothing for these: whoever sends must
+ * run them first, or the text goes out as typed.
+ */
+export function parseSlashAction(
+  text: string,
+): { command: string; arg: string } | null {
+  const parsed = parseSlashCommand(text);
+  const isAction = SLASH_COMMANDS.some(
+    (command) => command.action && command.name === parsed?.command,
+  );
+  return isAction ? parsed : null;
 }
 
 /**

@@ -37,6 +37,7 @@ import type { ImagePack, ImagePackImage } from '@trinity/data-access/media';
 import {
   SHORTCODE_JOINER,
   type Mention,
+  parseSlashAction,
   slashArgumentIsLiteral,
   type SlashCommandContext,
   whenMarkdownReady,
@@ -59,6 +60,7 @@ import { ComposerTextField } from './composer-text-field';
 import { type KeepCaption, ComposerBatchSender } from './composer-batch-sender';
 import { ComposerAutocompletes } from './composer-autocompletes';
 import { ComposerDrafts, conversationOf } from './composer-drafts';
+import { ComposerSlashActions } from './composer-slash-actions';
 import { ComposerFormatting } from './composer-formatting';
 import { type ComposerField } from './composer-field';
 import {
@@ -191,6 +193,8 @@ export class MessageComposerComponent {
   readonly roomId = input<string | null>(null);
   /** Account identity distinguishes two Conversations in the same Matrix Room. */
   readonly accountId = input<string | null>(null);
+  /** The Room that slash commands act on, when {@link roomId} is a draft key instead. */
+  readonly commandRoomId = input<string | null>(null);
   /** Sender name of the message being replied to, or '' when not replying. */
   readonly replyingTo = input('');
   /** Room members, for the @-mention autocomplete (empty disables mentions). */
@@ -206,6 +210,8 @@ export class MessageComposerComponent {
   /** Upload fraction in [0, 1] while an attachment uploads, else null (idle). */
   readonly uploadProgress = input<BatchProgress | null>(null);
   readonly submitText = output<ComposerSubmit>();
+  /** `/myroomavatar`: show where the person picks their picture for this room. */
+  readonly openOwnRoomProfile = output<void>();
   /** Whether the homeserver can hold a message and send it later. */
   readonly canSchedule = input(false);
   /** Send-later was chosen for this text. The draft stays until its host says it is scheduled. */
@@ -439,6 +445,7 @@ export class MessageComposerComponent {
     return untracked(this.rich)?.field ?? this.textField;
   }
   private readonly composerDrafts: ComposerDrafts;
+  private readonly slashActions: ComposerSlashActions;
   private readonly fileInput =
     viewChild<ElementRef<HTMLInputElement>>('fileInput');
   private readonly photoCaptureInput =
@@ -628,6 +635,13 @@ export class MessageComposerComponent {
           ? this.photoCaptureInput()
           : this.videoCaptureInput()
         )?.nativeElement.click(),
+    });
+
+    this.slashActions = new ComposerSlashActions({
+      accountId: this.accountId,
+      roomId: computed(() => this.commandRoomId() ?? this.roomId()),
+      openOwnRoomProfile: () => this.openOwnRoomProfile.emit(),
+      done: (text) => this.clearRunCommand(text),
     });
 
     this.composerDrafts = new ComposerDrafts({
@@ -899,6 +913,10 @@ export class MessageComposerComponent {
     if (!value) {
       return;
     }
+    if (this.commandContext() === 'message' && this.slashActions.run(value)) {
+      this.resetMenus();
+      return;
+    }
     this.composerDrafts.reportNow();
     this.submitText.emit({
       text: value,
@@ -917,8 +935,18 @@ export class MessageComposerComponent {
     }
   }
 
+  /** Empty the box of a command that ran, unless something else has been typed since. */
+  private clearRunCommand(text: string): void {
+    if (this.text().trim() !== text) return;
+    this.text.set('');
+    this.composerDrafts.reportNow();
+    this.field.regrowAfterRender();
+  }
+
   sendLater(): void {
     if (!this.canSchedule() || !this.canSendLater()) return;
+    // A command that acts on the room has nothing to schedule; it runs now.
+    if (parseSlashAction(this.text().trim())) return this.submit();
     this.scheduleText.emit({
       text: this.text().trim(),
       mentions: this.menus.activeMentions(),
