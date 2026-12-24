@@ -165,9 +165,16 @@ export class IdentityService {
             switchMap(() =>
               canChange(other) ? deleteProfileField(client, other) : of(void 0),
             ),
+            switchMap(() =>
+              timeZoneAfterWrite(
+                client,
+                accountId,
+                zone,
+                [other].filter(isForbidden(canChange)),
+              ),
+            ),
           ),
         ),
-        switchMap(() => readProfileTimeZone(client, accountId)),
       );
     }).pipe(recoverIdentityOperation('set-time-zone'));
   }
@@ -184,15 +191,22 @@ export class IdentityService {
       const { accountId, client } = this.active('set-time-zone');
       return profileFieldGate(client).pipe(
         switchMap((canChange) => {
-          const fields = [
-            STABLE_TIME_ZONE_FIELD,
-            UNSTABLE_TIME_ZONE_FIELD,
-          ].filter(canChange);
-          return fields.length
+          const names = [STABLE_TIME_ZONE_FIELD, UNSTABLE_TIME_ZONE_FIELD];
+          const fields = names.filter(canChange);
+          const deleted = fields.length
             ? forkJoin(fields.map((field) => deleteProfileField(client, field)))
             : of([]);
+          return deleted.pipe(
+            switchMap(() =>
+              timeZoneAfterWrite(
+                client,
+                accountId,
+                null,
+                names.filter(isForbidden(canChange)),
+              ),
+            ),
+          );
         }),
-        switchMap(() => readProfileTimeZone(client, accountId)),
       );
     }).pipe(recoverIdentityOperation('set-time-zone'));
   }
@@ -311,13 +325,54 @@ function readProfileTimeZone(
   client: ActiveIdentityMatrix['client'],
   userId: string,
 ): Observable<OwnTimeZone> {
+  return readProfileFields(client, userId).pipe(map(sharedTimeZone));
+}
+
+function readProfileFields(
+  client: ActiveIdentityMatrix['client'],
+  userId: string,
+): Observable<Record<string, unknown>> {
   return from(client.doesServerSupportExtendedProfiles()).pipe(
     switchMap((isSupported) =>
       isSupported ? from(client.getExtendedProfile(userId)) : of({}),
     ),
     catchError((err) => (isNotFound(err) ? of({}) : throwError(() => err))),
-    map(sharedTimeZone),
   );
+}
+
+/**
+ * What the profile shows once `requested` was written (null removes the zone). When every
+ * name could be changed the writes are the truth, so a failed re-read falls back to
+ * `requested`. A `forbidden` name was left alone: a value it still holds that differs from
+ * `requested` is reported in its place, and a failed re-read is an error, because what is
+ * public is then unknown.
+ */
+function timeZoneAfterWrite(
+  client: ActiveIdentityMatrix['client'],
+  userId: string,
+  requested: string | null,
+  forbidden: readonly string[],
+): Observable<OwnTimeZone> {
+  if (forbidden.length === 0) {
+    return readProfileTimeZone(client, userId).pipe(
+      catchError(() => of({ timeZone: requested, hasUnreadableValue: false })),
+    );
+  }
+  return readProfileFields(client, userId).pipe(
+    map((fields) => {
+      const kept = forbidden.find(
+        (field) =>
+          field in fields && validTimeZone(fields[field]) !== requested,
+      );
+      return sharedTimeZone(kept ? { [kept]: fields[kept] } : fields);
+    }),
+  );
+}
+
+function isForbidden(
+  canChange: (field: string) => boolean,
+): (field: string) => boolean {
+  return (field) => !canChange(field);
 }
 
 /** The name a time zone is written under on this homeserver, the other one, and the server's rule. */

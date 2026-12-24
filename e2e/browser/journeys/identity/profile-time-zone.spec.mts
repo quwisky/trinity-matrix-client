@@ -171,7 +171,12 @@ test.describe('Profile time zone', () => {
     await page.getByTestId('time-zone-none').click();
     await page.getByTestId('time-zone-save').click();
 
-    await expect(page.getByTestId('time-zone-error')).toBeVisible();
+    await expect(page.getByTestId('time-zone-error')).toHaveText(
+      'Your profile still shows a time zone your server doesn’t let you change.',
+    );
+    await expect(page.getByTestId('time-zone-select')).toContainText(
+      'Asia/Tokyo',
+    );
     await expect(page.getByTestId('time-zone-specific')).toHaveAttribute(
       'data-state',
       'selected',

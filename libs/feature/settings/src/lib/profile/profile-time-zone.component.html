@@ -82,7 +82,7 @@
           class="m-0 pb-3 text-sm text-muted-foreground"
           data-testid="time-zone-unreadable"
         >
-          {{ t('unreadable') }}
+          {{ isKeptByServer() ? t('unreadableReadOnly') : t('unreadable') }}
         </p>
       }
       <div class="flex flex-wrap items-center justify-end gap-2 pb-3">

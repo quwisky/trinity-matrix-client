@@ -67,6 +67,8 @@ export class ProfileTimeZoneComponent {
    * until that is known, so no control is offered that a locked server would refuse.
    */
   readonly canChange = signal<boolean | null>(null);
+  /** The last Save left a value public that the server does not let this account change. */
+  readonly isKeptByServer = signal(false);
   readonly choice = signal<TimeZoneChoice>('none');
   readonly specificTimeZone = signal<string | null>(null);
   readonly saving = signal(false);
@@ -191,7 +193,9 @@ export class ProfileTimeZoneComponent {
     }).subscribe((own) => {
       this.showShared(own);
       // A field name the server forbids changing can keep another value public.
-      if (own.timeZone !== timeZone || own.hasUnreadableValue) {
+      const isKept = own.timeZone !== timeZone || own.hasUnreadableValue;
+      this.isKeptByServer.set(isKept);
+      if (isKept) {
         this.error.set(
           this.translate()('settings.profile.timeZone.notApplied'),
         );

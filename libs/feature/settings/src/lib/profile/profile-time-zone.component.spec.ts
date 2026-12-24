@@ -128,6 +128,23 @@ describe('ProfileTimeZoneComponent', () => {
     expect(isChosen('time-zone-specific')).toBe(true);
   });
 
+  it('drops the removal instruction once the server kept a value it cannot read', async () => {
+    const { find, choose, save, identity } = await renderSetting({
+      shared: of({ timeZone: null, hasUnreadableValue: true }),
+    });
+    expect(find('time-zone-unreadable')?.textContent).toContain('Save');
+    vi.mocked(identity.stopSharingTimeZone).mockReturnValue(
+      of({ timeZone: null, hasUnreadableValue: true }),
+    );
+
+    choose('time-zone-device');
+    choose('time-zone-none');
+    save();
+
+    expect(find('time-zone-error')).not.toBeNull();
+    expect(find('time-zone-unreadable')?.textContent).not.toContain('Save');
+  });
+
   it('explains a failed read and reads again on Try again', async () => {
     let attempt = 0;
     const { find, fixture, isChosen } = await renderSetting({
