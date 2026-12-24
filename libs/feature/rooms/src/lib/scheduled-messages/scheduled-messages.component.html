@@ -42,12 +42,11 @@
                   class="truncate text-xs text-muted-foreground"
                   data-testid="scheduled-message-reply"
                   >{{
-                    reply.quoted
-                      ? t('replyingTo', {
-                          sender: reply.quoted.sender,
-                          snippet: reply.quoted.snippet,
-                        })
-                      : t('replyingToUnknown')
+                    reply.quoted === null
+                      ? t('replyingToUnknown')
+                      : reply.quoted.snippet === null
+                        ? t('replyingToSender', reply.quoted)
+                        : t('replyingTo', reply.quoted)
                   }}</span
                 >
               }

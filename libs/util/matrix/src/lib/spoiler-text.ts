@@ -26,12 +26,27 @@ const SPOILER_ATTRIBUTE = /data-mx-spoiler/i;
 /** Elements whose end is a line break in plain text. */
 const LINE_ENDS = 'br, p, div, li, blockquote, pre, tr, h1, h2, h3, h4, h5, h6';
 
-/** Whether a part of the message is a spoiler. A cheap test: it never parses. */
+/**
+ * The HTML of a message a part of which is a spoiler, or null: its own, or for an edit event
+ * that of its `m.new_content`, which carries the new text a second time. A cheap test: it
+ * never parses.
+ */
+export function spoilerHtmlOf(
+  content: Readonly<Record<string, unknown>>,
+): string | null {
+  const edited = content['m.new_content'] as
+    Record<string, unknown> | undefined;
+  const marked = [content['formatted_body'], edited?.['formatted_body']].find(
+    (html) => typeof html === 'string' && SPOILER_ATTRIBUTE.test(html),
+  );
+  return typeof marked === 'string' ? marked : null;
+}
+
+/** Whether a part of the message is a spoiler. */
 export function hasSpoiler(
   content: Readonly<Record<string, unknown>>,
 ): boolean {
-  const html = content['formatted_body'];
-  return typeof html === 'string' && SPOILER_ATTRIBUTE.test(html);
+  return spoilerHtmlOf(content) !== null;
 }
 
 /**
@@ -47,9 +62,10 @@ export function spoilerSafeText(
   content: Readonly<Record<string, unknown>>,
   label: SpoilerLabel = ENGLISH_SPOILER_LABEL,
 ): string {
-  const spoilers = hasSpoiler(content)
+  const html = spoilerHtmlOf(content);
+  const spoilers = html
     ? new DOMParser()
-        .parseFromString(String(content['formatted_body']), 'text/html')
+        .parseFromString(html, 'text/html')
         .body.querySelectorAll('[data-mx-spoiler]')
     : [];
   const body = spoilers[0]?.ownerDocument.body;

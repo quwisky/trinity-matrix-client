@@ -109,7 +109,7 @@ describe('scheduled messages bar', () => {
       }),
       row('orphan', { replyTo: { quoted: null } }),
       row('hidden', {
-        replyTo: { quoted: { sender: 'Dana', snippet: 'Spoiler' } },
+        replyTo: { quoted: { sender: 'Dana', snippet: null } },
       }),
       row('threaded', { threadId: '$root' }),
       row('elsewhere', { threadId: '$other' }),
@@ -125,7 +125,7 @@ describe('scheduled messages bar', () => {
       expect(rows()).toEqual([
         expect.stringContaining('Replying to Dana: lunch?'),
         expect.stringContaining('Replying to a message'),
-        expect.stringContaining('Replying to Dana: Spoiler'),
+        expect.stringMatching(/Replying to Dana(?!:)/),
         expect.stringContaining('In a thread'),
         expect.stringContaining('In a thread'),
       ]);

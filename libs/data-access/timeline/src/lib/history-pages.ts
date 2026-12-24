@@ -10,7 +10,7 @@ import {
   type Room,
 } from 'matrix-js-sdk';
 import {
-  hasSpoiler,
+  spoilerHtmlOf,
   isAccountSuspended,
   isDisplayableMessage,
   validReplacement,
@@ -134,15 +134,14 @@ export function recordOf(
       >)
     : event.getOriginalContent();
   const body = content['body'];
+  const spoilerHtml = spoilerHtmlOf(content);
   const root = event.threadRootId;
   return {
     eventId: event.getId() ?? '',
     sender: event.getSender() ?? '',
     ts: event.getTs(),
     body: typeof body === 'string' ? body : '',
-    ...(hasSpoiler(content) && {
-      spoilerHtml: String(content['formatted_body']),
-    }),
+    ...(spoilerHtml !== null && { spoilerHtml }),
     shield: unencryptedShieldFor(room, room.hasEncryptionStateEvent())(event),
     threadRootId: root && root !== event.getId() ? root : null,
   };

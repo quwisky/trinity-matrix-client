@@ -2,6 +2,7 @@ import {
   EventType,
   MatrixEvent,
   MsgType,
+  RelationType,
   THREAD_RELATION_TYPE,
   type MatrixClient,
   type Room,
@@ -16,7 +17,7 @@ import {
   newMessageContent,
   replyContent,
 } from './conversation-text-sender.service';
-import { shownContent } from './shields';
+import { showsEdit, shownContent } from './shields';
 
 /** Where a scheduled message goes besides its room: into a thread, as a reply, or both. */
 export interface ScheduleContext {
@@ -47,12 +48,12 @@ export interface ScheduledMessage {
   /**
    * Set when it replies to a message. `quoted` is null when that message cannot be read any
    * more: deleted, not decryptable or out of reach. A spoiler in its `snippet` reads as
-   * its label.
+   * its label; the `snippet` is null for text an edit replaced that cannot be shown yet.
    */
   readonly replyTo: {
     readonly quoted: {
       readonly sender: string;
-      readonly snippet: string;
+      readonly snippet: string | null;
     } | null;
   } | null;
   /** Epoch ms. */
@@ -167,19 +168,29 @@ function quotedOf(
   room: Room,
   target: MatrixEvent,
   spoiler?: SpoilerLabel,
-): { sender: string; snippet: string } | null {
+): { sender: string; snippet: string | null } | null {
   const sender = target.getSender();
   const content = shownContent(target);
+  // An edit may have hidden or taken back what the message first said. A fetched target's
+  // edit is not decrypted, and a room's waits for its own check.
+  const staleText =
+    !showsEdit(target) &&
+    !!(
+      target.replacingEvent() ??
+      target.getServerAggregatedRelation(RelationType.Replace)
+    );
   return sender &&
     typeof content['body'] === 'string' &&
     !target.isRedacted() &&
     !target.isDecryptionFailure()
     ? {
         sender: room.getMember(sender)?.name || sender,
-        snippet: (spoilerSafeText(content, spoiler).split('\n')[0] ?? '').slice(
-          0,
-          SNIPPET_LENGTH,
-        ),
+        snippet: staleText
+          ? null
+          : (spoilerSafeText(content, spoiler).split('\n')[0] ?? '').slice(
+              0,
+              SNIPPET_LENGTH,
+            ),
       }
     : null;
 }

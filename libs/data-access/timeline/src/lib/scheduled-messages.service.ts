@@ -59,7 +59,11 @@ export type ScheduleOutcome =
   | {
       readonly kind: 'rejected';
       /** `due`: the message to replace is sent within moments, too late to change. */
-      readonly reason: 'too-far' | 'failed' | 'due';
+      /**
+       * `target`: the message a reply answers reads differently now or is out of reach, so
+       * a changed text would lose its quote. Its time can still be changed.
+       */
+      readonly reason: 'too-far' | 'failed' | 'due' | 'target';
     };
 
 /** An edit this close to the old message's time could see both it and its replacement sent. */
@@ -89,20 +93,16 @@ export class ScheduledMessages {
   /** Reads in the order they started, and the latest one each room's list came from. */
   private reads = 0;
   private readonly shownRead = new Map<string, number>();
-  /**
-   * The reply targets fetched for the room last read, so that its lists and every later read
-   * ask the homeserver once for each.
-   */
-  private targets: {
-    readonly room: string;
-    readonly fetched: Map<string, Promise<MatrixEvent | undefined>>;
-  } | null = null;
+  /** The requests for reply targets that have no answer yet. */
+  private readonly fetching = new Map<
+    string,
+    Promise<MatrixEvent | undefined>
+  >();
 
   constructor() {
     // An account that signed out leaves no list behind for whoever signs in next.
     effect(() => {
       const signedIn = this.matrix.accountIds();
-      this.targets = null;
       this.byRoom.update(
         (rooms) =>
           new Map(
@@ -286,7 +286,7 @@ export class ScheduledMessages {
           target,
         ) !== old.source
       ) {
-        return { kind: 'rejected', reason: 'failed' };
+        return { kind: 'rejected', reason: 'target' };
       }
       await hold(
         client,
@@ -330,9 +330,9 @@ export class ScheduledMessages {
   }
 
   /**
-   * The message a reply answers: the room's copy, or the homeserver's, asked for once. A
-   * request that failed is made again next time, unless the homeserver said the message is
-   * not there or not for this account.
+   * The message a reply answers: the room's copy, or the homeserver's as it is now. The SDK
+   * keeps only the room's copy up to date, so a fetched one is not kept: a request is shared
+   * by the reads under way and made again by the next.
    */
   private replyTarget(
     client: MatrixClient,
@@ -342,23 +342,13 @@ export class ScheduledMessages {
   ): Promise<MatrixEvent | undefined> {
     const loaded = room.findEventById(eventId);
     if (loaded) return Promise.resolve(loaded);
-    const roomKey = conversationDraftKey(key);
-    if (this.targets?.room !== roomKey) {
-      this.targets = { room: roomKey, fetched: new Map() };
-    }
-    const { fetched } = this.targets;
-    let target = fetched.get(eventId);
+    const request = `${conversationDraftKey(key)} ${eventId}`;
+    let target = this.fetching.get(request);
     if (!target) {
-      target = requestRoomEvent(client, room.roomId, eventId).catch(
-        (error: unknown) => {
-          const final =
-            error instanceof MatrixError &&
-            (error.httpStatus === 404 || error.httpStatus === 403);
-          if (!final) fetched.delete(eventId);
-          return undefined;
-        },
-      );
-      fetched.set(eventId, target);
+      target = requestRoomEvent(client, room.roomId, eventId)
+        .catch(() => undefined)
+        .finally(() => this.fetching.delete(request));
+      this.fetching.set(request, target);
     }
     return target;
   }

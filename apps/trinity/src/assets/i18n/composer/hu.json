@@ -298,7 +298,9 @@
     "textLocked": "Csak az időpont módosítható: a szöveg itteni szerkesztésével elveszne a formázása.",
     "replyingTo": "Válasz {sender} üzenetére: {snippet}",
     "replyingToUnknown": "Válasz egy üzenetre",
-    "inThread": "Szálban"
+    "inThread": "Szálban",
+    "replyingToSender": "Válasz {sender} üzenetére",
+    "replyLocked": "Csak az időpont módosítható: az üzenet, amelyre válaszoltál, megváltozott vagy nem tölthető be, vagy a válasz formázása az itteni szerkesztéssel elveszne."
   },
   "rich": {
     "link": {

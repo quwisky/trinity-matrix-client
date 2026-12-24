@@ -85,6 +85,17 @@ describe('spoilerSafeText', () => {
     ).toBe('Spoiler');
   });
 
+  it('reads an edit event from its new content, which carries the text a second time', () => {
+    expect(
+      spoilerSafeText({
+        body: '* who? the butler did it',
+        'm.new_content': html(
+          'who? <SPAN DATA-MX-SPOILER>the butler did it</SPAN>',
+        ),
+      }),
+    ).toBe('who? Spoiler');
+  });
+
   it('leaves out the reply quote and puts lines on their own', () => {
     expect(
       spoilerSafeText(
