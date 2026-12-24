@@ -69,7 +69,11 @@
     "me": "Send as an action, in the third person",
     "append": "Append {art}",
     "plain": "Send without formatting, markdown and all",
-    "spoiler": "Hide the message until it is clicked"
+    "spoiler": "Hide the message until it is clicked",
+    "myroomnick": "Change your name in this room",
+    "myroomavatar": "Choose your picture in this room",
+    "nameTooLong": "Use {max} characters or fewer for your name in this room.",
+    "nameNotChanged": "Could not change your name in this room. Try again."
   },
   "voiceBar": {
     "started": "Voice recording started",

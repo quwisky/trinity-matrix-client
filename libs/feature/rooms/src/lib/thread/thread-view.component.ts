@@ -104,6 +104,8 @@ export class ThreadViewComponent implements OnDestroy {
   readonly loading = input(false);
   /** The user closed the thread. There is nothing to pick here, so no `selected`. */
   readonly dismissed = output<void>();
+  /** The composer's `/myroomavatar`: show where the person picks their room picture. */
+  readonly openOwnRoomProfile = output<void>();
   /** A `matrix.to` permalink or mention clicked in a reply, for the page to route in-app. */
   readonly matrixLink = output<MatrixLinkClick>();
 

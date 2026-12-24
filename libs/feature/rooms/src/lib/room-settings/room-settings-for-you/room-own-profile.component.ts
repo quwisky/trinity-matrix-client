@@ -12,16 +12,16 @@ import { FormField, disabled, form, maxLength } from '@angular/forms/signals';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { TrnButton, TrnInput } from '@trinity/components/controls';
 import { TrnSettingsGroupComponent } from '@trinity/components/overlay';
-import { RoomSettingsService } from '@trinity/data-access/room-administration';
+import {
+  MAX_OWN_ROOM_DISPLAY_NAME_LENGTH,
+  RoomOwnProfileService,
+} from '@trinity/data-access/room-administration';
 import { initialOf } from '@trinity/util/matrix';
 import { type Observable, defer, finalize } from 'rxjs';
 import { AvatarFieldComponent } from '../../shared/avatar-field/avatar-field.component';
 import { roomsTranslator } from '../../shared/rooms-translator';
 import type { PreferenceFeedback } from '../../shared/save-fields';
 import { RoomSettingsDraftService } from '../room-settings-draft.service';
-
-/** Synapse refuses a longer display name; other homeservers accept at least this much. */
-const MAX_DISPLAY_NAME_LENGTH = 256;
 
 /**
  * The name and picture the opening Account shows in this Room only. Each change is written at
@@ -43,7 +43,7 @@ const MAX_DISPLAY_NAME_LENGTH = 256;
   styleUrl: './room-settings-for-you.component.scss',
 })
 export class RoomOwnProfileComponent {
-  private readonly settings = inject(RoomSettingsService);
+  private readonly ownProfile = inject(RoomOwnProfileService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly translate = roomsTranslator('roomSettings');
   private readonly savedName = computed(
@@ -56,11 +56,11 @@ export class RoomOwnProfileComponent {
   protected readonly profile = computed(
     () => this.room.snapshot()?.ownProfile ?? null,
   );
-  protected readonly maxNameLength = MAX_DISPLAY_NAME_LENGTH;
+  protected readonly maxNameLength = MAX_OWN_ROOM_DISPLAY_NAME_LENGTH;
   protected readonly saving = signal(false);
   protected readonly feedback = signal<PreferenceFeedback | null>(null);
   protected readonly nameForm = form(this.nameModel, (path) => {
-    maxLength(path.name, MAX_DISPLAY_NAME_LENGTH);
+    maxLength(path.name, MAX_OWN_ROOM_DISPLAY_NAME_LENGTH);
     disabled(path.name, {
       when: () => this.saving() || !this.room.targetAvailable(),
     });
@@ -82,7 +82,7 @@ export class RoomOwnProfileComponent {
       const target = this.room.snapshot()?.target;
       if (!target) throw new Error('Room settings have no target yet.');
       this.saving.set(true);
-      return this.settings
+      return this.ownProfile
         .setOwnRoomProfile(target, { avatar: file })
         .pipe(finalize(() => this.saving.set(false)));
     });
@@ -100,7 +100,7 @@ export class RoomOwnProfileComponent {
     if (!this.canSaveName()) return;
     this.write(
       (target) =>
-        this.settings.setOwnRoomProfile(target, {
+        this.ownProfile.setOwnRoomProfile(target, {
           displayName: this.nameModel().name.trim(),
         }),
       { saved: 'nameSaved', failed: 'nameNotSaved' },
@@ -108,7 +108,7 @@ export class RoomOwnProfileComponent {
   }
 
   protected useAccountProfile(): void {
-    this.write((target) => this.settings.resetOwnRoomProfile(target), {
+    this.write((target) => this.ownProfile.resetOwnRoomProfile(target), {
       saved: 'resetDone',
       failed: 'resetFailed',
     });

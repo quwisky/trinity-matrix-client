@@ -27,6 +27,15 @@ describe('composerPreview', () => {
     );
   });
 
+  it('previews nothing for a command that acts on the room, except in an edit', () => {
+    expect(composerPreview('/myroomnick Ada', [], 'message').html).toBe('');
+    expect(composerPreview('/myroomnick Ada', [], 'reply').html).toBe('');
+    // An edit keeps the text literal, so that is what it shows.
+    expect(composerPreview('/myroomnick Ada', [], 'none').html).toBe(
+      '/myroomnick Ada',
+    );
+  });
+
   it('shows plain text escaped, and a bare link linkified', () => {
     expect(composerPreview('a < b', [], 'none')).toEqual(
       expect.objectContaining({ html: expect.stringContaining('&lt;') }),

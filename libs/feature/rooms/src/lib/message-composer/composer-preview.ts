@@ -2,6 +2,7 @@ import {
   escapeHtml,
   linkifyMessageText,
   renderMarkdown,
+  parseSlashAction,
   replyTextArt,
   sanitizeMatrixHtml,
   slashCommandContent,
@@ -31,7 +32,8 @@ export function composerPreview(
   context: SlashCommandContext,
 ): { html: string; rich: boolean } {
   const text = rawText.trim();
-  if (!text) {
+  // A command that acts on the room sends nothing, so there is no message to preview.
+  if (!text || (context !== 'none' && parseSlashAction(text))) {
     return { html: '', rich: false };
   }
   const art = context === 'reply' ? replyTextArt(text, renderMarkdown) : null;

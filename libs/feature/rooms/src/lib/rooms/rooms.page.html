@@ -298,6 +298,7 @@
               (openThread)="messageActions.onOpenThread($event)"
               (togglePin)="messageActions.onTogglePin($event)"
               (send)="messageActions.onSend($event)"
+              (openOwnRoomProfile)="roomActions.onOpenRoomSettings('for-you')"
               (sendCaption)="messageActions.onSendCaption($event)"
               (sendMedia)="messageActions.onSendMedia($event)"
               (sendSticker)="messageActions.onSendSticker($event)"
@@ -407,6 +408,9 @@
                       (matrixLink)="messageActions.onMatrixLink($event)"
                       (revealFailed)="status.showError(t('messageLoadFailed'))"
                       (dismissed)="closeRightPanel()"
+                      (openOwnRoomProfile)="
+                        roomActions.onOpenRoomSettings('for-you')
+                      "
                     />
                   }
                   @case ('pinned') {

@@ -13,6 +13,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
 import { liveConsumers } from '@trinity/testing';
 import { RoomActionPermissionsService } from './room-action-permissions.service';
+import { RoomOwnProfileService } from './room-own-profile.service';
 import { KNOCK_RESTRICTED, RoomSettingsService } from './room-settings.service';
 
 function setup(
@@ -212,6 +213,7 @@ function setup(
   });
   return {
     svc: TestBed.inject(RoomSettingsService),
+    ownProfile: TestBed.inject(RoomOwnProfileService),
     setRoomName,
     setRoomTopic,
     uploadContent,
@@ -344,9 +346,11 @@ describe('RoomSettingsService', () => {
     };
 
     it('changes only the name and keeps every other member-event key', async () => {
-      const { svc, sendStateEvent, uploadContent } = setup({ ownMember });
+      const { ownProfile, sendStateEvent, uploadContent } = setup({
+        ownMember,
+      });
 
-      const action = svc.setOwnRoomProfile(target, {
+      const action = ownProfile.setOwnRoomProfile(target, {
         displayName: '  Countess  ',
       });
       expect(sendStateEvent).not.toHaveBeenCalled(); // cold
@@ -362,10 +366,14 @@ describe('RoomSettingsService', () => {
     });
 
     it('uploads a new picture and changes only the avatar', async () => {
-      const { svc, sendStateEvent, uploadContent } = setup({ ownMember });
+      const { ownProfile, sendStateEvent, uploadContent } = setup({
+        ownMember,
+      });
       const file = new File(['x'], 'me.png', { type: 'image/png' });
 
-      await firstValueFrom(svc.setOwnRoomProfile(target, { avatar: file }));
+      await firstValueFrom(
+        ownProfile.setOwnRoomProfile(target, { avatar: file }),
+      );
 
       expect(uploadContent).toHaveBeenCalledWith(file, expect.any(Object));
       expect(sendStateEvent).toHaveBeenCalledWith(
@@ -377,9 +385,11 @@ describe('RoomSettingsService', () => {
     });
 
     it('removes the name key for an empty name', async () => {
-      const { svc, sendStateEvent } = setup({ ownMember });
+      const { ownProfile, sendStateEvent } = setup({ ownMember });
 
-      await firstValueFrom(svc.setOwnRoomProfile(target, { displayName: ' ' }));
+      await firstValueFrom(
+        ownProfile.setOwnRoomProfile(target, { displayName: ' ' }),
+      );
 
       const content = sendStateEvent.mock.calls[0][2] as object;
       expect(content).not.toHaveProperty('displayname');
@@ -387,23 +397,25 @@ describe('RoomSettingsService', () => {
     });
 
     it('refuses to write for a member who is not joined', async () => {
-      const { svc, sendStateEvent } = setup({
+      const { ownProfile, sendStateEvent } = setup({
         ownMember: { membership: 'invite' },
       });
 
       await expect(
-        firstValueFrom(svc.setOwnRoomProfile(target, { displayName: 'Ada' })),
+        firstValueFrom(
+          ownProfile.setOwnRoomProfile(target, { displayName: 'Ada' }),
+        ),
       ).rejects.toMatchObject({ outcome: { failure: 'invalid-input' } });
       expect(sendStateEvent).not.toHaveBeenCalled();
     });
 
     it('resets to the account profile, dropping a picture the account lacks', async () => {
-      const { svc, sendStateEvent } = setup({
+      const { ownProfile, sendStateEvent } = setup({
         ownMember,
         accountProfile: { displayname: 'Ada Lovelace' },
       });
 
-      await firstValueFrom(svc.resetOwnRoomProfile(target));
+      await firstValueFrom(ownProfile.resetOwnRoomProfile(target));
 
       expect(sendStateEvent).toHaveBeenCalledWith(
         '!r:hs',
@@ -418,8 +430,22 @@ describe('RoomSettingsService', () => {
       );
     });
 
+    it('resets only the name when asked, keeping the picture set for the room', async () => {
+      const { ownProfile, sendStateEvent } = setup({
+        ownMember,
+        accountProfile: { displayname: 'Ada Lovelace' },
+      });
+
+      await firstValueFrom(ownProfile.resetOwnRoomProfile(target, 'name'));
+
+      expect(sendStateEvent.mock.calls[0][2]).toEqual({
+        ...ownMember,
+        displayname: 'Ada Lovelace',
+      });
+    });
+
     it('leaves out the authorising server of a restricted join', async () => {
-      const { svc, sendStateEvent } = setup({
+      const { ownProfile, sendStateEvent } = setup({
         ownMember: {
           ...ownMember,
           join_authorised_via_users_server: '@admin:other.hs',
@@ -427,7 +453,7 @@ describe('RoomSettingsService', () => {
       });
 
       await firstValueFrom(
-        svc.setOwnRoomProfile(target, { displayName: 'Countess' }),
+        ownProfile.setOwnRoomProfile(target, { displayName: 'Countess' }),
       );
 
       expect(sendStateEvent.mock.calls[0][2]).toEqual({
@@ -437,13 +463,15 @@ describe('RoomSettingsService', () => {
     });
 
     it('builds a second write on the first while the room has not echoed it yet', async () => {
-      const { svc, sendStateEvent } = setup({ ownMember });
+      const { ownProfile, sendStateEvent } = setup({ ownMember });
       const file = new File(['x'], 'me.png', { type: 'image/png' });
 
       await firstValueFrom(
-        svc.setOwnRoomProfile(target, { displayName: 'Countess' }),
+        ownProfile.setOwnRoomProfile(target, { displayName: 'Countess' }),
       );
-      await firstValueFrom(svc.setOwnRoomProfile(target, { avatar: file }));
+      await firstValueFrom(
+        ownProfile.setOwnRoomProfile(target, { avatar: file }),
+      );
 
       expect(sendStateEvent.mock.calls[1][2]).toEqual({
         ...ownMember,
@@ -454,14 +482,16 @@ describe('RoomSettingsService', () => {
 
     it('builds on the room again once its member event has changed', async () => {
       const opts = { ownMember: { ...ownMember } };
-      const { svc, sendStateEvent } = setup(opts);
+      const { ownProfile, sendStateEvent } = setup(opts);
       const file = new File(['x'], 'me.png', { type: 'image/png' });
 
       await firstValueFrom(
-        svc.setOwnRoomProfile(target, { displayName: 'Countess' }),
+        ownProfile.setOwnRoomProfile(target, { displayName: 'Countess' }),
       );
       opts.ownMember = { ...ownMember, displayname: 'Renamed elsewhere' };
-      await firstValueFrom(svc.setOwnRoomProfile(target, { avatar: file }));
+      await firstValueFrom(
+        ownProfile.setOwnRoomProfile(target, { avatar: file }),
+      );
 
       expect(sendStateEvent.mock.calls[1][2]).toMatchObject({
         displayname: 'Renamed elsewhere',
@@ -469,10 +499,10 @@ describe('RoomSettingsService', () => {
     });
 
     it('names the reset when a member who is not joined resets', async () => {
-      const { svc } = setup({ ownMember: { membership: 'leave' } });
+      const { ownProfile } = setup({ ownMember: { membership: 'leave' } });
 
       await expect(
-        firstValueFrom(svc.resetOwnRoomProfile(target)),
+        firstValueFrom(ownProfile.resetOwnRoomProfile(target)),
       ).rejects.toMatchObject({
         outcome: { operation: 'reset-own-room-profile' },
       });
@@ -483,7 +513,7 @@ describe('RoomSettingsService', () => {
         ownMember,
         accountProfile: { displayname: 'Old name' },
       };
-      const { svc } = setup(opts);
+      const { svc, ownProfile } = setup(opts);
       const differs: (boolean | null)[] = [];
       const subscription = svc
         .observe(target, { withAccountProfile: true })
@@ -494,7 +524,7 @@ describe('RoomSettingsService', () => {
 
       // The account was renamed elsewhere and the homeserver already rewrote this room.
       opts.accountProfile = { displayname: 'Ada', avatar_url: 'mxc://hs/ada' };
-      await firstValueFrom(svc.resetOwnRoomProfile(target));
+      await firstValueFrom(ownProfile.resetOwnRoomProfile(target));
 
       expect(differs.at(-1)).toBe(false);
       subscription.unsubscribe();

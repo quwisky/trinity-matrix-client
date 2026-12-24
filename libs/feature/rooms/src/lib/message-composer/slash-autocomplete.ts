@@ -71,9 +71,9 @@ export class SlashAutocomplete {
   /**
    * Resolve the command at `index` into a splice over the `/fragment`.
    *
-   * The trailing space is part of the acceptance: every command takes an argument, and
+   * The trailing space is part of the acceptance: most commands take an argument, and
    * `parseSlashCommand` needs the separator before it will read one, else typing on sends the
-   * literal text `/mehello`.
+   * literal text `/mehello`. A command without one reads the same with the space.
    */
   accept(text: string, caret: number, index: number): CaretReplacement | null {
     const command = this.matches()[index];

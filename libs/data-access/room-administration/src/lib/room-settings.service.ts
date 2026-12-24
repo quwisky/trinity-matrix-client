@@ -24,7 +24,6 @@ export {
 } from 'matrix-js-sdk';
 import {
   Observable,
-  Subject,
   defer,
   filter,
   from,
@@ -32,15 +31,10 @@ import {
   merge,
   of,
   switchMap,
-  tap,
   throwError,
 } from 'rxjs';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
-import { withoutImageMetadata } from '@trinity/data-access/media';
-import type {
-  RoomJoinRulesEventContent,
-  RoomMemberEventContent,
-} from 'matrix-js-sdk/lib/@types/state_events';
+import type { RoomJoinRulesEventContent } from 'matrix-js-sdk/lib/@types/state_events';
 import { isRoomEncrypted, liveRoomState } from '@trinity/util/matrix';
 import {
   RoomActionPermissionsService,
@@ -58,6 +52,11 @@ import {
 } from './room-access-policy';
 import { roomAdvancedInfo, type RoomAdvancedInfo } from './room-advanced-info';
 import { roomBridges, type RoomBridges } from './room-bridges';
+import { uploadImage } from './room-image-upload';
+import {
+  RoomOwnProfileService,
+  type OwnRoomProfile,
+} from './room-own-profile.service';
 import type { CurrentRoomServerAcl } from './room-server-acl';
 import { roomServerAcl } from './room-server-acl.service';
 
@@ -91,34 +90,6 @@ export interface RoomAccess {
    * can join, so {@link RoomSettingsService.setJoinRule} refuses to write one.
    */
   allowedSpaceIds: string[];
-}
-
-/**
- * The name and picture a person shows in one room: the `displayname` and `avatar_url` of their
- * own `m.room.member` event. The homeserver rewrites that event in every room when the account's
- * profile changes, which replaces these values.
- */
-export interface OwnRoomProfile {
-  /** Empty when the member event carries no name. */
-  readonly displayName: string;
-  readonly avatarMxc: string | null;
-  /** Null until the account's profile has been read from the homeserver. */
-  readonly differsFromAccount: boolean | null;
-}
-
-/** The parts of {@link OwnRoomProfile} to change; an omitted part keeps its value. */
-export interface OwnRoomProfileChange {
-  /** Trimmed before it is sent; an empty name removes the name from the room. */
-  readonly displayName?: string;
-  /** An image to upload and show as the picture. */
-  readonly avatar?: File;
-}
-
-type MemberContent = Record<string, unknown>;
-
-interface AccountProfile {
-  readonly displayName: string;
-  readonly avatarMxc: string | null;
 }
 
 /** Immutable ownership carried by the Room settings lifetime and every command it creates. */
@@ -183,6 +154,7 @@ export function takesAllowList(rule: JoinRule): boolean {
 export class RoomSettingsService {
   private readonly matrix = inject(MatrixClientService);
   private readonly permissions = inject(RoomActionPermissionsService);
+  private readonly ownProfile = inject(RoomOwnProfileService);
   // Created once: a `toObservable` made per call would outlive its subscriber until this
   // root service is destroyed.
   private readonly accountIds$ = toObservable(this.matrix.accountIds);
@@ -192,22 +164,6 @@ export class RoomSettingsService {
     MatrixClient,
     Map<string, boolean>
   >();
-  /** Per client: the account's own profile as the homeserver last reported it. */
-  private readonly accountProfiles = new WeakMap<
-    MatrixClient,
-    AccountProfile
-  >();
-  private readonly accountProfileRead$ = new Subject<MatrixClient>();
-  /**
-   * Per client and room: the own member content last sent, with the room's content it was
-   * built on. Room state only changes on the next sync, so a second write made before then
-   * builds on what was sent instead of undoing it.
-   */
-  private readonly sentOwnMembers = new WeakMap<
-    MatrixClient,
-    Map<string, { readonly builtOn: string; readonly sent: MemberContent }>
-  >();
-
   /** Rename the room (`m.room.name`). Cold — runs on subscribe. */
   setName(target: RoomSettingsTargetInput, name: string): Observable<void> {
     return defer(() => {
@@ -254,7 +210,7 @@ export class RoomSettingsService {
       const { client, roomId } = context;
       // A room photo is visible to everyone who can see the room, so it leaves without
       // its location, camera and capture time, like any other photo.
-      return this.uploadImage(client, file).pipe(
+      return uploadImage(client, file).pipe(
         switchMap((res) =>
           defer(() => {
             if (this.clientFor(target) !== client) {
@@ -281,161 +237,6 @@ export class RoomSettingsService {
         recoverRoomAdministrationRequest('upload-avatar'),
       );
     });
-  }
-
-  private uploadImage(
-    client: MatrixClient,
-    file: File,
-  ): Observable<{ content_uri: string }> {
-    return from(withoutImageMetadata(file)).pipe(
-      switchMap((upload) =>
-        client.uploadContent(upload, {
-          name: file.name,
-          type: file.type || 'application/octet-stream',
-        }),
-      ),
-    );
-  }
-
-  /**
-   * Change the name or picture this account shows in one room, leaving the account's profile
-   * and its other rooms alone. Cold: uploads a new picture on subscribe, then writes the
-   * member event.
-   */
-  setOwnRoomProfile(
-    target: RoomSettingsTarget,
-    change: OwnRoomProfileChange,
-  ): Observable<void> {
-    return defer(() => {
-      const client = this.clientFor(target);
-      if (!client) {
-        return throwError(() =>
-          roomAdministrationNotSignedIn('set-own-room-profile'),
-        );
-      }
-      const avatarUrl$: Observable<string | undefined> = change.avatar
-        ? this.uploadImage(client, change.avatar).pipe(
-            map((res) => res.content_uri),
-          )
-        : of(undefined);
-      return avatarUrl$.pipe(
-        switchMap((avatarUrl) =>
-          this.writeOwnMemberProfile(
-            'set-own-room-profile',
-            client,
-            target.roomId,
-            { displayName: change.displayName?.trim(), avatarUrl },
-          ),
-        ),
-        recoverRoomAdministrationRequest('set-own-room-profile'),
-      );
-    });
-  }
-
-  /** Put the account's own name and picture back in one room. Cold. */
-  resetOwnRoomProfile(target: RoomSettingsTarget): Observable<void> {
-    return defer(() => {
-      const client = this.clientFor(target);
-      if (!client) {
-        return throwError(() =>
-          roomAdministrationNotSignedIn('reset-own-room-profile'),
-        );
-      }
-      return this.readAccountProfile(client).pipe(
-        switchMap((account) =>
-          this.writeOwnMemberProfile(
-            'reset-own-room-profile',
-            client,
-            target.roomId,
-            {
-              displayName: account.displayName,
-              avatarUrl: account.avatarMxc ?? '',
-            },
-          ),
-        ),
-        recoverRoomAdministrationRequest('reset-own-room-profile'),
-      );
-    });
-  }
-
-  /**
-   * Re-send the account's member event with only the given profile keys changed; `undefined`
-   * keeps a key and an empty value removes it. The event replaces the whole content, so the
-   * other keys (such as `is_direct`) go back as they were, with one exception.
-   *
-   * `join_authorised_via_users_server` is left out. From room version 8 a member event that
-   * carries it is rejected unless the named user's homeserver signed it, which only happens
-   * for the join itself; a member who is already joined needs no authorising server.
-   */
-  private writeOwnMemberProfile(
-    operation: string,
-    client: MatrixClient,
-    roomId: string,
-    change: { readonly displayName?: string; readonly avatarUrl?: string },
-  ): Observable<void> {
-    return defer(() => {
-      const inRoom = ownMemberContent(client, client.getRoom(roomId));
-      const builtOn = JSON.stringify(inRoom);
-      const sentByRoom = this.sentOwnMembers.get(client) ?? new Map();
-      const lastSent = sentByRoom.get(roomId);
-      const current = lastSent?.builtOn === builtOn ? lastSent.sent : inRoom;
-      if (current?.['membership'] !== KnownMembership.Join) {
-        throw roomAdministrationInvalidInput(
-          operation,
-          'Only a joined member has a name and picture in the room.',
-        );
-      }
-      const content: MemberContent = { ...current };
-      delete content['join_authorised_via_users_server'];
-      setOrRemove(content, 'displayname', change.displayName);
-      setOrRemove(content, 'avatar_url', change.avatarUrl);
-      return from(
-        client.sendStateEvent(
-          roomId,
-          EventType.RoomMember,
-          content as unknown as RoomMemberEventContent,
-          client.getSafeUserId(),
-        ),
-      ).pipe(
-        tap(() => {
-          sentByRoom.set(roomId, { builtOn, sent: content });
-          this.sentOwnMembers.set(client, sentByRoom);
-        }),
-        map(() => void 0),
-      );
-    });
-  }
-
-  private readAccountProfile(client: MatrixClient): Observable<AccountProfile> {
-    return from(client.getProfileInfo(client.getSafeUserId())).pipe(
-      map((info) => ({
-        displayName: info.displayname ?? '',
-        avatarMxc: info.avatar_url || null,
-      })),
-      tap((profile) => {
-        this.accountProfiles.set(client, profile);
-        this.accountProfileRead$.next(client);
-      }),
-    );
-  }
-
-  private ownProfileFor(
-    client: MatrixClient | null,
-    room: Room | null,
-  ): OwnRoomProfile {
-    const content = client ? ownMemberContent(client, room) : undefined;
-    const name = content?.['displayname'];
-    const avatar = content?.['avatar_url'];
-    const displayName = typeof name === 'string' ? name : '';
-    const avatarMxc = typeof avatar === 'string' && avatar ? avatar : null;
-    const account = client ? this.accountProfiles.get(client) : undefined;
-    return {
-      displayName,
-      avatarMxc,
-      differsFromAccount: account
-        ? displayName !== account.displayName || avatarMxc !== account.avatarMxc
-        : null,
-    };
   }
 
   /**
@@ -693,7 +494,7 @@ export class RoomSettingsService {
       openingAccountActive: this.matrix.activeUserId() === target.accountId,
       identity: this.currentIdentity(target),
       access: this.currentAccess(target),
-      ownProfile: this.ownProfileFor(client ?? null, room),
+      ownProfile: this.ownProfile.ownProfileFor(client ?? null, room),
       serverAcl: roomServerAcl(room),
       permissions: this.permissions.settingsFor(target),
       encrypted,
@@ -782,13 +583,15 @@ export class RoomSettingsService {
       }
       // Also fires for a reset's own read, which may be all that changes: a reset that finds
       // the room already matching writes identical content and no state event follows.
-      const accountProfile = this.accountProfileRead$
+      const accountProfile = this.ownProfile.accountProfileRead$
         .pipe(filter((read) => read === client))
         .subscribe(publish);
       if (withAccountProfile) {
         // A failed read leaves the comparison unknown; a reset reads the profile again.
         accountProfile.add(
-          this.readAccountProfile(client).subscribe({ error: () => undefined }),
+          this.ownProfile
+            .readAccountProfile(client)
+            .subscribe({ error: () => undefined }),
         );
       }
       return () => {
@@ -835,25 +638,4 @@ export class RoomSettingsService {
     }
     return this.matrix.isInitialized ? this.matrix.instance : null;
   }
-}
-
-function ownMemberContent(
-  client: MatrixClient,
-  room: Room | null,
-): Record<string, unknown> | undefined {
-  const userId = client.getUserId();
-  if (!room || !userId) return undefined;
-  return liveRoomState(room)
-    ?.getStateEvents(EventType.RoomMember, userId)
-    ?.getContent();
-}
-
-function setOrRemove(
-  content: Record<string, unknown>,
-  key: string,
-  value: string | undefined,
-): void {
-  if (value === undefined) return;
-  if (value) content[key] = value;
-  else delete content[key];
 }

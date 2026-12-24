@@ -12,7 +12,9 @@ import {
   type Mention,
 } from './message-content';
 import {
+  parseSlashAction,
   parseSlashCommand,
+  slashArgumentIsLiteral,
   replyTextArt,
   slashCommandContent,
   slashCommandsFor,
@@ -72,6 +74,41 @@ describe('parseSlashCommand', () => {
   });
 });
 
+describe('parseSlashAction', () => {
+  it('reads a command that acts on the room, with its argument', () => {
+    expect(parseSlashAction('/myroomnick  Ada Lovelace ')).toEqual({
+      command: 'myroomnick',
+      arg: 'Ada Lovelace',
+    });
+    expect(parseSlashAction('/MyRoomAvatar')).toEqual({
+      command: 'myroomavatar',
+      arg: '',
+    });
+  });
+
+  it('leaves the commands that send a message, and ordinary text, alone', () => {
+    expect(parseSlashAction('/me waves')).toBeNull();
+    expect(parseSlashAction('/myroomnickname Ada')).toBeNull();
+    expect(parseSlashAction('see /myroomnick Ada')).toBeNull();
+  });
+
+  it('never reads the argument of an action as markdown, wherever it is typed', () => {
+    for (const context of ['message', 'reply', 'none'] as const) {
+      expect(slashArgumentIsLiteral('/myroomnick Ada_B', context)).toBe(true);
+    }
+    expect(slashArgumentIsLiteral('/plain x', 'reply')).toBe(false);
+  });
+
+  it('builds no message for an action, so its sender must run it first', () => {
+    expect(
+      slashCommandContent('/myroomnick Ada', () => ({
+        formatted: false,
+        html: '',
+      })),
+    ).toBeNull();
+  });
+});
+
 describe('slashCommandsFor', () => {
   it('reads every command in a message, the text art in a reply, none in an edit', () => {
     const names = (context: Parameters<typeof slashCommandsFor>[0]) =>
@@ -85,8 +122,17 @@ describe('slashCommandsFor', () => {
       'lenny',
       'plain',
       'spoiler',
+      'myroomnick',
+      'myroomavatar',
     ]);
-    expect(names('reply')).toEqual(['shrug', 'tableflip', 'unflip', 'lenny']);
+    expect(names('reply')).toEqual([
+      'shrug',
+      'tableflip',
+      'unflip',
+      'lenny',
+      'myroomnick',
+      'myroomavatar',
+    ]);
     expect(names('none')).toEqual([]);
   });
 });
