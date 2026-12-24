@@ -1,16 +1,29 @@
 <trn-dialog-shell
   *transloco="let t; prefix: 'settings.account'"
-  [title]="t('emails.sentTitle')"
+  [title]="isPhone() ? t('phones.codeTitle') : t('emails.sentTitle')"
   size="md"
   [closable]="!busy()"
   [cancelText]="pending() ? t('cancel') : t('close')"
   (closed)="close()"
 >
-  @if (pending(); as sent) {
+  @if (pending() && isPhone()) {
+    <trn-verify-code-step
+      testIdPrefix="publish-email"
+      [body]="t('phones.publishBody', { host: host(), number: shown() })"
+      [busy]="busy()"
+      [resendWaitMs]="resendWaitMs()"
+      [continueWaitMs]="continueWaitMs()"
+      [resent]="resent()"
+      [error]="notVerified() ? t('phones.wrongCode') : sentError()"
+      (submitted)="publishWithCode($event)"
+      (resend)="resend()"
+      (cancelled)="close()"
+    />
+  } @else if (pending(); as sent) {
     <trn-verify-link-step
       testIdPrefix="publish-email"
-      [email]="sent.email"
-      [body]="t('emails.publishBody', { host: host(), email: sent.email })"
+      [email]="sent.address"
+      [body]="t('emails.publishBody', { host: host(), email: sent.address })"
       [busy]="busy()"
       [notVerified]="notVerified()"
       [resendWaitMs]="resendWaitMs()"
@@ -51,7 +64,7 @@
       class="m-0 text-sm text-muted-foreground"
       data-testid="publish-email-sending"
     >
-      {{ t('emails.publishSending') }}
+      {{ isPhone() ? t('phones.publishSending') : t('emails.publishSending') }}
     </p>
   }
 </trn-dialog-shell>

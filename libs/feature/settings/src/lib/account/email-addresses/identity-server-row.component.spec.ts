@@ -138,7 +138,7 @@ describe('IdentityServerRowComponent', () => {
       expect.objectContaining({
         header: 'Turn off the identity server?',
         message:
-          'Nobody will be able to find you by email until you choose one again.',
+          'Nobody will be able to find you by email or phone until you choose one again.',
         confirmText: 'Turn off',
       }),
     );
@@ -191,7 +191,7 @@ describe('IdentityServerRowComponent', () => {
     expect(test.alert.confirm$).toHaveBeenLastCalledWith({
       header: 'Turn off anyway?',
       message:
-        'vector.im may still let people find you by your email addresses.',
+        'vector.im may still let people find you by your email addresses and phone numbers.',
       confirmText: 'Turn off anyway',
       cancelText: 'Cancel',
       variant: 'danger',

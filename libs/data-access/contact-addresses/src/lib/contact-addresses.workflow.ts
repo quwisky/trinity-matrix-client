@@ -10,21 +10,25 @@ import {
 import { Observable, catchError, defer, forkJoin, from, map, of } from 'rxjs';
 import type {
   ContactAddress,
-  EmailAddResult,
-  EmailAddressRefused,
-  EmailAddressStages,
-  EmailAddressesLoad,
+  ContactAddressAddResult,
+  ContactAddressRefused,
+  ContactAddressStages,
+  ContactAddressesLoad,
   EmailLinkResult,
-  EmailRemoveResult,
+  ContactAddressRemoveResult,
+  PendingContactAddress,
   PendingEmail,
-} from './email-addresses.models';
+  PendingPhone,
+  PhoneCodeCheck,
+  PhoneCodeResult,
+} from './contact-addresses.models';
 
-/** Reads and changes the email addresses bound to one account on its homeserver. */
+/** Reads and changes the email addresses and phone numbers bound to one account on its homeserver. */
 @Injectable({ providedIn: 'root' })
-export class EmailAddressesWorkflow {
+export class ContactAddressesWorkflow {
   private readonly matrix = inject(MatrixClientService);
 
-  load(accountId: string): Observable<EmailAddressesLoad> {
+  load(accountId: string): Observable<ContactAddressesLoad> {
     return defer(() => {
       const client = this.matrix.clientFor(accountId);
       if (!client) return of(refused('account-unavailable'));
@@ -32,7 +36,7 @@ export class EmailAddressesWorkflow {
         defer(() => from(client.getThreePids())),
         defer(() => from(client.getCapabilities())),
       ]).pipe(
-        map(([{ threepids }, capabilities]): EmailAddressesLoad => ({
+        map(([{ threepids }, capabilities]): ContactAddressesLoad => ({
           kind: 'loaded',
           addresses: threepids.flatMap(({ medium, address }) =>
             medium === 'email' || medium === 'msisdn'
@@ -64,11 +68,58 @@ export class EmailAddressesWorkflow {
     });
   }
 
+  /** Texts a code to the number; `country` is the ISO code a national number is read in. */
+  sendCode(
+    accountId: string,
+    country: string,
+    number: string,
+  ): Observable<PhoneCodeResult> {
+    const client = this.matrix.clientFor(accountId);
+    return this.requestCode({
+      accountId,
+      country,
+      number: number.trim(),
+      formatted: '',
+      submitUrl: '',
+      sid: '',
+      clientSecret: client?.generateClientSecret() ?? '',
+      sendAttempt: 1,
+    });
+  }
+
+  resendCode(pending: PendingPhone): Observable<PhoneCodeResult> {
+    return this.requestCode({
+      ...pending,
+      sendAttempt: pending.sendAttempt + 1,
+    });
+  }
+
+  /** Hands the texted code to the server, which must accept it before `add` can bind the number. */
+  submitCode(pending: PendingPhone, code: string): Observable<PhoneCodeCheck> {
+    return defer(() => {
+      const client = this.matrix.clientFor(pending.accountId);
+      if (!client) return of(refused('account-unavailable'));
+      return from(
+        client.submitMsisdnTokenOtherUrl(
+          pending.submitUrl,
+          pending.sid,
+          pending.clientSecret,
+          code.trim(),
+        ),
+      ).pipe(
+        map(({ success }): PhoneCodeCheck =>
+          success ? { kind: 'verified' } : refused('wrong-code'),
+        ),
+        catchError((err: unknown) => of(codeRefusalOf(err))),
+      );
+    });
+  }
+
   /** Binds the verified address, completing the re-authentication the homeserver asks for. */
-  add(
-    pending: PendingEmail,
-    stages: EmailAddressStages,
-  ): Observable<EmailAddResult> {
+  add<P extends PendingContactAddress>(
+    pending: P,
+    stages: ContactAddressStages,
+  ): Observable<ContactAddressAddResult<P>> {
     return defer(() => {
       const client = this.matrix.clientFor(pending.accountId);
       if (!client) return of(refused('account-unavailable'));
@@ -105,8 +156,8 @@ export class EmailAddressesWorkflow {
           },
         ),
       ).pipe(
-        map((): EmailAddResult => ({ kind: 'added' })),
-        catchError((err: unknown): Observable<EmailAddResult> => {
+        map((): ContactAddressAddResult<P> => ({ kind: 'added' })),
+        catchError((err: unknown): Observable<ContactAddressAddResult<P>> => {
           const refusal = refusalOf(err);
           return of(
             refusal.reason === 'not-verified'
@@ -126,12 +177,12 @@ export class EmailAddressesWorkflow {
   remove(
     accountId: string,
     address: ContactAddress,
-  ): Observable<EmailRemoveResult> {
+  ): Observable<ContactAddressRemoveResult> {
     return defer(() => {
       const client = this.matrix.clientFor(accountId);
       if (!client) return of(refused('account-unavailable'));
       return from(client.deleteThreePid(address.medium, address.address)).pipe(
-        map(({ id_server_unbind_result }): EmailRemoveResult => ({
+        map(({ id_server_unbind_result }): ContactAddressRemoveResult => ({
           kind: 'removed',
           unbind: id_server_unbind_result ?? 'success',
         })),
@@ -159,10 +210,43 @@ export class EmailAddressesWorkflow {
       );
     });
   }
+
+  private requestCode(pending: PendingPhone): Observable<PhoneCodeResult> {
+    return defer(() => {
+      const client = this.matrix.clientFor(pending.accountId);
+      if (!client) return of(refused('account-unavailable'));
+      return from(
+        client.requestAdd3pidMsisdnToken(
+          pending.country,
+          pending.number,
+          pending.clientSecret,
+          pending.sendAttempt,
+        ),
+      ).pipe(
+        map(({ sid, submit_url, intl_fmt, msisdn }): PhoneCodeResult => {
+          // The code goes wherever the server says, so only an https address is trusted with it.
+          // Without one the server expects another way of verifying that Trinity cannot offer.
+          if (!submit_url || !isHttps(submit_url)) {
+            return refused('not-supported');
+          }
+          return {
+            kind: 'sent',
+            pending: {
+              ...pending,
+              sid,
+              submitUrl: submit_url,
+              formatted: intl_fmt || `+${msisdn}`,
+            },
+          };
+        }),
+        catchError((err: unknown) => of(phoneRefusalOf(err))),
+      );
+    });
+  }
 }
 
 const REFUSAL_BY_ERRCODE: Readonly<
-  Record<string, EmailAddressRefused['reason']>
+  Record<string, ContactAddressRefused['reason']>
 > = {
   M_THREEPID_IN_USE: 'in-use',
   M_THREEPID_DENIED: 'cannot-send',
@@ -173,11 +257,42 @@ const REFUSAL_BY_ERRCODE: Readonly<
   M_THREEPID_AUTH_FAILED: 'not-verified',
 };
 
-function refused(reason: EmailAddressRefused['reason']): EmailAddressRefused {
+function refused(
+  reason: ContactAddressRefused['reason'],
+): ContactAddressRefused {
   return { kind: 'refused', reason };
 }
 
-function refusalOf(err: unknown): EmailAddressRefused {
+function isHttps(value: string): boolean {
+  try {
+    return new URL(value).protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+const UNSUPPORTED_ERRCODES: readonly (string | undefined)[] = [
+  'M_UNRECOGNIZED',
+  'M_THREEPID_MEDIUM_NOT_SUPPORTED',
+  // Synapse 1.161 without an SMS provider answers 400 M_UNKNOWN.
+  'M_UNKNOWN',
+];
+
+function phoneRefusalOf(err: unknown): ContactAddressRefused {
+  const { kind, diagnostic } = describeMatrixRequestFailure(err);
+  return kind === 'http' && UNSUPPORTED_ERRCODES.includes(diagnostic.errcode)
+    ? refused('not-supported')
+    : refusalOf(err);
+}
+
+/** A code the server turns down is a wrong code, whatever errcode it picks for that. */
+function codeRefusalOf(err: unknown): ContactAddressRefused {
+  return describeMatrixRequestFailure(err).kind === 'http'
+    ? refused('wrong-code')
+    : refusalOf(err);
+}
+
+function refusalOf(err: unknown): ContactAddressRefused {
   if (err instanceof UiaCancelledError) return refused('cancelled');
   if (err instanceof UiaAttemptsExceededError) {
     return refused('attempts-exceeded');

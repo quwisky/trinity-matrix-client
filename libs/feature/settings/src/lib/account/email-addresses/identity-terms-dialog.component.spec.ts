@@ -43,7 +43,7 @@ describe('IdentityTermsDialogComponent', () => {
     expect(
       container.querySelector('#identity-terms-body')?.textContent,
     ).toContain(
-      'To let people find you by email, vector.im needs you to accept:',
+      'To let people find you by email or phone, vector.im needs you to accept:',
     );
     const links = screen.getAllByRole('link');
     expect(links.map((a) => a.textContent?.trim())).toEqual([

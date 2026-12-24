@@ -22,7 +22,7 @@ import type {
   IdentityServerRefusal,
   IdentityServerRefused,
   PendingPublish,
-  PublishLinkResult,
+  PublishCheckResult,
   PublishResult,
   TermsCheck,
 } from './identity-server.models';
@@ -172,13 +172,13 @@ export class IdentityServerService {
   findable(
     accountId: string,
     url: string,
-    emails: readonly string[],
+    addresses: readonly string[],
   ): Observable<
     | { readonly kind: 'loaded'; readonly published: ReadonlySet<string> }
     | { readonly kind: 'terms-needed' }
     | IdentityServerRefused
   > {
-    if (emails.length === 0) {
+    if (addresses.length === 0) {
       return of({ kind: 'loaded', published: new Set<string>() } as const);
     }
     return this.withToken(accountId, url, async (token) => {
@@ -187,7 +187,7 @@ export class IdentityServerService {
       const { algorithms } = await client.getIdentityHashDetails(token);
       if (!algorithms.includes('sha256')) return refused('failed');
       const found = await client.identityHashedLookup(
-        emails.map((email) => [email, 'email']),
+        addresses.map((address) => [address, mediumOf(address)]),
         token,
       );
       const self = client.getUserId();
@@ -210,16 +210,16 @@ export class IdentityServerService {
     );
   }
 
-  sendPublishLink(
+  sendPublishCheck(
     accountId: string,
     url: string,
-    email: string,
-  ): Observable<PublishLinkResult> {
+    address: string,
+  ): Observable<PublishCheckResult> {
     return defer(() =>
-      this.requestLink({
+      this.requestCheck({
         accountId,
         url: normalizeUrl(url),
-        email,
+        address,
         sid: '',
         clientSecret: this.client(accountId).generateClientSecret(),
         sendAttempt: 1,
@@ -227,11 +227,38 @@ export class IdentityServerService {
     ).pipe(catchError((err: unknown) => of(refusalOf(err))));
   }
 
-  resendPublishLink(pending: PendingPublish): Observable<PublishLinkResult> {
-    return this.requestLink({
+  resendPublishCheck(pending: PendingPublish): Observable<PublishCheckResult> {
+    return this.requestCheck({
       ...pending,
       sendAttempt: pending.sendAttempt + 1,
     }).pipe(catchError((err: unknown) => of(refusalOf(err))));
+  }
+
+  /** Hands the identity server the code it texted, so `publish` finds the number verified. */
+  submitPublishCode(
+    pending: PendingPublish,
+    code: string,
+  ): Observable<{ readonly kind: 'verified' } | IdentityServerRefused> {
+    return this.withToken(pending.accountId, pending.url, async (token) => {
+      const { success } = await this.client(
+        pending.accountId,
+      ).submitMsisdnToken(
+        pending.sid,
+        pending.clientSecret,
+        code.trim(),
+        token,
+      );
+      return success ? ({ kind: 'verified' } as const) : refused('wrong-code');
+    }).pipe(
+      // A code the server turns down is a wrong code, whatever errcode it picks for that.
+      catchError((err: unknown) =>
+        of(
+          describeMatrixRequestFailure(err).kind === 'http'
+            ? refused('wrong-code')
+            : refusalOf(err),
+        ),
+      ),
+    );
   }
 
   publish(pending: PendingPublish): Observable<PublishResult> {
@@ -257,14 +284,14 @@ export class IdentityServerService {
   unpublish(
     accountId: string,
     url: string,
-    email: string,
+    address: string,
   ): Observable<{ readonly kind: 'unpublished' } | IdentityServerRefused> {
     return this.withClient(accountId, (client) =>
       this.inTurn(accountId, async () => {
         // unbindThreePid reads the identity server from the client, not from an argument.
         client.setIdentityServerUrl(normalizeUrl(url));
         // 'no-support' counts as unpublished so such a server cannot block changing servers; the UI re-reads findable.
-        await client.unbindThreePid('email', email);
+        await client.unbindThreePid(mediumOf(address), address);
         return { kind: 'unpublished' } as const;
       }),
     );
@@ -273,24 +300,40 @@ export class IdentityServerService {
   unpublishAll(
     accountId: string,
     url: string,
-    emails: readonly string[],
+    addresses: readonly string[],
   ): Observable<{ readonly kind: 'unpublished' } | IdentityServerRefused> {
-    return from(emails).pipe(
-      concatMap((email) => this.unpublish(accountId, url, email)),
+    return from(addresses).pipe(
+      concatMap((address) => this.unpublish(accountId, url, address)),
       takeWhile((result) => result.kind === 'unpublished', true),
       last(undefined, { kind: 'unpublished' } as const),
     );
   }
 
-  private requestLink(pending: PendingPublish): Observable<PublishLinkResult> {
+  /** Has the identity server email a link, or text a code to a phone number. */
+  private requestCheck(
+    pending: PendingPublish,
+  ): Observable<PublishCheckResult> {
     return this.withToken(pending.accountId, pending.url, async (token) => {
-      const { sid } = await this.client(pending.accountId).requestEmailToken(
-        pending.email,
-        pending.clientSecret,
-        pending.sendAttempt,
-        undefined,
-        token,
-      );
+      const client = this.client(pending.accountId);
+      const { address, clientSecret, sendAttempt } = pending;
+      const { sid } =
+        mediumOf(address) === 'email'
+          ? await client.requestEmailToken(
+              address,
+              clientSecret,
+              sendAttempt,
+              undefined,
+              token,
+            )
+          : // The homeserver lists a number with its country code, so no country is needed to read it.
+            await client.requestMsisdnToken(
+              '',
+              `+${address}`,
+              clientSecret,
+              sendAttempt,
+              undefined,
+              token,
+            );
       return { kind: 'sent', pending: { ...pending, sid } } as const;
     });
   }
@@ -385,6 +428,11 @@ function isNotValidated(err: unknown): boolean {
 // Sydent also asks again after changing its policies, when addresses may still be bound.
 function isTermsNotSigned(err: unknown): boolean {
   return err instanceof MatrixError && err.errcode === 'M_TERMS_NOT_SIGNED';
+}
+
+/** A homeserver lists a phone number as digits only, so an `@` marks an email address. */
+export function mediumOf(address: string): 'email' | 'msisdn' {
+  return address.includes('@') ? 'email' : 'msisdn';
 }
 
 function normalizeUrl(url: string): string {

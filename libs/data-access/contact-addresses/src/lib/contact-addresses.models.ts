@@ -5,10 +5,13 @@ export interface ContactAddress {
   readonly address: string;
 }
 
-export type EmailAddressRefusal =
+export type ContactAddressRefusal =
   | 'not-verified'
   | 'in-use'
   | 'cannot-send'
+  /** The homeserver has no way to verify a phone number. */
+  | 'not-supported'
+  | 'wrong-code'
   | 'invalid'
   | 'rate-limited'
   | 'unreachable'
@@ -18,23 +21,23 @@ export type EmailAddressRefusal =
   | 'account-unavailable'
   | 'failed';
 
-export interface EmailAddressRefused {
+export interface ContactAddressRefused {
   readonly kind: 'refused';
-  readonly reason: EmailAddressRefusal;
+  readonly reason: ContactAddressRefusal;
   readonly retryAfterMs?: number;
 }
 
-export type EmailAddressesLoad =
+export type ContactAddressesLoad =
   | {
       readonly kind: 'loaded';
       readonly addresses: readonly ContactAddress[];
       readonly canChange: boolean;
     }
-  | EmailAddressRefused;
+  | ContactAddressRefused;
 
-export interface PendingEmail {
+/** A verification the homeserver started for an address that is not on the account yet. */
+export interface PendingContactAddress {
   readonly accountId: string;
-  readonly email: string;
   readonly sid: string;
   readonly clientSecret: string;
   readonly sendAttempt: number;
@@ -42,12 +45,33 @@ export interface PendingEmail {
   readonly uiaSession?: string;
 }
 
+export interface PendingEmail extends PendingContactAddress {
+  readonly email: string;
+}
+
+export interface PendingPhone extends PendingContactAddress {
+  /** ISO 3166-1 alpha-2 code of the country the number is read in. */
+  readonly country: string;
+  readonly number: string;
+  /** The number as the server read it, in international format, for display. */
+  readonly formatted: string;
+  /** Where the server wants the texted code sent; always https. */
+  readonly submitUrl: string;
+}
+
 export type EmailLinkResult =
   | { readonly kind: 'sent'; readonly pending: PendingEmail }
-  | EmailAddressRefused;
+  | ContactAddressRefused;
+
+export type PhoneCodeResult =
+  | { readonly kind: 'sent'; readonly pending: PendingPhone }
+  | ContactAddressRefused;
+
+export type PhoneCodeCheck =
+  { readonly kind: 'verified' } | ContactAddressRefused;
 
 /** The re-authentication answers the person gives while an address is added. */
-export interface EmailAddressStages {
+export interface ContactAddressStages {
   readonly password: UiaPasswordPrompt;
   /** Resolves true once the person reports the fallback page finished, false to go back. */
   readonly confirmInBrowser: (step: {
@@ -56,16 +80,16 @@ export interface EmailAddressStages {
   }) => Promise<boolean>;
 }
 
-export type EmailAddResult =
+export type ContactAddressAddResult<P extends PendingContactAddress> =
   | { readonly kind: 'added' }
-  /** The link has not been opened yet; retry with this pending email. */
-  | { readonly kind: 'not-verified'; readonly pending: PendingEmail }
-  | EmailAddressRefused;
+  /** The address has not been verified yet; retry with this pending address. */
+  | { readonly kind: 'not-verified'; readonly pending: P }
+  | ContactAddressRefused;
 
-export type EmailRemoveResult =
+export type ContactAddressRemoveResult =
   | {
       readonly kind: 'removed';
       /** `no-support` means the identity server could not unbind, so the address may stay findable. */
       readonly unbind: 'success' | 'no-support';
     }
-  | EmailAddressRefused;
+  | ContactAddressRefused;

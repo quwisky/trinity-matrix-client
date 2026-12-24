@@ -12,7 +12,7 @@ import {
   ACCOUNT_DELETION_LAUNCHER,
   ExternalBrowserService,
 } from '@trinity/platform-native';
-import { EmailAddressesWorkflow } from '@trinity/data-access/contact-addresses';
+import { ContactAddressesWorkflow } from '@trinity/data-access/contact-addresses';
 import { AccountSectionComponent } from './account-section.component';
 
 /**
@@ -54,7 +54,7 @@ describe('AccountSectionComponent', () => {
         MockProvider(TrnToastService),
         MockProvider(ExternalBrowserService, { open: vi.fn(() => of(true)) }),
         {
-          provide: EmailAddressesWorkflow,
+          provide: ContactAddressesWorkflow,
           useValue: {
             load: vi.fn(() =>
               of({ kind: 'loaded', addresses: [], canChange: true }),
