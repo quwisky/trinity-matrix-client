@@ -168,7 +168,7 @@ The contract is in the `contracted` phase. Classification exceptions, secondary 
 | `feature-auth`                      | `libs/feature/auth`                      | role:capability; capability:accounts            |                  15 |
 | `feature-crypto`                    | `libs/feature/crypto`                    | role:capability; capability:trust               |                  12 |
 | `feature-rooms`                     | `libs/feature/rooms`                     | role:application; capability:workspace          |                  29 |
-| `feature-settings`                  | `libs/feature/settings`                  | role:application; capability:settings           |                  29 |
+| `feature-settings`                  | `libs/feature/settings`                  | role:application; capability:settings           |                  30 |
 | `feature-whats-new`                 | `libs/feature/whats-new`                 | role:application; capability:whats-new          |                   7 |
 | `label`                             | `libs/spartan/label`                     | role:design-system; capability:design-system    |                   1 |
 | `native-capacitor-app-lock`         | `libs/native/capacitor-app-lock`         | role:adapter; capability:host                   |                   0 |

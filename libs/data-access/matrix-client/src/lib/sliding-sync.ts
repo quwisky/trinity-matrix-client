@@ -1,4 +1,5 @@
 import { EventType, SlidingSyncEvent, type MatrixClient } from 'matrix-js-sdk';
+import { POLICY_RULE_EVENT_TYPES } from '@trinity/util/matrix';
 import {
   MSC3575_STATE_KEY_LAZY,
   MSC3575_STATE_KEY_ME,
@@ -30,6 +31,10 @@ const LIST_REQUIRED_STATE: RequiredState = [
   [EventType.RoomMember, MSC3575_STATE_KEY_ME],
   [EventType.RoomTopic, ''],
   [EventType.RoomPowerLevels, ''],
+  // Ban-list rules, so a watched policy room's rules arrive without opening the room.
+  ...Object.values(POLICY_RULE_EVENT_TYPES)
+    .flat()
+    .map((type): [string, string] => [type, MSC3575_WILDCARD]),
 ];
 
 /** The server forgot the connection; the SDK dropped `pos`, so the next request starts afresh. */

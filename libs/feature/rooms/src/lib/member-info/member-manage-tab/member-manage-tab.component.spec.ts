@@ -433,6 +433,18 @@ describe('MemberManageTabComponent', () => {
     expect(close).toHaveBeenCalledWith(null);
   });
 
+  it('starts the ban reason from a suggested one, for the viewer to keep or change', async () => {
+    const alertPrompt = vi.fn(() => of('spam, confirmed'));
+    const { cmp, ban } = await build(member(), { canBan: true, alertPrompt });
+
+    cmp.ban('spam');
+
+    expect(alertPrompt).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ value: 'spam' }),
+    );
+    expect(ban).toHaveBeenCalledWith('!r:hs', '@bob:hs', 'spam, confirmed');
+  });
+
   it('toasts and stays open when a moderation action fails', async () => {
     const kick = vi.fn(() => throwError(() => new Error('nope')));
     const alertPrompt = vi.fn(() => of(''));

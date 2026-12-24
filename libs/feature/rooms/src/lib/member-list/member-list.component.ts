@@ -12,6 +12,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { roomsTranslator } from '../shared/rooms-translator';
 import { SidePanelComponent } from '../side-panel/side-panel.component';
@@ -21,6 +22,7 @@ import {
   type MemberRole,
   type RoomAdministrationAvailability,
   type MemberSummary,
+  PolicyListsService,
   memberRole,
 } from '@trinity/data-access/room-administration';
 import { IdentityPresenceService } from '@trinity/data-access/identity';
@@ -159,12 +161,15 @@ function sectionOf(row: MemberRow): SectionKey {
 })
 export class MemberListComponent {
   private readonly presence = inject(IdentityPresenceService);
+  private readonly policyLists = inject(PolicyListsService);
   private readonly translate = roomsTranslator('roomSettings');
 
   readonly members = input<readonly MemberSummary[]>([]);
   readonly layout = input<'panel' | 'settings'>('panel');
   readonly showPresence = input(true);
   readonly availability = input<RoomAdministrationAvailability>('coherent');
+  /** The account whose room this is, when it is not the active one's (room settings). */
+  readonly accountId = input<string | null>(null);
   /**
    * Whether this is a direct message. A DM has no owner — both participants sit at power
    * level 100 by the trusted_private_chat preset — so the section is suppressed there.
@@ -387,6 +392,7 @@ export class MemberListComponent {
     // Closed after a press or key inside it, the roster would otherwise stay in memory,
     // detached, as the CDK's last input target until the next one.
     releaseInputTargetOnDestroy();
+    this.policyLists.runProjection().pipe(takeUntilDestroyed()).subscribe();
     // The viewport height is an input to the window, so watch it: the panel shares the
     // right-hand slot and is resized by the split-pane drag as well as the window.
     const host = this.scrollHost;
@@ -404,6 +410,36 @@ export class MemberListComponent {
       );
       inject(DestroyRef).onDestroy(() => observer.disconnect());
     }
+  }
+
+  /**
+   * Whether a ban list the account watches names this member. Asked per rendered row only:
+   * the list is windowed, and the service remembers each member's answer until a rule changes.
+   */
+  protected isOnBanList(userId: string): boolean {
+    return this.policyLists.matchUser(userId, this.accountId()) !== null;
+  }
+
+  /** The user ID, and for a marked row what its shield means. */
+  protected rowTooltip(row: MemberRow): string {
+    const userId = row.member.userId;
+    return this.isOnBanList(userId)
+      ? this.translate()('roomSettings.memberList.onBanListTooltip', { userId })
+      : userId;
+  }
+
+  protected rowLabel(row: MemberRow): string {
+    const text = this.translate();
+    const name = row.member.roomDisplayName;
+    const label = row.status
+      ? text('roomSettings.memberList.viewWithStatus', {
+          name,
+          status: row.status,
+        })
+      : text('roomSettings.memberList.view', { name });
+    return this.isOnBanList(row.member.userId)
+      ? text('roomSettings.memberList.viewOnBanList', { label })
+      : label;
   }
 
   protected onScroll(): void {

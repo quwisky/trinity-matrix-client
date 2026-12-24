@@ -6,9 +6,13 @@ import { render } from '@trinity/testing';
 import { AvatarComponent } from '@trinity/components/generic-content';
 import { TrnTooltip } from '@trinity/components/generic-content';
 import { IdentityPresenceService } from '@trinity/data-access/identity';
-import { type MemberSummary } from '@trinity/data-access/room-administration';
+import {
+  PolicyListsService,
+  type MemberSummary,
+} from '@trinity/data-access/room-administration';
 import { type PresenceState } from '@trinity/util/matrix';
 import { MockComponent, ngMocks } from 'ng-mocks';
+import { NEVER } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemberListComponent } from './member-list.component';
 import { provideTrnIcons } from '@trinity/components/foundations';
@@ -40,8 +44,17 @@ const presenceStub = {
   revision: presenceRevision.asReadonly(),
   peekDetails: (userId: string) => detailsOf(userId),
 };
+/** Who the watched ban lists name, and the account they were last asked for. */
+const banListed = signal<ReadonlySet<string>>(new Set());
+const matchUser = vi.fn((userId: string) =>
+  banListed().has(userId) ? { listId: '!list:hs' } : null,
+);
 const providers = [
   { provide: IdentityPresenceService, useValue: presenceStub },
+  {
+    provide: PolicyListsService,
+    useValue: { runProjection: () => NEVER, matchUser },
+  },
   // Icons register once at the app root now (provideTrnIcons in main.ts) instead of per
   // component, so a spec asserting a real <svg> renders has to mirror that root here.
   provideTrnIcons(),
@@ -101,6 +114,47 @@ const MEMBERS = [
 ];
 
 describe('MemberListComponent', () => {
+  afterEach(() => banListed.set(new Set()));
+
+  it('marks only the members a watched ban list names, and says so in the row name', async () => {
+    banListed.set(new Set(['@z:hs']));
+    const { container } = await renderMembers(MEMBERS);
+
+    const rows = [...container.querySelectorAll('[data-testid=member-row]')];
+    const zoe = rows.find((row) => row.textContent?.includes('Zoe'));
+    const anna = rows.find((row) => row.textContent?.includes('Anna'));
+    expect(
+      zoe?.querySelector('[data-testid=member-ban-list-mark]'),
+    ).not.toBeNull();
+    expect(zoe?.getAttribute('aria-label')).toBe(
+      'View Zoe, on a ban list you watch',
+    );
+    expect(
+      anna?.querySelector('[data-testid=member-ban-list-mark]'),
+    ).toBeNull();
+    expect(anna?.getAttribute('aria-label')).toBe('View Anna');
+  });
+
+  it('marks a member as soon as a list names them', async () => {
+    const { container, fixture } = await renderMembers(MEMBERS);
+    expect(
+      container.querySelector('[data-testid=member-ban-list-mark]'),
+    ).toBeNull();
+
+    banListed.set(new Set(['@a:hs']));
+    fixture.detectChanges();
+
+    expect(
+      container.querySelectorAll('[data-testid=member-ban-list-mark]'),
+    ).toHaveLength(1);
+  });
+
+  it("asks for the lists of the room's account in room settings", async () => {
+    await renderMembers(MEMBERS, { accountId: '@other:hs' });
+
+    expect(matchUser).toHaveBeenCalledWith('@a:hs', '@other:hs');
+  });
+
   it('titles the panel and emits dismissed from its close button', async () => {
     const { fixture, container } = await renderMembers(MEMBERS);
     const dismissed = vi.fn();
