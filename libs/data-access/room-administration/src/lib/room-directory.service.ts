@@ -10,6 +10,7 @@ import {
   type MonoTypeOperatorFunction,
 } from 'rxjs';
 import { MatrixClientService } from '@trinity/data-access/matrix-client';
+import { isAccountSuspended } from '@trinity/util/matrix';
 import { RoomActionPermissionsService } from './room-action-permissions.service';
 import {
   RoomAdministrationError,
@@ -90,7 +91,10 @@ function serverDenied<T>(): MonoTypeOperatorFunction<T> {
             },
             "Your server doesn't let you list rooms in its directory.",
             cause,
-            'roomSettings.directory.serverDenied',
+            // A suspended account is refused for its standing, which the cause says.
+            isAccountSuspended(cause)
+              ? undefined
+              : 'roomSettings.directory.serverDenied',
           )
         : cause,
     ),

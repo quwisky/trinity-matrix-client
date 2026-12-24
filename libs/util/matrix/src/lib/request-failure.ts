@@ -13,6 +13,11 @@ import {
 export const M_USER_LOCKED = 'M_USER_LOCKED';
 export const M_USER_SUSPENDED = 'M_USER_SUSPENDED';
 
+/** Whether the homeserver refused the request because the account is suspended. */
+export function isAccountSuspended(error: unknown): boolean {
+  return (error as { errcode?: unknown } | null)?.errcode === M_USER_SUSPENDED;
+}
+
 /** Stable failure groups used for user messages and privacy-safe diagnostics. */
 export type MatrixRequestFailureKind =
   | 'network'

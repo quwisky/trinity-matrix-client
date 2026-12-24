@@ -28,6 +28,20 @@ describe('IdentityOperationError', () => {
     });
   });
 
+  it('says the account is suspended when the homeserver refuses for that', () => {
+    expect(
+      identityOperationFailure('set-display-name', {
+        errcode: 'M_USER_SUSPENDED',
+        access_token: 'secret',
+      }),
+    ).toMatchObject({
+      operation: 'set-display-name',
+      kind: 'server-failure',
+      recovery: 'none',
+      messageKey: 'requestFailure.accountSuspended',
+    });
+  });
+
   it('classifies other homeserver failures without retaining their payload', () => {
     const failure = identityOperationFailure('set-avatar', {
       errcode: 'M_FORBIDDEN',

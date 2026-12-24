@@ -1,3 +1,7 @@
+import {
+  isAccountSuspended,
+  type MatrixRequestFailureKey,
+} from '@trinity/util/matrix';
 import { catchError, throwError, type MonoTypeOperatorFunction } from 'rxjs';
 
 export type IdentityRecovery = 'none' | 'retry';
@@ -29,7 +33,7 @@ export class IdentityOperationError extends Error {
     readonly kind: IdentityFailureKind,
     readonly recovery: IdentityRecovery,
     message: string,
-    readonly messageKey?: `identity.${string}`,
+    readonly messageKey?: `identity.${string}` | MatrixRequestFailureKey,
   ) {
     super(message);
   }
@@ -55,6 +59,15 @@ export function identityOperationFailure(
       'retry',
       'Identity information is unavailable while this device is offline.',
       'identity.offline',
+    );
+  }
+  if (isAccountSuspended(cause)) {
+    return new IdentityOperationError(
+      operation,
+      'server-failure',
+      'none',
+      'The homeserver refused this Identity operation because the account is suspended.',
+      'requestFailure.accountSuspended',
     );
   }
   const errorCode =

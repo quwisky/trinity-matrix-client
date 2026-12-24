@@ -1,4 +1,6 @@
 import {
+  isAccountSuspended,
+  type MatrixRequestFailureKey,
   UiaAttemptsExceededError,
   UiaCancelledError,
   UiaUnsupportedError,
@@ -66,7 +68,7 @@ export class TrustOperationError extends Error {
     readonly kind: TrustFailureKind,
     readonly recovery: TrustRecovery,
     message: string,
-    readonly messageKey?: `trust.${string}`,
+    readonly messageKey?: `trust.${string}` | MatrixRequestFailureKey,
     readonly partial = false,
     readonly recoveryKey: string | null = null,
   ) {
@@ -139,6 +141,16 @@ export function trustOperationFailure(
       'retry',
       'The homeserver did not accept the authentication attempt.',
       'trust.authenticationRefused',
+      partial,
+    );
+  }
+  if (isAccountSuspended(cause)) {
+    return new TrustOperationError(
+      operation,
+      'permission-denied',
+      'none',
+      'The homeserver refused this Trust change because the account is suspended.',
+      'requestFailure.accountSuspended',
       partial,
     );
   }

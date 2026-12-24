@@ -174,6 +174,21 @@ describe('RoomDirectoryService', () => {
     );
   });
 
+  it('leaves the wording of a suspended account to its cause', async () => {
+    const cause = new MatrixError({ errcode: 'M_USER_SUSPENDED' }, 403);
+    const { service } = setup({ set: () => Promise.reject(cause) });
+
+    const error = await failure(
+      firstValueFrom(service.setListed(TARGET, true)),
+    );
+
+    expect(error).toMatchObject({
+      outcome: { failure: 'permission-denied' },
+      cause,
+    });
+    expect((error as RoomAdministrationError).messageKey).toBeUndefined();
+  });
+
   it('keeps any other rejection retryable', async () => {
     const { service } = setup({
       set: () =>

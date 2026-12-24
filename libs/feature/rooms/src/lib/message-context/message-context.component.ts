@@ -39,17 +39,18 @@ import {
 } from '../message-list/message-list-commands';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
 import { MessageListComponent } from '../message-list/message-list.component';
+import { roomsTranslator } from '../shared/rooms-translator';
 import { SidePanelEmptyComponent } from '../side-panel/side-panel-empty.component';
 import { SidePanelComponent } from '../side-panel/side-panel.component';
 
 type ContextFailure = Exclude<ContextOutcome['kind'], 'opened'>;
 
-/** Keys under `timeline.context`. */
 const FAILURE_KEY: Record<ContextFailure, string> = {
-  'not-found': 'failure.notFound',
-  forbidden: 'failure.forbidden',
-  unreadable: 'failure.unreadable',
-  failed: 'failure.failed',
+  'not-found': 'timeline.context.failure.notFound',
+  forbidden: 'timeline.context.failure.forbidden',
+  suspended: 'requestFailure.accountSuspended',
+  unreadable: 'timeline.context.failure.unreadable',
+  failed: 'timeline.context.failure.failed',
 };
 
 /** Nothing here is edited or replied to, whatever the room's composer holds. */
@@ -86,6 +87,7 @@ export class MessageContextComponent {
   /** Null until its code has loaded. */
   private readonly context = signal<ConversationContextController | null>(null);
   private readonly fmt = inject(DateTimeFormatService);
+  private readonly translate = roomsTranslator('timeline');
   private readonly destroyRef = inject(DestroyRef);
   private readonly retries = new Subject<void>();
   /** Null while the window opens. */
@@ -107,7 +109,10 @@ export class MessageContextComponent {
     const outcome = this.outcome();
     return outcome && outcome !== 'opened' ? outcome : null;
   });
-  protected readonly failureKey = FAILURE_KEY;
+  protected readonly failureHeading = computed(() => {
+    const failure = this.failure();
+    return failure ? this.translate()(FAILURE_KEY[failure]) : '';
+  });
   protected readonly messages = computed(
     () => this.context()?.messages() ?? [],
   );

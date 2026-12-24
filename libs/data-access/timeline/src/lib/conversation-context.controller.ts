@@ -40,7 +40,10 @@ import { projectMessage } from './project-message';
 
 export type ContextOutcome =
   | { readonly kind: 'opened' }
-  | { readonly kind: 'not-found' | 'forbidden' | 'failed' | 'unreadable' };
+  | {
+      readonly kind:
+        'not-found' | 'forbidden' | 'suspended' | 'failed' | 'unreadable';
+    };
 
 // Kept out of the startup bundle until a window first opens.
 const loadHistoryPages = () => import('./history-pages');
