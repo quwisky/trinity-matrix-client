@@ -8,8 +8,8 @@ import { passwordLogin, registerUser } from '../../../support/account.mts';
 import { isTuwunel } from '../../../support/homeserver/kind.mts';
 
 // Covers Send later, in the composer's + menu, in an encrypted room: the homeserver holds the message as an MSC4140
-// delayed event, encrypted when it is scheduled, and the room lists it with Send now and
-// Cancel. Needs a homeserver with delayed events, which the E2E Synapse config turns on.
+// delayed event, encrypted when it is scheduled, and the room lists it with Send now, Edit
+// and Cancel. Needs a homeserver with delayed events, which the E2E Synapse config turns on.
 const session = homeserverSession();
 
 test.describe('Scheduled messages', () => {
@@ -18,7 +18,7 @@ test.describe('Scheduled messages', () => {
     'needs a Synapse homeserver',
   );
 
-  test('schedules, sends now and cancels a message in an encrypted room', async ({
+  test('schedules, sends now, edits and cancels a message in an encrypted room', async ({
     page,
     request,
   }) => {
@@ -29,6 +29,7 @@ test.describe('Scheduled messages', () => {
     const roomName = `Scheduled ${runId}`;
     const sentNow = `sent ahead of time ${runId}`;
     const cancelled = `never sent ${runId}`;
+    const edited = `rewritten ${runId}`;
 
     await registerUser(request, user, pass);
     const { accessToken } = await passwordLogin(request, hs, user, pass);
@@ -50,7 +51,9 @@ test.describe('Scheduled messages', () => {
       })
       .then((r) => r.json());
     expect(roomId).toBeTruthy();
-    const held = (): Promise<{ type: string; content: unknown }[]> =>
+    const held = (): Promise<
+      { type: string; content: unknown; delay: number }[]
+    > =>
       request
         .get(
           `${hs}/_matrix/client/unstable/org.matrix.msc4140/delayed_events`,
@@ -103,13 +106,47 @@ test.describe('Scheduled messages', () => {
     ).toBeVisible({ timeout: 30_000 });
     await expect(bar).toHaveCount(0);
 
-    await schedule(cancelled);
+    // A spoiler, which only an exact edit keeps hidden.
+    await schedule(`/spoiler ${cancelled}`);
+    const [{ delay: firstDelay }] = await held();
+
+    // Edit changes the text and, through a preset, the time: the homeserver holds one message,
+    // the new one.
+    await page.getByTestId('scheduled-message-edit').click();
+    const text = page.getByTestId('schedule-message-text');
+    await expect(text).toHaveValue(`/spoiler ${cancelled}`);
+    await text.fill(`/spoiler ${edited}`);
+    const at = page.getByTestId('schedule-message-at');
+    await at.fill(
+      // Any other time than an hour from now, which is what the preset must restore.
+      `${new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)}T00:00`,
+    );
+    const before = await at.inputValue();
+    await page.getByTestId('schedule-message-preset-inAnHour').click();
+    await expect(at).not.toHaveValue(before);
+    await page.getByTestId('schedule-message-confirm').click();
+    await expect(page.getByTestId('scheduled-message')).toContainText(edited);
+    await expect(bar).toContainText('1 scheduled message');
+    const afterEdit = await held();
+    expect(afterEdit).toHaveLength(1);
+    expect(afterEdit[0]?.type).toBe('m.room.encrypted');
+    expect(afterEdit[0]?.delay).not.toBe(firstDelay);
+
+    // Saved, it is a new row, so focus goes to the list's toggle; it is still a spoiler.
+    await expect(page.getByTestId('scheduled-messages-toggle')).toBeFocused();
+    await page.getByTestId('scheduled-message-edit').click();
+    await expect(text).toHaveValue(`/spoiler ${edited}`);
+    await page.keyboard.press('Escape');
+
     await page.getByTestId('scheduled-message-cancel').click();
     await expect(bar).toHaveCount(0);
     expect(await held()).toHaveLength(0);
     await expect(
       page.locator('.scroll .msg', { hasText: cancelled }),
     ).toHaveCount(0);
+    await expect(page.locator('.scroll .msg', { hasText: edited })).toHaveCount(
+      0,
+    );
 
     // The E2E homeserver holds a message for a day at most.
     await openSendLater(cancelled);

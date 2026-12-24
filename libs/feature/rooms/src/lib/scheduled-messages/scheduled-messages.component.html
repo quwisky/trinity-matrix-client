@@ -11,6 +11,7 @@
           type="button"
           [attr.aria-expanded]="listOpen()"
           [attr.aria-controls]="listOpen() ? 'scheduled-messages-list' : null"
+          #toggle
           data-testid="scheduled-messages-toggle"
           (click)="listOpen.set(!listOpen())"
         >
@@ -61,6 +62,21 @@
               >
                 {{ t('sendNow') }}
               </button>
+              @if (message.editable) {
+                <button
+                  trnBtn
+                  variant="secondary"
+                  presentation="ghost"
+                  size="sm"
+                  type="button"
+                  [disabled]="busy() !== null"
+                  [attr.aria-describedby]="'scheduled-' + message.delayId"
+                  data-testid="scheduled-message-edit"
+                  (click)="edit(message)"
+                >
+                  {{ t('edit') }}
+                </button>
+              }
               <button
                 trnBtn
                 variant="danger"

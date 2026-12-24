@@ -1,17 +1,43 @@
 <!-- `[formRoot]` sets novalidate and preventDefaults the submit, as in the jump-to-date dialog. -->
 <form
   *transloco="let t; prefix: 'composer.scheduled'"
-  [formRoot]="timeForm"
+  [formRoot]="scheduleForm"
   (submit)="schedule()"
 >
   <trn-dialog-shell
-    [title]="t('title')"
+    [title]="editing() ? t('editTitle') : t('title')"
     [closeLabel]="t('close')"
     [cancelText]="t('dismiss')"
     size="sm"
     (closed)="cancel()"
   >
     <div class="flex flex-col gap-2">
+      @if (editing()) {
+        <label class="text-sm text-muted-foreground" for="schedule-text">{{
+          t('text')
+        }}</label>
+        <textarea
+          id="schedule-text"
+          trnTextarea
+          class="w-full"
+          rows="3"
+          [formField]="scheduleForm.text"
+          [attr.aria-describedby]="
+            textLocked() ? 'schedule-text-locked' : 'schedule-error'
+          "
+          [attr.data-autofocus]="textLocked() ? null : ''"
+          data-testid="schedule-message-text"
+        ></textarea>
+        @if (textLocked()) {
+          <p
+            id="schedule-text-locked"
+            class="text-sm text-muted-foreground"
+            data-testid="schedule-message-text-locked"
+          >
+            {{ t('textLocked') }}
+          </p>
+        }
+      }
       <label class="text-sm text-muted-foreground" for="schedule-at">{{
         t('at')
       }}</label>
@@ -22,11 +48,32 @@
         type="datetime-local"
         [min]="earliest"
         [max]="latest()"
-        [formField]="timeForm.at"
+        [formField]="scheduleForm.at"
         aria-describedby="schedule-error schedule-note"
-        data-autofocus
+        [attr.data-autofocus]="editing() && !textLocked() ? null : ''"
         data-testid="schedule-message-at"
       />
+      @if (presets().length) {
+        <div
+          class="flex flex-wrap gap-2"
+          role="group"
+          [attr.aria-label]="t('presets')"
+        >
+          @for (preset of presets(); track preset) {
+            <button
+              trnBtn
+              variant="secondary"
+              presentation="outline"
+              size="sm"
+              type="button"
+              [attr.data-testid]="'schedule-message-preset-' + preset"
+              (click)="pick(preset)"
+            >
+              {{ t(preset) }}
+            </button>
+          }
+        </div>
+      }
       <!-- Persistent, so the message is announced when it appears. -->
       <p
         id="schedule-error"
@@ -59,10 +106,10 @@
       <button
         trnBtn
         type="submit"
-        [disabled]="timeForm.at().invalid() || sending()"
+        [disabled]="scheduleForm().invalid() || sending()"
         data-testid="schedule-message-confirm"
       >
-        {{ t('schedule') }}
+        {{ editing() ? t('save') : t('schedule') }}
       </button>
     </div>
   </trn-dialog-shell>

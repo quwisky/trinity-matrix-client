@@ -2,11 +2,13 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  type ElementRef,
   computed,
   effect,
   inject,
   input,
   signal,
+  viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { provideTranslocoScope, TranslocoDirective } from '@jsverse/transloco';
@@ -20,11 +22,23 @@ import {
   type ScheduledMessage,
 } from '@trinity/data-access/timeline';
 import { DateTimeFormatService } from '@trinity/platform-native';
-import { type Observable, of, switchMap, timer } from 'rxjs';
+import {
+  EMPTY,
+  type Observable,
+  Subject,
+  catchError,
+  defer,
+  map,
+  retry,
+  switchMap,
+  timer,
+} from 'rxjs';
 import { injectRoomsTranslate } from '../shared/rooms-translator';
+import { ScheduleMessageService } from './schedule-message.service';
 
-/** How long after a failed read of the list it is read once more. */
+/** How long after a failed read of the list it is read again; doubles with each retry. */
 const RETRY_MS = 5000;
+const RETRIES = 3;
 /** The longest `setTimeout` takes before it fires at once. */
 const MAX_TIMEOUT_MS = 2 ** 31 - 1;
 
@@ -35,9 +49,16 @@ const MAX_TIMEOUT_MS = 2 ** 31 - 1;
   providers: [provideTranslocoScope('composer')],
   imports: [TranslocoDirective, BannerComponent, TrnButton, TrnIconComponent],
   templateUrl: './scheduled-messages.component.html',
+  // A message sent or cancelled on another device leaves the list silently. A phone that
+  // resumes the app shows the page again without giving the window focus.
+  host: {
+    '(window:focus)': 'refreshOpenRoom()',
+    '(document:visibilitychange)': 'refreshOpenRoom()',
+  },
 })
 export class ScheduledMessagesComponent {
   private readonly scheduled = inject(ScheduledMessages);
+  private readonly scheduleDialog = inject(ScheduleMessageService);
   private readonly toast = inject(TrnToastService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly translate = injectRoomsTranslate();
@@ -56,10 +77,31 @@ export class ScheduledMessagesComponent {
     return key ? this.scheduled.scheduledIn(key) : [];
   });
   protected readonly listOpen = signal(false);
+  private readonly toggle = viewChild<ElementRef<HTMLButtonElement>>('toggle');
+  /** Every reason to read the list; a newer one, or another room, drops the read under way. */
+  private readonly reads = new Subject<ConversationKey>();
   /** The message a send-now or cancel is running for. */
   protected readonly busy = signal<string | null>(null);
 
   constructor() {
+    this.reads
+      .pipe(
+        switchMap((key) =>
+          defer(() => this.scheduled.refresh(key)).pipe(
+            // A list left stale by a failed read would never show that its message was sent.
+            map((read) => {
+              if (!read) throw new Error('scheduled messages not read');
+            }),
+            retry({
+              count: RETRIES,
+              delay: (_, attempt) => timer(RETRY_MS * 2 ** (attempt - 1)),
+            }),
+            catchError(() => EMPTY),
+          ),
+        ),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
     effect(() => {
       const key = this.key();
       if (key) this.refresh(key);
@@ -86,6 +128,37 @@ export class ScheduledMessagesComponent {
     this.manage(message, (key) => this.scheduled.cancel(key, message.delayId));
   }
 
+  protected edit(message: ScheduledMessage): void {
+    const key = this.key();
+    if (!key) return;
+    this.scheduled
+      .maxDelayMs(key.accountId)
+      .pipe(
+        switchMap((maxDelayMs) =>
+          this.scheduleDialog.schedule$(
+            key,
+            message.source ?? message.body,
+            [],
+            // An unread limit is left to the homeserver, which refuses what it will not hold.
+            maxDelayMs || Number.POSITIVE_INFINITY,
+            message,
+          ),
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((saved) => {
+        // However it closed: a save the dialog did not see through may still have happened.
+        this.refresh(key);
+        // The saved message is a new row, so the Edit button focus would return to is gone.
+        if (saved) this.toggle()?.nativeElement.focus();
+      });
+  }
+
+  protected refreshOpenRoom(): void {
+    const key = this.key();
+    if (key && document.visibilityState === 'visible') this.refresh(key);
+  }
+
   private manage(
     message: ScheduledMessage,
     action: (key: ConversationKey) => Observable<boolean>,
@@ -106,19 +179,6 @@ export class ScheduledMessagesComponent {
   }
 
   private refresh(key: ConversationKey): void {
-    this.scheduled
-      .refresh(key)
-      .pipe(
-        // A list left stale by a failed read would never show that its message was sent.
-        switchMap((read) =>
-          read
-            ? of(read)
-            : timer(RETRY_MS).pipe(
-                switchMap(() => this.scheduled.refresh(key)),
-              ),
-        ),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe();
+    this.reads.next(key);
   }
 }

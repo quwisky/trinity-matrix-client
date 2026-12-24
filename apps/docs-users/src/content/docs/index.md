@@ -522,12 +522,24 @@ losing a draft. People receive what the editor shows, apart from the limits list
 ## Send a message later {#send-later}
 
 Write a message, open the **+** menu beside the message box, choose **Send later**, pick a
-date and time and choose **Schedule**. Your homeserver holds the message and sends it at that time, also when Trinity
+date and time and choose **Schedule**. **In an hour**, **Tomorrow morning** and **Monday
+morning** (both 9:00) fill in the time for you. Your homeserver holds the message and sends it at that time, also when Trinity
 is closed. A bar above the message box counts the messages you have scheduled in the room:
-choose **Show** to list them, **Send now** to send one at once, or **Cancel** to drop it.
+choose **Show** to list them, **Send now** to send one at once, **Edit** to change its text
+or time, or **Cancel** to drop it.
 
-Only text messages can be scheduled, not replies, edits or attachments, and a scheduled
-message cannot be changed: cancel it and write it again. **Send later** is in the menu only
+**Edit** schedules the changed message first and cancels the old one after, so your
+homeserver always holds the message. If the old one was sent or cancelled meanwhile, or could
+not be cancelled, Trinity tells you and the changed message stays scheduled: cancel the one
+you do not want in the list. A message that is sent within ten seconds can no longer be
+changed. If you leave the text alone, the message is sent exactly as it was scheduled; a
+changed text is read again as you would type it, so keep the `/spoiler`, `/plain` or `/me`
+it opens with, and a mention you keep still notifies that person. You cannot add a mention
+there. For a message with formatting Trinity cannot type again, such as one scheduled in
+another app, only the time can be changed, and **Edit** is not offered for anything that is
+not a plain text or `/me` message.
+
+Only text messages can be scheduled, not replies, edits or attachments. **Send later** is in the menu only
 when your homeserver supports delayed events, and stays greyed out until you have written
 something; see
 [Server requirements](#server-requirements). The server also sets how far ahead a message
@@ -538,7 +550,8 @@ has at that moment. People who join the room and devices that are added before i
 cannot read it, and people who leave before it is sent may still hold its key.
 
 A message scheduled before a room was encrypted is still sent as plain text after encryption
-is turned on. The list marks it **Will be sent unencrypted**: cancel it and schedule it again.
+is turned on. The list marks it **Will be sent unencrypted**: edit and save it, or cancel it and
+schedule it again.
 
 ## Export a conversation to a file {#export-conversation}
 
