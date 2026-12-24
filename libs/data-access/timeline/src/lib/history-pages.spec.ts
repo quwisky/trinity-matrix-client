@@ -375,6 +375,8 @@ describe('readHistoryPage', () => {
 
   it('names the thread of a thread reply', async () => {
     const s = historyServer();
+    // Thread support is a start option, and this client never starts.
+    vi.spyOn(s.client, 'supportsThreads').mockReturnValue(true);
     s.pages.set(
       'b:t0',
       page(

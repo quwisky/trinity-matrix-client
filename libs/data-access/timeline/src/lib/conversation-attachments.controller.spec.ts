@@ -470,6 +470,8 @@ describe('ConversationAttachmentsController', () => {
 
   it('takes in an attachment sent in a thread', async () => {
     const s = historyServer();
+    // Thread support is a start option, and this client never starts.
+    vi.spyOn(s.client, 'supportsThreads').mockReturnValue(true);
     s.pages.set('b:null', page([]));
     s.clear.set('$r', attachment('m.file', 'reply.pdf'));
     const c = setup(s);

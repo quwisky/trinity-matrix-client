@@ -31,6 +31,7 @@ import { SystemLineSettingsService } from '@trinity/platform-native';
 import {
   collectMessageSenders,
   isDisplayableMessage,
+  isThreadReply,
   readersFrom,
   reactionDetailsFor,
   RoomEncryptionFlags,
@@ -52,7 +53,7 @@ import {
   unencryptedShieldFor,
 } from './shields';
 import { projectMessage } from './project-message';
-import { isRoomTimelineRow, isThreadReply } from './normalize-timeline-event';
+import { isRoomTimelineRow } from './normalize-timeline-event';
 import type { TrimGuard } from './live-timeline-trim';
 import { CONVERSATION_ATTENTION } from './conversation-attention.port';
 import type {
@@ -802,7 +803,7 @@ export class TimelineService {
     let newestMessageView = -1;
     for (let i = 0; i < events.length; i++) {
       const e = events[i];
-      if (!isRoomTimelineRow(e)) {
+      if (!isRoomTimelineRow(e, room)) {
         continue;
       }
       const id = e.getId() ?? '';
@@ -1039,7 +1040,7 @@ export class TimelineService {
       .filter(
         (e) =>
           isDisplayableMessage(e) &&
-          !isThreadReply(e) &&
+          !isThreadReply(e, room) &&
           (everyone || senders.has(e.getSender() ?? '')),
       )
       .flatMap(shieldsToCheck);
