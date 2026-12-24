@@ -23,8 +23,9 @@ export function spoilerLabelOf(
 /** Attribute names are not case-sensitive in HTML. */
 const SPOILER_ATTRIBUTE = /data-mx-spoiler/i;
 
-/** Elements whose end is a line break in plain text. */
-const LINE_ENDS = 'br, p, div, li, blockquote, pre, tr, h1, h2, h3, h4, h5, h6';
+/** Elements that stand on lines of their own in plain text. */
+const BLOCKS =
+  'p, div, li, blockquote, pre, tr, details, h1, h2, h3, h4, h5, h6';
 
 /**
  * The HTML of a message a part of which is a spoiler, or null: its own, or for an edit event
@@ -69,10 +70,22 @@ export function spoilerSafeText(
         .body.querySelectorAll('[data-mx-spoiler]')
     : [];
   const body = spoilers[0]?.ownerDocument.body;
-  if (!body) return stripReplyFallbackText(content['body']);
-  // Before a spoiler is replaced, so that one that is a block still ends its line.
-  for (const end of body.querySelectorAll(LINE_ENDS)) end.after('\n');
-  for (const cell of body.querySelectorAll('td, th')) cell.after(' ');
+  if (!body) {
+    // An edit event's own body opens with `* `, which hides a reply's quote from the strip.
+    const edited = (
+      content['m.new_content'] as Record<string, unknown> | undefined
+    )?.['body'];
+    return stripReplyFallbackText(
+      typeof edited === 'string' ? edited : content['body'],
+    );
+  }
+  // Before a spoiler is replaced, so that one that is a block keeps its own line.
+  for (const block of body.querySelectorAll(BLOCKS)) {
+    block.before('\n');
+    block.after('\n');
+  }
+  for (const br of body.querySelectorAll('br')) br.after('\n');
+  for (const cell of body.querySelectorAll('td, th, summary')) cell.after(' ');
   // A spoiler inside another goes with the outer one.
   for (const spoiler of spoilers) {
     spoiler.replaceWith(
@@ -85,11 +98,13 @@ export function spoilerSafeText(
   for (const hidden of body.querySelectorAll('mx-reply, script, style')) {
     hidden.remove();
   }
-  // A custom emoji reads as its shortcode, as it does in the plain body.
+  // A custom emoji reads as its shortcode, as it does in the plain body: a sender's text,
+  // so cleaned and cut like a reason.
   for (const emoji of body.querySelectorAll('img[data-mx-emoticon][alt]')) {
-    emoji.replaceWith(emoji.getAttribute('alt') ?? '');
+    emoji.replaceWith(spoilerReason(emoji.getAttribute('alt') ?? ''));
   }
-  return (body.textContent ?? '').trim();
+  // One break between lines, with no space at the end of one.
+  return (body.textContent ?? '').replace(/[ \t]*\n\s*/g, '\n').trim();
 }
 
 /**

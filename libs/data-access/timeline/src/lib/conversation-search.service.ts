@@ -344,11 +344,23 @@ function mapServerResponse(
 ): ServerMessageSearch {
   const category = response.search_categories.room_events;
   const qLower = term.toLowerCase();
-  const results = (category.results ?? []).map<MessageHit>((entry) => {
+  const terms = qLower.split(/\s+/);
+  const results = category.results ?? [];
+  const hits = results.flatMap<MessageHit>((entry) => {
     const event = entry.result;
     const sender = event.sender;
     const profile = entry.context?.profile_info?.[sender];
     const body = searchedText(event.content, spoiler);
+    // The homeserver matched the plain body, which holds what a spoiler hides and what a
+    // reply quotes. Text read as it is stays a hit as the homeserver judged it, by stem and
+    // in any order; text read differently must still hold every word.
+    const found = body.toLowerCase();
+    if (
+      body !== event.content['body'] &&
+      !terms.every((word) => found.includes(word))
+    ) {
+      return [];
+    }
     return {
       eventId: event.event_id,
       roomId: event.room_id,
@@ -364,11 +376,10 @@ function mapServerResponse(
       threadRootId: null,
     };
   });
-  // The homeserver matches the plain body, which holds what a spoiler hides.
-  const hits = results.filter((hit) => hit.body.toLowerCase().includes(qLower));
   return {
     hits,
-    count: category.count ?? hits.length,
+    // Less the hits left out above, which the homeserver counted.
+    count: (category.count ?? results.length) - (results.length - hits.length),
     nextBatch: category.next_batch ?? null,
   };
 }

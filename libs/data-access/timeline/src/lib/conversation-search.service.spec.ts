@@ -377,11 +377,44 @@ describe('ConversationSearchController', () => {
       },
     });
 
-    const { hits } = await firstValueFrom(service.searchServer('butler'));
+    const found = await firstValueFrom(service.searchServer('butler'));
 
-    expect(hits.map((hit) => [hit.eventId, hit.body])).toEqual([
+    expect(found.hits.map((hit) => [hit.eventId, hit.body])).toEqual([
       ['$partly', 'Spoiler, said the butler'],
     ]);
+    expect(found.count).toBe(1);
+  });
+
+  it('keeps the server hits the homeserver matched by stem or in another order', async () => {
+    getRoom.mockReturnValue(room({}));
+    const result = (event_id: string, content: object) => ({
+      result: { event_id, sender: '@bob:hs', origin_server_ts: 10, content },
+      context: {},
+    });
+    search.mockResolvedValue({
+      search_categories: {
+        room_events: {
+          count: 3,
+          results: [
+            result('$order', { body: 'notes for the release' }),
+            result('$stem', { body: 'we release today, see my note' }),
+            // Read differently, as a reply without its quote: every word must still be there.
+            result('$reply', {
+              body: '> <@alice:hs> lunch?\n\nthe notes of this release',
+            }),
+          ],
+        },
+      },
+    });
+
+    const found = await firstValueFrom(service.searchServer('release notes'));
+
+    expect(found.hits.map((hit) => hit.eventId)).toEqual([
+      '$order',
+      '$stem',
+      '$reply',
+    ]);
+    expect(found.count).toBe(3);
   });
 
   it('lets a failed server search fail, rather than report no results', async () => {

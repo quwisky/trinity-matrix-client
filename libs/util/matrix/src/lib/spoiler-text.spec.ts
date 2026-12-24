@@ -126,6 +126,45 @@ describe('spoilerSafeText', () => {
     ).toBe(':wave: Spoiler');
   });
 
+  it('breaks before a block that is a spoiler, ends no line with a space and reads a summary apart', () => {
+    expect(
+      spoilerSafeText(html('before<div data-mx-spoiler>x</div>after')),
+    ).toBe('before\nSpoiler\nafter');
+    expect(
+      spoilerSafeText(
+        html(
+          '<table><tr><td>a</td><td>b</td></tr><tr><td data-mx-spoiler>c</td></tr></table>',
+        ),
+      ),
+    ).toBe('a b\nSpoiler');
+    expect(
+      spoilerSafeText(
+        html(
+          '<details><summary>s</summary><span data-mx-spoiler>x</span></details>',
+        ),
+      ),
+    ).toBe('s Spoiler');
+  });
+
+  it('cleans and cuts the name of a custom emoji like a reason', () => {
+    expect(
+      spoilerSafeText(
+        html(
+          `<img data-mx-emoticon alt="\u202e:a${'b'.repeat(200)}" src="mxc://hs/a"><span data-mx-spoiler>x</span>`,
+        ),
+      ),
+    ).toBe(`:a${'b'.repeat(78)}Spoiler`);
+  });
+
+  it('strips the reply quote from the new text of an edit event with no spoiler', () => {
+    expect(
+      spoilerSafeText({
+        body: '* > <@alice:hs> the butler did it\n\nfixed',
+        'm.new_content': { body: '> <@alice:hs> the butler did it\n\nfixed' },
+      }),
+    ).toBe('fixed');
+  });
+
   it('reads a message that only writes about the attribute as its body', () => {
     expect(
       spoilerSafeText(
