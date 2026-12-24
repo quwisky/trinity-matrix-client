@@ -217,5 +217,36 @@ test.describe('Rich-text composer', () => {
       '<p><strong>see</strong> <a href="https://en.wikipedia.org/wiki/Foo_(bar)">https://en.wikipedia.org/wiki/Foo_(bar)</a> now<br>' +
         '__init__ is 2 * 3, see <a href="https://example.org/a%20b">docs</a></p>\n',
     );
+
+    // A phone capitalises the first letter: the address is still sent whole, and the stars
+    // typed beside it stay stars.
+    await page.keyboard.type('Https://x.org/a_b is *the* one');
+    await page.keyboard.press('Enter');
+    await expect(editor).toHaveText('');
+
+    let capitalised: ReceivedMessage | undefined;
+    await expect
+      .poll(
+        async () => {
+          const response = await request.get(
+            `${hs}/_matrix/client/v3/rooms/${encodeURIComponent(roomId)}/messages?dir=b&limit=10`,
+            { headers: member.headers },
+          );
+          const { chunk } = (await response.json()) as {
+            chunk: { type: string; content: ReceivedMessage }[];
+          };
+          capitalised = chunk.find(
+            (event) =>
+              event.type === 'm.room.message' &&
+              event.content.body?.startsWith('Https'),
+          )?.content;
+          return capitalised?.body;
+        },
+        { timeout: 20_000 },
+      )
+      .toBe('Https://x.org/a_b is \\*the* one');
+    expect(capitalised?.formatted_body).toBe(
+      '<p><a href="Https://x.org/a_b">Https://x.org/a_b</a> is *the* one</p>\n',
+    );
   });
 });

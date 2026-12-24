@@ -1,6 +1,10 @@
 import { type Node as PMNode } from 'prosemirror-model';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { loadMarkdownRenderer, renderMarkdown } from '@trinity/util/matrix';
+import {
+  lexMarkdown,
+  loadMarkdownRenderer,
+  renderMarkdown,
+} from '@trinity/util/matrix';
 import {
   parseMarkdown,
   serializeMarkdown,
@@ -482,7 +486,132 @@ const TYPED: readonly (readonly [
     '/plain\n\n\\*a*',
     '<p>/plain</p>\n<p>*a*</p>',
   ],
+  [
+    'capitalised scheme',
+    [para('Https://x.org/a_b is *the* one')],
+    'Https://x.org/a_b is \\*the* one',
+    '<p><a href="Https://x.org/a_b">Https://x.org/a_b</a> is *the* one</p>',
+  ],
+  [
+    'ftp address',
+    [para('get ftp://x.org/pub/my_file_v2.tar.gz (the *new* one)')],
+    'get ftp://x.org/pub/my_file_v2.tar.gz (the \\*new* one)',
+    '<p>get <a href="ftp://x.org/pub/my_file_v2.tar.gz">ftp://x.org/pub/my_file_v2.tar.gz</a> (the *new* one)</p>',
+  ],
+  [
+    'www and mail addresses',
+    [para('*see* www.x.org/a_b or mail first_last@x.org *now*')],
+    '\\*see* www.x.org/a_b or mail first_last@x.org \\*now*',
+    '<p>*see* <a href="http://www.x.org/a_b">www.x.org/a_b</a> or mail <a href="mailto:first_last@x.org">first_last@x.org</a> *now*</p>',
+  ],
+  [
+    'capitalised scheme in a list',
+    [list(item(para('Https://x.org/a_b is *the* one')))],
+    '- Https://x.org/a_b is \\*the* one',
+    '<ul>\n<li><a href="Https://x.org/a_b">Https://x.org/a_b</a> is *the* one</li>\n</ul>',
+  ],
+  [
+    'capitalised scheme in a quote',
+    [schema.node('blockquote', null, [para('see Http://x.org/a_b_c (*new*)')])],
+    '> see Http://x.org/a_b_c (\\*new*)',
+    '<blockquote>\n<p>see <a href="Http://x.org/a_b_c">Http://x.org/a_b_c</a> (*new*)</p>\n</blockquote>',
+  ],
+  [
+    'italic on part of an address',
+    [para('see https://x.org/path/', text('my_file_name', 'em'), '.txt ok')],
+    'see https://x.org/path/my_file_name.txt ok',
+    '<p>see <a href="https://x.org/path/my_file_name.txt">https://x.org/path/my_file_name.txt</a> ok</p>',
+  ],
+  [
+    'italic on the end of an address',
+    [para('https://x.org/', text('a_b', 'em'))],
+    'https://x.org/a_b',
+    '<p><a href="https://x.org/a_b">https://x.org/a_b</a></p>',
+  ],
+  [
+    'bold on the middle of an address',
+    [para('https://x.org/a', text('/b_c', 'strong'), '/d')],
+    'https://x.org/a/b_c/d',
+    '<p><a href="https://x.org/a/b_c/d">https://x.org/a/b_c/d</a></p>',
+  ],
+  [
+    'strikethrough straight after an address',
+    [para('https://x.org/a_b', text('old', 'strike'))],
+    'https://x.org/a_bold',
+    '<p><a href="https://x.org/a_bold">https://x.org/a_bold</a></p>',
+  ],
+  [
+    'code on the end of an address',
+    [para('https://x.org/a_b/', text('c_d', 'code'))],
+    'https://x.org/a_b/c_d',
+    '<p><a href="https://x.org/a_b/c_d">https://x.org/a_b/c_d</a></p>',
+  ],
+  [
+    'an address as code',
+    [para('run ', text('https://x.org/a_b', 'code'), ' *now*')],
+    'run `https://x.org/a_b` \\*now*',
+    '<p>run <code>https://x.org/a_b</code> *now*</p>',
+  ],
+  [
+    'angle brackets around an address',
+    [para('<https://x.org/a_b> *x*')],
+    '<https://x.org/a_b> \\*x\\*',
+    '<p><a href="https://x.org/a_b">https://x.org/a_b</a> *x*</p>',
+    'the engine reads <address> as a link, so its brackets are not sent',
+  ],
+  [
+    'item with two paragraphs',
+    [list(item(para('a'), para('b *c*')), item(para('d')))],
+    '- a\n\n  b \\*c*\n\n- d',
+    '<ul>\n<li><p>a</p>\n<p>b *c*</p>\n</li>\n<li><p>d</p>\n</li>\n</ul>',
+  ],
+  [
+    'item with a code block',
+    [list(item(para('a'), schema.node('code_block', null, schema.text('x'))))],
+    '- a\n\n  ```\n  x\n  ```',
+    '<ul>\n<li><p>a</p>\n<pre><code>x\n</code></pre>\n</li>\n</ul>',
+  ],
+  [
+    'loose list with one item',
+    [schema.node('bullet_list', { tight: false }, [item(para('a *b*'))])],
+    '- a \\*b*',
+    '<ul>\n<li>a *b*</li>\n</ul>',
+  ],
+  [
+    'numbered list from zero',
+    [
+      schema.node('ordered_list', { order: 0 }, [
+        item(para('a')),
+        item(para('b')),
+      ]),
+    ],
+    '0. a\n1. b',
+    '<ol start="0">\n<li>a</li>\n<li>b</li>\n</ol>',
+  ],
+  [
+    'italic and bold overlapping inside a word',
+    [para(text('ab', 'em'), text('cd', 'em', 'strong'), text('ef', 'strong'))],
+    '*ab**cd*****ef**',
+    '<p>*ab<strong>cd</strong>*<strong>ef</strong></p>',
+    'markdown cannot overlap italic and bold inside one word; sent with the symbols showing',
+  ],
 ];
+
+/** The addresses the engine links by itself in `markdown`, as written. */
+function bareAddresses(markdown: string): string[] {
+  const found: string[] = [];
+  const walk = (value: unknown): void => {
+    if (Array.isArray(value)) value.forEach(walk);
+    else if (value && typeof value === 'object') {
+      const token = value as { type?: string; raw?: string };
+      if (token.type === 'link' && token.raw && !/^[[<]/.test(token.raw)) {
+        found.push(token.raw);
+      } else Object.values(value).forEach(walk);
+    }
+  };
+  walk(lexMarkdown(markdown));
+  return found;
+}
 
 describe('typed rich text', () => {
   beforeAll(() => loadMarkdownRenderer());
@@ -499,6 +628,38 @@ describe('typed rich text', () => {
     const written = serializeMarkdown(schema.node('doc', null, [...typed]));
     expect(written).toBe(markdown);
     expect(renderMarkdown(written).html.trimEnd()).toBe(html);
+    // No address is sent with a backslash in it, and every address the text has is linked.
+    const hrefs = (html: string, texts?: readonly string[]) =>
+      [...new DOMParser().parseFromString(html, 'text/html').links]
+        .filter((link) => !texts || texts.includes(link.textContent ?? ''))
+        .map((link) => link.getAttribute('href'));
+    const plain = typed
+      .map((block) => {
+        const parts: string[] = [];
+        block.descendants((node) => {
+          if (node.isTextblock && !node.type.spec.code) {
+            let line = '';
+            node.forEach((child) => {
+              const code = child.marks.some(
+                (mark) => mark.type.name === 'code',
+              );
+              line += child.isText && !code ? child.text : '\n';
+            });
+            parts.push(line);
+          }
+          return !node.isTextblock;
+        });
+        return parts.join('\n\n');
+      })
+      .join('\n\n');
+    const sent = hrefs(renderMarkdown(written).html);
+    expect(sent.join()).not.toContain('%5C');
+    if (known === undefined) {
+      const bare = bareAddresses(plain);
+      expect(sent).toEqual(
+        expect.arrayContaining(hrefs(renderMarkdown(plain).html, bare)),
+      );
+    }
     // A block that fits no form of markdown must be a row that says so.
     expect(typed.every(writesAsShown)).toBe(known === undefined);
   });
@@ -558,6 +719,18 @@ describe('a block whose neighbour changed', () => {
     expect(written).toBe('- text\n\n```\ncode\n```');
     expect(renderMarkdown(written).html).toContain('</ul>\n<pre>');
   });
+
+  it.each([' - loaded', '-\tloaded', '- [ ] task'])(
+    'keeps a typed list apart from a loaded %j before it',
+    (loaded) => {
+      const doc = parseMarkdown(loaded);
+      const written = serializeMarkdown(
+        schema.node('doc', null, [doc.child(0), list(item(para('typed')))]),
+      );
+      expect(written).toBe(`${loaded}\n\n* typed`);
+      expect(renderMarkdown(written).html.match(/<ul/g)).toHaveLength(2);
+    },
+  );
 
   it('keeps a typed list apart from a loaded one beside it', () => {
     const doc = parseMarkdown('- loaded');

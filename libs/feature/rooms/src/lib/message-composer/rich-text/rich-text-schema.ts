@@ -50,5 +50,13 @@ export const richTextSchema: Schema = new Schema({
     .addToEnd('strike', {
       parseDOM: [{ tag: 's' }, { tag: 'del' }, { tag: 'strike' }],
       toDOM: () => ['s', 0],
+    })
+    // Text the markdown engine links by itself: a web or mail address written out. It is set
+    // when markdown is read and when a block is written, never by the user, and is what tells
+    // the writer to leave the address alone. It shows as the text it is.
+    .addToEnd('address', {
+      attrs: { href: {} },
+      inclusive: false,
+      toDOM: () => ['span', 0],
     }),
 });
